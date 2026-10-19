@@ -26,10 +26,10 @@ env:
   # The toolchain is pinned because the checks deny warnings: a new stable
   # brings new lints, and the run would go red on its release day without a
   # line changing. Bumping it is a commit that fixes what the new one says.
-  # 1.96.0 is the rustfmt and clippy `just lint` runs with where this is
-  # worked on —its rustc is newer, but those two say 1.96—: rustup's
-  # 1.98.1 clippy has lints that one does not know, so a check that passed
-  # before pushing went red here.
+  # 1.96.0 because its rustfmt and clippy are the ones `just lint` was made
+  # clean with, which came with a newer rustc: rustup's 1.98.1 clippy
+  # brings lints that one does not know —`chunks_exact_to_as_chunks`—, so a
+  # check that passed before pushing went red here.
   RUST_TOOLCHAIN: 1.96.0
   # A compiler warning fails the build, every cargo of every job. It is part
   # of what Cargo fingerprints and of rust-cache's key, so it is set for the
@@ -69,13 +69,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends just
 
       - name: rustfmt and clippy
-        run: |
-          set -o pipefail
-          just lint 2>&1 | tee "$RUNNER_TEMP/lint.log" || {
-            status=$?
-            cargo clippy --workspace --all-targets --keep-going --message-format=short 2>&1 | grep -E '(warning|error)' | grep -v 'generated [0-9]* warning' | sort -u | tail -c 3500 | python3 -c 'import sys; print("::error title=lint::" + sys.stdin.read().replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))'
-            exit "$status"
-          }
+        run: just lint
 
   rust-and-python:
     name: Rust workspace and Python tests
