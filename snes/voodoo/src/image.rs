@@ -33,8 +33,8 @@ pub fn read(path: &Path) -> Result<Picture> {
     }
     let mut colors = vec![None; ENTRIES];
     if let Some(palette) = &info.palette {
-        for (entry, rgb) in palette.chunks_exact(3).enumerate().take(ENTRIES) {
-            colors[entry] = Some(quantize(rgb[0], rgb[1], rgb[2]));
+        for (entry, &[r, g, b]) in palette.as_chunks::<3>().0.iter().enumerate().take(ENTRIES) {
+            colors[entry] = Some(quantize(r, g, b));
         }
     }
 

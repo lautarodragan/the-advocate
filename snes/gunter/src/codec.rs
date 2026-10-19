@@ -199,7 +199,7 @@ pub fn decode(data: &[u8]) -> Vec<i16> {
     let mut samples = Vec::with_capacity(data.len() / BLOCK_BYTES * BLOCK_SAMPLES);
     let (mut old, mut older) = (0, 0);
 
-    for block in data.chunks_exact(BLOCK_BYTES) {
+    for block in data.as_chunks::<BLOCK_BYTES>().0 {
         let shift = block[0] >> 4;
         let filter = (block[0] >> 2) & 0x03;
         for &byte in &block[1..] {
@@ -263,7 +263,9 @@ mod tests {
     use super::*;
 
     fn headers(data: &[u8]) -> Vec<Header> {
-        data.chunks_exact(BLOCK_BYTES)
+        data.as_chunks::<BLOCK_BYTES>()
+            .0
+            .iter()
             .map(|b| Header::of(b[0]))
             .collect()
     }
