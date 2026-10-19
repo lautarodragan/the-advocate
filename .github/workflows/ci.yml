@@ -69,7 +69,7 @@ jobs:
           set -o pipefail
           just lint 2>&1 | tee "$RUNNER_TEMP/lint.log" || {
             status=$?
-            grep -v -E 'Compiling|Checking|Downloaded|Downloading' "$RUNNER_TEMP/lint.log" | tail -c 3000 | python3 -c 'import sys; print("::error title=lint::" + sys.stdin.read().replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))'
+            cargo clippy --workspace --all-targets --keep-going --message-format=short 2>&1 | grep -E '(warning|error)' | grep -v 'generated [0-9]* warning' | sort -u | tail -c 3500 | python3 -c 'import sys; print("::error title=lint::" + sys.stdin.read().replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))'
             exit "$status"
           }
 
