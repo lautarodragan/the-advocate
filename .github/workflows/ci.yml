@@ -189,7 +189,13 @@ jobs:
       # Makes the game, builds its cartridge and runs its tests, Goombario's
       # among them. A core missing would skip its half: `-rs` lists skips.
       - name: Test game
-        run: just test-game -rs
+        run: |
+          set -o pipefail
+          just test-game -rs 2>&1 | tee "$RUNNER_TEMP/tg.log" || {
+            status=$?
+            grep -E 'FAILED|Error|assert|^E ' "$RUNNER_TEMP/tg.log" | sort -u | tail -c 3500 | python3 -c 'import sys; print("::error title=test-game::" + sys.stdin.read().replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))'
+            exit "$status"
+          }
 
       - name: Captures that differ
         if: failure()
