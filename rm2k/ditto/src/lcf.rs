@@ -550,10 +550,8 @@ pub fn enc_f64(v: f64) -> Vec<u8> {
 }
 
 pub fn dec_vec_i16(d: &[u8]) -> Vec<i16> {
-    d.as_chunks::<2>()
-        .0
-        .iter()
-        .map(|&c| i16::from_le_bytes(c))
+    d.chunks_exact(2)
+        .map(|c| i16::from_le_bytes([c[0], c[1]]))
         .collect()
 }
 
@@ -566,10 +564,8 @@ pub fn enc_vec_i16(v: &[i16]) -> Vec<u8> {
 }
 
 pub fn dec_vec_i32(d: &[u8]) -> Vec<i32> {
-    d.as_chunks::<4>()
-        .0
-        .iter()
-        .map(|&c| i32::from_le_bytes(c))
+    d.chunks_exact(4)
+        .map(|c| i32::from_le_bytes([c[0], c[1], c[2], c[3]]))
         .collect()
 }
 
@@ -582,10 +578,8 @@ pub fn enc_vec_i32(v: &[i32]) -> Vec<u8> {
 }
 
 pub fn dec_vec_u32(d: &[u8]) -> Vec<u32> {
-    d.as_chunks::<4>()
-        .0
-        .iter()
-        .map(|&c| u32::from_le_bytes(c))
+    d.chunks_exact(4)
+        .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
         .collect()
 }
 

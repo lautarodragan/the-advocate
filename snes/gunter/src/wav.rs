@@ -42,10 +42,8 @@ pub fn read_raw(bytes: &[u8], rate: u32, path: &Path) -> Result<Audio> {
     }
     Ok(Audio {
         samples: bytes
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|&c| i16::from_le_bytes(c))
+            .chunks_exact(2)
+            .map(|c| i16::from_le_bytes([c[0], c[1]]))
             .collect(),
         rate,
         note: None,
@@ -110,10 +108,8 @@ pub fn read(bytes: &[u8], path: &Path) -> Result<Audio> {
             data.iter().map(|&b| ((b as i32) - 128) << 8).collect()
         }
         16 => data
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|&c| i16::from_le_bytes(c) as i32)
+            .chunks_exact(2)
+            .map(|c| i16::from_le_bytes([c[0], c[1]]) as i32)
             .collect(),
         other => {
             return Err(Bad(format!(

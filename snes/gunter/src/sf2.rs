@@ -551,10 +551,8 @@ impl SoundFont {
             ))
         })?;
         Ok(raw
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|&c| i16::from_le_bytes(c))
+            .chunks_exact(2)
+            .map(|c| i16::from_le_bytes([c[0], c[1]]))
             .collect())
     }
 }
