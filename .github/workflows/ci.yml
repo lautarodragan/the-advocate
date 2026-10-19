@@ -26,7 +26,11 @@ env:
   # The toolchain is pinned because the checks deny warnings: a new stable
   # brings new lints, and the run would go red on its release day without a
   # line changing. Bumping it is a commit that fixes what the new one says.
-  RUST_TOOLCHAIN: 1.98.1
+  # 1.96.0 is the rustfmt and clippy `just lint` runs with where this is
+  # worked on —its rustc is newer, but those two say 1.96—: rustup's
+  # 1.98.1 clippy has lints that one does not know, so a check that passed
+  # before pushing went red here.
+  RUST_TOOLCHAIN: 1.96.0
   # A compiler warning fails the build, every cargo of every job. It is part
   # of what Cargo fingerprints and of rust-cache's key, so it is set for the
   # whole workflow: one value, one cache.
