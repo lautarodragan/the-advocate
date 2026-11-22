@@ -574,6 +574,180 @@ ready:
     rtl
 .endproc
 
+
+; --- PROTOTYPE, branch chaja-msu-raw: not for merging --------------------------
+;
+; The map's background tiles and its grid, raw, by DMA from the MSU-1's data
+; port, when the `.msu` carries them: a post-processor (`append_raw.py`, in
+; the task `maps-uncompressed-in-the-msu`) writes, for map index i, at
+; $04000000 + i * $40000 the tiles' length and the tiles, and at + $20000 the
+; grid's two lengths —its first half, and its second half with `map_ram`
+; behind— and the bytes. A length of 0 (no slot: an emulator returns zeros
+; past the end) falls back to LZ2. Only to measure what loading raw costs.
+PROTO_RAW_TOP = $04
+; Seeks to map_current's slot, sub-slot A (0 tiles, 2 grid), and reads the
+; first length into X. C set if there is no MSU-1 or the length is 0.
+.proc proto_seek
+.a8
+.i16
+    pha
+    lda f:MSU_HAS
+    bne has
+    pla
+    sec
+    rts
+has:
+    lda #$FF                    ; see `lz2_msu`
+    sta f:MSU_SE_NEXT
+    sta f:MSU_SE_NEXT + 1
+    sta f:MSU_SE_NEXT + 2
+    lda #0
+    sta f:MSU_SEEK
+    sta f:MSU_SEEK + 1
+    rep #$20
+.a16
+    lda map_current
+    asl a
+    asl a                       ; byte 2: (i & $3F) << 2, byte 3: TOP + i >> 6
+    sep #$20
+.a8
+    ora 1, s
+    sta f:MSU_SEEK + 2
+    rep #$20
+.a16
+    lda map_current
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    clc
+    adc #PROTO_RAW_TOP
+    sep #$20
+.a8
+    sta f:MSU_SEEK + 3
+    pla
+wait:
+    lda f:MSU_STATE
+    bmi wait
+    lda f:MSU_DATA
+    xba
+    lda f:MSU_DATA
+    xba
+    rep #$20
+.a16
+    tax
+    sep #$20
+.a8
+    cpx #1                      ; C clear only for 0
+    bcc none
+    clc
+    rts
+none:
+    sec
+    rts
+.endproc
+
+; DMA channel 0 from the port, X bytes, to B-bus register A, DMAP in Y's low.
+.proc proto_dma
+.a8
+.i16
+    sta f:BBAD0
+    rep #$20
+.a16
+    txa
+    sta f:DAS0L
+    lda #MSU_DATA
+    sta f:A1T0L
+    tya
+    sep #$20
+.a8
+    ora #$08                    ; the source, fixed
+    sta f:DMAP0
+    lda #0
+    sta f:A1B0
+    lda #$01
+    sta f:MDMAEN
+    rts
+.endproc
+
+.proc proto_backdrop
+.a8
+.i16
+    lda #0
+    jsr proto_seek
+    bcs no
+    lda #$18                    ; VMDATAL, two registers
+    ldy #$01
+    jsr proto_dma
+    clc
+no:
+    rts
+.endproc
+
+; C clear with Y where the grid and its blocks ended in $7F, as `lz2_grid`'s
+; third stream leaves it.
+.proc proto_grid
+.a8
+.i16
+    lda #2
+    jsr proto_seek
+    bcs no
+    phx                         ; the first half's
+    lda f:MSU_DATA
+    xba
+    lda f:MSU_DATA
+    xba
+    rep #$20
+.a16
+    pha                         ; the second's
+    sep #$20
+.a8
+    lda #<GRID
+    sta f:WMADDL
+    lda #>GRID
+    sta f:WMADDM
+    lda #^GRID & 1
+    sta f:WMADDH
+    rep #$20
+.a16
+    lda 3, s
+    tax
+    sep #$20
+.a8
+    lda #$80                    ; WMDATA
+    ldy #$00
+    jsr proto_dma
+    lda #<GRID_HIGH
+    sta f:WMADDL
+    lda #>GRID_HIGH
+    sta f:WMADDM
+    lda #^GRID_HIGH & 1
+    sta f:WMADDH
+    rep #$20
+.a16
+    lda 1, s
+    tax
+    sep #$20
+.a8
+    lda #$80
+    ldy #$00
+    jsr proto_dma
+    rep #$20
+.a16
+    pla
+    clc
+    adc #.loword(GRID_HIGH)
+    tay
+    pla
+    sep #$20
+.a8
+    clc
+no:
+    rts
+.endproc
+
 ; The map's background tiles, to VRAM: they are decompressed into `LZ2_BUFFER`
 ; and uploaded by DMA one stream at a time. A background of more than
 ; `LZ2_CAP_BACKDROP` bytes —map 66's, with the 544-tile layout— comes in two
@@ -590,6 +764,10 @@ BACKDROP_TILES_PER_STREAM = LZ2_CAP_BACKDROP / 64 ; 64 bytes per 8-bit tile
 .proc lz2_backdrop
 .a8
 .i16
+    jsr proto_backdrop
+    bcs lz2
+    rtl
+lz2:
     ldx map_ofs
     rep #$20
 .a16
@@ -695,6 +873,10 @@ stream:
 .proc lz2_grid
 .a8
 .i16
+    jsr proto_grid
+    bcs lz2
+    jmp code
+lz2:
     ldy #M_PTR_MAP_CELLS
     jsr lz2_from_field
     pha                         ; the stream's bank, for the third one
@@ -712,6 +894,7 @@ stream:
     jsl f:lz2_decompress + FAST         ; X on the third, Y where the grid ended
     pla
     jsl f:lz2_decompress + FAST         ; the blocks and their passability
+code:
     ; The bytecode goes in a block of its own and not after these three, so
     ; that two maps with the same grid and different events still share
     ; theirs: its stream is the one `map_code` names. A map whose bytecode
