@@ -175,6 +175,7 @@ mask:
     ; CharSet—: 65536 bytes of the buffer would cover the whole VRAM.
     beq no_tiles
     lda #$01
+    ora f:RAW_FIXED             ; PROTOTYPE: the port, fixed
     sta DMAP0
     lda #$18
     sta BBAD0
@@ -679,6 +680,7 @@ pose_slot_masks: .res 64
 .a8
     beq palette                 ; none: see `load_map`
     lda #$01
+    ora f:RAW_FIXED             ; PROTOTYPE: the port, fixed
     sta DMAP0
     lda #$18
     sta BBAD0

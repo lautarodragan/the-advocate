@@ -280,6 +280,10 @@ MSU_DATA    = $2001             ; read: the next byte
     sta f:MSU_SEEK + 2
     sep #$20
 .a8
+    lda #$FF                    ; PROTOTYPE: the port moved, see `raw_seek`
+    sta f:MSU_SE_NEXT
+    sta f:MSU_SE_NEXT + 1
+    sta f:MSU_SE_NEXT + 2
     ldx #$0000
 other:
     lda f:MSU_STATE

@@ -556,6 +556,40 @@ ready:
 .proc lz2_field
 .a8
 .i16
+    lda #0
+    sta f:RAW_FIXED
+    lda #RAW_SPRITE
+    cpy #M_PTR_SPRITE_TILES
+    beq raw
+    lda #RAW_ABOVE
+    cpy #M_PTR_ABOVE_TILES
+    bne lz2
+raw:
+    phy
+    jsr raw_seek
+    ply                         ; `ply` leaves C alone
+    bcs lz2
+    ; Channel 0 at the port, fixed: the caller sets the length —the record's,
+    ; which `pack_raw.py` checked is the piece's— and ORs `RAW_FIXED` into
+    ; DMAP0.
+    rep #$20
+.a16
+    txa
+    clc
+    adc #2
+    jsr raw_advance
+    rep #$20
+.a16
+    lda #MSU_DATA
+    sta f:A1T0L
+    sep #$20
+.a8
+    lda #0
+    sta f:A1B0
+    lda #$08
+    sta f:RAW_FIXED
+    rtl
+lz2:
     jsr lz2_from_field
     pha
     lda #^LZ2_BUFFER
@@ -575,62 +609,197 @@ ready:
 .endproc
 
 
-; --- PROTOTYPE, branch chaja-msu-raw: not for merging --------------------------
+; --- PROTOTYPE, branch chaja-msu-raw-2: not for merging -------------------------
 ;
-; The map's background tiles and its grid, raw, by DMA from the MSU-1's data
-; port, when the `.msu` carries them: a post-processor (`append_raw.py`, in
-; the task `maps-uncompressed-in-the-msu`) writes, for map index i, at
-; $04000000 + i * $40000 the tiles' length and the tiles, and at + $20000 the
-; grid's two lengths —its first half, and its second half with `map_ram`
-; behind— and the bytes. A length of 0 (no slot: an emulator returns zeros
-; past the end) falls back to LZ2. Only to measure what loading raw costs.
-PROTO_RAW_TOP = $04
-; Seeks to map_current's slot, sub-slot A (0 tiles, 2 grid), and reads the
-; first length into X. C set if there is no MSU-1 or the length is 0.
-.proc proto_seek
+; Every map's background tiles, grid, ChipSet animation, upper layer and
+; sprites, raw, by DMA from the MSU-1's data port, when the `.msu` carries
+; them; LZ2 from the ROM, as always, when it does not. Nothing of the build
+; writes them: a post-processor does, after it —`pack_raw.py`, in the ports'
+; `abl/experiments/msu-raw/`, whose header has the layout—. The task is
+; `maps-uncompressed-in-the-msu` in the-advocate-work.
+;
+; In short: at `RAW_HEAD`, in the zeros that pad the `.msu`'s index, "RAWM"
+; and this ROM's header checksum, so a `.msu` packed for another build is not
+; taken. The directory goes in this ROM, `RAW_DIR`, zeros as built and
+; filled by the post-processor, which writes the checksum again: per map
+; index five 16-bit units of 256 bytes, one per piece, 0 for none. Far RAM
+; has 200 bytes left, not the 3 KB it takes, and a directory in the `.msu`
+; would cost a second seek per load. Each piece starts with its length —the
+; grid, with the two of its halves—, and a map's five go one behind the other
+; in the order `enter_map` reads them, so a load seeks once: the next piece
+; is in place, and the at most 255 bytes of padding up to its unit are read
+; and dropped. That is `MSU_SE_NEXT`, the same "where the port was left" the
+; sound effects keep, so whatever else moves the port makes the next piece
+; seek.
+;
+; The bytecode and the page table stay LZ2: see `lz2_grid`.
+RAW_HEAD = $FFF0
+RAW_GRID = 0                    ; a piece's byte in a directory entry
+RAW_TILES = 2
+RAW_ANIM = 4
+RAW_ABOVE = 6
+RAW_SPRITE = 8
+RAW_ENTRY = 10
+.pushseg
+.segment "FARBSS"
+RAW_OK: .res 1                  ; whether `RAW_DIR` is this ROM's
+RAW_FIXED: .res 1               ; `lz2_field`: $08 if channel 0 reads the port
+RAW_POS: .res 3                 ; where the piece being read starts
+.popseg
+.pushseg
+.segment "FAR4"                ; bank $FF: the one with room
+RAW_DIR: .res MAP_COUNT * RAW_ENTRY
+.popseg
+
+raw_magic:
+    .byte "RAWM"
+
+; At boot, after `msu_detect`.
+.proc raw_init
 .a8
 .i16
-    pha
+    lda #0
+    sta f:RAW_OK
+    sta f:RAW_FIXED
     lda f:MSU_HAS
     bne has
-    pla
-    sec
-    rts
+    rtl
 has:
-    lda #$FF                    ; see `lz2_msu`
+    rep #$20
+.a16
+    lda #RAW_HEAD
+    ldy #0
+    jsl f:msu_data_seek_l       ; with 8-bit A; C set if it ran out of time
+.a8
+    bcs no
+    ldx #0
+magic:
+    lda f:MSU_DATA
+    cmp f:raw_magic, x
+    bne no
+    inx
+    cpx #4
+    bcc magic
+    ldx #0
+sum:
+    lda f:MSU_DATA              ; the header's checksum complement and checksum
+    cmp f:$00FFDC, x
+    bne no
+    inx
+    cpx #4
+    bcc sum
+    lda #1
+    sta f:RAW_OK
+no:
+    lda #$FF                    ; the port moved: see `lz2_msu`
     sta f:MSU_SE_NEXT
     sta f:MSU_SE_NEXT + 1
     sta f:MSU_SE_NEXT + 2
-    lda #0
-    sta f:MSU_SEEK
-    sta f:MSU_SEEK + 1
+    rtl
+.endproc
+
+; The port at piece A (`RAW_GRID`…) of `map_current`, and its first 16 bits in
+; X: C clear. C set if there is none, and then nothing moved. `RAW_POS` is
+; left at where the piece starts, for `raw_advance`.
+.proc raw_seek
+.a8
+.i16
+    pha                         ; 1,s: the piece
+    lda f:RAW_OK
+    bne ok
+    pla
+    sec
+    rts
+ok:
     rep #$20
 .a16
     lda map_current
     asl a
-    asl a                       ; byte 2: (i & $3F) << 2, byte 3: TOP + i >> 6
+    pha                         ; 1,s: the index times 2; 3,s: the piece
+    asl a
+    asl a
+    clc
+    adc 1, s                    ; times RAW_ENTRY
+    sta 1, s
+    lda 3, s
+    and #$00FF
+    clc
+    adc 1, s
+    tax
+    pla
     sep #$20
 .a8
-    ora 1, s
-    sta f:MSU_SEEK + 2
+    pla
     rep #$20
 .a16
-    lda map_current
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    clc
-    adc #PROTO_RAW_TOP
+    lda f:RAW_DIR, x
+    bne has
     sep #$20
 .a8
-    sta f:MSU_SEEK + 3
-    pla
-wait:
-    lda f:MSU_STATE
-    bmi wait
+    sec
+    rts
+has:
+.a16
+    sta f:RAW_POS + 1           ; the unit: bytes 1 and 2
+    ; In place if the port was left between the unit before this one and
+    ; this one: what is in between is the padding.
+    lda f:MSU_SE_NEXT + 1
+    cmp f:RAW_POS + 1
+    beq same_unit
+    inc a
+    cmp f:RAW_POS + 1
+    bne seek
+    sep #$20
+.a8
+    lda f:MSU_SE_NEXT
+    beq seek                    ; a whole unit behind: seeking is cheaper
+    eor #$FF
+    inc a                       ; 256 minus where in the unit it was left
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+skip:
+    lda f:MSU_DATA
+    dex
+    bne skip
+    bra sought
+same_unit:
+.a16
+    sep #$20
+.a8
+    lda f:MSU_SE_NEXT
+    beq sought                  ; right at it
+seek:
+    sep #$20
+.a8
+    lda #0
+    sta f:RAW_POS
+    rep #$20
+.a16
+    lda f:RAW_POS + 2
+    and #$00FF
+    tay
+    lda f:RAW_POS
+    jsl f:msu_data_seek_l
+.a8
+    bcc sought
+    lda #$FF                    ; out of time: LZ2, and the port nowhere
+    sta f:MSU_SE_NEXT
+    sta f:MSU_SE_NEXT + 1
+    sta f:MSU_SE_NEXT + 2
+    sec
+    rts
+sought:
+.a8
+    lda #0
+    sta f:RAW_POS
+    lda #$FF                    ; while it moves; `raw_advance` says where
+    sta f:MSU_SE_NEXT
+    sta f:MSU_SE_NEXT + 1
+    sta f:MSU_SE_NEXT + 2
     lda f:MSU_DATA
     xba
     lda f:MSU_DATA
@@ -640,17 +809,27 @@ wait:
     tax
     sep #$20
 .a8
-    cpx #1                      ; C clear only for 0
-    bcc none
     clc
     rts
-none:
-    sec
+.endproc
+
+; The port will be left A bytes (16-bit A) past `RAW_POS`: noted in
+; `MSU_SE_NEXT`. Returns with 8-bit A.
+.proc raw_advance
+.a16
+    clc
+    adc f:RAW_POS
+    sta f:MSU_SE_NEXT
+    sep #$20
+.a8
+    lda f:RAW_POS + 2
+    adc #0
+    sta f:MSU_SE_NEXT + 2
     rts
 .endproc
 
 ; DMA channel 0 from the port, X bytes, to B-bus register A, DMAP in Y's low.
-.proc proto_dma
+.proc raw_dma
 .a8
 .i16
     sta f:BBAD0
@@ -672,15 +851,57 @@ none:
     rts
 .endproc
 
-.proc proto_backdrop
+.proc raw_backdrop
 .a8
 .i16
-    lda #0
-    jsr proto_seek
+    lda #RAW_TILES
+    jsr raw_seek
     bcs no
+    phx
+    cpx #0
+    beq none
     lda #$18                    ; VMDATAL, two registers
     ldy #$01
-    jsr proto_dma
+    jsr raw_dma
+none:
+    rep #$20
+.a16
+    pla
+    clc
+    adc #2
+    jsr raw_advance
+.a8
+    clc
+no:
+    rts
+.endproc
+
+.proc raw_anim
+.a8
+.i16
+    lda #RAW_ANIM
+    jsr raw_seek
+    bcs no
+    phx
+    cpx #0
+    beq none
+    lda #<ANIM_DRAWINGS
+    sta f:WMADDL
+    lda #>ANIM_DRAWINGS
+    sta f:WMADDM
+    lda #^ANIM_DRAWINGS & 1
+    sta f:WMADDH
+    lda #$80                    ; WMDATA
+    ldy #$00
+    jsr raw_dma
+none:
+    rep #$20
+.a16
+    pla
+    clc
+    adc #2
+    jsr raw_advance
+.a8
     clc
 no:
     rts
@@ -688,11 +909,11 @@ no:
 
 ; C clear with Y where the grid and its blocks ended in $7F, as `lz2_grid`'s
 ; third stream leaves it.
-.proc proto_grid
+.proc raw_grid
 .a8
 .i16
-    lda #2
-    jsr proto_seek
+    lda #RAW_GRID
+    jsr raw_seek
     bcs no
     phx                         ; the first half's
     lda f:MSU_DATA
@@ -701,7 +922,7 @@ no:
     xba
     rep #$20
 .a16
-    pha                         ; the second's
+    pha                         ; the second's, with `map_ram` behind
     sep #$20
 .a8
     lda #<GRID
@@ -718,7 +939,7 @@ no:
 .a8
     lda #$80                    ; WMDATA
     ldy #$00
-    jsr proto_dma
+    jsr raw_dma
     lda #<GRID_HIGH
     sta f:WMADDL
     lda #>GRID_HIGH
@@ -733,7 +954,15 @@ no:
 .a8
     lda #$80
     ldy #$00
-    jsr proto_dma
+    jsr raw_dma
+    rep #$20
+.a16
+    lda 1, s
+    clc
+    adc 3, s
+    clc
+    adc #4                      ; and the two lengths
+    jsr raw_advance
     rep #$20
 .a16
     pla
@@ -764,7 +993,7 @@ BACKDROP_TILES_PER_STREAM = LZ2_CAP_BACKDROP / 64 ; 64 bytes per 8-bit tile
 .proc lz2_backdrop
 .a8
 .i16
-    jsr proto_backdrop
+    jsr raw_backdrop
     bcs lz2
     rtl
 lz2:
@@ -840,6 +1069,10 @@ stream:
 .proc lz2_anim
 .a8
 .i16
+    jsr raw_anim
+    bcs lz2
+    rtl
+lz2:
     ldy #M_PTR_ANIM_TILES
     jsr lz2_from_field
     pha
@@ -873,7 +1106,7 @@ stream:
 .proc lz2_grid
 .a8
 .i16
-    jsr proto_grid
+    jsr raw_grid
     bcs lz2
     jmp code
 lz2:
