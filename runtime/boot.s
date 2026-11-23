@@ -190,7 +190,7 @@ counted:
     lda #$01
     sta MEMSEL                  ; the mirror's ROM, fast
     CALL0 msu_detect              ; does the music come from a track?
-    jsl f:raw_init + FAST        ; PROTOTYPE: maps raw in the `.msu`
+    jsl f:raw_init              ; PROTOTYPE: maps raw in the `.msu`
 .ifdef MSU_REQUIRED
     jsl f:msu_required          ; and if the game needs it: see msu1.s
 .endif

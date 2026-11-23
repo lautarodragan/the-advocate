@@ -566,28 +566,9 @@ ready:
     bne lz2
 raw:
     phy
-    jsr raw_seek
+    jsl f:raw_field
     ply                         ; `ply` leaves C alone
     bcs lz2
-    ; Channel 0 at the port, fixed: the caller sets the length —the record's,
-    ; which `pack_raw.py` checked is the piece's— and ORs `RAW_FIXED` into
-    ; DMAP0.
-    rep #$20
-.a16
-    txa
-    clc
-    adc #2
-    jsr raw_advance
-    rep #$20
-.a16
-    lda #MSU_DATA
-    sta f:A1T0L
-    sep #$20
-.a8
-    lda #0
-    sta f:A1B0
-    lda #$08
-    sta f:RAW_FIXED
     rtl
 lz2:
     jsr lz2_from_field
@@ -651,6 +632,10 @@ RAW_POS: .res 3                 ; where the piece being read starts
 RAW_DIR: .res MAP_COUNT * RAW_ENTRY
 .popseg
 
+; In bank $FF and reached with `jsl`: bank 1, where the loaders are, has no
+; room in the cartridges that need the MSU-1.
+.pushseg
+.segment "FAR4"
 raw_magic:
     .byte "RAWM"
 
@@ -873,7 +858,7 @@ none:
 .a8
     clc
 no:
-    rts
+    rtl
 .endproc
 
 .proc raw_anim
@@ -904,7 +889,7 @@ none:
 .a8
     clc
 no:
-    rts
+    rtl
 .endproc
 
 ; C clear with Y where the grid and its blocks ended in $7F, as `lz2_grid`'s
@@ -974,8 +959,38 @@ no:
 .a8
     clc
 no:
-    rts
+    rtl
 .endproc
+
+; `lz2_field`'s piece A raw: channel 0 at the port, fixed, and C clear; the
+; caller sets the length —the record's, which `pack_raw.py` checked is the
+; piece's— and ORs `RAW_FIXED` into DMAP0. C set if there is none.
+.proc raw_field
+.a8
+.i16
+    jsr raw_seek
+    bcs no
+    rep #$20
+.a16
+    txa
+    clc
+    adc #2
+    jsr raw_advance
+    rep #$20
+.a16
+    lda #MSU_DATA
+    sta f:A1T0L
+    sep #$20
+.a8
+    lda #0
+    sta f:A1B0
+    lda #$08
+    sta f:RAW_FIXED
+    clc
+no:
+    rtl
+.endproc
+.popseg
 
 ; The map's background tiles, to VRAM: they are decompressed into `LZ2_BUFFER`
 ; and uploaded by DMA one stream at a time. A background of more than
@@ -993,7 +1008,7 @@ BACKDROP_TILES_PER_STREAM = LZ2_CAP_BACKDROP / 64 ; 64 bytes per 8-bit tile
 .proc lz2_backdrop
 .a8
 .i16
-    jsr raw_backdrop
+    jsl f:raw_backdrop
     bcs lz2
     rtl
 lz2:
@@ -1069,7 +1084,7 @@ stream:
 .proc lz2_anim
 .a8
 .i16
-    jsr raw_anim
+    jsl f:raw_anim
     bcs lz2
     rtl
 lz2:
@@ -1106,7 +1121,7 @@ lz2:
 .proc lz2_grid
 .a8
 .i16
-    jsr raw_grid
+    jsl f:raw_grid
     bcs lz2
     jmp code
 lz2:
