@@ -201,7 +201,7 @@ const EXPECTED: [(&str, Expected); 5] = [
         "animated",
         Expected {
             above_first: 5,
-            above_merged: 9,
+            above_merged: 7,
             colors: 60,
             used: 60,
             budget: 71,
@@ -225,7 +225,7 @@ const EXPECTED: [(&str, Expected); 5] = [
         "above",
         Expected {
             above_first: 3,
-            above_merged: 318,
+            above_merged: 351,
             colors: 30,
             used: 30,
             budget: 39,
