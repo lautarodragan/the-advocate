@@ -264,6 +264,7 @@ TL_LAST_LINE = 212
 ; And until this one for the steps that are not a letter, which take longer:
 ; adopting a row or finishing one is some thirty lines.
 TL_LAST_STEP = 180
+TL_HI_LAST_START = 120          ; MULITA PROTOTYPE
 SLHV         = $2137            ; reading it latches the counters
 OPVCT        = $213D            ; the line, low byte and then bit 8
 ; How many pairs go up in one vblank, at most: they go after the screen's
@@ -1519,7 +1520,10 @@ late:
     lda TL_SWITCHED
     beq not_switched
     jsr tl_late_step            ; the copy takes up to some thirty lines
-    bcs busy
+    bcc not_late                ; MULITA: `busy` is out of reach now
+    clc
+    rts
+not_late:
     jsr tl_not_new
     jsr tl_recycle
 not_switched:
@@ -1534,6 +1538,14 @@ no_wait:
     bne busy
     jsr tl_late_step
     bcs busy
+    lda TL_HIRES                ; MULITA: in the wide mode a row's start
+    beq may_start               ; ends with the stage's 4 KB clear: it
+    lda TL_LEFT                 ; must not run into the vblank
+    bne may_start
+    jsr tl_line
+    cmp #TL_HI_LAST_START
+    bcs busy
+may_start:
     jsr tl_resolve
     bcc busy                    ; the frame ended first
     jsr tl_choose
