@@ -79,8 +79,8 @@ thread_local! {
 /// grouping a painting of Sunset Over Imdahl takes seconds, and its
 /// conversion asked for each one about eight times (2026-11-28). The key
 /// is the whole request, so an answer is never another request's;
-/// [`forget_reductions`] only keeps it from growing, and
-/// `crate::layers::forget` calls it with each map.
+/// [`forget_reductions`] only keeps it from growing: the conversion calls
+/// it with each map.
 pub(crate) fn reduce_colors(
     counts: &[(adeleine::Color, u64)],
     tiles: &[adeleine::Colors],
