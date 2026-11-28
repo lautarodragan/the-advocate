@@ -32,7 +32,7 @@ pub fn starting_page(event: &Event) -> Option<&EventPage> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Graphic {
     /// Character `index` of a CharSet, in pose `pose` —see
-    /// [`crate::charset::pose`]—.
+    /// [`crate::charset::page_pose`]—.
     CharSet { name: String, index: i32, pose: i32 },
     /// A plain tile of the ChipSet's upper layer: `tile` is 0 to 143, the id
     /// `UPPER + tile`. It is how doors, chests and much of the decoration are
@@ -43,7 +43,7 @@ pub enum Graphic {
 
 /// What `page` draws, or `None`: no CharSet and tile 0 is "no graphic".
 pub fn page_graphic(page: &EventPage) -> Option<Graphic> {
-    let pose = crate::charset::pose(page.character_direction, page.character_pattern);
+    let pose = crate::charset::page_pose(page);
     if !page.character_name.is_empty() {
         return Some(Graphic::CharSet {
             name: page.character_name.clone(),

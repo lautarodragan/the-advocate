@@ -198,3 +198,31 @@ fn a_tile_id_outside_every_block_is_entry_0() {
         assert_eq!(chip_index(id), entry, "{id}");
     }
 }
+
+/// A page with pattern 2, mid-step, facing down, of each animation type:
+/// RM2k draws it on that pattern only with a fixed graphic (4) or spinning
+/// (5); every other character stands on the middle one, feet together.
+#[test]
+fn a_character_stands_on_its_middle_pattern() {
+    use ditto::schema::{EventPage, EventPageAnimType, EventPageDirection, EventPageFrame};
+    use rm2k_rules::event::{page_graphic, Graphic};
+    for animation in 0..=6 {
+        let page = EventPage {
+            character_name: "People".into(),
+            character_direction: EventPageDirection::from_i32(2),
+            character_pattern: EventPageFrame::from_i32(2),
+            animation_type: EventPageAnimType::from_i32(animation),
+            ..Default::default()
+        };
+        let column = if matches!(animation, 4 | 5) { 2 } else { 1 };
+        assert_eq!(
+            page_graphic(&page),
+            Some(Graphic::CharSet {
+                name: "People".into(),
+                index: 0,
+                pose: 2 * 3 + column
+            }),
+            "animation type {animation}"
+        );
+    }
+}

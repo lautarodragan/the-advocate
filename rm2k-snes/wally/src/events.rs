@@ -108,7 +108,7 @@ pub fn events(
                         .cloned()
                         .unwrap_or_else(|| p.character_name.clone()),
                     index: p.character_index,
-                    pose: rm2k_rules::charset::pose(p.character_direction, p.character_pattern),
+                    pose: rm2k_rules::charset::page_pose(p),
                     layer: p.layer.to_i32(),
                     speed: p.move_speed.to_i32(),
                     animation: p.animation_type.to_i32(),
@@ -468,5 +468,34 @@ mod tests {
             vec![page("Guard", vec![]), page("Guard", vec!["switch_a"])],
         );
         assert!(!collect_npcs(&[same], "tiles", &[0; 10200])[0].changes);
+    }
+
+    /// A page with pattern 2, mid-step, facing down, of each animation
+    /// type: it is baked or drawn on that pattern only with a fixed graphic
+    /// (4) or spinning (5); every other character stands on the middle one.
+    #[test]
+    fn a_character_stands_on_its_middle_pattern() {
+        use ditto::schema::{EventPageAnimType, EventPageDirection, EventPageFrame};
+        for animation in 0..=6 {
+            let dump = DumpEvent {
+                id: 1,
+                pages: vec![EventPage {
+                    id: 1,
+                    character_name: "People".into(),
+                    character_direction: EventPageDirection::from_i32(2),
+                    character_pattern: EventPageFrame::from_i32(2),
+                    animation_type: EventPageAnimType::from_i32(animation),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let column = if matches!(animation, 4 | 5) { 2 } else { 1 };
+            let read = events(&[dump], &BTreeMap::new(), false);
+            assert_eq!(
+                read[0].pages[0].pose,
+                2 * 3 + column,
+                "animation type {animation}"
+            );
+        }
     }
 }
