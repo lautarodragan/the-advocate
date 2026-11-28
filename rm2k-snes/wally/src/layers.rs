@@ -529,6 +529,7 @@ thread_local! {
 /// Empties [`Memos`]: what a map's conversion answered is not another's.
 pub fn forget() {
     MEMOS.with_borrow_mut(|m| *m = Memos::default());
+    crate::background::forget_reductions();
 }
 
 /// The cells of map `raw` whose tiles above the hero can go below: those

@@ -45,8 +45,7 @@ fn reduce_places(
     places: &[BTreeSet<Color>],
 ) -> Result<(Vec<HashMap<Color, Color>>, Vec<Vec<Color>>, Vec<Merge>)> {
     let totals = counts(grids);
-    let reduced =
-        adeleine::reduce_colors(&totals, places, MAX_MAP_PALETTES, adeleine::USABLE_COLORS)?;
+    let reduced = super::reduce_colors(&totals, places, MAX_MAP_PALETTES, adeleine::USABLE_COLORS)?;
     let mappings = places
         .iter()
         .zip(&reduced.tiles)

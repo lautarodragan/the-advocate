@@ -56,3 +56,54 @@ impl From<adeleine::PaletteMerge> for Merge {
         }
     }
 }
+
+/// One `adeleine::reduce_colors` request, whole: what [`reduce_colors`]
+/// remembers it by.
+type Reduction = (
+    Vec<(adeleine::Color, u64)>,
+    Vec<adeleine::Colors>,
+    usize,
+    usize,
+);
+
+thread_local! {
+    /// What [`reduce_colors`] already answered on this thread since the
+    /// last [`forget_reductions`].
+    static REDUCED: std::cell::RefCell<Vec<(Reduction, adeleine::Reduced)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// `adeleine::reduce_colors`, remembered. A map's conversion draws and
+/// converts its background once for every way, layout and set of still
+/// events it tries, and most of those ask Adeleine the same grouping again;
+/// grouping a painting of Sunset Over Imdahl takes seconds, and its
+/// conversion asked for each one about eight times (2026-11-28). The key
+/// is the whole request, so an answer is never another request's;
+/// [`forget_reductions`] only keeps it from growing, and
+/// `crate::layers::forget` calls it with each map.
+pub(crate) fn reduce_colors(
+    counts: &[(adeleine::Color, u64)],
+    tiles: &[adeleine::Colors],
+    limit: usize,
+    per_palette: usize,
+) -> adeleine::Result<adeleine::Reduced> {
+    let known = REDUCED.with_borrow(|memo| {
+        memo.iter()
+            .find(|((c, t, l, p), _)| {
+                *l == limit && *p == per_palette && c.as_slice() == counts && t.as_slice() == tiles
+            })
+            .map(|(_, reduced)| reduced.clone())
+    });
+    if let Some(reduced) = known {
+        return Ok(reduced);
+    }
+    let reduced = adeleine::reduce_colors(counts, tiles, limit, per_palette)?;
+    let key = (counts.to_vec(), tiles.to_vec(), limit, per_palette);
+    REDUCED.with_borrow_mut(|memo| memo.push((key, reduced.clone())));
+    Ok(reduced)
+}
+
+/// Empties what [`reduce_colors`] remembers on this thread.
+pub fn forget_reductions() {
+    REDUCED.with_borrow_mut(Vec::clear);
+}
