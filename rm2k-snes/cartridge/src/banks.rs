@@ -57,6 +57,16 @@ pub const BANK_SIZE: usize = 0x10000;
 /// Half a bank: the data that shares a bank with something else gets this.
 pub const HALF: usize = 0x8000;
 
+/// The bytes at the end of `$FF`, the last bank of the 24-bit address
+/// space, the packing leaves empty. The runtime reads tables at a constant
+/// offset past their label —`lda f:share_data + 4, x`— and some are one
+/// byte long when the game has nothing for them: on `$FF:FFFF` that operand
+/// is past 24 bits, and ld65 refuses to link with a range error. It
+/// happened to A Blurred Line's release twice on 2026-11-28, with
+/// `message_face_ptr` and `share_data`, when a change to its maps left the
+/// packing ending on that byte. 256 covers any offset of a byte.
+pub const TOP_GUARD: usize = 0x100;
+
 /// The cartridge: 8 MB.
 pub const ROM_SIZE: usize = 0x800000;
 
@@ -988,9 +998,19 @@ struct Packer<'a> {
     banks: Vec<Bank>,
 }
 
+/// What the packing may fill of `slot`: all of it, but for [`TOP_GUARD`]
+/// at the end of the address space.
+fn room(slot: &Slot) -> usize {
+    if slot.address() + slot.size == 1 << 24 {
+        slot.size - TOP_GUARD
+    } else {
+        slot.size
+    }
+}
+
 impl Packer<'_> {
     fn capacity(&self, bank: usize) -> usize {
-        self.slots[self.banks[bank].slot].size
+        room(&self.slots[self.banks[bank].slot])
     }
 
     fn take(&mut self, slot: usize) -> usize {
@@ -1005,7 +1025,7 @@ impl Packer<'_> {
 
     /// A new bank: the first free slot where `need` bytes fit.
     fn open(&mut self, need: usize) -> Result<usize, String> {
-        match (0..self.slots.len()).find(|&k| !self.taken[k] && self.slots[k].size >= need) {
+        match (0..self.slots.len()).find(|&k| !self.taken[k] && room(&self.slots[k]) >= need) {
             Some(k) => Ok(self.take(k)),
             // Without this the one complaining is `ld65`, with an internal
             // error that does not say that space ran out.

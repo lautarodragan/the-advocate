@@ -59,13 +59,19 @@ pub fn tile_name(chipset: &str, index: i32) -> String {
 
 /// What a page draws: `(CharSet, index, pose)`, or None if nothing. Those
 /// drawn with a ChipSet tile go with a made-up CharSet; tile 0 is "no
-/// graphic". The walk is four phases over three columns: the fourth draws
-/// the second.
+/// graphic". The pose's column is the pattern the page stands on, which is
+/// its own only with a fixed graphic or spinning —see
+/// `rm2k_rules::charset::standing_pattern`—.
 pub fn page_graphic(page: &crate::game::Page, chipset: &str) -> Option<Graphic> {
+    use ditto::schema::{EventPageAnimType, EventPageFrame};
+    use rm2k_rules::charset::{column, standing_pattern};
     if page.character_name.is_empty() && page.character_index == 0 {
         return None;
     }
-    let column = if page.pattern == 3 { 1 } else { page.pattern };
+    let column = column(standing_pattern(
+        EventPageAnimType::from_i32(page.animation_type),
+        EventPageFrame::from_i32(page.pattern),
+    ));
     Some(if page.character_name.is_empty() {
         (
             tile_name(chipset, page.character_index),
@@ -1537,4 +1543,43 @@ pub fn write_adeleine(dir: &Path, maps: &[MapInfo]) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A page with pattern 2, mid-step, facing down, of each animation
+    /// type: RM2k draws it on that pattern only with a fixed graphic (4)
+    /// or spinning (5); every other character stands on the middle one,
+    /// feet together. ABL's Hover-Tram row is this: `Future3` 6, animation
+    /// 0, pattern 2.
+    #[test]
+    fn a_character_stands_on_its_middle_pattern() {
+        for animation_type in 0..=6 {
+            let page = crate::game::Page {
+                id: 1,
+                character_name: "Future3".into(),
+                dump_name: "Future3".into(),
+                character_index: 6,
+                direction: 2,
+                pattern: 2,
+                layer: 1,
+                animation_type,
+                translucent: false,
+                trigger: 0,
+                commands: Vec::new(),
+            };
+            let column = if matches!(animation_type, 4 | 5) {
+                2
+            } else {
+                1
+            };
+            assert_eq!(
+                page_graphic(&page, "chipset"),
+                Some(("Future3".to_string(), 6, 2 * 3 + column)),
+                "animation type {animation_type}"
+            );
+        }
+    }
 }
