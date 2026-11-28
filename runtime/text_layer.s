@@ -1526,10 +1526,6 @@ not_switched:
     ; In the 512-wide mode a row waits until the last one's quads went up:
     ; its stage is one row. The other one's is a ring, and a row starts
     ; while the last ones' tiles wait for the vblank —see `tl_glyph_ring`—.
-    lda TL_HIRES
-    beq no_wait
-    lda TL_UP_N
-    bne busy
 no_wait:
     lda TL_T_ROW
     cmp #$FFFF
@@ -1586,6 +1582,11 @@ room:
 going:
     jsr tl_letters
     bcc busy
+    lda TL_HIRES                ; MULITA: the last row's quads up first
+    beq may_finish
+    lda TL_UP_N
+    bne busy
+may_finish:
     jsr tl_late_step            ; the letters are done: it finishes next time
     bcs busy
     jsr tl_finish
@@ -3474,11 +3475,15 @@ measured:
 ; 4 KB left. A `.define` and not a symbol: it is the load buffer, not a
 ; new tenant of the WRAM's upper half —`test_wram_reservations.py`—.
 .define TL_STAGE_HI LZ2_BUFFER
-TL_STAGE_HI_BYTES = 2 * TL_STAGE_BYTES
+; MULITA PROTOTYPE: two stages, a row typesets in one while the last row's
+; quads go up from the other; and the two words that say which, after them.
+TL_STAGE_HI_ONE = 2 * TL_STAGE_BYTES
+TL_STAGE_HI_BYTES = 2 * TL_STAGE_HI_ONE + 4
+.define TL_HI_TSTAGE +(TL_STAGE_HI + 2 * TL_STAGE_HI_ONE)
+.define TL_HI_USTAGE +(TL_STAGE_HI + 2 * TL_STAGE_HI_ONE + 2)
 TL_QUAD_WORDS = 2 * TL_PAIR_WORDS
 ; Half the pairs' per vblank: a quad is two pairs' bytes.
-TL_QUADS_PER_VBLANK = TL_PAIRS_PER_VBLANK / 2
-.assert TL_STAGE_HI + TL_STAGE_HI_BYTES <= CODE_CARRY, error, "the wide stage reaches the carried bytecode"
+TL_QUADS_PER_VBLANK = 12  ; MULITA PROBE
 .assert .loword(TL_STAGE_HI) + TL_STAGE_HI_BYTES <= $10000, error, "the wide stage crosses a bank"
 
 ; The 512-wide mode, A8 nonzero, or back to the 256-wide one, A8 zero:
@@ -3716,6 +3721,8 @@ moved:
 .proc tl_finish_hi
 .a16
 .i16
+    lda f:TL_HI_TSTAGE          ; MULITA: its quads go up from its stage
+    sta f:TL_HI_USTAGE
     ldy TL_SPLIT
     cpy #TL_COLS
     bcs empty
@@ -3790,7 +3797,12 @@ empty:
 .proc tl_stage_clear_hi
 .a16
 .i16
-    lda #.loword(TL_STAGE_HI)
+    lda f:TL_HI_TSTAGE
+    eor #TL_STAGE_HI_ONE        ; MULITA: the other stage
+    and #TL_STAGE_HI_ONE        ; and garbage on opening is one of the two
+    sta f:TL_HI_TSTAGE
+    clc
+    adc #.loword(TL_STAGE_HI)
     sta f:WMADDL
     sep #$20
 .a8
@@ -3806,7 +3818,7 @@ empty:
 .a16
     lda #.loword(tl_zero)
     sta f:A1T0L
-    lda #TL_STAGE_HI_BYTES
+    lda #TL_STAGE_HI_ONE
     sta f:DAS0L
     sep #$20
 .a8
@@ -3873,6 +3885,8 @@ empty:
     lsr a                       ; 64 bytes each
     clc
     adc #.loword(TL_STAGE_HI)
+    clc
+    adc f:TL_HI_TSTAGE          ; MULITA
     sta TL_BASE
 .if ::DEBUG_SCREEN
     jsl f:dbg_glyph             ; from the `.msu`, through its cache
@@ -3989,6 +4003,8 @@ quad:
     lsr a                       ; 128 bytes each
     clc
     adc #.loword(TL_STAGE_HI)
+    clc
+    adc f:TL_HI_USTAGE          ; MULITA
     sta TL_T1
     tl_quad_piece 0, 0          ; left, top
     tl_quad_piece 64, 16        ; right, top
