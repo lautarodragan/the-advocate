@@ -3,7 +3,7 @@
 //! It holds 4 characters across by 2 down; each one takes 72x128 and has 12
 //! poses, 3 walking columns by 4 directions, of 24x32 each.
 
-use ditto::schema::{EventPageDirection, EventPageFrame};
+use ditto::schema::{EventPage, EventPageAnimType, EventPageDirection, EventPageFrame};
 
 /// A pose.
 pub const POSE_WIDTH: i32 = 24;
@@ -34,6 +34,28 @@ pub fn column(pattern: EventPageFrame) -> i32 {
 /// left—.
 pub fn pose(direction: EventPageDirection, pattern: EventPageFrame) -> i32 {
     direction.to_i32() * 3 + column(pattern)
+}
+
+/// The pattern a page stands on. RM2k takes the page's own only when its
+/// animation is a fixed graphic or spins; any other character starts on the
+/// middle one, feet together, and goes back to it whenever it stops
+/// —easyrpg's `Game_Event::SetupFromPage` and `ResetAnimation`, and RPG_RT
+/// draws it so—. The page's pattern of a walking character is only what
+/// the editor shows.
+pub fn standing_pattern(animation: EventPageAnimType, pattern: EventPageFrame) -> EventPageFrame {
+    match animation {
+        EventPageAnimType::FixedGraphic | EventPageAnimType::Spin => pattern,
+        _ => EventPageFrame::Middle,
+    }
+}
+
+/// The pose a page draws its character on when it becomes active: its
+/// direction and the pattern it stands on —see [`standing_pattern`]—.
+pub fn page_pose(page: &EventPage) -> i32 {
+    pose(
+        page.character_direction,
+        standing_pattern(page.animation_type, page.character_pattern),
+    )
 }
 
 /// Where character `index`, 0 to 7, starts in the CharSet.

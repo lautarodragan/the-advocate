@@ -696,3 +696,25 @@ fn without_anything_for_the_msu_there_is_no_region() {
     assert_eq!((packing.spilled, region.is_none()), (0, true));
     assert!(!out.contains("MSU_SPILL_AT"), "{out}");
 }
+
+#[test]
+fn nothing_ends_on_the_last_byte_of_the_address_space() {
+    // `lda f:share_data + 4, x` over a one-byte table on `$FF:FFFF` is an
+    // operand past 24 bits, and ld65 refuses to link: the last
+    // `TOP_GUARD` bytes of `$FF` are left empty.
+    let slots = [
+        Slot {
+            bank: 0xFF,
+            start: 0x8000,
+            size: HALF,
+        },
+        whole(0x42),
+    ];
+    let fill = HALF - banks::TOP_GUARD;
+    let text = rodata()
+        + &format!(".block {fill}\nbig:\n     .res {fill}\n")
+        + ".block 1\ntail:\n     .byte $00\n";
+    let (out, _) = resolve_into(&[&text], &slots).unwrap();
+    assert!(bank(&out[0], 0xFF).contains("big:"), "{}", out[0]);
+    assert!(bank(&out[0], 0x42).contains("tail:"), "{}", out[0]);
+}

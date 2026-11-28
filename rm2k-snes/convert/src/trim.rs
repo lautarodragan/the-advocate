@@ -288,8 +288,7 @@ pub fn painted_piece(e: &schema::Event) -> bool {
         (
             p.character_name.clone(),
             p.character_index,
-            p.character_direction.to_i32(),
-            p.character_pattern.to_i32(),
+            rm2k_rules::charset::page_pose(p),
             p.translucent,
             p.layer.to_i32(),
         )
