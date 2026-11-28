@@ -159,29 +159,38 @@ pub fn reduce_colors(
         .filter_map(|(i, tile)| (!tile.is_empty()).then_some(i))
         .collect();
     let groups = limit.min(active.len());
-    let mut assigned = initial_groups(tiles, &weights, &active, groups);
-    // The palettes of the groups as they are now: choosing them is most of
-    // the time, so it is done once per assignment, the last one included.
-    let mut palettes = choose_palettes(tiles, &weights, &active, &assigned, groups, per_palette);
-    for _ in 0..12 {
-        let mut next: Vec<usize> = active
+    // The refinement settles on the first local minimum its start leads to,
+    // and more rounds change nothing: on A Blurred Line's map 3 the
+    // farthest-first start spent a whole palette on white and Core's blood
+    // came out brown. So it starts again from other centres and keeps the
+    // grouping its own cost likes best —the research "Is there a better
+    // palette grouping?" in the book—. Start 0 is the farthest-first one and
+    // wins every tie, so a picture no other start improves comes out as it
+    // did before the restarts.
+    let mut best: Option<(u128, Vec<usize>, Vec<Colors>)> = None;
+    let mut seen = BTreeSet::new();
+    for start in 0..starts(active.len(), groups) {
+        let Some((assigned, palettes)) = refine(
+            tiles,
+            &weights,
+            &active,
+            groups,
+            per_palette,
+            start,
+            &mut seen,
+        ) else {
+            continue;
+        };
+        let cost: u128 = active
             .iter()
-            .map(|&i| {
-                palettes
-                    .iter()
-                    .enumerate()
-                    .min_by_key(|(g, palette)| (tile_cost(&weights[i], palette), *g))
-                    .map(|(g, _)| g)
-                    .expect("there is at least one palette")
-            })
-            .collect();
-        fill_empty_groups(&mut next, &active, tiles, &weights, &palettes, groups);
-        if next == assigned {
-            break;
+            .zip(&assigned)
+            .map(|(&i, &g)| tile_cost(&weights[i], &palettes[g]))
+            .sum();
+        if best.as_ref().is_none_or(|(b, _, _)| cost < *b) {
+            best = Some((cost, assigned, palettes));
         }
-        assigned = next;
-        palettes = choose_palettes(tiles, &weights, &active, &assigned, groups, per_palette);
     }
+    let (_, assigned, palettes) = best.expect("there is at least one start");
 
     // An iteration may leave a group empty. Empty palettes buy nothing and
     // would make their indices depend on an implementation detail.
@@ -237,6 +246,96 @@ pub fn reduce_colors(
         tiles: decided,
         merges,
     })
+}
+
+/// How many groupings `reduce_colors` tries: the farthest-first start and
+/// `RESTARTS` more, or that one alone when there is nothing to choose —one
+/// group, or as many groups as tiles—.
+///
+/// Fifteen is where more stopped paying, measured on 2026-11-28 over every
+/// grouping the nine ports and the test game ask for: the mean cost per
+/// call against start 0's went 86.9% with 5 restarts, 85.7 with 10, 85.0
+/// with 15, 84.5 with 20 and with 40, and the time grows with the starts.
+/// A Blurred Line's map 3, whose blood was the reason, finds its grouping
+/// at the thirteenth. The measurement is in
+/// `tasks/adeleine-s-grouping-settles-on-its-first-start.md` of
+/// the-advocate-work.
+const RESTARTS: usize = 15;
+
+fn starts(tiles: usize, groups: usize) -> usize {
+    if groups <= 1 || groups >= tiles {
+        1
+    } else {
+        1 + RESTARTS
+    }
+}
+
+/// One grouping from start `start`: its first centres, k-means over the
+/// tiles' mean colours, and up to 12 rounds of moving each tile to the
+/// palette that costs it least and choosing the palettes again.
+///
+/// `None` when it reaches a grouping an earlier start already went
+/// through —`seen`, with the groups numbered in order of appearance—:
+/// from there it would go where that one went, and most random starts do,
+/// so each is cut there instead of choosing its palettes twelve more times.
+/// Only earlier starts count, so start 0 always runs whole.
+fn refine(
+    tiles: &[Colors],
+    weights: &[BTreeMap<Color, u64>],
+    active: &[usize],
+    groups: usize,
+    per_palette: usize,
+    start: usize,
+    seen: &mut BTreeSet<Vec<usize>>,
+) -> Option<(Vec<usize>, Vec<Colors>)> {
+    let mut assigned = initial_groups(tiles, weights, active, groups, start);
+    let mut path = vec![relabelled(&assigned)];
+    if seen.contains(&path[0]) {
+        return None;
+    }
+    // The palettes of the groups as they are now: choosing them is most of
+    // the time, so it is done once per assignment, the last one included.
+    let mut palettes = choose_palettes(tiles, weights, active, &assigned, groups, per_palette);
+    for _ in 0..12 {
+        let mut next: Vec<usize> = active
+            .iter()
+            .map(|&i| {
+                palettes
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(g, palette)| (tile_cost(&weights[i], palette), *g))
+                    .map(|(g, _)| g)
+                    .expect("there is at least one palette")
+            })
+            .collect();
+        fill_empty_groups(&mut next, active, tiles, weights, &palettes, groups);
+        if next == assigned {
+            break;
+        }
+        let key = relabelled(&next);
+        if seen.contains(&key) {
+            seen.extend(path);
+            return None;
+        }
+        path.push(key);
+        assigned = next;
+        palettes = choose_palettes(tiles, weights, active, &assigned, groups, per_palette);
+    }
+    seen.extend(path);
+    Some((assigned, palettes))
+}
+
+/// The grouping with its groups numbered in the order they first appear,
+/// so two that only differ in the numbers are the same.
+fn relabelled(assigned: &[usize]) -> Vec<usize> {
+    let mut names = BTreeMap::new();
+    assigned
+        .iter()
+        .map(|&g| {
+            let next = names.len();
+            *names.entry(g).or_insert(next)
+        })
+        .collect()
 }
 
 fn fill_empty_groups(
@@ -331,32 +430,13 @@ fn initial_groups(
     weights: &[BTreeMap<Color, u64>],
     active: &[usize],
     groups: usize,
+    start: usize,
 ) -> Vec<usize> {
     let means: Vec<_> = weights.iter().map(mean).collect();
-    let canonical = |a: usize, b: usize| tiles[a].cmp(&tiles[b]).then(a.cmp(&b));
-    let first = *active
-        .iter()
-        .max_by(|&&a, &&b| means[a].1.cmp(&means[b].1).then_with(|| canonical(b, a)))
-        .expect("there is an active tile");
-    let mut centres = vec![first];
-    while centres.len() < groups {
-        let next = *active
-            .iter()
-            .filter(|i| !centres.contains(i))
-            .max_by(|&&a, &&b| {
-                let far = |i: usize| -> u128 {
-                    centres
-                        .iter()
-                        .map(|&c| mean_distance(means[i], means[c]))
-                        .min()
-                        .unwrap_or(0)
-                        * means[i].1
-                };
-                far(a).cmp(&far(b)).then_with(|| canonical(b, a))
-            })
-            .expect("there are enough active tiles");
-        centres.push(next);
-    }
+    let centres = match start {
+        0 => farthest_first(tiles, active, &means, groups),
+        _ => drawn_centres(tiles, active, groups, start),
+    };
 
     let mut assigned: Vec<usize> = active
         .iter()
@@ -414,6 +494,83 @@ fn initial_groups(
         assigned = next;
     }
     assigned
+}
+
+/// The first centres of start 0: the heaviest tile, then each time the one
+/// farthest from the centres so far, weighted by its pixels.
+fn farthest_first(
+    tiles: &[Colors],
+    active: &[usize],
+    means: &[([u128; 3], u128)],
+    groups: usize,
+) -> Vec<usize> {
+    let canonical = |a: usize, b: usize| tiles[a].cmp(&tiles[b]).then(a.cmp(&b));
+    let first = *active
+        .iter()
+        .max_by(|&&a, &&b| means[a].1.cmp(&means[b].1).then_with(|| canonical(b, a)))
+        .expect("there is an active tile");
+    let mut centres = vec![first];
+    while centres.len() < groups {
+        let next = *active
+            .iter()
+            .filter(|i| !centres.contains(i))
+            .max_by(|&&a, &&b| {
+                let far = |i: usize| -> u128 {
+                    centres
+                        .iter()
+                        .map(|&c| mean_distance(means[i], means[c]))
+                        .min()
+                        .unwrap_or(0)
+                        * means[i].1
+                };
+                far(a).cmp(&far(b)).then_with(|| canonical(b, a))
+            })
+            .expect("there are enough active tiles");
+        centres.push(next);
+    }
+    centres
+}
+
+/// The first centres of every other start: `groups` tiles of distinct
+/// colours drawn by a linear congruential generator seeded with the start,
+/// so the same request gets the same starts on every run and machine. The
+/// tiles are taken in their colours' order, not the order they were handed
+/// in, so the answer depends on which tiles there are, as `try_pack`'s does.
+fn drawn_centres(tiles: &[Colors], active: &[usize], groups: usize, start: usize) -> Vec<usize> {
+    let mut distinct: Vec<usize> = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut order = active.to_vec();
+    order.sort_by(|&a, &b| tiles[a].cmp(&tiles[b]).then(a.cmp(&b)));
+    for i in order {
+        if seen.insert(&tiles[i]) {
+            distinct.push(i);
+        }
+    }
+    let step = |state: u64| {
+        state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407)
+    };
+    let mut state = step(start as u64);
+    let mut centres = Vec::with_capacity(groups);
+    while centres.len() < groups.min(distinct.len()) {
+        state = step(state);
+        let k = distinct[((state >> 33) as usize) % distinct.len()];
+        if !centres.contains(&k) {
+            centres.push(k);
+        }
+    }
+    // Fewer distinct tiles than groups: the repeats are centres too, as
+    // `farthest_first` would take them, so every group has one.
+    for &i in active {
+        if centres.len() == groups {
+            break;
+        }
+        if !centres.contains(&i) {
+            centres.push(i);
+        }
+    }
+    centres
 }
 
 fn choose_palettes(
@@ -869,5 +1026,63 @@ mod tests {
         assert!(first.palettes.len() <= 3);
         assert!(first.palettes.iter().all(|palette| palette.len() <= 4));
         assert!(first.tiles.iter().all(|tile| tile.palette.is_some()));
+    }
+
+    /// The restarts keep the grouping the cost likes best, and start 0 is
+    /// one of them: the answer never costs more than the farthest-first
+    /// start alone, and on some pictures it costs less —on A Blurred
+    /// Line's map 3 it is what gives Core's blood a red—.
+    #[test]
+    fn restarting_never_costs_more_than_the_first_start() {
+        let mut dice = Dice(0x2545_F491_4F6C_DD1D);
+        let mut cheaper = 0;
+        for case in 0..60 {
+            let mut counts: BTreeMap<Color, u64> = BTreeMap::new();
+            let tiles: Vec<Colors> = (0..24)
+                .map(|_| {
+                    (0..2 + dice.roll(5))
+                        .map(|_| {
+                            let colour = [0, 0, 0].map(|_: u8| dice.roll(32) as u8 * 8);
+                            *counts.entry(colour).or_default() += 1 + dice.roll(50);
+                            colour
+                        })
+                        .collect()
+                })
+                .collect();
+            let counts: Vec<(Color, u64)> = counts.into_iter().collect();
+            let (limit, per) = (3, 4);
+            let weights = tile_weights(&counts, &tiles).unwrap();
+            let active: Vec<usize> = (0..tiles.len()).collect();
+            let cost = |assigned: &[usize], palettes: &[Colors]| -> u128 {
+                active
+                    .iter()
+                    .zip(assigned)
+                    .map(|(&i, &g)| tile_cost(&weights[i], &palettes[g]))
+                    .sum()
+            };
+            let (assigned, palettes) = refine(
+                &tiles,
+                &weights,
+                &active,
+                limit,
+                per,
+                0,
+                &mut BTreeSet::new(),
+            )
+            .unwrap();
+            let first = cost(&assigned, &palettes);
+            let reduced = reduce_colors(&counts, &tiles, limit, per).unwrap();
+            let answer: u128 = reduced
+                .merges
+                .iter()
+                .map(|m| u128::from(m.pixels) * luma_distance(m.victim, m.target) as u128)
+                .sum();
+            assert!(answer <= first, "case {case}: {answer} against {first}");
+            cheaper += usize::from(answer < first);
+        }
+        assert!(
+            cheaper > 0,
+            "no picture was grouped better than by the first start"
+        );
     }
 }
