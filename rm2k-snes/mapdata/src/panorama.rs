@@ -14,7 +14,7 @@
 //!   +3  byte   bit 0: it loops across; bit 1: down; bit 2: the map raised
 //!              what it draws above the hero to BG1 priority 1; bit 3: it
 //!              is the map's veil, which goes with the screen —see
-//!              `veil.s`—
+//!              `veil.s`—; bit 4: that veil has holes
 //!   +4  word   how far it moves on its own each frame, signed, in 1/32 px:
 //!              RM2k's speed `s` is -(1 << s), or 1 << -s if negative
 //!   +6  word   and down
@@ -272,7 +272,8 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
             let flags = u8::from(pic.looped[0])
                 | (u8::from(pic.looped[1]) << 1)
                 | (u8::from(p.above_bg1) << 2)
-                | (u8::from(p.veil) << 3);
+                | (u8::from(p.veil) << 3)
+                | (u8::from(p.holed) << 4);
             let words = |v: &[i64]| {
                 v.iter()
                     .map(|w| format!("${:04X}", w & 0xFFFF))

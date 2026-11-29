@@ -1154,11 +1154,21 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
                 "at 50 % where RM2k shows it at {} %",
                 100 - v.transparency
             )];
+            if v.fades {
+                lost.push(
+                    "hidden, then at half halfway through a fade RM2k makes smooth".to_string(),
+                );
+            }
             if v.wave {
                 lost.push("still where RM2k waves it".to_string());
             }
             lost.push(format!(
-                "over every sprite; and the map flattened under it, {} pixels on the wrong side of the hero",
+                "{}; and the map flattened under it, {} pixels on the wrong side of the hero",
+                if v.holed {
+                    "under the characters and what the map draws above the hero"
+                } else {
+                    "over every sprite"
+                },
                 layers.panorama_above_lost
             ));
             losses.push((

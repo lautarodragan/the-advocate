@@ -3892,7 +3892,9 @@ fn picture_wait(p: &[i32]) -> Step<Vec<u8>> {
 /// OP_VEIL  kind, x, y, frames: VEIL_SHOW puts the veil up with BG2's
 ///          scroll at (x, y); VEIL_MOVE moves it there in `frames`, in a
 ///          straight line, and does not wait —an OP_DELAY goes after, as
-///          with OP_PICTURE_MOVE—; VEIL_ERASE takes it down.
+///          with OP_PICTURE_MOVE—; VEIL_ERASE takes it down. With
+///          VEIL_UNSEEN, a show or a move at transparency over 75: up, and
+///          not seen at its end.
 /// ```
 ///
 /// **The scroll is worked out here**: a veil is placed by constants, and its
@@ -3902,7 +3904,9 @@ fn picture_wait(p: &[i32]) -> Step<Vec<u8>> {
 /// Its show's tone and transparency are the conversion's, which drew them in
 /// and picked the veil only if every show has the same: see `veil_for_map`
 /// in rm2k-snes-convert. A move keeps them: the converter takes no veil
-/// whose moves change them.
+/// whose moves change them. Its transparency is seen —from 25 to 75, the
+/// console's half— or not —100—, which is what the converter lets through,
+/// so the line is drawn between them, at 75.
 fn compile_veil(cmd: &Command, pictures: &Pictures) -> Step<Option<Vec<u8>>> {
     let Some(veil) = &pictures.veil else {
         return Ok(None);
@@ -3919,6 +3923,10 @@ fn compile_veil(cmd: &Command, pictures: &Pictures) -> Step<Option<Vec<u8>>> {
             (i64::from(veil.half.1) - cy) as i16,
         )
     };
+    let unseen = |p: &[i32]| match p.get(6) {
+        Some(&t) if t > VEIL_SEEN_MAX => VEIL_UNSEEN,
+        _ => 0,
+    };
     let op = |kind: u8, (x, y): (i16, i16), frames: u16| {
         let mut out = vec![OP_VEIL, kind];
         out.extend(x.to_le_bytes());
@@ -3932,14 +3940,14 @@ fn compile_veil(cmd: &Command, pictures: &Pictures) -> Step<Option<Vec<u8>>> {
             {
                 return Ok(None);
             }
-            Ok(Some(op(VEIL_SHOW, scroll(p[2], p[3]), 0)))
+            Ok(Some(op(VEIL_SHOW | unseen(p), scroll(p[2], p[3]), 0)))
         }
         MOVE_PICTURE => {
             if p.len() < 15 || p[1] != 0 {
                 return Ok(None);
             }
             let frames = i64::from(p[14].clamp(0, 10000)) * FRAMES_PER_TENTH;
-            let mut out = op(VEIL_MOVE, scroll(p[2], p[3]), frames as u16);
+            let mut out = op(VEIL_MOVE | unseen(p), scroll(p[2], p[3]), frames as u16);
             out.extend(picture_wait(p)?);
             Ok(Some(out))
         }
@@ -3947,6 +3955,10 @@ fn compile_veil(cmd: &Command, pictures: &Pictures) -> Step<Option<Vec<u8>>> {
         _ => Ok(None),
     }
 }
+
+/// The most transparent a veil is seen at: the console's half goes from 25
+/// to 75, see `VEIL_TRANSPARENCY` in rm2k-snes-convert.
+const VEIL_SEEN_MAX: i32 = 75;
 
 /// The largest size `OP_BIG_ZOOM` takes, in percent of the size shown: what
 /// its byte holds.
@@ -11623,6 +11635,70 @@ mod tests {
             &[other, named],
         );
         assert_eq!(code, [OP_DONE]);
+    }
+
+    /// Vampires Dawn's world, map 1: `Night1` shown at 100, faded to 60,
+    /// and back to 100: up and not seen, then seen, then not.
+    #[test]
+    fn a_veil_fades_in_and_out() {
+        let veil = crate::registry::Veil {
+            number: 19,
+            name: "night1".to_string(),
+            half: (256, 224),
+        };
+        let mut show = picture(19, "Night1", 0, (0, 120), false, 100, 100);
+        show.string = "Night1".to_string();
+        let code = with_pictures_veiled(
+            &[],
+            &[],
+            &[],
+            Some(veil),
+            &Indices::default(),
+            &[
+                show,
+                moving(19, (20, 120), 100, 60, 2, true),
+                moving(19, (40, 120), 100, 100, 2, true),
+            ],
+        );
+        // At (0, 120) the corner is (-256, 112 - 224), and BG2 scrolls by
+        // (256, 112); 20 across is 16 on the console. Two tenths are 12
+        // frames.
+        assert_eq!(
+            code,
+            [
+                OP_VEIL,
+                VEIL_SHOW | VEIL_UNSEEN,
+                0,
+                1,
+                112,
+                0,
+                0,
+                0,
+                OP_VEIL,
+                VEIL_MOVE,
+                240,
+                0,
+                112,
+                0,
+                12,
+                0,
+                OP_DELAY,
+                12,
+                0,
+                OP_VEIL,
+                VEIL_MOVE | VEIL_UNSEEN,
+                224,
+                0,
+                112,
+                0,
+                12,
+                0,
+                OP_DELAY,
+                12,
+                0,
+                OP_DONE
+            ]
+        );
     }
 
     #[test]

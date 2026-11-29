@@ -22,6 +22,19 @@
 ;   two and halving, on BG2 —`veil_blend`, every vblank—. RM2k's
 ;   transparency is any percentage and the console's is half: the converter
 ;   takes a veil from 25 to 75;
+; * **a veil with holes** —its colour key: Vampires Dawn's night clouds over
+;   the world— the other way round: the map and the characters on the main
+;   screen, BG2 alone on the subscreen, and the math on the map's side.
+;   Where the veil has a hole the subscreen has nothing, and the hardware
+;   adds the black fixed colour **without halving**: the map comes out as it
+;   is. Its record says so with bit 4 of its flags. The characters are
+;   blended only in the sprite palettes 4 to 7, the ones the colour math
+;   reaches;
+; * **seen or not**: RM2k fades a picture in from transparency 100 and out
+;   to it, and the console has no step between nothing and half. So a show
+;   or a move says whether the veil is seen at its end —`VEIL_UNSEEN` in its
+;   kind, over 75—, and a move from one to the other changes it halfway
+;   through. A veil up and not seen is drawn as one down;
 ; * **the message window's lines**: there BG2 is the window, by HDMA —see
 ;   `build_hdma`—, so channel 4 puts the main screen back and empties the
 ;   subscreen on them —`VEIL_TABLE`, from `hdma_sc`—. With nothing on the
@@ -52,13 +65,19 @@
 VEIL_SHOW  = 0
 VEIL_MOVE  = 1
 VEIL_ERASE = 2
-; The record's flag: see `panorama.rs` in rm2k-snes-mapdata.
+VEIL_UNSEEN = $80               ; or'ed into a show or a move: not seen at its end
+; The record's flags: see `panorama.rs` in rm2k-snes-mapdata.
 VEIL_FLAG  = $08
+VEIL_HOLES = $10
 
 .pushseg
 .segment "FARBSS"
 VEIL_ON:    .res 1              ; 1 on a map with a veil: from `pano_find`
 VEIL_UP:    .res 1              ; 1 while it is shown
+VEIL_SEEN:  .res 1              ; not 0 while it is seen: shown under 76
+VEIL_NEXT:  .res 1              ; what VEIL_SEEN becomes halfway through the move
+VEIL_FLIP:  .res 2              ; the frames left when it does
+VEIL_HOLED: .res 1              ; not 0 on a map whose veil has holes
 VEIL_HDMA:  .res 1              ; channel 4's bit while it is up and no big picture is
 VEIL_X:     .res 4              ; BG2's scroll across, 16.16: the fraction, then the pixels
 VEIL_Y:     .res 4              ; and down
@@ -82,6 +101,11 @@ HDMA_VEIL   = $10
 ; window's lines: as `ppu_init` leaves them.
 VEIL_TM     = $02               ; BG2 alone
 VEIL_TS     = $11               ; the map and the objects
+VEIL_MATH   = $42               ; CGADSUB: add, halved, on BG2
+; With holes, the other way round.
+HOLED_TM    = $11               ; the map and the objects
+HOLED_TS    = $02               ; BG2 alone
+HOLED_MATH  = $51               ; CGADSUB: add, halved, on BG1 and the objects
 PLAIN_TM    = $13
 PLAIN_TS    = $00
 
@@ -93,6 +117,7 @@ PLAIN_TS    = $00
     php
     lda #0
     sta f:VEIL_UP
+    sta f:VEIL_SEEN
     sta f:VEIL_HDMA
     rep #$20
 .a16
@@ -112,7 +137,11 @@ PLAIN_TS    = $00
 .a8
 .i16
     lda #0
+    sta f:VEIL_HOLED
     bcs none
+    lda f:pano_table + PT_FLAGS, x
+    and #VEIL_HOLES
+    sta f:VEIL_HOLED
     lda f:pano_table + PT_FLAGS, x
     and #VEIL_FLAG
     beq none
@@ -142,6 +171,12 @@ none:
 on:
     lda [code_ptr], y           ; the kind
     iny
+    pha
+    and #VEIL_UNSEEN
+    eor #VEIL_UNSEEN            ; not 0: seen at its end
+    sta f:VEIL_NEXT
+    pla
+    and #<~VEIL_UNSEEN          ; the kind alone, and its flags
     cmp #VEIL_ERASE
     bne placed
     lda #0
@@ -195,6 +230,9 @@ moving:
     jsr veil_arrive             ; no frames: it is there already
     bra done
 steps:
+    ; Seen or not from halfway through.
+    lsr a
+    sta f:VEIL_FLIP
     ; Each axis: what it moves every frame, (target - now) / frames.
     lda f:VEIL_TX
     ldx #0
@@ -215,7 +253,8 @@ done:
     rtl
 .endproc
 
-; There: the target as the position, and no move. A16.
+; There: the target as the position, seen or not as it ends, and no move.
+; A16.
 .proc veil_arrive
 .a16
 .i16
@@ -227,6 +266,20 @@ done:
     sta f:VEIL_X + 2
     lda f:VEIL_TY
     sta f:VEIL_Y + 2
+    jsr veil_flip
+    rts
+.endproc
+
+; Seen or not, as the move ends. A16.
+.proc veil_flip
+.a16
+.i16
+    sep #$20
+.a8
+    lda f:VEIL_NEXT
+    sta f:VEIL_SEEN
+    rep #$20
+.a16
     rts
 .endproc
 
@@ -342,6 +395,10 @@ on:
     dec a
     sta f:VEIL_LEFT
     beq there
+    cmp f:VEIL_FLIP
+    bne slide
+    jsr veil_flip               ; halfway
+slide:
     lda f:VEIL_X
     clc
     adc f:VEIL_DX
@@ -414,14 +471,26 @@ inside:
     bcs none
     lda f:VEIL_UP
     beq down
+    lda f:VEIL_SEEN
+    beq down
+    lda f:VEIL_HOLED
+    bne holed
     lda #VEIL_TM
     sta TM
     lda #VEIL_TS
     sta TS
+    lda #VEIL_MATH
+    bra math
+holed:
+    lda #HOLED_TM
+    sta TM
+    lda #HOLED_TS
+    sta TS
+    lda #HOLED_MATH
+math:
+    sta CGADSUB
     lda #$02                    ; CGWSEL: add the subscreen, always
     sta CGWSEL
-    lda #$42                    ; CGADSUB: add, halved, on BG2
-    sta CGADSUB
     lda #HDMA_VEIL
     sta f:VEIL_HDMA
     sec
@@ -465,10 +534,18 @@ stretch:
     lda hdma_sc + 1, y
     cmp f:MSG_SC
     beq window
+    lda f:VEIL_HOLED
+    bne holed
     lda #VEIL_TM
     sta f:VEIL_TABLE, x
     inx
     lda #VEIL_TS
+    bra next
+holed:
+    lda #HOLED_TM
+    sta f:VEIL_TABLE, x
+    inx
+    lda #HOLED_TS
     bra next
 window:
     lda #PLAIN_TM

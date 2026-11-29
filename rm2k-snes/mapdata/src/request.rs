@@ -270,6 +270,10 @@ pub struct Panorama {
     /// scrolls with the screen and blends over the map: see `veil.s`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub veil: bool,
+    /// Whether that veil has holes, where the map shows as it is: see
+    /// `veil.s`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub holed: bool,
 }
 
 /// One of a map's other panoramas: what its record and its data need,
