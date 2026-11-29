@@ -1934,19 +1934,20 @@ fn page(
             let mut p = p;
             // A fade's move that compiled to the big picture's: only then is
             // the layer taken down, after it or a few commands later.
-            if fade_outs.values().any(|&m| m == i)
+            if fade_outs.values().any(|(m, _)| *m == i)
                 && matches!(p.first(), Some(&(OP_BIG_MOVE | OP_BIG_ZOOM)))
             {
                 faded_big.insert(i);
             }
-            if let Some(&m) = fade_outs.get(&i).filter(|m| faded_big.contains(m)) {
-                // Taken down as its `ErasePicture` would: the game's windows
-                // it covered come back too —see [`window_cover`]—.
-                let number = commands[m].parameters[0];
-                let taken = [OP_PICTURE_ERASE, big_slot(number)];
-                let erase = Command::new(ERASE_PICTURE, cmd.indent, "", vec![number]);
-                p.extend(taken);
-                p.extend(window_cover(ctx, &erase, &taken)?);
+            if let Some((_, numbers)) = fade_outs.get(&i).filter(|(m, _)| faded_big.contains(m)) {
+                // Taken down as their `ErasePicture`s would: the game's
+                // windows they covered come back too —see [`window_cover`]—.
+                for &number in numbers {
+                    let taken = [OP_PICTURE_ERASE, big_slot(number)];
+                    let erase = Command::new(ERASE_PICTURE, cmd.indent, "", vec![number]);
+                    p.extend(taken);
+                    p.extend(window_cover(ctx, &erase, &taken)?);
+                }
             }
             piece = p;
         }
@@ -2699,20 +2700,31 @@ fn choice_boxes(
 /// the fade's time: see [`fade_waited`].
 ///
 /// Which numbers are seen is followed down the page as written, without
-/// its branches: what another page showed is not known, and the console's
-/// layer is one, the last shown, which every move of a big number takes.
-fn big_fade_outs(commands: &[Command], pictures: Option<&Pictures>) -> BTreeMap<usize, usize> {
+/// its branches: what another page showed is not known.
+///
+/// **Every big number the page put up and did not erase goes down with
+/// it**, the highest first: the console keeps the big picture under the
+/// one shown —see `big_show` in the runtime—, so the intro's title, 2,
+/// faded out over the black one, 1, stayed up, at 100 and black, once 1
+/// was faded and taken down (2026-11-29). Until then the console's layer
+/// was one, and the erase took down whichever was up.
+fn big_fade_outs(
+    commands: &[Command],
+    pictures: Option<&Pictures>,
+) -> BTreeMap<usize, (usize, Vec<i32>)> {
     let mut out = BTreeMap::new();
     let Some(pictures) = pictures else {
         return out;
     };
     let big = |n: i32| pictures.numbered_big(n).next().is_some();
     let mut seen: BTreeSet<i32> = BTreeSet::new();
+    let mut up: BTreeSet<i32> = BTreeSet::new();
     for (i, c) in commands.iter().enumerate() {
         let p = &c.parameters;
         let Some(&n) = p.first() else { continue };
         match c.code {
             SHOW_PICTURE if p.len() > 6 && big(n) => {
+                up.insert(n);
                 if p[6] < 100 {
                     seen.insert(n);
                 } else {
@@ -2739,11 +2751,14 @@ fn big_fade_outs(commands: &[Command], pictures: Option<&Pictures>) -> BTreeMap<
                     fade_waited(commands, i, p[14])
                 };
                 if let Some(after) = after.filter(|_| seen.is_empty() && !back) {
-                    out.insert(after, i);
+                    up.insert(n);
+                    out.insert(after, (i, up.iter().rev().copied().collect()));
+                    up.clear();
                 }
             }
             ERASE_PICTURE => {
                 seen.remove(&n);
+                up.remove(&n);
             }
             _ => {}
         }
@@ -11140,10 +11155,18 @@ mod tests {
                 fade(1, 100),
             ],
         );
-        assert_eq!(erases(&intro), 1);
+        // Both go down, the title first: faded over the black one, it is
+        // the big picture up, which the console keeps over the one under.
+        assert_eq!(erases(&intro), 2);
         assert_eq!(
-            &intro[intro.len() - 3..],
-            [OP_PICTURE_ERASE, PICTURE_BIG | 1, OP_DONE]
+            &intro[intro.len() - 5..],
+            [
+                OP_PICTURE_ERASE,
+                PICTURE_BIG | 2,
+                OP_PICTURE_ERASE,
+                PICTURE_BIG | 1,
+                OP_DONE
+            ]
         );
         let and_back = with_big(&bigs, &[black.clone(), fade(1, 100), fade(1, 0)]);
         assert_eq!(erases(&and_back), 0);
@@ -13250,7 +13273,13 @@ mod tests {
             .unwrap();
         assert_eq!(
             &code[code.len() - 5..],
-            [OP_PICTURE_ERASE, PICTURE_BIG | 17, OP_WINDOW_COVER, 0, OP_DONE]
+            [
+                OP_PICTURE_ERASE,
+                PICTURE_BIG | 17,
+                OP_WINDOW_COVER,
+                0,
+                OP_DONE
+            ]
         );
         // A game without windows gets none: in its ROM the opcode ends the
         // page.
