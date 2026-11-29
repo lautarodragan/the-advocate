@@ -17,7 +17,7 @@ the garden and the showcase, where the console loses colours: a little,
 and too much. They are the book's examples of the lossy optimizations,
 next to RM2k's drawing of the same. And a fourth, the clearing, with no
 events at all, and two big ones: the plain, 200x200, and the vast, too big
-for the console, which leaves it out. And the ring, which loops on both
+for the console's WRAM, whose grid stays in the cartridge. And the ring, which loops on both
 axes, with two walkers that go round it. And the terrace, a slab of grass
 in a night sky that scrolls on its own, where three walkers go round
 under a transparent box in the middle of the screen, and then in the

@@ -463,14 +463,14 @@
             {"code": "CallEvent", "indent": 3, "parameters": [1, 13, 31]},
             {"code": "END", "indent": 3},
             {"code": "ShowChoiceOption", "indent": 2, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 3, "string": "lantern/big-narrow-map/map-left-out/More", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 3, "string": "lantern/big-narrow-map/vast-map/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 3, "string": "lantern", "parameters": [0]},
             {"code": "CallEvent", "indent": 4, "parameters": [1, 13, 32]},
             {"code": "END", "indent": 4},
             {"code": "ShowChoiceOption", "indent": 3, "string": "big-narrow-map", "parameters": [1]},
             {"code": "CallEvent", "indent": 4, "parameters": [1, 13, 33]},
             {"code": "END", "indent": 4},
-            {"code": "ShowChoiceOption", "indent": 3, "string": "map-left-out", "parameters": [2]},
+            {"code": "ShowChoiceOption", "indent": 3, "string": "vast-map", "parameters": [2]},
             {"code": "CallEvent", "indent": 4, "parameters": [1, 13, 34]},
             {"code": "END", "indent": 4},
             {"code": "ShowChoiceOption", "indent": 3, "string": "More", "parameters": [3]},
@@ -1041,9 +1041,7 @@
         {
           "id": 34,
           "event_commands": [
-            {"code": "ControlSwitches", "parameters": [0, 1403, 1403, 1]},
-            {"code": "Teleport", "parameters": [7, 5, 5, 0]},
-            {"code": "ControlSwitches", "parameters": [0, 1403, 1403, 0]}
+            {"code": "Teleport", "parameters": [7, 196, 190, 0]}
           ]
         },
         {
