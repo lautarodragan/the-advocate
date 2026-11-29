@@ -1501,7 +1501,6 @@ pub fn run(options: Options) -> Result<()> {
     vram::check_splits().map_err(|e| Stop::new(e.message().to_string()))?;
     let s = &screens_answer.slots;
     let slot_tiles = s.tiles.len();
-    let headers = &s.headers;
     let faces: Vec<&i32> = s.faces.keys().collect();
     let face_names: Vec<String> = faces
         .iter()
@@ -1518,9 +1517,7 @@ pub fn run(options: Options) -> Result<()> {
         slot_tiles,
         slot_tiles * 32,
         s.palettes.len(),
-        // Only the headers': the slots' rows were never counted, see the
-        // draft `the-slots-screen-line-counts-no-row-cells`.
-        headers.len() * headers.first().map_or(0, Vec::len) * 2,
+        s.cell_bytes(),
         faces.len(),
         if face_names.is_empty() { "none".to_string() } else { face_names.join(", ") }
     );
