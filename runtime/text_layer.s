@@ -264,6 +264,10 @@ TL_LAST_LINE = 212
 ; And until this one for the steps that are not a letter, which take longer:
 ; adopting a row or finishing one is some thirty lines.
 TL_LAST_STEP = 180
+; The last line `tl_map_after` starts the tilemap's 1792 bytes on, some
+; eleven lines of DMA: it ends by line 251 of the vblank's 261, which leaves
+; room for the items' bar, which goes after the text.
+TL_SWITCH_LAST = 240
 SLHV         = $2137            ; reading it latches the counters
 OPVCT        = $213D            ; the line, low byte and then bit 8
 ; How many pairs go up in one vblank, at most: they go after the screen's
@@ -1236,6 +1240,7 @@ next:
     tl_enter
     rep #$20
 .a16
+go:
     lda TL_UP_N
     bne not_now
     lda TL_MAP_DIRTY
@@ -1253,6 +1258,39 @@ not_now:
     plb
     rtl
 .endproc
+
+; `tl_map` after `tl_vblank` instead of before: the tilemap goes up in the
+; same vblank as the last tiles it points to when there is room for it
+; —it starts before `TL_SWITCH_LAST`—, so a held arrow repeats a frame
+; sooner. For the items' and the skills' lists, whose own uploads do not
+; wait for the text. The other order keeps the two in different vblanks
+; always, as every screen did since 2026-10-03 —the tilemap's DMA had
+; pushed the shop's bar out of the vblank—, and the screens whose uploads
+; follow the text with `tl_settled`, the equipment's and the shop's, keep
+; it: a tilemap that went up after `tl_settled` said no would show the
+; text a frame before its bar. A8; in `FAR4`, out of bank 1.
+.pushseg
+.segment "FAR4"
+.proc tl_map_after
+.a8
+.i16
+    tl_enter
+    lda f:STAT78                ; resets the counters' flip-flop
+    lda f:SLHV
+    lda f:OPVCT
+    xba
+    lda f:OPVCT
+    and #$01
+    xba
+    rep #$20
+.a16
+    cmp #TL_SWITCH_LAST
+    bcs late
+    jml f:tl_map::go + FAST
+late:
+    jml f:tl_map::not_now + FAST
+.endproc
+.popseg
 
 ; In the vblank, before `scr_upload`: carry set if, once it is done, the
 ; screen shows everything its rows say —nothing left to typeset nor to go
