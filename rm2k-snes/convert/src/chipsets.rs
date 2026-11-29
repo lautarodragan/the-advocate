@@ -668,6 +668,7 @@ mod tests {
             translucent: false,
             trigger: 0,
             commands,
+            switches_off: Vec::new(),
         }
     }
 

@@ -407,9 +407,12 @@ impl Cartridges {
     }
 
     /// The game's maps and the test ones: what "game" means in a cartridge.
+    /// A test map the game already carries goes once, where the game has
+    /// it: ABL's are below its `below`, and are listed as test maps so
+    /// that their patches are not versioned —see `patches` in advocate—.
     pub fn all_maps(&self) -> Vec<i64> {
         let mut maps = self.game_maps.clone();
-        maps.extend(&self.test_maps);
+        maps.extend(self.test_maps.iter().filter(|m| !self.game_maps.contains(m)));
         maps
     }
 
