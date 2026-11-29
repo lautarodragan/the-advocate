@@ -150,6 +150,22 @@ pub struct Slots {
     pub states: States,
 }
 
+impl Slots {
+    /// The bytes the cartridge carries of the slot screen's cells: see
+    /// [`cell_bytes`].
+    pub fn cell_bytes(&self) -> usize {
+        cell_bytes(&self.headers, &self.rows)
+    }
+}
+
+/// The slot screen's cells in bytes, a tilemap word each: its two headers,
+/// and both rows —empty and full— of every slot.
+fn cell_bytes(headers: &[Vec<u16>], rows: &[[Vec<u16>; 2]]) -> usize {
+    let headers: usize = headers.iter().map(Vec::len).sum();
+    let rows: usize = rows.iter().flatten().map(Vec::len).sum();
+    (headers + rows) * 2
+}
+
 /// The conditions as the party panel and the skills screen show them: see
 /// `slots::StateInks`.
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -474,5 +490,15 @@ pub mod hex {
                 .map(|t| super::decode(t).map_err(serde::de::Error::custom))
                 .collect()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn cell_bytes_counts_the_headers_and_every_row() {
+        let headers = vec![vec![0; 3], vec![0; 3]];
+        let rows = vec![[vec![0; 5], vec![0; 7]]; 4];
+        assert_eq!(super::cell_bytes(&headers, &rows), (2 * 3 + 4 * (5 + 7)) * 2);
     }
 }
