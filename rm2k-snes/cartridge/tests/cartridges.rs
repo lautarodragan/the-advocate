@@ -138,6 +138,22 @@ fn the_maps_are_the_rule_the_added_ones_the_debug_map_and_the_test_ones() {
     assert_eq!(c.rule_maps(&[], &[]), [1, 2, 3, 4, 6, 7]);
 }
 
+/// A test map the rule already brings is not carried twice: ABL's five
+/// test maps are below its `below`, and until 2026-11-29 `release` and the
+/// converter's requests carried each of them twice.
+#[test]
+fn a_test_map_that_is_a_game_map_goes_once() {
+    let dir = game("test-in-game", &(RELEASE.to_string() + SMALL));
+    let text = fs::read_to_string(dir.join("advocate.toml")).unwrap();
+    fs::write(
+        dir.join("advocate.toml"),
+        text.replace("test = [30]", "test = [6, 30]"),
+    )
+    .unwrap();
+    let c = load(&dir).unwrap();
+    assert_eq!(c.all_maps(), [1, 2, 4, 6, 7, 20, 1000, 30]);
+}
+
 /// A game that is not ABL has no debug map: without new maps and with
 /// `debug_map = false` it loads, and the debug map is not anywhere.
 #[test]
