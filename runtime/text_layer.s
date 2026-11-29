@@ -3770,7 +3770,9 @@ moved:
 ; quads of the row before the last are still in the list, since it would
 ; clear their stage, and from `TL_HI_LAST_START` on. With the screen off
 ; everything goes up on each step, and nothing waits. A16, data bank $7E;
-; `jsl`.
+; `jsl`. In `FAR4`: `FAR3` is Desert Nightmare's fullest bank.
+.pushseg
+.segment "FAR4"
 .proc tl_hi_hold
 .a16
 .i16
@@ -3805,6 +3807,7 @@ hold:
     lda #1
     rtl
 .endproc
+.popseg
 .endif
 
 .if ::DEBUG_SCREEN
@@ -4100,7 +4103,9 @@ empty:
 ; eight's top and bottom together and the VRAM wants a cell's two tops
 ; together, so a quad goes in four pieces: its left column's top to tile
 ; 4q, its right column's to 4q + 1, and their bottoms to 4q + 2 and 4q + 3.
-; A8, data bank $7E.
+; A8, data bank $7E. In `FAR4`, as `tl_hi_hold`.
+.pushseg
+.segment "FAR4"
 .proc tl_dma_quads
 .a8
 .i16
@@ -4158,6 +4163,7 @@ done:
 .a8
     rtl
 .endproc
+.popseg
 .else
 ; `tl_dma_pairs` of the 512-wide mode: the quads of the row typeset last,
 ; `TL_QUADS_PER_VBLANK` at most, or all of them with the screen off. The
