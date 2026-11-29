@@ -348,6 +348,25 @@ fn the_stamp_says_when_a_cartridge_is_stale() {
     assert!(c.stale("test-small", inputs).unwrap().is_some());
 }
 
+/// A build that fails leaves the cartridge stale, also for the inputs of
+/// the last good one: the failure may have left its `raw/` and
+/// `mapdata.inc` beside that build's ROM, and going back to those inputs
+/// has to rebuild them. This toy game does not convert, which is the
+/// failure.
+#[test]
+fn a_build_that_fails_leaves_the_cartridge_stale() {
+    let dir = game("failed", &(RELEASE.to_string() + SMALL));
+    let c = load(&dir).unwrap();
+    let good = "0123456789abcdef";
+    let build = c.directory("test-small").unwrap();
+    fs::create_dir_all(&build).unwrap();
+    fs::write(build.join("stamp.txt"), c.stamp("test-small", good).unwrap()).unwrap();
+    fs::write(c.msu_of("test-small").unwrap(), "").unwrap();
+    assert_eq!(c.stale("test-small", good).unwrap(), None);
+    assert!(c.build("test-small", "fedcba9876543210", false).is_err());
+    assert_eq!(c.stale("test-small", good).unwrap(), Some("is not built"));
+}
+
 #[test]
 fn the_converter_variables_are_in_the_stamp() {
     // Through `lookup` and not the process's environment, which the tests
