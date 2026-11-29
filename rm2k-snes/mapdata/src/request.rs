@@ -182,19 +182,46 @@ impl Map {
         )
     }
 
-    /// Whether its grid goes one byte a cell.
+    /// Whether its grid goes one byte a cell: in WRAM, as
+    /// [`Map::cell_bytes`] says; in the cartridge —see
+    /// [`Map::grid_in_rom`]—, whenever it has at most 256 blocks, which is
+    /// what a byte names.
     pub fn narrow(&self) -> bool {
-        self.cell_bytes() == Some(1)
+        match self.cell_bytes() {
+            Some(bytes) => bytes == 1,
+            None => {
+                self.blocks.len() / crate::materials::BLOCK_BYTES <= crate::materials::NARROW_BLOCKS
+            }
+        }
     }
 
-    /// Its grid as WRAM holds it: [`Map::cells`], or its low bytes if
-    /// [`Map::narrow`]. A grid that fits neither way goes wide, and
-    /// `check_map` says so.
-    pub fn grid(&self) -> Vec<u8> {
+    /// Whether its grid stays in the cartridge, raw, instead of going to
+    /// WRAM: only when it fits there neither way —Vampires Dawn's world,
+    /// 300x300—. The runtime then reads it where the packing put it,
+    /// across whole banks in a row: see `rom_grid.s`. Every map whose grid
+    /// fits emits what it did.
+    pub fn grid_in_rom(&self) -> bool {
+        self.cell_bytes().is_none()
+    }
+
+    /// Its grid as each cell's width has it: [`Map::cells`], or its low
+    /// bytes if [`Map::narrow`].
+    pub fn cells_grid(&self) -> Vec<u8> {
         if self.narrow() {
             crate::materials::narrow(&self.cells)
         } else {
             self.cells.clone()
+        }
+    }
+
+    /// Its grid as WRAM holds it: [`Map::cells_grid`], or nothing if it
+    /// stays in the cartridge —[`Map::grid_in_rom`]—, whose two streams
+    /// are then empty and what lives behind the grid starts at `GRID_HIGH`.
+    pub fn grid(&self) -> Vec<u8> {
+        if self.grid_in_rom() {
+            Vec::new()
+        } else {
+            self.cells_grid()
         }
     }
 }

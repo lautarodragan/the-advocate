@@ -80,7 +80,12 @@
     ; And how many bytes each cell of its grid takes: see `GRID`. The flag
     ; is a byte, so the one after it —the next pointer's— is masked out.
     lda f:map_table + M_GRID_NARROW, x
+.ifdef rom_grids
+    jsl f:grid_find             ; and whether it stays in the cartridge, bit 1: rom_grid.s
+    and #$0001
+.else
     and #$00FF
+.endif
     bne narrow_grid
     lda #2
     sta cell_bytes

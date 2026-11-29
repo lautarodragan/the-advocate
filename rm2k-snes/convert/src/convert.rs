@@ -702,14 +702,18 @@ pub fn run(options: Options) -> Result<()> {
         infos.push(info);
     }
     // A map whose grid does not fit in WRAM either way —see `cell_bytes` in
-    // rm2k-snes-mapdata— is left out, before anything compiles a teleport
-    // to it: those become the box that says the map is missing. Only the
-    // boot map stops the conversion.
+    // rm2k-snes-mapdata— keeps it in the cartridge —`Map::grid_in_rom`
+    // there—, but what lives behind the grid still goes to WRAM: a map whose
+    // block table does not fit there even with no grid is left out, before
+    // anything compiles a teleport to it: those become the box that says
+    // the map is missing. Only the boot map stops the conversion.
     let mut left_out = Vec::new();
     infos.retain(|m| {
         let ram = m.blocks.len() + m.block_pass.len();
         let blocks = m.blocks.len() / rm2k_snes_mapdata::materials::BLOCK_BYTES;
-        if rm2k_snes_mapdata::materials::cell_bytes(m.cells.len() / 2, blocks, ram).is_some() {
+        if rm2k_snes_mapdata::materials::cell_bytes(m.cells.len() / 2, blocks, ram).is_some()
+            || ram <= rm2k_snes_mapdata::materials::BEHIND_ROOM
+        {
             return true;
         }
         left_out.push((m.id, m.map.width, m.map.height, blocks));
@@ -717,11 +721,12 @@ pub fn run(options: Options) -> Result<()> {
     });
     for &(id, width, height, blocks) in &left_out {
         if id == order[start_index] {
-            crate::stop!("map {id} is where the ROM boots, and its grid of {width}x{height} cells and {blocks} blocks does not fit in WRAM");
+            crate::stop!("map {id} is where the ROM boots, and the block table of its {blocks} blocks does not fit in WRAM");
         }
         let line = format!(
-            "  map {id}: WARNING, it is left out: its grid of {width}x{height} cells and {blocks} blocks does not fit in \
-             WRAM, neither two bytes a cell nor one; see `cell_bytes` in rm2k-snes-mapdata"
+            "  map {id}: WARNING, it is left out: its grid of {width}x{height} cells does not fit in \
+             WRAM, and the table of its {blocks} blocks does not fit there even with the grid in the \
+             cartridge; see `cell_bytes` in rm2k-snes-mapdata"
         );
         outln!("{line}");
         degradations.map(id as i64, "map-left-out", &line, &[]);

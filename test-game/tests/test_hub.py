@@ -13,8 +13,6 @@ import os
 
 import pytest
 
-from rm2k_snes_harness import MESSAGE_SHOWN
-
 import hub
 from play import MEADOW, START, boot, go_home, go_to
 
@@ -72,24 +70,11 @@ LANDINGS = [(m["label"], m["to"]) for m in hub.load()["guide"]["map"]]
 # Maps that start a scene of their own on arriving, which takes the player's
 # presses: they are walked to and not left.
 SCENES = {"Terrace"}
-# The vast is left out of the cartridge: its teleport is a box on the
-# meadow.
-LEFT_OUT = {"Vast"}
 
 
 @pytest.mark.parametrize("label,to", LANDINGS, ids=[l for l, _ in LANDINGS])
 def test_each_map_is_reached_and_left(core, label, to):
     sess = boot(core)
-    if label in LEFT_OUT:
-        from play import choose, talk_to
-        talk_to(sess, "left")
-        for option in hub.guide_paths()[label]:
-            choose(sess, option)
-        sess.until("the box that says it is not there",
-                   lambda: sess.byte("msg_open")
-                   and sess.byte("msg_state") == MESSAGE_SHOWN, 300)
-        assert sess.map_() == MEADOW
-        return
     go_to(sess, label)
     if to[0] == 10 and 1430 in hub.load()["guide"]["map"][
             [l for l, _ in LANDINGS].index(label)].get("on", []):

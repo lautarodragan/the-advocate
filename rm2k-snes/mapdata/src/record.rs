@@ -1039,6 +1039,34 @@ pub fn grid_narrow_offset() -> usize {
     MAP_PTR_BASE + cells * MAP_PTR_STEP + 3
 }
 
+/// The maps whose grid stays in the cartridge —see [`Map::grid_in_rom`]—,
+/// five bytes each: the map's index in `map_table` and where its grid is;
+/// ended by $FFFF. `grid_find` in `rom_grid.s` looks the map up in it
+/// when it loads. With `rom_grids`, which is what assembles that file.
+pub fn rom_grid_table(maps: &[Map], labels: &[Labels]) -> String {
+    let mut out = vec![
+        "; The grids that stay in the cartridge: see `rom_grid.s`.".to_string(),
+        "rom_grids = 1".to_string(),
+    ];
+    let rows: Vec<String> = maps
+        .iter()
+        .enumerate()
+        .filter(|(_, map)| map.grid_in_rom())
+        .map(|(number, map)| {
+            let label = &labels[number]["rom_grid"];
+            format!(
+                "    .word {number}\n    .byte <({label}), >({label}), ^({label}) ; map {}",
+                map.id
+            )
+        })
+        .collect();
+    out.push(format!(".block {}", 5 * rows.len() + 2));
+    out.push("rom_grid_table:".to_string());
+    out.extend(rows);
+    out.push("    .word $FFFF".to_string());
+    out.join("\n")
+}
+
 /// Where the record says which axes the map loops on —bit 0 across, bit 1
 /// down; see `wrap.s`—: the fourth byte of the last pointer, the ChipSet
 /// animation's, which nobody reads. Like [`grid_narrow_offset`], because
@@ -1046,6 +1074,14 @@ pub fn grid_narrow_offset() -> usize {
 /// a cartridge without one comes out as before.
 pub fn wrap_offset() -> usize {
     MAP_PTR_BASE + (MAP_POINTERS.len() - 1) * MAP_PTR_STEP + 3
+}
+
+/// The bits of [`grid_narrow_offset`]: bit 0, the grid goes one byte a cell
+/// —see [`Map::narrow`]—; bit 1, it stays in the cartridge —see
+/// [`Map::grid_in_rom`] and `rom_grid.s`—. Zero in a wide grid in WRAM, so
+/// a cartridge without a grid in the cartridge comes out as before.
+fn grid_bits(map: &Map) -> u8 {
+    u8::from(map.narrow()) | u8::from(map.grid_in_rom()) << 1
 }
 
 /// The bits of [`wrap_offset`].
@@ -1060,7 +1096,7 @@ fn record_lines(
     out: &mut Vec<String>,
     fields: &HashMap<&'static str, i64>,
     labels: &Labels,
-    narrow: bool,
+    grid: u8,
     wrap: u8,
 ) {
     let mut used = 0;
@@ -1095,8 +1131,8 @@ fn record_lines(
     used += padding;
     for name in MAP_POINTERS {
         let label = &labels[name];
-        let fourth = if name == "map_cells" && narrow {
-            "$01".to_string()
+        let fourth = if name == "map_cells" && grid != 0 {
+            format!("${grid:02X}")
         } else if name == MAP_POINTERS[MAP_POINTERS.len() - 1] {
             format!("${wrap:02X}")
         } else {
@@ -1176,7 +1212,7 @@ pub fn map_table(
             &mut out,
             &fields,
             &labels[number],
-            map.narrow(),
+            grid_bits(map),
             wrap_bits(map),
         );
     }
@@ -1191,7 +1227,13 @@ pub fn map_table(
             quoted(&map.name),
             v.k
         ));
-        record_lines(&mut out, &v.fields, &v.labels, map.narrow(), wrap_bits(map));
+        record_lines(
+            &mut out,
+            &v.fields,
+            &v.labels,
+            grid_bits(map),
+            wrap_bits(map),
+        );
     }
     // And each map's RM2k id, by index: `MemorizeLocation` writes it into a
     // variable and `RecallToLocation` looks it up.
@@ -2225,6 +2267,18 @@ pub fn map_data(
         out.push(text);
     }
     labels.insert("map_cells", label);
+    // Or the grid stays in the cartridge, raw, and those two streams are
+    // empty: see [`Map::grid_in_rom`]. More than a bank, so the packing
+    // starts it at a whole bank and goes on into the next ones, which
+    // continue it: `rom_grid.s` walks it carrying into the bank byte. Two
+    // maps with the same grid share it.
+    if map.grid_in_rom() {
+        let (label, text) = materials.store("rom_grid", &map.cells_grid());
+        if !text.is_empty() {
+            out.push(text);
+        }
+        labels.insert("rom_grid", label);
+    }
     // And the bytecode, which lands behind them, in a block of its own:
     // `map_code_table` names it. Joined to the others, two maps with the
     // same grid and different events would not share the grid. Its page
@@ -2856,6 +2910,11 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
     if maps.iter().any(|m| m.wrap[0] || m.wrap[1]) {
         tables.push_str("\n; Some map loops: see `wrap.s`.\nwrap_maps = 1\n");
     }
+    // And the grids that stay in the cartridge, only in one that has some:
+    // see `rom_grid.s`, which assembles nothing without `rom_grids`.
+    if maps.iter().any(Map::grid_in_rom) {
+        let _ = write!(tables, "\n{}\n", rom_grid_table(maps, &labels));
+    }
     // And the painted ones, only in a cartridge that has some: see
     // `painted.s`, which assembles nothing without `paint_table`.
     if maps
@@ -3172,6 +3231,59 @@ mod tests {
         maps[1].pages[1].offset = 5;
         let error = super::maps(&maps).err().unwrap().to_string();
         assert!(error.contains("in a bank"), "{error}");
+    }
+
+    #[test]
+    fn a_map_whose_grid_does_not_fit_in_wram_keeps_it_in_the_cartridge() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/maps.json");
+        let mut maps = crate::request::read::<crate::request::Maps>(&path)
+            .unwrap()
+            .maps;
+        maps.truncate(2);
+        // The test game's vast: 330x200, past even one byte a cell.
+        let (width, height) = (330usize, 200usize);
+        maps[1].size = [width as i64, height as i64];
+        maps[1].cells = (0..width * height)
+            .flat_map(|i| [(i % 3) as u8, 0])
+            .collect();
+        assert!(!maps[0].grid_in_rom());
+        assert!(maps[1].grid_in_rom());
+        assert!(
+            maps[1].narrow(),
+            "few blocks go one byte a cell in the cartridge too"
+        );
+        assert_eq!(maps[1].cells_grid().len(), width * height);
+        // Nothing of its grid goes to WRAM: what lives behind it starts at
+        // `GRID_HIGH`, and its bytecode can follow.
+        let raw = raw_blocks(&maps[1]).unwrap();
+        assert!(raw["map_cells"].is_empty());
+        assert_eq!(map_ram_pointers(&maps[1])[0].1, "GRID_HIGH + $0000");
+        assert!(!code_in_rom(&maps[1]));
+        let written = super::maps(&maps).unwrap();
+        let all = written.maps.clone() + &written.tables;
+        // The grid, raw, as one block of more than a bank.
+        assert!(
+            all.contains(&format!(".block {}\nrom_grid_0:", width * height)),
+            "no rom_grid_0"
+        );
+        // The record's grid byte says narrow and in the cartridge; the
+        // first map's, which fits, says what it said.
+        assert!(written.tables.contains("$03 ; +"), "no grid byte of 3");
+        // And the table `grid_find` looks it up in, with the symbol that
+        // assembles `rom_grid.s`.
+        assert!(written.tables.contains("rom_grids = 1"));
+        assert!(
+            written
+                .tables
+                .contains("rom_grid_table:\n    .word 1\n    .byte <(rom_grid_0), >(rom_grid_0), ^(rom_grid_0)"),
+            "{}",
+            written.tables
+        );
+        // A cartridge without one has none of it.
+        maps.truncate(1);
+        let written = super::maps(&maps).unwrap();
+        assert!(!written.tables.contains("rom_grid"));
+        assert!(!written.maps.contains("rom_grid"));
     }
 
     #[test]

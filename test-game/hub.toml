@@ -36,8 +36,7 @@ to = [5, 10, 10, 3]
 [[guide.map]]
 label = "Plain"
 to = [6, 100, 100, 3]
-# Too big for the console: the cartridge leaves it out, and its teleport is
-# a box that says so.
+# Too big for the console's WRAM: its grid stays in the cartridge.
 [[guide.map]]
 label = "Vast"
 to = [7, 5, 5, 3]
@@ -117,7 +116,7 @@ cases = ["branch", "branch-switched", "branch-skipped", "labels",
 [[tester.group]]
 label = "Maps"
 cases = ["garden", "showcase", "empty-map", "lantern", "big-narrow-map",
-         "map-left-out", "ring", "panorama-swap", "terrain", "crossing-both",
+         "vast-map", "ring", "panorama-swap", "terrain", "crossing-both",
          "crossing-doorway", "crossing-ladder", "crossing-sign", "camera-fast",
          "camera-fast-x"]
 

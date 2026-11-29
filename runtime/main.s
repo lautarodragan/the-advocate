@@ -263,6 +263,7 @@ TEXT_BUF_BYTES = WINDOW_TEXT_COLS * 2 * 32
 .include "inn.s"
 .include "gold_window.s"
 .include "wrap.s"
+.include "rom_grid.s"
 .include "posed.s"
 .include "debug_screen.s"
 .include "debug_switches.s"

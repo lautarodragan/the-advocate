@@ -65,6 +65,16 @@ pub fn posed_table(maps: &[Map]) -> Result<String> {
                 map.posed.len()
             )));
         }
+        // Drawing one in writes its block into the grid, and a grid that
+        // stays in the cartridge cannot be written: see `posed_grid`.
+        if map.grid_in_rom() {
+            return Err(Bad::answer(format!(
+                "map {}: {} events drawn into the background, and its grid stays in the \
+                 cartridge, where `posed_grid` cannot write their blocks",
+                map.id,
+                map.posed.len()
+            )));
+        }
         let bytes = if map.narrow() { 1 } else { 2 };
         let width = map.size[0];
         let head = 1 + POSED_STRIDE * map.posed.len();
