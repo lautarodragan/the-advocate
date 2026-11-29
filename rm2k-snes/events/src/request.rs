@@ -4,11 +4,13 @@
 //! [`crate::Request`] is what the compiler makes of it —the windows
 //! measured, the pictures sorted by plane, the tables keyed for lookup—.
 //!
-//! **The fields go in the order the request file writes them**, which is
-//! the order the converter used to insert them by hand: the file the
-//! converter leaves beside the cartridge, `events-request.json`, is the
-//! same byte for byte, and what `rm2k-snes-events culprits` read until
-//! 2026-11-27.
+//! **The fields go in the order the converter used to insert them by
+//! hand**, so that `events-request.json`, the file it left beside the
+//! cartridge, stayed the same byte for byte when the request became this
+//! type. Nothing reads that file since `rm2k-snes-events culprits` went,
+//! on 2026-11-27, and it is no longer written; the order is now only part
+//! of the conversion cache's key, so reordering the fields costs one
+//! conversion without the cache and nothing else.
 
 use crate::game::Command;
 use crate::registry::PictureKey;

@@ -22,12 +22,14 @@ writes into its tables:
   console writes the battle on, and the texts it writes there —the
   commands, the victory's lines, the names—, already cut to what fits.
 
-And `simulate` **plays a battle**, turn by turn, with the same rules and
-the same randomness as the console; `lines` builds the victory's lines the
-same way. The model is built on it, and this crate's tests ask it; a
+And `simulate.rs` **plays a battle**, turn by turn, with the same rules
+and the same randomness as the console, and this crate's tests play it. A
 game's tests asked it too, through a binary, until 2026-11-27, when they
 moved to RM2k's rules written in the harness —see the task
-[`battle-tests-without-simulate`](https://github.com/lautarodragan/the-advocate-work/blob/main/tasks/battle-tests-without-simulate.md)—.
+[`battle-tests-without-simulate`](https://github.com/lautarodragan/the-advocate-work/blob/main/tasks/battle-tests-without-simulate.md)—;
+the JSON questions that binary answered —`simulate`, `lines`,
+`experience`, `field-skill`— went on 2026-11-29, when only the crate's
+tests still asked them.
 
 The battle's pictures —the backdrops, the battlers, the animations— are
 still made by the converter that calls this.
@@ -159,85 +161,11 @@ answer is
 no if the victory does not fit in its window or an enemy carries more
 actions than the console weighs.
 
-## `simulate`
-
-A battle and its steps:
-
-    {"seed": null,
-     "actors": [{"id": 11, "equipment": null, "level": null, "skills": null}],
-     "troop": 82, "enemies": null, "pages": null, "switches": {},
-     "steps": [{"start": null}, {"set": {"side": "enemies", "place": 0, "hp": 1}},
-               {"turn": [[0, 0], [1, 0], [4, 150, 0], [3, 12, 1]]},
-               {"escape_chance": 0}, {"flee": null}, {"enemy_action": 0}]}
-
-The actors with their equipment, level and skills —each `null` for the
-database's—; the enemies of a `troop`, or loose ones in `enemies`, each
-with its `id`, `place` and whether it is `hidden`; the troop whose event
-`pages` run, and the `switches` they look at. A turn carries a command per
-living actor, in party order: `[0, enemy]` attack, `[1]` defend, `[2]`
-escape, `[3, item, actor]` an item, `[4, skill, target]` a skill. A special
-item casts its skill, as RM2k's `Scene_Battle::AssignSkill` with the
-item: `[3, item, target]`, with the target as a skill's, and no SP spent. Escaping
-is the party's, as in RM2k: `flee` tries it, and when it fails the turn
-that follows carries no commands, `{"turn": []}` —RM2k's
-`ProcessSceneActionEscape`, which goes on with the enemies' actions only—.
-`escape_chance` puts the chance the next `flee` rolls against, as a test
-puts it in the console's `BA_ESCAPE`.
-
-It writes `simulate.json`: what each step returned —the outcome of a turn,
-whether fleeing worked, the action an enemy chose— and the battle as it
-was left, every combatant with every number. A combatant with conditions
-—an enemy a page's `ChangeMonsterCondition` gave one— also says them, in
-`states`, as `[condition, turns held]`, and its `restriction`; and if a
-condition said something, the battle's `state_log` has it, as `[turn,
-who, condition, released]`. Without conditions neither appears, so the
-answers of the battles that have none are what they were. It keeps nothing between
-calls: whoever wants to look at a battle turn by turn sends it again with
-one more step, and it comes out the same, because the randomness is the
-battle's own.
-
-## `lines`
-
-`lines` builds the victory's lines as the console does:
-
-    {"item_name_width": 20,
-     "lines": [["victory"], ["exp", 90], ["gold", 285], ["item", 257],
-               ["level", 11, 21], ["skill", 148]]}
-
 The battle screen's geometry, in cells, and the model's constants —the
 seed, the commands, the outcomes— go to the emission inside `model.json`,
 and a game's tests read the ones they need from a built cartridge's
 `.sym`. Until 2026-11-25 the binary, which went on 2026-11-27, wrote them
 alone, with `layout`.
-
-## `experience`
-
-What an event's `ChangeExp` or `ChangeLevel` leaves an actor with, from
-where it stands, and the lines of its level-up message —none if it did not
-go up—:
-
-    {"changes": [{"actor": 15, "level": 3, "exp": 90, "skills": [147],
-                  "exp_by": 500},
-                 {"actor": 15, "level": 3, "exp": 90, "skills": [147],
-                  "levels_by": -2}]}
-
-Each change answers its `level`, `exp`, `skills` and `lines`. It is not the
-battle's, but it is the same experience, and the same lines as the
-victory's.
-
-## `field-skill`
-
-A healing skill used from the pause menu, outside battle: who uses it, on
-whom, and with which seed of the battle's randomness —the console computes
-it with the battle's code, so a heal on the map draws from it too—:
-
-    {"seed": 11037, "skill": 136, "user": 0, "target": 1,
-     "party": [{"id": 14, "hp": 40, "sp": 30}, {"id": 11, "hp": 18}]}
-
-It answers whether it was of use —what spends the SP—, each member's
-`hp` and `sp` afterwards, and the `seed` the use left. The rules are
-easyrpg's `Game_Party::UseSkill` and `Game_Battler::UseSkill` outside
-battle: see `field.rs`.
 
 ## Where the numbers come from
 

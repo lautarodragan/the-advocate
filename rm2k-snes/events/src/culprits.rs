@@ -632,39 +632,6 @@ fn culprits_json(culprits: &[(usize, Command)]) -> Value {
         .collect::<Vec<_>>())
 }
 
-/// The report's `commands` as a table to read: per kind, the families that
-/// keep some page out.
-pub fn table(report: &Value) -> String {
-    let mut out = String::new();
-    for (kind, totals) in report["totals"].as_object().into_iter().flatten() {
-        out += &format!(
-            "{kind}: {} pages, {} compile, {} with a trigger the ROM cannot look at, {} stop at the page as a whole\n",
-            totals["pages"], totals["compile"], totals["bad_trigger"], totals["whole"]
-        );
-        out += &format!(
-            "  {:>6} {:<28} {:>6} {:>6} {:>8} {:>6} {:>7} {:>8}\n",
-            "code", "command", "uses", "pages", "culprit", "alone", "others", "skipped"
-        );
-        for row in report["commands"][kind].as_array().into_iter().flatten() {
-            if row["culprit_uses"] == 0 && row["skipped"] == 0 {
-                continue;
-            }
-            out += &format!(
-                "  {:>6} {:<28} {:>6} {:>6} {:>8} {:>6} {:>7} {:>8}\n",
-                row["code"].to_string(),
-                row["name"].as_str().unwrap_or(""),
-                row["uses"].to_string(),
-                row["pages"].to_string(),
-                row["culprit_uses"].to_string(),
-                row["alone"].to_string(),
-                row["with_others"].to_string(),
-                row["skipped"].to_string(),
-            );
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

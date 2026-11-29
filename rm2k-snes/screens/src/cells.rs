@@ -77,14 +77,6 @@ impl Counts {
         self.order.is_empty()
     }
 
-    pub fn get(&self, color: &Color) -> u64 {
-        self.count.get(color).copied().unwrap_or(0)
-    }
-
-    pub fn contains(&self, color: &Color) -> bool {
-        self.count.contains_key(color)
-    }
-
     /// The colours with their counts, in the order they were first seen.
     pub fn in_order(&self) -> Vec<(Color, u64)> {
         self.order.iter().map(|c| (*c, self.count[c])).collect()

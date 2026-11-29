@@ -67,7 +67,7 @@ pub struct Request {
 }
 
 /// The cartridge's one font table, colour-free —see
-/// `message_window::font_prerender`—, as `font_bytes`' rows: the console's
+/// `message_window::font_prerender`—, as `font_bytes_with`' rows: the console's
 /// 96 glyphs, then what the text screens draw after them
 /// —`items::glyphs_after`: `TL_FIGURE`'s blank and the ExFont icons'
 /// halves—, then `letters.all`, the Latin-1 the message boxes draw and,
@@ -102,10 +102,6 @@ pub fn font_glyphs(game: &Game, letters: &texts::ScreenLetters) -> Result<Vec<u8
         )));
     }
     message_window::font_bytes_with(&game.font, &all)
-}
-
-pub fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// The conditions as the party panel and the skills screen show them —see

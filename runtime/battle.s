@@ -1030,9 +1030,10 @@ hp_ready:
     lda #100
     sta .loword(ba_st_rate)
     lda BA_MTGT
-    jsr ba_st_by_damage
+    jmp ba_st_by_damage
 killed:
-    rts
+    lda BA_MTGT
+    jmp ba_st_fallen            ; death's purge: see it
 .endproc
 
 ; --- the turn -------------------------------------------------------------

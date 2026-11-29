@@ -316,11 +316,11 @@ pub fn run(options: Options) -> Result<()> {
         events_max,
     )?;
     compiler.common_pages = common_pages.request();
-    // For `culprits.json`, which asks the same thing of the same dump, and
-    // for whoever wants to see what the compiler was asked.
-    compiler.keep_request = output
+    // `culprits.json`, beside the `.inc`: it asks the same thing of the
+    // same dump.
+    compiler.culprits_to = output
         .parent()
-        .map(|d| rm2k_project::absolute(d).join("events-request.json"));
+        .map(|d| rm2k_project::absolute(d).join(rm2k_snes_events::culprits::ANSWER_FILE));
     if !switched.is_empty() {
         outln!("  Systems: {}", compiler.systems.join(", "));
     }
@@ -1501,7 +1501,6 @@ pub fn run(options: Options) -> Result<()> {
     vram::check_splits().map_err(|e| Stop::new(e.message().to_string()))?;
     let s = &screens_answer.slots;
     let slot_tiles = s.tiles.len();
-    let headers = &s.headers;
     let faces: Vec<&i32> = s.faces.keys().collect();
     let face_names: Vec<String> = faces
         .iter()
@@ -1518,9 +1517,7 @@ pub fn run(options: Options) -> Result<()> {
         slot_tiles,
         slot_tiles * 32,
         s.palettes.len(),
-        // Only the headers': the slots' rows were never counted, see the
-        // draft `the-slots-screen-line-counts-no-row-cells`.
-        headers.len() * headers.first().map_or(0, Vec::len) * 2,
+        s.cell_bytes(),
         faces.len(),
         if face_names.is_empty() { "none".to_string() } else { face_names.join(", ") }
     );

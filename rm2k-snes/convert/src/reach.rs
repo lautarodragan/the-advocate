@@ -51,6 +51,34 @@ const SWITCH_TOGGLE: i32 = 2;
 /// The vehicles, as `SetVehicleLocation` numbers them.
 const VEHICLES: [&str; 3] = ["boat", "ship", "airship"];
 
+/// The switches command `c` can turn off, as inclusive ranges, or `None`
+/// if it can turn off any: a `ControlSwitches` that picks it by a
+/// variable. A `MoveEvent` can too, with its route's `Switch OFF`; a
+/// page's own route is its [`Page::switches_off`](crate::game::Page).
+fn switches_off(c: &Command) -> Option<Vec<(i32, i32)>> {
+    let p = &c.parameters;
+    let get = |k: usize| p.get(k).copied();
+    match (c.code, get(0), get(1), get(2), get(3)) {
+        (CONTROL_SWITCHES, Some(mode), Some(first), Some(last), Some(op))
+            if op == SWITCH_OFF || op == SWITCH_TOGGLE =>
+        {
+            match mode {
+                SWITCH_SINGLE => Some(vec![(first, first)]),
+                SWITCH_RANGE => Some(vec![(first, last.max(first))]),
+                _ => None,
+            }
+        }
+        // A route's `Switch OFF` turns off the one its operand names.
+        (MOVE_EVENT, ..) => Some(
+            rm2k_rules::reach::route_switches_off(p)
+                .into_iter()
+                .map(|s| (s, s))
+                .collect(),
+        ),
+        _ => Some(Vec::new()),
+    }
+}
+
 /// What the cartridge as a whole says of where the hero can arrive.
 #[derive(Debug, Default)]
 pub struct Arrivals {
@@ -107,7 +135,20 @@ impl Arrivals {
         let mut numbers: BTreeMap<i32, Option<BTreeSet<i32>>> = BTreeMap::new();
         let mut any_written = false;
         let mut off: Option<Vec<(i32, i32)>> = Some(Vec::new());
+        let routes = maps
+            .iter()
+            .flat_map(|m| &m.events)
+            .flat_map(|e| &e.pages)
+            .flat_map(|p| &p.switches_off);
+        if let Some(o) = off.as_mut() {
+            o.extend(routes.map(|&s| (s, s)));
+        }
         for c in commands {
+            match (switches_off(c), off.as_mut()) {
+                (Some(ranges), Some(o)) => o.extend(ranges),
+                (None, _) => off = None,
+                _ => {}
+            }
             let p = &c.parameters;
             let get = |k: usize| p.get(k).copied();
             match (c.code, get(0), get(1), get(2), get(3)) {
@@ -126,15 +167,6 @@ impl Arrivals {
                 }
                 (RECALL_TO_LOCATION, Some(m), Some(x), Some(y), _) => {
                     recalls.insert((m, x, y));
-                }
-                (CONTROL_SWITCHES, Some(mode), Some(first), Some(last), Some(op))
-                    if op == SWITCH_OFF || op == SWITCH_TOGGLE =>
-                {
-                    match (mode, off.as_mut()) {
-                        (SWITCH_SINGLE, Some(o)) => o.push((first, first)),
-                        (SWITCH_RANGE, Some(o)) => o.push((first, last.max(first))),
-                        _ => off = None,
-                    }
                 }
                 (CONTROL_VARS, Some(VARIABLE_INDIRECT), ..) => any_written = true,
                 (CONTROL_VARS, Some(mode), Some(first), Some(last), _) => {
@@ -248,5 +280,46 @@ impl Arrivals {
             commands: commands.to_vec(),
             off: self.off.clone(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn command(code: i32, parameters: Vec<i32>) -> Command {
+        Command {
+            code,
+            indent: 0,
+            string: String::new(),
+            parameters,
+        }
+    }
+
+    #[test]
+    fn a_route_turns_a_switch_off_as_controlswitches_does() {
+        assert_eq!(
+            switches_off(&command(CONTROL_SWITCHES, vec![0, 7, 7, 1])),
+            Some(vec![(7, 7)])
+        );
+        assert_eq!(
+            switches_off(&command(CONTROL_SWITCHES, vec![1, 3, 5, 2])),
+            Some(vec![(3, 5)])
+        );
+        assert_eq!(
+            switches_off(&command(CONTROL_SWITCHES, vec![2, 9, 0, 1])),
+            None
+        );
+        assert_eq!(
+            switches_off(&command(CONTROL_SWITCHES, vec![0, 7, 7, 0])),
+            Some(vec![])
+        );
+        // `MoveEvent` on the hero —10001—: a step up, then `Switch OFF`
+        // —33— of switch 200, two bytes of seven bits.
+        let route = vec![10001, 8, 0, 0, 0, 33, 0x81, 0x48];
+        assert_eq!(
+            switches_off(&command(MOVE_EVENT, route)),
+            Some(vec![(200, 200)])
+        );
     }
 }

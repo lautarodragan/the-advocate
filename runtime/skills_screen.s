@@ -72,8 +72,8 @@ wait:
     jsl f:ba_t_vblank
     jsl f:ba_t_pad
     jsr sk_bar_upload           ; in the vblank, before the text's
-    jsl f:tl_map + FAST         ; `scr_upload`
-    jsl f:tl_vblank + FAST
+    jsl f:tl_vblank + FAST      ; `scr_upload`, with the tilemap after
+    jsl f:tl_map_after   ; the tiles: see `tl_map_after`
     jsl f:tl_work + FAST
     lda pad
     eor pad_prev

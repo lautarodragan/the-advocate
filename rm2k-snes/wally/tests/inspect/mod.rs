@@ -1,30 +1,57 @@
 //! Two questions about a map that a whole conversion answers without
 //! saying: which events can be baked and why that is safe, and how the
-//! object palettes are split with a given number of them. They exist for
-//! whoever checks those decisions against a real game —its tests—, which
-//! have no other way to see them: nothing on screen shows a passability, or
-//! a palette nobody else shares.
+//! object palettes are split with a given number of them. They compose the
+//! functions `map` calls the way `map` does, and look at what those decide.
+//!
+//! Until 2026-11-29 they were Wally's `inspect` module, behind its stage's
+//! `bakeable` and `split`, which a game's tests asked until 2026-11-25 —a
+//! whole map checks both on its own at every build since: `baking::hold`
+//! and `hold` in `sprites/split.rs`— and the `wally` binary until
+//! 2026-11-27. With only these tests asking, they moved here.
 
-use crate::baking::{self, bakeable};
-use crate::events::{collect_npcs, events, UPPER_BASE};
-use crate::fail::{Bad, Result};
-use crate::game::Game;
-use crate::map::MapRequest;
-use crate::moves::moves;
-use crate::sheets::Drawer;
-use crate::sprites::extras::timer_colors;
-use crate::sprites::npc::map_poses;
-use crate::sprites::split::{drawable_npcs, Ask};
 use rm2k_render::picture;
 use rm2k_rules::charset::{OFFSET_X, OFFSET_Y};
 use rm2k_rules::chipset::passability_table;
 use rm2k_rules::passability::cell;
 use serde_json::{json, Value};
+use std::path::Path;
+use wally::baking::{self, bakeable};
+use wally::events::{collect_npcs, events, UPPER_BASE};
+use wally::map::MapRequest;
+use wally::moves::moves;
+use wally::sheets::Drawer;
+use wally::sprites::extras::timer_colors;
+use wally::sprites::npc::map_poses;
+use wally::sprites::split::{drawable_npcs, Ask};
+use wally::{request, Bad, Game, Result};
+
+/// The game and the request of `body`, a request that only says some of
+/// what a whole map's says: what it leaves out is empty, nothing, or no.
+pub fn partial(dump: &Path, pictures: &Path, body: &Value) -> (Game, MapRequest) {
+    let mut full = json!({
+        "map_files": {}, "chipset_files": {}, "names": [], "test_event": false,
+        "leaders": [], "pages": [], "route_graphics": [], "also_walk": [],
+        "timer": null, "rain": false, "picture": null,
+        "battle_animation": false, "singles": [], "palette_weight": {},
+        "dither": "five_of_eight", "substitutions": [], "common_substitutions": [],
+        "layouts": [],
+        // Neither question converts the layers, the only thing the
+        // window's colours are for.
+        "window_colors": 0,
+    });
+    for (k, v) in body.as_object().expect("a request is an object") {
+        full[k] = v.clone();
+    }
+    let asked: request::Asked = request::typed(&full, "test").unwrap_or_else(|e| panic!("{e}"));
+    let game = asked.game(dump, &[pictures.to_path_buf()]);
+    let request = asked.request("test").unwrap_or_else(|e| panic!("{e}"));
+    (game, request)
+}
 
 /// The alpha of the 16x16 pixels of upper tile `index`, as the event's sheet
 /// has it standing on its cell.
 fn alphas(drawer: &mut Drawer, chipset: &str, index: i32) -> Result<Option<Vec<u8>>> {
-    let name = crate::events::tile_name(chipset, index);
+    let name = wally::events::tile_name(chipset, index);
     Ok(drawer.draw(&name)?.map(|sheet| {
         let (x, y) = (-OFFSET_X as i64, -OFFSET_Y as i64);
         (0..16)
@@ -98,7 +125,7 @@ pub fn split_report(game: &Game, request: &MapRequest, palettes: usize) -> Resul
         &npcs,
         &chipset.chipset_name,
         &request.also_walk,
-        crate::moves::Animate::ALL,
+        wally::moves::Animate::ALL,
     );
     let poses = map_poses(
         &leaders,
