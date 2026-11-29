@@ -362,7 +362,7 @@ pub(crate) fn split_above(
 ) -> Result<(Grid, Vec<Vec<Color>>, Vec<Merge>)> {
     let totals = counts(&[grid]);
     let tiles: Vec<BTreeSet<Color>> = grid.at.iter().map(|&i| colors(&grid.cells[i])).collect();
-    let reduced = adeleine::reduce_colors(&totals, &tiles, limit, adeleine::USABLE_COLORS)?;
+    let reduced = super::reduce_colors(&totals, &tiles, limit, adeleine::USABLE_COLORS)?;
     let mappings: Vec<HashMap<Color, Color>> = tiles
         .iter()
         .zip(&reduced.tiles)

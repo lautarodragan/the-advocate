@@ -49,7 +49,7 @@ pub(crate) fn reduce(
         .iter()
         .flat_map(|g| g.at.iter().map(|&i| colors(&g.cells[i])))
         .collect();
-    let reduced = adeleine::reduce_colors(&totals, &tiles, limit, per)?;
+    let reduced = super::reduce_colors(&totals, &tiles, limit, per)?;
     let mappings: Vec<HashMap<Color, Color>> = tiles
         .iter()
         .zip(&reduced.tiles)
