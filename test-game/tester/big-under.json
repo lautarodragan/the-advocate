@@ -1,0 +1,18 @@
+{
+  "event_commands": [
+    {"code": "ShowPicture", "parameters": [1, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Curtain"},
+    {"code": "Wait", "parameters": [10]},
+    {"code": "ShowPicture", "parameters": [2, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Drape"},
+    {"code": "Wait", "parameters": [10]},
+    {"code": "ErasePicture", "parameters": [2]},
+    {"code": "Wait", "parameters": [10]},
+    {"code": "ErasePicture", "parameters": [1]},
+    {"code": "Wait", "parameters": [10]},
+    {"code": "ShowPicture", "parameters": [2, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Drape"},
+    {"code": "ShowPicture", "parameters": [1, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Curtain"},
+    {"code": "Wait", "parameters": [10]},
+    {"code": "ErasePicture", "parameters": [2]},
+    {"code": "Wait", "parameters": [10]},
+    {"code": "ErasePicture", "parameters": [1]}
+  ]
+}

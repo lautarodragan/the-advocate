@@ -946,7 +946,7 @@ plus:
     lda [code_ptr], y
     bpl slot                    ; before the `iny`, which leaves N of Y
     iny
-    jmp big_erase               ; PIC_BIG: the big one, in its layer
+    jmp big_erase               ; PIC_BIG and a number: a big one, in its layer
 slot:
     iny
     rep #$20

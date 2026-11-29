@@ -100,7 +100,7 @@ y = 11
 label = "Boxes"
 cases = ["close-on-its-own", "colours", "escapes", "faces", "leader-name",
          "no-leader", "rename-saved", "plain-letters", "pictures",
-         "big-fade-on"]
+         "big-fade-on", "big-under"]
 
 [[tester.group]]
 label = "Variables"
