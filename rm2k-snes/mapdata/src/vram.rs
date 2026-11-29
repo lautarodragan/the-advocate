@@ -104,22 +104,6 @@ impl PanoramaPieces {
     }
 }
 
-impl Layout {
-    /// The pieces by their names, as the keys of each layout in the JSON that
-    /// `rm2k-snes-mapdata vram` printed until 2026-11-27, when the binary
-    /// went: nothing calls it since.
-    pub fn pieces(&self) -> [(&'static str, Piece); 6] {
-        [
-            ("sprites", self.sprites),
-            ("tiles", self.tiles),
-            ("map", self.map),
-            ("above", self.above),
-            ("window", self.window),
-            ("window_map", self.window_map),
-        ]
-    }
-}
-
 // --- the layouts -------------------------------------------------------------
 // The 64 KB cannot be split any way one likes: the base of the sprite tiles
 // goes in steps of 16 KB, that of each background in steps of 8 KB and that
