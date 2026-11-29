@@ -272,7 +272,9 @@ exit_game:
 the_chosen:
     sta slot
     jsl f:load_game
-    beq leave                   ; the slot was empty or the checksum does not match
+    beq leave                   ; the slot was empty or the checksum does not
+                                ; match: the slot screen no longer lets either
+                                ; be picked, see `slots_screen`
     jsl f:save_entry
     rep #$20
 .a16

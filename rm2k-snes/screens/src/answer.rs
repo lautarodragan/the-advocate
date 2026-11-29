@@ -142,7 +142,7 @@ pub struct Slots {
     pub slot_names: (usize, usize),
     pub palettes: Vec<Vec<Color>>,
     pub headers: Vec<Vec<u16>>,
-    pub rows: Vec<[Vec<u16>; 2]>,
+    pub rows: Vec<[Vec<u16>; 3]>,
     /// Each actor's face, by number.
     pub faces: BTreeMap<i32, Vec<u16>>,
     pub menu: MenuBlocks,
@@ -159,8 +159,8 @@ impl Slots {
 }
 
 /// The slot screen's cells in bytes, a tilemap word each: its two headers,
-/// and both rows —empty and full— of every slot.
-fn cell_bytes(headers: &[Vec<u16>], rows: &[[Vec<u16>; 2]]) -> usize {
+/// and the three rows —empty, full and damaged— of every slot.
+fn cell_bytes(headers: &[Vec<u16>], rows: &[[Vec<u16>; 3]]) -> usize {
     let headers: usize = headers.iter().map(Vec::len).sum();
     let rows: usize = rows.iter().flatten().map(Vec::len).sum();
     (headers + rows) * 2
@@ -498,10 +498,10 @@ mod tests {
     #[test]
     fn cell_bytes_counts_the_headers_and_every_row() {
         let headers = vec![vec![0; 3], vec![0; 3]];
-        let rows = vec![[vec![0; 5], vec![0; 7]]; 4];
+        let rows = vec![[vec![0; 5], vec![0; 7], vec![0; 6]]; 4];
         assert_eq!(
             super::cell_bytes(&headers, &rows),
-            (2 * 3 + 4 * (5 + 7)) * 2
+            (2 * 3 + 4 * (5 + 7 + 6)) * 2
         );
     }
 }

@@ -21,10 +21,10 @@
 ; `slot`**: `slots_screen` saves it on entry and restores it on exit.
 ;
 ; It looks at the magic and the format —a save from another build looks
-; empty, see `slot_of_this_format`— but not at the checksum: it is for
-; painting the list, and walking every slot's bytes to draw a screen would be
-; overpaying. The checksum is verified by `load_game` when the player
-; picks, which is where it matters.
+; empty, see `slot_of_this_format`— but not at the checksum: it is the
+; title's question, "is there any save?", which a damaged one answers yes
+; to, as RPG_RT's `Continue` with a `Save*.lsd` it cannot read. The slot
+; screen asks `slot_state`.
 .proc slot_full
 .a8
 .i16
@@ -43,6 +43,66 @@ no:
     lda #$00
     rts
 .endproc
+
+; What the slot in A holds: `SLOT_EMPTY`, `SLOT_FULL` or `SLOT_DAMAGED`
+; —a save of this format whose checksum does not add up, which is a slot cut
+; in the middle of `save_game`—. Clobbers `slot`, like `slot_full`, and
+; `temp`, X and Y.
+;
+; It walks the slot's bytes, so it is asked once per slot when the screen
+; opens and kept in `slot_states`, not on every repaint: four slots of a few
+; KB are a few frames with the screen off, and moving the cursor repaints
+; inside the vblank.
+.proc slot_state
+.a8
+.i16
+    sta slot
+    jsr slot_bank
+    phb
+    pha
+    plb
+    jsr slot_of_this_format
+    beq empty                   ; the `plb` below clobbers Z: it is checked first
+    phx
+    jsr save_checksum           ; clobbers X and Y
+    plx
+    rep #$20
+.a16
+    lda temp + 2
+    cmp SRAM_CHECKSUM, x
+    sep #$20
+.a8
+    bne damaged
+    plb
+    lda #SLOT_FULL
+    rts
+damaged:
+    plb
+    lda #SLOT_DAMAGED
+    rts
+empty:
+    plb
+    lda #SLOT_EMPTY
+    rts
+.endproc
+
+; The three, which are also the order of each slot's row variants in the
+; converter's blocks, `rows[slot][state]`: `slot_paint` picks the block
+; with them.
+SLOT_EMPTY = 0
+SLOT_FULL = 1
+SLOT_DAMAGED = 2
+SLOT_VARIANTS = 3
+
+.pushseg
+.segment "FARBSS"
+; What `slot_state` answered for each slot when the screen opened, and the
+; mode it opened in —0 load, 1 save—: the cursor's repaints and the A that
+; picks read them.
+slot_states: .res SRAM_SLOTS
+slots_mode: .res 1
+.popseg
+.assert SRAM_SLOTS_N <= SRAM_SLOTS, error, "the slot screen keeps a state per slot of the SRAM"
 
 ; Uploads a block of cells to the tilemap. X carries the block's index in
 ; `slot_block_lo/hi/bk`, Y the VRAM address in words and `temp` how many
@@ -79,13 +139,14 @@ no:
     rts
 .endproc
 
-; Paints the row of the slot in A: full if the SRAM says it is, and the
-; cursor on BG1 if `title_sel` points at it —erased if not—.
+; Paints the row of the slot in A: empty, full or damaged as `slot_states`
+; says, and the cursor on BG1 if `title_sel` points at it —erased if not—.
+; Clobbers `slot`, like `slot_full` did here until 2026-11-29.
 ;
-; Whether it is full is asked again on every repaint instead of being stored:
-; it is four bytes of SRAM and it only happens when the cursor moves. Storing
-; it would need RAM that is not there —see `slot`— and a way to invalidate
-; it after saving.
+; The state is the one taken when the screen opened, not asked again: since
+; 2026-11-29 asking walks the slot's bytes, and this runs inside the vblank.
+; Nothing writes the SRAM while the screen is up —saving closes it first—,
+; so it cannot go stale.
 .proc slot_paint
 .a8
 .i16
@@ -100,13 +161,24 @@ no_cursor:
     jsl f:slot_cursor
     pla
     pha
-    jsr slot_full
-    sta temp + 2                ; the variant: 1 full, 0 empty
-    ; The block's index: the two headers first, and then two variants per
+    sta slot                    ; the party below reads its SRAM by `slot`:
+                                ; `slots_screen` keeps the one it had
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda f:slot_states, x
+    sta temp + 2                ; the variant: see `SLOT_VARIANTS`
+    ; The block's index: the two headers first, and then three variants per
     ; slot.
     pla
     pha
+    sta temp
     asl a
+    clc
+    adc temp                    ; the slot times SLOT_VARIANTS, which is 3
     clc
     adc temp + 2
     clc
@@ -133,10 +205,12 @@ no_cursor:
 .a8
     jsr slot_block_upload
     ; And on top of the row, if it has a save, the leader's name and the faces
-    ; of the party it saved. `temp + 2` was left with the variant: full is 1.
+    ; of the party it saved. `temp + 2` was left with the variant; a damaged
+    ; one has no party to trust.
     pla
     lda temp + 2
-    beq no_party
+    cmp #SLOT_FULL
+    bne no_party
     jmp slot_party_paint
 no_party:
     rts
@@ -505,6 +579,7 @@ member_actor:
     ; --- the header, according to the mode ---
     pla
     pha                         ; the mode, again: it decides where the cursor starts
+    sta f:slots_mode            ; and what A may pick
     rep #$20
 .a16
     and #$00FF
@@ -539,6 +614,27 @@ starts_there:
     ; the save of the last painted row as the "loaded" one.
     lda slot
     pha
+
+    ; --- what each slot holds ---
+    ; Once, with the screen off: see `slot_state`.
+    lda #0
+states:
+    pha                         ; the slot
+    jsr slot_state
+    pha                         ; its state
+    lda 2, s
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    pla
+    sta f:slot_states, x
+    pla
+    inc a
+    cmp #SRAM_SLOTS_N
+    bcc states
 
     ; --- and the four rows ---
     lda #0
@@ -605,6 +701,24 @@ check_a:
     beq wait
     lda pad_a_prev
     bne wait                    ; it was already held: not an edge
+    ; Loading, only a slot with a save that adds up: an empty or a damaged
+    ; one stays on the screen, as `Scene_Load` does with a file that is not
+    ; valid —it plays the buzzer, and here there are no System sounds yet—.
+    ; Until 2026-11-29 the title took either as "Begin the Story", without
+    ; a word, and a damaged one looked like a good one.
+    lda f:slots_mode
+    bne picks                   ; saving: any slot
+    lda title_sel
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda f:slot_states, x
+    cmp #SLOT_FULL
+    bne wait
+picks:
     jsr close
     lda title_sel
     rtl                         ; goombario: stack: `close` pulled the two bytes

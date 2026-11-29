@@ -71,8 +71,8 @@ fn what_a_crowded_game_is_told() {
     assert_eq!(
         answer.says,
         [
-            "  menu bank: 238 tiles of 448; the composed names ask for 90 of the 210 the menu leaves \
-             and 80 of the 210 the slot screen does",
+            "  menu bank: 252 tiles of 448; the composed names ask for 90 of the 196 the menu leaves \
+             and 80 of the 196 the slot screen does",
             "  WARNING, 1 actor names in the menu don't fit in 13 cells (104 px) and are cut: \
              \"Bobby-Longname\" 84 px, shows \"Bobby-Longnam\"",
             "  WARNING, 1 leader names in the slot screen don't fit in 13 cells (104 px) and are cut: \

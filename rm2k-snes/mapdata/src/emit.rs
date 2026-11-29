@@ -572,8 +572,8 @@ pub fn switch_bytes(top: i64) -> Result<i64> {
 
 /// Sixteen bits that change when what each byte of the saved game means
 /// changes —which variable goes in each slot, which actor each skill pair
-/// and each experience slot belongs to—, so that the console rejects a save
-/// from another build. It is the assignments and not the whole cartridge on
+/// and each experience slot belongs to—, or how the slot is checked, so that
+/// the console rejects a save from another build. It is the assignments and not the whole cartridge on
 /// purpose: two builds whose save reads the same can share it.
 fn save_signature(
     variables: &[(i64, i64)],
@@ -587,6 +587,10 @@ fn save_signature(
     // the features other crates of the build ask for.
     #[derive(serde::Serialize)]
     struct Shape<'a> {
+        /// The slot's checksum, which the runtime computes: a save summed
+        /// another way would not add up, and would show as damaged instead
+        /// of empty. A CRC-16 since 2026-11-29; until then an additive sum.
+        checksum: &'static str,
         variables: &'a [(i64, i64)],
         items: usize,
         switches: i64,
@@ -595,6 +599,7 @@ fn save_signature(
         experience: &'a [Option<i64>],
     }
     let shape = Shape {
+        checksum: "crc16",
         variables,
         items: ITEMS_N,
         switches: switch_bytes,
@@ -2356,11 +2361,12 @@ impl Rest<'_> {
             out.block(&name, &cell_words(cells, 1));
             slot_blocks.push(name);
         }
-        // Two per slot, empty and full: the cursor is the System's, on BG1
-        // —`slot_bar_cells`, below—.
+        // Three per slot, empty, full and damaged —`SLOT_VARIANTS` in
+        // `slots.s`—: the cursor is the System's, on BG1 —`slot_bar_cells`,
+        // below—.
         for (number, row) in slots.rows.iter().enumerate() {
-            for (full, cells) in row.iter().enumerate() {
-                let name = format!("slot_{number}_{full}");
+            for (state, cells) in row.iter().enumerate() {
+                let name = format!("slot_{number}_{state}");
                 out.block(&name, &cell_words(cells, 1));
                 slot_blocks.push(name);
             }
