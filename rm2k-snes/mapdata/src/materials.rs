@@ -133,7 +133,8 @@ pub const NARROW_BLOCKS: usize = 0x100;
 /// —with the 34 bytes of Zounds' map 30, 32,033 cells (178x178) and 64,066
 /// (253x253)—. The
 /// bytecode does not count: one that does not fit stays in the cartridge
-/// —see `code_in_rom` in record.rs—.
+/// —see `code_in_rom` in record.rs—, and a grid that fits neither way
+/// stays in the cartridge —see `Map::grid_in_rom` in request.rs—.
 pub fn cell_bytes(cells: usize, blocks: usize, ram: usize) -> Option<usize> {
     let fits = |bytes: usize| {
         let grid = cells * bytes;
@@ -169,7 +170,9 @@ pub fn grid_high_used(cells: usize) -> usize {
 /// in a map —`common_pages.rs` there—, which can be all of a map's
 /// bytecode.
 pub fn code_behind_grid(cells: usize, blocks: usize, ram: usize, code: usize) -> bool {
-    let grid = cells * cell_bytes(cells, blocks, ram).unwrap_or(2);
+    // A grid that fits neither way stays in the cartridge, and takes
+    // nothing of WRAM: see `Map::grid_in_rom` in request.rs.
+    let grid = cell_bytes(cells, blocks, ram).map_or(0, |bytes| cells * bytes);
     code <= LZ2_CAP_CODE && grid_high_used(grid) + ram + code <= BEHIND_ROOM
 }
 

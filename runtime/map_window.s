@@ -23,6 +23,10 @@
 ; not lead to the next bank's $0000 but to its $8000, and these two routines
 ; are the only ones that know that. It was like this when the grid was read
 ; from the cartridge, and that is why moving it to WRAM touched nobody else.
+;
+; A grid too big for WRAM is in the cartridge again, but in whole banks that
+; follow each other, where crossing does not skip a half: the two test
+; `grid_linear` only where they cross. See rom_grid.s.
 .proc ptr_more
 .a16
 .i16
@@ -30,9 +34,14 @@
     adc cells_ptr
     sta cells_ptr
     bcc ready
+.ifdef rom_grids
+    bit grid_linear             ; N: whole banks, nothing to skip
+    bmi next_bank
+.endif
     clc
     adc #$8000
     sta cells_ptr
+next_bank:
     sep #$20
 .a8
     lda cells_ptr + 2
@@ -50,8 +59,15 @@ ready:
     eor #$FFFF                  ; subtracting is adding the complement
     sec
     adc cells_ptr
+.ifdef rom_grids
+    bcc borrows                 ; only a grid of whole banks borrows: it is at $8000 or more in WRAM
+.endif
     cmp #$8000
     bcs saves                   ; still inside the bank's upper half
+.ifdef rom_grids
+    bit grid_linear             ; N: whole banks, where a low half is the grid too
+    bmi saves
+.endif
     clc
     adc #$8000
     sta cells_ptr
@@ -66,6 +82,18 @@ ready:
 saves:
     sta cells_ptr
     rts
+.ifdef rom_grids
+borrows:
+    sta cells_ptr
+    sep #$20
+.a8
+    lda cells_ptr + 2
+    dec a
+    sta cells_ptr + 2
+    rep #$20
+.a16
+    rts
+.endif
 .endproc
 
 .proc ptr_from_cells
@@ -1076,7 +1104,17 @@ strips:
     ; cells = the map's grid + win_block rows. It is added one at a time
     ; instead of multiplying: it happens only once and the 65816 does not
     ; multiply. The grid is in WRAM, where `lz2_grid` decompressed it when
-    ; the map loaded.
+    ; the map loaded, or in the cartridge: see rom_grid.s.
+.ifdef rom_grids
+    lda f:grid_base
+    sta cells_ptr
+    sep #$20
+.a8
+    lda f:grid_base + 2
+    sta cells_ptr + 2
+    rep #$20
+.a16
+.else
     lda #.loword(GRID)
     sta cells_ptr
     sep #$20
@@ -1085,6 +1123,7 @@ strips:
     sta cells_ptr + 2
     rep #$20
 .a16
+.endif
     ldx win_block
     beq no_rows
 sum:

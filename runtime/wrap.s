@@ -812,6 +812,17 @@ seam_at:   .word 0, 1, 1, 0
 .proc wrap_ptr
 .a16
 .i16
+.ifdef rom_grids
+    bit grid_linear             ; N: a grid in the cartridge, past 64 KB:
+    bpl in_wram                 ; its offset is computed in 24 bits, see rom_grid.s
+    lda f:WRAP_PX
+    sta f:GRID_X
+    lda f:WRAP_PY
+    sta f:GRID_Y
+    jsl f:grid_ptr
+    rts
+in_wram:
+.endif
     sep #$20
 .a8
     lda f:WRAP_PY
@@ -882,9 +893,14 @@ bank:
     adc cells_ptr
     sta cells_ptr
     bcc ready
+.ifdef rom_grids
+    bit grid_linear             ; N: whole banks, nothing to skip: see rom_grid.s
+    bmi next_bank
+.endif
     clc
     adc #$8000
     sta cells_ptr
+next_bank:
     sep #$20
 .a8
     lda cells_ptr + 2

@@ -754,6 +754,21 @@ positive:
 .proc cell_ptr
 .a8
 .i16
+.ifdef rom_grids
+    bit grid_linear             ; N: a grid in the cartridge, past 64 KB:
+    bpl in_wram                 ; its offset is computed in 24 bits, see rom_grid.s
+    rep #$20
+.a16
+    lda cell_x
+    sta f:GRID_X
+    lda cell_y
+    sta f:GRID_Y
+    sep #$20
+.a8
+    jsl f:grid_ptr
+    rts
+in_wram:
+.endif
     lda cell_y
     sta WRMPYA
     lda strip_step_col
