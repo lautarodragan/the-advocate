@@ -6,6 +6,7 @@
 //! ChipSet, its CharSets and a System. None of this needs a game.
 
 mod common;
+mod inspect;
 
 use rm2k_render::{picture, Picture};
 use rm2k_rules::chipset::common_origin;
@@ -304,20 +305,22 @@ fn a_map_whose_animation_box_does_not_fit_loses_the_box() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// The stage's question `command` —`bakeable` or `split`— on `body`, as
-/// the `wally` binary asked it until 2026-11-27: its JSON answer.
-fn ask(command: &str, dump: &Path, pictures: &Path, dir: &Path, body: Value) -> Value {
-    let request = dir.join(format!("{command}.request.json"));
-    std::fs::write(&request, body.to_string()).unwrap();
-    let question: wally::stage::Command = match command {
-        "bakeable" => wally::stage::bakeable_of,
-        "split" => wally::stage::split_of,
+/// The question `command` —`bakeable` or `split`, see
+/// [`inspect`]— on `body`: its JSON answer.
+fn ask(command: &str, dump: &Path, pictures: &Path, body: Value) -> Value {
+    let (game, request) = inspect::partial(dump, pictures, &body);
+    let answer = match command {
+        "bakeable" => inspect::bakeable_report(&game, &request),
+        "split" => inspect::split_report(
+            &game,
+            &request,
+            body["palettes"]
+                .as_u64()
+                .expect("`palettes`, how many the split gets") as usize,
+        ),
         _ => panic!("no question {command}"),
     };
-    let (asked, whose) = wally::request::read(&request).unwrap();
-    let files =
-        question(dump, &[pictures.to_path_buf()], &asked, &whose).unwrap_or_else(|e| panic!("{e}"));
-    serde_json::from_slice(&files[&format!("{command}.json")]).unwrap()
+    answer.unwrap_or_else(|e| panic!("{e}"))
 }
 
 #[test]
@@ -328,7 +331,6 @@ fn bakeable_says_what_is_baked_and_why_it_is_safe() {
         "bakeable",
         &dump,
         &pictures,
-        &dir,
         json!({"map": 7, "map_files": {}, "chipset_files": {}}),
     );
     let baked = answer["baked"].as_array().unwrap();
@@ -394,7 +396,6 @@ fn an_event_a_page_moves_is_not_baked() {
             "bakeable",
             &dump,
             &pictures,
-            &dir,
             json!({"map": 7, "map_files": {}, "chipset_files": {}}),
         );
         assert_eq!(answer["baked"].as_array().unwrap().len(), 0, "{name}");
@@ -410,7 +411,6 @@ fn split_answers_with_the_palettes_it_is_given() {
         "split",
         &dump,
         &pictures,
-        &dir,
         json!({"map": 7, "map_files": {}, "chipset_files": {}, "leaders": [1], "palettes": 8}),
     );
     let owners: Vec<Value> = answer["palette_of"].as_array().unwrap().clone();
@@ -424,7 +424,6 @@ fn split_answers_with_the_palettes_it_is_given() {
         "split",
         &dump,
         &pictures,
-        &dir,
         json!({"map": 7, "map_files": {}, "chipset_files": {}, "leaders": [1], "palettes": 1}),
     );
     assert_eq!(tight["shared_leaders"], json!([["Hero", 0]]));

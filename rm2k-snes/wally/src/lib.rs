@@ -24,7 +24,6 @@ pub mod decor;
 pub mod events;
 pub mod fail;
 pub mod game;
-pub mod inspect;
 pub mod layers;
 pub mod map;
 pub mod map_pictures;

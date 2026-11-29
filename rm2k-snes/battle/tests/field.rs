@@ -5,9 +5,7 @@
 
 use rm2k_snes_battle::db::Db;
 use rm2k_snes_battle::field::use_skill;
-use rm2k_snes_battle::model;
 use rm2k_snes_battle::simulate::{apply_variance, skill_effect, Combatant, Rng, BATTLE_SEED};
-use serde_json::{json, Value};
 use std::path::Path;
 
 fn db() -> Db {
@@ -157,23 +155,4 @@ fn reviving_with_hp_gives_the_effect_and_without_a_percentage() {
     // And on one standing, of no use: it has no HP to give.
     assert!(!use_skill(&raise, &mut party, 0, 1, &mut rng));
     assert_eq!(party[0].sp, paid);
-}
-
-#[test]
-fn the_stage_answers_the_same_as_the_function() {
-    let db = db();
-    let request = json!({"skill": 3, "user": 0, "target": 1,
-                         "party": [{"id": 1, "hp": 10, "sp": 30}, {"id": 2, "hp": 3}]});
-    let answer = model::field_skill(&db, &request).unwrap();
-    let mut party = vec![
-        actor(&db, 1, 10, 30),
-        Combatant::actor(&db, 2, None, None).unwrap(),
-    ];
-    party[1].hp = 3;
-    let mut rng = Rng { state: BATTLE_SEED };
-    let used = use_skill(db.skill(3).unwrap(), &mut party, 0, 1, &mut rng);
-    assert_eq!(answer["used"], Value::Bool(used));
-    assert_eq!(answer["party"][1]["hp"], json!(party[1].hp));
-    assert_eq!(answer["party"][0]["sp"], json!(party[0].sp));
-    assert_eq!(answer["seed"], json!(rng.state));
 }

@@ -1,7 +1,9 @@
-//! The layers' stage on a request file: the map it reads —the dump's, the
-//! project's, with what was baked into it—, what it writes, and how it
-//! says no. Until 2026-11-27 these ran the `wally` binary's `layers`,
-//! which went with the binary: nothing ran it.
+//! A map's two background layers alone, from a request file: the map they
+//! read —the dump's, the project's, with what was baked into it—, the files
+//! they make, and how they say no. Until 2026-11-27 these ran the `wally`
+//! binary's `layers`, and until 2026-11-29 `stage::layers_of`, which went
+//! when only these asked it: they compose what it did from the same
+//! functions `map` calls —`draw_converted`, `blocks` and `files`—.
 //!
 //! A small game —one map, one ChipSet entry and its picture— is generated
 //! inside each test, so none of this needs a game. What the stage writes is
@@ -10,9 +12,10 @@
 
 use rm2k_render::{picture, Atlas, Map, Picture};
 use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use wally::background::convert;
-use wally::{request, stage, Bad};
+use wally::{layers as stage_layers, request, Bad, Game, LayersRequest};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("wally-cli-{}-{name}", std::process::id()));
@@ -146,12 +149,39 @@ fn request(dir: &Path, body: Value) -> PathBuf {
     path
 }
 
-/// `stage::layers_of` on the request file `request`, its files written
-/// into `out`.
+/// What a request file of these tests says: the map, the project's files
+/// over the dump's, the cells baked into it, and the window's colours.
+#[derive(serde::Deserialize)]
+struct Asked {
+    map: i32,
+    map_files: BTreeMap<i32, PathBuf>,
+    chipset_files: BTreeMap<i32, PathBuf>,
+    baked: Vec<(usize, i16)>,
+    window_colors: usize,
+}
+
+/// The layers of the map the request file `request` names, drawn and
+/// converted as `map` does —with no substitutions: nothing is kept
+/// apart—, their files written into `out`.
 fn layers(dump: &Path, search: &[&Path], request: &Path, out: &Path) -> wally::Result<()> {
     let (asked, whose) = request::read(request)?;
-    let dirs: Vec<PathBuf> = search.iter().map(|d| d.to_path_buf()).collect();
-    let files = stage::layers_of(dump, &dirs, &asked, &whose)?;
+    let asked: Asked = request::typed(&asked, &whose)?;
+    let game = Game {
+        data: dump.to_path_buf(),
+        search_dirs: search.iter().map(|d| d.to_path_buf()).collect(),
+        map_files: asked.map_files,
+        chipset_files: asked.chipset_files,
+        ..Game::default()
+    };
+    let request = LayersRequest {
+        map: asked.map,
+        baked: asked.baked,
+        window_colors: asked.window_colors,
+        ..LayersRequest::default()
+    };
+    let (drawn, mut converted) = stage_layers::draw_converted(&game, &request)?;
+    let (passability, made) = stage_layers::blocks(&drawn, &mut converted, &BTreeSet::new())?;
+    let files = stage_layers::files(&converted, drawn.panorama.as_ref(), &passability, &made)?;
     std::fs::create_dir_all(out).unwrap();
     for (name, bytes) in &files {
         std::fs::write(out.join(name), bytes).unwrap();

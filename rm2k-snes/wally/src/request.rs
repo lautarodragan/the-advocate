@@ -1,7 +1,6 @@
 //! What the cartridge decided about a map, which the game's dump does not
-//! say: the request, as the caller writes it —[`Asked`] for a whole map,
-//! [`LayersAsked`] for its layers alone—, and what this stage makes of it,
-//! [`MapRequest`] and [`LayersRequest`]. The converter builds an [`Asked`]
+//! say: the request, as the caller writes it —[`Asked`]—, and what this
+//! stage makes of it, [`MapRequest`] and the [`LayersRequest`] in it. The converter builds an [`Asked`]
 //! and this stage reads it back with serde, so a field renamed on one side
 //! does not compile on the other; [`read`] reads the same types from a
 //! request file.
@@ -291,28 +290,6 @@ pub struct Panorama {
     pub veil: Option<Veil>,
 }
 
-/// A request for one map's layers: see [`LayersRequest`].
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct LayersAsked {
-    pub map: i32,
-    pub map_files: BTreeMap<i32, PathBuf>,
-    pub chipset_files: BTreeMap<i32, PathBuf>,
-    #[serde(default)]
-    pub dropped_events: BTreeMap<i32, BTreeSet<i32>>,
-    #[serde(default)]
-    pub walls: BTreeMap<i32, Vec<(usize, usize)>>,
-    #[serde(default)]
-    pub map_pictures: Vec<MapPicture>,
-    #[serde(default)]
-    pub chipsets: BTreeMap<i32, i32>,
-    pub baked: Vec<(usize, i16)>,
-    pub window_colors: usize,
-    #[serde(default)]
-    pub panorama: Option<Panorama>,
-    #[serde(default)]
-    pub fuse_tiles: Option<usize>,
-}
-
 fn is_false(b: &bool) -> bool {
     !*b
 }
@@ -409,7 +386,7 @@ impl Picture {
     }
 }
 
-impl LayersAsked {
+impl Asked {
     /// The game in `data`, its pictures looked up in `search_dirs`, with
     /// the project's files the request names over the dump's.
     pub fn game(&self, data: &Path, search_dirs: &[PathBuf]) -> Game {
@@ -423,57 +400,6 @@ impl LayersAsked {
             map_pictures: self.map_pictures.clone(),
             chipsets: self.chipsets.clone(),
         }
-    }
-
-    pub fn request(&self, whose: &str) -> Result<LayersRequest> {
-        Ok(LayersRequest {
-            map: self.map,
-            baked: self.baked.clone(),
-            window_colors: self.window_colors,
-            panorama: budget(&self.panorama, whose)?,
-            fuse_tiles: self.fuse_tiles,
-            ..LayersRequest::default()
-        })
-    }
-}
-
-impl Asked {
-    /// [`LayersAsked::game`], with this request's files.
-    pub fn game(&self, data: &Path, search_dirs: &[PathBuf]) -> Game {
-        Game {
-            data: data.to_path_buf(),
-            search_dirs: search_dirs.to_vec(),
-            map_files: self.map_files.clone(),
-            chipset_files: self.chipset_files.clone(),
-            dropped: self.dropped_events.clone(),
-            walls: self.walls.clone(),
-            map_pictures: self.map_pictures.clone(),
-            chipsets: self.chipsets.clone(),
-        }
-    }
-
-    /// A request that only says some of what a whole map's says —the
-    /// questions of [`crate::inspect`] need less—: what it leaves out is
-    /// empty, nothing, or no.
-    pub fn partial(data: &Value, whose: &str) -> Result<Asked> {
-        let mut full = serde_json::json!({
-            "map_files": {}, "chipset_files": {}, "names": [], "test_event": false,
-            "leaders": [], "pages": [], "route_graphics": [], "also_walk": [],
-            "timer": null, "rain": false, "picture": null,
-            "battle_animation": false, "singles": [], "palette_weight": {},
-            "dither": "five_of_eight", "substitutions": [], "common_substitutions": [],
-            "layouts": [],
-            // None of the questions converts the layers, the only thing the
-            // window's colours are for.
-            "window_colors": 0,
-        });
-        let given = data
-            .as_object()
-            .ok_or_else(|| Bad::answer(format!("{whose}: not an object")))?;
-        for (k, v) in given {
-            full[k] = v.clone();
-        }
-        typed(&full, whose)
     }
 
     /// What the conversion makes of the request.
