@@ -25,8 +25,10 @@
 //! What goes to the cartridge: the windows, drawn at 256 wide like every
 //! other screen's and **each pixel twice** —BG2 at 2bpp, a 16-pixel cell
 //! per tilemap word—, a tilemap and a cursor bar per row of each window;
-//! and one block of data with the names, which the runtime writes by
-//! reference: see `debug_screen.s` in the runtime.
+//! and a piece per page with the names, which the runtime writes by
+//! reference, and each range's letters precomposed, which it reads with one
+//! seek when the range changes —[`block`]—: see `debug_screen.s` in the
+//! runtime.
 
 use crate::borders::Screen;
 use crate::cells::{self, Color, Counts, BLACK, CELL, COLS, ROWS, WIDTH};
@@ -70,6 +72,13 @@ const OFF_TEXT: &str = "[OFF]";
 const VALUE_TEXT: &str = "-00000";
 /// The gap between a name and what follows it, in the font's pixels.
 const GAP: usize = 4;
+/// The state's page, the screen's last —`debug_switches.s` in the
+/// runtime—: its switches and then its counts, in its rows' order. The
+/// runtime writes them from these, which the emission gives it as
+/// `DBG_STATE_NAME_0` on, so the range's block —see [`block`]— has the
+/// letters the page shows.
+pub const STATE_SWITCHES: [&str; 3] = ["Tint", "Timer", "Weather"];
+pub const STATE_COUNTS: [&str; 2] = ["Range over", "Time over"];
 
 /// Where each thing goes, measured with the screen's font: the ranges'
 /// window is as wide as its widest label, and the list takes the rest.
@@ -192,8 +201,15 @@ pub struct Built {
     /// them all.
     pub switches: usize,
     pub variables: usize,
-    /// The names, a block per page: see [`pages`].
+    /// A piece per page: its names and its ranges' letters, see [`pages`].
     pub pages: Vec<Vec<u8>>,
+    /// How many bytes of each page are its names: what the screen loads
+    /// into WRAM when the page changes.
+    pub names: Vec<usize>,
+    /// The most letter-phases a range's block holds.
+    pub block_max: usize,
+    /// The state's page's block: see [`STATE_SWITCHES`].
+    pub state: Vec<u8>,
     /// The windows' tiles, colours and tilemaps.
     pub borders: Wide,
     pub says: Vec<String>,
@@ -389,16 +405,101 @@ fn fitted(font: &Font, name: &str, px: usize) -> String {
 
 /// How many switches or variables a page has: ten ranges of ten.
 pub const PAGE: usize = DBG_ROWS * DBG_ROWS;
+/// The `.msu`'s unit: a range's block starts on one, so the screen seeks it
+/// by its unit —see `dbg_seek` in the runtime—.
+const UNIT: usize = 256;
 
-/// The names, **a block per page** of [`PAGE`], as `debug_screen.s` loads
-/// one into WRAM from the `.msu` when the page changes and reads it there:
+/// A run of letters as the text layer typesets it: where it starts, in the
+/// 512-wide screen's pixels —a cell's `SCR_TEXT_X` on, doubled: see
+/// `tl_open` and `tl_letters` in the runtime—, and its letters as the
+/// font's glyphs, a byte less 32.
+type Run = (usize, Vec<usize>);
+
+fn run_at(col: usize, bytes: &[u8]) -> Run {
+    (
+        WIDE * (col * CELL + SCR_TEXT_X),
+        bytes
+            .iter()
+            .map(|&b| b as usize - font::FIRST as usize)
+            .collect(),
+    )
+}
+
+/// The letter-phases a run composes, in order: each letter that paints
+/// something, at the phase its x puts it —the eight tables of
+/// `font_prerender`—.
+fn run_keys(glyphs: &Glyphs, (x, letters): &Run) -> Vec<(usize, usize)> {
+    let mut x = *x;
+    let mut out = Vec::new();
+    for &l in letters {
+        if glyphs.reach[l] != 0 {
+            out.push((l, x % 8));
+        }
+        x += glyphs.advances[l] as usize;
+    }
+    out
+}
+
+/// A range's block: the letter-phases the screen composes when it shows
+/// that range —its list's, then those of its page's ranges the list does
+/// not use—, each part by how often it is composed, the most first, so a
+/// screen that holds fewer keeps the ones that matter. As the `.msu` has
+/// it:
+///
+///   +0      n, a word
+///   +2      n words: each letter-phase, (glyph * 8 + phase) * 2, its
+///           place in the runtime's `DBG_CINDEX`
+///   +2+2n   the n letters precomposed, `FONT_PRE_CHAR` bytes each
+///
+/// What changes while playing —a variable's value— is not in it: it goes
+/// through the screen's cache a letter at a time, as before.
+fn block(glyphs: &Glyphs, list: &[Run], ranges: &[Run]) -> (usize, Vec<u8>) {
+    let counted = |runs: &[Run]| {
+        let mut counts: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+        for run in runs {
+            for key in run_keys(glyphs, run) {
+                *counts.entry(key).or_default() += 1;
+            }
+        }
+        let mut keys: Vec<((usize, usize), usize)> = counts.into_iter().collect();
+        keys.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        keys.into_iter().map(|(k, _)| k).collect::<Vec<_>>()
+    };
+    let mut keys = counted(list);
+    for key in counted(ranges) {
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    let size = crate::layout::FONT_PRE_CHAR;
+    let mut out = (keys.len() as u16).to_le_bytes().to_vec();
+    for &(l, phase) in &keys {
+        out.extend((((l * 8 + phase) * 2) as u16).to_le_bytes());
+    }
+    for &(l, phase) in &keys {
+        out.extend(&glyphs.prerender[phase][l * size..(l + 1) * size]);
+    }
+    (keys.len(), out)
+}
+
+/// A piece per page of [`PAGE`]. First **its names**, which
+/// `debug_screen.s` loads into WRAM from the `.msu` when the page changes
+/// and reads there:
 ///
 ///   switches   +0  PAGE words: the page's k-th switch's name, by offset
 ///                  in the block, 0 none
 ///   variables  +0  PAGE pairs of words: the page's k-th variable's name,
 ///                  and its slot times two plus two, 0 if the cartridge
 ///                  does not keep it
+///   then       DBG_ROWS words: each range's block, in units from the
+///              piece's start
 ///   strings: a length byte and the letters
+///
+/// And then, each from a unit on, **each range's block** —see [`block`]—,
+/// which the screen reads with one seek when it shows the range, so the
+/// letters a step composes do not cost a seek each: in Mednafen a seek is
+/// some three frames, and the FX Pak reads its card. Since 2026-11-28: see
+/// `the-debug-screen-takes-half-a-second-per-step` in the tasks.
 ///
 /// The switches' pages first, then the variables'. A block all zeros —what
 /// the screen keeps when the `.msu` does not answer in time— says no names
@@ -413,40 +514,87 @@ fn pages(
     switches: &[String],
     variables: &[String],
     slots: &BTreeMap<i32, usize>,
-) -> Result<Vec<Vec<u8>>> {
-    let page = |names: &[(String, Option<u16>)], pair: bool| -> Result<Vec<u8>> {
-        let stride = if pair { 4 } else { 2 };
-        let mut out = vec![0u8; stride * PAGE];
-        let mut strings: BTreeMap<&str, u16> = BTreeMap::new();
-        for (k, (name, slot)) in names.iter().enumerate() {
-            let at = if name.is_empty() {
-                0
-            } else if let Some(&at) = strings.get(name.as_str()) {
-                at
-            } else {
-                let at = u16::try_from(out.len())
-                    .map_err(|_| Bad::answer("a debug screen page's names do not fit in a bank"))?;
-                let bytes = glyphs.encode(name);
-                out.push(bytes.len() as u8);
-                out.extend(bytes);
-                strings.insert(name, at);
-                at
-            };
-            out[stride * k..stride * k + 2].copy_from_slice(&at.to_le_bytes());
-            if pair {
-                let slot = slot.map_or(0, |s| s + 2);
-                out[stride * k + 2..stride * k + 4].copy_from_slice(&slot.to_le_bytes());
+) -> Result<Pages> {
+    let mut built = Pages::default();
+    // `first` is the page's first number, and `count` how many its kind has.
+    let mut page =
+        |names: &[(String, Option<u16>)], pair: bool, first: usize, count: usize| -> Result<()> {
+            let stride = if pair { 4 } else { 2 };
+            let blocks_at = stride * PAGE;
+            let mut out = vec![0u8; blocks_at + 2 * DBG_ROWS];
+            let mut strings: BTreeMap<&str, u16> = BTreeMap::new();
+            for (k, (name, slot)) in names.iter().enumerate() {
+                let at = if name.is_empty() {
+                    0
+                } else if let Some(&at) = strings.get(name.as_str()) {
+                    at
+                } else {
+                    let at = u16::try_from(out.len()).map_err(|_| {
+                        Bad::answer("a debug screen page's names do not fit in a bank")
+                    })?;
+                    let bytes = glyphs.encode(name);
+                    out.push(bytes.len() as u8);
+                    out.extend(bytes);
+                    strings.insert(name, at);
+                    at
+                };
+                out[stride * k..stride * k + 2].copy_from_slice(&at.to_le_bytes());
+                if pair {
+                    let slot = slot.map_or(0, |s| s + 2);
+                    out[stride * k + 2..stride * k + 4].copy_from_slice(&slot.to_le_bytes());
+                }
             }
-        }
-        Ok(out)
-    };
-    let mut out = Vec::new();
-    for chunk in switches.chunks(PAGE) {
+            built.names.push(out.len());
+            // The ranges' blocks: what `compose` writes for each range, letter
+            // by letter where the text layer puts it.
+            let kind = if pair { "V" } else { "S" };
+            let ranges_n = (count + 1 - first).div_ceil(DBG_ROWS).min(DBG_ROWS);
+            let bounds = |r: usize| {
+                let from = first + r * DBG_ROWS;
+                (from, (from + DBG_ROWS - 1).min(count))
+            };
+            let ranges: Vec<Run> = (0..ranges_n)
+                .map(|r| {
+                    let (from, to) = bounds(r);
+                    run_at(1, format!("{kind}[{from:04}-{to:04}]").as_bytes())
+                })
+                .collect();
+            let mut blocks = Vec::new();
+            for r in 0..ranges_n {
+                let (from, to) = bounds(r);
+                let mut list = Vec::new();
+                for n in from..=to {
+                    list.push(run_at(geometry.number_col, format!("{n:04}:").as_bytes()));
+                    let (name, _) = &names[n - first];
+                    if !name.is_empty() {
+                        list.push(run_at(geometry.name_col, &glyphs.encode(name)));
+                    }
+                    if !pair {
+                        list.push(run_at(geometry.onoff_col, b"[ON]"));
+                        list.push(run_at(geometry.onoff_col, b"[OFF]"));
+                    }
+                }
+                let (n, data) = block(glyphs, &list, &ranges);
+                built.block_max = built.block_max.max(n);
+                blocks.push(data);
+            }
+            out.resize(out.len().div_ceil(UNIT) * UNIT, 0);
+            for (r, data) in blocks.iter().enumerate() {
+                let unit = u16::try_from(out.len() / UNIT)
+                    .map_err(|_| Bad::answer("a debug screen page's blocks go past 16 MB"))?;
+                out[blocks_at + 2 * r..blocks_at + 2 * r + 2].copy_from_slice(&unit.to_le_bytes());
+                out.extend(data);
+                out.resize(out.len().div_ceil(UNIT) * UNIT, 0);
+            }
+            built.pieces.push(out);
+            Ok(())
+        };
+    for (p, chunk) in switches.chunks(PAGE).enumerate() {
         let names: Vec<(String, Option<u16>)> = chunk
             .iter()
             .map(|n| (fitted(font, n, geometry.switch_name_px), None))
             .collect();
-        out.push(page(&names, false)?);
+        page(&names, false, p * PAGE + 1, switches.len())?;
     }
     for (p, chunk) in variables.chunks(PAGE).enumerate() {
         let names: Vec<(String, Option<u16>)> = chunk
@@ -460,9 +608,37 @@ fn pages(
                 )
             })
             .collect();
-        out.push(page(&names, true)?);
+        page(&names, true, p * PAGE + 1, variables.len())?;
     }
-    Ok(out)
+    // The state's page: a range of its rows, its counts' values not in it.
+    let rows = STATE_SWITCHES.len() + STATE_COUNTS.len();
+    let mut list = Vec::new();
+    for (k, name) in STATE_SWITCHES.iter().chain(&STATE_COUNTS).enumerate() {
+        list.push(run_at(
+            geometry.number_col,
+            format!("{:04}:", k + 1).as_bytes(),
+        ));
+        list.push(run_at(geometry.name_col, name.as_bytes()));
+        if k < STATE_SWITCHES.len() {
+            list.push(run_at(geometry.onoff_col, b"[ON]"));
+            list.push(run_at(geometry.onoff_col, b"[OFF]"));
+        }
+    }
+    let label = run_at(1, format!("D[0001-{rows:04}]").as_bytes());
+    let (n, data) = block(glyphs, &list, &[label]);
+    built.block_max = built.block_max.max(n);
+    built.state = data;
+    Ok(built)
+}
+
+/// What [`pages`] makes: a piece per page, how many bytes of each are its
+/// names, and the most letters a range's block holds.
+#[derive(Default)]
+struct Pages {
+    pieces: Vec<Vec<u8>>,
+    names: Vec<usize>,
+    block_max: usize,
+    state: Vec<u8>,
 }
 
 /// The screen for `game`, whose variables the cartridge keeps in `slots`
@@ -501,7 +677,12 @@ pub fn build(game: &Game, skin: &Skin, slots: &BTreeMap<i32, usize>) -> Result<B
     letters.sort_unstable();
     letters.dedup();
     let glyphs = Glyphs::of(&font, letters)?;
-    let pages = pages(
+    let Pages {
+        pieces: pages,
+        names,
+        block_max,
+        state,
+    } = pages(
         &font,
         &glyphs,
         &geometry,
@@ -511,12 +692,14 @@ pub fn build(game: &Game, skin: &Skin, slots: &BTreeMap<i32, usize>) -> Result<B
     )?;
     let says =
         vec![format!(
-        "  debug screen: {} switches and {} variables ({} kept), {} B of names{}, windows in {} \
-         tiles and {} palettes",
+        "  debug screen: {} switches and {} variables ({} kept), {} B of names and {} B of the \
+         ranges' letters, {} at most a range{}, windows in {} tiles and {} palettes",
         game.switch_names.len(),
         game.variable_names.len(),
         slots.keys().filter(|&&v| v >= 1 && v as usize <= game.variable_names.len()).count(),
-        pages.iter().map(Vec::len).sum::<usize>(),
+        names.iter().sum::<usize>(),
+        pages.iter().map(Vec::len).sum::<usize>() - names.iter().sum::<usize>(),
+        block_max,
         if glyphs.letters.is_empty() {
             String::new()
         } else {
@@ -531,6 +714,9 @@ pub fn build(game: &Game, skin: &Skin, slots: &BTreeMap<i32, usize>) -> Result<B
         switches: game.switch_names.len(),
         variables: game.variable_names.len(),
         pages,
+        names,
+        block_max,
+        state,
         borders,
         says,
     })
@@ -547,12 +733,11 @@ pub fn publish(b: &Built) -> Value {
         ("DBG_VARIABLES", b.variables),
         ("DBG_SWITCH_PAGES", pages(b.switches)),
         ("DBG_PAGES", pages(b.switches) + pages(b.variables)),
-        // The longest page's block: what the screen loads into WRAM, see
+        // The longest page's names: what the screen loads into WRAM, see
         // [`pages`].
-        (
-            "DBG_PAGE_MAX",
-            b.pages.iter().map(Vec::len).max().unwrap_or(0),
-        ),
+        ("DBG_PAGE_MAX", b.names.iter().copied().max().unwrap_or(0)),
+        // And the most letters a range's block holds: see [`block`].
+        ("DBG_BLOCK_MAX", b.block_max),
         ("DBG_ROWS", DBG_ROWS),
         ("DBG_ROW0", DBG_ROW0),
         ("DBG_CGRAM", DBG_CGRAM),
@@ -574,6 +759,7 @@ pub fn answer(b: &Built) -> crate::answer::DebugScreen {
     crate::answer::DebugScreen {
         label: LABEL.to_string(),
         pages: b.pages.clone(),
+        state: b.state.clone(),
         layout: layout.clone(),
         bars: bars.clone(),
         tiles: b.borders.tiles.clone(),
@@ -591,6 +777,79 @@ pub fn answer(b: &Built) -> crate::answer::DebugScreen {
 mod tests {
     use super::*;
     use crate::cells::HEIGHT;
+
+    /// Each range's block, after its page's names and at the unit the
+    /// table after them says: its count, its letter-phases and those
+    /// letters precomposed, as the font's tables have them; every letter
+    /// the screen composes for the range in it; and the names where they
+    /// were.
+    #[test]
+    fn a_range_s_block_holds_the_letters_its_step_composes() {
+        let font = Font::debug_screen();
+        let glyphs = Glyphs::of(&font, Vec::new()).unwrap();
+        let geometry = Geometry::of(&font);
+        let switches: Vec<String> = (1..=25).map(|n| format!("Door{n}")).collect();
+        let variables = vec!["Gold".to_string()];
+        let built = pages(
+            &font,
+            &glyphs,
+            &geometry,
+            &switches,
+            &variables,
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert_eq!(built.pieces.len(), 2);
+        let piece = &built.pieces[0];
+        let size = crate::layout::FONT_PRE_CHAR;
+        let word = |at: usize| u16::from_le_bytes([piece[at], piece[at + 1]]) as usize;
+        let mut last = 0;
+        for r in 0..DBG_ROWS {
+            let unit = word(2 * PAGE + 2 * r);
+            if r >= 3 {
+                assert_eq!(unit, 0, "range {r}: the page has three");
+                continue;
+            }
+            assert!(
+                unit * UNIT >= built.names[0] && unit > last,
+                "range {r} at unit {unit}"
+            );
+            last = unit;
+            let at = unit * UNIT;
+            let n = word(at);
+            let keys: Vec<(usize, usize)> = (0..n)
+                .map(|k| {
+                    let key = word(at + 2 + 2 * k) / 2;
+                    (key / 8, key % 8)
+                })
+                .collect();
+            for (k, &(l, phase)) in keys.iter().enumerate() {
+                let data = &piece[at + 2 + 2 * n + k * size..][..size];
+                assert_eq!(data, &glyphs.prerender[phase][l * size..(l + 1) * size]);
+            }
+            let from = 1 + 10 * r;
+            let runs = [
+                run_at(geometry.number_col, format!("{from:04}:").as_bytes()),
+                run_at(geometry.name_col, format!("Door{from}").as_bytes()),
+                run_at(geometry.onoff_col, b"[OFF]"),
+                run_at(geometry.onoff_col, b"[ON]"),
+                run_at(1, b"S[0021-0025]"),
+            ];
+            for key in runs.iter().flat_map(|run| run_keys(&glyphs, run)) {
+                assert!(
+                    keys.contains(&key),
+                    "range {r}: {key:?} is not in its block"
+                );
+            }
+            assert!(n <= built.block_max);
+        }
+        // The names are where they were: the first switch's, by offset.
+        let first = word(0);
+        assert_eq!(
+            &piece[first + 1..first + 1 + piece[first] as usize],
+            b"Door1"
+        );
+    }
 
     /// A name keeps the Latin-1 the screen's font draws —Desert
     /// Nightmare's `Händler`, Zounds' `Señal`—, written from

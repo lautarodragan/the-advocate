@@ -440,12 +440,16 @@ dbg_off_bits:
 ; The names, in the screen's letters: an ASCII letter is its own byte —see
 ; `Glyphs::encode` in rm2k-snes-screens—, and the console's glyphs are
 ; always there.
+; The names are the converter's —`STATE_SWITCHES` and `STATE_COUNTS` in
+; rm2k-snes-screens' debug_screen.rs—, which writes the letters they
+; compose into the page's block in the `.msu`: see `block_load`.
+.assert DBG_STATE_SWITCHES = DBG_OFF_ROWS && DBG_STATE_NAMES = DBG_STATE_ROWS, error, "the state's page's rows are not the converter's names"
 dbg_off_names:
-dbg_off_name_tint:    .byte 4, "Tint"
-dbg_off_name_timer:   .byte 5, "Timer"
-dbg_off_name_weather: .byte 7, "Weather"
-dbg_off_name_range:   .byte 10, "Range over"
-dbg_off_name_time:    .byte 9, "Time over"
+dbg_off_name_tint:    .byte .strlen(DBG_STATE_NAME_0), DBG_STATE_NAME_0
+dbg_off_name_timer:   .byte .strlen(DBG_STATE_NAME_1), DBG_STATE_NAME_1
+dbg_off_name_weather: .byte .strlen(DBG_STATE_NAME_2), DBG_STATE_NAME_2
+dbg_off_name_range:   .byte .strlen(DBG_STATE_NAME_3), DBG_STATE_NAME_3
+dbg_off_name_time:    .byte .strlen(DBG_STATE_NAME_4), DBG_STATE_NAME_4
 dbg_off_name_at:
     .byte dbg_off_name_tint - dbg_off_names, dbg_off_name_timer - dbg_off_names
     .byte dbg_off_name_weather - dbg_off_names

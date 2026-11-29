@@ -1523,6 +1523,20 @@ late:
     jsr tl_not_new
     jsr tl_recycle
 not_switched:
+.if ::DEBUG_SCREEN
+    ; In the 512-wide mode a row typesets in one stage while the last
+    ; one's quads go up from the other, and waits only to start: see
+    ; `tl_hi_hold`. The other mode's is a ring, and a row starts while the
+    ; last ones' tiles wait for the vblank —see `tl_glyph_ring`—.
+    lda TL_HIRES
+    beq no_wait
+    jsl f:tl_hi_hold
+    bne busy
+no_wait:
+    lda TL_T_ROW
+    inc a                       ; $FFFF, none: a byte less than a `cmp`,
+    bne going                   ; which keeps bank 1 as it was
+.else
     ; In the 512-wide mode a row waits until the last one's quads went up:
     ; its stage is one row. The other one's is a ring, and a row starts
     ; while the last ones' tiles wait for the vblank —see `tl_glyph_ring`—.
@@ -1534,6 +1548,7 @@ no_wait:
     lda TL_T_ROW
     cmp #$FFFF
     bne going
+.endif
     lda TL_FLUSH
     bne busy
     jsr tl_late_step
@@ -3474,11 +3489,45 @@ measured:
 ; 4 KB left. A `.define` and not a symbol: it is the load buffer, not a
 ; new tenant of the WRAM's upper half —`test_wram_reservations.py`—.
 .define TL_STAGE_HI LZ2_BUFFER
-TL_STAGE_HI_BYTES = 2 * TL_STAGE_BYTES
 TL_QUAD_WORDS = 2 * TL_PAIR_WORDS
+.if ::DEBUG_SCREEN
+; **Two stages**, since 2026-11-28: a row typesets in one while the quads
+; of the rows before it go up from the other, where with one stage a row
+; waited two or three frames for them with nothing to do —20 of a page
+; flip's 45 frames, measured in `the-debug-screen-takes-half-a-second-per-step`
+; in the tasks—. `tl_stage_clear_hi` takes the other stage when a row
+; starts. The quads wait in a list of their own, `TL_HI_LIST`: what each
+; one goes up from and where to, its row's stage included, so a row can
+; finish while the last one's still go up; `tl_hi_hold` keeps a row from
+; starting in a stage whose quads are still waiting. Their 4 KB and the
+; list come out of the debug screen's font cache, after them. Past
+; `CODE_CARRY`, as that screen's own RAM is: `back_to_map` decompresses
+; the carried bytecode again —`code_carry_after`—.
+TL_STAGE_HI_ONE = 2 * TL_STAGE_BYTES
+TL_HI_LIST_N = 64               ; entries: two rows' quads at most, 30 each
+.define TL_HI_TSTAGE +(TL_STAGE_HI + 2 * TL_STAGE_HI_ONE)     ; the row typeset: 0 or TL_STAGE_HI_ONE
+.define TL_HI_N +(TL_HI_TSTAGE + 2)       ; the quads listed, ever: a counter
+.define TL_HI_I +(TL_HI_TSTAGE + 4)       ; and the ones gone up
+.define TL_HI_OLD +(TL_HI_TSTAGE + 6)     ; `TL_HI_N` before the last row's
+.define TL_HI_LIST +(TL_HI_TSTAGE + 8)    ; per quad: its stage address, its VRAM word
+TL_STAGE_HI_BYTES = 2 * TL_STAGE_HI_ONE + 8 + 4 * TL_HI_LIST_N
+.assert (TL_HI_LIST_N & (TL_HI_LIST_N - 1)) = 0 && TL_HI_LIST_N >= 2 * TL_COLS, error, "the wide mode's list does not hold two rows' quads"
+; And twelve quads a vblank: the debug screen's vblank has room. Measured
+; on bsnes's accurate PPU with the display-access audit, over the screen's
+; steps: 14 lose nothing and 16 lose VRAM writes; 12 leaves room for the
+; FX Pak's slower NMI.
+TL_QUADS_PER_VBLANK = 12
+; A row starts no later than this line: its start ends with the stage's
+; 4 KB clear, some 25 lines, and one that ran into the vblank lost the
+; screen's loop a frame.
+TL_HI_LAST_START = 120
+.assert TL_HI_LAST_START + 30 < TL_LAST_LINE, error, "a wide row's start runs into the vblank"
+.else
+TL_STAGE_HI_BYTES = 2 * TL_STAGE_BYTES
 ; Half the pairs' per vblank: a quad is two pairs' bytes.
 TL_QUADS_PER_VBLANK = TL_PAIRS_PER_VBLANK / 2
 .assert TL_STAGE_HI + TL_STAGE_HI_BYTES <= CODE_CARRY, error, "the wide stage reaches the carried bytecode"
+.endif
 .assert .loword(TL_STAGE_HI) + TL_STAGE_HI_BYTES <= $10000, error, "the wide stage crosses a bank"
 
 ; The 512-wide mode, A8 nonzero, or back to the 256-wide one, A8 zero:
@@ -3496,6 +3545,12 @@ TL_QUADS_PER_VBLANK = TL_PAIRS_PER_VBLANK / 2
     beq off
     lda #1
     sta TL_HIRES
+.if ::DEBUG_SCREEN
+    lda #0                      ; no quad listed: that WRAM was the map's
+    sta f:TL_HI_N
+    sta f:TL_HI_I
+    sta f:TL_HI_OLD
+.endif
     lda #513                    ; the font's pixels are the screen's
     sta TL_CLIP
     lda #TL_HI_MAP
@@ -3708,6 +3763,90 @@ moved:
     rtl
 .endproc
 
+.if ::DEBUG_SCREEN
+; Whether `tl_step` waits, in the 512-wide mode: A nonzero if it does. A
+; row in progress never waits —it finishes into `TL_HI_LIST` while the
+; last row's quads still go up—; one that has not started waits while the
+; quads of the row before the last are still in the list, since it would
+; clear their stage, and from `TL_HI_LAST_START` on. With the screen off
+; everything goes up on each step, and nothing waits. A16, data bank $7E;
+; `jsl`. In `FAR4`: `FAR3` is Desert Nightmare's fullest bank.
+.pushseg
+.segment "FAR4"
+.proc tl_hi_hold
+.a16
+.i16
+    lda TL_T_ROW
+    cmp #$FFFF
+    bne go                      ; a row in progress
+    lda TL_LEFT
+    bne go                      ; the screen off: no budget
+    lda f:TL_HI_OLD
+    sec
+    sbc f:TL_HI_I
+    beq free
+    bpl hold                    ; the row before the last still going up
+free:
+    sep #$20
+.a8
+    lda f:STAT78                ; resets the counters' flip-flop
+    lda f:SLHV
+    lda f:OPVCT
+    xba
+    lda f:OPVCT
+    and #$01
+    xba
+    rep #$20
+.a16
+    cmp #TL_HI_LAST_START
+    bcs hold
+go:
+    lda #0
+    rtl
+hold:
+    lda #1
+    rtl
+.endproc
+.popseg
+.endif
+
+.if ::DEBUG_SCREEN
+; Quad `TL_C` of column Y into `TL_HI_LIST`: what it goes up from —the
+; column of this row's stage— and where to —the quad's word—. A16, data
+; bank $7E. Keeps Y.
+.proc tl_hi_list_add
+.a16
+.i16
+    lda f:TL_HI_N
+    and #(TL_HI_LIST_N - 1)
+    asl a
+    asl a
+    tax
+    tya
+    xba
+    lsr a                       ; 128 bytes a column of sixteen
+    clc
+    adc #.loword(TL_STAGE_HI)
+    clc
+    adc f:TL_HI_TSTAGE
+    sta f:TL_HI_LIST, x
+    lda TL_C
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a                       ; 64 words a quad
+    clc
+    adc TL_VRAM
+    sta f:TL_HI_LIST + 2, x
+    lda f:TL_HI_N
+    inc a
+    sta f:TL_HI_N
+    rts
+.endproc
+.endif
+
 ; `tl_finish`'s columns in the 512-wide mode: a quad each, from the row's
 ; pool —which `tl_release_cols` put in—, its stack from `TL_FBASE`, and
 ; its tilemap words naming it among that pool's 1024 tiles. Apart so the
@@ -3716,6 +3855,10 @@ moved:
 .proc tl_finish_hi
 .a16
 .i16
+.if ::DEBUG_SCREEN
+    lda f:TL_HI_N               ; the quads before this row's
+    sta f:TL_HI_OLD
+.endif
     ldy TL_SPLIT
     cpy #TL_COLS
     bcs empty
@@ -3765,6 +3908,9 @@ column:
     inc a
     inc a
     sta TL_MAP + 64, x
+.if ::DEBUG_SCREEN
+    jsr tl_hi_list_add
+.else
     lda TL_UP_N
     asl a
     asl a
@@ -3774,12 +3920,19 @@ column:
     lda TL_C
     sta TL_UPLOAD + 2, x
     inc TL_UP_N
+.endif
 empty:
     iny
     cpy #TL_COLS
     bcc column
     lda #1
     sta TL_MAP_DIRTY
+.if ::DEBUG_SCREEN
+    lda f:TL_HI_N               ; what waits to go up, this row's and the
+    sec                         ; last one's
+    sbc f:TL_HI_I
+    sta TL_UP_N
+.endif
     lda #$FFFF
     sta TL_T_ROW
     rtl
@@ -3790,7 +3943,16 @@ empty:
 .proc tl_stage_clear_hi
 .a16
 .i16
+.if ::DEBUG_SCREEN
+    lda f:TL_HI_TSTAGE
+    eor #TL_STAGE_HI_ONE        ; the other stage
+    and #TL_STAGE_HI_ONE        ; and the garbage of an opening is one
+    sta f:TL_HI_TSTAGE
+    clc
+    adc #.loword(TL_STAGE_HI)
+.else
     lda #.loword(TL_STAGE_HI)
+.endif
     sta f:WMADDL
     sep #$20
 .a8
@@ -3806,7 +3968,11 @@ empty:
 .a16
     lda #.loword(tl_zero)
     sta f:A1T0L
+.if ::DEBUG_SCREEN
+    lda #TL_STAGE_HI_ONE
+.else
     lda #TL_STAGE_HI_BYTES
+.endif
     sta f:DAS0L
     sep #$20
 .a8
@@ -3873,6 +4039,10 @@ empty:
     lsr a                       ; 64 bytes each
     clc
     adc #.loword(TL_STAGE_HI)
+.if ::DEBUG_SCREEN
+    clc
+    adc f:TL_HI_TSTAGE          ; the row's stage
+.endif
     sta TL_BASE
 .if ::DEBUG_SCREEN
     jsl f:dbg_glyph             ; from the `.msu`, through its cache
@@ -3926,6 +4096,75 @@ empty:
 .a16
 .endmacro
 
+.if ::DEBUG_SCREEN
+; `tl_dma_pairs` of the 512-wide mode: the quads waiting in `TL_HI_LIST`,
+; the oldest first, `TL_QUADS_PER_VBLANK` at most, or all of them with the
+; screen off. `TL_UP_N` is how many wait. The stage keeps each column of
+; eight's top and bottom together and the VRAM wants a cell's two tops
+; together, so a quad goes in four pieces: its left column's top to tile
+; 4q, its right column's to 4q + 1, and their bottoms to 4q + 2 and 4q + 3.
+; A8, data bank $7E. In `FAR4`, as `tl_hi_hold`.
+.pushseg
+.segment "FAR4"
+.proc tl_dma_quads
+.a8
+.i16
+    rep #$20
+.a16
+    lda TL_UP_N
+    bne some
+    sep #$20
+.a8
+    rtl
+.a16
+some:
+    ldx TL_SETTLE
+    bne stop                    ; all of them
+    cmp #TL_QUADS_PER_VBLANK
+    bcc stop
+    lda #TL_QUADS_PER_VBLANK
+stop:
+    sta TL_T2                   ; how many this one
+    sep #$20
+.a8
+    lda #$80
+    sta f:VMAIN
+    lda #$01
+    sta f:DMAP0
+    lda #$18
+    sta f:BBAD0
+    lda #^TL_STAGE_HI
+    sta f:A1B0
+    rep #$20
+.a16
+quad:
+    lda f:TL_HI_I
+    and #(TL_HI_LIST_N - 1)
+    asl a
+    asl a
+    tax
+    lda f:TL_HI_LIST + 2, x     ; the quad's word
+    sta TL_T0
+    lda f:TL_HI_LIST, x         ; its column in its row's stage
+    sta TL_T1
+    tl_quad_piece 0, 0          ; left, top
+    tl_quad_piece 64, 16        ; right, top
+    tl_quad_piece 32, 32        ; left, bottom
+    tl_quad_piece 96, 48        ; right, bottom
+    lda f:TL_HI_I
+    inc a
+    sta f:TL_HI_I
+    dec TL_UP_N
+    dec TL_T2
+    beq done
+    jmp quad
+done:
+    sep #$20
+.a8
+    rtl
+.endproc
+.popseg
+.else
 ; `tl_dma_pairs` of the 512-wide mode: the quads of the row typeset last,
 ; `TL_QUADS_PER_VBLANK` at most, or all of them with the screen off. The
 ; stage keeps each column of eight's top and bottom together and the VRAM
@@ -4015,6 +4254,7 @@ more:
 .a8
     rtl
 .endproc
+.endif
 .assert TL_QUAD_WORDS = 64, error, "tl_dma_quads puts a quad 64 words apart"
 .popseg
 

@@ -164,7 +164,9 @@ DBG_ALL_PAGES = DBG_PAGES + 1
 ;   DBG_CINDEX      the font's cache, `dbg_glyph`: a word per letter and
 ;   DBG_COWNER      phase, its slot's address or 0; a word per slot, the
 ;   DBG_CSLOTS      entry it holds or $FFFF; and the slots, a letter's
-;                   phase each, `FONT_PRE_CHAR` bytes, taken in turn
+;                   phase each, `FONT_PRE_CHAR` bytes: the range's
+;                   block from the first on, `block_load`, and from
+;                   `DBG_BSLOTS` on a ring, taken in turn
 ;
 ; The windows' tiles and colours, `dbg_border`, pass through the slots
 ; before the cache starts. Each `.define` starts with a unary `+`: with its
@@ -181,7 +183,11 @@ DBG_ALL_PAGES = DBG_PAGES + 1
 .define DBG_CADDR +(DBG_VARS + 10)   ; and its address in bank $7F,
 .define DBG_GOFS +(DBG_VARS + 12)    ; and the letter's offset in its phase's
                                      ; piece
-DBG_VARS_BYTES = 14
+.define DBG_BLOCK_AT +(DBG_VARS + 14) ; `block_load`: the range whose block the
+                                     ; cache holds, its range and page; $FFFF none
+.define DBG_BN +(DBG_VARS + 16)      ; how many letters its block has
+.define DBG_BK +(DBG_VARS + 18)      ; and how many the cache took
+DBG_VARS_BYTES = 20
 ; The bank all of it is in, with X an address in it: see `dbg_read`.
 .define DBG_BANK +(^DBG_VARS << 16)
 .define DBG_FRAME_RAM +(DBG_VARS + DBG_VARS_BYTES)
@@ -192,7 +198,25 @@ DBG_VARS_BYTES = 14
 .define DBG_SLOTS +((ANIM_DRAWINGS_END - DBG_COWNER) / (FONT_PRE_CHAR + 2))
 .define DBG_CSLOTS +(DBG_COWNER + 2 * DBG_SLOTS)
 .assert DBG_CSLOTS + DBG_SLOTS * FONT_PRE_CHAR <= ANIM_DRAWINGS_END, error, "the debug screen's cache goes past LZ2_BUFFER"
-.assert DBG_SLOTS >= 32, error, "the debug screen's font cache has fewer than 32 letters"
+; **A range's letters come in one piece**, since 2026-11-28: the converter
+; writes, per range, the letter-phases the screen composes to show it
+; —`block` in rm2k-snes-screens' debug_screen.rs—, and `block_load` reads
+; them with one seek into the cache's first slots. Each letter was a seek:
+; in Mednafen some three frames, and 30 to 80 of them a step —measured in
+; `the-debug-screen-takes-half-a-second-per-step` in the tasks—. What
+; changes while playing, a variable's value, goes through the ring, which
+; keeps at least `DBG_RING` slots; a block with more letters than the
+; cache's first slots goes on into the ring, and what the whole cache does
+; not hold —its last letters, the least composed— is read a letter at a
+; time, as before.
+DBG_RING = 32
+.define DBG_BSLOTS +(DBG_BLOCK_MAX + (DBG_BLOCK_MAX > DBG_SLOTS - DBG_RING) * (DBG_SLOTS - DBG_RING - DBG_BLOCK_MAX))
+.define DBG_RING_AT +(DBG_CSLOTS + DBG_BSLOTS * FONT_PRE_CHAR)
+.assert DBG_SLOTS >= DBG_RING + 32, error, "the debug screen's font cache holds fewer than 32 letters of a range"
+.assert DBG_BSLOTS > 0 && DBG_BSLOTS < 256, error, "block_load counts a block's letters in a byte"
+; A page's names, `DBG_PAGE_N` of them, and then its ranges' blocks' units:
+; see `pages` in debug_screen.rs.
+DBG_PAGE_N = DBG_ROWS * DBG_ROWS
 .assert DBG_CSLOTS + DBG_BORDER_TILES * 16 + DBG_BORDER_COLORS * 2 <= ANIM_DRAWINGS_END, error, "the debug screen's windows do not fit where its cache goes"
 .assert ^DBG_FRAME_RAM = $7F && ^ANIM_DRAWINGS_END = $7F, error, "the debug screen's WRAM is not bank $7F: see dbg_read"
 .assert DBG_PAGE_MAX > 0 && DBG_FRAME_BYTES > 0, error, "a DMA of 0 bytes is 64 KB"
@@ -203,6 +227,7 @@ DBG_VARS_AT   = .loword(DBG_VARS)
 DBG_CINDEX_AT = .loword(DBG_CINDEX)
 DBG_CSLOTS_AT = .loword(DBG_CSLOTS)
 DBG_SLOTS_N   = DBG_SLOTS
+DBG_BSLOTS_N  = DBG_BSLOTS
 
 ; From `cm_from_menu`: the screen, until B leaves it from the ranges.
 .proc debug_screen
@@ -1008,6 +1033,7 @@ put:
 .proc compose
 .a8
 .i16
+    jsr block_load
     jsl f:tl_clear + FAST
     lda #DBG_WHITE
     sta temp + 1
@@ -1766,6 +1792,17 @@ ready:
     bcs out
     rep #$20
 .a16
+    jsr dbg_more
+    clc
+out:
+    rts
+.endproc
+
+; `DBG_RD_LEN` bytes more, from where the port is, into bank $7F from Y.
+; A16; returns with A8.
+.proc dbg_more
+.a16
+.i16
     tya
     sta f:WMADDL
     lda f:DBG_RD_LEN
@@ -1784,8 +1821,6 @@ ready:
     sta f:BBAD0
     lda #$01
     sta f:MDMAEN
-    clc
-out:
     rts
 .endproc
 
@@ -1812,12 +1847,202 @@ owner:
     inx
     cpx #(2 * DBG_SLOTS)
     bcc owner
-    lda #0
+    lda #(2 * DBG_BSLOTS)       ; the ring's first
     sta f:DBG_CSLOT
-    lda #.loword(DBG_CSLOTS)
+    lda #.loword(DBG_RING_AT)
     sta f:DBG_CADDR
+    lda #$FFFF
+    sta f:DBG_BLOCK_AT          ; no range's block
     sep #$20
 .a8
+    rts
+.endproc
+
+; The block of the range the screen shows, into the cache from its first
+; slot, with one seek: its letters, its letter-phases as their slots'
+; owners, and the index. Nothing if the cache holds it already; if the
+; `.msu` does not answer in time, the cache keeps what it had, and the
+; letters go through the ring. Before `compose`. A8.
+.proc block_load
+.a8
+.i16
+    lda f:DBG_RANGE
+    xba
+    lda f:DBG_PAGE
+    rep #$20
+.a16
+    cmp f:DBG_BLOCK_AT
+    bne other
+    sep #$20
+.a8
+    rts
+.a16
+other:
+    sta f:DBG_BLOCK_AT
+    lda f:DBG_KIND
+    and #$00FF
+    cmp #DBG_KIND_OFF
+    bne game
+    ldx #.loword(dbg_state_block) ; the state's page: a piece of its own
+    bra unit
+game:
+    ; Where it is: the page's piece's unit, and the range's in it, in the
+    ; table after the page's names.
+    cmp #DBG_KIND_SWITCHES
+    beq switches
+    lda #(4 * DBG_PAGE_N)
+    bra table
+switches:
+    lda #(2 * DBG_PAGE_N)
+table:
+    clc
+    adc f:DBG_PAGE_AT
+    sta f:DBG_T0
+    lda f:DBG_RANGE
+    and #$00FF
+    asl a
+    clc
+    adc f:DBG_T0
+    tax
+    lda f:DBG_BANK, x
+    bne listed
+    jmp none                    ; zeros: the page did not come
+listed:
+    sta f:DBG_T0
+    lda f:DBG_PAGE
+    and #$00FF
+    asl a
+    tax
+    lda f:dbg_pages, x
+    clc
+    adc f:DBG_T0
+    tax                         ; the block's unit
+unit:
+    lda #2
+    sta f:DBG_RD_LEN
+    ldy #.loword(DBG_BN)
+    lda #0
+    jsr dbg_read
+.a8
+    bcc read
+    jmp none_a8                 ; the `.msu` did not answer in time
+read:
+    rep #$20
+.a16
+    ; As many as the cache holds: past its first `DBG_BSLOTS`, into the
+    ; ring, which goes on after them.
+    lda f:DBG_BN
+    cmp #(DBG_SLOTS + 1)
+    bcc fits
+    lda #DBG_SLOTS
+fits:
+    sta f:DBG_BK
+    bne some
+    jmp none
+some:
+    ; What the slots it takes held goes out of the index first —unless the
+    ; index points to another copy—. The port waits where it is.
+    asl a
+    sta f:DBG_T0
+    ldx #0
+    ldy #.loword(DBG_CSLOTS)
+forget:
+    lda f:DBG_COWNER, x
+    cmp #$FFFF
+    beq forgotten
+    phx
+    tax
+    tya
+    cmp f:DBG_CINDEX, x
+    bne elsewhere
+    lda #0
+    sta f:DBG_CINDEX, x
+elsewhere:
+    plx
+forgotten:
+    tya
+    clc
+    adc #FONT_PRE_CHAR
+    tay
+    inx
+    inx
+    txa
+    cmp f:DBG_T0
+    bcc forget
+    ; Its letter-phases, as the slots' owners; those that do not fit read
+    ; past, into what the letters overwrite next; and the letters.
+    lda f:DBG_T0
+    sta f:DBG_RD_LEN
+    ldy #.loword(DBG_COWNER)
+    jsr dbg_more
+    rep #$20
+.a16
+    lda f:DBG_BN
+    sec
+    sbc f:DBG_BK
+    beq letters
+    asl a
+    sta f:DBG_RD_LEN
+    ldy #.loword(DBG_CSLOTS)
+    jsr dbg_more
+    rep #$20
+.a16
+letters:
+    sep #$20
+.a8
+    lda f:DBG_BK
+    sta f:WRMPYA
+    lda #FONT_PRE_CHAR
+    sta f:WRMPYB                ; eight cycles until the product
+    rep #$20
+.a16
+    nop
+    nop
+    lda f:RDMPYL
+    sta f:DBG_RD_LEN
+    ldy #.loword(DBG_CSLOTS)
+    jsr dbg_more
+    rep #$20
+.a16
+    ldx #0
+    ldy #.loword(DBG_CSLOTS)
+index:
+    phx
+    lda f:DBG_COWNER, x
+    tax
+    tya
+    sta f:DBG_CINDEX, x
+    plx
+    tya
+    clc
+    adc #FONT_PRE_CHAR
+    tay
+    inx
+    inx
+    txa
+    cmp f:DBG_T0
+    bcc index
+    ; The ring goes on after what the block took of it.
+    lda f:DBG_BK
+    cmp #(DBG_BSLOTS + 1)
+    bcc none
+    cmp #DBG_SLOTS
+    bcc after
+    lda #DBG_BSLOTS             ; all of it: from its first again
+    asl a
+    sta f:DBG_CSLOT
+    lda #.loword(DBG_RING_AT)
+    sta f:DBG_CADDR
+    bra none
+after:
+    asl a
+    sta f:DBG_CSLOT
+    tya
+    sta f:DBG_CADDR
+none:
+    sep #$20
+.a8
+none_a8:
     rts
 .endproc
 
@@ -1856,8 +2081,12 @@ miss:
     cmp #$FFFF
     beq free
     tax
+    lda f:DBG_CINDEX, x
+    cmp f:DBG_CADDR
+    bne kept                    ; a range's block holds it: see `block_load`
     lda #0
     sta f:DBG_CINDEX, x         ; its letter is no longer in the cache
+kept:
     lda f:DBG_CSLOT
     tax
 free:
@@ -1907,8 +2136,8 @@ taken:
     inc a
     cmp #(2 * DBG_SLOTS)
     bcc next
-    lda #0
-    ldy #.loword(DBG_CSLOTS)
+    lda #(2 * DBG_BSLOTS)       ; the ring's first again
+    ldy #.loword(DBG_RING_AT)
 next:
     sta f:DBG_CSLOT
     tya
