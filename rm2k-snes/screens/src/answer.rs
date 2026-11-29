@@ -345,9 +345,12 @@ pub struct Portrait {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct DebugScreen {
     pub label: String,
-    /// Each page's block, as hex.
+    /// Each page's piece, as hex: its names and its ranges' blocks.
     #[serde(with = "hex::each")]
     pub pages: Vec<Vec<u8>>,
+    /// The state's page's block.
+    #[serde(with = "hex")]
+    pub state: Vec<u8>,
     pub layout: Vec<u16>,
     pub bars: Vec<Vec<u16>>,
     pub tiles: Vec<Indices>,

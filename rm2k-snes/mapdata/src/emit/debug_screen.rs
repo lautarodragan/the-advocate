@@ -5,7 +5,9 @@
 //!
 //! **Its bulk travels only in the `.msu`**, since 2026-11-16 —taro's: the
 //! screen is for testing, which they do with the `.msu`, and it is not
-//! needed to enjoy the game—: the font, the names, the windows. Each goes
+//! needed to enjoy the game—: the font, the names, the windows, and since
+//! 2026-11-28 each range's letters again, together, so that a step reads
+//! them with one seek —see `block` in rm2k-snes-screens—. Each goes
 //! as a `.msu_only` piece, which the packing sends to the `.msu` in any
 //! cartridge, and the ROM keeps the code, the geometry, the letters'
 //! advances and reaches and a table of where each page of names is. Without
@@ -16,6 +18,7 @@ use crate::fail::{Bad, Result};
 use crate::json::by_key;
 use crate::snes::{cgram_bytes, pack_tile, words_le};
 use rm2k_snes_screens::answer::DebugScreen;
+use rm2k_snes_screens::debug_screen::{STATE_COUNTS, STATE_SWITCHES};
 
 /// How many bytes the windows' tilemap takes: 32 by 28 words.
 const SCREEN_MAP_BYTES: usize = 32 * 28 * 2;
@@ -54,9 +57,19 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>) -> Result<()> {
         border_tiles.len(),
         border_colors.len()
     ));
+    // The state's page's names, which debug_switches.s writes.
+    for (k, name) in STATE_SWITCHES.iter().chain(&STATE_COUNTS).enumerate() {
+        out.push_str(&format!(".define DBG_STATE_NAME_{k} \"{name}\"\n"));
+    }
+    out.push_str(&format!(
+        "DBG_STATE_SWITCHES = {}\nDBG_STATE_NAMES = {}\n",
+        STATE_SWITCHES.len(),
+        STATE_SWITCHES.len() + STATE_COUNTS.len()
+    ));
     out.push_str(".segment \"RODATA\"\n");
-    // The names, a piece per page —its table and its strings—, which the
-    // screen loads into WRAM when the page changes; and in the ROM, where
+    // A piece per page: its names —their table and their strings—, which
+    // the screen loads into WRAM when the page changes, and its ranges'
+    // blocks, which it reads when the range changes; and in the ROM, where
     // each one is: its unit in the `.msu`'s region.
     let mut units = Vec::new();
     for (k, page) in debug.pages.iter().enumerate() {
@@ -67,6 +80,8 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>) -> Result<()> {
     for line in units.chunks(8) {
         out.push_str(&format!("    .word {}\n", line.join(", ")));
     }
+    // And the state's page's block: the letters its names compose.
+    out.msu_only_block("dbg_state_block", &debug.state);
     let layout = words(&debug.layout);
     if layout.len() != SCREEN_MAP_BYTES {
         return Err(Bad::answer(format!(
