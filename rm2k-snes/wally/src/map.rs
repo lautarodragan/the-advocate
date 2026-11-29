@@ -1393,7 +1393,19 @@ fn convert_fitting(game: &Game, request: &MapRequest) -> Result<Whole> {
                 if spent <= room || cap <= spent - room {
                     break;
                 }
-                cap -= spent - room;
+                // A veil's map is flattened, and a cell fewer fused is
+                // hardly a tile fewer: Vampires Dawn's 181 went 449, 449,
+                // 449 asking one fewer each time, and ran out of tries. It
+                // asks for eight fewer at least.
+                let step = if veiled {
+                    (spent - room).max(VEIL_FUSE_STEP)
+                } else {
+                    spent - room
+                };
+                if cap <= step {
+                    break;
+                }
+                cap -= step;
             }
         }
     }
@@ -1402,6 +1414,9 @@ fn convert_fitting(game: &Game, request: &MapRequest) -> Result<Whole> {
 
 /// How many times the fusion asks for fewer tiles before giving up.
 const FUSE_TRIES: usize = 4;
+
+/// The fewest a veil's map asks for each time: see the fusion's loop.
+const VEIL_FUSE_STEP: usize = 8;
 
 /// The map with the most looks of its still events animating that fits a
 /// layout the way `convert` would have fitted it with all of them —plain,
