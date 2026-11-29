@@ -348,7 +348,63 @@ shifted:
     sep #$20
 .a8
 purge:
-    ; --- the ones ten below the highest go: `State::Add` ---
+    jsr ba_st_purge
+    lda .loword(ba_st_c)
+    jsr ba_st_params
+    ; --- held, with a restriction: the action goes ---
+    lda .loword(ba_st_c)
+    jsr ba_st_has
+    beq ready
+    lda .loword(ba_st_c)
+    jsr ba_st_restr
+    beq ready
+    jsr ba_st_cancel
+ready:
+    rts
+.endproc
+
+; Combatant A8 has just fallen, its HP at zero: the purge of its
+; `AddState(kDeathID)`, which takes every condition ten points of priority
+; below death's —in RM2k a fallen one holds nothing else, so one raised in
+; the same battle gets up clean—. Called where a hit, a damaging skill or a
+; skill's death leave one at zero, and where a troop page's
+; `ChangeMonsterCondition` kills an enemy; not where its `ChangeMonsterHP`
+; does, since nothing raises an enemy here and what a fallen one holds is not
+; seen.
+; Until 2026-11-29 the battle did not purge here: the party's purge ran only
+; at its end, `act_st_battle_end`, and a Phoenix raised one still poisoned.
+; Clobbers X, Y, `temp + 2` and this file's scratch.
+.proc ba_st_fallen
+.a8
+.i16
+    sta .loword(ba_st_c)
+    jsr ba_st_x
+    stx .loword(ba_st_base)
+    jsr ba_st_purge
+    lda .loword(ba_st_c)
+    jmp ba_st_params
+.endproc
+
+; `State::Add`'s purge on combatant `ba_st_c`, whose places start at
+; `ba_st_base`: the ones ten points of priority below the significant one
+; go. The significant one is the highest held, or death's for one at zero HP:
+; `GetSignificantState` puts the dead one above everything, whatever its
+; priority. Clobbers X, Y and `temp + 2`.
+.proc ba_st_purge
+.a8
+.i16
+    lda .loword(ba_st_c)
+    jsr ba_x
+    rep #$20
+.a16
+    lda BA_ONE + BA_HP, x
+    sep #$20
+.a8
+    bne alive
+    lda f:state_priority + ST_DEAD
+    sta .loword(ba_st_top_pri)
+    bra highest_found
+alive:
     ldx .loword(ba_st_base)
     stz .loword(ba_st_top_pri)
     ldy #ST_PLACES
@@ -399,17 +455,6 @@ stays:
 .a8
     bcc other
 purged:
-    lda .loword(ba_st_c)
-    jsr ba_st_params
-    ; --- held, with a restriction: the action goes ---
-    lda .loword(ba_st_c)
-    jsr ba_st_has
-    beq ready
-    lda .loword(ba_st_c)
-    jsr ba_st_restr
-    beq ready
-    jsr ba_st_cancel
-ready:
     rts
 .endproc
 
@@ -564,7 +609,7 @@ dies:
     sep #$20
 .a8
     lda .loword(ba_st_c)
-    jsr ba_st_params
+    jsr ba_st_fallen
     bra ready
 .endproc
 
@@ -1242,7 +1287,7 @@ kills:
     sep #$20
 .a8
     lda BA_MTGT
-    jsr ba_st_params
+    jsr ba_st_fallen
     ldy #BA_RES_GIVEN
     jsr line
     lda #1

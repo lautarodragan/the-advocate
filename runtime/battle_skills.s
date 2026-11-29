@@ -452,9 +452,10 @@ said:
 .a8
     bne alive
     ; "If target will be killed, no further affects are applied":
-    ; `ba_skill_one` stops here. See `ba_res_killed`.
+    ; `ba_skill_one` stops here. See `ba_res_killed`. And death's purge.
     inc .loword(ba_res_killed)
-    rts
+    lda BA_MTGT
+    jmp ba_st_fallen
 alive:
     ; Damage that did not kill releases what a hit releases, at
     ; `physical_rate * 10` percent —`BattlePhysicalStateHeal` in `vExecute`—:
