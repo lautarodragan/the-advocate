@@ -12,7 +12,9 @@
 //!   +0  word   the map's index in `map_table`; $FFFF ends the table
 //!   +2  byte   the mode: 3, the panorama in BG2; 1, in BG3
 //!   +3  byte   bit 0: it loops across; bit 1: down; bit 2: the map raised
-//!              what it draws above the hero to BG1 priority 1
+//!              what it draws above the hero to BG1 priority 1; bit 3: it
+//!              is the map's veil, which goes with the screen —see
+//!              `veil.s`—
 //!   +4  word   how far it moves on its own each frame, signed, in 1/32 px:
 //!              RM2k's speed `s` is -(1 << s), or 1 << -s if negative
 //!   +6  word   and down
@@ -161,6 +163,13 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
         format!("PANO_STRIDE = {PANO_STRIDE}"),
     ];
     out.push(format!("LZ2_CAP_PANORAMA = ${LZ2_CAP_PANORAMA:04X}"));
+    // A cartridge with a veil assembles `veil.s`; one without, the ROM it was.
+    if maps
+        .iter()
+        .any(|m| m.panorama.as_ref().is_some_and(|p| p.veil))
+    {
+        out.push("veil_maps = 1".into());
+    }
     let mut records = Vec::new();
     let streams = tile_streams(maps)?;
     let mut emitted: std::collections::HashMap<(String, Vec<u8>), String> =
@@ -262,7 +271,8 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
             let (num_y, den_y) = proportion(map.size[1], RM2K_H, pic.size[1]);
             let flags = u8::from(pic.looped[0])
                 | (u8::from(pic.looped[1]) << 1)
-                | (u8::from(p.above_bg1) << 2);
+                | (u8::from(p.above_bg1) << 2)
+                | (u8::from(p.veil) << 3);
             let words = |v: &[i64]| {
                 v.iter()
                     .map(|w| format!("${:04X}", w & 0xFFFF))

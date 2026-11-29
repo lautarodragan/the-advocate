@@ -102,6 +102,9 @@ palettes:
 .a8
     jsl f:picc_clear            ; and the common events' set in VRAM
     jsr big_clear               ; and the big one: see big_picture.s
+.ifdef veil_maps
+    jsl f:veil_clear            ; and the veil: see veil.s
+.endif
 .ifdef SHOW_WINDOW_SLOTS
     jsl f:sw_clear              ; and the windows, which RM2k's pictures are
 .endif
@@ -968,6 +971,9 @@ slot:
 .proc pic_tick
 .a8
 .i16
+.ifdef veil_maps
+    jsl f:veil_tick             ; the veil's move: veil.s
+.endif
     jsr big_frame               ; the big one's wave and ramp: big_picture.s
     ldx #$0000
     bra test

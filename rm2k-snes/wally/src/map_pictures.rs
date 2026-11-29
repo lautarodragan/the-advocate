@@ -84,7 +84,7 @@ fn tint(c: i32, v: i32) -> i32 {
 }
 
 /// RM2k's tone on a pixel: saturation first, then the colour.
-fn toned(px: [u8; 4], t: [i32; 4]) -> [u8; 4] {
+pub(crate) fn toned(px: [u8; 4], t: [i32; 4]) -> [u8; 4] {
     if t == [100; 4] {
         return px;
     }

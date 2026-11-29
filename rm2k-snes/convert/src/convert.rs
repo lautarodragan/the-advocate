@@ -816,6 +816,11 @@ pub fn run(options: Options) -> Result<()> {
     compiler.common_sets = common_small.sets.clone();
     for (m, table) in infos.iter_mut().zip(big_tables) {
         m.big_table = table;
+        // And its veil, which the compiler finds among them: see
+        // [`pictures::veil_for_map`].
+        if let Some(v) = &m.veil {
+            m.big_table.push(v.entry());
+        }
     }
     // Teleports are resolved when all the maps are there.
     let table_index: BTreeMap<i32, usize> =

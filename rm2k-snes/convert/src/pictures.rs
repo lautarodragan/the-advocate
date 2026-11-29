@@ -606,6 +606,197 @@ pub fn big_for_map(
     Ok(out)
 }
 
+/// A map's veil: a translucent picture over the whole screen, which the
+/// console draws in BG2 blended with the map —see `request::Veil` in Wally
+/// and `veil.s` in the runtime—, instead of as a big picture, which would
+/// take the map off the screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Veil {
+    pub number: i32,
+    pub name: String,
+    pub path: PathBuf,
+    /// Its size on the console's screen: RM2k's, four fifths across and
+    /// fourteen fifteenths down, rounded up. Wally carries it rounded up to
+    /// a cell; the scroll is counted from half of this.
+    pub size: (i64, i64),
+    pub tone: [i32; 4],
+    /// RM2k's transparency, which the console does at 50 %.
+    pub transparency: i32,
+    /// Whether its shows ask for RM2k's wave, which the veil does not do.
+    pub wave: bool,
+}
+
+impl Veil {
+    /// What Wally is asked: see `request::Veil` there.
+    pub fn asked(&self) -> wally::request::Veil {
+        wally::request::Veil {
+            name: self.name.clone(),
+            path: self.path.clone(),
+            size: (self.size.0 as usize, self.size.1 as usize),
+            tone: self.tone,
+        }
+    }
+
+    /// Its entry in the map's table for the event compiler.
+    pub fn entry(&self) -> Picture {
+        Picture {
+            key: rm2k_snes_events::request::Key {
+                key: PictureKey {
+                    number: self.number,
+                    name: self.name.clone(),
+                    zoom: 100,
+                    ..PictureKey::default()
+                },
+                ..Default::default()
+            },
+            place: Place::Veil {
+                plane: rm2k_snes_events::request::VeilPlane::Veil,
+                half: ((self.size.0 / 2) as i32, (self.size.1 / 2) as i32),
+            },
+        }
+    }
+}
+
+/// The translucency the console does: half and half, from a quarter to
+/// three quarters —`PIC_HALF` and `PIC_HIDDEN` in the runtime's
+/// `picture.s`—.
+const VEIL_TRANSPARENCY: std::ops::RangeInclusive<i32> = 25..=75;
+
+/// The veil `map` shows, if it shows one: a picture under one number that
+/// every `ShowPicture` of that number on the map shows by the same name,
+/// **with the screen and by a constant, translucent** —from a quarter to
+/// three quarters, which the console does at half—, and all of them at the
+/// same zoom, transparency, tone and colour key; whose `MovePicture`s go by
+/// a constant too, keeping all that —still, or sliding—; that **covers the
+/// whole screen** wherever a show or a move puts it; and that is opaque in
+/// every pixel, since the console blends the veil whole. One such number on
+/// the map, or none: two veils would want BG2 both. A wave is not done: the
+/// veil goes still, and [`Veil::wave`] says it for the log.
+///
+/// Tradan's clouds in Vampires Dawn, map 170: `cloudsky`, two copies of a
+/// sky side by side, at transparency 40, slid one copy's width every ten
+/// seconds by a parallel page, which loops with no seam. And Zounds' dream,
+/// map 30: `fog2` at 110 %, half transparent and reddish, with a wave.
+pub fn veil_for_map(game_dir: &Path, map: &GameMap) -> Result<Option<Veil>> {
+    let commands: Vec<&crate::game::Command> = map.all_commands().collect();
+    if commands.iter().any(|c| c.code == CHANGE_PBG) {
+        return Ok(None);
+    }
+    // The shows, by number: the name; the zoom, transparency, colour key
+    // and effect; the tone; and the places.
+    type Shows = (String, [i32; 4], [i32; 4], Vec<(i32, i32)>);
+    let mut shows: BTreeMap<i32, Option<Shows>> = BTreeMap::new();
+    for c in &commands {
+        let p = &c.parameters;
+        if c.code != SHOW_PICTURE || p.is_empty() {
+            continue;
+        }
+        let fits = p.len() >= 13
+            && p[1] == 0
+            && p[4] == 0
+            && (1..=200).contains(&p[5])
+            && VEIL_TRANSPARENCY.contains(&p[6])
+            && (p[12] == 0 || p[12] == 2)
+            && p.get(14).is_none_or(|&b| b == 0 || b == p[6]);
+        let how = [p[5], p[6], p[7], p[12]];
+        let entry = shows.entry(p[0]).or_insert_with(|| {
+            fits.then(|| {
+                (
+                    c.string.to_lowercase(),
+                    how,
+                    [p[8], p[9], p[10], p[11]],
+                    Vec::new(),
+                )
+            })
+        });
+        match entry {
+            Some((name, h, tone, at))
+                if fits
+                    && *name == c.string.to_lowercase()
+                    && *h == how
+                    && *tone == [p[8], p[9], p[10], p[11]] =>
+            {
+                at.push((p[2], p[3]));
+            }
+            _ => *entry = None,
+        }
+    }
+    let mut found = Vec::new();
+    for (number, shown) in shows {
+        let Some((name, [zoom, transparency, keyed, effect], tone, mut at)) = shown else {
+            continue;
+        };
+        let moves_fit = commands
+            .iter()
+            .filter(|c| c.code == MOVE_PICTURE && c.parameters.first() == Some(&number))
+            .all(|c| {
+                let p = &c.parameters;
+                let fits = p.len() >= 15
+                    && p[1] == 0
+                    && p[5] == zoom
+                    && p[6] == transparency
+                    && [p[8], p[9], p[10], p[11]] == tone
+                    && p[12] == effect;
+                if fits {
+                    at.push((p[2], p[3]));
+                }
+                fits
+            });
+        if !moves_fit {
+            continue;
+        }
+        let Some(path) = path_of(game_dir, &name) else {
+            continue;
+        };
+        // Read as RM2k reads it, with its colour key if the shows ask for
+        // it: a pixel of that colour would be a hole, which the console's
+        // veil cannot have.
+        let art = if keyed != 0 {
+            rm2k_render::picture::read_rm2k(&path)
+        } else {
+            rm2k_render::picture::read_unkeyed(&path)
+        }
+        .map_err(|e| Stop::new(format!("picture {name:?}: {e}")))?;
+        let (w, h) = (
+            zoomed(art.width as i64, zoom.into()),
+            zoomed(art.height as i64, zoom.into()),
+        );
+        // RM2k puts the corner at the centre less half the size.
+        let covers = at.iter().all(|&(x, y)| {
+            let (x0, y0) = (i64::from(x) - w / 2, i64::from(y) - h / 2);
+            x0 <= 0 && y0 <= 0 && x0 + w >= RM_WIDTH && y0 + h >= RM_HEIGHT
+        });
+        let opaque = art.rgba.chunks_exact(4).all(|px| px[3] == 255);
+        if !covers || !opaque {
+            continue;
+        }
+        found.push(Veil {
+            number,
+            name: path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or(name),
+            path,
+            size: (
+                (w * WIDTH).div_euclid(RM_WIDTH) + i64::from((w * WIDTH) % RM_WIDTH != 0),
+                (h * HEIGHT).div_euclid(RM_HEIGHT) + i64::from((h * HEIGHT) % RM_HEIGHT != 0),
+            ),
+            tone,
+            transparency,
+            wave: effect != 0,
+        });
+    }
+    if found.len() > 1 {
+        outln!(
+            "  map {}: {} pictures could be its veil, and BG2 holds one: none is",
+            map.id,
+            found.len()
+        );
+        return Ok(None);
+    }
+    Ok(found.pop())
+}
+
 /// The pictures `map`'s pages show **over a black screen**, by number and
 /// name in lowercase: a `ShowPicture` after a `TintScreen` to black in its
 /// page —red, green and blue at 0—, with no other tint between them; placed
@@ -1324,6 +1515,95 @@ mod tests {
     /// quotes shown over it; then the tint back and one more, which is not
     /// over black; and in another page one by a variable after its own
     /// black tint, which the layer cannot place.
+    #[test]
+    fn a_translucent_sky_over_the_whole_screen_is_the_maps_veil() {
+        use crate::game::{Command, Event, Page};
+        let dir = std::env::temp_dir().join(format!("convert-veil-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("Picture")).unwrap();
+        let sky = rm2k_render::Picture::filled(640, 242, [120, 130, 140, 255]);
+        rm2k_render::picture::write_png(&dir.join("Picture/Clouds.png"), &sky).unwrap();
+        let c = |code: i32, string: &str, parameters: &[i32]| Command {
+            code,
+            indent: 0,
+            string: string.to_string(),
+            parameters: parameters.to_vec(),
+        };
+        let show = |x: i32, transparency: i32| {
+            c(
+                SHOW_PICTURE,
+                "Clouds",
+                &[
+                    19,
+                    0,
+                    x,
+                    120,
+                    0,
+                    100,
+                    transparency,
+                    0,
+                    100,
+                    100,
+                    100,
+                    100,
+                    0,
+                    0,
+                ],
+            )
+        };
+        let slide = c(
+            MOVE_PICTURE,
+            "",
+            &[
+                19, 0, 320, 120, 0, 100, 40, 0, 100, 100, 100, 100, 0, 0, 100, 1,
+            ],
+        );
+        let map = |commands: Vec<Command>| GameMap {
+            id: 170,
+            chipset_id: 1,
+            width: 50,
+            height: 50,
+            scroll_type: 0,
+            events: vec![Event {
+                id: 29,
+                x: 15,
+                y: 44,
+                pages: vec![Page {
+                    id: 1,
+                    character_name: String::new(),
+                    dump_name: String::new(),
+                    character_index: 0,
+                    direction: 2,
+                    pattern: 1,
+                    layer: 0,
+                    animation_type: 0,
+                    translucent: false,
+                    trigger: 4,
+                    commands,
+                }],
+            }],
+            lower_layer: Vec::new(),
+            upper_layer: Vec::new(),
+            twins: Vec::new(),
+        };
+        // Tradan's: shown at (0, 120) at 40, slid to (320, 120).
+        let veil = veil_for_map(&dir, &map(vec![show(0, 40), slide.clone()]))
+            .unwrap()
+            .expect("a veil");
+        assert_eq!(
+            (veil.number, veil.size, veil.transparency),
+            (19, (512, 226), 40)
+        );
+        // Opaque, it is a big picture; one whose slide leaves part of the
+        // screen uncovered is not a veil either.
+        assert!(veil_for_map(&dir, &map(vec![show(0, 0), slide.clone()]))
+            .unwrap()
+            .is_none());
+        assert!(veil_for_map(&dir, &map(vec![show(400, 40)]))
+            .unwrap()
+            .is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn the_pictures_over_black_are_the_ones_after_a_black_tint_in_their_page() {
         use crate::game::{Command, Event, Page};

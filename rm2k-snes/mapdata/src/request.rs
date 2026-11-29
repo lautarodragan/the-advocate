@@ -239,6 +239,10 @@ pub struct Panorama {
     pub images: Vec<PanoramaImage>,
     #[serde(default)]
     pub none_first: bool,
+    /// Whether it is no panorama but the map's veil, which the runtime
+    /// scrolls with the screen and blends over the map: see `veil.s`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub veil: bool,
 }
 
 /// One of a map's other panoramas: what its record and its data need,

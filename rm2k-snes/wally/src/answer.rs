@@ -306,6 +306,9 @@ pub struct Panorama {
     pub kept: usize,
     pub merges: Vec<Merge>,
     pub above_bg1: bool,
+    /// Whether it is the map's veil: see `request::Veil`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub veil: bool,
 }
 
 /// Another picture a `ChangePBG` swaps in, with the file of its tiles.

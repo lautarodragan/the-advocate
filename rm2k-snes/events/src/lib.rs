@@ -227,6 +227,13 @@ fn pictures_of(entries: &[request::Picture], whose: &str) -> Result<Pictures> {
                     set,
                 });
             }
+            request::Place::Veil { half, .. } => {
+                pictures.veil = Some(registry::Veil {
+                    number: key.number,
+                    name: key.name.clone(),
+                    half,
+                });
+            }
             request::Place::Sprite { slot, .. } => {
                 // See `Pictures::with_map` and `Pictures::screen_on_map`.
                 if e.key.with_map {

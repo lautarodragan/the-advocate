@@ -299,6 +299,17 @@ pub enum Place {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         palette: Option<usize>,
     },
+    /// The map's veil: drawn as BG2 over the map, half its size on the
+    /// console's screen, which is what its scroll is counted from. See
+    /// [`crate::registry::Veil`].
+    Veil { plane: VeilPlane, half: (i32, i32) },
+}
+
+/// The word `"veil"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VeilPlane {
+    #[serde(rename = "veil")]
+    Veil,
 }
 
 /// The word `"common"`.

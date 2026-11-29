@@ -460,6 +460,20 @@ pub struct Pictures {
     /// `screen_on_map` in rm2k-snes-convert—. Unlike `with_map`'s they
     /// move, as RM2k moves a picture that goes with the screen.
     pub screen_on_map: Vec<u8>,
+    /// The map's veil, if it has one: see [`Veil`].
+    pub veil: Option<Veil>,
+}
+
+/// A map's veil: a translucent picture over the whole screen, which the
+/// console draws as BG2 blended with the map —see `veil_for_map` in
+/// rm2k-snes-convert and `runtime/veil.s`—. Its number and its name, which
+/// every `ShowPicture` of it carries whatever its place, and half its size on
+/// the console's screen, from which its scroll is counted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Veil {
+    pub number: i32,
+    pub name: String,
+    pub half: (i32, i32),
 }
 
 /// A small picture of a common event compiled without a map: an entry of
@@ -494,6 +508,7 @@ impl Pictures {
             common: Vec::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
+            veil: None,
         }
     }
 
@@ -507,6 +522,8 @@ impl Pictures {
                 .filter(|c| Some(c.set) == set)
                 .cloned()
                 .collect(),
+            // The veil is the map's, and a body runs on any map.
+            veil: None,
             ..self.clone()
         }
     }

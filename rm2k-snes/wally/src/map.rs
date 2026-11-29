@@ -1363,7 +1363,18 @@ fn convert_fitting(game: &Game, request: &MapRequest) -> Result<Whole> {
     // the cache fits, once the background is fused. Vampires Dawn's 163
     // is that since its walkers by a movement type walk, 2026-10-14.
     if request.fuse_tiles.is_none() {
-        if let Some(room) = fusable(&worst, request).or_else(|| fusable(&cached, request)) {
+        // Under a veil, the roomier of the two: its layouts are the
+        // panorama's, and the one with the most ground —448, with 256
+        // sprites— holds only the cached conversion's sprites. Taking the
+        // worst's first left Tradan's ground at 384 where 448 fit. Only
+        // there, for now: on another map it would move what is fused.
+        let veiled = request.panorama.as_ref().is_some_and(|p| p.veil.is_some());
+        let room = if veiled {
+            fusable(&worst, request).max(fusable(&cached, request))
+        } else {
+            fusable(&worst, request).or_else(|| fusable(&cached, request))
+        };
+        if let Some(room) = room {
             let mut cap = room;
             for _ in 0..FUSE_TRIES {
                 let asked = MapRequest {
