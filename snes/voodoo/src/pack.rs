@@ -37,11 +37,13 @@ pub fn flips(indices: &Indices) -> [(Indices, u8, u8); 4] {
     ]
 }
 
-/// Indices into the planar bytes the PPU reads.
-pub fn pack_tile(indices: &Indices, planes: usize) -> Vec<u8> {
+/// Indices into the planar bytes the PPU reads: a cell's eight rows, as an
+/// [`Indices`] or as any eight rows of eight —a flat 64 pixels is
+/// `cell.chunks(8)`—.
+pub fn pack_tile<R: AsRef<[u8]>>(indices: &[R], planes: usize) -> Vec<u8> {
     let mut data = vec![0u8; tile_bytes(planes)];
     for (y, row) in indices.iter().enumerate() {
-        for (x, value) in row.iter().enumerate() {
+        for (x, value) in row.as_ref().iter().enumerate() {
             let bit = 1u8 << (7 - x);
             for plane in 0..planes {
                 if (value >> plane) & 1 == 1 {

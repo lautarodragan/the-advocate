@@ -1824,7 +1824,8 @@ fn picture_common_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> R
                     cell.len()
                 )));
             }
-            tiles[number * COMMON_TILE..(number + 1) * COMMON_TILE].copy_from_slice(&pack4(cell));
+            tiles[number * COMMON_TILE..(number + 1) * COMMON_TILE]
+                .copy_from_slice(&pack_tile(&cell.chunks(8).collect::<Vec<_>>(), 4));
         }
         out.block(format!("picture_set_tiles_{k}"), &tiles);
         notes.push(format!(
@@ -1835,22 +1836,6 @@ fn picture_common_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> R
         ));
     }
     Ok(())
-}
-
-/// An 8x8 cell of colour indices as the console's 4-bit tile: two planes
-/// at a time, a row each two bytes.
-fn pack4(cell: &[u8]) -> [u8; COMMON_TILE] {
-    let mut out = [0u8; COMMON_TILE];
-    for (i, &v) in cell.iter().enumerate() {
-        let (y, x) = (i / 8, i % 8);
-        let bit = 0x80 >> x;
-        for plane in 0..4 {
-            if (v >> plane) & 1 == 1 {
-                out[(plane / 2) * 16 + y * 2 + plane % 2] |= bit;
-            }
-        }
-    }
-    out
 }
 
 fn picture_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> Result<()> {
@@ -5244,10 +5229,10 @@ mod tests {
     /// and 3, the leftmost pixel in bit 7.
     #[test]
     fn a_cell_packs_as_a_four_bit_tile() {
-        let mut cell = vec![0u8; 64];
+        let mut cell = [0u8; 64];
         cell[0] = 0xF;
         cell[9] = 0x5;
-        let tile = pack4(&cell);
+        let tile = pack_tile(&cell.chunks(8).collect::<Vec<_>>(), 4);
         assert_eq!(tile[0..4], [0x80, 0x80, 0x40, 0x00]);
         assert_eq!(tile[16..20], [0x80, 0x80, 0x40, 0x00]);
         assert!(tile[4..16].iter().chain(&tile[20..]).all(|&b| b == 0));

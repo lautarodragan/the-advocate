@@ -9,31 +9,13 @@ pub const COLORS_PER_PALETTE: usize = 16;
 /// A colour at five bits a channel.
 pub type Color = [u8; 3];
 
-/// A tile in the PPU's format: bitplanes, not pixels.
-///
-/// Each plane holds one bit of each pixel, one row per byte, with the
-/// leftmost pixel in the highest bit. Planes come in pairs, sixteen bytes a
-/// pair: 0 and 1 first, then 2 and 3, and so on. That is why a 4bpp tile is
-/// exactly the first half of an 8bpp one.
-pub fn pack_tile<R: AsRef<[u8]>>(indices: &[R], planes: usize) -> Vec<u8> {
-    let mut data = vec![0u8; planes * 8];
-    for (y, row) in indices.iter().enumerate() {
-        for (x, &value) in row.as_ref().iter().enumerate() {
-            let bit = 1u8 << (7 - x);
-            for plane in 0..planes {
-                if (value >> plane) & 1 != 0 {
-                    data[(plane / 2) * 16 + y * 2 + (plane % 2)] |= bit;
-                }
-            }
-        }
-    }
-    data
-}
+/// A tile in the PPU's format: bitplanes, not pixels. Voodoo's, which
+/// says how the planes go.
+pub use voodoo::pack_tile;
 
-/// A CGRAM word: `0BBBBBGG GGGRRRRR`.
-pub fn cgram_word(color: Color) -> u16 {
-    let [red, green, blue] = color;
-    (u16::from(blue) << 10) | (u16::from(green) << 5) | u16::from(red)
+/// A CGRAM word: `0BBBBBGG GGGRRRRR`. Voodoo's, for a colour as an array.
+pub fn cgram_word([red, green, blue]: Color) -> u16 {
+    voodoo::cgram_word((red, green, blue))
 }
 
 /// A tilemap cell: `vhopppcc cccccccc`.
