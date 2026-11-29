@@ -358,6 +358,31 @@ FAR_FLASH_SAT_KEY: .res FLASH_MAX * 4
 .a8
     lda f:map_table + M_PTR_SPRITE_CGRAM + 2, x
     sta tint_ptr + 2
+    ; The leaders' palette holds the colours of the leader the converter put
+    ; first, and the one leading uploads its own over them —`apply_tint`,
+    ; from `hero_cgram`—: those are the ones flashed, or the flash's last
+    ; frame gives the hero another actor's colours until the next tint. Two
+    ; bytes back, so that its fifteen land from entry 1: entry 0 is never
+    ; drawn. Zounds' cave, map 114, until 2026-11-29: see
+    ; `test_flash_leader.py` in the test game.
+    lda hero_cgram + 2
+    beq not_the_leaders
+    lda hero_pal
+    lsr a
+    cmp flash_slot
+    bne not_the_leaders
+    rep #$20
+.a16
+    lda hero_cgram
+    sec
+    sbc #2
+    sta tint_ptr
+    sep #$20
+.a8
+    lda hero_cgram + 2
+    sbc #0
+    sta tint_ptr + 2
+not_the_leaders:
     rep #$20
 .a16
     lda #16

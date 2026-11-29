@@ -125,11 +125,15 @@ cases = ["garden", "showcase", "empty-map", "lantern", "big-narrow-map",
 label = "Hero and keys"
 cases = ["key-long-form", "key-wait-for-a", "key-wait-for-all",
          "key-wait-for-dir", "speed", "speed-saved", "screen-of-hero",
-         "screen-of-events"]
+         "screen-of-events", "flash-leader"]
 
 [[tester.group]]
 label = "Letters"
 cases = ["screen-letters", "screen-letters-shop", "screen-letters-battle"]
+
+[[tester.group]]
+label = "Battle"
+cases = ["revived-conditions"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same

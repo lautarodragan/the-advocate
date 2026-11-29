@@ -495,10 +495,11 @@ done:
 
 ; The battle's end, after `ba_sync_out` gave each actor back its places:
 ; `Game_Battle::Terminate`'s `RemoveBattleStates` on the party. A fallen one
-; first loses what its death purges —the battle does not purge when someone
-; falls: it counts here, where it is kept—; then each one loses the ones
-; `state_end` marks, the `battle_only` ones and the persistent ones that
-; wear off on their own. Clobbers A, X and Y.
+; first loses what its death purges —the battle already purged it at the
+; fall, `ba_st_fallen` in battle_states.s, since 2026-11-29; this stays as
+; the net for a fall that does not pass through there—; then each one loses
+; the ones `state_end` marks, the `battle_only` ones and the persistent ones
+; that wear off on their own. Clobbers A, X and Y.
 .proc act_st_battle_end
 .a8
 .i16
