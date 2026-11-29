@@ -143,6 +143,11 @@ pub struct Veil {
     pub path: PathBuf,
     pub size: (usize, usize),
     pub tone: [i32; 4],
+    /// Whether it has holes: it is read with its colour key, and where the
+    /// key is it draws nothing, so that the map shows as it is —the
+    /// runtime blends it the other way round, see `veil.s`—.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub holed: bool,
 }
 
 impl PanoramaBudget {

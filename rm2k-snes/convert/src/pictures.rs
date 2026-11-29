@@ -620,10 +620,18 @@ pub struct Veil {
     /// a cell; the scroll is counted from half of this.
     pub size: (i64, i64),
     pub tone: [i32; 4],
-    /// RM2k's transparency, which the console does at 50 %.
+    /// RM2k's transparency while it is seen, which the console does at
+    /// 50 %.
     pub transparency: i32,
     /// Whether its shows ask for RM2k's wave, which the veil does not do.
     pub wave: bool,
+    /// Whether it fades: some show or move puts it at transparency 100,
+    /// which the console draws as the veil up and not seen. See
+    /// [`veil_for_map`].
+    pub fades: bool,
+    /// Whether it has holes —pixels of its colour key—, where the map shows
+    /// as it is: see `request::Veil::holed` in Wally.
+    pub holed: bool,
 }
 
 impl Veil {
@@ -634,6 +642,7 @@ impl Veil {
             path: self.path.clone(),
             size: (self.size.0 as usize, self.size.1 as usize),
             tone: self.tone,
+            holed: self.holed,
         }
     }
 
@@ -662,29 +671,52 @@ impl Veil {
 /// `picture.s`—.
 const VEIL_TRANSPARENCY: std::ops::RangeInclusive<i32> = 25..=75;
 
+/// The transparency a veil is shown or moved to and not seen, which the
+/// console draws as the veil up and off the main screen: RM2k's fade in
+/// from nothing and out to it.
+const VEIL_UNSEEN: i32 = 100;
+
+/// Whether a veil's show or move at `transparency` leaves it seen: the
+/// console's half from a quarter to three quarters. The event compiler
+/// draws the line at the same place: see `compile_veil` there.
+fn veil_seen(transparency: i32) -> bool {
+    VEIL_TRANSPARENCY.contains(&transparency)
+}
+
 /// The veil `map` shows, if it shows one: a picture under one number that
 /// every `ShowPicture` of that number on the map shows by the same name,
 /// **with the screen and by a constant, translucent** —from a quarter to
-/// three quarters, which the console does at half—, and all of them at the
-/// same zoom, transparency, tone and colour key; whose `MovePicture`s go by
-/// a constant too, keeping all that —still, or sliding—; that **covers the
-/// whole screen** wherever a show or a move puts it; and that is opaque in
-/// every pixel, since the console blends the veil whole. One such number on
-/// the map, or none: two veils would want BG2 both. A wave is not done: the
-/// veil goes still, and [`Veil::wave`] says it for the log.
+/// three quarters, which the console does at half— **or unseen**, at
+/// transparency 100, and all of them at the same zoom, tone and colour
+/// key; whose `MovePicture`s go by a constant too, keeping all that but
+/// the transparency, which goes between those —still, sliding, fading—;
+/// and that is seen somewhere. One such number on the map, or none: two
+/// veils would want BG2 both. A wave is not done: the veil goes still, and
+/// [`Veil::wave`] says it for the log. A fade is a step: the console draws
+/// the veil hidden or at half, and a move from one to the other changes it
+/// halfway —see `veil.s` in the runtime—.
+///
+/// An opaque veil **covers the whole screen** wherever a show or a move
+/// puts it: the console blends BG2 whole, and the layer would show its
+/// other edge where RM2k shows the map clear. One with holes —its colour
+/// key, the only holes it takes— shows the map as it is through them, and
+/// may leave RM2k's screen uncovered: the layer repeats, and what goes
+/// there is more of it.
 ///
 /// Tradan's clouds in Vampires Dawn, map 170: `cloudsky`, two copies of a
 /// sky side by side, at transparency 40, slid one copy's width every ten
-/// seconds by a parallel page, which loops with no seam. And Zounds' dream,
-/// map 30: `fog2` at 110 %, half transparent and reddish, with a wave.
+/// seconds by a parallel page, which loops with no seam. Zounds' dream,
+/// map 30: `fog2` at 110 %, half transparent and reddish, with a wave. And
+/// Vampires Dawn's world, map 1: `Night1`, sparse clouds over its colour
+/// key, shown at 100, faded to 60, slid and faded out by a parallel page.
 pub fn veil_for_map(game_dir: &Path, map: &GameMap) -> Result<Option<Veil>> {
     let commands: Vec<&crate::game::Command> = map.all_commands().collect();
     if commands.iter().any(|c| c.code == CHANGE_PBG) {
         return Ok(None);
     }
-    // The shows, by number: the name; the zoom, transparency, colour key
-    // and effect; the tone; and the places.
-    type Shows = (String, [i32; 4], [i32; 4], Vec<(i32, i32)>);
+    // The shows, by number: the name; the zoom, colour key and effect; the
+    // tone; and the places, with the transparency at each.
+    type Shows = (String, [i32; 3], [i32; 4], Vec<(i32, i32, i32)>);
     let mut shows: BTreeMap<i32, Option<Shows>> = BTreeMap::new();
     for c in &commands {
         let p = &c.parameters;
@@ -695,10 +727,11 @@ pub fn veil_for_map(game_dir: &Path, map: &GameMap) -> Result<Option<Veil>> {
             && p[1] == 0
             && p[4] == 0
             && (1..=200).contains(&p[5])
-            && VEIL_TRANSPARENCY.contains(&p[6])
+            && (veil_seen(p[6]) || p[6] == VEIL_UNSEEN)
             && (p[12] == 0 || p[12] == 2)
             && p.get(14).is_none_or(|&b| b == 0 || b == p[6]);
-        let how = [p[5], p[6], p[7], p[12]];
+        // The transparency apart: a veil fades between its two.
+        let how = [p[5], p[7], p[12]];
         let entry = shows.entry(p[0]).or_insert_with(|| {
             fits.then(|| {
                 (
@@ -716,14 +749,14 @@ pub fn veil_for_map(game_dir: &Path, map: &GameMap) -> Result<Option<Veil>> {
                     && *h == how
                     && *tone == [p[8], p[9], p[10], p[11]] =>
             {
-                at.push((p[2], p[3]));
+                at.push((p[2], p[3], p[6]));
             }
             _ => *entry = None,
         }
     }
     let mut found = Vec::new();
     for (number, shown) in shows {
-        let Some((name, [zoom, transparency, keyed, effect], tone, mut at)) = shown else {
+        let Some((name, [zoom, keyed, effect], tone, mut at)) = shown else {
             continue;
         };
         let moves_fit = commands
@@ -734,17 +767,23 @@ pub fn veil_for_map(game_dir: &Path, map: &GameMap) -> Result<Option<Veil>> {
                 let fits = p.len() >= 15
                     && p[1] == 0
                     && p[5] == zoom
-                    && p[6] == transparency
+                    && (veil_seen(p[6]) || p[6] == VEIL_UNSEEN)
                     && [p[8], p[9], p[10], p[11]] == tone
                     && p[12] == effect;
                 if fits {
-                    at.push((p[2], p[3]));
+                    at.push((p[2], p[3], p[6]));
                 }
                 fits
             });
         if !moves_fit {
             continue;
         }
+        // Seen somewhere, at the first translucency it is seen at: the log
+        // says it, and the console draws any at half.
+        let Some(transparency) = at.iter().map(|a| a.2).find(|&t| veil_seen(t)) else {
+            continue;
+        };
+        let fades = at.iter().any(|a| a.2 == VEIL_UNSEEN);
         let Some(path) = path_of(game_dir, &name) else {
             continue;
         };
@@ -762,12 +801,22 @@ pub fn veil_for_map(game_dir: &Path, map: &GameMap) -> Result<Option<Veil>> {
             zoomed(art.height as i64, zoom.into()),
         );
         // RM2k puts the corner at the centre less half the size.
-        let covers = at.iter().all(|&(x, y)| {
+        let covers = at.iter().all(|&(x, y, _)| {
             let (x0, y0) = (i64::from(x) - w / 2, i64::from(y) - h / 2);
             x0 <= 0 && y0 <= 0 && x0 + w >= RM_WIDTH && y0 + h >= RM_HEIGHT
         });
-        let opaque = art.rgba.chunks_exact(4).all(|px| px[3] == 255);
-        if !covers || !opaque {
+        // Holes where its colour key makes them, and nowhere else: the
+        // console blends a pixel whole or not at all, so a picture's own
+        // alpha it cannot do.
+        let holed = art.rgba.chunks_exact(4).any(|px| px[3] != 255);
+        let alpha = art
+            .rgba
+            .chunks_exact(4)
+            .any(|px| px[3] != 0 && px[3] != 255);
+        // With holes it may leave an edge uncovered, but it is a screen at
+        // least: a smaller picture with holes is a picture.
+        let screen = w >= RM_WIDTH && h >= RM_HEIGHT;
+        if (holed && (keyed == 0 || alpha)) || !(covers || (holed && screen)) {
             continue;
         }
         found.push(Veil {
@@ -784,6 +833,8 @@ pub fn veil_for_map(game_dir: &Path, map: &GameMap) -> Result<Option<Veil>> {
             tone,
             transparency,
             wave: effect != 0,
+            fades,
+            holed,
         });
     }
     if found.len() > 1 {
@@ -1602,6 +1653,75 @@ mod tests {
         assert!(veil_for_map(&dir, &map(vec![show(400, 40)]))
             .unwrap()
             .is_none());
+        // Shown at 100 and never seen, it is not one.
+        assert!(veil_for_map(&dir, &map(vec![show(0, 100)]))
+            .unwrap()
+            .is_none());
+
+        // Vampires Dawn's night clouds over the world, map 1: clouds over
+        // the colour key, shown at 100 with it, faded to 60, slid down
+        // where RM2k leaves the screen's top uncovered, and faded out.
+        let mut night = rm2k_render::Picture::transparent(640, 480);
+        night.put(
+            100,
+            100,
+            &rm2k_render::Picture::filled(60, 20, [90, 90, 110, 255]),
+        );
+        rm2k_render::picture::write_png(&dir.join("Picture/Night1.png"), &night).unwrap();
+        let fade = |keyed: i32| {
+            let move_to = |y: i32, transparency: i32| {
+                c(
+                    MOVE_PICTURE,
+                    "",
+                    &[
+                        19,
+                        0,
+                        0,
+                        y,
+                        0,
+                        100,
+                        transparency,
+                        0,
+                        160,
+                        160,
+                        200,
+                        100,
+                        0,
+                        0,
+                        20,
+                        1,
+                    ],
+                )
+            };
+            vec![
+                c(
+                    SHOW_PICTURE,
+                    "Night1",
+                    &[19, 0, 0, 120, 0, 100, 100, keyed, 160, 160, 200, 100, 0, 0],
+                ),
+                move_to(140, 60),
+                move_to(280, 60),
+                move_to(280, 100),
+                c(rm2k_snes_events::codes::ERASE_PICTURE, "", &[19]),
+            ]
+        };
+        let veil = veil_for_map(&dir, &map(fade(1))).unwrap().expect("a veil");
+        assert_eq!(
+            (veil.transparency, veil.fades, veil.holed, veil.tone),
+            (60, true, true, [160, 160, 200, 100])
+        );
+        // Its holes are its colour key's: without the key they are the
+        // picture's own alpha, which the console cannot blend.
+        assert!(veil_for_map(&dir, &map(fade(0))).unwrap().is_none());
+        // And smaller than the screen it is a picture with holes.
+        let mut small = rm2k_render::Picture::transparent(320, 200);
+        small.put(
+            10,
+            10,
+            &rm2k_render::Picture::filled(60, 20, [90, 90, 110, 255]),
+        );
+        rm2k_render::picture::write_png(&dir.join("Picture/Night1.png"), &small).unwrap();
+        assert!(veil_for_map(&dir, &map(fade(1))).unwrap().is_none());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -116,6 +116,8 @@ pub struct Panorama {
     /// [`crate::request::Veil`]. Then `picture` and `whole` are the veil at
     /// the console's size, carried whole.
     pub veil: bool,
+    /// Whether that veil has holes: see `request::Veil::holed`.
+    pub holed: bool,
 }
 
 /// A picture other than the map's own that a `ChangePBG` names: see
@@ -352,6 +354,7 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool) -> Result<Drawn>
                 none_first: own.is_none(),
                 extras_left: None,
                 veil: false,
+                holed: false,
             })
         }
         // A veil, on a map with no panorama of its own nor one a `ChangePBG`
@@ -1156,13 +1159,18 @@ const VEIL_FUSE_FIRST: usize = 960;
 /// scaled to its size on the console's screen. Scaled **as a tile that
 /// repeats** —with its own other side around it—, so that a veil that
 /// slides by its period, which is what a drifting sky is, comes out the same
-/// at both ends of its slide.
+/// at both ends of its slide. One with holes keeps them where its colour
+/// key is, each pixel a hole or not by the half of its scaled coverage.
 fn veil_panorama(veil: &crate::request::Veil) -> Result<Panorama> {
-    let art = picture::read_unkeyed(&veil.path)?;
+    let art = if veil.holed {
+        picture::read_rm2k(&veil.path)?
+    } else {
+        picture::read_unkeyed(&veil.path)?
+    };
     let mut toned = art.clone();
     for px in toned.rgba.chunks_exact_mut(4) {
         let t = crate::map_pictures::toned([px[0], px[1], px[2], 255], veil.tone);
-        px.copy_from_slice(&t);
+        px.copy_from_slice(&[t[0], t[1], t[2], px[3]]);
     }
     let (w, h) = (toned.width, toned.height);
     let mut around = picture::Picture::transparent(3 * w, 3 * h);
@@ -1179,7 +1187,7 @@ fn veil_panorama(veil: &crate::request::Veil) -> Result<Panorama> {
     let (pw, ph) = (sw.next_multiple_of(8), sh.next_multiple_of(8));
     let mut picture = scaled.crop(sw as i64, sh as i64, pw, ph);
     for px in picture.rgba.chunks_exact_mut(4) {
-        px[3] = 255;
+        px[3] = if veil.holed && px[3] < 128 { 0 } else { 255 };
     }
     Ok(Panorama {
         name: veil.name.clone(),
@@ -1194,6 +1202,7 @@ fn veil_panorama(veil: &crate::request::Veil) -> Result<Panorama> {
         none_first: false,
         extras_left: None,
         veil: true,
+        holed: veil.holed,
     })
 }
 
@@ -1582,6 +1591,7 @@ pub fn files(
                 merges: answer::merges(&p.merges),
                 above_bg1: converted.way == Some(Way::Flattened),
                 veil: source.veil,
+                holed: source.holed,
             })
         }
         _ => None,
@@ -1674,6 +1684,7 @@ mod tests {
             path: file,
             size: (512, 226),
             tone: [100, 50, 100, 100],
+            holed: false,
         };
         let p = veil_panorama(&veil).unwrap();
         assert!(p.veil && p.looped == (true, true));

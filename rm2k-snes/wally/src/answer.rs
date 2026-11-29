@@ -309,6 +309,9 @@ pub struct Panorama {
     /// Whether it is the map's veil: see `request::Veil`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub veil: bool,
+    /// Whether that veil has holes: see `request::Veil::holed`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub holed: bool,
 }
 
 /// Another picture a `ChangePBG` swaps in, with the file of its tiles.

@@ -525,8 +525,11 @@ bytecode! {
     /// blended with the map by the console's colour math —see
     /// `runtime/veil.s`—. `kind` is `VEIL_SHOW`, `VEIL_MOVE` or `VEIL_ERASE`;
     /// `x` and `y` are BG2's scroll the veil is at, or goes to in `frames`;
-    /// an erase ignores them. The converter decides which picture is a map's
-    /// veil: see `veil_for_map` in rm2k-snes-convert.
+    /// an erase ignores them. With [`VEIL_UNSEEN`] in the kind, a show or a
+    /// move leaves it up and not seen —RM2k's transparency 100—, and without
+    /// it seen, at half; a move from one to the other changes halfway. The
+    /// converter decides which picture is a map's veil: see `veil_for_map`
+    /// in rm2k-snes-convert.
     OP_VEIL = 0x5D (kind: byte, x: signed word, y: signed word, frames: word);
 }
 
@@ -534,6 +537,8 @@ bytecode! {
 pub const VEIL_SHOW: u8 = 0;
 pub const VEIL_MOVE: u8 = 1;
 pub const VEIL_ERASE: u8 = 2;
+/// Or'ed into a show's or a move's kind: the veil not seen at its end.
+pub const VEIL_UNSEEN: u8 = 0x80;
 
 /// How deep the interpreter's call stack is: how many `OP_CALL` and
 /// `OP_CALL_PAGE` can be waiting for an `OP_DONE` at once. A call past it is

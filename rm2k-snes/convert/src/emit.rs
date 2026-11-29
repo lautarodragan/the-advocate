@@ -179,6 +179,7 @@ fn panorama(p: &answer::Panorama, tiles: &[Vec<u8>]) -> request::Panorama {
             .collect(),
         none_first: p.none_first,
         veil: p.veil,
+        holed: p.holed,
     }
 }
 
