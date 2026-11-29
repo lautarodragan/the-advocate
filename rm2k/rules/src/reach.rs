@@ -99,6 +99,36 @@ const MOVE_CUSTOM: i32 = 6;
 /// three that have them —`Game_Interpreter::CommandMoveEvent`'s
 /// `DecodeMove`—. A route cut in the middle of an operand ends there.
 pub fn decode_route(params: &[i32]) -> Vec<i32> {
+    decode_moves(params).into_iter().map(|(code, _)| code).collect()
+}
+
+/// The switches a `MoveEvent`'s route turns off, out of its integers as
+/// [`decode_route`] reads them: the operand of each `Switch OFF`.
+pub fn route_switches_off(params: &[i32]) -> Vec<i32> {
+    decode_moves(params)
+        .into_iter()
+        .filter_map(|(code, switch)| (code == SWITCH_OFF).then_some(switch).flatten())
+        .collect()
+}
+
+/// The switches a page's own route turns off: each `Switch OFF` of it, if
+/// the page walks its route —a custom movement type; with any other the
+/// route never runs—.
+pub fn page_switches_off(page: &ditto::schema::EventPage) -> Vec<i32> {
+    if page.move_type.to_i32() != MOVE_CUSTOM {
+        return Vec::new();
+    }
+    page.move_route
+        .move_commands
+        .iter()
+        .filter(|c| c.command_id.to_i32() == SWITCH_OFF)
+        .map(|c| c.parameter_a)
+        .collect()
+}
+
+/// Each command of a `MoveEvent`'s route, with the switch of a `Switch ON`
+/// or `Switch OFF`: see [`decode_route`].
+fn decode_moves(params: &[i32]) -> Vec<(i32, Option<i32>)> {
     let mut codes = Vec::new();
     let n = params.len();
     let mut i = 4.min(n);
@@ -122,17 +152,17 @@ pub fn decode_route(params: &[i32]) -> Vec<i32> {
         let code = params[i];
         i += 1;
         let whole = match code {
-            SWITCH_ON | SWITCH_OFF => integer(&mut i).map(|_| ()),
-            CHANGE_GRAPHIC => text(&mut i).and_then(|_| integer(&mut i).map(|_| ())),
-            PLAY_SOUND => {
-                text(&mut i).and_then(|_| (0..3).try_for_each(|_| integer(&mut i).map(|_| ())))
-            }
-            _ => Some(()),
+            SWITCH_ON | SWITCH_OFF => integer(&mut i).map(|s| Some(s as i32)),
+            CHANGE_GRAPHIC => text(&mut i).and_then(|_| integer(&mut i).map(|_| None)),
+            PLAY_SOUND => text(&mut i)
+                .and_then(|_| (0..3).try_for_each(|_| integer(&mut i).map(|_| ())))
+                .map(|_| None),
+            _ => Some(None),
         };
-        if whole.is_none() {
+        let Some(switch) = whole else {
             break;
-        }
-        codes.push(code);
+        };
+        codes.push((code, switch));
     }
     codes
 }
@@ -788,8 +818,14 @@ pub fn standing(
         }
     };
     // The switches a command that can run here may turn off: by number,
-    // or any if one picks them by a variable.
-    let mut off: BTreeSet<i32> = BTreeSet::new();
+    // or any if one picks them by a variable. And a route's `Switch OFF`:
+    // a page's own, or a `MoveEvent`'s.
+    let mut off: BTreeSet<i32> = map
+        .events
+        .iter()
+        .flat_map(|e| e.pages.iter())
+        .flat_map(page_switches_off)
+        .collect();
     let mut any_off = false;
     let every = map
         .events
@@ -802,6 +838,10 @@ pub fn standing(
         })
         .chain(commands.iter().map(|(code, p)| (*code, &p[..])));
     for (code, p) in every {
+        if code == MOVE_EVENT {
+            off.extend(route_switches_off(p));
+            continue;
+        }
         if code != CONTROL_SWITCHES
             || !matches!(p.get(3), Some(&(SWITCH_OFF_OP | SWITCH_TOGGLE_OP)))
         {
@@ -1749,21 +1789,38 @@ mod tests {
             entries: Some(&[(1, 1)]),
             ..Default::default()
         };
-        let top = |commands: &[(i32, Vec<i32>)]| -> BTreeSet<usize> {
-            let all = standing(1, &m, &flags, commands, outside).expect("nobody anywhere");
+        let top = |m: &Map, commands: &[(i32, Vec<i32>)]| -> BTreeSet<usize> {
+            let all = standing(1, m, &flags, commands, outside).expect("nobody anywhere");
             let hero = all
                 .into_iter()
                 .find(|s| s.who == Stander::Hero)
                 .expect("the hero");
             hero.cells.into_iter().filter(|&c| c < 6).collect()
         };
-        assert_eq!(top(&[]), [2].into());
+        assert_eq!(top(&m, &[]), [2].into());
         // A common event that turns switch 7 off: its code from Ditto, not
         // from the constant under test.
         let control_switches = EventCommandCode::ControlSwitches.to_i32();
         let off = vec![(control_switches, vec![0, 7, 7, SWITCH_OFF_OP])];
         // (The scene's own cell, a tile, is one he can step on.)
-        assert_eq!(top(&off), [2, 3, 4, 5].into());
+        assert_eq!(top(&m, &off), [2, 3, 4, 5].into());
+        // A route can turn it off too: a common event's `MoveEvent`, its
+        // `Switch OFF` —33, Ditto's— with the switch as its operand…
+        let switch_off = ditto::schema::MoveCommandCode::SwitchOff.to_i32();
+        let by_route = vec![(MOVE_EVENT, vec![HERO, 8, 0, 0, switch_off, 7])];
+        assert_eq!(top(&m, &by_route), [2, 3, 4, 5].into());
+        // …and the custom route of a page of the map. Not one that does
+        // not walk its route, whose route never runs.
+        let mut walker = event(2, 1, 1, 0, vec![]);
+        walker.pages[0].move_route.move_commands = vec![ditto::schema::MoveCommand {
+            command_id: ditto::schema::MoveCommandCode::SwitchOff,
+            parameter_a: 7,
+            ..Default::default()
+        }];
+        m.events.push(walker);
+        assert_eq!(top(&m, &[]), [2].into());
+        m.events[1].pages[0].move_type = ditto::schema::EventPageMoveType::from_i32(MOVE_CUSTOM);
+        assert_eq!(top(&m, &[]), [2, 3, 4, 5].into());
     }
 
     /// The Hover-Tram's shape: an autostart scene walks the hero two cells

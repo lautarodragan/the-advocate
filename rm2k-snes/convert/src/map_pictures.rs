@@ -1130,6 +1130,7 @@ mod tests {
                         translucent: false,
                         trigger,
                         commands,
+                        switches_off: Vec::new(),
                     }],
                 }],
                 lower_layer: Vec::new(),
