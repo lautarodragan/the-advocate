@@ -1,3 +1,4 @@
 [
-  {"id": 1, "name": "Avispón", "members": [{"id": 1, "enemy_id": 1, "x": 160, "y": 96}]}
+  {"id": 1, "name": "Avispón", "members": [{"id": 1, "enemy_id": 1, "x": 160, "y": 96}]},
+  {"id": 2, "name": "Thorn", "members": [{"id": 1, "enemy_id": 2, "x": 160, "y": 96}]}
 ]

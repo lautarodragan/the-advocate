@@ -1,3 +1,4 @@
 [
-  {"id": 1, "name": "Death", "priority": 100, "restriction": "do_nothing"}
+  {"id": 1, "name": "Death", "priority": 100, "restriction": "do_nothing"},
+  {"id": 2, "name": "Poison", "type": "persists"}
 ]

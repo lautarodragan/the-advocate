@@ -49,6 +49,9 @@ actors —the Hero, Alda and Bram, who is in no party— and one item, the
 Sword, for the cases that read an actor's stats; and Zoë Peña, the Poción
 Ácida and the Avispón, an actor, an item and the one enemy of the one
 troop, whose names carry letters outside ASCII for the text screens.
+And Ivo and Una, a Poison, the Phoenix and the Thorn, whose one skill
+stings the whole party, for the case where a poisoned actor falls in
+battle and is raised.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json

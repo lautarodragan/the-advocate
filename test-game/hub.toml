@@ -131,6 +131,10 @@ cases = ["key-long-form", "key-wait-for-a", "key-wait-for-all",
 label = "Letters"
 cases = ["screen-letters", "screen-letters-shop", "screen-letters-battle"]
 
+[[tester.group]]
+label = "Battle"
+cases = ["revived-conditions"]
+
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same
 # file with it on.
