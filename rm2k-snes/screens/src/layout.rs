@@ -941,10 +941,6 @@ pub enum FaceSide {
     Right,
 }
 
-impl FaceSide {
-    pub const ALL: [FaceSide; 3] = [FaceSide::None, FaceSide::Left, FaceSide::Right];
-}
-
 /// The choice's bar in the text area, `(x, width)`:
 /// `Window_Message::UpdateCursorRect`. A face takes `MSG_FACE_TEXT_X` off
 /// its width, and with the face on the left the bar starts that much

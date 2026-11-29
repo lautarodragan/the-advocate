@@ -254,7 +254,6 @@ pub struct Menu {
     pub label: String,
     pub title: String,
     pub visible: Cond,
-    pub replaces_common: Option<i32>,
     subjects: Vec<Subject>,
     tables: BTreeMap<String, Table>,
 }
@@ -678,80 +677,18 @@ impl Menu {
         if subjects.is_empty() {
             return Err(r.bad("no subject"));
         }
+        // The converter reads `replaces_common` itself, for the event
+        // compiler (its `settings.rs`); here it is only held to be a
+        // number, as every other key of the file is.
+        r.int(spec, "replaces_common")?;
         Ok(Menu {
             name: name.to_string(),
             label,
             title: r.text(spec, "title")?.unwrap_or_default(),
             visible: r.cond(spec.get("visible"))?,
-            replaces_common: r.int(spec, "replaces_common")?.map(|n| n as i32),
             subjects,
             tables,
         })
-    }
-
-    /// The common events this menu runs before a page: their numbers.
-    pub fn befores(&self) -> Vec<i32> {
-        let mut out: Vec<i32> = self
-            .subjects
-            .iter()
-            .flat_map(|s| s.tabs.iter())
-            .flat_map(|t| t.pages.iter())
-            .filter_map(|p| p.before)
-            .collect();
-        out.sort();
-        out.dedup();
-        out
-    }
-
-    /// The variables this menu reads.
-    pub fn variables(&self) -> Vec<i32> {
-        let mut out = Vec::new();
-        let cond = |c: &Cond, out: &mut Vec<i32>| {
-            if let Cond::VariableAtLeast(v, _) = c {
-                out.push(*v);
-            }
-        };
-        let lines = |ls: &[Line], out: &mut Vec<i32>| {
-            for l in ls {
-                for p in &l.pieces {
-                    if let Piece::Variable(v) = p {
-                        out.push(*v);
-                    }
-                }
-            }
-        };
-        cond(&self.visible, &mut out);
-        for s in &self.subjects {
-            cond(&s.when, &mut out);
-            for t in &s.tabs {
-                lines(&t.help, &mut out);
-                for p in &t.pages {
-                    cond(&p.when, &mut out);
-                    lines(&p.lines, &mut out);
-                    if let Body::Counters(c) = &p.body {
-                        for (_, v, cap) in c {
-                            out.push(*v);
-                            if let Cap::Variable(cv) = cap {
-                                out.push(*cv);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        for t in self.tables.values() {
-            for sheet in &t.sheets {
-                for (_, v, cap) in &sheet.rows {
-                    out.push(*v);
-                    if let Cap::Variable(c) = cap {
-                        out.push(*c);
-                    }
-                }
-            }
-        }
-        out.sort();
-        out.dedup();
-        out
     }
 }
 
