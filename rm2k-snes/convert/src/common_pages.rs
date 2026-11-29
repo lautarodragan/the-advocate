@@ -217,6 +217,7 @@ impl CommonPages {
                 // map, it runs as it did: no one reads it here.
                 trigger: 0,
                 commands: game.db.common_events[n].clone(),
+                switches_off: Vec::new(),
             })
             .collect();
         Some(Event {
