@@ -499,6 +499,9 @@ mod tests {
     fn cell_bytes_counts_the_headers_and_every_row() {
         let headers = vec![vec![0; 3], vec![0; 3]];
         let rows = vec![[vec![0; 5], vec![0; 7]]; 4];
-        assert_eq!(super::cell_bytes(&headers, &rows), (2 * 3 + 4 * (5 + 7)) * 2);
+        assert_eq!(
+            super::cell_bytes(&headers, &rows),
+            (2 * 3 + 4 * (5 + 7)) * 2
+        );
     }
 }

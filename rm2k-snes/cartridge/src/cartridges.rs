@@ -412,7 +412,11 @@ impl Cartridges {
     /// that their patches are not versioned —see `patches` in advocate—.
     pub fn all_maps(&self) -> Vec<i64> {
         let mut maps = self.game_maps.clone();
-        maps.extend(self.test_maps.iter().filter(|m| !self.game_maps.contains(m)));
+        maps.extend(
+            self.test_maps
+                .iter()
+                .filter(|m| !self.game_maps.contains(m)),
+        );
         maps
     }
 

@@ -360,7 +360,11 @@ fn a_build_that_fails_leaves_the_cartridge_stale() {
     let good = "0123456789abcdef";
     let build = c.directory("test-small").unwrap();
     fs::create_dir_all(&build).unwrap();
-    fs::write(build.join("stamp.txt"), c.stamp("test-small", good).unwrap()).unwrap();
+    fs::write(
+        build.join("stamp.txt"),
+        c.stamp("test-small", good).unwrap(),
+    )
+    .unwrap();
     fs::write(c.msu_of("test-small").unwrap(), "").unwrap();
     assert_eq!(c.stale("test-small", good).unwrap(), None);
     assert!(c.build("test-small", "fedcba9876543210", false).is_err());

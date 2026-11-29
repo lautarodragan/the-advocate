@@ -99,7 +99,10 @@ const MOVE_CUSTOM: i32 = 6;
 /// three that have them —`Game_Interpreter::CommandMoveEvent`'s
 /// `DecodeMove`—. A route cut in the middle of an operand ends there.
 pub fn decode_route(params: &[i32]) -> Vec<i32> {
-    decode_moves(params).into_iter().map(|(code, _)| code).collect()
+    decode_moves(params)
+        .into_iter()
+        .map(|(code, _)| code)
+        .collect()
 }
 
 /// The switches a `MoveEvent`'s route turns off, out of its integers as

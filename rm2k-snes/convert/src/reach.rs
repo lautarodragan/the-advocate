@@ -298,13 +298,28 @@ mod tests {
 
     #[test]
     fn a_route_turns_a_switch_off_as_controlswitches_does() {
-        assert_eq!(switches_off(&command(CONTROL_SWITCHES, vec![0, 7, 7, 1])), Some(vec![(7, 7)]));
-        assert_eq!(switches_off(&command(CONTROL_SWITCHES, vec![1, 3, 5, 2])), Some(vec![(3, 5)]));
-        assert_eq!(switches_off(&command(CONTROL_SWITCHES, vec![2, 9, 0, 1])), None);
-        assert_eq!(switches_off(&command(CONTROL_SWITCHES, vec![0, 7, 7, 0])), Some(vec![]));
+        assert_eq!(
+            switches_off(&command(CONTROL_SWITCHES, vec![0, 7, 7, 1])),
+            Some(vec![(7, 7)])
+        );
+        assert_eq!(
+            switches_off(&command(CONTROL_SWITCHES, vec![1, 3, 5, 2])),
+            Some(vec![(3, 5)])
+        );
+        assert_eq!(
+            switches_off(&command(CONTROL_SWITCHES, vec![2, 9, 0, 1])),
+            None
+        );
+        assert_eq!(
+            switches_off(&command(CONTROL_SWITCHES, vec![0, 7, 7, 0])),
+            Some(vec![])
+        );
         // `MoveEvent` on the hero —10001—: a step up, then `Switch OFF`
         // —33— of switch 200, two bytes of seven bits.
         let route = vec![10001, 8, 0, 0, 0, 33, 0x81, 0x48];
-        assert_eq!(switches_off(&command(MOVE_EVENT, route)), Some(vec![(200, 200)]));
+        assert_eq!(
+            switches_off(&command(MOVE_EVENT, route)),
+            Some(vec![(200, 200)])
+        );
     }
 }
