@@ -2123,8 +2123,21 @@ pub fn run(options: Options) -> Result<()> {
         .clone()
         .map(rm2k_project::absolute)
         .unwrap_or_else(|| directory.join("datos.msu"));
+    // A cartridge with battles has a battle package even when the battle
+    // asks for no song and no sound effect —the test game's—: the emission
+    // already wrote `BA_PACKAGE` as the index after the maps' whenever there
+    // are battles, and without the package that index was one past the end
+    // of `packages`, so opening a battle walked whatever followed the table
+    // and hung or not depending on where the packing put it.
+    let mut songs = compiler::songs(&compiled.songs);
+    if compiled.battle_audio.is_some() {
+        songs
+            .per_package
+            .entry(rm2k_snes_audio::cartridge::Key::Battle)
+            .or_default();
+    }
     let request = rm2k_snes_audio::stage::Request {
-        songs: compiler::songs(&compiled.songs),
+        songs,
         maps: infos.iter().map(|m| i64::from(m.id)).collect(),
         start: start_index,
         title: title_screen.is_some(),
