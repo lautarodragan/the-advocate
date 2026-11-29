@@ -167,8 +167,8 @@ def test_the_erasure_lasts_until_the_map_is_loaded_again(core):
     """A foreground page goes on past its `EraseEvent`, as in RM2k; the
     erased event's other pages do not start; a jump to the same map loads
     nothing, so it stays erased; going to another map and back brings it
-    back. A Blurred Line's `test_erase_event_for_real.py` asks the same of
-    an event with no graphic."""
+    back. A Blurred Line's `test_erase_event_for_real.py` asked the same of
+    an event with no graphic until 2026-11-29, when it left for this one."""
     sess = arrive(core)
     erase_the_statue(sess)
     assert sess.variable(STATUE_WENT_ON) == 1, (
