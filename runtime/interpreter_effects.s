@@ -45,6 +45,24 @@
     jmp run_code::other
 .endproc
 
+; `OP_VEIL`: the body is `veil_op`, in veil.s, which reads its operands. A
+; cartridge with no veil assembles none, and they are skipped here.
+.proc op_veil
+.ifdef veil_maps
+    jsl f:veil_op
+.else
+    rep #$20
+.a16
+    tya
+    clc
+    adc #7                      ; kind, x, y, frames
+    tay
+    sep #$20
+.a8
+.endif
+    jmp run_code::other
+.endproc
+
 ; `OP_ANIMATION`: the RM2k animation number, what it is drawn on, how many
 ; entries, and the entries, which stay in the bytecode. See OP_ANIMATION in
 ; events.py and `battle_anim_tick`. The new one replaces whatever was running,

@@ -205,6 +205,10 @@ none:
     lda #0
     sta f:PANO_ON
     sta f:PANO_KEEP
+.ifdef veil_maps
+    sec
+    jsl f:veil_find             ; no veil either: veil.s
+.endif
     plp
     rtl
 .a16
@@ -245,6 +249,10 @@ mode:
     sta f:PANO_KEEP
     lda f:pano_table + PT_MODE, x
     sta f:PANO_ON
+.ifdef veil_maps
+    clc
+    jsl f:veil_find             ; whether it is a veil: veil.s
+.endif
     plp
     rtl
 .endproc
@@ -475,6 +483,19 @@ no_backdrop:
 .proc pano_where
 .a16
 .i16
+.ifdef veil_maps
+    ; A veil goes with the screen, wherever its `OP_VEIL` put it: veil.s.
+    phx
+    lda f:PANO_ENT
+    tax
+    lda f:pano_table + PT_FLAGS, x
+    plx
+    and #VEIL_FLAG              ; after the `plx`, which leaves N and Z of X
+    beq not_veil
+    jsl f:veil_where_far
+    rts
+not_veil:
+.endif
     ; RM2k's camera: the hero nine cells from the left of its screen and
     ; seven from the top —`Game_Player::GetDefaultPanX`, which is half the
     ; screen in cells, rounded up, less one—, plus the pan, and inside the

@@ -1363,7 +1363,18 @@ fn convert_fitting(game: &Game, request: &MapRequest) -> Result<Whole> {
     // the cache fits, once the background is fused. Vampires Dawn's 163
     // is that since its walkers by a movement type walk, 2026-10-14.
     if request.fuse_tiles.is_none() {
-        if let Some(room) = fusable(&worst, request).or_else(|| fusable(&cached, request)) {
+        // Under a veil, the roomier of the two: its layouts are the
+        // panorama's, and the one with the most ground —448, with 256
+        // sprites— holds only the cached conversion's sprites. Taking the
+        // worst's first left Tradan's ground at 384 where 448 fit. Only
+        // there, for now: on another map it would move what is fused.
+        let veiled = request.panorama.as_ref().is_some_and(|p| p.veil.is_some());
+        let room = if veiled {
+            fusable(&worst, request).max(fusable(&cached, request))
+        } else {
+            fusable(&worst, request).or_else(|| fusable(&cached, request))
+        };
+        if let Some(room) = room {
             let mut cap = room;
             for _ in 0..FUSE_TRIES {
                 let asked = MapRequest {
@@ -1382,7 +1393,19 @@ fn convert_fitting(game: &Game, request: &MapRequest) -> Result<Whole> {
                 if spent <= room || cap <= spent - room {
                     break;
                 }
-                cap -= spent - room;
+                // A veil's map is flattened, and a cell fewer fused is
+                // hardly a tile fewer: Vampires Dawn's 181 went 449, 449,
+                // 449 asking one fewer each time, and ran out of tries. It
+                // asks for eight fewer at least.
+                let step = if veiled {
+                    (spent - room).max(VEIL_FUSE_STEP)
+                } else {
+                    spent - room
+                };
+                if cap <= step {
+                    break;
+                }
+                cap -= step;
             }
         }
     }
@@ -1391,6 +1414,9 @@ fn convert_fitting(game: &Game, request: &MapRequest) -> Result<Whole> {
 
 /// How many times the fusion asks for fewer tiles before giving up.
 const FUSE_TRIES: usize = 4;
+
+/// The fewest a veil's map asks for each time: see the fusion's loop.
+const VEIL_FUSE_STEP: usize = 8;
 
 /// The map with the most looks of its still events animating that fits a
 /// layout the way `convert` would have fitted it with all of them —plain,

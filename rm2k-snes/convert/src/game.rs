@@ -755,6 +755,13 @@ impl Game {
         .map(|p| rm2k_project::absolute(&p)))
     }
 
+    /// Whether map `id` has a panorama of its own: then it has no room for
+    /// a veil, which is drawn where its panorama would go —see
+    /// [`crate::pictures::veil_for_map`]—, and Wally would not draw one.
+    pub fn has_panorama(&self, id: i32) -> Result<bool> {
+        Ok(self.raw_map(id)?.parallax_flag)
+    }
+
     /// Map `id` as the project has it, with every event.
     fn raw_map(&self, id: i32) -> Result<schema::Map> {
         Ok(match self.forks.map_file(id) {

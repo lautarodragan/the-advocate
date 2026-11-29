@@ -621,7 +621,22 @@ no_backdrop:
     ldx #M_PTR_ABOVE_CGRAM
     ldy #M_ABOVE_CGRAM
     pla
+.ifdef veil_maps
+    ; Unless it is a veil's —the layer above's place, see veil.s—: RM2k 2000
+    ; does not tone a picture with the screen (easyrpg's `ShowParams::flags`
+    ; leave `affected_by_tint` off but in 2003's 1.12). The `pla` goes after
+    ; the branch, which looks at `VEIL_ON`.
+    pha
+    lda f:VEIL_ON
+    beq tinted_above
+    pla
+    jsr one_palette_raw
+    bra above_done
+tinted_above:
+    pla
+.endif
     jsr one_palette
+above_done:
 
     ; And the colours of the panorama a `ChangePBG` swapped in, over the
     ; first one's, which came with the background or the layer above. See
@@ -965,6 +980,51 @@ request:
 
 ; Tints and uploads one of the map's palettes. X = the pointer's field, Y = the
 ; count's field, A = which CGRAM entry it starts at.
+.ifdef veil_maps
+; `one_palette`, untinted: the colours as the record has them, into their
+; place in the shadow. A veil's: see `apply_tint`.
+.proc one_palette_raw
+.a8
+.i16
+    sta tint_cgadd
+    stx temp
+    sty temp + 2
+    rep #$20
+.a16
+    lda temp
+    clc
+    adc map_ofs
+    tax
+    lda f:map_table, x
+    sta tint_ptr
+    sep #$20
+.a8
+    lda f:map_table + 2, x
+    sta tint_ptr + 2
+    rep #$20
+.a16
+    lda temp + 2
+    clc
+    adc map_ofs
+    tax
+    lda f:map_table, x
+    asl a                       ; two bytes per colour
+    sta tint_end
+    sep #$20
+.a8
+    ldy #$0000
+copy:
+    cpy tint_end
+    beq done
+    lda [tint_ptr], y
+    sta pal_buf, y
+    iny
+    bra copy
+done:
+    jmp copy_to_shadow
+.endproc
+.endif
+
 .proc one_palette
 .a8
 .i16

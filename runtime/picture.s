@@ -202,6 +202,13 @@ PIC_HALF = 25
 .proc pic_blend
 .a8
 .i16
+.ifdef veil_maps
+    ; A veil up has the colour math: see veil.s.
+    jsl f:veil_blend
+    bcc no_veil
+    rts
+no_veil:
+.endif
     ldx #$0000
     bra test
 each:

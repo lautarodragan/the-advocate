@@ -185,7 +185,8 @@ DAS7L    = $4375
 
 ; --- HDMA, channel 4 ---------------------------------------------------------
 ; The big picture's wave: BG1's horizontal scroll, line by line. See
-; big_picture.s.
+; big_picture.s. And on a map whose veil is up, the main screen and the
+; subscreen on the message window's lines: see veil.s.
 DMAP4    = $4340
 BBAD4    = $4341
 A1T4L    = $4342

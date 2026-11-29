@@ -272,6 +272,8 @@ pub struct Prepared {
     /// what goes in the background layer if the sprites have no room for the
     /// map's pictures. See [`pictures::over_black`].
     pub big_over_black: Vec<Big>,
+    /// The map's veil, if it has one: see [`pictures::veil_for_map`].
+    pub veil: Option<pictures::Veil>,
     pub request: wally::request::Asked,
 }
 
@@ -402,6 +404,30 @@ pub fn prepare(c: &Cartridge, animations: &mut Animations, map_id: i32) -> Resul
     let part = |k: &pictures::Key| c.map_pictures.part(map_id, k.number, &k.name);
     let kept = |k: &pictures::Key| part(k).is_some() || !c.map_pictures.done(map_id, &k.name);
     keys.retain(kept);
+    // The veil is neither a small picture nor a big one: Wally draws it as
+    // the map's panorama. See [`pictures::veil_for_map`].
+    // Not on a map with a panorama of its own, which takes the veil's
+    // layer: there the picture stays a big one, as it was.
+    let veil = if game.has_panorama(map_id)? {
+        None
+    } else {
+        pictures::veil_for_map(&game.game_dir, &map)?
+    };
+    if let Some(v) = &veil {
+        keys.retain(|k| k.number != v.number);
+        outln!(
+            "  map {map_id}: picture {} {} is its veil, drawn in BG2 at half over the map (RM2k: {} %)",
+            v.number,
+            crate::text::quoted(&v.name),
+            100 - v.transparency
+        );
+        if v.wave {
+            outln!(
+                "  map {map_id}: WARNING, its veil {} goes still: RM2k waves it",
+                crate::text::quoted(&v.name)
+            );
+        }
+    }
     if let Some(own) = own_keys.as_mut() {
         own.retain(kept);
     }
@@ -638,6 +664,7 @@ pub fn prepare(c: &Cartridge, animations: &mut Animations, map_id: i32) -> Resul
             // Only when the project asks: a request without the key is the
             // one a game always got.
             painted: game.painted_maps || painting,
+            veil: veil.as_ref().map(pictures::Veil::asked),
         }),
         // Where the background starts: after the backdrop and the window.
         window_colors: c.window_colors as usize,
@@ -661,6 +688,7 @@ pub fn prepare(c: &Cartridge, animations: &mut Animations, map_id: i32) -> Resul
         pictures_own,
         big_pictures,
         big_over_black,
+        veil,
         request,
     })
 }
@@ -891,6 +919,9 @@ pub struct MapInfo {
     pub copies_draw: bool,
     pub big_pictures: Vec<Big>,
     pub big_table: Vec<Picture>,
+    /// The veil Wally drew, if the map has one: see
+    /// [`pictures::veil_for_map`].
+    pub veil: Option<pictures::Veil>,
     pub pages: Vec<PageRecord>,
     pub sub_keys: BTreeSet<i64>,
     pub evcode: Vec<u8>,
@@ -1114,6 +1145,51 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
     // If it found none, the ones the map shows over a black screen go in
     // the background layer instead: see [`pictures::over_black`]. If that
     // is all of them, the map loses none.
+    // The veil, if Wally drew it; if not, it is not shown, and the log
+    // says why.
+    let veil = match p.veil {
+        Some(v) if layers.panorama.as_ref().is_some_and(|p| p.veil) => {
+            // What it loses, for the degradations: see `veil.s`.
+            let mut lost = vec![format!(
+                "at 50 % where RM2k shows it at {} %",
+                100 - v.transparency
+            )];
+            if v.wave {
+                lost.push("still where RM2k waves it".to_string());
+            }
+            lost.push(format!(
+                "over every sprite; and the map flattened under it, {} pixels on the wrong side of the hero",
+                layers.panorama_above_lost
+            ));
+            losses.push((
+                "picture-as-veil".to_string(),
+                format!(
+                    "  map {map_id}: picture {} {} is a veil in BG2: {}",
+                    v.number,
+                    crate::text::quoted(&v.name),
+                    lost.join("; ")
+                ),
+                Vec::new(),
+            ));
+            Some(v)
+        }
+        Some(v) => {
+            let why = layers
+                .panorama_tried
+                .iter()
+                .find_map(|t| t.strip_prefix("veil: "))
+                .unwrap_or("the map shows a panorama of its own");
+            let line = format!(
+                "  map {map_id}: WARNING, picture {} {} is not shown: as a veil, {why}",
+                v.number,
+                crate::text::quoted(&v.name)
+            );
+            outln!("{line}");
+            losses.push(("veil-not-shown".to_string(), line, Vec::new()));
+            None
+        }
+        None => None,
+    };
     let mut big_pictures = p.big_pictures;
     if let (Some(asked), None, false) = (went_in, &pictures, p.big_over_black.is_empty()) {
         let names = |keys: &mut dyn Iterator<Item = &str>| -> BTreeSet<String> {
@@ -1454,6 +1530,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         pictures,
         big_pictures,
         big_table: Vec::new(),
+        veil,
         decorative: answer.decorative.iter().map(|&d| d as i64).collect(),
         painted_trimmed: answer
             .painted_trimmed

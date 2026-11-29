@@ -1,0 +1,500 @@
+; --- the veil: a translucent picture over the map -----------------------------
+;
+; RM2k shows a picture over the whole screen half see-through —clouds that
+; drift over a town, a fog, smoke— and the town stays visible under it. As a
+; big picture the console would take the map off the screen —see
+; big_picture.s—, so the converter makes such a picture the map's **veil**
+; instead: `veil_for_map` in rm2k-snes/convert/src/pictures.rs says which,
+; and Wally draws it as the map's panorama in mode 3, flattened —BG2 at
+; 4 bits, where the layer above would go, and what the map draws above the
+; hero raised to BG1's priority 1—, over a map drawn on black, so that BG1
+; is opaque and the veil behind it is not seen while it is not up. Its
+; record in `pano_table` says so with bit 3 of its flags: see `panorama.rs`
+; in rm2k-snes-mapdata. Its tiles, colours, tilemap ring and loading are
+; the panorama's, in pano.s; what is the veil's is here:
+;
+; * **where it is**: BG2's scroll, which `OP_VEIL` sets and moves —the
+;   compiler works it out from RM2k's centre, see `compile_veil` in
+;   rm2k-snes-events—, in 16.16 so that a `MovePicture` of ten seconds
+;   moves it smoothly; `pano_where` answers it instead of the parallax;
+; * **how it is drawn while it is up**: BG2 alone on the main screen, the
+;   map and the characters on the subscreen, and the colour math adding the
+;   two and halving, on BG2 —`veil_blend`, every vblank—. RM2k's
+;   transparency is any percentage and the console's is half: the converter
+;   takes a veil from 25 to 75;
+; * **the message window's lines**: there BG2 is the window, by HDMA —see
+;   `build_hdma`—, so channel 4 puts the main screen back and empties the
+;   subscreen on them —`VEIL_TABLE`, from `hdma_sc`—. With nothing on the
+;   subscreen the colour math adds the fixed colour, black, **and does not
+;   halve** (bsnes' `Screen::above`, "blendMode && transparent"): the
+;   window comes out as it is. Channel 4 is the big picture's wave, which a
+;   map with its veil up does not show: a big picture puts the veil down
+;   while it lasts.
+;
+; What it loses, and the divergence in the book says: the objects are on the
+; subscreen, so every one of them —the small pictures, the rain, the timer—
+; is under the veil, where RM2k draws a picture above it if its number is
+; higher; the translucent pictures and the hero's feet in a bush are opaque
+; while it is up, since the colour math is the veil's; and the map's tint
+; goes over its colours, which are BG2's. The hero hides under roofs and
+; trees by whole 8x8 cells, which is flattening's.
+;
+; Only assembled in a cartridge with a veil: `veil_maps` comes in the
+; `.inc`, from rm2k-snes-mapdata. In the rest `op_veil` skips its operands.
+.ifdef veil_maps
+.pushseg
+.segment "FAR4"
+.a8
+.i16
+
+; `OP_VEIL`'s kinds: `VEIL_SHOW`, `VEIL_MOVE` and `VEIL_ERASE` in
+; rm2k-snes/bytecode/src/events.rs.
+VEIL_SHOW  = 0
+VEIL_MOVE  = 1
+VEIL_ERASE = 2
+; The record's flag: see `panorama.rs` in rm2k-snes-mapdata.
+VEIL_FLAG  = $08
+
+.pushseg
+.segment "FARBSS"
+VEIL_ON:    .res 1              ; 1 on a map with a veil: from `pano_find`
+VEIL_UP:    .res 1              ; 1 while it is shown
+VEIL_HDMA:  .res 1              ; channel 4's bit while it is up and no big picture is
+VEIL_X:     .res 4              ; BG2's scroll across, 16.16: the fraction, then the pixels
+VEIL_Y:     .res 4              ; and down
+VEIL_DX:    .res 4              ; what a move adds each frame, 16.16, signed
+VEIL_DY:    .res 4
+VEIL_TX:    .res 2              ; where it ends
+VEIL_TY:    .res 2
+VEIL_LEFT:  .res 2              ; the frames the move has left, 0 none
+VEIL_T:     .res 4              ; scratch: a dividend, then the quotient
+VEIL_N:     .res 2              ; and its divisor
+VEIL_NEG:   .res 1
+; Channel 4's table: `hdma_sc`'s stretches, each with TM and TS.
+VEIL_TABLE: .res HDMA_ENTRIES * 3 + 1
+.popseg
+
+; Its HDMA channel, 4: the big picture's wave's, which a map with its veil
+; up does not show.
+HDMA_VEIL   = $10
+
+; The main screen and the subscreen while the veil is up, and on the
+; window's lines: as `ppu_init` leaves them.
+VEIL_TM     = $02               ; BG2 alone
+VEIL_TS     = $11               ; the map and the objects
+PLAIN_TM    = $13
+PLAIN_TS    = $00
+
+; Nothing up, nothing moving: on reset and on every map change, from
+; `pic_clear`. RM2k erases the pictures there.
+.proc veil_clear
+.a8
+.i16
+    php
+    lda #0
+    sta f:VEIL_UP
+    sta f:VEIL_HDMA
+    rep #$20
+.a16
+    lda #0
+    sta f:VEIL_LEFT
+    sta f:VEIL_X
+    sta f:VEIL_X + 2
+    sta f:VEIL_Y
+    sta f:VEIL_Y + 2
+    plp
+    rtl
+.endproc
+
+; Whether the map being entered has a veil: from `pano_find`, with X on its
+; first record, or with the carry set when it has no record. Keeps X.
+.proc veil_find
+.a8
+.i16
+    lda #0
+    bcs none
+    lda f:pano_table + PT_FLAGS, x
+    and #VEIL_FLAG
+    beq none
+    lda #1
+none:
+    sta f:VEIL_ON
+    rtl
+.endproc
+
+; `OP_VEIL`: kind, x, y, frames. Enters with Y on the operands and leaves it
+; past them. On a map without a veil —a common event's body, which runs on
+; any— it does nothing.
+.proc veil_op
+.a8
+.i16
+    lda f:VEIL_ON
+    bne on
+    rep #$20
+.a16
+    tya
+    clc
+    adc #7
+    tay
+    sep #$20
+.a8
+    rtl
+on:
+    lda [code_ptr], y           ; the kind
+    iny
+    cmp #VEIL_ERASE
+    bne placed
+    lda #0
+    sta f:VEIL_UP
+    rep #$20
+.a16
+    lda #0
+    sta f:VEIL_LEFT
+    tya
+    clc
+    adc #6
+    tay
+    sep #$20
+.a8
+    rtl
+placed:
+    pha
+    rep #$20
+.a16
+    lda [code_ptr], y           ; x
+    sta f:VEIL_TX
+    iny
+    iny
+    lda [code_ptr], y           ; y
+    sta f:VEIL_TY
+    iny
+    iny
+    lda [code_ptr], y           ; frames
+    sta f:VEIL_LEFT
+    iny
+    iny
+    sep #$20
+.a8
+    pla
+    cmp #VEIL_SHOW
+    bne moving
+    lda #1
+    sta f:VEIL_UP
+    rep #$20
+.a16
+    lda #0
+    sta f:VEIL_LEFT
+    sep #$20
+.a8
+moving:
+    phy
+    rep #$20
+.a16
+    lda f:VEIL_LEFT
+    bne steps
+    jsr veil_arrive             ; no frames: it is there already
+    bra done
+steps:
+    ; Each axis: what it moves every frame, (target - now) / frames.
+    lda f:VEIL_TX
+    ldx #0
+    jsr veil_step
+    sta f:VEIL_DX
+    lda f:VEIL_T + 2
+    sta f:VEIL_DX + 2
+    lda f:VEIL_TY
+    ldx #4
+    jsr veil_step
+    sta f:VEIL_DY
+    lda f:VEIL_T + 2
+    sta f:VEIL_DY + 2
+done:
+    sep #$20
+.a8
+    ply
+    rtl
+.endproc
+
+; There: the target as the position, and no move. A16.
+.proc veil_arrive
+.a16
+.i16
+    lda #0
+    sta f:VEIL_LEFT
+    sta f:VEIL_X
+    sta f:VEIL_Y
+    lda f:VEIL_TX
+    sta f:VEIL_X + 2
+    lda f:VEIL_TY
+    sta f:VEIL_Y + 2
+    rts
+.endproc
+
+; A16 the target on the axis whose position is at VEIL_X + X (0 across, 4
+; down): what it moves each frame to get there in VEIL_LEFT frames, 16.16
+; signed, the fraction in A and the pixels in VEIL_T + 2. Once per move.
+;
+; The hardware divides sixteen bits by eight, and a move lasts up to ten
+; thousand tenths, so this is the long way, a bit at a time: the distance
+; in 16.16, without its sign, by the frames.
+.proc veil_step
+.a16
+.i16
+    ; target << 16 - now: the fraction's word is 0 - now's.
+    sec
+    sbc f:VEIL_X + 2, x
+    sta f:VEIL_T + 2
+    lda #0
+    sec
+    sbc f:VEIL_X, x
+    sta f:VEIL_T
+    bcs no_borrow
+    lda f:VEIL_T + 2
+    dec a
+    sta f:VEIL_T + 2
+no_borrow:
+    sep #$20
+.a8
+    lda #0
+    sta f:VEIL_NEG
+    rep #$20
+.a16
+    lda f:VEIL_T + 2
+    bpl positive
+    ; Negated: 0 - T, in two words.
+    lda #0
+    sec
+    sbc f:VEIL_T
+    sta f:VEIL_T
+    lda #0
+    sbc f:VEIL_T + 2
+    sta f:VEIL_T + 2
+    sep #$20
+.a8
+    lda #1
+    sta f:VEIL_NEG
+    rep #$20
+.a16
+positive:
+    lda f:VEIL_LEFT
+    sta f:VEIL_N
+    ; The long division: T / N, T the quotient, A the remainder.
+    phx
+    lda #0
+    ldx #32
+each_bit:
+    pha
+    lda f:VEIL_T
+    asl a
+    sta f:VEIL_T
+    lda f:VEIL_T + 2
+    rol a
+    sta f:VEIL_T + 2
+    pla
+    rol a
+    bcs take                    ; past sixteen bits: over N whatever it is
+    cmp f:VEIL_N
+    bcc next
+take:
+    sec
+    sbc f:VEIL_N
+    pha
+    lda f:VEIL_T
+    ora #1
+    sta f:VEIL_T
+    pla
+next:
+    dex
+    bne each_bit
+    plx
+    sep #$20
+.a8
+    lda f:VEIL_NEG
+    rep #$20
+.a16
+    beq plus
+    lda #0
+    sec
+    sbc f:VEIL_T
+    sta f:VEIL_T
+    lda #0
+    sbc f:VEIL_T + 2
+    sta f:VEIL_T + 2
+plus:
+    lda f:VEIL_T
+    rts
+.endproc
+
+; One frame of the move, from `pic_tick`: before `pano_tick`, which reads
+; where it is.
+.proc veil_tick
+.a8
+.i16
+    lda f:VEIL_ON
+    bne on
+    rtl
+on:
+    php
+    rep #$20
+.a16
+    lda f:VEIL_LEFT
+    beq done
+    dec a
+    sta f:VEIL_LEFT
+    beq there
+    lda f:VEIL_X
+    clc
+    adc f:VEIL_DX
+    sta f:VEIL_X
+    lda f:VEIL_X + 2
+    adc f:VEIL_DX + 2
+    sta f:VEIL_X + 2
+    lda f:VEIL_Y
+    clc
+    adc f:VEIL_DY
+    sta f:VEIL_Y
+    lda f:VEIL_Y + 2
+    adc f:VEIL_DY + 2
+    sta f:VEIL_Y + 2
+    bra done
+there:
+    jsr veil_arrive             ; the last frame lands on it exactly
+done:
+    plp
+    rtl
+.endproc
+
+; Where in the veil the screen starts on axis Y —0 across, 2 down— into
+; `PANO_T`, as `pano_where` answers it for a panorama: BG2's scroll, inside
+; the picture. X is the record's offset plus Y. A16, I16; the data bank
+; does not matter. Keeps X and Y.
+.proc veil_where
+.a16
+.i16
+    cpy #0
+    bne down
+    lda f:VEIL_X + 2
+    bra wrap
+down:
+    lda f:VEIL_Y + 2
+wrap:
+    ; Inside [0, size): a scroll is a few widths off at most.
+    bpl not_under
+under:
+    clc
+    adc f:pano_table + PT_SIZE, x
+    bmi under
+not_under:
+    cmp f:pano_table + PT_SIZE, x
+    bcc inside
+    sbc f:pano_table + PT_SIZE, x
+    bra not_under
+inside:
+    sta f:PANO_T
+    rts
+.endproc
+; From `pano_where`, in another bank.
+.proc veil_where_far
+    jsr veil_where
+    rtl
+.endproc
+
+; The colour math and the screens, every vblank of the map, from
+; `pic_blend`: the carry set if the veil wrote them —it is up—, and then
+; nothing else mixes. A map with a veil that is not up gets its main screen
+; back, which the veil's leaves otherwise; and so does one whose big
+; picture is up, whose own `big_load` wrote it.
+.proc veil_blend
+.a8
+.i16
+    lda f:VEIL_ON
+    beq none
+    lda f:BIG_FLAGS
+    lsr a                       ; BIG_ON
+    bcs none
+    lda f:VEIL_UP
+    beq down
+    lda #VEIL_TM
+    sta TM
+    lda #VEIL_TS
+    sta TS
+    lda #$02                    ; CGWSEL: add the subscreen, always
+    sta CGWSEL
+    lda #$42                    ; CGADSUB: add, halved, on BG2
+    sta CGADSUB
+    lda #HDMA_VEIL
+    sta f:VEIL_HDMA
+    sec
+    rtl
+down:
+    lda #PLAIN_TM
+    sta TM
+none:
+    lda #0
+    sta f:VEIL_HDMA
+    clc
+    rtl
+.endproc
+
+; Channel 4's table for the window that is opening, from `msg_hdma_build`,
+; once `hdma_sc` is built: each of its stretches with the veil's screens,
+; but the window's, which get the plain ones. And the channel, on TM and
+; TS, two registers a line. The vblank turns it on with the window's,
+; while the veil is up: `VEIL_HDMA`.
+.proc veil_hdma_build
+.a8
+.i16
+    lda f:VEIL_ON
+    beq off
+    ; Nor while a big picture is up: the channel is its wave's then.
+    lda f:BIG_FLAGS
+    lsr a                       ; BIG_ON
+    bcc on
+off:
+    rtl
+on:
+    phx
+    phy
+    ldx #0                      ; in VEIL_TABLE
+    ldy #0                      ; in hdma_sc
+stretch:
+    lda hdma_sc, y
+    sta f:VEIL_TABLE, x
+    beq done                    ; the end's zero
+    inx
+    lda hdma_sc + 1, y
+    cmp f:MSG_SC
+    beq window
+    lda #VEIL_TM
+    sta f:VEIL_TABLE, x
+    inx
+    lda #VEIL_TS
+    bra next
+window:
+    lda #PLAIN_TM
+    sta f:VEIL_TABLE, x
+    inx
+    lda #PLAIN_TS
+next:
+    sta f:VEIL_TABLE, x
+    inx
+    iny
+    iny
+    bra stretch
+done:
+    lda #$01                    ; two registers, one write each
+    sta DMAP4
+    lda #<TM
+    sta BBAD4
+    ldx #.loword(VEIL_TABLE)
+    stx A1T4L
+    lda #^VEIL_TABLE
+    sta A1B4
+    ply
+    plx
+    rtl
+.endproc
+.assert HDMA_VEIL = BIG_WAVE_ON, error, "the veil's channel is the big picture's wave's"
+
+.popseg
+.endif

@@ -122,6 +122,28 @@ pub struct PanoramaBudget {
     /// Whether a map whose panorama is the map itself may go painted: see
     /// `Way::Painted`. `painted` in the request, false if it is missing.
     pub painted: bool,
+    /// The map's veil, if the caller gave it one: see [`Veil`].
+    pub veil: Option<Veil>,
+}
+
+/// A map's veil: a translucent picture over the whole screen, which the
+/// console draws in BG2, where a panorama in mode 3 goes, blended with the
+/// map by its colour math —see `veil.s` in the runtime—. The caller picks it
+/// —`veil_for_map` in rm2k-snes-convert— and says which file, the size it
+/// takes on the console's screen —RM2k's scaled as every screen picture is,
+/// each side rounded up to a cell— and the tone its shows give it, `[red,
+/// green, blue, saturation]` with 100 for nothing.
+///
+/// Here it is the map's panorama, flattened: the map drawn over black, so
+/// BG1 is opaque and hides the veil while it is not up, and what the map
+/// draws above the hero raised to BG1's priority 1. A map with a panorama
+/// of its own or a `ChangePBG` gets none.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Veil {
+    pub name: String,
+    pub path: PathBuf,
+    pub size: (usize, usize),
+    pub tone: [i32; 4],
 }
 
 impl PanoramaBudget {
@@ -263,6 +285,10 @@ pub struct Panorama {
     pub way: Option<Way>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub painted: bool,
+    /// [`PanoramaBudget::veil`]. Left out when there is none, so that a
+    /// request without one is the one it always was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub veil: Option<Veil>,
 }
 
 /// A request for one map's layers: see [`LayersRequest`].
@@ -343,6 +369,7 @@ impl Panorama {
             baked: self.baked_tiles,
             way: self.way,
             painted: self.painted,
+            veil: self.veil.clone(),
         })
     }
 }
@@ -574,6 +601,7 @@ mod tests {
                 baked_tiles: 544,
                 way: Some(Way::Mode3),
                 painted: true,
+                veil: None,
             }),
             reach: Some(Reach {
                 entries: None,

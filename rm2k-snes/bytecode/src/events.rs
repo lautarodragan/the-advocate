@@ -517,7 +517,20 @@ bytecode! {
     /// already has does nothing. See `tileset_change` in the runtime's
     /// `tileset.s`.
     OP_CHANGE_TILESET = 0x5C (variant: byte);
+
+    /// A veil: a translucent picture over the whole screen, drawn as BG2 and
+    /// blended with the map by the console's colour math —see
+    /// `runtime/veil.s`—. `kind` is `VEIL_SHOW`, `VEIL_MOVE` or `VEIL_ERASE`;
+    /// `x` and `y` are BG2's scroll the veil is at, or goes to in `frames`;
+    /// an erase ignores them. The converter decides which picture is a map's
+    /// veil: see `veil_for_map` in rm2k-snes-convert.
+    OP_VEIL = 0x5D (kind: byte, x: signed word, y: signed word, frames: word);
 }
+
+/// `OP_VEIL`'s kinds: the veil up at its place, moving to it, or down.
+pub const VEIL_SHOW: u8 = 0;
+pub const VEIL_MOVE: u8 = 1;
+pub const VEIL_ERASE: u8 = 2;
 
 /// How deep the interpreter's call stack is: how many `OP_CALL` and
 /// `OP_CALL_PAGE` can be waiting for an `OP_DONE` at once. A call past it is

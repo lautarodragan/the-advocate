@@ -348,6 +348,9 @@ no_finished:
     ora #HDMA_WINDOW
     ora f:PANO_HDMA             ; and BG1's mask, in a flattened map
     ora f:MSG_FACE_HDMA         ; and a face's palette, on the window's lines
+.ifdef veil_maps
+    ora f:VEIL_HDMA             ; and the veil's screens: see veil.s
+.endif
     ; And only while the vblank lasts, too: a channel is set up at the top
     ; of the frame, and one turned on after it runs that frame from
     ; wherever its table was left. The face's writes CGRAM, and what it

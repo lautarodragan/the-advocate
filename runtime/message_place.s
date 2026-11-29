@@ -339,6 +339,9 @@ below:
     jsr msg_swap_build
 no_swap:
 .endif
+.ifdef veil_maps
+    jsl f:veil_hdma_build       ; and the veil's screens by stretch: veil.s
+.endif
     ply
     plx
     plp

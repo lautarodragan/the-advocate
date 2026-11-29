@@ -3701,6 +3701,24 @@ pub fn compile_picture(
     let Some(pictures) = pictures else {
         return Ok(None);
     };
+    // The map's veil first: what else its number shows goes after it.
+    if let Some(veil) = compile_veil(cmd, pictures)? {
+        let rest = if cmd.code == SHOW_PICTURE {
+            None
+        } else {
+            compile_picture(
+                cmd,
+                Some(&Pictures {
+                    veil: None,
+                    ..pictures.clone()
+                }),
+                indices,
+            )?
+        };
+        let mut out = veil;
+        out.extend(rest.into_iter().flatten());
+        return Ok(Some(out));
+    }
     if cmd.code == ERASE_PICTURE {
         // The number can name a picture in the sprites and a big one; which
         // is up is not known until it runs, so both are taken down —the one
@@ -3850,6 +3868,69 @@ fn picture_wait(p: &[i32]) -> Step<Vec<u8>> {
     let mut out = vec![OP_DELAY];
     out.extend(word(frames)?);
     Ok(out)
+}
+
+/// A command about the map's veil —see [`crate::registry::Veil`]—, or None
+/// if it is not about it.
+///
+/// ```text
+/// OP_VEIL  kind, x, y, frames: VEIL_SHOW puts the veil up with BG2's
+///          scroll at (x, y); VEIL_MOVE moves it there in `frames`, in a
+///          straight line, and does not wait —an OP_DELAY goes after, as
+///          with OP_PICTURE_MOVE—; VEIL_ERASE takes it down.
+/// ```
+///
+/// **The scroll is worked out here**: a veil is placed by constants, and its
+/// corner on the console's screen is RM2k's centre scaled as every screen
+/// picture is —four fifths across, fourteen fifteenths down, rounded down—
+/// less half its size on the console; BG2 is scrolled by minus that corner.
+/// Its show's tone and transparency are the conversion's, which drew them in
+/// and picked the veil only if every show has the same: see `veil_for_map`
+/// in rm2k-snes-convert. A move keeps them: the converter takes no veil
+/// whose moves change them.
+fn compile_veil(cmd: &Command, pictures: &Pictures) -> Step<Option<Vec<u8>>> {
+    let Some(veil) = &pictures.veil else {
+        return Ok(None);
+    };
+    let p = &cmd.parameters;
+    if p.first() != Some(&veil.number) {
+        return Ok(None);
+    }
+    let scroll = |x: i32, y: i32| -> (i16, i16) {
+        let cx = (i64::from(x) * 4).div_euclid(5);
+        let cy = (i64::from(y) * 14).div_euclid(15);
+        (
+            (i64::from(veil.half.0) - cx) as i16,
+            (i64::from(veil.half.1) - cy) as i16,
+        )
+    };
+    let op = |kind: u8, (x, y): (i16, i16), frames: u16| {
+        let mut out = vec![OP_VEIL, kind];
+        out.extend(x.to_le_bytes());
+        out.extend(y.to_le_bytes());
+        out.extend(frames.to_le_bytes());
+        out
+    };
+    match cmd.code {
+        SHOW_PICTURE => {
+            if !cmd.string.eq_ignore_ascii_case(&veil.name) || p.len() < 5 || p[1] != 0 || p[4] != 0
+            {
+                return Ok(None);
+            }
+            Ok(Some(op(VEIL_SHOW, scroll(p[2], p[3]), 0)))
+        }
+        MOVE_PICTURE => {
+            if p.len() < 15 || p[1] != 0 {
+                return Ok(None);
+            }
+            let frames = i64::from(p[14].clamp(0, 10000)) * FRAMES_PER_TENTH;
+            let mut out = op(VEIL_MOVE, scroll(p[2], p[3]), frames as u16);
+            out.extend(picture_wait(p)?);
+            Ok(Some(out))
+        }
+        ERASE_PICTURE => Ok(Some(op(VEIL_ERASE, (0, 0), 0))),
+        _ => Ok(None),
+    }
 }
 
 /// The largest size `OP_BIG_ZOOM` takes, in percent of the size shown: what
@@ -10662,6 +10743,18 @@ mod tests {
         indices: &Indices,
         commands: &[Command],
     ) -> Vec<u8> {
+        with_pictures_veiled(table, with_map, screen_on_map, None, indices, commands)
+    }
+
+    /// The same, on a map with a veil: see `Pictures::veil`.
+    fn with_pictures_veiled(
+        table: &[(PictureKey, u8)],
+        with_map: &[u8],
+        screen_on_map: &[u8],
+        veil: Option<crate::registry::Veil>,
+        indices: &Indices,
+        commands: &[Command],
+    ) -> Vec<u8> {
         let game = Game::default();
         let sound = SoundSettings::default();
         let mut pictures = Pictures {
@@ -10673,6 +10766,7 @@ mod tests {
             common: Vec::new(),
             with_map: with_map.to_vec(),
             screen_on_map: screen_on_map.to_vec(),
+            veil,
         };
         let mut ctx = Ctx {
             game: &game,
@@ -10942,6 +11036,7 @@ mod tests {
             common: Vec::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
+            veil: None,
         };
         let mut ctx = Ctx {
             game: &game,
@@ -11415,6 +11510,53 @@ mod tests {
             with_pictures(&[], &Indices::default(), &[at_once]),
             [OP_DELAY, 0, 0, OP_DONE]
         );
+    }
+
+    #[test]
+    fn a_veil_is_shown_moved_and_erased_by_its_scroll() {
+        // Tradan's clouds: 640x242 on RM2k's screen, 512x226 on the
+        // console's, so half is (256, 113). Shown at (0, 120): the corner
+        // is (0 - 256, 112 - 113), and BG2 scrolls by minus that. Moved to
+        // (320, 120) in ten seconds, waiting: the corner goes 256 to the
+        // right, the scroll to (0, 1), in 600 frames.
+        let veil = crate::registry::Veil {
+            number: 19,
+            name: "cloudsky".to_string(),
+            half: (256, 113),
+        };
+        let mut show = picture(19, "CloudSky", 0, (0, 120), false, 100, 40);
+        show.string = "CloudSky".to_string();
+        let code = with_pictures_veiled(
+            &[],
+            &[],
+            &[],
+            Some(veil.clone()),
+            &Indices::default(),
+            &[
+                show,
+                moving(19, (320, 120), 100, 40, 100, true),
+                cmd(ERASE_PICTURE, &[19], ""),
+            ],
+        );
+        assert_eq!(
+            code,
+            [
+                OP_VEIL, VEIL_SHOW, 0, 1, 1, 0, 0, 0, OP_VEIL, VEIL_MOVE, 0, 0, 1, 0, 0x58, 0x02,
+                OP_DELAY, 0x58, 0x02, OP_VEIL, VEIL_ERASE, 0, 0, 0, 0, 0, 0, OP_DONE
+            ]
+        );
+        // Another number, or another picture under its number, is not it.
+        let other = picture(18, "CloudSky", 0, (0, 120), false, 100, 40);
+        let named = picture(19, "Sun", 0, (0, 120), false, 100, 40);
+        let code = with_pictures_veiled(
+            &[],
+            &[],
+            &[],
+            Some(veil),
+            &Indices::default(),
+            &[other, named],
+        );
+        assert_eq!(code, [OP_DONE]);
     }
 
     #[test]
@@ -12993,6 +13135,7 @@ mod tests {
             common: Vec::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
+            veil: None,
         };
         let (indices, sound) = (Indices::default(), SoundSettings::default());
         let mut messages = Messages::new(1, Window::columns(39, 4));

@@ -73,6 +73,12 @@ pub struct Drawn {
     /// Where in [`Drawn::extended`] the cells of `LayersRequest::posed`
     /// start, one per pose in their order; 0 without them.
     pub posed_at: usize,
+    /// Under a veil, the layers are flattened over black as they are drawn,
+    /// before the ground is fused —the fusion has to count what the layer
+    /// above brings to the background—, and this is the layer above as it
+    /// was, of the extension if there is one: what goes in front of the
+    /// hero. See `veil_way`.
+    pub veil_upper: Option<picture::Picture>,
 }
 
 /// The stretch of a panorama the console can show, and how it moves: what
@@ -106,6 +112,10 @@ pub struct Panorama {
     /// Why it carries none of [`Panorama::extras`], if it names some and
     /// they are left out before converting.
     pub extras_left: Option<String>,
+    /// Whether it is no panorama of the map's but its veil: see
+    /// [`crate::request::Veil`]. Then `picture` and `whole` are the veil at
+    /// the console's size, carried whole.
+    pub veil: bool,
 }
 
 /// A picture other than the map's own that a `ChangePBG` names: see
@@ -341,8 +351,15 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool) -> Result<Drawn>
                     .collect(),
                 none_first: own.is_none(),
                 extras_left: None,
+                veil: false,
             })
         }
+        // A veil, on a map with no panorama of its own nor one a `ChangePBG`
+        // names: see `request::Veil`.
+        Some(budget) => match &budget.veil {
+            Some(veil) => Some(veil_panorama(veil)?),
+            None => None,
+        },
         _ => None,
     };
     // A panorama the map's pictures are drawn into keeps them only while it
@@ -357,7 +374,10 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool) -> Result<Drawn>
             p.extras_left = Some("the map's pictures are drawn into its own panorama".to_string());
         }
     }
-    let mut layers = if panorama.is_some() {
+    // Under a veil the map is drawn as with no panorama, and over black
+    // when it is converted: see `convert_ways`.
+    let over_panorama = panorama.as_ref().is_some_and(|p| !p.veil);
+    let mut layers = if over_panorama {
         drawn.render_over_panorama(&atlas)?
     } else {
         drawn.render(&atlas)?
@@ -391,7 +411,7 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool) -> Result<Drawn>
     // Above everything, as RM2k draws pictures. Not into a picture a
     // `ChangePBG` names in a map without a panorama of its own: there they
     // are drawn into the map, as they were before those were carried.
-    let into = panorama.as_mut().filter(|p| !p.none_first);
+    let into = panorama.as_mut().filter(|p| !p.none_first && !p.veil);
     let front =
         crate::map_pictures::compose(game, id, &game.map_pictures, size, &mut layers, into)?;
     // In front of the hero, what either puts there.
@@ -431,6 +451,14 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool) -> Result<Drawn>
                 .map(|&(x, y)| y * drawn.width + x),
         )
         .collect();
+    // Under a veil, flattened over black before the fusion: see
+    // `Drawn::veil_upper`.
+    let veil = panorama.as_ref().is_some_and(|p| p.veil);
+    let mut veil_upper = None;
+    if veil {
+        veil_upper = Some(layers.upper.clone());
+        layers = flattened(&on_black(&layers));
+    }
     let fused = request.fuse_tiles.map_or(0, |max| {
         crate::background::fuse::fuse_lower(&mut layers, max)
     });
@@ -466,7 +494,7 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool) -> Result<Drawn>
             }
         }
         map.height += posed_rows;
-        let mut layers = if panorama.is_some() {
+        let mut layers = if over_panorama {
             map.render_over_panorama(&atlas)?
         } else {
             map.render(&atlas)?
@@ -475,6 +503,10 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool) -> Result<Drawn>
         crate::posed::compose_spills(&mut layers, map.width, &request.spills);
         crate::posed::compose(&mut layers, map.width, posed_at, posed);
         lower_cells(&mut layers, map.width, &below);
+        if veil {
+            veil_upper = Some(layers.upper.clone());
+            layers = flattened(&on_black(&layers));
+        }
         // Fused the same as the map, so that its cells are the map's: they
         // are what the blocks are made of, see `blocks`.
         if let Some(max) = request.fuse_tiles {
@@ -493,6 +525,7 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool) -> Result<Drawn>
         front,
         lowered,
         posed_at,
+        veil_upper,
     })
 }
 
@@ -848,6 +881,9 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
         )?);
     };
     let wc = request.window_colors;
+    if p.veil {
+        return veil_way(drawn, request, p, budget);
+    }
     let attempt = |way: Way| -> std::result::Result<Converted, String> {
         let done = match way {
             // Hidden, the map is drawn as one without a panorama, with the
@@ -1029,6 +1065,136 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
     let mut done = attempt(Way::Black).map_err(Bad::answer)?;
     done.tried = tried;
     Ok(done)
+}
+
+/// A veil's map: flattened, over black —BG1 opaque, so the veil behind it
+/// is not seen while it is not up—, with the veil in BG2 as a panorama in
+/// mode 3, in the first layout of the mode whose background it fits. **If
+/// it fits none, the one that leaves the background most**, which is not a
+/// fit: the map's conversion fuses the ground until it is, as for any map
+/// —see `layouts_for` in `map.rs`—, since the layouts it is weighed against
+/// are the panorama's. If the veil itself does not convert, the map goes
+/// without it, as one with no panorama, and the answer says why.
+fn veil_way(
+    drawn: &Drawn,
+    request: &LayersRequest,
+    p: &Panorama,
+    budget: &crate::request::PanoramaBudget,
+) -> Result<Converted> {
+    let wc = request.window_colors;
+    // Already flattened over black: see `Drawn::veil_upper`.
+    let flat = drawn.extended.as_ref().map_or(&drawn.layers, |(_, l)| l);
+    let upper = drawn
+        .veil_upper
+        .as_ref()
+        .ok_or_else(|| Bad::answer("a veil's map drawn without its layer above"))?;
+    let mut layouts: Vec<_> = budget.of_mode(3).collect();
+    let roomiest = layouts.iter().max_by_key(|l| l.background).copied();
+    layouts.extend(roomiest);
+    let attempt = |flat: &Layers| -> std::result::Result<Converted, String> {
+        for (k, layout) in layouts.iter().enumerate() {
+            let ask = crate::background::PanoramaAsk {
+                picture: &p.picture,
+                mode: Mode::Three,
+                tiles: layout.panorama,
+                extras: Vec::new(),
+            };
+            let done =
+                crate::background::convert_with(flat, wc, Some(&ask)).map_err(|e| e.to_string())?;
+            let last = k + 1 == layouts.len();
+            if done.background.tiles.len() / 64 <= layout.background || last {
+                let mut done = Converted {
+                    way: Some(Way::Flattened),
+                    ..done
+                };
+                done.above_lost = raise_above(&mut done, upper).0;
+                return Ok(done);
+            }
+        }
+        Err("there is no layout for mode 3".to_string())
+    };
+    // Flattened, a map can pass the 1024 tiles a tilemap entry names
+    // before the conversion fuses its ground to a layout —Vampires Dawn's
+    // map 179—: then it is fused to those first, and to the layout after,
+    // as any map, by the conversion of the map.
+    let why = match attempt(flat) {
+        Ok(done) => return Ok(done),
+        Err(why) if request.fuse_tiles.is_none() => {
+            let mut fused = Layers {
+                lower: flat.lower.clone(),
+                upper: flat.upper.clone(),
+                variants: flat.variants.clone(),
+            };
+            crate::background::fuse::fuse_lower(&mut fused, VEIL_FUSE_FIRST);
+            match attempt(&fused) {
+                Ok(done) => return Ok(done),
+                Err(again) => format!("{why}; fused to {VEIL_FUSE_FIRST} tiles, {again}"),
+            }
+        }
+        Err(why) => why,
+    };
+    // Without it the map is drawn as one with no panorama: the layer above
+    // in BG2 again, as it was before flattening.
+    let rows = drawn.extended.as_ref().map_or(&drawn.layers, |(_, l)| l);
+    let unflat = rm2k_render::Layers {
+        lower: rows.lower.clone(),
+        upper: upper.clone(),
+        variants: rows.variants.clone(),
+    };
+    let mut done = crate::background::convert_with(&unflat, wc, None)?;
+    done.tried = vec![format!("veil: {why}")];
+    Ok(done)
+}
+
+/// The tiles a veil's flattened map is fused to first if it passes what a
+/// tilemap entry names: under
+/// [`crate::background::layers::MAX_TILES`], with room for the blank one
+/// and the animated families' runs, which come after the fusion's count.
+const VEIL_FUSE_FIRST: usize = 960;
+
+/// The veil as a panorama: its picture, toned as its shows tone it,
+/// scaled to its size on the console's screen. Scaled **as a tile that
+/// repeats** —with its own other side around it—, so that a veil that
+/// slides by its period, which is what a drifting sky is, comes out the same
+/// at both ends of its slide.
+fn veil_panorama(veil: &crate::request::Veil) -> Result<Panorama> {
+    let art = picture::read_unkeyed(&veil.path)?;
+    let mut toned = art.clone();
+    for px in toned.rgba.chunks_exact_mut(4) {
+        let t = crate::map_pictures::toned([px[0], px[1], px[2], 255], veil.tone);
+        px.copy_from_slice(&t);
+    }
+    let (w, h) = (toned.width, toned.height);
+    let mut around = picture::Picture::transparent(3 * w, 3 * h);
+    for ty in 0..3 {
+        for tx in 0..3 {
+            around.put(tx * w, ty * h, &toned);
+        }
+    }
+    let (sw, sh) = veil.size;
+    let scaled = around.resized(3 * sw, 3 * sh, picture::FilterType::Lanczos3);
+    // Each side rounded up to a cell, with what follows it around: the
+    // layer repeats whole cells, and the scroll is counted from the
+    // picture's own size, which the event compiler got.
+    let (pw, ph) = (sw.next_multiple_of(8), sh.next_multiple_of(8));
+    let mut picture = scaled.crop(sw as i64, sh as i64, pw, ph);
+    for px in picture.rgba.chunks_exact_mut(4) {
+        px[3] = 255;
+    }
+    Ok(Panorama {
+        name: veil.name.clone(),
+        size: (pw, ph),
+        picture: picture.clone(),
+        whole: picture,
+        looped: (true, true),
+        auto: (0, 0),
+        changes: false,
+        changed_loops: (false, false),
+        extras: Vec::new(),
+        none_first: false,
+        extras_left: None,
+        veil: true,
+    })
 }
 
 /// The tilemap priority bit: a BG1 cell with it goes in front of the
@@ -1415,6 +1581,7 @@ pub fn files(
                 kept: p.kept,
                 merges: answer::merges(&p.merges),
                 above_bg1: converted.way == Some(Way::Flattened),
+                veil: source.veil,
             })
         }
         _ => None,
@@ -1487,6 +1654,53 @@ mod tests {
                 }
             })
             .collect()
+    }
+
+    /// A veil is carried at the console's size, each side rounded up to a
+    /// cell with what comes after it around, toned, and opaque; and a sky
+    /// of two copies side by side keeps its two copies, which is what lets
+    /// a slide by one of them loop with no seam.
+    #[test]
+    fn a_veil_is_scaled_as_a_tile_that_repeats() {
+        let dir = std::env::temp_dir().join(format!("wally-veil-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut sky = Picture::transparent(640, 242);
+        for y in 0..242 {
+            for x in 0..640 {
+                let v = ((x % 320) * 255 / 320) as u8;
+                sky.rgba[(y * 640 + x) * 4..(y * 640 + x) * 4 + 4].copy_from_slice(&[
+                    v,
+                    (y % 256) as u8,
+                    100,
+                    255,
+                ]);
+            }
+        }
+        let file = dir.join("sky.png");
+        picture::write_png(&file, &sky).unwrap();
+        let veil = crate::request::Veil {
+            name: "sky".into(),
+            path: file,
+            size: (512, 226),
+            tone: [100, 50, 100, 100],
+        };
+        let p = veil_panorama(&veil).unwrap();
+        assert!(p.veil && p.looped == (true, true));
+        assert_eq!(p.size, (512, 232));
+        assert!(p.picture.rgba.chunks(4).all(|px| px[3] == 255));
+        for y in [0, 100, 225] {
+            for x in [0, 1, 100, 255] {
+                assert_eq!(
+                    p.picture.get(x, y),
+                    p.picture.get(x + 256, y),
+                    "at ({x}, {y})"
+                );
+            }
+        }
+        // Green at half: the tone.
+        assert_eq!(p.picture.get(10, 100)[2], 100);
+        assert!(p.picture.get(10, 100)[1] < 60);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A cell lowered shows the same, and its layer above is left empty;
