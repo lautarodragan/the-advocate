@@ -316,11 +316,11 @@ pub fn run(options: Options) -> Result<()> {
         events_max,
     )?;
     compiler.common_pages = common_pages.request();
-    // For `culprits.json`, which asks the same thing of the same dump, and
-    // for whoever wants to see what the compiler was asked.
-    compiler.keep_request = output
+    // `culprits.json`, beside the `.inc`: it asks the same thing of the
+    // same dump.
+    compiler.culprits_to = output
         .parent()
-        .map(|d| rm2k_project::absolute(d).join("events-request.json"));
+        .map(|d| rm2k_project::absolute(d).join(rm2k_snes_events::culprits::ANSWER_FILE));
     if !switched.is_empty() {
         outln!("  Systems: {}", compiler.systems.join(", "));
     }
