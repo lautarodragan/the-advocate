@@ -13,18 +13,16 @@
 //! that weigh zero; and troops with hidden members, more members than a
 //! battle holds, and pages on switches, turns, HP, a variable, with
 //! branches, an `else` and a `ControlSwitches` the battle does not know.
-//! `battles.json` is four hundred battles played on it, with seeds, and
-//! `models.json` twenty-six models asked of it.
+//! `models.json` is twenty-six models asked of it.
 //!
-//! **The path it guards**: those edges. A Blurred Line's suite plays its
-//! battles on the console and holds them against this model, which is
-//! what checks what a battle gives; but only with that game's actors,
-//! skills and troops, none of which reach most of these. What is checked
-//! here is what does not depend on knowing the right numbers: that the
-//! model gets through each one —no panic, no overflow in a debug build—,
-//! and that it refuses exactly the orders RM2k does not allow, such as a
-//! skill `usable_in_battle` says no to (cases 14, 106 and 107 of
-//! `battles.json`).
+//! **The path it guards**: those edges, which A Blurred Line's game does
+//! not reach. What is checked here is what does not depend on knowing the
+//! right numbers: that the model gets through each one —no panic, no
+//! overflow in a debug build—, and that it refuses the ones it must.
+//!
+//! Until 2026-11-29 `battles.json` was besides four hundred battles played
+//! on it, through the JSON `simulate` the binary answered, which went with
+//! it: see `stage.rs`.
 
 use rm2k_snes_battle::db::Db;
 use rm2k_snes_battle::model;
@@ -67,25 +65,9 @@ fn check<T>(name: &str, answer: impl Fn(&Db, &Value) -> rm2k_snes_battle::Result
 }
 
 #[test]
-fn every_battle_plays_or_is_refused_as_rm2k_would() {
-    let n = check("battles.json", model::simulate);
-    assert!(n >= 400, "the battles are {n}");
-}
-
-#[test]
 fn every_model_answers_or_is_refused() {
     let n = check("models.json", |db, request| {
         model::model(db, &model::ModelRequest::of(request)?)
     });
     assert!(n >= 26, "the models are {n}");
-}
-
-#[test]
-fn a_battle_without_a_troop_does_not_read_the_troops() {
-    let request: Value = serde_json::from_str(r#"{"actors": [{"id": 1}], "steps": []}"#).unwrap();
-    assert!(!model::needs_troops(&request));
-    let db = Db::from_dump(&game().join("dump"), false).unwrap();
-    assert!(db.troops.is_empty());
-    let answer = model::simulate(&db, &request).unwrap();
-    assert_eq!(answer["battle"]["actors"][0]["name"], "Actor1");
 }

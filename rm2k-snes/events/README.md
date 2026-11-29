@@ -204,8 +204,8 @@ It also says what no count of pages shows: the calls from a map's page to a
 common event whose body does not compile with that page's map, which are
 skipped without the page being left out.
 
-`report` is everything, page by page, which is `culprits.json`, and
-`table` a table per kind of page.
+`report` is everything, page by page, which is `culprits.json`; the
+ports' `culprits.py` prints it as a table per kind of page.
 
 ## Where the numbers come from
 

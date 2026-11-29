@@ -1625,15 +1625,6 @@ pub fn files(
     Ok(out)
 }
 
-/// The whole `layers` command: the request's map, drawn and converted, as
-/// files by name.
-pub fn run(game: &Game, request: &LayersRequest) -> Result<Files> {
-    let (drawn, mut converted) = draw_converted(game, request)?;
-    // No substitutions here: nothing is kept apart.
-    let (passability, made) = blocks(&drawn, &mut converted, &BTreeSet::new())?;
-    files(&converted, drawn.panorama.as_ref(), &passability, &made)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

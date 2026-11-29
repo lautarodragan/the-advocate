@@ -56,7 +56,6 @@ use crate::troops::TroopPages;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::Path;
 use std::rc::Rc;
 
 /// The file the answer is written to.
@@ -249,23 +248,9 @@ fn pictures_of(entries: &[request::Picture], whose: &str) -> Result<Pictures> {
     Ok(pictures)
 }
 
-/// A request file: what [`Request::read`] makes into a request. A file
-/// that is not there is the call being wrong; one that is not a request,
-/// a no.
-pub fn read_request(path: &Path) -> Result<request::Asked> {
-    let text_ = std::fs::read_to_string(path)
-        .map_err(|e| Bad::usage(format!("{}: {e}", path.display())))?;
-    serde_json::from_str(&text_).map_err(|e| Bad::answer(format!("{}: {e}", path.display())))
-}
-
 impl Request {
-    /// A request file. The fields only `compile` reads can be left out of
-    /// a `scan`'s.
-    pub fn read(path: &Path) -> Result<Request> {
-        Request::from_asked(&read_request(path)?, &path.display().to_string())
-    }
-
-    /// A request as JSON, as [`Request::read`] reads it from a file.
+    /// A request as JSON, as a request file has it. The fields only
+    /// `compile` reads can be left out of a `scan`'s.
     pub fn from_json(data: &Value, whose: &str) -> Result<Request> {
         let asked =
             request::Asked::deserialize(data).map_err(|e| Bad::answer(format!("{whose}: {e}")))?;
