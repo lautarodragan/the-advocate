@@ -561,6 +561,7 @@ dependencies = [
  "rm2k-snes-text",
  "serde",
  "serde_json",
+ "voodoo",
  "wally",
 ]
 

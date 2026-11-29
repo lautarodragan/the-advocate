@@ -45,10 +45,11 @@ describes in "One stage of a converter": it reads the game from a Ditto
 dump itself, gets in a request what the cartridge decided and what other
 domains answered, and answers pieces and a JSON. The converter calls
 `stage::map` as a function, which answers the files by name, and so do its
-tests; the rest of the `stage` module —the layers alone, and the
-questions `bakeable` and `split`, which ABL's tests asked until
-2026-11-25— only this crate's tests ask. Until 2026-11-27 a binary,
-`wally`, was a `main` over them that wrote them into `--out`.
+tests. Until 2026-11-27 a binary, `wally`, was a `main` over it that wrote
+them into `--out`, with three questions besides —the layers alone, and
+`bakeable` and `split`, which ABL's tests asked until 2026-11-25—; those
+went on 2026-11-29, when only this crate's tests asked them, and the tests
+compose the same libraries themselves.
 
 ## Two halves that do not know each other
 
@@ -137,7 +138,7 @@ some page draws a battle animation, is the animations'.
 
 ## What comes out
 
-By name: what `layers` answers —the tiles of both layers, their
+By name: the layers' files —the tiles of both layers, their
 colour-memory words and tilemaps, the runs, the block table, the pictures
 of what Adeleine decided, and `layers.json`—, `sprites.bin` and
 `poses-<k>.bin`, and `map.json`, with the events baked, the events drawn,
@@ -158,18 +159,8 @@ serde writes them, and the converter reads them back with
 `Answer::read`, so a field renamed on one side does not compile on the
 other.
 
-`layers` makes only the two background layers and their blocks, from a
-request with nothing but the map and the cells painted over it: no
-leaders, no compiler's answer, no cartridge. It is the smallest way to see
-one map's background —and what Adeleine decided of it— on its own, and it
-is what this crate's command-line tests drive the layers through; `map`
-writes the same files for the layers it ends up with.
-
-`bakeable` and `split` answer two questions a whole map does not show,
-for whoever checks them against a real game: which events are baked and
-what the table says of their cells, and how the palettes are split with a
-given number of them. What a game's tests used to ask them for, a whole
-map now checks on its own at every build, and stops if it does not hold:
+What a game's tests used to ask `bakeable` and `split` for, a whole map
+checks on its own at every build, and stops if it does not hold:
 `baking::hold`, that a baked tile covers its cell and leaves it walked as
 the event's row did, and `hold` in `sprites/split.rs`, that nobody but a
 leader goes into a leader's palette. Neither shows on screen.

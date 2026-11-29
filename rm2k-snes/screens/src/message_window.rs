@@ -213,11 +213,8 @@ struct Drawn {
 ///
 /// `reserved` is where whatever follows the window in colour memory
 /// starts: the window may not reach it. [`colors`] says where it ends.
-pub fn convert(skin: &Skin, reserved: usize) -> Result<Window> {
-    convert_with(skin, reserved, None)
-}
-
-/// [`convert`], with the text's colours at the entries `rows` fixes —see
+///
+/// `rows`, if any, puts the text's colours at the entries it fixes —see
 /// [`TextRows`]—, for a cartridge that switches System: every System's
 /// window then composes its letters with the same tables.
 ///
@@ -973,17 +970,6 @@ pub fn cgram_word(c: Color) -> u16 {
     (c[2] as u16) << 10 | (c[1] as u16) << 5 | c[0] as u16
 }
 
-/// The 95 glyphs, twelve rows of eight bits each, **with the bits
-/// reversed**: in the font's table bit 0 is the leftmost pixel, and in the
-/// console's tile format the leftmost is bit 7. Reversing them here and not
-/// in the cartridge comes for free.
-///
-/// A glyph wider than [`font::INK_MAX`] does not fit the composer: with its
-/// shadow it would touch a third cell.
-pub fn font_bytes(font: &Font) -> Result<Vec<u8>> {
-    font_bytes_with(font, &[])
-}
-
 /// The console's glyphs, and after them `letters`: the Latin-1 the message
 /// boxes draw —see `Window::carrying` in `rm2k-snes-events`—.
 fn console_chars(letters: &[char]) -> impl Iterator<Item = char> + '_ {
@@ -992,8 +978,16 @@ fn console_chars(letters: &[char]) -> impl Iterator<Item = char> + '_ {
         .chain(letters.iter().copied())
 }
 
-/// [`font_bytes`], with `letters` after the console's glyphs: the message
-/// window's, whose boxes draw them.
+/// The 95 glyphs, twelve rows of eight bits each, **with the bits
+/// reversed**: in the font's table bit 0 is the leftmost pixel, and in the
+/// console's tile format the leftmost is bit 7. Reversing them here and not
+/// in the cartridge comes for free.
+///
+/// A glyph wider than [`font::INK_MAX`] does not fit the composer: with its
+/// shadow it would touch a third cell.
+///
+/// After them go `letters`: the message window's, whose boxes draw them.
+/// One the font lacks is refused.
 pub fn font_bytes_with(font: &Font, letters: &[char]) -> Result<Vec<u8>> {
     if let Some(&c) = letters.iter().find(|&&c| !font.draws(c)) {
         return Err(Bad::answer(format!(
@@ -1026,13 +1020,7 @@ pub fn font_bytes_with(font: &Font, letters: &[char]) -> Result<Vec<u8>> {
 /// ink and its shadow, one column further. It is what the composer checks
 /// against the edge of the window before drawing a letter, so that a line
 /// that grows on the console —a variable's digits— is cut where it would
-/// leave the buffer.
-pub fn font_reach(font: &Font) -> Vec<u8> {
-    font_reach_with(font, &[])
-}
-
-/// [`font_reach`], with `letters` after the console's glyphs, like
-/// [`font_bytes_with`].
+/// leave the buffer. After them, `letters`, like [`font_bytes_with`].
 pub fn font_reach_with(font: &Font, letters: &[char]) -> Vec<u8> {
     console_chars(letters)
         .map(|c| {
@@ -1072,7 +1060,7 @@ pub fn font_reach_with(font: &Font, letters: &[char]) -> Vec<u8> {
 /// order: on a row land the glyph and the shadow of the row above, shifted
 /// one pixel, and where they overlap the glyph wins.
 ///
-/// `source` is [`font_bytes`]. The eight tables, one per phase.
+/// `source` is [`font_bytes_with`]. The eight tables, one per phase.
 pub fn font_prerender(source: &[u8]) -> Vec<Vec<u8>> {
     let glyphs = source.len() / FONT_HEIGHT;
     let mut tables = Vec::new();
@@ -1239,7 +1227,7 @@ mod tests {
     #[test]
     fn the_letters_the_boxes_draw_go_after_the_console_s_glyphs() {
         let f = Font::named("low-variable", font::MINCHO).unwrap();
-        let ascii = font_bytes(&f).unwrap();
+        let ascii = font_bytes_with(&f, &[]).unwrap();
         let with = font_bytes_with(&f, &['é', 'ñ']).unwrap();
         assert_eq!(with.len(), ascii.len() + 2 * font::HEIGHT);
         assert_eq!(with[..ascii.len()], ascii);

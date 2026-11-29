@@ -309,7 +309,10 @@ none:
 wait:
     CALL0 wait_vblank
     CALL0 read_pad                ; the pad before the DMA: see the equipment screen
-    CALL0 scr_upload
+    ; `scr_upload`, with the tilemap after the tiles: see `tl_map_after`.
+    jsl f:tl_vblank + FAST
+    jsl f:tl_map_after
+    jsl f:tl_work + FAST
     lda pad
     eor pad_prev
     and pad

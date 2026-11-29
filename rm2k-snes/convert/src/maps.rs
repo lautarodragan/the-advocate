@@ -1646,6 +1646,7 @@ mod tests {
                 translucent: false,
                 trigger: 0,
                 commands: Vec::new(),
+                switches_off: Vec::new(),
             };
             let column = if matches!(animation_type, 4 | 5) {
                 2

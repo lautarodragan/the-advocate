@@ -12,6 +12,8 @@ path = "src/lib.rs"
 [dependencies]
 ditto = { path = "../../rm2k/ditto" }
 lz2 = { path = "../../snes/lz2" }
+# The PPU's tile and colour words, as Voodoo packs every other picture.
+voodoo = { path = "../../snes/voodoo" }
 # The database as the battle reads it, and its rules for what an actor has
 # at its level: the tables of items, skills, enemies and troops come from it.
 rm2k-snes-battle = { path = "../battle" }

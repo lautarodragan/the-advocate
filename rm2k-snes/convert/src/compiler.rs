@@ -126,10 +126,8 @@ pub struct Compiler<'a> {
     /// The Systems the cartridge carries a message window for, in its
     /// order: see `systems::names`. Empty if it does not switch.
     pub systems: Vec<String>,
-    /// Where to leave the `compile` request, if anywhere: `culprits.json`
-    /// goes beside it, from the same request, and without it neither is
-    /// written. Until 2026-11-27 `rm2k-snes-events culprits` read it.
-    pub keep_request: Option<std::path::PathBuf>,
+    /// Where to leave `culprits.json`, if anywhere: see `culprits`.
+    pub culprits_to: Option<std::path::PathBuf>,
     /// Switches no page names that the ROM's table has to hold anyway:
     /// the test pages', in a cartridge with them.
     pub extra_switches: BTreeSet<i32>,
@@ -180,7 +178,7 @@ impl<'a> Compiler<'a> {
             window,
             troop_window,
             systems: Vec::new(),
-            keep_request: None,
+            culprits_to: None,
             extra_switches: BTreeSet::new(),
             test_switch: TEST_SWITCH,
             common_pages: None,
@@ -248,15 +246,6 @@ impl<'a> Compiler<'a> {
         let file = rm2k_snes_events::ANSWER_FILE;
         serde_json::from_str(&stage::text(&written, file)?)
             .map_err(|e| Stop::new(format!("{}'s {file}: {e}", stage.binary)))
-    }
-
-    /// Leaves `request` where `keep_request` says, if anywhere.
-    fn keep(&self, request: &Asked) -> Result<()> {
-        if let Some(path) = &self.keep_request {
-            let text = serde_json::to_string(request).expect("a request is JSON");
-            std::fs::write(path, text).map_err(|e| crate::fail::io(path, e))?;
-        }
-        Ok(())
     }
 
     /// The first call: the indices, which pages of each map compile, each
@@ -377,17 +366,19 @@ impl<'a> Compiler<'a> {
         );
         r.messages_step = Some(rm2k_snes_mapdata::engine::MESSAGES_STEP);
         r.encounter_troops = Some(encounter_troops.to_vec());
-        self.keep(&r)?;
         self.culprits(&r)?;
         self.run(COMPILE, rm2k_snes_events::stage::compile, &r)
     }
 
-    /// Beside the kept request, if one is kept, which commands each page of
+    /// Where `culprits_to` says, if anywhere, which commands each page of
     /// every map of the game, every common event and every troop page
     /// leaves out, and what keeps it out: `culprits.json`, a report for
     /// people, left on every build as `converter.log` is (taro,
-    /// 2026-11-25). What `rm2k-snes-events culprits --every-map --request`
-    /// answered to that file, which a game's `just culprits` ran by hand.
+    /// 2026-11-25), from the `compile` request. What `rm2k-snes-events
+    /// culprits --every-map --request` answered to the request the build
+    /// left beside the cartridge, `events-request.json`, which a game's
+    /// `just culprits` ran by hand; with that binary gone, on 2026-11-27,
+    /// nothing read the file, and it stopped being written.
     ///
     /// **A stage the cache keeps**, keyed by the request and the dump like
     /// the compiler's two calls: it judges every map of the game, which
@@ -396,7 +387,7 @@ impl<'a> Compiler<'a> {
     /// would otherwise spend that on every cartridge.
     fn culprits(&self, request: &Asked) -> Result<()> {
         use rm2k_snes_events::{culprits, Game, Request};
-        let Some(kept) = &self.keep_request else {
+        let Some(path) = &self.culprits_to else {
             return Ok(());
         };
         let value = serde_json::to_value(request).expect("a request is JSON");
@@ -416,9 +407,8 @@ impl<'a> Compiler<'a> {
                 text.into_bytes(),
             )]))
         })?;
-        let path = kept.with_file_name(culprits::ANSWER_FILE);
-        std::fs::write(&path, stage::text(&written, culprits::ANSWER_FILE)?)
-            .map_err(|e| crate::fail::io(&path, e))
+        std::fs::write(path, stage::text(&written, culprits::ANSWER_FILE)?)
+            .map_err(|e| crate::fail::io(path, e))
     }
 
     /// `[sound_effects]`, what of it the compiler reads.

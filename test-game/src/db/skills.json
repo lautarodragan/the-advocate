@@ -1,1 +1,3 @@
-[]
+[
+  {"id": 1, "name": "Sting", "scope": "enemies", "power": 30, "variance": 0, "magical_rate": 0, "affect_hp": true}
+]

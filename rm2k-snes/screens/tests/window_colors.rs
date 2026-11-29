@@ -42,7 +42,7 @@ fn a_window_with_more_colours_than_a_palette_is_reduced() {
     );
     assert_eq!(message_window::colors(&skin).unwrap(), 15);
 
-    let window = message_window::convert(&skin, 16).unwrap();
+    let window = message_window::convert_with(&skin, 16, None).unwrap();
     assert_eq!(window.cgram.len(), 16);
     // The text keeps colours of its own: every glyph row and the shadow
     // index a palette entry, none the transparent one.
@@ -156,7 +156,7 @@ fn the_box_s_ink_is_the_window_s_last_entry_and_costs_the_maps_nothing() {
     skin.ink = true;
     let colors = message_window::colors(&plain).unwrap();
     assert_eq!(message_window::colors(&skin).unwrap(), colors);
-    let window = message_window::convert(&skin, colors + 1).unwrap();
+    let window = message_window::convert_with(&skin, colors + 1, None).unwrap();
     assert_eq!(window.ink, Some(colors as u8));
     assert_eq!(window.entries, colors - 1, "one of its own colours less");
     let inks = message_window::inks(&skin, &window, &game.font);
@@ -173,7 +173,7 @@ fn the_box_s_ink_is_the_window_s_last_entry_and_costs_the_maps_nothing() {
             .all(|&i| i == colors as u8 || ink.plain.contains(&i)));
     }
     // And without the ink nothing of it: every colour is the window's.
-    let window = message_window::convert(&plain, colors + 1).unwrap();
+    let window = message_window::convert_with(&plain, colors + 1, None).unwrap();
     assert_eq!(window.ink, None);
     let inks = message_window::inks(&plain, &window, &game.font);
     assert!(inks.colours.iter().all(|i| i.inked == i.plain));
