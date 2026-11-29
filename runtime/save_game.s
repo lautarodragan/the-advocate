@@ -57,7 +57,8 @@ SRAM_STRIDE = SRAM_WINDOW_SIZE
 ; mednafen, in Mesen or on the console.
 SRAM_MAGIC = SRAM_WINDOW    ; four bytes: the game's signature,
                             ; `SRAM_MAGIC_TEXT`
-SRAM_CHECKSUM = SRAM_WINDOW + 4 ; the sum of the saved game's bytes
+SRAM_CHECKSUM = SRAM_WINDOW + 4 ; the CRC-16 of the saved game's bytes:
+                                ; see `save_checksum`
 ; And which format it is: the magic and the sum say the slot is intact, not
 ; that it is from this build. Since the test cases travel in the ROM that gets
 ; played, the saved game changes shape every time a case names a variable or
@@ -159,53 +160,83 @@ ready:
     rts
 .endproc
 
-; The sum of the saved game's bytes in the SRAM, in `temp + 2`. It needs the
-; data bank already set to the SRAM and **X with the slot's offset**: it does
-; not read it from `ranura_ofs`, which in LoROM —with the bank at $70— read
-; the SRAM. Clobbers X.
+; The CRC-16 of the saved game's bytes in the SRAM, in `temp + 2`: the
+; CCITT one —polynomial $1021, from $FFFF, the bits from the top—, a byte at
+; a time with `crc16_table`. It needs the data bank already set to the SRAM,
+; and clobbers X and Y.
+;
+; **A CRC and not a sum** since 2026-11-29: `save_game` writes the data
+; first and the header after it, so a slot cut in the middle of the copy
+; —the power gone, or the FX Pak taking its image while the ROM writes— keeps
+; the old header over data that is half new, and it is the checksum that has
+; to see it. An additive sum does not see two bytes swapped, nor a run that
+; adds the same as the one it replaced; a CRC-16 sees any burst of up to
+; sixteen bits and all but one in 65,536 of the rest. The slot screen
+; computes it for every slot it opens with —see `slot_state`—, so its
+; speed counts: a table of 512 bytes and some forty cycles a byte, where
+; the bit by bit loop takes three times as many.
+;
+; **It walks the slot from its base with Y**, not from X: the slot's offset
+; is zero, since each slot has its bank —see `slot_bank`—, and X is the
+; table's index.
 ;
 ; **The index goes from zero and the base supplies the address.** Written the
-; other way round —`ldx #SRAM_DATA` and then `lda $0000, x`— it looks the
+; other way round —`ldy #SRAM_DATA` and then `lda $0000, y`— it looks the
 ; same and it is not: the operand `$0000` fits in a byte, so the assembler
-; picks direct page just like ca65, and the loop ended up adding **low WRAM**
-; instead of the SRAM. It is exactly the trap the `SRAM_MAGIC` comment warns
-; about twenty lines above, committed on the line next to it.
-;
-; What kept it hidden is that the bug is **symmetric**: saving and loading
-; both add up the same garbage, so as long as the WRAM does not change between
-; one and the other the numbers match and the saved game loads. That happens
-; at snes9x's startup, which always fills RAM with the same thing and calls
-; `load_game` microseconds after reset. With the WRAM of mednafen, of
-; Mesen or of the real console, they do not match and the saved game never
-; loads; and from the title menu neither, because by then the WRAM has already
-; moved. Three reports from taro and an `xfail` were all this bug.
+; picks direct page, and the loop ended up adding **low WRAM** instead of the
+; SRAM. What kept it hidden is that the bug is **symmetric**: saving and
+; loading both added up the same garbage, so as long as the WRAM did not
+; change between one and the other the numbers matched, as at snes9x's
+; startup. Three reports from taro and an `xfail` were all this bug.
 .proc save_checksum
 .a8
 .i16
     rep #$20
 .a16
-    lda #$0000
+    lda #$FFFF
     sta temp + 2
-    sep #$20
-.a8
-    ldy #$0000                  ; X already comes with the start of its slot
-sum:
-    lda SRAM_DATA, x            ; the base does not fit in a byte: absolute,
+    ldy #$0000
+byte:
+    ; The table's entry is the CRC's high byte with the data's: a sixteen-bit
+    ; `eor` against the SRAM takes the next byte too, in the high half, and
+    ; the `and` drops it. On the last byte that is the one after the saved
+    ; game, which is the slot's or the ROM's, and is read and not used.
+    lda temp + 2
+    xba                         ; the high byte, low
+    eor SRAM_DATA, y            ; the base does not fit in a byte: absolute,
                                 ; and the data bank is the SRAM
-    rep #$20
-.a16
     and #$00FF
-    clc
-    adc temp + 2
+    asl a                       ; two bytes per entry
+    tax
+    lda temp + 2
+    xba
+    and #$FF00                  ; the CRC shifted a byte up
+    eor f:crc16_table, x
     sta temp + 2
+    iny
+    cpy #SAVE_BYTES
+    bne byte
     sep #$20
 .a8
-    inx
-    iny                         ; X walks the SRAM and Y counts: the slot does
-    cpy #SAVE_BYTES             ; not start at zero and the two are not the same
-    bne sum
     rts
 .endproc
+
+; The CRC-16 of each byte value, as `save_checksum` takes it: computed by
+; the assembler, so there is no generated file nor a second place to write
+; the polynomial. In FAR4, which has the room FAR3 does not.
+.pushseg
+.segment "FAR4"
+crc16_table:
+.repeat 256, I
+    .scope
+    c .set I << 8
+    .repeat 8
+        c .set ((c << 1) & $FFFF) ^ ((c >> 15) * $1021)
+    .endrepeat
+    .word c
+    .endscope
+.endrepeat
+.popseg
 
 ; Saves the game. It is what `OP_SAVE` does, that is, the `OpenSaveMenu` of
 ; the Lashe City save point.
@@ -265,7 +296,7 @@ square:
     pha
     plb
     phx
-    jsr save_checksum           ; clobbers X
+    jsr save_checksum           ; clobbers X and Y
     plx
     rep #$20
 .a16
@@ -306,7 +337,7 @@ square:
     jsr slot_of_this_format
     beq none
     phx
-    jsr save_checksum           ; clobbers X
+    jsr save_checksum           ; clobbers X and Y
     plx
     rep #$20
 .a16
@@ -340,7 +371,8 @@ none:
 ; routine so both answer the same: a saved game from another build looks empty
 ; and does not load. If only the load rejected it, the screen would show the
 ; name and level read from a format that is not its own —garbage— and picking
-; it would start from scratch without saying why.
+; it would start from scratch without saying why. The checksum is looked at
+; after it, by both too: see `slot_state`.
 ;
 ; The magic is compared against immediates and not against a ROM table
 ; because with the data bank at the SRAM there is no way to read the ROM: the

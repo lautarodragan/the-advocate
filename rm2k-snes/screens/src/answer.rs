@@ -142,7 +142,7 @@ pub struct Slots {
     pub slot_names: (usize, usize),
     pub palettes: Vec<Vec<Color>>,
     pub headers: Vec<Vec<u16>>,
-    pub rows: Vec<[Vec<u16>; 2]>,
+    pub rows: Vec<[Vec<u16>; 3]>,
     /// Each actor's face, by number.
     pub faces: BTreeMap<i32, Vec<u16>>,
     pub menu: MenuBlocks,

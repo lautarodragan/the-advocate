@@ -60,9 +60,10 @@ pub struct Slots {
     pub palettes: Vec<Vec<Color>>,
     /// The screen's title, `[loading, saving]`.
     pub headers: Vec<Vec<u16>>,
-    /// `rows[slot][full]`: a whole row, with the face, name and level
-    /// cells blank. The cursor is not in them: it is the System's, on BG1.
-    pub rows: Vec<[Vec<u16>; 2]>,
+    /// `rows[slot][state]`: a whole row —0 empty, 1 full, 2 damaged—,
+    /// with the face, name and level cells blank. The cursor is not in
+    /// them: it is the System's, on BG1.
+    pub rows: Vec<[Vec<u16>; 3]>,
     /// The 36 cells of each actor's face, with its palette set.
     pub faces: BTreeMap<i32, Vec<u16>>,
     pub menu: MenuBlocks,
@@ -478,7 +479,7 @@ pub fn slots_screen_with(
     }
     let file = game.term("file")?;
     for number in 0..slots {
-        for full in 0..2 {
+        for state in 0..3 {
             let mut image = cells::layer();
             let y = SLOT_Y + number * SLOT_STEP;
             // The term, and the number half a space after it in two places,
@@ -487,14 +488,18 @@ pub fn slots_screen_with(
             write(&mut image, SLOT_X, y + 2, &file, 0);
             let number_x = SLOT_X + font.width(&file) + font.width(" ") / 2;
             write(&mut image, number_x, y + 2, &format!("{:2}", number + 1), 0);
-            if full == 0 {
-                write(&mut image, SLOT_X, y + 2 + LINE, EMPTY, 0);
-            } else {
+            match state {
+                0 => write(&mut image, SLOT_X, y + 2 + LINE, EMPTY, 0),
+                // A save whose checksum does not add up: where the leader's
+                // name would go, as EasyRPG's `Window_SaveFile` writes its
+                // "Savegame corrupted". In the text's colour and not in its
+                // knockout one, which would add a gradient to palette 0.
+                2 => write(&mut image, SLOT_X, y + 2 + LINE, DAMAGED, 0),
                 // The level term goes in the row: it is the same for
                 // everyone, and a slot without a save does not show it.
-                level_term(game, skin, &mut image, SLOT_X, y + 2 + 2 * LINE)?;
+                _ => level_term(game, skin, &mut image, SLOT_X, y + 2 + 2 * LINE)?,
             }
-            layers.push((Kind::Row(number, full), image));
+            layers.push((Kind::Row(number, state), image));
         }
     }
     // The pause menu's, in the same bank. Each on the topmost row it gets:
@@ -695,9 +700,9 @@ pub fn slots_screen_with(
             Kind::Header(mode) => {
                 out.headers[*mode] = block(HEADER_Y / CELL, HEADER_ROWS, &index, 0, COLS, 0)?
             }
-            Kind::Row(number, full) => {
+            Kind::Row(number, state) => {
                 let row0 = (SLOT_Y + number * SLOT_STEP) / CELL;
-                out.rows[*number][*full] = block(row0, SLOT_ROWS, &index, 0, COLS, 0)?;
+                out.rows[*number][*state] = block(row0, SLOT_ROWS, &index, 0, COLS, 0)?;
             }
         }
         Ok(())

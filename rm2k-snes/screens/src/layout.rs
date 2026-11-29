@@ -72,6 +72,11 @@ pub const HEADER_ROWS: usize = 2;
 /// Measured against A Blurred Line: an assumption of the engine, not a fact
 /// of the game.
 pub const EMPTY: &str = "- Empty -";
+/// What a slot whose save does not add up to its checksum says —half
+/// written when the power went—, in place of the leader's name. The port's
+/// too, like [`EMPTY`]: RM2k has no term for it, and EasyRPG writes its
+/// "Savegame corrupted" in the code.
+pub const DAMAGED: &str = "- Damaged -";
 /// The faces: where the first one goes, in cells from the left edge, and
 /// how far apart the next one is. Six wide by six tall, touching.
 pub const FACE: usize = 48;
@@ -1007,6 +1012,7 @@ pub fn publish() -> Value {
         HEADER_Y,
         HEADER_ROWS,
         EMPTY,
+        DAMAGED,
         FACE,
         FACE_CELLS,
         FACE_COL,
