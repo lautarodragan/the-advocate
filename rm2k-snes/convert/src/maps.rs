@@ -406,7 +406,13 @@ pub fn prepare(c: &Cartridge, animations: &mut Animations, map_id: i32) -> Resul
     keys.retain(kept);
     // The veil is neither a small picture nor a big one: Wally draws it as
     // the map's panorama. See [`pictures::veil_for_map`].
-    let veil = pictures::veil_for_map(&game.game_dir, &map)?;
+    // Not on a map with a panorama of its own, which takes the veil's
+    // layer: there the picture stays a big one, as it was.
+    let veil = if game.has_panorama(map_id)? {
+        None
+    } else {
+        pictures::veil_for_map(&game.game_dir, &map)?
+    };
     if let Some(v) = &veil {
         keys.retain(|k| k.number != v.number);
         outln!(
