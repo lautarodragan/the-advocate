@@ -131,21 +131,53 @@ BE_CORNER_Y = 16                ; word: its top on the console's screen, as show
 off:
     lda #0
     sta f:BIG_FLAGS
+    sta f:BIG_UNDER_NUM
     lda #PIC_NONE
     sta f:BIG_IMG
     rts
 .endproc
 
-; `OP_BIG_SHOW`: image, r, g, b, transparency, saturation, wave. Enters with
-; Y on the operands and leaves it past them. The picture is up with its tone
-; from this frame on, unscrolled and with its wave starting over, as
-; `Game_Pictures::Show` leaves it.
+; `OP_BIG_SHOW`: number, image, r, g, b, transparency, saturation, wave.
+; Enters with Y on the operands and leaves it past them. The picture is up
+; with its tone from this frame on, unscrolled and with its wave starting
+; over, as `Game_Pictures::Show` leaves it.
+;
+; **The console shows one, and remembers the one under it**: RM2k draws a
+; higher number over a lower one, and a big picture covers the screen, so
+; of two only the higher is seen —until it goes, and the other is seen
+; again: Desert Nightmare's notes, 17, over its menu's burning face, 6—.
+; One of a higher number than the one up pushes that one under —`big_push`—;
+; one of a lower number goes under it unseen, unless the one there already
+; is higher —it would cover it too—. A third is lost: no scene of the games
+; stacks three.
+;
+; The windows a picture covers are the compiler's, which does not know which
+; one is up: a picture that goes under unseen still uncovers the windows
+; above its number, and the one that comes back when the top one goes
+; covers none —see `window_cover` in the event compiler—. Desert
+; Nightmare's face is under all of its windows.
 .proc big_show
 .a8
 .i16
+    lda [code_ptr], y           ; the number
+    iny
+    xba
     lda [code_ptr], y           ; the image
     iny
     pha
+    xba
+    pha                         ; the number, over it
+    lda f:BIG_FLAGS
+    lsr a
+    bcc top                     ; none up: it is the one shown
+    lda 1, s
+    cmp f:BIG_NUM
+    beq top                     ; the same number: it takes its place
+    bcc under                   ; lower: it goes under the one up
+    jsr big_push                ; higher: the one up goes under it
+top:
+    pla
+    sta f:BIG_NUM
     ldx #$0000
 operands:
     lda [code_ptr], y
@@ -185,8 +217,73 @@ loaded:
     ply
     pla
     rtl
+under:
+    ; Under the one up, unseen: remembered, but under a higher one that is
+    ; already there, which would cover it.
+    lda f:BIG_UNDER_NUM
+    cmp 1, s
+    bcc remember                ; none there —0— or a lower one
+    beq remember                ; the same number: it takes its place
+    pla
+    pla
+    rep #$20
+.a16
+    tya
+    clc
+    adc #6                      ; past its tone
+    tay
+    sep #$20
+.a8
+    rtl
+remember:
+    pla
+    sta f:BIG_UNDER_NUM
+    pla
+    sta f:BIG_UNDER_IMG
+    ldx #$0000
+tone:
+    lda [code_ptr], y
+    iny
+    sta f:BIG_UNDER_TONE, x
+    inx
+    cpx #6
+    bne tone
+    rtl
 .endproc
 .assert BIG_TRANS = BIG_TONE + 3 && BIG_SAT = BIG_TONE + 4 && BIG_WAVE = BIG_TONE + 5, error, "big_show reads its operands in the order of their RAM"
+
+; The big one that is up goes under: its number, its entry and its tone —or
+; where its ramp goes, which RM2k's picture goes on to while covered—. What
+; was under before is lost: it was lower, and two are not kept.
+.proc big_push
+.a8
+.i16
+    lda f:BIG_NUM
+    sta f:BIG_UNDER_NUM
+    lda f:BIG_IMG
+    sta f:BIG_UNDER_IMG
+    ldx #$0000
+tone:
+    lda f:BIG_TONE, x           ; r, g, b, transparency, saturation, wave
+    sta f:BIG_UNDER_TONE, x
+    inx
+    cpx #6
+    bne tone
+    lda f:PIC_RAMP
+    cmp #PIC_BIG
+    bne still
+    ldx #$0000
+ramp:
+    lda f:PIC_TO, x             ; r, g, b, transparency
+    sta f:BIG_UNDER_TONE, x
+    inx
+    cpx #4
+    bne ramp
+    lda f:BIG_WAVE_TO
+    sta f:BIG_UNDER_TONE + 5
+still:
+    rts
+.endproc
 
 ; BIG_WAVE_ON as the strength says.
 .proc big_wave_flag
@@ -406,23 +503,48 @@ big_zero:
     rts
 .endproc
 
-; `OP_PICTURE_ERASE` of the big one: enters with Y past the slot. Takes the
-; layer down and reloads the map.
+; `OP_PICTURE_ERASE` of a big one: enters with A the slot, PIC_BIG plus the
+; picture's number, and Y past it. The one under goes from memory; the one
+; up takes the layer down and reloads the map, or puts up the one under it,
+; if there is one and it can be seen: one at transparency 100 is the map in
+; RM2k and black here —see `big_show`—, so the map comes back instead. Any
+; other number is no big picture of the console's, and nothing happens.
 .proc big_erase
 .a8
 .i16
+    and #$FF ^ PIC_BIG          ; the number
+    cmp f:BIG_UNDER_NUM
+    bne not_under
+    lda #0
+    sta f:BIG_UNDER_NUM
+    rtl
+not_under:
+    pha
+    lda f:BIG_FLAGS
+    lsr a
+    pla
+    bcc gone
+    cmp f:BIG_NUM
+    bne gone
     lda f:PIC_RAMP
     cmp #PIC_BIG
     bne no_ramp
     lda #PIC_NONE
     sta f:PIC_RAMP
 no_ramp:
-    lda f:BIG_FLAGS
-    lsr a
-    bcc gone
     phy
+    lda f:BIG_UNDER_NUM
+    beq down
+    lda f:BIG_UNDER_TONE + 3    ; its transparency
+    cmp #100
+    bcs down
+    jsr big_pop
+    ply
+    rtl
+down:
     lda #0
     sta f:BIG_FLAGS
+    sta f:BIG_UNDER_NUM
     lda #PIC_NONE
     sta f:BIG_IMG
     lda #$80
@@ -434,17 +556,56 @@ gone:
     rtl
 .endproc
 
-; `OP_BIG_MOVE`: r, g, b, transparency, frames, y, wave, saturation. Enters
-; with Y on the operands and leaves it past them.
+; The one under is the one up, as `big_show` would put it up: its tone,
+; unscrolled, the wave starting over.
+.proc big_pop
+.a8
+.i16
+    lda f:BIG_UNDER_NUM
+    sta f:BIG_NUM
+    lda f:BIG_UNDER_IMG
+    sta f:BIG_IMG
+    ldx #$0000
+tone:
+    lda f:BIG_UNDER_TONE, x
+    sta f:BIG_TONE, x
+    inx
+    cpx #6
+    bne tone
+    lda #0
+    sta f:BIG_UNDER_NUM
+    sta f:BIG_PHASE
+    sta f:BIG_Y
+    sta f:BIG_Y + 1
+    jsr big_load
+    jsr big_wave_flag
+    jmp big_palette
+.endproc
+
+; `OP_BIG_MOVE`: number, r, g, b, transparency, frames, y, wave, saturation.
+; Enters with Y on the operands and leaves it past them, and the carry set
+; if it moved the one up —`big_zoom` asks—.
 ;
-; A move with no big picture up consumes its operands and does nothing, as
-; `pic_move` does with an empty slot.
+; A move of the one under —see `big_show`— gives it where it goes at once,
+; unseen: it is seen again only after the one up goes. Its scroll is not
+; kept. A move of a number with no big picture consumes its operands and
+; does nothing, as `pic_move` does with an empty slot.
 .proc big_move
 .a8
 .i16
+    lda [code_ptr], y           ; the number
+    iny
+    pha
     lda f:BIG_FLAGS
     lsr a
-    bcs shown
+    pla
+    bcc not_up
+    cmp f:BIG_NUM
+    beq shown
+not_up:
+    cmp f:BIG_UNDER_NUM         ; 0 for none, which no number is
+    beq under
+past:
     rep #$20
 .a16
     tya
@@ -453,6 +614,27 @@ gone:
     tay
     sep #$20
 .a8
+    clc
+    rtl
+under:
+    ldx #$0000
+under_tone:
+    lda [code_ptr], y           ; r, g, b, transparency
+    iny
+    sta f:BIG_UNDER_TONE, x
+    inx
+    cpx #4
+    bne under_tone
+    iny                         ; past the frames
+    iny                         ; and the centre's y
+    iny
+    lda [code_ptr], y
+    iny
+    sta f:BIG_UNDER_TONE + 5    ; the wave
+    lda [code_ptr], y
+    iny
+    sta f:BIG_UNDER_TONE + 4    ; the saturation
+    clc
     rtl
 shown:
     ; The slots have a ramp each since 2026-10-16: a move of the big one
@@ -542,6 +724,7 @@ fits:
     bne ramp
     jsr big_arrive
     ply
+    sec
     rtl
 ramp:
     lda #PIC_BIG
@@ -549,6 +732,7 @@ ramp:
     ; The saturation goes at once: one palette now, with the tone it has.
     jsr big_palette
     ply
+    sec
     rtl
 .endproc
 

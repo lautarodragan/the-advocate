@@ -1934,19 +1934,20 @@ fn page(
             let mut p = p;
             // A fade's move that compiled to the big picture's: only then is
             // the layer taken down, after it or a few commands later.
-            if fade_outs.values().any(|&m| m == i)
+            if fade_outs.values().any(|(m, _)| *m == i)
                 && matches!(p.first(), Some(&(OP_BIG_MOVE | OP_BIG_ZOOM)))
             {
                 faded_big.insert(i);
             }
-            if let Some(&m) = fade_outs.get(&i).filter(|m| faded_big.contains(m)) {
-                // Taken down as its `ErasePicture` would: the game's windows
-                // it covered come back too —see [`window_cover`]—.
-                let taken = [OP_PICTURE_ERASE, PICTURE_BIG];
-                let number = commands[m].parameters[0];
-                let erase = Command::new(ERASE_PICTURE, cmd.indent, "", vec![number]);
-                p.extend(taken);
-                p.extend(window_cover(ctx, &erase, &taken)?);
+            if let Some((_, numbers)) = fade_outs.get(&i).filter(|(m, _)| faded_big.contains(m)) {
+                // Taken down as their `ErasePicture`s would: the game's
+                // windows they covered come back too —see [`window_cover`]—.
+                for &number in numbers {
+                    let taken = [OP_PICTURE_ERASE, big_slot(number)];
+                    let erase = Command::new(ERASE_PICTURE, cmd.indent, "", vec![number]);
+                    p.extend(taken);
+                    p.extend(window_cover(ctx, &erase, &taken)?);
+                }
             }
             piece = p;
         }
@@ -2699,20 +2700,31 @@ fn choice_boxes(
 /// the fade's time: see [`fade_waited`].
 ///
 /// Which numbers are seen is followed down the page as written, without
-/// its branches: what another page showed is not known, and the console's
-/// layer is one, the last shown, which every move of a big number takes.
-fn big_fade_outs(commands: &[Command], pictures: Option<&Pictures>) -> BTreeMap<usize, usize> {
+/// its branches: what another page showed is not known.
+///
+/// **Every big number the page put up and did not erase goes down with
+/// it**, the highest first: the console keeps the big picture under the
+/// one shown —see `big_show` in the runtime—, so the intro's title, 2,
+/// faded out over the black one, 1, stayed up, at 100 and black, once 1
+/// was faded and taken down (2026-11-29). Until then the console's layer
+/// was one, and the erase took down whichever was up.
+fn big_fade_outs(
+    commands: &[Command],
+    pictures: Option<&Pictures>,
+) -> BTreeMap<usize, (usize, Vec<i32>)> {
     let mut out = BTreeMap::new();
     let Some(pictures) = pictures else {
         return out;
     };
     let big = |n: i32| pictures.numbered_big(n).next().is_some();
     let mut seen: BTreeSet<i32> = BTreeSet::new();
+    let mut up: BTreeSet<i32> = BTreeSet::new();
     for (i, c) in commands.iter().enumerate() {
         let p = &c.parameters;
         let Some(&n) = p.first() else { continue };
         match c.code {
             SHOW_PICTURE if p.len() > 6 && big(n) => {
+                up.insert(n);
                 if p[6] < 100 {
                     seen.insert(n);
                 } else {
@@ -2739,11 +2751,14 @@ fn big_fade_outs(commands: &[Command], pictures: Option<&Pictures>) -> BTreeMap<
                     fade_waited(commands, i, p[14])
                 };
                 if let Some(after) = after.filter(|_| seen.is_empty() && !back) {
-                    out.insert(after, i);
+                    up.insert(n);
+                    out.insert(after, (i, up.iter().rev().copied().collect()));
+                    up.clear();
                 }
             }
             ERASE_PICTURE => {
                 seen.remove(&n);
+                up.remove(&n);
             }
             _ => {}
         }
@@ -3727,15 +3742,15 @@ pub fn compile_picture(
             .first()
             .and_then(|&n| pictures.numbered(n).next())
             .map(|(_, s)| s);
-        let big = p
-            .first()
-            .is_some_and(|&n| pictures.numbered_big(n).next().is_some());
+        let big = p.first().filter(|&&n| {
+            (1..=BIG_NUMBER_MAX).contains(&n) && pictures.numbered_big(n).next().is_some()
+        });
         let mut out = Vec::new();
         if let Some(slot) = small {
             out.extend([OP_PICTURE_ERASE, slot]);
         }
-        if big {
-            out.extend([OP_PICTURE_ERASE, PICTURE_BIG]);
+        if let Some(&n) = big {
+            out.extend([OP_PICTURE_ERASE, big_slot(n)]);
         }
         return Ok((!out.is_empty()).then_some(out));
     }
@@ -3937,23 +3952,44 @@ fn compile_veil(cmd: &Command, pictures: &Pictures) -> Step<Option<Vec<u8>>> {
 /// its byte holds.
 const ZOOM_SIZE_MAX: i32 = 255;
 
-/// The slot `OP_PICTURE_ERASE` names the big picture with: it has one
+/// The slot `OP_PICTURE_ERASE` names the big pictures with: they have one
 /// place, the background layer, and no sprite slot. Bit 7, which no slot
-/// reaches.
+/// reaches, and the picture's number in the seven below: the console keeps
+/// the one under the one shown, and an erase of either says which it takes
+/// down —see `big_erase` in the runtime—.
 pub const PICTURE_BIG: u8 = 0x80;
+
+/// The highest number a big picture can have: what the seven bits of
+/// [`PICTURE_BIG`]'s slot hold. RM2k 2000 numbers its pictures 1 to 50.
+const BIG_NUMBER_MAX: i32 = 0x7F;
+
+/// `OP_PICTURE_ERASE`'s slot for big picture `number`: see [`PICTURE_BIG`].
+/// Only called with a number [`compile_big_picture`] took.
+fn big_slot(number: i32) -> u8 {
+    PICTURE_BIG | (number & BIG_NUMBER_MAX) as u8
+}
 
 /// A big picture's `ShowPicture` or `MovePicture`, or None if the command
 /// is not about one the map carries as a background layer: see
 /// [`BigPicture`].
 ///
 /// ```text
-/// OP_BIG_SHOW  image, r, g, b, transparency, saturation, wave: puts the
-///              image up, where the conversion drew it, with that tone.
-/// OP_BIG_MOVE  r, g, b, transparency, frames, y (word), wave, saturation:
-///              the tone, the transparency, the centre's y and the wave it
-///              goes to in how many frames; the saturation at once. Like
-///              OP_PICTURE_MOVE, it does not wait: an OP_DELAY goes after.
+/// OP_BIG_SHOW  number, image, r, g, b, transparency, saturation, wave:
+///              puts the image up, where the conversion drew it, with that
+///              tone —or under the one up, if that one's number is higher—.
+/// OP_BIG_MOVE  number, r, g, b, transparency, frames, y (word), wave,
+///              saturation: the tone, the transparency, the centre's y and
+///              the wave it goes to in how many frames; the saturation at
+///              once. Like OP_PICTURE_MOVE, it does not wait: an OP_DELAY
+///              goes after.
 /// ```
+///
+/// **The number goes with each**, since 2026-11-29: the console shows one
+/// big picture and remembers the one under it —one level, its image and
+/// tone—, and shows it again when the top one is erased, as RM2k shows
+/// the lower number when the higher goes. Desert Nightmare's notes and
+/// maps, 17, left its menu without its burning face, 6, until the menu was
+/// opened again. See `big_show` in the runtime.
 ///
 /// **The place is the conversion's**: the picture is drawn into the layer
 /// where its `ShowPicture` puts it, so the image does not move sideways.
@@ -3987,16 +4023,17 @@ pub const PICTURE_BIG: u8 = 0x80;
 /// where the big pictures of the game are shown.
 fn compile_big_picture(cmd: &Command, pictures: &Pictures) -> Step<Option<Vec<u8>>> {
     let p = &cmd.parameters;
-    if !picture_shows(p, 0) {
+    if !picture_shows(p, 0) || !(1..=BIG_NUMBER_MAX).contains(&p[0]) {
         return Ok(None);
     }
+    let number = p[0] as u8;
     let wave = |p: &[i32]| if p[12] == EFFECT_WAVE { p[13] as u8 } else { 0 };
     let tone = [p[8] as u8, p[9] as u8, p[10] as u8];
     if cmd.code == SHOW_PICTURE {
         let Some(big) = picture_key(cmd).and_then(|key| pictures.big_of(&key).cloned()) else {
             return Ok(None);
         };
-        let mut out = vec![OP_BIG_SHOW, big.image];
+        let mut out = vec![OP_BIG_SHOW, number, big.image];
         out.extend(tone);
         out.extend([p[6] as u8, p[11] as u8, wave(p)]);
         return Ok(Some(out));
@@ -4033,7 +4070,7 @@ fn compile_big_picture(cmd: &Command, pictures: &Pictures) -> Step<Option<Vec<u8
         return Ok(None);
     };
     let mut out = if big.texture {
-        let mut out = vec![OP_BIG_ZOOM];
+        let mut out = vec![OP_BIG_ZOOM, number];
         out.extend(tone);
         out.extend([p[6] as u8, frames as u8]);
         out.extend(y.to_le_bytes());
@@ -4041,7 +4078,7 @@ fn compile_big_picture(cmd: &Command, pictures: &Pictures) -> Step<Option<Vec<u8
         out
     } else {
         let transparency = 100 - (100 - p[6]) * p[5] / big.key.zoom;
-        let mut out = vec![OP_BIG_MOVE];
+        let mut out = vec![OP_BIG_MOVE, number];
         out.extend(tone);
         out.extend([transparency as u8, frames as u8]);
         out.extend(y.to_le_bytes());
@@ -7062,7 +7099,7 @@ fn window_cover(ctx: &mut Ctx, cmd: &Command, code: &[u8]) -> Result<Vec<u8>> {
     if cmd.code == ERASE_PICTURE
         && code
             .windows(2)
-            .any(|w| w == [OP_PICTURE_ERASE, PICTURE_BIG])
+            .any(|w| w[0] == OP_PICTURE_ERASE && w[1] & PICTURE_BIG != 0)
     {
         return Ok(vec![OP_WINDOW_COVER, 0]);
     }
@@ -11105,7 +11142,7 @@ mod tests {
         ];
         let erases = |code: &[u8]| {
             code.windows(2)
-                .filter(|w| *w == [OP_PICTURE_ERASE, PICTURE_BIG])
+                .filter(|w| w[0] == OP_PICTURE_ERASE && w[1] & PICTURE_BIG != 0)
                 .count()
         };
         let intro = with_big(
@@ -11118,10 +11155,18 @@ mod tests {
                 fade(1, 100),
             ],
         );
-        assert_eq!(erases(&intro), 1);
+        // Both go down, the title first: faded over the black one, it is
+        // the big picture up, which the console keeps over the one under.
+        assert_eq!(erases(&intro), 2);
         assert_eq!(
-            &intro[intro.len() - 3..],
-            [OP_PICTURE_ERASE, PICTURE_BIG, OP_DONE]
+            &intro[intro.len() - 5..],
+            [
+                OP_PICTURE_ERASE,
+                PICTURE_BIG | 2,
+                OP_PICTURE_ERASE,
+                PICTURE_BIG | 1,
+                OP_DONE
+            ]
         );
         let and_back = with_big(&bigs, &[black.clone(), fade(1, 100), fade(1, 0)]);
         assert_eq!(erases(&and_back), 0);
@@ -11150,7 +11195,7 @@ mod tests {
         assert_eq!(erases(&scene), 1);
         let mut tail = delay(15).to_vec();
         tail.extend(delay(5));
-        tail.extend([OP_PICTURE_ERASE, PICTURE_BIG]);
+        tail.extend([OP_PICTURE_ERASE, PICTURE_BIG | 1]);
         tail.extend(delay(10));
         tail.push(OP_DONE);
         assert_eq!(&scene[scene.len() - tail.len()..], tail);
@@ -11188,6 +11233,7 @@ mod tests {
             ),
             [
                 OP_BIG_SHOW,
+                6,
                 2,
                 100,
                 100,
@@ -11196,6 +11242,7 @@ mod tests {
                 100,
                 0,
                 OP_BIG_MOVE,
+                6,
                 100,
                 100,
                 100,
@@ -11209,7 +11256,7 @@ mod tests {
                 240,
                 0,
                 OP_PICTURE_ERASE,
-                PICTURE_BIG,
+                PICTURE_BIG | 6,
                 OP_DONE
             ]
         );
@@ -11235,6 +11282,7 @@ mod tests {
             with_big(&[big], &[photo, shrink]),
             [
                 OP_BIG_SHOW,
+                20,
                 0,
                 100,
                 100,
@@ -11243,6 +11291,7 @@ mod tests {
                 200,
                 8,
                 OP_BIG_MOVE,
+                20,
                 100,
                 100,
                 100,
@@ -11288,6 +11337,7 @@ mod tests {
             ),
             [
                 OP_BIG_SHOW,
+                20,
                 3,
                 100,
                 100,
@@ -11296,6 +11346,7 @@ mod tests {
                 100,
                 0,
                 OP_BIG_ZOOM,
+                20,
                 100,
                 100,
                 100,
@@ -11310,6 +11361,7 @@ mod tests {
                 120,
                 0,
                 OP_BIG_ZOOM,
+                20,
                 0,
                 0,
                 0,
@@ -11337,7 +11389,21 @@ mod tests {
         };
         assert_eq!(
             with_big(std::slice::from_ref(&big), std::slice::from_ref(&grown)),
-            [OP_BIG_ZOOM, 0, 0, 0, 0, 60, 120, 0, 0, 100, 200, OP_DONE]
+            [
+                OP_BIG_ZOOM,
+                20,
+                0,
+                0,
+                0,
+                0,
+                60,
+                120,
+                0,
+                0,
+                100,
+                200,
+                OP_DONE
+            ]
         );
         big.texture = false;
         assert_eq!(with_big(&[big], &[grown]), [OP_DONE]);
@@ -12517,8 +12583,8 @@ mod tests {
         assert_eq!(
             seen.bodies[0].1,
             [
-                &[OP_BIG_SHOW, 3, 100, 100, 100, 0, 100, 0][..],
-                &[OP_PICTURE_ERASE, PICTURE_BIG],
+                &[OP_BIG_SHOW, 2, 3, 100, 100, 100, 0, 100, 0][..],
+                &[OP_PICTURE_ERASE, PICTURE_BIG | 2],
                 &off,
                 &[OP_RETURN],
             ]
@@ -13165,6 +13231,7 @@ mod tests {
             code,
             [
                 OP_BIG_SHOW,
+                17,
                 0,
                 100,
                 100,
@@ -13175,10 +13242,11 @@ mod tests {
                 OP_WINDOW_COVER,
                 2,
                 OP_PICTURE_ERASE,
-                PICTURE_BIG,
+                PICTURE_BIG | 17,
                 OP_WINDOW_COVER,
                 0,
                 OP_BIG_SHOW,
+                5,
                 1,
                 100,
                 100,
@@ -13205,7 +13273,13 @@ mod tests {
             .unwrap();
         assert_eq!(
             &code[code.len() - 5..],
-            [OP_PICTURE_ERASE, PICTURE_BIG, OP_WINDOW_COVER, 0, OP_DONE]
+            [
+                OP_PICTURE_ERASE,
+                PICTURE_BIG | 17,
+                OP_WINDOW_COVER,
+                0,
+                OP_DONE
+            ]
         );
         // A game without windows gets none: in its ROM the opcode ends the
         // page.

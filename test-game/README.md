@@ -43,8 +43,9 @@ cannot show, which it drops and the build lists, one that changes the
 map's ChipSet, which it drops too, and one with letters outside ASCII,
 which it draws or shows plain. And a case that puts six small pictures
 up on the meadow at once and slides two of them, one that fades a
-curtain over the whole screen out without waiting for it, and one that
-types boxes in the System's colours and at three speeds. The database has three
+curtain over the whole screen out without waiting for it, one that puts
+a drape over the curtain and takes it down to show the curtain again, and
+one that types boxes in the System's colours and at three speeds. The database has three
 actors —the Hero, Alda and Bram, who is in no party— and one item, the
 Sword, for the cases that read an actor's stats; and Zoë Peña, the Poción
 Ácida and the Avispón, an actor, an item and the one enemy of the first

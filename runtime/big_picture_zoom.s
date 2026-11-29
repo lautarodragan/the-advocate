@@ -236,24 +236,16 @@ load:
 
 ; `OP_BIG_ZOOM`: `OP_BIG_MOVE`'s operands, and the size it goes to. Enters
 ; with Y on the operands and leaves it past them. On a picture without a
-; texture —the number can show another one by then— it is the move alone.
+; texture —the number can show another one by then— it is the move alone,
+; and on one that is not up —under the one up, or none— only that.
 .proc big_zoom
 .a8
 .i16
-    phy
-    rep #$20
-.a16
-    tya
-    clc
-    adc #9                      ; past OP_BIG_MOVE's
-    tay
-    sep #$20
-.a8
-    lda [code_ptr], y
-    sta f:BIG_MAG_TO
-    ply
     jsl f:big_move + FAST
-    iny                         ; the size
+    lda [code_ptr], y           ; the size
+    iny
+    bcc done                    ; `big_move` moved none up
+    sta f:BIG_MAG_TO
     lda f:BIG_FLAGS
     and #BIG_TEXTURE            ; and BIG_ON: `big_load` clears it otherwise
     beq done

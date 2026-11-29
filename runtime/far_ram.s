@@ -1067,8 +1067,8 @@ PIC_BEHIND      = $10
 
 ; --- the big picture: the one in the background layer ---------------------------
 ;
-; See big_picture.s. One at a time —no scene of the game shows two big ones
-; at once—, and the ramp of its `MovePicture` is `PIC_RAMP` at `PIC_BIG`,
+; See big_picture.s. One at a time on screen, and one more remembered under
+; it —`BIG_UNDER`—, and the ramp of its `MovePicture` is `PIC_RAMP` at `PIC_BIG`,
 ; which was the slots' one too until they got one each: its tone and
 ; transparency go through `PIC_FROM` and `PIC_TO`, and what only it moves
 ; —the scroll and the wave— through its own bytes here.
@@ -1089,6 +1089,19 @@ BIG_Y_FROM    = BIG_IMG + $0B          ; word: where the ramp's started
 BIG_DY        = BIG_IMG + $0D          ; how far it goes from there
 BIG_WAVE_FROM = BIG_IMG + $0E
 BIG_WAVE_TO   = BIG_IMG + $0F
+; Its number in RM2k, and the one under it: the big picture of a lower
+; number the one shown covers, which comes back when it goes —Desert
+; Nightmare's notes over its menu's burning face—. One level: its number,
+; 0 for none, its entry and what `big_show` takes, r, g, b, transparency,
+; saturation and wave, in BIG_TONE's order.
+.pushseg
+.segment "FARBSS"
+BIG_NUM: .res 1
+BIG_UNDER: .res 8
+.popseg
+BIG_UNDER_NUM  = BIG_UNDER + $00
+BIG_UNDER_IMG  = BIG_UNDER + $01
+BIG_UNDER_TONE = BIG_UNDER + $02
 ; The flags. BIG_ON is bit 0, so `lsr` leaves it in the carry; BIG_WAVE_ON
 ; is HDMA channel 4's bit, so it goes straight into HDMAEN; BIG_PENDING is
 ; bit 7, so `bpl` asks for it.

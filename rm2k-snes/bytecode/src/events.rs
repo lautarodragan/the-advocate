@@ -262,19 +262,22 @@ bytecode! {
     /// put BG1 in mode 1 with the picture; its place is in the layer, so it has no
     /// position. The tone is RM2k's, 100 neutral; `transparency` darkens it, since
     /// there is only black under it; `saturation` is RM2k's, 100 neutral; `wave`
-    /// is the strength of RM2k's wave effect, 0 for none. `OP_PICTURE_ERASE` with
-    /// slot $80 takes it down.
+    /// is the strength of RM2k's wave effect, 0 for none. `number` is the
+    /// picture's number in RM2k, 1 to 127: the console remembers the one
+    /// under the one shown —one level— and shows it again when the top one
+    /// goes. `OP_PICTURE_ERASE` with slot $80 plus the number takes it down.
     OP_BIG_SHOW = 0x3D (
-        image: byte, red: byte, green: byte, blue: byte, transparency: byte,
-        saturation: byte, wave: byte,
+        number: byte, image: byte, red: byte, green: byte, blue: byte,
+        transparency: byte, saturation: byte, wave: byte,
     );
 
     /// And its `MovePicture`: the tone, the transparency, the centre's `y` on
     /// RM2k's screen —it scrolls the layer up or down; sideways it does not move—
     /// and the wave's strength it goes to in `frames`, and the saturation it
-    /// takes at once.
+    /// takes at once. Of picture `number`: one under the one shown takes that
+    /// tone at once, unseen.
     OP_BIG_MOVE = 0x3E (
-        red: byte, green: byte, blue: byte, transparency: byte, frames: byte,
+        number: byte, red: byte, green: byte, blue: byte, transparency: byte, frames: byte,
         y: signed word, wave: byte, saturation: byte,
     );
 
@@ -313,7 +316,7 @@ bytecode! {
     /// carries with a mode 7 texture: the console shows it still in mode 1 and
     /// zooms it in mode 7. See `big_picture.s` in the runtime.
     OP_BIG_ZOOM = 0x43 (
-        red: byte, green: byte, blue: byte, transparency: byte, frames: byte,
+        number: byte, red: byte, green: byte, blue: byte, transparency: byte, frames: byte,
         y: signed word, wave: byte, saturation: byte, size: byte,
     );
 
