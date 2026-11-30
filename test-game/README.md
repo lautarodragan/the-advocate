@@ -91,9 +91,10 @@ saves with it; and the library, whose long book runs the cartridge's text
 past a bank.
 And a title, a dusk too busy for the console's 8-bit title, so its 4bpp
 path is the game's own; and the camp, where a save point keeps the game
-and Wren and Bartholomew, actors with faces, join the party; a barrel of
-stores, a pedlar and a junk dealer whose items go past the cartridge's
-255th; a night watch who takes saving, the menu or running away off-limits;
+and Wren and Bartholomew, actors with faces, join the party —Wren wearing
+her vest and handing over her spare gear, and their experience five and
+four digits wide—; a barrel of stores, a larder, a heap of trinkets, a
+pedlar and a junk dealer whose items go past the cartridge's 255th; a night watch who takes saving, the menu or running away off-limits;
 a fire-eater who singes the party; and a tinker whose two shops in a row tell
 the page whether something was bought.
 
@@ -423,6 +424,17 @@ which only that game had:
                         saving from it, the night watch's permissions, B
                         halfway through a step, the HP the fire-eater left,
                         and End Game, "Yes" back to the title
+    test_items_screen.py
+                        the items screen with the camp's stores: its
+                        goldens, the Way Home used and not used up, the
+                        grey Ladle, the Herb Tea's actor choice, the list
+                        scrolling, frame by frame, and an arrow held over
+                        the heap's long list
+    test_equipment.py   Wren's equipment: who to equip on the menu, her
+                        slots and lists, a knife taken, the two-handed
+                        spear and the shield, the empty line, the colours
+                        of what would result, the save, and every frame of
+                        each press
     test_shop_branches.py
                         the tinker's two shops, `OpenShop` with its
                         "bought" and "did not buy" branches: leaving,

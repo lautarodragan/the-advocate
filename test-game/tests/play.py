@@ -289,16 +289,28 @@ def forget_saves(sess):
 
 def join_the_campers(sess):
     """From the camp's landing, Wren and then Bartholomew talked to, and
-    their boxes closed: the party is the Hero, Wren and Bartholomew."""
+    their boxes closed —Wren's two: she joins, and hands over her spare
+    gear—: the party is the Hero, Wren and Bartholomew."""
     for direction in ("left", "up"):
         sess.walk_until_blocked(direction)
         for _ in range(INSIST):
             sess.press("a")
             if sess.running_a_page():
                 break
-        sess.until("the box", sess.box_up, 300)
-        sess.press("a")
-        sess.until_control()
+        close_the_boxes(sess)
+
+
+def close_the_boxes(sess, limit=600):
+    """Each box of the running page closed with A, until the player has
+    control."""
+    for _ in range(limit):
+        if sess.has_control():
+            return
+        if sess.box_up():
+            sess.press("a")
+        else:
+            sess.run(1)
+    raise AssertionError("%d ticks and the page still runs" % limit)
 
 
 def menu_row(sess, command):

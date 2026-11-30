@@ -4,7 +4,7 @@ Until 2026-10-15 the cartridge's item tables were indexed with a byte, and
 the converter left out the ones past the 255th —the task
 `the-item-index-in-16-bits`—. The database has items 42 to 300, written by
 a script, and the cartridge carries every item some page gives or some
-shop sells: the camp's junk dealer sells 42 to 280, so it carries 264 with
+shop sells: the camp's junk dealer sells 42 to 274, so it carries 264 with
 what the other cases give, and the last ones are past a byte. An item some
 other case starts giving moves the Ladle up a place: the junk dealer's list
 is what gives it back, one shorter per new item. The Ladle, 292, is exactly the 255th place,
