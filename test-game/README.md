@@ -39,7 +39,9 @@ walkable. And the yard, 100x100 of grass with a lattice of flowers, where
 the routes walk: a walker, a ghost with no graphic, a keeper in a pen of
 bushes for the diagonals, a row of bushes and a short hedge, a mat that
 says so when stepped on, a chest and some petals, a talker, a cart drawn
-facing one way, and a hopper on a bush. The showcase's ChipSet gives its first four tiles a
+facing one way, and a hopper on a bush. And the gallery, the same grass
+with no character but the hero, so that its sprite palettes are for the
+pictures its director shows. The showcase's ChipSet gives its first four tiles a
 terrain each. And the crossing, four cells
 with two events standing on each, where every one whose trigger matches
 fires. And a common event that shows a box with escapes the console
@@ -304,6 +306,10 @@ graphics a route changes to— on the yard:
                         a hop in place on a bush, the hero's and the
                         hopper's
     test_hidden_hero.py `PlayerVisibility`: hidden, and back
+    test_gallery.py     the gallery's pictures, `Caption` and `Rec`: two at
+                        once, `MovePicture`'s tone and transparency, by
+                        variables, stuck to the map while it pans, and back
+                        from a battle and from the menu
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

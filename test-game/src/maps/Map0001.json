@@ -258,7 +258,7 @@
             {"code": "Teleport", "indent": 5, "parameters": [15, 10, 6, 1]},
             {"code": "END", "indent": 5},
             {"code": "ShowChoiceOption", "indent": 4, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 5, "string": "Frost/Forest/Yard", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 5, "string": "Frost/Forest/Yard/Gallery", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 5, "string": "Frost", "parameters": [0]},
             {"code": "Teleport", "indent": 6, "parameters": [16, 9, 7, 2]},
             {"code": "END", "indent": 6},
@@ -267,6 +267,9 @@
             {"code": "END", "indent": 6},
             {"code": "ShowChoiceOption", "indent": 5, "string": "Yard", "parameters": [2]},
             {"code": "Teleport", "indent": 6, "parameters": [29, 50, 50, 3]},
+            {"code": "END", "indent": 6},
+            {"code": "ShowChoiceOption", "indent": 5, "string": "Gallery", "parameters": [3]},
+            {"code": "Teleport", "indent": 6, "parameters": [30, 20, 15, 3]},
             {"code": "END", "indent": 6},
             {"code": "ShowChoiceOption", "indent": 5, "string": "", "parameters": [4]},
             {"code": "END", "indent": 6},
@@ -784,7 +787,7 @@
             {"code": "ShowChoiceEnd", "indent": 3},
             {"code": "END", "indent": 3},
             {"code": "ShowChoiceOption", "indent": 2, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 3, "string": "Turns/Jumps", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 3, "string": "Turns/Jumps/Pictures", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 3, "string": "Turns", "parameters": [0]},
             {"code": "ShowChoice", "indent": 4, "string": "hero-diagonal/hero-diagonal-second-leg/hero-faces-himself/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 4, "string": "hero-diagonal", "parameters": [0]},
@@ -929,6 +932,36 @@
             {"code": "ShowChoiceOption", "indent": 6, "string": "", "parameters": [4]},
             {"code": "END", "indent": 7},
             {"code": "ShowChoiceEnd", "indent": 6},
+            {"code": "END", "indent": 6},
+            {"code": "ShowChoiceOption", "indent": 5, "string": "", "parameters": [4]},
+            {"code": "END", "indent": 6},
+            {"code": "ShowChoiceEnd", "indent": 5},
+            {"code": "END", "indent": 5},
+            {"code": "ShowChoiceOption", "indent": 4, "string": "", "parameters": [4]},
+            {"code": "END", "indent": 5},
+            {"code": "ShowChoiceEnd", "indent": 4},
+            {"code": "END", "indent": 4},
+            {"code": "ShowChoiceOption", "indent": 3, "string": "Pictures", "parameters": [2]},
+            {"code": "ShowChoice", "indent": 4, "string": "picture-two/picture-hue/picture-variable/More", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 4, "string": "picture-two", "parameters": [0]},
+            {"code": "CallEvent", "indent": 5, "parameters": [1, 13, 123]},
+            {"code": "END", "indent": 5},
+            {"code": "ShowChoiceOption", "indent": 4, "string": "picture-hue", "parameters": [1]},
+            {"code": "CallEvent", "indent": 5, "parameters": [1, 13, 124]},
+            {"code": "END", "indent": 5},
+            {"code": "ShowChoiceOption", "indent": 4, "string": "picture-variable", "parameters": [2]},
+            {"code": "CallEvent", "indent": 5, "parameters": [1, 13, 125]},
+            {"code": "END", "indent": 5},
+            {"code": "ShowChoiceOption", "indent": 4, "string": "More", "parameters": [3]},
+            {"code": "ShowChoice", "indent": 5, "string": "picture-map/picture-battle/picture-menu", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 5, "string": "picture-map", "parameters": [0]},
+            {"code": "CallEvent", "indent": 6, "parameters": [1, 13, 126]},
+            {"code": "END", "indent": 6},
+            {"code": "ShowChoiceOption", "indent": 5, "string": "picture-battle", "parameters": [1]},
+            {"code": "CallEvent", "indent": 6, "parameters": [1, 13, 127]},
+            {"code": "END", "indent": 6},
+            {"code": "ShowChoiceOption", "indent": 5, "string": "picture-menu", "parameters": [2]},
+            {"code": "CallEvent", "indent": 6, "parameters": [1, 13, 128]},
             {"code": "END", "indent": 6},
             {"code": "ShowChoiceOption", "indent": 5, "string": "", "parameters": [4]},
             {"code": "END", "indent": 6},
@@ -2083,6 +2116,48 @@
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 65, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
+          ]
+        },
+        {
+          "id": 123,
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 66, 0]},
+            {"code": "Teleport", "parameters": [30, 20, 15]}
+          ]
+        },
+        {
+          "id": 124,
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 67, 0]},
+            {"code": "Teleport", "parameters": [30, 20, 15]}
+          ]
+        },
+        {
+          "id": 125,
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 68, 0]},
+            {"code": "Teleport", "parameters": [30, 20, 15]}
+          ]
+        },
+        {
+          "id": 126,
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 69, 0]},
+            {"code": "Teleport", "parameters": [30, 20, 15]}
+          ]
+        },
+        {
+          "id": 127,
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 70, 0]},
+            {"code": "Teleport", "parameters": [30, 20, 15]}
+          ]
+        },
+        {
+          "id": 128,
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 71, 0]},
+            {"code": "Teleport", "parameters": [30, 20, 15]}
           ]
         }
       ]

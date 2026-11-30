@@ -86,6 +86,9 @@ to = [17, 14, 20, 1]
 [[guide.map]]
 label = "Yard"
 to = [29, 50, 50, 3]
+[[guide.map]]
+label = "Gallery"
+to = [30, 20, 15, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -167,6 +170,11 @@ cases = ["lock-hero", "lock-hero-route", "lock-hero-talks", "tram-fixed",
          "jump-final-event", "jump-final-wait", "jump-teleport-in-air",
          "jump-hero-fast", "jump-hero-slow", "jump-in-place-hero",
          "hop-in-place", "hero-hidden", "hero-reappears", "hero-visible"]
+
+[[tester.group]]
+label = "Pictures"
+cases = ["picture-two", "picture-hue", "picture-variable", "picture-map",
+         "picture-battle", "picture-menu"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same
