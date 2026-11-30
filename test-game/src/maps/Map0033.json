@@ -11,6 +11,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "layer": "same",
           "event_commands": [
             {"code": "OpenSaveMenu"}
@@ -87,6 +88,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "layer": "same",
           "event_commands": [
             {"code": "ShowMessage", "string": "The barrel holds the camp's stores, and a purse."},
@@ -112,6 +114,7 @@
                       "item": false, "actor": false, "timer": false},
             "switch_a_id": 1754
           },
+          "move_type": "stationary",
           "layer": "same",
           "event_commands": [
             {"code": "ShowMessage", "string": "The barrel is empty."}
