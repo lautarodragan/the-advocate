@@ -81,8 +81,9 @@ LINE_EXCEPTIONS = {
      '"; fourteen maps and no more: with the whole of Lashe City it is 33"'),
 }
 
-# Files that are not text, or that are not ours.
-NOT_TEXT = (".png", ".lock")
+# Files that are not text, or that are not ours: the pictures, the test
+# game's music and sounds, and the lock.
+NOT_TEXT = (".png", ".mid", ".wav", ".lock")
 
 
 def _blank(text):

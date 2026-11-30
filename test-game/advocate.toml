@@ -115,7 +115,15 @@ font = "low-variable"
 
 [music]
 jumps_that_never_happen = []
-apart_themes = []
+# The musicians' theme is apart on the lawn, map 42: the piper's `PlayBGM`
+# uploads it alone with the lawn's effects, and the bandstand's theme,
+# which the lawn plays, goes until the next `PlayBGM`. Both themes fill
+# the ARAM together —the bandstand's package carries both—, so beside the
+# lawn's effects they do not fit, which is what
+# `tests/test_music_package.py` needs for that path to run.
+apart_themes = [
+    { map = 42, themes = ["Rv540-1"] },
+]
 effect_slots_of_first_copies = 0
 
 [events]

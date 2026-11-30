@@ -82,6 +82,21 @@ to = [16, 9, 7, 2]
 [[guide.map]]
 label = "Forest"
 to = [17, 14, 20, 1]
+# The middle, facing the ledger two cells down: the fiddler and the singer
+# three up and to either side, the doors west, east and north. And its
+# three rooms, each beside its door back.
+[[guide.map]]
+label = "Bandstand"
+to = [41, 10, 10, 3]
+[[guide.map]]
+label = "Bandstand's lawn"
+to = [42, 17, 10, 4]
+[[guide.map]]
+label = "Bandstand's shed"
+to = [44, 2, 10, 2]
+[[guide.map]]
+label = "Bandstand's hall"
+to = [45, 10, 12, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -133,6 +148,10 @@ cases = ["screen-letters", "screen-letters-shop", "screen-letters-battle"]
 [[tester.group]]
 label = "Battle"
 cases = ["revived-conditions"]
+
+[[tester.group]]
+label = "Music"
+cases = ["effect-after-fade"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same

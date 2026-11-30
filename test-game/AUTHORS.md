@@ -1,6 +1,6 @@
 # The test game's assets, and whose they are
 
-Every picture in this folder but the `Picture/`, `Panorama/` and `Title/` ones and
+Every picture and sound in this folder but the `Picture/`, `Panorama/` and `Title/` ones and
 `ChipSet/Winter.png`, which are this project's own, comes from **EasyRPG's RTP**, the free
 replacement for RPG Maker 2000's run-time package:
 <https://github.com/EasyRPG/RTP>, taken at commit `993d88c`
@@ -31,6 +31,21 @@ this file: the RTP's `COPYING`, unchanged.
 | `Panorama/Stars.png` | 2026 | this project | CC0 | none | ours: a 320x240 night sky that loops on x —bands of blue, stars, a moon and hills—, 11 colours, drawn by a script for `tests/test_terrace.py` |
 | `Panorama/Dawn.png` | 2026 | this project | CC0 | none | ours: a 320x240 dawn —bands from purple to yellow, a sun, clouds and hills—, 8 colours, drawn by a script for `tests/test_panorama_swap.py` |
 | `Title/Title.png` | 2026 | this project | CC0 | none | ours: a 320x240 title —bands of teal, a pale sun, two hills and an empty plate—, 10 colours, drawn by a script for the `lint` cartridge of `advocate.toml`, the only one with a title |
+| `Music/Estro4-2.mid` | 1711; sequenced 2016 | Antonio Vivaldi; typeset and sequenced by the Mutopia Project | public domain | <https://www.mutopiaproject.org/ftp/VivaldiA/O3/vivaldi-o3/> | none: L'estro armonico, Op. 3 No. 4 (RV 550), Mutopia's `4/score-2.mid`, byte for byte, renamed |
+| `Music/Rv540-1.mid` | 18th century; sequenced 2013 | Antonio Vivaldi; typeset and sequenced by the Mutopia Project | public domain | <https://www.mutopiaproject.org/ftp/VivaldiA/rv540/> | none: the Concerto in D minor for viola d'amore and lute, RV 540, Mutopia's `score-1.mid`, byte for byte, renamed |
+| `Music/Estro5-1.mid` | 1711; sequenced 2016 | Antonio Vivaldi; typeset and sequenced by the Mutopia Project; changed by this project | public domain | <https://www.mutopiaproject.org/ftp/VivaldiA/O3/vivaldi-o3/> | its instruments: L'estro armonico, Op. 3 No. 5 (RV 519), Mutopia's `5/score-1.mid` with its program changes turned from violins to a harpsichord and from violas to a nylon guitar —each in its place, the same length—, so the test game has a theme whose samples no other shares, for `tests/test_music_package.py`; the change is CC0, like this project's own pictures |
+| `Sound/Bell.wav` | 2023 | lavendersiren | CC0 | <https://jingloria.wertercatt.com/dungeoncrashers/index.html> | none: the RTP's file, byte for byte |
+| `Sound/Chime1.wav` | 2022 | JosephSeraph | CC0 | <https://twitter.com/SeraphCircle> | none: the RTP's file, byte for byte |
+| `Sound/Decision2.wav` | 2016 | celestialghost8 | CC0 | <http://opengameart.org/content/8bit-sfx> | none: the RTP's file, byte for byte |
+| `Sound/Knock.wav` | 2024 | nightskypatr0l | CC0 | <https://stanleycommz.carrd.co/> | none: the RTP's file, byte for byte |
+
+**The music is not the RTP's**: the MIDIs in `Music/` are the
+[Mutopia Project](https://www.mutopiaproject.org)'s sequences of Vivaldi,
+which it publishes in the public domain, as its listing of the composer
+says: <https://www.mutopiaproject.org/cgibin/make-table.cgi?Composer=VivaldiA>.
+The composition is public domain by age, and Mutopia's typesetting and
+MIDI by its licence; what the cartridge plays them with is the SoundFont
+the build is given, which is the machine's and not in this folder.
 
 **The files are not changed; the cartridge does change them.** What the
 console cannot show —more colours in the message window than its palette

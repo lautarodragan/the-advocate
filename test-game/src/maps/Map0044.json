@@ -1,0 +1,137 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Back to the bandstand",
+      "x": 1,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "touched",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "Teleport",
+              "parameters": [
+                41,
+                17,
+                10,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Bell-ringer",
+      "x": 6,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "PlayBGM",
+              "parameters": [
+                0,
+                100,
+                100,
+                50
+              ],
+              "string": "Estro4-2"
+            },
+            {
+              "code": "PlaySound",
+              "parameters": [
+                100,
+                100,
+                50
+              ],
+              "string": "Knock"
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                5
+              ]
+            },
+            {
+              "code": "PlaySound",
+              "parameters": [
+                100,
+                100,
+                50
+              ],
+              "string": "Bell"
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                5
+              ]
+            },
+            {
+              "code": "PlaySound",
+              "parameters": [
+                100,
+                100,
+                50
+              ],
+              "string": "Chime1"
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                5
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "To the hall, with its theme",
+      "x": 2,
+      "y": 1,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "touched",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "PlayBGM",
+              "parameters": [
+                0,
+                100,
+                100,
+                50
+              ],
+              "string": "Estro5-1"
+            },
+            {
+              "code": "Teleport",
+              "parameters": [
+                45,
+                10,
+                12,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

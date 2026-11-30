@@ -1,0 +1,14 @@
+{
+  "event_commands": [
+    {"code": "PlaySound", "parameters": [100, 100, 50], "string": "Decision2"},
+    {"code": "Wait", "parameters": [10]},
+    {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Rv540-1"},
+    {"code": "Wait", "parameters": [10]},
+    {"code": "FadeOutBGM", "parameters": [2000]},
+    {"code": "Wait", "parameters": [17]},
+    {"code": "PlaySound", "parameters": [100, 100, 50], "string": "Decision2"},
+    {"code": "Wait", "parameters": [20]},
+    {"code": "PlaySound", "parameters": [100, 100, 50], "string": "Decision2"},
+    {"code": "Wait", "parameters": [20]}
+  ]
+}

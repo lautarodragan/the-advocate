@@ -13,10 +13,8 @@ export PATH := if path_exists(local_tools / "bin") == "true" { local_tools / "bi
 
 # The SoundFont the converter makes the music with. It belongs to the
 # machine, so it comes in a variable, like `SOUNDFONT` for the audio tests,
-# and there is no default. The game has no music yet, but the converter asks
-# for one all the same; and once it has, the samples end up in the
-# cartridge, so for the cartridge to be distributable the SoundFont has to be
-# a free one.
+# and there is no default. Its samples end up in the cartridge, so for the
+# cartridge to be distributable the SoundFont has to be a free one.
 export SOUNDFONT := env_var_or_default("SOUNDFONT", "")
 
 # The game out of `src/`, into `build/game/` —the RM2k files, with the
@@ -47,7 +45,7 @@ game:
   mkdir -p build
   advocate export src build/game
   cp src/RPG_RT.ini build/game/
-  cp -r ChipSet CharSet FaceSet Monster Panorama Picture System Title build/game/
+  cp -r ChipSet CharSet FaceSet Monster Music Panorama Picture Sound System Title build/game/
   advocate import --game-dir build/game
 
 # `--rtp-dir` an empty directory: the game uses nothing from any RTP, and
@@ -130,9 +128,10 @@ lint: cartridges
 # the ports' `just deliver`: `test-game.sfc`, its `.sfc.dbg` for Mesen2's
 # debugger, the `runtime/` it was assembled from —Mesen2 finds the source
 # going up folders from the `.dbg`— and a `README.txt` with the commits and
-# what is passed as what to look at. No `.msu` and no tracks: the game has
-# no music nor battles yet, and its cartridges build without tracks. The
-# previous build's files are overwritten, and whatever else is there stays.
+# what is passed as what to look at. No `.msu` and no tracks: its
+# cartridges build without tracks, and without its `.msu` the ROM plays and
+# draws everything from the cartridge. The previous build's files are
+# overwritten, and whatever else is there stays.
 #
 # `SHARED` belongs to the machine, like `SOUNDFONT`: the ports' is in their
 # `machine.just`, and this has no default. It refuses with uncommitted
