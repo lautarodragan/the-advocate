@@ -87,6 +87,15 @@ to = [17, 14, 20, 1]
 [[guide.map]]
 label = "Grove"
 to = [43, 10, 1, 3]
+# West of the bridge, facing it: more events than the RAM holds.
+[[guide.map]]
+label = "Bridge"
+to = [18, 2, 10, 2]
+# Left of the switch panel, facing it; the miller on the right counts the
+# millstone's turns.
+[[guide.map]]
+label = "Mill"
+to = [19, 9, 5, 2]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

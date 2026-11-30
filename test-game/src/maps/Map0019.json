@@ -1,0 +1,85 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Panel",
+      "x": 10,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 40,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                2000,
+                2000,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2000
+          },
+          "character_index": 34,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                2000,
+                2000,
+                1
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Miller",
+      "x": 13,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ShowMessage",
+              "string": "The millstone has turned"
+            },
+            {
+              "code": "ShowMessage_2",
+              "string": "\\V[2000] times."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

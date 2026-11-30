@@ -58,6 +58,22 @@ flags = ["--no-title", "--vblank-probe"]
 cases = ["terrace", "grove"]
 excluded_cases = []
 
+# A port that turns L and R's speed off, `--no-speed-keys`: the hero always
+# walks at the game's speed, as in RM2k. It is a port's choice and not a
+# situation a game's content can make, so it stays a flag in a cartridge's
+# `flags`, which is where a port would put it, and not a project key: a key
+# is the whole game's, and the test game needs both sides, `release` with
+# them and this without. The clearing, map 4, empty, is somewhere to walk.
+# See `tests/test_no_speed_keys.py`.
+[cartridges.no-speed-keys]
+start_map = 4
+party = []
+maps = [4]
+test_graphics = []
+flags = ["--no-title", "--no-speed-keys"]
+cases = []
+excluded_cases = []
+
 # Every flag the runtime assembles code on, at once, for the root's `just
 # lint`: Goombario only sees what was assembled, and the other cartridges
 # leave out what each flag adds —the root's `lint` goes over them too, for
@@ -106,9 +122,10 @@ timer_never_runs_in = []
 # `tests/test_map_picture.py`.
 map_pictures = true
 # The still events that change pose, drawn into the background a block per
-# pose: only on the anvil, map 15, whose crate is one —see
-# `tests/test_animation_flash.py`—.
-baked_events = [15]
+# pose: on the anvil, map 15, whose crate would be one but stays an object,
+# since a battle animation falls on it —see `tests/test_animation_flash.py`—;
+# and on the mill, map 19, whose switch panel is one —`tests/test_mill.py`—.
+baked_events = [15, 19]
 
 [graphics.palette_weight]
 

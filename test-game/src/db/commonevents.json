@@ -47,5 +47,16 @@
       {"code": "ControlSwitches", "parameters": [0, 1600, 1600, 1]},
       {"code": "Teleport", "parameters": [1, 10, 10, 3]}
     ]
+  },
+  {
+    "id": 7,
+    "name": "Millstone",
+    "trigger": "parallel",
+    "switch_flag": true,
+    "switch_id": 2000,
+    "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2000, 2000, 1, 0, 1, 0]},
+      {"code": "Wait", "parameters": [5]}
+    ]
   }
 ]

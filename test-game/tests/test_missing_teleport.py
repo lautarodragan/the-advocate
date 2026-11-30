@@ -16,6 +16,12 @@ compiler the same as a map left out—, and turns 1402 on.
 
 Seen red with the tools before the change: the box opens with the screen
 erased and black.
+
+It is A Blurred Line's `test_teleport_to_a_missing_map.py` too, which
+asked the same of a map no cartridge carried —the box opens, the page waits
+for it and goes on after it, the hero stays— on a cartridge of its own,
+`test-teleport-missing`. Test and cartridge were deleted on 2026-11-29 for
+this one: `tasks/the-move-the-small-cartridges.md` in the-advocate-work.
 """
 
 from rm2k_snes_harness import MESSAGE_SHOWN
@@ -40,6 +46,7 @@ def test_the_box_of_a_missing_map_is_seen(core):
         sess.advance()
     assert not sess.byte("SCREEN_ERASED"), "the box is up over an erased screen"
     assert lit(sess), "the box is up and the screen is black"
+    assert not sess.switch(AFTER_JUMP), "the page went on past an open box"
     sess.press("a")
     sess.until("with control", sess.has_control, 300)
     assert sess.switch(AFTER_JUMP), "the page did not go on past its Teleport"

@@ -38,7 +38,13 @@ the middle whose events swap its ChipSet for a winter's and for one that
 lets the hero through the hedge, and back. And the forest, 30x22: 2x2
 trees whose crowns the hero walks behind and whose trunks block, a pond with deep water in the middle and a dirt path, on
 its own ChipSet entry, the Exterior with those trunks and the water not
-walkable. The showcase's ChipSet gives its first four tiles a
+walkable. And the bridge, on the forest's ChipSet, 72x20 and written by a
+script: two ponds with a bridge of planks across, whose rotten ones drop
+the hero into the water and onto the shore, and a road home on its east
+edge, 146 events where the console's RAM holds 120. And the mill, the
+anvil's bare field with a switch panel drawn into the background, whose
+two pages start and stop the millstone, a parallel common event that
+counts its turns, and a miller who says how many. The showcase's ChipSet gives its first four tiles a
 terrain each. And the crossing, four cells
 with two events standing on each, where every one whose trigger matches
 fires. And a common event that shows a box with escapes the console
@@ -77,7 +83,8 @@ battle and is raised.
     LICENSE-CC-BY-4.0.txt
                         the license most of them are under
     advocate.toml       its cartridges, like a port's: `release`,
-                        `test-vblank` with the vblank's probe, and `lint`
+                        `test-vblank` with the vblank's probe,
+                        `no-speed-keys` without L and R, and `lint`
                         with every flag the runtime assembles code on, for
                         the root's `just lint`
     hub.toml            the meadow's hub: the guide's maps and the
