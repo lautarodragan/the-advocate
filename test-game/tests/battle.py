@@ -16,7 +16,7 @@ import functools
 import json
 import os
 
-from rm2k_snes_harness import engine
+from rm2k_snes_harness import cartridge, engine
 
 from play import go_to
 import rules
@@ -148,6 +148,12 @@ def hp(sess, actor):
 
 def sp(sess, actor):
     return actor_word(sess, "FAR_SP", actor)
+
+
+def item(sess, number):
+    """How many of item `number` the party carries, read from far RAM."""
+    return sess.console.ram(in_the_wram(sess.symbol("FAR_ITEMS")) + number,
+                            1)[0]
 
 
 def walk_into_a_battle(sess, direction, cap):
@@ -842,13 +848,13 @@ def exp_slot(sess, actor):
 def exp_and_level(sess, actor):
     k = exp_slot(sess, actor)
     assert k is not None, "actor %d has no experience slot" % actor
-    b = sess.console.ram(Symbols(sess)["FAR_EXP"] + 4 * k, 4)
+    b = sess.console.ram(in_the_wram(Symbols(sess)["FAR_EXP"]) + 4 * k, 4)
     return b[0] | (b[1] << 8) | (b[2] << 16), b[3]
 
 
 def set_exp(sess, actor, exp, level):
     k = exp_slot(sess, actor)
-    sess.console.write_ram(Symbols(sess)["FAR_EXP"] + 4 * k,
+    sess.console.write_ram(in_the_wram(Symbols(sess)["FAR_EXP"]) + 4 * k,
                           [exp & 0xFF, (exp >> 8) & 0xFF, exp >> 16, level])
 
 
@@ -892,9 +898,7 @@ def advances():
     from the space: the cartridge's `font_advance`, which the console
     measures a row with —`ba_fit`—. Until 2026-11-27 it was asked of the
     converter, `rm2k-snes-convert boxes`."""
-    import cartridges
-    from equates import engine
-    with open(cartridges.rom_of(cartridges.RELEASE), "rb") as file:
+    with open(cartridge().rom, "rb") as file:
         rom = file.read()
     at = in_the_rom(engine.number("font_advance"))
     return list(rom[at:at + 96])

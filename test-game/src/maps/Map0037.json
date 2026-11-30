@@ -290,8 +290,8 @@
               "code": "ControlSwitches",
               "parameters": [
                 0,
-                1861,
-                1861,
+                1351,
+                1351,
                 0
               ]
             }
@@ -540,6 +540,382 @@
                 0,
                 0,
                 9
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                4,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Nurse",
+      "x": 28,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeHP",
+              "parameters": [
+                0,
+                0,
+                1,
+                0,
+                20,
+                0
+              ]
+            },
+            {
+              "code": "ChangeItems",
+              "parameters": [
+                0,
+                0,
+                5,
+                0,
+                3
+              ]
+            },
+            {
+              "code": "ChangeItems",
+              "parameters": [
+                0,
+                0,
+                7,
+                0,
+                1
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                4,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Medic",
+      "x": 30,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeCondition",
+              "parameters": [
+                1,
+                8,
+                0,
+                1
+              ]
+            },
+            {
+              "code": "ChangeItems",
+              "parameters": [
+                0,
+                0,
+                8,
+                0,
+                2
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                4,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Alchemist",
+      "x": 12,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeSP",
+              "parameters": [
+                1,
+                7,
+                1,
+                0,
+                30
+              ]
+            },
+            {
+              "code": "ChangeSP",
+              "parameters": [
+                1,
+                8,
+                1,
+                0,
+                999
+              ]
+            },
+            {
+              "code": "ChangeItems",
+              "parameters": [
+                0,
+                0,
+                9,
+                0,
+                1
+              ]
+            },
+            {
+              "code": "ChangeItems",
+              "parameters": [
+                0,
+                0,
+                10,
+                0,
+                1
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                4,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Herbalist",
+      "x": 10,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeHP",
+              "parameters": [
+                1,
+                7,
+                1,
+                0,
+                250,
+                0
+              ]
+            },
+            {
+              "code": "ChangeSP",
+              "parameters": [
+                1,
+                7,
+                1,
+                0,
+                20
+              ]
+            },
+            {
+              "code": "ChangeItems",
+              "parameters": [
+                0,
+                0,
+                11,
+                0,
+                1
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                4,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Mechanic",
+      "x": 32,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeItems",
+              "parameters": [
+                0,
+                0,
+                12,
+                0,
+                1
               ]
             },
             {

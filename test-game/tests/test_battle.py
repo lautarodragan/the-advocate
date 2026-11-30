@@ -14,7 +14,7 @@ The battles are the arena's, against the Sentry (troop 4), each started by
 talking to a fighter, with the arena's team —Kael, Mira and Tobb, level 5—:
 
     the Sentry   both handlers and a branch for fleeing, with their boxes
-    the Runner   fleeing ends the page; a win turns on 1861 after it
+    the Runner   fleeing ends the page; a win turns on 1351 after it
     the Brawler  the Champion, whom nobody beats; no fleeing at all, and
                  losing goes on
     the Squire   Pell, who knows no skill, leads Mira and Tobb
@@ -40,7 +40,7 @@ PELL = 10
 # The skills, in `src/db/skills.json`.
 CLEAVE, MEND, WARD, WEAKEN, FIRESTORM = 6, 7, 8, 9, 10
 # The switch the Runner turns on after a win.
-AFTER_THE_RUNNER = 1861
+AFTER_THE_RUNNER = 1351
 
 
 def party():
@@ -266,7 +266,7 @@ def test_a_damage_skill_does_its_formula_and_costs_its_sp(core):
 
 def test_a_switch_skill_turns_on_its_switch(core):
     """`Skill::vExecute` with `type == switch`: Tobb's Ward turns on switch
-    1860 and does nothing else —no damage— for its exact cost."""
+    1350 and does nothing else —no damage— for its exact cost."""
     ward = rules.section("skills")[WARD]
     sess, fight = at_the_sentry(core)
     fight.wait("COMMAND")
@@ -391,8 +391,8 @@ def test_losing_goes_on_through_the_defeat_handler(core):
 def test_escaping_with_escape_mode_1_ends_the_page(core):
     """`escape_mode` 1 is "fleeing ends the page": `abort_on_escape` in
     easyrpg's `CommandEnemyEncounter`, which on returning from the battle
-    calls `EndEventProcessing`. The Runner turns on 1861 after its battle;
-    fleeing, 1861 stays off. The escape is forced with `BA_ESCAPE` at 100:
+    calls `EndEventProcessing`. The Runner turns on 1351 after its battle;
+    fleeing, 1351 stays off. The escape is forced with `BA_ESCAPE` at 100:
     the chance is RM2k's and the test does not want chance."""
     sess = boot(core)
     fight(sess, RUNNER)
