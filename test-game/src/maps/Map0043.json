@@ -1,0 +1,343 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Boxes",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "event_commands": [
+            {
+              "code": "TintScreen",
+              "parameters": [
+                100,
+                60,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "code": "MessageOptions",
+              "parameters": [
+                1,
+                2,
+                0,
+                0
+              ]
+            },
+            {
+              "code": "ShowMessage",
+              "string": "No window, at the bottom:"
+            },
+            {
+              "code": "ShowMessage_2",
+              "string": "letters over the crowns,"
+            },
+            {
+              "code": "ShowMessage_2",
+              "string": "over the water between them"
+            },
+            {
+              "code": "ShowMessage_2",
+              "string": "and under a sepia tint."
+            },
+            {
+              "code": "ShowMessage",
+              "string": "The crowns are the layer"
+            },
+            {
+              "code": "ShowMessage_2",
+              "string": "above, carried in the"
+            },
+            {
+              "code": "ShowMessage_2",
+              "string": "window's own cells."
+            },
+            {
+              "code": "ShowMessage",
+              "string": "Four lines again, while the"
+            },
+            {
+              "code": "ShowMessage_2",
+              "string": "water moves under the trees"
+            },
+            {
+              "code": "ShowMessage_2",
+              "string": "and two walkers go back and"
+            },
+            {
+              "code": "ShowMessage_2",
+              "string": "forth along the shore."
+            },
+            {
+              "code": "MessageOptions",
+              "parameters": [
+                1,
+                1,
+                0,
+                0
+              ]
+            },
+            {
+              "code": "ShowMessage",
+              "string": "And in the middle of the"
+            },
+            {
+              "code": "ShowMessage_2",
+              "string": "screen, four lines more,"
+            },
+            {
+              "code": "ShowMessage_2",
+              "string": "the crowns and the water"
+            },
+            {
+              "code": "ShowMessage_2",
+              "string": "under every one of them."
+            },
+            {
+              "code": "ShowMessage",
+              "string": "Three lines this time,"
+            },
+            {
+              "code": "ShowMessage_2",
+              "string": "short ones,"
+            },
+            {
+              "code": "ShowMessage_2",
+              "string": "and one more box."
+            },
+            {
+              "code": "ShowMessage",
+              "string": "The last one, of one line."
+            },
+            {
+              "code": "EraseEvent"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Left",
+      "x": 3,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "move_type": "custom",
+          "move_frequency": 6,
+          "layer": "same",
+          "move_route": {
+            "move_commands": [
+              {
+                "command_id": "walk_everywhere_on"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Right",
+      "x": 16,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "move_type": "custom",
+          "move_frequency": 6,
+          "layer": "same",
+          "move_route": {
+            "move_commands": [
+              {
+                "command_id": "walk_everywhere_on"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
