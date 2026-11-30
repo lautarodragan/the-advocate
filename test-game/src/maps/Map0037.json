@@ -2041,6 +2041,81 @@
           ]
         }
       ]
+    },
+    {
+      "id": 28,
+      "name": "Oracle",
+      "x": 36,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                8
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                9
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                29
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                11,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
     }
   ]
 }

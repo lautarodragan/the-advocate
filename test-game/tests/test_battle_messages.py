@@ -69,3 +69,23 @@ def test_the_elixir_message_is_rm2ks_rows(core):
     seen = lines(sess, engine.BA_MSG_ROW1, len(expected))
     assert [r.strip() for r in seen] == [r.strip() for r in expected], (
         "the screen says %r and RM2k %r" % (seen, expected))
+
+
+def test_a_skills_using_line_is_rm2ks_rows(core):
+    """"<who><using_message1>": the Oracle's Sense, from the window's first
+    row, and the row it does not use empty."""
+    from test_troop import ORACLE, SENSE, open_the_list
+    sess = boot(core)
+    fight(sess, ORACLE)
+    f = Fight(sess)
+    f.wait("COMMAND")
+    sense, _ = open_the_list(sess, f)
+    f.give_command(("skill", sense))
+    until_the_message_of(sess, f, "BA_MSG_SKILL")
+    skill = rules.section("skills")[SENSE]
+    assert not skill["using_message2"]
+    expected = wrap(rules.actor(KAEL).name + skill["using_message1"])
+    expected += [""] * (2 - len(expected))
+    seen = lines(sess, engine.BA_MSG_ROW1, len(expected))
+    assert [r.strip() for r in seen] == [r.strip() for r in expected], (
+        "the screen says %r and RM2k %r" % (seen, expected))

@@ -93,7 +93,8 @@ attack gets through; the Herald, who teaches a switch skill for the map
 and one for battle; the Armorer, with a weapon past the 255th item; and
 the Lamplighter, whose Wisp has 1 HP; the Bard, who plays a song before
 his battle, the Piper, who gives the battle another, and the Drainer, who
-leaves Kael short with no battle at all. The battle plays the database's
+leaves Kael short with no battle at all; and the Oracle, whose Aura
+troop has pages by switch and by variable. The battle plays the database's
 song, Vivaldi's RV 540, and the RTP's sound effects the database names.
 Each test names the column its fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a
@@ -580,7 +581,11 @@ for them.
                         and SP through the camp's save
     test_battle_messages.py
                         the messages split at the spaces, and the Medic's
-                        Elixir message on the screen
+                        Elixir message and the Oracle's Sense on the screen
+    test_troop.py       the Oracle's: Sense and Absorb, switch skills whose
+                        pages swap them, teach, count and say what the
+                        database says, and a page met all along that runs
+                        once a turn
     test_long_list.py   the Scholar's: Kael's skills past the window, which
                         scrolls just enough, and A chooses the one marked
     test_bush.py        the thicket: on a map past palette 3 the hero's
