@@ -1,0 +1,11 @@
+{
+  "event_commands": [
+    {"code": "ControlVars", "parameters": [0, 2101, 2101, 0, 0, 0, 0]},
+    {"code": "ControlVars", "parameters": [0, 2101, 2101, 2, 0, 1234, 0]},
+    {"code": "ControlVars", "parameters": [0, 2102, 2102, 0, 0, 0, 0]},
+    {"code": "ControlVars", "parameters": [0, 2103, 2103, 0, 0, 7, 0]},
+    {"code": "ShowMessage", "string": "A\\V[2101]B"},
+    {"code": "ShowMessage_2", "string": "\\V[2101] and \\v[2101], then \\V[2102]"},
+    {"code": "ShowMessage_2", "string": "The \\V[2103] is worth the same as seven."}
+  ]
+}

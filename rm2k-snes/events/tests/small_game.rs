@@ -272,3 +272,54 @@ fn the_compilation_says_what_it_degrades() {
         (Some(Some(1)), Some(Some(2)), Some("PlaySound"))
     );
 }
+
+/// A map whose pages carry more than 64 KB of text still scans: the scan
+/// only measures each page's boxes, one byte at a time, and the cartridge
+/// counts its block by `MESSAGES_STEP`, so a box past 64 KB is one the
+/// cartridge reaches. Until 2026-11-29 the scan's blocks stopped there
+/// —"this ROM's messages are … bytes"— and the test game's library, a long
+/// book over one map, did not build. The small game, copied, with map 2's
+/// first event reading two thousand boxes.
+#[test]
+fn a_map_with_more_than_64_kb_of_text_scans() {
+    let dump = std::env::temp_dir().join(format!("small-game-long-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dump);
+    copy_dir(&here().join("game"), &dump);
+    let path = dump.join("maps").join("Map0002.json");
+    let mut map: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let commands = map["events"][0]["pages"][0]["event_commands"]
+        .as_array_mut()
+        .unwrap();
+    for k in 0..2000 {
+        let lines = [
+            (10110, format!("Box {k:>4} of a long book, its line")),
+            (20110, format!("and its second line, {k:>4} of them.")),
+        ];
+        for (n, (code, line)) in lines.into_iter().enumerate() {
+            commands.insert(
+                n,
+                serde_json::json!({"code": code, "indent": 0, "string": line, "parameters": []}),
+            );
+        }
+    }
+    std::fs::write(&path, serde_json::to_string(&map).unwrap()).unwrap();
+    let request = Request::from_json(&read("scan.json"), "scan.json").unwrap();
+    let game = Game::from_dump(&dump, request.patches.clone()).unwrap();
+    let answer = scan(&game, &request);
+    std::fs::remove_dir_all(&dump).unwrap();
+    let answer = answer.expect("the scan stopped on a map with more than 64 KB of text");
+    assert!(answer.map(2).is_some());
+}
+
+fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}

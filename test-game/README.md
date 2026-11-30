@@ -64,6 +64,12 @@ troop, whose names carry letters outside ASCII for the text screens.
 And Ivo and Una, a Poison, the Phoenix and the Thorn, whose one skill
 stings the whole party, for the case where a poisoned actor falls in
 battle and is raised.
+And the reading room, whose notice board, low sign, clerk and grove sign
+put the message window in every place, with and without its background,
+with its arrow, a choice's bar, a face beside it and the layer above under
+it; the dressing room, whose wardrobe changes the System for dusk's and
+saves with it; and the library, whose long book runs the cartridge's text
+past a bank.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -76,7 +82,9 @@ battle and is raised.
                         what the map is for
       RPG_RT.ini        the game's title, for RPG Maker and EasyRPG
     ChipSet/, CharSet/, FaceSet/, System/, Sound/
-                        the pictures and the sounds, from EasyRPG's RTP
+                        the pictures and the sounds, from EasyRPG's RTP,
+                        and two pictures drawn from them: `Winter.png`
+                        and `Dusk.png`
     Music/              Vivaldi's MIDIs, the Mutopia Project's sequences
                         in the public domain, one of them with its
                         instruments changed
@@ -91,8 +99,10 @@ battle and is raised.
                         `test-vblank` with the vblank's probe,
                         `no-speed-keys` without L and R, `test-msu`
                         with everything in the `.msu` and `test-msu-rom`,
-                        its twin, and `lint` with every flag the runtime
-                        assembles code on, for the root's `just lint`
+                        its twin, `no-ink` with the reading room alone,
+                        whose boxes type no colour, and `lint` with every
+                        flag the runtime assembles code on, for the root's
+                        `just lint`
     hub.toml            the meadow's hub: the guide's maps and the
                         tester's menus, which `python3 tests/hub.py`
                         writes into `src/maps/Map0001.json`
@@ -240,6 +250,32 @@ cannot be done or would take absurdly long, which it says on that line.
                         dawn while a page carried from another map waits:
                         the picture before and after, and that the carried
                         bytecode comes through the swap byte for byte
+    test_message_window.py
+                        `MessageOptions` on the reading room: the notice
+                        board's six places, the low sign's box moving out
+                        of the hero's way, and the choice and the number
+                        that follow the window
+    test_arrow_and_bar.py
+                        the arrow of a box waiting for a key, and its
+                        blink; a choice's bar, without the window and
+                        wrapping; and the bar beside a face on each side
+    test_message_layer_above.py
+                        the grove sign's boxes without the window over the
+                        layer above, untinted and under a sepia
+    test_change_system.py
+                        the wardrobe's `ChangeSystemGraphics`: the window,
+                        its bar and its arrow with dusk's System, on both
+                        cores, and the System through a save and a reset
+    test_variable_in_text.py
+                        `\V[n]` in a box and in a choice against the number
+                        written, and `\\` drawn
+    test_long_book.py   the library's page that crosses a bank of the text
+                        block, and the one past it, drawn as the first;
+                        which they are is read from the cartridge, through
+                        `text_block.py`
+    test_compositor.py  a line length that cannot be, made up in RAM: the
+                        compositor cuts the line and writes nothing past
+                        its buffer
     test_screen_letters.py
                         Latin-1 on the text screens: Zoë's name in a box,
                         `\N[0]`, and on the menu; the Poción Ácida on the

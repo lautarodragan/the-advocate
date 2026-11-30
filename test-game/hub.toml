@@ -111,6 +111,19 @@ to = [44, 2, 10, 2]
 [[guide.map]]
 label = "Bandstand's hall"
 to = [45, 10, 12, 1]
+# Facing the notice board; the clerk is on the left, the low sign down and
+# the grove's sign on the right, each where walking that way stops.
+[[guide.map]]
+label = "Reading room"
+to = [21, 10, 7, 1]
+# Facing the wardrobe.
+[[guide.map]]
+label = "Dressing room"
+to = [22, 10, 8, 1]
+# Facing the long book.
+[[guide.map]]
+label = "Library"
+to = [23, 10, 8, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -128,7 +141,10 @@ y = 11
 label = "Boxes"
 cases = ["close-on-its-own", "colours", "escapes", "faces", "leader-name",
          "no-leader", "rename-saved", "plain-letters", "pictures",
-         "big-fade-on", "big-under"]
+         "big-fade-on", "big-under", "variable-in-text",
+         "variable-in-text-written", "backslash-in-text",
+         "backslash-in-text-blank", "choice-with-variable",
+         "choice-with-variable-written"]
 
 [[tester.group]]
 label = "Variables"

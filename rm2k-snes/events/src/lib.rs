@@ -637,7 +637,11 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
         let mut compiled = Vec::new();
         for (e, event) in map.events.iter().enumerate() {
             for (p, page) in event.pages.iter().enumerate() {
-                let mut messages = Messages::new(1, request.window());
+                // Only measured, as the test pages' below: the cartridge's
+                // offsets are `compile`'s, in its block counting by
+                // `MESSAGES_STEP`, and one byte at a time a page's own
+                // block stopped at 64 KB, which the cartridge's is not.
+                let mut messages = Messages::measuring(1, request.window());
                 let mut songs = Songs::default();
                 let mut graphics = Graphics::default();
                 let mut ctx = Ctx {
@@ -669,7 +673,10 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
         // without songs: who walks and which graphics a route changes to.
         let map = with_test_event(map.clone(), request, game);
         let me = MapEvents::new(&map, None).numbered(&map, &indices);
-        let mut messages = Messages::new(1, request.window());
+        // Measured, not capped: a map with more than 64 KB of text —the test
+        // game's library— is a map the cartridge carries, in a block of up
+        // to 512 KB.
+        let mut messages = Messages::measuring(1, request.window());
         let mut graphics = landings.graphics(map.id);
         let mut ctx = Ctx {
             game,

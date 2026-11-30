@@ -1,0 +1,7 @@
+{
+  "event_commands": [
+    {"code": "ShowMessage", "string": "A-1234B"},
+    {"code": "ShowMessage_2", "string": "-1234 and -1234, then 0"},
+    {"code": "ShowMessage_2", "string": "The 7 is worth the same as seven."}
+  ]
+}
