@@ -298,6 +298,23 @@
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
             {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
           ]
+        },
+        {
+          "id": 10,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false},
+            "variable_id": 2210,
+            "variable_value": 10
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowBattleAnimation", "parameters": [3, 10001, 1, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ShowBattleAnimation", "parameters": [3, 10001, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
         }
       ]
     },

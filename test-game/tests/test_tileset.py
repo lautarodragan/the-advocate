@@ -8,7 +8,7 @@ event compiler notes a `tileset-not-changed` loss; see its arm in
 `compile_command`.
 
 Common event 3, `Tileset`, in `src/db/commonevents.json`, asks for ChipSet
-2 —"Exterior above", the meadow's graphics with every upper tile above the
+2 —"Exterior above", the meadow's graphics with its upper tiles above the
 hero— and then turns switch 1290 on. The case `tileset` calls it: a common
 event's losses are listed, a test page's are not —they are the harness's—.
 

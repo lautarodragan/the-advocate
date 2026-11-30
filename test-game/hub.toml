@@ -197,6 +197,10 @@ to = [40, 13, 7, 4]
 [[guide.map]]
 label = "Annex"
 to = [50, 20, 4, 1]
+# Below the innkeeper, facing the counter, with the pest on the right.
+[[guide.map]]
+label = "Inn"
+to = [52, 10, 10, 1]
 # Below the save point, facing it, under a sky that scrolls on its own.
 [[guide.map]]
 label = "Observatory"
@@ -341,9 +345,9 @@ cases = ["place-fall", "place-there-and-return", "place-absent",
 [[tester.group]]
 label = "Commands"
 cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
-         "animation", "animation-drawing", "animation-event", "tint-black",
-         "tint-grey", "tint-bright", "lightning", "pan", "pan-zero",
-         "pan-rain", "shake", "shake-strong", "shake-edge", "shake-rain",
+         "animation", "animation-drawing", "animation-event", "animation-menu",
+         "tint-black", "tint-grey", "tint-bright", "lightning", "pan",
+         "pan-zero", "pan-rain", "shake", "shake-strong", "shake-edge", "shake-rain",
          "timer", "timer-zero", "timer-variable", "close", "auto-close-1",
          "auto-close-3", "waits", "wait", "branches", "transition-mosaic",
          "transition-zoom", "transition-cut", "transition-none",

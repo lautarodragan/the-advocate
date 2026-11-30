@@ -16,20 +16,31 @@ Firestorm hits all three, each with its own roll inside RM2k's range
 Flame Field by their `rating` —easyrpg's `EnemyAi`—: over its turns it does
 both.
 
+And the backdrop of a battle with the "place" one —`EnemyEncounter`'s
+backdrop at 0—: `Game_Map::SetupBattle`, the map's, as for a random
+encounter. The arena's Sentry fights so, and the arena's node names
+`Arena`: `SCN_BACKDROP`, the number that would be read from the `.msu`,
+is its number; `battle-sentry`, in `test_battle_screens.py`, is the
+screen it draws. Its other side, a map that names none, is the Inn's, in
+`test_inn.py`.
+
 These are the engine's paths of A Blurred Line's
 `test_battle_scene_drawing.py` and `test_ag7_and_the_plant.py`, whose own
-troops —its plant's, its Sector 27's— stay there as its content.
+troops —its plant's, its Sector 27's— stay there as its content; the place
+backdrop was its troop 113's in map 60, of the test page `battle-113`,
+until 2026-11-30.
 """
 
 from rm2k_snes_harness import golden
 
-from battle import (Fight, Symbols, check_turns, talk, to_the_annex,
-                    until_it_happens, until_the_battle)
+from battle import (Fight, Symbols, backdrop_number, check_turns, fight,
+                    talk, to_the_annex, until_it_happens, until_the_battle)
 from play import boot
 import rules
 
 KAEL = 7
 PYRO, WARDEN = 4, 5
+SENTRY = 18
 HUDDLE = 22
 FIRESTORM, FLAME_FIELD = 10, 22
 # The scene's buffers: 8 bytes a tile row, 64 a tile, as `scene_tick`
@@ -149,3 +160,13 @@ def test_the_drake_chooses_by_rating(core):
     kinds, _ = until_it_happens(sess, play,
                                 lambda k: {"ATTACK", "SKILL"} <= k)
     assert {"ATTACK", "SKILL"} <= kinds
+
+
+def test_a_place_battle_takes_the_maps_backdrop(core):
+    sess = boot(core)
+    fight(sess, SENTRY)
+    Fight(sess).wait("COMMAND")
+    assert sess.byte("SCN_BACKDROP") == backdrop_number("Arena"), (
+        "the Sentry's place battle chose backdrop %d, and the arena's node "
+        "names Arena, number %d"
+        % (sess.byte("SCN_BACKDROP"), backdrop_number("Arena")))
