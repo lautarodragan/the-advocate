@@ -218,7 +218,12 @@ fn a_cartridge_s_system_goes_as_system() {
             "--phasing"
         ]
     );
-    assert!(!c.get("release").unwrap().flags.iter().any(|f| f == "--system"));
+    assert!(!c
+        .get("release")
+        .unwrap()
+        .flags
+        .iter()
+        .any(|f| f == "--system"));
 }
 
 #[test]

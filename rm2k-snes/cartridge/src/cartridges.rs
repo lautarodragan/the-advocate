@@ -372,7 +372,10 @@ impl Cartridges {
         // instead of the project's —a game's cartridges are drawn with one,
         // but the test game needs a window over one colour beside its own—.
         if p.value(&key("system")).is_ok() {
-            flags.extend(["--system".to_string(), p.string(&key("system"))?.to_string()]);
+            flags.extend([
+                "--system".to_string(),
+                p.string(&key("system"))?.to_string(),
+            ]);
         }
         flags.extend(p.strings(&key("flags"))?);
         if with_enemy_hp {

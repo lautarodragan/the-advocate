@@ -143,15 +143,10 @@ fn command() -> clap::Command {
             .action(ArgAction::SetTrue)
             .help("L and R do not change the hero's speed. They are a port addition, not RM2k's"),
     )
-    .arg(
-        Arg::new("system")
-            .long("system")
-            .value_name("NAME")
-            .help(
-                "the System this cartridge starts with, instead of the project's `[graphics] \
+    .arg(Arg::new("system").long("system").value_name("NAME").help(
+        "the System this cartridge starts with, instead of the project's `[graphics] \
                  system` or the database's: a cartridge's `system` key",
-            ),
-    )
+    ))
     .arg(
         Arg::new("no_timer")
             .long("no-timer")
