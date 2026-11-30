@@ -79,9 +79,10 @@ battle and is raised.
     LICENSE-CC-BY-4.0.txt
                         the license most of them are under
     advocate.toml       its cartridges, like a port's: `release`,
-                        `test-vblank` with the vblank's probe, and `lint`
-                        with every flag the runtime assembles code on, for
-                        the root's `just lint`
+                        `test-vblank` with the vblank's probe, `test-msu`
+                        with everything in the `.msu` and `test-msu-rom`,
+                        its twin, and `lint` with every flag the runtime
+                        assembles code on, for the root's `just lint`
     hub.toml            the meadow's hub: the guide's maps and the
                         tester's menus, which `python3 tests/hub.py`
                         writes into `src/maps/Map0001.json`
@@ -272,7 +273,8 @@ And on the same day, for what no test of A Blurred Line looked at:
                         named by id— flashes them and not the hero
 
 And on 2026-11-29, the music, from A Blurred Line's `tests/rpgmaker/`, on
-the bandstand, map 41, and its lawn, shed and hall —42, 44 and 45—:
+the bandstand, map 41, and its lawn, shed and hall —42, 44 and 45—; and
+the MSU-1 path of a game that needs it, on the `test-msu` pair:
 
     test_bandstand.py   a map's song as it is entered, with its samples and
                         at the volume of its properties, the same song into
@@ -291,6 +293,15 @@ the bandstand, map 41, and its lawn, shed and hall —42, 44 and 45—:
                         completed by the next `PlayBGM`, an exit song and
                         an apart one uploaded alone, and the sound effects'
                         shared places
+    test_msu_required.py
+                        `test-msu` without its `.msu`, or with another
+                        build's, shows that it is missing and does not
+                        boot; with its own, it boots
+    test_msu_twins.py   `test-msu` against `test-msu-rom`: the boot, a
+                        battle and the bandstand's music
+    test_msu_load.py    every map of `test-msu`, loaded from the `.msu`,
+                        byte for byte against what the converter left in
+                        `raw/`
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a
