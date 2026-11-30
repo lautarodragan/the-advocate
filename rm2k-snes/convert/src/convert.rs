@@ -1925,7 +1925,6 @@ pub fn run(options: Options) -> Result<()> {
             .map(|m| emit::map_record(m, emit::access_bits(game.tree.rules.access(m.id))))
             .collect::<Result<_>>()?,
         start: start_index as i64,
-        hero_above: options.hero_above,
         speed_keys: !options.no_speed_keys,
         enemy_hp: options.enemy_hp,
         // Whether Select walks the hero through everything, for debugging.

@@ -59,6 +59,7 @@
   {"id": 53, "name": "Taste Test", "description": "Bartholomew eats.", "scope": "self", "sp_cost": 3, "power": 20, "physical_rate": 0, "magical_rate": 10, "variance": 2, "hit": 100, "affect_hp": true},
   {"id": 54, "name": "Whistle Up", "description": "Calls the camp to a tune.", "type": "switch", "sp_cost": 0, "switch_id": 1755, "occasion_battle": false, "occasion_field": true},
   {"id": 55, "name": "Forage", "description": "Looks for roots.", "type": "switch", "sp_cost": 4, "switch_id": 1756, "occasion_battle": false, "occasion_field": true},
+  {"id": 56, "name": "Field Dressing", "description": "Cuts a bandage and binds a wound.", "scope": "ally", "sp_cost": 3, "power": 20, "physical_rate": 0, "magical_rate": 10, "variance": 2, "hit": 100, "affect_hp": true, "attribute_effects": [true]},
   {"id": 57, "name": "Cloudy Mend", "description": "The draught's warmth.", "scope": "ally", "sp_cost": 0, "power": 20, "physical_rate": 0, "magical_rate": 10, "variance": 2, "hit": 100, "affect_hp": true},
   {"id": 61, "name": "Call Pell", "description": "Pell takes Mira's place.", "using_message1": " calls Pell!", "type": "switch", "sp_cost": 0, "switch_id": 1358, "occasion_field": false, "occasion_battle": true},
   {"id": 62, "name": "Bash", "description": "One of Tobb's.", "using_message1": " uses Bash!", "scope": "enemy", "sp_cost": 2, "power": 20, "physical_rate": 5, "magical_rate": 0, "variance": 3, "hit": 100, "affect_hp": true},

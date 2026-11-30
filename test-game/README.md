@@ -143,10 +143,11 @@ four digits wide—; a barrel of stores, a larder, a heap of trinkets, a
 pedlar and a junk dealer whose items go past the cartridge's 255th, and an
 armourer with the shops' second set of words; Ossie, who joins worn
 out, and Pim, who takes the Hero's place, for a party of four with skills
-to use from the menu; and a medicine chest; a night watch who takes saving, the menu or running away off-limits;
-a fire-eater whose tricks singe the party, knock Bartholomew out or
-poison everyone; and a tinker whose two shops in a row tell
-the page whether something was bought.
+to use from the menu; a medicine chest; a wasp nest to fight at; a night
+watch who takes saving, the menu or running away off-limits; a fire-eater
+whose tricks singe the party, knock Bartholomew out or poison everyone;
+and a tinker whose two shops in a row tell the page whether something was
+bought.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -537,6 +538,13 @@ which only that game had:
                         choice
     test_party_panel.py the menu's party of four scrolling a row, and the
                         party's conditions where the rows say Normal
+    test_skills_weapons.py
+                        Wren's Field Dressing carries Cut, as her knife
+                        does: grey without it, in the menu and at the wasp
+                        nest's battle, white with it
+    test_two_encounters.py
+                        two random battles on the arena's field, each
+                        enemy starting whole
     test_menu_after_battle.py
                         the menu after the arena's sentry draws the HP the
                         battle left

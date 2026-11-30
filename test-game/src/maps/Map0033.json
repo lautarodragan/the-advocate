@@ -417,6 +417,23 @@
           ]
         }
       ]
+    },
+    {
+      "id": 16,
+      "name": "Wasp Nest",
+      "x": 15,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "Wasps boil out of the nest!"},
+            {"code": "EnemyEncounter", "parameters": [0, 3, 0, 0, 1, 0]}
+          ]
+        }
+      ]
     }
   ]
 }

@@ -10,7 +10,7 @@
 //! The whole `.inc` goes twice over them, with the database of
 //! `rm2k-snes-battle`'s test game: once bare —no title, no Game Over, no
 //! picture, no animations, no battle audio, no troop pages— and once with
-//! all of it, a hero above, the enemies' HP, dead texts and a case slot.
+//! all of it, the enemies' HP, dead texts and a case slot.
 //!
 //! **The paths they guard**: what no game's build reaches. What the bytes
 //! of a real cartridge do is checked by playing them —A Blurred Line's
