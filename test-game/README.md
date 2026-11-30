@@ -93,8 +93,10 @@ attack gets through; the Herald, who teaches a switch skill for the map
 and one for battle; the Armorer, with a weapon past the 255th item; and
 the Lamplighter, whose Wisp has 1 HP; the Bard, who plays a song before
 his battle, the Piper, who gives the battle another, and the Drainer, who
-leaves Kael short with no battle at all; and the Oracle, whose Aura
-troop has pages by switch and by variable. The battle plays the database's
+leaves Kael short with no battle at all; the Oracle, whose Aura troop
+has pages by switch and by variable; the Beekeeper, whose Queen calls her
+hidden guards by her HP; the Skipper, whose Skiff casts off on turn 1; and
+the Sculptor, whose Statues taunt every three turns. The battle plays the database's
 song, Vivaldi's RV 540, and the RTP's sound effects the database names.
 Each test names the column its fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a
@@ -586,6 +588,11 @@ for them.
                         pages swap them, teach, count and say what the
                         database says, and a page met all along that runs
                         once a turn
+    test_troop_events.py
+                        pages by HP that show hidden enemies, a hidden one
+                        neither a target nor counted for winning, a turn 1
+                        page with its sound, shake and long box, and a
+                        turn page every three turns
     test_long_list.py   the Scholar's: Kael's skills past the window, which
                         scrolls just enough, and A chooses the one marked
     test_bush.py        the thicket: on a map past palette 3 the hero's

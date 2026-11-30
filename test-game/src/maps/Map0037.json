@@ -2116,6 +2116,229 @@
           ]
         }
       ]
+    },
+    {
+      "id": 29,
+      "name": "Beekeeper",
+      "x": 1,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 6,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                7
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                8
+              ]
+            },
+            {
+              "code": "ShowChoice",
+              "string": "Awake/Asleep",
+              "parameters": [
+                0
+              ]
+            },
+            {
+              "code": "ShowChoiceOption",
+              "string": "Awake",
+              "parameters": [
+                0
+              ]
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ShowChoiceOption",
+              "string": "Asleep",
+              "parameters": [
+                1
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "indent": 1,
+              "parameters": [
+                0,
+                1356,
+                1356,
+                0
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "indent": 1,
+              "parameters": [
+                0,
+                1357,
+                1357,
+                0
+              ]
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ShowChoiceEnd"
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                12,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "name": "Skipper",
+      "x": 2,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                13,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "name": "Sculptor",
+      "x": 27,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                9
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                14,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
     }
   ]
 }
