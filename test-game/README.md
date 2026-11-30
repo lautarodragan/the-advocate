@@ -52,7 +52,10 @@ bushes for the diagonals, a row of bushes and a short hedge, a mat that
 says so when stepped on, a chest and some petals, a talker, a cart drawn
 facing one way, and a hopper on a bush. And the gallery, the same grass
 with no character but the hero, so that its sprite palettes are for the
-pictures its director shows. And the workshop, 40x30 of the meadow's grass, where the
+pictures its director shows. And the promenade, 40x40 of the same grass,
+where the hero stands and walks: a pond of the ChipSet's animated water, a
+row of its three animated tiles, a crown of the layer above, four walkers
+just past the bottom of the screen and a sign on the layer above. And the workshop, 40x30 of the meadow's grass, where the
 tester's event and command cases happen: a Mover and his Twin, a Still who says two
 boxes, a chest that shows by a variable and opens with the Key, and a
 Director with no graphic whose autostart pages, chosen by variable 2210, are
@@ -469,6 +472,11 @@ graphics a route changes to— on the yard:
                         the screen scrolled, a sunrise's tone from black,
                         the waves under a box, and the yard left the same
                         after one
+    test_promenade.py   the hero standing under the layer above, with
+                        walkers just past the bottom of the screen and
+                        behind a sign on the layer above; and halfway along
+                        a walk, by the water and the animated tiles on the
+                        step they change on, and on the yard mid-scroll
 
 And from A Blurred Line's events and commands, on 2026-11-29, on the
 workshop:

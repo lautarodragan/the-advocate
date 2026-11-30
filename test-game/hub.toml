@@ -136,6 +136,10 @@ to = [29, 50, 50, 3]
 [[guide.map]]
 label = "Gallery"
 to = [30, 20, 15, 3]
+# Above the pond, by the row of animated tiles.
+[[guide.map]]
+label = "Promenade"
+to = [31, 16, 1, 3]
 # In front of the one who stands still, facing him: he says two boxes.
 [[guide.map]]
 label = "Workshop"
@@ -256,6 +260,14 @@ label = "Big pictures"
 cases = ["big-picture-zoom", "big-picture-zoom-music", "big-picture-scroll",
          "big-picture-dawn", "big-picture-waves", "big-picture-return",
          "big-picture-return-without"]
+
+# Teleports alone: the hero standing, or walking with the pad, on the
+# promenade, map 31, and the yard.
+[[tester.group]]
+label = "Standing"
+cases = ["walking-water", "walking-animated", "walking-right", "walking-down",
+         "standing-covered", "standing-band", "standing-peek",
+         "standing-behind"]
 # The commands of a page, on the workshop, map 24.
 [[tester.group]]
 label = "Commands"
