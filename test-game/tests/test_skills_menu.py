@@ -4,7 +4,7 @@ scroll—, the switch skills that close the menu, and the healing ones that
 open the actor choice and stay in it.
 
 The party is the whole camp —RM2k's four—: Wren, with
-twenty, the first four heals —Salve, Campfire Song on the party, Second
+twenty-one, the first four heals —Salve, Campfire Song on the party, Second
 Wind that gets the fallen up, Deep Salve that costs twelve— and Volley's
 description in two lines; Bartholomew with Hearty Broth, Ladle Bash, which
 targets a foe and is grey on the map, and Taste Test on himself; Ossie,
@@ -84,7 +84,7 @@ def test_bartholomews_list(core):
 
 
 def test_the_list_scrolls_one_row_at_a_time(core):
-    """Wren's twenty in eight rows of two: down, the window scrolls a row
+    """Wren's twenty-one in eight rows of two: down, the window scrolls a row
     when the cursor leaves it at the bottom, to the last; Volley's
     description in two lines on the way; right of the last there is
     nothing; and up, the same."""
@@ -101,9 +101,9 @@ def test_the_list_scrolls_one_row_at_a_time(core):
     press(sess, "right")
     compare(sess, "skills-wren-volley", core, "Volley, two lines")
     last = len(known) - 1
+    press(sess, "left")                 # the left column has the last row
     for _ in range(last // 2 - (ROWS - 1)):
         press(sess, "down")
-    press(sess, "left")
     if last % 2:
         press(sess, "right")
     compare(sess, "skills-wren-last", core, "the last")

@@ -257,7 +257,7 @@
   {"id": 278, "name": "Dice 278", "description": "A trinket.", "price": 29},
   {"id": 279, "name": "Eraser 279", "description": "A trinket.", "price": 30},
   {"id": 280, "name": "Feather 280", "description": "A trinket.", "price": 31},
-  {"id": 281, "name": "Hunting Knife", "description": "Wren's spare blade.", "type": "weapon", "price": 32, "atk_points1": 6, "actor_set": [false, false, false, false, false, false, false, false, false, false, true, false, false]},
+  {"id": 281, "name": "Hunting Knife", "description": "Wren's spare blade.", "type": "weapon", "price": 32, "atk_points1": 6, "attribute_set": [true], "actor_set": [false, false, false, false, false, false, false, false, false, false, true, false, false]},
   {"id": 282, "name": "Boar Spear", "description": "Two hands, long reach.", "type": "weapon", "price": 33, "atk_points1": 12, "two_handed": true, "actor_set": [false, false, false, false, false, false, false, false, false, false, true, false, false]},
   {"id": 283, "name": "Pot Lid", "description": "A shield, of sorts.", "type": "shield", "price": 34, "def_points1": 3, "actor_set": [false, false, false, false, false, false, false, false, false, false, true, false, false]},
   {"id": 284, "name": "Straw Hat", "description": "Keeps the sun off.", "type": "helmet", "price": 35, "def_points1": 2, "actor_set": [false, false, false, false, false, false, false, false, false, false, true, false, false]},
