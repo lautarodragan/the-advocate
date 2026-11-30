@@ -17,13 +17,14 @@ limited by its worst package, so each package with both is full, and
 anything beside them does not fit. Each case asks first that it does not
 fit, or it would pass without exercising anything.
 
+A fourth theme, the flautist's `Estro6-1` in the shed, is in no package,
+and its weight is tuned for one case: see
+`test_a_song_that_cannot_fit_with_the_package_goes_into_the_gaps`.
+
 Until 2026-11-29 these were A Blurred Line's `test_music_package.py`, in
-the ports, on its maps 2, 3, 10 and 38. Two of its cases stay there: the
-title's song, until the test game's `release` has a title, and the step
-from its map 2 to 3 —a song from outside a package that does not fit even
-empty, uploaded into the gaps beside what is up, without moving it—, which
-needs the song to land between two sizes the SoundFont decides: see the
-task `the-move-music-and-the-msu-pair`, in the-advocate-work.
+the ports, on its maps 2, 3, 10 and 38, and until 2026-11-30 the step from
+its map 2 to 3 was too. Its title's cases stay there, until the test
+game's `release` has a title.
 """
 
 from rm2k_snes_harness import SNES9X
@@ -34,6 +35,9 @@ from test_bandstand import (BANDSTAND, HALL, LAWN, SHED, at_the_bandstand,
                             talk, through_the_door, walk)
 
 OWN, MUSICIANS, THE_HALLS = "Estro4-2", "Rv540-1", "Estro5-1"
+# The flautist's, in the shed, which is in no package: see
+# `test_a_song_that_cannot_fit_with_the_package_goes_into_the_gaps`.
+THE_FLAUTISTS = "Estro6-1"
 
 
 def partial(sess):
@@ -117,6 +121,148 @@ def test_the_package_that_did_not_fit_with_another_song_playing_completes(core):
         "with the bandstand's theme playing, the shed's package still lacks "
         "the effects %s of %s: the `PlayBGM` had to complete what did not fit "
         "beside the hall's" % (missing, sorted(effects)))
+
+
+def sample_bytes(sess, sample):
+    """What `sample` weighs in ARAM —a music sample, or an effect as
+    `audio.EFFECT` plus its number—, from its row of `sample_table` in the
+    cartridge, the length `wanted_fits` adds up: seven bytes a row, the
+    length at +3, and an effect's row at `SE_FIRST` plus its number."""
+    rom = audio._rom(sess)
+    base = audio.in_the_rom(sess.symbol("sample_table"))
+    if sample >= audio.EFFECT:
+        sample = sess.symbol("SE_FIRST") + sample - audio.EFFECT
+    at = base + 7 * sample + 3
+    return rom[at] | rom[at + 1] << 8
+
+
+def gaps(sess, places):
+    """The free stretches of the ARAM's data between `places` —{sample:
+    address}—, largest first."""
+    taken = sorted((at, at + sample_bytes(sess, s)) for s, at in places.items())
+    out, at = [], sess.symbol("ARAM_DATA")
+    for start, end in taken + [(sess.symbol("ARAM_END"),) * 2]:
+        if start > at:
+            out.append(start - at)
+        at = max(at, end)
+    return sorted(out, reverse=True)
+
+
+# How long, in hardware frames, the silence of the flautist's `PlayBGM` can
+# last: one second. A cap and not a measurement: laying the whole ARAM out
+# again, as before 2026-09-30, went over eighty in A Blurred Line;
+# uploading only the song, it stays well below.
+FLUTE_CAP = 60
+
+
+def test_a_song_that_cannot_fit_with_the_package_goes_into_the_gaps(core):
+    """The singer's theme, the musicians', into the shed, and there the
+    flautist's `Estro6-1`, which belongs to no package —an automatic common
+    event plays it, the flautist only turns its switch on—: its `PlayBGM`
+    freezes the picture and silences the music while it uploads the song,
+    and it has to upload only what is missing.
+
+    The shed's package arrives incomplete beside the musicians' theme —the
+    bandstand's theme goes up whole, and of the effects only the knock—, so
+    the `PlayBGM` has to upload the flautist's song with the package behind
+    it. But that song, the shed's songs and their effects together do not
+    fit in the ARAM in any way —`wanted_fits` says so, and `PKG_COMPACT`
+    goes to 2—, so laying it out again from scratch completes nothing: it
+    would only upload again elsewhere what was already there, which is what
+    `package_load_done` did until 2026-09-30. It asks that what was there
+    before the `PlayBGM` and still is has not moved, and that the silence
+    does not go over `FLUTE_CAP`.
+
+    **The case depends on the song's weight**, which the SoundFont and the
+    converter's rates decide: it has to weigh more than the free ARAM minus
+    the shed's songs and effects, or it fits beside them once laid out
+    again, and it has to fit, sample by sample, in the gaps the musicians'
+    theme leaves beside what of the package is up, or the ROM rightly lays
+    it all out again. `Estro6-1` is tuned to land between the two with
+    FluidR3_GM —see `AUTHORS.md`—, and out of them the test does not pass:
+    it says the case looks at nothing, with the weights, for whoever tunes
+    it again.
+
+    Until 2026-11-30 it was A Blurred Line's
+    `test_going_from_2_to_3_does_not_upload_what_was_there_again`, on its
+    maps 2 and 3, with its `TF3_1_awe`."""
+    sess = at_the_bandstand(core)
+    musicians = audio.song_index(sess, MUSICIANS)
+    flutes = audio.song_index(sess, THE_FLAUTISTS)
+    walk(sess, "up", 3)
+    talk(sess, "right")
+    audio.until_it_plays(sess, MUSICIANS)
+    sess.until("the singer's page ends", lambda: not sess.running_a_page(), 600)
+    walk(sess, "down", 3)
+    through_the_door(sess, "right")
+    assert sess.map_() == SHED
+    assert audio.playing(sess) == musicians, (
+        "the musicians' theme did not arrive playing")
+    assert partial(sess), (
+        "the shed's package went in whole beside the musicians' theme, so "
+        "the `PlayBGM` has nothing to complete and the case looks at nothing")
+    talk(sess, "down")
+    before = None
+    silent = 0
+    # One hardware frame at a time and not one tick: frozen, the ROM does
+    # not count ticks.
+    for _ in range(900):
+        sess.console.run(1)
+        if sess.byte("music_off"):
+            silent += 1
+            continue
+        if sess.word("song_current") == flutes:
+            break
+        # The last thing before the `PlayBGM`, with the musicians' theme
+        # playing: what is up, not what the package left waiting —that is
+        # not uploaded again if it moves, it was never uploaded—.
+        before = audio.places_in_aram(sess, uploaded=True)
+    else:
+        raise AssertionError("the flautist's song did not play")
+    assert before is not None, "the musicians' theme did not play in the shed"
+
+    index = sess.cartridge.maps.index(SHED)
+    songs, effects = audio.package_samples(sess, index)
+    of_the_package = set(effects)
+    for song in songs:
+        of_the_package |= set(audio.song_samples(sess, song))
+    its_own = set(audio.song_samples(sess, flutes))
+    assert not its_own & of_the_package, (
+        "the flautist's song shares samples with the shed's package: the "
+        "weights below do not add up")
+    if sess.byte("PKG_COMPACT") != 2:
+        free = sess.symbol("ARAM_END") - sess.symbol("ARAM_DATA")
+        package = sum(sample_bytes(sess, s) for s in of_the_package)
+        stays = {s: at for s, at in before.items()
+                 if s not in audio.song_samples(sess, musicians)}
+        raise AssertionError(
+            "the flautist's song weighs %d bytes, in samples of %s: it has "
+            "to weigh more than %d —the free ARAM, %d, minus the shed's "
+            "package, %d— and fit in the gaps the musicians' theme leaves, "
+            "%s. `PKG_COMPACT` is %d and not 2, so the ROM laid the ARAM out "
+            "again and the case looks at nothing: tune `%s` again, see "
+            "`AUTHORS.md`"
+            % (sum(sample_bytes(sess, s) for s in its_own),
+               sorted(sample_bytes(sess, s) for s in its_own), free - package,
+               free, package, gaps(sess, stays), sess.byte("PKG_COMPACT"),
+               THE_FLAUTISTS))
+
+    were_there = of_the_package & set(before)
+    assert were_there, (
+        "there was nothing of the shed's package in ARAM before the "
+        "`PlayBGM`: the case does not look at whether it is uploaded again")
+    now = audio.places_in_aram(sess)
+    moved = sorted(m for m in were_there if now.get(m) != before[m])
+    assert not moved, (
+        "the flautist's `PlayBGM` uploaded again, or took out, %s of the %d "
+        "samples that were already there: it laid the ARAM out from scratch "
+        "for a package that does not fit anyway" % (moved, len(were_there)))
+    missing = sorted(its_own - set(now))
+    assert not missing, (
+        "the flautist's song plays without the samples %s" % missing)
+    assert silent <= FLUTE_CAP, (
+        "the flautist's `PlayBGM` left the music silent for %d frames, and "
+        "the cap is %d" % (silent, FLUTE_CAP))
 
 
 def test_the_exit_song_uploads_alone(core):

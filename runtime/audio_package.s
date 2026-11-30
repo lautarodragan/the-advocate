@@ -1619,7 +1619,8 @@ exit_q:
     ; do not have to fit: see `from_exit`. The game's case is the `PlayBGM` of
     ; TF3_1_awe on map 3, which uploaded again what was there and more than
     ; doubled the time the picture stayed frozen and the music silent: see
-    ; `test_going_from_2_to_3_does_not_upload_what_was_there_again`.
+    ; `test_a_song_that_cannot_fit_with_the_package_goes_into_the_gaps`, in
+    ; the test game, whose flautist does the same in its shed.
     jsr wanted_fits
     bcs fits_q
     lda #2

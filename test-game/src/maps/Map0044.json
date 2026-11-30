@@ -132,6 +132,38 @@
           ]
         }
       ]
+    },
+    {
+      "id": 4,
+      "name": "Flautist",
+      "x": 2,
+      "y": 13,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                1806,
+                1806,
+                0
+              ]
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                5
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

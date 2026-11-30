@@ -46,7 +46,8 @@ anvil's bare field with a switch panel drawn into the background, whose
 two pages start and stop the millstone, a parallel common event that
 counts its turns, and a miller who says how many. And the bandstand, with a theme of its own —Vivaldi, the
 Mutopia Project's—, a fiddler and a singer who play another, and three
-rooms, a lawn, a shed and a hall, each a way a map's music goes. And the yard, 100x100 of grass with a lattice of flowers, where
+rooms, a lawn, a shed and a hall, each a way a map's music goes, with a
+flautist in the shed whose theme belongs to no map. And the yard, 100x100 of grass with a lattice of flowers, where
 the routes walk: a walker, a ghost with no graphic, a keeper in a pen of
 bushes for the diagonals, a row of bushes and a short hedge, a mat that
 says so when stepped on, a chest and some petals, a talker, a cart drawn
@@ -459,7 +460,9 @@ the MSU-1 path of a game that needs it, on the `test-msu` pair:
                         plays: whole after jumps with the music silenced,
                         completed by the next `PlayBGM`, an exit song and
                         an apart one uploaded alone, and the sound effects'
-                        shared places
+                        shared places; and since 2026-11-30 the flautist's
+                        song, which does not fit with the shed's package,
+                        uploaded into the gaps without moving what is up
     test_msu_required.py
                         `test-msu` without its `.msu`, or with another
                         build's, shows that it is missing and does not
