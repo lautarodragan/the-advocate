@@ -54,6 +54,22 @@ flags = ["--no-title", "--vblank-probe"]
 cases = ["terrace"]
 excluded_cases = []
 
+# A port that turns L and R's speed off, `--no-speed-keys`: the hero always
+# walks at the game's speed, as in RM2k. It is a port's choice and not a
+# situation a game's content can make, so it stays a flag in a cartridge's
+# `flags`, which is where a port would put it, and not a project key: a key
+# is the whole game's, and the test game needs both sides, `release` with
+# them and this without. The clearing, map 4, empty, is somewhere to walk.
+# See `tests/test_no_speed_keys.py`.
+[cartridges.no-speed-keys]
+start_map = 4
+party = []
+maps = [4]
+test_graphics = []
+flags = ["--no-title", "--no-speed-keys"]
+cases = []
+excluded_cases = []
+
 # Every flag the runtime assembles code on, at once, for the root's `just
 # lint`: Goombario only sees what was assembled, and the other cartridges
 # leave out what each flag adds —the root's `lint` goes over them too, for

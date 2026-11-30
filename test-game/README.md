@@ -77,7 +77,8 @@ battle and is raised.
     LICENSE-CC-BY-4.0.txt
                         the license most of them are under
     advocate.toml       its cartridges, like a port's: `release`,
-                        `test-vblank` with the vblank's probe, and `lint`
+                        `test-vblank` with the vblank's probe,
+                        `no-speed-keys` without L and R, and `lint`
                         with every flag the runtime assembles code on, for
                         the root's `just lint`
     hub.toml            the meadow's hub: the guide's maps and the
