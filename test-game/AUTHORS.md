@@ -1,6 +1,6 @@
 # The test game's assets, and whose they are
 
-Every picture and sound in this folder but the `Picture/`, `Panorama/`, `Title/` and `GameOver/` ones,
+Every picture and sound in this folder but the `Picture/`, `Panorama/`, `Backdrop/`, `Title/` and `GameOver/` ones,
 `ChipSet/Winter.png`, `CharSet/Nobody.png` and `System/Dusk.png`, which are this project's own, comes from **EasyRPG's RTP**, the free
 replacement for RPG Maker 2000's run-time package:
 <https://github.com/EasyRPG/RTP>, taken at commit `993d88c`
@@ -39,6 +39,8 @@ this file: the RTP's `COPYING`, unchanged.
 | `Picture/Rec.png` | 2026 | this project | CC0 | none | ours: a 48x20 red "REC" badge, 4 colours, drawn by a script for `tests/test_gallery.py` |
 | `Panorama/Stars.png` | 2026 | this project | CC0 | none | ours: a 320x240 night sky that loops on x —bands of blue, stars, a moon and hills—, 11 colours, drawn by a script for `tests/test_terrace.py` |
 | `Panorama/Dawn.png` | 2026 | this project | CC0 | none | ours: a 320x240 dawn —bands from purple to yellow, a sun, clouds and hills—, 8 colours, drawn by a script for `tests/test_panorama_swap.py` |
+| `Backdrop/Arena.png` | 2026 | this project | CC0 | none | ours: a 320x160 battle backdrop —a dusk sky, a stone wall with arches and banners, a sand floor with a ring—, 9 colours, drawn by a script for the arena, map 37, and the strip, map 38, whose nodes in `src/maps.json` name it |
+| `Backdrop/Ruins.png` | 2026 | this project | CC0 | none | ours: a 320x160 battle backdrop —a green dusk, broken pillars, a grass floor—, 8 colours, drawn by a script for the arena's Swarm, whose `EnemyEncounter` names it |
 | `GameOver/GameOver.png` | 2026 | this project | CC0 | none | ours: a 320x240 sword stuck hilt up in a dark field under a crimson dusk, 10 colours, drawn by a script for `tests/test_game_over.py` |
 | `Title/Title.png` | 2026 | this project | CC0 | none | ours: a 320x240 dusk —a dithered sky from purple to orange, a low sun and speckled green hills—, 17 colours, drawn by a script so that no two of its 8x8 tiles are alike and it does not fit the console's 8-bit title, for `tests/test_title.py` |
 | `Music/Estro4-2.mid` | 1711; sequenced 2016 | Antonio Vivaldi; typeset and sequenced by the Mutopia Project | public domain | <https://www.mutopiaproject.org/ftp/VivaldiA/O3/vivaldi-o3/> | none: L'estro armonico, Op. 3 No. 4 (RV 550), Mutopia's `4/score-2.mid`, byte for byte, renamed |

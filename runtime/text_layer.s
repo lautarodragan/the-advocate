@@ -1012,7 +1012,12 @@ digit:
     tya
     bne write
     lda TL_T3
-    bne write
+    beq blank
+    ; A zero after a digit is a zero, and A holds `TL_T3` now, not it: the
+    ; tens of 300 went out as a 1 until 2026-11-29.
+    tya
+    bra write
+blank:
     sep #$20
 .a8
     lda #TL_FIGURE

@@ -76,6 +76,13 @@ stings the whole party, for the case where a poisoned actor falls in
 battle and is raised. And Fen, who wears the Sword and knows Spark and
 not Ember, and the Key, for the branches on what is carried, worn and
 known.
+And the arena, where battles are fought: its team —Kael, Mira and
+Tobb— is the party on arriving, a drummer changes how often beasts come,
+and below its fence the field, an area of the tree whose Wasps come every
+eight steps or so; and the strip, a field where they come on every step.
+The arena's fighters, each a battle when talked to: the Sentry, the
+Runner, the Brawler and his Champion, the Swarm, the Quartermaster and the
+Squire, who brings Pell; each test names the column its fighter stands in.
 And the reading room, whose notice board, low sign, clerk and grove sign
 put the message window in every place, with and without its background,
 with its arrow, a choice's bar, a face beside it and the layer above under
@@ -105,7 +112,7 @@ stores, a pedlar and a junk dealer whose items go past the cartridge's
     Music/              Vivaldi's MIDIs, the Mutopia Project's sequences
                         in the public domain, one of them with its
                         instruments changed
-    Picture/, Panorama/, Title/, GameOver/
+    Picture/, Panorama/, Backdrop/, Title/, GameOver/
                         the pictures that are ours, drawn by scripts
     AUTHORS.md          whose each picture is, its license and its link;
                         `tests/test_test_game_assets.py`, at the root,
@@ -501,6 +508,28 @@ workshop:
     test_transitions.py `ChangeScreenTransitions` before a `Teleport` to
                         the workshop: the mosaic and the zoom halfway down
                         and up, and the cut and "none" to erase and to show
+
+And A Blurred Line's battle tests, from 2026-11-29, fought in the arena:
+`battle.py` drives the battle —the fighters, the modes, a step at a time—
+for them.
+
+    test_encounters.py  the random encounters: the strip's battle on the
+                        first step, the arena's field on the step its seed
+                        gives, and its screen; the drummer's
+                        `ChangeEncounterSteps` of 10 and of 0, the arena's
+                        8 back on entering it again, and the command on
+                        the meadow, which has no troop
+    test_battle.py      the Sentry's battle: the HP and SP the team starts
+                        with, every action's books and range, the
+                        critical, the skills —damage, switch, healing,
+                        parameters—, the handlers, fleeing, the averages
+                        of thirty hits, the menu's order, and Pell, who
+                        knows no skill
+    test_battle_screens.py
+                        the screens: the Swarm over the backdrop its
+                        encounter names, a target, the Sentry over the
+                        arena's, the items, the skills, and the arena
+                        given back after a battle
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

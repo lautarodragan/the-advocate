@@ -45,7 +45,7 @@ game:
   mkdir -p build
   advocate export src build/game
   cp src/RPG_RT.ini build/game/
-  cp -r Battle ChipSet CharSet FaceSet GameOver Monster Music Panorama Picture Sound System Title build/game/
+  cp -r Backdrop Battle ChipSet CharSet FaceSet GameOver Monster Music Panorama Picture Sound System Title build/game/
   advocate import --game-dir build/game
 
 # `--rtp-dir` an empty directory: the game uses nothing from any RTP, and

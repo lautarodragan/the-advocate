@@ -140,6 +140,18 @@ to = [30, 20, 15, 3]
 [[guide.map]]
 label = "Workshop"
 to = [24, 16, 13, 1]
+# Below the drummer, facing him; the fighters stand in his row.
+[[guide.map]]
+label = "Arena"
+to = [37, 20, 4, 1]
+# The arena's field, below the fence: its area has a troop, and the
+# arena's steps are 8.
+[[guide.map]]
+label = "Arena field"
+to = [37, 20, 28, 1]
+[[guide.map]]
+label = "Strip"
+to = [38, 10, 13, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -194,7 +206,7 @@ cases = ["screen-letters", "screen-letters-shop", "screen-letters-battle"]
 
 [[tester.group]]
 label = "Battle"
-cases = ["revived-conditions"]
+cases = ["revived-conditions", "encounter-steps-nowhere"]
 
 [[tester.group]]
 label = "Music"

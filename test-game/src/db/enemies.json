@@ -2,5 +2,11 @@
   {"id": 1, "name": "Avispón", "battler_name": "Hornet", "max_hp": 30, "attack": 5, "defense": 5, "spirit": 5, "agility": 5, "exp": 1, "gold": 1,
    "actions": [{"id": 1, "kind": "basic", "basic": "attack", "rating": 5}]},
   {"id": 2, "name": "Thorn", "battler_name": "Hornet", "max_hp": 9999, "attack": 5, "defense": 999, "spirit": 5, "agility": 5, "exp": 1, "gold": 1,
-   "actions": [{"id": 1, "kind": "skill", "skill_id": 1, "rating": 5}]}
+   "actions": [{"id": 1, "kind": "skill", "skill_id": 1, "rating": 5}]},
+  {"id": 3, "name": "Wasp", "battler_name": "Hornet", "max_hp": 20, "attack": 8, "defense": 4, "spirit": 4, "agility": 6, "exp": 3, "gold": 2,
+   "actions": [{"id": 1, "kind": "basic", "basic": "attack", "rating": 5}]},
+  {"id": 4, "name": "Sentry", "battler_name": "Hornet", "max_hp": 250, "max_sp": 0, "attack": 40, "defense": 30, "spirit": 20, "agility": 30,
+   "exp": 20, "gold": 15, "actions": [{"id": 1, "kind": "basic", "basic": "attack", "rating": 5}]},
+  {"id": 5, "name": "Champion", "battler_name": "Hornet", "max_hp": 9999, "max_sp": 0, "attack": 999, "defense": 999, "spirit": 999, "agility": 999,
+   "exp": 0, "gold": 0, "actions": [{"id": 1, "kind": "basic", "basic": "attack", "rating": 5}]}
 ]
