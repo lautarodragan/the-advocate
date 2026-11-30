@@ -82,6 +82,18 @@ to = [16, 9, 7, 2]
 [[guide.map]]
 label = "Forest"
 to = [17, 14, 20, 1]
+# Below the drummer, facing him; the fighters stand in his row.
+[[guide.map]]
+label = "Arena"
+to = [37, 20, 4, 1]
+# The arena's field, below the fence: its area has a troop, and the
+# arena's steps are 8.
+[[guide.map]]
+label = "Arena field"
+to = [37, 20, 28, 1]
+[[guide.map]]
+label = "Strip"
+to = [38, 10, 13, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -132,7 +144,7 @@ cases = ["screen-letters", "screen-letters-shop", "screen-letters-battle"]
 
 [[tester.group]]
 label = "Battle"
-cases = ["revived-conditions"]
+cases = ["revived-conditions", "encounter-steps-nowhere"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same

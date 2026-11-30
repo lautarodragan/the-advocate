@@ -1,0 +1,172 @@
+{
+  "chipset_id": 1,
+  "width": 40,
+  "height": 30,
+  "events": [
+    {
+      "id": 1,
+      "name": "Team",
+      "x": 1,
+      "y": 1,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "auto_start",
+          "layer": "below",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                1
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                2
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                3
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                4
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                5
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                6
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                0,
+                0,
+                7
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                0,
+                0,
+                8
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                0,
+                0,
+                9
+              ]
+            },
+            {
+              "code": "EraseEvent"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Drummer",
+      "x": 20,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ShowChoice",
+              "string": "Fewer beasts/No beasts",
+              "parameters": [
+                5
+              ]
+            },
+            {
+              "code": "ShowChoiceOption",
+              "string": "Fewer beasts",
+              "parameters": [
+                0
+              ]
+            },
+            {
+              "code": "ChangeEncounterSteps",
+              "indent": 1,
+              "parameters": [
+                10
+              ]
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ShowChoiceOption",
+              "string": "No beasts",
+              "parameters": [
+                1
+              ]
+            },
+            {
+              "code": "ChangeEncounterSteps",
+              "indent": 1,
+              "parameters": [
+                0
+              ]
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ShowChoiceOption",
+              "string": "",
+              "parameters": [
+                4
+              ]
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ShowChoiceEnd"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

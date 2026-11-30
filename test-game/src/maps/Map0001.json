@@ -258,12 +258,27 @@
             {"code": "Teleport", "indent": 5, "parameters": [15, 10, 6, 1]},
             {"code": "END", "indent": 5},
             {"code": "ShowChoiceOption", "indent": 4, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 5, "string": "Frost/Forest", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 5, "string": "Frost/Forest/Arena/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 5, "string": "Frost", "parameters": [0]},
             {"code": "Teleport", "indent": 6, "parameters": [16, 9, 7, 2]},
             {"code": "END", "indent": 6},
             {"code": "ShowChoiceOption", "indent": 5, "string": "Forest", "parameters": [1]},
             {"code": "Teleport", "indent": 6, "parameters": [17, 14, 20, 1]},
+            {"code": "END", "indent": 6},
+            {"code": "ShowChoiceOption", "indent": 5, "string": "Arena", "parameters": [2]},
+            {"code": "Teleport", "indent": 6, "parameters": [37, 20, 4, 1]},
+            {"code": "END", "indent": 6},
+            {"code": "ShowChoiceOption", "indent": 5, "string": "More", "parameters": [3]},
+            {"code": "ShowChoice", "indent": 6, "string": "Arena field/Strip", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 6, "string": "Arena field", "parameters": [0]},
+            {"code": "Teleport", "indent": 7, "parameters": [37, 20, 28, 1]},
+            {"code": "END", "indent": 7},
+            {"code": "ShowChoiceOption", "indent": 6, "string": "Strip", "parameters": [1]},
+            {"code": "Teleport", "indent": 7, "parameters": [38, 10, 13, 1]},
+            {"code": "END", "indent": 7},
+            {"code": "ShowChoiceOption", "indent": 6, "string": "", "parameters": [4]},
+            {"code": "END", "indent": 7},
+            {"code": "ShowChoiceEnd", "indent": 6},
             {"code": "END", "indent": 6},
             {"code": "ShowChoiceOption", "indent": 5, "string": "", "parameters": [4]},
             {"code": "END", "indent": 6},
@@ -596,9 +611,12 @@
             {"code": "ShowChoiceEnd", "indent": 2},
             {"code": "END", "indent": 2},
             {"code": "ShowChoiceOption", "indent": 1, "string": "Battle", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 2, "string": "revived-conditions", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 2, "string": "revived-conditions/encounter-steps-nowhere", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 2, "string": "revived-conditions", "parameters": [0]},
             {"code": "CallEvent", "indent": 3, "parameters": [1, 13, 57]},
+            {"code": "END", "indent": 3},
+            {"code": "ShowChoiceOption", "indent": 2, "string": "encounter-steps-nowhere", "parameters": [1]},
+            {"code": "CallEvent", "indent": 3, "parameters": [1, 13, 58]},
             {"code": "END", "indent": 3},
             {"code": "ShowChoiceOption", "indent": 2, "string": "", "parameters": [4]},
             {"code": "END", "indent": 3},
@@ -1286,6 +1304,12 @@
             {"code": "ChangeHP", "parameters": [1, 5, 1, 0, 45, 0]},
             {"code": "ChangeItems", "parameters": [0, 0, 4, 0, 1]},
             {"code": "EnemyEncounter", "parameters": [0, 2, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 58,
+          "event_commands": [
+            {"code": "ChangeEncounterSteps", "parameters": [10]}
           ]
         }
       ]

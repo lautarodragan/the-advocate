@@ -52,7 +52,10 @@ Sword, for the cases that read an actor's stats; and Zoë Peña, the Poción
 troop, whose names carry letters outside ASCII for the text screens.
 And Ivo and Una, a Poison, the Phoenix and the Thorn, whose one skill
 stings the whole party, for the case where a poisoned actor falls in
-battle and is raised.
+battle and is raised. And the arena, where battles are fought: its team —Kael, Mira and
+Tobb— is the party on arriving, a drummer changes how often beasts come,
+and below its fence the field, an area of the tree whose Wasps come every
+eight steps or so; and the strip, a field where they come on every step.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -66,7 +69,7 @@ battle and is raised.
       RPG_RT.ini        the game's title, for RPG Maker and EasyRPG
     ChipSet/, CharSet/, FaceSet/, System/
                         the pictures, from EasyRPG's RTP
-    Picture/, Panorama/, Title/
+    Picture/, Panorama/, Backdrop/, Title/
                         the pictures that are ours, drawn by scripts
     AUTHORS.md          whose each picture is, its license and its link;
                         `tests/test_test_game_assets.py`, at the root,
@@ -262,6 +265,17 @@ And on the same day, for what no test of A Blurred Line looked at:
                         a battle animation on the anvil's still events
                         drawn with a ChipSet tile —one on itself, one
                         named by id— flashes them and not the hero
+
+And A Blurred Line's battle tests, from 2026-11-29, fought in the arena:
+`battle.py` drives the battle —the fighters, the modes, a step at a time—
+for them.
+
+    test_encounters.py  the random encounters: the strip's battle on the
+                        first step, the arena's field on the step its seed
+                        gives, and its screen; the drummer's
+                        `ChangeEncounterSteps` of 10 and of 0, the arena's
+                        8 back on entering it again, and the command on
+                        the meadow, which has no troop
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a
