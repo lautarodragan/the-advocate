@@ -21,5 +21,7 @@
   {"id": 19, "name": "Gem", "members": [{"id": 1, "enemy_id": 14, "x": 160, "y": 96}]},
   {"id": 20, "name": "Hoard", "members": [{"id": 1, "enemy_id": 15, "x": 160, "y": 96}]},
   {"id": 21, "name": "Marauders", "members": [{"id": 1, "enemy_id": 16, "x": 80, "y": 96}, {"id": 2, "enemy_id": 16, "x": 160, "y": 96}, {"id": 3, "enemy_id": 16, "x": 240, "y": 96}]},
-  {"id": 22, "name": "Huddle", "members": [{"id": 1, "enemy_id": 3, "x": 90, "y": 100}, {"id": 2, "enemy_id": 3, "x": 114, "y": 92}, {"id": 3, "enemy_id": 3, "x": 138, "y": 100}]}
+  {"id": 22, "name": "Huddle", "members": [{"id": 1, "enemy_id": 3, "x": 90, "y": 100}, {"id": 2, "enemy_id": 3, "x": 114, "y": 92}, {"id": 3, "enemy_id": 3, "x": 138, "y": 100}]},
+  {"id": 23, "name": "Coven", "members": [{"id": 1, "enemy_id": 17, "x": 120, "y": 96}, {"id": 2, "enemy_id": 3, "x": 208, "y": 104}]},
+  {"id": 24, "name": "Pest", "members": [{"id": 1, "enemy_id": 3, "x": 160, "y": 100}]}
 ]

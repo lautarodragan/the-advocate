@@ -1,0 +1,246 @@
+{
+  "chipset_id": 2,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Team",
+      "x": 1,
+      "y": 1,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "auto_start",
+          "layer": "below",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                1
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                2
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                3
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                4
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                5
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                6
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                10
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                11
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                12
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                13
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                0,
+                0,
+                7
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                0,
+                0,
+                8
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                0,
+                0,
+                9
+              ]
+            },
+            {
+              "code": "EraseEvent"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Innkeeper",
+      "x": 10,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ShowMessage",
+              "string": "Welcome to the inn, travellers."
+            },
+            {
+              "code": "ShowInn",
+              "string": "",
+              "parameters": [
+                0,
+                5,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Pest",
+      "x": 11,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ShowMessage",
+              "string": "A wasp got in! Get it off me!"
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                24,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Cupboard",
+      "x": 7,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 61,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                1821,
+                1821,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 1821
+          },
+          "character_index": 70,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                1821,
+                1821,
+                1
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
