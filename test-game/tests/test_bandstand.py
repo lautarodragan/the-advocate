@@ -314,8 +314,12 @@ def test_a_song_at_tempo_150_runs_one_and_a_half_frames_per_frame(bandstand):
     mark = sess.symbol("MUS_LOG_MARK")
     j = _turn_on_the_log(sess)
     music_frames = 0
+    # Video frames, not ticks: a tick that lasts two frames —a lag frame,
+    # which a change in what else the cartridge carries can bring— runs
+    # three music frames, and 120 ticks were then 182. The log is read on
+    # every frame all the same.
     for _ in range(FRAMES):
-        sess.run(1)
+        sess.console.run(1)
         pairs, j = _read_the_log(sess, j)
         music_frames += sum(1 for r, _ in pairs if r == mark)
     assert abs(music_frames - FRAMES * 3 // 2) <= 1, (
