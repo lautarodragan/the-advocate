@@ -784,6 +784,463 @@
           ]
         }
       ]
+    },
+    {
+      "id": 12,
+      "name": "Assessor",
+      "x": 12,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeExp",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                1775,
+                0
+              ]
+            },
+            {
+              "code": "ChangeExp",
+              "parameters": [
+                1,
+                8,
+                0,
+                0,
+                1242,
+                0
+              ]
+            },
+            {
+              "code": "ChangeExp",
+              "parameters": [
+                1,
+                9,
+                0,
+                0,
+                195,
+                0
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                19,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Mentor",
+      "x": 10,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                7
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                8
+              ]
+            },
+            {
+              "code": "ChangeExp",
+              "parameters": [
+                1,
+                9,
+                0,
+                0,
+                195,
+                0
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                20,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Looter",
+      "x": 32,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                21,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "Hoarder",
+      "x": 34,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeItems",
+              "parameters": [
+                0,
+                0,
+                19,
+                0,
+                99
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                21,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "Undertaker",
+      "x": 36,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeHP",
+              "parameters": [
+                1,
+                8,
+                1,
+                0,
+                999,
+                1
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                4,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "Sage",
+      "x": 38,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 6,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeExp",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                999682,
+                0
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                4,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "Healer",
+      "x": 8,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ShowMessage",
+              "string": "Healer: Grow, and be whole."
+            },
+            {
+              "code": "ChangeExp",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                1775,
+                0
+              ]
+            },
+            {
+              "code": "FullHeal",
+              "parameters": [
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "name": "Elder",
+      "x": 6,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ShowMessage",
+              "string": "Elder: Take all I know."
+            },
+            {
+              "code": "ChangeExp",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                999692,
+                0
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

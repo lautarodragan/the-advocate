@@ -101,7 +101,10 @@ arena's second row, whose fighters' Trial has the pages that change the
 party: a summon, undone by a common event after the battle, Life for
 Strength, the Sacrifice and a radio; and the Carver, the Captain and the
 Tamer, whose pages flash, tint, end the battle and put conditions on the
-enemies. The battle plays the database's
+enemies; the Assessor, the Mentor, the Looter and the Hoarder, whose
+victories level up, teach and drop; and the Undertaker, the Sage, the
+Healer and the Elder, who move the team's experience with RM2k's own
+commands. The battle plays the database's
 song, Vivaldi's RV 540, and the RTP's sound effects the database names.
 Each test names the column its fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a
@@ -613,6 +616,15 @@ for them.
                         `ChangeMonsterCondition`: Charm, an enemy that
                         hits its own side until it breaks free, and the
                         Barbs, its parameters halved, with their goldens
+    test_victory.py     what the victory tells: the experience, a page per
+                        actor that levelled up with its skills, over two
+                        pages when they do not fit, the gold and the items
+                        dropped, and the item cap
+    test_experience.py  experience and level: the starting ones, to the
+                        living alone, the caps, `FullHeal` at the current
+                        level, the save, the battle's parameters at the
+                        current level, the skills of each level passed, and
+                        the menu and the slot screen's goldens
     test_long_list.py   the Scholar's: Kael's skills past the window, which
                         scrolls just enough, and A chooses the one marked
     test_bush.py        the thicket: on a map past palette 3 the hero's
