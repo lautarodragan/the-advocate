@@ -64,6 +64,11 @@ this file: the RTP's `COPYING`, unchanged.
 | `Sound/Chime1.wav` | 2022 | JosephSeraph | CC0 | <https://twitter.com/SeraphCircle> | none: the RTP's file, byte for byte |
 | `Sound/Decision2.wav` | 2016 | celestialghost8 | CC0 | <http://opengameart.org/content/8bit-sfx> | none: the RTP's file, byte for byte |
 | `Sound/Knock.wav` | 2024 | nightskypatr0l | CC0 | <https://stanleycommz.carrd.co/> | none: the RTP's file, byte for byte |
+| `Sound/Attack1.wav` | 2022 | null-painter-error | CC0 | <https://null-painter-error.itch.io/> | none: the RTP's file, byte for byte; the database's sound for an enemy's attack in battle |
+| `Sound/Blow2.wav` | 2022 | null-painter-error | CC0 | <https://null-painter-error.itch.io/> | none: the RTP's file, byte for byte; the database's sound for an enemy hit in battle |
+| `Sound/Damage2.wav` | 2024 | Gadesx | CC0 | <https://community.easyrpg.org/t/some-sfx-and-maybe-future-content/1079> | none: the RTP's file, byte for byte; the database's sound for an actor hit in battle |
+| `Sound/Evade1.wav` | 2022 | null-painter-error | CC0 | <https://null-painter-error.itch.io/> | none: the RTP's file, byte for byte; the database's sound for a dodge in battle |
+| `Sound/Collapse1.wav` | 2024 | Gadesx | CC0 | <https://community.easyrpg.org/t/some-sfx-and-maybe-future-content/1079> | none: the RTP's file, byte for byte; the database's sound for an enemy's death in battle |
 
 **The music is not the RTP's**: the MIDIs in `Music/` are the
 [Mutopia Project](https://www.mutopiaproject.org)'s sequences of Vivaldi,

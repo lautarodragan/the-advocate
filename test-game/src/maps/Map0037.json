@@ -953,6 +953,1392 @@
           ]
         }
       ]
+    },
+    {
+      "id": 14,
+      "name": "Scholar",
+      "x": 34,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                2
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                3
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                7
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                8
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                10
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                11
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                12
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                13
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                14
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                15
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                16
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                17
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                18
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                19
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                20
+              ]
+            },
+            {
+              "code": "FullHeal",
+              "parameters": [
+                0,
+                0
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                4,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "Reaper",
+      "x": 8,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeHP",
+              "parameters": [
+                0,
+                0,
+                1,
+                0,
+                999,
+                1
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                4,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "Mourner",
+      "x": 6,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeHP",
+              "parameters": [
+                0,
+                0,
+                1,
+                0,
+                999,
+                1
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                4,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "ShowMessage",
+              "indent": 1,
+              "string": "Mourner: Rest, then."
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "Hexer",
+      "x": 4,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeHP",
+              "parameters": [
+                0,
+                0,
+                1,
+                0,
+                999,
+                1
+              ]
+            },
+            {
+              "code": "Teleport",
+              "parameters": [
+                37,
+                20,
+                28,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "Smith",
+      "x": 3,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeItems",
+              "parameters": [
+                0,
+                0,
+                13,
+                0,
+                1
+              ]
+            },
+            {
+              "code": "ChangeEquipment",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                13
+              ]
+            },
+            {
+              "code": "ChangeItems",
+              "parameters": [
+                0,
+                0,
+                14,
+                0,
+                1
+              ]
+            },
+            {
+              "code": "ChangeEquipment",
+              "parameters": [
+                1,
+                9,
+                0,
+                0,
+                14
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                8,
+                0,
+                0,
+                25
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                7,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "name": "Warden",
+      "x": 5,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                7
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                8
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                9
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                0,
+                0,
+                7
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                21
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                8,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "name": "Tinker",
+      "x": 7,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeItems",
+              "parameters": [
+                0,
+                0,
+                15,
+                0,
+                1
+              ]
+            },
+            {
+              "code": "ChangeItems",
+              "parameters": [
+                0,
+                0,
+                16,
+                0,
+                2
+              ]
+            },
+            {
+              "code": "ChangeHP",
+              "parameters": [
+                1,
+                8,
+                1,
+                0,
+                999,
+                0
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                4,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "name": "Mason",
+      "x": 9,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 6,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                9,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "name": "Herald",
+      "x": 29,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                23
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                24
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                4,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "name": "Armorer",
+      "x": 31,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                7
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                8
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                9
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                0,
+                0,
+                7
+              ]
+            },
+            {
+              "code": "ChangeItems",
+              "parameters": [
+                0,
+                0,
+                301,
+                0,
+                1
+              ]
+            },
+            {
+              "code": "ChangeEquipment",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                301
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                7,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "name": "Lamplighter",
+      "x": 33,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                28
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                8,
+                0,
+                0,
+                27
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                10,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "name": "Bard",
+      "x": 35,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "PlayBGM",
+              "string": "Estro4-2",
+              "parameters": [
+                0,
+                100,
+                100,
+                50
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                4,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "name": "Piper",
+      "x": 37,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangeSystemBGM",
+              "string": "Estro5-1",
+              "parameters": [
+                0,
+                0,
+                80,
+                100,
+                50
+              ]
+            },
+            {
+              "code": "ChangeSystemBGM",
+              "string": "Estro5-1",
+              "parameters": [
+                1,
+                0,
+                80,
+                100,
+                50
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                4,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "name": "Drainer",
+      "x": 38,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ShowMessage",
+              "string": "Drainer: That will cost you."
+            },
+            {
+              "code": "ChangeHP",
+              "parameters": [
+                1,
+                7,
+                1,
+                0,
+                20,
+                0
+              ]
+            },
+            {
+              "code": "ChangeSP",
+              "parameters": [
+                1,
+                7,
+                1,
+                0,
+                7
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "name": "Oracle",
+      "x": 36,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                8
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                9
+              ]
+            },
+            {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                29
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                11,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "name": "Beekeeper",
+      "x": 1,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 6,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                7
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                8
+              ]
+            },
+            {
+              "code": "ShowChoice",
+              "string": "Awake/Asleep",
+              "parameters": [
+                0
+              ]
+            },
+            {
+              "code": "ShowChoiceOption",
+              "string": "Awake",
+              "parameters": [
+                0
+              ]
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ShowChoiceOption",
+              "string": "Asleep",
+              "parameters": [
+                1
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "indent": 1,
+              "parameters": [
+                0,
+                1356,
+                1356,
+                0
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "indent": 1,
+              "parameters": [
+                0,
+                1357,
+                1357,
+                0
+              ]
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ShowChoiceEnd"
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                12,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "name": "Skipper",
+      "x": 2,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                13,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "name": "Sculptor",
+      "x": 27,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                9
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                14,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "VictoryHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "DefeatHandler",
+              "string": ""
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBattle",
+              "string": ""
+            }
+          ]
+        }
+      ]
     }
   ]
 }

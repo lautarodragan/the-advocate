@@ -22,6 +22,8 @@ from play import go_to
 import rules
 
 ARENA = 37
+# The arena's second row, the annex: the same landing, below its middle.
+ANNEX = 50
 # Where the guide's "Arena" leaves the hero: below the drummer, in the
 # fighters' row, facing up. Each fighter stands in that row; the hero walks
 # along the row below it.
@@ -76,7 +78,7 @@ def step(sess, direction, limit=60):
 def face(sess, x):
     """From the arena's landing, along the row below the fighters to column
     `x`, and up: the fighter there stops the hero, who turns to it."""
-    assert sess.map_() == ARENA and sess.cell() == LANDING, (
+    assert sess.map_() in (ARENA, ANNEX) and sess.cell() == LANDING, (
         "the fighters are walked to from the arena's landing, and the hero "
         "is on map %d, at %s" % (sess.map_(), sess.cell()))
     direction = "left" if x < LANDING[0] else "right"
@@ -92,6 +94,14 @@ def to_the_arena(sess):
     go_to(sess, "Arena")
     sess.until("control in the arena", sess.has_control, 600)
     assert (sess.map_(), sess.cell()) == (ARENA, LANDING)
+    return sess
+
+
+def to_the_annex(sess):
+    """The guide's "Annex", and the arena's team in the party."""
+    go_to(sess, "Annex")
+    sess.until("control in the annex", sess.has_control, 600)
+    assert (sess.map_(), sess.cell()) == (ANNEX, LANDING)
     return sess
 
 

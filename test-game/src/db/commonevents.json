@@ -208,5 +208,16 @@
       {"code": "END", "indent": 1},
       {"code": "ShowChoiceEnd"}
     ]
+  },
+  {
+    "id": 27,
+    "name": "After Battles",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "FullHeal", "parameters": [1, 10]},
+      {"code": "ChangePartyMembers", "parameters": [1, 0, 10]},
+      {"code": "ChangePartyMembers", "parameters": [0, 0, 8]},
+      {"code": "ControlSwitches", "parameters": [0, 1359, 1359, 1]}
+    ]
   }
 ]

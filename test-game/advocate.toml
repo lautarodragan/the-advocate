@@ -237,11 +237,12 @@ journal = "menus/journal.toml"
 paid_by_music = []
 per_map = []
 route_effects_left_out = []
-troop_effects_in_package = []
+troop_effects_in_package = ["Knock"]
 
 [sound_effects.whole]
 
-# The game has no battles yet, so no backdrop is ever drawn; the key is
+# Every battle of the game names its backdrop —the arena's and the strip's
+# nodes, the Swarm's encounter—, so the fallback is never drawn; the key is
 # required all the same, and names none of the game's.
 [battle]
 fallback_backdrop = "none"

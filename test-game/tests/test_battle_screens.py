@@ -66,7 +66,16 @@ def command(f, name):
 
 
 def test_the_swarm(core):
+    """With the battle's texts past the 255th: in a played cartridge they
+    started past it, the one-byte table that named them drew another four
+    one on top of the other, and the menu was unreadable. The test game's
+    items, more than 255, put them there, which A Blurred Line's
+    `battle-texts-far` did with `test-special`'s `--text-padding` until
+    2026-11-30."""
     sess, f = opened(core, SWARM)
+    assert sess.symbol("BA_TXT_BASE") > 255, (
+        "the battle's texts start at %d: this golden no longer looks at "
+        "texts past the 255th" % sess.symbol("BA_TXT_BASE"))
     golden("battle", sess.image(), core)
 
 

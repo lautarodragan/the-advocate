@@ -8,5 +8,16 @@
   {"id": 4, "name": "Sentry", "battler_name": "Hornet", "max_hp": 250, "max_sp": 0, "attack": 40, "defense": 30, "spirit": 20, "agility": 30,
    "exp": 20, "gold": 15, "actions": [{"id": 1, "kind": "basic", "basic": "attack", "rating": 5}]},
   {"id": 5, "name": "Champion", "battler_name": "Hornet", "max_hp": 9999, "max_sp": 0, "attack": 999, "defense": 999, "spirit": 999, "agility": 999,
-   "exp": 0, "gold": 0, "actions": [{"id": 1, "kind": "basic", "basic": "attack", "rating": 5}]}
+   "exp": 0, "gold": 0, "actions": [{"id": 1, "kind": "basic", "basic": "attack", "rating": 5}]},
+  {"id": 6, "name": "Golem", "battler_name": "Hornet", "max_hp": 600, "max_sp": 0, "attack": 30, "defense": 40, "spirit": 20, "agility": 10, "exp": 30, "gold": 20, "attribute_ranks": [3, 3, 1], "actions": [{"id": 1, "kind": "basic", "basic": "attack", "rating": 5}]},
+  {"id": 7, "name": "Drake", "battler_name": "Hornet", "max_hp": 2000, "max_sp": 0, "attack": 40, "defense": 60, "spirit": 40, "agility": 20, "exp": 40, "gold": 30, "actions": [{"id": 1, "kind": "basic", "basic": "attack", "rating": 5}, {"id": 2, "kind": "skill", "skill_id": 22, "rating": 5}]},
+  {"id": 8, "name": "Bulwark", "battler_name": "Hornet", "max_hp": 500, "max_sp": 0, "attack": 10, "defense": 999, "spirit": 20, "agility": 10, "exp": 10, "gold": 5, "actions": [{"id": 1, "kind": "basic", "basic": "attack", "rating": 5}]},
+  {"id": 9, "name": "Wisp", "battler_name": "Hornet", "max_hp": 1, "max_sp": 0, "attack": 40, "defense": 30, "spirit": 20, "agility": 20, "exp": 5, "gold": 5, "actions": [{"id": 1, "kind": "basic", "basic": "defense", "rating": 5}]},
+  {"id": 10, "name": "Queen", "battler_name": "Hornet", "max_hp": 400, "max_sp": 0, "attack": 30, "defense": 20, "spirit": 20, "agility": 10, "exp": 50, "gold": 40, "actions": [{"id": 1, "kind": "basic", "basic": "attack", "rating": 5}]},
+  {"id": 11, "name": "Statue", "battler_name": "Hornet", "max_hp": 999, "max_sp": 0, "attack": 1, "defense": 999, "spirit": 1, "agility": 1, "exp": 0, "gold": 0, "actions": [{"id": 1, "kind": "basic", "basic": "defense", "rating": 5}]},
+  {"id": 12, "name": "Ogre", "battler_name": "Hornet", "max_hp": 2000, "max_sp": 0, "attack": 52, "defense": 10, "spirit": 20, "agility": 14, "exp": 30, "gold": 20, "actions": [{"id": 1, "kind": "basic", "basic": "attack", "rating": 5}]},
+  {"id": 13, "name": "Scrapper", "battler_name": "Hornet", "max_hp": 300, "max_sp": 0, "attack": 30, "defense": 20, "spirit": 20, "agility": 30, "exp": 20, "gold": 10, "actions": [{"id": 1, "kind": "basic", "basic": "attack", "rating": 5}]},
+  {"id": 14, "name": "Gem", "battler_name": "Hornet", "max_hp": 1, "max_sp": 0, "attack": 1, "defense": 1, "spirit": 1, "agility": 1, "exp": 610, "gold": 0, "actions": [{"id": 1, "kind": "basic", "basic": "defense", "rating": 5}]},
+  {"id": 15, "name": "Hoard", "battler_name": "Hornet", "max_hp": 1, "max_sp": 0, "attack": 1, "defense": 1, "spirit": 1, "agility": 1, "exp": 2219, "gold": 0, "actions": [{"id": 1, "kind": "basic", "basic": "defense", "rating": 5}]},
+  {"id": 16, "name": "Marauder", "battler_name": "Hornet", "max_hp": 1, "max_sp": 0, "attack": 1, "defense": 1, "spirit": 1, "agility": 1, "exp": 10, "gold": 95, "actions": [{"id": 1, "kind": "basic", "basic": "defense", "rating": 5}], "drop_id": 19, "drop_prob": 35}
 ]

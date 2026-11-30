@@ -1,0 +1,7 @@
+{
+  "event_commands": [
+    {
+      "code": "ReturntoTitleScreen"
+    }
+  ]
+}

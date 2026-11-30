@@ -1,5 +1,8 @@
 [
   {"id": 1, "name": "Death", "priority": 100, "restriction": "do_nothing"},
   {"id": 2, "name": "Poison", "type": "persists"},
+  {"id": 3, "name": "Daze", "type": "ends", "color": 4, "priority": 10, "restriction": "normal", "hold_turn": 3, "auto_release_prob": 0, "release_by_damage": 0, "message_actor": " is dazed.", "message_enemy": " is dazed.", "message_already": " is already dazed.", "message_affected": " is in a daze.", "message_recovery": " shakes off the daze."},
+  {"id": 4, "name": "Barbs", "type": "ends", "color": 3, "priority": 20, "restriction": "normal", "hold_turn": 2, "auto_release_prob": 50, "release_by_damage": 0, "affect_attack": true, "affect_defense": true, "affect_agility": true, "reduce_hit_ratio": 75, "message_actor": " is covered in barbs.", "message_enemy": " is covered in barbs.", "message_already": " is already covered in barbs.", "message_affected": " is slowed by the barbs.", "message_recovery": " shakes off the wooden barbs!"},
+  {"id": 5, "name": "Charm", "type": "ends", "color": 5, "priority": 30, "restriction": "attack_ally", "hold_turn": 4, "auto_release_prob": 100, "release_by_damage": 100, "message_actor": " is charmed.", "message_enemy": " is charmed.", "message_already": " is already charmed.", "message_affected": " is being controlled!", "message_recovery": " is no longer controlled!"},
   {"id": 7, "name": "Blind", "priority": 51, "reduce_hit_ratio": 20}
 ]

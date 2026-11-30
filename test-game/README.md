@@ -93,7 +93,34 @@ and below its fence the field, an area of the tree whose Wasps come every
 eight steps or so; and the strip, a field where they come on every step.
 The arena's fighters, each a battle when talked to: the Sentry, the
 Runner, the Brawler and his Champion, the Swarm, the Quartermaster and the
-Squire, who brings Pell; each test names the column its fighter stands in.
+Squire, who brings Pell; the Nurse, the Medic, the Alchemist, the
+Herbalist and the Mechanic, who hand out items; the Scholar, who teaches
+Kael every skill; the Reaper and the Mourner, who fell the team before
+their battle, and the Hexer, who fells it and sends it to the field; the
+Smith, who arms the team with weapons of an attribute against the Golem;
+the Warden, who leaves Kael alone with Heat Barrier against the Drake's
+Flame Field; the Tinker, with special items; the Mason, whose Bulwark no
+attack gets through; the Herald, who teaches a switch skill for the map
+and one for battle; the Armorer, with a weapon past the 255th item; and
+the Lamplighter, whose Wisp has 1 HP; the Bard, who plays a song before
+his battle, the Piper, who gives the battle another, and the Drainer, who
+leaves Kael short with no battle at all; the Oracle, whose Aura troop
+has pages by switch and by variable; the Beekeeper, whose Queen calls her
+hidden guards by her HP; the Skipper, whose Skiff casts off on turn 1; and
+the Sculptor, whose Statues taunt every three turns. And the annex, the
+arena's second row, whose fighters' Trial has the pages that change the
+party: a summon, undone by a common event after the battle, Life for
+Strength, the Sacrifice and a radio; and the Carver, the Captain and the
+Tamer, whose pages flash, tint, end the battle and put conditions on the
+enemies; the Assessor, the Mentor, the Looter and the Hoarder, whose
+victories level up, teach and drop; and the Undertaker, the Sage, the
+Healer and the Elder, who move the team's experience with RM2k's own
+commands; and the Pyro, whose Huddle is three Wasps that cover each
+other. The battle plays the database's
+song, Vivaldi's RV 540, and the RTP's sound effects the database names.
+Each test names the column its fighter stands in.
+And the thicket, whose terrain hides a character's feet in a bush, on a
+map whose folk take sprite palettes past the third.
 And the reading room, whose notice board, low sign, clerk and grove sign
 put the message window in every place, with and without its background,
 with its arrow, a choice's bar, a face beside it and the layer above under
@@ -463,7 +490,11 @@ which only that game had:
     test_repeat.py      a held arrow in the pause menu, 23 frames and then
                         every 4
     test_game_over.py   `GameOver`: the database's picture, and A back to
-                        the title
+                        the title; the same screen from the arena's
+                        Reaper, a battle lost with no defeat handler, and
+                        from the Hexer's field, a random one lost; the
+                        Mourner's, lost with a handler, goes on; and
+                        `ReturntoTitleScreen`, which skips it
     test_custom_menu.py the camp's journal, a custom menu: its option, its
                         subjects, tabs and pages, a portrait, a table and a
                         grey tab, and the same screen from the Journal item
@@ -704,7 +735,82 @@ for them.
                         the screens: the Swarm over the backdrop its
                         encounter names, a target, the Sentry over the
                         arena's, the items, the skills, and the arena
-                        given back after a battle
+                        given back after a battle; the battle's texts are
+                        past the 255th, as in a big game
+    test_battle_items.py
+                        the items in battle: which the list offers, the
+                        Potion, the Elixir on the fallen, the SP
+                        medicines, the Miracle Drop and the Oil nobody in
+                        the team can drink
+    test_battle_attributes.py
+                        a weakness or a resistance multiplies a weapon's
+                        hit and a skill's, and Heat Barrier shifts a rank
+                        for the rest of the battle
+    test_battle_special_items.py
+                        a special item casts its skill without the SP, for
+                        the actors its `actor_set` lets use it
+    test_battle_skill_results.py
+                        the lines under a skill's or an item's: a damage,
+                        a recovery, three lowerings and a condition, and
+                        a kill that lowers nothing after it
+    test_battle_attack_results.py
+                        the line under an attack's: a miss, a hit of zero
+    test_battle_switch_skills.py
+                        a map's switch skill grey in battle, and not chosen
+    test_battle_weapon_past_255.py
+                        a weapon past the 255th item hits as RM2k says
+    test_battle_audio.py
+                        the battle's song and the victory's, the Bard's
+                        song back after the battle and with an MSU-1
+                        track, the Piper's `ChangeSystemBGM`, a sound
+                        effect for each kind of hit, and the Drainer's HP
+                        and SP through the camp's save
+    test_battle_messages.py
+                        the messages split at the spaces, and the Medic's
+                        Elixir message and the Oracle's Sense on the screen
+    test_troop.py       the Oracle's: Sense and Absorb, switch skills whose
+                        pages swap them, teach, count and say what the
+                        database says, and a page met all along that runs
+                        once a turn
+    test_troop_events.py
+                        pages by HP that show hidden enemies, a hidden one
+                        neither a target nor counted for winning, a turn 1
+                        page with its sound, shake and long box, and a
+                        turn page every three turns
+    test_troop_systems.py
+                        the annex's Trial: a summon in the summoner's
+                        slot and a common event that undoes it after the
+                        battle, an actor's HP in a variable, a lethal
+                        `ChangeHP`, an enemy's HP, the party raised, and a
+                        radio that equips, heals or plays a tape's song
+    test_battle_flash.py
+                        a troop page's flash over the scene and not the
+                        windows, how long it lasts, its goldens, and the
+                        Captain's tint and `TerminateBattle`, after which
+                        the map's page goes on
+    test_battle_conditions.py
+                        `ChangeMonsterCondition`: Charm, an enemy that
+                        hits its own side until it breaks free, and the
+                        Barbs, its parameters halved, with their goldens
+    test_victory.py     what the victory tells: the experience, a page per
+                        actor that levelled up with its skills, over two
+                        pages when they do not fit, the gold and the items
+                        dropped, and the item cap
+    test_experience.py  experience and level: the starting ones, to the
+                        living alone, the caps, `FullHeal` at the current
+                        level, the save, the battle's parameters at the
+                        current level, the skills of each level passed, and
+                        the menu and the slot screen's goldens
+    test_battle_scene.py
+                        the scene the console composes, with a battler gone
+                        from the middle of three and all of them, a skill
+                        that hits many, and an enemy that chooses by rating
+    test_battle_fade.py the battle's transition: black over the audio's
+                        load on the way in and out, and the same mosaic
+    test_long_list.py   the Scholar's: Kael's skills past the window, which
+                        scrolls just enough, and A chooses the one marked
+    test_bush.py        the thicket: on a map past palette 3 the hero's
+                        feet stay whole
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a
