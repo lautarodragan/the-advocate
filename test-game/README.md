@@ -53,6 +53,9 @@ troop, whose names carry letters outside ASCII for the text screens.
 And Ivo and Una, a Poison, the Phoenix and the Thorn, whose one skill
 stings the whole party, for the case where a poisoned actor falls in
 battle and is raised.
+And a title, a dusk too busy for the console's 8-bit title, so its 4bpp
+path is the game's own; and the camp, where a save point keeps the game
+and Wren and Bartholomew, actors with faces, join the party.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -66,17 +69,19 @@ battle and is raised.
       RPG_RT.ini        the game's title, for RPG Maker and EasyRPG
     ChipSet/, CharSet/, FaceSet/, System/
                         the pictures, from EasyRPG's RTP
-    Picture/, Panorama/, Title/
+    Picture/, Panorama/, Title/, GameOver/
                         the pictures that are ours, drawn by scripts
     AUTHORS.md          whose each picture is, its license and its link;
                         `tests/test_test_game_assets.py`, at the root,
                         fails if a picture has no line there
     LICENSE-CC-BY-4.0.txt
                         the license most of them are under
-    advocate.toml       its cartridges, like a port's: `release`,
-                        `test-vblank` with the vblank's probe, and `lint`
-                        with every flag the runtime assembles code on, for
-                        the root's `just lint`
+    advocate.toml       its cartridges, like a port's: `release`, with its
+                        title, `test-vblank` with the vblank's probe, and
+                        `lint` with every flag the runtime assembles code
+                        on, for the root's `just lint`
+    menus/              the custom menus `advocate.toml`'s `[menus]` names:
+                        the camp's journal
     hub.toml            the meadow's hub: the guide's maps and the
                         tester's menus, which `python3 tests/hub.py`
                         writes into `src/maps/Map0001.json`
@@ -91,8 +96,8 @@ battle and is raised.
 
 ## Playing it
 
-Everything the tests reach is reached by playing, from the meadow, where
-the game starts:
+Everything the tests reach is reached by playing, from the title's "New
+Game" —or "Continue", to load— and then the meadow, where the game starts:
 
 * **the guide**, the signpost to the left of the hero: a teleport to each
   map —the lookout twice, once with its dispatcher on—, landing where its
@@ -262,6 +267,35 @@ And on the same day, for what no test of A Blurred Line looked at:
                         a battle animation on the anvil's still events
                         drawn with a ChipSet tile —one on itself, one
                         named by id— flashes them and not the hero
+
+And on 2026-11-29, the title, saving and the empty party, from A Blurred
+Line's `tests/rpgmaker/`, where the 4bpp title and the empty party had
+cartridges of their own, and the Game Over picture and a custom menu,
+which only that game had:
+
+    test_title.py       the title: its picture at 4 bits, "New Game" on the
+                        meadow with the clock stopped until then,
+                        "Continue" greyed without a save and lit with one,
+                        each of the four slots loading its own, the slot
+                        screen with the party's faces, the way back from it
+                        in mode 1, the map after it in mode 3, and
+                        "Shutdown" black for good
+    test_save.py        the camp's save point: the slot chosen and no
+                        other, cancel, the switches and a locked hero
+                        through a reset, the four slots in the SRAM, the
+                        slot screen's goldens, and down held there
+    test_save_slots.py  a torn slot, and a save from another build, on the
+                        slot screens
+    test_repeat.py      a held arrow in the pause menu, 23 frames and then
+                        every 4
+    test_game_over.py   `GameOver`: the database's picture, and A back to
+                        the title
+    test_custom_menu.py the camp's journal, a custom menu: its option, its
+                        subjects, tabs and pages, a portrait, a table and a
+                        grey tab, and the same screen from the Journal item
+    test_empty_party.py the party emptied: the hero not drawn and walking,
+                        Wren joining and drawn, the menu greyed, and a save
+                        with nobody
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

@@ -29,11 +29,104 @@ INSIST = 6
 FRAMES_HELD = 4
 
 
+# The title's menu, RPG_RT's: "New Game", "Continue" —greyed, and doing
+# nothing, while no slot has a game—, and "Shutdown".
+NEW_GAME, CONTINUE, SHUTDOWN = 0, 1, 2
+# The frames the title is given to be up before a press, and the slot screen
+# after one: the title decompresses its picture and uploads it with the
+# screen off, and a press then is lost. Generous, since the screen waits.
+TITLE_HEADROOM = 30
+
+
+def has_title(sess):
+    """Whether the cartridge boots on a title screen: `release` does, and
+    `test-vblank` starts on its map."""
+    return bool(sess.symbol("TITLE_MENU_N"))
+
+
+def tap(sess, button):
+    """A press on a screen with no ticks —the title, the slot screen—: two
+    frames held and two let go, as A Blurred Line's
+    `_go_down_and_choose`."""
+    sess.console.hold(button)
+    sess.console.run(2)
+    sess.console.hold()
+    sess.console.run(2)
+
+
+def cursor_to(sess, option, what):
+    """Down, a tap at a time, until the title's or the slot screen's
+    cursor —both `title_sel`— is on `option`, from zero."""
+    for _ in range(INSIST * 4):
+        if sess.byte("title_sel") == option:
+            return
+        tap(sess, "down")
+    raise AssertionError("the %s's cursor did not reach %d: it is on %d"
+                         % (what, option, sess.byte("title_sel")))
+
+
+def screen_opened(sess, frames=60):
+    """Hardware frames until a screen with no ticks —the slot screen— is
+    open: whether a press opened it."""
+    for _ in range(frames):
+        sess.console.run(1)
+        if sess.byte("menu_open"):
+            return True
+    return False
+
+
+def in_game(sess, frames=60):
+    """Hardware frames until the game's clock runs, which it does not on
+    the title nor on the slot screen: whether the title was left."""
+    before = sess.word("ticks")
+    for _ in range(frames):
+        sess.console.run(1)
+        if sess.word("ticks") != before:
+            return True
+    return False
+
+
+def pass_title(sess, option=NEW_GAME, slot=0):
+    """Chooses `option` on the title, and with "Continue" `slot` on the
+    slot screen it opens, and returns once the game's clock runs. A press
+    can be lost to an upload, so A is insisted on until the screen is
+    left."""
+    sess.console.run(TITLE_HEADROOM)
+    cursor_to(sess, option, "title")
+    if option == CONTINUE:
+        for _ in range(INSIST):
+            tap(sess, "a")
+            if screen_opened(sess):
+                break
+        sess.screen_up()
+        cursor_to(sess, slot, "slot screen")
+    for _ in range(INSIST):
+        tap(sess, "a")
+        if in_game(sess):
+            sess.tick = 0
+            return
+    raise AssertionError("A on the title's option %d did not start the game"
+                         % option)
+
+
 def boot(core, **options):
-    """The game as it boots, once the player can move."""
+    """The game as it boots, once the player can move: through the title's
+    "New Game", as a player starts it."""
     sess = Session(core, **options)
+    if has_title(sess):
+        pass_title(sess)
     sess.until("control on the meadow",
                lambda: sess.map_() == MEADOW and sess.has_control(), 600)
+    return sess
+
+
+def load(sess, slot=0):
+    """The console reset —the SRAM survives it and the WRAM does not— and
+    the game in `slot` loaded from the title's "Continue", until the player
+    has control."""
+    sess.reset()
+    pass_title(sess, CONTINUE, slot)
+    sess.until("control after loading", sess.has_control, 600)
     return sess
 
 
@@ -134,3 +227,97 @@ def go_home(sess):
     sess.choose("a")
     sess.until("back on the meadow",
                lambda: sess.map_() == MEADOW and sess.has_control(), 600)
+
+
+# The camp, map 33: the save point right of where the guide lands the hero,
+# facing it; Wren to the left, and Bartholomew up from in front of her, who
+# join the party when talked to.
+CAMP = 33
+CAMP_LANDING = (11, 8)
+
+
+def to_the_camp(sess):
+    """The guide's teleport to the camp, until the player has control."""
+    go_to(sess, "Camp")
+    sess.until("control on the camp",
+               lambda: sess.map_() == CAMP and sess.has_control(), 600)
+
+
+def save_at_the_camp(sess, slot=0, cancel=False):
+    """From the camp's landing, A on the save point and `slot` on the slot
+    screen it opens —or B—, until the player has control again."""
+    assert sess.map_() == CAMP and sess.cell() == CAMP_LANDING, (
+        "the save point is talked to from the camp's landing, and the hero "
+        "is on map %d, at %s" % (sess.map_(), sess.cell()))
+    # A in frames and not ticks: the slot screen opens inside the page, and
+    # inside it there are none.
+    for _ in range(INSIST):
+        sess.console.hold("a")
+        sess.console.run(FRAMES_HELD)
+        sess.console.hold()
+        if screen_opened(sess):
+            break
+    sess.screen_up()
+    if cancel:
+        tap(sess, "b")
+    else:
+        cursor_to(sess, slot, "slot screen")
+        tap(sess, "a")
+    sess.until_control()
+
+
+def forget_saves(sess):
+    """The SRAM zeroed: the core keeps it from one console to the next in
+    the same process, and the next test's title would find these games.
+    bsnes does not let it be written, which is why the tests that save run
+    in snes9x alone."""
+    sess.console.write_sram(0, bytes(len(sess.console.sram())))
+
+
+def join_the_campers(sess):
+    """From the camp's landing, Wren and then Bartholomew talked to, and
+    their boxes closed: the party is the Hero, Wren and Bartholomew."""
+    for direction in ("left", "up"):
+        sess.walk_until_blocked(direction)
+        for _ in range(INSIST):
+            sess.press("a")
+            if sess.running_a_page():
+                break
+        sess.until("the box", sess.box_up, 300)
+        sess.press("a")
+        sess.until_control()
+
+
+def menu_row(sess, command):
+    """The pause menu's row of `command` —`MENU_SAVE`, `MENU_END`—, with
+    the menu open: the custom menus' options go between Equip and Save
+    while their condition holds, so the row is the one whose command it is
+    in `CM_ROW_CMD`, which the menu writes when it opens."""
+    number = sess.symbol(command)
+    if not sess.symbol("CM_MENUS"):
+        return number
+    rows = sess.console.ram(sess._ram("CM_ROW_CMD"), sess.byte("CM_ROWS"))
+    assert number in rows, "the pause menu has no row for %s" % command
+    return list(rows).index(number)
+
+
+def save_through_the_menu(sess, slot=0):
+    """Saves like the player, with the pause menu: B opens it, the cursor
+    goes down to Save, `slot` is chosen on the slot screen, and B closes
+    the menu. The hero needs to have control."""
+    for _ in range(INSIST):
+        tap(sess, "b")
+        if screen_opened(sess):
+            break
+    sess.screen_up()
+    cursor_to(sess, menu_row(sess, "MENU_SAVE"), "pause menu")
+    tap(sess, "a")
+    sess.console.run(TITLE_HEADROOM)
+    cursor_to(sess, slot, "slot screen")
+    tap(sess, "a")
+    sess.console.run(TITLE_HEADROOM)
+    for _ in range(INSIST):
+        tap(sess, "b")
+        if in_game(sess):
+            break
+    sess.until_control()

@@ -47,5 +47,16 @@
       {"code": "ControlSwitches", "parameters": [0, 1600, 1600, 1]},
       {"code": "Teleport", "parameters": [1, 10, 10, 3]}
     ]
+  },
+  {
+    "id": 24,
+    "name": "Journal",
+    "trigger": "automatic",
+    "switch_flag": true,
+    "switch_id": 1753,
+    "event_commands": [
+      {"code": "ShowMessage", "string": "The journal: the custom menu opens instead."},
+      {"code": "ControlSwitches", "parameters": [0, 1753, 1753, 1]}
+    ]
   }
 ]

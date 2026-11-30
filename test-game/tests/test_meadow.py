@@ -12,7 +12,9 @@ with WRAM full of garbage: both have to draw the same at 15 bits, so a red
 only in bsnes is memory nobody initialised.
 """
 
-from rm2k_snes_harness import MESSAGE_SHOWN, Session, golden
+from rm2k_snes_harness import MESSAGE_SHOWN, golden
+
+from play import boot
 
 # Where `src/maps.json` starts the party, and where `src/maps/Map0001.json`
 # puts the elder, straight up from it: walking up, the hero stops in the
@@ -22,9 +24,7 @@ ELDER = (10, 6)
 
 
 def test_the_elder_talks_to_whoever_talks_to_him(core):
-    sess = Session(core)
-    sess.until("on map 1 with control",
-               lambda: sess.map_() == 1 and sess.has_control(), 600)
+    sess = boot(core)
     # A few ticks more, so the map is drawn whole and the sprites are up.
     for _ in range(30):
         sess.advance()

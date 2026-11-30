@@ -1,0 +1,67 @@
+# The camp's journal, a custom menu of the engine: one more option of the
+# pause menu, between Equip and Save, while the Journal —item 41, which Wren
+# hands over when she joins— is carried, and the screen the Journal opens
+# when used, in place of common event 24. It is named by `[menus]` of
+# `advocate.toml`; the format is in `custom_menu.rs` of
+# `rm2k-snes/screens/`. `tests/test_custom_menu.py` looks at it.
+label = "Journal"
+title = "Camp Journal"
+visible = { item = 41 }
+replaces_common = 24
+
+# A table of the camp's tallies: variables the camp's events write, and what
+# a value means in words.
+[table.tally]
+title = "Tally"
+columns = ["Chore", "Done"]
+special = { 99 = "Always" }
+[[table.tally.sheet]]
+title = "Chores"
+color = 4
+rows = [
+    ["Firewood", 2500, 10],
+    ["Water", 2501, 5],
+    ["Cooking", 2502, 1],
+]
+
+[[subject]]
+actor = 11
+portrait = "PortraitWren"
+crop = [0, 0, 96, 120]
+
+[[subject.tab]]
+label = "Notes"
+help = "What Wren wrote down."
+
+[[subject.tab.page]]
+when = { switch = 1752 }
+# A literal string: `\N` and `\V` are the message's codes, not TOML's escapes.
+text = 'The fire is lit. \N[12] says supper is at sundown, and that the beans need another \V[2502] hours.'
+
+[[subject.tab.page]]
+text = "Arrived at the camp. The crystal by the path keeps what we have done, if we ask it."
+
+[[subject.tab]]
+label = "Chores"
+help = "How the chores are going."
+
+[[subject.tab.page]]
+table = "tally"
+
+[[subject]]
+actor = 12
+
+[[subject.tab]]
+label = "Recipes"
+help = "Bartholomew's."
+
+[[subject.tab.page]]
+lines = [
+    { text = "Camp Beans", color = 4, center = true },
+    "Beans, an onion, salt.",
+    "Simmer until somebody asks.",
+]
+
+[[subject.tab]]
+label = "Secrets"
+help = "Nothing here yet."

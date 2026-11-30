@@ -1,0 +1,7 @@
+{
+  "event_commands": [
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
+    {"code": "Wait", "parameters": [10]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 11]}
+  ]
+}

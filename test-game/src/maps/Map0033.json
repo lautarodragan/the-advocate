@@ -1,0 +1,83 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Save Point",
+      "x": 12,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "layer": "same",
+          "event_commands": [
+            {"code": "OpenSaveMenu"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Wren",
+      "x": 8,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "Wren joins the party."},
+            {"code": "ChangePartyMembers", "parameters": [0, 0, 11]},
+            {"code": "ChangeItems", "parameters": [0, 0, 41, 0, 1]},
+            {"code": "ControlVars", "parameters": [0, 2500, 2500, 0, 0, 3, 0]},
+            {"code": "ControlVars", "parameters": [0, 2501, 2501, 0, 0, 99, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1750, 1750, 0]}
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {"switch_a": true, "switch_b": false, "variable": false,
+                      "item": false, "actor": false, "timer": false},
+            "switch_a_id": 1750
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Bartholomew",
+      "x": 9,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 6,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "Bartholomew joins the party."},
+            {"code": "ChangePartyMembers", "parameters": [0, 0, 12]},
+            {"code": "ControlVars", "parameters": [0, 2502, 2502, 0, 0, 2, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1752, 1752, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1751, 1751, 0]}
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {"switch_a": true, "switch_b": false, "variable": false,
+                      "item": false, "actor": false, "timer": false},
+            "switch_a_id": 1751
+          }
+        }
+      ]
+    }
+  ]
+}

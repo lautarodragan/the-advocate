@@ -16,7 +16,6 @@ again forever. The lookout carries one like it, "Dispatcher", on switch
 1430. It came from that game's suite, in the ports, on 2026-11-22.
 """
 
-from rm2k_snes_harness import Session
 
 from play import boot, go_to
 
@@ -59,6 +58,6 @@ def test_the_dispatcher_gets_you_out(core):
 def test_nobody_panics(core):
     """The cap is not reached by playing. If this fails, the ROM stopped on
     its own."""
-    sess = Session(core)
+    sess = boot(core)
     sess.run(600)
     assert not sess.byte("panic"), "the ROM panicked with code %d" % sess.byte("panic")

@@ -19,7 +19,7 @@ import pytest
 
 from rm2k_snes_harness import core_name, engine
 
-from play import playing
+from play import load, playing
 
 INSIDE, END = 1400, 1401
 
@@ -86,17 +86,16 @@ def test_the_variables_travel_in_the_save(core):
     zeroes the WRAM before loading."""
     if core_name(core) == "bsnes":
         # bsnes exposes no SRAM to clear afterwards, and keeps it from one
-        # console to the next in the same process: a cartridge without a
-        # title loads a saved game on boot, so every test after this one
-        # would start from it. The save is the ROM's: one core is enough.
+        # console to the next in the same process: every test after this
+        # one would find a saved game, and the title's "Continue" lit. The
+        # save is the ROM's: one core is enough.
         pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = playing(core, "variables-saved")
     try:
         sess.screen_up()
         sess.choose()
         assert sess.variable(17) == 12
-        sess.reset()
-        sess.run(10)
+        load(sess)
         assert sess.variable(17) == 12, "variable 17 did not come back from the SRAM"
         assert sess.variable(40) == -7
     finally:

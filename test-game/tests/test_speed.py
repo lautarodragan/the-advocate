@@ -16,7 +16,7 @@ import pytest
 
 from rm2k_snes_harness import core_name, engine
 
-from play import playing
+from play import load, playing
 
 
 def step_per_speed(speed):
@@ -80,8 +80,7 @@ def test_the_speed_travels_in_the_save(core):
         # Poked, as above: what is asked is that the save carries it.
         sess.put_byte("FAR_HERO_SPEED", 2)
         sess.choose()
-        sess.reset()
-        sess.run(10)
+        load(sess)
         assert sess.byte("FAR_HERO_SPEED") == 2, (
             "the hero's speed did not come back from the SRAM: the reset sets "
             "it to 4 and the saved game had 2")
