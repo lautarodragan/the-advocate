@@ -1,0 +1,11 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "parallax_flag": true,
+  "parallax_name": "Stars",
+  "parallax_loop_y": true,
+  "parallax_auto_loop_y": true,
+  "parallax_sy": 8,
+  "events": []
+}

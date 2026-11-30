@@ -162,6 +162,14 @@ watch who takes saving, the menu or running away off-limits; a fire-eater
 whose tricks singe the party, knock Bartholomew out or poison everyone;
 and a tinker whose two shops in a row tell the page whether something was
 bought.
+And the tramway, under a strip of the night sky, where a conductor's ride
+shakes the screen, turns the hero and changes how the sky scrolls, a
+ghost stands translucent and two couriers walk east until a dispatcher
+sends them back; the shaft, a map that is nothing but its panorama,
+falling past; and the depot, where a cable car hangs over the edge of a
+field on a ChipSet the project bakes out of a picture —its only manual
+patch, `patches/manual/ChipSet/0009.json`— and its panorama goes in
+mode 1.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -206,6 +214,11 @@ bought.
                         writes into `src/maps/Map0001.json`
     tester/             the cases the tester runs, one JSON each, in a
                         case's format: the commands of a page
+    patches/manual/ChipSet/0009.json
+                        the depot's ChipSet, a recipe that bakes
+                        `Picture/Gondola` into the Exterior's upper
+                        tiles, as a port's manual patch does: the map's
+                        ChipSet 9 is in no database but the converter's
     cases/              the test pages the harness still injects, like a
                         port's: `nothing`, the game as it boots, and the
                         probe cartridge's `terrace`
@@ -873,6 +886,23 @@ the same SoundFont:
                         read; one outside the package with the cartridge's
                         pitch; and the jukebox's three effects at once, the
                         third on one of the voices the music does not use
+
+And the same day, from A Blurred Line's maps no playthrough reaches —its
+Hover-Tram on map 32, the panoramas of 3, 6, 32 and 94, and the talks of
+9 and 13—, the tramway, the shaft and the depot, maps 59 to 61:
+
+    test_tramway.py     the conductor's ride: the screen shaking and the
+                        hero turned by a route, unwaited, and the four
+                        `ChangePBG`s that change how the sky scrolls; the
+                        translucent ghost; and the couriers a parallel
+                        `MoveEvent` walks and a parallel
+                        `ChangeEventLocation` sends back
+    test_panorama_ways.py
+                        the shaft, all panorama, in mode 3, and the depot,
+                        in mode 1: arriving, and scrolling on their own
+    test_cable_car.py   the depot's cable car, baked into ChipSet 9 out of
+                        `Picture/Gondola` by `patches/manual/`: drawn
+                        where the picture says, and above the hero
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a
