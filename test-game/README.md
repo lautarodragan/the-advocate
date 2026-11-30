@@ -124,7 +124,9 @@ stores, a pedlar and a junk dealer whose items go past the cartridge's
                         `no-speed-keys` without L and R, `test-msu`
                         with everything in the `.msu` and `test-msu-rom`,
                         its twin, `no-ink` with the reading room alone,
-                        whose boxes type no colour, and `lint` with every
+                        whose boxes type no colour, `plain-window` with it
+                        drawn with `Dusk`, a window over one colour, and
+                        `lint` with every
                         flag the runtime assembles code on, for the root's
                         `just lint`
     menus/              the custom menus `advocate.toml`'s `[menus]` names:
@@ -288,6 +290,10 @@ cannot be done or would take absurdly long, which it says on that line.
     test_message_layer_above.py
                         the grove sign's boxes without the window over the
                         layer above, untinted and under a sepia
+    test_plain_window.py
+                        the notice board's boxes over a window of one
+                        colour, on `plain-window`: one line of background
+                        under all four
     test_change_system.py
                         the wardrobe's `ChangeSystemGraphics`: the window,
                         its bar and its arrow with dusk's System, on both

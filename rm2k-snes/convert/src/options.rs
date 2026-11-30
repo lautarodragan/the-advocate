@@ -144,6 +144,15 @@ fn command() -> clap::Command {
             .help("L and R do not change the hero's speed. They are a port addition, not RM2k's"),
     )
     .arg(
+        Arg::new("system")
+            .long("system")
+            .value_name("NAME")
+            .help(
+                "the System this cartridge starts with, instead of the project's `[graphics] \
+                 system` or the database's: a cartridge's `system` key",
+            ),
+    )
+    .arg(
         Arg::new("no_timer")
             .long("no-timer")
             .action(ArgAction::SetTrue)
@@ -247,6 +256,8 @@ pub struct Options {
     pub vblank_probe: bool,
     pub no_speed_keys: bool,
     pub no_timer: bool,
+    /// `--system`, a cartridge's `system` key: see [`crate::game::Game::system`].
+    pub system: Option<String>,
     pub test_graphic: Option<Vec<(String, i32)>>,
     pub test_encounters: Option<i64>,
     pub test_events_max: Option<usize>,
@@ -335,6 +346,7 @@ pub fn parse(argv: Vec<String>) -> Result<Options> {
         vblank_probe: matches.get_flag("vblank_probe"),
         no_speed_keys: matches.get_flag("no_speed_keys"),
         no_timer: matches.get_flag("no_timer"),
+        system: matches.get_one::<String>("system").cloned(),
         test_graphic,
         test_encounters: matches.get_one::<i64>("test_encounters").copied(),
         test_events_max: matches.get_one::<usize>("test_events_max").copied(),

@@ -324,7 +324,8 @@ pub struct Game {
     /// The pictures the game crops instead of scaling.
     pub cropped: crate::pictures::Cropped,
     /// `[graphics] system`, the System the cartridge draws with instead of
-    /// the database's —see [`system_choice`]—. None, the database's.
+    /// the database's —see [`system_choice`]—, or a cartridge's `system`
+    /// key, `--system`, over both. None, the database's.
     pub system: Option<String>,
     /// Whether the cartridge's message boxes type a text colour other than
     /// 0, so its message window keeps an entry for the box's ink: see

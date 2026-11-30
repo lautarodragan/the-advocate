@@ -218,6 +218,11 @@ pub fn run(options: Options) -> Result<()> {
 
     let mut game = Game::read(&game_dir, &project)?;
     game.rtp_dir = Some(rtp_dir.clone());
+    // A cartridge's own System, its `system` key, over the project's: a
+    // name, looked for as the database's is.
+    if let Some(system) = &options.system {
+        game.system = Some(system.clone());
+    }
     game.check_window_backgrounds()?;
     // The hero's graphic comes from the party: in RM2k the first of the
     // list gives it. An empty one is valid, as in RM2k: the hero is not
