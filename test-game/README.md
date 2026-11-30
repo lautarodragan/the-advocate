@@ -99,7 +99,9 @@ hidden guards by her HP; the Skipper, whose Skiff casts off on turn 1; and
 the Sculptor, whose Statues taunt every three turns. And the annex, the
 arena's second row, whose fighters' Trial has the pages that change the
 party: a summon, undone by a common event after the battle, Life for
-Strength, the Sacrifice and a radio. The battle plays the database's
+Strength, the Sacrifice and a radio; and the Carver, the Captain and the
+Tamer, whose pages flash, tint, end the battle and put conditions on the
+enemies. The battle plays the database's
 song, Vivaldi's RV 540, and the RTP's sound effects the database names.
 Each test names the column its fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a
@@ -602,6 +604,15 @@ for them.
                         battle, an actor's HP in a variable, a lethal
                         `ChangeHP`, an enemy's HP, the party raised, and a
                         radio that equips, heals or plays a tape's song
+    test_battle_flash.py
+                        a troop page's flash over the scene and not the
+                        windows, how long it lasts, its goldens, and the
+                        Captain's tint and `TerminateBattle`, after which
+                        the map's page goes on
+    test_battle_conditions.py
+                        `ChangeMonsterCondition`: Charm, an enemy that
+                        hits its own side until it breaks free, and the
+                        Barbs, its parameters halved, with their goldens
     test_long_list.py   the Scholar's: Kael's skills past the window, which
                         scrolls just enough, and A chooses the one marked
     test_bush.py        the thicket: on a map past palette 3 the hero's

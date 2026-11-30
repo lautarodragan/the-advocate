@@ -14,5 +14,7 @@
   {"id": 8, "name": "Bulwark", "battler_name": "Hornet", "max_hp": 500, "max_sp": 0, "attack": 10, "defense": 999, "spirit": 20, "agility": 10, "exp": 10, "gold": 5, "actions": [{"id": 1, "kind": "basic", "basic": "attack", "rating": 5}]},
   {"id": 9, "name": "Wisp", "battler_name": "Hornet", "max_hp": 1, "max_sp": 0, "attack": 40, "defense": 30, "spirit": 20, "agility": 20, "exp": 5, "gold": 5, "actions": [{"id": 1, "kind": "basic", "basic": "defense", "rating": 5}]},
   {"id": 10, "name": "Queen", "battler_name": "Hornet", "max_hp": 400, "max_sp": 0, "attack": 30, "defense": 20, "spirit": 20, "agility": 10, "exp": 50, "gold": 40, "actions": [{"id": 1, "kind": "basic", "basic": "attack", "rating": 5}]},
-  {"id": 11, "name": "Statue", "battler_name": "Hornet", "max_hp": 999, "max_sp": 0, "attack": 1, "defense": 999, "spirit": 1, "agility": 1, "exp": 0, "gold": 0, "actions": [{"id": 1, "kind": "basic", "basic": "defense", "rating": 5}]}
+  {"id": 11, "name": "Statue", "battler_name": "Hornet", "max_hp": 999, "max_sp": 0, "attack": 1, "defense": 999, "spirit": 1, "agility": 1, "exp": 0, "gold": 0, "actions": [{"id": 1, "kind": "basic", "basic": "defense", "rating": 5}]},
+  {"id": 12, "name": "Ogre", "battler_name": "Hornet", "max_hp": 2000, "max_sp": 0, "attack": 52, "defense": 10, "spirit": 20, "agility": 14, "exp": 30, "gold": 20, "actions": [{"id": 1, "kind": "basic", "basic": "attack", "rating": 5}]},
+  {"id": 13, "name": "Scrapper", "battler_name": "Hornet", "max_hp": 300, "max_sp": 0, "attack": 30, "defense": 20, "spirit": 20, "agility": 30, "exp": 20, "gold": 10, "actions": [{"id": 1, "kind": "basic", "basic": "attack", "rating": 5}]}
 ]
