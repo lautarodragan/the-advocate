@@ -3,5 +3,7 @@
   {"id": 2, "name": "Dirt", "background_name": "Tavern"},
   {"id": 3, "name": "Sand"},
   {"id": 4, "name": "Stone"},
-  {"id": 5, "name": "Thicket", "bush_depth": "third"}
+  {"id": 5, "name": "Thicket", "bush_depth": "third"},
+  {"id": 6, "name": "Swamp", "damage": 2},
+  {"id": 7, "name": "Rubble", "encounter_rate": 250}
 ]

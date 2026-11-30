@@ -1,0 +1,310 @@
+{
+  "chipset_id": 8,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Team",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "auto_start",
+          "layer": "below",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                1
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                2
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                3
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                4
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                5
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                6
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                9
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                10
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                11
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                12
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                13
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                15
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                16
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                0,
+                0,
+                7
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                0,
+                0,
+                8
+              ]
+            },
+            {
+              "code": "EraseEvent"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Cobbler",
+      "x": 9,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ShowMessage",
+              "string": "Wading boots keep the swamp out. Who wears them?"
+            },
+            {
+              "code": "ShowChoice",
+              "string": "Mira/Both",
+              "parameters": [
+                0
+              ]
+            },
+            {
+              "code": "ShowChoiceOption",
+              "string": "Mira",
+              "parameters": [
+                0
+              ]
+            },
+            {
+              "code": "ChangeEquipment",
+              "indent": 1,
+              "parameters": [
+                1,
+                8,
+                0,
+                0,
+                308
+              ]
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ShowChoiceOption",
+              "string": "Both",
+              "parameters": [
+                1
+              ]
+            },
+            {
+              "code": "ChangeEquipment",
+              "indent": 1,
+              "parameters": [
+                1,
+                7,
+                0,
+                0,
+                308
+              ]
+            },
+            {
+              "code": "ChangeEquipment",
+              "indent": 1,
+              "parameters": [
+                1,
+                8,
+                0,
+                0,
+                308
+              ]
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ShowChoiceEnd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Gate",
+      "x": 1,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "touched",
+          "layer": "below",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ShowMessage",
+              "string": "What's the password?"
+            },
+            {
+              "code": "InputNumber",
+              "parameters": [
+                6,
+                2426
+              ]
+            },
+            {
+              "code": "ConditionalBranch",
+              "parameters": [
+                1,
+                2426,
+                0,
+                35421,
+                0,
+                0
+              ]
+            },
+            {
+              "code": "ShowMessage",
+              "indent": 1,
+              "string": "Fine... come on in."
+            },
+            {
+              "code": "Teleport",
+              "indent": 1,
+              "parameters": [
+                65,
+                16,
+                7,
+                4
+              ]
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ElseBranch"
+            },
+            {
+              "code": "MoveEvent",
+              "indent": 1,
+              "parameters": [
+                10001,
+                8,
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBranch"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
