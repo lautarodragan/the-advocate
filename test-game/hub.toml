@@ -82,6 +82,10 @@ to = [16, 9, 7, 2]
 [[guide.map]]
 label = "Forest"
 to = [17, 14, 20, 1]
+# West of the bridge, facing it: more events than the RAM holds.
+[[guide.map]]
+label = "Bridge"
+to = [18, 2, 10, 2]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
