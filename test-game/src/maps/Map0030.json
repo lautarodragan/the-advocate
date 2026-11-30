@@ -1,0 +1,96 @@
+{
+  "chipset_id": 1,
+  "width": 40,
+  "height": 30,
+  "events": [
+    {
+      "id": 1,
+      "name": "Director",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 66},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowPicture", "string": "Caption", "parameters": [3, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "ShowPicture", "string": "Rec", "parameters": [1, 0, 250, 200, 0, 50, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ErasePicture", "parameters": [3]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 3,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 67},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowPicture", "string": "Caption", "parameters": [3, 0, 160, 120, 0, 100, 100, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "MovePicture", "parameters": [3, 0, 160, 120, 0, 100, 0, 0, 200, 50, 50, 100, 0, 0, 20, 1]},
+            {"code": "TintScreen", "parameters": [50, 50, 50, 100, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 4,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 68},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2404, 2404, 0, 0, 220, 0]},
+            {"code": "ControlVars", "parameters": [0, 2405, 2405, 0, 0, 40, 0]},
+            {"code": "ShowPicture", "string": "Caption", "parameters": [1, 1, 2404, 2405, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlVars", "parameters": [0, 2404, 2404, 2, 0, 230, 0]},
+            {"code": "ShowPicture", "string": "Caption", "parameters": [1, 1, 2404, 2405, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 5,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 69},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowPicture", "string": "Rec", "parameters": [1, 0, 160, 120, 1, 50, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "PanScreen", "parameters": [2, 1, 3, 4, 1]},
+            {"code": "PanScreen", "parameters": [2, 2, 2, 4, 1]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 6,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 70},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowPicture", "string": "Caption", "parameters": [3, 0, 160, 120, 0, 100, 0, 1, 100, 40, 40, 100, 0, 0]},
+            {"code": "ShowPicture", "string": "Rec", "parameters": [1, 0, 250, 200, 0, 50, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "Wait", "parameters": [3]},
+            {"code": "EnemyEncounter", "parameters": [0, 1, 0, 0, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 7,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 71},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowPicture", "string": "Caption", "parameters": [3, 0, 160, 120, 0, 100, 0, 1, 100, 40, 40, 100, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        }
+      ]
+    }
+  ]
+}

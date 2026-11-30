@@ -60,6 +60,21 @@
     ]
   },
   {
+    "id": 21,
+    "name": "Postcard",
+    "trigger": "automatic",
+    "switch_flag": true,
+    "switch_id": 1349,
+    "event_commands": [
+      {"code": "ShowPicture", "parameters": [1, 0, 120, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Rec"},
+      {"code": "ShowPicture", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Digit3"},
+      {"code": "Wait", "parameters": [30]},
+      {"code": "ErasePicture", "parameters": [1]},
+      {"code": "ErasePicture", "parameters": [2]},
+      {"code": "ControlSwitches", "parameters": [0, 1349, 1349, 1]}
+    ]
+  },
+  {
     "id": 24,
     "name": "Journal",
     "trigger": "automatic",

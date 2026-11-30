@@ -46,7 +46,13 @@ anvil's bare field with a switch panel drawn into the background, whose
 two pages start and stop the millstone, a parallel common event that
 counts its turns, and a miller who says how many. And the bandstand, with a theme of its own —Vivaldi, the
 Mutopia Project's—, a fiddler and a singer who play another, and three
-rooms, a lawn, a shed and a hall, each a way a map's music goes. The showcase's ChipSet gives its first four tiles a
+rooms, a lawn, a shed and a hall, each a way a map's music goes. And the yard, 100x100 of grass with a lattice of flowers, where
+the routes walk: a walker, a ghost with no graphic, a keeper in a pen of
+bushes for the diagonals, a row of bushes and a short hedge, a mat that
+says so when stepped on, a chest and some petals, a talker, a cart drawn
+facing one way, and a hopper on a bush. And the gallery, the same grass
+with no character but the hero, so that its sprite palettes are for the
+pictures its director shows. The showcase's ChipSet gives its first four tiles a
 terrain each. And the crossing, four cells
 with two events standing on each, where every one whose trigger matches
 fires. And a common event that shows a box with escapes the console
@@ -397,6 +403,50 @@ which only that game had:
                         dealer sells most, so the cartridge carries 264 and
                         the last are past a byte; the items screen, the
                         pedlar's shop and the equipment screen with them
+
+And on 2026-11-29 the walking, routes and jumps ones, from A Blurred Line's
+`tests/rpgmaker/`, where they ran on its map 6 from test pages. Each is a
+case of the board that sets the yard's case variable and goes there; the
+yard's director, an autostart event with a page per case, runs the rest on
+arrival, so that the converter sees what they name —the yard's events, the
+graphics a route changes to— on the yard:
+
+    arrival.py          a yard case chosen and its arrival waited for, from
+                        where the ticks are counted as A Blurred Line's
+                        harness counted them
+    test_routes.py      `MoveEvent` on the hero and on the walker, the ghost
+                        and the keeper: the steps, jumps, phasing, the
+                        frequency and the speed, the animation stopped,
+                        `face_hero`, the diagonals, command 34's graphics,
+                        `ChangeEventLocation`, `HaltAllMovement`, a box
+                        over a scrolling yard, the mat stepped on at a
+                        route's end and with the pad, and the chest that
+                        stops a hero a route left phasing
+    test_route_turns_and_diagonals.py
+                        the hero's diagonal steps —both L's and where they
+                        end up facing—, forward, the relative turns on the
+                        hero and the walker, the random step, and what looks
+                        at the hero on the hero
+    test_routes_moving_away.py
+                        the walker's random step, moving away and facing
+                        away from the hero
+    test_locked_direction.py
+                        a hero locked by a route turns neither with the pad
+                        nor with the steps and talks where they tried to go;
+                        the cart, a fixed graphic, does not turn with one
+    test_blocked_jump.py, test_stuck_jump.py, test_jump_speed.py,
+    test_jump_in_place.py
+                        a jump that cannot land still turns, one that ends
+                        a route lands, how long it lasts at each speed, and
+                        a hop in place on a bush, the hero's and the
+                        hopper's
+    test_hidden_hero.py `PlayerVisibility`: hidden, and back
+    test_gallery.py     the gallery's pictures, `Caption` and `Rec`: two at
+                        once, `MovePicture`'s tone and transparency, by
+                        variables, stuck to the map while it pans, and back
+                        from a battle and from the menu; and the Postcard,
+                        an automatic common event whose pictures are the
+                        cartridge's one shared set, shown on the clearing
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

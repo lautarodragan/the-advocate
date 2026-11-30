@@ -129,6 +129,13 @@ to = [23, 10, 8, 1]
 [[guide.map]]
 label = "Camp"
 to = [33, 11, 8, 2]
+# In the open middle, where the routes walk.
+[[guide.map]]
+label = "Yard"
+to = [29, 50, 50, 3]
+[[guide.map]]
+label = "Gallery"
+to = [30, 20, 15, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -191,6 +198,41 @@ cases = ["effect-after-fade"]
 [[tester.group]]
 label = "Camp"
 cases = ["game-over", "party-empty", "party-empty-enters"]
+
+[[tester.group]]
+label = "Routes"
+cases = ["route", "jump", "through", "anim", "route-slow", "route-freq",
+         "route-speed", "route-speed-slow", "route-event", "stop-routes",
+         "anchored", "route-steps-on", "route-passes", "route-steps-on-tail",
+         "step-on", "through-chest", "through-petals"]
+
+[[tester.group]]
+label = "Walkers"
+cases = ["npc", "npc-slow", "npc-faces", "npc-faces-side", "npc-freq",
+         "jump-npc", "npc-diagonal", "npc-diagonal-turns", "npc-toward-hero",
+         "place", "place-still", "graphic", "invisible", "graphic-hero",
+         "hero-invisible", "graphic-hero-own", "sprite-actor"]
+
+[[tester.group]]
+label = "Turns"
+cases = ["hero-diagonal", "hero-diagonal-second-leg", "hero-faces-himself",
+         "hero-forward", "hero-random-steps", "hero-random-turns",
+         "hero-turns", "npc-random-turns", "npc-turns", "npc-far-of-hero",
+         "npc-of-back", "npc-to-random"]
+
+[[tester.group]]
+label = "Jumps"
+cases = ["lock-hero", "lock-hero-route", "lock-hero-talks", "tram-fixed",
+         "jump-blocked-event", "jump-blocked-event-locked",
+         "jump-blocked-hero", "jump-event-locked", "camera-jump-stuck",
+         "jump-final-event", "jump-final-wait", "jump-teleport-in-air",
+         "jump-hero-fast", "jump-hero-slow", "jump-in-place-hero",
+         "hop-in-place", "hero-hidden", "hero-reappears", "hero-visible"]
+
+[[tester.group]]
+label = "Pictures"
+cases = ["picture-two", "picture-hue", "picture-variable", "picture-map",
+         "picture-battle", "picture-menu", "postcard"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same
