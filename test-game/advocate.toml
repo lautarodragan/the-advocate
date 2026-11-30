@@ -220,7 +220,13 @@ apart_themes = [
 effect_slots_of_first_copies = 0
 
 [events]
-counters = []
+# The parlour's scoreboard, map 46: common event 11 draws variable 2102
+# with two digit pictures, which the event compiler turns into one opcode
+# instead of its twenty branches —see `compile_counter` in
+# `rm2k-snes/events/`, and `tests/test_counter.py`—.
+counters = [
+    { common_event = 11, variable = 2102 },
+]
 
 # The camp's journal, a custom menu: see the file, and
 # `tests/test_custom_menu.py`.

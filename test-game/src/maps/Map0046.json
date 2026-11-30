@@ -334,6 +334,36 @@
           ]
         }
       ]
+    },
+    {
+      "id": 14,
+      "name": "Scoreboard",
+      "x": 17,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2102, 2102, 0, 0, 99, 0]},
+            {"code": "ShowPicture", "string": "9", "parameters": [2, 0, 136, 24, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "ShowPicture", "string": "9", "parameters": [3, 0, 152, 24, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlVars", "parameters": [0, 2102, 2102, 2, 0, 5, 0]},
+            {"code": "CallEvent", "parameters": [0, 11, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlVars", "parameters": [0, 2102, 2102, 0, 0, 12, 0]},
+            {"code": "ControlVars", "parameters": [0, 2102, 2102, 2, 0, 5, 0]},
+            {"code": "CallEvent", "parameters": [0, 11, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "TintScreen", "parameters": [0, 0, 0, 100, 0, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "TintScreen", "parameters": [100, 100, 100, 100, 0, 0]},
+            {"code": "Teleport", "parameters": [47, 10, 7]}
+          ]
+        }
+      ]
     }
   ]
 }

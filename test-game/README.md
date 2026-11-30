@@ -92,7 +92,7 @@ past a bank; and the parlour, where a staff door, a barber and a dreamer
 ask with a choice, a chatter talks as often as asked, a doorman only to
 whoever is let in, four twins turn to face the hero or do not, and a
 caller and a porter play a tape while a clock sends the hero to the back
-room.
+room, and a scoreboard counts down with two digit pictures.
 And a title, a dusk too busy for the console's 8-bit title, so its 4bpp
 path is the game's own; and the camp, where a save point keeps the game
 and Wren and Bartholomew, actors with faces, join the party; a barrel of
@@ -318,6 +318,10 @@ cannot be done or would take absurdly long, which it says on that line.
     test_shared_call.py a page that calls a shared common event goes on
                         after a parallel jumps to another map in the
                         middle of its choice, from home and carried
+    test_counter.py     the scoreboard's counter, `[events] counters`: 99,
+                        two misses through common event 11, 7 with no
+                        tens, a black tint it does not take, and gone on
+                        the next map
     parlour.py          how the parlour's tests walk to whom they talk to
     test_compositor.py  a line length that cannot be, made up in RAM: the
                         compositor cuts the line and writes nothing past
