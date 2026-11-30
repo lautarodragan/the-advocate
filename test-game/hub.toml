@@ -260,7 +260,9 @@ cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
          "timer", "timer-zero", "timer-variable", "close", "auto-close-1",
          "auto-close-3", "waits", "wait", "branches", "transition-mosaic",
          "transition-zoom", "transition-cut", "transition-none",
-         "transition-show-cut", "transition-show-none", "direction"]
+         "transition-show-cut", "transition-show-none", "direction",
+         "screen-erase-and-show", "screen-erased-and-jump", "screen-mosaic",
+         "tint-wait", "tint-wait-speed", "refresh-with-autostart"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same

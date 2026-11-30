@@ -54,7 +54,8 @@ facing one way, and a hopper on a bush. And the gallery, the same grass
 with no character but the hero, so that its sprite palettes are for the
 pictures its director shows. And the workshop, 40x30 of the meadow's grass, where the
 tester's event and command cases happen: a Mover and his Twin, a Still who says two
-boxes, a chest that shows by a variable and opens with the Key, and a
+boxes, a chest that shows by a variable and opens with the Key, the Called
+and the Uncalled, who show each on a switch, and a
 Director with no graphic whose autostart pages, chosen by variable 2210, are
 what a case asks the map to do once it is there. The showcase's ChipSet gives its first four tiles a
 terrain each. And the crossing, four cells
@@ -461,7 +462,7 @@ graphics a route changes to— on the yard:
                         an automatic common event whose pictures are the
                         cartridge's one shared set, shown on the clearing
 
-And from A Blurred Line's events and commands, on 2026-11-29, on the
+And from A Blurred Line's events and commands, from 2026-11-29, on the
 workshop:
 
     test_chained_boxes.py
@@ -508,6 +509,16 @@ workshop:
     test_transitions.py `ChangeScreenTransitions` before a `Teleport` to
                         the workshop: the mosaic and the zoom halfway down
                         and up, and the cut and "none" to erase and to show
+    test_erase_screen.py
+                        `EraseScreen` and `ShowScreen`: the black that
+                        stays with the page running, a jump to the garden
+                        that loads in the black without showing it, and
+                        the mosaic halfway down and up
+    test_tint_wait.py   `TintScreen` with "wait" waits as long as it
+                        lasts, and a route of the hero runs meanwhile
+    test_refresh_with_autostart.py
+                        with the Director's autostart running, the Called
+                        shows on its switch and the Uncalled does not
 
 And A Blurred Line's battle tests, from 2026-11-29, fought in the arena:
 `battle.py` drives the battle —the fighters, the modes, a step at a time—

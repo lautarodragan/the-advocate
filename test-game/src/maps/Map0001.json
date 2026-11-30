@@ -1236,12 +1236,42 @@
             {"code": "CallEvent", "indent": 16, "parameters": [1, 13, 175]},
             {"code": "END", "indent": 16},
             {"code": "ShowChoiceOption", "indent": 15, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 16, "string": "transition-show-none/direction", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 16, "string": "transition-show-none/direction/screen-erase-and-show/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 16, "string": "transition-show-none", "parameters": [0]},
             {"code": "CallEvent", "indent": 17, "parameters": [1, 13, 176]},
             {"code": "END", "indent": 17},
             {"code": "ShowChoiceOption", "indent": 16, "string": "direction", "parameters": [1]},
             {"code": "CallEvent", "indent": 17, "parameters": [1, 13, 177]},
+            {"code": "END", "indent": 17},
+            {"code": "ShowChoiceOption", "indent": 16, "string": "screen-erase-and-show", "parameters": [2]},
+            {"code": "CallEvent", "indent": 17, "parameters": [1, 13, 178]},
+            {"code": "END", "indent": 17},
+            {"code": "ShowChoiceOption", "indent": 16, "string": "More", "parameters": [3]},
+            {"code": "ShowChoice", "indent": 17, "string": "screen-erased-and-jump/screen-mosaic/tint-wait/More", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 17, "string": "screen-erased-and-jump", "parameters": [0]},
+            {"code": "CallEvent", "indent": 18, "parameters": [1, 13, 179]},
+            {"code": "END", "indent": 18},
+            {"code": "ShowChoiceOption", "indent": 17, "string": "screen-mosaic", "parameters": [1]},
+            {"code": "CallEvent", "indent": 18, "parameters": [1, 13, 180]},
+            {"code": "END", "indent": 18},
+            {"code": "ShowChoiceOption", "indent": 17, "string": "tint-wait", "parameters": [2]},
+            {"code": "CallEvent", "indent": 18, "parameters": [1, 13, 181]},
+            {"code": "END", "indent": 18},
+            {"code": "ShowChoiceOption", "indent": 17, "string": "More", "parameters": [3]},
+            {"code": "ShowChoice", "indent": 18, "string": "tint-wait-speed/refresh-with-autostart", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 18, "string": "tint-wait-speed", "parameters": [0]},
+            {"code": "CallEvent", "indent": 19, "parameters": [1, 13, 182]},
+            {"code": "END", "indent": 19},
+            {"code": "ShowChoiceOption", "indent": 18, "string": "refresh-with-autostart", "parameters": [1]},
+            {"code": "CallEvent", "indent": 19, "parameters": [1, 13, 183]},
+            {"code": "END", "indent": 19},
+            {"code": "ShowChoiceOption", "indent": 18, "string": "", "parameters": [4]},
+            {"code": "END", "indent": 19},
+            {"code": "ShowChoiceEnd", "indent": 18},
+            {"code": "END", "indent": 18},
+            {"code": "ShowChoiceOption", "indent": 17, "string": "", "parameters": [4]},
+            {"code": "END", "indent": 18},
+            {"code": "ShowChoiceEnd", "indent": 17},
             {"code": "END", "indent": 17},
             {"code": "ShowChoiceOption", "indent": 16, "string": "", "parameters": [4]},
             {"code": "END", "indent": 17},
@@ -2944,6 +2974,68 @@
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 8, 0]},
             {"code": "Teleport", "parameters": [24, 20, 15, 4]}
+          ]
+        },
+        {
+          "id": 178,
+          "event_commands": [
+            {"code": "Teleport", "parameters": [24, 20, 15]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "EraseScreen", "parameters": [0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ShowScreen", "parameters": [0]}
+          ]
+        },
+        {
+          "id": 179,
+          "event_commands": [
+            {"code": "Teleport", "parameters": [24, 20, 15]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "EraseScreen", "parameters": [-1]},
+            {"code": "Teleport", "parameters": [2, 10, 10, 3]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ShowScreen", "parameters": [-1]}
+          ]
+        },
+        {
+          "id": 180,
+          "event_commands": [
+            {"code": "Teleport", "parameters": [24, 20, 15]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "EraseScreen", "parameters": [17]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ShowScreen", "parameters": [17]}
+          ]
+        },
+        {
+          "id": 181,
+          "event_commands": [
+            {"code": "Teleport", "parameters": [24, 20, 15]},
+            {"code": "ControlVars", "parameters": [0, 2200, 2200, 0, 0, 1, 0]},
+            {"code": "TintScreen", "parameters": [50, 50, 50, 100, 10, 1]},
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 1]}
+          ]
+        },
+        {
+          "id": 182,
+          "event_commands": [
+            {"code": "Teleport", "parameters": [24, 20, 15]},
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 29]},
+            {"code": "ProceedWithMovement", "parameters": []},
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 28]},
+            {"code": "TintScreen", "parameters": [0, 0, 0, 100, 5, 1]},
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 34, 7, 80, 101, 111, 112, 108, 101, 49, 1]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "TintScreen", "parameters": [100, 100, 100, 100, 5, 1]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 183,
+          "event_commands": [
+            {"code": "ControlSwitches", "parameters": [0, 1202, 1202, 0]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 9, 0]},
+            {"code": "Teleport", "parameters": [24, 20, 15]}
           ]
         }
       ]
