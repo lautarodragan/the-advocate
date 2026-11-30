@@ -268,6 +268,13 @@ label = "Standing"
 cases = ["walking-water", "walking-animated", "walking-right", "walking-down",
          "standing-covered", "standing-band", "standing-peek",
          "standing-behind"]
+
+# On the yard: two pans in a row, the first without a wait; and a sound
+# effect inside a route.
+[[tester.group]]
+label = "Pans and sounds"
+cases = ["pan-up", "pan-diagonal", "pan-adds-up", "pan-edge", "sound-in-route",
+         "sound-in-route-event", "sound-in-route-jump"]
 # The commands of a page, on the workshop, map 24.
 [[tester.group]]
 label = "Commands"

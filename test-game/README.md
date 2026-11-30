@@ -472,6 +472,13 @@ graphics a route changes to— on the yard:
                         the screen scrolled, a sunrise's tone from black,
                         the waves under a box, and the yard left the same
                         after one
+    test_pan_axes.py    `PanScreen` against RM2k's model, the camera tick
+                        by tick: an up without a wait and a right are one
+                        diagonal, two on one axis add up at the last speed,
+                        and a pan leaves the map's edge on its first frame
+    test_sound_in_route.py command 35, a sound effect inside a route, on the
+                        hero on its step, on the walker, and not inside a
+                        jump
     test_promenade.py   the hero standing under the layer above, with
                         walkers just past the bottom of the screen and
                         behind a sign on the layer above; and halfway along
