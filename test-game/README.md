@@ -121,9 +121,10 @@ song, Vivaldi's RV 540, and the RTP's sound effects the database names.
 Each test names the column its fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a
 map whose folk take sprite palettes past the third. And the observatory, a
-slab of grass with a save point in a sky that scrolls on its own; and the
-outfitter's, where Wren brings Bartholomew and Ossie to try on four coats,
-and whose gate leads to the reading room.
+slab of grass with a save point and ten stargazers in a row in a sky that
+scrolls on its own; and the outfitter's, where Wren brings Bartholomew and
+Ossie to try on four coats, a weathercock brings dusk, rain and a timer,
+and two gates lead to the reading room and to the observatory.
 And the reading room, whose notice board, low sign, clerk and grove sign
 put the message window in every place, with and without its background,
 with its arrow, a choice's bar, a face beside it and the layer above under
@@ -185,7 +186,8 @@ bought.
                         whose boxes type no colour, `plain-window` with it
                         drawn with `Dusk`, a window over one colour, and
                         the outfitter's, whose shop has room for its
-                        party, and `lint` with every
+                        party, `debug` with the pause menu's debug screen,
+                        from the outfitter's, and `lint` with every
                         flag the runtime assembles code on, for the root's
                         `just lint`
     menus/              the custom menus `advocate.toml`'s `[menus]` names:
@@ -515,6 +517,15 @@ which only that game had:
                         dealer sells most, so the cartridge carries 264 and
                         the last are past a byte; the items screen, the
                         pedlar's shop and the equipment screen with them
+    test_debug_screen.py
+                        the debug screen on the `debug` cartridge: a
+                        switch that changes Wren's page, a variable by one
+                        and by ten, each step's speed and seeks, scrolling
+                        that never blanks, every range with quads and the
+                        `.msu`'s bytes, the menu without the `.msu`, the
+                        state's switches and the PPU's counts
+    ppu_objects.py      how many objects and slivers the PPU takes on a
+                        line, from an OAM: A Blurred Line's, copied
     test_pause_menu.py  the pause menu at the camp, with the party and the
                         barrel's gold: its goldens, the clock stopped,
                         saving from it, the night watch's permissions, B

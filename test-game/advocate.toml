@@ -153,6 +153,24 @@ flags = ["--no-title"]
 cases = []
 excluded_cases = []
 
+# The pause menu's debug screen, RM2k's F9, `--debug-screen`: a debugging
+# flag a port turns on while it is being debugged and off for a clean
+# delivery, so a cartridge apart and not `release`, whose pause menu
+# goldens it would all move. Its font and names travel only in the `.msu`,
+# which the build leaves beside it. It starts at the outfitter's, map 54,
+# where Wren's page changes on switch 1851, the weathercock tints, times
+# and rains and adds to variable 2346, and a gate leads to the
+# observatory, map 53, whose ten stargazers put more objects on a line
+# than the PPU fetches. See `tests/test_debug_screen.py`.
+[cartridges.debug]
+start_map = 54
+party = []
+maps = [53]
+test_graphics = []
+flags = ["--no-title", "--debug-screen"]
+cases = []
+excluded_cases = []
+
 # Every flag the runtime assembles code on, at once, for the root's `just
 # lint`: Goombario only sees what was assembled, and the other cartridges
 # leave out what each flag adds —the root's `lint` goes over them too, for

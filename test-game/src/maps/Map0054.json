@@ -66,6 +66,44 @@
           ]
         }
       ]
+    },
+    {
+      "id": 4,
+      "name": "Weathercock",
+      "x": 13,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "The weathercock spins: dusk, rain,"},
+            {"code": "ShowMessage_2", "string": "and a minute and a half to beat it."},
+            {"code": "TintScreen", "parameters": [100, 100, 100, 40, 0, 0]},
+            {"code": "TimerOperation", "parameters": [0, 0, 90, 0, 0]},
+            {"code": "TimerOperation", "parameters": [1, 0, 0, 1, 0]},
+            {"code": "WeatherEffects", "parameters": [1, 0]},
+            {"code": "ControlVars", "parameters": [0, 2346, 2346, 1, 0, 1, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Observatory gate",
+      "x": 14,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "touched",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Teleport", "parameters": [53, 10, 8, 1]}
+          ]
+        }
+      ]
     }
   ]
 }
