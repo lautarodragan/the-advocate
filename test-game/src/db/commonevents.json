@@ -219,5 +219,16 @@
       {"code": "ChangePartyMembers", "parameters": [0, 0, 8]},
       {"code": "ControlSwitches", "parameters": [0, 1359, 1359, 1]}
     ]
+  },
+  {
+    "id": 30,
+    "name": "Flute Call",
+    "trigger": "automatic",
+    "switch_flag": true,
+    "switch_id": 1806,
+    "event_commands": [
+      {"code": "ControlSwitches", "parameters": [0, 1806, 1806, 1]},
+      {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Estro6-1"}
+    ]
   }
 ]
