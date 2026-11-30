@@ -93,7 +93,10 @@ ask with a choice, a chatter talks as often as asked, a doorman only to
 whoever is let in, four twins turn to face the hero or do not, and a
 caller and a porter play a tape while a clock sends the hero to the back
 room, and a scoreboard counts down with two digit pictures; in the back
-room, a lever swaps the floor's planks and the crowns above the hero.
+room, a lever swaps the floor's planks and the crowns above the hero. And
+the square, where two whom a route walks turn to whoever talks to them, and
+the fair, a crowd too big for the sprite bank, which gets a cache of
+slots.
 And a title, a dusk too busy for the console's 8-bit title, so its 4bpp
 path is the game's own; and the camp, where a save point keeps the game
 and Wren and Bartholomew, actors with faces, join the party; a barrel of
@@ -328,7 +331,12 @@ cannot be done or would take absurdly long, which it says on that line.
                         stone and back, and the crowns for the big tree's
                         top, against a pull that swaps each for itself:
                         all of it on one frame
+    test_walkers.py     the square's two whom a route walks, and the fair's
+                        first, in a cache of slots: each turns to the hero
+                        in its own slot, in its own figure, and back
     parlour.py          how the parlour's tests walk to whom they talk to
+    sheet.py            which pose a drawn character shows, by its
+                        silhouette against its CharSet's cell
     test_compositor.py  a line length that cannot be, made up in RAM: the
                         compositor cuts the line and writes nothing past
                         its buffer

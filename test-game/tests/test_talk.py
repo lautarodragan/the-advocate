@@ -32,9 +32,8 @@ These were A Blurred Line's `test_talk_golden.py`'s `talk`,
 `talk-repeated`, `talk-without-switch`, `twin`, `twin-route`, `twin-fixed`
 and the turn from each side, over Talan's pad and test pages that jumped
 there, until 2026-11-30. Its scenes —the tram, the fire, the cars of its
-map 9— are its own and stay there, and so do the ones that walk —the
-mechanic and the bum, a walker turning in its own slot— and Arden in a
-map with a cache of slots, which the parlour is not.
+map 9— are its own and stay there; the ones that walk, and Arden in a map
+with a cache of slots, are `test_walkers.py`'s.
 """
 
 import pytest

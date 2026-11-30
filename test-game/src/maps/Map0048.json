@@ -1,0 +1,64 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Sweeper",
+      "x": 6,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People2",
+          "character_index": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "SWEEPER"},
+            {"code": "ShowMessage_2", "string": "Mind the broom!"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Pacer",
+      "x": 14,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People2",
+          "character_index": 2,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "PACER"},
+            {"code": "ShowMessage_2", "string": "Up and down, all day."}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Stagehand",
+      "x": 1,
+      "y": 1,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "move_type": "stationary",
+          "layer": "below",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 3, 1]},
+            {"code": "MoveEvent", "parameters": [2, 8, 0, 0, 0, 2]},
+            {"code": "EraseEvent"}
+          ]
+        }
+      ]
+    }
+  ]
+}
