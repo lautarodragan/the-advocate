@@ -38,7 +38,10 @@ its own ChipSet entry, the Exterior with those trunks and the water not
 walkable. And the bridge, on the forest's ChipSet, 72x20 and written by a
 script: two ponds with a bridge of planks across, whose rotten ones drop
 the hero into the water and onto the shore, and a road home on its east
-edge, 146 events where the console's RAM holds 120. The showcase's ChipSet gives its first four tiles a
+edge, 146 events where the console's RAM holds 120. And the mill, the
+anvil's bare field with a switch panel drawn into the background, whose
+two pages start and stop the millstone, a parallel common event that
+counts its turns, and a miller who says how many. The showcase's ChipSet gives its first four tiles a
 terrain each. And the crossing, four cells
 with two events standing on each, where every one whose trigger matches
 fires. And a common event that shows a box with escapes the console
