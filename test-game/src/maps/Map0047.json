@@ -32,6 +32,44 @@
           ]
         }
       ]
+    },
+    {
+      "id": 2,
+      "name": "Lever",
+      "x": 10,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "A lever, marked SWAP."},
+            {"code": "ShowChoice", "string": "The floor/The floor, for itself/The crowns/The crowns, for themselves", "parameters": [0]},
+            {"code": "ShowChoiceOption", "string": "The floor", "parameters": [0]},
+            {"code": "Wait", "indent": 1, "parameters": [10]},
+            {"code": "TileSubstitution", "indent": 1, "parameters": [0, 36, 72]},
+            {"code": "Wait", "indent": 1, "parameters": [30]},
+            {"code": "TileSubstitution", "indent": 1, "parameters": [0, 72, 36]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "The floor, for itself", "parameters": [1]},
+            {"code": "Wait", "indent": 1, "parameters": [10]},
+            {"code": "TileSubstitution", "indent": 1, "parameters": [0, 36, 36]},
+            {"code": "Wait", "indent": 1, "parameters": [30]},
+            {"code": "TileSubstitution", "indent": 1, "parameters": [0, 36, 36]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "The crowns", "parameters": [2]},
+            {"code": "Wait", "indent": 1, "parameters": [10]},
+            {"code": "TileSubstitution", "indent": 1, "parameters": [1, 2, 4]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "The crowns, for themselves", "parameters": [3]},
+            {"code": "Wait", "indent": 1, "parameters": [10]},
+            {"code": "TileSubstitution", "indent": 1, "parameters": [1, 2, 2]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceEnd"}
+          ]
+        }
+      ]
     }
   ]
 }

@@ -26,11 +26,14 @@ LANDING = (10, 12)
 
 
 def arrive(core, label="Parlour"):
+    """Booted, and the guide's `label` taken: the parlour, on its landing
+    cell, or the back room, on its."""
     sess = boot(core)
     go_to(sess, label)
-    sess.until("control in the parlour",
-               lambda: sess.map_() == PARLOUR and sess.has_control(), 600)
-    assert sess.cell() == LANDING
+    where = BACK_ROOM if label == "Back room" else PARLOUR
+    sess.until("control on map %d" % where,
+               lambda: sess.map_() == where and sess.has_control(), 600)
+    assert where == BACK_ROOM or sess.cell() == LANDING
     return sess
 
 
