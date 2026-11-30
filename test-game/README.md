@@ -326,6 +326,9 @@ research—. They ask the ROM's RAM, not the screen, so they have no goldens:
                         and not the button held, and cancel winning
     test_speed.py       the pad walks at the speed a route left, to the
                         pixel, and the speed travels in the save
+    test_speed_keys.py  L and R raise and lower the hero's speed, which is
+                        not RM2k's: frames per cell, the caps, a teleport,
+                        a route that changes it, and a box open
     test_jumps.py       the budget of chained teleports comes back with
                         control; the lookout's dispatcher sends the hero on
     test_terrain.py     `StoreTerrainID` on the showcase's first four
