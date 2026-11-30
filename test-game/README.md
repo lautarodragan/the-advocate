@@ -56,7 +56,9 @@ Sword, for the cases that read an actor's stats; and Zoë Peña, the Poción
 troop, whose names carry letters outside ASCII for the text screens.
 And Ivo and Una, a Poison, the Phoenix and the Thorn, whose one skill
 stings the whole party, for the case where a poisoned actor falls in
-battle and is raised.
+battle and is raised. And Wren, who wears the Sword and knows Spark and
+not Ember, and the Key, for the branches on what is carried, worn and
+known.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -302,6 +304,13 @@ workshop:
                         the hero; one that closes on its own after one
                         and after three pauses; `\.`, `\|` and `\!` in the
                         middle of one; and `Wait`, two seconds to the tick
+    test_branch_on_items.py
+                        `ConditionalBranch` on the Key carried, on what
+                        Wren —actor 13, in no party— wears and on what
+                        skill he knows, each both ways
+    test_transitions.py `ChangeScreenTransitions` before a `Teleport` to
+                        the workshop: the mosaic and the zoom halfway down
+                        and up, and the cut and "none" to erase and to show
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

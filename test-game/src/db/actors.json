@@ -7,5 +7,7 @@
   {"id": 5, "name": "Ivo", "character_name": "People1", "character_index": 4,
    "parameters": {"maxhp": [50], "maxsp": [10], "attack": [10], "defense": [10], "spirit": [10], "agility": [10]}},
   {"id": 6, "name": "Una", "character_name": "People1", "character_index": 5,
-   "parameters": {"maxhp": [600], "maxsp": [10], "attack": [10], "defense": [10], "spirit": [10], "agility": [10]}}
+   "parameters": {"maxhp": [600], "maxsp": [10], "attack": [10], "defense": [10], "spirit": [10], "agility": [10]}},
+  {"id": 13, "name": "Wren", "character_name": "People1", "character_index": 6,
+   "initial_equipment": {"weapon_id": 1}, "skills": [{"id": 1, "level": 1, "skill_id": 2}]}
 ]

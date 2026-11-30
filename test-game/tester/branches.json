@@ -1,0 +1,30 @@
+{
+  "event_commands": [
+    {"code": "ConditionalBranch", "parameters": [4, 21, 0, 0, 0, 0]},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2241, 2241, 0, 0, 1, 0]},
+    {"code": "END", "indent": 1},
+    {"code": "EndBranch"},
+    {"code": "ChangeItems", "parameters": [0, 0, 21, 0, 1]},
+    {"code": "ConditionalBranch", "parameters": [4, 21, 0, 0, 0, 0]},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2240, 2240, 0, 0, 1, 0]},
+    {"code": "END", "indent": 1},
+    {"code": "EndBranch"},
+    {"code": "ConditionalBranch", "parameters": [5, 13, 5, 1, 0, 0]},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2242, 2242, 0, 0, 1, 0]},
+    {"code": "END", "indent": 1},
+    {"code": "EndBranch"},
+    {"code": "ConditionalBranch", "parameters": [5, 13, 5, 21, 0, 0]},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2243, 2243, 0, 0, 1, 0]},
+    {"code": "END", "indent": 1},
+    {"code": "EndBranch"},
+    {"code": "ConditionalBranch", "parameters": [5, 13, 4, 2, 0, 0]},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2244, 2244, 0, 0, 1, 0]},
+    {"code": "END", "indent": 1},
+    {"code": "EndBranch"},
+    {"code": "ConditionalBranch", "parameters": [5, 13, 4, 3, 0, 0]},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2245, 2245, 0, 0, 1, 0]},
+    {"code": "END", "indent": 1},
+    {"code": "EndBranch"},
+    {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+  ]
+}
