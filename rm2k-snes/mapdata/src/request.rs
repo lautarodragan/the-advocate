@@ -324,11 +324,9 @@ pub struct Emit {
     pub maps: Vec<Map>,
     /// The map the cartridge boots in, by its index.
     pub start: i64,
-    /// Whether the hero goes above the upper layer, which only a test asks
-    /// for; whether L and R change its speed; whether the battle draws the
-    /// enemies' HP; whether Select walks the hero through everything, for
-    /// debugging.
-    pub hero_above: bool,
+    /// Whether L and R change the hero's speed; whether the battle draws
+    /// the enemies' HP; whether Select walks the hero through everything,
+    /// for debugging.
     pub speed_keys: bool,
     pub enemy_hp: bool,
     pub phasing: bool,

@@ -811,11 +811,7 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
         actor_colors = ACTOR_COLORS,
         obj_colors = OBJ_COLORS,
         hero_layer = LAYER_SAME,
-        hero_priority = (if r.hero_above {
-            OBJ_PRIORITY_ABOVE
-        } else {
-            OBJ_PRIORITY
-        }),
+        hero_priority = OBJ_PRIORITY,
         layer_above = LAYER_ABOVE,
         npc_priority = OBJ_PRIORITY,
         npc_priority_above = OBJ_PRIORITY_ABOVE,

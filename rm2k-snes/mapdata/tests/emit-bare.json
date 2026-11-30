@@ -425,7 +425,6 @@
   "case_slot": null,
   "enemy_hp": false,
   "game_over": null,
-  "hero_above": false,
   "items": [
     1,
     2,

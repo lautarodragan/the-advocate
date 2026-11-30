@@ -189,12 +189,6 @@ fn command() -> clap::Command {
             ),
     )
     .arg(
-        Arg::new("hero_above")
-            .long("hero-above")
-            .action(ArgAction::SetTrue)
-            .help("the hero at object priority 2, above the layer that should cover it"),
-    )
-    .arg(
         Arg::new("party")
             .long("party")
             .value_name("ACTOR")
@@ -256,7 +250,6 @@ pub struct Options {
     pub test_graphic: Option<Vec<(String, i32)>>,
     pub test_encounters: Option<i64>,
     pub test_events_max: Option<usize>,
-    pub hero_above: bool,
     pub party: Option<Vec<i32>>,
     pub maps: Vec<i32>,
     pub start_index: i64,
@@ -345,7 +338,6 @@ pub fn parse(argv: Vec<String>) -> Result<Options> {
         test_graphic,
         test_encounters: matches.get_one::<i64>("test_encounters").copied(),
         test_events_max: matches.get_one::<usize>("test_events_max").copied(),
-        hero_above: matches.get_flag("hero_above"),
         party: matches
             .get_many::<i32>("party")
             .map(|v| v.copied().collect()),
