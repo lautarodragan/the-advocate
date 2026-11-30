@@ -142,7 +142,10 @@ cases = ["revived-conditions"]
 # The commands of a page, on the workshop, map 24.
 [[tester.group]]
 label = "Commands"
-cases = ["chest", "chest-no", "chest-key"]
+cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
+         "animation", "animation-drawing", "animation-event", "tint-black",
+         "tint-grey", "tint-bright", "lightning", "pan", "pan-zero",
+         "pan-rain", "shake", "shake-strong", "shake-edge", "shake-rain"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same

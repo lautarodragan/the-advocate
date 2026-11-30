@@ -36,7 +36,7 @@ lets the hero through the hedge, and back. And the forest, 30x22: 2x2
 trees whose crowns the hero walks behind and whose trunks block, a pond with deep water in the middle and a dirt path, on
 its own ChipSet entry, the Exterior with those trunks and the water not
 walkable. And the workshop, 40x30 of the meadow's grass, where the
-tester's event and command cases happen: a Mover, a Still who says two
+tester's event and command cases happen: a Mover and his Twin, a Still who says two
 boxes, a chest that shows by a variable and opens with the Key, and a
 Director with no graphic whose autostart pages, chosen by variable 2210, are
 what a case asks the map to do once it is there. The showcase's ChipSet gives its first four tiles a
@@ -68,7 +68,7 @@ battle and is raised.
                         id per cell, aligned, under a comment that says
                         what the map is for
       RPG_RT.ini        the game's title, for RPG Maker and EasyRPG
-    ChipSet/, CharSet/, FaceSet/, System/
+    Battle/, ChipSet/, CharSet/, FaceSet/, System/
                         the pictures, from EasyRPG's RTP
     Picture/, Panorama/, Title/
                         the pictures that are ours, drawn by scripts
@@ -280,6 +280,21 @@ workshop:
     test_variables.py   (two more) a character's map cell, the hero's and
                         an event's after a route, and `ChangeEventLocation`
                         with the cell in two variables
+    test_flash.py       `FlashSprite` on the Mover, which his Twin shares
+                        —the divergence of a flash on someone else's
+                        palette—, and two flashes that overlap: the one
+                        that ends leaves its event as it was
+    test_tint.py        `TintScreen` black, grey and past 100, and
+                        `FlashScreen`'s lightning
+    test_pan.py         `PanScreen` two cells and back, waited for; a
+                        return with nothing to do takes no tick; the rain
+                        goes with the camera
+    test_shake.py       `ShakeScreen` at its furthest each way: weak,
+                        strong, against the map's corner and in the rain
+    test_battle_animation.py
+                        a battle animation on the map: the Flare's screen
+                        flashes, and the Blow drawn on the hero and on the
+                        Mover, with its empty frames drawing nothing
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

@@ -126,6 +126,101 @@
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
             {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
           ]
+        },
+        {
+          "id": 3,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false},
+            "variable_id": 2210,
+            "variable_value": 3
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "FlashSprite", "parameters": [1, 31, 0, 0, 31, 4, 1]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 4,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false},
+            "variable_id": 2210,
+            "variable_value": 4
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "FlashSprite", "parameters": [2, 0, 0, 31, 31, 10, 0]},
+            {"code": "Wait", "parameters": [2]},
+            {"code": "FlashSprite", "parameters": [1, 31, 0, 0, 31, 30, 1]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 5,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false},
+            "variable_id": 2210,
+            "variable_value": 5
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowBattleAnimation", "parameters": [3, 1, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 6,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false},
+            "variable_id": 2210,
+            "variable_value": 6
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowBattleAnimation", "parameters": [2, 10001, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 7,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false},
+            "variable_id": 2210,
+            "variable_value": 7
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowBattleAnimation", "parameters": [3, 10001, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Twin",
+      "x": 27,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "We look alike, and we flash alike."}
+          ]
         }
       ]
     }

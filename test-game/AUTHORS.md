@@ -16,6 +16,7 @@ this file: the RTP's `COPYING`, unchanged.
 | :- | :- | :- | :- | :- | :- |
 | `ChipSet/Exterior.png` | 2022 | Jason Perry | CC0 | <https://finalbossblues.itch.io/> | none: the RTP's file, byte for byte |
 | `ChipSet/Winter.png` | 2026 | this project, from Jason Perry's `Exterior.png` | CC0 | none | ours: `Exterior.png` with its palette turned to a winter's —each colour's luminance pulled towards a pale blue—, the same indices, made by a script for `tests/test_tileset_swap.py` |
+| `Battle/Blow.png` | 2022 | Someoneman | CC0 | <https://github.com/Someoneman> | none: the RTP's file, byte for byte |
 | `CharSet/People1.png` | 2023 | VictorSena | CC BY 4.0 | <https://vashmaker.blogspot.com/p/works.html> | none: the RTP's file, byte for byte |
 | `CharSet/Object1.png` | 2017 | Tom Lemmens; the original chest Blarumyrran | CC BY 4.0; the original chest CC0 | <https://github.com/lemtom> | none: the RTP's file, byte for byte |
 | `FaceSet/Actor1.png` | 2024 | Garakuta | CC0 | <http://garakutamaker.blog.fc2.com/> | none: the RTP's file, byte for byte |

@@ -22,5 +22,87 @@
       {"id": 7},
       {"id": 8}
     ]
+  },
+  {
+    "id": 2,
+    "name": "Flare",
+    "animation_name": "Blow",
+    "scope": "screen",
+    "position": "middle",
+    "timings": [
+      {"id": 1, "frame": 2, "flash_scope": "screen", "flash_red": 31, "flash_green": 31, "flash_blue": 31, "flash_power": 31},
+      {"id": 2, "frame": 18, "flash_scope": "target", "flash_red": 31, "flash_green": 10, "flash_blue": 0, "flash_power": 31},
+      {"id": 3, "frame": 21, "flash_scope": "screen", "flash_red": 31, "flash_green": 10, "flash_blue": 0, "flash_power": 20},
+      {"id": 4, "frame": 23, "flash_scope": "screen", "flash_red": 31, "flash_green": 10, "flash_blue": 0, "flash_power": 15},
+      {"id": 5, "frame": 26, "flash_scope": "screen", "flash_red": 31, "flash_green": 10, "flash_blue": 0, "flash_power": 31}
+    ],
+    "frames": [
+      {"id": 1, "cells": [{"id": 1, "cell_id": 0, "x": -150, "y": -60, "zoom": 60}]},
+      {"id": 2, "cells": [{"id": 1, "cell_id": 1, "x": -139, "y": -56, "zoom": 64}]},
+      {"id": 3, "cells": [{"id": 1, "cell_id": 2, "x": -128, "y": -52, "zoom": 68}]},
+      {"id": 4, "cells": [{"id": 1, "cell_id": 3, "x": -117, "y": -48, "zoom": 72}]},
+      {"id": 5, "cells": [{"id": 1, "cell_id": 4, "x": -106, "y": -44, "zoom": 76}, {"id": 2, "cell_id": 11, "x": 150, "y": 70, "zoom": 150}]},
+      {"id": 6, "cells": [{"id": 1, "cell_id": 5, "x": -95, "y": -40, "zoom": 80}, {"id": 2, "cell_id": 12, "x": 138, "y": 67, "zoom": 150}]},
+      {"id": 7, "cells": [{"id": 1, "cell_id": 6, "x": -84, "y": -36, "zoom": 84}, {"id": 2, "cell_id": 13, "x": 126, "y": 64, "zoom": 150}]},
+      {"id": 8, "cells": [{"id": 1, "cell_id": 7, "x": -73, "y": -32, "zoom": 88}, {"id": 2, "cell_id": 14, "x": 114, "y": 61, "zoom": 150}]},
+      {"id": 9, "cells": [{"id": 1, "cell_id": 8, "x": -62, "y": -28, "zoom": 92}, {"id": 2, "cell_id": 0, "x": 102, "y": 58, "zoom": 150}]},
+      {"id": 10, "cells": [{"id": 1, "cell_id": 9, "x": -51, "y": -24, "zoom": 96}, {"id": 2, "cell_id": 1, "x": 90, "y": 55, "zoom": 150}]},
+      {"id": 11, "cells": [{"id": 1, "cell_id": 10, "x": -40, "y": -20, "zoom": 100}, {"id": 2, "cell_id": 2, "x": 78, "y": 52, "zoom": 150}]},
+      {"id": 12, "cells": [{"id": 1, "cell_id": 11, "x": -29, "y": -16, "zoom": 104}, {"id": 2, "cell_id": 3, "x": 66, "y": 49, "zoom": 150}]},
+      {"id": 13, "cells": [{"id": 1, "cell_id": 12, "x": -18, "y": -12, "zoom": 108}, {"id": 2, "cell_id": 4, "x": 54, "y": 46, "zoom": 150}]},
+      {"id": 14, "cells": [{"id": 1, "cell_id": 13, "x": -7, "y": -8, "zoom": 112}, {"id": 2, "cell_id": 5, "x": 42, "y": 43, "zoom": 150}]},
+      {"id": 15, "cells": [{"id": 1, "cell_id": 14, "x": 4, "y": -4, "zoom": 116}, {"id": 2, "cell_id": 6, "x": 30, "y": 40, "zoom": 150}]},
+      {"id": 16, "cells": [{"id": 1, "cell_id": 0, "x": 15, "y": 0, "zoom": 120}, {"id": 2, "cell_id": 7, "x": 18, "y": 37, "zoom": 150}]},
+      {"id": 17, "cells": [{"id": 1, "cell_id": 1, "x": 26, "y": 4, "zoom": 124}, {"id": 2, "cell_id": 8, "x": 6, "y": 34, "zoom": 150}]},
+      {"id": 18, "cells": [{"id": 1, "cell_id": 2, "x": 37, "y": 8, "zoom": 128}, {"id": 2, "cell_id": 9, "x": -6, "y": 31, "zoom": 150}]},
+      {"id": 19, "cells": [{"id": 1, "cell_id": 3, "x": 48, "y": 12, "zoom": 132}, {"id": 2, "cell_id": 10, "x": -18, "y": 28, "zoom": 150}]},
+      {"id": 20, "cells": [{"id": 1, "cell_id": 4, "x": 59, "y": 16, "zoom": 136}, {"id": 2, "cell_id": 11, "x": -30, "y": 25, "zoom": 150}]},
+      {"id": 21, "cells": [{"id": 1, "cell_id": 5, "x": 70, "y": 20, "zoom": 140}, {"id": 2, "cell_id": 12, "x": -42, "y": 22, "zoom": 150}]},
+      {"id": 22, "cells": [{"id": 1, "cell_id": 6, "x": 81, "y": 24, "zoom": 144}, {"id": 2, "cell_id": 13, "x": -54, "y": 19, "zoom": 150}]},
+      {"id": 23, "cells": [{"id": 1, "cell_id": 7, "x": 92, "y": 28, "zoom": 148}, {"id": 2, "cell_id": 14, "x": -66, "y": 16, "zoom": 150}]},
+      {"id": 24, "cells": [{"id": 1, "cell_id": 8, "x": 103, "y": 32, "zoom": 152}, {"id": 2, "cell_id": 0, "x": -78, "y": 13, "zoom": 150}]},
+      {"id": 25, "cells": [{"id": 1, "cell_id": 9, "x": 114, "y": 36, "zoom": 156}, {"id": 2, "cell_id": 1, "x": -90, "y": 10, "zoom": 150}]},
+      {"id": 26, "cells": [{"id": 1, "cell_id": 10, "x": 125, "y": 40, "zoom": 160}, {"id": 2, "cell_id": 2, "x": -102, "y": 7, "zoom": 150}]},
+      {"id": 27, "cells": [{"id": 1, "cell_id": 11, "x": 136, "y": 44, "zoom": 164}, {"id": 2, "cell_id": 3, "x": -114, "y": 4, "zoom": 150}]},
+      {"id": 28, "cells": [{"id": 1, "cell_id": 12, "x": 147, "y": 48, "zoom": 168}, {"id": 2, "cell_id": 4, "x": -126, "y": 1, "zoom": 150}]}
+    ]
+  },
+  {
+    "id": 3,
+    "name": "Blow",
+    "animation_name": "Blow",
+    "scope": "target",
+    "position": "middle",
+    "timings": [
+      {"id": 1, "frame": 1, "flash_scope": "screen", "flash_red": 31, "flash_green": 31, "flash_blue": 31, "flash_power": 31},
+      {"id": 2, "frame": 12, "flash_scope": "target", "flash_red": 31, "flash_green": 10, "flash_blue": 0, "flash_power": 15},
+      {"id": 3, "frame": 16, "flash_scope": "target", "flash_red": 31, "flash_green": 10, "flash_blue": 0, "flash_power": 20}
+    ],
+    "frames": [
+      {"id": 1, "cells": [{"id": 1, "cell_id": 0, "x": 0, "y": -96, "zoom": 100}]},
+      {"id": 2, "cells": [{"id": 1, "cell_id": 1, "x": 0, "y": -80, "zoom": 100}]},
+      {"id": 3, "cells": [{"id": 1, "cell_id": 2, "x": 0, "y": -64, "zoom": 100}]},
+      {"id": 4, "cells": [{"id": 1, "cell_id": 3, "x": 0, "y": -48, "zoom": 100}]},
+      {"id": 5, "cells": [{"id": 1, "cell_id": 4, "x": 0, "y": -32, "zoom": 100}]},
+      {"id": 6, "cells": [{"id": 1, "cell_id": 5, "x": 0, "y": -16, "zoom": 100}]},
+      {"id": 7, "cells": []},
+      {"id": 8, "cells": []},
+      {"id": 9, "cells": []},
+      {"id": 10, "cells": [{"id": 1, "cell_id": 9, "x": 0, "y": -24, "zoom": 50}]},
+      {"id": 11, "cells": [{"id": 1, "cell_id": 10, "x": 0, "y": -26, "zoom": 57}]},
+      {"id": 12, "cells": [{"id": 1, "cell_id": 11, "x": 0, "y": -28, "zoom": 64}]},
+      {"id": 13, "cells": [{"id": 1, "cell_id": 12, "x": 0, "y": -30, "zoom": 71}]},
+      {"id": 14, "cells": [{"id": 1, "cell_id": 13, "x": 0, "y": -32, "zoom": 78}]},
+      {"id": 15, "cells": [{"id": 1, "cell_id": 14, "x": 0, "y": -34, "zoom": 85}]},
+      {"id": 16, "cells": [{"id": 1, "cell_id": 9, "x": 0, "y": -36, "zoom": 92}]},
+      {"id": 17, "cells": [{"id": 1, "cell_id": 10, "x": 0, "y": -38, "zoom": 99}]},
+      {"id": 18, "cells": [{"id": 1, "cell_id": 11, "x": 0, "y": -40, "zoom": 106}]},
+      {"id": 19, "cells": [{"id": 1, "cell_id": 12, "x": 0, "y": -42, "zoom": 113}]},
+      {"id": 20, "cells": [{"id": 1, "cell_id": 13, "x": 0, "y": -44, "zoom": 120}]},
+      {"id": 21, "cells": [{"id": 1, "cell_id": 14, "x": 0, "y": -46, "zoom": 127}]},
+      {"id": 22, "cells": [{"id": 1, "cell_id": 9, "x": 0, "y": -48, "zoom": 134}]},
+      {"id": 23, "cells": [{"id": 1, "cell_id": 10, "x": 0, "y": -50, "zoom": 141}]},
+      {"id": 24, "cells": [{"id": 1, "cell_id": 11, "x": 0, "y": -52, "zoom": 148}]}
+    ]
   }
 ]
