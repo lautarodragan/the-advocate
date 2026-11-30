@@ -94,5 +94,10 @@
   "battle_auto": "Auto",
   "battle_escape": "Run",
   "command_attack": "Attack",
-  "command_defend": "Defend"
+  "command_defend": "Defend",
+  "inn_a_greeting_1": "A bed costs",
+  "inn_a_greeting_2": "a night.",
+  "inn_a_greeting_3": "Will you stay?",
+  "inn_a_accept": "Stay",
+  "inn_a_cancel": "Leave"
 }

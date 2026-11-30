@@ -197,6 +197,10 @@ to = [40, 13, 7, 4]
 [[guide.map]]
 label = "Annex"
 to = [50, 20, 4, 1]
+# Below the innkeeper, facing the counter, with the pest on the right.
+[[guide.map]]
+label = "Inn"
+to = [52, 10, 10, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
