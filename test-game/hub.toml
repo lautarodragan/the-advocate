@@ -82,6 +82,10 @@ to = [16, 9, 7, 2]
 [[guide.map]]
 label = "Forest"
 to = [17, 14, 20, 1]
+# In the open middle, where the routes walk.
+[[guide.map]]
+label = "Yard"
+to = [29, 50, 50, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -133,6 +137,20 @@ cases = ["screen-letters", "screen-letters-shop", "screen-letters-battle"]
 [[tester.group]]
 label = "Battle"
 cases = ["revived-conditions"]
+
+[[tester.group]]
+label = "Routes"
+cases = ["route", "jump", "through", "anim", "route-slow", "route-freq",
+         "route-speed", "route-speed-slow", "route-event", "stop-routes",
+         "anchored", "route-steps-on", "route-passes", "route-steps-on-tail",
+         "step-on", "through-chest", "through-petals"]
+
+[[tester.group]]
+label = "Walkers"
+cases = ["npc", "npc-slow", "npc-faces", "npc-faces-side", "npc-freq",
+         "jump-npc", "npc-diagonal", "npc-diagonal-turns", "npc-toward-hero", "place",
+         "place-still", "graphic", "invisible", "graphic-hero",
+         "hero-invisible", "graphic-hero-own", "sprite-actor"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same

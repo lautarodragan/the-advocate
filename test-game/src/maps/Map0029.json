@@ -1,0 +1,448 @@
+{
+  "chipset_id": 1,
+  "width": 100,
+  "height": 100,
+  "events": [
+    {
+      "id": 1,
+      "name": "Walker",
+      "x": 22,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "layer": "same",
+          "move_type": "stationary",
+          "character_direction": "left",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Ghost",
+      "x": 23,
+      "y": 19,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Keeper",
+      "x": 73,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Director",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 1},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 1, 1, 1, 1, 23, 23, 2, 2, 2, 2, 23, 23, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 3,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 2},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 1, 1, 24, 1, 1, 25, 2, 2]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 4,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 3},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 36, 0, 0, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 5,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 4},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 38, 2, 2, 2, 39, 2, 2, 2]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 6,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 5},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 4, 0, 0, 1, 1, 12, 2, 23, 2]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 7,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 6},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 2, 2, 31, 2, 2, 30, 2, 2]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 8,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 7},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 28, 2, 2, 2, 29, 2, 2]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 9,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 8},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 29, 29, 2, 2, 28, 28, 28, 2, 2]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 10,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 9},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [2, 8, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 23, 2, 2, 1, 13]},
+            {"code": "ProceedWithMovement"},
+            {"code": "TintScreen", "parameters": [0, 0, 50, 100, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 11,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 10},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 2, 2, 2, 2, 1, 1, 12]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 12,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 11},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [1, 4, 0, 0, 2, 2, 12, 1]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 13,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 12},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 21]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 14,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 13},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 21]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 15,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 14},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 2, 31, 2, 1, 1, 30, 12]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 16,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 15},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 24, 2, 2, 25, 1, 1]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 17,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 16},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 15, 5, 5, 5]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 18,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 17},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 9, 9, 9, 9]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 19,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 18},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 2, 2, 2, 2]},
+            {"code": "Wait", "parameters": [2]},
+            {"code": "ChangeEventLocation", "parameters": [1, 0, 21, 13]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 20,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 19},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "ChangeEventLocation", "parameters": [1, 0, 21, 10]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 21,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 20},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 2, 2, 2, 2]},
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 2, 2, 2, 2]},
+            {"code": "Wait", "parameters": [4]},
+            {"code": "HaltAllMovement"},
+            {"code": "ProceedWithMovement"},
+            {"code": "TintScreen", "parameters": [12, 0, 0, 100, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 22,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 21},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2]},
+            {"code": "ShowMessage", "string": "The yard goes on scrolling"},
+            {"code": "ShowMessage_2", "string": "behind this box, which stays"},
+            {"code": "ShowMessage_2", "string": "where it is."},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 23,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 22},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 2, 2, 34, 7, 80, 101, 111, 112, 108, 101, 50, 0, 2, 2]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 24,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 23},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 2, 2, 34, 6, 78, 111, 98, 111, 100, 121, 0, 2, 2]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 25,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 24},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 2, 2, 34, 7, 80, 101, 111, 112, 108, 101, 50, 0, 2, 2]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 26,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 25},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 2, 2, 34, 6, 78, 111, 98, 111, 100, 121, 0, 2, 2]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 27,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 26},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 2, 2, 34, 7, 80, 101, 111, 112, 108, 101, 51, 0, 2, 2]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 28,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 27},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "Wait", "parameters": [3]},
+            {"code": "ChangeSpriteAssociation", "parameters": [1, 0, 0], "string": "People2"},
+            {"code": "TintScreen", "parameters": [100, 100, 100, 100, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 29,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 28},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 30,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 29},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 0, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 31,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 30},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 0, 0, 0, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "TintScreen", "parameters": [0, 0, 50, 100, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 32,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 31},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 33,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 32},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 36]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 34,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 33},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 36]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 35,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 34},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [3, 8, 0, 0, 4, 6, 7, 6]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Mat",
+      "x": 40,
+      "y": 26,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 65,
+          "move_type": "stationary",
+          "trigger": "touched",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "You are standing on the mat."}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Chest",
+      "x": 60,
+      "y": 30,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 6,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Petals",
+      "x": 60,
+      "y": 34,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 33,
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    }
+  ]
+}

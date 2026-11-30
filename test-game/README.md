@@ -35,7 +35,10 @@ the middle whose events swap its ChipSet for a winter's and for one that
 lets the hero through the hedge, and back. And the forest, 30x22: 2x2
 trees whose crowns the hero walks behind and whose trunks block, a pond with deep water in the middle and a dirt path, on
 its own ChipSet entry, the Exterior with those trunks and the water not
-walkable. The showcase's ChipSet gives its first four tiles a
+walkable. And the yard, 100x100 of grass with a lattice of flowers, where
+the routes walk: a walker, a ghost with no graphic, a keeper in a pen of
+bushes for the diagonals, a row of bushes and a short hedge, a mat that
+says so when stepped on, a chest and some petals. The showcase's ChipSet gives its first four tiles a
 terrain each. And the crossing, four cells
 with two events standing on each, where every one whose trigger matches
 fires. And a common event that shows a box with escapes the console
@@ -262,6 +265,25 @@ And on the same day, for what no test of A Blurred Line looked at:
                         a battle animation on the anvil's still events
                         drawn with a ChipSet tile —one on itself, one
                         named by id— flashes them and not the hero
+
+And on 2026-11-29 the walking, routes and jumps ones, from A Blurred Line's
+`tests/rpgmaker/`, where they ran on its map 6 from test pages. Each is a
+case of the board that sets the yard's case variable and goes there; the
+yard's director, an autostart event with a page per case, runs the rest on
+arrival, so that the converter sees what they name —the yard's events, the
+graphics a route changes to— on the yard:
+
+    arrival.py          a yard case chosen and its arrival waited for, from
+                        where the ticks are counted as A Blurred Line's
+                        harness counted them
+    test_routes.py      `MoveEvent` on the hero and on the walker, the ghost
+                        and the keeper: the steps, jumps, phasing, the
+                        frequency and the speed, the animation stopped,
+                        `face_hero`, the diagonals, command 34's graphics,
+                        `ChangeEventLocation`, `HaltAllMovement`, a box
+                        over a scrolling yard, the mat stepped on at a
+                        route's end and with the pad, and the chest that
+                        stops a hero a route left phasing
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

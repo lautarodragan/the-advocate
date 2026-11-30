@@ -1,7 +1,7 @@
 # The test game's assets, and whose they are
 
-Every picture in this folder but the `Picture/`, `Panorama/` and `Title/` ones and
-`ChipSet/Winter.png`, which are this project's own, comes from **EasyRPG's RTP**, the free
+Every picture in this folder but the `Picture/`, `Panorama/` and `Title/` ones,
+`ChipSet/Winter.png` and `CharSet/Nobody.png`, which are this project's own, comes from **EasyRPG's RTP**, the free
 replacement for RPG Maker 2000's run-time package:
 <https://github.com/EasyRPG/RTP>, taken at commit `993d88c`
 (2025-04-05). Its materials are licensed under the [Creative Commons
@@ -17,6 +17,10 @@ this file: the RTP's `COPYING`, unchanged.
 | `ChipSet/Exterior.png` | 2022 | Jason Perry | CC0 | <https://finalbossblues.itch.io/> | none: the RTP's file, byte for byte |
 | `ChipSet/Winter.png` | 2026 | this project, from Jason Perry's `Exterior.png` | CC0 | none | ours: `Exterior.png` with its palette turned to a winter's —each colour's luminance pulled towards a pale blue—, the same indices, made by a script for `tests/test_tileset_swap.py` |
 | `CharSet/People1.png` | 2023 | VictorSena | CC BY 4.0 | <https://vashmaker.blogspot.com/p/works.html> | none: the RTP's file, byte for byte |
+| `CharSet/Object1.png` | 2017 | Tom Lemmens; Blarumyrran (the original chest) | CC0 | <https://github.com/lemtom> | none: the RTP's file, byte for byte |
+| `CharSet/People2.png` | 2023 | VictorSena | CC BY 4.0 | <https://vashmaker.blogspot.com/p/works.html> | none: the RTP's file, byte for byte |
+| `CharSet/People3.png` | 2023 | VictorSena (characters 1, 2, 6 and 7); Easychar (3, 4, 5 and 8): R.C.O, Jason Perry and Marina Navarro Travesset | CC BY 4.0; Jason Perry's parts CC0 | <https://vashmaker.blogspot.com/p/works.html>, <https://jetrotal.github.io/easychar/> | none: the RTP's file, byte for byte. The yard uses only its first character, VictorSena's |
+| `CharSet/Nobody.png` | 2026 | this project | CC0 | none | ours: a CharSet with not one opaque pixel, made by a script for `tests/test_routes.py`: what a route that changes a graphic to it leaves is a character that is not seen |
 | `FaceSet/Actor1.png` | 2024 | Garakuta | CC0 | <http://garakutamaker.blog.fc2.com/> | none: the RTP's file, byte for byte |
 | `System/System.png` | 2011 | andwhyisit | CC BY 4.0, OGA-BY 3.0 | none given | none: the RTP's file, byte for byte |
 | `Monster/Hornet.png` | 2018 | Orochii Zouveleki | CC BY 4.0 | <https://ragnarokrproject.com/> | none: the RTP's file, byte for byte |
