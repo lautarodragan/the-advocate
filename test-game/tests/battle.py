@@ -858,15 +858,6 @@ def set_exp(sess, actor, exp, level):
                           [exp & 0xFF, (exp >> 8) & 0xFF, exp >> 16, level])
 
 
-# The actor learning skills on level-up is tested with: see "the level's
-# skills" in `test_experience_drawing.py`.
-#
-# The one that works is Arden, actor 15: starts at 3 and learns 148 at 4,
-# 140 at 5, 139 at 6 and 255 at 7. Of the intro's three none learns anything
-# new after its starting level.
-ARDEN = 15
-
-
 # --- what the battle writes --------------------------------------------------
 #
 # The battle screen's texts, read from the ROM and from RAM: the message of a
