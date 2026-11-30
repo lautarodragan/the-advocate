@@ -953,7 +953,7 @@
             {"code": "CallEvent", "indent": 5, "parameters": [1, 13, 125]},
             {"code": "END", "indent": 5},
             {"code": "ShowChoiceOption", "indent": 4, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 5, "string": "picture-map/picture-battle/picture-menu", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 5, "string": "picture-map/picture-battle/picture-menu/postcard", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 5, "string": "picture-map", "parameters": [0]},
             {"code": "CallEvent", "indent": 6, "parameters": [1, 13, 126]},
             {"code": "END", "indent": 6},
@@ -962,6 +962,9 @@
             {"code": "END", "indent": 6},
             {"code": "ShowChoiceOption", "indent": 5, "string": "picture-menu", "parameters": [2]},
             {"code": "CallEvent", "indent": 6, "parameters": [1, 13, 128]},
+            {"code": "END", "indent": 6},
+            {"code": "ShowChoiceOption", "indent": 5, "string": "postcard", "parameters": [3]},
+            {"code": "CallEvent", "indent": 6, "parameters": [1, 13, 129]},
             {"code": "END", "indent": 6},
             {"code": "ShowChoiceOption", "indent": 5, "string": "", "parameters": [4]},
             {"code": "END", "indent": 6},
@@ -2158,6 +2161,13 @@
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 71, 0]},
             {"code": "Teleport", "parameters": [30, 20, 15]}
+          ]
+        },
+        {
+          "id": 129,
+          "event_commands": [
+            {"code": "Teleport", "parameters": [4, 10, 7, 3]},
+            {"code": "ControlSwitches", "parameters": [0, 1050, 1050, 0]}
           ]
         }
       ]

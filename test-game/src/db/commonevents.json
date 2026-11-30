@@ -47,5 +47,20 @@
       {"code": "ControlSwitches", "parameters": [0, 1600, 1600, 1]},
       {"code": "Teleport", "parameters": [1, 10, 10, 3]}
     ]
+  },
+  {
+    "id": 21,
+    "name": "Postcard",
+    "trigger": "automatic",
+    "switch_flag": true,
+    "switch_id": 1050,
+    "event_commands": [
+      {"code": "ShowPicture", "parameters": [1, 0, 120, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Rec"},
+      {"code": "ShowPicture", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Digit3"},
+      {"code": "Wait", "parameters": [30]},
+      {"code": "ErasePicture", "parameters": [1]},
+      {"code": "ErasePicture", "parameters": [2]},
+      {"code": "ControlSwitches", "parameters": [0, 1050, 1050, 1]}
+    ]
   }
 ]

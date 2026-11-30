@@ -309,7 +309,9 @@ graphics a route changes to— on the yard:
     test_gallery.py     the gallery's pictures, `Caption` and `Rec`: two at
                         once, `MovePicture`'s tone and transparency, by
                         variables, stuck to the map while it pans, and back
-                        from a battle and from the menu
+                        from a battle and from the menu; and the Postcard,
+                        an automatic common event whose pictures are the
+                        cartridge's one shared set, shown on the clearing
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

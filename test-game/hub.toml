@@ -174,7 +174,7 @@ cases = ["lock-hero", "lock-hero-route", "lock-hero-talks", "tram-fixed",
 [[tester.group]]
 label = "Pictures"
 cases = ["picture-two", "picture-hue", "picture-variable", "picture-map",
-         "picture-battle", "picture-menu"]
+         "picture-battle", "picture-menu", "postcard"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same
