@@ -22,8 +22,9 @@ map 24, and notes each step in a variable:
     2296  the Hero, the party, after `FullHeal` of the party: the maximum
 
 and `FullHeal` of the party heals nobody outside it: Kael stays at 4. The
-Hero has no parameter curves, so his maximum is 1: the case takes nothing
-off him, which is a draft of its own —he starts the game at 0 HP—.
+Hero has no parameter curves, so his maximum is 1 and he starts the game at
+0 HP: the case takes nothing off him. See the draft
+`the-test-game-s-first-actors-have-no-stats`, in the-advocate-work.
 
 It came from A Blurred Line's suite, in the ports, on 2026-11-30, where
 it was `test_heal.py`'s `heal-add` and `heal-subtract`.

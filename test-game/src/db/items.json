@@ -15,6 +15,8 @@
   {"id": 12, "name": "Oil", "description": "Only Pell can drink it.", "type": "medicine", "price": 5, "recover_hp": 80,
    "actor_set": [false, false, false, false, false, false, false, false, false, true]},
   {"id": 21, "name": "Key", "description": "Opens the workshop's chest."},
+  {"id": 22, "name": "Antidote", "description": "Cures Poison.", "type": "medicine", "price": 8, "state_set": [false, true]},
+  {"id": 23, "name": "Remedy", "description": "Cures every ill.", "type": "medicine", "price": 30, "state_set": [false, true, false, false, false, false, true]},
   {"id": 41, "name": "Journal", "description": "The camp's journal.", "type": "switch", "uses": 0, "switch_id": 1753},
   {"id": 42, "name": "Ribbon 042", "description": "A trinket.", "price": 43},
   {"id": 43, "name": "Shell 043", "description": "A trinket.", "price": 44},

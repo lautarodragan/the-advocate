@@ -77,7 +77,9 @@ Sword, for the cases that read an actor's stats; and Zoë Peña, the Poción
 troop, whose names carry letters outside ASCII for the text screens.
 And Ivo and Una, a Poison, the Phoenix and the Thorn, whose one skill
 stings the whole party, for the case where a poisoned actor falls in
-battle and is raised. And Fen, who wears the Sword and knows Spark and
+battle and is raised. And Blind, a condition that ends with the battle, for
+the party's conditions across one. And the Antidote, the Remedy and Cure,
+which cure them. And Fen, who wears the Sword and knows Spark and
 not Ember, and the Key, for the branches on what is carried, worn and
 known.
 And the arena, where battles are fought: its team —Kael, Mira and
@@ -533,6 +535,23 @@ workshop:
                         and by a variable, on actors in no party;
                         `ChangeSP`; Death removed, which leaves 1; and
                         `FullHeal` of the party, which heals nobody else
+    test_full_heal_after_losing.py
+                        `FullHeal` in the defeat handler of a battle lost
+                        on purpose fills the team's HP and SP and nobody
+                        else's, and the strip's next encounter is fought
+    test_party_conditions.py
+                        Poison and Blind on the map, `IsActorConditioned`,
+                        a won battle that keeps Poison and drops Blind, a
+                        fall's purge and `FullHeal`
+    test_medicine_conditions.py
+                        the Antidote from the menu, spent only if it was
+                        of use, the skill Cure from the menu and its SP,
+                        and in battle the Antidote and the Remedy offered
+                        and curing, each with its condition's line
+    test_event_experience.py
+                        `ChangeExp` and `ChangeLevel` on the arena's team
+                        against RM2k's rules, the level-up message's lines
+                        and its look, and one page per actor
     test_map_permissions.py
                         what a map of the tree allows, resolved over its
                         parents into the ROM's table: the vault forbids

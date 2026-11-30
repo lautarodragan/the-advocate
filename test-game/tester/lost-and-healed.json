@@ -1,0 +1,24 @@
+{
+  "event_commands": [
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 3]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 4]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 5]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 6]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 10]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 7]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 8]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 9]},
+    {"code": "ChangeHP", "parameters": [1, 11, 1, 0, 999, 0]},
+    {"code": "EnemyEncounter", "string": "", "parameters": [0, 6, 0, 0, 1, 0]},
+    {"code": "VictoryHandler", "string": "", "parameters": []},
+    {"code": "END", "indent": 1, "parameters": []},
+    {"code": "DefeatHandler", "string": "", "parameters": []},
+    {"code": "FullHeal", "parameters": [0, 0], "indent": 1},
+    {"code": "END", "indent": 1, "parameters": []},
+    {"code": "EndBattle", "string": "", "parameters": []},
+    {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]},
+    {"code": "Teleport", "parameters": [38, 10, 13, 1]}
+  ]
+}

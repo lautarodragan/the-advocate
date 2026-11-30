@@ -1,4 +1,5 @@
 [
   {"id": 1, "name": "Death", "priority": 100, "restriction": "do_nothing"},
-  {"id": 2, "name": "Poison", "type": "persists"}
+  {"id": 2, "name": "Poison", "type": "persists"},
+  {"id": 7, "name": "Blind", "priority": 51, "reduce_hit_ratio": 20}
 ]

@@ -1,0 +1,16 @@
+{
+  "event_commands": [
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 3]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 4]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 5]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 6]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 10]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 7]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 8]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 9]},
+    {"code": "ChangeLevel", "parameters": [1, 8, 0, 0, 4, 1]},
+    {"code": "ControlVars", "parameters": [0, 2311, 2311, 0, 0, 9, 0]}
+  ]
+}

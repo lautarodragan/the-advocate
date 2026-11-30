@@ -212,7 +212,8 @@ cases = ["screen-letters", "screen-letters-shop", "screen-letters-battle"]
 
 [[tester.group]]
 label = "Battle"
-cases = ["revived-conditions", "encounter-steps-nowhere"]
+cases = ["revived-conditions", "encounter-steps-nowhere", "lost-and-healed",
+         "party-conditions", "medicine-conditions", "medicine-battle"]
 
 [[tester.group]]
 label = "Music"
@@ -273,6 +274,8 @@ cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
 [[tester.group]]
 label = "Party"
 cases = ["inventory", "gold", "sprite-actor-crosses", "equipment-and-skills",
+         "experience-and-level", "level-with-message",
+         "level-with-message-written", "experience-of-party-with-message",
          "change-hp"]
 
 # What a case needs set before it runs, which the harness used to set from
