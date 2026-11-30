@@ -22,6 +22,17 @@ every case anyone adds, and a page fixed by hand would stop crossing on
 the next merge. What has to hold, and is asserted before playing, is that
 some page of the book crosses and some lies past it.
 
+**Long enough is not enough**: every box starts at a multiple of
+`MESSAGES_STEP`, and so does a bank, so a bank can begin exactly where a
+page does, and then no page crosses it —on 2026-11-30, when the move of
+ABL's tests brought more text before the library's, it did—. What makes it
+hold wherever the book starts is that every page takes the same room, 72
+bytes with its padding, and a bank is not a multiple of that: one bank
+further on, where the next boundary falls inside a page has moved 16 bytes
+(65536 mod 72), so of two boundaries in a row at most one falls between two
+pages. So the book spans two banks and some, 1840 pages, wherever the text
+before it leaves it: `Map0023.json`.
+
 These were A Blurred Line's `text-crosses` and `text-far` of
 `test_commands_golden.py`, with a test page, `push`, sized by hand so that a
 box of map 255 crossed, in a cartridge of their own, until 2026-11-29.
@@ -68,11 +79,19 @@ def the_two_pages(cart):
     assert pages, "the long book's pages are not in the block"
     crossing = [p for p in pages if p[2] >> 16 != (p[2] + p[3] - 1) >> 16]
     base = cart.symbols["messages"] & 0xFFFF
-    far = [p for p in pages if base + p[1] > 0xFFFF and p not in crossing]
+    # Past the one that crosses, which is the page read after it: a page
+    # behind it, between two boundaries, would be one the book already
+    # turned.
+    far = [p for p in pages if crossing and p[0] > crossing[0][0]
+           and base + p[1] > 0xFFFF and p not in crossing]
+    step = cart.symbols["MESSAGES_STEP"]
+    rooms = {p[3] + -p[3] % step for p in pages}
     assert crossing and far, (
         "the block is %d bytes from the bank's $%04X, and no page of the long "
-        "book crosses a bank or lies past one: the book has to grow, in "
-        "Map0023.json" % (pages[-1][1] + pages[-1][3], base))
+        "book crosses a bank or lies past one: the book's pages take %s bytes "
+        "of room and have to take one and the same, and the book has to span "
+        "two banks, in Map0023.json"
+        % (pages[-1][1] + pages[-1][3], base, sorted(rooms)))
     return crossing[0], far[0]
 
 
