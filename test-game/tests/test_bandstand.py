@@ -24,7 +24,7 @@ import pytest
 from rm2k_snes_harness import core_name
 
 import audio
-from play import boot, choose, go_to
+from play import boot, choose, go_to, load
 
 BANDSTAND, LAWN, SHED, HALL = 41, 42, 44, 45
 OWN, MUSICIANS, THE_HALLS = "Estro4-2", "Rv540-1", "Estro5-1"
@@ -173,9 +173,9 @@ def test_the_level_travels_in_the_saved_game(core):
     back at 80, as RM2k's `current_music`, and not as written."""
     if core_name(core) == "bsnes":
         # bsnes keeps the SRAM from one console to the next in the same
-        # process and does not let it be cleared: a cartridge without a
-        # title loads a saved game on boot, so every test after this one
-        # would start from it. The save is the ROM's: one core is enough.
+        # process and does not let it be cleared, so every test after this
+        # one would find the game on the title's slot screen. The save is
+        # the ROM's: one core is enough.
         pytest.skip("bsnes keeps the SRAM between tests")
     sess = at_the_bandstand(core)
     try:
@@ -189,8 +189,7 @@ def test_the_level_travels_in_the_saved_game(core):
                 break
         sess.screen_up()
         sess.choose()
-        sess.reset()
-        sess.run(10)
+        load(sess, 0)
         assert sess.map_() == BANDSTAND
         assert audio.playing(sess) == audio.song_index(sess, OWN)
         assert audio.level(sess) == (AT_80, AT_80, 256)
