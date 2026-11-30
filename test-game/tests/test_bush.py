@@ -9,9 +9,9 @@ copy of the hero's, and mixes them with the colour math —see `bush_oam` in
 **every** object in palettes 4 to 7, so it only does it on a map whose
 characters fit in 0 to 3.
 
-The thicket, map 40, is not one: six folk along the top, each a character
-of its own, and the hero make seven palettes, and mixing would turn the
-folk in 4 to 6 half transparent too while the hero stands in the thicket.
+The thicket, map 40, is not one: six folk along the top and the hero take
+palettes up to 6, and mixing would turn the folk in 4 to 6 half
+transparent too while the hero stands in the thicket.
 So the hero's feet stay opaque there, and that is what this guards: with
 one folk instead of six, measured on 2026-11-30, the bush's four objects
 come out in palette 4 in front of the hero and this goes red. Row 7
@@ -43,13 +43,13 @@ def objects(sess):
     return out
 
 
-def test_the_thicket_of_a_map_with_seven_palettes_leaves_the_feet_whole(core):
+def test_the_thicket_of_a_map_past_palette_3_leaves_the_feet_whole(core):
     sess = boot(core)
     go_to(sess, "Thicket")
     sess.until("control in the thicket", sess.has_control, 600)
     assert (sess.map_(), sess.cell()) == (THICKET, GRASS)
     big = [o for o in objects(sess) if o[4] and o[1] < 224]
-    assert len({o[3] for o in big}) >= 7, (
+    assert max(o[3] for o in big) >= 4, (
         "the map's characters take palettes %s: this no longer looks at a "
         "map past palette 3" % sorted({o[3] for o in big}))
     for _ in range(8):

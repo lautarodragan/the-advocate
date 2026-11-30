@@ -153,7 +153,7 @@ to = [37, 20, 28, 1]
 label = "Strip"
 to = [38, 10, 13, 1]
 # On the grass, a step east of the thicket, facing it; the six folk along
-# the top give the map seven character palettes with the hero.
+# the top give the map character palettes past the third.
 [[guide.map]]
 label = "Thicket"
 to = [40, 13, 7, 4]

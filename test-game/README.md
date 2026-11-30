@@ -94,7 +94,7 @@ and one for battle; the Armorer, with a weapon past the 255th item; and
 the Lamplighter, whose Wisp has 1 HP. Each test names the column its
 fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a
-map whose folk take seven sprite palettes with the hero.
+map whose folk take sprite palettes past the third.
 And the reading room, whose notice board, low sign, clerk and grove sign
 put the message window in every place, with and without its background,
 with its arrow, a choice's bar, a face beside it and the layer above under

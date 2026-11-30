@@ -43,7 +43,7 @@
       "pages": [
         {
           "id": 1,
-          "character_name": "People3",
+          "character_name": "People1",
           "character_index": 2,
           "layer": "same",
           "move_type": "stationary",
@@ -91,8 +91,8 @@
       "pages": [
         {
           "id": 1,
-          "character_name": "People3",
-          "character_index": 6,
+          "character_name": "Object1",
+          "character_index": 0,
           "layer": "same",
           "move_type": "stationary",
           "event_commands": []
