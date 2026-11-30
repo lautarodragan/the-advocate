@@ -119,12 +119,15 @@ jobs:
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
 
-      # FluidR3_GM, MIT: the test game has no music yet, but the converter
-      # asks for a SoundFont, and its samples end up in the cartridge.
-      - name: just, the SoundFont and Python
+      # FluidR3_GM, MIT: the converter makes the test game's music with it,
+      # and its samples end up in the cartridge. And fluidsynth, which
+      # renders `release`'s MSU-1 tracks from the game's MIDIs with the same
+      # SoundFont: `tests/test_msu_tracks.py` and `test_msu_effects.py`
+      # listen to them.
+      - name: just, the SoundFont, fluidsynth and Python
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends just fluid-soundfont-gm
+          sudo apt-get install -y --no-install-recommends just fluid-soundfont-gm fluidsynth
           echo "SOUNDFONT=/usr/share/sounds/sf2/FluidR3_GM.sf2" >> "$GITHUB_ENV"
           python3 -m venv "$RUNNER_TEMP/venv"
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"

@@ -52,7 +52,15 @@ game:
 # what it uses is in this folder. A picture missing here is an error, and not
 # one found in the machine's RTP.
 #
-# Makes the game and builds its cartridges, without MSU-1 tracks.
+# **`release` carries its MSU-1 tracks**, which `advocate build` renders from
+# the game's MIDIs with `fluidsynth` and the same SoundFont: the kiosk's and
+# the bandstand's tests listen to them —`tests/test_msu_tracks.py` and
+# `test_msu_effects.py`—. The MIDIs are public domain and the SoundFont a
+# free one, so the tracks are as distributable as the cartridge. Until
+# 2026-11-30 it built `--without-tracks`, and the MSU-1 tracks' tests were
+# A Blurred Line's.
+#
+# Makes the game and builds its cartridges, with release's MSU-1 tracks.
 cartridges *args: game
   #!/usr/bin/env sh
   set -eu
@@ -61,7 +69,7 @@ cartridges *args: game
     exit 1
   fi
   mkdir -p build/no-rtp
-  advocate build --game-dir build/game --rtp-dir build/no-rtp --soundfont "$SOUNDFONT" --without-tracks {{args}}
+  advocate build --game-dir build/game --rtp-dir build/no-rtp --soundfont "$SOUNDFONT" {{args}}
 
 # The tests run the cartridge in an emulator —a libretro core, see
 # `rm2k-snes/harness/` at the root—, and build nothing: this recipe builds
@@ -128,10 +136,9 @@ lint: cartridges
 # the ports' `just deliver`: `test-game.sfc`, its `.sfc.dbg` for Mesen2's
 # debugger, the `runtime/` it was assembled from —Mesen2 finds the source
 # going up folders from the `.dbg`— and a `README.txt` with the commits and
-# what is passed as what to look at. No `.msu` and no tracks: its
-# cartridges build without tracks, and without its `.msu` the ROM plays and
-# draws everything from the cartridge. The previous build's files are
-# overwritten, and whatever else is there stays.
+# what is passed as what to look at. No `.msu` and no tracks: without its
+# `.msu` the ROM plays and draws everything from the cartridge. The
+# previous build's files are overwritten, and whatever else is there stays.
 #
 # `SHARED` belongs to the machine, like `SOUNDFONT`: the ports' is in their
 # `machine.just`, and this has no default. It refuses with uncommitted
