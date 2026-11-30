@@ -48,7 +48,7 @@ import pytest
 from rm2k_snes_harness import BSNES, MESSAGE_SHOWN, SNES9X, core_name, golden
 from rm2k_snes_harness.retro import fifteen_bits
 
-from play import boot, choose, go_to, walk_and_talk
+from play import boot, choose, forget_saves, go_to, load, walk_and_talk
 
 
 def shown(sess, limit=600):
@@ -133,8 +133,7 @@ def test_the_system_travels_in_the_save(core):
         assert sess.byte("WINDOW_SYSTEM") == 1
         before = sess.console.ram(sess.symbol("WINDOW_NOW") & 0x1FFFF,
                                   sess.symbol("WINDOW_SYSTEM_BYTES"))
-        sess.reset()
-        sess.run(10)
+        load(sess)
         assert sess.map_() == 22, "the save did not come back"
         assert sess.byte("WINDOW_SYSTEM") == 1, (
             "the System did not travel in the save")
@@ -142,4 +141,4 @@ def test_the_system_travels_in_the_save(core):
                                 sess.symbol("WINDOW_SYSTEM_BYTES")) == before, (
             "the number came back but the window is read from another System")
     finally:
-        sess.console.write_sram(0, bytes(len(sess.console.sram())))
+        forget_saves(sess)
