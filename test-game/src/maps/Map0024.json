@@ -283,6 +283,21 @@
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
             {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
           ]
+        },
+        {
+          "id": 9,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false},
+            "variable_id": 2210,
+            "variable_value": 9
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [20]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
         }
       ]
     },
@@ -301,6 +316,46 @@
           "event_commands": [
             {"code": "ShowMessage", "string": "We look alike, and we flash alike."}
           ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Called",
+      "x": 13,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false},
+            "switch_a_id": 1202
+          },
+          "character_name": "People1",
+          "character_index": 1,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Uncalled",
+      "x": 15,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false},
+            "switch_a_id": 1203
+          },
+          "character_name": "People1",
+          "character_index": 1,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": []
         }
       ]
     }

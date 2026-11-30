@@ -6,7 +6,8 @@ The map is 40x30 of the meadow's grass with a few trees and flowers; its
 events, by the ROM's index —from zero, in the order of their ids—, are the
 Mover (0), the Still (1), the chest (2), the Director (3), whose
 autostart pages, chosen by variable 2210, are what a case asks the map to
-do once it is there, and the Twin (4), with the Mover's graphic.
+do once it is there, the Twin (4), with the Mover's graphic, and the
+Called (5) and the Uncalled (6), who show on switches 1202 and 1203.
 """
 
 from play import playing

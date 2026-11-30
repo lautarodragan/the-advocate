@@ -54,9 +54,13 @@ facing one way, and a hopper on a bush. And the gallery, the same grass
 with no character but the hero, so that its sprite palettes are for the
 pictures its director shows. And the workshop, 40x30 of the meadow's grass, where the
 tester's event and command cases happen: a Mover and his Twin, a Still who says two
-boxes, a chest that shows by a variable and opens with the Key, and a
+boxes, a chest that shows by a variable and opens with the Key, the Called
+and the Uncalled, who show each on a switch, and a
 Director with no graphic whose autostart pages, chosen by variable 2210, are
-what a case asks the map to do once it is there. The showcase's ChipSet gives its first four tiles a
+what a case asks the map to do once it is there; and under it in the map
+tree the vault, the gallery's grass, which forbids saving and escaping
+where the workshop allows them, with a Sentry and a Spy whose parallel
+pages switches turn into others, and a Lever that turns them. The showcase's ChipSet gives its first four tiles a
 terrain each. And the crossing, four cells
 with two events standing on each, where every one whose trigger matches
 fires. And a common event that shows a box with escapes the console
@@ -73,7 +77,9 @@ Sword, for the cases that read an actor's stats; and Zoë Peña, the Poción
 troop, whose names carry letters outside ASCII for the text screens.
 And Ivo and Una, a Poison, the Phoenix and the Thorn, whose one skill
 stings the whole party, for the case where a poisoned actor falls in
-battle and is raised. And Fen, who wears the Sword and knows Spark and
+battle and is raised. And Blind, a condition that ends with the battle, for
+the party's conditions across one. And the Antidote, the Remedy and Cure,
+which cure them. And Fen, who wears the Sword and knows Spark and
 not Ember, and the Key, for the branches on what is carried, worn and
 known.
 And the arena, where battles are fought: its team —Kael, Mira and
@@ -151,7 +157,7 @@ Game" —or "Continue", to load— and then the meadow, where the game starts:
   tests land;
 * **the tester**, the board right below the hero, who faces it on boot: the
   cases, grouped —boxes, variables, events, maps, hero and keys,
-  letters, battle, commands— four options a menu, the last one "More" when there are more.
+  letters, battle, commands, party— four options a menu, the last one "More" when there are more.
   A case runs there, with the hero on the start cell, as the harness ran
   it at boot: the board calls its page on the shelf, an event with no
   graphic in the top left corner's bush;
@@ -461,7 +467,7 @@ graphics a route changes to— on the yard:
                         an automatic common event whose pictures are the
                         cartridge's one shared set, shown on the clearing
 
-And from A Blurred Line's events and commands, on 2026-11-29, on the
+And from A Blurred Line's events and commands, from 2026-11-29, on the
 workshop:
 
     test_chained_boxes.py
@@ -508,6 +514,56 @@ workshop:
     test_transitions.py `ChangeScreenTransitions` before a `Teleport` to
                         the workshop: the mosaic and the zoom halfway down
                         and up, and the cut and "none" to erase and to show
+    test_erase_screen.py
+                        `EraseScreen` and `ShowScreen`: the black that
+                        stays with the page running, a jump to the garden
+                        that loads in the black without showing it, and
+                        the mosaic halfway down and up
+    test_tint_wait.py   `TintScreen` with "wait" waits as long as it
+                        lasts, and a route of the hero runs meanwhile
+    test_refresh_with_autostart.py
+                        with the Director's autostart running, the Called
+                        shows on its switch and the Uncalled does not
+    test_party_state.py what a page changes of the party and no pixel
+                        shows, each through a saved game: the inventory
+                        capped at 99 and at 0, the gold by a variable, its
+                        branch both ways on equality and its clamp, the
+                        Hero's CharSet across a teleport, and Fen's Sword
+                        to and from the inventory, Ember learned and Spark
+                        forgotten
+    test_change_hp.py   `ChangeHP` that adds and subtracts, lethal or not
+                        and by a variable, on actors in no party;
+                        `ChangeSP`; Death removed, which leaves 1; and
+                        `FullHeal` of the party, which heals nobody else
+    test_full_heal_after_losing.py
+                        `FullHeal` in the defeat handler of a battle lost
+                        on purpose fills the team's HP and SP and nobody
+                        else's, and the strip's next encounter is fought
+    test_party_conditions.py
+                        Poison and Blind on the map, `IsActorConditioned`,
+                        a won battle that keeps Poison and drops Blind, a
+                        fall's purge and `FullHeal`
+    test_medicine_conditions.py
+                        the Antidote from the menu, spent only if it was
+                        of use, the skill Cure from the menu and its SP,
+                        and in battle the Antidote and the Remedy offered
+                        and curing, each with its condition's line
+    test_event_experience.py
+                        `ChangeExp` and `ChangeLevel` on the arena's team
+                        against RM2k's rules, the level-up message's lines
+                        and its look, and one page per actor
+    test_map_permissions.py
+                        what a map of the tree allows, resolved over its
+                        parents into the ROM's table: the vault forbids
+                        saving and escaping on entering it, a map that
+                        allows gives back what a page forbade, a jump to
+                        the same map keeps it, and so does loading a save
+    test_parallels.py   the list of parallel events follows the active
+                        page: the vault's Sentry and Spy leave it and
+                        come back as the Lever turns their switches
+    test_autofire.py    X held is A's autofire, which RM2k does not have:
+                        five boxes closed, four frames on and four off,
+                        the real A wins, and releasing X at any phase
 
 And A Blurred Line's battle tests, from 2026-11-29, fought in the arena:
 `battle.py` drives the battle —the fighters, the modes, a step at a time—

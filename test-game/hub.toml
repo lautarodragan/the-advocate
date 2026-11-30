@@ -140,6 +140,10 @@ to = [30, 20, 15, 3]
 [[guide.map]]
 label = "Workshop"
 to = [24, 16, 13, 1]
+# Under the workshop in the tree: it forbids saving and escaping.
+[[guide.map]]
+label = "Vault"
+to = [25, 20, 15, 3]
 # Below the drummer, facing him; the fighters stand in his row.
 [[guide.map]]
 label = "Arena"
@@ -192,13 +196,15 @@ label = "Maps"
 cases = ["garden", "showcase", "empty-map", "lantern", "big-narrow-map",
          "vast-map", "ring", "panorama-swap", "terrain", "crossing-both",
          "crossing-doorway", "crossing-ladder", "crossing-sign", "camera-fast",
-         "camera-fast-x"]
+         "camera-fast-x", "vault", "vault-allowed-saved",
+         "forbidden-and-teleported", "forbidden-and-teleported-same",
+         "parallels"]
 
 [[tester.group]]
 label = "Hero and keys"
 cases = ["key-long-form", "key-wait-for-a", "key-wait-for-all",
          "key-wait-for-dir", "speed", "speed-saved", "screen-of-hero",
-         "screen-of-events", "flash-leader"]
+         "screen-of-events", "flash-leader", "autofire", "autofire-stand"]
 
 [[tester.group]]
 label = "Letters"
@@ -206,7 +212,8 @@ cases = ["screen-letters", "screen-letters-shop", "screen-letters-battle"]
 
 [[tester.group]]
 label = "Battle"
-cases = ["revived-conditions", "encounter-steps-nowhere"]
+cases = ["revived-conditions", "encounter-steps-nowhere", "lost-and-healed",
+         "party-conditions", "medicine-conditions", "medicine-battle"]
 
 [[tester.group]]
 label = "Music"
@@ -260,7 +267,16 @@ cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
          "timer", "timer-zero", "timer-variable", "close", "auto-close-1",
          "auto-close-3", "waits", "wait", "branches", "transition-mosaic",
          "transition-zoom", "transition-cut", "transition-none",
-         "transition-show-cut", "transition-show-none", "direction"]
+         "transition-show-cut", "transition-show-none", "direction",
+         "screen-erase-and-show", "screen-erased-and-jump", "screen-mosaic",
+         "tint-wait", "tint-wait-speed", "refresh-with-autostart"]
+# What a page changes of the party, on the workshop too.
+[[tester.group]]
+label = "Party"
+cases = ["inventory", "gold", "sprite-actor-crosses", "equipment-and-skills",
+         "experience-and-level", "level-with-message",
+         "level-with-message-written", "experience-of-party-with-message",
+         "change-hp"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same

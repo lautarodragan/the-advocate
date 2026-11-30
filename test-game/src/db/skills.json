@@ -2,6 +2,7 @@
   {"id": 1, "name": "Sting", "scope": "enemies", "power": 30, "variance": 0, "magical_rate": 0, "affect_hp": true},
   {"id": 2, "name": "Spark", "scope": "enemy", "power": 10, "variance": 0, "affect_hp": true},
   {"id": 3, "name": "Ember", "scope": "enemy", "power": 10, "variance": 0, "affect_hp": true},
+  {"id": 4, "name": "Cure", "description": "Cures Poison.", "using_message1": " cures!", "scope": "ally", "sp_cost": 4, "hit": 100, "occasion_field": true, "state_effects": [false, true]},
   {"id": 6, "name": "Cleave", "description": "A heavy blow.", "using_message1": " cleaves!", "scope": "enemy", "sp_cost": 5,
    "power": 30, "physical_rate": 10, "magical_rate": 0, "variance": 4, "hit": 100, "affect_hp": true},
   {"id": 7, "name": "Mend", "description": "Heals an ally.", "using_message1": " mends!", "scope": "ally", "sp_cost": 6,

@@ -1,0 +1,15 @@
+{
+  "event_commands": [
+    {"code": "Teleport", "parameters": [24, 20, 15]},
+    {"code": "ShowMessage", "string": "One.", "parameters": []},
+    {"code": "ControlVars", "parameters": [0, 2283, 2283, 1, 0, 1, 0]},
+    {"code": "ShowMessage", "string": "Two.", "parameters": []},
+    {"code": "ControlVars", "parameters": [0, 2283, 2283, 1, 0, 1, 0]},
+    {"code": "ShowMessage", "string": "Three.", "parameters": []},
+    {"code": "ControlVars", "parameters": [0, 2283, 2283, 1, 0, 1, 0]},
+    {"code": "ShowMessage", "string": "Four.", "parameters": []},
+    {"code": "ControlVars", "parameters": [0, 2283, 2283, 1, 0, 1, 0]},
+    {"code": "ShowMessage", "string": "Five.", "parameters": []},
+    {"code": "ControlVars", "parameters": [0, 2283, 2283, 1, 0, 1, 0]}
+  ]
+}

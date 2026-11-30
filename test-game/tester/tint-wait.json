@@ -1,0 +1,8 @@
+{
+  "event_commands": [
+    {"code": "Teleport", "parameters": [24, 20, 15]},
+    {"code": "ControlVars", "parameters": [0, 2200, 2200, 0, 0, 1, 0]},
+    {"code": "TintScreen", "parameters": [50, 50, 50, 100, 10, 1]},
+    {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 1]}
+  ]
+}
