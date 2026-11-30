@@ -1,0 +1,54 @@
+"""`ChangeHP`, `ChangeSP`, the `ChangeCondition` that revives and
+`FullHeal`, from a page on the map.
+
+`ChangeHP` that adds shares `OP_HEAL` with `FullHeal`; the one that
+subtracts or reads a variable, and `ChangeSP`, are `OP_ACTOR`, which the
+characters' systems use in battle. RM2k's are `Game_Battler::ChangeHp`
+—it does not raise the fallen, caps at the maximum, and a loss that is
+not lethal leaves 1—, `SetSp` —between zero and the maximum— and
+`RemoveStates`' `SetHp(1)` for the one whose Death is removed.
+
+The case `change-hp`, from the tester's "Party", lands on the workshop,
+map 24, and notes each step in a variable:
+
+    2287  Kael, actor 7 and in no party, 999 off without killing: 1
+    2288  and 3 on: 4
+    2289  Mira, 999 off, lethal: 0
+    2290  and 999 on, which does not raise her: 0
+    2291  and her Death removed: 1
+    2293  Tobb, a variable at 7 off his maximum
+    2294  Kael's SP, 5 off his maximum
+    2295  and the variable on, which does not take them past it
+    2296  the Hero, the party, after `FullHeal` of the party: the maximum
+
+and `FullHeal` of the party heals nobody outside it: Kael stays at 4. The
+Hero has no parameter curves, so his maximum is 1: the case takes nothing
+off him, which is a draft of its own —he starts the game at 0 HP—.
+
+It came from A Blurred Line's suite, in the ports, on 2026-11-30, where
+it was `test_heal.py`'s `heal-add` and `heal-subtract`.
+"""
+
+import battle
+import rules
+from play import playing
+
+HERO, KAEL, MIRA, TOBB = 1, 7, 8, 9
+
+
+def test_change_hp_sp_and_full_heal_are_rm2ks(core):
+    sess = playing(core, "change-hp")
+    sess.until("the page over", lambda: sess.switch(1401), 600)
+    hero_hp = rules.maxima(HERO)[0]
+    tobb_hp = rules.maxima(TOBB)[0]
+    kael_sp = rules.maxima(KAEL)[1]
+    assert kael_sp > 5, "Kael's SP do not reach what the case takes off"
+    seen = {n: sess.variable(n) for n in (2287, 2288, 2289, 2290, 2291,
+                                          2293, 2294, 2295, 2296)}
+    assert seen == {2287: 1, 2288: 4, 2289: 0, 2290: 0, 2291: 1,
+                    2293: tobb_hp - 7, 2294: kael_sp - 5, 2295: kael_sp,
+                    2296: hero_hp}, seen
+    assert battle.hp(sess, KAEL) == 4, (
+        "FullHeal of the party healed Kael, who is not in it: %d"
+        % battle.hp(sess, KAEL))
+    assert battle.hp(sess, MIRA) == 1

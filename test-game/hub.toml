@@ -272,7 +272,8 @@ cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
 # What a page changes of the party, on the workshop too.
 [[tester.group]]
 label = "Party"
-cases = ["inventory", "gold", "sprite-actor-crosses", "equipment-and-skills"]
+cases = ["inventory", "gold", "sprite-actor-crosses", "equipment-and-skills",
+         "change-hp"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same

@@ -529,6 +529,10 @@ workshop:
                         Hero's CharSet across a teleport, and Fen's Sword
                         to and from the inventory, Ember learned and Spark
                         forgotten
+    test_change_hp.py   `ChangeHP` that adds and subtracts, lethal or not
+                        and by a variable, on actors in no party;
+                        `ChangeSP`; Death removed, which leaves 1; and
+                        `FullHeal` of the party, which heals nobody else
     test_map_permissions.py
                         what a map of the tree allows, resolved over its
                         parents into the ROM's table: the vault forbids
