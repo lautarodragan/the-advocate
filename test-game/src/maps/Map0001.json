@@ -671,7 +671,7 @@
             {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 74]},
             {"code": "END", "indent": 8},
             {"code": "ShowChoiceOption", "indent": 7, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 8, "string": "shake/shake-strong/shake-edge/shake-rain", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 8, "string": "shake/shake-strong/shake-edge/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 8, "string": "shake", "parameters": [0]},
             {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 75]},
             {"code": "END", "indent": 9},
@@ -681,8 +681,50 @@
             {"code": "ShowChoiceOption", "indent": 8, "string": "shake-edge", "parameters": [2]},
             {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 77]},
             {"code": "END", "indent": 9},
-            {"code": "ShowChoiceOption", "indent": 8, "string": "shake-rain", "parameters": [3]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 78]},
+            {"code": "ShowChoiceOption", "indent": 8, "string": "More", "parameters": [3]},
+            {"code": "ShowChoice", "indent": 9, "string": "shake-rain/timer/timer-zero/More", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 9, "string": "shake-rain", "parameters": [0]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 78]},
+            {"code": "END", "indent": 10},
+            {"code": "ShowChoiceOption", "indent": 9, "string": "timer", "parameters": [1]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 79]},
+            {"code": "END", "indent": 10},
+            {"code": "ShowChoiceOption", "indent": 9, "string": "timer-zero", "parameters": [2]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 80]},
+            {"code": "END", "indent": 10},
+            {"code": "ShowChoiceOption", "indent": 9, "string": "More", "parameters": [3]},
+            {"code": "ShowChoice", "indent": 10, "string": "timer-variable/close/auto-close-1/More", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 10, "string": "timer-variable", "parameters": [0]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 81]},
+            {"code": "END", "indent": 11},
+            {"code": "ShowChoiceOption", "indent": 10, "string": "close", "parameters": [1]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 82]},
+            {"code": "END", "indent": 11},
+            {"code": "ShowChoiceOption", "indent": 10, "string": "auto-close-1", "parameters": [2]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 83]},
+            {"code": "END", "indent": 11},
+            {"code": "ShowChoiceOption", "indent": 10, "string": "More", "parameters": [3]},
+            {"code": "ShowChoice", "indent": 11, "string": "auto-close-3/waits/wait", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 11, "string": "auto-close-3", "parameters": [0]},
+            {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 84]},
+            {"code": "END", "indent": 12},
+            {"code": "ShowChoiceOption", "indent": 11, "string": "waits", "parameters": [1]},
+            {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 85]},
+            {"code": "END", "indent": 12},
+            {"code": "ShowChoiceOption", "indent": 11, "string": "wait", "parameters": [2]},
+            {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 86]},
+            {"code": "END", "indent": 12},
+            {"code": "ShowChoiceOption", "indent": 11, "string": "", "parameters": [4]},
+            {"code": "END", "indent": 12},
+            {"code": "ShowChoiceEnd", "indent": 11},
+            {"code": "END", "indent": 11},
+            {"code": "ShowChoiceOption", "indent": 10, "string": "", "parameters": [4]},
+            {"code": "END", "indent": 11},
+            {"code": "ShowChoiceEnd", "indent": 10},
+            {"code": "END", "indent": 10},
+            {"code": "ShowChoiceOption", "indent": 9, "string": "", "parameters": [4]},
+            {"code": "END", "indent": 10},
+            {"code": "ShowChoiceEnd", "indent": 9},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "", "parameters": [4]},
             {"code": "END", "indent": 9},
@@ -1570,6 +1612,90 @@
             {"code": "WeatherEffects", "parameters": [1, 2]},
             {"code": "Wait", "parameters": [5]},
             {"code": "ShakeScreen", "parameters": [9, 8, 10, 1]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 79,
+          "event_commands": [
+            {"code": "Teleport", "parameters": [24, 20, 15]},
+            {"code": "TimerOperation", "parameters": [0, 0, 600, 0, 0]},
+            {"code": "TimerOperation", "parameters": [1, 0, 0, 1, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 80,
+          "event_commands": [
+            {"code": "Teleport", "parameters": [24, 20, 15]},
+            {"code": "TimerOperation", "parameters": [0, 0, 1, 0, 0]},
+            {"code": "TimerOperation", "parameters": [1, 0, 0, 1, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 81,
+          "event_commands": [
+            {"code": "Teleport", "parameters": [24, 20, 15]},
+            {"code": "TimerOperation", "parameters": [0, 0, 60, 0, 0]},
+            {"code": "TimerOperation", "parameters": [1, 0, 0, 1, 0]},
+            {"code": "Wait", "parameters": [2]},
+            {"code": "ControlVars", "parameters": [0, 2230, 2230, 0, 7, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 2230, 2230, 2, 0, 25, 0]},
+            {"code": "TimerOperation", "parameters": [0, 1, 2230, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 82,
+          "event_commands": [
+            {"code": "Teleport", "parameters": [24, 20, 15]},
+            {"code": "ShowMessage", "string": "A box of three lines on the"},
+            {"code": "ShowMessage_2", "string": "workshop: the page goes on once"},
+            {"code": "ShowMessage_2", "string": "it is closed."},
+            {"code": "ControlVars", "parameters": [0, 2231, 2231, 0, 0, 1, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 83,
+          "event_commands": [
+            {"code": "Teleport", "parameters": [24, 20, 15]},
+            {"code": "ShowMessage", "string": "A box of three lines on the"},
+            {"code": "ShowMessage_2", "string": "workshop: the page goes on once"},
+            {"code": "ShowMessage_2", "string": "it is closed.\\|\\^"},
+            {"code": "ControlVars", "parameters": [0, 2231, 2231, 0, 0, 1, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 84,
+          "event_commands": [
+            {"code": "Teleport", "parameters": [24, 20, 15]},
+            {"code": "ShowMessage", "string": "A box of three lines on the"},
+            {"code": "ShowMessage_2", "string": "workshop: the page goes on once"},
+            {"code": "ShowMessage_2", "string": "it is closed.\\|\\|\\|\\^"},
+            {"code": "ControlVars", "parameters": [0, 2231, 2231, 0, 0, 1, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 85,
+          "event_commands": [
+            {"code": "Teleport", "parameters": [24, 20, 15]},
+            {"code": "ShowMessage", "string": "A quarter,\\. a second,\\| and"},
+            {"code": "ShowMessage_2", "string": "until a key.\\! And the rest."},
+            {"code": "ControlVars", "parameters": [0, 2231, 2231, 0, 0, 1, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 86,
+          "event_commands": [
+            {"code": "Teleport", "parameters": [24, 20, 15]},
+            {"code": "ControlVars", "parameters": [0, 2232, 2232, 0, 0, 1, 0]},
+            {"code": "Wait", "parameters": [20]},
+            {"code": "ControlVars", "parameters": [0, 2233, 2233, 0, 0, 1, 0]},
             {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
           ]
         }

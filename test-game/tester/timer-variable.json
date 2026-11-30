@@ -1,0 +1,12 @@
+{
+  "event_commands": [
+    {"code": "Teleport", "parameters": [24, 20, 15]},
+    {"code": "TimerOperation", "parameters": [0, 0, 60, 0, 0]},
+    {"code": "TimerOperation", "parameters": [1, 0, 0, 1, 0]},
+    {"code": "Wait", "parameters": [2]},
+    {"code": "ControlVars", "parameters": [0, 2230, 2230, 0, 7, 1, 0]},
+    {"code": "ControlVars", "parameters": [0, 2230, 2230, 2, 0, 25, 0]},
+    {"code": "TimerOperation", "parameters": [0, 1, 2230, 0, 0]},
+    {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+  ]
+}

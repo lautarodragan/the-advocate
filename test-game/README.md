@@ -295,6 +295,13 @@ workshop:
                         a battle animation on the map: the Flare's screen
                         flashes, and the Blow drawn on the hero and on the
                         Mover, with its empty frames drawing nothing
+    test_timer.py       the timer's digits running, one that goes off on
+                        the tick after its last second without showing
+                        00:00, and one set from a variable
+    test_box_waits.py   a box closed by A, with the pad held not moving
+                        the hero; one that closes on its own after one
+                        and after three pauses; `\.`, `\|` and `\!` in the
+                        middle of one; and `Wait`, two seconds to the tick
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a
