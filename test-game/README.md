@@ -93,7 +93,8 @@ And a title, a dusk too busy for the console's 8-bit title, so its 4bpp
 path is the game's own; and the camp, where a save point keeps the game
 and Wren and Bartholomew, actors with faces, join the party; a barrel of
 stores, a pedlar and a junk dealer whose items go past the cartridge's
-255th.
+255th; a night watch who takes saving, the menu or running away off-limits;
+and a fire-eater who singes the party.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -416,6 +417,11 @@ which only that game had:
                         dealer sells most, so the cartridge carries 264 and
                         the last are past a byte; the items screen, the
                         pedlar's shop and the equipment screen with them
+    test_pause_menu.py  the pause menu at the camp, with the party and the
+                        barrel's gold: its goldens, the clock stopped,
+                        saving from it, the night watch's permissions, B
+                        halfway through a step, the HP the fire-eater left,
+                        and End Game, "Yes" back to the title
 
 And on 2026-11-29 the walking, routes and jumps ones, from A Blurred Line's
 `tests/rpgmaker/`, where they ran on its map 6 from test pages. Each is a

@@ -334,3 +334,40 @@ def save_through_the_menu(sess, slot=0):
         if in_game(sess):
             break
     sess.until_control()
+
+
+def talk(sess, direction):
+    """Walks `direction` until something stops the hero, and A on it, in
+    frames: the shop opens a screen with no ticks."""
+    sess.walk_until_blocked(direction)
+    for _ in range(INSIST):
+        tap(sess, "a")
+        for _ in range(30):
+            sess.console.run(1)
+            if sess.running_a_page() or sess.byte("menu_open"):
+                return
+
+
+def with_the_stores(core, campers=False):
+    """At the camp with the barrel opened: one of every item, and 500 G.
+    The barrel is below the landing. With `campers`, Wren and Bartholomew
+    joined first, and the Way Home and the guide back to the landing."""
+    sess = boot(core)
+    to_the_camp(sess)
+    if campers:
+        join_the_campers(sess)
+        go_home(sess)
+        to_the_camp(sess)
+    talk(sess, "down")
+    sess.until("the box", sess.box_up, 300)
+    sess.press("a")
+    sess.until_control()
+    return sess
+
+
+def open_the_pause_menu(sess):
+    for _ in range(INSIST):
+        tap(sess, "b")
+        if screen_opened(sess):
+            break
+    sess.screen_up()
