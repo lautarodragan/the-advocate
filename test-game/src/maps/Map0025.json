@@ -1,0 +1,91 @@
+{
+  "chipset_id": 1,
+  "width": 40,
+  "height": 30,
+  "events": [
+    {
+      "id": 1,
+      "name": "Sentry",
+      "x": 18,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [1]}
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false},
+            "switch_a_id": 1204
+          },
+          "trigger": "touched",
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Spy",
+      "x": 22,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [1]}
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false},
+            "switch_a_id": 1205
+          },
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Lever",
+      "x": 1,
+      "y": 1,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false},
+            "variable_id": 2284,
+            "variable_value": 1
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlSwitches", "parameters": [0, 1204, 1204, 0]},
+            {"code": "ControlVars", "parameters": [0, 2285, 2285, 0, 0, 1, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlSwitches", "parameters": [0, 1205, 1205, 0]},
+            {"code": "ControlVars", "parameters": [0, 2285, 2285, 0, 0, 2, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlSwitches", "parameters": [0, 1204, 1204, 1]},
+            {"code": "ControlSwitches", "parameters": [0, 1205, 1205, 1]},
+            {"code": "ControlVars", "parameters": [0, 2285, 2285, 0, 0, 3, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlVars", "parameters": [0, 2284, 2284, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        }
+      ]
+    }
+  ]
+}

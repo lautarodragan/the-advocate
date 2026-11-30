@@ -57,7 +57,10 @@ tester's event and command cases happen: a Mover and his Twin, a Still who says 
 boxes, a chest that shows by a variable and opens with the Key, the Called
 and the Uncalled, who show each on a switch, and a
 Director with no graphic whose autostart pages, chosen by variable 2210, are
-what a case asks the map to do once it is there. The showcase's ChipSet gives its first four tiles a
+what a case asks the map to do once it is there; and under it in the map
+tree the vault, the gallery's grass, which forbids saving and escaping
+where the workshop allows them, with a Sentry and a Spy whose parallel
+pages switches turn into others, and a Lever that turns them. The showcase's ChipSet gives its first four tiles a
 terrain each. And the crossing, four cells
 with two events standing on each, where every one whose trigger matches
 fires. And a common event that shows a box with escapes the console
@@ -526,6 +529,18 @@ workshop:
                         Hero's CharSet across a teleport, and Fen's Sword
                         to and from the inventory, Ember learned and Spark
                         forgotten
+    test_map_permissions.py
+                        what a map of the tree allows, resolved over its
+                        parents into the ROM's table: the vault forbids
+                        saving and escaping on entering it, a map that
+                        allows gives back what a page forbade, a jump to
+                        the same map keeps it, and so does loading a save
+    test_parallels.py   the list of parallel events follows the active
+                        page: the vault's Sentry and Spy leave it and
+                        come back as the Lever turns their switches
+    test_autofire.py    X held is A's autofire, which RM2k does not have:
+                        five boxes closed, four frames on and four off,
+                        the real A wins, and releasing X at any phase
 
 And A Blurred Line's battle tests, from 2026-11-29, fought in the arena:
 `battle.py` drives the battle —the fighters, the modes, a step at a time—
