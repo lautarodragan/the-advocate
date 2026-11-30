@@ -44,16 +44,18 @@ def test_the_tester_offers_every_case_once():
 
 def test_the_harness_cases_are_only_the_boot_and_the_probe():
     """What stays in `cases/` is what the harness still injects: `nothing`,
-    the game as it boots, and the probe cartridge's `terrace`, which is the
-    guide's teleport to the same cell —keeping the facing the hero boots
-    with, where the guide's turns them down, which is the same—."""
+    the game as it boots, and the probe cartridge's `terrace` and `grove`,
+    each the guide's teleport to the same cell —keeping the facing the hero
+    boots with, where the guide's turns them, which the scenes do not
+    look at—."""
     cases = sorted(os.listdir(os.path.join(GAME, "cases")))
-    assert cases == ["nothing.json", "terrace.json"]
-    with open(os.path.join(GAME, "cases", "terrace.json")) as file:
-        teleport = json.load(file)["event_commands"]
-    terrace = next(m for m in hub.load()["guide"]["map"] if m["label"] == "Terrace")
-    assert [c["code"] for c in teleport] == ["Teleport"]
-    assert teleport[0]["parameters"][:3] == terrace["to"][:3]
+    assert cases == ["grove.json", "nothing.json", "terrace.json"]
+    for name, label in [("terrace", "Terrace"), ("grove", "Grove")]:
+        with open(os.path.join(GAME, "cases", name + ".json")) as file:
+            teleport = json.load(file)["event_commands"]
+        to = next(m for m in hub.load()["guide"]["map"] if m["label"] == label)
+        assert [c["code"] for c in teleport] == ["Teleport"]
+        assert teleport[0]["parameters"][:3] == to["to"][:3]
 
 
 def test_the_guide_goes_to_every_map():
@@ -69,7 +71,7 @@ def test_the_guide_goes_to_every_map():
 LANDINGS = [(m["label"], m["to"]) for m in hub.load()["guide"]["map"]]
 # Maps that start a scene of their own on arriving, which takes the player's
 # presses: they are walked to and not left.
-SCENES = {"Terrace"}
+SCENES = {"Terrace", "Grove"}
 
 
 @pytest.mark.parametrize("label,to", LANDINGS, ids=[l for l, _ in LANDINGS])

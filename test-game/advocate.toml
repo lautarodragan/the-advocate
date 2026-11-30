@@ -26,8 +26,8 @@ test = []
 
 # The tools demand a cartridge called `release` with every case: here only
 # `nothing`, the game as it boots. What used to be cases is played, from the
-# meadow's tester —see `hub.toml`—, and `terrace` is `test-vblank`'s alone,
-# the same teleport as the guide's.
+# meadow's tester —see `hub.toml`—, and `terrace` and `grove` are
+# `test-vblank`'s alone, the same teleports as the guide's.
 # `--no-title`: the game starts on its map. Its title picture is for `lint`
 # alone, below.
 [cartridges.release]
@@ -37,21 +37,25 @@ maps = "game"
 test_graphics = []
 flags = ["--no-title"]
 cases = "all"
-excluded_cases = ["terrace"]
+excluded_cases = ["terrace", "grove"]
 
-# The terrace, map 9, with `--vblank-probe`: the ROM leaves in RAM on which
-# vblank line each of the message window's lines went up, how late its
-# writes ended and whether the screen went into forced blank, which
-# `tests/test_terrace.py` reads. A cartridge apart because the ROM that gets
-# played does not carry the probe —it costs every vblank a few lines—; the
-# clearing, map 4, is only somewhere to start.
+# The terrace, map 9, and the grove, map 43, with `--vblank-probe`: the ROM
+# leaves in RAM on which vblank line each of the message window's lines
+# went up, how late its writes ended and whether the screen went into
+# forced blank, which `tests/test_terrace.py` and `tests/test_grove.py`
+# read; and it can fill the vblank, `VBLANK_STALL`. A cartridge apart
+# because the ROM that gets played does not carry the probe —it costs
+# every vblank a few lines—, and because the grove carries the layer above
+# under its boxes only in a cartridge whose boxes type no colour, which
+# `release` does —the tester's `colours`—; the clearing, map 4, is only
+# somewhere to start.
 [cartridges.test-vblank]
 start_map = 4
 party = []
-maps = [4, 9]
+maps = [4, 9, 43]
 test_graphics = []
 flags = ["--no-title", "--vblank-probe"]
-cases = ["terrace"]
+cases = ["terrace", "grove"]
 excluded_cases = []
 
 # Every flag the runtime assembles code on, at once, for the root's `just

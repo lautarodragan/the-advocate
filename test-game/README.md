@@ -21,7 +21,10 @@ for the console's WRAM, whose grid stays in the cartridge. And the ring, which l
 axes, with two walkers that go round it. And the terrace, a slab of grass
 in a night sky that scrolls on its own, where three walkers go round
 under a transparent box in the middle of the screen, and then in the
-rain, which an event starts when talked to. And the lookout, whose
+rain, which an event starts when talked to. And the grove, a pond under
+a canopy of crowns, where six boxes without their window go over the
+crowns and the water under a sepia tint: the heaviest vblank a message
+window has given us. And the lookout, whose
 night sky a parallel page swaps for a dawn, and whose dispatcher sends the
 hero on when its switch is on. And the doors, two rooms of one map crossed
 by teleports to itself, with a door that opens, a hatch to stand on and
@@ -208,6 +211,14 @@ cannot be done or would take absurdly long, which it says on that line.
                         reaches the screen while it is drawn, on bsnes's
                         accurate PPU with the display-access audit
                         (`AUDIT_CORE`); and what it looks like
+    test_grove.py       boxes without their window over the grove's layer
+                        above and animated water, under a sepia tint: that
+                        the window's writes end three lines before the
+                        vblank's last, on the `test-vblank` cartridge's
+                        probe; that with the vblank full a box goes up
+                        under forced blank past the ceiling, and every
+                        write lands on the audit core; and what it looks
+                        like
     test_panorama_swap.py
                         the lookout's `ChangePBG` from its night sky to a
                         dawn while a page carried from another map waits:
