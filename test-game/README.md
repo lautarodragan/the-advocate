@@ -52,7 +52,11 @@ bushes for the diagonals, a row of bushes and a short hedge, a mat that
 says so when stepped on, a chest and some petals, a talker, a cart drawn
 facing one way, and a hopper on a bush. And the gallery, the same grass
 with no character but the hero, so that its sprite palettes are for the
-pictures its director shows. The showcase's ChipSet gives its first four tiles a
+pictures its director shows. And the workshop, 40x30 of the meadow's grass, where the
+tester's event and command cases happen: a Mover and his Twin, a Still who says two
+boxes, a chest that shows by a variable and opens with the Key, and a
+Director with no graphic whose autostart pages, chosen by variable 2210, are
+what a case asks the map to do once it is there. The showcase's ChipSet gives its first four tiles a
 terrain each. And the crossing, four cells
 with two events standing on each, where every one whose trigger matches
 fires. And a common event that shows a box with escapes the console
@@ -69,7 +73,9 @@ Sword, for the cases that read an actor's stats; and Zoë Peña, the Poción
 troop, whose names carry letters outside ASCII for the text screens.
 And Ivo and Una, a Poison, the Phoenix and the Thorn, whose one skill
 stings the whole party, for the case where a poisoned actor falls in
-battle and is raised.
+battle and is raised. And Fen, who wears the Sword and knows Spark and
+not Ember, and the Key, for the branches on what is carried, worn and
+known.
 And the reading room, whose notice board, low sign, clerk and grove sign
 put the message window in every place, with and without its background,
 with its arrow, a choice's bar, a face beside it and the layer above under
@@ -92,7 +98,7 @@ stores, a pedlar and a junk dealer whose items go past the cartridge's
                         id per cell, aligned, under a comment that says
                         what the map is for
       RPG_RT.ini        the game's title, for RPG Maker and EasyRPG
-    ChipSet/, CharSet/, FaceSet/, System/, Sound/
+    Battle/, ChipSet/, CharSet/, FaceSet/, System/, Sound/
                         the pictures and the sounds, from EasyRPG's RTP,
                         and two pictures drawn from them: `Winter.png`
                         and `Dusk.png`
@@ -138,7 +144,7 @@ Game" —or "Continue", to load— and then the meadow, where the game starts:
   tests land;
 * **the tester**, the board right below the hero, who faces it on boot: the
   cases, grouped —boxes, variables, events, maps, hero and keys,
-  letters— four options a menu, the last one "More" when there are more.
+  letters, battle, commands— four options a menu, the last one "More" when there are more.
   A case runs there, with the hero on the start cell, as the harness ran
   it at boot: the board calls its page on the shelf, an event with no
   graphic in the top left corner's bush;
@@ -447,6 +453,54 @@ graphics a route changes to— on the yard:
                         from a battle and from the menu; and the Postcard,
                         an automatic common event whose pictures are the
                         cartridge's one shared set, shown on the clearing
+
+And from A Blurred Line's events and commands, on 2026-11-29, on the
+workshop:
+
+    test_chained_boxes.py
+                        the Still's two boxes of four lines, a map's own
+                        text: the second found past the first in the
+                        block, and started by the A that closes the first
+    test_chest.py       a page's conditions by a variable and by an item:
+                        the chest is not there, closed, or open with the
+                        Key
+    test_variables.py   (two more) a character's map cell, the hero's and
+                        an event's after a route, and `ChangeEventLocation`
+                        with the cell in two variables
+    test_flash.py       `FlashSprite` on the Mover, which his Twin shares
+                        —the divergence of a flash on someone else's
+                        palette—, and two flashes that overlap: the one
+                        that ends leaves its event as it was
+    test_tint.py        `TintScreen` black, grey and past 100, and
+                        `FlashScreen`'s lightning
+    test_pan.py         `PanScreen` two cells and back, waited for; a
+                        return with nothing to do takes no tick; the rain
+                        goes with the camera
+    test_shake.py       `ShakeScreen` at its furthest each way: weak,
+                        strong, against the map's corner and in the rain
+    test_battle_animation.py
+                        a battle animation on the map: the Flare's screen
+                        flashes, and the Blow drawn on the hero and on the
+                        Mover, with its empty frames drawing nothing
+    test_timer.py       the timer's digits running, one that goes off on
+                        the tick after its last second without showing
+                        00:00, and one set from a variable
+    test_box_waits.py   a box closed by A, with the pad held not moving
+                        the hero; one that closes on its own after one
+                        and after three pauses; `\.`, `\|` and `\!` in the
+                        middle of one; and `Wait`, two seconds to the tick
+    test_branch_on_items.py
+                        `ConditionalBranch` on the Key carried, on what
+                        Fen —actor 13, in no party— wears and on what
+                        skill he knows, and on who is in the party, each
+                        both ways
+    test_branch_on_direction.py
+                        `ConditionalBranch` by a character's direction:
+                        an event as its page draws it and after a route
+                        turned it, one with no graphic, and the hero
+    test_transitions.py `ChangeScreenTransitions` before a `Teleport` to
+                        the workshop: the mosaic and the zoom halfway down
+                        and up, and the cut and "none" to erase and to show
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

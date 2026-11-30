@@ -1,0 +1,7 @@
+{
+  "event_commands": [
+    {"code": "Wait", "parameters": [5]},
+    {"code": "ChangeScreenTransitions", "parameters": [0, 19]},
+    {"code": "Teleport", "parameters": [24, 20, 15]}
+  ]
+}

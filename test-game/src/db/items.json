@@ -3,6 +3,7 @@
   {"id": 2, "name": "Poción Ácida", "description": "Cura, ¡y rápido!", "type": "medicine", "price": 30, "recover_hp": 50},
   {"id": 3, "name": "Way Home", "description": "Back to the meadow.", "type": "switch", "uses": 0, "switch_id": 1600},
   {"id": 4, "name": "Phoenix", "description": "Raises a fallen one.", "type": "medicine", "price": 10, "ko_only": true, "recover_hp_rate": 100, "state_set": [true]},
+  {"id": 21, "name": "Key", "description": "Opens the workshop's chest."},
   {"id": 41, "name": "Journal", "description": "The camp's journal.", "type": "switch", "uses": 0, "switch_id": 1753},
   {"id": 42, "name": "Ribbon 042", "description": "A trinket.", "price": 43},
   {"id": 43, "name": "Shell 043", "description": "A trinket.", "price": 44},

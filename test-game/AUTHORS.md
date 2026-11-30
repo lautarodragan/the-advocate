@@ -16,8 +16,9 @@ this file: the RTP's `COPYING`, unchanged.
 | :- | :- | :- | :- | :- | :- |
 | `ChipSet/Exterior.png` | 2022 | Jason Perry | CC0 | <https://finalbossblues.itch.io/> | none: the RTP's file, byte for byte |
 | `ChipSet/Winter.png` | 2026 | this project, from Jason Perry's `Exterior.png` | CC0 | none | ours: `Exterior.png` with its palette turned to a winter's —each colour's luminance pulled towards a pale blue—, the same indices, made by a script for `tests/test_tileset_swap.py` |
+| `Battle/Blow.png` | 2022 | Someoneman | CC0 | <https://github.com/Someoneman> | none: the RTP's file, byte for byte |
 | `CharSet/People1.png` | 2023 | VictorSena | CC BY 4.0 | <https://vashmaker.blogspot.com/p/works.html> | none: the RTP's file, byte for byte |
-| `CharSet/Object1.png` | 2017 | Tom Lemmens; Blarumyrran (the original chest) | CC0 | <https://github.com/lemtom> | none: the RTP's file, byte for byte |
+| `CharSet/Object1.png` | 2017 | Tom Lemmens; the original chest Blarumyrran | CC BY 4.0; the original chest CC0 | <https://github.com/lemtom> | none: the RTP's file, byte for byte |
 | `CharSet/People2.png` | 2023 | VictorSena | CC BY 4.0 | <https://vashmaker.blogspot.com/p/works.html> | none: the RTP's file, byte for byte |
 | `CharSet/People3.png` | 2023 | VictorSena (characters 1, 2, 6 and 7); Easychar (3, 4, 5 and 8): R.C.O, Jason Perry and Marina Navarro Travesset | CC BY 4.0; Jason Perry's parts CC0 | <https://vashmaker.blogspot.com/p/works.html>, <https://jetrotal.github.io/easychar/> | none: the RTP's file, byte for byte. The yard uses only its first character, VictorSena's |
 | `CharSet/Nobody.png` | 2026 | this project | CC0 | none | ours: a CharSet with not one opaque pixel, made by a script for `tests/test_routes.py`: what a route that changes a graphic to it leaves is a character that is not seen |

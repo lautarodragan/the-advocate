@@ -136,6 +136,10 @@ to = [29, 50, 50, 3]
 [[guide.map]]
 label = "Gallery"
 to = [30, 20, 15, 3]
+# In front of the one who stands still, facing him: he says two boxes.
+[[guide.map]]
+label = "Workshop"
+to = [24, 16, 13, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -162,7 +166,8 @@ cases = ["close-on-its-own", "colours", "escapes", "faces", "leader-name",
 label = "Variables"
 cases = ["variables", "variables-arithmetic", "variables-branch-no",
          "variables-item-count", "variables-past-the-word",
-         "variables-random-wide", "variables-saved", "actor-stats"]
+         "variables-random-wide", "variables-saved", "actor-stats",
+         "variables-place", "variables-cells"]
 
 [[tester.group]]
 label = "Events"
@@ -233,6 +238,17 @@ cases = ["lock-hero", "lock-hero-route", "lock-hero-talks", "tram-fixed",
 label = "Pictures"
 cases = ["picture-two", "picture-hue", "picture-variable", "picture-map",
          "picture-battle", "picture-menu", "postcard"]
+# The commands of a page, on the workshop, map 24.
+[[tester.group]]
+label = "Commands"
+cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
+         "animation", "animation-drawing", "animation-event", "tint-black",
+         "tint-grey", "tint-bright", "lightning", "pan", "pan-zero",
+         "pan-rain", "shake", "shake-strong", "shake-edge", "shake-rain",
+         "timer", "timer-zero", "timer-variable", "close", "auto-close-1",
+         "auto-close-3", "waits", "wait", "branches", "transition-mosaic",
+         "transition-zoom", "transition-cut", "transition-none",
+         "transition-show-cut", "transition-show-none", "direction"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same
