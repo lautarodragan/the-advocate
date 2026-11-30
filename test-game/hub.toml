@@ -263,6 +263,10 @@ cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
          "transition-show-cut", "transition-show-none", "direction",
          "screen-erase-and-show", "screen-erased-and-jump", "screen-mosaic",
          "tint-wait", "tint-wait-speed", "refresh-with-autostart"]
+# What a page changes of the party, on the workshop too.
+[[tester.group]]
+label = "Party"
+cases = ["inventory", "gold", "sprite-actor-crosses", "equipment-and-skills"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same

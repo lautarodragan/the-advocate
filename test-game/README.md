@@ -152,7 +152,7 @@ Game" —or "Continue", to load— and then the meadow, where the game starts:
   tests land;
 * **the tester**, the board right below the hero, who faces it on boot: the
   cases, grouped —boxes, variables, events, maps, hero and keys,
-  letters, battle, commands— four options a menu, the last one "More" when there are more.
+  letters, battle, commands, party— four options a menu, the last one "More" when there are more.
   A case runs there, with the hero on the start cell, as the harness ran
   it at boot: the board calls its page on the shelf, an event with no
   graphic in the top left corner's bush;
@@ -519,6 +519,13 @@ workshop:
     test_refresh_with_autostart.py
                         with the Director's autostart running, the Called
                         shows on its switch and the Uncalled does not
+    test_party_state.py what a page changes of the party and no pixel
+                        shows, each through a saved game: the inventory
+                        capped at 99 and at 0, the gold by a variable, its
+                        branch both ways on equality and its clamp, the
+                        Hero's CharSet across a teleport, and Fen's Sword
+                        to and from the inventory, Ember learned and Spark
+                        forgotten
 
 And A Blurred Line's battle tests, from 2026-11-29, fought in the arena:
 `battle.py` drives the battle —the fighters, the modes, a step at a time—

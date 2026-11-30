@@ -1,0 +1,31 @@
+{
+  "event_commands": [
+    {"code": "Teleport", "parameters": [24, 20, 15]},
+    {"code": "ChangeGold", "parameters": [0, 0, 100]},
+    {"code": "ControlVars", "parameters": [0, 2266, 2266, 0, 0, 40, 0]},
+    {"code": "ChangeGold", "parameters": [0, 1, 2266]},
+    {"code": "ControlVars", "parameters": [0, 2267, 2267, 0, 7, 0, 0]},
+    {"code": "ControlVars", "parameters": [0, 2268, 2268, 0, 0, 15, 0]},
+    {"code": "ChangeGold", "parameters": [1, 1, 2268]},
+    {"code": "ControlVars", "parameters": [0, 2269, 2269, 0, 7, 0, 0]},
+    {"code": "ControlVars", "parameters": [0, 2270, 2270, 0, 0, -25, 0]},
+    {"code": "ChangeGold", "parameters": [0, 1, 2270]},
+    {"code": "ConditionalBranch", "parameters": [3, 100, 0, 0, 0, 0]},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2271, 2271, 0, 0, 1, 0]},
+    {"code": "END", "indent": 1, "parameters": []},
+    {"code": "EndBranch", "parameters": []},
+    {"code": "ConditionalBranch", "parameters": [3, 100, 1, 0, 0, 0]},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2272, 2272, 0, 0, 1, 0]},
+    {"code": "END", "indent": 1, "parameters": []},
+    {"code": "EndBranch", "parameters": []},
+    {"code": "ConditionalBranch", "parameters": [3, 101, 0, 0, 0, 0]},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2273, 2273, 0, 0, 1, 0]},
+    {"code": "END", "indent": 1, "parameters": []},
+    {"code": "EndBranch", "parameters": []},
+    {"code": "ChangeGold", "parameters": [1, 0, 500]},
+    {"code": "ControlVars", "parameters": [0, 2274, 2274, 0, 7, 0, 0]},
+    {"code": "ChangeGold", "parameters": [0, 0, 999999]},
+    {"code": "ChangeGold", "parameters": [0, 0, 999999]},
+    {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+  ]
+}
