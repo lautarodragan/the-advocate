@@ -780,6 +780,30 @@
             {"code": "ControlVars", "parameters": [0, 2403, 2403, 0, 0, 1, 0]},
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
           ]
+        },
+        {
+          "id": 67,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 77},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [20]},
+            {"code": "ShowPicture", "parameters": [6, 0, 160, 150, 0, 100, 0, 0, 100, 100, 100, 100, 0, 60], "string": "Scroll"},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ErasePicture", "parameters": [6]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 68,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 78},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [20]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
         }
       ]
     },

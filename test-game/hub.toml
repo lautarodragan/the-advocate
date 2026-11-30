@@ -250,6 +250,12 @@ cases = ["lock-hero", "lock-hero-route", "lock-hero-talks", "tram-fixed",
 label = "Pictures"
 cases = ["picture-two", "picture-hue", "picture-variable", "picture-map",
          "picture-battle", "picture-menu", "postcard"]
+
+[[tester.group]]
+label = "Big pictures"
+cases = ["big-picture-zoom", "big-picture-zoom-music", "big-picture-scroll",
+         "big-picture-dawn", "big-picture-waves", "big-picture-return",
+         "big-picture-return-without"]
 # The commands of a page, on the workshop, map 24.
 [[tester.group]]
 label = "Commands"

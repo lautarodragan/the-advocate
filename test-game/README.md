@@ -463,6 +463,12 @@ graphics a route changes to— on the yard:
                         from a battle and from the menu; and the Postcard,
                         an automatic common event whose pictures are the
                         cartridge's one shared set, shown on the clearing
+    test_big_pictures.py the big ones, on BG1 in mode 1, ours drawn by a
+                        script: a noisy landscape zoomed to nothing in mode
+                        7, with and without a song fading, one taller than
+                        the screen scrolled, a sunrise's tone from black,
+                        the waves under a box, and the yard left the same
+                        after one
 
 And from A Blurred Line's events and commands, on 2026-11-29, on the
 workshop:
