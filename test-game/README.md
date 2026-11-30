@@ -38,7 +38,8 @@ its own ChipSet entry, the Exterior with those trunks and the water not
 walkable. And the yard, 100x100 of grass with a lattice of flowers, where
 the routes walk: a walker, a ghost with no graphic, a keeper in a pen of
 bushes for the diagonals, a row of bushes and a short hedge, a mat that
-says so when stepped on, a chest and some petals. The showcase's ChipSet gives its first four tiles a
+says so when stepped on, a chest and some petals, a talker, a cart drawn
+facing one way, and a hopper on a bush. The showcase's ChipSet gives its first four tiles a
 terrain each. And the crossing, four cells
 with two events standing on each, where every one whose trigger matches
 fires. And a common event that shows a box with escapes the console
@@ -284,6 +285,25 @@ graphics a route changes to— on the yard:
                         over a scrolling yard, the mat stepped on at a
                         route's end and with the pad, and the chest that
                         stops a hero a route left phasing
+    test_route_turns_and_diagonals.py
+                        the hero's diagonal steps —both L's and where they
+                        end up facing—, forward, the relative turns on the
+                        hero and the walker, the random step, and what looks
+                        at the hero on the hero
+    test_routes_moving_away.py
+                        the walker's random step, moving away and facing
+                        away from the hero
+    test_locked_direction.py
+                        a hero locked by a route turns neither with the pad
+                        nor with the steps and talks where they tried to go;
+                        the cart, a fixed graphic, does not turn with one
+    test_blocked_jump.py, test_stuck_jump.py, test_jump_speed.py,
+    test_jump_in_place.py
+                        a jump that cannot land still turns, one that ends
+                        a route lands, how long it lasts at each speed, and
+                        a hop in place on a bush, the hero's and the
+                        hopper's
+    test_hidden_hero.py `PlayerVisibility`: hidden, and back
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

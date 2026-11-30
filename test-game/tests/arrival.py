@@ -20,6 +20,18 @@ from play import playing
 # The yard, map 29: where the walking cases walk.
 YARD = 29
 
+# What a jump counts down from, and how much it takes off a frame at each
+# of RM2k's six speeds: `Game_Character::Jump`'s numbers, which the ROM has
+# in `jump_per_speed`; written here apart, as the tests' oracle.
+JUMP_STEP = 256
+JUMP_PER_SPEED = (8, 12, 16, 24, 32, 64)
+
+
+def ticks_in_the_air(s):
+    """`ceil(256 / s) - 1`: the first decrement falls on the frame that sets
+    the jump up, and the landing frame is already at zero."""
+    return -(-JUMP_STEP // s) - 1
+
 
 def arrived(core, name, where=YARD, **options):
     """The tester's case `name`, chosen, and its `Teleport` to map `where`
