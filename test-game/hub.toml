@@ -236,6 +236,19 @@ off = [1913]
 label = "Wings, cued"
 to = [58, 10, 9, 1]
 on = [1913]
+# Two below the conductor, facing him; the ghost to the left, and the
+# couriers' rows below.
+[[guide.map]]
+label = "Tramway"
+to = [59, 14, 9, 1]
+# The middle of a map that is all panorama.
+[[guide.map]]
+label = "Shaft"
+to = [60, 10, 7, 3]
+# Under the cable car's hull, where its body covers the hero.
+[[guide.map]]
+label = "Depot"
+to = [61, 20, 15, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
