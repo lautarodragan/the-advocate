@@ -124,7 +124,11 @@ cupboard drawn into the background. The battle plays the database's
 song, Vivaldi's RV 540, and the RTP's sound effects the database names.
 Each test names the column its fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a
-map whose folk take sprite palettes past the third.
+map whose folk take sprite palettes past the third. And the observatory, a
+slab of grass with a save point and ten stargazers in a row in a sky that
+scrolls on its own; and the outfitter's, where Wren brings Bartholomew and
+Ossie to try on four coats, a weathercock brings dusk, rain and a timer,
+and two gates lead to the reading room and to the observatory.
 And the reading room, whose notice board, low sign, clerk and grove sign
 put the message window in every place, with and without its background,
 with its arrow, a choice's bar, a face beside it and the layer above under
@@ -147,7 +151,8 @@ four digits wide—; a barrel of stores, a larder, a heap of trinkets, a
 pedlar and a junk dealer whose items go past the cartridge's 255th, and an
 armourer with the shops' second set of words; Ossie, who joins worn
 out, and Pim, who takes the Hero's place, for a party of four with skills
-to use from the menu; a medicine chest; a wasp nest to fight at; a night
+to use from the menu; a medicine chest, and a stillroom shelf whose
+draughts heal the same every time; a wasp nest to fight at; a night
 watch who takes saving, the menu or running away off-limits; a fire-eater
 whose tricks singe the party, knock Bartholomew out or poison everyone;
 and a tinker whose two shops in a row tell the page whether something was
@@ -184,7 +189,9 @@ bought.
                         its twin, `no-ink` with the reading room alone,
                         whose boxes type no colour, `plain-window` with it
                         drawn with `Dusk`, a window over one colour, and
-                        `lint` with every
+                        the outfitter's, whose shop has room for its
+                        party, `debug` with the pause menu's debug screen,
+                        from the outfitter's, and `lint` with every
                         flag the runtime assembles code on, for the root's
                         `just lint`
     menus/              the custom menus `advocate.toml`'s `[menus]` names:
@@ -336,6 +343,9 @@ cannot be done or would take absurdly long, which it says on that line.
                         dawn while a page carried from another map waits:
                         the picture before and after, and that the carried
                         bytecode comes through the swap byte for byte
+    test_panorama_in_the_save.py
+                        the observatory's sky, which scrolls on its own,
+                        saved at its save point and loaded where it was
     test_message_window.py
                         `MessageOptions` on the reading room: the notice
                         board's six places, the low sign's box moving out
@@ -511,6 +521,15 @@ which only that game had:
                         dealer sells most, so the cartridge carries 264 and
                         the last are past a byte; the items screen, the
                         pedlar's shop and the equipment screen with them
+    test_debug_screen.py
+                        the debug screen on the `debug` cartridge: a
+                        switch that changes Wren's page, a variable by one
+                        and by ten, each step's speed and seeks, scrolling
+                        that never blanks, every range with quads and the
+                        `.msu`'s bytes, the menu without the `.msu`, the
+                        state's switches and the PPU's counts
+    ppu_objects.py      how many objects and slivers the PPU takes on a
+                        line, from an OAM: A Blurred Line's, copied
     test_pause_menu.py  the pause menu at the camp, with the party and the
                         barrel's gold: its goldens, the clock stopped,
                         saving from it, the night watch's permissions, B
@@ -532,6 +551,9 @@ which only that game had:
                         re-greeting, selling and buying past the list's
                         window, every switch frame by frame, and the
                         opening on a whole frame
+    test_shop_party.py  the shop's party window at the outfitter's, on
+                        `plain-window`: who greys out, the arrows, the "E"
+                        and the walk
     test_skills_menu.py Skill with the camp's four: the lists, the scroll,
                         a description in two lines, the grey ones, switch
                         skills and their common event, heals in RM2k's
@@ -539,7 +561,9 @@ which only that game had:
                         revive
     test_medicines.py   medicines, a special item, an item of three uses
                         and a material, from the menu, with their actor
-                        choice
+                        choice; who casts the special item, told by a heal
+                        that rolls nothing; a pill's agility in a battle
+                        and in a save, and no material in the battle's list
     test_party_panel.py the menu's party of four scrolling a row, and the
                         party's conditions where the rows say Normal
     test_skills_weapons.py

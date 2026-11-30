@@ -1,0 +1,109 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Outfitter",
+      "x": 10,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "OpenShop", "parameters": [0, 0, 0, 0, 285, 305, 306, 307]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Wren",
+      "x": 8,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "Wren, Bartholomew and Ossie"},
+            {"code": "ShowMessage_2", "string": "come along to try on coats,"},
+            {"code": "ShowMessage_2", "string": "with the camp's purse."},
+            {"code": "ChangeGold", "parameters": [0, 0, 500]},
+            {"code": "ChangePartyMembers", "parameters": [0, 0, 11]},
+            {"code": "ChangePartyMembers", "parameters": [0, 0, 12]},
+            {"code": "ChangePartyMembers", "parameters": [0, 0, 15]},
+            {"code": "ControlSwitches", "parameters": [0, 1851, 1851, 0]}
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false}, "switch_a_id": 1851},
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Gate",
+      "x": 10,
+      "y": 13,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "touched",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Teleport", "parameters": [21, 10, 7, 1]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Weathercock",
+      "x": 13,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "The weathercock spins: dusk, rain,"},
+            {"code": "ShowMessage_2", "string": "and a minute and a half to beat it."},
+            {"code": "TintScreen", "parameters": [100, 100, 100, 40, 0, 0]},
+            {"code": "TimerOperation", "parameters": [0, 0, 90, 0, 0]},
+            {"code": "TimerOperation", "parameters": [1, 0, 0, 1, 0]},
+            {"code": "WeatherEffects", "parameters": [1, 0]},
+            {"code": "ControlVars", "parameters": [0, 2346, 2346, 1, 0, 1, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Observatory gate",
+      "x": 14,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "touched",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Teleport", "parameters": [53, 10, 8, 1]}
+          ]
+        }
+      ]
+    }
+  ]
+}

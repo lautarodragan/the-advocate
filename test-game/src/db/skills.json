@@ -68,5 +68,6 @@
   {"id": 65, "name": "Hurl", "description": "One of Tobb's.", "using_message1": " uses Hurl!", "scope": "enemy", "sp_cost": 2, "power": 20, "physical_rate": 5, "magical_rate": 0, "variance": 3, "hit": 100, "affect_hp": true},
   {"id": 66, "name": "Crush", "description": "One of Tobb's.", "using_message1": " uses Crush!", "scope": "enemy", "sp_cost": 2, "power": 20, "physical_rate": 5, "magical_rate": 0, "variance": 3, "hit": 100, "affect_hp": true},
   {"id": 67, "name": "Quake Fist", "description": "One of Tobb's.", "using_message1": " uses Quake Fist!", "scope": "enemy", "sp_cost": 2, "power": 20, "physical_rate": 5, "magical_rate": 0, "variance": 3, "hit": 100, "affect_hp": true},
-  {"id": 68, "name": "Hex", "description": "The Imp's curse.", "using_message1": " casts a hex!", "scope": "enemy", "sp_cost": 8, "power": 40, "physical_rate": 0, "magical_rate": 0, "variance": 2, "hit": 100, "affect_hp": true}
+  {"id": 68, "name": "Hex", "description": "The Imp's curse.", "using_message1": " casts a hex!", "scope": "enemy", "sp_cost": 8, "power": 40, "physical_rate": 0, "magical_rate": 0, "variance": 2, "hit": 100, "affect_hp": true},
+  {"id": 71, "name": "Still Mend", "description": "The same every time.", "scope": "ally", "sp_cost": 0, "power": 20, "physical_rate": 0, "magical_rate": 10, "variance": 0, "hit": 100, "affect_hp": true}
 ]

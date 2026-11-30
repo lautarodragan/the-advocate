@@ -19,9 +19,10 @@ All in hardware frames: the shop stops the clock.
 A Blurred Line's `test_shop_drawing.py` and `test_shop_frames_drawing.py`,
 in the ports, until 2026-11-30, where three shopkeepers of Lashe City
 Interiors were reached by writing the party, the gold and the inventory in
-RAM and teleporting before them. The party's window stays there: the test
-game's cartridge has no room for it —its converter says so, "the shop shows
-no party", for a map's BG1 bank—.
+RAM and teleporting before them. The party's window is not drawn here:
+the RTP's System leaves it no room —the converter says so, "the shop shows
+no party"—, and `test_shop_party.py` looks at it on a cartridge with a
+plainer one.
 """
 
 import os

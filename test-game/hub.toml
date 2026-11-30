@@ -201,6 +201,15 @@ to = [50, 20, 4, 1]
 [[guide.map]]
 label = "Inn"
 to = [52, 10, 10, 1]
+# Below the save point, facing it, under a sky that scrolls on its own.
+[[guide.map]]
+label = "Observatory"
+to = [53, 10, 8, 1]
+# Where `plain-window` starts: two below the outfitter, facing him; Wren
+# on the left.
+[[guide.map]]
+label = "Outfitter"
+to = [54, 10, 7, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

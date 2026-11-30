@@ -11,8 +11,9 @@ them: `WINDOW_BACKDROP_LINES` 1, a quarter of the bytes.
 
 The test game draws with the RTP's System, so that side is every box of
 `release`. This one is the other: the `plain-window` cartridge, the reading
-room alone drawn with `Dusk` from the start —its `system` key in
-`advocate.toml`—, whose window is one flat colour. The notice board, up
+room drawn with `Dusk` from the start —its `system` key in
+`advocate.toml`—, whose window is one flat colour; it starts at the
+outfitter's, whose gate leads there. The notice board, up
 from where it boots, pins its three boxes with the window, at the top, in
 the middle and at the bottom; each is looked at whole, and the lines'
 background is asked to be one colour wherever no letter falls.
@@ -26,11 +27,13 @@ from collections import Counter
 
 from rm2k_snes_harness import MESSAGE_SHOWN, Session, golden
 
-from play import walk_and_talk
+from play import step, walk_and_talk
 
 # `[cartridges.plain-window]` in `advocate.toml`.
 CARTRIDGE = "plain-window"
 READING_ROOM = 21
+# Where the cartridge starts: see `test_shop_party.py`.
+OUTFITTER = 54
 PLACES = ("plain-window-up", "plain-window-middle", "plain-window-down")
 # Where each of the three windows starts on the screen, its 80 lines: the
 # top, the middle and the bottom of the 224, as `MessageOptions` places it.
@@ -49,6 +52,11 @@ def shown(sess, limit=600):
 
 def test_the_window_is_one_colour_under_every_line(core):
     sess = Session(core, on=CARTRIDGE)
+    sess.until("control at the outfitter's",
+               lambda: sess.map_() == OUTFITTER and sess.has_control(), 600)
+    # Down to the gate, which leads to the reading room where the guide
+    # lands, facing the notice board.
+    step(sess, "down", 6)
     sess.until("control in the reading room",
                lambda: sess.map_() == READING_ROOM and sess.has_control(), 600)
     walk_and_talk(sess, "up")
