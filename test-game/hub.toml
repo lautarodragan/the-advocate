@@ -152,6 +152,11 @@ to = [37, 20, 28, 1]
 [[guide.map]]
 label = "Strip"
 to = [38, 10, 13, 1]
+# On the grass, a step east of the thicket, facing it; the six folk along
+# the top give the map seven character palettes with the hero.
+[[guide.map]]
+label = "Thicket"
+to = [40, 13, 7, 4]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -214,7 +219,7 @@ cases = ["effect-after-fade"]
 
 [[tester.group]]
 label = "Camp"
-cases = ["game-over", "party-empty", "party-empty-enters"]
+cases = ["game-over", "party-empty", "party-empty-enters", "return-to-title"]
 
 [[tester.group]]
 label = "Routes"

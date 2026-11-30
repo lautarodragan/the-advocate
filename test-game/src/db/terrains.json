@@ -2,5 +2,6 @@
   {"id": 1, "name": "Grass"},
   {"id": 2, "name": "Dirt"},
   {"id": 3, "name": "Sand"},
-  {"id": 4, "name": "Stone"}
+  {"id": 4, "name": "Stone"},
+  {"id": 5, "name": "Thicket", "bush_depth": "third"}
 ]

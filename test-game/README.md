@@ -82,7 +82,13 @@ and below its fence the field, an area of the tree whose Wasps come every
 eight steps or so; and the strip, a field where they come on every step.
 The arena's fighters, each a battle when talked to: the Sentry, the
 Runner, the Brawler and his Champion, the Swarm, the Quartermaster and the
-Squire, who brings Pell; each test names the column its fighter stands in.
+Squire, who brings Pell; the Nurse, the Medic, the Alchemist, the
+Herbalist and the Mechanic, who hand out items; the Scholar, who teaches
+Kael every skill; the Reaper and the Mourner, who fell the team before
+their battle, and the Hexer, who fells it and sends it to the field. Each
+test names the column its fighter stands in.
+And the thicket, whose terrain hides a character's feet in a bush, on a
+map whose folk take seven sprite palettes with the hero.
 And the reading room, whose notice board, low sign, clerk and grove sign
 put the message window in every place, with and without its background,
 with its arrow, a choice's bar, a face beside it and the layer above under
@@ -404,7 +410,11 @@ which only that game had:
     test_repeat.py      a held arrow in the pause menu, 23 frames and then
                         every 4
     test_game_over.py   `GameOver`: the database's picture, and A back to
-                        the title
+                        the title; the same screen from the arena's
+                        Reaper, a battle lost with no defeat handler, and
+                        from the Hexer's field, a random one lost; the
+                        Mourner's, lost with a handler, goes on; and
+                        `ReturntoTitleScreen`, which skips it
     test_custom_menu.py the camp's journal, a custom menu: its option, its
                         subjects, tabs and pages, a portrait, a table and a
                         grey tab, and the same screen from the Journal item
@@ -529,7 +539,17 @@ for them.
                         the screens: the Swarm over the backdrop its
                         encounter names, a target, the Sentry over the
                         arena's, the items, the skills, and the arena
-                        given back after a battle
+                        given back after a battle; the battle's texts are
+                        past the 255th, as in a big game
+    test_battle_items.py
+                        the items in battle: which the list offers, the
+                        Potion, the Elixir on the fallen, the SP
+                        medicines, the Miracle Drop and the Oil nobody in
+                        the team can drink
+    test_long_list.py   the Scholar's: Kael's skills past the window, which
+                        scrolls just enough, and A chooses the one marked
+    test_bush.py        the thicket: on a map past palette 3 the hero's
+                        feet stay whole
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

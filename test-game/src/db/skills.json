@@ -12,5 +12,15 @@
    "power": 200, "physical_rate": 0, "magical_rate": 0, "variance": 0, "hit": 100,
    "affect_attack": true, "affect_defense": true, "affect_agility": true},
   {"id": 10, "name": "Firestorm", "description": "Burns all foes.", "using_message1": " calls a firestorm!", "scope": "enemies",
-   "sp_cost": 20, "power": 80, "physical_rate": 0, "magical_rate": 5, "variance": 3, "hit": 100, "affect_hp": true}
+   "sp_cost": 20, "power": 80, "physical_rate": 0, "magical_rate": 5, "variance": 3, "hit": 100, "affect_hp": true},
+  {"id": 11, "name": "Gust", "description": "A lesson of the Scholar's.", "using_message1": " uses Gust!", "scope": "enemy", "sp_cost": 1, "power": 10, "physical_rate": 0, "magical_rate": 10, "variance": 2, "hit": 100, "affect_hp": true},
+  {"id": 12, "name": "Frost", "description": "A lesson of the Scholar's.", "using_message1": " uses Frost!", "scope": "enemy", "sp_cost": 1, "power": 10, "physical_rate": 0, "magical_rate": 10, "variance": 2, "hit": 100, "affect_hp": true},
+  {"id": 13, "name": "Quake", "description": "A lesson of the Scholar's.", "using_message1": " uses Quake!", "scope": "enemy", "sp_cost": 1, "power": 10, "physical_rate": 0, "magical_rate": 10, "variance": 2, "hit": 100, "affect_hp": true},
+  {"id": 14, "name": "Glint", "description": "A lesson of the Scholar's.", "using_message1": " uses Glint!", "scope": "enemy", "sp_cost": 1, "power": 10, "physical_rate": 0, "magical_rate": 10, "variance": 2, "hit": 100, "affect_hp": true},
+  {"id": 15, "name": "Sear", "description": "A lesson of the Scholar's.", "using_message1": " uses Sear!", "scope": "enemy", "sp_cost": 1, "power": 10, "physical_rate": 0, "magical_rate": 10, "variance": 2, "hit": 100, "affect_hp": true},
+  {"id": 16, "name": "Hail", "description": "A lesson of the Scholar's.", "using_message1": " uses Hail!", "scope": "enemy", "sp_cost": 1, "power": 10, "physical_rate": 0, "magical_rate": 10, "variance": 2, "hit": 100, "affect_hp": true},
+  {"id": 17, "name": "Thorn Lash", "description": "A lesson of the Scholar's.", "using_message1": " uses Thorn Lash!", "scope": "enemy", "sp_cost": 1, "power": 10, "physical_rate": 0, "magical_rate": 10, "variance": 2, "hit": 100, "affect_hp": true},
+  {"id": 18, "name": "Rend", "description": "A lesson of the Scholar's.", "using_message1": " uses Rend!", "scope": "enemy", "sp_cost": 1, "power": 10, "physical_rate": 0, "magical_rate": 10, "variance": 2, "hit": 100, "affect_hp": true},
+  {"id": 19, "name": "Drain", "description": "A lesson of the Scholar's.", "using_message1": " uses Drain!", "scope": "enemy", "sp_cost": 1, "power": 10, "physical_rate": 0, "magical_rate": 10, "variance": 2, "hit": 100, "affect_hp": true},
+  {"id": 20, "name": "Smite", "description": "A lesson of the Scholar's.", "using_message1": " uses Smite!", "scope": "enemy", "sp_cost": 1, "power": 10, "physical_rate": 0, "magical_rate": 10, "variance": 2, "hit": 100, "affect_hp": true}
 ]
