@@ -157,6 +157,11 @@ to = [38, 10, 13, 1]
 [[guide.map]]
 label = "Thicket"
 to = [40, 13, 7, 4]
+# The arena's second row: below its middle, facing the fighters, whose
+# battles change the party.
+[[guide.map]]
+label = "Annex"
+to = [50, 20, 4, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

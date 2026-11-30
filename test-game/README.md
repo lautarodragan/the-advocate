@@ -96,7 +96,10 @@ his battle, the Piper, who gives the battle another, and the Drainer, who
 leaves Kael short with no battle at all; the Oracle, whose Aura troop
 has pages by switch and by variable; the Beekeeper, whose Queen calls her
 hidden guards by her HP; the Skipper, whose Skiff casts off on turn 1; and
-the Sculptor, whose Statues taunt every three turns. The battle plays the database's
+the Sculptor, whose Statues taunt every three turns. And the annex, the
+arena's second row, whose fighters' Trial has the pages that change the
+party: a summon, undone by a common event after the battle, Life for
+Strength, the Sacrifice and a radio. The battle plays the database's
 song, Vivaldi's RV 540, and the RTP's sound effects the database names.
 Each test names the column its fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a
@@ -593,6 +596,12 @@ for them.
                         neither a target nor counted for winning, a turn 1
                         page with its sound, shake and long box, and a
                         turn page every three turns
+    test_troop_systems.py
+                        the annex's Trial: a summon in the summoner's
+                        slot and a common event that undoes it after the
+                        battle, an actor's HP in a variable, a lethal
+                        `ChangeHP`, an enemy's HP, the party raised, and a
+                        radio that equips, heals or plays a tape's song
     test_long_list.py   the Scholar's: Kael's skills past the window, which
                         scrolls just enough, and A chooses the one marked
     test_bush.py        the thicket: on a map past palette 3 the hero's

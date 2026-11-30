@@ -84,5 +84,16 @@
       {"code": "ShowMessage", "string": "The journal: the custom menu opens instead."},
       {"code": "ControlSwitches", "parameters": [0, 1753, 1753, 1]}
     ]
+  },
+  {
+    "id": 27,
+    "name": "After Battles",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "FullHeal", "parameters": [1, 10]},
+      {"code": "ChangePartyMembers", "parameters": [1, 0, 10]},
+      {"code": "ChangePartyMembers", "parameters": [0, 0, 8]},
+      {"code": "ControlSwitches", "parameters": [0, 1359, 1359, 1]}
+    ]
   }
 ]
