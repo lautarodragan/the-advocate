@@ -77,6 +77,22 @@ flags = ["--no-title", "--no-speed-keys"]
 cases = []
 excluded_cases = []
 
+# A game where nobody is drawn: it starts led by Nobody, actor 14, whose
+# CharSet has not one opaque pixel, on the clearing, which has no events,
+# and no page of it changes the party. It is how Vampires Dawn's intro
+# starts, which found that a map with no sprite tiles uploaded 65536 bytes
+# over the VRAM. In `release` it cannot happen: who can lead is the whole
+# cartridge's, and a game's every leader has a picture but this one. See
+# `tests/test_nobody_drawn.py`.
+[cartridges.nobody]
+start_map = 4
+party = [14]
+maps = [4]
+test_graphics = []
+flags = ["--no-title"]
+cases = []
+excluded_cases = []
+
 # Everything that can travel in the `.msu`, travelling there even if it
 # fits in the ROM —`--msu-everything`—: the path of a game that needs MSU-1
 # —`[rom] msu = "required"`—, which this one is not, and this way its tests
@@ -224,8 +240,10 @@ map_pictures = true
 # since a battle animation falls on it —see `tests/test_animation_flash.py`—;
 # on the mill, map 19, whose switch panel is one —`tests/test_mill.py`—;
 # and on the Inn, map 52, whose chest is one, so a battle there has a
-# cell of the background to give back —`tests/test_inn.py`—.
-baked_events = [15, 19, 52]
+# cell of the background to give back —`tests/test_inn.py`—; and on the
+# cloister and the chapel, maps 56 and 57, each with the mill's panel and a
+# door to the other —`tests/test_baked_doors.py`—.
+baked_events = [15, 19, 52, 56, 57]
 
 [graphics.palette_weight]
 

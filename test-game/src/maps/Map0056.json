@@ -1,0 +1,179 @@
+{
+ "chipset_id": 1,
+ "width": 20,
+ "height": 15,
+ "events": [
+  {
+   "id": 1,
+   "name": "Stillness",
+   "x": 4,
+   "y": 10,
+   "pages": [
+    {
+     "id": 1,
+     "trigger": "auto_start",
+     "layer": "below",
+     "move_type": "stationary",
+     "event_commands": [
+      {
+       "code": "ControlSwitches",
+       "parameters": [
+        0,
+        1916,
+        1916,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "condition": {
+      "flags": {
+       "switch_a": true,
+       "switch_b": false,
+       "variable": false,
+       "item": false,
+       "actor": false,
+       "timer": false
+      },
+      "switch_a_id": 1916
+     },
+     "trigger": "auto_start",
+     "layer": "below",
+     "move_type": "stationary",
+     "event_commands": []
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Panel",
+   "x": 12,
+   "y": 3,
+   "pages": [
+    {
+     "id": 1,
+     "character_index": 40,
+     "layer": "same",
+     "move_type": "stationary",
+     "event_commands": [
+      {
+       "code": "ControlSwitches",
+       "parameters": [
+        0,
+        1911,
+        1911,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "condition": {
+      "flags": {
+       "switch_a": true,
+       "switch_b": false,
+       "variable": false,
+       "item": false,
+       "actor": false,
+       "timer": false
+      },
+      "switch_a_id": 1911
+     },
+     "character_index": 34,
+     "layer": "same",
+     "move_type": "stationary",
+     "event_commands": [
+      {
+       "code": "ControlSwitches",
+       "parameters": [
+        0,
+        1911,
+        1911,
+        1
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "Door",
+   "x": 16,
+   "y": 11,
+   "pages": [
+    {
+     "id": 1,
+     "trigger": "touched",
+     "layer": "below",
+     "move_type": "stationary",
+     "event_commands": [
+      {
+       "code": "Teleport",
+       "parameters": [
+        57,
+        10,
+        9,
+        1
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "name": "Changing of the guard",
+   "x": 3,
+   "y": 2,
+   "pages": [
+    {
+     "id": 1,
+     "condition": {
+      "flags": {
+       "switch_a": false,
+       "switch_b": false,
+       "variable": false,
+       "item": false,
+       "actor": true,
+       "timer": false
+      },
+      "actor_id": 14
+     },
+     "trigger": "auto_start",
+     "layer": "below",
+     "move_type": "stationary",
+     "event_commands": [
+      {
+       "code": "ChangePartyMembers",
+       "parameters": [
+        1,
+        0,
+        14
+       ]
+      },
+      {
+       "code": "ChangePartyMembers",
+       "parameters": [
+        0,
+        0,
+        2
+       ]
+      },
+      {
+       "code": "ChangePartyMembers",
+       "parameters": [
+        0,
+        0,
+        5
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -215,6 +215,27 @@ to = [54, 10, 7, 1]
 [[guide.map]]
 label = "Kiosk"
 to = [55, 10, 10, 1]
+# The middle of the cloister's walls, facing down: each way a walk ends
+# against one —`tests/test_cloister.py`—.
+[[guide.map]]
+label = "Cloister"
+to = [56, 9, 7, 3]
+# Three above the door to the cloister, facing down; Nobody's friend on
+# the right.
+[[guide.map]]
+label = "Chapel"
+to = [57, 10, 7, 3]
+# Three below the keeper, facing him, the marchers up on the left. The
+# stage manager sends whoever comes with 1913 on to the cloister, and
+# turns it off: the plain visit turns it off first.
+[[guide.map]]
+label = "Wings"
+to = [58, 10, 9, 1]
+off = [1913]
+[[guide.map]]
+label = "Wings, cued"
+to = [58, 10, 9, 1]
+on = [1913]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
