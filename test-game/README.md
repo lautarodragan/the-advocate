@@ -104,7 +104,8 @@ Tamer, whose pages flash, tint, end the battle and put conditions on the
 enemies; the Assessor, the Mentor, the Looter and the Hoarder, whose
 victories level up, teach and drop; and the Undertaker, the Sage, the
 Healer and the Elder, who move the team's experience with RM2k's own
-commands. The battle plays the database's
+commands; and the Pyro, whose Huddle is three Wasps that cover each
+other. The battle plays the database's
 song, Vivaldi's RV 540, and the RTP's sound effects the database names.
 Each test names the column its fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a
@@ -625,6 +626,12 @@ for them.
                         level, the save, the battle's parameters at the
                         current level, the skills of each level passed, and
                         the menu and the slot screen's goldens
+    test_battle_scene.py
+                        the scene the console composes, with a battler gone
+                        from the middle of three and all of them, a skill
+                        that hits many, and an enemy that chooses by rating
+    test_battle_fade.py the battle's transition: black over the audio's
+                        load on the way in and out, and the same mosaic
     test_long_list.py   the Scholar's: Kael's skills past the window, which
                         scrolls just enough, and A chooses the one marked
     test_bush.py        the thicket: on a map past palette 3 the hero's

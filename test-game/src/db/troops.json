@@ -20,5 +20,6 @@
   {"id": 18, "name": "Scrap", "members": [{"id": 1, "enemy_id": 13, "x": 112, "y": 96}, {"id": 2, "enemy_id": 3, "x": 208, "y": 104}], "pages": [{"id": 1, "condition": {"flags": {"switch_a": true}, "switch_a_id": 1367}, "event_commands": [{"code": "ChangeMonsterCondition", "string": "", "parameters": [0, 0, 5]}, {"code": "ControlSwitches", "parameters": [0, 1367, 1367, 1]}]}]},
   {"id": 19, "name": "Gem", "members": [{"id": 1, "enemy_id": 14, "x": 160, "y": 96}]},
   {"id": 20, "name": "Hoard", "members": [{"id": 1, "enemy_id": 15, "x": 160, "y": 96}]},
-  {"id": 21, "name": "Marauders", "members": [{"id": 1, "enemy_id": 16, "x": 80, "y": 96}, {"id": 2, "enemy_id": 16, "x": 160, "y": 96}, {"id": 3, "enemy_id": 16, "x": 240, "y": 96}]}
+  {"id": 21, "name": "Marauders", "members": [{"id": 1, "enemy_id": 16, "x": 80, "y": 96}, {"id": 2, "enemy_id": 16, "x": 160, "y": 96}, {"id": 3, "enemy_id": 16, "x": 240, "y": 96}]},
+  {"id": 22, "name": "Huddle", "members": [{"id": 1, "enemy_id": 3, "x": 90, "y": 100}, {"id": 2, "enemy_id": 3, "x": 114, "y": 92}, {"id": 3, "enemy_id": 3, "x": 138, "y": 100}]}
 ]
