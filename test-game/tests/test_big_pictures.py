@@ -1,0 +1,107 @@
+"""The big pictures of `ShowPicture` —the ones that cover the screen—, on BG1
+switched to mode 1 while they are shown: the zoom to nothing, a picture
+taller than the screen scrolled, the tone rising from black, the waves, and
+the map left as it was after one. See `big_picture.s` and
+`big_picture_zoom.s` in the runtime.
+
+The cases are the gallery's (map 30) and, for the return, the yard's (map
+29): each a page of its director, chosen on the meadow's board. The
+pictures are ours, drawn by a script —`AUTHORS.md`—. They came from A
+Blurred Line's `tests/rpgmaker/test_big_pictures_golden.py`, in the ports,
+on 2026-11-30, where the same commands ran on that game's photos, its
+instructions and its ending; their ticks, counted from the arrival here,
+land on the same moments.
+"""
+
+import pytest
+
+from rm2k_snes_harness import golden, retro
+
+from arrival import YARD, arrived, at
+
+GALLERY = 30
+
+# `name` —that of its case and of its goldens— and the ticks.
+SCENES = (
+    # A noisy landscape, every 8x8 cell its own, zoomed to nothing: the last
+    # tick still in mode 1, the first in mode 7 —whose texture names 256
+    # tiles, so the converter merges them—, halfway and almost at zero.
+    ("big-picture-zoom", (90, 91, 150, 205)),
+    # A picture taller than the screen, moved up 100 pixels: still, halfway
+    # and at the top.
+    ("big-picture-scroll", (5, 300, 480)),
+    # Over a black tint, a sunrise whose tone rises from black, stays and
+    # goes down again.
+    ("big-picture-dawn", (60, 300, 450)),
+    # The waves at 6 going down to 1, with a box over them, and the second
+    # one, saturated and with waves at 8, with the box already closed.
+    ("big-picture-waves", (10, 40, 180)),
+)
+
+
+@pytest.mark.parametrize("name,ticks", SCENES, ids=[case[0] for case in SCENES])
+def test_scene(core, name, ticks):
+    sess = arrived(core, name, GALLERY)
+    for tick in ticks:
+        at(sess, tick)
+        golden("%s-%d" % (name, tick), sess.image(), core)
+
+
+def test_the_music_does_not_touch_the_zoom(core):
+    """The same zoom with a song at volume 60 that fades out meanwhile:
+    `irq_music` scales each volume with the PPU's multiplier, which in mode
+    7 is the matrix the screen is being drawn with, and it lands mid-frame.
+    While there is mode 7 it multiplies by hand —`mpym`, in `music.s`—, so
+    the screen has to be **the same** as without music, pixel by pixel.
+
+    One case after the other, not side by side: a core is one console per
+    process (`retro.py`). In A Blurred Line it was seen red with `mpym`
+    always using the PPU: it differed from tick 100."""
+    ticks = (100, 150, 190)
+    without = screens(arrived(core, "big-picture-zoom", GALLERY), ticks)
+    with_music = screens(arrived(core, "big-picture-zoom-music", GALLERY), ticks)
+    for tick in ticks:
+        assert without[tick] == with_music[tick], (
+            "the zoom with music differs at tick %d" % tick)
+
+
+def screens(sess, ticks):
+    """The screen at each of `ticks`, asserting the zoom is in mode 7 there."""
+    out = {}
+    for tick in ticks:
+        at(sess, tick)
+        assert sess.byte("BIG_FLAGS") & sess.symbol("BIG_M7"), (
+            "the zoom is not in mode 7 at tick %d" % tick)
+        out[tick] = sess.image().tobytes()
+    return out
+
+
+def test_returning_from_the_picture_leaves_the_map_the_same(core):
+    """A big picture shown and erased over the yard, with the walker in
+    view and the flowers of the layer above: the map has to be left **the
+    same pixel by pixel**, at 15 bits, as the same case without the picture
+    on the same tick —`big-picture-return-without`—. What the layer stepped
+    on —the map's and the sprites' tiles, the two tilemaps, the window's,
+    the palettes, the mode— is restored by the same load as the return from
+    battle.
+
+    In A Blurred Line it was seen red by taking `fill_window` out of
+    `big_back_far`, in `picture.s`: the tilemaps of the background and of
+    the layer above stayed as the picture left them.
+    """
+    sess = arrived(core, "big-picture-return-without", YARD)
+    at(sess, 240)
+    without = retro.fifteen_bits(sess.image())
+    sess = arrived(core, "big-picture-return", YARD)
+    shown = False
+    for tick in range(240):
+        at(sess, tick)
+        shown = shown or bool(sess.byte("BIG_FLAGS") & sess.symbol("BIG_ON"))
+    assert shown, "the picture was never up: the case does not measure the return"
+    at(sess, 240)
+    assert not sess.byte("BIG_FLAGS") & sess.symbol("BIG_ON")
+    distinct = sum(1 for a, b in zip(without, retro.fifteen_bits(sess.image()))
+                   if a != b)
+    assert distinct == 0, (
+        "the map came back from the picture with %d different pixels" % distinct)
+    golden("big-picture-return", sess.image(), core)

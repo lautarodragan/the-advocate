@@ -1,0 +1,11 @@
+{
+  "event_commands": [
+    {"code": "Teleport", "parameters": [29, 22, 12]},
+    {"code": "Wait", "parameters": [2]},
+    {"code": "MemorizeLocation", "parameters": [2410, 2411, 2412]},
+    {"code": "Teleport", "parameters": [31, 6, 5]},
+    {"code": "Wait", "parameters": [30]},
+    {"code": "RecallToLocation", "parameters": [2410, 2411, 2412]},
+    {"code": "ControlVars", "parameters": [0, 2413, 2413, 0, 0, 1234, 0]}
+  ]
+}

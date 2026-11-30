@@ -780,6 +780,143 @@
             {"code": "ControlVars", "parameters": [0, 2403, 2403, 0, 0, 1, 0]},
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
           ]
+        },
+        {
+          "id": 67,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 77},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [20]},
+            {"code": "ShowPicture", "parameters": [6, 0, 160, 150, 0, 100, 0, 0, 100, 100, 100, 100, 0, 60], "string": "Scroll"},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ErasePicture", "parameters": [6]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 68,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 78},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [20]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 69,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 79},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [10]},
+            {"code": "PanScreen", "parameters": [2, 0, 2, 2, 1]},
+            {"code": "TintScreen", "parameters": [0, 0, 50, 100, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 70,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 80},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [10]},
+            {"code": "PanScreen", "parameters": [2, 0, 2, 3, 0]},
+            {"code": "PanScreen", "parameters": [2, 1, 3, 3, 1]},
+            {"code": "TintScreen", "parameters": [0, 0, 50, 100, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 71,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 81},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [10]},
+            {"code": "PanScreen", "parameters": [2, 0, 1, 3, 0]},
+            {"code": "PanScreen", "parameters": [2, 0, 1, 5, 1]},
+            {"code": "TintScreen", "parameters": [0, 0, 50, 100, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 72,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 82},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [10]},
+            {"code": "PanScreen", "parameters": [2, 0, 2, 3, 1]},
+            {"code": "TintScreen", "parameters": [0, 0, 50, 100, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 73,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 83},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 1, 1, 35, 5, 75, 110, 111, 99, 107, 100, 100, 50, 1]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 74,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 84},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 23, 35, 5, 75, 110, 111, 99, 107, 100, 100, 50]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 75,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 85},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 24, 35, 5, 75, 110, 111, 99, 107, 100, 100, 50, 25, 1]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 76,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 86},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [3]},
+            {"code": "PlayBGM", "parameters": [0, 80, 100, 50], "string": "Estro4-2"},
+            {"code": "Wait", "parameters": [3]},
+            {"code": "MemorizeBGM", "parameters": []},
+            {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Rv540-1"},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "PlayMemorizedBGM", "parameters": []},
+            {"code": "Wait", "parameters": [3]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 77,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 87},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [3]},
+            {"code": "PlayBGM", "parameters": [0, 80, 100, 50], "string": "Estro4-2"},
+            {"code": "Wait", "parameters": [3]},
+            {"code": "MemorizeBGM", "parameters": []},
+            {"code": "Wait", "parameters": [30]},
+            {"code": "PlayMemorizedBGM", "parameters": []},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
         }
       ]
     },
