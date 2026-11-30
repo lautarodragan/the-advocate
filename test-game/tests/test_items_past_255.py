@@ -4,8 +4,10 @@ Until 2026-10-15 the cartridge's item tables were indexed with a byte, and
 the converter left out the ones past the 255th —the task
 `the-item-index-in-16-bits`—. The database has items 42 to 300, written by
 a script, and the cartridge carries every item some page gives or some
-shop sells: the camp's junk dealer sells 42 to 289, so it carries 264, and
-the last ones are past a byte. The Ladle, 292, is exactly the 255th place,
+shop sells: the camp's junk dealer sells 42 to 280, so it carries 264 with
+what the other cases give, and the last ones are past a byte. An item some
+other case starts giving moves the Ladle up a place: the junk dealer's list
+is what gives it back, one shorter per new item. The Ladle, 292, is exactly the 255th place,
 the Apron, 293, the 256th, and Acorn 300 the last. The barrel below the camp's landing hands over
 290 to 300 and a purse; the pedlar sells the medicines, the Ladle, the
 Apron and the last two; the items screen and the shop list them by their
@@ -106,7 +108,9 @@ def open_the_pause_menu(sess):
 
 def test_the_last_items_are_past_the_255th(core):
     sess = boot(core)
-    assert place(sess, LADLE) == 255, "the Ladle is at %d" % place(sess, LADLE)
+    assert place(sess, LADLE) == 255, (
+        "the Ladle is at %d: shorten the camp's junk dealer by as many"
+        % place(sess, LADLE))
     assert place(sess, APRON) == 256
     assert place(sess, LAST) > 256
 
