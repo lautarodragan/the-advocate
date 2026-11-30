@@ -726,7 +726,7 @@
             {"code": "CallEvent", "indent": 13, "parameters": [1, 13, 89]},
             {"code": "END", "indent": 13},
             {"code": "ShowChoiceOption", "indent": 12, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 13, "string": "transition-cut/transition-none/transition-show-cut/transition-show-none", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 13, "string": "transition-cut/transition-none/transition-show-cut/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 13, "string": "transition-cut", "parameters": [0]},
             {"code": "CallEvent", "indent": 14, "parameters": [1, 13, 90]},
             {"code": "END", "indent": 14},
@@ -736,8 +736,17 @@
             {"code": "ShowChoiceOption", "indent": 13, "string": "transition-show-cut", "parameters": [2]},
             {"code": "CallEvent", "indent": 14, "parameters": [1, 13, 92]},
             {"code": "END", "indent": 14},
-            {"code": "ShowChoiceOption", "indent": 13, "string": "transition-show-none", "parameters": [3]},
-            {"code": "CallEvent", "indent": 14, "parameters": [1, 13, 93]},
+            {"code": "ShowChoiceOption", "indent": 13, "string": "More", "parameters": [3]},
+            {"code": "ShowChoice", "indent": 14, "string": "transition-show-none/direction", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 14, "string": "transition-show-none", "parameters": [0]},
+            {"code": "CallEvent", "indent": 15, "parameters": [1, 13, 93]},
+            {"code": "END", "indent": 15},
+            {"code": "ShowChoiceOption", "indent": 14, "string": "direction", "parameters": [1]},
+            {"code": "CallEvent", "indent": 15, "parameters": [1, 13, 94]},
+            {"code": "END", "indent": 15},
+            {"code": "ShowChoiceOption", "indent": 14, "string": "", "parameters": [4]},
+            {"code": "END", "indent": 15},
+            {"code": "ShowChoiceEnd", "indent": 14},
             {"code": "END", "indent": 14},
             {"code": "ShowChoiceOption", "indent": 13, "string": "", "parameters": [4]},
             {"code": "END", "indent": 14},
@@ -1760,6 +1769,14 @@
             {"code": "ControlVars", "indent": 1, "parameters": [0, 2245, 2245, 0, 0, 1, 0]},
             {"code": "END", "indent": 1},
             {"code": "EndBranch"},
+            {"code": "ConditionalBranch", "parameters": [5, 1, 0, 0, 0, 0]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2246, 2246, 0, 0, 1, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"},
+            {"code": "ConditionalBranch", "parameters": [5, 13, 0, 0, 0, 0]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2247, 2247, 0, 0, 1, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"},
             {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
           ]
         },
@@ -1811,6 +1828,13 @@
             {"code": "Wait", "parameters": [5]},
             {"code": "ChangeScreenTransitions", "parameters": [1, 20]},
             {"code": "Teleport", "parameters": [24, 20, 15]}
+          ]
+        },
+        {
+          "id": 94,
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 8, 0]},
+            {"code": "Teleport", "parameters": [24, 20, 15, 4]}
           ]
         }
       ]

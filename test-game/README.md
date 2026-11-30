@@ -307,7 +307,12 @@ workshop:
     test_branch_on_items.py
                         `ConditionalBranch` on the Key carried, on what
                         Wren —actor 13, in no party— wears and on what
-                        skill he knows, each both ways
+                        skill he knows, and on who is in the party, each
+                        both ways
+    test_branch_on_direction.py
+                        `ConditionalBranch` by a character's direction:
+                        an event as its page draws it and after a route
+                        turned it, one with no graphic, and the hero
     test_transitions.py `ChangeScreenTransitions` before a `Teleport` to
                         the workshop: the mosaic and the zoom halfway down
                         and up, and the cut and "none" to erase and to show

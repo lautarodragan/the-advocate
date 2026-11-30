@@ -25,6 +25,14 @@
     {"code": "ControlVars", "indent": 1, "parameters": [0, 2245, 2245, 0, 0, 1, 0]},
     {"code": "END", "indent": 1},
     {"code": "EndBranch"},
+    {"code": "ConditionalBranch", "parameters": [5, 1, 0, 0, 0, 0]},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2246, 2246, 0, 0, 1, 0]},
+    {"code": "END", "indent": 1},
+    {"code": "EndBranch"},
+    {"code": "ConditionalBranch", "parameters": [5, 13, 0, 0, 0, 0]},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2247, 2247, 0, 0, 1, 0]},
+    {"code": "END", "indent": 1},
+    {"code": "EndBranch"},
     {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
   ]
 }
