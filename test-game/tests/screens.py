@@ -70,20 +70,23 @@ def press(sess, button, frames=4):
 
 
 def transition(sess, button, watch=30, stays=4, pressed=1, after=None,
-               core=None):
+               core=None, mask=None):
     """A press of `button`, held `pressed` frames, looked at in every frame
     after it: what each one showed, "before", "after" or how many pixels
     it differs from the screen after. The screen before is the one up at
     the press; the one after, the first other than it that stays, with its
     text settled, for `stays` frames, within `watch`. With `after`, the
-    golden the screen after has to be."""
-    before = sess.image().convert("RGB")
+    golden the screen after has to be. `mask` is applied to each capture
+    before comparing: what changes on its own from frame to frame, painted
+    over."""
+    mask = mask or (lambda image: image.convert("RGB"))
+    before = mask(sess.image())
     captures = []
     still = 0
     for frame in range(watch):
         sess.console.hold(*((button,) if frame < pressed else ()))
         sess.console.run(1)
-        captures.append(sess.image().convert("RGB"))
+        captures.append(mask(sess.image()))
         if (len(captures) > 1 and text_settled(sess)
                 and distinct_pixels(captures[-1], before)
                 and not distinct_pixels(captures[-1], captures[-2])):

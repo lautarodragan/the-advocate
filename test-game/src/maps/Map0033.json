@@ -307,6 +307,24 @@
           ]
         }
       ]
+    },
+    {
+      "id": 12,
+      "name": "Armourer",
+      "x": 13,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People2",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "OpenShop", "parameters": [0, 1, 0, 0, 283, 284, 285, 286]}
+          ]
+        }
+      ]
     }
   ]
 }

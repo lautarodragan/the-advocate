@@ -94,7 +94,8 @@ path is the game's own; and the camp, where a save point keeps the game
 and Wren and Bartholomew, actors with faces, join the party —Wren wearing
 her vest and handing over her spare gear, and their experience five and
 four digits wide—; a barrel of stores, a larder, a heap of trinkets, a
-pedlar and a junk dealer whose items go past the cartridge's 255th; a night watch who takes saving, the menu or running away off-limits;
+pedlar and a junk dealer whose items go past the cartridge's 255th, and an
+armourer with the shops' second set of words; a night watch who takes saving, the menu or running away off-limits;
 a fire-eater who singes the party; and a tinker whose two shops in a row tell
 the page whether something was bought.
 
@@ -435,6 +436,11 @@ which only that game had:
                         spear and the shield, the empty line, the colours
                         of what would result, the save, and every frame of
                         each press
+    test_shop.py        the pedlar's, the armourer's and the junk dealer's
+                        shops: each mode against its goldens, the two-line
+                        re-greeting, selling and buying past the list's
+                        window, every switch frame by frame, and the
+                        opening on a whole frame
     test_shop_branches.py
                         the tinker's two shops, `OpenShop` with its
                         "bought" and "did not buy" branches: leaving,
