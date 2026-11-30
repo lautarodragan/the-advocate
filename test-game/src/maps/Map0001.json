@@ -2167,7 +2167,7 @@
           "id": 129,
           "event_commands": [
             {"code": "Teleport", "parameters": [4, 10, 7, 3]},
-            {"code": "ControlSwitches", "parameters": [0, 1050, 1050, 0]}
+            {"code": "ControlSwitches", "parameters": [0, 1349, 1349, 0]}
           ]
         }
       ]

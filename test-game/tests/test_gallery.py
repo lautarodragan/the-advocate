@@ -130,14 +130,15 @@ def test_a_common_event_shows_its_set(core):
     pictures from the table the cartridge shares, by **sets**, whose tiles
     go up to VRAM when one is shown, past the loaded map's bank: see
     `runtime/picture_common.s`. It is the cartridge's only set, so
-    `PICTURE_SETS` is 1 and that code is assembled. Its switch is 1050: the
-    ROM's switch table holds 2048, past the numbers handed out for it."""
+    `PICTURE_SETS` is 1 and that code is assembled. Its switch is 1349, the
+    last of the yard's and gallery's 1300-1349 —1300 to 1334 the meadow's
+    cases already use—."""
     sess = arrived(core, "postcard", CLEARING)
     none = sess.symbol("PIC_NONE")
     sess.until("the set going up", lambda: sess.console.ram(sess._ram("PICC_SET"), 1)[0] != none, 120)
     for _ in range(10):
         sess.advance()
     golden("postcard", sess.image(), core)
-    sess.until("the postcard over", lambda: not sess.switch(1050), 200)
+    sess.until("the postcard over", lambda: not sess.switch(1349), 200)
     sess.advance()
     assert sess.console.ram(sess._ram("PICC_SET"), 1)[0] in (none, 0), "the set is still marked"
