@@ -1,0 +1,5 @@
+{
+  "event_commands": [
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 1]}
+  ]
+}

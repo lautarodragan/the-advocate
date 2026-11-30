@@ -1,6 +1,6 @@
 # The test game's assets, and whose they are
 
-Every picture and sound in this folder but the `Picture/`, `Panorama/` and `Title/` ones and
+Every picture and sound in this folder but the `Picture/`, `Panorama/`, `Title/` and `GameOver/` ones and
 `ChipSet/Winter.png` and `System/Dusk.png`, which are this project's own, comes from **EasyRPG's RTP**, the free
 replacement for RPG Maker 2000's run-time package:
 <https://github.com/EasyRPG/RTP>, taken at commit `993d88c`
@@ -25,13 +25,15 @@ this file: the RTP's `COPYING`, unchanged.
 | `Picture/Digit1.png` | 2026 | this project | CC0 | none | ours: an 8x10 digit in three colours, drawn by a script for `tests/test_pictures.py` |
 | `Picture/Digit2.png` | 2026 | this project | CC0 | none | ours: an 8x10 digit in three colours, drawn by a script for `tests/test_pictures.py` |
 | `Picture/Digit3.png` | 2026 | this project | CC0 | none | ours: an 8x10 digit in three colours, drawn by a script for `tests/test_pictures.py` |
+| `Picture/PortraitWren.png` | 2026 | this project, from Garakuta's `FaceSet/Actor1.png` | CC0 | none | ours: face 1 of `Actor1.png` doubled, on a 96x120 slate, 15 colours after a transparent key, made by a script for the camp journal's portrait, `menus/journal.toml` |
 | `Picture/Panel.png` | 2026 | this project | CC0 | none | ours: a 64x48 panel, a frame and twelve blues, drawn by a script for `tests/test_pictures.py` |
 | `Picture/Bar.png` | 2026 | this project | CC0 | none | ours: a 320x16 bar in two greens, drawn by a script for `tests/test_pictures.py` |
 | `Picture/Curtain.png` | 2026 | this project | CC0 | none | ours: a 320x240 curtain of one dark plum, drawn by a script for `tests/test_big_fade_on.py` |
 | `Picture/Drape.png` | 2026 | this project | CC0 | none | ours: a 320x240 drape of one teal, drawn by a script for `tests/test_big_under.py` |
 | `Panorama/Stars.png` | 2026 | this project | CC0 | none | ours: a 320x240 night sky that loops on x —bands of blue, stars, a moon and hills—, 11 colours, drawn by a script for `tests/test_terrace.py` |
 | `Panorama/Dawn.png` | 2026 | this project | CC0 | none | ours: a 320x240 dawn —bands from purple to yellow, a sun, clouds and hills—, 8 colours, drawn by a script for `tests/test_panorama_swap.py` |
-| `Title/Title.png` | 2026 | this project | CC0 | none | ours: a 320x240 title —bands of teal, a pale sun, two hills and an empty plate—, 10 colours, drawn by a script for the `lint` cartridge of `advocate.toml`, the only one with a title |
+| `GameOver/GameOver.png` | 2026 | this project | CC0 | none | ours: a 320x240 sword stuck hilt up in a dark field under a crimson dusk, 10 colours, drawn by a script for `tests/test_game_over.py` |
+| `Title/Title.png` | 2026 | this project | CC0 | none | ours: a 320x240 dusk —a dithered sky from purple to orange, a low sun and speckled green hills—, 17 colours, drawn by a script so that no two of its 8x8 tiles are alike and it does not fit the console's 8-bit title, for `tests/test_title.py` |
 | `Music/Estro4-2.mid` | 1711; sequenced 2016 | Antonio Vivaldi; typeset and sequenced by the Mutopia Project | public domain | <https://www.mutopiaproject.org/ftp/VivaldiA/O3/vivaldi-o3/> | none: L'estro armonico, Op. 3 No. 4 (RV 550), Mutopia's `4/score-2.mid`, byte for byte, renamed |
 | `Music/Rv540-1.mid` | 18th century; sequenced 2013 | Antonio Vivaldi; typeset and sequenced by the Mutopia Project | public domain | <https://www.mutopiaproject.org/ftp/VivaldiA/rv540/> | none: the Concerto in D minor for viola d'amore and lute, RV 540, Mutopia's `score-1.mid`, byte for byte, renamed |
 | `Music/Estro5-1.mid` | 1711; sequenced 2016 | Antonio Vivaldi; typeset and sequenced by the Mutopia Project; changed by this project | public domain | <https://www.mutopiaproject.org/ftp/VivaldiA/O3/vivaldi-o3/> | its instruments: L'estro armonico, Op. 3 No. 5 (RV 519), Mutopia's `5/score-1.mid` with its program changes turned from violins to a harpsichord and from violas to a nylon guitar —each in its place, the same length—, so the test game has a theme whose samples no other shares, for `tests/test_music_package.py`; the change is CC0, like this project's own pictures |

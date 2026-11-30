@@ -291,7 +291,7 @@
             {"code": "Teleport", "indent": 8, "parameters": [45, 10, 12, 1]},
             {"code": "END", "indent": 8},
             {"code": "ShowChoiceOption", "indent": 7, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 8, "string": "Reading room/Dressing room/Library", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 8, "string": "Reading room/Dressing room/Library/Camp", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 8, "string": "Reading room", "parameters": [0]},
             {"code": "Teleport", "indent": 9, "parameters": [21, 10, 7, 1]},
             {"code": "END", "indent": 9},
@@ -300,6 +300,9 @@
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "Library", "parameters": [2]},
             {"code": "Teleport", "indent": 9, "parameters": [23, 10, 8, 1]},
+            {"code": "END", "indent": 9},
+            {"code": "ShowChoiceOption", "indent": 8, "string": "Camp", "parameters": [3]},
+            {"code": "Teleport", "indent": 9, "parameters": [33, 11, 8, 2]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "", "parameters": [4]},
             {"code": "END", "indent": 9},
@@ -674,7 +677,7 @@
             {"code": "ShowChoiceEnd", "indent": 2},
             {"code": "END", "indent": 2},
             {"code": "ShowChoiceOption", "indent": 1, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 2, "string": "Battle/Music", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 2, "string": "Battle/Music/Camp", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 2, "string": "Battle", "parameters": [0]},
             {"code": "ShowChoice", "indent": 3, "string": "revived-conditions", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 3, "string": "revived-conditions", "parameters": [0]},
@@ -688,6 +691,21 @@
             {"code": "ShowChoice", "indent": 3, "string": "effect-after-fade", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 3, "string": "effect-after-fade", "parameters": [0]},
             {"code": "CallEvent", "indent": 4, "parameters": [1, 13, 64]},
+            {"code": "END", "indent": 4},
+            {"code": "ShowChoiceOption", "indent": 3, "string": "", "parameters": [4]},
+            {"code": "END", "indent": 4},
+            {"code": "ShowChoiceEnd", "indent": 3},
+            {"code": "END", "indent": 3},
+            {"code": "ShowChoiceOption", "indent": 2, "string": "Camp", "parameters": [2]},
+            {"code": "ShowChoice", "indent": 3, "string": "game-over/party-empty/party-empty-enters", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 3, "string": "game-over", "parameters": [0]},
+            {"code": "CallEvent", "indent": 4, "parameters": [1, 13, 65]},
+            {"code": "END", "indent": 4},
+            {"code": "ShowChoiceOption", "indent": 3, "string": "party-empty", "parameters": [1]},
+            {"code": "CallEvent", "indent": 4, "parameters": [1, 13, 66]},
+            {"code": "END", "indent": 4},
+            {"code": "ShowChoiceOption", "indent": 3, "string": "party-empty-enters", "parameters": [2]},
+            {"code": "CallEvent", "indent": 4, "parameters": [1, 13, 67]},
             {"code": "END", "indent": 4},
             {"code": "ShowChoiceOption", "indent": 3, "string": "", "parameters": [4]},
             {"code": "END", "indent": 4},
@@ -1451,6 +1469,26 @@
             {"code": "Wait", "parameters": [20]},
             {"code": "PlaySound", "parameters": [100, 100, 50], "string": "Decision2"},
             {"code": "Wait", "parameters": [20]}
+          ]
+        },
+        {
+          "id": 65,
+          "event_commands": [
+            {"code": "GameOver"}
+          ]
+        },
+        {
+          "id": 66,
+          "event_commands": [
+            {"code": "ChangePartyMembers", "parameters": [1, 0, 1]}
+          ]
+        },
+        {
+          "id": 67,
+          "event_commands": [
+            {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ChangePartyMembers", "parameters": [0, 0, 11]}
           ]
         }
       ]

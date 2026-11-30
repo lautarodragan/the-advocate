@@ -70,6 +70,11 @@ with its arrow, a choice's bar, a face beside it and the layer above under
 it; the dressing room, whose wardrobe changes the System for dusk's and
 saves with it; and the library, whose long book runs the cartridge's text
 past a bank.
+And a title, a dusk too busy for the console's 8-bit title, so its 4bpp
+path is the game's own; and the camp, where a save point keeps the game
+and Wren and Bartholomew, actors with faces, join the party; a barrel of
+stores, a pedlar and a junk dealer whose items go past the cartridge's
+255th.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -88,21 +93,23 @@ past a bank.
     Music/              Vivaldi's MIDIs, the Mutopia Project's sequences
                         in the public domain, one of them with its
                         instruments changed
-    Picture/, Panorama/, Title/
+    Picture/, Panorama/, Title/, GameOver/
                         the pictures that are ours, drawn by scripts
     AUTHORS.md          whose each picture is, its license and its link;
                         `tests/test_test_game_assets.py`, at the root,
                         fails if a picture has no line there
     LICENSE-CC-BY-4.0.txt
                         the license most of them are under
-    advocate.toml       its cartridges, like a port's: `release`,
-                        `test-vblank` with the vblank's probe,
+    advocate.toml       its cartridges, like a port's: `release`, with its
+                        title, `test-vblank` with the vblank's probe,
                         `no-speed-keys` without L and R, `test-msu`
                         with everything in the `.msu` and `test-msu-rom`,
                         its twin, `no-ink` with the reading room alone,
                         whose boxes type no colour, and `lint` with every
                         flag the runtime assembles code on, for the root's
                         `just lint`
+    menus/              the custom menus `advocate.toml`'s `[menus]` names:
+                        the camp's journal
     hub.toml            the meadow's hub: the guide's maps and the
                         tester's menus, which `python3 tests/hub.py`
                         writes into `src/maps/Map0001.json`
@@ -117,8 +124,8 @@ past a bank.
 
 ## Playing it
 
-Everything the tests reach is reached by playing, from the meadow, where
-the game starts:
+Everything the tests reach is reached by playing, from the title's "New
+Game" —or "Continue", to load— and then the meadow, where the game starts:
 
 * **the guide**, the signpost to the left of the hero: a teleport to each
   map —the lookout twice, once with its dispatcher on—, landing where its
@@ -356,6 +363,40 @@ the MSU-1 path of a game that needs it, on the `test-msu` pair:
     test_msu_load.py    every map of `test-msu`, loaded from the `.msu`,
                         byte for byte against what the converter left in
                         `raw/`
+
+And on 2026-11-29, the title, saving and the empty party, from A Blurred
+Line's `tests/rpgmaker/`, where the 4bpp title and the empty party had
+cartridges of their own, and the Game Over picture and a custom menu,
+which only that game had:
+
+    test_title.py       the title: its picture at 4 bits, "New Game" on the
+                        meadow with the clock stopped until then,
+                        "Continue" greyed without a save and lit with one,
+                        each of the four slots loading its own, the slot
+                        screen with the party's faces, the way back from it
+                        in mode 1, the map after it in mode 3, and
+                        "Shutdown" black for good
+    test_save.py        the camp's save point: the slot chosen and no
+                        other, cancel, the switches and a locked hero
+                        through a reset, the four slots in the SRAM, the
+                        slot screen's goldens, and down held there
+    test_save_slots.py  a torn slot, and a save from another build, on the
+                        slot screens
+    test_repeat.py      a held arrow in the pause menu, 23 frames and then
+                        every 4
+    test_game_over.py   `GameOver`: the database's picture, and A back to
+                        the title
+    test_custom_menu.py the camp's journal, a custom menu: its option, its
+                        subjects, tabs and pages, a portrait, a table and a
+                        grey tab, and the same screen from the Journal item
+    test_empty_party.py the party emptied: the hero not drawn and walking,
+                        Wren joining and drawn, the menu greyed, and a save
+                        with nobody
+    test_items_past_255.py
+                        items 42-300, written by a script: the camp's junk
+                        dealer sells most, so the cartridge carries 264 and
+                        the last are past a byte; the items screen, the
+                        pedlar's shop and the equipment screen with them
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

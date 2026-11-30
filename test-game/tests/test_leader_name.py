@@ -23,7 +23,7 @@ import pytest
 
 from rm2k_snes_harness import MESSAGE_SHOWN, core_name, golden
 
-from play import playing, run_case
+from play import load, playing, run_case
 
 
 def shown(sess):
@@ -69,20 +69,18 @@ def test_a_rename_travels_in_the_save(core):
     name as it was saved, Hiro, as RM2k's save screen does."""
     if core_name(core) == "bsnes":
         # bsnes exposes no SRAM to clear afterwards, and keeps it from one
-        # console to the next in the same process: a cartridge without a
-        # title loads a saved game on boot, so every test after this one
-        # would start from it. The save is the ROM's, not the core's: one
-        # core is enough.
+        # console to the next in the same process: every test after this
+        # one would find a saved game, and the title's "Continue" lit. The
+        # save is the ROM's, not the core's: one core is enough.
         pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = playing(core, "rename-saved")
     try:
         sess.screen_up()
         sess.choose()
-        sess.reset()
-        # The saved game is loaded, with 1300 on, on the start cell where
-        # the tester put the hero; the case again, now down its other
-        # branch.
-        sess.until("control", sess.has_control, 600)
+        # The saved game is loaded from the title, with 1300 on, on the
+        # start cell where the tester put the hero; the case again, now
+        # down its other branch.
+        load(sess)
         run_case(sess, "rename-saved")
         shown(sess)
         golden("rename-loaded", sess.image(), core)

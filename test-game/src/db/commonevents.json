@@ -58,5 +58,16 @@
       {"code": "ControlVars", "parameters": [0, 2000, 2000, 1, 0, 1, 0]},
       {"code": "Wait", "parameters": [5]}
     ]
+  },
+  {
+    "id": 24,
+    "name": "Journal",
+    "trigger": "automatic",
+    "switch_flag": true,
+    "switch_id": 1753,
+    "event_commands": [
+      {"code": "ShowMessage", "string": "The journal: the custom menu opens instead."},
+      {"code": "ControlSwitches", "parameters": [0, 1753, 1753, 1]}
+    ]
   }
 ]

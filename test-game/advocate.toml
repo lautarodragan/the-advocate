@@ -28,14 +28,17 @@ test = []
 # `nothing`, the game as it boots. What used to be cases is played, from the
 # meadow's tester —see `hub.toml`—, and `terrace` and `grove` are
 # `test-vblank`'s alone, the same teleports as the guide's.
-# `--no-title`: the game starts on its map. Its title picture is for `lint`
-# alone, below.
+# With its title, as every RM2k game: "New Game" is how a test starts and
+# "Continue" how it loads —see `tests/play.py`—. Its picture, `Title/`, does
+# not fit in VRAM at 8 bits, so the title takes the 4bpp path on its own:
+# see `tests/test_title.py`. Until 2026-11-29 it was `--no-title`, the
+# picture was `lint`'s alone, and the title's tests were A Blurred Line's.
 [cartridges.release]
 start_map = 1
 party = []
 maps = "game"
 test_graphics = []
-flags = ["--no-title"]
+flags = []
 cases = "all"
 excluded_cases = ["terrace", "grove"]
 
@@ -130,9 +133,10 @@ excluded_cases = []
 # what each flag takes away—. Not in `release`: with `--msu-everything` the
 # ROM does not start without its `.msu`, the probe costs every vblank a few
 # lines, and the debug screen's option would move every golden of the pause
-# menu. No test runs this one, so it moves none. `--title-4bpp` and not the
-# 8-bit title: its branch adds code, the other none. The title picture,
-# `Title/`, is this cartridge's alone; and the debug screen does not
+# menu. No test runs this one, so it moves none. `--title-4bpp`, which the
+# title picture takes on its own anyway, is kept: the branch it forces adds
+# code, and this cartridge says so whatever picture the game has. And the
+# debug screen does not
 # assemble without a switch or a variable with a name, so the database
 # names switch 1 and variable 1, which nothing uses.
 #
@@ -200,7 +204,10 @@ effect_slots_of_first_copies = 0
 [events]
 counters = []
 
+# The camp's journal, a custom menu: see the file, and
+# `tests/test_custom_menu.py`.
 [menus]
+journal = "menus/journal.toml"
 
 [sound_effects]
 paid_by_music = []

@@ -124,6 +124,11 @@ to = [22, 10, 8, 1]
 [[guide.map]]
 label = "Library"
 to = [23, 10, 8, 1]
+# Left of the save point, facing it. Walking left the hero stops in front
+# of Wren, and from there walking up in front of Bartholomew.
+[[guide.map]]
+label = "Camp"
+to = [33, 11, 8, 2]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -182,6 +187,10 @@ cases = ["revived-conditions"]
 [[tester.group]]
 label = "Music"
 cases = ["effect-after-fade"]
+
+[[tester.group]]
+label = "Camp"
+cases = ["game-over", "party-empty", "party-empty-enters"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same

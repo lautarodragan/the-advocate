@@ -1,5 +1,6 @@
 {
   "party": [1],
   "system_name": "System",
-  "title_name": "Title"
+  "title_name": "Title",
+  "gameover_name": "GameOver"
 }
