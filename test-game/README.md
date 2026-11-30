@@ -55,7 +55,9 @@ stings the whole party, for the case where a poisoned actor falls in
 battle and is raised.
 And a title, a dusk too busy for the console's 8-bit title, so its 4bpp
 path is the game's own; and the camp, where a save point keeps the game
-and Wren and Bartholomew, actors with faces, join the party.
+and Wren and Bartholomew, actors with faces, join the party; a barrel of
+stores, a pedlar and a junk dealer whose items go past the cartridge's
+255th.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -296,6 +298,11 @@ which only that game had:
     test_empty_party.py the party emptied: the hero not drawn and walking,
                         Wren joining and drawn, the menu greyed, and a save
                         with nobody
+    test_items_past_255.py
+                        items 42-300, written by a script: the camp's junk
+                        dealer sells most, so the cartridge carries 264 and
+                        the last are past a byte; the items screen, the
+                        pedlar's shop and the equipment screen with them
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

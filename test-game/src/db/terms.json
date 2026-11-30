@@ -30,5 +30,16 @@
   "shield": "Shield",
   "armor": "Armor",
   "helmet": "Helmet",
-  "accessory": "Accessory"
+  "accessory": "Accessory",
+  "shop_greeting1": "Welcome, traveller.",
+  "shop_regreeting1": "Anything else?",
+  "shop_buy1": "Buy",
+  "shop_sell1": "Sell",
+  "shop_leave1": "Leave",
+  "shop_buy_select1": "What will you buy?",
+  "shop_buy_number1": "How many?",
+  "shop_purchased1": "Thank you.",
+  "shop_sell_select1": "What will you sell?",
+  "shop_sell_number1": "How many?",
+  "shop_sold1": "A fair price."
 }
