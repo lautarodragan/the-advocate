@@ -1,0 +1,49 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Jukebox",
+      "x": 10,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Rv540-1"},
+            {"code": "Wait", "parameters": [30]},
+            {"code": "PlaySound", "parameters": [100, 100, 50], "string": "Knock"},
+            {"code": "PlaySound", "parameters": [100, 100, 50], "string": "Blow2"},
+            {"code": "PlaySound", "parameters": [100, 100, 50], "string": "Decision2"},
+            {"code": "Wait", "parameters": [60]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Speaker",
+      "x": 6,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "PlaySound", "parameters": [100, 100, 50], "string": "Attack1"},
+            {"code": "Wait", "parameters": [120]}
+          ]
+        }
+      ]
+    }
+  ]
+}

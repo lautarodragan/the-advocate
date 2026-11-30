@@ -77,7 +77,11 @@ which it publishes in the public domain, as its listing of the composer
 says: <https://www.mutopiaproject.org/cgibin/make-table.cgi?Composer=VivaldiA>.
 The composition is public domain by age, and Mutopia's typesetting and
 MIDI by its licence; what the cartridge plays them with is the SoundFont
-the build is given, which is the machine's and not in this folder.
+the build is given, which is the machine's and not in this folder. The
+MSU-1 tracks beside `release` are rendered by the build from those same
+MIDIs with that same SoundFont —FluidR3_GM, under the MIT licence, in CI—,
+and are not in this folder either: nothing third party goes into them
+but the composition and the SoundFont's samples.
 
 **The files are not changed; the cartridge does change them.** What the
 console cannot show —more colours in the message window than its palette

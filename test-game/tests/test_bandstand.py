@@ -12,7 +12,8 @@ lands below the ledger's row.
 **None of it changes a pixel**, so the RAM is asked: what plays, at which
 level, where its stream is, and whether its samples are in ARAM —see
 `audio.py`—. The tests' console does not let the core see MSU-1 tracks
-—the test game builds without them—, so this is the SPC700's path.
+—`retro.Console` hands it the ROM alone—, so this is the SPC700's path;
+the same singer and fiddler with the tracks are `test_msu_tracks.py`'s.
 
 Until 2026-11-29 these were A Blurred Line's `test_map_song.py`,
 `test_song_already_playing.py` and `test_volume_and_tempo.py`, in the

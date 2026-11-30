@@ -128,7 +128,11 @@ map whose folk take sprite palettes past the third. And the observatory, a
 slab of grass with a save point and ten stargazers in a row in a sky that
 scrolls on its own; and the outfitter's, where Wren brings Bartholomew and
 Ossie to try on four coats, a weathercock brings dusk, rain and a timer,
-and two gates lead to the reading room and to the observatory.
+and two gates lead to the reading room and to the observatory. And the
+kiosk, a bare room that plays nothing, where a jukebox plays the
+musicians' theme and then three sound effects on the same frame, and a
+speaker plays one alone: with MSU-1, the theme from its track and the
+effects from the `.msu`.
 And the reading room, whose notice board, low sign, clerk and grove sign
 put the message window in every place, with and without its background,
 with its arrow, a choice's bar, a face beside it and the layer above under
@@ -847,6 +851,25 @@ for them.
                         scrolls just enough, and A chooses the one marked
     test_bush.py        the thicket: on a map past palette 3 the hero's
                         feet stay whole
+
+And on 2026-11-30, the MSU-1 tracks and the `.msu`'s sound effects, from A
+Blurred Line's `tests/abl/`, where they ran on test pages of its `release`:
+on the meadow's tester, the bandstand, the yard and the kiosk, map 55, on
+`release` with its `.msu` and its tracks beside it —`msu_card.py`—. Since
+then `release` builds with its tracks, rendered from the game's MIDIs with
+the same SoundFont:
+
+    test_msu_tracks.py  a `FadeOutBGM` stops the track and the effect after
+                        it is heard, the singer's same song twice does not
+                        restart the track, the fiddler's `PlayBGM` at 50
+                        lowers it to a quarter, and the bandstand's theme
+                        loops with no gap: the core's audio
+    test_msu_effects.py the kiosk's speaker's effect whole and at its rate
+                        from the `.msu`, with its control; a route's effect
+                        on the yard the same; another build's `.msu` not
+                        read; one outside the package with the cartridge's
+                        pitch; and the jukebox's three effects at once, the
+                        third on one of the voices the music does not use
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a
