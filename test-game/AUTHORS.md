@@ -30,6 +30,16 @@ this file: the RTP's `COPYING`, unchanged.
 | `Picture/Digit1.png` | 2026 | this project | CC0 | none | ours: an 8x10 digit in three colours, drawn by a script for `tests/test_pictures.py` |
 | `Picture/Digit2.png` | 2026 | this project | CC0 | none | ours: an 8x10 digit in three colours, drawn by a script for `tests/test_pictures.py` |
 | `Picture/Digit3.png` | 2026 | this project | CC0 | none | ours: an 8x10 digit in three colours, drawn by a script for `tests/test_pictures.py` |
+| `Picture/0.png` | 2026 | this project | CC0 | none | ours: a 16x16 digit, white on a dark outline, drawn by a script for the parlour's scoreboard, `tests/test_counter.py` |
+| `Picture/1.png` | 2026 | this project | CC0 | none | ours: a 16x16 digit, white on a dark outline, drawn by a script for the parlour's scoreboard, `tests/test_counter.py` |
+| `Picture/2.png` | 2026 | this project | CC0 | none | ours: a 16x16 digit, white on a dark outline, drawn by a script for the parlour's scoreboard, `tests/test_counter.py` |
+| `Picture/3.png` | 2026 | this project | CC0 | none | ours: a 16x16 digit, white on a dark outline, drawn by a script for the parlour's scoreboard, `tests/test_counter.py` |
+| `Picture/4.png` | 2026 | this project | CC0 | none | ours: a 16x16 digit, white on a dark outline, drawn by a script for the parlour's scoreboard, `tests/test_counter.py` |
+| `Picture/5.png` | 2026 | this project | CC0 | none | ours: a 16x16 digit, white on a dark outline, drawn by a script for the parlour's scoreboard, `tests/test_counter.py` |
+| `Picture/6.png` | 2026 | this project | CC0 | none | ours: a 16x16 digit, white on a dark outline, drawn by a script for the parlour's scoreboard, `tests/test_counter.py` |
+| `Picture/7.png` | 2026 | this project | CC0 | none | ours: a 16x16 digit, white on a dark outline, drawn by a script for the parlour's scoreboard, `tests/test_counter.py` |
+| `Picture/8.png` | 2026 | this project | CC0 | none | ours: a 16x16 digit, white on a dark outline, drawn by a script for the parlour's scoreboard, `tests/test_counter.py` |
+| `Picture/9.png` | 2026 | this project | CC0 | none | ours: a 16x16 digit, white on a dark outline, drawn by a script for the parlour's scoreboard, `tests/test_counter.py` |
 | `Picture/PortraitWren.png` | 2026 | this project, from Garakuta's `FaceSet/Actor1.png` | CC0 | none | ours: face 1 of `Actor1.png` doubled, on a 96x120 slate, 15 colours after a transparent key, made by a script for the camp journal's portrait, `menus/journal.toml` |
 | `Picture/Panel.png` | 2026 | this project | CC0 | none | ours: a 64x48 panel, a frame and twelve blues, drawn by a script for `tests/test_pictures.py` |
 | `Picture/Bar.png` | 2026 | this project | CC0 | none | ours: a 320x16 bar in two greens, drawn by a script for `tests/test_pictures.py` |

@@ -196,6 +196,31 @@ fn a_cartridge_of_one_map_passes_no_maps() {
     );
 }
 
+/// A cartridge's own System, `system`, goes to the converter as
+/// `--system`, before the cartridge's `flags`; without the key there is
+/// none, and the project's or the database's applies.
+#[test]
+fn a_cartridge_s_system_goes_as_system() {
+    let own = SMALL.replace("party = []", "party = []\nsystem = \"Dusk\"");
+    let c = load(&game("system", &(RELEASE.to_string() + &own))).unwrap();
+    assert_eq!(
+        c.get("test-small").unwrap().flags,
+        [
+            "--map-id",
+            "6",
+            "--maps",
+            "1",
+            "--system",
+            "Dusk",
+            "--no-title",
+            "--enemy-hp",
+            "--debug-screen",
+            "--phasing"
+        ]
+    );
+    assert!(!c.get("release").unwrap().flags.iter().any(|f| f == "--system"));
+}
+
 #[test]
 fn the_flags_come_out_in_the_usual_order() {
     let c = load(&game("flags", &(RELEASE.to_string() + SMALL))).unwrap();
