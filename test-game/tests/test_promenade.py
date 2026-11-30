@@ -82,17 +82,24 @@ def test_walking(core, name, where, direction, advances, step):
     drawn two pixels behind where the RAM has them."""
     sess = arrived(core, name, where)
     sess.until_control()
+    if step:
+        # The animation's phase depends on how long the way here took, which
+        # the tester's menus change: the walk starts on the tick that makes
+        # it step at `step`'s pixels.
+        pixels, period = step
+        sess.until("the animation's phase",
+                   lambda: (animation_ticks(sess) + pixels // 2) % period == 0,
+                   period + 1)
     start = (sess.word("hero_x"), sess.word("hero_y"))
     first = sess.tick
-    for pixels in advances:
-        sess.run(first + pixels // 2 - sess.tick, holding=(direction,))
+    for walked_to in advances:
+        sess.run(first + walked_to // 2 - sess.tick, holding=(direction,))
         walked = (abs(sess.word("hero_x") - start[0])
                   + abs(sess.word("hero_y") - start[1]))
-        assert walked == pixels, (
+        assert walked == walked_to, (
             "holding %s the hero walked %d pixels, and %d were asked for"
-            % (direction, walked, pixels))
-        if step and pixels == step[0]:
+            % (direction, walked, walked_to))
+        if step and walked_to == step[0]:
             assert animation_ticks(sess) % step[1] == 0, (
-                "the animation does not step at %d pixels: the case no longer "
-                "lands on it" % pixels)
-        golden("%s-%d" % (name, pixels), sess.image(), core)
+                "the animation does not step at %d pixels" % walked_to)
+        golden("%s-%d" % (name, walked_to), sess.image(), core)

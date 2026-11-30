@@ -275,6 +275,14 @@ cases = ["walking-water", "walking-animated", "walking-right", "walking-down",
 label = "Pans and sounds"
 cases = ["pan-up", "pan-diagonal", "pan-adds-up", "pan-edge", "sound-in-route",
          "sound-in-route-event", "sound-in-route-jump"]
+
+# `MemorizeLocation` and `RecallToLocation` between the yard and the
+# promenade, tester pages alone; and the remembered song, on the yard's
+# director, so that its songs are not in the meadow's package.
+[[tester.group]]
+label = "Remembered"
+cases = ["place-fall", "place-there-and-return", "place-absent",
+         "song-remembered", "song-remembered-same"]
 # The commands of a page, on the workshop, map 24.
 [[tester.group]]
 label = "Commands"

@@ -476,6 +476,10 @@ graphics a route changes to— on the yard:
                         by tick: an up without a wait and a right are one
                         diagonal, two on one axis add up at the last speed,
                         and a pan leaves the map's edge on its first frame
+    test_remembered_place.py `MemorizeLocation` and `RecallToLocation` between
+                        the yard and the promenade —a fall by variables,
+                        there and back, a missing map— and the remembered
+                        song
     test_sound_in_route.py command 35, a sound effect inside a route, on the
                         hero on its step, on the walker, and not inside a
                         jump
