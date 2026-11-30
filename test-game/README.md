@@ -91,8 +91,11 @@ the Warden, who leaves Kael alone with Heat Barrier against the Drake's
 Flame Field; the Tinker, with special items; the Mason, whose Bulwark no
 attack gets through; the Herald, who teaches a switch skill for the map
 and one for battle; the Armorer, with a weapon past the 255th item; and
-the Lamplighter, whose Wisp has 1 HP. Each test names the column its
-fighter stands in.
+the Lamplighter, whose Wisp has 1 HP; the Bard, who plays a song before
+his battle, the Piper, who gives the battle another, and the Drainer, who
+leaves Kael short with no battle at all. The battle plays the database's
+song, Vivaldi's RV 540, and the RTP's sound effects the database names.
+Each test names the column its fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a
 map whose folk take sprite palettes past the third.
 And the reading room, whose notice board, low sign, clerk and grove sign
@@ -569,6 +572,15 @@ for them.
                         a map's switch skill grey in battle, and not chosen
     test_battle_weapon_past_255.py
                         a weapon past the 255th item hits as RM2k says
+    test_battle_audio.py
+                        the battle's song and the victory's, the Bard's
+                        song back after the battle and with an MSU-1
+                        track, the Piper's `ChangeSystemBGM`, a sound
+                        effect for each kind of hit, and the Drainer's HP
+                        and SP through the camp's save
+    test_battle_messages.py
+                        the messages split at the spaces, and the Medic's
+                        Elixir message on the screen
     test_long_list.py   the Scholar's: Kael's skills past the window, which
                         scrolls just enough, and A chooses the one marked
     test_bush.py        the thicket: on a map past palette 3 the hero's

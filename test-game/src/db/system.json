@@ -2,5 +2,12 @@
   "party": [1],
   "system_name": "System",
   "title_name": "Title",
-  "gameover_name": "GameOver"
+  "gameover_name": "GameOver",
+  "battle_music": {"name": "Rv540-1"},
+  "battle_end_music": {"name": "Rv540-1"},
+  "enemy_attack_se": {"name": "Attack1"},
+  "enemy_damaged_se": {"name": "Blow2"},
+  "actor_damaged_se": {"name": "Damage2"},
+  "dodge_se": {"name": "Evade1"},
+  "enemy_death_se": {"name": "Collapse1"}
 }
