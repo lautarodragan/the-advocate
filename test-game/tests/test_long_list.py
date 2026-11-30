@@ -24,7 +24,8 @@ import pytest
 
 from rm2k_snes_harness import golden
 
-from battle import Fight, Symbols, fight, in_the_rom, skill_id, skill_slots
+from battle import (Fight, Symbols, fight, in_the_rom, knows, skill_id,
+                    skill_slots)
 from play import boot
 
 SCHOLAR = 34
@@ -48,16 +49,17 @@ def opened(core):
 
 
 def kaels_list(sess):
-    """The RM2k numbers of the skills Kael's list has to show, in order: his
-    pairs in the order of their slot, minus the ones the battle does not
-    offer —`skill_pair_k` at $FF—. The `k` comes from the cartridge's table,
+    """The RM2k numbers of the skills Kael's list has to show, in order: the
+    pairs he knows in the order of their slot —other fighters teach him
+    skills too, so he has pairs he does not know here—, minus the ones the
+    battle does not offer —`skill_pair_k` at $FF—. The `k` comes from the cartridge's table,
     as in `skill_id`: what is tested is which place is chosen, not how the
     list is built."""
     with open(sess.cartridge.rom, "rb") as file:
         rom = file.read()
     base = in_the_rom(Symbols(sess)["skill_pair_k"])
-    slots = sorted(r for (actor, _), r in skill_slots(sess).items()
-                   if actor == KAEL)
+    slots = sorted(r for (actor, skill), r in skill_slots(sess).items()
+                   if actor == KAEL and knows(sess, actor, skill))
     ks = [rom[base + r] for r in slots]
     return [skill_id(sess, k) for k in ks if k != 0xFF]
 

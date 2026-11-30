@@ -5,5 +5,9 @@
   {"id": 4, "name": "Sentry", "members": [{"id": 1, "enemy_id": 4, "x": 160, "y": 96}]},
   {"id": 5, "name": "Swarm", "members": [{"id": 1, "enemy_id": 3, "x": 64, "y": 88}, {"id": 2, "enemy_id": 3, "x": 128, "y": 104},
                                           {"id": 3, "enemy_id": 3, "x": 192, "y": 88}, {"id": 4, "enemy_id": 3, "x": 256, "y": 104}]},
-  {"id": 6, "name": "Champion", "members": [{"id": 1, "enemy_id": 5, "x": 160, "y": 96}]}
+  {"id": 6, "name": "Champion", "members": [{"id": 1, "enemy_id": 5, "x": 160, "y": 96}]},
+  {"id": 7, "name": "Golem", "members": [{"id": 1, "enemy_id": 6, "x": 160, "y": 96}]},
+  {"id": 8, "name": "Drake", "members": [{"id": 1, "enemy_id": 7, "x": 160, "y": 96}]},
+  {"id": 9, "name": "Bulwark", "members": [{"id": 1, "enemy_id": 8, "x": 160, "y": 96}]},
+  {"id": 10, "name": "Wisp", "members": [{"id": 1, "enemy_id": 9, "x": 160, "y": 96}]}
 ]

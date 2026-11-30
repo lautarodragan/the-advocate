@@ -1,4 +1,5 @@
 [
   {"id": 1, "name": "Death", "priority": 100, "restriction": "do_nothing"},
-  {"id": 2, "name": "Poison", "type": "persists"}
+  {"id": 2, "name": "Poison", "type": "persists"},
+  {"id": 3, "name": "Daze", "type": "ends", "color": 4, "priority": 10, "restriction": "normal", "hold_turn": 3, "auto_release_prob": 0, "release_by_damage": 0, "message_actor": " is dazed.", "message_enemy": " is dazed.", "message_already": " is already dazed.", "message_affected": " is in a daze.", "message_recovery": " shakes off the daze."}
 ]

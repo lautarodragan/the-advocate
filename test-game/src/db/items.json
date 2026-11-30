@@ -274,5 +274,10 @@
   {"id": 297, "name": "Whistle 297", "description": "A trinket.", "price": 48},
   {"id": 298, "name": "Yarn 298", "description": "A trinket.", "price": 49},
   {"id": 299, "name": "Zither 299", "description": "A trinket.", "price": 50},
-  {"id": 300, "name": "Acorn 300", "description": "A trinket.", "price": 1}
+  {"id": 300, "name": "Acorn 300", "description": "A trinket.", "price": 1},
+  {"id": 13, "name": "Ray Blaster", "description": "Fires a ray.", "type": "weapon", "price": 100, "atk_points1": 30, "hit": 100, "actor_set": [false, false, false, false, false, false, true, true, true, false, false, false, false], "attribute_set": [false, false, true]},
+  {"id": 14, "name": "Cleaver", "description": "A heavy blade.", "type": "weapon", "price": 80, "atk_points1": 20, "hit": 100, "actor_set": [false, false, false, false, false, false, true, true, true, false, false, false, false], "attribute_set": [true, false, false]},
+  {"id": 15, "name": "Mending Draught", "description": "Mends an ally, as the skill.", "type": "special", "price": 20, "skill_id": 7, "actor_set": [false, false, false, false, false, false, true, true, false, false, false, false, false]},
+  {"id": 16, "name": "Firebomb", "description": "A blast on one foe.", "type": "special", "price": 20, "skill_id": 26, "actor_set": [false, false, false, false, false, false, true, true, true, false, false, false, false]},
+  {"id": 301, "name": "Steel Gauntlet", "description": "Two-handed, past the 255th.", "type": "weapon", "price": 300, "atk_points1": 40, "two_handed": true, "sp_cost": 3, "critical_hit": 10, "hit": 100, "actor_set": [false, false, false, false, false, false, true, false, false, false, false, false, false], "attribute_set": [false, false, true]}
 ]

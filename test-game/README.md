@@ -85,8 +85,14 @@ Runner, the Brawler and his Champion, the Swarm, the Quartermaster and the
 Squire, who brings Pell; the Nurse, the Medic, the Alchemist, the
 Herbalist and the Mechanic, who hand out items; the Scholar, who teaches
 Kael every skill; the Reaper and the Mourner, who fell the team before
-their battle, and the Hexer, who fells it and sends it to the field. Each
-test names the column its fighter stands in.
+their battle, and the Hexer, who fells it and sends it to the field; the
+Smith, who arms the team with weapons of an attribute against the Golem;
+the Warden, who leaves Kael alone with Heat Barrier against the Drake's
+Flame Field; the Tinker, with special items; the Mason, whose Bulwark no
+attack gets through; the Herald, who teaches a switch skill for the map
+and one for battle; the Armorer, with a weapon past the 255th item; and
+the Lamplighter, whose Wisp has 1 HP. Each test names the column its
+fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a
 map whose folk take seven sprite palettes with the hero.
 And the reading room, whose notice board, low sign, clerk and grove sign
@@ -546,6 +552,23 @@ for them.
                         Potion, the Elixir on the fallen, the SP
                         medicines, the Miracle Drop and the Oil nobody in
                         the team can drink
+    test_battle_attributes.py
+                        a weakness or a resistance multiplies a weapon's
+                        hit and a skill's, and Heat Barrier shifts a rank
+                        for the rest of the battle
+    test_battle_special_items.py
+                        a special item casts its skill without the SP, for
+                        the actors its `actor_set` lets use it
+    test_battle_skill_results.py
+                        the lines under a skill's or an item's: a damage,
+                        a recovery, three lowerings and a condition, and
+                        a kill that lowers nothing after it
+    test_battle_attack_results.py
+                        the line under an attack's: a miss, a hit of zero
+    test_battle_switch_skills.py
+                        a map's switch skill grey in battle, and not chosen
+    test_battle_weapon_past_255.py
+                        a weapon past the 255th item hits as RM2k says
     test_long_list.py   the Scholar's: Kael's skills past the window, which
                         scrolls just enough, and A chooses the one marked
     test_bush.py        the thicket: on a map past palette 3 the hero's
