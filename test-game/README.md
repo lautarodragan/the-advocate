@@ -116,8 +116,12 @@ Tamer, whose pages flash, tint, end the battle and put conditions on the
 enemies; the Assessor, the Mentor, the Looter and the Hoarder, whose
 victories level up, teach and drop; and the Undertaker, the Sage, the
 Healer and the Elder, who move the team's experience with RM2k's own
-commands; and the Pyro, whose Huddle is three Wasps that cover each
-other. The battle plays the database's
+commands; the Pyro, whose Huddle is three Wasps that cover each
+other; and the Conjurer, who arms Kael with the Steel Gauntlet and
+Firestorm against the Coven, whose Imp spends its SP on Hex. And the Inn,
+paved with the one tile of a terrain whose backdrop no battle asks for,
+where a pest's Wasp is fought before the innkeeper's greeting, by a
+cupboard drawn into the background. The battle plays the database's
 song, Vivaldi's RV 540, and the RTP's sound effects the database names.
 Each test names the column its fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a

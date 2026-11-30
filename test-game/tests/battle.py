@@ -832,6 +832,67 @@ def knows(sess, actor, skill):
     return bool(octet & (1 << (r & 7)))
 
 
+# --- the backdrops' numbers --------------------------------------------------
+
+# liblcf's codes, as the dump writes them.
+ENEMY_ENCOUNTER, CHANGE_BATTLE_BG = 10710, 13210
+# `EnemyEncounter`'s backdrop "specific", and the map tree's.
+NAMED, SPECIFIC = 1, 2
+
+
+@functools.lru_cache(maxsize=1)
+def game_backdrops():
+    """The game's backdrops, in the order that gives each its number —what
+    `SCN_BACKDROP` holds, and its place in the `.msu`—: the ones the
+    `EnemyEncounter`s and `ChangeBattleBG`s of the maps, the common events
+    and the troops' pages name, the map tree's and the terrains', sorted by
+    name ignoring case, and left out if `Backdrop/` does not have them. It
+    is the rule of `game_backdrops` in the converter's `scene.rs`, read
+    again from the dump, as A Blurred Line's `scene.game_backdrops` did."""
+    dump = cartridge().dump
+
+    def load(*path):
+        with open(os.path.join(dump, *path)) as file:
+            return json.load(file)
+
+    def named(commands):
+        for c in commands or []:
+            if (c["code"] == ENEMY_ENCOUNTER and len(c["parameters"]) > 2
+                    and c["parameters"][2] == NAMED and c["string"]):
+                yield c["string"]
+            elif c["code"] == CHANGE_BATTLE_BG and c["string"]:
+                yield c["string"]
+
+    every = set()
+    for name in sorted(os.listdir(os.path.join(dump, "maps"))):
+        if name.endswith(".json"):
+            for event in load("maps", name)["events"]:
+                for page in event["pages"]:
+                    every.update(named(page.get("event_commands")))
+    for common in load("db", "commonevents.json"):
+        every.update(named(common.get("event_commands")))
+    for troop in load("db", "troops.json"):
+        for page in troop.get("pages", []):
+            every.update(named(page.get("event_commands")))
+    every.update(m["background_name"] for m in load("maps.json")["maps"]
+                 if m.get("background_type") == SPECIFIC
+                 and m.get("background_name"))
+    every.update(t["background_name"] for t in load("db", "terrains.json")
+                 if t.get("background_name"))
+    folder = os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "Backdrop")
+    files = {os.path.splitext(f)[0].lower() for f in os.listdir(folder)}
+    by_key = {}
+    for name in sorted(every):
+        by_key.setdefault(name.lower(), name)
+    return [by_key[k] for k in sorted(by_key) if k in files]
+
+
+def backdrop_number(name):
+    """`name`'s number among `game_backdrops`."""
+    return [n.lower() for n in game_backdrops()].index(name.lower())
+
+
 # --- the experience ----------------------------------------------------------
 #
 # What the battle leaves when it ends: each actor's experience and level, in

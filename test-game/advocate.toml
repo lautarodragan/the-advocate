@@ -196,8 +196,10 @@ map_pictures = true
 # The still events that change pose, drawn into the background a block per
 # pose: on the anvil, map 15, whose crate would be one but stays an object,
 # since a battle animation falls on it —see `tests/test_animation_flash.py`—;
-# and on the mill, map 19, whose switch panel is one —`tests/test_mill.py`—.
-baked_events = [15, 19]
+# on the mill, map 19, whose switch panel is one —`tests/test_mill.py`—;
+# and on the Inn, map 52, whose chest is one, so a battle there has a
+# cell of the background to give back —`tests/test_inn.py`—.
+baked_events = [15, 19, 52]
 
 [graphics.palette_weight]
 
@@ -241,8 +243,12 @@ troop_effects_in_package = ["Knock"]
 
 [sound_effects.whole]
 
-# Every battle of the game names its backdrop —the arena's and the strip's
-# nodes, the Swarm's encounter—, so the fallback is never drawn; the key is
-# required all the same, and names none of the game's.
+# The backdrop drawn when a battle's own is not in the ROM: one with the
+# "place" backdrop on a map that names none and has no random encounters,
+# whose backdrop is the terrain's under the hero, which the converter
+# cannot know beforehand. The Inn, map 52, is that: paved with the one tile
+# of terrain 2, whose `Tavern` no other battle asks for, so its Pest draws
+# this —see `tests/test_inn.py`—. The Ruins, which the Swarm's encounter
+# names, so the ROM carries it anyway.
 [battle]
-fallback_backdrop = "none"
+fallback_backdrop = "Ruins"
