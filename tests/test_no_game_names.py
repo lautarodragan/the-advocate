@@ -79,6 +79,12 @@ LINE_EXCEPTIONS = {
     ("rm2k-snes/mapdata/src/emit/header.rs", '"; Lashe City ran at 30 frames.'),
     ("rm2k-snes/mapdata/src/record.rs",
      '"; fourteen maps and no more: with the whole of Lashe City it is 33"'),
+    # The test game's `People3` is EasyRPG's RTP file of that name (its
+    # AUTHORS.md), not A Blurred Line's CharSet. The case needs a CharSet no
+    # leader and no event of the yard uses, and the others it carries are
+    # taken: People1 by the actors, People2 and Nobody by the other routes,
+    # Object1 by the chest.
+    ("test-game/tests/test_routes.py", '("graphic-hero-own", "People3 0",'),
 }
 
 # Files that are not text, or that are not ours: the pictures, the test
