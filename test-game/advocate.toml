@@ -127,7 +127,7 @@ flags = ["--no-title"]
 cases = []
 excluded_cases = []
 
-# The reading room, map 21, alone, drawn with `Dusk` from the start
+# The reading room, map 21, and the outfitter's, drawn with `Dusk` from the start
 # —`system`—: a System whose window is one colour, so every line of a box
 # has the same background and the cartridge carries one line of it,
 # `WINDOW_BACKDROP_LINES` 1, which `prime_line` copies under all of them.
@@ -135,8 +135,16 @@ excluded_cases = []
 # side; a game draws its windows over one colour with its System or with
 # `[windows.background]`, both the whole game's, which is why this is a
 # cartridge key. See `tests/test_plain_window.py`.
+#
+# And a System whose windows take few tiles leaves the shop room for its
+# party's window, `Window_ShopParty`, objects right after the windows' own
+# tiles in what coming back to the map restores. The RTP's System takes
+# more than that room, so `release` shows no party —its `converter.log`
+# says so—, and this cartridge is where the party is drawn: it starts at
+# the outfitter's, map 54, whose gate leads to the reading room. See
+# `tests/test_shop_party.py`.
 [cartridges.plain-window]
-start_map = 21
+start_map = 54
 party = []
 maps = [21]
 system = "Dusk"

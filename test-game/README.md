@@ -121,7 +121,9 @@ song, Vivaldi's RV 540, and the RTP's sound effects the database names.
 Each test names the column its fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a
 map whose folk take sprite palettes past the third. And the observatory, a
-slab of grass with a save point in a sky that scrolls on its own.
+slab of grass with a save point in a sky that scrolls on its own; and the
+outfitter's, where Wren brings Bartholomew and Ossie to try on four coats,
+and whose gate leads to the reading room.
 And the reading room, whose notice board, low sign, clerk and grove sign
 put the message window in every place, with and without its background,
 with its arrow, a choice's bar, a face beside it and the layer above under
@@ -182,7 +184,8 @@ bought.
                         its twin, `no-ink` with the reading room alone,
                         whose boxes type no colour, `plain-window` with it
                         drawn with `Dusk`, a window over one colour, and
-                        `lint` with every
+                        the outfitter's, whose shop has room for its
+                        party, and `lint` with every
                         flag the runtime assembles code on, for the root's
                         `just lint`
     menus/              the custom menus `advocate.toml`'s `[menus]` names:
@@ -533,6 +536,9 @@ which only that game had:
                         re-greeting, selling and buying past the list's
                         window, every switch frame by frame, and the
                         opening on a whole frame
+    test_shop_party.py  the shop's party window at the outfitter's, on
+                        `plain-window`: who greys out, the arrows, the "E"
+                        and the walk
     test_skills_menu.py Skill with the camp's four: the lists, the scroll,
                         a description in two lines, the grey ones, switch
                         skills and their common event, heals in RM2k's
