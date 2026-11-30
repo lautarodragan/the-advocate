@@ -35,7 +35,11 @@ the middle whose events swap its ChipSet for a winter's and for one that
 lets the hero through the hedge, and back. And the forest, 30x22: 2x2
 trees whose crowns the hero walks behind and whose trunks block, a pond with deep water in the middle and a dirt path, on
 its own ChipSet entry, the Exterior with those trunks and the water not
-walkable. The showcase's ChipSet gives its first four tiles a
+walkable. And the workshop, 40x30 of the meadow's grass, where the
+tester's event and command cases happen: a Mover, a Still who says two
+boxes, a chest that shows by a variable and opens with the Key, and a
+Director with no graphic whose autostart pages, chosen by variable 2210, are
+what a case asks the map to do once it is there. The showcase's ChipSet gives its first four tiles a
 terrain each. And the crossing, four cells
 with two events standing on each, where every one whose trigger matches
 fires. And a common event that shows a box with escapes the console
@@ -99,7 +103,7 @@ the game starts:
   tests land;
 * **the tester**, the board right below the hero, who faces it on boot: the
   cases, grouped —boxes, variables, events, maps, hero and keys,
-  letters— four options a menu, the last one "More" when there are more.
+  letters, battle, commands— four options a menu, the last one "More" when there are more.
   A case runs there, with the hero on the start cell, as the harness ran
   it at boot: the board calls its page on the shelf, an event with no
   graphic in the top left corner's bush;
@@ -262,6 +266,20 @@ And on the same day, for what no test of A Blurred Line looked at:
                         a battle animation on the anvil's still events
                         drawn with a ChipSet tile —one on itself, one
                         named by id— flashes them and not the hero
+
+And from A Blurred Line's events and commands, on 2026-11-29, on the
+workshop:
+
+    test_chained_boxes.py
+                        the Still's two boxes of four lines, a map's own
+                        text: the second found past the first in the
+                        block, and started by the A that closes the first
+    test_chest.py       a page's conditions by a variable and by an item:
+                        the chest is not there, closed, or open with the
+                        Key
+    test_variables.py   (two more) a character's map cell, the hero's and
+                        an event's after a route, and `ChangeEventLocation`
+                        with the cell in two variables
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

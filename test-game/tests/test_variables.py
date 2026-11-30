@@ -203,3 +203,39 @@ def test_a_variable_from_an_item_count(core):
     sess = ran(core, "variables-item-count")
     read = [sess.variable(v) for v in (17, 39, 40, 41, 21)]
     assert read == [13, 18, 12, 1, 4]
+
+
+def test_a_character_s_cell_on_the_map(core):
+    """`ControlVars` with a character's map cell —1 and 2 of class 6—: the
+    hero's, where the case's `Teleport` put them on the workshop, (22, 12),
+    and the Mover's, event 1, after a `MoveEvent` walked him four cells down
+    from (24, 9) and `ProceedWithMovement` waited for it: (24, 13), the live
+    cell and not the one the map brings. It is what A Blurred Line's maps
+    49, 52 and 54 read to follow the Lashe City car. The case puts 2210 at 1
+    and goes there; the workshop's Director, event 4, has the page that
+    asks for it, as a map's cutscene does: a page that jumped to another
+    map still names its events by the ids of its own —`MapEvents::after_jump`
+    in the event compiler—, so the case cannot name the Mover itself.
+
+    Seen red in A Blurred Line, where these were `var-hero-x` and
+    `var-event-and`: with `var_character_hero` reading the y for the x, and
+    with `ev_pos_buf` read at the x's offset for the y."""
+    sess = ran(core, "variables-cells")
+    read = [sess.variable(v) for v in (2204, 2205, 2206, 2207)]
+    assert read == [22, 12, 24, 13], (
+        "the hero and the Mover after his route gave %s" % read)
+
+
+def test_an_event_placed_by_variables(core):
+    """`ChangeEventLocation` with the cell in two variables, the other
+    branch of `CommandChangeEventLocation`, which A Blurred Line's stones
+    minigame, on its map 11, needs: the Director's page for 2210 at 2 puts 18
+    and 17 in 2201 and 2202 and only then moves the Still, event 2, from
+    (16, 12). Seen red in
+    A Blurred Line, as `place-var`, adding one to the y in `op_place_var`
+    and reading the y's variable for the x."""
+    sess = ran(core, "variables-place")
+    # The ROM numbers a map's events from zero, in the order of their ids.
+    still = 1
+    assert sess.event(still) == (18, 17), (
+        "the Still is at %s" % (sess.event(still),))

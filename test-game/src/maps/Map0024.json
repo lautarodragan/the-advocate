@@ -1,0 +1,133 @@
+{
+  "chipset_id": 1,
+  "width": 40,
+  "height": 30,
+  "events": [
+    {
+      "id": 1,
+      "name": "Mover",
+      "x": 24,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "I go where I am sent."}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Still",
+      "x": 16,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "I stand where I am put, and I say"},
+            {"code": "ShowMessage_2", "string": "two boxes of four lines each, one"},
+            {"code": "ShowMessage_2", "string": "right after the other: what a map's"},
+            {"code": "ShowMessage_2", "string": "own text is, in the cartridge."},
+            {"code": "ShowMessage", "string": "This is the second box. It starts"},
+            {"code": "ShowMessage_2", "string": "as soon as the first one closes,"},
+            {"code": "ShowMessage_2", "string": "and its bytes start past the"},
+            {"code": "ShowMessage_2", "string": "first one's in the block."}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Chest",
+      "x": 20,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false},
+            "variable_id": 2203,
+            "variable_value": 8
+          },
+          "character_name": "Object1",
+          "character_index": 7,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "It's locked."}
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": false, "item": true, "actor": false, "timer": false},
+            "item_id": 21
+          },
+          "character_name": "Object1",
+          "character_index": 7,
+          "character_direction": "up",
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "The key opened it. It's empty."}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Director",
+      "x": 1,
+      "y": 1,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false},
+            "variable_id": 2210,
+            "variable_value": 1
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2204, 2204, 0, 6, 10001, 1]},
+            {"code": "ControlVars", "parameters": [0, 2205, 2205, 0, 6, 10001, 2]},
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 2, 2, 2, 2]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlVars", "parameters": [0, 2206, 2206, 0, 6, 1, 1]},
+            {"code": "ControlVars", "parameters": [0, 2207, 2207, 0, 6, 1, 2]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false},
+            "variable_id": 2210,
+            "variable_value": 2
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2201, 2201, 0, 0, 18, 0]},
+            {"code": "ControlVars", "parameters": [0, 2202, 2202, 0, 0, 17, 0]},
+            {"code": "ChangeEventLocation", "parameters": [2, 1, 2201, 2202]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        }
+      ]
+    }
+  ]
+}
