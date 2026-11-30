@@ -434,6 +434,23 @@
           ]
         }
       ]
+    },
+    {
+      "id": 17,
+      "name": "Stillroom Shelf",
+      "x": 5,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "The stillroom shelf: two Still Draughts."},
+            {"code": "ChangeItems", "parameters": [0, 0, 304, 0, 2]}
+          ]
+        }
+      ]
     }
   ]
 }

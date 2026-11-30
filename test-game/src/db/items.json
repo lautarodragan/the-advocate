@@ -284,5 +284,6 @@
   {"id": 301, "name": "Steel Gauntlet", "description": "Two-handed, past the 255th.", "type": "weapon", "price": 300, "atk_points1": 40, "two_handed": true, "sp_cost": 3, "critical_hit": 10, "hit": 100, "actor_set": [false, false, false, false, false, false, true, false, false, false, false, false, false], "attribute_set": [false, false, true]},
   {"id": 17, "name": "Charm", "description": "A tune's gift.", "type": "accessory", "price": 10, "def_points1": 5, "actor_set": [false, false, false, false, false, false, false, true, false, false, false, false, false]},
   {"id": 18, "name": "Band", "description": "Another tune's gift.", "type": "accessory", "price": 10, "spi_points1": 5, "actor_set": [false, false, false, false, false, false, false, true, false, false, false, false, false]},
-  {"id": 19, "name": "Draught", "description": "Heals 50 HP.", "type": "medicine", "price": 10, "recover_hp": 50}
+  {"id": 19, "name": "Draught", "description": "Heals 50 HP.", "type": "medicine", "price": 10, "recover_hp": 50},
+  {"id": 304, "name": "Still Draught", "description": "Casts a steady mend.", "type": "special", "price": 30, "skill_id": 71, "actor_set": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false]}
 ]

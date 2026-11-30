@@ -143,7 +143,8 @@ four digits wide—; a barrel of stores, a larder, a heap of trinkets, a
 pedlar and a junk dealer whose items go past the cartridge's 255th, and an
 armourer with the shops' second set of words; Ossie, who joins worn
 out, and Pim, who takes the Hero's place, for a party of four with skills
-to use from the menu; a medicine chest; a wasp nest to fight at; a night
+to use from the menu; a medicine chest, and a stillroom shelf whose
+draughts heal the same every time; a wasp nest to fight at; a night
 watch who takes saving, the menu or running away off-limits; a fire-eater
 whose tricks singe the party, knock Bartholomew out or poison everyone;
 and a tinker whose two shops in a row tell the page whether something was
@@ -535,7 +536,9 @@ which only that game had:
                         revive
     test_medicines.py   medicines, a special item, an item of three uses
                         and a material, from the menu, with their actor
-                        choice
+                        choice; who casts the special item, told by a heal
+                        that rolls nothing; a pill's agility in a battle
+                        and in a save, and no material in the battle's list
     test_party_panel.py the menu's party of four scrolling a row, and the
                         party's conditions where the rows say Normal
     test_skills_weapons.py

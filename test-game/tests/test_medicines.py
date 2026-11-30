@@ -11,8 +11,11 @@ medicine chest's: two Hardtacks (30 HP; Bartholomew, a cook, will not eat
 one), a Mulled Wine (20 SP), two Cloudy Draughts (a special item that casts
 Cloudy Mend; Pim may not use them), an Ember Feather (gets the fallen up,
 and is of no use to a standing one) and two Agility Pills (a material); the
-barrel's Tonic has three sips. The fire-eater's small trick hurts everyone
-and his big finish knocks Bartholomew out.
+barrel's Tonic has three sips; the stillroom shelf, left of above the
+fire-eater, two Still Draughts, whose skill rolls nothing, so what it heals
+says who cast it. The fire-eater's small trick hurts everyone and his big
+finish knocks Bartholomew out; the wasp nest is a battle to see a pill's
+agility in, and the save point a save for it to travel in.
 
 All in hardware frames: with the menu open `ticks` does not advance.
 
@@ -20,23 +23,28 @@ A Blurred Line's `test_menu_heal_drawing.py`, `test_menu_special_items.py`,
 `test_item_uses.py` and `test_materials.py`, in the ports, until
 2026-11-30, where the party, the HP and the inventory came from test pages
 or were written in RAM, and the item of three uses was a copy of the ROM
-with a byte changed.
+with a byte changed; and who casts, told there by the mean of five heals
+with a caster put at level 50 in RAM, and the pill before a battle and
+before a save, with the ROM's save reset by hand.
 """
 
 from battle import exp_and_level, hp, sp
 from play import (BIG_FINISH, SMALL_TRICK, TITLE_HEADROOM, CAMP_LANDING,
-                  forget_saves, load, open_the_pause_menu, save_at_the_camp,
-                  step, the_whole_camp)
+                  close_the_boxes, forget_saves, load, open_the_pause_menu,
+                  save_at_the_camp, step, talk, the_whole_camp)
 import pytest
 from rm2k_snes_harness import core_name
 import rules
 from screens import compare, press, settle
+from test_battle_special_items import item_id, open_the_items
+from test_skills_weapons import into_the_nest
 
 WREN, BARTHOLOMEW, OSSIE, PIM = 11, 12, 15, 16
 PARTY = (WREN, BARTHOLOMEW, OSSIE, PIM)
 HARDTACK, WINE, DRAUGHT, FEATHER, PILL = 269, 270, 271, 272, 273
 TONIC = 291
 DRAUGHT_SKILL = 57
+STILL, STILL_SKILL = 304, 71
 
 
 def count(sess, number):
@@ -44,7 +52,7 @@ def count(sess, number):
 
 
 def carried(sess):
-    return [n for n in range(1, 301) if count(sess, n)]
+    return [n for n in range(1, STILL + 1) if count(sess, n)]
 
 
 def fighter(sess, actor):
@@ -215,6 +223,64 @@ def test_the_items_screen_shows_the_draught_in_white(core):
     compare(sess, "items-draught", core, "the cursor on the Cloudy Draught, white")
 
 
+# Who casts a special item, told apart by what it heals. The Cloudy
+# Draught rolls, and each camper's range overlaps the next one's —Pim's 21
+# to 25 and Bartholomew's 23 to 28—, so a heal inside Bartholomew's says
+# little: the Still Draught's Still Mend rolls nothing —its variance is 0—,
+# and what it heals is `20 + spirit / 4` of the caster: Bartholomew 25, Pim
+# 23, Ossie and Wren 22.
+
+
+def still_heal(sess, caster):
+    who = fighter(sess, caster)
+    low, high = rules.skill_range(STILL_SKILL, who, who)
+    assert low == high, "Still Mend rolls: %d to %d" % (low, high)
+    return low
+
+
+def at_the_shelf(sess):
+    """From above the fire-eater, (6, 8), the stillroom shelf on the left,
+    and its box closed: two Still Draughts."""
+    talk(sess, "left")
+    close_the_boxes(sess)
+    assert count(sess, STILL) == 2
+    return sess
+
+
+def test_the_caster_is_the_highest_level_who_may_use_it(core):
+    """Wren singed, and a Still Draught on her: it heals Bartholomew's 25,
+    the highest level who can act and whom its `actor_set` lets use it
+    —`GetHighestLeveledActorWhoCanUse`—, and not the 22 of Wren, who is
+    both the one chosen and the leader, nor Pim's 23."""
+    sess = at_the_shelf(the_whole_camp(core, SMALL_TRICK))
+    heals = {a: still_heal(sess, a) for a in PARTY}
+    assert heals[BARTHOLOMEW] not in (heals[WREN], heals[OSSIE], heals[PIM]), heals
+    choice_for(sess, STILL)
+    before = hp(sess, WREN)
+    sps = {a: sp(sess, a) for a in PARTY}
+    use_on(sess, WREN)
+    assert hp(sess, WREN) - before == heals[BARTHOLOMEW], (
+        "the Still Draught healed Wren %d, and cast by each it heals %r"
+        % (hp(sess, WREN) - before, heals))
+    assert {a: sp(sess, a) for a in PARTY} == sps, "the draught spent SP"
+    assert count(sess, STILL) == 1
+
+
+def test_with_the_highest_fallen_the_caster_is_not_one_left_out(core):
+    """Bartholomew knocked out cannot act, and Pim, level 8, is left out by
+    the draught's `actor_set`: Ossie, level 4, casts it, and Wren gets his
+    22 and not Pim's 23."""
+    sess = at_the_shelf(the_whole_camp(core, SMALL_TRICK, BIG_FINISH))
+    heals = {a: still_heal(sess, a) for a in PARTY}
+    assert heals[OSSIE] != heals[PIM], heals
+    choice_for(sess, STILL)
+    before = hp(sess, WREN)
+    use_on(sess, WREN)
+    assert hp(sess, WREN) - before == heals[OSSIE], (
+        "the Still Draught healed Wren %d, and cast by each it heals %r"
+        % (hp(sess, WREN) - before, heals))
+
+
 # --- several uses ---------------------------------------------------------------
 
 
@@ -295,6 +361,79 @@ def test_the_pill_is_no_use_to_the_fallen(core):
     use_on(sess, BARTHOLOMEW)
     assert grown(sess, BARTHOLOMEW)[-1] == 0
     assert count(sess, PILL) == 2
+
+
+def out_of_the_menu(sess):
+    """B until the pause menu is closed, and the hero has control."""
+    for _ in range(4):
+        if not sess.byte("menu_open"):
+            break
+        press(sess, "b", TITLE_HEADROOM)
+    assert not sess.byte("menu_open"), "B did not close the menu"
+    sess.until_control()
+
+
+def a_pill_for_wren(core):
+    """The whole camp, and a pill on Wren from the menu, back on the map
+    beside Pim's cell, (6, 7)."""
+    sess = choice_for(the_whole_camp(core), PILL)
+    use_on(sess, WREN)
+    assert grown(sess, WREN)[-1] == 1
+    out_of_the_menu(sess)
+    return sess
+
+
+def test_the_raised_agility_is_the_battles(core):
+    """What the pill adds is seen by everything that asks for a parameter,
+    because `level_param` adds it: in the wasp nest's battle Wren has one
+    more agility than RM2k's rule gives her for her level and her vest
+    —`rules.actor`—, and the three who took nothing, the same."""
+    sess = a_pill_for_wren(core)
+    fight = into_the_nest(sess)
+    agility = [fight.slot(k, "BA_AGI") for k in range(len(PARTY))]
+    of_rm2k = [fighter(sess, a).agility for a in PARTY]
+    assert agility == [of_rm2k[0] + 1] + of_rm2k[1:], (
+        "the battle gave %r agility and RM2k, without the pill, %r"
+        % (agility, of_rm2k))
+
+
+def test_the_battle_list_offers_no_materials(core):
+    """`Game_Party::IsItemUsable` with the battle open: a material, no. In
+    the nest's battle Wren's list is what she may use of what the party
+    carries, and the two pills are not in it."""
+    sess = the_whole_camp(core)
+    assert count(sess, PILL) == 2
+    assert rules.items_usable_in_battle([PILL]) == []
+    fight = into_the_nest(sess)
+    open_the_items(fight)
+    listed = [item_id(sess, fight.word(fight.s["BA_ITEM_LIST"] + 2 * n))
+              for n in range(fight.byte("BA_ITEM_N"))]
+    assert listed, "Wren's list is empty, and the camp carries medicines"
+    assert PILL not in listed, listed
+    assert set(listed) <= set(rules.items_usable_in_battle(carried(sess))), listed
+
+
+def test_the_raised_agility_travels_in_the_save(core):
+    """The pill on Wren, the camp's save point, and Continue from the
+    title: what it added and the spent pill come back from the SRAM, as
+    RM2k's `*_mod` in the save."""
+    if core_name(core) == "bsnes":
+        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
+    sess = a_pill_for_wren(core)
+    try:
+        # From beside Pim's cell, (6, 7), back to the landing.
+        step(sess, "down")
+        step(sess, "right", 5)
+        sess.walk_until_blocked("right")
+        assert sess.cell() == CAMP_LANDING, sess.cell()
+        save_at_the_camp(sess, 0)
+        load(sess, 0)
+        assert grown(sess, WREN) == [0, 0, 0, 0, 0, 1], (
+            "what the pill added did not come back from the SRAM: %r"
+            % grown(sess, WREN))
+        assert count(sess, PILL) == 1
+    finally:
+        forget_saves(sess)
 
 
 # --- the actor choice itself ------------------------------------------------------
