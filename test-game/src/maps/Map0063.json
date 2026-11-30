@@ -1,0 +1,357 @@
+{
+  "chipset_id": 1,
+  "width": 40,
+  "height": 30,
+  "events": [
+    {
+      "id": 1,
+      "name": "Lantern 1",
+      "x": 6,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "character_name": "Object1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2392, 2392, 0, 6, 10001, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 0, 6, 10005, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 2, 1, 2392, 0]},
+            {"code": "ConditionalBranch", "parameters": [1, 2393, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2394, 2394, 0, 0, 1, 0], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Lantern 2",
+      "x": 10,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "character_name": "Object1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2392, 2392, 0, 6, 10001, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 0, 6, 10005, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 2, 1, 2392, 0]},
+            {"code": "ConditionalBranch", "parameters": [1, 2393, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2394, 2394, 0, 0, 2, 0], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Lantern 3",
+      "x": 14,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "character_name": "Object1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2392, 2392, 0, 6, 10001, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 0, 6, 10005, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 2, 1, 2392, 0]},
+            {"code": "ConditionalBranch", "parameters": [1, 2393, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2394, 2394, 0, 0, 3, 0], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Lantern 4",
+      "x": 18,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "character_name": "Object1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2392, 2392, 0, 6, 10001, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 0, 6, 10005, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 2, 1, 2392, 0]},
+            {"code": "ConditionalBranch", "parameters": [1, 2393, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2394, 2394, 0, 0, 4, 0], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Lantern 5",
+      "x": 22,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "character_name": "Object1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2392, 2392, 0, 6, 10001, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 0, 6, 10005, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 2, 1, 2392, 0]},
+            {"code": "ConditionalBranch", "parameters": [1, 2393, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2394, 2394, 0, 0, 5, 0], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Lantern 6",
+      "x": 26,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "character_name": "Object1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2392, 2392, 0, 6, 10001, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 0, 6, 10005, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 2, 1, 2392, 0]},
+            {"code": "ConditionalBranch", "parameters": [1, 2393, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2394, 2394, 0, 0, 6, 0], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Lantern 7",
+      "x": 30,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "character_name": "Object1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2392, 2392, 0, 6, 10001, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 0, 6, 10005, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 2, 1, 2392, 0]},
+            {"code": "ConditionalBranch", "parameters": [1, 2393, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2394, 2394, 0, 0, 7, 0], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Lantern 8",
+      "x": 6,
+      "y": 18,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "character_name": "Object1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2392, 2392, 0, 6, 10001, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 0, 6, 10005, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 2, 1, 2392, 0]},
+            {"code": "ConditionalBranch", "parameters": [1, 2393, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2394, 2394, 0, 0, 8, 0], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Lantern 9",
+      "x": 10,
+      "y": 18,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "character_name": "Object1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2392, 2392, 0, 6, 10001, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 0, 6, 10005, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 2, 1, 2392, 0]},
+            {"code": "ConditionalBranch", "parameters": [1, 2393, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2394, 2394, 0, 0, 9, 0], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Lantern 10",
+      "x": 14,
+      "y": 18,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "character_name": "Object1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2392, 2392, 0, 6, 10001, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 0, 6, 10005, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 2, 1, 2392, 0]},
+            {"code": "ConditionalBranch", "parameters": [1, 2393, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2394, 2394, 0, 0, 10, 0], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Lantern 11",
+      "x": 18,
+      "y": 18,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "character_name": "Object1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2392, 2392, 0, 6, 10001, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 0, 6, 10005, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 2, 1, 2392, 0]},
+            {"code": "ConditionalBranch", "parameters": [1, 2393, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2394, 2394, 0, 0, 11, 0], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Lantern 12",
+      "x": 22,
+      "y": 18,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "character_name": "Object1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2392, 2392, 0, 6, 10001, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 0, 6, 10005, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 2, 1, 2392, 0]},
+            {"code": "ConditionalBranch", "parameters": [1, 2393, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2394, 2394, 0, 0, 12, 0], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Lantern 13",
+      "x": 26,
+      "y": 18,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "character_name": "Object1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2392, 2392, 0, 6, 10001, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 0, 6, 10005, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 2, 1, 2392, 0]},
+            {"code": "ConditionalBranch", "parameters": [1, 2393, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2394, 2394, 0, 0, 13, 0], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Lantern 14",
+      "x": 30,
+      "y": 18,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "character_name": "Object1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2392, 2392, 0, 6, 10001, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 0, 6, 10005, 1]},
+            {"code": "ControlVars", "parameters": [0, 2393, 2393, 2, 1, 2392, 0]},
+            {"code": "ConditionalBranch", "parameters": [1, 2393, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2394, 2394, 0, 0, 14, 0], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"}
+          ]
+        }
+      ]
+    }
+  ]
+}

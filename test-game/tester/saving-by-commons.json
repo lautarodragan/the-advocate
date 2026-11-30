@@ -1,0 +1,20 @@
+{
+  "event_commands": [
+    {"code": "ControlVars", "parameters": [0, 2391, 2391, 0, 0, 1, 0]},
+    {"code": "Wait", "parameters": [5]},
+    {"code": "ControlSwitches", "parameters": [0, 1957, 1957, 0]},
+    {"code": "ControlVars", "parameters": [0, 2391, 2391, 0, 0, 2, 0]},
+    {"code": "Wait", "parameters": [5]},
+    {"code": "ControlSwitches", "parameters": [0, 1957, 1957, 1]},
+    {"code": "ControlSwitches", "parameters": [0, 1958, 1958, 0]},
+    {"code": "ControlVars", "parameters": [0, 2391, 2391, 0, 0, 3, 0]},
+    {"code": "Wait", "parameters": [5]},
+    {"code": "ChangeSaveAccess", "parameters": [0]},
+    {"code": "ControlVars", "parameters": [0, 2391, 2391, 0, 0, 4, 0]},
+    {"code": "Wait", "parameters": [5]},
+    {"code": "ControlSwitches", "parameters": [0, 1958, 1958, 1]},
+    {"code": "ChangeSaveAccess", "parameters": [0]},
+    {"code": "ControlVars", "parameters": [0, 2391, 2391, 0, 0, 5, 0]},
+    {"code": "Wait", "parameters": [5]}
+  ]
+}

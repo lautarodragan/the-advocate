@@ -230,5 +230,49 @@
       {"code": "ControlSwitches", "parameters": [0, 1806, 1806, 1]},
       {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Estro6-1"}
     ]
+  },
+  {
+    "id": 33,
+    "name": "Forbidding",
+    "trigger": "parallel",
+    "event_commands": [
+      {"code": "ConditionalBranch", "parameters": [0, 1957, 0, 0, 0, 0]},
+      {"code": "ChangeSaveAccess", "parameters": [0], "indent": 1},
+      {"code": "END", "indent": 1},
+      {"code": "EndBranch"}
+    ]
+  },
+  {
+    "id": 34,
+    "name": "Allowing",
+    "trigger": "parallel",
+    "switch_flag": true,
+    "switch_id": 1958,
+    "event_commands": [
+      {"code": "ChangeSaveAccess", "parameters": [1]}
+    ]
+  },
+  {
+    "id": 35,
+    "name": "Errand",
+    "trigger": "parallel",
+    "switch_flag": true,
+    "switch_id": 1959,
+    "event_commands": [
+      {"code": "ControlSwitches", "parameters": [0, 1959, 1959, 1]},
+      {"code": "ShowMessage", "string": "The errand's first note."},
+      {"code": "ShowMessage", "string": "And its second, sent again."}
+    ]
+  },
+  {
+    "id": 36,
+    "name": "Drizzle",
+    "trigger": "parallel",
+    "switch_flag": true,
+    "switch_id": 1960,
+    "event_commands": [
+      {"code": "PlaySound", "parameters": [100, 100, 50], "string": "Chime1"},
+      {"code": "Wait", "parameters": [30]}
+    ]
   }
 ]

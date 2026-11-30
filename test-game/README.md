@@ -133,7 +133,13 @@ and two gates lead to the reading room and to the observatory. And the
 kiosk, a bare room that plays nothing, where a jukebox plays the
 musicians' theme and then three sound effects on the same frame, and a
 speaker plays one alone: with MSU-1, the theme from its track and the
-effects from the `.msu`.
+effects from the `.msu`. And the belfry, the same bare room, where a bell
+rings again before its last ring has died out and a messenger sends the
+errand, a parallel common event that turns its own switch off between two
+messages; and the street, 40x30, with fourteen doors that each look at
+the hero every frame from a parallel page, where a drizzle —another
+parallel common event— chimes when the guide turns its switch on on the
+way there.
 And the reading room, whose notice board, low sign, clerk and grove sign
 put the message window in every place, with and without its background,
 with its arrow, a choice's bar, a face beside it and the layer above under
@@ -750,10 +756,26 @@ workshop:
                         parents into the ROM's table: the vault forbids
                         saving and escaping on entering it, a map that
                         allows gives back what a page forbade, a jump to
-                        the same map keeps it, and so does loading a save
+                        the same map keeps it, and so does loading a save;
+                        and a parallel common event that allows saving
+                        gives it back on entering the vault
     test_parallels.py   the list of parallel events follows the active
                         page: the vault's Sentry and Spy leave it and
-                        come back as the Lever turns their switches
+                        come back as the Lever turns their switches; and
+                        the street's fourteen parallels keep the frame
+                        while the hero walks and the camera scrolls
+    test_parallel_commons.py
+                        parallel common events that only read switches
+                        and write the save permission, one without a
+                        switch: run when what they read or write changes;
+                        and the errand, frozen at its cursor with its own
+                        switch off, and resumed there
+    test_parallel_effects.py
+                        the belfry's bell, rung again before it ends,
+                        takes the free voice and the last ring ends whole;
+                        and the drizzle's chime sounds on the street, in
+                        whose package it goes because the guide turns its
+                        switch on right before the teleport there
     test_autofire.py    X held is A's autofire, which RM2k does not have:
                         five boxes closed, four frames on and four off,
                         the real A wins, and releasing X at any phase
