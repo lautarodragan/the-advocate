@@ -401,3 +401,39 @@ def step(sess, direction, cells=1, limit=60):
         if not sess.byte("step_left"):
             break
         sess.advance()
+
+
+# The fire-eater's tricks, left of below the landing.
+SMALL_TRICK, BIG_FINISH, SMOKE = 0, 1, 2
+
+
+def the_fire_eater(sess, trick, direction="left"):
+    """From below the landing, left to the fire-eater —or `direction` from
+    elsewhere—, his question
+    answered with `trick` and its box closed: the small one takes 57 HP
+    from everyone, the big finish knocks Bartholomew out, the smoke poisons the
+    party."""
+    talk(sess, direction)
+    # His question and its three answers fit one box: the choice is in it.
+    choose(sess, trick)
+    close_the_boxes(sess)
+
+
+def the_whole_camp(core, *tricks):
+    """The campers, the barrel, the medicine chest, Ossie, and Pim in the
+    Hero's place —a party of four, RM2k's most: Wren, Bartholomew, Ossie
+    and Pim—, and then the fire-eater's `tricks`, in order. The hero ends
+    above the fire-eater."""
+    sess = with_the_stores(core, campers=True)
+    step(sess, "up", 3)                 # beside the pedlar
+    talk(sess, "left")                  # the medicine chest
+    close_the_boxes(sess)
+    step(sess, "down")
+    talk(sess, "right")                 # Ossie
+    close_the_boxes(sess)
+    talk(sess, "left")                  # Pim
+    close_the_boxes(sess)
+    assert list(sess.party()) == [11, 12, 15, 16], sess.party()
+    for trick in tricks:                # the fire-eater, below Pim's cell
+        the_fire_eater(sess, trick, "down")
+    return sess

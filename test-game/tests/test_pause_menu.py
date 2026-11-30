@@ -31,7 +31,7 @@ from battle import frames_until_back, frames_until_reset, hp
 from play import (CAMP_LANDING, boot, MEADOW, START, TITLE_HEADROOM, choose,
                   cursor_to, forget_saves, go_to, load, menu_row,
                   open_the_pause_menu, pass_title, save_at_the_camp, step,
-                  tap, talk, with_the_stores)
+                  tap, talk, the_fire_eater, SMALL_TRICK, with_the_stores)
 
 SETTLE = 40
 
@@ -169,10 +169,7 @@ def test_the_menu_shows_the_hp_an_event_left(core):
     never moved, because the HP were baked into the row's block. The three
     digits are written by the ROM from `FAR_HP`."""
     sess = the_party(core)
-    talk(sess, "left")
-    sess.until("the box", sess.box_up, 300)
-    sess.press("a")
-    sess.until_control()
+    the_fire_eater(sess, SMALL_TRICK)
     for actor, left in SINGED.items():
         assert hp(sess, actor) == left, (
             "actor %d has %d HP and not %d" % (actor, hp(sess, actor), left))
