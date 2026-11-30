@@ -87,6 +87,12 @@ LINE_EXCEPTIONS = {
     ("test-game/tests/test_routes.py", '("graphic-hero-own", "People3 0",'),
 }
 
+# Whole files that may: the fair, map 49 of the test game, walks People3's
+# characters among People1's and People2's to fill more slots than the
+# sprite bank holds; its People3 is EasyRPG's RTP file, as above, and a map
+# names its CharSets in data, not in comments.
+EXCEPTIONS.add("test-game/src/maps/Map0049.json")
+
 # Files that are not text, or that are not ours: the pictures, the test
 # game's music and sounds, and the lock.
 NOT_TEXT = (".png", ".mid", ".wav", ".lock")
