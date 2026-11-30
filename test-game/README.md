@@ -56,6 +56,9 @@ battle and is raised. And the arena, where battles are fought: its team —Kael,
 Tobb— is the party on arriving, a drummer changes how often beasts come,
 and below its fence the field, an area of the tree whose Wasps come every
 eight steps or so; and the strip, a field where they come on every step.
+The arena's fighters, each a battle when talked to: the Sentry, the
+Runner, the Brawler and his Champion, the Swarm, the Quartermaster and the
+Squire, who brings Pell; each test names the column its fighter stands in.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -276,6 +279,17 @@ for them.
                         `ChangeEncounterSteps` of 10 and of 0, the arena's
                         8 back on entering it again, and the command on
                         the meadow, which has no troop
+    test_battle.py      the Sentry's battle: the HP and SP the team starts
+                        with, every action's books and range, the
+                        critical, the skills —damage, switch, healing,
+                        parameters—, the handlers, fleeing, the averages
+                        of thirty hits, the menu's order, and Pell, who
+                        knows no skill
+    test_battle_screens.py
+                        the screens: the Swarm over the backdrop its
+                        encounter names, a target, the Sentry over the
+                        arena's, the items, the skills, and the arena
+                        given back after a battle
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

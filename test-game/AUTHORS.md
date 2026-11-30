@@ -31,6 +31,7 @@ this file: the RTP's `COPYING`, unchanged.
 | `Panorama/Stars.png` | 2026 | this project | CC0 | none | ours: a 320x240 night sky that loops on x —bands of blue, stars, a moon and hills—, 11 colours, drawn by a script for `tests/test_terrace.py` |
 | `Panorama/Dawn.png` | 2026 | this project | CC0 | none | ours: a 320x240 dawn —bands from purple to yellow, a sun, clouds and hills—, 8 colours, drawn by a script for `tests/test_panorama_swap.py` |
 | `Backdrop/Arena.png` | 2026 | this project | CC0 | none | ours: a 320x160 battle backdrop —a dusk sky, a stone wall with arches and banners, a sand floor with a ring—, 9 colours, drawn by a script for the arena, map 37, and the strip, map 38, whose nodes in `src/maps.json` name it |
+| `Backdrop/Ruins.png` | 2026 | this project | CC0 | none | ours: a 320x160 battle backdrop —a green dusk, broken pillars, a grass floor—, 8 colours, drawn by a script for the arena's Swarm, whose `EnemyEncounter` names it |
 | `Title/Title.png` | 2026 | this project | CC0 | none | ours: a 320x240 title —bands of teal, a pale sun, two hills and an empty plate—, 10 colours, drawn by a script for the `lint` cartridge of `advocate.toml`, the only one with a title |
 
 **The files are not changed; the cartridge does change them.** What the

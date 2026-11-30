@@ -99,10 +99,16 @@ def talk(sess, x):
     """Faces the fighter at column `x` of the arena's row and presses A
     until its page starts."""
     face(sess, x)
+    # In frames and not ticks: a page that starts with its battle stops the
+    # game's clock on the press, and a second tick would never come.
     for _ in range(6):
-        sess.press("a")
-        if sess.running_a_page():
-            return
+        sess.console.hold("a")
+        sess.console.run(4)
+        sess.console.hold()
+        for _ in range(8):
+            sess.console.run(1)
+            if sess.running_a_page() or in_battle(sess):
+                return
     raise AssertionError("pressing A in front of the fighter at %d started "
                          "nothing" % x)
 

@@ -1,3 +1,14 @@
 [
-  {"id": 1, "name": "Sting", "scope": "enemies", "power": 30, "variance": 0, "magical_rate": 0, "affect_hp": true}
+  {"id": 1, "name": "Sting", "scope": "enemies", "power": 30, "variance": 0, "magical_rate": 0, "affect_hp": true},
+  {"id": 6, "name": "Cleave", "description": "A heavy blow.", "using_message1": " cleaves!", "scope": "enemy", "sp_cost": 5,
+   "power": 30, "physical_rate": 10, "magical_rate": 0, "variance": 4, "hit": 100, "affect_hp": true},
+  {"id": 7, "name": "Mend", "description": "Heals an ally.", "using_message1": " mends!", "scope": "ally", "sp_cost": 6,
+   "power": 40, "physical_rate": 0, "magical_rate": 10, "variance": 2, "hit": 100, "affect_hp": true},
+  {"id": 8, "name": "Ward", "description": "Raises the ward.", "using_message1": " raises the ward!", "type": "switch",
+   "sp_cost": 3, "switch_id": 1860, "occasion_battle": true, "occasion_field": true},
+  {"id": 9, "name": "Weaken", "description": "Saps a foe.", "using_message1": " saps the foe!", "scope": "enemy", "sp_cost": 4,
+   "power": 200, "physical_rate": 0, "magical_rate": 0, "variance": 0, "hit": 100,
+   "affect_attack": true, "affect_defense": true, "affect_agility": true},
+  {"id": 10, "name": "Firestorm", "description": "Burns all foes.", "using_message1": " calls a firestorm!", "scope": "enemies",
+   "sp_cost": 20, "power": 80, "physical_rate": 0, "magical_rate": 5, "variance": 3, "hit": 100, "affect_hp": true}
 ]
