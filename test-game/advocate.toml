@@ -74,6 +74,38 @@ flags = ["--no-title", "--no-speed-keys"]
 cases = []
 excluded_cases = []
 
+# Everything that can travel in the `.msu`, travelling there even if it
+# fits in the ROM —`--msu-everything`—: the path of a game that needs MSU-1
+# —`[rom] msu = "required"`—, which this one is not, and this way its tests
+# run it. A flag and not a situation because a game that needs MSU-1 is one
+# too big for the ROM, and making one costs megabytes of content for the
+# same path. The maps are the ones with something that path has to do
+# right: the meadow, where it boots, with the tester and its battle; the
+# plain, 200x200, whose grid goes past one bank of WRAM; the terrace, with
+# its panorama; the forest, with the most of the layer above; the anvil,
+# with an event baked into the background; and the bandstand, with a song.
+# See `tests/test_msu_required.py`, `tests/test_msu_twins.py` and
+# `tests/test_msu_load.py`.
+[cartridges.test-msu]
+start_map = 1
+party = []
+maps = [1, 6, 9, 15, 17, 41]
+test_graphics = []
+flags = ["--no-title", "--msu-everything"]
+cases = []
+excluded_cases = []
+
+# Its twin, with everything in the ROM: what `test-msu` draws and plays has
+# to be the same as this. Only where it reads from changes.
+[cartridges.test-msu-rom]
+start_map = 1
+party = []
+maps = [1, 6, 9, 15, 17, 41]
+test_graphics = []
+flags = ["--no-title"]
+cases = []
+excluded_cases = []
+
 # Every flag the runtime assembles code on, at once, for the root's `just
 # lint`: Goombario only sees what was assembled, and the other cartridges
 # leave out what each flag adds —the root's `lint` goes over them too, for
@@ -136,7 +168,15 @@ font = "low-variable"
 
 [music]
 jumps_that_never_happen = []
-apart_themes = []
+# The musicians' theme is apart on the lawn, map 42: the piper's `PlayBGM`
+# uploads it alone with the lawn's effects, and the bandstand's theme,
+# which the lawn plays, goes until the next `PlayBGM`. Both themes fill
+# the ARAM together —the bandstand's package carries both—, so beside the
+# lawn's effects they do not fit, which is what
+# `tests/test_music_package.py` needs for that path to run.
+apart_themes = [
+    { map = 42, themes = ["Rv540-1"] },
+]
 effect_slots_of_first_copies = 0
 
 [events]

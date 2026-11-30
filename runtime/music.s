@@ -234,25 +234,14 @@ other:
     ldx #SE_KOF
     jsr dsp_pair                ; the eight voices release, and KOF stays set
     ; And the DSP has to be set up here, which is what was missing: the start
-    ; of the stream does it —FLG without the mute the SPC700 boots with, the
-    ; master volume, and where the sample directory is— and with a track the
-    ; stream never runs. Without this the sound effects fire against a mute
-    ; DSP: measured in the opening, running with the sound effect and with it
-    ; suppressed gave **zero** samples of difference.
+    ; of the stream does it and with a track the stream never runs. Without
+    ; this the sound effects fire against a mute DSP: measured in the
+    ; opening, running with the sound effect and with it suppressed gave
+    ; **zero** samples of difference.
     ;
     ; KOF stays at $FF, which is what keeps the music's voices silent;
     ; `se_after` clears it by itself when a sound effect starts.
-    ldy #0
-other_init:
-    lda dsp_init_reg, y
-    cmp #$FF
-    beq init_ready
-    tax                         ; dsp_pair looks only at X's low byte
-    lda dsp_init_val, y
-    jsr dsp_pair
-    iny
-    bra other_init
-init_ready:
+    jsr dsp_set_up
     plp
     rts
 no_track:
@@ -631,10 +620,32 @@ quarter_squares:
 .endrepeat
 .popseg
 
+; The DSP set up as the start of a stream leaves it —FLG without the mute
+; the SPC700 boots with, the master volume, and where the sample directory
+; is—, without touching KON or KOF: `dsp_init_reg` and `dsp_init_val`, which
+; the music compiler writes. For when no stream starts: a track, or a boot
+; with no song. With the SPC700 served one at a time: interrupts off.
+.proc dsp_set_up
+.a8
+.i16
+    ldy #0
+other_init:
+    lda dsp_init_reg, y
+    cmp #$FF
+    beq init_ready
+    tax                         ; dsp_pair looks only at X's low byte
+    lda dsp_init_val, y
+    jsr dsp_pair
+    iny
+    bra other_init
+init_ready:
+    rts
+.endproc
+
 ; The music when the ROM boots. `SONG_BOOT` is the song of the map the ROM
 ; boots into, or $FF if that map has none —which is the usual case in this
 ; game: the first maps carry no music and a `PlayBGM` turns it on—. Silent
-; means nothing is written to the DSP, so there is nothing to silence.
+; means no stream starts, so the DSP is set up by hand: see `muted`.
 .proc music_boot
 .a8
 .i16
@@ -671,6 +682,13 @@ from_map:
 muted:
     lda #1
     sta music_off
+    ; No stream starts, and the stream's start is what sets the DSP up: a
+    ; game that boots into a map with no song —with no title, or with a
+    ; silent one— played its sound effects against a mute DSP until the
+    ; first `PlayBGM`. The test game's `test_song_fade.py` catches it, with
+    ; a sound effect on the meadow. From the title the DSP is set up
+    ; already, and writing the same values again changes nothing.
+    jsr dsp_set_up
     ; And the MSU-1 track, which `music_off` does not silence: coming from
     ; the title its track kept playing inside the game until the first
     ; `PlayBGM`, and a battle in between recorded it as the song to restore.

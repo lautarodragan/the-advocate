@@ -37,13 +37,16 @@ class Session:
     `case`, that test page chosen: one of `cases/`, by its name. Without one
     it is page 0, `[cases] real_game`: the game as it boots. `on` is
     another cartridge than `release`, and `options` the core's, as
-    `retro.Console` takes them."""
+    `retro.Console` takes them. With `msu` the core sees what is next to
+    the ROM —its `.msu`—, and `rom` is a copy of the cartridge's somewhere
+    else, beside another `.msu` or none: see `retro.Console`."""
 
     def __init__(self, core, case=None, on=RELEASE, options=None,
-                 switches=()):
+                 switches=(), msu=False, rom=None):
         self.cartridge = cartridge(on)
         self.core = core
-        self.console = retro.Console(self.cartridge.rom, core, options)
+        self.console = retro.Console(rom or self.cartridge.rom, core, options,
+                                     msu=msu)
         self.console.run(self.symbol("BOOT_FRAMES"))
         if case is not None:
             self.choose_case(case)

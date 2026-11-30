@@ -44,7 +44,9 @@ the hero into the water and onto the shore, and a road home on its east
 edge, 146 events where the console's RAM holds 120. And the mill, the
 anvil's bare field with a switch panel drawn into the background, whose
 two pages start and stop the millstone, a parallel common event that
-counts its turns, and a miller who says how many. The showcase's ChipSet gives its first four tiles a
+counts its turns, and a miller who says how many. And the bandstand, with a theme of its own —Vivaldi, the
+Mutopia Project's—, a fiddler and a singer who play another, and three
+rooms, a lawn, a shed and a hall, each a way a map's music goes. The showcase's ChipSet gives its first four tiles a
 terrain each. And the crossing, four cells
 with two events standing on each, where every one whose trigger matches
 fires. And a common event that shows a box with escapes the console
@@ -73,8 +75,11 @@ battle and is raised.
                         id per cell, aligned, under a comment that says
                         what the map is for
       RPG_RT.ini        the game's title, for RPG Maker and EasyRPG
-    ChipSet/, CharSet/, FaceSet/, System/
-                        the pictures, from EasyRPG's RTP
+    ChipSet/, CharSet/, FaceSet/, System/, Sound/
+                        the pictures and the sounds, from EasyRPG's RTP
+    Music/              Vivaldi's MIDIs, the Mutopia Project's sequences
+                        in the public domain, one of them with its
+                        instruments changed
     Picture/, Panorama/, Title/
                         the pictures that are ours, drawn by scripts
     AUTHORS.md          whose each picture is, its license and its link;
@@ -84,9 +89,10 @@ battle and is raised.
                         the license most of them are under
     advocate.toml       its cartridges, like a port's: `release`,
                         `test-vblank` with the vblank's probe,
-                        `no-speed-keys` without L and R, and `lint`
-                        with every flag the runtime assembles code on, for
-                        the root's `just lint`
+                        `no-speed-keys` without L and R, `test-msu`
+                        with everything in the `.msu` and `test-msu-rom`,
+                        its twin, and `lint` with every flag the runtime
+                        assembles code on, for the root's `just lint`
     hub.toml            the meadow's hub: the guide's maps and the
                         tester's menus, which `python3 tests/hub.py`
                         writes into `src/maps/Map0001.json`
@@ -149,9 +155,12 @@ back into an exact dump in `build/exact/`, which is copied into
 is for, which the editor does not keep—.
 
 **The SoundFont** belongs to the machine and comes in `SOUNDFONT`, with no
-default. The game has no music yet, but the converter asks for one; once it
-has, the samples go into the cartridge, so for the cartridge to be ours to
-give away the SoundFont has to be a free one.
+default. Its samples go into the cartridge, so for the cartridge to be ours
+to give away it has to be a free one: CI builds with FluidR3_GM, MIT. The
+music tests ask that what they look at does not fit in the ARAM, and how
+much each sample takes is the SoundFont's: with another one a case can
+fit, and its test says so instead of passing —see
+`tests/test_music_package.py`—.
 
 **No RTP**: the cartridge is built with an empty `--rtp-dir`. Everything the
 game uses is in this folder, so a missing picture is an error and not one
@@ -280,6 +289,37 @@ And on the same day, for what no test of A Blurred Line looked at:
                         a battle animation on the anvil's still events
                         drawn with a ChipSet tile —one on itself, one
                         named by id— flashes them and not the hero
+
+And on 2026-11-29, the music, from A Blurred Line's `tests/rpgmaker/`, on
+the bandstand, map 41, and its lawn, shed and hall —42, 44 and 45—; and
+the MSU-1 path of a game that needs it, on the `test-msu` pair:
+
+    test_bandstand.py   a map's song as it is entered, with its samples and
+                        at the volume of its properties, the same song into
+                        the next map and into one that leaves the music to
+                        an event, not started over, another at its own
+                        volume, and the level through a save; the
+                        fiddler's `PlayBGM` at half volume, faster, softer
+                        without restarting and fading in, and the singer's
+                        same song twice
+    test_song_fade.py   a `FadeOutBGM` lowers the song and not the sound
+                        effects, and a sound effect on the meadow, with no
+                        music, is heard: the core's audio
+    test_music_package.py
+                        how a map's audio package goes up beside what
+                        plays: whole after jumps with the music silenced,
+                        completed by the next `PlayBGM`, an exit song and
+                        an apart one uploaded alone, and the sound effects'
+                        shared places
+    test_msu_required.py
+                        `test-msu` without its `.msu`, or with another
+                        build's, shows that it is missing and does not
+                        boot; with its own, it boots
+    test_msu_twins.py   `test-msu` against `test-msu-rom`: the boot, a
+                        battle and the bandstand's music
+    test_msu_load.py    every map of `test-msu`, loaded from the `.msu`,
+                        byte for byte against what the converter left in
+                        `raw/`
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

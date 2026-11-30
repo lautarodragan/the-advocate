@@ -1,0 +1,320 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Fiddler",
+      "x": 7,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ShowChoice",
+              "string": "Half volume/Faster/Softer/Fade in",
+              "parameters": [
+                5
+              ]
+            },
+            {
+              "code": "ShowChoiceOption",
+              "string": "Half volume",
+              "parameters": [
+                0
+              ]
+            },
+            {
+              "code": "PlayBGM",
+              "parameters": [
+                0,
+                50,
+                100,
+                50
+              ],
+              "string": "Rv540-1",
+              "indent": 1
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                100
+              ],
+              "indent": 1
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ShowChoiceOption",
+              "string": "Faster",
+              "parameters": [
+                1
+              ]
+            },
+            {
+              "code": "PlayBGM",
+              "parameters": [
+                0,
+                100,
+                150,
+                50
+              ],
+              "string": "Rv540-1",
+              "indent": 1
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                100
+              ],
+              "indent": 1
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ShowChoiceOption",
+              "string": "Softer",
+              "parameters": [
+                2
+              ]
+            },
+            {
+              "code": "PlayBGM",
+              "parameters": [
+                0,
+                100,
+                100,
+                50
+              ],
+              "string": "Rv540-1",
+              "indent": 1
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                30
+              ],
+              "indent": 1
+            },
+            {
+              "code": "PlayBGM",
+              "parameters": [
+                0,
+                50,
+                100,
+                50
+              ],
+              "string": "Rv540-1",
+              "indent": 1
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                10
+              ],
+              "indent": 1
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ShowChoiceOption",
+              "string": "Fade in",
+              "parameters": [
+                3
+              ]
+            },
+            {
+              "code": "PlayBGM",
+              "parameters": [
+                2000,
+                100,
+                100,
+                50
+              ],
+              "string": "Rv540-1",
+              "indent": 1
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                200
+              ],
+              "indent": 1
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ShowChoiceOption",
+              "string": "",
+              "parameters": [
+                4
+              ]
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ShowChoiceEnd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Singer",
+      "x": 13,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "PlayBGM",
+              "parameters": [
+                0,
+                100,
+                100,
+                50
+              ],
+              "string": "Rv540-1"
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                30
+              ]
+            },
+            {
+              "code": "PlayBGM",
+              "parameters": [
+                0,
+                100,
+                100,
+                50
+              ],
+              "string": "Rv540-1"
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                10
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "To the lawn",
+      "x": 1,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "touched",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "Teleport",
+              "parameters": [
+                42,
+                17,
+                10,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "To the shed",
+      "x": 18,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "touched",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "Teleport",
+              "parameters": [
+                44,
+                2,
+                10,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "To the hall",
+      "x": 10,
+      "y": 1,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "touched",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "Teleport",
+              "parameters": [
+                45,
+                10,
+                12,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Ledger",
+      "x": 10,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "OpenSaveMenu"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
