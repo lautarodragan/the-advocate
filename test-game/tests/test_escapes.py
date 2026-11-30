@@ -9,12 +9,18 @@ and forgotten. The event compiler notes each one as a
 `message-escape-dropped` loss of its command.
 
 Common event 2, `Escapes`, in `src/db/commonevents.json`, shows a box with
-`\\c[2]`/`\\c[0]` (color), `\\$` (the gold window), `\\>`/`\\<` (instant
-text), `\\_` (a half space) and `\\q`, a letter RPG_RT knows no escape for
-and shows nothing. The case `escapes` calls it: a common event's losses are
-listed, a test page's are not —they are the harness's—. Since 2026-10-20
-the colour and the instant text are done —see `test_colours.py`— and only
-the other three are dropped.
+`\\$` (the gold window), `\\>`/`\\<` (instant text), `\\_` (a half space)
+and `\\q`, a letter RPG_RT knows no escape for and shows nothing. The case
+`escapes` calls it: a common event's losses are listed, a test page's are
+not —they are the harness's—. Since 2026-10-20 the instant text is done
+—see `test_colours.py`— and only the other three are dropped.
+
+**It types no colour**, though it did until 2026-11-29 (`\\c[2]`, done since
+2026-10-20 too): a common event is in every cartridge, and a cartridge
+whose boxes type a colour carries no layer above under a box without its
+window —`Text::of` in rm2k-snes-mapdata's `layer_text.rs`—, which the
+probe cartridge's grove needs, see `test_grove.py`. The colours are
+`test_colours.py`'s, on the meadow.
 
 Seen red with the tools before the change: the common event's page did not
 compile, the call was skipped, and no box came up.
