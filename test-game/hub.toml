@@ -140,6 +140,10 @@ to = [30, 20, 15, 3]
 [[guide.map]]
 label = "Promenade"
 to = [31, 16, 1, 3]
+# On the strip of grass, below the tree over the stars.
+[[guide.map]]
+label = "Window"
+to = [32, 10, 10, 1]
 # In front of the one who stands still, facing him: he says two boxes.
 [[guide.map]]
 label = "Workshop"
@@ -262,12 +266,13 @@ cases = ["big-picture-zoom", "big-picture-zoom-music", "big-picture-scroll",
          "big-picture-return-without"]
 
 # Teleports alone: the hero standing, or walking with the pad, on the
-# promenade, map 31, and the yard.
+# promenade, map 31, and the yard; and the window's director, map 32, which
+# fades its tree into the stars.
 [[tester.group]]
 label = "Standing"
 cases = ["walking-water", "walking-animated", "walking-right", "walking-down",
          "standing-covered", "standing-band", "standing-peek",
-         "standing-behind"]
+         "standing-behind", "tree-fades", "laps"]
 
 # On the yard: two pans in a row, the first without a wait; and a sound
 # effect inside a route.

@@ -55,7 +55,9 @@ with no character but the hero, so that its sprite palettes are for the
 pictures its director shows. And the promenade, 40x40 of the same grass,
 where the hero stands and walks: a pond of the ChipSet's animated water, a
 row of its three animated tiles, a crown of the layer above, four walkers
-just past the bottom of the screen and a sign on the layer above. And the workshop, 40x30 of the meadow's grass, where the
+just past the bottom of the screen and a sign on the layer above. And the window, the starry panorama over a
+strip of grass, with a tree drawn by four events with the ChipSet's tiles, and a
+runner whose laps teleport the hero back to where they started. And the workshop, 40x30 of the meadow's grass, where the
 tester's event and command cases happen: a Mover and his Twin, a Still who says two
 boxes, a chest that shows by a variable and opens with the Key, and a
 Director with no graphic whose autostart pages, chosen by variable 2210, are
@@ -476,6 +478,12 @@ graphics a route changes to— on the yard:
                         by tick: an up without a wait and a right are one
                         diagonal, two on one axis add up at the last speed,
                         and a pan leaves the map's edge on its first frame
+    test_route_transparency.py a route's 40 and 41 on four tile events of the
+                        window, map 32, which fade into its starry
+                        panorama, and on the hero
+    test_teleport_against_rm2k.py a `Wait` and a `Teleport`'s fade, lap after
+                        lap on the window, against what the 2015 RPG_RT
+                        does under Wine, measured from a video
     test_remembered_place.py `MemorizeLocation` and `RecallToLocation` between
                         the yard and the promenade —a fall by variables,
                         there and back, a missing map— and the remembered

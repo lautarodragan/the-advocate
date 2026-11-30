@@ -313,22 +313,25 @@
             {"code": "Teleport", "indent": 10, "parameters": [30, 20, 15, 3]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 10, "string": "Promenade/Workshop/Arena/More", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 10, "string": "Promenade/Window/Workshop/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 10, "string": "Promenade", "parameters": [0]},
             {"code": "Teleport", "indent": 11, "parameters": [31, 16, 1, 3]},
             {"code": "END", "indent": 11},
-            {"code": "ShowChoiceOption", "indent": 10, "string": "Workshop", "parameters": [1]},
+            {"code": "ShowChoiceOption", "indent": 10, "string": "Window", "parameters": [1]},
+            {"code": "Teleport", "indent": 11, "parameters": [32, 10, 10, 1]},
+            {"code": "END", "indent": 11},
+            {"code": "ShowChoiceOption", "indent": 10, "string": "Workshop", "parameters": [2]},
             {"code": "Teleport", "indent": 11, "parameters": [24, 16, 13, 1]},
             {"code": "END", "indent": 11},
-            {"code": "ShowChoiceOption", "indent": 10, "string": "Arena", "parameters": [2]},
-            {"code": "Teleport", "indent": 11, "parameters": [37, 20, 4, 1]},
-            {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 11, "string": "Arena field/Strip", "parameters": [5]},
-            {"code": "ShowChoiceOption", "indent": 11, "string": "Arena field", "parameters": [0]},
+            {"code": "ShowChoice", "indent": 11, "string": "Arena/Arena field/Strip", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 11, "string": "Arena", "parameters": [0]},
+            {"code": "Teleport", "indent": 12, "parameters": [37, 20, 4, 1]},
+            {"code": "END", "indent": 12},
+            {"code": "ShowChoiceOption", "indent": 11, "string": "Arena field", "parameters": [1]},
             {"code": "Teleport", "indent": 12, "parameters": [37, 20, 28, 1]},
             {"code": "END", "indent": 12},
-            {"code": "ShowChoiceOption", "indent": 11, "string": "Strip", "parameters": [1]},
+            {"code": "ShowChoiceOption", "indent": 11, "string": "Strip", "parameters": [2]},
             {"code": "Teleport", "indent": 12, "parameters": [38, 10, 13, 1]},
             {"code": "END", "indent": 12},
             {"code": "ShowChoiceOption", "indent": 11, "string": "", "parameters": [4]},
@@ -1181,12 +1184,18 @@
             {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 155]},
             {"code": "END", "indent": 8},
             {"code": "ShowChoiceOption", "indent": 7, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 8, "string": "standing-peek/standing-behind", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 8, "string": "standing-peek/standing-behind/tree-fades/laps", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 8, "string": "standing-peek", "parameters": [0]},
             {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 156]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "standing-behind", "parameters": [1]},
             {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 157]},
+            {"code": "END", "indent": 9},
+            {"code": "ShowChoiceOption", "indent": 8, "string": "tree-fades", "parameters": [2]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 158]},
+            {"code": "END", "indent": 9},
+            {"code": "ShowChoiceOption", "indent": 8, "string": "laps", "parameters": [3]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 159]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "", "parameters": [4]},
             {"code": "END", "indent": 9},
@@ -1203,27 +1212,27 @@
             {"code": "ShowChoiceOption", "indent": 5, "string": "Pans and sounds", "parameters": [1]},
             {"code": "ShowChoice", "indent": 6, "string": "pan-up/pan-diagonal/pan-adds-up/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 6, "string": "pan-up", "parameters": [0]},
-            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 158]},
+            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 160]},
             {"code": "END", "indent": 7},
             {"code": "ShowChoiceOption", "indent": 6, "string": "pan-diagonal", "parameters": [1]},
-            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 159]},
+            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 161]},
             {"code": "END", "indent": 7},
             {"code": "ShowChoiceOption", "indent": 6, "string": "pan-adds-up", "parameters": [2]},
-            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 160]},
+            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 162]},
             {"code": "END", "indent": 7},
             {"code": "ShowChoiceOption", "indent": 6, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 7, "string": "pan-edge/sound-in-route/sound-in-route-event/sound-in-route-jump", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 7, "string": "pan-edge", "parameters": [0]},
-            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 161]},
-            {"code": "END", "indent": 8},
-            {"code": "ShowChoiceOption", "indent": 7, "string": "sound-in-route", "parameters": [1]},
-            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 162]},
-            {"code": "END", "indent": 8},
-            {"code": "ShowChoiceOption", "indent": 7, "string": "sound-in-route-event", "parameters": [2]},
             {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 163]},
             {"code": "END", "indent": 8},
-            {"code": "ShowChoiceOption", "indent": 7, "string": "sound-in-route-jump", "parameters": [3]},
+            {"code": "ShowChoiceOption", "indent": 7, "string": "sound-in-route", "parameters": [1]},
             {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 164]},
+            {"code": "END", "indent": 8},
+            {"code": "ShowChoiceOption", "indent": 7, "string": "sound-in-route-event", "parameters": [2]},
+            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 165]},
+            {"code": "END", "indent": 8},
+            {"code": "ShowChoiceOption", "indent": 7, "string": "sound-in-route-jump", "parameters": [3]},
+            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 166]},
             {"code": "END", "indent": 8},
             {"code": "ShowChoiceOption", "indent": 7, "string": "", "parameters": [4]},
             {"code": "END", "indent": 8},
@@ -1236,21 +1245,21 @@
             {"code": "ShowChoiceOption", "indent": 5, "string": "Remembered", "parameters": [2]},
             {"code": "ShowChoice", "indent": 6, "string": "place-fall/place-there-and-return/place-absent/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 6, "string": "place-fall", "parameters": [0]},
-            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 165]},
+            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 167]},
             {"code": "END", "indent": 7},
             {"code": "ShowChoiceOption", "indent": 6, "string": "place-there-and-return", "parameters": [1]},
-            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 166]},
+            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 168]},
             {"code": "END", "indent": 7},
             {"code": "ShowChoiceOption", "indent": 6, "string": "place-absent", "parameters": [2]},
-            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 167]},
+            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 169]},
             {"code": "END", "indent": 7},
             {"code": "ShowChoiceOption", "indent": 6, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 7, "string": "song-remembered/song-remembered-same", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 7, "string": "song-remembered", "parameters": [0]},
-            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 168]},
+            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 170]},
             {"code": "END", "indent": 8},
             {"code": "ShowChoiceOption", "indent": 7, "string": "song-remembered-same", "parameters": [1]},
-            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 169]},
+            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 171]},
             {"code": "END", "indent": 8},
             {"code": "ShowChoiceOption", "indent": 7, "string": "", "parameters": [4]},
             {"code": "END", "indent": 8},
@@ -1263,131 +1272,131 @@
             {"code": "ShowChoiceOption", "indent": 5, "string": "Commands", "parameters": [3]},
             {"code": "ShowChoice", "indent": 6, "string": "chest/chest-no/chest-key/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 6, "string": "chest", "parameters": [0]},
-            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 170]},
+            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 172]},
             {"code": "END", "indent": 7},
             {"code": "ShowChoiceOption", "indent": 6, "string": "chest-no", "parameters": [1]},
-            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 171]},
+            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 173]},
             {"code": "END", "indent": 7},
             {"code": "ShowChoiceOption", "indent": 6, "string": "chest-key", "parameters": [2]},
-            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 172]},
+            {"code": "CallEvent", "indent": 7, "parameters": [1, 13, 174]},
             {"code": "END", "indent": 7},
             {"code": "ShowChoiceOption", "indent": 6, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 7, "string": "flash/flashes-overlapping/animation/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 7, "string": "flash", "parameters": [0]},
-            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 173]},
+            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 175]},
             {"code": "END", "indent": 8},
             {"code": "ShowChoiceOption", "indent": 7, "string": "flashes-overlapping", "parameters": [1]},
-            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 174]},
+            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 176]},
             {"code": "END", "indent": 8},
             {"code": "ShowChoiceOption", "indent": 7, "string": "animation", "parameters": [2]},
-            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 175]},
+            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 177]},
             {"code": "END", "indent": 8},
             {"code": "ShowChoiceOption", "indent": 7, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 8, "string": "animation-drawing/animation-event/tint-black/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 8, "string": "animation-drawing", "parameters": [0]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 176]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 178]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "animation-event", "parameters": [1]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 177]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 179]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "tint-black", "parameters": [2]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 178]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 180]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 9, "string": "tint-grey/tint-bright/lightning/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 9, "string": "tint-grey", "parameters": [0]},
-            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 179]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 181]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "tint-bright", "parameters": [1]},
-            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 180]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 182]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "lightning", "parameters": [2]},
-            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 181]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 183]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 10, "string": "pan/pan-zero/pan-rain/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 10, "string": "pan", "parameters": [0]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 182]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 184]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "pan-zero", "parameters": [1]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 183]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 185]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "pan-rain", "parameters": [2]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 184]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 186]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 11, "string": "shake/shake-strong/shake-edge/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 11, "string": "shake", "parameters": [0]},
-            {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 185]},
+            {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 187]},
             {"code": "END", "indent": 12},
             {"code": "ShowChoiceOption", "indent": 11, "string": "shake-strong", "parameters": [1]},
-            {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 186]},
+            {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 188]},
             {"code": "END", "indent": 12},
             {"code": "ShowChoiceOption", "indent": 11, "string": "shake-edge", "parameters": [2]},
-            {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 187]},
+            {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 189]},
             {"code": "END", "indent": 12},
             {"code": "ShowChoiceOption", "indent": 11, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 12, "string": "shake-rain/timer/timer-zero/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 12, "string": "shake-rain", "parameters": [0]},
-            {"code": "CallEvent", "indent": 13, "parameters": [1, 13, 188]},
+            {"code": "CallEvent", "indent": 13, "parameters": [1, 13, 190]},
             {"code": "END", "indent": 13},
             {"code": "ShowChoiceOption", "indent": 12, "string": "timer", "parameters": [1]},
-            {"code": "CallEvent", "indent": 13, "parameters": [1, 13, 189]},
+            {"code": "CallEvent", "indent": 13, "parameters": [1, 13, 191]},
             {"code": "END", "indent": 13},
             {"code": "ShowChoiceOption", "indent": 12, "string": "timer-zero", "parameters": [2]},
-            {"code": "CallEvent", "indent": 13, "parameters": [1, 13, 190]},
+            {"code": "CallEvent", "indent": 13, "parameters": [1, 13, 192]},
             {"code": "END", "indent": 13},
             {"code": "ShowChoiceOption", "indent": 12, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 13, "string": "timer-variable/close/auto-close-1/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 13, "string": "timer-variable", "parameters": [0]},
-            {"code": "CallEvent", "indent": 14, "parameters": [1, 13, 191]},
+            {"code": "CallEvent", "indent": 14, "parameters": [1, 13, 193]},
             {"code": "END", "indent": 14},
             {"code": "ShowChoiceOption", "indent": 13, "string": "close", "parameters": [1]},
-            {"code": "CallEvent", "indent": 14, "parameters": [1, 13, 192]},
+            {"code": "CallEvent", "indent": 14, "parameters": [1, 13, 194]},
             {"code": "END", "indent": 14},
             {"code": "ShowChoiceOption", "indent": 13, "string": "auto-close-1", "parameters": [2]},
-            {"code": "CallEvent", "indent": 14, "parameters": [1, 13, 193]},
+            {"code": "CallEvent", "indent": 14, "parameters": [1, 13, 195]},
             {"code": "END", "indent": 14},
             {"code": "ShowChoiceOption", "indent": 13, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 14, "string": "auto-close-3/waits/wait/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 14, "string": "auto-close-3", "parameters": [0]},
-            {"code": "CallEvent", "indent": 15, "parameters": [1, 13, 194]},
+            {"code": "CallEvent", "indent": 15, "parameters": [1, 13, 196]},
             {"code": "END", "indent": 15},
             {"code": "ShowChoiceOption", "indent": 14, "string": "waits", "parameters": [1]},
-            {"code": "CallEvent", "indent": 15, "parameters": [1, 13, 195]},
+            {"code": "CallEvent", "indent": 15, "parameters": [1, 13, 197]},
             {"code": "END", "indent": 15},
             {"code": "ShowChoiceOption", "indent": 14, "string": "wait", "parameters": [2]},
-            {"code": "CallEvent", "indent": 15, "parameters": [1, 13, 196]},
+            {"code": "CallEvent", "indent": 15, "parameters": [1, 13, 198]},
             {"code": "END", "indent": 15},
             {"code": "ShowChoiceOption", "indent": 14, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 15, "string": "branches/transition-mosaic/transition-zoom/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 15, "string": "branches", "parameters": [0]},
-            {"code": "CallEvent", "indent": 16, "parameters": [1, 13, 197]},
+            {"code": "CallEvent", "indent": 16, "parameters": [1, 13, 199]},
             {"code": "END", "indent": 16},
             {"code": "ShowChoiceOption", "indent": 15, "string": "transition-mosaic", "parameters": [1]},
-            {"code": "CallEvent", "indent": 16, "parameters": [1, 13, 198]},
+            {"code": "CallEvent", "indent": 16, "parameters": [1, 13, 200]},
             {"code": "END", "indent": 16},
             {"code": "ShowChoiceOption", "indent": 15, "string": "transition-zoom", "parameters": [2]},
-            {"code": "CallEvent", "indent": 16, "parameters": [1, 13, 199]},
+            {"code": "CallEvent", "indent": 16, "parameters": [1, 13, 201]},
             {"code": "END", "indent": 16},
             {"code": "ShowChoiceOption", "indent": 15, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 16, "string": "transition-cut/transition-none/transition-show-cut/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 16, "string": "transition-cut", "parameters": [0]},
-            {"code": "CallEvent", "indent": 17, "parameters": [1, 13, 200]},
+            {"code": "CallEvent", "indent": 17, "parameters": [1, 13, 202]},
             {"code": "END", "indent": 17},
             {"code": "ShowChoiceOption", "indent": 16, "string": "transition-none", "parameters": [1]},
-            {"code": "CallEvent", "indent": 17, "parameters": [1, 13, 201]},
+            {"code": "CallEvent", "indent": 17, "parameters": [1, 13, 203]},
             {"code": "END", "indent": 17},
             {"code": "ShowChoiceOption", "indent": 16, "string": "transition-show-cut", "parameters": [2]},
-            {"code": "CallEvent", "indent": 17, "parameters": [1, 13, 202]},
+            {"code": "CallEvent", "indent": 17, "parameters": [1, 13, 204]},
             {"code": "END", "indent": 17},
             {"code": "ShowChoiceOption", "indent": 16, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 17, "string": "transition-show-none/direction", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 17, "string": "transition-show-none", "parameters": [0]},
-            {"code": "CallEvent", "indent": 18, "parameters": [1, 13, 203]},
+            {"code": "CallEvent", "indent": 18, "parameters": [1, 13, 205]},
             {"code": "END", "indent": 18},
             {"code": "ShowChoiceOption", "indent": 17, "string": "direction", "parameters": [1]},
-            {"code": "CallEvent", "indent": 18, "parameters": [1, 13, 204]},
+            {"code": "CallEvent", "indent": 18, "parameters": [1, 13, 206]},
             {"code": "END", "indent": 18},
             {"code": "ShowChoiceOption", "indent": 17, "string": "", "parameters": [4]},
             {"code": "END", "indent": 18},
@@ -2853,54 +2862,69 @@
         {
           "id": 158,
           "event_commands": [
-            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 79, 0]},
-            {"code": "Teleport", "parameters": [29, 50, 50]}
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 88, 0]},
+            {"code": "Teleport", "parameters": [32, 10, 10, 1]}
           ]
         },
         {
           "id": 159,
           "event_commands": [
-            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 80, 0]},
-            {"code": "Teleport", "parameters": [29, 50, 50]}
+            {"code": "ControlVars", "parameters": [0, 2414, 2414, 0, 0, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 2415, 2415, 0, 0, 0, 0]},
+            {"code": "Teleport", "parameters": [32, 2, 10, 2]}
           ]
         },
         {
           "id": 160,
           "event_commands": [
-            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 81, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 79, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
           ]
         },
         {
           "id": 161,
           "event_commands": [
-            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 82, 0]},
-            {"code": "Teleport", "parameters": [29, 50, 99]}
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 80, 0]},
+            {"code": "Teleport", "parameters": [29, 50, 50]}
           ]
         },
         {
           "id": 162,
           "event_commands": [
-            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 83, 0]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 81, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
           ]
         },
         {
           "id": 163,
           "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 82, 0]},
+            {"code": "Teleport", "parameters": [29, 50, 99]}
+          ]
+        },
+        {
+          "id": 164,
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 83, 0]},
+            {"code": "Teleport", "parameters": [29, 50, 50]}
+          ]
+        },
+        {
+          "id": 165,
+          "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 84, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
           ]
         },
         {
-          "id": 164,
+          "id": 166,
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 85, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
           ]
         },
         {
-          "id": 165,
+          "id": 167,
           "event_commands": [
             {"code": "Teleport", "parameters": [29, 4, 11]},
             {"code": "Wait", "parameters": [2]},
@@ -2913,7 +2937,7 @@
           ]
         },
         {
-          "id": 166,
+          "id": 168,
           "event_commands": [
             {"code": "Teleport", "parameters": [29, 22, 12]},
             {"code": "Wait", "parameters": [2]},
@@ -2925,7 +2949,7 @@
           ]
         },
         {
-          "id": 167,
+          "id": 169,
           "event_commands": [
             {"code": "Teleport", "parameters": [29, 22, 12]},
             {"code": "Wait", "parameters": [2]},
@@ -2937,35 +2961,35 @@
           ]
         },
         {
-          "id": 168,
+          "id": 170,
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 86, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
           ]
         },
         {
-          "id": 169,
+          "id": 171,
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 87, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
           ]
         },
         {
-          "id": 170,
+          "id": 172,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15, 1]},
             {"code": "ControlVars", "parameters": [0, 2203, 2203, 0, 0, 8, 0]}
           ]
         },
         {
-          "id": 171,
+          "id": 173,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15, 1]},
             {"code": "ControlVars", "parameters": [0, 2203, 2203, 0, 0, 7, 0]}
           ]
         },
         {
-          "id": 172,
+          "id": 174,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15, 1]},
             {"code": "ControlVars", "parameters": [0, 2203, 2203, 0, 0, 8, 0]},
@@ -2973,42 +2997,42 @@
           ]
         },
         {
-          "id": 173,
+          "id": 175,
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 3, 0]},
             {"code": "Teleport", "parameters": [24, 20, 15]}
           ]
         },
         {
-          "id": 174,
+          "id": 176,
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 4, 0]},
             {"code": "Teleport", "parameters": [24, 20, 15]}
           ]
         },
         {
-          "id": 175,
+          "id": 177,
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 6, 0]},
             {"code": "Teleport", "parameters": [24, 20, 15]}
           ]
         },
         {
-          "id": 176,
+          "id": 178,
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 7, 0]},
             {"code": "Teleport", "parameters": [24, 20, 15]}
           ]
         },
         {
-          "id": 177,
+          "id": 179,
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 5, 0]},
             {"code": "Teleport", "parameters": [24, 20, 15]}
           ]
         },
         {
-          "id": 178,
+          "id": 180,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -3017,7 +3041,7 @@
           ]
         },
         {
-          "id": 179,
+          "id": 181,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -3026,7 +3050,7 @@
           ]
         },
         {
-          "id": 180,
+          "id": 182,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -3035,7 +3059,7 @@
           ]
         },
         {
-          "id": 181,
+          "id": 183,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -3044,7 +3068,7 @@
           ]
         },
         {
-          "id": 182,
+          "id": 184,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -3056,7 +3080,7 @@
           ]
         },
         {
-          "id": 183,
+          "id": 185,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -3067,7 +3091,7 @@
           ]
         },
         {
-          "id": 184,
+          "id": 186,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "WeatherEffects", "parameters": [1, 2]},
@@ -3077,27 +3101,9 @@
           ]
         },
         {
-          "id": 185,
-          "event_commands": [
-            {"code": "Teleport", "parameters": [24, 20, 15]},
-            {"code": "Wait", "parameters": [5]},
-            {"code": "ShakeScreen", "parameters": [3, 3, 10, 1]},
-            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
-          ]
-        },
-        {
-          "id": 186,
-          "event_commands": [
-            {"code": "Teleport", "parameters": [24, 20, 15]},
-            {"code": "Wait", "parameters": [5]},
-            {"code": "ShakeScreen", "parameters": [9, 8, 10, 1]},
-            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
-          ]
-        },
-        {
           "id": 187,
           "event_commands": [
-            {"code": "Teleport", "parameters": [24, 2, 2]},
+            {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
             {"code": "ShakeScreen", "parameters": [3, 3, 10, 1]},
             {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
@@ -3107,7 +3113,6 @@
           "id": 188,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
-            {"code": "WeatherEffects", "parameters": [1, 2]},
             {"code": "Wait", "parameters": [5]},
             {"code": "ShakeScreen", "parameters": [9, 8, 10, 1]},
             {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
@@ -3116,6 +3121,25 @@
         {
           "id": 189,
           "event_commands": [
+            {"code": "Teleport", "parameters": [24, 2, 2]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ShakeScreen", "parameters": [3, 3, 10, 1]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 190,
+          "event_commands": [
+            {"code": "Teleport", "parameters": [24, 20, 15]},
+            {"code": "WeatherEffects", "parameters": [1, 2]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ShakeScreen", "parameters": [9, 8, 10, 1]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 191,
+          "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "TimerOperation", "parameters": [0, 0, 600, 0, 0]},
             {"code": "TimerOperation", "parameters": [1, 0, 0, 1, 0]},
@@ -3123,7 +3147,7 @@
           ]
         },
         {
-          "id": 190,
+          "id": 192,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "TimerOperation", "parameters": [0, 0, 1, 0, 0]},
@@ -3132,7 +3156,7 @@
           ]
         },
         {
-          "id": 191,
+          "id": 193,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "TimerOperation", "parameters": [0, 0, 60, 0, 0]},
@@ -3145,7 +3169,7 @@
           ]
         },
         {
-          "id": 192,
+          "id": 194,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ShowMessage", "string": "A box of three lines on the"},
@@ -3156,7 +3180,7 @@
           ]
         },
         {
-          "id": 193,
+          "id": 195,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ShowMessage", "string": "A box of three lines on the"},
@@ -3167,7 +3191,7 @@
           ]
         },
         {
-          "id": 194,
+          "id": 196,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ShowMessage", "string": "A box of three lines on the"},
@@ -3178,7 +3202,7 @@
           ]
         },
         {
-          "id": 195,
+          "id": 197,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ShowMessage", "string": "A quarter,\\. a second,\\| and"},
@@ -3188,7 +3212,7 @@
           ]
         },
         {
-          "id": 196,
+          "id": 198,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ControlVars", "parameters": [0, 2232, 2232, 0, 0, 1, 0]},
@@ -3198,7 +3222,7 @@
           ]
         },
         {
-          "id": 197,
+          "id": 199,
           "event_commands": [
             {"code": "ConditionalBranch", "parameters": [4, 21, 0, 0, 0, 0]},
             {"code": "ControlVars", "indent": 1, "parameters": [0, 2241, 2241, 0, 0, 1, 0]},
@@ -3237,7 +3261,7 @@
           ]
         },
         {
-          "id": 198,
+          "id": 200,
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
             {"code": "ChangeScreenTransitions", "parameters": [0, 17]},
@@ -3246,7 +3270,7 @@
           ]
         },
         {
-          "id": 199,
+          "id": 201,
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
             {"code": "ChangeScreenTransitions", "parameters": [0, 16]},
@@ -3255,7 +3279,7 @@
           ]
         },
         {
-          "id": 200,
+          "id": 202,
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
             {"code": "ChangeScreenTransitions", "parameters": [0, 19]},
@@ -3263,7 +3287,7 @@
           ]
         },
         {
-          "id": 201,
+          "id": 203,
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
             {"code": "ChangeScreenTransitions", "parameters": [0, 20]},
@@ -3271,7 +3295,7 @@
           ]
         },
         {
-          "id": 202,
+          "id": 204,
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
             {"code": "ChangeScreenTransitions", "parameters": [1, 19]},
@@ -3279,7 +3303,7 @@
           ]
         },
         {
-          "id": 203,
+          "id": 205,
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
             {"code": "ChangeScreenTransitions", "parameters": [1, 20]},
@@ -3287,7 +3311,7 @@
           ]
         },
         {
-          "id": 204,
+          "id": 206,
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 8, 0]},
             {"code": "Teleport", "parameters": [24, 20, 15, 4]}

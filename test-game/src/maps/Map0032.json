@@ -1,0 +1,130 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "parallax_flag": true,
+  "parallax_name": "Stars",
+  "events": [
+    {
+      "id": 1,
+      "name": "Tree",
+      "x": 9,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 4,
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Tree",
+      "x": 10,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 5,
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Tree",
+      "x": 9,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 10,
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Tree",
+      "x": 10,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 11,
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Director",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 88},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [30]},
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 40, 40, 40, 40, 40]},
+            {"code": "MoveEvent", "parameters": [2, 8, 0, 0, 40, 40, 40, 40, 40]},
+            {"code": "MoveEvent", "parameters": [3, 8, 0, 0, 40, 40, 40, 40, 40]},
+            {"code": "MoveEvent", "parameters": [4, 8, 0, 0, 40, 40, 40, 40, 40]},
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 40, 40, 40, 40]},
+            {"code": "Wait", "parameters": [30]},
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 41, 41, 41, 41, 41]},
+            {"code": "MoveEvent", "parameters": [2, 8, 0, 0, 41, 41, 41, 41, 41]},
+            {"code": "MoveEvent", "parameters": [3, 8, 0, 0, 41, 41, 41, 41, 41]},
+            {"code": "MoveEvent", "parameters": [4, 8, 0, 0, 41, 41, 41, 41, 41]},
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 41, 41, 41, 41]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Runner",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2414, "variable_value": 1},
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]},
+            {"code": "Wait", "parameters": [15]},
+            {"code": "ControlVars", "parameters": [0, 2415, 2415, 1, 0, 1, 0]},
+            {"code": "Teleport", "parameters": [32, 2, 10, 2]}
+          ]
+        },
+        {
+          "id": 3,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2415, "variable_value": 4},
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    }
+  ]
+}
