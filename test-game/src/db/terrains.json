@@ -1,6 +1,6 @@
 [
   {"id": 1, "name": "Grass"},
-  {"id": 2, "name": "Dirt"},
+  {"id": 2, "name": "Dirt", "background_name": "Tavern"},
   {"id": 3, "name": "Sand"},
   {"id": 4, "name": "Stone"},
   {"id": 5, "name": "Thicket", "bush_depth": "third"}

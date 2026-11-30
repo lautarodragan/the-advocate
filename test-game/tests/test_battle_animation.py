@@ -20,11 +20,17 @@ They came from A Blurred Line's suite, in the ports, on 2026-11-29, where
 they were the same three with its animations 82 and 78 on its map 6;
 `animation` found there that a screen flash with odd frames started on the
 phase no page takes.
+
+And `animation-menu`, from the same suite on 2026-11-30: the Director shows
+the Blow on the hero waited, waits a second, and shows it again without
+waiting, so its page ends with the second one on its first frame and the
+player opens the pause menu over it. What it looks at is the box in VRAM,
+not the screen: see `test_the_box_comes_back_whole_from_the_menu`.
 """
 
 import pytest
 
-from rm2k_snes_harness import golden
+from rm2k_snes_harness import BSNES, golden
 
 from workshop import arrived, same, until_tick
 
@@ -54,3 +60,94 @@ def test_an_empty_frame_draws_nothing(core, case):
     until_tick(sess, EMPTY)
     assert same(sess.image(), before), (
         "on the Blow's empty frames something is drawn over the map")
+
+
+# The animation box: 2 KB of tiles in VRAM, rebuilt in far RAM
+# —`ANIMB_BUF`— and uploaded whole on the vblank after `ANIMB_UPLOAD`.
+BOX_BYTES = 2048
+
+
+def _box(sess):
+    """What is in the animation's box. bsnes does not expose VRAM through
+    libretro, so there `ANIMB_BUF` is looked at, which is where vblank
+    copies it whole from."""
+    if sess.core == BSNES:
+        return sess.console.ram(sess.symbol("ANIMB_BUF") & 0x1FFFF, BOX_BYTES)
+    words = sess.console.vram(sess.word("ANIMB_VRAM"), BOX_BYTES // 2)
+    return b"".join(w.to_bytes(2, "little") for w in words)
+
+
+def _frames(sess, limit):
+    """Ticks until the animation is over: {frame: what the box holds once
+    it is uploaded}, the first time each frame is seen."""
+    seen = {}
+    for _ in range(limit):
+        sess.advance()
+        if not sess.byte("ANIMB_ACTIVE"):
+            return seen
+        # Just chosen and not uploaded yet: the box holds the previous one.
+        if not sess.byte("ANIMB_UPLOAD"):
+            seen.setdefault(sess.word("ANIMB_FRAME"), _box(sess))
+    raise AssertionError("%d ticks and the animation is still on" % limit)
+
+
+def test_the_box_comes_back_whole_from_the_menu(core):
+    """With an animation half drawn, opening and closing the pause menu does
+    not leave stray tiles in the box: each frame after the menu is the same
+    as the ROM drew it before, the first time the Blow played, in the same
+    session.
+
+    Since 2026-10-01 each frame is decompressed to `LZ2_BUFFER` and the
+    previous one is erased by reading its tiles from there; coming back from
+    the menu —or from the shop, the slots or a battle— goes through
+    `back_to_map`, which uploads the map's tiles again through that same
+    buffer. Without `anim_buf_clear` at the end of `back_to_map`, the previous
+    frame was erased by reading background tiles as if they were box numbers:
+    old tiles were left and it wrote beyond `ANIMB_BUF`.
+
+    It came from A Blurred Line's suite, where its case was a test page
+    that drew its animation 78 on its map 6 and the test wrote the ROM's
+    row to start it again; here the page plays it twice, as a game would.
+    """
+    sess = arrived(core, "animation-menu")
+    sess.until("the Blow on", lambda: sess.byte("ANIMB_ACTIVE"), 30)
+    frames = sess.word("ANIMB_N")
+    # The waited one; the page's second of wait after it lets its drawing
+    # end before the second one starts.
+    wanted = _frames(sess, 4 * frames)
+    assert set(wanted) == set(range(frames)), (
+        "the Blow has %d frames and the box showed %s"
+        % (frames, sorted(wanted)))
+    # The second one, without waiting: the page is over a tick after it
+    # starts, and the hero is free with the Blow on its first frames.
+    sess.until("the second Blow", lambda: sess.byte("ANIMB_ACTIVE"), 120)
+    sess.until("the page over", sess.has_control, 30)
+    assert sess.byte("ANIMB_ACTIVE"), "the second Blow is not on"
+    started = sess.word("ANIMB_FRAME")
+    assert started < frames // 2, (
+        "the hero was free only on frame %d of the second Blow" % started)
+    sess.choose("b")
+    sess.screen_up()
+    sess.console.run(30)
+    assert sess.word("ANIMB_FRAME") == started, (
+        "the Blow went on under the menu, as the map does not")
+    # Closed with a bare press, frame by frame: `choose` would let the map
+    # run half a second before the first frame is looked at.
+    sess.console.hold("b")
+    sess.console.run(2)
+    sess.console.hold()
+    for _ in range(120):
+        if not sess.byte("menu_open"):
+            break
+        sess.console.run(1)
+    else:
+        raise AssertionError("B did not close the pause menu")
+    resumed = sess.word("ANIMB_FRAME")
+    after = _frames(sess, 4 * frames)
+    assert set(range(resumed + 1, frames)) <= set(after), (
+        "after the menu the Blow showed frames %s, from %d"
+        % (sorted(after), resumed))
+    wrong = [k for k in after if after[k] != wanted[k]]
+    assert not wrong, (
+        "after the menu, the Blow showed frames %s different from the ones "
+        "it drew before it" % sorted(set(wrong)))

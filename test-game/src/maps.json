@@ -45,8 +45,9 @@
     {"id": 48, "indentation": 1, "name": "Square", "type": "map"},
     {"id": 49, "indentation": 1, "name": "Fair", "type": "map"},
     {"id": 50, "indentation": 1, "name": "Annex", "type": "map", "background_type": "specific", "background_name": "Arena"},
+    {"id": 52, "indentation": 1, "name": "Inn", "type": "map"},
     {"id": 55, "indentation": 1, "name": "Kiosk", "type": "map"}
   ],
   "start": {"party_map_id": 1, "party_x": 10, "party_y": 10},
-  "tree_order": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 24, 25, 29, 30, 31, 32, 33, 37, 39, 38, 40, 41, 42, 44, 45, 43, 46, 47, 48, 49, 50, 55]
+  "tree_order": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 24, 25, 29, 30, 31, 32, 33, 37, 39, 38, 40, 41, 42, 44, 45, 43, 46, 47, 48, 49, 50, 52, 55]
 }
