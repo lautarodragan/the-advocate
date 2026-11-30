@@ -1,0 +1,61 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Wardrobe",
+      "x": 10,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "THE WARDROBE"},
+            {"code": "ShowMessage_2", "string": "A wardrobe of window frames. This one"},
+            {"code": "ShowMessage_2", "string": "is the frame you came in with."},
+            {"code": "ChangeSystemGraphics", "string": "Dusk", "parameters": [0, 0]},
+            {"code": "ShowMessage", "string": "THE WARDROBE"},
+            {"code": "ShowMessage_2", "string": "And this is dusk's: another frame,"},
+            {"code": "ShowMessage_2", "string": "another background, the same letters."},
+            {"code": "ShowChoice", "string": "1 minute/2 minutes/5 minutes/Don't wait at all", "parameters": [4]},
+            {"code": "ShowChoiceOption", "string": "1 minute", "parameters": [0]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "2 minutes", "parameters": [1]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "5 minutes", "parameters": [2]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "Don't wait at all", "parameters": [3]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceEnd"},
+            {"code": "MessageOptions", "parameters": [1, 2, 0, 0]},
+            {"code": "ShowChoice", "string": "1 minute/2 minutes/5 minutes/Don't wait at all", "parameters": [4]},
+            {"code": "ShowChoiceOption", "string": "1 minute", "parameters": [0]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "2 minutes", "parameters": [1]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "5 minutes", "parameters": [2]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "Don't wait at all", "parameters": [3]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceEnd"},
+            {"code": "ShowMessage", "string": "THE WARDROBE"},
+            {"code": "ShowMessage_2", "string": "Dusk's arrow, with no window at all."},
+            {"code": "MessageOptions", "parameters": [0, 2, 0, 0]},
+            {"code": "ShowChoice", "string": "Keep it and save/Change back", "parameters": [2]},
+            {"code": "ShowChoiceOption", "string": "Keep it and save", "parameters": [0]},
+            {"code": "OpenSaveMenu", "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "Change back", "parameters": [1]},
+            {"code": "ChangeSystemGraphics", "indent": 1, "string": "System", "parameters": [0, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceEnd"}
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "event_commands": [
+    {"code": "ShowChoice", "string": "Buy/[Keep 1234 gold]", "parameters": [2]},
+    {"code": "ShowChoiceOption", "string": "Buy", "parameters": [0]},
+    {"code": "END", "indent": 1},
+    {"code": "ShowChoiceOption", "string": "[Keep 1234 gold]", "parameters": [1]},
+    {"code": "END", "indent": 1},
+    {"code": "ShowChoiceEnd"}
+  ]
+}

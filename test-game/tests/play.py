@@ -116,6 +116,19 @@ def run_case(sess, name):
         choose(sess, option)
 
 
+def walk_and_talk(sess, direction):
+    """Walks `direction` until something stops the hero, and presses A on
+    it until its page starts: on a map whose events stand where walking
+    from the guide's landing cell stops, as the reading room's do."""
+    sess.walk_until_blocked(direction)
+    for _ in range(INSIST):
+        sess.press("a")
+        if sess.running_a_page():
+            return
+    raise AssertionError("pressing A after walking %s started nothing, at %s"
+                         % (direction, sess.cell()))
+
+
 def playing(core, name, **options):
     """A game booted and the tester's case `name` chosen: what
     `Session(core, case=name)` was before the cases were the game's."""

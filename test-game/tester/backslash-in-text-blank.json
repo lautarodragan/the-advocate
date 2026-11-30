@@ -1,0 +1,6 @@
+{
+  "event_commands": [
+    {"code": "ShowMessage", "string": "HP: 12   34"},
+    {"code": "ShowMessage_2", "string": "  V[2101] and    "}
+  ]
+}
