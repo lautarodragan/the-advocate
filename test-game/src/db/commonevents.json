@@ -60,6 +60,22 @@
     ]
   },
   {
+    "id": 10,
+    "name": "Tape",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ShowMessage", "string": "THE TAPE DECK"},
+      {"code": "ShowMessage_2", "string": "Which tape goes in?"},
+      {"code": "ShowChoice", "string": "The workout tape/The nature tape", "parameters": [2]},
+      {"code": "ShowChoiceOption", "string": "The workout tape", "parameters": [0]},
+      {"code": "ControlSwitches", "indent": 1, "parameters": [0, 2042, 2042, 0]},
+      {"code": "END", "indent": 1},
+      {"code": "ShowChoiceOption", "string": "The nature tape", "parameters": [1]},
+      {"code": "END", "indent": 1},
+      {"code": "ShowChoiceEnd"}
+    ]
+  },
+  {
     "id": 21,
     "name": "Postcard",
     "trigger": "automatic",

@@ -87,8 +87,12 @@ And the reading room, whose notice board, low sign, clerk and grove sign
 put the message window in every place, with and without its background,
 with its arrow, a choice's bar, a face beside it and the layer above under
 it; the dressing room, whose wardrobe changes the System for dusk's and
-saves with it; and the library, whose long book runs the cartridge's text
-past a bank.
+saves with it; the library, whose long book runs the cartridge's text
+past a bank; and the parlour, where a staff door, a barber and a dreamer
+ask with a choice, a chatter talks as often as asked, a doorman only to
+whoever is let in, four twins turn to face the hero or do not, and a
+caller and a porter play a tape while a clock sends the hero to the back
+room.
 And a title, a dusk too busy for the console's 8-bit title, so its 4bpp
 path is the game's own; and the camp, where a save point keeps the game
 and Wren and Bartholomew, actors with faces, join the party; a barrel of
@@ -305,6 +309,16 @@ cannot be done or would take absurdly long, which it says on that line.
                         block, and the one past it, drawn as the first;
                         which they are is read from the cartridge, through
                         `text_block.py`
+    test_choose.py      the parlour's choices: the cursor, where each
+                        option jumps, a cancel to an option, past them,
+                        and the editor's cancel branch
+    test_talk.py        the parlour's talks: the ninth in a row, a page
+                        whose switch is off, a still one turning from each
+                        side, after a route and not with its facing locked
+    test_shared_call.py a page that calls a shared common event goes on
+                        after a parallel jumps to another map in the
+                        middle of its choice, from home and carried
+    parlour.py          how the parlour's tests walk to whom they talk to
     test_compositor.py  a line length that cannot be, made up in RAM: the
                         compositor cuts the line and writes nothing past
                         its buffer

@@ -152,6 +152,21 @@ to = [37, 20, 28, 1]
 [[guide.map]]
 label = "Strip"
 to = [38, 10, 13, 1]
+# Below the twins and the chairs, facing up: everyone is a walk away
+# along the bottom row and up a column —`tests/parlour.py`—. The doorman
+# talks only to whoever comes with 2041 on, which the second visit sets.
+[[guide.map]]
+label = "Parlour"
+to = [46, 10, 12, 1]
+off = [2041]
+[[guide.map]]
+label = "Parlour, let in"
+to = [46, 10, 12, 1]
+on = [2041]
+# Where the parlour's clock sends whoever is choosing a tape.
+[[guide.map]]
+label = "Back room"
+to = [47, 10, 7, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

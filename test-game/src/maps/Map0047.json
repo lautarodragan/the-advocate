@@ -1,0 +1,37 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Clock",
+      "x": 1,
+      "y": 1,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2045
+          },
+          "trigger": "parallel",
+          "move_type": "stationary",
+          "layer": "below",
+          "event_commands": [
+            {"code": "Wait", "parameters": [30]},
+            {"code": "ControlSwitches", "parameters": [0, 2045, 2045, 1]},
+            {"code": "Teleport", "parameters": [46, 10, 12]}
+          ]
+        }
+      ]
+    }
+  ]
+}
