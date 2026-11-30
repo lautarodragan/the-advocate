@@ -4,7 +4,7 @@ Until 2026-10-15 the cartridge's item tables were indexed with a byte, and
 the converter left out the ones past the 255th —the task
 `the-item-index-in-16-bits`—. The database has items 42 to 300, written by
 a script, and the cartridge carries every item some page gives or some
-shop sells: the camp's junk dealer sells 42 to 278, so it carries 264 with
+shop sells: the camp's junk dealer sells 42 to 274, so it carries 264 with
 what the other cases give, and the last ones are past a byte. An item some
 other case starts giving moves the Ladle up a place: the junk dealer's list
 is what gives it back, one shorter per new item. The Ladle, 292, is exactly the 255th place,
@@ -24,8 +24,8 @@ past 255 by `--text-padding`, a flag of its `test-special`.
 
 from rm2k_snes_harness import golden
 
-from play import (INSIST, boot, cursor_to, go_home, join_the_campers,
-                  screen_opened, tap, to_the_camp)
+from play import (boot, cursor_to, open_the_pause_menu, tap, talk,
+                  with_the_stores)
 
 LADLE, APRON, LAST = 292, 293, 300
 BARTHOLOMEW = 12
@@ -60,35 +60,6 @@ def press(sess, button, frames=SETTLE):
     sess.console.run(frames)
 
 
-def talk(sess, direction):
-    """Walks `direction` until something stops the hero, and A on it, in
-    frames: the shop opens a screen with no ticks."""
-    sess.walk_until_blocked(direction)
-    for _ in range(INSIST):
-        tap(sess, "a")
-        for _ in range(30):
-            sess.console.run(1)
-            if sess.running_a_page() or sess.byte("menu_open"):
-                return
-
-
-def with_the_stores(core, campers=False):
-    """At the camp with the barrel opened: one of every item, and 500 G.
-    The barrel is below the landing. With `campers`, Wren and Bartholomew
-    joined first, and the Way Home and the guide back to the landing."""
-    sess = boot(core)
-    to_the_camp(sess)
-    if campers:
-        join_the_campers(sess)
-        go_home(sess)
-        to_the_camp(sess)
-    talk(sess, "down")
-    sess.until("the box", sess.box_up, 300)
-    sess.press("a")
-    sess.until_control()
-    return sess
-
-
 def to_the_last(sess, frames=150):
     """Down held long enough to reach the end of a list of a dozen: a list
     does not wrap, and the repeat moves every four frames."""
@@ -96,14 +67,6 @@ def to_the_last(sess, frames=150):
     sess.console.run(frames)
     sess.console.hold()
     sess.console.run(SETTLE)
-
-
-def open_the_pause_menu(sess):
-    for _ in range(INSIST):
-        tap(sess, "b")
-        if screen_opened(sess):
-            break
-    sess.screen_up()
 
 
 def test_the_last_items_are_past_the_255th(core):

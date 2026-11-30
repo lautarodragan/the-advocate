@@ -289,16 +289,28 @@ def forget_saves(sess):
 
 def join_the_campers(sess):
     """From the camp's landing, Wren and then Bartholomew talked to, and
-    their boxes closed: the party is the Hero, Wren and Bartholomew."""
+    their boxes closed —Wren's two: she joins, and hands over her spare
+    gear—: the party is the Hero, Wren and Bartholomew."""
     for direction in ("left", "up"):
         sess.walk_until_blocked(direction)
         for _ in range(INSIST):
             sess.press("a")
             if sess.running_a_page():
                 break
-        sess.until("the box", sess.box_up, 300)
-        sess.press("a")
-        sess.until_control()
+        close_the_boxes(sess)
+
+
+def close_the_boxes(sess, limit=600):
+    """Each box of the running page closed with A, until the player has
+    control."""
+    for _ in range(limit):
+        if sess.has_control():
+            return
+        if sess.box_up():
+            sess.press("a")
+        else:
+            sess.run(1)
+    raise AssertionError("%d ticks and the page still runs" % limit)
 
 
 def menu_row(sess, command):
@@ -334,3 +346,94 @@ def save_through_the_menu(sess, slot=0):
         if in_game(sess):
             break
     sess.until_control()
+
+
+def talk(sess, direction):
+    """Walks `direction` until something stops the hero, and A on it, in
+    frames: the shop opens a screen with no ticks."""
+    sess.walk_until_blocked(direction)
+    for _ in range(INSIST):
+        tap(sess, "a")
+        for _ in range(30):
+            sess.console.run(1)
+            if sess.running_a_page() or sess.byte("menu_open"):
+                return
+
+
+def with_the_stores(core, campers=False):
+    """At the camp with the barrel opened: one of every item, and 500 G.
+    The barrel is below the landing. With `campers`, Wren and Bartholomew
+    joined first, and the Way Home and the guide back to the landing."""
+    sess = boot(core)
+    to_the_camp(sess)
+    if campers:
+        join_the_campers(sess)
+        go_home(sess)
+        to_the_camp(sess)
+    talk(sess, "down")
+    sess.until("the box", sess.box_up, 300)
+    sess.press("a")
+    sess.until_control()
+    return sess
+
+
+def open_the_pause_menu(sess):
+    for _ in range(INSIST):
+        tap(sess, "b")
+        if screen_opened(sess):
+            break
+    sess.screen_up()
+
+
+def step(sess, direction, cells=1, limit=60):
+    """`cells` steps `direction`, each until the hero stands on the next
+    cell."""
+    for _ in range(cells):
+        before = sess.cell()
+        for _ in range(limit):
+            sess.advance(direction)
+            if sess.cell() != before:
+                break
+        else:
+            raise AssertionError("the hero did not step %s from %s"
+                                 % (direction, before))
+    for _ in range(limit):
+        if not sess.byte("step_left"):
+            break
+        sess.advance()
+
+
+# The fire-eater's tricks, left of below the landing.
+SMALL_TRICK, BIG_FINISH, SMOKE = 0, 1, 2
+
+
+def the_fire_eater(sess, trick, direction="left"):
+    """From below the landing, left to the fire-eater —or `direction` from
+    elsewhere—, his question
+    answered with `trick` and its box closed: the small one takes 57 HP
+    from everyone, the big finish knocks Bartholomew out, the smoke poisons the
+    party."""
+    talk(sess, direction)
+    # His question and its three answers fit one box: the choice is in it.
+    choose(sess, trick)
+    close_the_boxes(sess)
+
+
+def the_whole_camp(core, *tricks):
+    """The campers, the barrel, the medicine chest, Ossie, and Pim in the
+    Hero's place —a party of four, RM2k's most: Wren, Bartholomew, Ossie
+    and Pim—, and then the fire-eater's `tricks`, in order. The hero ends
+    above the fire-eater."""
+    sess = with_the_stores(core, campers=True)
+    step(sess, "up", 3)                 # beside the pedlar
+    talk(sess, "left")                  # the medicine chest
+    close_the_boxes(sess)
+    step(sess, "down")
+    talk(sess, "right")                 # Ossie
+    close_the_boxes(sess)
+    talk(sess, "left")                  # Pim
+    close_the_boxes(sess)
+    assert list(sess.party()) == [11, 12, 15, 16], sess.party()
+    for trick in tricks:                # the fire-eater, below Pim's cell
+        the_fire_eater(sess, trick, "down")
+    return sess

@@ -191,5 +191,22 @@
       {"code": "ShowMessage", "string": "The journal: the custom menu opens instead."},
       {"code": "ControlSwitches", "parameters": [0, 1753, 1753, 1]}
     ]
+  },
+  {
+    "id": 25,
+    "name": "Whistle",
+    "trigger": "automatic",
+    "switch_flag": true,
+    "switch_id": 1755,
+    "event_commands": [
+      {"code": "ControlSwitches", "parameters": [0, 1755, 1755, 1]},
+      {"code": "ShowMessage", "string": "Ossie whistles. Which tune?"},
+      {"code": "ShowChoice", "string": "A reel/A lament", "parameters": [0]},
+      {"code": "ShowChoiceOption", "string": "A reel", "parameters": [0]},
+      {"code": "END", "indent": 1},
+      {"code": "ShowChoiceOption", "string": "A lament", "parameters": [1]},
+      {"code": "END", "indent": 1},
+      {"code": "ShowChoiceEnd"}
+    ]
   }
 ]

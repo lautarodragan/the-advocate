@@ -105,9 +105,16 @@ the fair, a crowd too big for the sprite bank, which gets a cache of
 slots.
 And a title, a dusk too busy for the console's 8-bit title, so its 4bpp
 path is the game's own; and the camp, where a save point keeps the game
-and Wren and Bartholomew, actors with faces, join the party; a barrel of
-stores, a pedlar and a junk dealer whose items go past the cartridge's
-255th.
+and Wren and Bartholomew, actors with faces, join the party —Wren wearing
+her vest and handing over her spare gear, and their experience five and
+four digits wide—; a barrel of stores, a larder, a heap of trinkets, a
+pedlar and a junk dealer whose items go past the cartridge's 255th, and an
+armourer with the shops' second set of words; Ossie, who joins worn
+out, and Pim, who takes the Hero's place, for a party of four with skills
+to use from the menu; and a medicine chest; a night watch who takes saving, the menu or running away off-limits;
+a fire-eater whose tricks singe the party, knock Bartholomew out or
+poison everyone; and a tinker whose two shops in a row tell
+the page whether something was bought.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -460,6 +467,44 @@ which only that game had:
                         dealer sells most, so the cartridge carries 264 and
                         the last are past a byte; the items screen, the
                         pedlar's shop and the equipment screen with them
+    test_pause_menu.py  the pause menu at the camp, with the party and the
+                        barrel's gold: its goldens, the clock stopped,
+                        saving from it, the night watch's permissions, B
+                        halfway through a step, the HP the fire-eater left,
+                        and End Game, "Yes" back to the title
+    test_items_screen.py
+                        the items screen with the camp's stores: its
+                        goldens, the Way Home used and not used up, the
+                        grey Ladle, the Herb Tea's actor choice, the list
+                        scrolling, frame by frame, and an arrow held over
+                        the heap's long list
+    test_equipment.py   Wren's equipment: who to equip on the menu, her
+                        slots and lists, a knife taken, the two-handed
+                        spear and the shield, the empty line, the colours
+                        of what would result, the save, and every frame of
+                        each press
+    test_shop.py        the pedlar's, the armourer's and the junk dealer's
+                        shops: each mode against its goldens, the two-line
+                        re-greeting, selling and buying past the list's
+                        window, every switch frame by frame, and the
+                        opening on a whole frame
+    test_skills_menu.py Skill with the camp's four: the lists, the scroll,
+                        a description in two lines, the grey ones, switch
+                        skills and their common event, heals in RM2k's
+                        range on one, on the party and on oneself, and a
+                        revive
+    test_medicines.py   medicines, a special item, an item of three uses
+                        and a material, from the menu, with their actor
+                        choice
+    test_party_panel.py the menu's party of four scrolling a row, and the
+                        party's conditions where the rows say Normal
+    test_menu_after_battle.py
+                        the menu after the arena's sentry draws the HP the
+                        battle left
+    test_shop_branches.py
+                        the tinker's two shops, `OpenShop` with its
+                        "bought" and "did not buy" branches: leaving,
+                        buying and selling
 
 And on 2026-11-29 the walking, routes and jumps ones, from A Blurred Line's
 `tests/rpgmaker/`, where they ran on its map 6 from test pages. Each is a
