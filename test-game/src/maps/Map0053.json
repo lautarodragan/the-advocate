@@ -1,0 +1,31 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "parallax_flag": true,
+  "parallax_name": "Stars",
+  "parallax_loop_x": true,
+  "parallax_loop_y": true,
+  "parallax_auto_loop_x": true,
+  "parallax_auto_loop_y": true,
+  "parallax_sx": 2,
+  "parallax_sy": 2,
+  "events": [
+    {
+      "id": 1,
+      "name": "Save Point",
+      "x": 10,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "OpenSaveMenu"}
+          ]
+        }
+      ]
+    }
+  ]
+}

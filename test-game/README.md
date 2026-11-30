@@ -120,7 +120,8 @@ other. The battle plays the database's
 song, Vivaldi's RV 540, and the RTP's sound effects the database names.
 Each test names the column its fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a
-map whose folk take sprite palettes past the third.
+map whose folk take sprite palettes past the third. And the observatory, a
+slab of grass with a save point in a sky that scrolls on its own.
 And the reading room, whose notice board, low sign, clerk and grove sign
 put the message window in every place, with and without its background,
 with its arrow, a choice's bar, a face beside it and the layer above under
@@ -333,6 +334,9 @@ cannot be done or would take absurdly long, which it says on that line.
                         dawn while a page carried from another map waits:
                         the picture before and after, and that the carried
                         bytecode comes through the swap byte for byte
+    test_panorama_in_the_save.py
+                        the observatory's sky, which scrolls on its own,
+                        saved at its save point and loaded where it was
     test_message_window.py
                         `MessageOptions` on the reading room: the notice
                         board's six places, the low sign's box moving out

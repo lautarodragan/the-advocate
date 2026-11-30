@@ -262,6 +262,12 @@ def save_at_the_camp(sess, slot=0, cancel=False):
     assert sess.map_() == CAMP and sess.cell() == CAMP_LANDING, (
         "the save point is talked to from the camp's landing, and the hero "
         "is on map %d, at %s" % (sess.map_(), sess.cell()))
+    save_at_the_save_point(sess, slot, cancel)
+
+
+def save_at_the_save_point(sess, slot=0, cancel=False):
+    """A on the save point the hero faces and `slot` on the slot screen it
+    opens —or B—, until the player has control again."""
     # A in frames and not ticks: the slot screen opens inside the page, and
     # inside it there are none.
     for _ in range(INSIST):
