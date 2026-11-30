@@ -371,3 +371,21 @@ def open_the_pause_menu(sess):
         if screen_opened(sess):
             break
     sess.screen_up()
+
+
+def step(sess, direction, cells=1, limit=60):
+    """`cells` steps `direction`, each until the hero stands on the next
+    cell."""
+    for _ in range(cells):
+        before = sess.cell()
+        for _ in range(limit):
+            sess.advance(direction)
+            if sess.cell() != before:
+                break
+        else:
+            raise AssertionError("the hero did not step %s from %s"
+                                 % (direction, before))
+    for _ in range(limit):
+        if not sess.byte("step_left"):
+            break
+        sess.advance()

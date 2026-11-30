@@ -30,8 +30,8 @@ from rm2k_snes_harness.retro import fifteen_bits
 from battle import frames_until_back, frames_until_reset, hp
 from play import (CAMP_LANDING, boot, MEADOW, START, TITLE_HEADROOM, choose,
                   cursor_to, forget_saves, go_to, load, menu_row,
-                  open_the_pause_menu, pass_title, save_at_the_camp, tap,
-                  talk, with_the_stores)
+                  open_the_pause_menu, pass_title, save_at_the_camp, step,
+                  tap, talk, with_the_stores)
 
 SETTLE = 40
 
@@ -67,24 +67,6 @@ def row(sess):
     """The pause menu's cursor: `title_sel`, as the title's and the slot
     screen's."""
     return sess.byte("title_sel")
-
-
-def step(sess, direction, cells=1, limit=60):
-    """`cells` steps `direction`, each until the hero stands on the next
-    cell."""
-    for _ in range(cells):
-        before = sess.cell()
-        for _ in range(limit):
-            sess.advance(direction)
-            if sess.cell() != before:
-                break
-        else:
-            raise AssertionError("the hero did not step %s from %s"
-                                 % (direction, before))
-    for _ in range(limit):
-        if not sess.byte("step_left"):
-            break
-        sess.advance()
 
 
 def ask_the_night_watch(sess, option):

@@ -212,6 +212,42 @@
           ]
         }
       ]
+    },
+    {
+      "id": 9,
+      "name": "Tinker",
+      "x": 10,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2503, 2505, 0, 0, 0, 0]},
+            {"code": "OpenShop", "parameters": [0, 0, 1, 0, 290, 299, 300]},
+            {"code": "Transaction"},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2503, 2503, 0, 0, 1, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "NoTransaction"},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2503, 2503, 0, 0, 2, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "EndShop"},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "OpenShop", "parameters": [0, 0, 1, 0, 290, 299, 300]},
+            {"code": "Transaction"},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2504, 2504, 0, 0, 1, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "NoTransaction"},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2504, 2504, 0, 0, 2, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "EndShop"},
+            {"code": "ControlVars", "parameters": [0, 2505, 2505, 0, 0, 1, 0]}
+          ]
+        }
+      ]
     }
   ]
 }

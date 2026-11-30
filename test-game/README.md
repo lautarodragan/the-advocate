@@ -94,7 +94,8 @@ path is the game's own; and the camp, where a save point keeps the game
 and Wren and Bartholomew, actors with faces, join the party; a barrel of
 stores, a pedlar and a junk dealer whose items go past the cartridge's
 255th; a night watch who takes saving, the menu or running away off-limits;
-and a fire-eater who singes the party.
+a fire-eater who singes the party; and a tinker whose two shops in a row tell
+the page whether something was bought.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -422,6 +423,10 @@ which only that game had:
                         saving from it, the night watch's permissions, B
                         halfway through a step, the HP the fire-eater left,
                         and End Game, "Yes" back to the title
+    test_shop_branches.py
+                        the tinker's two shops, `OpenShop` with its
+                        "bought" and "did not buy" branches: leaving,
+                        buying and selling
 
 And on 2026-11-29 the walking, routes and jumps ones, from A Blurred Line's
 `tests/rpgmaker/`, where they ran on its map 6 from test pages. Each is a
