@@ -15,7 +15,7 @@ pixel on the same tick both ways, so the ticks those tests chose —to land
 halfway through a step, or on a pose— still mean the same.
 """
 
-from play import playing
+from play import boot, go_to, playing
 
 # The yard, map 29: where the walking cases walk.
 YARD = 29
@@ -38,6 +38,18 @@ def arrived(core, name, where=YARD, **options):
     arrived: the session's `tick` is zero on the turn the fade ends."""
     sess = playing(core, name, **options)
     sess.until("leaving the meadow", lambda: sess.map_() == where, 600)
+    sess.until("the fade over", lambda: not sess.byte("fade"), 600)
+    sess.tick = 0
+    return sess
+
+
+def guided(core, label, where, **options):
+    """A game booted and the guide's teleport `label` taken to map
+    `where`: the session's `tick` is zero on the turn the fade ends, as
+    `arrived` counts a case's."""
+    sess = boot(core, **options)
+    go_to(sess, label)
+    sess.until("on map %d" % where, lambda: sess.map_() == where, 600)
     sess.until("the fade over", lambda: not sess.byte("fade"), 600)
     sess.tick = 0
     return sess

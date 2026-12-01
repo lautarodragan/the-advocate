@@ -121,11 +121,17 @@ other; and the Conjurer, who arms Kael with the Steel Gauntlet and
 Firestorm against the Coven, whose Imp spends its SP on Hex. And the Inn,
 paved with the one tile of a terrain whose backdrop no battle asks for,
 where a pest's Wasp is fought before the innkeeper's greeting, by a
-cupboard drawn into the background. The battle plays the database's
+cupboard drawn into the background, and a moneylender lends 15, 5 or 4
+gold and roughs the party up. And the quarry, whose rubble counts two and
+a half times the grass for random encounters, with a Moth to fight. The
+battle plays the database's
 song, Vivaldi's RV 540, and the RTP's sound effects the database names.
 Each test names the column its fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a
-map whose folk take sprite palettes past the third. And the observatory, a
+map whose folk take sprite palettes past the third; and on its ChipSet
+the marsh, a band of swamp that hurts whoever steps on it except whoever
+wears the cobbler's Wading Boots, and a gate that asks for a password
+whose answer leads to the quarry. And the observatory, a
 slab of grass with a save point and ten stargazers in a row in a sky that
 scrolls on its own; and the outfitter's, where Wren brings Bartholomew and
 Ossie to try on four coats, a weathercock brings dusk, rain and a timer,
@@ -168,6 +174,14 @@ watch who takes saving, the menu or running away off-limits; a fire-eater
 whose tricks singe the party, knock Bartholomew out or poison everyone;
 and a tinker whose two shops in a row tell the page whether something was
 bought.
+And the tramway, under a strip of the night sky, where a conductor's ride
+shakes the screen, turns the hero and changes how the sky scrolls, a
+ghost stands translucent and two couriers walk east until a dispatcher
+sends them back; the shaft, a map that is nothing but its panorama,
+falling past; and the depot, where a cable car hangs over the edge of a
+field on a ChipSet the project bakes out of a picture —its only manual
+patch, `patches/manual/ChipSet/0009.json`— and its panorama goes in
+mode 1.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -212,6 +226,11 @@ bought.
                         writes into `src/maps/Map0001.json`
     tester/             the cases the tester runs, one JSON each, in a
                         case's format: the commands of a page
+    patches/manual/ChipSet/0009.json
+                        the depot's ChipSet, a recipe that bakes
+                        `Picture/Gondola` into the Exterior's upper
+                        tiles, as a port's manual patch does: the map's
+                        ChipSet 9 is in no database but the converter's
     cases/              the test pages the harness still injects, like a
                         port's: `nothing`, the game as it boots, and the
                         probe cartridge's `terrace`
@@ -442,6 +461,14 @@ research—. They ask the ROM's RAM, not the screen, so they have no goldens:
                         control; the lookout's dispatcher sends the hero on
     test_terrain.py     `StoreTerrainID` on the showcase's first four
                         tiles, which its ChipSet gives four terrains
+    test_terrain_damage.py
+                        the marsh's swamp takes its damage from each actor
+                        as the step begins, with a red flash, and spares
+                        whoever wears the Wading Boots
+    test_input_number.py
+                        the marsh's gate: `InputNumber`'s digits under the
+                        box, the pad wrapping round, 35421 in a branch, and
+                        100957 saturated
     test_same_door.py   the doors' door to the same map keeps what moved
                         when it opened, there and back
     test_own_action.py  the action key looks at the hero's own cell for an
@@ -784,6 +811,13 @@ And A Blurred Line's battle tests, from 2026-11-29, fought in the arena:
 `battle.py` drives the battle —the fighters, the modes, a step at a time—
 for them.
 
+    test_encounter_rates.py
+                        the quarry's rubble, worth 250: the ROM's
+                        accumulated rate, row and randomness against the
+                        model on every step, through two battles
+    test_inn.py         the Inn: a place battle whose backdrop the ROM
+                        does not carry, what a battle leaves of
+                        `GRID_TOP`, and `ShowInn` with 15, 5 and 4 gold
     test_encounters.py  the random encounters: the strip's battle on the
                         first step, the arena's field on the step its seed
                         gives, and its screen; the drummer's
@@ -895,6 +929,23 @@ the same SoundFont:
                         read; one outside the package with the cartridge's
                         pitch; and the jukebox's three effects at once, the
                         third on one of the voices the music does not use
+
+And the same day, from A Blurred Line's maps no playthrough reaches —its
+Hover-Tram on map 32, the panoramas of 3, 6, 32 and 94, and the talks of
+9 and 13—, the tramway, the shaft and the depot, maps 59 to 61:
+
+    test_tramway.py     the conductor's ride: the screen shaking and the
+                        hero turned by a route, unwaited, and the four
+                        `ChangePBG`s that change how the sky scrolls; the
+                        translucent ghost; and the couriers a parallel
+                        `MoveEvent` walks and a parallel
+                        `ChangeEventLocation` sends back
+    test_panorama_ways.py
+                        the shaft, all panorama, in mode 3, and the depot,
+                        in mode 1: arriving, and scrolling on their own
+    test_cable_car.py   the depot's cable car, baked into ChipSet 9 out of
+                        `Picture/Gondola` by `patches/manual/`: drawn
+                        where the picture says, and above the hero
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

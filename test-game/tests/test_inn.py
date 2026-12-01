@@ -22,6 +22,9 @@ a battle: the gold window when the next box opens, the runs emptied by
 `posed_sync` on the way back. The Inn has both: the innkeeper's
 `ShowInn`, and a cupboard drawn into the background, which A opens.
 
+And what the inn does with the party's gold, which a moneylender lends:
+see the last part.
+
 They were A Blurred Line's `test_grid_top.py` and
 `test_battle_scene_drawing.py`, on its map 20's bum and its map 7, with
 the test pages `inn-after-battle` and `battle-113-in-7`, until 2026-11-30.
@@ -29,9 +32,10 @@ the test pages `inn-after-battle` and `battle-113-in-7`, until 2026-11-30.
 
 from rm2k_snes_harness import golden
 
-from battle import (Fight, Symbols, backdrop_number, fight, in_the_rom,
+import rules
+from battle import (Fight, Symbols, backdrop_number, fight, hp, in_the_rom,
                     in_the_wram, until_the_battle)
-from play import boot, go_to, step
+from play import boot, choose, go_to, step
 
 INN = 52
 LANDING = (10, 10)
@@ -279,3 +283,162 @@ def test_after_a_battle_the_gold_window_is_whole(core):
     sess = fought(at_the_inn(core))
     the_greeting(sess)
     golden("inn-greeting-after-the-pest", sess.image(), core)
+
+
+# --- what the inn charges, with 15, 5 and 4 gold -----------------------------
+#
+# The moneylender, right below the landing, lends 15, 5 or 4 —the party
+# comes in with none— and roughs the party up by 20 HP, so the night has
+# something to heal. The innkeeper's `ShowInn` costs 5. They were A Blurred
+# Line's `test_inn.py` and `test_inn_golden.py`, on its map 20's bum, with
+# the gold and the HP written into RAM, until 2026-11-30.
+
+PRICE = 5
+LOANS = {15: 0, 5: 1, 4: 2}
+# How long the night is given, in ticks: the fades are a few dozen, and the
+# inn's music, which the test game does not have, would be ten seconds.
+NIGHT_TICKS = 900
+
+
+def gold(sess):
+    b = sess.console.ram(sess._ram("gold"), 3)
+    return b[0] | (b[1] << 8) | (b[2] << 16)
+
+
+def party_hp(sess):
+    return {actor: hp(sess, actor) for actor in sess.party()}
+
+
+def borrowed(core, loan):
+    """At the landing, with `loan` gold from the moneylender and the party
+    20 HP down."""
+    sess = at_the_inn(core)
+    assert gold(sess) == 0
+    full = party_hp(sess)
+    sess.advance("down")
+    sess.advance()
+    press_until(sess, sess.running_a_page, "start the moneylender's page")
+    choose(sess, LOANS[loan])
+    sess.until("the moneylender's last box", sess.box_up, 300)
+    sess.press("a")
+    sess.until_control()
+    assert sess.cell() == LANDING
+    assert gold(sess) == loan
+    assert all(party_hp(sess)[a] < full[a] for a in full), (
+        "the moneylender left the party at %s, from %s" % (party_hp(sess), full))
+    return sess
+
+
+def up_to_the_choice(sess):
+    """The innkeeper's greeting, with its choice on screen."""
+    the_greeting(sess)
+    assert sess.byte("pick_active") == sess.symbol("PICK_CHOICE"), (
+        "the inn did not open its choice")
+    return sess
+
+
+def choose_at_the_inn(sess, option):
+    """Option `option` of the open choice: 0 is "Stay" and 1 is "Leave"; and
+    the night, if there is one, through to the screen back."""
+    for _ in range(option):
+        sess.press("down")
+    sess.press("a")
+    sess.run(30)
+    for _ in range(NIGHT_TICKS):
+        if not sess.byte("SCREEN_ERASED") and not sess.byte("fade"):
+            break
+        sess.advance()
+
+
+def healed(sess):
+    for actor, now in party_hp(sess).items():
+        assert now == rules.maxima(actor)[0], (
+            "actor %d was left with %d HP after sleeping and the maximum is %d"
+            % (actor, now, rules.maxima(actor)[0]))
+
+
+def test_with_gold_to_spare_it_charges_and_heals(core):
+    sess = up_to_the_choice(borrowed(core, 15))
+    choose_at_the_inn(sess, 0)
+    assert gold(sess) == 15 - PRICE, (
+        "the inn should have charged %d and the gold was left at %d"
+        % (PRICE, gold(sess)))
+    healed(sess)
+
+
+def test_with_the_exact_price_it_is_enough(core):
+    """Equality, which is where a badly written gold branch gets it wrong: in
+    RM2k the condition is `gold >= price` and the `>=` includes it. And
+    the inn's grey is off before the choice opens, and the gold window up."""
+    sess = up_to_the_choice(borrowed(core, 5))
+    assert sess.byte("CHOICE_OFF") == 0, "\"Stay\" is greyed with the price"
+    assert sess.byte("GOLD_ON") == 1, "the inn did not ask for its gold window"
+    choose_at_the_inn(sess, 0)
+    assert gold(sess) == 0
+    healed(sess)
+
+
+def test_without_the_price_stay_cannot_be_picked(core):
+    """`PushChoice(accept, can_afford)`: without the price "Stay" is greyed
+    and A on it does nothing —RM2k plays its buzzer— and the choice stays
+    open; "Leave" still closes it, and takes the gold window with it."""
+    sess = up_to_the_choice(borrowed(core, 4))
+    before = party_hp(sess)
+    assert sess.byte("pick_sel") == 0, "the choice did not open on \"Stay\""
+    sess.press("a")
+    sess.run(30)
+    assert sess.byte("pick_active") and sess.byte("msg_open"), (
+        "A on a greyed \"Stay\" closed the choice")
+    assert gold(sess) == 4 and party_hp(sess) == before, (
+        "the inn charged, or healed, without there being enough")
+    choose_at_the_inn(sess, 1)
+    assert not sess.byte("pick_active"), "\"Leave\" did not close the choice"
+    assert gold(sess) == 4 and party_hp(sess) == before
+    assert sess.byte("GOLD_ON") == 0 and sess.byte("GOLD_SHOWN") == 0, (
+        "the gold window outlived the choice")
+
+
+def test_with_no_nothing_happens(core):
+    sess = up_to_the_choice(borrowed(core, 15))
+    before = party_hp(sess)
+    choose_at_the_inn(sess, 1)
+    assert gold(sess) == 15, "saying no cost %d" % (15 - gold(sess))
+    assert party_hp(sess) == before, "it healed the one who said no"
+
+
+def test_the_night_heals_in_the_black_and_gives_the_song_back(core):
+    """`Scene_Map::CallInn`: the screen goes to black, the party is healed
+    there —`FinishInn` heals as the screen starts back—, and the song that
+    was playing comes back."""
+    sess = up_to_the_choice(borrowed(core, 15))
+    before = party_hp(sess)
+    song = (sess.byte("music_off"), sess.byte("song_current"))
+    full = sess.symbol("BRIGHTNESS_MAX")
+    seen = [(sess.byte("brightness"), party_hp(sess))]
+    sess.press("a")
+    for _ in range(NIGHT_TICKS):
+        seen.append((sess.byte("brightness"), party_hp(sess)))
+        if seen[-1][0] == full and any(b == 0 for b, _ in seen):
+            break
+        sess.advance()
+    else:
+        raise AssertionError("the night did not end in %d ticks; the "
+                             "brightness went through %s"
+                             % (NIGHT_TICKS, sorted({b for b, _ in seen})))
+    brightness = [b for b, _ in seen]
+    assert brightness[0] == full, "the night started dark: %s" % brightness
+    at = next(k for k, (_, hps) in enumerate(seen) if hps != before)
+    assert brightness[at] == 0, (
+        "the party was healed with the screen at %d, and RM2k heals it in the "
+        "black: %s" % (brightness[at], brightness))
+    healed(sess)
+    if not song[0]:
+        assert (sess.byte("music_off"), sess.byte("song_current")) == song, (
+            "the map's song did not come back after the night")
+
+
+def test_the_greeting_with_fifteen(core):
+    """The greeting with its choice, "Stay" not greyed, and the gold window
+    with the 15 the moneylender lent."""
+    sess = up_to_the_choice(borrowed(core, 15))
+    golden("inn-greeting-15", sess.image(), core)
