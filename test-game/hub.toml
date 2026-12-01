@@ -228,6 +228,19 @@ to = [60, 10, 7, 3]
 [[guide.map]]
 label = "Depot"
 to = [61, 20, 15, 3]
+# On the grass, with the swamp on the right, facing it; the cobbler is two
+# cells up.
+[[guide.map]]
+label = "Marsh"
+to = [64, 9, 7, 2]
+# Right of the gate, facing it: one step left is the password.
+[[guide.map]]
+label = "Marsh gate"
+to = [64, 2, 7, 4]
+# On the grass, facing the rubble three cells to the left.
+[[guide.map]]
+label = "Quarry"
+to = [65, 16, 7, 4]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

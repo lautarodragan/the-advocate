@@ -528,9 +528,12 @@ pub fn leaders_in_file_order(changes: &[Vec<Vec<Batch>>], party: &[i32]) -> Vec<
 
 /// The items that can be in the inventory with these maps in the ROM: the
 /// ones some `ChangeItems` of any page gives, whether it compiles or not,
-/// the ones some `OpenShop` sells, the equipment the `actors` start with
-/// and the ones the test pages give. A superset: one item too many costs
-/// its text in the cartridge, one too few is not seen in the list.
+/// the ones some `OpenShop` sells, the ones some `ChangeEquipment` puts on
+/// —RM2k equips one the party does not carry, and taking it off puts it in
+/// the inventory—, the equipment the `actors` start with and the ones the
+/// test pages give. A superset: one item too many costs its text in the
+/// cartridge, one too few is not seen in the list, and an armor the
+/// cartridge does not carry spares nobody a terrain's damage.
 pub fn possible_items<'a>(
     maps: impl IntoIterator<Item = &'a GameMap>,
     actors: &[i32],
@@ -560,6 +563,9 @@ pub fn possible_items<'a>(
             items.insert(p[2]);
         } else if cmd.code == OPEN_SHOP {
             items.extend(p.iter().skip(4).copied());
+        } else if cmd.code == CHANGE_EQUIPMENT && p.len() >= 5 && p[2] == 0 && p[3] == 0 {
+            // Equipping a constant item; unequipping names a slot instead.
+            items.insert(p[4]);
         }
     };
     for map in maps {
@@ -842,6 +848,11 @@ mod tests {
             vec![vec![
                 cmd(CHANGE_ITEMS, &[0, 0, 7, 0, 1]),
                 cmd(OPEN_SHOP, &[0, 0, 0, 0, 3, 450, 451]),
+                // Equipping 11 puts it where the menu shows it, and taking
+                // it off again puts it in the inventory; the unequipping
+                // one names slot 4, not an item.
+                cmd(CHANGE_EQUIPMENT, &[1, 1, 0, 0, 11]),
+                cmd(CHANGE_EQUIPMENT, &[1, 1, 1, 4]),
             ]],
         );
         assert!(!has_rain([&one], &[]));
@@ -853,14 +864,14 @@ mod tests {
         // not in the database —RM2k shows nothing for it—, like the weapon
         // an actor starts with in a game that deleted it.
         let mut db = Database::default();
-        for i in [3, 7, 9, 450, 451] {
+        for i in [3, 4, 7, 9, 11, 450, 451] {
             db.items.insert(i, Default::default());
         }
         db.actors.insert(1, Default::default());
         db.actors.get_mut(&1).unwrap().initial_equipment.weapon_id = 5;
         assert_eq!(
             possible_items([&one], &[1], &db, &[cmd(CHANGE_ITEMS, &[0, 0, 9, 0, 1])]),
-            [3, 7, 9, 450]
+            [3, 7, 9, 11, 450]
         );
     }
 
