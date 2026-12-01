@@ -218,14 +218,16 @@ pub fn window_losses(answer: &WindowAnswer) -> Vec<rm2k_snes_patches::WindowDeci
 
 /// What of the screens' request the converter decides with the events
 /// compiled: the custom menus, their variables' slots and the bodies they
-/// run, the names `ChangeHeroName` gives and whether the cartridge carries
-/// the debug screen. See [`request::Convert`].
+/// run, the names `ChangeHeroName` gives, whether the cartridge carries
+/// the debug screen and whether its bank puts the slot screen's text last,
+/// `--slot-text-last`. See [`request::Convert`].
 pub struct Menus {
     pub menus: Vec<request::Menu>,
     pub variables: Vec<(i32, usize)>,
     pub before_bodies: BTreeMap<i32, u8>,
     pub names: Vec<(i32, String)>,
     pub debug: bool,
+    pub slot_text_last: bool,
 }
 
 /// What the cartridge carries of its screens, for `members` —the actors
@@ -306,6 +308,7 @@ pub fn convert(
         before_bodies: menus.before_bodies,
         names: menus.names,
         debug: menus.debug,
+        slot_text_last: menus.slot_text_last,
     };
     let (flags, place) = game_place(game);
     let written = stage::call(SCREENS_CONVERT, &in_key(&request), &flags, || {

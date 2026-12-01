@@ -138,6 +138,16 @@ fn command() -> clap::Command {
             ),
     )
     .arg(
+        Arg::new("slot_text_last")
+            .long("slot-text-last")
+            .action(ArgAction::SetTrue)
+            .help(
+                "the menu's bank puts the slot screen's text last, as a bank too full for the \
+                 text in the order it is drawn does on its own: for linting, so the runtime's \
+                 branch for it is assembled in a game whose bank has room",
+            ),
+    )
+    .arg(
         Arg::new("no_speed_keys")
             .long("no-speed-keys")
             .action(ArgAction::SetTrue)
@@ -243,6 +253,7 @@ pub struct Options {
     pub debug_screen: bool,
     pub phasing: bool,
     pub vblank_probe: bool,
+    pub slot_text_last: bool,
     pub no_speed_keys: bool,
     pub no_timer: bool,
     /// `--system`, a cartridge's `system` key: see [`crate::game::Game::system`].
@@ -332,6 +343,7 @@ pub fn parse(argv: Vec<String>) -> Result<Options> {
         debug_screen: matches.get_flag("debug_screen"),
         phasing: matches.get_flag("phasing"),
         vblank_probe: matches.get_flag("vblank_probe"),
+        slot_text_last: matches.get_flag("slot_text_last"),
         no_speed_keys: matches.get_flag("no_speed_keys"),
         no_timer: matches.get_flag("no_timer"),
         system: matches.get_one::<String>("system").cloned(),
