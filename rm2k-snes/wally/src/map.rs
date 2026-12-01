@@ -1368,7 +1368,9 @@ fn convert_fitting(game: &Game, request: &MapRequest) -> Result<Whole> {
         // sprites— holds only the cached conversion's sprites. Taking the
         // worst's first left Tradan's ground at 384 where 448 fit. Only
         // there, for now: on another map it would move what is fused.
-        let veiled = request.panorama.as_ref().is_some_and(|p| p.veil.is_some());
+        // The veil drawn, not the one asked: a map whose own panorama is
+        // seen does not draw it.
+        let veiled = worst.layers.panorama.as_ref().is_some_and(|p| p.veil);
         let room = if veiled {
             fusable(&worst, request).max(fusable(&cached, request))
         } else {

@@ -136,7 +136,10 @@ pub struct PanoramaBudget {
 /// Here it is the map's panorama, flattened: the map drawn over black, so
 /// BG1 is opaque and hides the veil while it is not up, and what the map
 /// draws above the hero raised to BG1's priority 1. A map with a panorama
-/// of its own or a `ChangePBG` gets none.
+/// of its own gets it only if that panorama goes hidden —the map covers it
+/// everywhere, so BG2 is free—, and then it is drawn as a map without one;
+/// a map whose own panorama is seen, or with a `ChangePBG`, gets none. See
+/// `draw_converted` in `layers.rs`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Veil {
     pub name: String,
