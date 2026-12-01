@@ -192,7 +192,9 @@ sends them back; the shaft, a map that is nothing but its panorama,
 falling past; and the depot, where a cable car hangs over the edge of a
 field on a ChipSet the project bakes out of a picture —its only manual
 patch, `patches/manual/ChipSet/0009.json`— and its panorama goes in
-mode 1.
+mode 1. And the ridge, the lookout's slab in the night sky under a page
+that slides over it, which would be a veil anywhere else and which the
+converter leaves out.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -981,6 +983,14 @@ Hover-Tram on map 32, the panoramas of 3, 6, 32 and 94, and the talks of
     test_cable_car.py   the depot's cable car, baked into ChipSet 9 out of
                         `Picture/Gondola` by `patches/manual/`: drawn
                         where the picture says, and above the hero
+
+And the ridge, map 66:
+
+    test_veil_left_out.py
+                        a picture over the whole screen half see-through
+                        on a map with a panorama of its own: left out, the
+                        slab and the sky seen without it, and the build
+                        listing it as `veil-left-out`
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

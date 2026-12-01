@@ -285,6 +285,10 @@ off = [1913]
 label = "Wings, cued"
 to = [58, 10, 9, 1]
 on = [1913]
+# The middle of the slab, facing down, as on the lookout.
+[[guide.map]]
+label = "Ridge"
+to = [66, 10, 10, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

@@ -1,0 +1,44 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "parallax_flag": true,
+  "parallax_name": "Stars",
+  "events": [
+    {
+      "id": 1,
+      "name": "Mist",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "event_commands": [
+            {
+              "code": "Loop"
+            },
+            {
+              "code": "ShowPicture",
+              "indent": 1,
+              "string": "Scroll",
+              "parameters": [1, 0, 160, 200, 0, 100, 40, 0, 100, 100, 100, 100, 0, 0]
+            },
+            {
+              "code": "MovePicture",
+              "indent": 1,
+              "parameters": [1, 0, 160, 40, 0, 100, 40, 0, 100, 100, 100, 100, 0, 0, 50, 1]
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndLoop"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
