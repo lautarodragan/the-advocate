@@ -215,6 +215,19 @@ to = [54, 10, 7, 1]
 [[guide.map]]
 label = "Kiosk"
 to = [55, 10, 10, 1]
+# Two below the conductor, facing him; the ghost to the left, and the
+# couriers' rows below.
+[[guide.map]]
+label = "Tramway"
+to = [59, 14, 9, 1]
+# The middle of a map that is all panorama.
+[[guide.map]]
+label = "Shaft"
+to = [60, 10, 7, 3]
+# Under the cable car's hull, where its body covers the hero.
+[[guide.map]]
+label = "Depot"
+to = [61, 20, 15, 3]
 # On the grass, with the swamp on the right, facing it; the cobbler is two
 # cells up.
 [[guide.map]]
