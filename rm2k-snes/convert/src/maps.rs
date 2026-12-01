@@ -274,7 +274,23 @@ pub struct Prepared {
     pub big_over_black: Vec<Big>,
     /// The map's veil, if it has one: see [`pictures::veil_for_map`].
     pub veil: Option<pictures::Veil>,
+    /// The veil a map with a panorama of its own has no layer for, which
+    /// is left out: for the degradations.
+    pub veil_left_out: Option<pictures::Veil>,
     pub request: wally::request::Asked,
+}
+
+/// What the log and the degradations say of a veil left out on map `map_id`,
+/// whose panorama takes its layer.
+fn left_out_line(map_id: i32, v: &pictures::Veil) -> String {
+    format!(
+        "  map {map_id}: WARNING, picture {} {} is left out: RM2k shows it over the map at {} %, \
+         and the map's own panorama takes the layer a veil would go in; the map and its panorama \
+         are seen without it",
+        v.number,
+        crate::text::quoted(&v.name),
+        100 - v.transparency
+    )
 }
 
 /// The game's System, for the timer's digits: in the game's `System/`,
@@ -407,12 +423,23 @@ pub fn prepare(c: &Cartridge, animations: &mut Animations, map_id: i32) -> Resul
     // The veil is neither a small picture nor a big one: Wally draws it as
     // the map's panorama. See [`pictures::veil_for_map`].
     // Not on a map with a panorama of its own, which takes the veil's
-    // layer: there the picture stays a big one, as it was.
-    let veil = if game.has_panorama(map_id)? {
-        None
-    } else {
-        pictures::veil_for_map(&game.game_dir, &map)?
+    // layer: there it is left out. See [`pictures::VeilFate::LeftOut`].
+    let fate = pictures::veil_fate(
+        pictures::veil_for_map(&game.game_dir, &map)?,
+        game.has_panorama(map_id)?,
+    );
+    let (veil, veil_left_out) = match fate {
+        Some(pictures::VeilFate::Drawn(v)) => (Some(v), None),
+        Some(pictures::VeilFate::LeftOut(v)) => (None, Some(v)),
+        None => (None, None),
     };
+    if let Some(v) = &veil_left_out {
+        keys.retain(|k| k.number != v.number);
+        if let Some(own) = own_keys.as_mut() {
+            own.retain(|k| k.number != v.number);
+        }
+        outln!("{}", left_out_line(map_id, v));
+    }
     if let Some(v) = &veil {
         keys.retain(|k| k.number != v.number);
         outln!(
@@ -689,6 +716,7 @@ pub fn prepare(c: &Cartridge, animations: &mut Animations, map_id: i32) -> Resul
         big_pictures,
         big_over_black,
         veil,
+        veil_left_out,
         request,
     })
 }
@@ -1145,6 +1173,15 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
     // If it found none, the ones the map shows over a black screen go in
     // the background layer instead: see [`pictures::over_black`]. If that
     // is all of them, the map loses none.
+    // The veil a panorama of the map's own left no layer for, which
+    // `prepare` left out.
+    if let Some(v) = &p.veil_left_out {
+        losses.push((
+            "veil-left-out".to_string(),
+            left_out_line(map_id, v),
+            Vec::new(),
+        ));
+    }
     // The veil, if Wally drew it; if not, it is not shown, and the log
     // says why.
     let veil = match p.veil {

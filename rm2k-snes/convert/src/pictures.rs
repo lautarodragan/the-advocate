@@ -666,6 +666,31 @@ impl Veil {
     }
 }
 
+/// What becomes of the veil a map shows —see [`veil_for_map`]—: drawn in
+/// BG2, or left out.
+#[derive(Debug)]
+pub enum VeilFate {
+    Drawn(Veil),
+    /// On a map with a panorama of its own, which takes the layer the veil
+    /// would go in. As a big picture it took the map off the screen, and on
+    /// Vampires Dawn's mountains the clouds were all that was seen; left
+    /// out, the map and its panorama are seen without it —taro's, on
+    /// 2026-12-01: `vampires-dawn-clouds-over-a-panorama-still-hide-the-map`
+    /// in the tasks—.
+    LeftOut(Veil),
+}
+
+/// The fate of `veil` on a map that has a panorama of its own or not.
+pub fn veil_fate(veil: Option<Veil>, own_panorama: bool) -> Option<VeilFate> {
+    veil.map(|v| {
+        if own_panorama {
+            VeilFate::LeftOut(v)
+        } else {
+            VeilFate::Drawn(v)
+        }
+    })
+}
+
 /// The translucency the console does: half and half, from a quarter to
 /// three quarters —`PIC_HALF` and `PIC_HIDDEN` in the runtime's
 /// `picture.s`—.
@@ -1645,6 +1670,15 @@ mod tests {
             (veil.number, veil.size, veil.transparency),
             (19, (512, 226), 40)
         );
+        // Drawn on a map without a panorama of its own; left out on one
+        // with, whose panorama takes BG2 —Vampires Dawn's mountains—.
+        let tradan = |own_panorama| {
+            let v = veil_for_map(&dir, &map(vec![show(0, 40), slide.clone()])).unwrap();
+            veil_fate(v, own_panorama)
+        };
+        assert!(matches!(tradan(false), Some(VeilFate::Drawn(v)) if v.number == 19));
+        assert!(matches!(tradan(true), Some(VeilFate::LeftOut(v)) if v.number == 19));
+        assert!(veil_fate(None, true).is_none());
         // Opaque, it is a big picture; one whose slide leaves part of the
         // screen uncovered is not a veil either.
         assert!(veil_for_map(&dir, &map(vec![show(0, 0), slide.clone()]))
