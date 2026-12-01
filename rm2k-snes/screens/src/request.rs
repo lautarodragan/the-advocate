@@ -153,6 +153,8 @@ pub struct Convert {
     pub names: Vec<(i32, String)>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub debug: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub slot_text_last: bool,
 }
 
 impl Convert {
@@ -189,6 +191,7 @@ impl Convert {
             text_rows: self.text_rows.clone(),
             names: self.names.clone(),
             debug: self.debug,
+            slot_text_last: self.slot_text_last,
         })
     }
 }

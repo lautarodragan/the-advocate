@@ -64,6 +64,12 @@ pub struct Request {
     /// `[debug] debug_screen`—: one more option of the pause menu, and its
     /// windows and names. See `debug_screen`.
     pub debug: bool,
+    /// The menu's bank puts the slot screen's text last even when the
+    /// text in the order it is drawn fits —[`slots::Order::MenuFirst`] at
+    /// least—: the converter's `--slot-text-last`, so a cartridge that
+    /// lints the runtime assembles the branch a full bank takes. Nothing
+    /// that is played carries it.
+    pub slot_text_last: bool,
 }
 
 /// The cartridge's one font table, colour-free —see
@@ -270,7 +276,7 @@ fn slots_with_room(
         let fits = |bank: &slots::Slots| bank.fits() && strips_fit(asked, bank);
         let mut bank = build(slots::Order::Drawn)?;
         let mut order = "";
-        if !fits(&bank) {
+        if request.slot_text_last || !fits(&bank) {
             bank = build(slots::Order::MenuFirst)?;
             order = ", the slot screen's text last";
         }
@@ -281,6 +287,12 @@ fn slots_with_room(
         let tiles = bank.tiles.len();
         let menu_free = free_after(bank.menu_tiles);
         let slot_free = slot_free(&bank);
+        if request.slot_text_last && bank.menu_tiles == bank.tiles.len() {
+            return Err(Bad::answer(
+                "the slot screen's text was asked to go last, and no tile of it was left past \
+                 the menu's: the branch the knob is for would not be assembled",
+            ));
+        }
         if fits(&bank) {
             let said = format!(
                 "  menu bank: {tiles} tiles of {SLOT_TILES_MAX}{order}; the composed names ask for \

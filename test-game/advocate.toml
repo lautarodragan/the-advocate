@@ -198,7 +198,11 @@ excluded_cases = []
 # code, and this cartridge says so whatever picture the game has. And the
 # debug screen does not
 # assemble without a switch or a variable with a name, so the database
-# names switch 1 and variable 1, which nothing uses.
+# names switch 1 and variable 1, which nothing uses. `--slot-text-last`
+# puts the slot screen's text last in the menu's bank, which only a bank
+# too full for the text in the order it is drawn does on its own —A Blurred
+# Line's `release`, by its leaders' names—: the runtime's
+# `SLOT_MENU_TILES <> SLOT_TILES` branch, in `menu.s` and `text_layer.s`.
 #
 # The runtime's `.if`s on the game's content rather than on a flag —a
 # parallel common event, a `ChangeSystem`, a box over the layer above…— are
@@ -211,7 +215,7 @@ party = []
 maps = "game"
 test_graphics = []
 flags = ["--title-4bpp", "--debug-screen", "--phasing", "--enemy-hp",
-         "--msu-everything", "--vblank-probe"]
+         "--msu-everything", "--vblank-probe", "--slot-text-last"]
 cases = []
 excluded_cases = []
 
