@@ -289,6 +289,10 @@ on = [1913]
 [[guide.map]]
 label = "Ridge"
 to = [66, 10, 10, 3]
+# The same, on the canopy, whose grass covers its sky everywhere.
+[[guide.map]]
+label = "Canopy"
+to = [67, 10, 10, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

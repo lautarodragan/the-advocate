@@ -1,5 +1,6 @@
 """A veil on a map with a panorama of its own is left out: the map and its
-panorama are seen, without the picture.
+panorama are seen, without the picture; unless the map covers its
+panorama everywhere, and then the picture is its veil.
 
 A picture shown over the whole screen half see-through is a map's veil,
 blended over the map in BG2 —`veil_for_map` in the converter's
@@ -20,16 +21,24 @@ not a picture that stays put, which the test game's `map_pictures` would
 draw into the map. Seen red with the tools before the change: the page
 came up as a big picture, `BIG_ON`, and hid the slab and the sky, and the
 build listed no `veil-left-out`.
+
+The canopy, map 67, is the ridge with grass from edge to edge: its
+panorama is never seen —Wally's way for it is hidden—, which leaves BG2
+free, and the picture is its veil, as on a map with no panorama —Vampires
+Dawn's Schauerwald, map 8, as taro saw—. Seen red with the tools before
+that change: no veil up, and the build listing the canopy's
+`veil-left-out`.
 """
 
 import json
 import os
 
-from rm2k_snes_harness import cartridge, golden
+from rm2k_snes_harness import cartridge, core_name, golden
 
 from arrival import at, guided
 
 RIDGE = 66
+CANOPY = 67
 # Long enough for the parallel page to have shown the picture, which it does
 # on the first frame it runs.
 SETTLED = 30
@@ -43,10 +52,34 @@ def test_the_ridge_shows_its_map_and_panorama_without_the_picture(core):
     golden("veil-left-out-ridge", sess.image(), core)
 
 
-def test_the_build_lists_the_veil_left_out():
+def losses(kind, map_):
     with open(os.path.join(cartridge().directory, "degradations.json")) as file:
         degradations = json.load(file)
-    lost = [loss for loss in degradations["losses"]
-            if loss["kind"] == "veil-left-out" and loss.get("map") == RIDGE]
+    return [loss for loss in degradations["losses"]
+            if loss["kind"] == kind and loss.get("map") == map_]
+
+
+def test_the_build_lists_the_veil_left_out():
+    lost = losses("veil-left-out", RIDGE)
     assert len(lost) == 1, lost
     assert '"Scroll"' in lost[0]["text"] and "left out" in lost[0]["text"], lost
+
+
+def test_the_canopy_shows_the_picture_as_its_veil(core):
+    sess = guided(core, "Canopy", CANOPY)
+    at(sess, SETTLED)
+    assert not sess.byte("BIG_FLAGS") & sess.symbol("BIG_ON"), (
+        "the scroll is up as a big picture, over the canopy")
+    assert sess.byte("VEIL_UP"), "the scroll is not up as the canopy's veil"
+    # Only snes9x's: the veil is blended at half, and snes9x's core hands
+    # out its frames in RGB565, whose sixth bit of green keeps the half
+    # that the console's 15 bits drop —bsnes's capture is a step of green
+    # under it on 12310 pixels, every other channel equal—.
+    if core_name(core) == "snes9x":
+        golden("veil-over-a-hidden-panorama-canopy", sess.image(), core)
+
+
+def test_the_build_lists_the_canopy_s_veil_not_left_out():
+    assert not losses("veil-left-out", CANOPY)
+    veil = losses("picture-as-veil", CANOPY)
+    assert len(veil) == 1 and '"Scroll"' in veil[0]["text"], veil
