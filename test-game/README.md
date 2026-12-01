@@ -146,6 +146,17 @@ messages; and the street, 40x30, with fourteen doors that each look at
 the hero every frame from a parallel page, where a drizzle —another
 parallel common event— chimes when the guide turns its switch on on the
 way there.
+And the cloister and the chapel, two walled rooms of grass with the
+mill's switch panel drawn into each one's background and a door to the
+other: in the cloister the hero walks every way until a wall, past an
+event whose autostart page is empty, and Alda and Ivo take the lead from
+Nobody, actor 14, who has no picture; in the chapel Nobody's friend gives
+it to him, and a hopper walks through walls and jumps onto one. And the
+wings, an open field, whose stage manager, cued, tints the screen and
+sends the hero to the cloister; two marchers step in place there with
+nothing on their pages, and a keeper's touch page is triggered from the
+cell in front. And `nobody`, a cartridge of the clearing alone that starts
+led by Nobody: a map where nobody is drawn.
 And the reading room, whose notice board, low sign, clerk and grove sign
 put the message window in every place, with and without its background,
 with its arrow, a choice's bar, a face beside it and the layer above under
@@ -929,6 +940,30 @@ the same SoundFont:
                         read; one outside the package with the cartridge's
                         pitch; and the jukebox's three effects at once, the
                         third on one of the voices the music does not use
+
+And on 2026-11-30, the engine's paths A Blurred Line found on maps no
+playthrough of it reaches, which its tests reached with test pages: on the
+cloister, the chapel and the wings, maps 56 to 58, and on `nobody`:
+
+    test_cloister.py    the hero standing and walking until a wall each
+                        way, past an empty autostart page; and arriving
+                        there tinted, sent by the wings' stage manager
+    test_baked_doors.py the chapel's door walked onto with the pad, and the
+                        way there and back: each map's cells drawn into its
+                        background are its own
+    test_nobody_leads.py
+                        an autostart takes out Nobody, who has no picture,
+                        and brings Alda and Ivo in: the hero is Alda
+    test_jump_through.py
+                        a route that walks through walls jumps onto one
+    test_marchers.py    two still marchers with empty pages step in place
+                        from one slot
+    test_touch_in_front.py
+                        a touch page on the hero's layer, triggered with A
+                        and by bumping, from the cell in front
+    test_nobody_drawn.py
+                        a map where nobody is drawn keeps its VRAM: no
+                        sprite tiles is not a DMA of 65536 bytes
 
 And the same day, from A Blurred Line's maps no playthrough reaches —its
 Hover-Tram on map 32, the panoramas of 3, 6, 32 and 94, and the talks of
