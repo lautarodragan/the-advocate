@@ -9,9 +9,8 @@ the-advocate-work—:
   `runtime/common_events.s`): RM2k runs it every frame while its switch is
   on, from where it left off. Common event 7, "Millstone", adds one to
   variable 2000 and waits half a second, on switch 2000; with the switch
-  off it freezes, and turned on again it goes on. A Blurred Line's
-  `test_parallel_commons.py` asks the same of its 1, `TalanLateForWork`,
-  and stays, as a test of its real content;
+  off it freezes, and turned on again it goes on. One that turns its own
+  switch off between two messages is `test_parallel_commons.py`'s;
 * **a still event drawn into the background** (`posed_stills`,
   `runtime/posed.s`): the panel, event 1 at (10, 5), is drawn with the
   Exterior's upper tile 40, a panel with a cross, and its second page, on

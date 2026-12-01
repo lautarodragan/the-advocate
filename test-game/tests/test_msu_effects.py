@@ -131,10 +131,24 @@ def _envelope(samples, rate, step=0.02):
     return numpy.sqrt((samples[:k * n].reshape(k, n) ** 2).mean(1))
 
 
+def _sounding(samples):
+    """`samples` from the first one that sounds."""
+    sounds = numpy.flatnonzero(samples)
+    return samples[sounds[0]:] if sounds.size else samples
+
+
 def _likeness_to_the_wav(name, samples, rate):
+    """The correlation of the two envelopes, each from its first sample
+    that sounds: the recording starts on the tick the effect starts, and
+    where in it the voice starts moves with the console's power-on —in
+    bsnes, from one run to the next, by up to two of the envelope's steps—.
+    Measured from the tick, the steps fell across the attack differently
+    each time, and a short effect's envelope correlated anywhere from 0.89
+    to 1.00 with the same audio. The shifts of a whole step are for what is
+    left: the decoder's first samples."""
     raw, source = wav(name)
-    of_the_wav = _envelope(numpy.array(raw, float), source)
-    recorded = _envelope(samples, rate)
+    of_the_wav = _envelope(_sounding(numpy.array(raw, float)), source)
+    recorded = _envelope(_sounding(samples), rate)
     n = min(len(recorded), len(of_the_wav)) - 5
     likeness = max(numpy.corrcoef(recorded[k:k + n], of_the_wav[:n])[0, 1]
                    for k in range(5))
