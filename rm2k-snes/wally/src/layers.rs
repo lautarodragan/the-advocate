@@ -214,12 +214,14 @@ pub fn reach(
 
 /// Reads the request's map and draws it.
 pub fn draw(game: &Game, request: &LayersRequest) -> Result<Drawn> {
-    draw_with(game, request, true)
+    draw_with(game, request, true, true)
 }
 
 /// [`draw`], and with `named` false without the pictures the map's
 /// `ChangePBG`s name: the map as it was drawn before those were carried.
-fn draw_with(game: &Game, request: &LayersRequest, named: bool) -> Result<Drawn> {
+/// With `own` false, without its own panorama too: the map as one without
+/// a panorama, which gets the request's veil if there is one.
+fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Result<Drawn> {
     let id = request.map;
     let map = game.map(id)?;
     let chipset = game.chipset(map.chipset_id)?;
@@ -253,7 +255,7 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool) -> Result<Drawn>
         passable_lower: chipset.passable_data_lower.clone(),
         passable_upper: chipset.passable_data_upper.clone(),
     };
-    let own = map.parallax_flag.then(|| map.parallax_name.clone());
+    let own = (own && map.parallax_flag).then(|| map.parallax_name.clone());
     // The pictures its `ChangePBG`s name, unless the caller asks for the
     // map as it was before they were carried: see [`draw_converted`].
     let named = if named {
@@ -358,7 +360,8 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool) -> Result<Drawn>
             })
         }
         // A veil, on a map with no panorama of its own nor one a `ChangePBG`
-        // names: see `request::Veil`.
+        // names —or whose own goes hidden, see `draw_converted`—: see
+        // `request::Veil`.
         Some(budget) => match &budget.veil {
             Some(veil) => Some(veil_panorama(veil)?),
             None => None,
@@ -847,7 +850,38 @@ fn on_a_layer(done: &Converted) -> bool {
 /// `ChangePBG`s name some gets a layer for them if a way gives it one;
 /// if not, it is drawn and converted as it was before those were carried,
 /// and the pictures go in [`Converted::dropped`].
+///
+/// And a map whose own panorama goes hidden, with a veil in the request,
+/// is drawn again as one without a panorama, under the veil: the panorama
+/// is never seen and leaves BG2 free, which the veil takes —Vampires
+/// Dawn's Schauerwald, map 8—. Any other way keeps the panorama, and the
+/// veil is not drawn: mode 3 and flattened put the panorama in BG2; mode
+/// 1 and painted put the map in mode 1's layers, and the veil is mode 3's
+/// BG2; baked and black leave BG2 to the map's layer above, but the veil
+/// flattens the map over black, and over a baked panorama, or on a map
+/// whose panorama fits no layer, that is a way of its own nobody has
+/// built —no game asks for it—. The caller says so, from `unseen`.
 pub fn draw_converted(game: &Game, request: &LayersRequest) -> Result<(Drawn, Converted)> {
+    let (drawn, converted) = draw_converted_own(game, request)?;
+    let veiled = request.panorama.as_ref().is_some_and(|b| b.veil.is_some());
+    let own = drawn
+        .panorama
+        .as_ref()
+        .is_some_and(|p| !p.veil && !p.none_first);
+    if !(veiled && own && converted.way == Some(Way::Hidden)) {
+        return Ok((drawn, converted));
+    }
+    let drawn = draw_with(game, request, false, false)?;
+    let mut under_veil = convert(&drawn, request)?;
+    // What the hidden panorama dropped, and that it is never seen: a
+    // `ChangePBG` there still loses nothing.
+    under_veil.dropped = converted.dropped;
+    under_veil.unseen = true;
+    Ok((drawn, under_veil))
+}
+
+/// [`draw_converted`] with the map's own panorama, if it has one.
+fn draw_converted_own(game: &Game, request: &LayersRequest) -> Result<(Drawn, Converted)> {
     let drawn = draw(game, request)?;
     let Some(p) = drawn.panorama.as_ref().filter(|p| p.none_first) else {
         let converted = convert(&drawn, request)?;
@@ -866,7 +900,7 @@ pub fn draw_converted(game: &Game, request: &LayersRequest) -> Result<(Drawn, Co
         ),
         Err(e) => (e.to_string(), false),
     };
-    let drawn = draw_with(game, request, false)?;
+    let drawn = draw_with(game, request, false, true)?;
     let mut converted = convert(&drawn, request)?;
     converted.dropped = names.into_iter().map(|n| (n, why.clone())).collect();
     converted.unseen = unseen;
