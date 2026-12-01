@@ -122,10 +122,14 @@ def test_the_route_walks_at_the_games_and_then_returns(core):
     press(sess, "r", 2)
     run_case(sess, "route-speed")
     sess.until("on the yard", lambda: sess.map_() == YARD, 600)
+    # Counted in ticks, not frames: the yard is not the clearing, and the
+    # turn of the loop the route starts on can take two frames there —it
+    # did once the test game had five parallel common events to look at
+    # every turn, on 2026-11-30—. The step moves once per turn either way.
     steps = []
     frames, before = 0, 0
     for _ in range(900):
-        sess.console.run(1)
+        sess.advance()
         now = sess.byte("step_left")
         if now:
             frames += 1
@@ -136,7 +140,7 @@ def test_the_route_walks_at_the_games_and_then_returns(core):
         if len(steps) == 5:
             break
     assert steps == [FRAMES[5], FRAMES[5], FRAMES[5], FRAMES[4], FRAMES[4]], (
-        "the route's steps took %s frames: with the bonus inside they would "
+        "the route's steps took %s turns: with the bonus inside they would "
         "be at 6 and 6" % steps)
     sess.until_control()
     assert sess.byte("FAR_HERO_SPEED") == GAME_SPEED

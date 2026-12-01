@@ -241,6 +241,29 @@ to = [64, 2, 7, 4]
 [[guide.map]]
 label = "Quarry"
 to = [65, 16, 7, 4]
+# The middle, two below the messenger, facing him; the bell rings above.
+[[guide.map]]
+label = "Belfry"
+to = [62, 10, 10, 1]
+# The middle of the street's left end, between the two rows of doors,
+# facing right, where the street goes.
+[[guide.map]]
+label = "Street"
+to = [63, 8, 15, 2]
+# The same, in the drizzle: common event 36 plays its chime on switch 1960,
+# which this turns on right before the `Teleport`, so the chime goes into the
+# street's package and not the meadow's —`turned_on` in the event compiler's
+# `commons.rs`—.
+[[guide.map]]
+label = "Street, drizzling"
+to = [63, 8, 15, 2]
+on = [1960]
+# The vault, which forbids saving, with common event 34 on: it allows it
+# again on the first frame there.
+[[guide.map]]
+label = "Vault, saving allowed"
+to = [25, 20, 15, 3]
+on = [1958]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -274,7 +297,8 @@ cases = ["variables", "variables-arithmetic", "variables-branch-no",
 label = "Events"
 cases = ["branch", "branch-switched", "branch-skipped", "labels",
          "nested-calls", "switches-past-1023", "parallel-teleport",
-         "tileset", "missing-teleport", "teleport-mid-step"]
+         "tileset", "missing-teleport", "teleport-mid-step",
+         "saving-by-commons"]
 
 [[tester.group]]
 label = "Maps"

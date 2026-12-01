@@ -25,9 +25,16 @@ cases, from the tester's "Maps":
 * `forbidden-and-teleported-same`: the same, with the teleport to the
   workshop itself.
 
+And a parallel common event that allows saving, 34, `Allowing`, on switch
+1958, which the guide's "Vault, saving allowed" turns on before the
+teleport: the vault forbids saving on entering, and the common event,
+which is pure —it runs only when what it reads or writes changes, see
+`test_parallel_commons.py`—, is owed a run there and allows it again on
+the next frame, as RM2k's every frame does.
+
 It came from A Blurred Line's suite, in the ports, on 2026-11-30, where it
-ran on its maps 5, 6 and 105. What stays there is its Save greyed on a Surl
-map, which its own common events write every frame.
+ran on its maps 5, 6 and 105; the common event was its 8, `EnableSaving`,
+on its Surl map 213, which no playthrough reaches.
 """
 
 import json
@@ -38,7 +45,8 @@ import pytest
 from rm2k_snes_harness import cartridge, core_name
 
 from battle import in_the_rom
-from play import forget_saves, load, playing, save_through_the_menu
+from play import (boot, forget_saves, go_to, load, playing,
+                  save_through_the_menu)
 
 SAVE, MENU, ESCAPE, TELEPORT = 0x01, 0x02, 0x04, 0x08
 WORKSHOP, VAULT, GARDEN = 24, 25, 2
@@ -132,3 +140,16 @@ def test_loading_a_save_keeps_its_permissions(core):
             "loading the save set the map up again"
     finally:
         forget_saves(sess)
+
+
+def test_entering_a_map_that_forbids_wakes_the_common_that_allows(core):
+    """The vault forbids saving, and with 1958 on `Allowing` gives it back
+    on the first frames there: entering the map owes the pure ones a run."""
+    sess = boot(core)
+    go_to(sess, "Vault, saving allowed")
+    sess.until("on the vault", lambda: sess.map_() == VAULT
+               and sess.has_control(), 600)
+    assert sess.switch(1958)
+    sess.run(3)
+    assert access(sess) & ESCAPE, "the vault did not forbid escaping"
+    assert not access(sess) & SAVE, "common event 34 did not allow saving"
