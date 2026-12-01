@@ -1473,6 +1473,9 @@ pub fn run(options: Options) -> Result<()> {
             .collect(),
         // And the debug screen, which shows every variable by its slot.
         debug: options.debug_screen,
+        // And the menu's bank with the slot screen's text last, which a
+        // full bank does on its own: only a cartridge that lints asks.
+        slot_text_last: options.slot_text_last,
     };
     // The battle terms the project gives over the database's, if any: a
     // knob at rest when missing. See `battle_term` in the mapdata stage.
