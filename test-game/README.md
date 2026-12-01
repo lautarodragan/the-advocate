@@ -121,11 +121,17 @@ other; and the Conjurer, who arms Kael with the Steel Gauntlet and
 Firestorm against the Coven, whose Imp spends its SP on Hex. And the Inn,
 paved with the one tile of a terrain whose backdrop no battle asks for,
 where a pest's Wasp is fought before the innkeeper's greeting, by a
-cupboard drawn into the background. The battle plays the database's
+cupboard drawn into the background, and a moneylender lends 15, 5 or 4
+gold and roughs the party up. And the quarry, whose rubble counts two and
+a half times the grass for random encounters, with a Moth to fight. The
+battle plays the database's
 song, Vivaldi's RV 540, and the RTP's sound effects the database names.
 Each test names the column its fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a
-map whose folk take sprite palettes past the third. And the observatory, a
+map whose folk take sprite palettes past the third; and on its ChipSet
+the marsh, a band of swamp that hurts whoever steps on it except whoever
+wears the cobbler's Wading Boots, and a gate that asks for a password
+whose answer leads to the quarry. And the observatory, a
 slab of grass with a save point and ten stargazers in a row in a sky that
 scrolls on its own; and the outfitter's, where Wren brings Bartholomew and
 Ossie to try on four coats, a weathercock brings dusk, rain and a timer,
@@ -460,6 +466,14 @@ research—. They ask the ROM's RAM, not the screen, so they have no goldens:
                         control; the lookout's dispatcher sends the hero on
     test_terrain.py     `StoreTerrainID` on the showcase's first four
                         tiles, which its ChipSet gives four terrains
+    test_terrain_damage.py
+                        the marsh's swamp takes its damage from each actor
+                        as the step begins, with a red flash, and spares
+                        whoever wears the Wading Boots
+    test_input_number.py
+                        the marsh's gate: `InputNumber`'s digits under the
+                        box, the pad wrapping round, 35421 in a branch, and
+                        100957 saturated
     test_same_door.py   the doors' door to the same map keeps what moved
                         when it opened, there and back
     test_own_action.py  the action key looks at the hero's own cell for an
@@ -786,6 +800,13 @@ And A Blurred Line's battle tests, from 2026-11-29, fought in the arena:
 `battle.py` drives the battle —the fighters, the modes, a step at a time—
 for them.
 
+    test_encounter_rates.py
+                        the quarry's rubble, worth 250: the ROM's
+                        accumulated rate, row and randomness against the
+                        model on every step, through two battles
+    test_inn.py         the Inn: a place battle whose backdrop the ROM
+                        does not carry, what a battle leaves of
+                        `GRID_TOP`, and `ShowInn` with 15, 5 and 4 gold
     test_encounters.py  the random encounters: the strip's battle on the
                         first step, the arena's field on the step its seed
                         gives, and its screen; the drummer's

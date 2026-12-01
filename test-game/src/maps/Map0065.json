@@ -1,0 +1,146 @@
+{
+  "chipset_id": 8,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Team",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "auto_start",
+          "layer": "below",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                1
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                2
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                3
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                4
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                5
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                6
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                8
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                9
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                10
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                11
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                12
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                13
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                15
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                1,
+                0,
+                16
+              ]
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                0,
+                0,
+                7
+              ]
+            },
+            {
+              "code": "EraseEvent"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

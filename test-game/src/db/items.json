@@ -288,5 +288,6 @@
   {"id": 304, "name": "Still Draught", "description": "Casts a steady mend.", "type": "special", "price": 30, "skill_id": 71, "actor_set": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false]},
   {"id": 305, "name": "Quilted Coat", "description": "Warm, and thin.", "type": "armor", "price": 40, "def_points1": 2, "actor_set": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]},
   {"id": 306, "name": "Oilskin", "description": "Sheds the rain.", "type": "armor", "price": 45, "def_points1": 3, "actor_set": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true]},
-  {"id": 307, "name": "Mail Shirt", "description": "Too heavy for Ossie.", "type": "armor", "price": 90, "def_points1": 5, "actor_set": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, false, true]}
+  {"id": 307, "name": "Mail Shirt", "description": "Too heavy for Ossie.", "type": "armor", "price": 90, "def_points1": 5, "actor_set": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, false, true]},
+  {"id": 308, "name": "Wading Boots", "description": "Keep the swamp out.", "type": "accessory", "price": 20, "no_terrain_damage": true}
 ]

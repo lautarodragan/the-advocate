@@ -241,6 +241,112 @@
           ]
         }
       ]
+    },
+    {
+      "id": 5,
+      "name": "Moneylender",
+      "x": 10,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ShowMessage",
+              "string": "Short of coin? I lend, and I remind."
+            },
+            {
+              "code": "ShowChoice",
+              "string": "15 G/5 G/4 G",
+              "parameters": [
+                0
+              ]
+            },
+            {
+              "code": "ShowChoiceOption",
+              "string": "15 G",
+              "parameters": [
+                0
+              ]
+            },
+            {
+              "code": "ChangeGold",
+              "indent": 1,
+              "parameters": [
+                0,
+                0,
+                15
+              ]
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ShowChoiceOption",
+              "string": "5 G",
+              "parameters": [
+                1
+              ]
+            },
+            {
+              "code": "ChangeGold",
+              "indent": 1,
+              "parameters": [
+                0,
+                0,
+                5
+              ]
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ShowChoiceOption",
+              "string": "4 G",
+              "parameters": [
+                2
+              ]
+            },
+            {
+              "code": "ChangeGold",
+              "indent": 1,
+              "parameters": [
+                0,
+                0,
+                4
+              ]
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "ShowChoiceEnd"
+            },
+            {
+              "code": "ShowMessage",
+              "string": "And that is to remember me by."
+            },
+            {
+              "code": "ChangeHP",
+              "parameters": [
+                0,
+                0,
+                1,
+                0,
+                20,
+                0
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }
