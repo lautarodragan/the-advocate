@@ -4,8 +4,9 @@ panorama everywhere, and then the picture is its veil.
 
 A picture shown over the whole screen half see-through is a map's veil,
 blended over the map in BG2 —`veil_for_map` in the converter's
-`pictures.rs`—; but a map with a panorama of its own has the panorama in
-that layer. Until 2026-12-01 such a picture stayed the big picture it
+`pictures.rs`—; but a map whose own panorama is seen has the panorama
+or the map in that layer, or the panorama baked under a map the veil
+would flatten over black —the ridge's—. Until 2026-12-01 such a picture stayed the big picture it
 always was, which takes the map off the screen: Vampires Dawn's mountains
 showed nothing but their clouds. Since then it is left out, taro's choice,
 and the build says so for each map in `degradations.json`, as

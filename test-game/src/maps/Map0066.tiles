@@ -2,11 +2,13 @@
 # grass in the night sky, `Stars`, as on the lookout, and a parallel page
 # that slides `Scroll`, taller than the screen, up over it at transparency
 # 40, again and again —a veil anywhere else, as Vampires Dawn's clouds—.
-# The panorama takes the veil's layer, so the converter leaves the picture
-# out: `tests/test_veil_left_out.py`.
+# The panorama is seen, so the converter leaves the picture out:
+# `tests/test_veil_left_out.py`.
 #
-# The sky is the transparent lower tile; nothing is drawn above the hero,
-# so the panorama goes on BG2 in mode 3.
+# The sky is the transparent lower tile. A map of one screen whose
+# panorama does not scroll on its own, so the panorama is baked into the
+# background —which a veil, flattening the map over black, has no way
+# for—.
 
 # 20x15, 300 tiles per layer
 # The two tile layers, in reading order: one id per tile, 20 per line.
