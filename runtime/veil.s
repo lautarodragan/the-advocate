@@ -148,6 +148,18 @@ PLAIN_TS    = $00
 .a8
 .i16
     php
+    ; A veil that was up left its main screen —the veil alone, or the map
+    ; with it on the subscreen— in TM, which only `veil_blend` puts back,
+    ; and only on a map with a veil: on the next map without one, in the
+    ; same mode, nothing else writes it, and Vampires Dawn's Gebirge, after
+    ; Schauerwald's clouds, showed nothing but its panorama (2026-12-01,
+    ; `vampires-dawn-gebirge-shows-only-its-panorama` in the tasks). The
+    ; next map's `pano_ppu` writes its own over this if its mode is another.
+    lda f:VEIL_UP
+    beq not_up
+    lda #PLAIN_TM
+    sta f:TM
+not_up:
     lda #0
     sta f:VEIL_UP
     sta f:VEIL_SEEN

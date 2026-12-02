@@ -996,7 +996,8 @@ And the ridge, map 66, and the canopy, 67:
                         slab and the sky seen without it, and the build
                         listing it as `veil-left-out`; and on the canopy,
                         whose panorama is never seen, the picture as its
-                        veil, and nothing left out
+                        veil, and nothing left out; and the canopy's path
+                        to the ridge, the veil up, the ridge seen as it is
 
 And the haze, map 68:
 
