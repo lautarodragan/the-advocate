@@ -123,8 +123,10 @@ pub struct PanoramaBudget {
     pub painted: bool,
     /// The map's veil, if the caller gave it one: see [`Veil`].
     pub veil: Option<Veil>,
-    /// The 2-bit tiles the layout of mode 5 leaves a veil in BG3, under
-    /// which a panorama of the map's own is seen: see `Way::Veiled`.
+    /// The 2-bit tiles of the region the layout of mode 5 shares between
+    /// the map's 4-bit tiles and a veil in BG3, under which a panorama of
+    /// the map's own is seen: the veil gets what the map leaves. See
+    /// `Way::Veiled`.
     pub veil_tiles: usize,
 }
 

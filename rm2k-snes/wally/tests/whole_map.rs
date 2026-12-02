@@ -1074,7 +1074,8 @@ fn a_veil_over_a_panorama_that_is_seen_goes_in_bg3() {
     map["events"] = json!([]);
     std::fs::write(&path, map.to_string()).unwrap();
     std::fs::write(dump.join("db/commonevents.json"), "[]").unwrap();
-    let run = |layouts: Value, holed: bool| -> Value {
+    let tried = |l: &Value| -> String { l["panorama_tried"].to_string() };
+    let run_in = |layouts: Value, holed: bool, shared: usize| -> Value {
         let body = json!({
             "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
             "test_event": false, "leaders": [1],
@@ -1086,7 +1087,7 @@ fn a_veil_over_a_panorama_that_is_seen_goes_in_bg3() {
             "panorama": {"layouts": layouts, "baked_tiles": 544, "way": null,
                          "veil": {"name": "mist", "path": veil, "size": [256, 224],
                                   "tone": [100, 100, 100, 100], "holed": holed},
-                         "veil_tiles": 832},
+                         "veil_tiles": shared},
         });
         let request = dir.join("request.json");
         std::fs::write(&request, body.to_string()).unwrap();
@@ -1103,14 +1104,38 @@ fn a_veil_over_a_panorama_that_is_seen_goes_in_bg3() {
         }
         layers
     };
-    let both = json!([[3, 256, 384, 1, 576], [5, 48, 256, 1, 576]]);
+    // The region the map and the veil share, as the layout has it: 1024
+    // 2-bit tiles, the veil's after the map's —`VeilPieces` in
+    // rm2k-snes-mapdata—.
+    let run = |layouts: Value, holed: bool| run_in(layouts, holed, 1024);
+    let both = json!([[3, 256, 384, 1, 576], [5, 256, 256, 1, 576]]);
     let layers = run(both.clone(), false);
     assert_eq!(layers["panorama_way"], json!("veiled"));
     assert_eq!(layers["panorama"]["mode"], json!(5));
     assert_eq!(layers["background"]["bpp"], json!(4));
+    let units = layers["background"]["tiles"].as_u64().unwrap();
     let veil = &layers["panorama"]["veil_bg3"];
     let count = veil["tiles"].as_u64().unwrap();
-    assert!(count > 1 && count <= 832, "{veil}");
+    assert!(count > 1 && count + units * 4 <= 1024, "{units} {veil}");
+    // A smaller region, which moves the split: the veil gets what the map
+    // leaves, and groups its cells tighter to fit it.
+    let room = 64;
+    let small = run_in(both.clone(), false, units as usize * 4 + room);
+    assert_eq!(small["panorama_way"], json!("veiled"));
+    let fewer = small["panorama"]["veil_bg3"]["tiles"].as_u64().unwrap();
+    assert!(
+        fewer > 1 && fewer <= room as u64 && fewer < count,
+        "{fewer} {count}"
+    );
+    // And one the map alone fills: the veil does not fit, and the map goes
+    // another way, saying why.
+    let full = run_in(both.clone(), false, units as usize * 4 + 1);
+    assert_eq!(full["panorama_way"], json!("mode3"));
+    assert!(
+        tried(&full).contains("leaves the veil 1 of"),
+        "{}",
+        tried(&full)
+    );
     // 256x224, every cell in BG3's palettes 4 to 7.
     let tilemap = veil["tilemap"].as_array().unwrap();
     assert_eq!(
@@ -1124,7 +1149,6 @@ fn a_veil_over_a_panorama_that_is_seen_goes_in_bg3() {
     // Its colours go in the background's, which reach past entry 31.
     let cgram = layers["background"]["cgram"].as_array().unwrap();
     assert!(cgram.len() >= 32 - 15, "{}", cgram.len());
-    let tried = |l: &Value| -> String { l["panorama_tried"].to_string() };
     let layers = run(json!([[3, 256, 384, 1, 576]]), false);
     assert_eq!(layers["panorama_way"], json!("mode3"));
     assert!(

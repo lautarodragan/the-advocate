@@ -68,8 +68,10 @@
 //! ```text
 //!   +0  word   the map's index in `map_table`; $FFFF ends the table
 //!   +2  long   its 2-bit tiles, an LZ2 stream
-//!   +5  word   their bytes, which go to `VEIL3_VRAM_TILES`
+//!   +5  word   their bytes
 //!   +7  long   its 64x32 tilemap, raw, which goes to `VEIL3_VRAM_MAP`
+//!   +10 word   the VRAM word its tiles go to: right after the map's own,
+//!              which share the region with them —see `vram::VeilPieces`—
 //! ```
 
 use crate::asm::{block, msu_block, pointer};
@@ -428,7 +430,6 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
             .veil
             .expect("the veil's layout has a veil");
         out.push("veil_bg3_maps = 1".into());
-        out.push(format!("VEIL3_VRAM_TILES = ${:04X}", v.tiles.base));
         out.push(format!("VEIL3_VRAM_MAP = ${:04X}", v.map));
         out.push(format!("VEIL3_STRIDE = {VEIL3_STRIDE}"));
         out.push(format!(".block {}", VEIL3_STRIDE * veils.len() + 2));
@@ -442,10 +443,11 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
 }
 
 /// A `veil3_table` record's size.
-pub const VEIL3_STRIDE: usize = 10;
+pub const VEIL3_STRIDE: usize = 12;
 
 /// Map `map`'s veil in BG3, its `number` in the cartridge's table: its
-/// tiles and tilemap into `out`, and its record. The tilemap is BG3's whole,
+/// tiles and tilemap into `out`, and its record. Its tiles go right after
+/// the map's, numbered from there —see [`vram::VeilPieces`]—. The tilemap is BG3's whole,
 /// 64x32: the veil's cells with their numbers where the layout puts its
 /// tiles, and past its edges more of it, as a scroll a pixel or two off its
 /// edge would show it —the compiler's rounding of RM2k's centre—.
@@ -465,10 +467,15 @@ fn veil_record(
         ))
     })?;
     let count = (v.tiles.len() / 16) as u32;
-    if count > pieces.tiles.count || v.tiles.len() > LZ2_CAP_PANORAMA {
+    // The map's tiles in 64-byte units, as its layout counts them: the
+    // conversion pads them to one.
+    let units = map.tiles.len().div_ceil(crate::snes::BYTES_PER_TILE) as u32;
+    if count > pieces.room(units) || v.tiles.len() > LZ2_CAP_PANORAMA {
         return Err(Bad::answer(format!(
-            "map {}: its veil has {count} tiles and the layout leaves it {}",
-            map.id, pieces.tiles.count
+            "map {}: its veil has {count} tiles and the layout leaves it {} after the map's {units} \
+             units",
+            map.id,
+            pieces.room(units)
         )));
     }
     let rows = v.tilemap.len();
@@ -495,7 +502,7 @@ fn veil_record(
             for x in 0..32 {
                 let entry = v.tilemap[from(y, rows, h)][from(screen * 32 + x, cols, w)];
                 let k = u32::from(entry & 0x3FF);
-                let renumbered = (entry & !0x3FF) | pieces.number(k) as u16;
+                let renumbered = (entry & !0x3FF) | pieces.number(units, k) as u16;
                 cells.extend_from_slice(&renumbered.to_le_bytes());
             }
         }
@@ -505,12 +512,13 @@ fn veil_record(
     out.push(crate::asm::msu_block(&tiles_label, &streams[&v.tiles], msu));
     out.push(block(&map_label, &cells));
     Ok(format!(
-        "    ; --- map {} {:?}: its veil in BG3, {count} tiles ---\n    .word {number}\n    .byte {}\n    .word {}\n    .byte {}",
+        "    ; --- map {} {:?}: its veil in BG3, {count} tiles after the map's {units} units ---\n    .word {number}\n    .byte {}\n    .word {}\n    .byte {}\n    .word ${:04X}",
         map.id,
         map.name,
         pointer(&tiles_label),
         v.tiles.len(),
-        pointer(&map_label)
+        pointer(&map_label),
+        pieces.start(units)
     ))
 }
 
@@ -809,6 +817,70 @@ mod tests {
         assert!(
             first.contains("    .byte 0, 0, 0\n    .byte 0\n    .word 0\n    .byte 3\n"),
             "{first}"
+        );
+    }
+
+    /// A map whose panorama goes under a veil in BG3: its map at 4 bits in
+    /// `units` 64-byte units, and a veil of `veil` 2-bit tiles.
+    fn under_veil(units: usize, veil: usize) -> Map {
+        let mut map = with_panorama(&[], false);
+        map.layout = vram::LAYOUT_PANORAMA_VEIL.name.to_string();
+        map.bpp = 4;
+        map.tiles = vec![0; units * crate::snes::BYTES_PER_TILE];
+        let p = map.panorama.as_mut().unwrap();
+        p.mode = 5;
+        p.veil_bg3 = Some(crate::request::VeilBg3 {
+            tiles: (0..veil * 16).map(|b| (b / 16) as u8).collect(),
+            tilemap: vec![vec![0, 1], vec![(veil - 1) as u16 | 0x1000, 0]],
+        });
+        map
+    }
+
+    /// The veil's tiles go right after the map's, in the region they share:
+    /// its record says where, and its tilemap numbers them from there. The
+    /// peak of Vampires Dawn, 49 units, puts them at $2620, numbers 196 on;
+    /// a map that leaves the veil fewer than it has is refused.
+    #[test]
+    fn a_veil_in_bg3_starts_where_its_map_ends() {
+        for (units, start, first) in [(48, 0x2600, 192), (49, 0x2620, 196), (7, 0x20E0, 28)] {
+            let out = panorama_table(&[under_veil(units, 743)], false).unwrap();
+            assert!(
+                out.contains(&format!(
+                    "its veil in BG3, 743 tiles after the map's {units} units ---\n    .word 0\n    \
+                     .byte <(veil3_tiles_0), >(veil3_tiles_0), ^(veil3_tiles_0)\n    .word 11888\n    \
+                     .byte <(veil3_map_0), >(veil3_map_0), ^(veil3_map_0)\n    .word ${start:04X}\n"
+                )),
+                "{out}"
+            );
+            assert!(!out.contains("VEIL3_VRAM_TILES"), "{out}");
+            assert!(out.contains("VEIL3_STRIDE = 12"), "{out}");
+            let cells: Vec<u16> = under(&out, "veil3_map_0")
+                .chunks(2)
+                .map(|w| u16::from_le_bytes([w[0], w[1]]))
+                .collect();
+            assert_eq!(cells[..2], [first, first + 1]);
+            assert_eq!(cells[32], (first + 742) | 0x1000);
+        }
+        // 49 units leave 828: the veil's 828 fit, and its last is 1023.
+        let out = panorama_table(&[under_veil(49, 828)], false).unwrap();
+        let cells: Vec<u16> = under(&out, "veil3_map_0")
+            .chunks(2)
+            .map(|w| u16::from_le_bytes([w[0], w[1]]))
+            .collect();
+        assert_eq!(cells[32] & 0x3FF, 1023);
+        let refused = |units, veil| {
+            panorama_table(&[under_veil(units, veil)], false)
+                .unwrap_err()
+                .message()
+                .to_string()
+        };
+        assert_eq!(
+            refused(49, 829),
+            "map 7: its veil has 829 tiles and the layout leaves it 828 after the map's 49 units"
+        );
+        assert_eq!(
+            refused(256, 2),
+            "map 7: its veil has 2 tiles and the layout leaves it 0 after the map's 256 units"
         );
     }
 

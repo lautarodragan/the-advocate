@@ -20,6 +20,11 @@
 //!
 //! The map chooses first, as in mode 1; the panorama takes what is left, as
 //! a panorama in mode 3 takes what the 8-bit background leaves.
+//!
+//! And so in VRAM: the map's tiles and the veil's share a region with no
+//! fixed boundary —`VeilPieces` in rm2k-snes-mapdata's `vram.rs`—, the map's
+//! first and the veil's right after them, so the veil gets the 2-bit tiles
+//! the map leaves, four fewer for each 64-byte unit of the map's.
 
 use crate::background::fail::{Bad, Result};
 use crate::background::grid::{colors, counts, Grid, CELL};
@@ -35,16 +40,16 @@ use std::collections::{BTreeSet, HashMap};
 use voodoo::{Options, Picture};
 
 /// The map, the panorama and the veil, converted: see the module. `layers`
-/// are the map's, flattened —nothing above—; `pano_tiles` and `veil_tiles`
-/// the 4-bit tiles the layout leaves the panorama and the 2-bit ones it
-/// leaves the veil.
+/// are the map's, flattened —nothing above—; `pano_tiles` the 4-bit tiles
+/// the layout leaves the panorama, and `shared` the 2-bit ones of the
+/// region the map and the veil share: the veil gets what the map leaves.
 pub fn convert(
     layers: &Layers,
     window_colors: usize,
     pano: &rm2k_render::Picture,
     pano_tiles: usize,
     veil: &rm2k_render::Picture,
-    veil_tiles: usize,
+    shared: usize,
 ) -> Result<Converted> {
     let reserved = cgram_reserved(window_colors);
     if reserved > COLORS_PER_PALETTE {
@@ -103,8 +108,6 @@ pub fn convert(
         convert_above(&upper, &[], pano.first / COLORS_PER_PALETTE, Vec::new())?;
     // Its colours travel as the layer above's, as a panorama's in mode 3.
     above.cgram = pano.cgram.iter().flat_map(|w| w.to_le_bytes()).collect();
-    // And the veil, in BG3's palettes 4 to 7.
-    let (veil, veil_picture) = panorama::veil(veil, veil_tiles)?;
 
     let psets: Vec<BTreeSet<Color>> = palettes
         .iter()
@@ -180,6 +183,22 @@ pub fn convert(
     let mut options = Options::at(4);
     options.max_tiles = MAX_TILES;
     let done = voodoo::convert(&pictures[0].picture, &animations, &options)?;
+    // Counted in 64-byte units, as a mode-1 map's: an odd count gets a
+    // blank tile after it.
+    let mut tiles = done.tiles.clone();
+    if tiles.len() % 64 != 0 {
+        tiles.resize(tiles.len().next_multiple_of(64), 0);
+    }
+    // And the veil, in BG3's palettes 4 to 7, in the 2-bit tiles the map
+    // leaves of the region they share: four for each of its units.
+    let room = shared.saturating_sub(tiles.len() / 16);
+    if room < 2 {
+        return Err(Bad::new(format!(
+            "the map spends {} tiles at 4 bits, in 64-byte units, and leaves the veil {room} of {shared}",
+            tiles.len() / 64
+        )));
+    }
+    let (veil, veil_picture) = panorama::veil(veil, room)?;
     let mut runs = Vec::new();
     for (family, run) in families.into_iter().zip(done.animations) {
         if run.count == 0 {
@@ -216,12 +235,6 @@ pub fn convert(
         name: "veil".to_string(),
         picture: veil_picture,
     });
-    // Counted in 64-byte units, as a mode-1 map's: an odd count gets a
-    // blank tile after it.
-    let mut tiles = done.tiles;
-    if tiles.len() % 64 != 0 {
-        tiles.resize(tiles.len().next_multiple_of(64), 0);
-    }
     Ok(Converted {
         background: Background {
             cells: done.tilemap.iter().map(Vec::len).sum(),
