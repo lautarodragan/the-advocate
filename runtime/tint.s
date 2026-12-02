@@ -603,6 +603,9 @@ fits:
     ldy #M_MAP_CGRAM
     lda #CGRAM_BASE
     jsr one_palette
+.ifdef veil_bg3_maps
+    jsr veil3_raw               ; but a veil's in BG3, which is a picture
+.endif
 
     ; The backdrop, in a map whose panorama goes in mode 1: there it is the
     ; panorama's colour. See `pano_backdrop`.
@@ -629,6 +632,11 @@ no_backdrop:
     pha
     lda f:VEIL_ON
     beq tinted_above
+.ifdef veil_bg3_maps
+    ; In BG3 the veil is not the layer above, which is the panorama's.
+    lda f:VEIL_BG3
+    bne tinted_above
+.endif
     pla
     jsr one_palette_raw
     bra above_done
@@ -1021,6 +1029,43 @@ copy:
     iny
     bra copy
 done:
+    jmp copy_to_shadow
+.endproc
+.endif
+
+.ifdef veil_bg3_maps
+; A veil's colours in BG3 —entries 16 to 31, BG3's palettes 4 to 7, inside
+; the background's—, untinted over the tinted ones: RM2k 2000 does not tone
+; a picture, as `apply_tint` says. See veil.s.
+.proc veil3_raw
+.a8
+.i16
+    lda f:VEIL_BG3
+    bne on
+    rts
+on:
+    rep #$20
+.a16
+    ldx map_ofs
+    lda f:map_table + M_PTR_MAP_CGRAM, x
+    clc
+    adc #(16 - CGRAM_BASE) * 2
+    sta tint_ptr
+    lda #32
+    sta tint_end
+    sep #$20
+.a8
+    lda f:map_table + M_PTR_MAP_CGRAM + 2, x
+    sta tint_ptr + 2
+    lda #16
+    sta tint_cgadd
+    ldy #$0000
+copy:
+    lda [tint_ptr], y
+    sta pal_buf, y
+    iny
+    cpy tint_end
+    bne copy
     jmp copy_to_shadow
 .endproc
 .endif

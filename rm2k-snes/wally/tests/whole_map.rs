@@ -1013,3 +1013,128 @@ fn a_shifted_event_never_takes_the_place_of_one_that_fits_as_it_is() {
         "room {room}: {notes:?}"
     );
 }
+
+/// A veil over a panorama of the map's own that is seen —one that scrolls
+/// on its own, on a map that draws nothing above the hero, which would go
+/// mode 3— goes `veiled`, if the request has a layout of mode 5: the map at
+/// 4 bits, the panorama in that layout's mode, and the veil in BG3, at 2
+/// bits, in no more tiles than the request leaves it. Without that layout,
+/// or with a veil that has holes, the map goes mode 3, and why it did not go
+/// veiled is among what it tried.
+#[test]
+fn a_veil_over_a_panorama_that_is_seen_goes_in_bg3() {
+    let dir = scratch("veiled");
+    let (dump, pictures) = game(&dir);
+    let (zx, zy) = common_origin(144);
+    let (tx, ty) = common_origin(1);
+    let tiles = picture_of(480, 256, |x, y| {
+        let (x, y) = (x as i32, y as i32);
+        let empty = |ox: i32, oy: i32| (ox..ox + 16).contains(&x) && (oy..oy + 16).contains(&y);
+        if empty(zx, zy) || empty(tx, ty) {
+            [0, 0, 0, 0]
+        } else {
+            let k = (x / 4 + y / 4) % 7;
+            [(k * 36) as u8, (k * 20) as u8, (200 - k * 24) as u8, 255]
+        }
+    });
+    write(&pictures.join("ChipSet/tiles.png"), &tiles);
+    write(
+        &pictures.join("Panorama/pano.png"),
+        &picture_of(320, 240, |x, y| {
+            [10, (y % 5 * 40) as u8, (x % 3 * 40) as u8, 255]
+        }),
+    );
+    let veil = pictures.join("Picture/mist.png");
+    write(
+        &veil,
+        &picture_of(320, 240, |x, y| {
+            let k = ((x / 9 + y / 7) % 20) as u8;
+            [60 + k * 7, 70 + k * 7, 110 + k * 6, 255]
+        }),
+    );
+    let mut lower: Vec<String> = (0..4).map(|_| ["  5000"; 6].concat()).collect();
+    lower[0] = format!("  5001{}", ["  5000"; 5].concat());
+    let upper: Vec<String> = (0..4).map(|_| [" 10000"; 6].concat()).collect();
+    std::fs::write(
+        dump.join("maps/Map0007.tiles"),
+        format!(
+            "# 6x4\n# lower\n{}\n# upper\n{}\n",
+            lower.join("\n"),
+            upper.join("\n")
+        ),
+    )
+    .unwrap();
+    let path = dump.join("maps/Map0007.json");
+    let mut map: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    map["parallax_flag"] = json!(true);
+    map["parallax_name"] = json!("pano");
+    map["parallax_loop_x"] = json!(true);
+    map["parallax_auto_loop_x"] = json!(true);
+    map["parallax_sx"] = json!(2);
+    map["events"] = json!([]);
+    std::fs::write(&path, map.to_string()).unwrap();
+    std::fs::write(dump.join("db/commonevents.json"), "[]").unwrap();
+    let run = |layouts: Value, holed: bool| -> Value {
+        let body = json!({
+            "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+            "test_event": false, "leaders": [1],
+            "pages": [], "route_graphics": [], "also_walk": [],
+            "timer": null, "rain": false, "picture": null,
+            "battle_animation": false, "singles": [], "palette_weight": {},
+            "dither": "five_of_eight", "substitutions": [], "common_substitutions": [],
+            "layouts": [], "window_colors": 13,
+            "panorama": {"layouts": layouts, "baked_tiles": 544, "way": null,
+                         "veil": {"name": "mist", "path": veil, "size": [256, 224],
+                                  "tone": [100, 100, 100, 100], "holed": holed},
+                         "veil_tiles": 832},
+        });
+        let request = dir.join("request.json");
+        std::fs::write(&request, body.to_string()).unwrap();
+        let out = dir.join("out");
+        let _ = std::fs::remove_dir_all(&out);
+        common::map(&dump, &pictures, &request, &out);
+        let layers: Value =
+            serde_json::from_str(&std::fs::read_to_string(out.join("layers.json")).unwrap())
+                .unwrap();
+        if layers["panorama_way"] == json!("veiled") {
+            let tiles = std::fs::read(out.join("veil.bin")).unwrap();
+            let count = layers["panorama"]["veil_bg3"]["tiles"].as_u64().unwrap();
+            assert_eq!(tiles.len(), count as usize * 16);
+        }
+        layers
+    };
+    let both = json!([[3, 256, 384, 1, 576], [5, 48, 256, 1, 576]]);
+    let layers = run(both.clone(), false);
+    assert_eq!(layers["panorama_way"], json!("veiled"));
+    assert_eq!(layers["panorama"]["mode"], json!(5));
+    assert_eq!(layers["background"]["bpp"], json!(4));
+    let veil = &layers["panorama"]["veil_bg3"];
+    let count = veil["tiles"].as_u64().unwrap();
+    assert!(count > 1 && count <= 832, "{veil}");
+    // 256x224, every cell in BG3's palettes 4 to 7.
+    let tilemap = veil["tilemap"].as_array().unwrap();
+    assert_eq!(
+        (tilemap.len(), tilemap[0].as_array().unwrap().len()),
+        (28, 32)
+    );
+    assert!(tilemap
+        .iter()
+        .flat_map(|r| r.as_array().unwrap())
+        .all(|e| (4..8).contains(&((e.as_u64().unwrap() >> 10) & 7))));
+    // Its colours go in the background's, which reach past entry 31.
+    let cgram = layers["background"]["cgram"].as_array().unwrap();
+    assert!(cgram.len() >= 32 - 15, "{}", cgram.len());
+    let tried = |l: &Value| -> String { l["panorama_tried"].to_string() };
+    let layers = run(json!([[3, 256, 384, 1, 576]]), false);
+    assert_eq!(layers["panorama_way"], json!("mode3"));
+    assert!(
+        tried(&layers).contains("veiled: there is no layout"),
+        "{}",
+        tried(&layers)
+    );
+    assert!(layers["panorama"].get("veil_bg3").is_none());
+    let layers = run(both, true);
+    assert_eq!(layers["panorama_way"], json!("mode3"));
+    assert!(tried(&layers).contains("has holes"), "{}", tried(&layers));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

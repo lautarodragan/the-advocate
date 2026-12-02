@@ -692,6 +692,18 @@ pub fn prepare(c: &Cartridge, animations: &mut Animations, map_id: i32) -> Resul
             // one a game always got.
             painted: game.painted_maps || painting,
             veil: veil.as_ref().map(pictures::Veil::asked),
+            // What the layout of a veil over a panorama leaves the veil in
+            // BG3: see `Way::Veiled` in Wally. Only with a veil.
+            veil_tiles: if veil.is_some() {
+                vram::LAYOUTS
+                    .iter()
+                    .filter_map(|l| l.veil)
+                    .map(|v| v.tiles.count as usize)
+                    .max()
+                    .unwrap_or(0)
+            } else {
+                0
+            },
         }),
         // Where the background starts: after the backdrop and the window.
         window_colors: c.window_colors as usize,
@@ -886,7 +898,8 @@ pub struct MapInfo {
     /// mode 1.
     pub bpp: i64,
     /// The panorama, as Wally answered it, if the map shows it; and its
-    /// tiles, then each of its other images', as Wally wrote them.
+    /// tiles, then each of its other images', then its veil's in BG3 if it
+    /// has one, as Wally wrote them.
     pub panorama: Option<answer::Panorama>,
     pub panorama_tiles: Vec<Vec<u8>>,
     /// Each background picture Adeleine decided, by name.
@@ -1176,9 +1189,11 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
     // The veil a panorama of the map's own that is seen leaves no layer
     // for, which is left out; one that goes hidden leaves BG2 to it, and
     // Wally drew it there. See [`pictures::veil_fate`].
+    let bg3 = layers.panorama.as_ref().and_then(|p| p.veil_bg3.as_ref());
     let own = match (p.own_panorama, layers.panorama_unseen) {
         (false, _) => pictures::OwnPanorama::None,
         (true, true) => pictures::OwnPanorama::Hidden,
+        (true, false) if bg3.is_some() => pictures::OwnPanorama::UnderVeil,
         (true, false) => pictures::OwnPanorama::Seen,
     };
     let veil = match pictures::veil_fate(p.veil, own) {
@@ -1189,7 +1204,14 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
             None
         }
         Some(pictures::VeilFate::Drawn(v)) => {
-            if p.own_panorama {
+            if own == pictures::OwnPanorama::UnderVeil {
+                outln!(
+                    "  map {map_id}: picture {} {} is its veil, drawn in BG3 at half over the map and its panorama, in mode 1 (RM2k: {} %)",
+                    v.number,
+                    crate::text::quoted(&v.name),
+                    100 - v.transparency
+                );
+            } else if p.own_panorama {
                 outln!("  map {map_id}: its own panorama goes hidden, and leaves BG2 to its veil");
                 drawn_lines(map_id, &v);
             }
@@ -1198,6 +1220,38 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         None => None,
     };
     let veil = match veil {
+        // In BG3, over its own panorama: what it loses besides a veil's.
+        Some(v) if bg3.is_some() => {
+            let b = bg3.unwrap();
+            let mut lost = vec![format!(
+                "at 50 % where RM2k shows it at {} %",
+                100 - v.transparency
+            )];
+            if v.fades {
+                lost.push(
+                    "hidden, then at half halfway through a fade RM2k makes smooth".to_string(),
+                );
+            }
+            if v.wave {
+                lost.push("still where RM2k waves it".to_string());
+            }
+            lost.push(format!(
+                "at 2 bits, {} colours of {} in {} tiles of {} distinct; over every sprite; and \
+                 the map flattened under it at 4 bits, {} pixels on the wrong side of the hero",
+                b.kept, b.colors, b.tiles, b.distinct, layers.panorama_above_lost
+            ));
+            losses.push((
+                "picture-as-veil".to_string(),
+                format!(
+                    "  map {map_id}: picture {} {} is a veil in BG3, in mode 1: {}",
+                    v.number,
+                    crate::text::quoted(&v.name),
+                    lost.join("; ")
+                ),
+                Vec::new(),
+            ));
+            Some(v)
+        }
         Some(v) if layers.panorama.as_ref().is_some_and(|p| p.veil) => {
             // What it loses, for the degradations: see `veil.s`.
             let mut lost = vec![format!(
@@ -1469,6 +1523,10 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         panorama_tiles.push(file(&written, "panorama.bin")?.clone());
         for image in &pano.images {
             panorama_tiles.push(file(&written, &image.file)?.clone());
+        }
+        // And the veil's, in BG3, after them.
+        if let Some(v) = &pano.veil_bg3 {
+            panorama_tiles.push(file(&written, &v.file)?.clone());
         }
     }
     let mut banks = Vec::new();

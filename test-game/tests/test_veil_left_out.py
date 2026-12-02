@@ -37,6 +37,7 @@ import os
 from rm2k_snes_harness import cartridge, core_name, golden
 
 from arrival import at, guided
+from play import talk
 
 RIDGE = 66
 CANOPY = 67
@@ -84,3 +85,22 @@ def test_the_build_lists_the_canopy_s_veil_not_left_out():
     assert not losses("veil-left-out", CANOPY)
     veil = losses("picture-as-veil", CANOPY)
     assert len(veil) == 1 and '"Scroll"' in veil[0]["text"], veil
+
+
+def test_leaving_the_canopy_s_veil_up_leaves_the_ridge_seen(core):
+    """The canopy's path, below the hero, leads to the ridge with the
+    canopy's veil up, and the ridge is seen as it is when the guide takes
+    the hero there: the slab and the sky, its golden. The veil leaves the
+    main screen to itself while it is up, and until 2026-12-01 a map in the
+    same mode with no veil put nothing back: Vampires Dawn's Gebirge, after
+    Schauerwald's clouds, showed only its panorama, and the ridge nothing
+    but black —`tasks/vampires-dawn-gebirge-shows-only-its-panorama.md` in
+    the tasks repository—."""
+    sess = guided(core, "Canopy", CANOPY)
+    at(sess, SETTLED)
+    assert sess.byte("VEIL_UP"), "the scroll is not up as the canopy's veil"
+    talk(sess, "down")
+    sess.until("on the ridge", lambda: sess.map_() == RIDGE, 600)
+    sess.until("the fade over", lambda: not sess.byte("fade"), 600)
+    sess.run(SETTLED)
+    golden("veil-left-out-ridge", sess.image(), core)

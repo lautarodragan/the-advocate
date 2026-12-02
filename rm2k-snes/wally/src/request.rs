@@ -123,6 +123,9 @@ pub struct PanoramaBudget {
     pub painted: bool,
     /// The map's veil, if the caller gave it one: see [`Veil`].
     pub veil: Option<Veil>,
+    /// The 2-bit tiles the layout of mode 5 leaves a veil in BG3, under
+    /// which a panorama of the map's own is seen: see `Way::Veiled`.
+    pub veil_tiles: usize,
 }
 
 /// A map's veil: a translucent picture over the whole screen, which the
@@ -138,8 +141,10 @@ pub struct PanoramaBudget {
 /// draws above the hero raised to BG1's priority 1. A map with a panorama
 /// of its own gets it only if that panorama goes hidden —the map covers it
 /// everywhere, so BG2 is free—, and then it is drawn as a map without one;
-/// a map whose own panorama is seen, or with a `ChangePBG`, gets none. See
-/// `draw_converted` in `layers.rs`.
+/// a map whose own panorama is seen, or with a `ChangePBG`, gets none here.
+/// See `draw_converted` in `layers.rs`. A map whose own panorama is seen
+/// may get it in BG3 instead, the panorama in BG2 and the map at 4 bits:
+/// see `Way::Veiled`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Veil {
     pub name: String,
@@ -296,6 +301,13 @@ pub struct Panorama {
     /// request without one is the one it always was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub veil: Option<Veil>,
+    /// [`PanoramaBudget::veil_tiles`]: left out with no veil, and so 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub veil_tiles: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 fn is_false(b: &bool) -> bool {
@@ -335,7 +347,7 @@ impl Panorama {
             .layouts
             .iter()
             .map(|&(mode, background, sprites, above, panorama)| {
-                if mode != 1 && mode != 3 && mode != 4 {
+                if ![1, 3, 4, 5].contains(&mode) {
                     return Err(Bad::answer(format!(
                         "{whose}: a panorama layout's mode is {mode}"
                     )));
@@ -355,6 +367,7 @@ impl Panorama {
             way: self.way,
             painted: self.painted,
             veil: self.veil.clone(),
+            veil_tiles: self.veil_tiles,
         })
     }
 }
@@ -536,6 +549,7 @@ mod tests {
                 way: Some(Way::Mode3),
                 painted: true,
                 veil: None,
+                veil_tiles: 0,
             }),
             reach: Some(Reach {
                 entries: None,

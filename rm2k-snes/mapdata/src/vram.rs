@@ -55,6 +55,26 @@ pub struct Layout {
     /// [`LAYOUT_PANORAMA_MODE3`] and [`LAYOUT_PANORAMA_MODE1`]. `None` in
     /// the others, which are the only ones [`vram_layout`] gives.
     pub panorama: Option<PanoramaPieces>,
+    /// Where a veil goes in BG3, in the one layout that has one: see
+    /// [`LAYOUT_PANORAMA_VEIL`].
+    pub veil: Option<VeilPieces>,
+}
+
+/// Where a layout puts a veil in BG3, at 2 bits: its tiles, numbered from
+/// BG3's base, and its 64x32 tilemap, which holds it whole.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VeilPieces {
+    pub tiles: Piece,
+    /// BG3's base, in steps of 4096 words.
+    pub base: u32,
+    pub map: u32,
+}
+
+impl VeilPieces {
+    /// The tilemap's tile number for the veil's `k`-th tile.
+    pub fn number(&self, k: u32) -> u32 {
+        (self.tiles.base - self.base) / 8 + k
+    }
 }
 
 /// What [`PanoramaPieces::count`] says of a painted map: no limit.
@@ -64,7 +84,9 @@ pub const PAINTED_ANY: u32 = 0xFFFF;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PanoramaPieces {
     /// The mode the map goes in: 3, the panorama in BG2 at 4 bits, or 1,
-    /// in BG3 at 2 bits.
+    /// in BG3 at 2 bits; 4, a painted map; and 5, the panorama in BG2 at 4
+    /// bits as in mode 3, with the map in BG1 at 4 and a veil in BG3, which
+    /// is mode 1 —see [`LAYOUT_PANORAMA_VEIL`]—.
     pub mode: u8,
     /// Its tiles: up to two stretches, numbered one after the other from
     /// the layer's base. The second has no tiles if there is one.
@@ -86,11 +108,17 @@ impl PanoramaPieces {
 
     /// Words a tile takes at its depth.
     pub fn tile_words(&self) -> u32 {
-        if self.mode == 3 {
+        if self.in_bg2() {
             16
         } else {
             8
         }
+    }
+
+    /// Whether it goes in BG2, numbered from the layer above's base: mode
+    /// 3, and 5.
+    pub fn in_bg2(&self) -> bool {
+        self.mode == 3 || self.mode == 5
     }
 
     /// The tilemap's tile number for its `k`-th tile: the second stretch
@@ -145,6 +173,7 @@ pub const LAYOUT_WINDOW: Layout = Layout {
     above: piece(0x6000, 128),
     window: piece(0x6800, 256),
     panorama: None,
+    veil: None,
 };
 
 /// Sprite tiles traded for background tiles, for the maps that spend more
@@ -158,6 +187,7 @@ pub const LAYOUT_WINDOW_BG: Layout = Layout {
     above: piece(0x6000, 128),
     window: piece(0x6800, 256),
     panorama: None,
+    veil: None,
 };
 
 /// The opposite: background tiles traded for sprite tiles. 512 is the
@@ -173,6 +203,7 @@ pub const LAYOUT_WINDOW_SPRITE: Layout = Layout {
     above: piece(0x6000, 128),
     window: piece(0x6800, 256),
     panorama: None,
+    veil: None,
 };
 
 /// **Moves the background's tilemap** from $5800 to $1800, the 2 KB left
@@ -194,6 +225,7 @@ pub const LAYOUT_WINDOW_BOTH: Layout = Layout {
     above: piece(0x6000, 128),
     window: piece(0x6800, 256),
     panorama: None,
+    veil: None,
 };
 
 /// The ceiling of the background with 256 sprite tiles: 544. That is
@@ -208,6 +240,7 @@ pub const LAYOUT_WINDOW_BG_CEILING: Layout = Layout {
     above: piece(0x6000, 128),
     window: piece(0x6800, 256),
     panorama: None,
+    veil: None,
 };
 
 /// The only one that **moves the BG2 base**, to give the upper layer 256
@@ -223,6 +256,7 @@ pub const LAYOUT_WINDOW_ABOVE: Layout = Layout {
     window: piece(0x6000, 256),
     window_map: piece(0x7000, 1),
     panorama: None,
+    veil: None,
 };
 
 /// A map that shows its panorama in mode 3: BG2 is the panorama, at 4
@@ -258,6 +292,7 @@ pub const LAYOUT_PANORAMA_MODE3: Layout = Layout {
         tiles: [piece(0x4000, 256), piece(0x6400, 320)],
         map: VRAM_ABOVE_MAP,
     }),
+    veil: None,
 };
 
 /// A map that shows its panorama and draws something above the hero:
@@ -289,6 +324,7 @@ pub const LAYOUT_PANORAMA_MODE1: Layout = Layout {
         tiles: [piece(0x4000, 768), piece(0x5800, 0)],
         map: 0x5800,
     }),
+    veil: None,
 };
 
 /// [`LAYOUT_PANORAMA_MODE3`] with panorama tiles traded for background
@@ -318,6 +354,7 @@ pub const LAYOUT_PANORAMA_MODE3_BG: Layout = Layout {
         tiles: [piece(0x5000, 256), piece(0x7400, 64)],
         map: VRAM_ABOVE_MAP,
     }),
+    veil: None,
 };
 
 /// The same with sprite tiles traded for panorama tiles: 256 sprites and
@@ -346,6 +383,7 @@ pub const LAYOUT_PANORAMA_MODE3_BG_SPRITE: Layout = Layout {
         tiles: [piece(0x5000, 256), piece(0x7000, 128)],
         map: VRAM_ABOVE_MAP,
     }),
+    veil: None,
 };
 
 /// The ceiling of the background with a panorama in mode 3: 448 8-bit
@@ -376,6 +414,7 @@ pub const LAYOUT_PANORAMA_MODE3_BG_CEILING: Layout = Layout {
         tiles: [piece(0x6800, 256), piece(0x7800, 0)],
         map: VRAM_ABOVE_MAP,
     }),
+    veil: None,
 };
 
 /// The slots a painted map keeps in VRAM: one per cell the screen can show
@@ -424,12 +463,58 @@ pub const LAYOUT_PAINTED: Layout = Layout {
         tiles: [piece(0x1000, PAINTED_SLOTS), piece(0x1000, 0)],
         map: 0x5000,
     }),
+    veil: None,
+};
+
+/// A map that shows its panorama with a veil over it —a translucent
+/// picture over the whole screen, see `veil.s` in the runtime—: mode 1, with
+/// the panorama in BG2 at 4 bits as in mode 3, the map flattened in BG1 at
+/// 4 bits, and the veil in BG3 at 2, whole. Its BG1 tiles are counted in
+/// 64-byte units like the 8-bit ones', so 48 are 96 tiles.
+///
+/// Not a word is left over. The bank the screens over the map overwrite,
+/// $2000 to $4FFF, is BG1's tiles, the veil's and the panorama's first
+/// stretch, which `load_above` uploads again on every return; the window,
+/// at BG2 index 256 as in [`LAYOUT_PANORAMA_MODE3`], and the four tilemaps
+/// are outside it.
+///
+/// ```text
+///   sprites     $0000   8 KB  256 4bpp tiles      OBJ base at 0
+///   map         $1000   4 KB  BG1's tilemap
+///   veil map    $1800   4 KB  BG3's 64x32 tilemap: the veil, whole
+///   tiles       $2000   3 KB   96 4bpp tiles      <- the BG1 base
+///   veil        $2600  13 KB  832 2bpp tiles      <- BG3's base $2000:
+///                                                    numbers 192..1023
+///   panorama    $4000   8 KB  256 4bpp tiles      <- the BG2 base
+///   window      $5000   8 KB  256 tiles           <- indices 256..511
+///   panorama    $6000  10 KB  320 4bpp tiles      <- indices 512..831
+///   window_map  $7400   2 KB
+///   (its tilemap at $7800)
+/// ```
+pub const LAYOUT_PANORAMA_VEIL: Layout = Layout {
+    name: "WINDOW_PANORAMA_VEIL",
+    sprites: piece(0x0000, 256),
+    map: piece(0x1000, 1),
+    tiles: piece(0x2000, 48),
+    above: piece(0x4000, 1),
+    window: piece(0x5000, 256),
+    window_map: piece(0x7400, 1),
+    panorama: Some(PanoramaPieces {
+        mode: 5,
+        tiles: [piece(0x4000, 256), piece(0x6000, 320)],
+        map: VRAM_ABOVE_MAP,
+    }),
+    veil: Some(VeilPieces {
+        tiles: piece(0x2600, 832),
+        base: 0x2000,
+        map: 0x1800,
+    }),
 };
 
 /// In the order `vram_layout` tries them, and then the panorama's, which
 /// it never gives: a map gets one of those only by showing its panorama,
 /// and the first of its mode it fits in —[`panorama_layout`]—.
-pub const LAYOUTS: [Layout; 12] = [
+pub const LAYOUTS: [Layout; 13] = [
     LAYOUT_WINDOW,
     LAYOUT_WINDOW_BG,
     LAYOUT_WINDOW_SPRITE,
@@ -442,6 +527,7 @@ pub const LAYOUTS: [Layout; 12] = [
     LAYOUT_PANORAMA_MODE3_BG_SPRITE,
     LAYOUT_PANORAMA_MODE3_BG_CEILING,
     LAYOUT_PAINTED,
+    LAYOUT_PANORAMA_VEIL,
 ];
 
 /// The layouts for a map that shows its panorama in `mode`, in the order
@@ -548,7 +634,7 @@ pub fn check_splits() -> Result<()> {
             // panorama's blank tile 0, and counted there.
             (
                 "encima",
-                if layout.panorama.is_some_and(|p| p.mode == 3) {
+                if layout.panorama.is_some_and(|p| p.in_bg2()) {
                     0
                 } else {
                     layout.above.count * 16
@@ -600,7 +686,7 @@ pub fn check_splits() -> Result<()> {
             }
             // A panorama in mode 3 is BG2, and its tiles have to land where
             // BG2's ten bits reach; in mode 1 it is BG3's, from its base.
-            let base = if p.mode == 3 {
+            let base = if p.in_bg2() {
                 layout.above.base
             } else {
                 p.tiles[0].base
@@ -609,6 +695,22 @@ pub fn check_splits() -> Result<()> {
             if base % 0x1000 != 0 || p.tiles[0].base < base || last >= 1024 {
                 return Err(Bad::answer(format!(
                     "LAYOUT_{name}: the panorama's tiles go past what its layer reaches"
+                )));
+            }
+        }
+        // A veil in BG3: its tiles where BG3's ten bits reach from its
+        // base, and its tilemap in a step of its own.
+        if let Some(v) = &layout.veil {
+            stretches.push(("veil", v.tiles.base, v.tiles.base + v.tiles.count * 8));
+            stretches.push(("veil map", v.map, v.map + WINDOW_W * WINDOW_H));
+            if v.base % 0x1000 != 0
+                || v.tiles.base < v.base
+                || v.number(v.tiles.count - 1) >= 1024
+                || v.map % 0x400 != 0
+            {
+                return Err(Bad::answer(format!(
+                    "LAYOUT_{name}: the veil's tiles go past what BG3 reaches, or its tilemap is \
+                     not in a step of $400 words"
                 )));
             }
         }
@@ -709,9 +811,30 @@ mod tests {
                 "VENTANA_PANORAMA_FONDO",
                 "VENTANA_PANORAMA_FONDO_SPRITE",
                 "VENTANA_PANORAMA_FONDO_TECHO",
-                "VENTANA_PINTADA"
+                "VENTANA_PINTADA",
+                "WINDOW_PANORAMA_VEIL"
             ]
         );
+    }
+
+    /// The veil's layout holds Vampires Dawn's mountains —the map at 4 bits
+    /// in 67 tiles at most, 128 sprite tiles, a panorama of 576 and a veil
+    /// of 824— and is the only one of its mode: an ordinary map in mode 3
+    /// never gets it, and its veil's numbers end at BG3's last.
+    #[test]
+    fn the_veil_layout_holds_a_veil_over_a_panorama() {
+        assert_eq!(
+            panorama_layout(5, 34, 128, 1, 576).unwrap(),
+            &LAYOUT_PANORAMA_VEIL
+        );
+        assert_eq!(panorama_layouts(5).count(), 1);
+        assert!(panorama_layouts(3).all(|l| l.veil.is_none()));
+        assert!(panorama_layout(5, 49, 128, 1, 576).is_err());
+        let v = LAYOUT_PANORAMA_VEIL.veil.unwrap();
+        assert_eq!(v.number(0), 192);
+        assert_eq!(v.number(831), 1023);
+        let p = LAYOUT_PANORAMA_VEIL.panorama.unwrap();
+        assert_eq!(p.number(575, LAYOUT_PANORAMA_VEIL.above.base), 831);
     }
 
     /// The maps each one was made for, measured on A Blurred Line.

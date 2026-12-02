@@ -49,6 +49,7 @@ this file: the RTP's `COPYING`, unchanged.
 | `Picture/Rec.png` | 2026 | this project | CC0 | none | ours: a 48x20 red "REC" badge, 4 colours, drawn by a script for `tests/test_gallery.py` |
 | `Picture/Static.png` | 2026 | this project | CC0 | none | ours: a 320x240 landscape under noise, so every 8x8 cell is its own, 95 colours after an unused magenta key, drawn by a script for `tests/test_big_pictures.py` |
 | `Picture/Scroll.png` | 2026 | this project | CC0 | none | ours: a 320x400 page of bars like lines of text, taller than the screen, 5 colours, drawn by a script for `tests/test_big_pictures.py` |
+| `Picture/Haze.png` | 2026 | this project | CC0 | none | ours: 640x240 of a blue-grey mist in 20 colours, two copies of a 320x240 one side by side so that sliding it by one loops with no seam, drawn by a script for `tests/test_veil_in_bg3.py` |
 | `Picture/Sunrise.png` | 2026 | this project | CC0 | none | ours: a 320x240 sunrise, a ramp of warm colours and a sun, 48 colours, drawn by a script for `tests/test_big_pictures.py` |
 | `Picture/Ripple.png` | 2026 | this project | CC0 | none | ours: 320x240 of vertical stripes, a disc and a band, 4 colours, drawn by a script for `tests/test_big_pictures.py` |
 | `Picture/Gondola.png` | 2026 | this project | CC0 | none | ours: a 224x168 cable car under its cable, 11 colours after a magenta key and a few stray pixels of a near-magenta the recipe declares transparent, drawn by a script for the depot's ChipSet, `patches/manual/ChipSet/0009.json`, and `tests/test_cable_car.py` |

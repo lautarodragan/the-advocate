@@ -171,6 +171,9 @@ pub struct Converted {
     /// the hero covers it everywhere, its own or the ones its `ChangePBG`s
     /// name. Then keeping the picture there is loses nothing.
     pub unseen: bool,
+    /// The veil in BG3, at 2 bits, on a map whose panorama goes
+    /// `Way::Veiled`: see [`crate::background::veiled`].
+    pub veil: Option<Panorama>,
 }
 
 /// A map's panorama as the conversion is asked for it: the stretch of it the
@@ -344,6 +347,7 @@ pub fn convert_with(
         extras_left: None,
         dropped: Vec::new(),
         unseen: false,
+        veil: None,
         pictures,
     })
 }

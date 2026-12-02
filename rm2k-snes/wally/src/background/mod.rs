@@ -21,6 +21,7 @@ pub mod layers;
 pub mod mode1;
 pub mod painted;
 pub mod panorama;
+pub mod veiled;
 
 pub use fail::{Bad, Result};
 pub use layers::{convert, convert_with, Above, Background, Converted, Decided, PanoramaAsk, Run};

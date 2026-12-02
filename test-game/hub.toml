@@ -293,6 +293,10 @@ to = [66, 10, 10, 3]
 [[guide.map]]
 label = "Canopy"
 to = [67, 10, 10, 3]
+# The same slab under a haze, over its sky scrolling on its own.
+[[guide.map]]
+label = "Haze"
+to = [68, 10, 10, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

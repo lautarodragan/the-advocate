@@ -52,6 +52,21 @@
 ; goes over its colours, which are BG2's. The hero hides under roofs and
 ; trees by whole 8x8 cells, which is flattening's.
 ;
+; **A veil over a panorama of the map's own**, since 2026-12-01: the
+; panorama takes BG2, so the converter puts the map in mode 1 —the map
+; flattened at 4 bits in BG1, the panorama at 4 bits in BG2 as in mode 3,
+; and the veil at 2 bits in BG3, whole— —`Way::Veiled` in Wally,
+; `WINDOW_PANORAMA_VEIL` in `vram.rs`—. Its panorama record says so with bit
+; 5 of its flags, and `veil3_table` has its tiles and tilemap, which
+; `veil3_load` uploads with the panorama's. All of the above holds with BG3
+; for BG2 —the main screen BG3 alone while it is up, the rest on the
+; subscreen—, and where it is goes to BG3's scroll in `pano_vblank`, BG2's
+; being the panorama's. It needs no priority bit: up, it is alone on the
+; main screen; down, BG3 is off it. Its colours are entries 16 to 31,
+; BG3's palettes 4 to 7, which go with the background's and stay out of
+; the tint: see `veil3_raw` in tint.s. Only in a cartridge with such a
+; map: `veil_bg3_maps`, from the converter.
+;
 ; Only assembled in a cartridge with a veil: `veil_maps` comes in the
 ; `.inc`, from rm2k-snes-mapdata. In the rest `op_veil` skips its operands.
 .ifdef veil_maps
@@ -91,7 +106,25 @@ VEIL_N:     .res 2              ; and its divisor
 VEIL_NEG:   .res 1
 ; Channel 4's table: `hdma_sc`'s stretches, each with TM and TS.
 VEIL_TABLE: .res HDMA_ENTRIES * 3 + 1
+.ifdef veil_bg3_maps
+VEIL_BG3:   .res 1              ; not 0 on a map whose veil is BG3's
+VEIL3_ENT:  .res 2              ; its record in `veil3_table`
+.endif
 .popseg
+
+.ifdef veil_bg3_maps
+; The record's flag, and the screens while it is up: BG3 alone on the main
+; screen, the map, the panorama and the objects on the subscreen, and the
+; math on BG3.
+VEIL_BG3_FLAG = $20
+BG3_TM      = $04
+BG3_TS      = $13
+BG3_MATH    = $44               ; CGADSUB: add, halved, on BG3
+; A `veil3_table` record's fields: see `panorama.rs` in rm2k-snes-mapdata.
+V3_TILES    = 2
+V3_BYTES    = 5
+V3_MAP      = 7
+.endif
 
 ; Its HDMA channel, 4: the big picture's wave's, which a map with its veil
 ; up does not show.
@@ -115,6 +148,18 @@ PLAIN_TS    = $00
 .a8
 .i16
     php
+    ; A veil that was up left its main screen —the veil alone, or the map
+    ; with it on the subscreen— in TM, which only `veil_blend` puts back,
+    ; and only on a map with a veil: on the next map without one, in the
+    ; same mode, nothing else writes it, and Vampires Dawn's Gebirge, after
+    ; Schauerwald's clouds, showed nothing but its panorama (2026-12-01,
+    ; `vampires-dawn-gebirge-shows-only-its-panorama` in the tasks). The
+    ; next map's `pano_ppu` writes its own over this if its mode is another.
+    lda f:VEIL_UP
+    beq not_up
+    lda #PLAIN_TM
+    sta f:TM
+not_up:
     lda #0
     sta f:VEIL_UP
     sta f:VEIL_SEEN
@@ -138,18 +183,142 @@ PLAIN_TS    = $00
 .i16
     lda #0
     sta f:VEIL_HOLED
+.ifdef veil_bg3_maps
+    sta f:VEIL_BG3
+.endif
     bcs none
     lda f:pano_table + PT_FLAGS, x
     and #VEIL_HOLES
     sta f:VEIL_HOLED
+.ifdef veil_bg3_maps
+    ; A veil in BG3, over the map's own panorama: see the top.
+    lda f:pano_table + PT_FLAGS, x
+    and #VEIL_BG3_FLAG
+    beq not_bg3
+    sta f:VEIL_BG3
+    jsr veil3_find
+    bra on
+not_bg3:
+.endif
     lda f:pano_table + PT_FLAGS, x
     and #VEIL_FLAG
     beq none
+on:
     lda #1
 none:
     sta f:VEIL_ON
     rtl
 .endproc
+
+.ifdef veil_bg3_maps
+; Its record in `veil3_table`, by the map of the panorama record at X, into
+; `VEIL3_ENT`. The converter writes one for every panorama record with
+; `VEIL_BG3_FLAG`. Keeps X.
+.proc veil3_find
+.a8
+.i16
+    php
+    phx
+    rep #$20
+.a16
+    lda f:pano_table + PT_MAP, x
+    sta f:VEIL3_ENT             ; the map, for the comparison
+    ldx #0
+other:
+    lda f:veil3_table, x
+    cmp #$FFFF
+    beq found                   ; none: the end's, which nothing reads
+    cmp f:VEIL3_ENT
+    beq found
+    txa
+    clc
+    adc #VEIL3_STRIDE
+    tax
+    bra other
+found:
+    txa
+    sta f:VEIL3_ENT
+    plx
+    plp
+    rts
+.endproc
+
+; Its tiles and its tilemap to VRAM, with the screen off: from `load_above`,
+; after the panorama's, which is what every load and every return from a
+; screen goes through. The tiles are an LZ2 stream, into `LZ2_BUFFER` as the
+; panorama's —which went up already—; the tilemap goes from the cartridge.
+.proc veil3_load
+.a8
+.i16
+    lda f:VEIL_BG3
+    bne on
+    rtl
+on:
+    php
+    phb
+    pea $0000
+    plb
+    plb
+    rep #$20
+.a16
+    lda f:VEIL3_ENT
+    tax
+    lda f:veil3_table + V3_TILES, x
+    pha
+    sep #$20
+.a8
+    lda #^LZ2_BUFFER
+    sta f:LZ2_BANK
+    lda f:veil3_table + V3_TILES + 2, x
+    plx
+    ldy #.loword(LZ2_BUFFER)
+    jsl f:lz2_decompress + FAST
+    rep #$20
+.a16
+    lda f:VEIL3_ENT
+    tax
+    sep #$20
+.a8
+    lda #$80
+    sta VMAIN
+    lda #$01
+    sta DMAP0                   ; two registers, word by word
+    lda #$18
+    sta BBAD0
+    lda #^LZ2_BUFFER
+    sta A1B0
+    rep #$20
+.a16
+    lda #VEIL3_VRAM_TILES
+    sta VMADDL
+    lda #.loword(LZ2_BUFFER)
+    sta A1T0L
+    lda f:veil3_table + V3_BYTES, x
+    sta DAS0L
+    sep #$20
+.a8
+    lda #$01
+    sta MDMAEN
+    ; And its 64x32 tilemap, whole.
+    rep #$20
+.a16
+    lda #VEIL3_VRAM_MAP
+    sta VMADDL
+    lda f:veil3_table + V3_MAP, x
+    sta A1T0L
+    lda #64 * 32 * 2
+    sta DAS0L
+    sep #$20
+.a8
+    lda f:veil3_table + V3_MAP + 2, x
+    sta A1B0
+    lda #$01
+    sta MDMAEN
+    plb
+    plp
+    rtl
+.endproc
+.endif
 
 ; `OP_VEIL`: kind, x, y, frames. Enters with Y on the operands and leaves it
 ; past them. On a map without a veil —a common event's body, which runs on
@@ -475,6 +644,17 @@ inside:
     beq down
     lda f:VEIL_HOLED
     bne holed
+.ifdef veil_bg3_maps
+    lda f:VEIL_BG3
+    beq in_bg2
+    lda #BG3_TM
+    sta TM
+    lda #BG3_TS
+    sta TS
+    lda #BG3_MATH
+    bra math
+in_bg2:
+.endif
     lda #VEIL_TM
     sta TM
     lda #VEIL_TS
@@ -536,6 +716,16 @@ stretch:
     beq window
     lda f:VEIL_HOLED
     bne holed
+.ifdef veil_bg3_maps
+    lda f:VEIL_BG3
+    beq in_bg2
+    lda #BG3_TM
+    sta f:VEIL_TABLE, x
+    inx
+    lda #BG3_TS
+    bra next
+in_bg2:
+.endif
     lda #VEIL_TM
     sta f:VEIL_TABLE, x
     inx

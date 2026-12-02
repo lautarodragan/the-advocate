@@ -14,7 +14,8 @@
 //!   +3  byte   bit 0: it loops across; bit 1: down; bit 2: the map raised
 //!              what it draws above the hero to BG1 priority 1; bit 3: it
 //!              is the map's veil, which goes with the screen —see
-//!              `veil.s`—; bit 4: that veil has holes
+//!              `veil.s`—; bit 4: that veil has holes; bit 5: a veil goes
+//!              over it in BG3, and the PPU in mode 1 —see below—
 //!   +4  word   how far it moves on its own each frame, signed, in 1/32 px:
 //!              RM2k's speed `s` is -(1 << s), or 1 << -s if negative
 //!   +6  word   and down
@@ -57,6 +58,19 @@
 //! —see `Panorama::extras` in Wally—. `pano_find` takes the first;
 //! `pano_image` swaps another in. A map that shows only its own has a
 //! single record, with nothing past +54, as it always had.
+//!
+//! **A map whose panorama goes under a veil** —mode 5 in the layouts, see
+//! [`vram::LAYOUT_PANORAMA_VEIL`]— has a record of mode 3, since the
+//! panorama is BG2's at 4 bits as in mode 3, with bit 5 of its flags, and
+//! BG3SC and BG34NBA are its veil's. The veil has a table of its own,
+//! `veil3_table`, which only a cartridge with such a map carries:
+//!
+//! ```text
+//!   +0  word   the map's index in `map_table`; $FFFF ends the table
+//!   +2  long   its 2-bit tiles, an LZ2 stream
+//!   +5  word   their bytes, which go to `VEIL3_VRAM_TILES`
+//!   +7  long   its 64x32 tilemap, raw, which goes to `VEIL3_VRAM_MAP`
+//! ```
 
 use crate::asm::{block, msu_block, pointer};
 use crate::compress;
@@ -164,12 +178,18 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
     ];
     out.push(format!("LZ2_CAP_PANORAMA = ${LZ2_CAP_PANORAMA:04X}"));
     // A cartridge with a veil assembles `veil.s`; one without, the ROM it was.
+    // And one with a veil in BG3, the part of it that is BG3's.
+    let bg3 = maps
+        .iter()
+        .any(|m| m.panorama.as_ref().is_some_and(|p| p.veil_bg3.is_some()));
     if maps
         .iter()
         .any(|m| m.panorama.as_ref().is_some_and(|p| p.veil))
+        || bg3
     {
         out.push("veil_maps = 1".into());
     }
+    let mut veils = Vec::new();
     let mut records = Vec::new();
     let streams = tile_streams(maps)?;
     let mut emitted: std::collections::HashMap<(String, Vec<u8>), String> =
@@ -193,7 +213,7 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
                 map.id, p.mode, layout.name, pieces.mode
             )));
         }
-        let bytes_per_tile = if p.mode == 3 { 32 } else { 16 };
+        let bytes_per_tile = if p.mode == 3 || p.mode == 5 { 32 } else { 16 };
         // Its records: the empty one if it starts with none, its own, and
         // the others a `ChangePBG` swaps in, in the bytecode's order.
         let mut pictures = Vec::new();
@@ -248,7 +268,7 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
                 )));
             }
             // The tilemap with its tile numbers where the tiles land.
-            let base = if p.mode == 3 {
+            let base = if pieces.in_bg2() {
                 layout.above.base
             } else {
                 pieces.tiles[0].base
@@ -273,7 +293,11 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
                 | (u8::from(pic.looped[1]) << 1)
                 | (u8::from(p.above_bg1) << 2)
                 | (u8::from(p.veil) << 3)
-                | (u8::from(p.holed) << 4);
+                | (u8::from(p.holed) << 4)
+                | (u8::from(p.veil_bg3.is_some()) << 5);
+            // Under a veil the record is mode 3's: the panorama is BG2's,
+            // and bit 5 puts the PPU in mode 1.
+            let mode = if p.mode == 5 { 3 } else { p.mode };
             let words = |v: &[i64]| {
                 v.iter()
                     .map(|w| format!("${:04X}", w & 0xFFFF))
@@ -287,7 +311,7 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
                 map.id, map.name, pic.name, p.mode
             );
             let _ = writeln!(r, "    .word {number}");
-            let _ = writeln!(r, "    .byte {}, {flags}", p.mode);
+            let _ = writeln!(r, "    .byte {mode}, {flags}");
             let _ = writeln!(
                 r,
                 "    .word {}",
@@ -344,8 +368,18 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
                     pic.backdrop.map_or(0xFFFF, i64::from),
                 ])
             );
-            let bg3sc = (pieces.map >> 8) as u8 | vram::MAP_LAYOUT as u8;
-            let bg34nba = (pieces.tiles[0].base / 0x1000) as u8;
+            // BG3's, which in mode 1 is the panorama's, and under a veil
+            // the veil's.
+            let (bg3sc, bg34nba) = match &layout.veil {
+                Some(v) => (
+                    (v.map >> 8) as u8 | vram::MAP_LAYOUT as u8,
+                    (v.base / 0x1000) as u8,
+                ),
+                None => (
+                    (pieces.map >> 8) as u8 | vram::MAP_LAYOUT as u8,
+                    (pieces.tiles[0].base / 0x1000) as u8,
+                ),
+            };
             let _ = writeln!(r, "    .byte ${bg3sc:02X}, ${bg34nba:02X}");
             let _ = writeln!(
                 r,
@@ -377,6 +411,11 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
             }
             records.push(r);
         }
+        if let Some(v) = &p.veil_bg3 {
+            veils.push(veil_record(
+                map, number, v, layout, &streams, msu, &mut out,
+            )?);
+        }
     }
     out.push(format!(".block {}", PANO_STRIDE * records.len() + 2));
     out.push("pano_table:".into());
@@ -384,7 +423,95 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
         out.push(r.trim_end().to_string());
     }
     out.push("    .word $FFFF".into());
+    if bg3 {
+        let v = vram::LAYOUT_PANORAMA_VEIL
+            .veil
+            .expect("the veil's layout has a veil");
+        out.push("veil_bg3_maps = 1".into());
+        out.push(format!("VEIL3_VRAM_TILES = ${:04X}", v.tiles.base));
+        out.push(format!("VEIL3_VRAM_MAP = ${:04X}", v.map));
+        out.push(format!("VEIL3_STRIDE = {VEIL3_STRIDE}"));
+        out.push(format!(".block {}", VEIL3_STRIDE * veils.len() + 2));
+        out.push("veil3_table:".into());
+        for r in veils {
+            out.push(r);
+        }
+        out.push("    .word $FFFF".into());
+    }
     Ok(out.join("\n"))
+}
+
+/// A `veil3_table` record's size.
+pub const VEIL3_STRIDE: usize = 10;
+
+/// Map `map`'s veil in BG3, its `number` in the cartridge's table: its
+/// tiles and tilemap into `out`, and its record. The tilemap is BG3's whole,
+/// 64x32: the veil's cells with their numbers where the layout puts its
+/// tiles, and past its edges more of it, as a scroll a pixel or two off its
+/// edge would show it —the compiler's rounding of RM2k's centre—.
+fn veil_record(
+    map: &Map,
+    number: usize,
+    v: &crate::request::VeilBg3,
+    layout: &vram::Layout,
+    streams: &HashMap<Vec<u8>, Vec<u8>>,
+    msu: bool,
+    out: &mut Vec<String>,
+) -> Result<String> {
+    let pieces = layout.veil.ok_or_else(|| {
+        Bad::answer(format!(
+            "map {}: it has a veil in BG3 and its layout {} has none",
+            map.id, layout.name
+        ))
+    })?;
+    let count = (v.tiles.len() / 16) as u32;
+    if count > pieces.tiles.count || v.tiles.len() > LZ2_CAP_PANORAMA {
+        return Err(Bad::answer(format!(
+            "map {}: its veil has {count} tiles and the layout leaves it {}",
+            map.id, pieces.tiles.count
+        )));
+    }
+    let rows = v.tilemap.len();
+    let cols = v.tilemap.first().map_or(0, Vec::len);
+    let (w, h) = (vram::WINDOW_W as usize, vram::WINDOW_H as usize);
+    if rows == 0 || cols == 0 || rows > h || cols > w {
+        return Err(Bad::answer(format!(
+            "map {}: its veil is {cols}x{rows} cells and BG3's tilemap {w}x{h}",
+            map.id
+        )));
+    }
+    // Past an edge, the cells before the other: -1 is the last.
+    let from = |k: usize, n: usize, of: usize| {
+        if k < n {
+            k
+        } else {
+            (k + n).saturating_sub(of).min(n - 1)
+        }
+    };
+    let mut cells = Vec::with_capacity(w * h * 2);
+    // Two 32x32 screens side by side, as a 64x32 tilemap is in VRAM.
+    for screen in 0..2 {
+        for y in 0..h {
+            for x in 0..32 {
+                let entry = v.tilemap[from(y, rows, h)][from(screen * 32 + x, cols, w)];
+                let k = u32::from(entry & 0x3FF);
+                let renumbered = (entry & !0x3FF) | pieces.number(k) as u16;
+                cells.extend_from_slice(&renumbered.to_le_bytes());
+            }
+        }
+    }
+    let tiles_label = format!("veil3_tiles_{number}");
+    let map_label = format!("veil3_map_{number}");
+    out.push(crate::asm::msu_block(&tiles_label, &streams[&v.tiles], msu));
+    out.push(block(&map_label, &cells));
+    Ok(format!(
+        "    ; --- map {} {:?}: its veil in BG3, {count} tiles ---\n    .word {number}\n    .byte {}\n    .word {}\n    .byte {}",
+        map.id,
+        map.name,
+        pointer(&tiles_label),
+        v.tiles.len(),
+        pointer(&map_label)
+    ))
 }
 
 /// The pictures' tiles a map shows, the ones [`panorama_table`] emits, each
@@ -401,7 +528,10 @@ fn tile_streams(maps: &[Map]) -> Result<HashMap<Vec<u8>, Vec<u8>>> {
         if p.none_first {
             nones.push(Picture::none(p.mode, if p.mode == 3 { 32 } else { 16 }).tiles);
         }
-        for tiles in std::iter::once(&p.tiles).chain(p.images.iter().map(|i| &i.tiles)) {
+        for tiles in std::iter::once(&p.tiles)
+            .chain(p.images.iter().map(|i| &i.tiles))
+            .chain(p.veil_bg3.iter().map(|v| &v.tiles))
+        {
             if seen.insert(tiles.as_slice()) {
                 raw.push(tiles);
             }

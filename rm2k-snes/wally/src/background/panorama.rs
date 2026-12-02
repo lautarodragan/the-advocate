@@ -103,7 +103,13 @@ pub(crate) fn reduce(
 ///   cell, which the console uploads as they come into view: see
 ///   [`crate::background::painted`]. Only if the project asks for it;
 /// * **black**: it fits none of those, and the map is black where it would
-///   show, as before there were panoramas.
+///   show, as before there were panoramas;
+/// * **veiled**: with a veil over it —a translucent picture over the whole
+///   screen, see `request::Veil`—, the panorama in BG2 at 4 bits as in mode
+///   3, the map flattened as in flattened but at 4 bits in BG1, and the veil
+///   at 2 bits in BG3: mode 1, see [`crate::background::veiled`]. Instead of
+///   mode 3, flattened or mode 1 on a map with a veil, if it fits; if not,
+///   the map goes one of those and the veil is left out.
 ///
 /// A request names one by [`Way::name`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -116,6 +122,7 @@ pub enum Way {
     Mode1,
     Painted,
     Black,
+    Veiled,
 }
 
 impl Way {
@@ -129,6 +136,7 @@ impl Way {
             Way::Mode1 => "mode1",
             Way::Painted => "painted",
             Way::Black => "black",
+            Way::Veiled => "veiled",
         }
     }
 
@@ -141,6 +149,7 @@ impl Way {
             Way::Mode1,
             Way::Painted,
             Way::Black,
+            Way::Veiled,
         ]
         .into_iter()
         .find(|w| w.name() == name)
@@ -156,6 +165,9 @@ pub enum Mode {
     One,
     /// Mode 1, the panorama is the map, in BG1 at 4 bits: a painted map.
     Painted,
+    /// Mode 1, the panorama in BG2 at 4 bits as in mode 3, under a veil in
+    /// BG3: [`Way::Veiled`].
+    Veiled,
 }
 
 impl Mode {
@@ -166,6 +178,7 @@ impl Mode {
             Mode::One => 1,
             // Not BGMODE: the number the layouts and the `.inc` know it by.
             Mode::Painted => 4,
+            Mode::Veiled => 5,
         }
     }
 }
@@ -461,6 +474,40 @@ pub fn mode1(picture: &rm2k_render::Picture, budget: usize) -> Result<(Panorama,
             distinct,
             colors: colors_before,
             kept: kept.len(),
+            merges,
+            extras: Vec::new(),
+        },
+        decided,
+    ))
+}
+
+/// A veil in BG3 —see [`Way::Veiled`]—: at 2 bits in BG3's palettes 4 to 7,
+/// three colours each and no backdrop, since the screen's is the window's
+/// and shows on the window's lines; and `budget` tiles. A veil is opaque:
+/// every pixel draws one of its twelve colours.
+pub fn veil(picture: &rm2k_render::Picture, budget: usize) -> Result<(Panorama, Picture)> {
+    let grid = Grid::quantize(picture);
+    let colors_before = counts(&[&grid]).len();
+    let (done, decided, palettes, merges, distinct) = fitted(&grid, budget, |g| {
+        let (g, palettes, merges) = two_bit_palettes(g)?;
+        let (done, picture) = two_bits(&g, &palettes, [0, 0, 0])?;
+        Ok((done, picture, palettes, merges, g))
+    })?;
+    let first = MODE1_FIRST_PALETTE * MODE1_ENTRIES;
+    let cgram = (first..first + MODE1_PALETTES * MODE1_ENTRIES)
+        .map(|e| u16::from_le_bytes([done.cgram[2 * e], done.cgram[2 * e + 1]]))
+        .collect();
+    Ok((
+        Panorama {
+            mode: Mode::One,
+            tiles: done.tiles,
+            tilemap: done.tilemap,
+            first,
+            cgram,
+            backdrop: None,
+            distinct,
+            colors: colors_before,
+            kept: palettes.iter().flatten().collect::<BTreeSet<_>>().len(),
             merges,
             extras: Vec::new(),
         },

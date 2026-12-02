@@ -39,6 +39,28 @@
           ]
         }
       ]
+    },
+    {
+      "id": 2,
+      "name": "Path",
+      "x": 10,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {
+              "code": "Teleport",
+              "parameters": [66, 10, 10, 3]
+            },
+            {
+              "code": "END"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

@@ -290,6 +290,33 @@ mode:
     sta f:PANO_WAS1
     bra done
 not_one:
+.ifdef veil_bg3_maps
+    ; A panorama in BG2 under a veil in BG3 is mode 1 too, with BG3 the
+    ; veil's, off the main screen until it is up: see veil.s.
+    cmp #3
+    bne not_veiled
+    rep #$20
+.a16
+    lda f:PANO_ENT
+    tax
+    sep #$20
+.a8
+    lda f:pano_table + PT_FLAGS, x
+    and #VEIL_BG3_FLAG
+    beq not_veiled
+    lda #$01
+    sta BGMODE
+    lda #$13                    ; BG1, BG2 and the sprites
+    sta TM
+    lda f:pano_table + PT_BG3SC, x
+    sta BG3SC
+    lda f:pano_table + PT_BG34NBA, x
+    sta BG34NBA
+    lda #1
+    sta f:PANO_WAS1
+    bra done
+not_veiled:
+.endif
 .ifdef paint_table
     ; A painted map is mode 1 too, with BG1 the painting and no BG3: see
     ; painted.s.
@@ -1188,6 +1215,25 @@ on:
     sta BG2VOFS
     xba
     sta BG2VOFS
+.ifdef veil_bg3_maps
+    ; And a veil in BG3, where its `OP_VEIL` put it: BG2's is the
+    ; panorama's. See veil.s.
+    lda f:VEIL_BG3
+    beq strips
+    lda f:VEIL_X + 2
+    sta BG3HOFS
+    lda f:VEIL_X + 3
+    sta BG3HOFS
+    rep #$20
+.a16
+    lda f:VEIL_Y + 2
+    dec a                       ; the PPU shows line vofs + 1
+    sep #$20
+.a8
+    sta BG3VOFS
+    xba
+    sta BG3VOFS
+.endif
     bra strips
 bg3:
     lda f:PANO_UX

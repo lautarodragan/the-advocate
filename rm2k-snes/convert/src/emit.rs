@@ -180,6 +180,10 @@ fn panorama(p: &answer::Panorama, tiles: &[Vec<u8>]) -> request::Panorama {
         none_first: p.none_first,
         veil: p.veil,
         holed: p.holed,
+        veil_bg3: p.veil_bg3.as_ref().map(|v| request::VeilBg3 {
+            tiles: tiles[1 + p.images.len()].clone(),
+            tilemap: v.tilemap.clone(),
+        }),
     }
 }
 

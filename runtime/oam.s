@@ -1101,7 +1101,15 @@ has_room:
 .endif
     lda f:PANO_ON
     cmp #1
+.ifdef veil_bg3_maps
+    ; And a panorama under a veil in BG3, which is mode 1 too.
+    beq one_step_veil
+    lda f:VEIL_BG3
+    beq same_priority
+one_step_veil:
+.else
     bne same_priority
+.endif
 .ifdef paint_table
 one_step:
 .endif

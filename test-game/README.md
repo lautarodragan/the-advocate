@@ -195,7 +195,10 @@ patch, `patches/manual/ChipSet/0009.json`— and its panorama goes in
 mode 1. And the ridge, the lookout's slab in the night sky under a page
 that slides over it, which would be a veil anywhere else and which the
 converter leaves out; and the canopy, the same page over grass that
-covers its night sky everywhere, where it is the veil.
+covers its night sky everywhere, where it is the veil. And the haze, the
+same slab under a mist that slides over a sky scrolling on its own on
+both axes, which goes in mode 1, the mist in BG3, and a watcher on the
+slab who says so.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -993,7 +996,19 @@ And the ridge, map 66, and the canopy, 67:
                         slab and the sky seen without it, and the build
                         listing it as `veil-left-out`; and on the canopy,
                         whose panorama is never seen, the picture as its
-                        veil, and nothing left out
+                        veil, and nothing left out; and the canopy's path
+                        to the ridge, the veil up, the ridge seen as it is
+
+And the haze, map 68:
+
+    test_veil_in_bg3.py
+                        the same over a panorama that scrolls on its own
+                        on both axes: the picture as its veil in BG3, the
+                        sky in BG2 and the slab at 4 bits, in mode 1, with
+                        the two scrolling apart, in a golden per core on
+                        arriving and later; the message window over it
+                        unblended; and the build listing it as a
+                        `picture-as-veil` in BG3 and nothing left out
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

@@ -690,13 +690,18 @@ pub enum OwnPanorama {
     Hidden,
     /// It goes any other way, and the veil has no layer.
     Seen,
+    /// It is seen, and the veil goes over it in BG3: `Way::Veiled` in
+    /// Wally, the map, its panorama and the veil each in a layer of mode
+    /// 1 —`a-veil-over-a-scrolling-panorama-in-mode-1` in the tasks,
+    /// taro's, 2026-12-01—.
+    UnderVeil,
 }
 
 /// The fate of `veil` on a map with `own` panorama.
 pub fn veil_fate(veil: Option<Veil>, own: OwnPanorama) -> Option<VeilFate> {
     veil.map(|v| match own {
         OwnPanorama::Seen => VeilFate::LeftOut(v),
-        OwnPanorama::None | OwnPanorama::Hidden => VeilFate::Drawn(v),
+        OwnPanorama::None | OwnPanorama::Hidden | OwnPanorama::UnderVeil => VeilFate::Drawn(v),
     })
 }
 
@@ -1689,6 +1694,10 @@ mod tests {
         };
         assert!(matches!(tradan(OwnPanorama::None), Some(VeilFate::Drawn(v)) if v.number == 19));
         assert!(matches!(tradan(OwnPanorama::Hidden), Some(VeilFate::Drawn(v)) if v.number == 19));
+        // And on one whose own goes veiled, the veil in BG3.
+        assert!(
+            matches!(tradan(OwnPanorama::UnderVeil), Some(VeilFate::Drawn(v)) if v.number == 19)
+        );
         assert!(matches!(tradan(OwnPanorama::Seen), Some(VeilFate::LeftOut(v)) if v.number == 19));
         assert!(veil_fate(None, OwnPanorama::Seen).is_none());
         // Opaque, it is a big picture; one whose slide leaves part of the
