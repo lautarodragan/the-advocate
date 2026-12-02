@@ -29,18 +29,22 @@ use crate::{suite, Error, Project};
 /// what it has to— and nothing a single tool asks of one setting: that a
 /// setting fits in the ROM is said by the tool that puts it there.
 pub fn resolved(project: &Project) -> Result<Value, Error> {
-    let paths: [(&str, PathBuf); 8] = [
-        ("directory", project.directory().to_path_buf()),
-        ("file", project.file()),
-        ("build", project.build()),
-        ("data", project.data()?),
-        ("patches", project.patches()?),
-        ("manual_patches", project.manual_patches()?),
-        ("auto_patches", project.auto_patches()?),
+    let paths: [(&str, Option<PathBuf>); 8] = [
+        ("directory", Some(project.directory().to_path_buf())),
+        ("file", Some(project.file())),
+        ("build", Some(project.build())),
+        ("data", Some(project.data()?)),
+        ("patches", Some(project.patches()?)),
+        ("manual_patches", Some(project.manual_patches()?)),
+        ("auto_patches", Some(project.auto_patches()?)),
+        // Null in a project without cases: see `Project::cases`.
         ("cases", project.cases()?),
     ];
     Ok(json!({
-        "project": paths.iter().map(|(k, p)| (k.to_string(), path(p))).collect::<Map<_, _>>(),
+        "project": paths
+            .iter()
+            .map(|(k, p)| (k.to_string(), p.as_ref().map_or(Value::Null, path)))
+            .collect::<Map<_, _>>(),
         "suite": {
             "directory": path(suite::tools()),
             "root": path(suite::root()),

@@ -216,7 +216,7 @@ pub fn run(options: Options) -> Result<()> {
     let case_pairs: Vec<(i32, Vec<Command>)> =
         cases.iter().map(|(_, c, m)| (*m, c.clone())).collect();
 
-    let mut game = Game::read(&game_dir, &project)?;
+    let mut game = Game::read(&game_dir, &project, order[start_index])?;
     game.rtp_dir = Some(rtp_dir.clone());
     // A cartridge's own System, its `system` key, over the project's: a
     // name, looked for as the database's is.

@@ -484,7 +484,9 @@ impl Game {
         Ok(())
     }
 
-    pub fn read(game_dir: &Path, project: &Project) -> Result<Game> {
+    /// The game in `game_dir`, with the project's patches over it, for a
+    /// cartridge that boots on map `boot`.
+    pub fn read(game_dir: &Path, project: &Project, boot: i32) -> Result<Game> {
         let dump_path = dump_dir(game_dir, project)?;
         let this_game = dump_path == project.data()?;
         let dump = Dump::open(&dump_path)?;
@@ -510,12 +512,14 @@ impl Game {
         } else {
             Forks::default()
         };
-        // The common events the project redid go in a dump of their own,
-        // which every stage is handed from here on: see
-        // `fork::with_common_events`.
-        let dump_path = crate::fork::with_common_events(
+        // The common events the project redid, and the start of the new map
+        // the cartridge boots on if it brings one, go in a dump of their
+        // own, which every stage is handed from here on: see
+        // `fork::with_patches`.
+        let dump_path = crate::fork::with_patches(
             &dump_path,
             &forks,
+            forks.starts.get(&boot),
             &project.build().join("patches-manual"),
         )?;
         let dump = Dump::open(&dump_path)?;
