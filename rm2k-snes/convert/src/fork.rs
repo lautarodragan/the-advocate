@@ -29,7 +29,7 @@
 //! Every stage reads the common events from the dump on its own —the event
 //! compiler, Wally, the screens, the music—, so instead of telling each of
 //! them, the converter hands them all a dump with ours in place: see
-//! [`with_common_events`]. Frozen World's B menu was the first, on
+//! [`with_patches`]. Frozen World's B menu was the first, on
 //! 2026-10-19.
 //!
 //! None of this touches the dump. It is read only for this project's own
@@ -54,6 +54,10 @@ pub struct Forks {
     /// `{common event: (file, its record)}` of the game's common events the
     /// project redid.
     pub common_events: BTreeMap<i32, (PathBuf, Value)>,
+    /// `{map: start}` of the new maps that bring a `start`: where a new game
+    /// starts when the cartridge boots on that map, in the shape of the
+    /// tree's `start` —see [`start_of`]—.
+    pub starts: BTreeMap<i32, Value>,
 }
 
 fn entries(dir: &Path) -> Result<Vec<String>> {
@@ -103,10 +107,12 @@ impl Forks {
         game_maps: &BTreeSet<i32>,
         game_commons: &BTreeSet<i32>,
     ) -> Result<Forks> {
-        let (maps, new_maps) = maps(&manual.join(rm2k_project::own_files::MAPS), game_maps)?;
+        let (maps, new_maps, starts) =
+            maps(&manual.join(rm2k_project::own_files::MAPS), game_maps)?;
         Ok(Forks {
             maps,
             new_maps,
+            starts,
             chipsets: chipsets(manual)?,
             common_events: common_events(
                 &manual.join(rm2k_project::own_files::COMMON_EVENTS),
@@ -148,6 +154,9 @@ pub const FIRST_NEW_MAP: i32 = 1000;
 /// to name a map the game has, and a new map one it does not: either way a
 /// mistyped number stops the build instead of passing in silence. What
 /// `forks/` and `new/` guarded, until 2026-10-19, with two folders.
+///
+/// A new map may also bring a `start`, the third thing returned, by map:
+/// see [`start_of`].
 #[allow(clippy::type_complexity)]
 fn maps(
     folder: &Path,
@@ -155,11 +164,13 @@ fn maps(
 ) -> Result<(
     BTreeMap<i32, (PathBuf, PathBuf)>,
     BTreeMap<i32, (PathBuf, PathBuf, Value)>,
+    BTreeMap<i32, Value>,
 )> {
     let mut forks = BTreeMap::new();
     let mut new = BTreeMap::new();
+    let mut starts = BTreeMap::new();
     if !folder.is_dir() {
-        return Ok((forks, new));
+        return Ok((forks, new, starts));
     }
     for entry in entries(folder)? {
         let (base, extension) = split(&entry);
@@ -206,11 +217,11 @@ fn maps(
                      map the game does not have takes an id from {FIRST_NEW_MAP} on"
                 );
             }
-            if data.get("tree").is_some() {
+            if data.get("tree").is_some() || data.get("start").is_some() {
                 crate::stop!(
-                    "{entry} replaces map {map_id} of the game and brings a `tree` node, which \
-                     would be ignored: the game's node is kept. Only a new map, from \
-                     {FIRST_NEW_MAP} on, brings one"
+                    "{entry} replaces map {map_id} of the game and brings a `tree` node or a \
+                     `start`, which would be ignored: the game's tree is kept. Only a new map, \
+                     from {FIRST_NEW_MAP} on, brings them"
                 );
             }
             forks.insert(map_id, pair);
@@ -239,9 +250,41 @@ fn maps(
                  name have to be the same"
             );
         }
+        if let Some(start) = data.get("start") {
+            starts.insert(map_id, start_of(&entry, map_id, start)?);
+        }
         new.insert(map_id, (pair.0, pair.1, node));
     }
-    Ok((forks, new))
+    Ok((forks, new, starts))
+}
+
+/// A new map's `start`, checked: **where a new game starts when the
+/// cartridge boots on that map**, RM2k's start position —the party's map
+/// and cell in the tree, `RPG_RT.lmt`—, which the converter writes over the
+/// game's in the dump it hands every stage: see [`with_patches`]. A debug
+/// map brings one so that "New Game" lands on it, as RM2k's editor does
+/// when the start position is moved, instead of a page that teleports
+/// there. Only the party's three fields, in the tree's own names: the
+/// vehicles stay where the game puts them. And on this map, as the node's
+/// id is this map's.
+fn start_of(entry: &str, map_id: i32, start: &Value) -> Result<Value> {
+    const PARTY: [&str; 3] = ["party_map_id", "party_x", "party_y"];
+    let party_only = start.as_object().is_some_and(|o| {
+        o.len() == PARTY.len() && PARTY.iter().all(|k| o.get(*k).is_some_and(Value::is_i64))
+    });
+    if !party_only {
+        crate::stop!(
+            "{entry}: `start` is the party's start in the tree's shape, \
+             {{\"party_map_id\": {map_id}, \"party_x\": X, \"party_y\": Y}}, and nothing else"
+        );
+    }
+    if start["party_map_id"].as_i64() != Some(map_id as i64) {
+        crate::stop!(
+            "{entry}: its `start` is on map {}, and a new map can only start the game on itself",
+            start["party_map_id"]
+        );
+    }
+    Ok(start.clone())
 }
 
 /// The entry of `directory` named `name` without regard to case, as RM2k
@@ -375,8 +418,21 @@ fn common_events(
 /// copied and never goes stale. Made once per content, and by a rename, so
 /// two cartridges converted at once find the same one or make it twice and
 /// keep one. `dump` itself unless the project redid some.
-pub fn with_common_events(dump: &Path, forks: &Forks, into: &Path) -> Result<PathBuf> {
-    if forks.common_events.is_empty() {
+///
+/// **And with `start` as the tree's start position**, when it is given: a
+/// new map's, when the cartridge boots on it —see [`start_of`]—. Every
+/// stage that asks where a new game starts —Wally, for the hero's cell;
+/// the reach of [`crate::reach`]— reads it from the tree, so this is the
+/// one place that changes it. Since 2026-12-02, when ABL's debug map stopped
+/// being entered by a test page (the task
+/// `a-project-with-a-debug-map-needs-no-cases`).
+pub fn with_patches(
+    dump: &Path,
+    forks: &Forks,
+    start: Option<&Value>,
+    into: &Path,
+) -> Result<PathBuf> {
+    if forks.common_events.is_empty() && start.is_none() {
         return Ok(dump.to_path_buf());
     }
     let game = ditto::dump::Dump::open(dump)?;
@@ -384,6 +440,22 @@ pub fn with_common_events(dump: &Path, forks: &Forks, into: &Path) -> Result<Pat
     let mut parts: Vec<Vec<u8>> = vec![commons.to_string().into_bytes()];
     for (path, _) in forks.common_events.values() {
         parts.push(std::fs::read(path).map_err(|e| io(path, e))?);
+    }
+    // Only with a start, so that a dump with the common events alone keeps
+    // the name it had before there were starts.
+    let mut tree: Option<Value> = None;
+    if let Some(start) = start {
+        let mut whole = game.tree_json()?;
+        parts.push(b"start".to_vec());
+        parts.push(whole.to_string().into_bytes());
+        parts.push(start.to_string().into_bytes());
+        let Some(theirs) = whole.get_mut("start").and_then(Value::as_object_mut) else {
+            crate::stop!("{}: its tree has no `start`", dump.display());
+        };
+        for (field, value) in start.as_object().into_iter().flatten() {
+            theirs.insert(field.clone(), value.clone());
+        }
+        tree = Some(whole);
     }
     let key = rm2k_project::cache::key(&parts);
     let target = into.join(format!("dump-{}", &key[..16]));
@@ -399,15 +471,20 @@ pub fn with_common_events(dump: &Path, forks: &Forks, into: &Path) -> Result<Pat
             *c = ours.clone();
         }
     }
+    let sections: Vec<(&str, &Value)> = if forks.common_events.is_empty() {
+        Vec::new()
+    } else {
+        vec![("commonevents", &commons)]
+    };
     // Of this call alone: the cartridges convert in threads of one process.
     let aside = rm2k_project::cache::aside(&target);
     let _ = std::fs::remove_dir_all(&aside);
-    game.with_section("commonevents", &commons, &aside)?;
+    game.with_changes(&sections, tree.as_ref(), &aside)?;
     if std::fs::rename(&aside, &target).is_err() {
         let _ = std::fs::remove_dir_all(&aside);
         if !target.is_dir() {
             crate::stop!(
-                "{}: could not make the dump with the project's common events",
+                "{}: could not make the dump with the project's common events and start",
                 target.display()
             );
         }
@@ -547,6 +624,52 @@ mod tests {
         let p = Patches::new("newhalf");
         p.map(9998, 9998, Some(9998), false);
         assert!(refusal(p.read()).contains("incomplete"));
+    }
+
+    /// Writes `start` into the map's JSON, which [`Patches::map`] made.
+    fn with_start(p: &Patches, number: i32, start: Value) {
+        let json =
+            p.0.join(rm2k_project::own_files::MAPS)
+                .join(format!("Map{number:04}"))
+                .with_extension("json");
+        let mut data: Value =
+            serde_json::from_str(&std::fs::read_to_string(&json).unwrap()).unwrap();
+        data["start"] = start;
+        std::fs::write(&json, data.to_string()).unwrap();
+    }
+
+    #[test]
+    fn a_new_map_may_start_the_game_on_itself_and_only_the_party() {
+        let p = Patches::new("start");
+        p.map(1000, 1000, Some(1000), true);
+        let start = serde_json::json!({"party_map_id": 1000, "party_x": 13, "party_y": 9});
+        with_start(&p, 1000, start.clone());
+        assert_eq!(p.read().unwrap().starts[&1000], start);
+        // On another map.
+        with_start(
+            &p,
+            1000,
+            serde_json::json!({"party_map_id": 4, "party_x": 13, "party_y": 9}),
+        );
+        assert!(refusal(p.read()).contains("only start the game on itself"));
+        // With a vehicle, or a field missing.
+        with_start(
+            &p,
+            1000,
+            serde_json::json!({"party_map_id": 1000, "party_x": 1, "party_y": 1, "boat_map_id": 3}),
+        );
+        assert!(refusal(p.read()).contains("nothing else"));
+        with_start(
+            &p,
+            1000,
+            serde_json::json!({"party_map_id": 1000, "party_x": 1}),
+        );
+        assert!(refusal(p.read()).contains("nothing else"));
+        // And a fork does not bring one: the game's tree is kept.
+        let p = Patches::new("fork-start");
+        p.map(11, 11, None, true);
+        with_start(&p, 11, start);
+        assert!(refusal(p.read()).contains("would be ignored"));
     }
 
     #[test]

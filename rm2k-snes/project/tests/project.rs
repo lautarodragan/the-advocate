@@ -137,7 +137,22 @@ fn the_paths_are_relative_to_the_file() {
         p.manual_patches().unwrap(),
         PathBuf::from("/games/one/decided/manual")
     );
-    assert_eq!(p.cases().unwrap(), PathBuf::from("/games/one/tests/cases"));
+    assert_eq!(
+        p.cases().unwrap(),
+        Some(PathBuf::from("/games/one/tests/cases"))
+    );
+}
+
+#[test]
+fn a_project_without_cases_says_none_and_resolves_them_as_null() {
+    let p = Project::from_text(
+        Path::new("/games/one"),
+        "[paths]\ndata = \"data\"\npatches = \"decided\"\n",
+    )
+    .unwrap();
+    assert_eq!(p.cases().unwrap(), None);
+    let out = rm2k_project::resolved(&p).unwrap();
+    assert!(out["project"]["cases"].is_null());
 }
 
 #[test]

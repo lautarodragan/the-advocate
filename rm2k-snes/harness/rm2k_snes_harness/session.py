@@ -35,7 +35,8 @@ SCREEN_HEADROOM = 30
 class Session:
     """The cartridge running on a core, with the boot already past and, with
     `case`, that test page chosen: one of `cases/`, by its name. Without one
-    it is page 0, `[cases] real_game`: the game as it boots. `on` is
+    it is the game as it boots: page 0, `[cases] real_game`, in a project
+    with cases. `on` is
     another cartridge than `release`, and `options` the core's, as
     `retro.Console` takes them. With `msu` the core sees what is next to
     the ROM —its `.msu`—, and `rom` is a copy of the cartridge's somewhere

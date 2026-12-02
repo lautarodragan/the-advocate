@@ -336,8 +336,14 @@ impl Project {
         Ok(self.patches()?.join("auto"))
     }
 
-    /// `[paths] cases`: the test cases, one JSON per case.
-    pub fn cases(&self) -> Result<PathBuf, Error> {
-        self.path("cases")
+    /// `[paths] cases`: the test cases, one JSON per case. **Optional**: a
+    /// project whose tests play the game carries none, and then none of
+    /// what names them —`[cases]`, a cartridge's `cases`— either. ABL left
+    /// its last two on 2026-12-02.
+    pub fn cases(&self) -> Result<Option<PathBuf>, Error> {
+        if self.value(&["paths", "cases"]).is_err() {
+            return Ok(None);
+        }
+        self.path("cases").map(Some)
     }
 }

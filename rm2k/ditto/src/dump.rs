@@ -61,6 +61,7 @@ use crate::file::Document;
 use crate::lcf::{error, Error, Result};
 use crate::schema::{Database, Map, TreeMap};
 use serde_json::{Map as JsonMap, Value};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The layout's version. It goes in `ditto.json` so that a dump made by an
@@ -384,36 +385,33 @@ impl Dump {
     /// goes stale. For whoever has to hand several readers one changed
     /// section without teaching each of them where it is. Unix only.
     pub fn with_section(&self, name: &str, value: &Value, out: &Path) -> Result<()> {
-        let fail = |p: &Path, e: std::io::Error| Error(format!("{}: {e}", p.display()));
-        let db = self.dir.join(DB);
-        let target = db.join(format!("{name}.json"));
-        if !target.is_file() {
+        self.with_changes(&[(name, value)], None, out)
+    }
+
+    /// [`Dump::with_section`] with any number of sections, and with the map
+    /// tree —the `.lmt`, which [`Dump::tree`] reads— replaced by `tree` when
+    /// it is given. A section the dump does not have is refused: written
+    /// beside the real ones, a misspelt name would be read by nobody.
+    pub fn with_changes(
+        &self,
+        sections: &[(&str, &Value)],
+        tree: Option<&Value>,
+        out: &Path,
+    ) -> Result<()> {
+        let mut replaced: BTreeMap<PathBuf, &Value> = BTreeMap::new();
+        for (name, value) in sections {
+            replaced.insert(self.dir.join(DB).join(format!("{name}.json")), value);
+        }
+        if let Some(tree) = tree {
+            replaced.insert(self.dir.join(TREE), tree);
+        }
+        if let Some(missing) = replaced.keys().find(|target| !target.is_file()) {
             return error(format!(
                 "{}: the dump has no such section",
-                target.display()
+                missing.display()
             ));
         }
-        let link = |from: &Path, to: &Path| -> Result<()> {
-            let from = std::fs::canonicalize(from).map_err(|e| fail(from, e))?;
-            std::os::unix::fs::symlink(from, to).map_err(|e| fail(to, e))
-        };
-        std::fs::create_dir_all(out.join(DB)).map_err(|e| fail(out, e))?;
-        for entry in std::fs::read_dir(&self.dir).map_err(|e| fail(&self.dir, e))? {
-            let entry = entry.map_err(|e| fail(&self.dir, e))?;
-            if entry.file_name() != DB {
-                link(&entry.path(), &out.join(entry.file_name()))?;
-            }
-        }
-        for entry in std::fs::read_dir(&db).map_err(|e| fail(&db, e))? {
-            let entry = entry.map_err(|e| fail(&db, e))?;
-            let to = out.join(DB).join(entry.file_name());
-            if entry.path() == target {
-                write_json(&to, value)?;
-            } else {
-                link(&entry.path(), &to)?;
-            }
-        }
-        Ok(())
+        link_replacing(&self.dir, out, &replaced)
     }
 
     /// The map tree: the `.lmt`.
@@ -421,6 +419,12 @@ impl Dump {
         let path = self.dir.join(TREE);
         serde_json::from_value(read_json(&path)?)
             .map_err(|e| Error(format!("{}: {e}", path.display())))
+    }
+
+    /// The map tree as the JSON it is kept in, for whoever writes it back
+    /// changed with [`Dump::with_changes`].
+    pub fn tree_json(&self) -> Result<Value> {
+        read_json(&self.dir.join(TREE))
     }
 
     /// Map `id`, with its tile layers.
@@ -454,6 +458,28 @@ impl Dump {
             .and_then(Value::as_str)
             .map_or_else(|| self.header("map", "LcfMapUnit"), str::to_string)
     }
+}
+
+/// `to` as `from`, a symbolic link per entry, except the files of
+/// `replaced`, which are written with their new value, and the folders that
+/// hold one of them, which are made and gone into.
+fn link_replacing(from: &Path, to: &Path, replaced: &BTreeMap<PathBuf, &Value>) -> Result<()> {
+    let fail = |p: &Path, e: std::io::Error| Error(format!("{}: {e}", p.display()));
+    std::fs::create_dir_all(to).map_err(|e| fail(to, e))?;
+    for entry in std::fs::read_dir(from).map_err(|e| fail(from, e))? {
+        let entry = entry.map_err(|e| fail(from, e))?;
+        let path = entry.path();
+        let into = to.join(entry.file_name());
+        if let Some(value) = replaced.get(&path) {
+            write_json(&into, value)?;
+        } else if path.is_dir() && replaced.keys().any(|k| k.starts_with(&path)) {
+            link_replacing(&path, &into, replaced)?;
+        } else {
+            let target = std::fs::canonicalize(&path).map_err(|e| fail(&path, e))?;
+            std::os::unix::fs::symlink(target, &into).map_err(|e| fail(&into, e))?;
+        }
+    }
+    Ok(())
 }
 
 /// A map from its JSON, with its layers from the `.tiles` beside it if there
@@ -945,6 +971,41 @@ mod tests {
         assert!(dump
             .with_section("nothing", &Value::Null, &base.join("again"))
             .is_err());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_dump_with_its_tree_replaced_links_the_maps_and_the_database() {
+        let n = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let base = std::env::temp_dir().join(format!("ditto-tree-{}-{n}", std::process::id()));
+        let dir = base.join("dump");
+        std::fs::create_dir_all(dir.join(DB)).unwrap();
+        std::fs::create_dir_all(dir.join(MAPS)).unwrap();
+        std::fs::write(
+            dir.join(MANIFEST),
+            format!(r#"{{"ditto": {VERSION}, "view": "exact"}}"#),
+        )
+        .unwrap();
+        std::fs::write(dir.join(MAPS).join("Map0001.json"), "{}").unwrap();
+        std::fs::write(dir.join(DB).join("items.json"), "[1]").unwrap();
+        std::fs::write(dir.join(TREE), r#"{"start": {"party_map_id": 1}}"#).unwrap();
+        let dump = Dump::open(&dir).unwrap();
+        let out = base.join("out");
+        let tree = serde_json::json!({"start": {"party_map_id": 7, "party_x": 3}});
+        dump.with_changes(&[], Some(&tree), &out).unwrap();
+        let other = Dump::open(&out).unwrap();
+        let start = other.tree().unwrap().start;
+        assert_eq!((start.party_map_id, start.party_x), (7, 3));
+        assert_eq!(dump.tree().unwrap().start.party_map_id, 1);
+        for linked in [out.join(DB), out.join(MAPS)] {
+            assert!(std::fs::symlink_metadata(linked)
+                .unwrap()
+                .file_type()
+                .is_symlink());
+        }
         let _ = std::fs::remove_dir_all(&base);
     }
 }

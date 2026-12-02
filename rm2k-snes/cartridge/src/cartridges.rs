@@ -104,22 +104,39 @@ pub struct Cartridges {
     /// Where the suite's runtime and the converter's sources are.
     pub root: PathBuf,
     pub runtime: PathBuf,
-    pub cases_dir: PathBuf,
+    /// `[paths] cases`, or None in a project without cases: then every
+    /// cartridge carries none, and `[cases]` and a cartridge's `cases` and
+    /// `excluded_cases` are not there either.
+    pub cases_dir: Option<PathBuf>,
     pub maps_below: i64,
     pub excluded_maps: Vec<i64>,
     /// The file's `added`, and the debug map after them when it goes in.
     pub added_maps: Vec<i64>,
     pub with_debug_map: bool,
-    /// None in a game that has no debug map, which is any but ABL.
+    /// None in a game that has no debug map.
     pub debug_map: Option<i64>,
+    /// Whether the debug map brings a `start`, the tree's start position on
+    /// itself: then, with the map in, the cartridges that start where the
+    /// game does boot on it —see `read_cartridge`— and no page takes the
+    /// hero there.
+    pub debug_map_starts: bool,
+    /// The tree's start position, `(map, x, y)`: where a new game of the
+    /// game starts, as the clean delivery does. The harness takes the hero
+    /// there when a test asks for the real game on a cartridge that boots
+    /// on the debug map.
+    pub game_start: (i64, i64, i64),
     pub game_maps: Vec<i64>,
     /// The ones that only exist for the test cases.
     pub test_maps: Vec<i64>,
     pub rom_name: String,
     pub cartridges: Vec<Cartridge>,
     excluded_cases: BTreeSet<String>,
-    pub real_game: String,
-    pub debug_map_entry: String,
+    /// `[cases] real_game`, which a project with cases has: page 0 without
+    /// the debug map, or with one that brings its `start`.
+    pub real_game: Option<String>,
+    /// `[cases] debug_map_entry`: page 0 with a debug map that brings no
+    /// `start`, a page that teleports there.
+    pub debug_map_entry: Option<String>,
     /// The program that builds: the converter, the bank packing and the
     /// assembler are its code, so the fingerprint hashes it. The running
     /// one, set by [`Cartridges::load`]; a test sets a stand-in.
@@ -152,8 +169,10 @@ fn entries(directory: &Path) -> Result<Vec<String>, String> {
 /// in the patches' `maps/` that brings a `tree` field. A map that does not
 /// exist has no node in the tree either, so each one brings its own; a fork
 /// of one of the game's brings none. That the two are what they say is
-/// checked by the converter, `fork.rs` in `rm2k-snes-convert`.
-fn new_maps(project: &Project) -> Result<BTreeMap<i64, MapInfo>, String> {
+/// checked by the converter, `fork.rs` in `rm2k-snes-convert`, and so is
+/// the `start` a new map may bring, of which this only looks whether it is
+/// there: `(node, whether it brings a start)`.
+fn new_maps(project: &Project) -> Result<BTreeMap<i64, (MapInfo, bool)>, String> {
     let folder = project.manual_maps()?;
     let mut found = BTreeMap::new();
     if !folder.is_dir() {
@@ -184,7 +203,7 @@ fn new_maps(project: &Project) -> Result<BTreeMap<i64, MapInfo>, String> {
         // A node in the dump's shape: Ditto's type reads it.
         let node =
             serde_json::from_value(node.clone()).map_err(|e| format!("{entry}: tree: {e}"))?;
-        found.insert(id, node);
+        found.insert(id, (node, data.get("start").is_some()));
     }
     Ok(found)
 }
@@ -221,6 +240,7 @@ impl Cartridges {
             ));
         }
         let debug_map = new.keys().next().copied();
+        let debug_map_starts = new.values().any(|(_, starts)| *starts);
         if let (true, Some(m)) = (with_debug_map, debug_map) {
             added_maps.push(m);
         }
@@ -237,28 +257,86 @@ impl Cartridges {
         // crate keeps no model of the dump. A new map's node goes over the
         // game's one with its number, if there is one.
         let dump = Dump::open(&p.data()?).map_err(|e| e.0)?;
-        let mut tree = Tree::from(&dump.tree().map_err(|e| e.0)?);
-        for node in new.into_values() {
+        let game_tree = dump.tree().map_err(|e| e.0)?;
+        let s = &game_tree.start;
+        let game_start = (
+            i64::from(s.party_map_id),
+            i64::from(s.party_x),
+            i64::from(s.party_y),
+        );
+        let mut tree = Tree::from(&game_tree);
+        for (node, _) in new.into_values() {
             tree.insert(node);
+        }
+
+        // The cases, all or nothing: with `[paths] cases`, what names them
+        // is asked for as it always was; without it, none of it may be
+        // there, as a key nobody reads would look like it does something.
+        let cases_dir = p.cases()?;
+        let optional = |keys: &[&str]| -> Result<Option<String>, String> {
+            match p.value(keys) {
+                Err(_) => Ok(None),
+                Ok(_) => Ok(Some(p.string(keys)?.to_string())),
+            }
+        };
+        let (real_game, debug_map_entry) = if cases_dir.is_some() {
+            (
+                Some(p.string(&["cases", "real_game"])?.to_string()),
+                optional(&["cases", "debug_map_entry"])?,
+            )
+        } else {
+            if p.value(&["cases"]).is_ok() {
+                return Err(format!(
+                    "{}: [cases] names the cases, and the project has none: without \
+                     [paths] cases it goes too",
+                    p.file().display()
+                ));
+            }
+            (None, None)
+        };
+        // How "New Game" reaches the debug map: its own `start`, or a page 0
+        // that teleports there. Both would take it there twice; neither, not
+        // at all.
+        if with_debug_map {
+            match (debug_map_starts, &debug_map_entry) {
+                (true, Some(entry)) => {
+                    return Err(format!(
+                        "{}: the debug map brings its `start`, and [cases] debug_map_entry = \
+                         {entry:?} would take the hero there a second time: one of the two",
+                        p.file().display()
+                    ))
+                }
+                (false, None) => {
+                    return Err(format!(
+                        "{}: the debug map has no way in: a `start` in its JSON, the tree's \
+                         start position on itself, or [cases] debug_map_entry, a page that \
+                         teleports there",
+                        p.file().display()
+                    ))
+                }
+                _ => {}
+            }
         }
 
         let mut cartridges = Cartridges {
             root: suite::root(),
             runtime: suite::runtime(),
-            cases_dir: p.cases()?,
+            cases_dir,
             maps_below,
             excluded_maps,
             added_maps,
             with_debug_map,
             debug_map,
+            debug_map_starts,
+            game_start,
             game_maps: Vec::new(),
             test_maps,
             rom_name: p.string(&["rom", "name"])?.to_string(),
             cartridges: Vec::new(),
             // Read once `release` is known to be there, below.
             excluded_cases: BTreeSet::new(),
-            real_game: p.string(&["cases", "real_game"])?.to_string(),
-            debug_map_entry: p.string(&["cases", "debug_map_entry"])?.to_string(),
+            real_game,
+            debug_map_entry,
             builder: std::env::current_exe()
                 .map_err(|e| format!("the builder cannot find its own binary: {e}"))?,
             tree,
@@ -290,11 +368,13 @@ impl Cartridges {
         }
         // The cases `release` does not carry, because there they would
         // change the others' images.
-        cartridges.excluded_cases = cartridges
-            .project
-            .strings(&["cartridges", RELEASE, "excluded_cases"])?
-            .into_iter()
-            .collect();
+        if cartridges.cases_dir.is_some() {
+            cartridges.excluded_cases = cartridges
+                .project
+                .strings(&["cartridges", RELEASE, "excluded_cases"])?
+                .into_iter()
+                .collect();
+        }
         Ok(cartridges)
     }
 
@@ -328,15 +408,53 @@ impl Cartridges {
             }
             WordOrList::List => p.ints(&key("maps"))?,
         };
-        let cases = match self.word_or_list(&key("cases"))? {
-            WordOrList::Word("all") => None,
-            WordOrList::Word(other) => {
-                return Err(format!(
-                    "{}: cases of {name} is a list or \"all\", and it is {other:?}",
-                    p.file().display()
-                ))
+        // Without `[paths] cases` a cartridge carries none, and says nothing
+        // about them: "all" of none.
+        let cases = if self.cases_dir.is_none() {
+            for k in ["cases", "excluded_cases"] {
+                if p.value(&key(k)).is_ok() {
+                    return Err(format!(
+                        "{}: {k} of {name} names cases, and the project has none: without \
+                         [paths] cases it goes too",
+                        p.file().display()
+                    ));
+                }
             }
-            WordOrList::List => Some(p.strings(&key("cases"))?),
+            None
+        } else {
+            match self.word_or_list(&key("cases"))? {
+                WordOrList::Word("all") => None,
+                WordOrList::Word(other) => {
+                    return Err(format!(
+                        "{}: cases of {name} is a list or \"all\", and it is {other:?}",
+                        p.file().display()
+                    ))
+                }
+                WordOrList::List => Some(p.strings(&key("cases"))?),
+            }
+        };
+        // **The debug map's `start` is the game's start position**, as in
+        // RM2k's editor, where moving the party's start is how one plays
+        // from a room of one's own: so a cartridge that starts where the
+        // game does, and carries the map, boots on it, and the map it
+        // started on goes with the others. One that starts elsewhere is a
+        // test's, and keeps its map. Until 2026-12-02 the way in was a test
+        // page, `[cases] debug_map_entry`, a `Teleport` on page 0, and a
+        // project had to carry cases for it.
+        let (start_map, maps) = match self.debug_map {
+            Some(m)
+                if self.with_debug_map
+                    && self.debug_map_starts
+                    && start_map == self.game_start.0
+                    && maps.contains(&m) =>
+            {
+                let mut maps = maps;
+                if !maps.contains(&start_map) {
+                    maps.insert(0, start_map);
+                }
+                (m, maps)
+            }
+            _ => (start_map, maps),
         };
         let mut flags = Vec::new();
         if !party.is_empty() {
@@ -449,12 +567,12 @@ impl Cartridges {
     // --- The cases ----------------------------------------------------------
 
     /// The case on page 0 of `release`: what the game runs when it starts.
-    /// With the debug map, its entry; without it, the real game.
-    pub fn first_case(&self, with_debug_map: bool) -> &str {
-        if with_debug_map {
-            &self.debug_map_entry
-        } else {
-            &self.real_game
+    /// With the debug map, its entry if it is entered by one; otherwise the
+    /// real game. None in a project without cases.
+    pub fn first_case(&self, with_debug_map: bool) -> Option<&str> {
+        match (&self.debug_map_entry, with_debug_map) {
+            (Some(entry), true) => Some(entry),
+            _ => self.real_game.as_deref(),
         }
     }
 
@@ -462,15 +580,19 @@ impl Cartridges {
     /// entry either: its `Teleport` leads to a map that is not there.
     pub fn excluded_cases(&self, with_debug_map: bool) -> BTreeSet<String> {
         let mut out = self.excluded_cases.clone();
-        if !with_debug_map {
-            out.insert(self.debug_map_entry.clone());
+        if let (Some(entry), false) = (&self.debug_map_entry, with_debug_map) {
+            out.insert(entry.clone());
         }
         out
     }
 
-    /// Every case: one JSON per case in the cases directory.
+    /// Every case: one JSON per case in the cases directory, and none in a
+    /// project without one.
     pub fn all_cases(&self) -> Result<Vec<String>, String> {
-        let mut out: Vec<String> = entries(&self.cases_dir)?
+        let Some(directory) = &self.cases_dir else {
+            return Ok(Vec::new());
+        };
+        let mut out: Vec<String> = entries(directory)?
             .into_iter()
             .filter_map(|n| n.strip_suffix(".json").map(str::to_string))
             .collect();
@@ -485,13 +607,13 @@ impl Cartridges {
         match &self.cartridge(name)?.cases {
             Some(cases) => Ok(cases.clone()),
             None => {
-                let first = self.first_case(with_debug_map).to_string();
+                let first = self.first_case(with_debug_map).map(str::to_string);
                 let excluded = self.excluded_cases(with_debug_map);
-                let mut out = vec![first.clone()];
+                let mut out: Vec<String> = first.iter().cloned().collect();
                 out.extend(
                     self.all_cases()?
                         .into_iter()
-                        .filter(|n| !excluded.contains(n) && *n != first),
+                        .filter(|n| !excluded.contains(n) && Some(n) != first.as_ref()),
                 );
                 Ok(out)
             }
@@ -528,8 +650,13 @@ impl Cartridges {
         Ok(out.into_iter().map(|c| c.name.clone()).collect())
     }
 
+    /// A case's file. Only asked for the cases a cartridge carries, and a
+    /// project without a cases directory carries none.
     fn case_path(&self, case: &str) -> PathBuf {
-        self.cases_dir.join(format!("{case}.json"))
+        self.cases_dir
+            .as_deref()
+            .unwrap_or(Path::new(""))
+            .join(format!("{case}.json"))
     }
 
     /// (the cases, whether each one starts with a `Teleport`), per page: the
@@ -1133,6 +1260,8 @@ impl Cartridges {
             "debug_map_entry": self.debug_map_entry,
             "with_debug_map": self.with_debug_map,
             "debug_map": self.debug_map,
+            "debug_map_starts": self.debug_map_starts,
+            "game_start": [self.game_start.0, self.game_start.1, self.game_start.2],
             "first_case": self.first_case(self.with_debug_map),
             "maps": {
                 "below": self.maps_below,
