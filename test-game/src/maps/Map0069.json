@@ -1,0 +1,229 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Bell",
+      "x": 10,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 40,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                2010,
+                2010,
+                2
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Pest",
+      "x": 11,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ShowMessage",
+              "string": "A wisp! Get it off me!"
+            },
+            {
+              "code": "ChangePartyMembers",
+              "parameters": [
+                0,
+                0,
+                7
+              ]
+            },
+            {
+              "code": "EnemyEncounter",
+              "string": "",
+              "parameters": [
+                0,
+                10,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Mourner",
+      "x": 8,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2010
+          },
+          "character_name": "People3",
+          "character_index": 0,
+          "layer": "below",
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Mourner",
+      "x": 8,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2010
+          },
+          "character_name": "People3",
+          "character_index": 1,
+          "layer": "below",
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Mourner",
+      "x": 8,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2010
+          },
+          "character_name": "People3",
+          "character_index": 2,
+          "layer": "below",
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Mourner",
+      "x": 8,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2010
+          },
+          "character_name": "People3",
+          "character_index": 3,
+          "layer": "below",
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Mourner",
+      "x": 13,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2010
+          },
+          "character_name": "People2",
+          "character_index": 4,
+          "layer": "below",
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Mourner",
+      "x": 14,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2010
+          },
+          "character_name": "People2",
+          "character_index": 5,
+          "layer": "below",
+          "move_type": "stationary"
+        }
+      ]
+    }
+  ]
+}

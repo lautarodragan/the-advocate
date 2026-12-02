@@ -157,6 +157,10 @@ sends the hero to the cloister; two marchers step in place there with
 nothing on their pages, and a keeper's touch page is triggered from the
 cell in front. And `nobody`, a cartridge of the clearing alone that starts
 led by Nobody: a map where nobody is drawn.
+And the vigil, the mill's bare field, where a bell brings six mourners and
+takes them away —one switch, each drawn past its cell, so they go into
+the background as a group— and a pest beside them starts a battle, to
+come back to them.
 And the reading room, whose notice board, low sign, clerk and grove sign
 put the message window in every place, with and without its background,
 with its arrow, a choice's bar, a face beside it and the layer above under

@@ -96,6 +96,11 @@ to = [18, 2, 10, 2]
 [[guide.map]]
 label = "Mill"
 to = [19, 9, 5, 2]
+# Above the bell, facing it: the mourners' file two cells left, the pest
+# right beside.
+[[guide.map]]
+label = "Vigil"
+to = [69, 10, 9, 3]
 # The middle, facing the ledger two cells down: the fiddler and the singer
 # three up and to either side, the doors west, east and north. And its
 # three rooms, each beside its door back.
