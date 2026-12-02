@@ -254,12 +254,22 @@ pub fn convert(
                 l.tiles.base + l.tiles.count * (rm2k_snes_mapdata::snes::BYTES_PER_TILE as u32 / 2);
             // A panorama's tiles right after BG1's come back with them: the
             // same `load_above` that the return to the map goes through
-            // uploads them —see `pano_load` in the runtime—.
+            // uploads them —see `pano_load` in the runtime—. And a veil's
+            // in BG3, which it uploads too —`veil3_load`—, and the
+            // panorama's after those.
+            let mut after: Vec<(u32, u32)> = Vec::new();
+            if let Some(v) = &l.veil {
+                after.push((v.tiles.base, v.tiles.base + v.tiles.count * 8));
+            }
             if let Some(p) = &l.panorama {
                 for t in p.tiles.iter().filter(|t| t.count > 0) {
-                    if t.base == end {
-                        end = t.base + t.count * p.tile_words();
-                    }
+                    after.push((t.base, t.base + t.count * p.tile_words()));
+                }
+            }
+            after.sort();
+            for (base, stretch_end) in after {
+                if base == end {
+                    end = stretch_end;
                 }
             }
             (l.name.to_string(), l.tiles.base as usize, end as usize)

@@ -274,6 +274,19 @@ pub struct Panorama {
     /// `veil.s`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub holed: bool,
+    /// The veil in BG3 over a panorama in mode 5 —see
+    /// [`crate::vram::LAYOUT_PANORAMA_VEIL`]—, if the map has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub veil_bg3: Option<VeilBg3>,
+}
+
+/// A veil in BG3: its 2-bit tiles, and its tilemap with the tile numbers
+/// from 0, which land where the layout puts them, and BG3's palettes.
+#[derive(Serialize, Deserialize)]
+pub struct VeilBg3 {
+    #[serde(with = "hex")]
+    pub tiles: Vec<u8>,
+    pub tilemap: Vec<Vec<u16>>,
 }
 
 /// One of a map's other panoramas: what its record and its data need,

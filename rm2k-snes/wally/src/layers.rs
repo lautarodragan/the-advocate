@@ -25,6 +25,8 @@ pub const ABOVE_TILES: &str = "above.bin";
 pub const ABOVE_CGRAM: &str = "above-cgram.bin";
 /// The panorama's tiles, if the map shows it.
 pub const PANORAMA_TILES: &str = "panorama.bin";
+/// The veil's tiles, if it goes in BG3: see `Way::Veiled`.
+pub const VEIL_TILES: &str = "veil.bin";
 /// The block table, and each block's passability and terrain.
 pub const BLOCK_TABLE: &str = "blocks.bin";
 pub const BLOCK_PASSABILITY: &str = "block-passability.bin";
@@ -861,14 +863,40 @@ fn on_a_layer(done: &Converted) -> bool {
 /// flattens the map over black, and over a baked panorama, or on a map
 /// whose panorama fits no layer, that is a way of its own nobody has
 /// built —no game asks for it—. The caller says so, from `unseen`.
+///
+/// A map whose own panorama goes on a layer of its own —mode 3, flattened
+/// or mode 1—, with a veil in the request, goes [`Way::Veiled`] instead if
+/// it fits: the panorama, the map and the veil, each in a layer of mode 1.
+/// If not, it goes as it would, and the veil is left out; why is in
+/// [`Converted::tried`], as `veiled: …`.
 pub fn draw_converted(game: &Game, request: &LayersRequest) -> Result<(Drawn, Converted)> {
-    let (drawn, converted) = draw_converted_own(game, request)?;
-    let veiled = request.panorama.as_ref().is_some_and(|b| b.veil.is_some());
+    if request.panorama.as_ref().and_then(|b| b.way) == Some(Way::Veiled) {
+        let drawn = draw(game, request)?;
+        let done = veiled(&drawn, request).map_err(|why| {
+            Bad::answer(format!(
+                "map {}: its panorama can't go veiled: {why}",
+                request.map
+            ))
+        })?;
+        return Ok((drawn, done));
+    }
+    let (drawn, mut converted) = draw_converted_own(game, request)?;
+    let veiled_asked = request.panorama.as_ref().is_some_and(|b| b.veil.is_some());
     let own = drawn
         .panorama
         .as_ref()
         .is_some_and(|p| !p.veil && !p.none_first);
-    if !(veiled && own && converted.way == Some(Way::Hidden)) {
+    if veiled_asked
+        && own
+        && on_a_layer(&converted)
+        && request.panorama.as_ref().is_some_and(|b| b.way.is_none())
+    {
+        match veiled(&drawn, request) {
+            Ok(done) => return Ok((drawn, done)),
+            Err(why) => converted.tried.push(format!("veiled: {why}")),
+        }
+    }
+    if !(veiled_asked && own && converted.way == Some(Way::Hidden)) {
         return Ok((drawn, converted));
     }
     let drawn = draw_with(game, request, false, false)?;
@@ -931,6 +959,10 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
                 None,
             ),
             Way::Black => crate::background::convert_with(&on_black(&drawn.layers), wc, None),
+            // Only with a veil, which `draw_converted` decides.
+            Way::Veiled => {
+                return Err("it goes veiled only under a veil: see `draw_converted`".to_string())
+            }
             Way::Painted => {
                 // The layer above's tiles the layout leaves: the roofs' edges.
                 let above = budget.of_mode(4).map(|l| l.above).max().unwrap_or(1);
@@ -1181,6 +1213,84 @@ fn veil_way(
     let mut done = crate::background::convert_with(&unflat, wc, None)?;
     done.tried = vec![format!("veil: {why}")];
     Ok(done)
+}
+
+/// A map whose own panorama is seen, under its veil: [`Way::Veiled`]. The
+/// map flattened as [`Way::Flattened`] flattens it, at 4 bits in BG1, in
+/// the first layout of mode 5 it fits; the panorama in BG2 and the veil in
+/// BG3 —see [`crate::background::veiled`]—. Not taken, and why:
+///
+/// * a veil with holes, which has to repeat where RM2k's screen is left
+///   uncovered, or one bigger than BG3's 512x256: BG3's tilemap holds the
+///   veil whole, and does not repeat it as the panorama's ring does;
+/// * a map with other pictures its `ChangePBG`s name, or the map's
+///   pictures drawn into its panorama, which nobody has asked of this way;
+/// * a map that puts more than [`ABOVE_LOST_MAX`] on the wrong side of the
+///   hero flattened, as flattened's;
+/// * a background over what the layout leaves.
+fn veiled(drawn: &Drawn, request: &LayersRequest) -> std::result::Result<Converted, String> {
+    let (Some(p), Some(budget)) = (&drawn.panorama, &request.panorama) else {
+        return Err("the map has no panorama".to_string());
+    };
+    let Some(veil) = &budget.veil else {
+        return Err("the map has no veil".to_string());
+    };
+    if veil.holed {
+        return Err(format!(
+            "its veil {:?} has holes, and BG3 does not repeat it",
+            veil.name
+        ));
+    }
+    let (w, h) = (
+        veil.size.0.next_multiple_of(8),
+        veil.size.1.next_multiple_of(8),
+    );
+    if w > 512 || h > 256 {
+        return Err(format!(
+            "its veil {:?} is {w}x{h} on the console, and BG3 holds 512x256",
+            veil.name
+        ));
+    }
+    if !p.extras.is_empty() {
+        return Err("its `ChangePBG`s name other pictures".to_string());
+    }
+    if drawn.front.is_some() {
+        return Err("the map's pictures are drawn into its panorama".to_string());
+    }
+    let picture = veil_panorama(veil).map_err(|e| e.to_string())?.picture;
+    let rows = drawn.extended.as_ref().map_or(&drawn.layers, |(_, l)| l);
+    let flat = flattened(rows);
+    let mut why = "there is no layout for a veil over a panorama".to_string();
+    for layout in budget.of_mode(Mode::Veiled.number()) {
+        let mut done = crate::background::veiled::convert(
+            &flat,
+            request.window_colors,
+            &p.picture,
+            layout.panorama,
+            &picture,
+            budget.veil_tiles,
+        )
+        .map_err(|e| e.to_string())?;
+        let spent = done.background.tiles.len() / 64;
+        if spent > layout.background {
+            why = format!(
+                "the background spends {spent} tiles at 4 bits, in 64-byte units, and the layout \
+                 leaves it {}",
+                layout.background
+            );
+            continue;
+        }
+        done.way = Some(Way::Veiled);
+        done.above_lost = raise_above(&mut done, &rows.upper).0;
+        if done.above_lost > ABOVE_LOST_MAX {
+            return Err(format!(
+                "flattened, {} pixels go to the wrong side of the hero, more than {ABOVE_LOST_MAX}",
+                done.above_lost
+            ));
+        }
+        return Ok(done);
+    }
+    Err(why)
 }
 
 /// The tiles a veil's flattened map is fused to first if it passes what a
@@ -1582,6 +1692,9 @@ pub fn files(
     let pano = match (&converted.panorama, panorama) {
         (Some(p), Some(source)) => {
             write_file(PANORAMA_TILES, &p.tiles);
+            if let Some(v) = &converted.veil {
+                write_file(VEIL_TILES, &v.tiles);
+            }
             // The other pictures its `ChangePBG`s name that it carries, in
             // the order the bytecode numbers them after this one.
             let mut images = Vec::new();
@@ -1623,9 +1736,18 @@ pub fn files(
                 colors: p.colors,
                 kept: p.kept,
                 merges: answer::merges(&p.merges),
-                above_bg1: converted.way == Some(Way::Flattened),
+                above_bg1: matches!(converted.way, Some(Way::Flattened | Way::Veiled)),
                 veil: source.veil,
                 holed: source.holed,
+                veil_bg3: converted.veil.as_ref().map(|v| answer::VeilLayer {
+                    tiles: v.tiles.len() / 16,
+                    file: VEIL_TILES.to_string(),
+                    tilemap: v.tilemap.clone(),
+                    distinct: v.distinct,
+                    colors: v.colors,
+                    kept: v.kept,
+                    merges: answer::merges(&v.merges),
+                }),
             })
         }
         _ => None,

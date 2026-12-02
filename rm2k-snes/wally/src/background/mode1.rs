@@ -40,7 +40,7 @@ pub const MAX_MAP_PALETTES: usize = BG_PALETTES - FIRST_MAP_PALETTE - 1;
 
 /// [`panorama::reduce`] for the places of the map: the colours each place
 /// draws in any drawing of the animation have to fit in one palette.
-fn reduce_places(
+pub(crate) fn reduce_places(
     grids: &[&Grid],
     places: &[BTreeSet<Color>],
 ) -> Result<(Vec<HashMap<Color, Color>>, Vec<Vec<Color>>, Vec<Merge>)> {
@@ -267,6 +267,7 @@ pub fn convert(layers: &Layers, window_colors: usize, ask: &PanoramaAsk) -> Resu
         extras_left: None,
         dropped: Vec::new(),
         unseen: false,
+        veil: None,
         pictures,
     })
 }

@@ -312,6 +312,24 @@ pub struct Panorama {
     /// Whether that veil has holes: see `request::Veil::holed`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub holed: bool,
+    /// The veil over it in BG3, on a map that goes `veiled`: see
+    /// `Way::Veiled`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub veil_bg3: Option<VeilLayer>,
+}
+
+/// A veil in BG3, at 2 bits —see `Way::Veiled`—: its tiles' file and how
+/// many, its tilemap with the tile numbers from 0 and BG3's palettes 4 to
+/// 7, and what was lost. Its colours went with the background's.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VeilLayer {
+    pub tiles: usize,
+    pub file: String,
+    pub tilemap: Vec<Vec<u16>>,
+    pub distinct: usize,
+    pub colors: usize,
+    pub kept: usize,
+    pub merges: Vec<Merge>,
 }
 
 /// Another picture a `ChangePBG` swaps in, with the file of its tiles.
