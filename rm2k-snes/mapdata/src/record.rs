@@ -1897,7 +1897,12 @@ pub fn page_table_with(map: &PageMap, number: usize, dest: &dyn Fn(usize) -> Str
     // Bit 5: the graphic follows the page, or the event only appears and
     // disappears with it —the console tells them apart by whether the row
     // walks—.
-    let follows = |e: i64| map.changing.contains(&e) || map.appearing.contains(&e);
+    // A group's leader too, whose page says whether its group shows: see
+    // `group_apply` in `posed.s`. It has no row, so `page_graphic` draws
+    // nothing for it.
+    let follows = |e: i64| {
+        map.changing.contains(&e) || map.appearing.contains(&e) || map.leaders.contains(&e)
+    };
     for page in map.pages {
         let pointer = if page.has_code {
             let dest = dest(page.offset);
@@ -2085,6 +2090,10 @@ pub struct PageMap<'a> {
     pub pages: &'a [Page],
     pub changing: &'a [i64],
     pub appearing: &'a [i64],
+    /// The leaders of the groups of still events drawn into the background,
+    /// which have no row: their page is what the console asks whether the
+    /// group shows. See `group_find` in `posed.s`.
+    pub leaders: Vec<i64>,
     pub turning: &'a [i64],
     /// The events that walk: their rows carry a pose bank.
     pub movable: &'a [i64],
@@ -2100,6 +2109,7 @@ impl<'a> PageMap<'a> {
             pages: &map.pages,
             changing: &map.changing,
             appearing: &map.appearing,
+            leaders: map.groups.iter().map(|g| g.leader as i64).collect(),
             turning: &map.turning,
             movable: &map.movable,
             animated: map.sprite.as_ref().map_or(&[], |s| s.animated.as_slice()),
@@ -2896,6 +2906,11 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
     if maps.iter().any(|m| !m.posed.is_empty()) {
         let _ = write!(tables, "\n{}\n", crate::posed::posed_table(maps)?);
     }
+    // And their groups, the same: `posed.s` assembles nothing of them
+    // without `posed_groups`.
+    if maps.iter().any(|m| !m.groups.is_empty()) {
+        let _ = write!(tables, "\n{}\n", crate::posed::group_table(maps)?);
+    }
     // Only in a cartridge that shows some panorama: one that does not gets
     // the same `.inc` as before there were any. See `pano.s`.
     if maps.iter().any(|m| m.panorama.is_some()) {
@@ -3005,6 +3020,7 @@ mod tests {
             pages: &pages,
             changing: &[],
             appearing: &[],
+            leaders: Vec::new(),
             turning: &[],
             movable: &[],
             animated: &[],
@@ -3066,6 +3082,7 @@ mod tests {
             pages: &pages,
             changing: &[],
             appearing: &[],
+            leaders: Vec::new(),
             turning: &[],
             movable: &[],
             animated: &[],

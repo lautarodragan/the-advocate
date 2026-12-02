@@ -677,3 +677,323 @@ done:
 .endproc
 
 .endif
+
+; --- groups of still events drawn into the background --------------------
+; Still events that come and go together —a blood trail on a switch, each
+; piece drawn past its cell— are drawn into the background as a group: the
+; converter gives every cell any of them draws on a block with all of them
+; over it, and their rows leave the table. Which events, and why: `group`
+; in Wally; the table: `posed.rs` in rm2k-snes-mapdata.
+;
+; **Whether a group shows is whether its leader has an active page**: one
+; of its members, whose one page is the others' too, and whose page record
+; says its graphic follows the page —so the refresh notes it in
+; `pick_by_ev` even with no row to draw—. When that changes, every cell of
+; the group is written into the grid, with the group or without it, and the
+; window is built again from the grid the way a `TileSubstitution` builds
+; it (`sub_bulk`, at the end of the same tick): the whole screen changes on
+; one frame, as RM2k's does. Written at three moments: entering the map,
+; before the window is filled (`group_enter`); after a refresh
+; (`group_refresh`); and back from a battle, which decompressed the grid
+; again (`group_sync`).
+;
+; **Only a cartridge with such a group assembles any of this**: without
+; `posed_groups` in the `.inc` nothing here is assembled, and so are the
+; calls to it. And it leaves the widths and the segment as it found them,
+; for the file after it.
+
+.ifdef posed_groups
+
+GROUPS_ASIZE .set .asize
+GROUPS_ISIZE .set .isize
+
+.pushseg
+.segment "FARBSS"
+GROUP_REC:  .res 3              ; the loaded map's record, in group_table's data
+GROUP_N:    .res 2              ; how many it has; 0 a map without any
+; Whether each one's cells show it in the grid now: what the refresh
+; compares its leader's page against.
+GROUP_ON:   .res GROUPS_MAX
+GROUP_I:    .res 2              ; the group being looked at
+GROUP_C:    .res 2              ; its cells left, or scratch
+GROUP_WANT: .res 1              ; whether it shows
+GROUP_MODE: .res 1              ; GM_*: who called
+GROUP_MOVED: .res 1             ; whether some group's cells were written
+.popseg
+
+GM_ENTER   = 0                  ; the grid, before `fill_window`
+GM_REFRESH = 1                  ; the grid, and the window rebuilt
+GM_SYNC    = 2                  ; the grid again, with what each showed
+
+; The fields of a group's record: see `posed.rs` in rm2k-snes-mapdata.
+GR_LEADER = 0
+GR_COUNT  = 2
+GR_FROM   = 4
+
+.pushseg
+.segment "FAR4"
+
+; Looks the map being entered up in `group_table`, with `map_current` set:
+; its groups start not showing, which is how the grid comes. From
+; `enter_map`, next to `posed_find`.
+.proc group_find
+.a8
+.i16
+    php
+    rep #$30
+.a16
+    lda #0
+    sta f:GROUP_N
+    ldx #0
+other:
+    lda f:group_table, x
+    cmp #$FFFF
+    beq none
+    cmp map_current
+    beq found
+    txa
+    clc
+    adc #5
+    tax
+    bra other
+found:
+    lda f:group_table + 2, x
+    sta f:GROUP_REC
+    sta temp
+    sep #$20
+.a8
+    lda f:group_table + 4, x
+    sta f:GROUP_REC + 2
+    sta temp + 2
+    lda [temp]
+    sta f:GROUP_N
+none:
+    sep #$20
+.a8
+    lda #0
+    ldx #(GROUPS_MAX - 1)
+clear:
+    sta f:GROUP_ON, x
+    dex
+    bpl clear
+    plp
+    rtl
+.endproc
+
+; From `enter_map`, after the pages are applied and before the window is
+; filled from the grid.
+.proc group_enter
+.a8
+.i16
+    php
+    sep #$20
+.a8
+    lda #GM_ENTER
+    bra group_apply_l
+.endproc
+
+; From `map_events`, after a refresh: the window is built again, at the
+; end of this tick, if some group came or went.
+.proc group_refresh
+.a8
+.i16
+    php
+    sep #$20
+.a8
+    lda #GM_REFRESH
+    bra group_apply_l
+.endproc
+
+; From `back_from_battle`, with the grid just decompressed again —as the
+; cartridge has it, every group not showing— and before `fill_window`.
+.proc group_sync
+.a8
+.i16
+    php
+    sep #$20
+.a8
+    lda #GM_SYNC
+.endproc
+    ; falls into group_apply_l
+
+; Every group, with `GROUP_MODE` in A: see the three above, which pushed P.
+.proc group_apply_l
+.a8
+.i16
+    sta f:GROUP_MODE
+    lda #0
+    sta f:GROUP_MOVED
+    rep #$30
+.a16
+    lda f:GROUP_N
+    bne some
+    jmp done
+some:
+    lda #0
+    sta f:GROUP_I
+each:
+    ; Y on its record, `temp` on the map's.
+    lda f:GROUP_REC
+    sta temp
+    sep #$20
+.a8
+    lda f:GROUP_REC + 2
+    sta temp + 2
+    rep #$20
+.a16
+    lda f:GROUP_I
+    asl a
+    sta f:GROUP_C
+    asl a
+    clc
+    adc f:GROUP_C               ; times six: GROUP_STRIDE
+    inc a                       ; past the count
+    tay
+    lda f:GROUP_I
+    tax
+    sep #$20
+.a8
+    lda f:GROUP_MODE
+    cmp #GM_SYNC
+    bne ask
+    ; Back from a battle: what it showed, if anything.
+    lda f:GROUP_ON, x
+    sta f:GROUP_WANT
+    beq next
+    bra write
+ask:
+    ; Whether its leader has an active page: `pick_by_ev` holds the page,
+    ; or $FFFD to $FFFF for none.
+    rep #$20
+.a16
+    lda [temp], y               ; GR_LEADER
+    asl a
+    tax
+    lda f:pick_by_ev, x
+    cmp #$FFFD
+    sep #$20
+.a8
+    lda #0
+    bcs wanted                  ; no page: it does not show
+    inc a
+wanted:
+    sta f:GROUP_WANT
+    rep #$20
+.a16
+    lda f:GROUP_I
+    tax
+    sep #$20
+.a8
+    lda f:GROUP_WANT
+    cmp f:GROUP_ON, x
+    beq next                    ; its cells already say so
+    sta f:GROUP_ON, x
+write:
+    jsr group_cells
+    sep #$20
+.a8
+    lda #1
+    sta f:GROUP_MOVED
+next:
+    rep #$20
+.a16
+    lda f:GROUP_I
+    inc a
+    sta f:GROUP_I
+    cmp f:GROUP_N
+    bcs all_seen
+    jmp each                    ; past a short branch's reach
+all_seen:
+    ; After a refresh the window is built again from the grid, at the end
+    ; of this tick: see `sub_bulk`. On entering the map and back from a
+    ; battle `fill_window` builds it after.
+    sep #$20
+.a8
+    lda f:GROUP_MOVED
+    beq done
+    lda f:GROUP_MODE
+    cmp #GM_REFRESH
+    bne done
+    lda f:SUB_WANT
+    ora #SUB_BG
+    sta f:SUB_WANT
+done:
+    plp
+    rtl
+.endproc
+
+; The cells of the group whose record Y is on into the grid, through the
+; WRAM port: with it if `GROUP_WANT`, without it if not. A narrow grid
+; takes each block's low byte. `temp` on the map's record. A16 on return.
+.proc group_cells
+.a8
+.i16
+    rep #$30
+.a16
+    iny
+    iny                         ; GR_COUNT
+    lda [temp], y
+    sta f:GROUP_C
+    iny
+    iny                         ; GR_FROM
+    lda [temp], y
+    tay
+cell:
+    lda [temp], y               ; the cell's address, low word
+    sta f:WMADDL
+    iny
+    iny
+    sep #$20
+.a8
+    lda [temp], y               ; and its bank: $7E or $7F
+    and #$01
+    sta f:WMADDH
+    iny                         ; on the block with the group
+    lda f:GROUP_WANT
+    rep #$20
+.a16
+    bne with                    ; `rep` leaves Z as `lda` set it
+    iny
+    iny
+    lda [temp], y               ; the block without it
+    dey
+    dey
+    bra block
+with:
+    lda [temp], y
+block:
+    bit cell_mask               ; bit 15: set only in a wide grid
+    sep #$20
+.a8
+    sta f:WMDATA
+    bpl narrow                  ; `sep` leaves N as `bit` set it
+    xba
+    sta f:WMDATA
+narrow:
+    rep #$20
+.a16
+    iny
+    iny
+    iny
+    iny                         ; past both blocks: the next cell
+    lda f:GROUP_C
+    dec a
+    sta f:GROUP_C
+    bne cell
+    rts
+.endproc
+
+.popseg
+
+.if GROUPS_ASIZE = 8
+.a8
+.else
+.a16
+.endif
+.if GROUPS_ISIZE = 8
+.i8
+.else
+.i16
+.endif
+
+.endif

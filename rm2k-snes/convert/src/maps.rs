@@ -948,6 +948,8 @@ pub struct MapInfo {
     pub posed: BTreeMap<i64, (usize, Vec<(String, i64)>)>,
     /// What Wally answered of them, for the emission.
     pub posed_table: Vec<wally::posed::Placed>,
+    /// And the groups of them: see `group` in Wally.
+    pub groups: Vec<wally::group::Placed>,
     pub outside: HashMap<i64, HashSet<(String, i64)>>,
     /// The ones that take turns in a shared slot: its block, if Wally gave
     /// it one, and the palette their character got.
@@ -1643,6 +1645,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
             })
             .collect(),
         posed_table: answer.posed.clone(),
+        groups: answer.groups.clone(),
         outside,
         shared,
         copies_draw: pictures.is_some() && !answer.pictures_own,

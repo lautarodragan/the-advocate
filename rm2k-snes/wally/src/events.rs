@@ -170,7 +170,7 @@ pub fn tile_passability(flags: &[u8], charset: &str, layer: i32) -> Option<u8> {
 
 /// Whether the console understands the conditions of all the event's pages,
 /// which is what lets its graphic follow them.
-fn supported(event: &Event) -> bool {
+pub(crate) fn supported(event: &Event) -> bool {
     event.pages.iter().all(|p| {
         p.conditions.iter().all(|c| SUPPORTED.contains(c))
             && !(p.conditions.contains(&"timer") && p.conditions.contains(&"variable"))

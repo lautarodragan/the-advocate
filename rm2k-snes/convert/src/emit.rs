@@ -243,6 +243,7 @@ pub fn map_record(m: &MapInfo, access: u8) -> Result<request::Map> {
         npcs: m.npcs.iter().map(npc).collect(),
         movable: indices(&m.movable),
         posed: m.posed_table.clone(),
+        groups: m.groups.clone(),
         animates_still: indices(&m.animates_still),
         animates_with: m
             .animates_with

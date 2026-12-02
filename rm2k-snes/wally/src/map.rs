@@ -254,7 +254,9 @@ fn layered(
         extra: extra.rows.clone(),
         extra_needed: extra.needed,
         below: extra.below.clone(),
-        posed: extra.posed.clone(),
+        // The groups' cells after the still events', in the same rows: the
+        // blocks come back in this order. See [`crate::group`].
+        posed: extra.posed.iter().chain(&extra.groups).cloned().collect(),
         spills: extra.spills.clone(),
         pieces: extra.pieces.clone(),
     };
@@ -276,6 +278,9 @@ struct Extra {
     posed: Vec<crate::posed::Cell>,
     /// And what they draw past their cells: see [`crate::posed::spills`].
     spills: Vec<(usize, rm2k_render::Picture)>,
+    /// The cells of the groups of still events drawn into the background,
+    /// one per cell they draw on, with all of them: see [`crate::group`].
+    groups: Vec<crate::posed::Cell>,
     /// The still pieces painted into the panorama, with the ChipSet's layers
     /// folded in: see [`crate::pieces`].
     pieces: Option<Vec<crate::pieces::Piece>>,
@@ -323,6 +328,38 @@ fn lowering_costs(plain: &Layered, lowered: &Layered) -> Option<String> {
 /// a hundred of them—, the palette has what it has, and Adeleine merges the
 /// least visible. A ground that had merged colours already is not touched.
 fn same_split(without: &Converted, with: &Converted, decor: bool) -> bool {
+    same_but_the_background(without, with)
+        && if decor {
+            without.background.merges.is_empty() && ground_lost(without, with) <= GROUND_LOST_MAX
+        } else {
+            without.background.merges.len() == with.background.merges.len()
+        }
+}
+
+/// The pixels of `without`'s background whose colour `with` merges into
+/// another: those of its own colours, as 5-bit channels, `with` lost.
+fn ground_lost(without: &Converted, with: &Converted) -> u64 {
+    lost_ground(without, with).iter().map(|m| m.pixels).sum()
+}
+
+/// The merges of `with` whose colour was one of `without`'s background.
+fn lost_ground<'a>(without: &Converted, with: &'a Converted) -> Vec<&'a crate::background::Merge> {
+    let ground: HashSet<[u8; 3]> = without
+        .background
+        .cgram
+        .iter()
+        .map(|w| [(w & 31) as u8, (w >> 5 & 31) as u8, (w >> 10 & 31) as u8])
+        .collect();
+    with.background
+        .merges
+        .iter()
+        .filter(|m| ground.contains(&m.victim))
+        .collect()
+}
+
+/// [`same_split`] but for what the background merges: the panorama's way,
+/// the layer above whole, the background's budget.
+fn same_but_the_background(without: &Converted, with: &Converted) -> bool {
     let (a, b) = (&without.above, &with.above);
     let picture = |c: &Converted| {
         c.pictures
@@ -347,26 +384,6 @@ fn same_split(without: &Converted, with: &Converted, decor: bool) -> bool {
         && a.merges.len() == b.merges.len()
         && starts(picture(with), picture(without))
         && without.background.budget == with.background.budget
-        && if decor {
-            // The ground's colours, as 5-bit channels, are all still there.
-            let ground: std::collections::HashSet<[u8; 3]> = without
-                .background
-                .cgram
-                .iter()
-                .map(|w| [(w & 31) as u8, (w >> 5 & 31) as u8, (w >> 10 & 31) as u8])
-                .collect();
-            without.background.merges.is_empty()
-                && with
-                    .background
-                    .merges
-                    .iter()
-                    .filter(|m| ground.contains(&m.victim))
-                    .map(|m| m.pixels)
-                    .sum::<u64>()
-                    <= GROUND_LOST_MAX
-        } else {
-            without.background.merges.len() == with.background.merges.len()
-        }
 }
 
 /// Whether the colours of `with` are those of `without` but for where the
@@ -586,6 +603,201 @@ fn painted_pieces(
     Ok(Some(pieces))
 }
 
+/// The groups of still events that come and go together, drawn into the
+/// background: the ones [`crate::group::select`] lets through whose cells
+/// cost the map nothing but background tiles it has room for and, at
+/// most, [`GROUND_LOST_MAX`] pixels of the ground merged into their
+/// nearest colours —a group brings colours a switch's poses do not, a
+/// blood trail eight reds—; the most numerous group first. What it keeps
+/// is in `extra` and `layers` when it returns, and the log says it, with
+/// the colours merged.
+///
+/// Before the table of drawn events is trimmed, which the members leave:
+/// the ones a full table would not draw are drawn with the group.
+#[allow(clippy::too_many_arguments)]
+fn group_events(
+    game: &Game,
+    request: &MapRequest,
+    drawer: &mut Drawer,
+    events: &[Event],
+    npcs: &[Npc],
+    baked: &Baked,
+    gone: &BTreeSet<usize>,
+    decor: &[Decoration],
+    extra: &mut Extra,
+    layers: &mut Layered,
+    notes: &mut Vec<Note>,
+    starts: &[(i32, i32)],
+) -> Result<Vec<crate::group::Group>> {
+    let id = request.map;
+    let taken: BTreeSet<usize> = baked.keys().chain(gone.iter()).copied().collect();
+    let Some((stills, seen)) = stills(game, request, layers, extra, taken, starts)? else {
+        return Ok(Vec::new());
+    };
+    // Over a panorama that shows, every cell would have to hide it: not
+    // asked yet of a group.
+    if seen {
+        return Ok(Vec::new());
+    }
+    let width = stills.width;
+    // Each one-page event's condition, every field of it, by id: what the
+    // members of a group share.
+    let whole = game.map_untrimmed(id)?;
+    let conditions: BTreeMap<i32, String> = whole
+        .events
+        .iter()
+        .filter_map(|e| {
+            let [page] = e.pages.as_slice() else {
+                return None;
+            };
+            let f = &page.condition.flags;
+            (f.switch_a || f.switch_b || f.variable || f.item || f.actor || f.timer || f.timer2)
+                .then(|| (e.id, format!("{:?}", page.condition)))
+        })
+        .collect();
+    // The drawn ones the RAM's trim left out, whose indices are the whole
+    // map's, and which nothing may name.
+    let (all, left) = match game.dropped.get(&id).filter(|d| !d.is_empty()) {
+        Some(dropped) => {
+            let all = crate::events::events(&whole.events, &request.names, request.test_event);
+            let chipset = game.chipset(whole.chipset_id)?;
+            let common = game.common_commands()?;
+            let named = decor::named(&all, &common, &request.test_commands);
+            let left: Vec<Npc> = collect_npcs(&all, &chipset.chipset_name, &stills.flags)
+                .into_iter()
+                .filter(|n| dropped.contains(&all[n.event].id) && !named.contains(&all[n.event].id))
+                .collect();
+            (all, left)
+        }
+        None => (Vec::new(), Vec::new()),
+    };
+    // What the map draws into its background on its own.
+    let forbidden: BTreeSet<usize> = baked
+        .values()
+        .map(|&(c, _)| c)
+        .chain(decor.iter().map(|d| d.y as usize * width + d.x as usize))
+        .chain(
+            extra
+                .pieces
+                .iter()
+                .flatten()
+                .map(|p| p.y as usize * width + p.x as usize),
+        )
+        .collect();
+    let none = BTreeSet::new();
+    let (mut groups, not) = crate::group::select(
+        drawer,
+        events,
+        npcs,
+        &all,
+        &left,
+        &conditions,
+        &stills.wants(request, &none),
+        &forbidden,
+    )?;
+    let ids = |list: &[i32]| {
+        list.iter()
+            .map(|i| i.to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    for (why, who) in &not {
+        notes.push(note(format!(
+            "  map {id}: {} event(s) of a group stay objects, {why}: {}",
+            who.len(),
+            ids(who)
+        )));
+    }
+    // The most numerous first, each on top of the ones kept, against the
+    // map without any.
+    groups.sort_by_key(|g| std::cmp::Reverse(g.members.len()));
+    let room = request.layouts.iter().map(|l| l.0).max();
+    let mut kept: Vec<crate::group::Group> = Vec::new();
+    let mut best: Option<Layered> = None;
+    let mut left_over: Vec<i32> = Vec::new();
+    for group in groups {
+        let mut trial = kept.clone();
+        trial.push(group.clone());
+        let cells: Vec<crate::posed::Cell> =
+            trial.iter().flat_map(|g| g.extension(width)).collect();
+        let with = layered(
+            game,
+            id,
+            request.window_colors,
+            request.panorama.clone(),
+            baked,
+            decor,
+            request.fuse_tiles,
+            &Extra {
+                groups: cells,
+                ..extra.clone()
+            },
+        )?;
+        let fits = room.is_none_or(|r| with.converted.background.tiles.len() / 64 <= r);
+        if fits
+            && same_but_the_background(&layers.converted, &with.converted)
+            && ground_lost(&layers.converted, &with.converted) <= GROUND_LOST_MAX
+        {
+            kept = trial;
+            best = Some(with);
+        } else {
+            left_over.extend(group.ids());
+        }
+    }
+    if !left_over.is_empty() {
+        notes.push(note(format!(
+            "  map {id}: {} still event(s) of a group stay objects: drawn into the background they \
+             move its colours or its tiles past the layouts: {}",
+            left_over.len(),
+            ids(&left_over)
+        )));
+    }
+    let Some(best) = best else {
+        return Ok(Vec::new());
+    };
+    for g in &kept {
+        let leader = events[g.leader].id;
+        notes.push(note(format!(
+            "  map {id}: {} still event(s) on one condition drawn into the background as a group, \
+             on {} cells written when event {leader}'s page comes and goes: {}",
+            g.members.len(),
+            g.cells(width).len(),
+            ids(&g.ids())
+        )));
+        let out: Vec<i32> = g.left_out().collect();
+        if !out.is_empty() {
+            notes.push(note(format!(
+                "  map {id}: {} of them the console's RAM leaves out, drawn with their group: {}",
+                out.len(),
+                ids(&out)
+            )));
+        }
+    }
+    let merged = lost_ground(&layers.converted, &best.converted);
+    if !merged.is_empty() {
+        let members: Vec<i32> = kept.iter().flat_map(|g| g.ids()).collect();
+        let five = |c: &[u8; 3]| format!("[{}, {}, {}]", c[0], c[1], c[2]);
+        notes.push(lost(
+            "ground-merged-for-a-group",
+            members,
+            format!(
+                "  map {id}: WARNING, the groups' colours take {} of the ground's, merged into \
+                 their nearest: {} of its pixels move, {}",
+                merged.len(),
+                merged.iter().map(|m| m.pixels).sum::<u64>(),
+                merged
+                    .iter()
+                    .map(|m| format!("{} as {}", five(&m.victim), five(&m.target)))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        ));
+    }
+    extra.groups = kept.iter().flat_map(|g| g.extension(width)).collect();
+    *layers = best;
+    Ok(kept)
+}
+
 /// The still events that change pose drawn into the background: the ones
 /// [`crate::posed::select`] lets through whose poses cost the map nothing
 /// but background tiles it has room for —the layer above as it was, and
@@ -609,80 +821,20 @@ fn posed_events(
     layers: &mut Layered,
     notes: &mut Vec<Note>,
     starts: &[(i32, i32)],
+    grouped: &Grouped,
 ) -> Result<Vec<crate::posed::Posed>> {
-    let id = request.map;
-    // A panorama the map covers everywhere is never seen, and the map is
-    // drawn as one without it: see `Way::Hidden`. Any other gets its cells
-    // from elsewhere —a layer of its own, or baked into the background—.
-    // Over one that shows, only if the project asks for it too, on the
-    // ways that convert the map with the rows of its extension, which hold
-    // the poses —mode 3, flattened, mode 1 and baked—, and only cells it
-    // never shows through: see below. Mode 1 puts the map at 4 bits, and
-    // the poses' colours have to fit the cells' palettes: the colour check
-    // below refuses any that merges a colour more or takes another palette.
-    // Baked draws the panorama under the extension's rows at *their* place,
-    // not at the event's cell, which an opaque cell never lets through; but
-    // a substitution's rows there would carry the wrong stretch of it, so
-    // a baked map with them keeps its events as objects —see
-    // `convert_ways` in `layers.rs`—. Painted builds no blocks in BG1, and
-    // black is a fallback with no panorama to hide.
-    use crate::background::panorama::Way;
-    let way = layers.converted.way;
-    let seen = layers.drawn.panorama.is_some() && way != Some(Way::Hidden);
-    let over = match way {
-        Some(Way::Mode3 | Way::Flattened | Way::Mode1) => true,
-        Some(Way::Baked) => extra.rows.is_empty(),
-        _ => false,
-    };
-    if !request.posed
-        || !game.map_pictures.is_empty()
-        || (seen && !(request.posed_over_panoramas && over))
-    {
-        return Ok(Vec::new());
-    }
-    let mut commands = game.common_commands()?;
-    commands.extend(request.test_commands.iter().cloned());
-    let taken: BTreeSet<usize> = baked.keys().chain(gone.iter()).copied().collect();
-    let dressed: BTreeSet<usize> = request
-        .pages
-        .iter()
-        .filter(|p| p.compiles)
-        .flat_map(|p| p.route_graphics.iter().map(|&(e, _)| e))
+    let taken: BTreeSet<usize> = baked
+        .keys()
+        .chain(gone.iter())
+        .chain(&grouped.members)
+        .copied()
         .collect();
-    let apart = crate::substitutions::apart(&request.substitutions, &request.common_substitutions);
-    let raw = game.map(id)?;
-    let width = raw.width as usize;
-    let lower: Vec<i32> = raw.lower_layer.iter().map(|&t| t as i32).collect();
-    let upper: Vec<i32> = raw.upper_layer.iter().map(|&t| t as i32).collect();
-    let chipset = game.chipset(raw.chipset_id)?;
-    let flags = passability_table(&chipset.passable_data_lower, &chipset.passable_data_upper);
-    // Where everyone can stand, for the ones drawn past their cells: only
-    // if the cartridge says where the hero arrives from.
-    let starts = if request.boots_here { starts } else { &[] };
-    let standing = match &request.reach {
-        Some(reach) => crate::layers::standing(game, &raw, &flags, reach, request, starts)?,
-        None => None,
+    let Some((stills, seen)) = stills(game, request, layers, extra, taken, starts)? else {
+        return Ok(Vec::new());
     };
-    let (mut wanted, mut not) = crate::posed::select(
-        drawer,
-        events,
-        npcs,
-        &crate::posed::Wants {
-            pages: &request.pages,
-            also_walk: &request.also_walk,
-            taken: &taken,
-            dressed: &dressed,
-            common: &commands,
-            apart: &apart,
-            width,
-            lower: &lower,
-            upper: &upper,
-            flags: &flags,
-            nudge: request.baked_events_nudge,
-            standing: standing.as_deref(),
-            height: raw.height as usize,
-        },
-    )?;
+    let width = stills.width;
+    let (mut wanted, mut not) =
+        crate::posed::select(drawer, events, npcs, &stills.wants(request, &grouped.cells))?;
     // Over a panorama that shows, the cells it writes have to hide it
     // whole, in every drawing: a cell of the background with the panorama
     // in it is drawn once, and the panorama moves.
@@ -716,6 +868,151 @@ fn posed_events(
             ok
         });
     }
+    posed_fit(
+        game, request, baked, decor, extra, layers, notes, wanted, not,
+    )
+}
+
+/// What the still events drawn into the background, one by one or as a
+/// group, read of the map besides its events: see [`stills`].
+struct Stills {
+    commands: Vec<(i32, Vec<i32>)>,
+    taken: BTreeSet<usize>,
+    dressed: BTreeSet<usize>,
+    apart: BTreeSet<i32>,
+    width: usize,
+    height: usize,
+    lower: Vec<i32>,
+    upper: Vec<i32>,
+    flags: Vec<u8>,
+    standing: Option<Vec<rm2k_rules::reach::Standing>>,
+}
+
+impl Stills {
+    fn wants<'a>(
+        &'a self,
+        request: &'a MapRequest,
+        grouped: &'a BTreeSet<usize>,
+    ) -> crate::posed::Wants<'a> {
+        crate::posed::Wants {
+            pages: &request.pages,
+            also_walk: &request.also_walk,
+            taken: &self.taken,
+            dressed: &self.dressed,
+            common: &self.commands,
+            apart: &self.apart,
+            width: self.width,
+            lower: &self.lower,
+            upper: &self.upper,
+            flags: &self.flags,
+            nudge: request.baked_events_nudge,
+            standing: self.standing.as_deref(),
+            height: self.height,
+            grouped,
+        }
+    }
+}
+
+/// What the groups of still events took: their members in the table, by
+/// index, and the cells they draw on. See [`crate::group`].
+#[derive(Default)]
+struct Grouped {
+    members: BTreeSet<usize>,
+    cells: BTreeSet<usize>,
+}
+
+/// Whether the map's still events may be drawn into its background, and
+/// what that reads of it, with whether a panorama shows: `None` if not.
+/// `taken` are the events already out of the table of drawn ones.
+fn stills(
+    game: &Game,
+    request: &MapRequest,
+    layers: &Layered,
+    extra: &Extra,
+    taken: BTreeSet<usize>,
+    starts: &[(i32, i32)],
+) -> Result<Option<(Stills, bool)>> {
+    let id = request.map;
+    // A panorama the map covers everywhere is never seen, and the map is
+    // drawn as one without it: see `Way::Hidden`. Any other gets its cells
+    // from elsewhere —a layer of its own, or baked into the background—.
+    // Over one that shows, only if the project asks for it too, on the
+    // ways that convert the map with the rows of its extension, which hold
+    // the poses —mode 3, flattened, mode 1 and baked—, and only cells it
+    // never shows through: see below. Mode 1 puts the map at 4 bits, and
+    // the poses' colours have to fit the cells' palettes: the colour check
+    // below refuses any that merges a colour more or takes another palette.
+    // Baked draws the panorama under the extension's rows at *their* place,
+    // not at the event's cell, which an opaque cell never lets through; but
+    // a substitution's rows there would carry the wrong stretch of it, so
+    // a baked map with them keeps its events as objects —see
+    // `convert_ways` in `layers.rs`—. Painted builds no blocks in BG1, and
+    // black is a fallback with no panorama to hide.
+    use crate::background::panorama::Way;
+    let way = layers.converted.way;
+    let seen = layers.drawn.panorama.is_some() && way != Some(Way::Hidden);
+    let over = match way {
+        Some(Way::Mode3 | Way::Flattened | Way::Mode1) => true,
+        Some(Way::Baked) => extra.rows.is_empty(),
+        _ => false,
+    };
+    if !request.posed
+        || !game.map_pictures.is_empty()
+        || (seen && !(request.posed_over_panoramas && over))
+    {
+        return Ok(None);
+    }
+    let mut commands = game.common_commands()?;
+    commands.extend(request.test_commands.iter().cloned());
+    let dressed: BTreeSet<usize> = request
+        .pages
+        .iter()
+        .filter(|p| p.compiles)
+        .flat_map(|p| p.route_graphics.iter().map(|&(e, _)| e))
+        .collect();
+    let apart = crate::substitutions::apart(&request.substitutions, &request.common_substitutions);
+    let raw = game.map(id)?;
+    let chipset = game.chipset(raw.chipset_id)?;
+    let flags = passability_table(&chipset.passable_data_lower, &chipset.passable_data_upper);
+    // Where everyone can stand, for the ones drawn past their cells: only
+    // if the cartridge says where the hero arrives from.
+    let starts = if request.boots_here { starts } else { &[] };
+    let standing = match &request.reach {
+        Some(reach) => crate::layers::standing(game, &raw, &flags, reach, request, starts)?,
+        None => None,
+    };
+    Ok(Some((
+        Stills {
+            commands,
+            taken,
+            dressed,
+            apart,
+            width: raw.width as usize,
+            height: raw.height as usize,
+            lower: raw.lower_layer.iter().map(|&t| t as i32).collect(),
+            upper: raw.upper_layer.iter().map(|&t| t as i32).collect(),
+            flags,
+            standing,
+        },
+        seen,
+    )))
+}
+
+/// The still events [`posed_events`] wants that fit the map: see there.
+#[allow(clippy::too_many_arguments)]
+fn posed_fit(
+    game: &Game,
+    request: &MapRequest,
+    baked: &Baked,
+    decor: &[Decoration],
+    extra: &mut Extra,
+    layers: &mut Layered,
+    notes: &mut Vec<Note>,
+    wanted: Vec<crate::posed::Posed>,
+    mut not: BTreeMap<&'static str, Vec<i32>>,
+) -> Result<Vec<crate::posed::Posed>> {
+    let id = request.map;
+    let width = game.map(id)?.width as usize;
     let room = request.layouts.iter().map(|l| l.0).max();
     let mut kept: Vec<crate::posed::Posed> = Vec::new();
     let build = |set: &[crate::posed::Posed]| -> Result<Layered> {
@@ -1046,6 +1343,9 @@ pub struct Whole {
     /// the console numbers them: the row, the graphic it starts with and
     /// its table. See [`crate::posed`].
     pub posed: Vec<(Npc, usize, crate::posed::Placed)>,
+    /// The groups of still events drawn into the background: see
+    /// [`crate::group`].
+    pub groups: Vec<crate::group::Placed>,
 }
 
 /// The final layers and their blocks.
@@ -1838,6 +2138,7 @@ fn convert_with(
     let mut extra = Extra {
         posed: Vec::new(),
         spills: Vec::new(),
+        groups: Vec::new(),
         pieces,
         needed: !beyond.is_empty(),
         rows,
@@ -2045,6 +2346,31 @@ fn convert_with(
         npcs0.extend(dressed);
         npcs0.sort_by_key(|n| n.event);
     }
+    // The still events that come and go together, into the background as
+    // a group: see [`crate::group`]. Before the table is trimmed, which
+    // they leave —their pages run without a row—.
+    let groups = group_events(
+        game,
+        request,
+        &mut drawer,
+        &events,
+        &npcs0,
+        &baked,
+        &gone,
+        &kept_decor,
+        &mut extra,
+        &mut layers,
+        &mut notes,
+        &starts,
+    )?;
+    let grouped = Grouped {
+        members: groups.iter().flat_map(|g| g.in_table()).collect(),
+        cells: groups
+            .iter()
+            .flat_map(|g| g.cells(raw.width as usize))
+            .collect(),
+    };
+    npcs0.retain(|n| !grouped.members.contains(&n.event));
     // More than the console's table holds: some lose their row. Before
     // anything counts poses, slots or palettes, so what is not drawn costs
     // nothing in the sprite bank either.
@@ -2075,6 +2401,7 @@ fn convert_with(
         &mut layers,
         &mut notes,
         &starts,
+        &grouped,
     )?;
     let posed_set: BTreeSet<usize> = posed.iter().map(|p| p.event).collect();
     let posed_npcs: Vec<Npc> = npcs0
@@ -2384,6 +2711,15 @@ fn convert_with(
             blocks.cells[p.y as usize * map_width + p.x as usize] = p.blocks[p.start as usize];
         }
     }
+    // And the groups', after the still events' cells; their grid starts
+    // without them, as the map draws it, and the console writes them in
+    // when it enters the map with their condition met.
+    let groups_placed = crate::group::placed(
+        &groups,
+        map_width,
+        &blocks.extension[(first + extra.posed.len()).min(blocks.extension.len())..],
+        |at| blocks.cells[at],
+    );
     let substituted = substitute(
         id,
         &mut blocks,
@@ -2423,8 +2759,10 @@ fn convert_with(
             .flatten()
             .filter(|p| p.event.is_none())
             .map(|p| p.id)
+            .chain(groups.iter().flat_map(|g| g.left_out()))
             .collect(),
         lent: split.lent.iter().cloned().collect(),
+        groups: groups_placed,
         posed: posed_npcs
             .into_iter()
             .zip(posed_placed)
@@ -3510,6 +3848,7 @@ pub fn files(done: &Whole) -> Result<Files> {
             .map(|(e, keys)| (*e, keys.iter().cloned().collect()))
             .collect(),
         pictures_own: done.own_pictures,
+        groups: done.groups.clone(),
     };
     let text = serde_json::to_string(&answer).map_err(|e| Bad::answer(e.to_string()))?;
     file(ANSWER_FILE, text.as_bytes());
