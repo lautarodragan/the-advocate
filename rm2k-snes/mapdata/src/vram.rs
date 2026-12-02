@@ -60,20 +60,48 @@ pub struct Layout {
     pub veil: Option<VeilPieces>,
 }
 
-/// Where a layout puts a veil in BG3, at 2 bits: its tiles, numbered from
-/// BG3's base, and its 64x32 tilemap, which holds it whole.
+/// Where a layout puts a veil in BG3, at 2 bits: in the region it shares
+/// with BG1's tiles, right after the map's, and its 64x32 tilemap, which
+/// holds it whole.
+///
+/// The boundary is each map's: the map's 4-bit tiles go first, from BG1's
+/// base, and the veil's 2-bit ones right after them, so a map that spends
+/// little leaves the veil more and the other way round. The converter
+/// numbers the veil's tiles from the map's end and writes where they start
+/// in the veil's record —`veil3_table`, see `panorama.rs`—, which
+/// `veil3_load` in the runtime reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VeilPieces {
-    pub tiles: Piece,
+    /// The region, counted in 2-bit tiles: the layout's BG1 tiles piece,
+    /// the same words.
+    pub shared: Piece,
     /// BG3's base, in steps of 4096 words.
     pub base: u32,
     pub map: u32,
 }
 
 impl VeilPieces {
-    /// The tilemap's tile number for the veil's `k`-th tile.
-    pub fn number(&self, k: u32) -> u32 {
-        (self.tiles.base - self.base) / 8 + k
+    /// The 2-bit tiles a map that spends `units` 64-byte units of BG1
+    /// tiles takes of the region: four each.
+    pub const fn map_tiles(units: u32) -> u32 {
+        units * BYTES_PER_TILE as u32 / 16
+    }
+
+    /// Where the veil's tiles start in VRAM, in words, after a map of
+    /// `units`.
+    pub fn start(&self, units: u32) -> u32 {
+        self.shared.base + Self::map_tiles(units) * 8
+    }
+
+    /// How many 2-bit tiles a map of `units` leaves the veil.
+    pub fn room(&self, units: u32) -> u32 {
+        self.shared.count.saturating_sub(Self::map_tiles(units))
+    }
+
+    /// The tilemap's tile number for the veil's `k`-th tile, after a map
+    /// of `units`.
+    pub fn number(&self, units: u32, k: u32) -> u32 {
+        (self.start(units) - self.base) / 8 + k
     }
 }
 
@@ -470,9 +498,13 @@ pub const LAYOUT_PAINTED: Layout = Layout {
 /// picture over the whole screen, see `veil.s` in the runtime—: mode 1, with
 /// the panorama in BG2 at 4 bits as in mode 3, the map flattened in BG1 at
 /// 4 bits, and the veil in BG3 at 2, whole. Its BG1 tiles are counted in
-/// 64-byte units like the 8-bit ones', so 48 are 96 tiles.
+/// 64-byte units like the 8-bit ones'.
 ///
-/// Not a word is left over. The bank the screens over the map overwrite,
+/// BG1's tiles and the veil's share 16 KB, $2000 to $3FFF, with no fixed
+/// boundary between them: the map's go first and the veil's right after
+/// them —see [`VeilPieces`]—. BG1 and BG3 both have their base at $2000, so
+/// the region is the 1024 2-bit tiles BG3's ten bits reach, and 256 units
+/// of the map's at most. Not a word is left over. The bank the screens over the map overwrite,
 /// $2000 to $4FFF, is BG1's tiles, the veil's and the panorama's first
 /// stretch, which `load_above` uploads again on every return; the window,
 /// at BG2 index 256 as in [`LAYOUT_PANORAMA_MODE3`], and the four tilemaps
@@ -482,9 +514,10 @@ pub const LAYOUT_PAINTED: Layout = Layout {
 ///   sprites     $0000   8 KB  256 4bpp tiles      OBJ base at 0
 ///   map         $1000   4 KB  BG1's tilemap
 ///   veil map    $1800   4 KB  BG3's 64x32 tilemap: the veil, whole
-///   tiles       $2000   3 KB   96 4bpp tiles      <- the BG1 base
-///   veil        $2600  13 KB  832 2bpp tiles      <- BG3's base $2000:
-///                                                    numbers 192..1023
+///   tiles       $2000  16 KB  the map's 4bpp tiles <- the BG1 base
+///     and veil                and right after them <- BG3's base $2000:
+///                             the veil's 2bpp ones    numbers from the
+///                                                     map's end to 1023
 ///   panorama    $4000   8 KB  256 4bpp tiles      <- the BG2 base
 ///   window      $5000   8 KB  256 tiles           <- indices 256..511
 ///   panorama    $6000  10 KB  320 4bpp tiles      <- indices 512..831
@@ -495,7 +528,7 @@ pub const LAYOUT_PANORAMA_VEIL: Layout = Layout {
     name: "WINDOW_PANORAMA_VEIL",
     sprites: piece(0x0000, 256),
     map: piece(0x1000, 1),
-    tiles: piece(0x2000, 48),
+    tiles: piece(0x2000, 256),
     above: piece(0x4000, 1),
     window: piece(0x5000, 256),
     window_map: piece(0x7400, 1),
@@ -505,7 +538,7 @@ pub const LAYOUT_PANORAMA_VEIL: Layout = Layout {
         map: VRAM_ABOVE_MAP,
     }),
     veil: Some(VeilPieces {
-        tiles: piece(0x2600, 832),
+        shared: piece(0x2000, 1024),
         base: 0x2000,
         map: 0x1800,
     }),
@@ -619,7 +652,12 @@ pub fn vram_layout(tiles: u32, sprites: u32, above: u32) -> Result<&'static Layo
 /// That each layout respects the hardware and what the console assumes of
 /// it. None of this depends on the map.
 pub fn check_splits() -> Result<()> {
-    for layout in &LAYOUTS {
+    LAYOUTS.iter().try_for_each(check_layout)
+}
+
+/// [`check_splits`] for one layout.
+fn check_layout(layout: &Layout) -> Result<()> {
+    {
         let name = layout.name;
         // In words: what each thing takes, and the step its base goes in.
         // The sprite and upper-layer tiles are 4bpp, 16 words.
@@ -698,19 +736,32 @@ pub fn check_splits() -> Result<()> {
                 )));
             }
         }
-        // A veil in BG3: its tiles where BG3's ten bits reach from its
-        // base, and its tilemap in a step of its own.
+        // A veil in BG3: in the region of BG1's tiles, which it shares
+        // —see `VeilPieces`—, so it is that piece's words and starts where
+        // BG1's does; its tiles where BG3's ten bits reach from its base,
+        // which goes in steps of $1000 words (BG34NBA's nibble); and its
+        // tilemap in steps of $400 (BG3SC's six bits). After any map the
+        // veil lands on a 2-bit tile's eight words: the map's go in 32.
         if let Some(v) = &layout.veil {
-            stretches.push(("veil", v.tiles.base, v.tiles.base + v.tiles.count * 8));
             stretches.push(("veil map", v.map, v.map + WINDOW_W * WINDOW_H));
-            if v.base % 0x1000 != 0
-                || v.tiles.base < v.base
-                || v.number(v.tiles.count - 1) >= 1024
-                || v.map % 0x400 != 0
+            if v.shared.base != layout.tiles.base
+                || v.shared.count * 8 != layout.tiles.count * (BYTES_PER_TILE as u32 / 2)
             {
                 return Err(Bad::answer(format!(
-                    "LAYOUT_{name}: the veil's tiles go past what BG3 reaches, or its tilemap is \
-                     not in a step of $400 words"
+                    "LAYOUT_{name}: the veil's region is not BG1's tiles piece"
+                )));
+            }
+            if v.base % 0x1000 != 0
+                || v.shared.base < v.base
+                || v.number(0, v.shared.count - 1) >= 1024
+            {
+                return Err(Bad::answer(format!(
+                    "LAYOUT_{name}: the veil's tiles go past what BG3 reaches from its base"
+                )));
+            }
+            if v.map % 0x400 != 0 {
+                return Err(Bad::answer(format!(
+                    "LAYOUT_{name}: the veil's tilemap is not in a step of $400 words"
                 )));
             }
         }
@@ -817,24 +868,61 @@ mod tests {
         );
     }
 
-    /// The veil's layout holds Vampires Dawn's mountains —the map at 4 bits
-    /// in 67 tiles at most, 128 sprite tiles, a panorama of 576 and a veil
-    /// of 824— and is the only one of its mode: an ordinary map in mode 3
-    /// never gets it, and its veil's numbers end at BG3's last.
+    /// The veil's layout holds Vampires Dawn's mountains and its peak —the
+    /// map at 4 bits in 34 and 49 units, 128 sprite tiles, a panorama of
+    /// 576— and is the only one of its mode: an ordinary map in mode 3
+    /// never gets it. The veil starts where each map's tiles end, and its
+    /// numbers end at BG3's last.
     #[test]
     fn the_veil_layout_holds_a_veil_over_a_panorama() {
-        assert_eq!(
-            panorama_layout(5, 34, 128, 1, 576).unwrap(),
-            &LAYOUT_PANORAMA_VEIL
-        );
+        for units in [34, 49] {
+            assert_eq!(
+                panorama_layout(5, units, 128, 1, 576).unwrap(),
+                &LAYOUT_PANORAMA_VEIL
+            );
+        }
         assert_eq!(panorama_layouts(5).count(), 1);
         assert!(panorama_layouts(3).all(|l| l.veil.is_none()));
-        assert!(panorama_layout(5, 49, 128, 1, 576).is_err());
+        assert!(panorama_layout(5, 257, 128, 1, 576).is_err());
         let v = LAYOUT_PANORAMA_VEIL.veil.unwrap();
-        assert_eq!(v.number(0), 192);
-        assert_eq!(v.number(831), 1023);
+        // Today's split, 48 units, and the peak's, 49: two 4-bit tiles are
+        // eight 2-bit ones.
+        assert_eq!(v.start(48), 0x2600);
+        assert_eq!(v.number(48, 0), 192);
+        assert_eq!(v.room(48), 832);
+        assert_eq!(v.start(49), 0x2620);
+        assert_eq!(v.number(49, 0), 196);
+        assert_eq!(v.room(49), 828);
+        assert_eq!(v.number(49, 827), 1023);
+        assert_eq!(v.number(0, 0), 0);
+        assert_eq!(v.room(256), 0);
+        assert_eq!(v.room(300), 0);
         let p = LAYOUT_PANORAMA_VEIL.panorama.unwrap();
         assert_eq!(p.number(575, LAYOUT_PANORAMA_VEIL.above.base), 831);
+    }
+
+    /// Each of the veil's checks, red on a layout that breaks it.
+    #[test]
+    fn a_veil_layout_that_breaks_the_hardware_is_refused() {
+        let broken = |f: fn(&mut VeilPieces)| {
+            let mut layout = LAYOUT_PANORAMA_VEIL;
+            let mut v = layout.veil.unwrap();
+            f(&mut v);
+            layout.veil = Some(v);
+            check_layout(&layout).unwrap_err().message().to_string()
+        };
+        check_layout(&LAYOUT_PANORAMA_VEIL).unwrap();
+        // A region that is not BG1's tiles piece: longer, or elsewhere.
+        assert!(broken(|v| v.shared.count = 1025).contains("is not BG1's tiles piece"));
+        assert!(broken(|v| v.shared.base = 0x2100).contains("is not BG1's tiles piece"));
+        // BG3's base off its $1000 step, or past the region's start, or
+        // so far behind it that the last tile passes 1023.
+        assert!(broken(|v| v.base = 0x1800).contains("past what BG3 reaches"));
+        assert!(broken(|v| v.base = 0x3000).contains("past what BG3 reaches"));
+        assert!(broken(|v| v.base = 0x1000).contains("past what BG3 reaches"));
+        assert!(broken(|v| v.map = 0x1A00).contains("step of $400"));
+        // And its tilemap over another piece.
+        assert!(broken(|v| v.map = 0x1000).contains("ends at"));
     }
 
     /// The maps each one was made for, measured on A Blurred Line.

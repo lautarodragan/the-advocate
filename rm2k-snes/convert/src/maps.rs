@@ -692,13 +692,14 @@ pub fn prepare(c: &Cartridge, animations: &mut Animations, map_id: i32) -> Resul
             // one a game always got.
             painted: game.painted_maps || painting,
             veil: veil.as_ref().map(pictures::Veil::asked),
-            // What the layout of a veil over a panorama leaves the veil in
-            // BG3: see `Way::Veiled` in Wally. Only with a veil.
+            // The region the layout of a veil over a panorama shares between
+            // the map and the veil in BG3, in 2-bit tiles: see `Way::Veiled`
+            // in Wally. Only with a veil.
             veil_tiles: if veil.is_some() {
                 vram::LAYOUTS
                     .iter()
                     .filter_map(|l| l.veil)
-                    .map(|v| v.tiles.count as usize)
+                    .map(|v| v.shared.count as usize)
                     .max()
                     .unwrap_or(0)
             } else {

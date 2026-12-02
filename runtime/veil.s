@@ -124,6 +124,7 @@ BG3_MATH    = $44               ; CGADSUB: add, halved, on BG3
 V3_TILES    = 2
 V3_BYTES    = 5
 V3_MAP      = 7
+V3_VRAM     = 10
 .endif
 
 ; Its HDMA channel, 4: the big picture's wave's, which a map with its veil
@@ -247,6 +248,9 @@ found:
 ; after the panorama's, which is what every load and every return from a
 ; screen goes through. The tiles are an LZ2 stream, into `LZ2_BUFFER` as the
 ; panorama's —which went up already—; the tilemap goes from the cartridge.
+; The tiles go where the record says, right after the map's own in the
+; region BG1 and BG3 share, which is each map's: so they go after BG1's,
+; which `load_map` uploaded already.
 .proc veil3_load
 .a8
 .i16
@@ -289,7 +293,7 @@ on:
     sta A1B0
     rep #$20
 .a16
-    lda #VEIL3_VRAM_TILES
+    lda f:veil3_table + V3_VRAM, x
     sta VMADDL
     lda #.loword(LZ2_BUFFER)
     sta A1T0L
