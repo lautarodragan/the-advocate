@@ -86,6 +86,11 @@ pub struct Map {
     /// rows number them. Missing, none.
     #[serde(default)]
     pub posed: Vec<Placed>,
+    /// The groups of still events drawn into the background, each its
+    /// leader and its cells: see `group` in Wally and [`crate::posed`].
+    /// Missing, none.
+    #[serde(default)]
+    pub groups: Vec<wally::group::Placed>,
     pub movable: Vec<i64>,
     pub animates_still: Vec<i64>,
     /// The still ones that animate in another one's slot, as `[event,

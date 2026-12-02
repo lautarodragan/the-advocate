@@ -61,8 +61,9 @@
     {"id": 65, "indentation": 1, "name": "Quarry", "type": "map", "encounter_steps": 12, "encounters": [{"id": 1, "troop_id": 25}], "background_type": "specific", "background_name": "Arena"},
     {"id": 66, "indentation": 1, "name": "Ridge", "type": "map"},
     {"id": 67, "indentation": 1, "name": "Canopy", "type": "map"},
-    {"id": 68, "indentation": 1, "name": "Haze", "type": "map"}
+    {"id": 68, "indentation": 1, "name": "Haze", "type": "map"},
+    {"id": 69, "indentation": 1, "name": "Vigil", "type": "map", "background_type": "specific", "background_name": "Arena"}
   ],
   "start": {"party_map_id": 1, "party_x": 10, "party_y": 10},
-  "tree_order": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 24, 25, 29, 30, 31, 32, 33, 37, 39, 38, 40, 41, 42, 44, 45, 43, 46, 47, 48, 49, 50, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68]
+  "tree_order": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 24, 25, 29, 30, 31, 32, 33, 37, 39, 38, 40, 41, 42, 44, 45, 43, 46, 47, 48, 49, 50, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69]
 }

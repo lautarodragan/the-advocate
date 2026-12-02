@@ -110,6 +110,104 @@ pub fn posed_table(maps: &[Map]) -> Result<String> {
     Ok(out.join("\n"))
 }
 
+/// How many groups a map can have: the console keeps whether each shows in
+/// a byte of its own.
+pub const GROUPS_MAX: usize = 8;
+
+/// One record per group, [`GROUP_STRIDE`] bytes, after the map's count:
+///
+/// ```text
+///   +0 word   the leader's index in the map's event table
+///   +2 word   how many cells
+///   +4 word   where its cells start, from the map's record
+/// ```
+///
+/// and after them each group's cells, [`GROUP_CELL`] bytes each:
+///
+/// ```text
+///   +0 long   the cell of the grid in WRAM
+///   +3 word   its block with the group
+///   +5 word   and without it, as the map draws it
+/// ```
+pub const GROUP_STRIDE: usize = 6;
+pub const GROUP_CELL: usize = 7;
+
+/// The groups of still events drawn into the background —see `group` in
+/// Wally—: `group_table`, five bytes a map —its index in `map_table` and
+/// where its record is— ended by $FFFF; and each map's record, its count
+/// first. See `group_find` in the runtime's `posed.s`.
+pub fn group_table(maps: &[Map]) -> Result<String> {
+    let mut out = vec![
+        "; The groups of still events drawn into the background: see `posed.rs` in rm2k-snes-mapdata and `posed.s`."
+            .to_string(),
+        "posed_groups = 1".to_string(),
+        format!("GROUP_STRIDE = {GROUP_STRIDE}"),
+        format!("GROUP_CELL = {GROUP_CELL}"),
+        format!("GROUPS_MAX = {GROUPS_MAX}"),
+    ];
+    let mut entries = Vec::new();
+    for (number, map) in maps.iter().enumerate() {
+        if map.groups.is_empty() {
+            continue;
+        }
+        if map.groups.len() > GROUPS_MAX {
+            return Err(Bad::answer(format!(
+                "map {}: {} groups of still events drawn into the background and the console \
+                 keeps {GROUPS_MAX}",
+                map.id,
+                map.groups.len()
+            )));
+        }
+        // The console writes a group's cells into the grid, and a grid that
+        // stays in the cartridge cannot be written: see `group_cells`.
+        if map.grid_in_rom() {
+            return Err(Bad::answer(format!(
+                "map {}: {} groups of still events drawn into the background, and its grid stays \
+                 in the cartridge, where `group_cells` cannot write their blocks",
+                map.id,
+                map.groups.len()
+            )));
+        }
+        let bytes = if map.narrow() { 1 } else { 2 };
+        let width = map.size[0];
+        let mut data = vec![map.groups.len() as u8];
+        let mut cells: Vec<u8> = Vec::new();
+        let head = 1 + GROUP_STRIDE * map.groups.len();
+        for g in &map.groups {
+            data.extend_from_slice(&(g.leader as u16).to_le_bytes());
+            data.extend_from_slice(&(g.cells.len() as u16).to_le_bytes());
+            data.extend_from_slice(&((head + cells.len()) as u16).to_le_bytes());
+            for &(x, y, with, without) in &g.cells {
+                let offset = ((i64::from(y) * width + i64::from(x)) * bytes) as u32;
+                let at = if offset < 0x8000 {
+                    GRID + offset
+                } else {
+                    GRID_HIGH + offset - 0x8000
+                };
+                cells.extend_from_slice(&at.to_le_bytes()[..3]);
+                cells.extend_from_slice(&with.to_le_bytes());
+                cells.extend_from_slice(&without.to_le_bytes());
+            }
+        }
+        data.extend(cells);
+        if data.len() > 0x10000 {
+            return Err(Bad::answer(format!(
+                "map {}: its groups' record takes {} bytes, past a bank",
+                map.id,
+                data.len()
+            )));
+        }
+        let label = format!("groups_{number}");
+        out.push(block(&label, &data));
+        entries.push(format!("    .word {number}\n    .byte {}", pointer(&label)));
+    }
+    out.push(format!(".block {}", 5 * entries.len() + 2));
+    out.push("group_table:".into());
+    out.extend(entries);
+    out.push("    .word $FFFF".into());
+    Ok(out.join("\n"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,6 +266,48 @@ mod tests {
         assert_eq!(bytes[12], 7);
         assert_eq!(&bytes[13..15], &[7, 0]);
         assert_eq!(&bytes[13 + 20..13 + 22], &[8, 0]);
+    }
+
+    /// The bytes of the block `label` in `text`.
+    fn bytes_of(text: &str, label: &str) -> Vec<u8> {
+        let first = text.lines().position(|l| l == label).unwrap();
+        text.lines()
+            .skip(first + 1)
+            .take_while(|l| l.starts_with("    .byte $"))
+            .flat_map(|l| {
+                l.trim_start_matches("    .byte ")
+                    .split(',')
+                    .map(|b| u8::from_str_radix(b.trim().trim_start_matches('$'), 16).unwrap())
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// A group's record says its leader, how many cells and where they
+    /// are; each cell, its place in the grid and its blocks with the group
+    /// and without it.
+    #[test]
+    fn a_group_s_record_and_its_cells() {
+        let mut map = with_one();
+        map.posed.clear();
+        map.groups = vec![wally::group::Placed {
+            leader: 9,
+            cells: vec![(3, 1, 40, 5), (3, 2, 41, 6)],
+        }];
+        let text = group_table(&[map]).unwrap();
+        assert!(text.contains("posed_groups = 1"));
+        assert!(text.contains("    .word 0\n    .byte <(groups_0), >(groups_0), ^(groups_0)"));
+        let bytes = bytes_of(&text, "groups_0:");
+        let map = with_one();
+        let bytes_per = if map.narrow() { 1 } else { 2 };
+        let cell = |x: i64, y: i64| GRID + ((y * map.size[0] + x) * bytes_per) as u32;
+        assert_eq!(bytes[0], 1);
+        assert_eq!(&bytes[1..7], &[9, 0, 2, 0, 7, 0]);
+        assert_eq!(&bytes[7..10], &cell(3, 1).to_le_bytes()[..3]);
+        assert_eq!(&bytes[10..14], &[40, 0, 5, 0]);
+        assert_eq!(&bytes[14..17], &cell(3, 2).to_le_bytes()[..3]);
+        assert_eq!(&bytes[17..21], &[41, 0, 6, 0]);
+        assert_eq!(bytes.len(), 21);
     }
 
     #[test]

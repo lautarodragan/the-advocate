@@ -597,6 +597,9 @@ no_pages:
     stz refresh_frame
     jsr page_routes             ; which also rebuilds each event's `FLAG_AUTO`:
                                 ; the active page changed
+.ifdef posed_groups
+    jsl f:group_refresh         ; and the groups whose leader's page came or
+.endif                          ; went: posed.s
 no_refresh:
     ; The parallel common events, which in `Game_Map::Update` go before the
     ; map's events —`UpdateCommonEvents`, then `UpdateMapEvents`—.

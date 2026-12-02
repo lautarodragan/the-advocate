@@ -246,8 +246,10 @@ map_pictures = true
 # and on the Inn, map 52, whose chest is one, so a battle there has a
 # cell of the background to give back —`tests/test_inn.py`—; and on the
 # cloister and the chapel, maps 56 and 57, each with the mill's panel and a
-# door to the other —`tests/test_baked_doors.py`—.
-baked_events = [15, 19, 52, 56, 57]
+# door to the other —`tests/test_baked_doors.py`—. And on the vigil, map
+# 69, whose six mourners, each drawn past its cell on one switch, go in as
+# a group —`tests/test_vigil.py`—.
+baked_events = [15, 19, 52, 56, 57, 69]
 
 [graphics.palette_weight]
 

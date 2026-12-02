@@ -78,6 +78,10 @@ pub struct Map {
     /// written when it is so.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pictures_own: bool,
+    /// The groups of still events drawn into the background: see
+    /// [`crate::group`]. Only written when there are some.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<crate::group::Placed>,
 }
 
 /// Which way a [`Note`] goes.

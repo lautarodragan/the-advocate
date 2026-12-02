@@ -319,7 +319,7 @@ pub fn refused(m: &MapInfo, map_events: &Events, d: &Drawn) -> Option<String> {
     if m.map.all_commands().any(|c| c.code == TILE_SUBSTITUTION) {
         return Some("the map has a TileSubstitution, which names blocks".into());
     }
-    if !m.posed.is_empty() {
+    if !m.posed.is_empty() || !m.groups.is_empty() {
         return Some("the map draws still events into its background's cells".into());
     }
     let animation: usize = d.runs.iter().flat_map(|r| &r.drawings).map(Vec::len).sum();

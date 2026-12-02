@@ -238,6 +238,9 @@ set:
 .ifdef posed_stills
     jsl f:posed_find            ; and its events drawn into the background: posed.s
 .endif
+.ifdef posed_groups
+    jsl f:group_find            ; and its groups of them: posed.s
+.endif
     ; The grid, to WRAM, before anyone asks about a cell: it comes compressed.
     ; See `GRID`.
     jsl f:lz2_grid + FAST
@@ -263,6 +266,9 @@ set:
     jsr clear_parallel
     jsl f:applied_forget        ; every row is set up again
     jsr page_routes             ; and the move routes of the active pages themselves
+.ifdef posed_groups
+    jsl f:group_enter           ; and the groups whose leader has a page, into
+.endif                          ; the grid before the window: posed.s
     ; The actor table belongs to this map, so where the leader's poses fall
     ; changes when changing map even if the party is the same.
     jsr pick_hero_graphic
@@ -433,6 +439,9 @@ tint_later:
     jsl f:lz2_grid + FAST
 .ifdef posed_stills
     jsl f:posed_sync            ; with the cells its events showed: posed.s
+.endif
+.ifdef posed_groups
+    jsl f:group_sync            ; and the groups that showed: posed.s
 .endif
     jsr fill_window
     jmp back_to_map

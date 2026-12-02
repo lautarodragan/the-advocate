@@ -125,6 +125,9 @@ pub struct Wants<'a> {
     /// —see [`spill`]—; `None`, only inside it.
     pub standing: Option<&'a [Standing]>,
     pub height: usize,
+    /// The cells a group of still events draws on —see [`crate::group`]—:
+    /// their blocks are the group's, which the console writes whole.
+    pub grouped: &'a BTreeSet<usize>,
 }
 
 /// Whether every pixel a pose draws is inside the 16x16 of its cell.
@@ -201,7 +204,7 @@ pub fn shifted(frame: &Picture, (dx, dy): (i32, i32)) -> Picture {
 /// The events of the map named by a command that moves or flashes them,
 /// by index; `None` if a common event does it to "this event", which can
 /// be anyone that calls it.
-fn named(events: &[Event], common: &[(i32, Vec<i32>)]) -> Option<BTreeSet<usize>> {
+pub(crate) fn named(events: &[Event], common: &[(i32, Vec<i32>)]) -> Option<BTreeSet<usize>> {
     let targets = |code: i32, params: &[i32]| -> Vec<i32> {
         match code {
             SET_EVENT_LOCATION | FLASH_SPRITE => params.iter().take(1).copied().collect(),
@@ -366,6 +369,9 @@ pub fn spill(
         if wants.apart.contains(&wants.lower[at]) || wants.apart.contains(&wants.upper[at]) {
             return Err("it is drawn past its cell onto a cell a substitution swaps");
         }
+        if wants.grouped.contains(&at) {
+            return Err("it is drawn past its cell onto a group's");
+        }
     }
     // Who can be behind it.
     let by_id = |id: i32| events.iter().position(|e| e.id == id);
@@ -460,7 +466,7 @@ fn in_cell(x: usize, y: usize) -> bool {
 /// and that one stands as close as the event's own neighbour. On A Blurred
 /// Line's Hover-Tram, 3 px of a seated person's 120 past the cell fall on
 /// the cell to its left.
-fn covers(
+pub(crate) fn covers(
     at: usize,
     risen: bool,
     pixels: &[(i64, i64)],
@@ -502,7 +508,7 @@ fn always_there(event: &Event, npc: &Npc) -> bool {
 
 /// The event drawn into the background, and whether its poses fit their
 /// cell —moved, if they have to—; or why it cannot be.
-fn why_not(
+pub(crate) fn why_not(
     drawer: &mut Drawer,
     event: &Event,
     npc: &Npc,
@@ -566,6 +572,9 @@ fn why_not(
     let at = npc.y as usize * wants.width + npc.x as usize;
     if wants.apart.contains(&wants.lower[at]) || wants.apart.contains(&wants.upper[at]) {
         return Ok(Err("a substitution swaps its cell"));
+    }
+    if wants.grouped.contains(&at) {
+        return Ok(Err("a group draws on its cell"));
     }
     // The poses: each page's, and the four facings of its column if a route
     // turns it.
