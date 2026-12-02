@@ -92,6 +92,9 @@ LINE_EXCEPTIONS = {
 # sprite bank holds; its People3 is EasyRPG's RTP file, as above, and a map
 # names its CharSets in data, not in comments.
 EXCEPTIONS.add("test-game/src/maps/Map0049.json")
+# And the vigil, map 69, whose mourners wear People3's, EasyRPG's RTP file
+# too.
+EXCEPTIONS.add("test-game/src/maps/Map0069.json")
 
 # Files that are not text, or that are not ours: the pictures, the test
 # game's music and sounds, and the lock.
