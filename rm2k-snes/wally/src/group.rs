@@ -31,8 +31,9 @@
 //! may run: a touch page of the trail's stays a touch page. The ones the
 //! console's RAM leaves out are painted with their group, which is all they
 //! were. A group needs one member drawn past its cell —one that fits it is
-//! [`crate::posed`]'s, at a block per pose— and one in the table, its
-//! leader.
+//! [`crate::posed`]'s, at a block per pose—, one in the table, its
+//! leader, and two members at least: a single one is cheaper as an
+//! object than a window built again each time it comes or goes.
 //!
 //! **What would be drawn wrong, and so is refused**: a character that can
 //! stand behind a member, which RM2k draws under it and the background
@@ -56,6 +57,9 @@ use std::collections::{BTreeMap, BTreeSet};
 /// what may, can go away without the others.
 const ERASE_EVENT: i32 = 12320;
 const CALL_EVENT: i32 = 12330;
+
+/// The fewest members a group takes: see [`select`].
+pub const MIN_MEMBERS: usize = 2;
 
 /// One of a group.
 #[derive(Clone, Debug)]
@@ -325,6 +329,14 @@ pub fn select(
         // One drawn past its cell, or `posed` draws them all, a block per
         // pose; and one in the table, whose page the console asks.
         if members.iter().all(fits) {
+            continue;
+        }
+        // And two at least: each time the condition changes the console
+        // builds the window again, some 280 lines once, where one object
+        // costs it a line or two a frame —the trail's 72 cost `build_oam`
+        // 87—. A Blurred Line's map 118 has one such event, and it stays
+        // an object.
+        if members.len() < MIN_MEMBERS {
             continue;
         }
         let Some(leader) = members.iter().filter_map(|m| m.event).min() else {
