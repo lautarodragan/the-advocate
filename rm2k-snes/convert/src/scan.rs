@@ -465,6 +465,20 @@ pub fn party_changes(maps: &[&GameMap], scan: &Scan) -> Result<Vec<Vec<Vec<Batch
 /// car chase— does not leave a map to be entered with nobody, and taking
 /// it as one made every actor some page adds a leader, with a palette of
 /// their own on each map that shows them as an event.
+///
+/// And a fourth way: each page on its own from **the party it presumes**,
+/// the actors it removes before adding them, and only an actor the page
+/// itself adds counts as its leader. A party built across maps is out of
+/// reach of the three above: Vampires Dawn's intro leaves the Boy alone
+/// through two maps' pages, and the Introhaus' page that adds Asgar and
+/// removes the Boy, played from the cartridge's party, left Unsichtbar
+/// leading, so Asgar walked undrawn from there on. The presumed actors
+/// themselves do not count: in which order they stood is not known, and
+/// whoever puts them in front is another page, which counts them. Playing
+/// every page from every party some page leaves, to a fixed point, saw it
+/// too, but ignoring the story's order it made eight of ABL's actors
+/// leaders that never lead, each with a palette where it stands as an
+/// event.
 pub fn possible_leaders(changes: &[Vec<Vec<Batch>>], party: &[i32]) -> Vec<i32> {
     let play = |state: &mut PartyState, batch: &[(i32, i32)]| {
         for &(operation, actor) in batch {
@@ -499,10 +513,44 @@ pub fn possible_leaders(changes: &[Vec<Vec<Batch>>], party: &[i32]) -> Vec<i32> 
             }
         }
     }
+    for page in changes.iter().flatten() {
+        let (presumed, added) = presumed_party(page);
+        if presumed.is_empty() {
+            continue;
+        }
+        let mut state = PartyState::new(&presumed);
+        for batch in page {
+            play(&mut state, batch);
+            if let Some(leader) = state.leader() {
+                if added.contains(&leader) && !actors.contains(&leader) {
+                    actors.push(leader);
+                }
+            }
+        }
+    }
     actors
 }
 
-/// The first of [`possible_leaders`]' three ways alone: each map's pages
+/// The party a page presumes —the actors it removes before it adds them,
+/// in that order, as many as fit— and the actors it adds. See
+/// [`possible_leaders`]' fourth way.
+fn presumed_party(page: &[Batch]) -> (Vec<i32>, BTreeSet<i32>) {
+    let mut presumed = Vec::new();
+    let mut added = BTreeSet::new();
+    for &(operation, actor) in page.iter().flatten() {
+        if operation == PARTY_REMOVE {
+            if !added.contains(&actor) && !presumed.contains(&actor) {
+                presumed.push(actor);
+            }
+        } else {
+            added.insert(actor);
+        }
+    }
+    presumed.truncate(rm2k_snes_mapdata::engine::PARTY_MAX as usize);
+    (presumed, added)
+}
+
+/// The first of [`possible_leaders`]' ways alone: each map's pages
 /// in file order on one party, reset to `party` at each map. It is what
 /// the parties the test pages start with are played with —see the
 /// converter—: those parties are the tests', not the game's, and played
@@ -795,6 +843,51 @@ mod tests {
         let maps = [&chase];
         let changes = party_changes(&maps, &everything_compiles(&maps)).unwrap();
         assert_eq!(possible_leaders(&changes, &[5]), [5, 20]);
+    }
+
+    #[test]
+    fn a_page_leads_from_the_party_it_presumes() {
+        // Vampires Dawn's intro, which taro found playing on 2026-12-03: the
+        // game starts with Unsichtbar (6); map 3 adds Valnar (1) and the Boy
+        // (12) and takes Unsichtbar out, map 14 takes Valnar out, and the
+        // Introhaus' page adds Asgar (2) and takes the Boy out. Played per
+        // map from the cartridge's party, Asgar goes in behind Unsichtbar
+        // and never leads; the page presumes the Boy, and from him Asgar is
+        // left alone.
+        let three = map(
+            3,
+            vec![vec![
+                party(PARTY_ADD, 1),
+                party(PARTY_REMOVE, 6),
+                party(PARTY_ADD, 12),
+                party(PARTY_REMOVE, 6),
+            ]],
+        );
+        let fourteen = map(14, vec![vec![party(PARTY_REMOVE, 1), party(PARTY_ADD, 12)]]);
+        let introhaus = map(27, vec![vec![party(PARTY_ADD, 2), party(PARTY_REMOVE, 12)]]);
+        let maps = [&three, &fourteen, &introhaus];
+        let changes = party_changes(&maps, &everything_compiles(&maps)).unwrap();
+        let leaders = possible_leaders(&changes, &[6]);
+        assert!(leaders.contains(&2), "Asgar never leads: {leaders:?}");
+        // The presumed actors do not lead for being presumed: whoever stood
+        // in front of them is not known. ABL's map 148 takes DummyHero (10)
+        // out, puts Talan (14) in, and takes the three villagers out one by
+        // one, each in a batch of its own: Talan leads, the villagers do not.
+        let shrine = map(
+            148,
+            vec![vec![
+                party(PARTY_REMOVE, 10),
+                party(PARTY_ADD, 14),
+                cmd(WAIT, &[20]),
+                party(PARTY_REMOVE, 27),
+                cmd(WAIT, &[20]),
+                party(PARTY_REMOVE, 28),
+                party(PARTY_REMOVE, 29),
+            ]],
+        );
+        let maps = [&shrine];
+        let changes = party_changes(&maps, &everything_compiles(&maps)).unwrap();
+        assert_eq!(possible_leaders(&changes, &[10]), [10, 14]);
     }
 
     #[test]
