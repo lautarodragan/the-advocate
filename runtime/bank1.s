@@ -218,6 +218,11 @@ save_table:
     .word timer_sec, 5          ; seconds, sub, whether it runs and whether it shows
     .word gold, 3
     .word .loword(switches), SWITCH_BYTES
+    ; And the page that was running when it was saved, with the call stack,
+    ; which goes on when it is loaded, as in RM2k: see `save_menu` in
+    ; save_game.s. Before the songs, so the tests that count back from the
+    ; end to them do not move.
+    .word FG_ACTIVE, FG_SAVED_BYTES
     ; The battle's and the victory's songs a `ChangeSystemBGM` gave, and the
     ; level the song plays at, which RM2k saves too: see bgm_level.s. Before
     ; the song and not after it, where the tests count from the end of the

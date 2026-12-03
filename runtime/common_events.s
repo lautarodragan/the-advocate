@@ -22,8 +22,8 @@
 ; event and a troop's page paste what they call, and the three places that
 ; run them put the depth at zero while they do and give it back after
 ; —`parallel_tick`, `compar_tick`, `ba_t_page`—, so that their `OP_DONE`
-; ends their page and not the frame the foreground was in. **It does not
-; travel in the save**: the menu does not open with a page running.
+; ends their page and not the frame the foreground was in. It travels in the
+; save with the page an `OpenSaveMenu` saved in: see `save_menu`.
 ;
 ; Eight levels. The deepest chain of calls in the eight games measured on
 ; 2026-10-15 is six, Frozen World's battle round (map 1, `CombatController`
@@ -41,10 +41,21 @@ CALL_ENTRY = 5
 CALL_LEVELS = 8
 .pushseg
 .segment "BSS"
+; The page an `OpenSaveMenu` saves the game in, right before the stack:
+; the two go in the save as one line of `save_table`. See save_game.s.
+FG_ACTIVE:  .res 1      ; 1 if the save carries a page, 0 if not
+FG_CODE:    .res 3      ; its `code_ptr`
+FG_CUR:     .res 2      ; and its cursor: the command after the save
+FG_RUNNING: .res 2      ; `ev_running`
+FG_CARRY:   .res 2      ; `CARRY_MAP`
+FG_FACE:    .res 3      ; `MSG_FACE` and `MSG_FACE_RIGHT`
 call_depth: .res 1
 call_stack: .res CALL_LEVELS * CALL_ENTRY
 .popseg
 .assert call_stack = call_depth + 1, error, "the custom menu saves the depth and the stack as one block"
+; The block `save_table` copies: the page and the stack.
+FG_SAVED_BYTES = 1 + 3 + 2 + 2 + 2 + 3 + 1 + CALL_LEVELS * CALL_ENTRY
+.assert call_stack + CALL_LEVELS * CALL_ENTRY - FG_ACTIVE = FG_SAVED_BYTES, error, "the saved page and the stack go in the save as one block"
 
 ; Starts the first automatic common event whose switch is on, if the
 ; foreground interpreter is free: `Game_Map::UpdateForegroundEvents`, which

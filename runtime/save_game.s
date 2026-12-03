@@ -84,7 +84,7 @@ SRAM_DATA = SRAM_WINDOW + $0A
 ; ROM checks it**: `save_game` compares against what `save_copy`
 ; ended with and panics if they differ. Duplicating a number nobody verifies
 ; is the kind of bug this repo has already paid for three times.
-SAVE_BYTES = 2 + 2 + 1 + 2 + 2 + 2 + 6 + 3 + 1 + 5 + 3 + SWITCH_BYTES + 2 * SYS_SONG_BYTES + 4 + 1 + 2 + 1 + 1 + 1 + 1 + VARIABLES_N * 2 + 1 + ITEMS_N + ITEMS_N + 1 + 1 + ACTORS_N * 10 + ACTORS_N * 2 + ACTORS_N * 2 + ACTORS_N + ACTORS_N * 8 + 4 + SKILL_BYTES + EXP_K * GROWTH_BYTES + 4 + 6 + WINDOW_SAVE_BYTES + NAME_SLOTS + EXP_K * 4
+SAVE_BYTES = 2 + 2 + 1 + 2 + 2 + 2 + 6 + 3 + 1 + 5 + 3 + SWITCH_BYTES + FG_SAVED_BYTES + 2 * SYS_SONG_BYTES + 4 + 1 + 2 + 1 + 1 + 1 + 1 + VARIABLES_N * 2 + 1 + ITEMS_N + ITEMS_N + 1 + 1 + ACTORS_N * 10 + ACTORS_N * 2 + ACTORS_N * 2 + ACTORS_N + ACTORS_N * 8 + 4 + SKILL_BYTES + EXP_K * GROWTH_BYTES + 4 + 6 + WINDOW_SAVE_BYTES + NAME_SLOTS + EXP_K * 4
 ; Where the party lands inside the saved game: after the position, the
 ; direction, the cell and the map. The slot screen reads it from the SRAM to
 ; show the leader's name and the faces. It is the same sum as above, cut at the
@@ -433,12 +433,75 @@ no:
     rtl
 .endproc
 
-; `OpenSaveMenu`, for `op_save` in bank 0: the slot screen in save mode and,
-; if a slot is picked, the save to it. Then the cursor's colours and an
-; erased map come back; `op_save` puts the map back.
+
+; --- the page that was running when the game was saved ----------------------
+;
+; RM2k's saved game carries the foreground interpreter: `SaveEventExecState`,
+; the stack of frames with each one's commands, the index of the next one
+; and its event —`foreground_event_execstate` in easyrpg's `game_map.cpp`—.
+; Loading it, the page that ran the `OpenSaveMenu` goes on with the command
+; after it: Vampires Dawn saves in the middle of its intro with the screen
+; tinted black, and what brings it back is the rest of that page.
+;
+; Here that is `FG_ACTIVE` to `FG_FACE`, in common_events.s right before
+; the call stack, and copied by `save_table` with it as one line: whether
+; there is a page, its `code_ptr` and cursor, whose page it is, which map's
+; bytecode `CODE_CARRY` holds —the page may have come from another map with
+; a `Teleport`: see `code_carry_before`—, and the face the page holds until
+; it ends —see `face_forget`—. They are copies and not the variables
+; themselves because loading writes the save before the map is loaded, and
+; `enter_map` has to load it with no page running: with one,
+; `code_carry_before` would read its bytecode from a WRAM that does not hold
+; it yet, and `clear_waits` puts `ev_running` at none. The call stack does
+; go as it is: nothing reads it with no page running.
+;
+; A code pointer into WRAM or the cartridge is safe to save: a saved game
+; from another build does not load —`slot_of_this_format`—, and in this one
+; a map's bytecode lands at the same address every time it is loaded.
+;
+; Only the foreground's, and only from `OpenSaveMenu`: a save from the pause
+; menu has no page running. RM2k also saves each map event's parallel page;
+; here those start over with the map, as after any teleport.
+;
+; `FG_ACTIVE` is 1 only while the slot screen is up and between a load and
+; `fg_resume`: boot clears it, and so do `save_menu` and `fg_resume` after
+; it, so a save from the menu says "none" and a new game finds none.
+.pushseg
+.segment "FAR4"
+
+; `OpenSaveMenu`, for `op_save` in bank 0, with Y on the command after it:
+; the page into the `FG_` copies, the slot screen in save mode and, if a
+; slot is picked, the save to it. Then the cursor's colours and an erased
+; map come back; `op_save` puts the map back. A parallel page's or a troop
+; page's —`pair_ev` not `$FF`— is not the foreground's, and saves none, as
+; their state is not saved either.
 .proc save_menu
 .a8
 .i16
+    lda pair_ev
+    cmp #$FF
+    bne the_screen
+    rep #$20
+.a16
+    tya
+    sta f:FG_CUR
+    lda code_ptr
+    sta f:FG_CODE
+    lda f:ev_running
+    sta f:FG_RUNNING
+    lda f:CARRY_MAP
+    sta f:FG_CARRY
+    lda f:MSG_FACE
+    sta f:FG_FACE
+    sep #$20
+.a8
+    lda code_ptr + 2
+    sta f:FG_CODE + 2
+    lda f:MSG_FACE_RIGHT
+    sta f:FG_FACE + 2
+    lda #1
+    sta f:FG_ACTIVE
+the_screen:
     lda #1                      ; save mode
     jsl f:slots_screen
     cmp #$FF
@@ -446,9 +509,54 @@ no:
     sta slot
     jsl f:save_game
 cancelled:
+    lda #0
+    sta f:FG_ACTIVE             ; it was the save's: see above
     ; The cursor's colours went in the sprites' palette 0, as on the pause
     ; menu, which puts them back the same way: see `menu_bar_upload`.
     jsl f:menu_exp_close
     jsl f:screen_unerase        ; the map comes back even if an event erased it
     rtl
 .endproc
+.assert MSG_FACE_RIGHT = MSG_FACE + 2, lderror, "the face is copied as three bytes"
+
+; At the end of boot, with the map loaded —the saved game's, or a new
+; game's—: the page the loaded game carries goes on, on the loop's first
+; frame, as `Scene_Map` does with `foreground_event_execstate`. The map's
+; autostart pages were marked by `enter_map` and wait for it to end, as in
+; RM2k.
+.proc fg_resume
+.a8
+.i16
+    lda f:FG_ACTIVE
+    bne has
+    rtl
+has:
+    lda #0
+    sta f:FG_ACTIVE
+    rep #$20
+.a16
+    lda f:FG_CODE
+    sta code_ptr
+    lda f:FG_CUR
+    sta ev_cur
+    stz ev_waiting
+    lda f:FG_RUNNING
+    sta f:ev_running
+    lda f:FG_CARRY
+    sta f:CARRY_MAP
+    lda f:FG_FACE
+    sta f:MSG_FACE
+    sep #$20
+.a8
+    lda f:FG_CODE + 2
+    sta code_ptr + 2
+    lda f:FG_FACE + 2
+    sta f:MSG_FACE_RIGHT
+    lda #1
+    sta ev_active
+    ; And the bytecode of a page that came from another map, which loading
+    ; the saved one did not bring: nothing if `CARRY_MAP` is none.
+    jsl f:code_carry_after + FAST
+    rtl
+.endproc
+.popseg
