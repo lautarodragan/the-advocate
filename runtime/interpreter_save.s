@@ -32,6 +32,10 @@
 ; with garbage": the test ROM had no title, and without a title the converter
 ; emitted the slot screen as one filler byte with `SLOT_TILES` at zero.
 ; Today it goes in every ROM.
+;
+; **And the page is saved with the game**, on the command after this one,
+; as RM2k's `SaveEventExecState` does: loading it, it goes on from there.
+; `save_menu` takes the cursor from Y: see save_game.s.
 .proc op_save
     phy
     jsl f:save_menu             ; in save_game.s

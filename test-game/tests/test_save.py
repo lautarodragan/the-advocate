@@ -26,8 +26,8 @@ import pytest
 from rm2k_snes_harness import core_name, golden
 
 from play import (CAMP, CAMP_LANDING, MEADOW, START, boot, cursor_to,
-                  forget_saves, load, pass_title, save_at_the_camp, screen_opened, tap,
-                  to_the_camp)
+                  forget_saves, load, pass_title, playing, save_at_the_camp,
+                  screen_opened, tap, to_the_camp)
 
 # A switch of the camp's, 1750-1759 —the ROM's switch table ends at 2047—,
 # turned on from outside before saving: setup, like the lock below. What is
@@ -89,6 +89,41 @@ def test_new_game_ignores_the_saved_game(camp):
     camp.until("control", camp.has_control, 600)
     assert camp.map_() == MEADOW and camp.cell() == START
     assert not camp.switch(SWITCH), "New Game loaded the saved switch"
+
+
+# The tester's two cases that save in the middle of their page, and the map
+# each saves on: `saved-mid-page` on the meadow, where it runs, and
+# `saved-after-a-teleport` on the garden, map 2, after a `Teleport` there
+# —its page goes on in the meadow's bytecode, carried: see
+# `code_carry_before` in the runtime—. Each sets variable 2700 to 1, opens
+# the slot screen, and then sets it to 2, waits and turns switch 1980 on.
+SAVED_MID_PAGE = {"saved-mid-page": MEADOW, "saved-after-a-teleport": 2}
+
+
+@pytest.mark.parametrize("case", sorted(SAVED_MID_PAGE))
+def test_a_page_that_saved_goes_on_after_loading(core, case):
+    """RM2k's saved game carries the page that was running —its
+    `SaveEventExecState`—, and loading it the page goes on with the command
+    after `OpenSaveMenu`, as Vampires Dawn's intro needs. So the game loads
+    with variable 2700 at the 1 it was saved with, and the page sets it to
+    2 and turns 1980 on again, as it did before the reset."""
+    if core_name(core) == "bsnes":
+        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
+    sess = playing(core, case)
+    try:
+        sess.screen_up()
+        sess.choose()                   # the first slot
+        sess.until("the page over", lambda: sess.switch(1980), 600)
+        assert sess.variable(2700) == 2
+        load(sess)
+        assert sess.map_() == SAVED_MID_PAGE[case], (
+            "the game came back on map %d" % sess.map_())
+        assert sess.switch(1980) and sess.variable(2700) == 2, (
+            "the page that saved did not go on after loading: variable 2700 "
+            "is %d and switch 1980 %s"
+            % (sess.variable(2700), "on" if sess.switch(1980) else "off"))
+    finally:
+        forget_saves(sess)
 
 
 def test_the_locked_direction_comes_back(camp):

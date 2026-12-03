@@ -336,7 +336,7 @@ label = "Events"
 cases = ["branch", "branch-switched", "branch-skipped", "labels",
          "nested-calls", "switches-past-1023", "parallel-teleport",
          "tileset", "missing-teleport", "teleport-mid-step",
-         "saving-by-commons"]
+         "saving-by-commons", "saved-mid-page", "saved-after-a-teleport"]
 
 [[tester.group]]
 label = "Maps"

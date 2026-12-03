@@ -462,6 +462,7 @@ party_ready:
     jsl f:pic_clear + FAST      ; RAM starts with garbage
     lda #0
     sta f:GO_WAIT               ; the harness looks at it: see game_over.s
+    sta f:FG_ACTIVE             ; and no saved page yet: see `fg_resume`
     ; The slot screen's flag too: with $55 the harness would see it open from
     ; the reset. That is what happened on 2026-09-10 with the two counters
     ; that "gave 85": they were reading the emulator's garbage.
@@ -608,6 +609,9 @@ wait_boot:
     ; cases of the suite —which count frames from the reset— never learn that
     ; this exists.
     jsl f:title_screen
+    ; With the map loaded, whether from the title or not: the page the loaded
+    ; game was saved in goes on, if it was. See save_game.s.
+    jsl f:fg_resume
     rtl
 .endproc
 

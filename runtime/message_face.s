@@ -47,7 +47,8 @@ FACE_CELLS_BYTES = 2 * 6 * 6 * 2
 ; The face RM2k's `Game_System` would hold: its place in `message_face_ptr`,
 ; $FFFF for none, and whether it goes on the right. Reset clears them, and
 ; `face_forget` the face; they
-; do not travel in the save (the divergence says so).
+; travel in the save only with the page an `OpenSaveMenu` saved in
+; —`save_menu`—, and otherwise not (the divergence says so).
 MSG_FACE:       .res 2
 MSG_FACE_RIGHT: .res 1
 ; What the HDMA writes, four bytes a line —CGADD twice, then the colour—:
