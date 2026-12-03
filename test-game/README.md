@@ -560,7 +560,9 @@ which only that game had:
     test_save.py        the camp's save point: the slot chosen and no
                         other, cancel, the switches and a locked hero
                         through a reset, the four slots in the SRAM, the
-                        slot screen's goldens, and down held there
+                        slot screen's goldens, and down held there; and
+                        a page that saved going on after loading, on its
+                        map and after a teleport
     test_save_slots.py  a torn slot, and a save from another build, on the
                         slot screens
     test_repeat.py      a held arrow in the pause menu, 23 frames and then

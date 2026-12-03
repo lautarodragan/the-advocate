@@ -1,0 +1,10 @@
+{
+  "event_commands": [
+    {"code": "ControlVars", "parameters": [0, 2700, 2700, 0, 0, 1, 0]},
+    {"code": "Teleport", "parameters": [2, 10, 10, 0]},
+    {"code": "OpenSaveMenu"},
+    {"code": "ControlVars", "parameters": [0, 2700, 2700, 0, 0, 2, 0]},
+    {"code": "Wait", "parameters": [5]},
+    {"code": "ControlSwitches", "parameters": [0, 1980, 1980, 0]}
+  ]
+}
