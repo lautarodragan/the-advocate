@@ -256,6 +256,7 @@ pub fn convert(layers: &Layers, window_colors: usize, ask: &PanoramaAsk) -> Resu
             used,
             budget: palettes.len() * (COLORS_PER_PALETTE - 1),
             merges,
+            drawings: all.len(),
             runs,
         },
         above,

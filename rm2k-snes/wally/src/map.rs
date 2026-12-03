@@ -337,9 +337,18 @@ fn same_split(without: &Converted, with: &Converted, decor: bool) -> bool {
 }
 
 /// The pixels of `without`'s background whose colour `with` merges into
-/// another: those of its own colours, as 5-bit channels, `with` lost.
+/// another: those of its own colours, as 5-bit channels, `with` lost, as
+/// many as are seen at once.
 fn ground_lost(without: &Converted, with: &Converted) -> u64 {
-    lost_ground(without, with).iter().map(|m| m.pixels).sum()
+    let counted = lost_ground(without, with).iter().map(|m| m.pixels).sum();
+    seen_at_once(counted, with.background.drawings)
+}
+
+/// Of the pixels a merge counts over all the drawings of a map's animation,
+/// those on screen on average: a still pixel is counted once per drawing
+/// and seen once, whether the map has animated tiles elsewhere or not.
+fn seen_at_once(counted: u64, drawings: usize) -> u64 {
+    counted.div_ceil(drawings as u64)
 }
 
 /// The merges of `with` whose colour was one of `without`'s background.
@@ -411,11 +420,13 @@ fn only_the_split_moved(without: &Converted, with: &Converted) -> bool {
 }
 
 /// The most pixels of the ground's own colours that painting decoration into
-/// the background may merge into others, and still go: four RM2k cells, the
-/// same "little" as [`crate::layers::ABOVE_LOST_MAX`]. Measured on Vampires
-/// Dawn's map 95 on 2026-10-06: the river, opaque, costs 204 pixels of its
-/// ground; blended against its cells, 1557, so it does not go blended.
-pub const GROUND_LOST_MAX: u64 = 4 * 16 * 16;
+/// the background may merge into others, and still go, in pixels seen at
+/// once ([`seen_at_once`]). Set on Vampires Dawn's map 95 on 2026-10-06: the
+/// river, opaque, costs 204 pixels of its ground; blended against its cells,
+/// 1557, so it does not go blended. Those two, and the limit of four RM2k
+/// cells between them, counted the water's three drawings together, hence
+/// the third: it still keeps that river out.
+pub const GROUND_LOST_MAX: u64 = 4 * 16 * 16 / 3;
 
 /// The events baked into the map: by event, its cell and its tile id.
 type Baked = BTreeMap<usize, (usize, i32)>;
@@ -784,7 +795,7 @@ fn group_events(
                 "  map {id}: WARNING, the groups' colours take {} of the ground's, merged into \
                  their nearest: {} of its pixels move, {}",
                 merged.len(),
-                merged.iter().map(|m| m.pixels).sum::<u64>(),
+                ground_lost(&layers.converted, &best.converted),
                 merged
                     .iter()
                     .map(|m| format!("{} as {}", five(&m.victim), five(&m.target)))
@@ -3858,6 +3869,18 @@ pub fn files(done: &Whole) -> Result<Files> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_still_pixel_counts_once_whatever_the_map_animates() {
+        // Klennar, Vampires Dawn's map 6: 121 still pixels, three drawings.
+        assert_eq!(seen_at_once(121, 1), 121);
+        assert_eq!(seen_at_once(3 * 121, 3), 121);
+        // Wrong in one drawing of three: a third, rounded up.
+        assert_eq!(seen_at_once(4, 3), 2);
+        // Weg's river, which the limit is set on: opaque in, blended out.
+        assert!(seen_at_once(204, 3) <= GROUND_LOST_MAX);
+        assert!(seen_at_once(1557, 3) > GROUND_LOST_MAX);
+    }
 
     fn keys(names: &[(&str, i32)]) -> BTreeSet<Key> {
         names.iter().map(|(n, i)| ((*n).to_string(), *i)).collect()

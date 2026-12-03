@@ -112,7 +112,11 @@ pub struct Background {
     pub used: usize,
     /// How many entries the layer above left it.
     pub budget: usize,
+    /// Their `pixels` are counted over all the [`Background::drawings`].
     pub merges: Vec<Merge>,
+    /// How many drawings of the map its colours were counted over: the base
+    /// one and those of its animation.
+    pub drawings: usize,
     pub cells: usize,
     pub runs: Vec<Run>,
 }
@@ -646,6 +650,7 @@ fn convert_background(
             used: palette.len(),
             budget,
             merges,
+            drawings: 1 + drawings.iter().map(|(_, gs)| gs.len()).sum::<usize>(),
             runs,
         },
         pictures,

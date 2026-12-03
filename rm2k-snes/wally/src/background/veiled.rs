@@ -246,6 +246,7 @@ pub fn convert(
             used,
             budget: palettes.len() * (COLORS_PER_PALETTE - 1),
             merges,
+            drawings: all.len(),
             runs,
         },
         above,
