@@ -278,3 +278,19 @@ fn when_not_all_fit_the_ones_the_ram_left_out_go_first() {
     assert_eq!(events(&map), vec![0]);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_map_that_fits_no_layout_without_them_still_takes_them() {
+    // The layouts hold less than the map has before any decoration: its
+    // tiles are fused afterwards, and the decoration is not refused for it.
+    let dir = scratch("no-room");
+    let placed = json!([
+        {"id": 1, "x": 2, "y": 2, "pages": [page("Roof", 0, 2, 0)]},
+    ]);
+    let (dump, pictures) = game(&dir, placed);
+    let on = json!({"decorative": true, "layouts": [[1, 256, 1]]});
+    let (map, _, _) = convert(&dir, &dump, &pictures, on);
+    assert_eq!(map["decorative"], json!([0]));
+    assert!(events(&map).is_empty());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

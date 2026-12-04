@@ -361,25 +361,33 @@ fn decor_fits(
         return same_split(without, with, true);
     }
     let pano = |c: &Converted| c.panorama.as_ref().map(|p| (p.kept, p.tiles.len()));
-    let background = with.background.tiles.len() / 64;
-    let above = with.above.tiles.len() / 32;
-    let room = match (&with.panorama, &request.panorama) {
-        (Some(shown), Some(budget)) => {
-            let mode = shown.mode.number();
-            budget.layouts.is_empty()
-                || budget
-                    .layouts
-                    .iter()
-                    .any(|l| l.mode == mode && l.background >= background && l.above >= above)
-        }
-        _ => {
-            request.layouts.is_empty()
-                || request
-                    .layouts
-                    .iter()
-                    .any(|&(b, _, a)| b >= background && a >= above)
+    let room = |c: &Converted| {
+        let background = c.background.tiles.len() / 64;
+        let above = c.above.tiles.len() / 32;
+        match (&c.panorama, &request.panorama) {
+            (Some(shown), Some(budget)) => {
+                let mode = shown.mode.number();
+                budget.layouts.is_empty()
+                    || budget
+                        .layouts
+                        .iter()
+                        .any(|l| l.mode == mode && l.background >= background && l.above >= above)
+            }
+            _ => {
+                request.layouts.is_empty()
+                    || request
+                        .layouts
+                        .iter()
+                        .any(|&(b, _, a)| b >= background && a >= above)
+            }
         }
     };
+    // A map that fits no layout without them has its tiles fused into the
+    // ones most like them afterwards, as with decorations below the hero,
+    // whose rule never counted tiles: its loss is not this one's to judge.
+    // Vampires Dawn's map 57 has 609 background tiles and 130 above before
+    // any decoration, and the cartridge's layouts hold 544 and 128 at most.
+    let room = room(with) || !room(without);
     without.way == with.way
         && room
         && pano(without) == pano(with)
