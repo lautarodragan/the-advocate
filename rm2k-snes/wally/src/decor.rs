@@ -93,7 +93,7 @@ pub fn named(
 }
 
 /// One decorative event, ready to paint.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Decoration {
     /// Its index in the map's table, or `None` for one the console's RAM
     /// left out of it, which only the painting draws; and its RM2k id.

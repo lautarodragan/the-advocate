@@ -52,7 +52,7 @@ use std::path::{Path, PathBuf};
 /// the map shows its panorama is decided here, from the map and the
 /// panorama alone: see [`crate::background::panorama::Way`]. `"way"`, if
 /// it is there, forces one by its name.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct LayersRequest {
     pub map: i32,
     pub baked: Vec<(usize, i16)>,

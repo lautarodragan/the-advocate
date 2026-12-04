@@ -7,7 +7,7 @@
 
 use std::fmt;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Bad {
     /// The answer is no: the map does not fit, or the dump is broken.
     Answer(String),

@@ -172,3 +172,26 @@ fn a_background_that_does_not_fit_is_fused_and_one_that_fits_is_not() {
     assert_eq!(same, whole);
     assert!(notes.iter().all(|n| !n.contains("fused")), "{notes:?}");
 }
+
+/// A map that fits no layout is converted again in every way the
+/// conversion tries —sharing slots, a cache, fewer still events, fused—,
+/// and most of those ask for the same background: each different one is
+/// converted once. Vampires Dawn's map 1 asked 102 times for four or five,
+/// 18 s each, until 2026-12-04.
+#[test]
+fn the_same_background_is_converted_once() {
+    let dir = scratch("once");
+    let (dump, pictures) = game(&dir);
+    for layouts in [json!([[100, 0, 1000]]), json!([[100, 1000, 1000]])] {
+        convert(&dir, &dump, &pictures, layouts.clone());
+        let (asked, converted, distinct) = wally::map::layered_counts();
+        assert!(
+            asked > distinct,
+            "{layouts}: the toy map was meant to ask for its layers again, and asked {asked} times for {distinct}"
+        );
+        assert_eq!(
+            converted, distinct,
+            "{layouts}: {asked} asked, {distinct} different, {converted} converted"
+        );
+    }
+}

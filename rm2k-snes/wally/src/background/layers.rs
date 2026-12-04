@@ -145,8 +145,26 @@ pub struct Decided {
     pub picture: Picture,
 }
 
+// By hand because Voodoo's `Picture` is not `Clone`: a map's conversion
+// copies its `Converted` once, at its end —see `Layered` in `map.rs`—.
+impl Clone for Decided {
+    fn clone(&self) -> Self {
+        let p = &self.picture;
+        Decided {
+            name: self.name.clone(),
+            picture: Picture {
+                width: p.width,
+                height: p.height,
+                pixels: p.pixels.clone(),
+                colors: p.colors.clone(),
+            },
+        }
+    }
+}
+
 /// Both layers converted, the panorama if the map shows one, and the
 /// pictures of what was decided.
+#[derive(Clone)]
 pub struct Converted {
     pub background: Background,
     pub above: Above,
