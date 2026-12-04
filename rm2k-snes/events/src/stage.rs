@@ -40,11 +40,8 @@ fn asked(data: &Path, request: &Asked) -> Result<(Game, Request)> {
     Ok((game, request))
 }
 
-/// An answer as the file it is written to, on one line. Through a JSON
-/// value, whose keys serde_json sorts unless the binary that links it keeps
-/// their order —the converter does—.
+/// An answer as the file it is written to, on one line.
 pub fn files(answer: &impl Serialize) -> Files {
-    let value = serde_json::to_value(answer).expect("an answer is JSON");
-    let text = serde_json::to_string(&value).expect("an answer is JSON") + "\n";
+    let text = serde_json::to_string(answer).expect("an answer is JSON") + "\n";
     Files::from([(ANSWER_FILE.to_string(), text.into_bytes())])
 }

@@ -175,10 +175,7 @@ pub fn faces(place: &Place, request: &request::Faces) -> Result<Files> {
     let _fresh = Fresh::start();
     let game = place.game()?;
     let drawn = face_sets::draw(&game, &request.faces)?;
-    // Through a `Value`, as `window`'s, from when the crate's binary wrote
-    // its keys sorted.
-    let answer = serde_json::to_value(face_sets::answer(&drawn)).expect("an answer is JSON");
-    Ok(one("faces.json", &answer))
+    Ok(one("faces.json", &face_sets::answer(&drawn)))
 }
 
 /// `window`: how many colour-memory entries the message window takes, as
@@ -194,16 +191,7 @@ pub fn window(place: &Place, request: &request::Window) -> Result<Files> {
             .map(|m| (m.victim, m.target, m.pixels))
             .collect()
     };
-    // Through a `Value`, as when this was `json!`: the crate's binary wrote
-    // its keys sorted until 2026-11-27; the converter, which keeps the
-    // order they are inserted in, writes them in the fields' order, which
-    // was the macro's.
-    let written = |answer: &answer::WindowAnswer| {
-        one(
-            "window.json",
-            &serde_json::to_value(answer).expect("an answer is JSON"),
-        )
-    };
+    let written = |answer: &answer::WindowAnswer| one("window.json", answer);
     if others.is_empty() {
         let (brought, merges) = message_window::reduction(&skin)?;
         return Ok(written(&answer::WindowAnswer {
