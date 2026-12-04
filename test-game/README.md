@@ -836,8 +836,9 @@ for them.
 
     test_encounter_rates.py
                         the quarry's rubble, worth 250: the ROM's
-                        accumulated rate, row and randomness against the
-                        model on every step, through two battles
+                        accumulated rate and row against RM2k's rule on
+                        every step, through a battle on the rubble that
+                        seeds are tried until one brings
     test_inn.py         the Inn: a place battle whose backdrop the ROM
                         does not carry, what a battle leaves of
                         `GRID_TOP`, and `ShowInn` with 15, 5 and 4 gold

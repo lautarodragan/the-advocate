@@ -35,11 +35,12 @@ from play import (CAMP_LANDING, boot, MEADOW, START, TITLE_HEADROOM, choose,
 
 SETTLE = 40
 
-# The fire-eater's 57 off each: Wren, at level 3, keeps 7 of her 64 —two
-# digits— and Bartholomew, at 12, 155 of his 212 —three—: the three digits
-# are written right-aligned, so a short number has to erase the cell left
-# of it.
-SINGED = {11: 7, 12: 155}
+# The fire-eater's 57 off each: the Hero, at level 1, keeps 1 of his 40
+# —one digit: 57 is not lethal, and RM2k's `ChangeHp` leaves 1—, Wren, at
+# level 3, 7 of her 64 —two— and Bartholomew, at 12, 155 of his 212
+# —three—: the three digits are written right-aligned, so a short number has
+# to erase the cells left of it.
+SINGED = {1: 1, 11: 7, 12: 155}
 
 # The night watch's options, in order.
 SAVING, THE_MENU, RUNNING_AWAY, NOTHING = 0, 1, 2, 3
