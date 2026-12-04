@@ -10,7 +10,6 @@ use crate::fail::{Bad, Result, Step, Stop};
 use crate::game::{Command, Map, Page};
 use crate::losses::Origin;
 use crate::route;
-use rm2k_project::errln;
 use rm2k_snes_bytecode::events::{CALL_LEVELS, OP_DONE, OP_ROUTE};
 
 use std::cell::RefCell;
@@ -479,14 +478,7 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
     // once they are.
     let mut skipped: HashSet<i32> = HashSet::new();
     for event in &map.events {
-        if let Some((why, warn)) = left_out_why(ctx.indices, event) {
-            if warn {
-                errln!(
-                    "  map {}: WARNING, event {} is left out: {why}",
-                    map.id,
-                    event.id
-                );
-            }
+        if let Some((why, _)) = left_out_why(ctx.indices, event) {
             left_out(ctx, event, format!("the event is left out: {why}"));
             skipped.insert(event.id);
         }
@@ -641,6 +633,20 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
         }
     }
     Ok(out)
+}
+
+/// The events of `map` left out whole that the converter's log warns
+/// about, and why: what [`answer::CompiledMap`]'s `left_out` carries. In
+/// the answer and not printed here, so an answer from the cache says it
+/// too, and once: the pages are walked more than once per conversion.
+pub fn warned_left_out(indices: &Indices, map: &Map) -> Vec<(i32, String)> {
+    map.events
+        .iter()
+        .filter_map(|event| match left_out_why(indices, event) {
+            Some((why, true)) => Some((event.id, why)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Why an event is left out whole, if it is, and whether the converter's

@@ -1172,6 +1172,7 @@ fn compile_pass(
             debts,
             substitutions: subs.asked.borrow().clone(),
             graphics_dropped: pairs(&dropped),
+            left_out: crate::pages::warned_left_out(&indices, &map),
         });
     }
 
