@@ -303,9 +303,77 @@ fn how_much_each_line_takes() {
         ("; a comment", 0),
         ("", 0),
         ("    .res 12", 12),
+        ("    .incbin \"mapdata.bin\", 70000, 300", 300),
+        ("    .incbin \"a, b.bin\", 0, 2  ; a comment", 2),
     ] {
         assert_eq!(size(line).unwrap(), n, "{line:?}");
     }
+}
+
+/// The packing counts an `.incbin` from its line and never opens the file,
+/// so one without its range cannot be counted: it is an error, and not a
+/// piece of nothing.
+#[test]
+fn an_incbin_without_its_range_is_not_counted() {
+    for line in [
+        "    .incbin \"mapdata.bin\"",
+        "    .incbin \"mapdata.bin\", 4",
+        "    .incbin \"mapdata.bin\", 4, x",
+        "    .incbin mapdata.bin, 4, 2",
+        "    .incbin \"\", 4, 2",
+    ] {
+        let error = size(line).unwrap_err();
+        assert!(
+            error.contains("its start and its count"),
+            "{line:?}: {error}"
+        );
+    }
+}
+
+/// An `.incbin` is split anywhere, and the second half goes on from where
+/// the first stopped: the same bytes, on both sides of the edge.
+#[test]
+fn an_incbin_that_does_not_fit_is_split_where_the_bank_ends() {
+    let (out, _) = one(&(rodata()
+        + &bytes(16).repeat(BANK_SIZE / 16 - 1)
+        + &bytes(5)
+        + ".crossbank
+stream:
+" + "    .incbin \"mapdata.bin\", 1000, 40\n"));
+    let (before, after) = split_at(&out, B3);
+    assert!(
+        before.contains("stream:\n    .incbin \"mapdata.bin\", 1000, 11\n"),
+        "{before}"
+    );
+    assert_eq!(
+        after.split('\n').nth(1),
+        Some("    .incbin \"mapdata.bin\", 1011, 29")
+    );
+}
+
+/// A block bigger than a bank, as the converter writes it —one `.incbin`
+/// under its label—, starts a bank and goes on into the next.
+#[test]
+fn an_incbin_bigger_than_a_bank_goes_on_into_the_next() {
+    let text = rodata()
+        + &format!(".block {}\ntexts:\n", BANK_SIZE + 32)
+        + &format!("    .incbin \"mapdata.bin\", 7, {}\n", BANK_SIZE + 32);
+    let (out, count) = one(&text);
+    assert_eq!(count, (1, 2));
+    let (b2, b3) = split_at(&out, B3);
+    assert!(
+        b2.contains(&format!(
+            "texts:\n    .incbin \"mapdata.bin\", 7, {BANK_SIZE}\n"
+        )),
+        "{b2}"
+    );
+    assert!(
+        b3.contains(&format!(
+            "    .incbin \"mapdata.bin\", {}, 32",
+            BANK_SIZE + 7
+        )),
+        "{b3}"
+    );
 }
 
 #[test]
@@ -515,7 +583,8 @@ fn with_msu(
     start: usize,
 ) -> Result<(String, banks::Packing, Option<Vec<u8>>), String> {
     let names = vec!["part.inc".to_string()];
-    let (mut out, packing, spill) = banks::pack_with_msu(&names, &[text], slots, Some(start))?;
+    let (mut out, packing, spill) =
+        banks::pack_with_msu(&names, &[text], slots, Some(start), &banks::no_binaries)?;
     Ok((out.remove(0), packing, spill.map(|s| s.region)))
 }
 
@@ -623,11 +692,65 @@ fn a_piece_that_cannot_be_turned_into_bytes_is_not_sent() {
     assert!(resolve(&[&loose]).unwrap_err().contains("`.msu`"));
 }
 
+/// A piece that goes to the `.msu` leaves the ROM as bytes, and those of
+/// an `.incbin` are read from its file: the packing never reads it for
+/// anything else.
+#[test]
+fn what_goes_to_the_msu_takes_its_incbin_bytes_from_the_file() {
+    let text = "MSU_REQUIRED = 1\nMSU_SPILL_EVERYTHING = 1\n".to_string()
+        + &rodata()
+        + ".msu\n.block 300\na:\n    .incbin \"x.bin\", 2, 296\n    .byte $01,$02,$03,$04\n"
+        + ".block 4\nstays:\n    .incbin \"x.bin\", 0, 4\n";
+    let file: Vec<u8> = (0..=255).cycle().take(1000).collect();
+    let asked = std::cell::RefCell::new(Vec::new());
+    let binaries = |k: usize, incbin: &cartridge::incbin::Incbin| {
+        asked.borrow_mut().push((k, incbin.clone()));
+        assert_eq!(incbin.file, "x.bin");
+        Ok(file[incbin.start..incbin.start + incbin.count].to_vec())
+    };
+    let names = vec!["part.inc".to_string()];
+    let (out, packing, spill) =
+        banks::pack_with_msu(&names, &[&text], &[whole(0xC2)], Some(512), &binaries).unwrap();
+    assert_eq!((packing.spilled, packing.spilled_bytes), (1, 300));
+    assert_eq!(asked.borrow().len(), 1, "only the piece that went is read");
+    let region = spill.unwrap().region;
+    assert_eq!(region[256..256 + 296], file[2..298]);
+    assert_eq!(region[256 + 296..256 + 300], [1, 2, 3, 4]);
+    assert!(
+        out[0].contains("stays:\n    .incbin \"x.bin\", 0, 4"),
+        "{}",
+        out[0]
+    );
+}
+
+/// [`banks::beside`] reads an `.incbin` next to the file that writes it,
+/// as `ca65` does, and says so when the range is not in it.
+#[test]
+fn the_incbins_are_read_next_to_their_file() {
+    let dir = std::env::temp_dir().join(format!("banks-beside-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("inc")).unwrap();
+    std::fs::write(dir.join("inc").join("x.bin"), [9, 8, 7, 6]).unwrap();
+    let paths = [dir.join("other.inc"), dir.join("inc").join("mapdata.inc")];
+    let read = banks::beside(&paths);
+    let incbin = |start, count| cartridge::incbin::Incbin {
+        file: "x.bin".into(),
+        start,
+        count,
+    };
+    assert_eq!(read(1, &incbin(1, 2)), Ok(vec![8, 7]));
+    assert!(read(1, &incbin(3, 2)).unwrap_err().contains("has 4 bytes"));
+    assert!(
+        read(0, &incbin(0, 1)).is_err(),
+        "not next to the other file"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn a_cartridge_that_needs_the_msu_and_has_none_says_so() {
     let text = "MSU_REQUIRED = 1\n".to_string() + &rodata() + &may_go("a", 4, 1);
     let names = vec!["part.inc".to_string()];
-    let error = banks::pack_with_msu(&names, &[&text], &[whole(0xC2)], None)
+    let error = banks::pack_with_msu(&names, &[&text], &[whole(0xC2)], None, &banks::no_binaries)
         .err()
         .unwrap();
     assert!(error.contains(".msu"), "{error}");
@@ -683,7 +806,7 @@ fn what_goes_only_in_the_msu_goes_before_the_halving_picks() {
 fn what_goes_only_in_the_msu_and_has_no_msu_says_so() {
     let text = rodata() + &only("font", 4, 1);
     let names = vec!["part.inc".to_string()];
-    let error = banks::pack_with_msu(&names, &[&text], &[whole(0xC2)], None)
+    let error = banks::pack_with_msu(&names, &[&text], &[whole(0xC2)], None, &banks::no_binaries)
         .err()
         .unwrap();
     assert!(error.contains(".msu_only"), "{error}");

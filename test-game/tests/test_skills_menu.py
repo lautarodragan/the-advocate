@@ -24,7 +24,7 @@ A Blurred Line's `test_menu_skills_drawing.py`, `test_menu_skills_golden.py`,
 2026-11-30, where the party and what each knew came from test pages.
 """
 
-from rm2k_snes_harness import core_name, golden
+from rm2k_snes_harness import golden
 
 from battle import exp_and_level, hp, sp
 from play import (BIG_FINISH, SMALL_TRICK, TITLE_HEADROOM, cursor_to,
@@ -295,11 +295,10 @@ def test_a_heal_on_an_ally_heals_in_rm2ks_range_and_stays_on_the_choice(core):
     heal.check()
     assert hp(sess, BARTHOLOMEW) > heal.hp[BARTHOLOMEW]
     assert sess.byte("menu_open")
-    if core_name(core) == "snes9x":
-        # The numbers are the ROM's rolls, seeded from WRAM nobody cleared:
-        # the draft a-heal-from-the-menu-rolls-on-uninitialised-ram. The
-        # range above holds in both cores.
-        compare(sess, "heal-skill-salve-healed", core, "the choice after healing")
+    # The numbers are the ROM's rolls, and the same in both cores: the first
+    # heal since the power-on is seeded with BATTLE_SEED, the battle's, and
+    # not with whatever the WRAM held —bsnes starts it with garbage—.
+    compare(sess, "heal-skill-salve-healed", core, "the choice after healing")
 
 
 def test_on_someone_full_it_spends_nothing(core):
@@ -340,11 +339,10 @@ def test_a_heal_on_the_party_heals_everyone_once_for_its_sp(core):
     heal = Heal(sess, CAMPFIRE_SONG, WREN, standing)
     press(sess, "a", 20)
     heal.check()
-    if core_name(core) == "snes9x":
-        # The numbers are the ROM's rolls, seeded from WRAM nobody cleared:
-        # the draft a-heal-from-the-menu-rolls-on-uninitialised-ram. The
-        # range above holds in both cores.
-        compare(sess, "heal-skill-campfire-healed", core, "the choice after healing")
+    # The numbers are the ROM's rolls, and the same in both cores: the first
+    # heal since the power-on is seeded with BATTLE_SEED, the battle's, and
+    # not with whatever the WRAM held —bsnes starts it with garbage—.
+    compare(sess, "heal-skill-campfire-healed", core, "the choice after healing")
 
 
 def test_a_heal_on_oneself_has_the_bar_on_the_user(core):
