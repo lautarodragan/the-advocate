@@ -42,7 +42,7 @@ class Game:
         """What the last `advocate build` left in `build/advocate.json`."""
         path = os.path.join(self.root, "build", "advocate.json")
         assert os.path.exists(path), (
-            "%s is not there: build the game first, with `just cartridges` "
+            "%s is not there: build the game first, with `just build` "
             "in %s" % (path, self.root))
         with open(path) as file:
             return json.load(file)
@@ -68,7 +68,7 @@ class Game:
                      if c["name"] == name), None)
         assert data, "the project does not declare a cartridge %r" % name
         assert not data["stale"], (
-            "the cartridge is stale (%s): build it with `just cartridges` in "
+            "the cartridge is stale (%s): build it with `just build` in "
             "%s" % (data["stale"], self.root))
         return Cartridge(data, self.project["project"]["data"])
 

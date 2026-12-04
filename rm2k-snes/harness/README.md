@@ -164,7 +164,7 @@ word. So the ROM is rebuilt from the delivery's two commits —its
 `README.txt` names them—: the ports checked out at the first, and
 the-advocate at the second with its `cartridge` installed locally, as
 "Where this runs" in the work repo's `AGENTS.md` says —the runtime goes
-with the checkout `cartridge` was compiled from—, and `just cartridges
+with the checkout `cartridge` was compiled from—, and `just build
 release` in the ports' with that `bin/` first in the PATH. It comes out byte for byte the delivered `abl.sfc`
 —compare their sha256—, with its `.sym` next to it, which names the
 routines. A delivered `abl.sfc` with its `.dbg` works too.

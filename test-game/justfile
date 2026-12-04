@@ -61,7 +61,7 @@ game:
 # A Blurred Line's.
 #
 # Makes the game and builds its cartridges, with release's MSU-1 tracks.
-cartridges *args: game
+build *args: game
   #!/usr/bin/env sh
   set -eu
   if [ -z "$SOUNDFONT" ]; then
@@ -76,7 +76,7 @@ cartridges *args: game
 # first.
 #
 # Builds the cartridges and runs the game's tests.
-test *args: cartridges
+test *args: build
   pytest tests {{args}}
 
 # **Goombario over every cartridge**, for the root's `just lint`: the traps
@@ -100,7 +100,7 @@ test *args: cartridges
 # first.
 #
 # Builds the cartridges and runs Goombario over each.
-lint: cartridges
+lint: build
   #!/usr/bin/env python3
   import json, os, re, subprocess, sys
   listing = json.load(open("build/advocate.json"))["listing"]
@@ -150,7 +150,7 @@ lint: cartridges
 #     SHARED=<where taro looks> SOUNDFONT=<a .sf2> just deliver "What changed and what to look at."
 #
 # Builds release and delivers it to $SHARED/builds/test-game/.
-deliver what_to_look_at: (cartridges "release")
+deliver what_to_look_at: (build "release")
   #!/usr/bin/env bash
   set -euo pipefail
   shared="${SHARED:-}"

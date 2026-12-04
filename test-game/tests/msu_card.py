@@ -7,7 +7,7 @@ The tests' console does not let the core see what is beside the cartridge
 rest of the suite listens to the SPC700. These hand it a directory of
 their own, as a card is: the ROM copied, and the `.msu` and the tracks the
 build left beside `release`. `advocate build` renders the tracks from the
-game's MIDIs with the SoundFont it is given, as `justfile`'s `cartridges`
+game's MIDIs with the SoundFont it is given, as `justfile`'s `build`
 says.
 
 Until 2026-11-30 this was A Blurred Line's, in the ports: `_with_tracks`
@@ -58,7 +58,7 @@ def card(directory, msu=None):
     tracks = tracks_of(base)
     assert tracks, (
         "%s has no MSU-1 tracks beside it, so these tests listen to nothing: "
-        "`just cartridges` renders them" % rom)
+        "`just build` renders them" % rom)
     os.makedirs(directory)
     sfc = os.path.join(directory, os.path.basename(rom))
     shutil.copyfile(rom, sfc)
