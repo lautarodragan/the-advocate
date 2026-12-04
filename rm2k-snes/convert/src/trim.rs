@@ -42,8 +42,10 @@ const BRANCH_EVENT_FACING: i32 = 6;
 const OPERAND_CHARACTER: i32 = 6;
 /// A `CallEvent` of a map event, by its id.
 const CALL_MAP_EVENT: i32 = 1;
-/// The hero's layer: an event there blocks.
+/// An event's layers: the hero's is the one that blocks.
+const LAYER_BELOW: i32 = 0;
 const LAYER_SAME: i32 = 1;
+const LAYER_ABOVE: i32 = 2;
 /// `Teleport`: a page that carries one is an exit.
 const TELEPORT: i32 = 10810;
 
@@ -63,6 +65,12 @@ pub enum Loss {
     /// layer, goes to the map's passability. What is lost is nothing, if
     /// the map goes painted; Wally says which it painted.
     Painted,
+    /// Only its looks, on a game whose decorative events are painted into
+    /// their map —see [`decorative`]—: one page that is only a drawing,
+    /// which Wally paints without its row. Its wall, if it is on the hero's
+    /// layer, goes to the map's passability. What is lost is nothing, if
+    /// Wally paints it; it says which it painted.
+    Decorative,
     /// Only its looks: a drawing, walking or not, that does not block.
     Looks,
     /// A drawing and a wall that never stops being one: the drawing is
@@ -92,6 +100,10 @@ impl Loss {
             Loss::StillWall => "nothing: a still wall, closed in the map's passability",
             Loss::Painted => {
                 "only their looks, which are painted into the map: their wall stays, \
+                 closed in the map's passability"
+            }
+            Loss::Decorative => {
+                "only their looks, which are painted into the map if they fit: their wall stays, \
                  closed in the map's passability"
             }
             Loss::Looks => "only their looks",
@@ -303,26 +315,60 @@ pub fn painted_piece(e: &schema::Event) -> bool {
         })
 }
 
+/// Whether `e`, which only loses its looks —[`Loss::Looks`] or
+/// [`Loss::LooksAndStillWall`]—, is one Wally paints into its map as a
+/// decoration when the game asks for that: one page with no conditions,
+/// drawing a CharSet, or a ChipSet tile with the hero or above him, that
+/// does not move, spin or —above the hero— animate in place. The same as
+/// `decor::select` in Wally asks, but for what needs the pictures —whether
+/// one with the hero stays inside its cell— and the passability —one below
+/// him drawn with a tile—: one of those Wally does not paint is lost, as
+/// any the RAM leaves out.
+pub fn decorative(e: &schema::Event) -> bool {
+    let [page] = e.pages.as_slice() else {
+        return false;
+    };
+    let f = &page.condition.flags;
+    let layer = page.layer.to_i32();
+    let tile = page.character_name.is_empty();
+    let animates = matches!(page.animation_type.to_i32(), 1 | 3);
+    !(f.switch_a || f.switch_b || f.variable || f.item || f.actor || f.timer || f.timer2)
+        && page.move_type.to_i32() == 0
+        && page.move_route.move_commands.is_empty()
+        && page.animation_type.to_i32() != 5
+        && (0..=LAYER_ABOVE).contains(&layer)
+        && !(layer == LAYER_ABOVE && animates)
+        && if tile {
+            page.character_index > 0 && !page.translucent && layer != LAYER_BELOW
+        } else {
+            true
+        }
+}
+
 /// The events left out so that `cap` remain, as `(id, what is lost)`, by
 /// id. None if they fit.
 #[cfg(test)]
 pub fn left_out(events: &[schema::Event], named: &BTreeSet<i32>, cap: usize) -> Vec<(i32, Loss)> {
-    left_out_painting(events, named, cap, false)
+    left_out_painting(events, named, cap, false, false)
 }
 
-/// The same, on a map whose still pieces are painted into it if `painting`:
-/// those go first, after what loses nothing —see [`Loss::Painted`]—.
+/// The same, on a map whose still pieces are painted into it if `painting`,
+/// and in a game whose decorative events are if `decor`: those go first,
+/// after what loses nothing —see [`Loss::Painted`] and
+/// [`Loss::Decorative`]—.
 pub fn left_out_painting(
     events: &[schema::Event],
     named: &BTreeSet<i32>,
     cap: usize,
     painting: bool,
+    decor: bool,
 ) -> Vec<(i32, Loss)> {
     if events.len() <= cap {
         return Vec::new();
     }
     let loss = |e: &schema::Event| match loss(e, named) {
         Loss::Looks | Loss::LooksAndStillWall if painting && painted_piece(e) => Loss::Painted,
+        Loss::Looks | Loss::LooksAndStillWall if decor && decorative(e) => Loss::Decorative,
         l => l,
     };
     let mut order: Vec<(Loss, i32)> = events.iter().map(|e| (loss(e), e.id)).collect();
@@ -560,12 +606,49 @@ mod tests {
         assert!(painted_piece(&events[0]) && painted_piece(&events[2]));
         assert!(!painted_piece(&events[1]) && !painted_piece(&events[3]));
         assert_eq!(
-            left_out_painting(&events, &named, 2, false),
+            left_out_painting(&events, &named, 2, false, false),
             [(2, Loss::Looks), (4, Loss::Looks)]
         );
         assert_eq!(
-            left_out_painting(&events, &named, 2, true),
+            left_out_painting(&events, &named, 2, true, false),
             [(1, Loss::Painted), (3, Loss::Painted)]
+        );
+    }
+
+    #[test]
+    fn decorative_ones_go_first_in_a_game_that_paints_them() {
+        // 1 a drawing above the hero, 2 one that animates there, 3 a tile
+        // above him, 4 a tile below him —its passage needs the map, which
+        // the trim does not read—, 5 a drawing on the hero's layer: all of
+        // them only lose their looks, and the highest id would go first.
+        let mut animates = event(2, &[], "Town", LAYER_ABOVE);
+        animates.pages[0].animation_type = serde_json::from_value(json!(1)).unwrap();
+        let tile = |id: i32, layer: i32| {
+            let mut e = event(id, &[], "", layer);
+            e.pages[0].character_index = 5;
+            e
+        };
+        let events = vec![
+            event(1, &[], "Town", LAYER_ABOVE),
+            animates,
+            tile(3, LAYER_ABOVE),
+            tile(4, LAYER_BELOW),
+            event(5, &[], "Town", LAYER_SAME),
+        ];
+        let named = BTreeSet::new();
+        let which: Vec<bool> = events.iter().map(decorative).collect();
+        assert_eq!(which, [true, false, true, false, true]);
+        assert_eq!(
+            left_out_painting(&events, &named, 2, false, true),
+            [
+                (1, Loss::Decorative),
+                (3, Loss::Decorative),
+                (5, Loss::Decorative)
+            ]
+        );
+        assert_eq!(
+            left_out_painting(&events, &named, 2, false, false),
+            [(2, Loss::Looks), (3, Loss::Looks), (4, Loss::Looks)]
         );
     }
 

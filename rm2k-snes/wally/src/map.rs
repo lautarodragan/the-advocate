@@ -336,6 +336,73 @@ fn same_split(without: &Converted, with: &Converted, decor: bool) -> bool {
         }
 }
 
+/// Whether the decorations `decor` fit, painted.
+///
+/// On a map that merges no colour and with all of them below the hero,
+/// [`same_split`], as it always was. Otherwise —some above the hero, which
+/// the layer above draws, or a map that merged colours already— by what
+/// the map loses: the panorama goes the same way and keeps its colours,
+/// some layout of the cartridge holds both layers' tiles, and the pixels
+/// whose colour is merged into another's, in both layers and seen at once,
+/// are at most [`GROUND_LOST_MAX`] more than without them. A map in mode 1
+/// has five palettes of fifteen for its background and merges already:
+/// Asgars Schloss, Vampires Dawn's map 28, merges 88,007 of its
+/// background's pixels and 33,394 of the layer above's, and with its tree
+/// tops above the hero and its shadows dithered, 56,240 and 33,785 —the
+/// shadows cover some of what it merged—. The sprites only get fewer.
+fn decor_fits(
+    request: &MapRequest,
+    without: &Converted,
+    with: &Converted,
+    decor: &[Decoration],
+) -> bool {
+    let above_the_hero = decor.iter().any(|d| d.layer == crate::pieces::LAYER_ABOVE);
+    if !above_the_hero && without.background.merges.is_empty() {
+        return same_split(without, with, true);
+    }
+    let pano = |c: &Converted| c.panorama.as_ref().map(|p| (p.kept, p.tiles.len()));
+    let room = |c: &Converted| {
+        let background = c.background.tiles.len() / 64;
+        let above = c.above.tiles.len() / 32;
+        match (&c.panorama, &request.panorama) {
+            (Some(shown), Some(budget)) => {
+                let mode = shown.mode.number();
+                budget.layouts.is_empty()
+                    || budget
+                        .layouts
+                        .iter()
+                        .any(|l| l.mode == mode && l.background >= background && l.above >= above)
+            }
+            _ => {
+                request.layouts.is_empty()
+                    || request
+                        .layouts
+                        .iter()
+                        .any(|&(b, _, a)| b >= background && a >= above)
+            }
+        }
+    };
+    // A map that fits no layout without them has its tiles fused into the
+    // ones most like them afterwards, as with decorations below the hero,
+    // whose rule never counted tiles: its loss is not this one's to judge.
+    // Vampires Dawn's map 57 has 609 background tiles and 130 above before
+    // any decoration, and the cartridge's layouts hold 544 and 128 at most.
+    let room = room(with) || !room(without);
+    without.way == with.way
+        && room
+        && pano(without) == pano(with)
+        && merged(with) <= merged(without) + GROUND_LOST_MAX
+}
+
+/// The pixels a conversion merges into another colour, in both layers, as
+/// many as are seen at once ([`seen_at_once`]): the layer above has a
+/// single drawing.
+fn merged(c: &Converted) -> u64 {
+    let background = c.background.merges.iter().map(|m| m.pixels).sum();
+    let above: u64 = c.above.merges.iter().map(|m| m.pixels).sum();
+    seen_at_once(background, c.background.drawings) + above
+}
+
 /// The pixels of `without`'s background whose colour `with` merges into
 /// another: those of its own colours, as 5-bit channels, `with` lost, as
 /// many as are seen at once.
@@ -2077,15 +2144,46 @@ fn convert_with(
     let wanted_decor = if request.decorative {
         let common = game.common_commands()?;
         let named = decor::named(&events, &common, &request.test_commands);
-        decor::select(
+        let mut wanted = decor::select(
             &mut drawer,
             &events,
             &decor::Wants {
                 named: &named,
                 also_walk: &request.also_walk,
                 baked: &baked,
+                map: &map,
+                dropped: false,
             },
-        )?
+        )?;
+        // And the ones the console's RAM left out, which the converter
+        // leaves out first when they are decorative —they lose nothing if
+        // they are painted—: read from the whole map, with no pages of
+        // their own to scan. What nobody paints of them is lost, as any
+        // other the RAM leaves out.
+        if let Some(dropped) = game.dropped.get(&id).filter(|d| !d.is_empty()) {
+            let whole = game.map_untrimmed(id)?;
+            let all = crate::events::events(&whole.events, &request.names, request.test_event);
+            let named_all = decor::named(&all, &common, &request.test_commands);
+            let left: Vec<Event> = all
+                .into_iter()
+                .filter(|e| dropped.contains(&e.id))
+                .collect();
+            let nobody = BTreeSet::new();
+            let none = BTreeMap::new();
+            wanted.extend(decor::select(
+                &mut drawer,
+                &left,
+                &decor::Wants {
+                    named: &named_all,
+                    also_walk: &nobody,
+                    baked: &none,
+                    map: &map,
+                    dropped: true,
+                },
+            )?);
+            wanted.sort_by_key(|d| (d.layer, d.y, d.x, d.id));
+        }
+        wanted
     } else {
         Vec::new()
     };
@@ -2240,6 +2338,8 @@ fn convert_with(
             request.fuse_tiles,
             &extra,
         )?;
+        // One that does not convert at all —the layer above past what any
+        // layout holds, a panorama with no way left— does not fit either.
         let attempt = |decor: &[Decoration], baked: &Baked| -> Result<Option<Layered>> {
             let with = layered(
                 game,
@@ -2250,26 +2350,35 @@ fn convert_with(
                 decor,
                 request.fuse_tiles,
                 &extra,
-            )?;
-            Ok(same_split(&reference.converted, &with.converted, true).then_some(with))
+            );
+            let fits = with
+                .as_ref()
+                .is_ok_and(|w| decor_fits(request, &reference.converted, &w.converted, decor));
+            Ok(if fits { with.ok() } else { None })
         };
         // Translucent ones blended first, and if that does not fit, dithered
         // as the sprites would be: the colours of the ground and the water
         // and none between.
         let dithered: Vec<Decoration> = wanted_decor.iter().map(Decoration::dithered).collect();
-        let stages: Vec<&Vec<Decoration>> = if dithered
+        let translucent = dithered
             .iter()
             .zip(&wanted_decor)
-            .any(|(a, b)| a.translucent != b.translucent)
-        {
-            vec![&wanted_decor, &dithered]
-        } else {
-            vec![&wanted_decor]
+            .any(|(a, b)| a.translucent != b.translucent);
+        // A background at 4 bits —a map whose panorama goes in mode 1— has
+        // five palettes of fifteen, and a blend brings a shade of every
+        // colour it covers: it goes dithered straight away. Asked blended,
+        // Asgars Schloss (Vampires Dawn's map 28), with its 175 shadows,
+        // spent minutes in Adeleine to be told no.
+        let four_bits = reference.converted.background.bpp == 4;
+        let stages: Vec<&Vec<Decoration>> = match (translucent, four_bits) {
+            (false, _) => vec![&wanted_decor],
+            (true, false) => vec![&wanted_decor, &dithered],
+            (true, true) => vec![&dithered],
         };
         let mut done = false;
         for (k, stage) in stages.iter().enumerate() {
             if let Some(with) = attempt(stage, &baked)? {
-                if k > 0 {
+                if translucent && (k > 0 || four_bits) {
                     notes.push(lost("translucent-dithered", vec![], format!(
                         "  map {id}: the translucent decorative events are dithered: blended against their cells they cost the ground too many colours"
                     )));
@@ -2282,8 +2391,28 @@ fn convert_with(
         }
         let wanted_decor = stages[stages.len() - 1].clone();
         if !done {
+            // The ones the console's RAM left out first, alone: unpainted
+            // they are not drawn at all, where the others stay objects.
+            // Vampires Dawn's map 6 has 30 decorations that do not fit
+            // together, and the RAM leaves out three of them, which until
+            // they were taken as decorations it left out from a group drawn
+            // into the background anyway.
+            let dropped: Vec<Decoration> = wanted_decor
+                .iter()
+                .filter(|d| d.event.is_none())
+                .cloned()
+                .collect();
+            if !dropped.is_empty() && dropped.len() < wanted_decor.len() {
+                if let Some(with) = attempt(&dropped, &baked)? {
+                    kept_decor = dropped;
+                    layers = with;
+                }
+            }
             let mut groups: BTreeMap<&str, Vec<&Decoration>> = BTreeMap::new();
-            for d in &wanted_decor {
+            for d in wanted_decor
+                .iter()
+                .filter(|d| !kept_decor.iter().any(|k| k.id == d.id))
+            {
                 groups.entry(d.sheet.as_str()).or_default().push(d);
             }
             let mut order: Vec<(&str, Vec<&Decoration>)> = groups.into_iter().collect();
@@ -2313,7 +2442,7 @@ fn convert_with(
     // And the pieces that are nothing but their looks, the same.
     let gone: BTreeSet<usize> = kept_decor
         .iter()
-        .map(|d| d.event)
+        .filter_map(|d| d.event)
         .chain(
             extra
                 .pieces
@@ -2771,6 +2900,13 @@ fn convert_with(
             .filter(|p| p.event.is_none())
             .map(|p| p.id)
             .chain(groups.iter().flat_map(|g| g.left_out()))
+            // And the decorations among them, painted the same.
+            .chain(
+                kept_decor
+                    .iter()
+                    .filter(|d| d.event.is_none())
+                    .map(|d| d.id),
+            )
             .collect(),
         lent: split.lent.iter().cloned().collect(),
         groups: groups_placed,

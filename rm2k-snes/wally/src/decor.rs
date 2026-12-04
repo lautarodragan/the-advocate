@@ -2,36 +2,53 @@
 //! background and gone as events.
 //!
 //! An event is decorative if nothing about it is anything but its looks: one
-//! page, no commands, no conditions, a CharSet, no way of moving —no move
-//! type, no route— and **nobody names it**: no command of the map's pages, of
-//! the common events or of a test page moves it, places it, flashes it, asks
-//! where it looks, draws an animation on it. What is left is a picture that
-//! sits in a cell.
+//! page, no commands, no conditions, a CharSet or a ChipSet tile, no way of
+//! moving —no move type, no route— and **nobody names it**: no command of
+//! the map's pages, of the common events or of a test page moves it, places
+//! it, flashes it, asks where it looks, draws an animation on it. What is
+//! left is a picture that sits in a cell.
 //!
-//! It is drawn into the map's lower layer —every drawing of the layer's
-//! animation— over what is there, in the order RM2k stacks events (layer,
-//! then y, x and id), blended at RM2k's opacity if the page is translucent.
-//! One that animates in place goes with **the water family**: RM2k walks a
-//! character's three columns in the cycle 0, 1, 2, 1, which is the water
-//! autotiles' cycle, so drawing `d` of the family shows column `d`. Their
-//! pace is the family's and not the event's speed.
+//! Where it is painted is where RM2k draws it, by its layer:
 //!
-//! Two kinds are left as they were. A page above the hero would go in the
-//! upper layer, which has no drawings to animate and whose colours are
-//! decided apart. And one on the hero's own layer whose pose leaves its
-//! cell would be drawn behind a hero standing in front of it —the hero
-//! would walk over the head of what stands in the cell below him—: only the
-//! ones that stay inside their 16x16 are baked. An event on the hero's layer
-//! blocks, and that moves to the map's passability: [`Decoration::blocks`].
+//! * **below the hero, or with him**: into the map's lower layer —every
+//!   drawing of the layer's animation— over what is there, in the order
+//!   RM2k stacks events (layer, then y, x and id), blended at RM2k's opacity
+//!   if the page is translucent. One that animates in place goes with **the
+//!   water family**: RM2k walks a character's three columns in the cycle 0,
+//!   1, 2, 1, which is the water autotiles' cycle, so drawing `d` of the
+//!   family shows column `d`. Their pace is the family's and not the
+//!   event's speed;
+//! * **above the hero, opaque**: into the layer above, over its tiles —RM2k
+//!   draws those events over the ChipSet's tiles that go above the hero—, so
+//!   the characters walk under it;
+//! * **above the hero, translucent** —a shadow, a beam of light—: blended
+//!   into both layers, over what each draws there, so that the map looks as
+//!   RM2k draws it; the characters walk **over** it, not through it. A
+//!   blend into the layer above alone would hide the hero under a copy of
+//!   the ground, and one dithered there would checker the ground: the
+//!   choice is taro's to make, and this is the one that draws the map right.
+//!
+//! Left as they were: one above the hero that animates, since the layer
+//! above has no drawings to animate; and one on the hero's own layer whose
+//! pose leaves its cell, which would be drawn behind a hero standing in
+//! front of it —the hero would walk over the head of what stands in the
+//! cell below him—: only the ones that stay inside their 16x16 are baked. An
+//! event on the hero's layer blocks, and that moves to the map's
+//! passability: [`Decoration::blocks`]. One drawn with a tile below the
+//! hero lends its cell the tile's passage, which the map cannot say, unless
+//! the tile goes above the hero or its passage is the cell's own: only
+//! those are baked.
 
-use crate::events::{unbaked, Event, BAKED_SUFFIX, LAYER_BELOW, LAYER_SAME};
+use crate::events::{tile_name, unbaked, Event, BAKED_SUFFIX, LAYER_BELOW, LAYER_SAME, UPPER_BASE};
 use crate::fail::Result;
+use crate::pieces::LAYER_ABOVE;
 use crate::sheets::Drawer;
 use crate::sprites::split::DITHER_SUFFIX;
 use rm2k_render::{Family, Layers, Picture};
 use rm2k_rules::charset::{character_origin, OFFSET_X, OFFSET_Y, POSE_HEIGHT, POSE_WIDTH};
 use rm2k_rules::chipset::TILE;
 use rm2k_rules::event::TRANSLUCENT_OPACITY;
+use rm2k_rules::passability::{cell, ABOVE, ALL};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// `ShowBattleAnimation`, `ChangeEventLocation`, `TradeEventLocations`,
@@ -78,18 +95,24 @@ pub fn named(
 /// One decorative event, ready to paint.
 #[derive(Clone, Debug)]
 pub struct Decoration {
-    /// Its index in the map's table, and its RM2k id.
-    pub event: usize,
+    /// Its index in the map's table, or `None` for one the console's RAM
+    /// left out of it, which only the painting draws; and its RM2k id.
+    pub event: Option<usize>,
     pub id: i32,
-    /// Its cell and its layer: 0 below the hero, 1 with him.
+    /// Its cell and its layer: 0 below the hero, 1 with him, 2 above him.
     pub x: i64,
     pub y: i64,
     pub layer: i32,
+    /// Whether it is painted into the layer above, over its tiles: an
+    /// opaque one above the hero. A translucent one there is painted into
+    /// both layers instead, over what each draws: see [`compose`].
+    pub upper: bool,
     /// Its poses of 24x32: one if it does not animate, the three columns if
     /// it does.
     pub frames: Vec<Picture>,
     pub translucent: bool,
-    /// The CharSet it is cut from: what the colours it brings are grouped by.
+    /// The CharSet it is cut from, or the ChipSet for every tile: what the
+    /// colours it brings are grouped by when not all of them fit.
     pub sheet: String,
     /// What a translucent one is drawn with when blending does not fit: its
     /// poses dithered, as a sprite would be.
@@ -128,6 +151,12 @@ pub struct Wants<'a> {
     pub also_walk: &'a BTreeSet<usize>,
     /// Events already baked as tiles, by index.
     pub baked: &'a BTreeMap<usize, (usize, i32)>,
+    /// The map's tiles: what a tile event's sheet is cut from, and what
+    /// says whether one below the hero lends its cell another passage.
+    pub map: &'a crate::baking::Map<'a>,
+    /// Whether `events` are the ones the console's RAM left out, whose
+    /// indices are the whole map's and not the table's.
+    pub dropped: bool,
 }
 
 /// Whether every pixel a pose draws is inside the 16x16 of its cell.
@@ -146,6 +175,7 @@ fn inside_the_cell(frame: &Picture) -> bool {
 /// first by layer, then y, x and id, back to front.
 pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Vec<Decoration>> {
     let mut out = Vec::new();
+    let map = wants.map;
     for (number, event) in events.iter().enumerate() {
         let [page] = event.pages.as_slice() else {
             continue;
@@ -157,18 +187,67 @@ pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Ve
         {
             continue;
         }
-        // A CharSet: a tile keeps its own way, which imposes its passability.
-        if page.name.is_empty() || page.name.starts_with(crate::sprites::split::TILE_PREFIX) {
+        // Spin turns on its own; above the hero nothing animates, since the
+        // layer above has a single drawing.
+        let animates = matches!(page.animation, 1 | 3);
+        if page.animation == 5 || (page.layer == LAYER_ABOVE && animates) {
             continue;
         }
-        // Spin turns on its own.
-        if page.animation == 5 || !matches!(page.layer, LAYER_BELOW | LAYER_SAME) {
+        if !matches!(page.layer, LAYER_BELOW | LAYER_SAME | LAYER_ABOVE) {
             continue;
         }
         if wants.named.contains(&event.id)
-            || wants.also_walk.contains(&number)
-            || wants.baked.contains_key(&number)
+            || (!wants.dropped
+                && (wants.also_walk.contains(&number) || wants.baked.contains_key(&number)))
         {
+            continue;
+        }
+        if event.x < 0 || event.y < 0 || event.x as usize >= map.width {
+            continue;
+        }
+        let at = event.y as usize * map.width + event.x as usize;
+        if at >= map.lower.len() {
+            continue;
+        }
+        // A tile: the made-up sheet of upper-layer tile `index`, which
+        // stands on its cell in pose 0. Not a translucent one: the port
+        // names no blended sheet for a tile.
+        if page.name.is_empty() {
+            if page.index <= 0 || page.translucent {
+                continue;
+            }
+            let Some(&flags) = map.flags.get((UPPER_BASE + page.index) as usize) else {
+                continue;
+            };
+            // Below the hero its passage is the cell's, unless the tile
+            // goes above him —`tile_passability`—: baked, that would be
+            // lost, so only one that lends the cell what it has is.
+            if page.layer == LAYER_BELOW
+                && flags & ABOVE == 0
+                && flags & ALL != cell(map.flags, map.lower[at], map.upper[at])
+            {
+                continue;
+            }
+            let name = tile_name(map.chipset, page.index);
+            let Some(sheet) = drawer.draw(&name)? else {
+                continue;
+            };
+            let frame = sheet.crop(0, 0, POSE_WIDTH as usize, POSE_HEIGHT as usize);
+            out.push(Decoration {
+                event: (!wants.dropped).then_some(number),
+                id: event.id,
+                x: event.x as i64,
+                y: event.y as i64,
+                layer: page.layer,
+                upper: page.layer == LAYER_ABOVE,
+                frames: vec![frame],
+                translucent: false,
+                sheet: format!("{}{}", crate::sprites::split::TILE_PREFIX, map.chipset),
+                dithered: None,
+            });
+            continue;
+        }
+        if page.name.starts_with(crate::sprites::split::TILE_PREFIX) {
             continue;
         }
         let translucent = page.name.contains(&format!("{BAKED_SUFFIX}:"));
@@ -187,22 +266,11 @@ pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Ve
         } else {
             None
         };
-        let columns: Vec<i32> = if matches!(page.animation, 1 | 3) {
+        let columns: Vec<i32> = if animates {
             vec![0, 1, 2]
         } else {
             vec![page.pose % 3]
         };
-        let frames: Vec<Picture> = columns
-            .iter()
-            .map(|c| {
-                sheet.crop(
-                    (ox + c * POSE_WIDTH) as i64,
-                    (oy + row * POSE_HEIGHT) as i64,
-                    POSE_WIDTH as usize,
-                    POSE_HEIGHT as usize,
-                )
-            })
-            .collect();
         let cut = |sheet: &Picture| -> Vec<Picture> {
             columns
                 .iter()
@@ -216,16 +284,18 @@ pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Ve
                 })
                 .collect()
         };
+        let frames = cut(&sheet);
         let dithered = dither_sheet.as_ref().map(cut);
         if page.layer == LAYER_SAME && !frames.iter().all(inside_the_cell) {
             continue;
         }
         out.push(Decoration {
-            event: number,
+            event: (!wants.dropped).then_some(number),
             id: event.id,
             x: event.x as i64,
             y: event.y as i64,
             layer: page.layer,
+            upper: page.layer == LAYER_ABOVE && !translucent,
             frames,
             translucent,
             sheet: name.to_string(),
@@ -236,8 +306,11 @@ pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Ve
     Ok(out)
 }
 
-/// `frame` painted on `picture` at the cell of `d`.
-fn paint(picture: &mut Picture, d: &Decoration, frame: &Picture) {
+/// `frame` painted on `picture` at the cell of `d`; with `drawn_only`, only
+/// over the pixels `picture` draws, as a translucent one above the hero is
+/// over the layer above's tiles —where it has none, the one below shows,
+/// and it is painted there—.
+fn paint(picture: &mut Picture, d: &Decoration, frame: &Picture, drawn_only: bool) {
     let alpha = TRANSLUCENT_OPACITY as u32;
     let (x0, y0) = (
         d.x * TILE as i64 + OFFSET_X as i64,
@@ -258,6 +331,9 @@ fn paint(picture: &mut Picture, d: &Decoration, frame: &Picture) {
                 continue;
             }
             let to = (y as usize * picture.width + x as usize) * 4;
+            if drawn_only && picture.rgba[to + 3] == 0 {
+                continue;
+            }
             if d.translucent {
                 for c in 0..3 {
                     let (over, under) = (frame.rgba[at + c] as u32, picture.rgba[to + c] as u32);
@@ -271,8 +347,11 @@ fn paint(picture: &mut Picture, d: &Decoration, frame: &Picture) {
     }
 }
 
-/// Paints the decorations into every drawing of the lower layer. An animated
-/// one joins the water family, which the layers get if the map has no water.
+/// Paints the decorations where RM2k draws them —see the module's top—:
+/// below the hero and with him, into every drawing of the lower layer; above
+/// him, into the layer above, or into both over what each draws if it is
+/// translucent. An animated one joins the water family, which the layers get
+/// if the map has no water.
 pub fn compose(layers: &mut Layers, decor: &[Decoration]) {
     if decor.is_empty() {
         return;
@@ -284,16 +363,13 @@ pub fn compose(layers: &mut Layers, decor: &[Decoration]) {
         layers.variants.insert(0, (Family::Water, clean));
     }
     let each = |picture: &mut Picture, step: usize| {
-        for d in decor
-            .iter()
-            .filter(|d| d.layer == LAYER_BELOW || d.layer == LAYER_SAME)
-        {
+        for d in decor.iter().filter(|d| !d.upper) {
             let frame = if d.animated() {
                 &d.frames[step]
             } else {
                 &d.frames[0]
             };
-            paint(picture, d, frame);
+            paint(picture, d, frame, false);
         }
     };
     each(&mut layers.lower, 0);
@@ -301,5 +377,10 @@ pub fn compose(layers: &mut Layers, decor: &[Decoration]) {
         for (i, picture) in drawings.iter_mut().enumerate() {
             each(picture, if *family == Family::Water { i + 1 } else { 0 });
         }
+    }
+    // Above the hero, in RM2k's order, after the layer above's tiles: an
+    // opaque one over them, a translucent one only where they draw.
+    for d in decor.iter().filter(|d| d.layer == LAYER_ABOVE) {
+        paint(&mut layers.upper, d, &d.frames[0], !d.upper);
     }
 }
