@@ -19,11 +19,12 @@ map 24, and notes each step in a variable:
     2293  Tobb, a variable at 7 off his maximum
     2294  Kael's SP, 5 off his maximum
     2295  and the variable on, which does not take them past it
-    2296  the Hero, the party, after `FullHeal` of the party: the maximum
+    2297  the Hero, the party, 15 off the party: his maximum less 15
+    2296  and after `FullHeal` of the party: the maximum
 
-and `FullHeal` of the party heals nobody outside it: Kael stays at 4. The
-Hero has no parameter curves, so his maximum is 1 and he starts the game at
-0 HP: the case takes nothing off him. See the draft
+and `FullHeal` of the party heals nobody outside it: Kael stays at 4.
+Until 2026-12-04 the Hero had no parameter curves, so his maximum was 1
+and he started the game at 0 HP, and the case took nothing off him: see
 `the-test-game-s-first-actors-have-no-stats`, in the-advocate-work.
 
 It came from A Blurred Line's suite, in the ports, on 2026-11-30, where
@@ -44,11 +45,12 @@ def test_change_hp_sp_and_full_heal_are_rm2ks(core):
     tobb_hp = rules.maxima(TOBB)[0]
     kael_sp = rules.maxima(KAEL)[1]
     assert kael_sp > 5, "Kael's SP do not reach what the case takes off"
+    assert hero_hp > 15, "the Hero's HP do not reach what the case takes off"
     seen = {n: sess.variable(n) for n in (2287, 2288, 2289, 2290, 2291,
-                                          2293, 2294, 2295, 2296)}
+                                          2293, 2294, 2295, 2296, 2297)}
     assert seen == {2287: 1, 2288: 4, 2289: 0, 2290: 0, 2291: 1,
                     2293: tobb_hp - 7, 2294: kael_sp - 5, 2295: kael_sp,
-                    2296: hero_hp}, seen
+                    2296: hero_hp, 2297: hero_hp - 15}, seen
     assert battle.hp(sess, KAEL) == 4, (
         "FullHeal of the party healed Kael, who is not in it: %d"
         % battle.hp(sess, KAEL))
