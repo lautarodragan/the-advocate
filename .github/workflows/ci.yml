@@ -199,8 +199,8 @@ jobs:
           CARGO_ROOT="$HOME/advocate" just install
 
       # Makes the game, builds its cartridges and runs its tests. A core
-      # missing would skip its half: `-rs` lists skips, and `fE` the failures and errors, which `-r` alone
-      # leaves out of the summary once it is given.
+      # missing would skip its half: `s` lists skips, and `fE` the failures
+      # and errors, which a `-r` without them leaves out of the summary.
       - name: Test game
         run: just test-game -rfEs
 
