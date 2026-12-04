@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 
 use rm2k_project::{absolute, cache, relative};
 
-use crate::banks;
+use crate::{banks, incbin};
 
 /// Where the checksum goes in the file: bank 0's `$FFDE`, and its complement
 /// at `$FFDC`, in each of its two copies —the console reads the one at
@@ -103,6 +103,43 @@ fn includes(text: &str) -> Vec<String> {
         }
     }
     found
+}
+
+/// The files the `.incbin`s of `file` include, where `ca65` finds them:
+/// next to `file`.
+///
+/// **And refuses one that `ca65` would find somewhere else first.** It
+/// opens an `.incbin`'s name as it is written, from where it runs —`root`—,
+/// before looking next to the file that names it: a file with that name in
+/// `root` would go into the ROM instead, without a word, like a generated
+/// `.inc` shadowed next to the source (see [`generated`]).
+pub fn incbins(file: &Path, root: &Path) -> Result<Vec<PathBuf>, String> {
+    let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let here = absolute(file);
+    let here = here.parent().unwrap_or(Path::new("/"));
+    let mut out = Vec::new();
+    for name in incbin::names(&text) {
+        let path = here.join(&name);
+        let first = absolute(root).join(&name);
+        if first.exists() && absolute(&first) != absolute(&path) {
+            return Err(format!(
+                "{} includes {name} from next to it, and `ca65` would read {} first: the \
+                 ROM would come out with other data. It is not this build's; it can be \
+                 deleted.",
+                file.display(),
+                first.display()
+            ));
+        }
+        if !path.is_file() {
+            return Err(format!(
+                "{} includes {name}, and there is no {}",
+                file.display(),
+                path.display()
+            ));
+        }
+        out.push(path);
+    }
+    Ok(out)
 }
 
 /// `main` and the `.s` files it includes, in the order `ca65` reads them.
@@ -254,10 +291,16 @@ const OBJECTS: &str = "ca65";
 const CA65_FLAGS: [&str; 3] = ["-g", "--cpu", "65816"];
 
 /// The key of the object `ca65` makes of `source`: the binary, its flags,
-/// and every file it reads —each `.s` from `source` down and each `.inc`
-/// they include, from next to the file or from `include`, as `ca65` looks
-/// them up—, by name and content. **Not where they are**: two worktrees
-/// that assemble the same thing give the same key.
+/// and every file it reads —each `.s` from `source` down, each `.inc` they
+/// include, from next to the file or from `include`, as `ca65` looks them
+/// up, and each file those `.inc`s `.incbin`, from next to them—, by name
+/// and content. **Not where they are**: two worktrees that assemble the
+/// same thing give the same key.
+///
+/// The `.incbin`s go in because an `.inc` names only a range of the file:
+/// the data blocks' bytes are in `mapdata.bin` —see [`crate::incbin`]—,
+/// and a build whose bytes changed and whose ranges did not would
+/// otherwise take the object of the bytes before.
 ///
 /// The object also carries, for the debug file, the path, size and date of
 /// each source, and those do not go in: an object from the cache names the
@@ -269,7 +312,7 @@ pub fn object_key(ca65: &Path, source: &Path, include: &Path) -> Result<String, 
     let base = absolute(source);
     let base = base.parent().unwrap_or(Path::new("/")).to_path_buf();
     let mut parts: Vec<Vec<u8>> = vec![
-        b"ca65 object 2".to_vec(),
+        b"ca65 object 3".to_vec(),
         read(ca65)?,
         CA65_FLAGS.join(" ").into_bytes(),
     ];
@@ -284,10 +327,17 @@ pub fn object_key(ca65: &Path, source: &Path, include: &Path) -> Result<String, 
                 .into_iter()
                 .find(|p| p.is_file());
             parts.push(name.as_bytes().to_vec());
-            parts.push(match found {
-                Some(file) => read(&file)?,
-                None => b"\0missing".to_vec(),
-            });
+            let Some(file) = found else {
+                parts.push(b"\0missing".to_vec());
+                continue;
+            };
+            let text = read(&file)?;
+            let here = file.parent().unwrap_or(Path::new("/"));
+            for binary in incbin::names(&String::from_utf8_lossy(&text)) {
+                parts.push(format!("incbin {binary}").into_bytes());
+                parts.push(read(&here.join(&binary)).unwrap_or_else(|_| b"\0missing".to_vec()));
+            }
+            parts.push(text);
         }
         Ok(())
     })?;
@@ -344,6 +394,14 @@ pub fn assemble_timed(
     write_bytecodes(include)?;
     // Before touching anything else: the shadowing check is part of this.
     let generated = generated(source, include)?;
+    // The data's bytes out of the text, before the packing moves them: see
+    // `crate::incbin`. All the generated files are in `include`, so an
+    // `.incbin` the packing moves from one to another still finds its file
+    // next to the one it lands in.
+    for file in &generated {
+        incbin::extract(file)?;
+        incbins(file, root)?;
+    }
     let [ca65, ld65] = binaries()?;
     // The `.msu` is the one next to the ROM, with its name: the converter
     // writes it there, and the emulator looks for it there.

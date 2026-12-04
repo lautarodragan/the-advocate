@@ -5,7 +5,8 @@
 //!
 //! * building: which cartridges the project declares, whether each one is
 //!   up to date, and building them ([`cartridges`]);
-//! * the assembling: the bank packing ([`banks`]), `ca65` + `ld65`, the
+//! * the assembling: the generated data's bytes as `.incbin`s
+//!   ([`incbin`]), the bank packing ([`banks`]), `ca65` + `ld65`, the
 //!   header checksum and the symbol table ([`assemble`]);
 //! * the space: what is left in each bank and each RAM area ([`space`]).
 //!
@@ -16,6 +17,7 @@ pub mod assemble;
 pub mod banks;
 pub mod cartridges;
 pub mod dbg;
+pub mod incbin;
 pub mod msu;
 pub mod space;
 mod text;

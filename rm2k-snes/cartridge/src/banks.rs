@@ -49,6 +49,7 @@
 
 use std::path::Path;
 
+use crate::incbin::{self, Incbin};
 use crate::text::{code, first_word, is_constant, is_label};
 
 /// A whole ExHiROM bank: 64 KB, from `$0000`.
@@ -346,6 +347,9 @@ pub fn size(line: &str) -> Result<usize, String> {
     if first.is_empty() {
         return Ok(0);
     }
+    if first == ".incbin" {
+        return Ok(incbin::parse(line)?.count);
+    }
     if first == ".res" {
         // The ones this very module leaves, in case someone runs it twice.
         let n = code(rest.unwrap_or(""));
@@ -369,6 +373,22 @@ fn split(line: &str, fitting: usize) -> Result<(Option<String>, String, usize), 
         None => (line, ""),
     };
     let (directive, rest) = first_word(code_part.trim());
+    if directive == ".incbin" {
+        // Anywhere: its bytes are bytes, and the second half reads on from
+        // where the first one stops.
+        let whole = incbin::parse(line)?;
+        let first = Incbin {
+            count: fitting,
+            ..whole.clone()
+        };
+        let second = Incbin {
+            start: whole.start + fitting,
+            count: whole.count - fitting,
+            ..whole
+        };
+        let count = second.count;
+        return Ok(((fitting > 0).then(|| first.line()), second.line(), count));
+    }
     let w = width(directive)
         .ok_or_else(|| format!("cannot split a line that is not data: {:?}", line.trim()))?;
     if !fitting.is_multiple_of(w) {
@@ -414,12 +434,16 @@ struct Piece {
     msu: bool,
     /// Whether it marked it with `.msu_only`: it goes to the `.msu` always.
     only: bool,
+    /// Which of the files it comes from: what its `.incbin`s are read
+    /// from, if it goes to the `.msu`.
+    file: usize,
 }
 
 impl Piece {
-    fn new(order: usize) -> Piece {
+    fn new(order: usize, file: usize) -> Piece {
         Piece {
             order,
+            file,
             crosses: false,
             asks: 0,
             lines: Vec::new(),
@@ -527,7 +551,8 @@ pub fn resolve<P: AsRef<Path>>(paths: &[P], msu: Option<&Path>) -> Result<Packin
         }
         _ => None,
     };
-    let (kept, packing, spill) = pack_with_msu(&names, &refs, &slots(), start)?;
+    let binaries = beside(paths);
+    let (kept, packing, spill) = pack_with_msu(&names, &refs, &slots(), start, &binaries)?;
     for ((path, own), was) in paths.iter().zip(kept).zip(&texts) {
         // Only what the packing changed: an unchanged file keeps its date,
         // which `ca65` writes into the debug info, so a build served from
@@ -552,8 +577,50 @@ pub fn pack_texts(
     texts: &[&str],
     slots: &[Slot],
 ) -> Result<(Vec<String>, Packing), String> {
-    let (kept, packing, _) = pack_with_msu(names, texts, slots, None)?;
+    let (kept, packing, _) = pack_with_msu(names, texts, slots, None, &no_binaries)?;
     Ok((kept, packing))
+}
+
+/// Reads the bytes an [`Incbin`] of the `file`-th file includes. The
+/// packing reads them only for a piece that goes to the `.msu`, which
+/// leaves the ROM as bytes; the rest it counts and splits from the line.
+pub type Binaries<'a> = dyn Fn(usize, &Incbin) -> Result<Vec<u8>, String> + 'a;
+
+/// [`Binaries`] for texts that are not files: none can be read.
+pub fn no_binaries(_: usize, incbin: &Incbin) -> Result<Vec<u8>, String> {
+    Err(format!("{:?} is not next to any file", incbin.file))
+}
+
+/// [`Binaries`] for `paths`: each `.incbin` next to the file that writes
+/// it, which is where `ca65` finds it —see `incbins` in `assemble.rs`, which
+/// makes sure nothing else is found first—. Each one read once.
+pub fn beside<P: AsRef<Path>>(
+    paths: &[P],
+) -> impl Fn(usize, &Incbin) -> Result<Vec<u8>, String> + '_ {
+    let read: std::cell::RefCell<std::collections::HashMap<std::path::PathBuf, Vec<u8>>> =
+        Default::default();
+    move |file, incbin| {
+        let here = paths[file].as_ref().parent().unwrap_or(Path::new(""));
+        let path = here.join(&incbin.file);
+        let mut read = read.borrow_mut();
+        if !read.contains_key(&path) {
+            let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            read.insert(path.clone(), bytes);
+        }
+        read[&path]
+            .get(incbin.start..incbin.start + incbin.count)
+            .map(<[u8]>::to_vec)
+            .ok_or_else(|| {
+                format!(
+                    "{} has {} bytes, and {:?} asks for {} from {}",
+                    path.display(),
+                    read[&path].len(),
+                    incbin.line().trim(),
+                    incbin.count,
+                    incbin.start
+                )
+            })
+    }
 }
 
 /// What the packing sent to the `.msu`: the region, from its first byte.
@@ -595,8 +662,9 @@ fn constant(directive: &str) -> Option<(&str, &str)> {
 /// saying that the ROM only ever reads it through something that knows how
 /// to read from the `.msu` —today `lz2_decompress`, in the runtime's
 /// `decompress.s`—. It has to be one label at its start followed by
-/// literal `.byte`s, which is what the packing can turn into bytes without
-/// the assembler. Where the files do not say `MSU_REQUIRED`, the mark is
+/// literal `.byte`s or `.incbin`s, which is what the packing can turn into
+/// bytes without the assembler —an `.incbin`'s, read from its file: see
+/// [`Binaries`]—. Where the files do not say `MSU_REQUIRED`, the mark is
 /// ignored and the piece is packed like any other.
 ///
 /// **A piece marked `.msu_only` goes always**, in any cartridge, whether
@@ -622,11 +690,15 @@ fn constant(directive: &str) -> Option<(&str, &str)> {
 /// ROM, `msu_spill_signature`: the region's, which the runtime compares
 /// before reading from it. All of them even if nothing went: the cartridge
 /// needs the MSU-1 all the same, and the region is there, empty.
+///
+/// `binaries` reads the bytes of the `.incbin`s of the pieces that go: see
+/// [`Binaries`].
 pub fn pack_with_msu(
     names: &[String],
     texts: &[&str],
     slots: &[Slot],
     msu_start: Option<usize>,
+    binaries: &Binaries,
 ) -> Result<(Vec<String>, Packing, Option<Spill>), String> {
     let mut pieces: Vec<Piece> = Vec::new();
     let mut kept: Vec<Vec<String>> = Vec::new();
@@ -634,7 +706,7 @@ pub fn pack_with_msu(
     let mut covers = 0usize;
     let mut crosses = false;
     let (mut required, mut everything, mut packed_before) = (false, false, false);
-    for (name, text) in names.iter().zip(texts) {
+    for (file, (name, text)) in names.iter().zip(texts).enumerate() {
         let mut own: Vec<String> = Vec::new();
         let mut current: Option<String> = None;
         // Indices into `pieces` and `labels`.
@@ -688,7 +760,7 @@ pub fn pack_with_msu(
             if directive.starts_with(".block ") {
                 covers = number(directive, line)?;
                 if !just_opened {
-                    pieces.push(Piece::new(pieces.len()));
+                    pieces.push(Piece::new(pieces.len(), file));
                     piece = Some(pieces.len() - 1);
                 }
                 pieces[piece.unwrap()].asks = covers;
@@ -699,7 +771,7 @@ pub fn pack_with_msu(
             if directive == ".crossbank" {
                 crosses = true;
                 if !just_opened {
-                    pieces.push(Piece::new(pieces.len()));
+                    pieces.push(Piece::new(pieces.len(), file));
                     piece = Some(pieces.len() - 1);
                 }
                 pieces[piece.unwrap()].crosses = true;
@@ -711,7 +783,7 @@ pub fn pack_with_msu(
                 // since the segment is the bank, the padding depends on what
                 // comes before it in the bank.
                 if piece.is_none_or(|p| !pieces[p].lines.is_empty()) {
-                    pieces.push(Piece::new(pieces.len()));
+                    pieces.push(Piece::new(pieces.len(), file));
                     piece = Some(pieces.len() - 1);
                 }
                 let p = &mut pieces[piece.unwrap()];
@@ -724,7 +796,7 @@ pub fn pack_with_msu(
                     own.push(line.to_string());
                     continue;
                 }
-                pieces.push(Piece::new(pieces.len()));
+                pieces.push(Piece::new(pieces.len(), file));
                 piece = Some(pieces.len() - 1);
             }
             if is_label(directive) {
@@ -805,7 +877,7 @@ pub fn pack_with_msu(
         // The region's signature, as one more piece: zeros while deciding,
         // which take the same.
         let signature = pieces.len();
-        let mut piece = Piece::new(signature);
+        let mut piece = Piece::new(signature, texts.len().saturating_sub(1));
         piece.asks = crate::msu::SIGNATURE;
         piece.size = crate::msu::SIGNATURE;
         piece.lines = signature_lines(&[0; crate::msu::SIGNATURE]);
@@ -857,7 +929,7 @@ pub fn pack_with_msu(
         ];
         let mut unit = 1;
         for &k in &gone {
-            let (label, data) = piece_bytes(&pieces[k])
+            let (label, data) = piece_bytes(&pieces[k], binaries)
                 .map_err(|e| format!("a piece marked `.msu` that cannot go: {e}"))?;
             if unit > crate::msu::LAST_UNIT {
                 return Err(format!(
@@ -916,8 +988,8 @@ fn signature_lines(bytes: &[u8]) -> Vec<String> {
 }
 
 /// The label and the bytes of a piece that goes to the `.msu`: one label
-/// at its start and nothing but literal `.byte`s after it.
-fn piece_bytes(piece: &Piece) -> Result<(String, Vec<u8>), String> {
+/// at its start and nothing but literal `.byte`s and `.incbin`s after it.
+fn piece_bytes(piece: &Piece, binaries: &Binaries) -> Result<(String, Vec<u8>), String> {
     let mut label: Option<String> = None;
     let mut data = Vec::new();
     for line in &piece.lines {
@@ -936,6 +1008,10 @@ fn piece_bytes(piece: &Piece) -> Result<(String, Vec<u8>), String> {
             continue;
         }
         let (first, rest) = first_word(directive);
+        if first == ".incbin" && label.is_some() {
+            data.extend(binaries(piece.file, &incbin::parse(line)?)?);
+            continue;
+        }
         if first != ".byte" || label.is_none() {
             return Err(format!("{:?} is not a literal byte", line.trim()));
         }
