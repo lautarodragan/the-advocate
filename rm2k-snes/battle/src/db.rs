@@ -75,7 +75,7 @@ pub struct Db {
 }
 
 fn answer(e: ditto::lcf::Error) -> Bad {
-    Bad::answer(e.0)
+    Bad::new(e.0)
 }
 
 fn by_id<T, F: Fn(&T) -> i32>(list: Vec<T>, id: F) -> BTreeMap<i32, T> {
@@ -135,31 +135,31 @@ impl Db {
     pub fn actor(&self, id: i32) -> Result<&Actor> {
         self.actors
             .get(&id)
-            .ok_or_else(|| Bad::answer(format!("there is no actor {id} in the database")))
+            .ok_or_else(|| Bad::new(format!("there is no actor {id} in the database")))
     }
 
     pub fn skill(&self, id: i32) -> Result<&Skill> {
         self.skills
             .get(&id)
-            .ok_or_else(|| Bad::answer(format!("there is no skill {id} in the database")))
+            .ok_or_else(|| Bad::new(format!("there is no skill {id} in the database")))
     }
 
     pub fn item(&self, id: i32) -> Result<&Item> {
         self.items
             .get(&id)
-            .ok_or_else(|| Bad::answer(format!("there is no item {id} in the database")))
+            .ok_or_else(|| Bad::new(format!("there is no item {id} in the database")))
     }
 
     pub fn enemy(&self, id: i32) -> Result<&Enemy> {
         self.enemies
             .get(&id)
-            .ok_or_else(|| Bad::answer(format!("there is no enemy {id} in the database")))
+            .ok_or_else(|| Bad::new(format!("there is no enemy {id} in the database")))
     }
 
     pub fn troop(&self, id: i32) -> Result<&Troop> {
         self.troops
             .get(&id)
-            .ok_or_else(|| Bad::answer(format!("there is no troop {id} in the database")))
+            .ok_or_else(|| Bad::new(format!("there is no troop {id} in the database")))
     }
 
     /// A troop's members that count, in their order: up to

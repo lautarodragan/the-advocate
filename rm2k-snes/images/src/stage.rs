@@ -128,14 +128,14 @@ pub fn battlers(r: &Battlers) -> Result<Vec<scene::Battler>> {
 /// console draws them in; None for one of which nothing is drawn.
 pub fn animations(data: &Path, r: &Animations) -> Result<Vec<Option<animation::Converted>>> {
     let g = animation::Geometry::from(r);
-    let dump = Dump::open(data).map_err(|e| Bad::answer(e.0))?;
-    let all: Vec<Animation> = dump.section("animations").map_err(|e| Bad::answer(e.0))?;
+    let dump = Dump::open(data).map_err(|e| Bad::new(e.0))?;
+    let all: Vec<Animation> = dump.section("animations").map_err(|e| Bad::new(e.0))?;
     let by_number: HashMap<i32, &Animation> = all.iter().map(|a| (a.id, a)).collect();
     let mut sheets: HashMap<PathBuf, rm2k_render::Picture> = HashMap::new();
     let mut answer = Vec::with_capacity(r.animations.len());
     for wanted in &r.animations {
         let anim = by_number.get(&wanted.number).ok_or_else(|| {
-            Bad::answer(format!(
+            Bad::new(format!(
                 "{}: the dump has no animation {}",
                 data.display(),
                 wanted.number

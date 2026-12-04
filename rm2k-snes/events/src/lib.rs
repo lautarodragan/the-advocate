@@ -147,18 +147,18 @@ pub struct Request {
 fn window(w: &request::Window, whose: &str) -> Result<Window> {
     let lines = w.lines;
     let Some(width) = w.width else {
-        let columns = w.columns.ok_or_else(|| {
-            Bad::answer(format!("{whose}: a window with no `width` nor `columns`"))
-        })?;
+        let columns = w
+            .columns
+            .ok_or_else(|| Bad::new(format!("{whose}: a window with no `width` nor `columns`")))?;
         return Ok(Window::columns(columns, lines));
     };
     let given = w
         .advances
         .as_ref()
-        .ok_or_else(|| Bad::answer(format!("{whose}: a window with no `advances`")))?;
+        .ok_or_else(|| Bad::new(format!("{whose}: a window with no `advances`")))?;
     let advances: [u8; rm2k_snes_text::font::CONSOLE_GLYPHS] =
         given.as_slice().try_into().map_err(|_| {
-            Bad::answer(format!(
+            Bad::new(format!(
                 "{whose}: the window's `advances` are {} and the console's font has {}",
                 given.len(),
                 rm2k_snes_text::font::CONSOLE_GLYPHS
@@ -167,7 +167,7 @@ fn window(w: &request::Window, whose: &str) -> Result<Window> {
     let mut latin = [0u8; messages::LETTER_SLOTS];
     for &(letter, advance) in w.letters.iter().flatten() {
         let bad = || {
-            Bad::answer(format!("{whose}: the window's `letters` are pairs of a Latin-1 letter or an icon's half and its advance: {letter:?}, {advance}"))
+            Bad::new(format!("{whose}: the window's `letters` are pairs of a Latin-1 letter or an icon's half and its advance: {letter:?}, {advance}"))
         };
         let advance = u8::try_from(advance)
             .ok()
@@ -201,7 +201,7 @@ fn pictures_of(entries: &[request::Picture], whose: &str) -> Result<Pictures> {
                 // A byte, and $FF is the runtime's PIC_NONE: a number past
                 // it would show another picture, so it is refused.
                 if image == 0xFF {
-                    return Err(Bad::answer(format!(
+                    return Err(Bad::new(format!(
                         "{whose}: big picture {image}, and OP_BIG_SHOW's byte names 255"
                     )));
                 }
@@ -217,7 +217,7 @@ fn pictures_of(entries: &[request::Picture], whose: &str) -> Result<Pictures> {
             } => {
                 // Bit 7 set and not $FF, PIC_NONE: see `CommonPicture`.
                 if image & registry::PICTURE_COMMON == 0 || image == 0xFF {
-                    return Err(Bad::answer(format!("{whose}: common picture {image}")));
+                    return Err(Bad::new(format!("{whose}: common picture {image}")));
                 }
                 pictures.common.push(registry::CommonPicture {
                     key,
@@ -253,7 +253,7 @@ impl Request {
     /// `compile` reads can be left out of a `scan`'s.
     pub fn from_json(data: &Value, whose: &str) -> Result<Request> {
         let asked =
-            request::Asked::deserialize(data).map_err(|e| Bad::answer(format!("{whose}: {e}")))?;
+            request::Asked::deserialize(data).map_err(|e| Bad::new(format!("{whose}: {e}")))?;
         Request::from_asked(&asked, whose)
     }
 
@@ -961,7 +961,7 @@ fn compile_pass(
                 Ok(_) => {}
                 Err(Stop::Fatal(b)) => return Err(b),
                 Err(Stop::Cannot) => {
-                    return Err(Bad::answer(format!(
+                    return Err(Bad::new(format!(
                         "a test page's text box does not compile: {lines:?}"
                     )))
                 }
@@ -1183,7 +1183,7 @@ fn compile_pass(
     for cmd in &request.test_commands {
         if cmd.code == ENEMY_ENCOUNTER {
             let troop = encounter_troop(cmd)
-                .map_err(|_| Bad::answer("a test page's EnemyEncounter does not compile"))?;
+                .map_err(|_| Bad::new("a test page's EnemyEncounter does not compile"))?;
             troops.request(troop as i32, encounter_backdrop(cmd));
         }
     }
@@ -1242,7 +1242,7 @@ fn compile_pass(
         (Some(w), _) => w,
         (None, true) => window,
         (None, false) => {
-            return Err(Bad::answer(
+            return Err(Bad::new(
                 "the request has troops and no troop_window: their boxes are reflowed for it",
             ))
         }

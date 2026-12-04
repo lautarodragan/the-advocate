@@ -136,7 +136,7 @@ fn term(db: &Db, name: &str) -> Result<String> {
         .get(name)
         .and_then(Value::as_str)
         .map(str::to_string)
-        .ok_or_else(|| Bad::usage(format!("there is no term {name:?}")))
+        .ok_or_else(|| Bad::new(format!("there is no term {name:?}")))
 }
 
 /// The terms of [`BATTLE_TERMS`] that RPG Maker 2003's battle never
@@ -200,7 +200,7 @@ fn check_battle_terms(r: &Emit) -> Result<()> {
         .chain(RESULT_TERMS.iter());
     for name in r.battle_terms.keys() {
         if !given.clone().any(|(_, liblcf)| liblcf == name) {
-            return Err(Bad::usage(format!(
+            return Err(Bad::new(format!(
                 "[battle.terms] gives {name:?}, which is not a term the battle writes: \
                  they are {}",
                 given
@@ -280,7 +280,7 @@ fn by_number<'a, T>(answered: &'a BTreeMap<i32, T>, n: i64, what: &str) -> Resul
     i32::try_from(n)
         .ok()
         .and_then(|n| answered.get(&n))
-        .ok_or_else(|| Bad::answer(format!("the battle's model has nothing of {what} {n}")))
+        .ok_or_else(|| Bad::new(format!("the battle's model has nothing of {what} {n}")))
 }
 
 /// The text block of the text screens, which the console names by index.
@@ -380,7 +380,7 @@ fn db_text(glyphs: &ScreenGlyphs, text: &str) -> String {
 /// rather than drawn as another letter.
 fn target_name_bytes(name: &str, width: usize, glyphs: &ScreenGlyphs) -> Result<Vec<u8>> {
     let bad = || {
-        Bad::answer(format!(
+        Bad::new(format!(
             "the actor choice's name {name:?} is not {width} letters of the console's"
         ))
     };
@@ -406,7 +406,7 @@ fn strip_bytes(row: &str, width: usize, glyphs: &ScreenGlyphs) -> Result<Vec<u8>
     let mut out = Vec::with_capacity(width);
     for c in row.chars() {
         out.push(glyphs.byte(c).ok_or_else(|| {
-            Bad::answer(format!(
+            Bad::new(format!(
                 "the slot screen's row {row:?} has a letter the screens do not draw: {c:?}"
             ))
         })?);
@@ -563,7 +563,7 @@ fn crc32(data: &[u8]) -> u32 {
 pub fn switch_bytes(top: i64) -> Result<i64> {
     let bytes = top.max(0) / 8 + 1;
     if bytes > 256 {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "switch {top} does not fit the ROM's switch table, 256 bytes"
         )));
     }
@@ -664,13 +664,13 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
             screens
                 .title
                 .as_ref()
-                .ok_or_else(|| Bad::answer("the cartridge has a title and the screens no menu"))?,
+                .ok_or_else(|| Bad::new("the cartridge has a title and the screens no menu"))?,
         ),
         None => None,
     };
     let variables_n = r.variables.len().max(1);
     if variables_n > 256 {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "{variables_n} variables don't fit in far RAM: FAR_ITEMS is 512 bytes from FAR_VARIABLES"
         )));
     }
@@ -1083,7 +1083,7 @@ fn window_section(
         let used = (m.cgram.len() / 2) as i64;
         let above = m.above_first * COLORS_PER_PALETTE as i64;
         if used + i64::from(reserved) > above {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the background of map {} uses {used} CGRAM entries from {reserved} and steps \
                  on the upper layer, which starts at {above}",
                 m.id
@@ -1156,7 +1156,7 @@ fn message_faces(out: &mut Inc, faces: &[MessageFace]) -> Result<()> {
     ));
     for (k, face) in faces.iter().enumerate() {
         if face.tiles.len() != 36 * 32 || face.palette.len() != 15 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "message face {k} has {} bytes of tiles and {} colours, not 1152 and 15",
                 face.tiles.len(),
                 face.palette.len()
@@ -1253,7 +1253,7 @@ fn window_pieces(
     let arrow_col = t.n("WINDOW_ARROW_COL") as usize;
     let arrow_cells = t.n("WINDOW_ARROW_CELLS") as usize;
     if arrow.len() != 2 * arrow_cells {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the window's arrow has {} tiles and it takes {arrow_cells} cells, with the frame and \
              without it",
             arrow.len()
@@ -1261,7 +1261,7 @@ fn window_pieces(
     }
     let under: &[usize] = window.cells.get(arrow_row).map_or(&[], Vec::as_slice);
     if under.len() < arrow_col + arrow_cells {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the window's arrow goes at row {arrow_row}, columns {arrow_col} to {}, and the \
              window has no cell there",
             arrow_col + arrow_cells - 1
@@ -1320,7 +1320,7 @@ fn window_pieces(
     {
         let mut gold_block = gold.tiles.clone();
         if gold_block.len() != GOLD_TILES * 32 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the gold window has {} bytes of tiles, not {}",
                 gold_block.len(),
                 GOLD_TILES * 32
@@ -1331,7 +1331,7 @@ fn window_pieces(
         ));
         let disabled = &window.disabled;
         if disabled.len() != 12 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the window's disabled ink has {} rows, not twelve",
                 disabled.len()
             )));
@@ -1398,7 +1398,7 @@ fn text_inks(window: &SystemWindow) -> Result<Vec<u8>> {
     let mut out = Vec::with_capacity(INK_COLOURS * INK_BYTES);
     let inks = &window.inks;
     if inks.len() != INK_COLOURS {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the window has {} text colours, not {INK_COLOURS}",
             inks.len()
         )));
@@ -1407,7 +1407,7 @@ fn text_inks(window: &SystemWindow) -> Result<Vec<u8>> {
         out.extend(words_le([u32::from(ink.word)]));
         for rows in [&ink.inked, &ink.plain] {
             if rows.len() != 12 {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "a text colour has {} rows, not twelve",
                     rows.len()
                 )));
@@ -1503,7 +1503,7 @@ fn normalized_windows(window: &SystemWindow, others: &[OtherSystem]) -> Result<V
         let w = &o.window;
         base = base.max(w.base);
         if (&w.color, w.shadow) != (&window.color, window.shadow) {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "System {:?} gives the text other palette entries than the starting one: the \
                  font's tables are one for all of them",
                 o.system
@@ -1566,7 +1566,7 @@ pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>)
             starts.push(0u16);
             continue;
         };
-        let whose = |what: String| Bad::answer(format!("map {}: {what}", map.id));
+        let whose = |what: String| Bad::new(format!("map {}: {what}", map.id));
         let start = data.len();
         let n = p.images.len();
         if n == 0 || n > 255 {
@@ -1687,7 +1687,7 @@ pub fn common_entries(sets: &[crate::request::CommonSet], data: &mut Vec<u8>) ->
         return Ok(0);
     }
     if count > 0x7F {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "{count} common pictures, and an image's seven bits name 127"
         )));
     }
@@ -1695,7 +1695,7 @@ pub fn common_entries(sets: &[crate::request::CommonSet], data: &mut Vec<u8>) ->
     data.resize(entries + count * PICTURE_ENTRY, 0);
     let mut at = entries;
     for (k, set) in sets.iter().enumerate() {
-        let whose = |what: String| Bad::answer(format!("{}: {what}", set.name));
+        let whose = |what: String| Bad::new(format!("{}: {what}", set.name));
         let mut colors_of = BTreeMap::new();
         for image in &set.images {
             let palette = u8::try_from(image.palette_index)
@@ -1715,7 +1715,7 @@ pub fn common_entries(sets: &[crate::request::CommonSet], data: &mut Vec<u8>) ->
         }
     }
     if data.len() > 0x10000 {
-        return Err(Bad::answer(
+        return Err(Bad::new(
             "the pictures' table with the common ones passes 64 KB",
         ));
     }
@@ -1762,7 +1762,7 @@ fn picture_common_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> R
         return Ok(());
     }
     if sets.len() > COMMON_SETS {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "{} sets of common pictures, and a map's mask names {COMMON_SETS}",
             sets.len()
         )));
@@ -1796,7 +1796,7 @@ fn picture_common_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> R
         maps.extend((room.base as u16).to_le_bytes());
         maps.extend(
             u16::try_from(vram)
-                .map_err(|_| Bad::answer(format!("map {}: VRAM word {vram}", map.id)))?
+                .map_err(|_| Bad::new(format!("map {}: VRAM word {vram}", map.id)))?
                 .to_le_bytes(),
         );
         maps.push(room.palette as u8);
@@ -1818,7 +1818,7 @@ fn picture_common_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> R
         let mut tiles = vec![0u8; set.tiles * COMMON_TILE];
         for (number, cell) in &set.cells {
             if cell.len() != 64 || *number >= set.tiles {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "{}: tile {number} of {} with {} pixels",
                     set.name,
                     set.tiles,
@@ -1901,13 +1901,13 @@ pub fn big_tilemap(rows: usize, cells: &[u16], wider: bool) -> Result<(Vec<u16>,
     let flip = |e: u16| if e == 0 { 0 } else { e ^ 0x4000 };
     let at = |r: usize, c: usize| cells[r * BIG_SCREEN + c];
     if cells.len() != rows * BIG_SCREEN {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "a big picture's tilemap has {} cells for {rows} rows of {BIG_SCREEN}",
             cells.len()
         )));
     }
     if rows > 2 * BIG_SCREEN {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "a big picture of {rows} rows: the tilemap holds 64"
         )));
     }
@@ -1987,7 +1987,7 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
         let (map, size) = big_tilemap(big.rows, &big.tilemap, big.wider)?;
         raw.push(map.iter().flat_map(|w| w.to_le_bytes()).collect());
         if big.keeps_objects && (big.tiles.len() / 32 > BIG_KEEP_TILES || big.mode7.is_some()) {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "a big picture of {} tiles{} keeps the sprites: it takes at most {BIG_KEEP_TILES},                  and no texture",
                 big.tiles.len() / 32,
                 if big.mode7.is_some() { " with a texture" } else { "" }
@@ -2035,7 +2035,7 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
     out.push('\n');
     for (k, big) in r.big_pictures.iter().enumerate() {
         if big.palettes.len() > BIG_PALETTES {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "big picture {k} has {} palettes and the layer takes {BIG_PALETTES}",
                 big.palettes.len()
             )));
@@ -2098,13 +2098,13 @@ const BIG_M7_TILE: usize = 64;
 /// and its map's rows as VRAM's low bytes take them, padded to 128.
 pub fn big_mode7(rows: usize, t: &crate::request::Mode7Texture) -> Result<(Vec<u8>, Vec<u8>)> {
     if !t.tiles.len().is_multiple_of(BIG_M7_TILE) || t.tiles.len() > BIG_M7_TILES * BIG_M7_TILE {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "a mode 7 texture of {} bytes: it holds {BIG_M7_TILES} tiles of {BIG_M7_TILE}",
             t.tiles.len()
         )));
     }
     if t.map.len() != rows * BIG_SCREEN {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "a mode 7 texture's map has {} cells for {rows} rows of {BIG_SCREEN}",
             t.map.len()
         )));
@@ -2417,7 +2417,7 @@ impl Rest<'_> {
         let border_tiles = &border.tiles;
         let border_colors = &border.colors;
         let [(border_map, border_bars), (eq_map, eq_bars)] = &border.maps[..] else {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the item and equipment windows are {} screens, not two",
                 border.maps.len()
             )));
@@ -2448,7 +2448,7 @@ impl Rest<'_> {
                 let no_bars = Vec::new();
                 let bars = sets.get(set).unwrap_or(&no_bars);
                 if bars.len() > room {
-                    return Err(Bad::answer(format!(
+                    return Err(Bad::new(format!(
                         "a battle layout has {} bars in a set of {room}",
                         bars.len()
                     )));
@@ -2575,7 +2575,7 @@ impl Rest<'_> {
             members.push((actor, k));
         }
         if members.len() > 255 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the shop's party has {} members with a CharSet and a byte names 255",
                 members.len()
             )));
@@ -2713,7 +2713,7 @@ impl Rest<'_> {
             }
             let name = &db
                 .actor(a as i32)
-                .map_err(|b| Bad::answer(b.message().to_string()))?
+                .map_err(|b| Bad::new(b.message().to_string()))?
                 .name;
             actor_text.insert(a, texts.add(&plain(&shown, name)));
         }
@@ -2778,7 +2778,7 @@ impl Rest<'_> {
         let item_battle = &model.item_battle;
         let item_list = &textos.items;
         if item_battle.len() != item_list.len() {
-            return Err(Bad::answer(
+            return Err(Bad::new(
                 "the battle's items and the screens' are not the same list",
             ));
         }
@@ -2797,7 +2797,7 @@ impl Rest<'_> {
         }
         let skill = |h: i64| {
             db.skill(h as i32)
-                .map_err(|b| Bad::answer(b.message().to_string()))
+                .map_err(|b| Bad::new(b.message().to_string()))
         };
         let taught: Vec<i64> = model.taught.iter().map(|&h| h.into()).collect();
         let whole_skill_text = texts.add_each(&taught, |h| Ok(&skill(h)?.name))?;
@@ -2888,7 +2888,7 @@ impl Rest<'_> {
         };
         out.block("item_texts", &item_texts);
         if slot_blocks.len() > 255 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the slots screen has {} blocks and the tables that name them are one byte",
                 slot_blocks.len()
             )));
@@ -3149,7 +3149,7 @@ impl Rest<'_> {
             .filter(|n| medicine_names.contains_key(n))
             .collect();
         if medicines.len() > 255 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "{} medicines don't fit in `target_name`",
                 medicines.len()
             )));
@@ -3236,7 +3236,7 @@ impl Rest<'_> {
             || SLOT_TEXT_LEVEL as i64 + t.n("LEVEL_DIGITS") + t.n("MENU_MAX_DIGITS")
                 > SLOT_TEXT_WIDTH as i64
         {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the actor's three strips don't fit in the {SLOT_TEXT_WIDTH} bytes of its row"
             )));
         }
@@ -3245,7 +3245,7 @@ impl Rest<'_> {
             let [name, level, max] = textos
                 .actors
                 .get(a as usize)
-                .ok_or_else(|| Bad::answer(format!("the screens wrote no strips for actor {a}")))?;
+                .ok_or_else(|| Bad::new(format!("the screens wrote no strips for actor {a}")))?;
             let row = format!("{name:<w$}{level}{max}", w = SLOT_TEXT_LEVEL as usize);
             strip.extend(strip_bytes(&row, SLOT_TEXT_WIDTH as usize, &shown)?);
         }
@@ -3254,7 +3254,7 @@ impl Rest<'_> {
         // when the actor carries it. See the runtime's `actor_names.s`.
         let renamed = &textos.renamed;
         if renamed.len() != r.names.len() {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the screens wrote {} renamed names and the request has {}",
                 renamed.len(),
                 r.names.len()
@@ -3264,7 +3264,7 @@ impl Rest<'_> {
             strip.extend(strip_bytes(name, SLOT_TEXT_WIDTH as usize, &shown)?);
         }
         if n_actors_slots as usize + r.names.len() > 256 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "{} actors' rows and {} renames don't fit in the byte the runtime counts rows with",
                 n_actors_slots,
                 r.names.len()
@@ -3386,7 +3386,7 @@ impl Rest<'_> {
             .unwrap_or(0)
             .max(cols);
         if width > 255 {
-            return Err(Bad::answer("a condition's name does not fit in a byte"));
+            return Err(Bad::new("a condition's name does not fit in a byte"));
         }
         let mut padded: Vec<u8> = Vec::new();
         for name in names {
@@ -3439,7 +3439,7 @@ impl Rest<'_> {
         let db = self.db;
         let n = x.state_affected_text.len();
         if n > 256 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "{} conditions do not fit in OP_MONSTER_STATE's byte",
                 n - 1
             )));
@@ -3603,7 +3603,7 @@ impl Rest<'_> {
         let n_states = db.states.keys().max().copied().unwrap_or(0) as i64;
         let fits = |ids: &[i64]| -> Result<()> {
             match ids.iter().find(|&&id| id > n_states || id > 255) {
-                Some(id) => Err(Bad::answer(format!(
+                Some(id) => Err(Bad::new(format!(
                     "condition {id} is given, and the database has {n_states}"
                 ))),
                 None => Ok(()),
@@ -3648,11 +3648,11 @@ impl Rest<'_> {
             item_at.push(place(ids, &mut lists));
         }
         if lists.len() > 0x10000 {
-            return Err(Bad::answer("the conditions' lists don't fit in a bank"));
+            return Err(Bad::new("the conditions' lists don't fit in a bank"));
         }
         let used: Vec<i64> = used.into_iter().filter(|&id| id >= 1).collect();
         if used.len() > 255 {
-            return Err(Bad::answer(format!("{} conditions given", used.len())));
+            return Err(Bad::new(format!("{} conditions given", used.len())));
         }
         out.push_str(&format!("ST_USED_N = {}\n", used.len()));
         out.bytes("st_lists", lists);
@@ -3688,7 +3688,7 @@ impl Rest<'_> {
             }
         }
         if ranks.len() > 0x10000 {
-            return Err(Bad::answer("the condition ranks don't fit in a bank"));
+            return Err(Bad::new("the condition ranks don't fit in a bank"));
         }
         out.bytes("st_ranks", ranks);
         Ok(())
@@ -3696,7 +3696,7 @@ impl Rest<'_> {
 }
 
 fn bad(b: rm2k_snes_battle::Bad) -> Bad {
-    Bad::answer(b.message().to_string())
+    Bad::new(b.message().to_string())
 }
 
 impl Rest<'_> {
@@ -3708,7 +3708,7 @@ impl Rest<'_> {
         // sixteen-bit X: the widest one, `item_up`, at `12k`. RM2k's editor
         // stops at 5000 items, below this.
         if items.len() * 12 > 0x10000 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "{} items: `item_up` is indexed by 12k in sixteen bits",
                 items.len()
             )));
@@ -3766,7 +3766,7 @@ impl Rest<'_> {
             let (usable, needs) = flags
                 .get(&n)
                 .copied()
-                .ok_or_else(|| Bad::answer(format!("item {n} has no text")))?;
+                .ok_or_else(|| Bad::new(format!("item {n} has no text")))?;
             let it = item(n)?;
             // And whether it spares its wearer a terrain's damage: only an
             // armor, which is what `PreventsTerrainDamage` walks —its
@@ -3836,7 +3836,7 @@ impl Rest<'_> {
             .map(|&h| h.into())
             .collect();
         if map_skills.len() != items.len() {
-            return Err(Bad::answer(
+            return Err(Bad::new(
                 "the battle's `item_map_skill` and the items are not the same list",
             ));
         }
@@ -3873,7 +3873,7 @@ impl Rest<'_> {
                 return Ok(0xFF);
             }
             Ok(rom_skills.iter().position(|&s| s == h).ok_or_else(|| {
-                Bad::answer(format!(
+                Bad::new(format!(
                     "an item casts skill {h}{where_}, which the cartridge does not carry"
                 ))
             })? as i64)
@@ -3885,7 +3885,7 @@ impl Rest<'_> {
             .map(|&h| place_of(h.into(), ""))
             .collect::<Result<Vec<_>>>()?;
         if item_skill.len() != items.len() {
-            return Err(Bad::answer(
+            return Err(Bad::new(
                 "the battle's `item_skill` and the items are not the same list",
             ));
         }
@@ -4136,7 +4136,7 @@ impl Rest<'_> {
         ));
         // `eq_bar` counts the slots' rows and the list's from the same one.
         if t.n("EQ_LIST_ROW0") != t.n("EQ_SLOT_ROW0") {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the equipment list starts at row {} and the slots at {}",
                 t.n("EQ_LIST_ROW0"),
                 t.n("EQ_SLOT_ROW0")
@@ -4272,7 +4272,7 @@ impl Rest<'_> {
             i32::try_from(h)
                 .ok()
                 .and_then(|h| self.screens.skills.get(&h))
-                .ok_or_else(|| Bad::answer(format!("the screens have nothing of skill {h}")))
+                .ok_or_else(|| Bad::new(format!("the screens have nothing of skill {h}")))
         };
         let mut lines: [Vec<i64>; 3] = Default::default();
         let mut field = Vec::new();
@@ -4297,7 +4297,7 @@ impl Rest<'_> {
                 let width = self.t.n("TARGET_NAME_WIDTH") as usize;
                 let k = target_names.len() / width;
                 if k >= 0xFF {
-                    return Err(Bad::answer(
+                    return Err(Bad::new(
                         "the skills the map can use don't fit in `skill_target_name`",
                     ));
                 }
@@ -4334,7 +4334,7 @@ impl Rest<'_> {
         for (switch, n, pure, _) in parallel {
             let byte = switch >> 3;
             if byte > 255 {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "parallel common event {n}: switch {switch} does not fit the table's byte"
                 )));
             }
@@ -4398,7 +4398,7 @@ impl Rest<'_> {
                 .ok()
                 .filter(|&m| m < r.maps.len())
                 .ok_or_else(|| {
-                    Bad::answer(format!(
+                    Bad::new(format!(
                         "a copy of a common event on map index {m}, past the cartridge's maps"
                     ))
                 })?;
@@ -4419,13 +4419,13 @@ impl Rest<'_> {
             skill_pair_start.push(own.first().copied().unwrap_or(0));
             skill_pair_n.push(own.len() as i64);
             if !own.is_empty() && own != (own[0]..own[0] + own.len() as i64).collect::<Vec<_>>() {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "the skill pairs of actor {a} aren't contiguous"
                 )));
             }
         }
         if skill_pair_n.iter().copied().max().unwrap_or(0) > 255 {
-            return Err(Bad::answer(
+            return Err(Bad::new(
                 "an actor has more than 255 skill pairs and `skill_pair_n` is one byte",
             ));
         }
@@ -4482,7 +4482,7 @@ impl Rest<'_> {
         );
         // 254 and not 256: $FF is the attack and $FE "none left".
         if rom_skills.len() > 254 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the cartridge's skills are {} and `skill_pair_k` is one byte",
                 rom_skills.len()
             )));
@@ -4516,9 +4516,11 @@ impl Rest<'_> {
         for &number in &used {
             starts.push(members.len() as i64);
             for m in db.members(number as i32).map_err(bad)? {
-                members.push(*place_of.get(&i64::from(m.enemy_id)).ok_or_else(|| {
-                    Bad::answer(format!("enemy {} is not the battle's", m.enemy_id))
-                })? as i64);
+                members.push(
+                    *place_of.get(&i64::from(m.enemy_id)).ok_or_else(|| {
+                        Bad::new(format!("enemy {} is not the battle's", m.enemy_id))
+                    })? as i64,
+                );
             }
         }
         // A troop's place goes in a word —`BA_TROOP_K`, with $FFFF "the
@@ -4528,7 +4530,7 @@ impl Rest<'_> {
         // members start goes in a word of `troop_init`: they were a byte
         // until 2026-10-10, when its 234 troops took 470 members.
         if used.len() > 0x8000 || members.len() > 0x10000 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the cartridge's troops don't fit: {} troops of 32768, {} members",
                 used.len(),
                 members.len()
@@ -4538,7 +4540,7 @@ impl Rest<'_> {
         let model_troops = &self.model.troops;
         let answered: Vec<i64> = model_troops.iter().map(|t| t.id.into()).collect();
         if answered != used {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the battle stage answered for troops {answered:?} and the cartridge carries {used:?}"
             )));
         }
@@ -4549,7 +4551,7 @@ impl Rest<'_> {
                 .collect();
             for (n, v) in used.iter().zip(&values) {
                 if *v > 0xFFFF {
-                    return Err(Bad::answer(format!(
+                    return Err(Bad::new(format!(
                         "troop {n} gives {v} {what} and the ROM adds it in sixteen bits"
                     )));
                 }
@@ -4639,7 +4641,7 @@ impl Rest<'_> {
                     // easyrpg stops the walk at an attribute the database
                     // lacks; no game does that, and the console does not.
                     if k >= n_db {
-                        return Err(Bad::answer(format!(
+                        return Err(Bad::new(format!(
                             "a skill or weapon carries attribute {}, and the database has {n_db}",
                             k + 1
                         )));
@@ -4667,7 +4669,7 @@ impl Rest<'_> {
         let used: Vec<usize> = first.into_iter().chain(rest).collect();
         let n = used.len();
         if n > 255 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "{n} attributes, and `ATTR_N` multiplies as a byte"
             )));
         }
@@ -4678,10 +4680,7 @@ impl Rest<'_> {
             for rank in 0..5 {
                 let rate = at::rate_of(attrs[k], rank);
                 if rate > 0x7FFF {
-                    return Err(Bad::answer(format!(
-                        "attribute {}: a rate of {rate}",
-                        k + 1
-                    )));
+                    return Err(Bad::new(format!("attribute {}: a rate of {rate}", k + 1)));
                 }
                 rates.push(rate.max(-1) & 0xFFFF);
             }
@@ -4722,7 +4721,7 @@ impl Rest<'_> {
             })
             .collect::<Result<_>>()?;
         if rows.len() > 0x10000 {
-            return Err(Bad::answer("the attribute sets don't fit in a bank"));
+            return Err(Bad::new("the attribute sets don't fit in a bank"));
         }
         out.bytes("attr_sets", rows);
         out.words("item_attr", item_rows);
@@ -4743,7 +4742,7 @@ impl Rest<'_> {
             }
         }
         if ranks.len() > 0x10000 {
-            return Err(Bad::answer("the attribute ranks don't fit in a bank"));
+            return Err(Bad::new("the attribute ranks don't fit in a bank"));
         }
         out.bytes("attr_ranks", ranks);
         Ok(())
@@ -4776,7 +4775,7 @@ impl Rest<'_> {
             entries.extend(theirs);
         }
         if page_n.iter().copied().max().unwrap_or(0) > TROOP_PAGES_MAX as i64 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "a troop brings {} pages and the battle tracks {TROOP_PAGES_MAX}",
                 page_n.iter().max().unwrap()
             )));
@@ -4856,7 +4855,7 @@ impl Rest<'_> {
         for &e in rom_enemies {
             let drop = i64::from(enemy(e)?.drop_id);
             if drop != 0 && !known.contains(&drop) {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "enemy {e} drops item {drop} and the cartridge doesn't carry it"
                 )));
             }
@@ -4884,7 +4883,7 @@ impl Rest<'_> {
                     None => 0xFF,
                     Some(h) => *skill_place
                         .get(&h.into())
-                        .ok_or_else(|| Bad::answer(format!("skill {h} is not the battle's")))?
+                        .ok_or_else(|| Bad::new(format!("skill {h} is not the battle's")))?
                         as i64,
                 });
                 eacc_weight.push(rating | if effective { 0 } else { 0x80 });
@@ -4893,7 +4892,7 @@ impl Rest<'_> {
         // Where each enemy's list starts goes in a word: it was a byte until
         // 2026-10-10, when Vampires Dawn's enemies took 344 actions.
         if eacc_skill.len() > 0x10000 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the actions of the cartridge's enemies are {} and `enemy_acc_init` is a word",
                 eacc_skill.len()
             )));
@@ -4920,14 +4919,14 @@ impl Rest<'_> {
                 None => 0,
             };
             if hp * 100 > 0xFFFF {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "actor {a} has {hp} HP and the ROM's healing computation is sized for 655"
                 )));
             }
         }
         for &e in rom_enemies {
             if hit(enemy(e)?) < 70 {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "enemy {e} has a hit rate of {}, and the ROM's hit computation is sized for 70",
                     hit(enemy(e)?)
                 )));
@@ -5096,7 +5095,7 @@ impl Rest<'_> {
         ));
         out.push_str(".segment \"RODATA\"\n");
         if commands.iter().map(text).collect::<Result<Vec<_>>>()? != BA_COMMAND_TERMS {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the battle's commands are {commands:?} and `actor_command_txt` has {BA_COMMAND_TERMS:?}"
             )));
         }

@@ -81,7 +81,7 @@ pub fn layers(skin: &Skin) -> Screen {
 pub fn screen(skin: &Skin) -> Result<crate::answer::SkillsScreen> {
     let made = borders::borders(&[layers(skin)], 0, CM_BORDER_CGRAM, CM_BORDER_CGRAM_END)?;
     if made.tiles.len() > SK_TILES_MAX {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the skills screen's windows take {} tiles and there is room for {SK_TILES_MAX}",
             made.tiles.len()
         )));
@@ -98,7 +98,7 @@ pub fn screen(skin: &Skin) -> Result<crate::answer::SkillsScreen> {
         {
             let col = i % COLS;
             if with != without && !(col0..col0 + SK_HALF_COLS).contains(&col) {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "the skills screen's bar on place {p} reaches past its half of the screen, at cell {col}"
                 )));
             }
@@ -136,7 +136,7 @@ pub fn per_skill(game: &Game) -> Result<BTreeMap<i32, crate::answer::SkillRow>> 
     for (&id, skill) in &game.skills {
         let [(s1, n1), (s2, n2)] = description_spans(&game.font, &game.skill_description(id)?);
         if s1 != 0 || s2 > 255 || n1 > 255 || n2 > 255 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "skill {id}'s description does not fit in a byte per number"
             )));
         }

@@ -18,8 +18,8 @@ use wally::posed::Placed;
 /// A request file, read into `T`.
 pub fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
     let whose = path.display();
-    let text = std::fs::read_to_string(path).map_err(|e| Bad::usage(format!("{whose}: {e}")))?;
-    serde_json::from_str(&text).map_err(|e| Bad::answer(format!("{whose}: {e}")))
+    let text = std::fs::read_to_string(path).map_err(|e| Bad::new(format!("{whose}: {e}")))?;
+    serde_json::from_str(&text).map_err(|e| Bad::new(format!("{whose}: {e}")))
 }
 
 /// `maps`: the cartridge's maps, in the order of its table.

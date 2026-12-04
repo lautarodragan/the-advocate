@@ -54,7 +54,7 @@ pub fn emit(data: &Path, mut request: request::Emit) -> Result<Files> {
     let mut notes: Vec<String> = cut.into_iter().map(|(_, note)| note).collect();
     notes.extend(layer_text::bake_all(&mut request));
     let db = rm2k_snes_battle::db::Db::from_dump(data, true)
-        .map_err(|b| Bad::answer(b.message().to_string()))?;
+        .map_err(|b| Bad::new(b.message().to_string()))?;
     let emitted = crate::emit::emit(&request, &db)?;
     notes.extend(emitted.notes);
     let answer = Answer {

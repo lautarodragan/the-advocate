@@ -18,7 +18,7 @@ const SHOW_MESSAGE: i32 = 10110;
 const SHOW_MESSAGE_2: i32 = 20110;
 
 fn answer(e: ditto::lcf::Error) -> Bad {
-    Bad::answer(e.0)
+    Bad::new(e.0)
 }
 
 /// The boxes of a command list, each as its lines, in order.
@@ -83,7 +83,7 @@ pub fn table(
         // The reflow's promise, at every build: a box that loses words or
         // does not fit is a bug in the rule, so it stops the build.
         rm2k_snes_text::refit::holds(&lines, &frames, measure, rows).map_err(|e| {
-            Bad::answer(format!(
+            Bad::new(format!(
                 "the reflow of a message box broke its promise: {e}"
             ))
         })?;

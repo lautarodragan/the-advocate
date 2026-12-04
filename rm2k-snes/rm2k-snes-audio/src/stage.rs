@@ -277,20 +277,20 @@ fn named_songs(dump: &Dump) -> Result<BTreeSet<String>> {
             _ => {}
         }
     }
-    let answer = |e: ditto::lcf::Error| Bad::answer(e.0);
+    let answer = |e: ditto::lcf::Error| Bad::new(e.0);
     let mut out = BTreeSet::new();
     for path in dump.map_files().map_err(answer)? {
         let text = std::fs::read_to_string(&path)
-            .map_err(|e| Bad::usage(format!("{}: {e}", path.display())))?;
+            .map_err(|e| Bad::new(format!("{}: {e}", path.display())))?;
         let map: Value = serde_json::from_str(&text)
-            .map_err(|e| Bad::usage(format!("{}: {e}", path.display())))?;
+            .map_err(|e| Bad::new(format!("{}: {e}", path.display())))?;
         walk(&map, &mut out);
     }
     for section in ["commonevents", "troops"] {
         walk(&dump.section::<Value>(section).map_err(answer)?, &mut out);
     }
-    let tree = serde_json::to_value(dump.tree().map_err(answer)?)
-        .map_err(|e| Bad::usage(e.to_string()))?;
+    let tree =
+        serde_json::to_value(dump.tree().map_err(answer)?).map_err(|e| Bad::new(e.to_string()))?;
     walk(&tree, &mut out);
     Ok(out)
 }
@@ -372,13 +372,13 @@ pub fn cartridge(flags: &Flags, request: &Request) -> Result<Answer> {
     let game = flags.place.game()?;
 
     // The game, from the dump, with the nodes the project added on top.
-    let answer = |e: ditto::lcf::Error| Bad::answer(e.0);
+    let answer = |e: ditto::lcf::Error| Bad::new(e.0);
     let dump = Dump::open(&flags.data).map_err(answer)?;
     let mut tree = Tree::from(&dump.tree().map_err(answer)?);
     for node in &request.tree_nodes {
         tree.insert(
             serde_json::from_value(node.clone())
-                .map_err(|e| Bad::usage(format!("the request: tree_nodes: {e}")))?,
+                .map_err(|e| Bad::new(format!("the request: tree_nodes: {e}")))?,
         );
     }
     let system: System = dump.section("system").map_err(answer)?;
@@ -406,7 +406,7 @@ pub fn cartridge(flags: &Flags, request: &Request) -> Result<Answer> {
     let maps = request.maps.clone();
     let start = request.start;
     if start >= maps.len() {
-        return Err(Bad::usage("the request: `start` is not one of its maps"));
+        return Err(Bad::new("the request: `start` is not one of its maps"));
     }
     let project = &game.project;
     let c = Cartridge {
@@ -493,11 +493,11 @@ pub fn cartridge(flags: &Flags, request: &Request) -> Result<Answer> {
     );
     let far_ram = suite::runtime().join("far_ram.s");
     let source = std::fs::read_to_string(&far_ram)
-        .map_err(|e| Bad::usage(format!("{}: {e}", far_ram.display())))?;
+        .map_err(|e| Bad::new(format!("{}: {e}", far_ram.display())))?;
     let floor = cartridge::boot_frames_floor(&source)
-        .ok_or_else(|| Bad::usage(format!("{}: no BOOT_FRAMES_FLOOR", far_ram.display())))?;
+        .ok_or_else(|| Bad::new(format!("{}: no BOOT_FRAMES_FLOOR", far_ram.display())))?;
     let boot_frames = cartridge::boot_frames(floor, frames).ok_or_else(|| {
-        Bad::answer(format!(
+        Bad::new(format!(
             "the boot doesn't fit in a byte of frames: the boot map's package is {bytes} B and with the map, \
              the driver and the directory the computation gives {frames:.0} frames, against 255. Shrink \
              that package"
@@ -654,7 +654,7 @@ pub fn song_writes(music: &compiler::Music) -> Result<Files> {
         } else {
             let unfolded = stream::decode(&stream::unfold(&song.stream)?, &song.sounds)?;
             if unfolded != song.writes {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "{}: its stream with the repeats unfolded does not write what it writes \
                      following them",
                     song.name
@@ -674,7 +674,7 @@ pub fn song_writes(music: &compiler::Music) -> Result<Files> {
         gz.write_all(&text)
             .and_then(|()| gz.finish())
             .map(|bytes| files.insert(format!("{WRITES}/{i}.json.gz"), bytes))
-            .map_err(|e| Bad::usage(format!("compressing {}'s writes: {e}", song.name)))?;
+            .map_err(|e| Bad::new(format!("compressing {}'s writes: {e}", song.name)))?;
     }
     Ok(files)
 }

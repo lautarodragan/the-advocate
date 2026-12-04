@@ -180,7 +180,7 @@ impl Samples {
 
     fn native(&self, key: &Key) -> Result<Rc<Voice>> {
         self.sample(key, NATIVE)?
-            .ok_or_else(|| Bad::answer(format!("the SoundFont has no {key}")))
+            .ok_or_else(|| Bad::new(format!("the SoundFont has no {key}")))
     }
 
     /// (ADSR1, ADSR2, release GAIN) of a melodic note: the envelope of the
@@ -196,7 +196,7 @@ impl Samples {
             .envelope(program, key)
             .or_else(|| self.font.envelope(program, REFERENCE_KEY))
             .ok_or_else(|| {
-                Bad::answer(format!(
+                Bad::new(format!(
                     "the SoundFont has no envelope for program {program}"
                 ))
             })?;
@@ -801,7 +801,7 @@ impl Bank {
         let build = |k: &Key, b: i64| -> Result<Rc<Voice>> {
             samples
                 .sample(k, b)?
-                .ok_or_else(|| Bad::answer(format!("{k} does not fit in {b} B")))
+                .ok_or_else(|| Bad::new(format!("{k} does not fit in {b} B")))
         };
         for k in &present {
             voice.insert(k.clone(), build(k, budget[k])?);
@@ -847,7 +847,7 @@ impl Bank {
                 .filter(|r| sum(&voice, &r.keys) > r.free)
                 .map(|r| format!("{} ({} of {} B)", r.name, sum(&voice, &r.keys), r.free))
                 .collect();
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the samples of {} do not fit in the ARAM even at the minimum",
                 over.join(", ")
             )));

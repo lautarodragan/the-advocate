@@ -123,14 +123,14 @@ pub fn build(
     let mut offset = HEADER_SIZE + ENTRY_SIZE * entries.len();
     if backdrops > 0 {
         if offset > BACKDROPS_START {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the .msu index is {offset} B long and overlaps the backdrop region, at ${BACKDROPS_START:X}"
             )));
         }
         for k in 0..backdrops {
             let (tiles, colors) = (entries[2 * k], entries[2 * k + 1]);
             if tiles.len() > COLORS_AT || COLORS_AT + colors.len() > BACKDROP_SPAN {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "backdrop {k} does not fit in its place in the .msu"
                 )));
             }
@@ -169,15 +169,15 @@ pub fn build(
 /// it is not a valid one.
 pub fn index(blob: &[u8], magic: &[u8; 4]) -> Result<Vec<(u32, u32)>> {
     if blob.len() < HEADER_SIZE || &blob[SIGNATURE_SIZE..SIGNATURE_SIZE + 4] != magic {
-        return Err(Bad::answer("not a .msu with data from this game"));
+        return Err(Bad::new("not a .msu with data from this game"));
     }
     let entries = raw_index(blob)?;
     if signature_of(&blob[SIGNATURE_SIZE..signed_end(&entries)]) != blob[..SIGNATURE_SIZE] {
-        return Err(Bad::answer("the signature does not match the content"));
+        return Err(Bad::new("the signature does not match the content"));
     }
     let version = u16::from_le_bytes([blob[SIGNATURE_SIZE + 4], blob[SIGNATURE_SIZE + 5]]);
     if version != VERSION {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "version {version}, and this reads {VERSION}"
         )));
     }
@@ -188,11 +188,11 @@ pub fn index(blob: &[u8], magic: &[u8; 4]) -> Result<Vec<(u32, u32)>> {
 /// its entries.
 fn raw_index(blob: &[u8]) -> Result<Vec<(u32, u32)>> {
     if blob.len() < HEADER_SIZE {
-        return Err(Bad::answer("not a .msu with data"));
+        return Err(Bad::new("not a .msu with data"));
     }
     let n = u16::from_le_bytes([blob[SIGNATURE_SIZE + 6], blob[SIGNATURE_SIZE + 7]]) as usize;
     if blob.len() < HEADER_SIZE + ENTRY_SIZE * n {
-        return Err(Bad::answer("the .msu is shorter than its index"));
+        return Err(Bad::new("the .msu is shorter than its index"));
     }
     let long = |at: usize| u32::from_le_bytes(blob[at..at + 4].try_into().unwrap());
     let entries: Vec<(u32, u32)> = (0..n)
@@ -202,7 +202,7 @@ fn raw_index(blob: &[u8]) -> Result<Vec<(u32, u32)>> {
         })
         .collect();
     if signed_end(&entries) > blob.len() {
-        return Err(Bad::answer("the .msu is shorter than its entries"));
+        return Err(Bad::new("the .msu is shorter than its entries"));
     }
     Ok(entries)
 }

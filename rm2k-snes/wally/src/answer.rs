@@ -41,8 +41,8 @@ impl Answer {
 fn read<T: for<'de> Deserialize<'de>>(files: &Files, name: &str) -> Result<T> {
     let bytes = files
         .get(name)
-        .ok_or_else(|| Bad::answer(format!("no {name} in the answer")))?;
-    serde_json::from_slice(bytes).map_err(|e| Bad::answer(format!("{name}: {e}")))
+        .ok_or_else(|| Bad::new(format!("no {name} in the answer")))?;
+    serde_json::from_slice(bytes).map_err(|e| Bad::new(format!("{name}: {e}")))
 }
 
 /// `map.json`: everything of the map but its layers.

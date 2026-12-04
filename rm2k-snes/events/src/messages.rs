@@ -607,7 +607,7 @@ fn units(text: &str, window: Window) -> Result<Vec<Unit>> {
                 return Ok(Unit::Letter(k));
             }
             if !(32..32 + CONSOLE_GLYPHS as u32).contains(&c) {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "the message has a character that is not in the font: {ch:?}"
                 )));
             }
@@ -920,7 +920,7 @@ impl Messages {
             .map_err(Stop::Fatal)?;
         self.data.extend(bytes);
         if self.capped && w / self.step > 0xFFFF {
-            return Err(Stop::Fatal(Bad::answer(format!(
+            return Err(Stop::Fatal(Bad::new(format!(
                 "this ROM's messages are {} bytes and the OP_MESSAGE operand is 16 bits, counting by {} bytes",
                 self.data.len(),
                 self.step

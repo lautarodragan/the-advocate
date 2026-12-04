@@ -294,7 +294,7 @@ pub fn parse(argv: Vec<String>) -> Result<Options> {
             let pair: Vec<&String> = pair.collect();
             let index = pair[1]
                 .parse::<i32>()
-                .map_err(|_| Stop::usage(format!("--test-graphic: {} is not a number", pair[1])))?;
+                .map_err(|_| Stop::new(format!("--test-graphic: {} is not a number", pair[1])))?;
             graphics.push((pair[0].clone(), index));
         }
         test_graphic = Some(graphics);
@@ -315,7 +315,7 @@ pub fn parse(argv: Vec<String>) -> Result<Options> {
                 continue;
             }
             if loose.value_source(id) == Some(clap::parser::ValueSource::CommandLine) {
-                return Err(Stop::usage(format!(
+                return Err(Stop::new(format!(
                     "--{} belongs to the cartridge and not to a case: it goes before the first --case",
                     id.replace('_', "-")
                 )));
@@ -323,12 +323,12 @@ pub fn parse(argv: Vec<String>) -> Result<Options> {
         }
         match loose.get_one::<String>("test_commands") {
             Some(file) => case_files.push(file.clone()),
-            None => return Err(Stop::usage("a --case with nothing for the test page to do")),
+            None => return Err(Stop::new("a --case with nothing for the test page to do")),
         }
     }
     let map_id = *matches
         .get_one::<i32>("map_id")
-        .ok_or_else(|| Stop::usage("--map-id is missing, the boot map"))?;
+        .ok_or_else(|| Stop::new("--map-id is missing, the boot map"))?;
     Ok(Options {
         map_id,
         project: matches.get_one::<String>("project").map(PathBuf::from),

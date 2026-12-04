@@ -54,14 +54,14 @@ pub fn section(out: &mut Inc, screens: &Answer) -> Result<()> {
         let n = layout
             .get(name)
             .and_then(Value::as_i64)
-            .ok_or_else(|| Bad::answer(format!("the screens' layout has no {name}")))?;
+            .ok_or_else(|| Bad::new(format!("the screens' layout has no {name}")))?;
         out.push_str(&format!("{name} = {n}\n"));
     }
     let sk = &screens.skills_screen;
     let (border_tiles, border_colors) = (&sk.tiles, &sk.colors);
     let map = words(&sk.map);
     if map.len() != SCREEN_MAP_BYTES {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the skills screen's tilemap is {} bytes and a tilemap {SCREEN_MAP_BYTES}",
             map.len()
         )));

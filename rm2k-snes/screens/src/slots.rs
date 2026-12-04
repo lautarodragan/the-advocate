@@ -151,7 +151,7 @@ fn state_inks(
     let (_, shadow_color) = ink_colors(skin, 0)?;
     if !gray.contains(&shadow_color) {
         if gray.len() >= 16 {
-            return Err(Bad::answer(
+            return Err(Bad::new(
                 "the disabled commands' palette has no room for the shadow the conditions' names take",
             ));
         }
@@ -230,7 +230,7 @@ fn state_inks(
         }
     }
     if rows.contains(&shadow) {
-        return Err(Bad::answer(
+        return Err(Bad::new(
             "a row of the white ink is the shadow's entry: the conditions' names cannot be recoloured",
         ));
     }
@@ -613,7 +613,7 @@ pub fn slots_screen_with(
         (seen_gray.len(), "the disabled commands"),
     ] {
         if count > 15 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "{what} uses {count} colours and 4bpp fits 15"
             )));
         }

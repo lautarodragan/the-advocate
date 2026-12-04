@@ -156,7 +156,7 @@ pub fn compose(
             .clone()
             .or_else(|| game.resource("Picture", &p.name))
             .ok_or_else(|| {
-                Bad::answer(format!(
+                Bad::new(format!(
                     "map {id}: picture {:?} is in none of the search directories",
                     p.name
                 ))

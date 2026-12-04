@@ -132,7 +132,7 @@ pub fn convert(
 ) -> crate::Result<Converted> {
     let (x, y, w, h) = screens.place(picture.width as i64, picture.height as i64, cx, cy);
     if w <= 0 || h <= 0 {
-        return Err(crate::Bad::answer(format!(
+        return Err(crate::Bad::new(format!(
             "a {}x{} picture centred at ({cx}, {cy}) is {w}x{h} on the console's screen",
             picture.width, picture.height
         )));
@@ -207,7 +207,7 @@ pub fn convert_shown(
 ) -> crate::Result<Converted> {
     let opaque = picture.rgba.chunks_exact(4).all(|p| p[3] == 255);
     if shown.for_console && (shown.zoom != 100 || shown.map_fixed) {
-        return Err(crate::Bad::answer(
+        return Err(crate::Bad::new(
             "a picture drawn for the console is shown at its size and with the screen: \
              zooming it or fixing it to the map would scale it"
                 .to_string(),
@@ -217,7 +217,7 @@ pub fn convert_shown(
         return convert(picture, cx, cy, screens, colors);
     }
     if !(1..=100).contains(&shown.zoom) {
-        return Err(crate::Bad::answer(format!(
+        return Err(crate::Bad::new(format!(
             "a picture at {}% zoom: only shrinking is done",
             shown.zoom
         )));
@@ -234,7 +234,7 @@ pub fn convert_shown(
         screens.place(zw, zh, cx, cy)
     };
     if w <= 0 || h <= 0 {
-        return Err(crate::Bad::answer(format!(
+        return Err(crate::Bad::new(format!(
             "a {}x{} picture centred at ({cx}, {cy}) is {w}x{h} on the console's screen",
             picture.width, picture.height
         )));

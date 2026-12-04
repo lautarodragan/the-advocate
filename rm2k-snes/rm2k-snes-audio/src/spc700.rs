@@ -216,7 +216,7 @@ impl Assembler {
                 // Branches are relative to the end of the instruction.
                 let offset = value - (address + 2);
                 if !(-128..=127).contains(&offset) {
-                    return Err(Bad::usage(format!(
+                    return Err(Bad::new(format!(
                         "branch out of range: {mnemonic} {operand}"
                     )));
                 }
@@ -224,7 +224,7 @@ impl Assembler {
             }
             return Ok(vec![opcode, (value & 0xFF) as u8]);
         }
-        Err(Bad::usage(format!("cannot assemble: {mnemonic} {operand}")))
+        Err(Bad::new(format!("cannot assemble: {mnemonic} {operand}")))
     }
 
     fn pass(&mut self, source: &str) -> Result<Vec<u8>> {

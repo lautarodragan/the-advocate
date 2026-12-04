@@ -162,7 +162,7 @@ pub const LATIN_CODE: usize = font::FIRST as usize + font::CONSOLE_GLYPHS + 1;
 impl Glyphs {
     fn of(font: &Font, letters: Vec<char>) -> Result<Glyphs> {
         if LATIN_CODE + letters.len() > 256 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the debug screen's names use {} Latin-1 letters, and a byte names {}",
                 letters.len(),
                 256 - LATIN_CODE
@@ -320,7 +320,7 @@ pub fn wide_borders(screen: &Screen) -> Result<Wide> {
         let mut into: HashMap<Color, u8> = HashMap::new();
         for (from, to) in set.iter().zip(&decided.mapping) {
             let at = palettes[p].iter().position(|c| c == to).ok_or_else(|| {
-                Bad::answer("the debug screen's windows: a colour fell out of its palette")
+                Bad::new("the debug screen's windows: a colour fell out of its palette")
             })?;
             into.insert(*from, (at + 1) as u8);
         }
@@ -342,7 +342,7 @@ pub fn wide_borders(screen: &Screen) -> Result<Wide> {
         words.push(at as u16 | (p as u16) << 10);
     }
     if tiles.len() > DBG_TILES_MAX {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the debug screen's windows take {} tiles and BG2 names {DBG_TILES_MAX}",
             tiles.len()
         )));
@@ -530,7 +530,7 @@ fn pages(
                     at
                 } else {
                     let at = u16::try_from(out.len()).map_err(|_| {
-                        Bad::answer("a debug screen page's names do not fit in a bank")
+                        Bad::new("a debug screen page's names do not fit in a bank")
                     })?;
                     let bytes = glyphs.encode(name);
                     out.push(bytes.len() as u8);
@@ -581,7 +581,7 @@ fn pages(
             out.resize(out.len().div_ceil(UNIT) * UNIT, 0);
             for (r, data) in blocks.iter().enumerate() {
                 let unit = u16::try_from(out.len() / UNIT)
-                    .map_err(|_| Bad::answer("a debug screen page's blocks go past 16 MB"))?;
+                    .map_err(|_| Bad::new("a debug screen page's blocks go past 16 MB"))?;
                 out[blocks_at + 2 * r..blocks_at + 2 * r + 2].copy_from_slice(&unit.to_le_bytes());
                 out.extend(data);
                 out.resize(out.len().div_ceil(UNIT) * UNIT, 0);

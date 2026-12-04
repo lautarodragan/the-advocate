@@ -98,7 +98,7 @@ pub fn battle_windows(skin: &Skin) -> Result<crate::answer::BattleWindows> {
         BATTLE_WINDOW_CGRAM + BATTLE_WINDOW_COLORS,
     )?;
     if made.tiles.len() > BATTLE_WINDOW_TILES_MAX {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the battle's windows take {} tiles and there is room for {BATTLE_WINDOW_TILES_MAX}",
             made.tiles.len()
         )));
@@ -129,7 +129,7 @@ pub fn battle_windows(skin: &Skin) -> Result<crate::answer::BattleWindows> {
                 .filter(|&(f, c)| cursor[f * COLS + c] != map[(row0 + f) * COLS + c])
                 .collect();
             if differs.is_empty() {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "a bar of battle layout {layout} draws nothing"
                 )));
             }

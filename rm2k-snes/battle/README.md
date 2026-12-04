@@ -69,10 +69,8 @@ same shape, and this crate was the first to be written to it:
   piece, which the caller puts where they go; **and a JSON** with
   what the rest of the conversion needs to know about them —`battle.json`—.
   Nothing in it knows where a cartridge is built.
-* **Two kinds of no**: `Bad::Answer` when the answer is no —it does not
-  fit, the dump is broken—, `Bad::Usage` when the call is wrong. The
-  converter stops with the message, after the stage's name; a binary over
-  a stage, while there were any, exited with `1` and `2` for them.
+* **One kind of no**, `Bad`: it does not fit, the dump is broken, the call
+  is wrong. The converter stops with the message, after the stage's name.
 * **Its tests need no game**: a small one is built inside the test, made
   to touch the tables' edges (`tests/tables.rs`). The model's game is
   bigger and lives in `tests/game/`, with four hundred battles and

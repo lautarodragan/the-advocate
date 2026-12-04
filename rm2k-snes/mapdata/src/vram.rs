@@ -588,7 +588,7 @@ pub fn panorama_layout(
                 && l.panorama.is_some_and(|p| panorama <= p.count())
         })
         .ok_or_else(|| {
-            Bad::answer(format!(
+            Bad::new(format!(
                 "there is no layout for a panorama in mode {mode} that holds {background} background tiles, \
                  {sprites} sprite tiles, {above} upper tiles and {panorama} panorama tiles"
             ))
@@ -641,7 +641,7 @@ pub fn vram_layout(tiles: u32, sprites: u32, above: u32) -> Result<&'static Layo
         .filter(|l| l.panorama.is_none())
         .find(|l| tiles <= l.tiles.count && sprites <= l.sprites.count && above <= l.above.count)
         .ok_or_else(|| {
-            Bad::answer(format!(
+            Bad::new(format!(
                 "this map can't carry a message window: it spends {tiles} background tiles, \
                  {sprites} sprite tiles and {above} upper tiles, and there is no layout that \
                  leaves 8 KB of tiles plus 2 KB of tilemap for the window"
@@ -707,7 +707,7 @@ fn check_layout(layout: &Layout) -> Result<()> {
                 || (PAINTED_SLOTS + 1) * 16 > layout.tiles.count * (BYTES_PER_TILE as u32 / 2)
                 || PAINTED_BLANK >= 1024
             {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "LAYOUT_{name}: the painting's slots are not its tiles and its tilemap the map's"
                 )));
             }
@@ -731,7 +731,7 @@ fn check_layout(layout: &Layout) -> Result<()> {
             };
             let last = p.number(p.count() - 1, base);
             if base % 0x1000 != 0 || p.tiles[0].base < base || last >= 1024 {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "LAYOUT_{name}: the panorama's tiles go past what its layer reaches"
                 )));
             }
@@ -747,7 +747,7 @@ fn check_layout(layout: &Layout) -> Result<()> {
             if v.shared.base != layout.tiles.base
                 || v.shared.count * 8 != layout.tiles.count * (BYTES_PER_TILE as u32 / 2)
             {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "LAYOUT_{name}: the veil's region is not BG1's tiles piece"
                 )));
             }
@@ -755,12 +755,12 @@ fn check_layout(layout: &Layout) -> Result<()> {
                 || v.shared.base < v.base
                 || v.number(0, v.shared.count - 1) >= 1024
             {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "LAYOUT_{name}: the veil's tiles go past what BG3 reaches from its base"
                 )));
             }
             if v.map % 0x400 != 0 {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "LAYOUT_{name}: the veil's tilemap is not in a step of $400 words"
                 )));
             }
@@ -768,7 +768,7 @@ fn check_layout(layout: &Layout) -> Result<()> {
         for (piece, length, step) in pieces {
             let base = base_of(piece);
             if base % step != 0 {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "LAYOUT_{name}: {piece} at ${base:04X}, and its base goes in steps of ${step:X} \
                      words"
                 )));
@@ -778,14 +778,14 @@ fn check_layout(layout: &Layout) -> Result<()> {
             }
         }
         if layout.map.base == 0 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "LAYOUT_{name}: the tilemap at $0000, and `col_addr` at zero means there is no \
                  column"
             )));
         }
         let first = window_base(layout);
         if !WINDOW_BASES.contains(&first) {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "LAYOUT_{name}: the window starts at BG2 tile {first}, and there are layouts for \
                  ({}, {}): see WINDOW_BASES",
                 WINDOW_BASES[0], WINDOW_BASES[1]
@@ -794,7 +794,7 @@ fn check_layout(layout: &Layout) -> Result<()> {
         // And the window has to land inside what BG2 reaches from its base:
         // the tilemap index is ten bits.
         if first + layout.window.count > 1024 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "LAYOUT_{name}: the window goes past BG2 index 1023"
             )));
         }
@@ -802,14 +802,14 @@ fn check_layout(layout: &Layout) -> Result<()> {
         for pair in stretches.windows(2) {
             let ((a, _, end), (b, start, _)) = (pair[0], pair[1]);
             if end > start {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "LAYOUT_{name}: {a} ends at ${end:04X} and {b} starts at ${start:04X}"
                 )));
             }
         }
         let last = stretches[stretches.len() - 1];
         if last.2 > 0x8000 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "LAYOUT_{name}: {} goes past VRAM",
                 last.0
             )));

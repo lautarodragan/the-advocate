@@ -230,7 +230,7 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
     let mut upper = map.upper_layer.clone();
     for &(cell, tile) in &request.baked {
         let slot = upper.get_mut(cell).ok_or_else(|| {
-            Bad::answer(format!(
+            Bad::new(format!(
                 "map {id}: baked cell {cell} is past its {} cells",
                 map.upper_layer.len()
             ))
@@ -240,14 +240,14 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
     let path = game
         .resource("ChipSet", &chipset.chipset_name)
         .ok_or_else(|| {
-            Bad::answer(format!(
+            Bad::new(format!(
                 "can't find the chipset of map {id}: {:?} is in none of the search directories",
                 chipset.chipset_name
             ))
         })?;
     let atlas = Atlas::new(&picture::read_rm2k(&path)?);
     let size = |name: &str, v: i32| {
-        usize::try_from(v).map_err(|_| Bad::answer(format!("map {id}: `{name}` is {v}")))
+        usize::try_from(v).map_err(|_| Bad::new(format!("map {id}: `{name}` is {v}")))
     };
     let drawn = Map {
         width: size("width", map.width)?,
@@ -287,7 +287,7 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
             };
             let read = |name: &str| -> Result<(picture::Picture, picture::Picture)> {
                 let path = game.resource("Panorama", name).ok_or_else(|| {
-                    Bad::answer(format!(
+                    Bad::new(format!(
                         "can't find the panorama of map {id}: {name:?} is in none of the search directories"
                     ))
                 })?;
@@ -873,7 +873,7 @@ pub fn draw_converted(game: &Game, request: &LayersRequest) -> Result<(Drawn, Co
     if request.panorama.as_ref().and_then(|b| b.way) == Some(Way::Veiled) {
         let drawn = draw(game, request)?;
         let done = veiled(&drawn, request).map_err(|why| {
-            Bad::answer(format!(
+            Bad::new(format!(
                 "map {}: its panorama can't go veiled: {why}",
                 request.map
             ))
@@ -1073,7 +1073,7 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
     };
     if let Some(way) = budget.way {
         return attempt(way).map_err(|why| {
-            Bad::answer(format!(
+            Bad::new(format!(
                 "map {}: its panorama can't go {}: {why}",
                 request.map,
                 way.name()
@@ -1081,7 +1081,7 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
         });
     }
     if !shows(&drawn.layers) {
-        return attempt(Way::Hidden).map_err(Bad::answer);
+        return attempt(Way::Hidden).map_err(Bad::new);
     }
     let mut tried = Vec::new();
     let mut order = Vec::new();
@@ -1131,7 +1131,7 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
             Err(why) => tried.push(format!("{}: {why}", way.name())),
         }
     }
-    let mut done = attempt(Way::Black).map_err(Bad::answer)?;
+    let mut done = attempt(Way::Black).map_err(Bad::new)?;
     done.tried = tried;
     Ok(done)
 }
@@ -1156,7 +1156,7 @@ fn veil_way(
     let upper = drawn
         .veil_upper
         .as_ref()
-        .ok_or_else(|| Bad::answer("a veil's map drawn without its layer above"))?;
+        .ok_or_else(|| Bad::new("a veil's map drawn without its layer above"))?;
     let mut layouts: Vec<_> = budget.of_mode(3).collect();
     let roomiest = layouts.iter().max_by_key(|l| l.background).copied();
     layouts.extend(roomiest);
@@ -1679,7 +1679,7 @@ pub fn files(
     for decided in &converted.pictures {
         let name = format!("{}.png", decided.name);
         let png = voodoo::image::encode(&decided.picture)
-            .map_err(|e| Bad::usage(format!("{name}: {e}")))?;
+            .map_err(|e| Bad::new(format!("{name}: {e}")))?;
         write_file(&name, &png);
         pictures.push(answer::Picture {
             name: decided.name.clone(),
@@ -1786,7 +1786,7 @@ pub fn files(
             combos: made.combos.iter().map(|&((l, u), b)| (l, u, b)).collect(),
         },
     };
-    let text = serde_json::to_string(&answer).map_err(|e| Bad::answer(e.to_string()))?;
+    let text = serde_json::to_string(&answer).map_err(|e| Bad::new(e.to_string()))?;
     write_file(ANSWER_FILE, text.as_bytes());
     Ok(out)
 }

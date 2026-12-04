@@ -36,7 +36,7 @@ impl Substitutions {
     pub fn pairs(&self, upper: bool, old: i64, new: i64) -> Step<Option<Vec<(i64, i64)>>> {
         let key = (upper, old, new);
         let Some(pairs) = self.table.get(&key) else {
-            return Err(Stop::Fatal(Bad::answer(format!(
+            return Err(Stop::Fatal(Bad::new(format!(
                 "a TileSubstitution {key:?} the request did not resolve"
             ))));
         };
@@ -892,9 +892,9 @@ fn route_turns(code: &[u8]) -> Vec<usize> {
 fn variable_slot(indices: &Indices, v: i32) -> Result<u8> {
     let slot = indices
         .variable_slot(v as i64)
-        .map_err(|_| Bad::answer(format!("variable {v} of a page condition has no slot")))?;
+        .map_err(|_| Bad::new(format!("variable {v} of a page condition has no slot")))?;
     if slot >= TIMER_SLOT {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "variable {v} of a page condition takes slot {slot}, which the page record reserves"
         )));
     }

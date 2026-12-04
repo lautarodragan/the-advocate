@@ -204,7 +204,7 @@ pub fn scenes_asm(scene: &Scene, used: &[i64], msu: bool) -> Result<String> {
     for number in used {
         let (members, order) = placed
             .get(number)
-            .ok_or_else(|| Bad::answer(format!("the scene has nothing of troop {number}")))?;
+            .ok_or_else(|| Bad::new(format!("the scene has nothing of troop {number}")))?;
         let mut distinct = std::collections::BTreeSet::new();
         for m in members.iter() {
             if m[0] != 0xFF {
@@ -218,7 +218,7 @@ pub fn scenes_asm(scene: &Scene, used: &[i64], msu: bool) -> Result<String> {
         // sixteenth is the battle's windows': see `battle.rs` in
         // `rm2k-snes-screens`.
         if distinct.len() > BATTLER_PALETTES_MAX {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "troop {number} shows {} distinct battlers and the battle has palettes for {BATTLER_PALETTES_MAX}",
                 distinct.len()
             )));
@@ -244,7 +244,7 @@ pub fn scenes_asm(scene: &Scene, used: &[i64], msu: bool) -> Result<String> {
         }
         let total: usize = distinct.iter().map(|&b| raw[b].len()).sum();
         if total > BATTLERS_CAP {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "troop {number}: its battlers are {total} bytes and {BATTLERS_CAP} fit in WRAM: \
                  see `scn_battlers_load` in runtime/battle_scene.s"
             )));

@@ -154,7 +154,7 @@ pub fn measure_of(line: &request::Line) -> Result<Measure> {
         let font = Font::named(name, rm2k_snes_text::font::MINCHO)
             .and_then(|f| f.with_spacing(line.letter_spacing))
             .and_then(|f| f.with_exfont_of(line.exfont.as_deref()))
-            .map_err(Bad::answer)?;
+            .map_err(Bad::new)?;
         Ok(Measure::new(&font, line.width))
     } else {
         Ok(Measure::columns(line.columns))
