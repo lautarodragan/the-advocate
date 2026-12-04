@@ -159,7 +159,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/cores
-          key: cores-${{ runner.os }}-${{ env.SNES9X_COMMIT }}-${{ env.BSNES_COMMIT }}-${{ hashFiles('rm2k-snes/harness/cores/bsnes-wram.patch', 'rm2k-snes/harness/cores/bsnes-display-audit.patch') }}
+          key: cores-${{ runner.os }}-${{ env.SNES9X_COMMIT }}-${{ env.BSNES_COMMIT }}-${{ hashFiles('rm2k-snes/harness/cores/bsnes-wram.patch', 'rm2k-snes/harness/cores/bsnes-display-audit.patch', 'rm2k-snes/harness/cores/bsnes-msu-log.patch') }}
 
       - name: Build the libretro cores
         if: steps.cores.outputs.cache-hit != 'true'
@@ -177,9 +177,12 @@ jobs:
           git -C bsnes apply "$GITHUB_WORKSPACE/rm2k-snes/harness/cores/bsnes-wram.patch"
           make -C bsnes -j"$(nproc)"
           cp bsnes/bsnes_libretro.so ~/cores/
-          # And bsnes with the display-access audit too, a core of its own:
-          # `test_terrace.py` counts what its accurate PPU refuses.
+          # And bsnes with the display-access audit and the MSU-1 log too, a
+          # core of its own: `test_terrace.py` counts what its accurate PPU
+          # refuses, and `test_debug_screen.py` the MSU-1's seeks. The same
+          # patches, in the same order, as A Blurred Line's `just audit-core`.
           git -C bsnes apply "$GITHUB_WORKSPACE/rm2k-snes/harness/cores/bsnes-display-audit.patch"
+          git -C bsnes apply "$GITHUB_WORKSPACE/rm2k-snes/harness/cores/bsnes-msu-log.patch"
           make -C bsnes -j"$(nproc)"
           cp bsnes/bsnes_libretro.so ~/cores/bsnes_audit_libretro.so
 

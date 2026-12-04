@@ -57,8 +57,8 @@ def laps():
     hero somewhere else, F the first with brightness under the maximum and J
     the first that recovers it. The arrival from the meadow is not a lap: its
     fade ends before the first step."""
-    from rm2k_snes_harness import retro
-    sess = playing(retro.CORE, "laps")
+    from rm2k_snes_harness import SNES9X
+    sess = playing(SNES9X, "laps")
     sess.until("on the window", lambda: sess.map_() == WINDOW, 600)
     before = None
     marks = []
