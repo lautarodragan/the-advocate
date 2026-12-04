@@ -256,3 +256,25 @@ fn one_the_ram_left_out_is_painted_from_the_whole_map() {
     assert!(drawn_tiles(&above) > drawn_tiles(&plain_above));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn when_not_all_fit_the_ones_the_ram_left_out_go_first() {
+    // Two opaque decorations above the hero, a tile each in the layer
+    // above, and a layout with room for one of them: the one the RAM left
+    // out is painted —unpainted it would not be drawn at all— and the
+    // other stays an object, though its CharSet comes first by name.
+    let dir = scratch("first");
+    let placed = json!([
+        {"id": 1, "x": 2, "y": 2, "pages": [page("Roof", 0, 2, 0)]},
+        {"id": 2, "x": 5, "y": 2, "pages": [page("Shade", 0, 2, 0)]},
+    ]);
+    let (dump, pictures) = game(&dir, placed);
+    let extra = json!({"dropped_events": {"7": [2]}, "layouts": [[1024, 256, 2]]});
+    let mut on = extra.clone();
+    on["decorative"] = json!(true);
+    let (map, _, _) = convert(&dir, &dump, &pictures, on);
+    assert_eq!(map["painted_trimmed"], json!([2]));
+    assert_eq!(map["decorative"], json!([]));
+    assert_eq!(events(&map), vec![0]);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

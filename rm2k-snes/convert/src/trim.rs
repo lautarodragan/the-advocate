@@ -640,7 +640,11 @@ mod tests {
         assert_eq!(which, [true, false, true, false, true]);
         assert_eq!(
             left_out_painting(&events, &named, 2, false, true),
-            [(1, Loss::Decorative), (3, Loss::Decorative), (5, Loss::Decorative)]
+            [
+                (1, Loss::Decorative),
+                (3, Loss::Decorative),
+                (5, Loss::Decorative)
+            ]
         );
         assert_eq!(
             left_out_painting(&events, &named, 2, false, false),

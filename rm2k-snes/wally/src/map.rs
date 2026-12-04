@@ -2383,8 +2383,28 @@ fn convert_with(
         }
         let wanted_decor = stages[stages.len() - 1].clone();
         if !done {
+            // The ones the console's RAM left out first, alone: unpainted
+            // they are not drawn at all, where the others stay objects.
+            // Vampires Dawn's map 6 has 30 decorations that do not fit
+            // together, and the RAM leaves out three of them, which until
+            // they were taken as decorations it left out from a group drawn
+            // into the background anyway.
+            let dropped: Vec<Decoration> = wanted_decor
+                .iter()
+                .filter(|d| d.event.is_none())
+                .cloned()
+                .collect();
+            if !dropped.is_empty() && dropped.len() < wanted_decor.len() {
+                if let Some(with) = attempt(&dropped, &baked)? {
+                    kept_decor = dropped;
+                    layers = with;
+                }
+            }
             let mut groups: BTreeMap<&str, Vec<&Decoration>> = BTreeMap::new();
-            for d in &wanted_decor {
+            for d in wanted_decor
+                .iter()
+                .filter(|d| !kept_decor.iter().any(|k| k.id == d.id))
+            {
                 groups.entry(d.sheet.as_str()).or_default().push(d);
             }
             let mut order: Vec<(&str, Vec<&Decoration>)> = groups.into_iter().collect();
