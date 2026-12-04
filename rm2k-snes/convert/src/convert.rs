@@ -22,6 +22,7 @@ use crate::screens;
 use crate::settings::Settings;
 use crate::stage;
 use crate::text::quoted;
+use crate::timings::{self, Clock};
 use crate::variants;
 use rm2k_project::outln;
 use rm2k_project::Project;
@@ -166,7 +167,10 @@ fn join<T: ToString>(items: impl IntoIterator<Item = T>, sep: &str) -> String {
         .join(sep)
 }
 
-pub fn run(options: Options) -> Result<()> {
+pub fn run(options: Options) -> Result<timings::Timings> {
+    // Where the time goes, phase by phase: see `timings`.
+    let _counting = stage::count_calls();
+    let mut clock = Clock::start("reading and scanning the game");
     let project = Project::locate(options.project.as_deref())?;
     let settings = Settings { project: &project };
     let mut environment = options.environment.clone();
@@ -661,6 +665,7 @@ pub fn run(options: Options) -> Result<()> {
         common_pages: common_pages.clone(),
         arrivals,
     };
+    clock.next("preparing the maps");
     let mut animation_cache = Animations::new(&search_dirs, &game.dump);
     let mut prepared = Vec::new();
     // What stops one map says which in its own line, also from Wally's
@@ -688,7 +693,22 @@ pub fn run(options: Options) -> Result<()> {
         .map(|p| (p.map.id, &p.request))
         .chain(asked.iter().map(|(k, _, _, r)| (prepared[*k].map.id, r)))
         .collect();
-    let mut answers = maps::run_requests(&cartridge, &requests)?;
+    clock.next("Wally's maps");
+    let mut took = Vec::new();
+    let mut answers = maps::run_requests(&cartridge, &requests, &mut took)?;
+    clock.requests(
+        took.into_iter()
+            .enumerate()
+            .map(|(k, (took, cached))| timings::Request {
+                what: match k.checked_sub(prepared.len()) {
+                    None => format!("map {}", requests[k].0),
+                    Some(v) => format!("map {}, ChipSet {}", requests[k].0, asked[v].1),
+                },
+                took,
+                cached,
+            })
+            .collect(),
+    );
     let theirs = answers.split_off(prepared.len());
     let mut drawn: BTreeMap<usize, Vec<variants::Drawn>> = BTreeMap::new();
     for ((k, chipset, draws, _), written) in asked.iter().zip(&theirs) {
@@ -696,6 +716,7 @@ pub fn run(options: Options) -> Result<()> {
             .map_err(|e| e.in_map(prepared[*k].map.id))?;
         drawn.entry(*k).or_default().push(d);
     }
+    clock.next("the maps' pictures and battles");
     let mut infos: Vec<MapInfo> = Vec::new();
     for (k, (p, written)) in prepared.into_iter().zip(answers).enumerate() {
         let id = p.map.id;
@@ -921,6 +942,7 @@ pub fn run(options: Options) -> Result<()> {
         }
         _ => BTreeMap::new(),
     };
+    clock.next("compiling the events");
     let compiled = compiler.compile(
         &compile_maps,
         &case_pairs,
@@ -1441,6 +1463,7 @@ pub fn run(options: Options) -> Result<()> {
     // The screens, all at once. And the items that can be in the
     // inventory, to carry their name and their description; the ones the
     // enemies of the cartridge's troops drop too.
+    clock.next("the screens");
     let items_rom = scan::possible_items(
         every_refs.iter().copied(),
         &members,
@@ -1644,6 +1667,7 @@ pub fn run(options: Options) -> Result<()> {
     }
     // Whether the cartridge needs the MSU-1, and if it does, the screen
     // that says so when it is not there.
+    clock.next("the pictures and the battle");
     let msu_data = if options.msu_everything {
         request::MsuData::Everything
     } else {
@@ -1927,6 +1951,7 @@ pub fn run(options: Options) -> Result<()> {
             missing
         );
     }
+    clock.next("the emission");
     let request = request::Emit {
         maps: infos
             .iter()
@@ -2130,6 +2155,7 @@ pub fn run(options: Options) -> Result<()> {
     // them together is the only thing that guarantees both describe the
     // same ROM. What each map's package carries, whether the boot fits and
     // the `.msu` are the music stage's, `rm2k_snes_audio::stage::cartridge`.
+    clock.next("the music and the .msu");
     let msu = options
         .msu
         .clone()
@@ -2217,7 +2243,7 @@ pub fn run(options: Options) -> Result<()> {
     degradations.write(&directory)?;
     // The bank packing is not decided here: both files send everything to
     // RODATA, and the assembling spreads it into banks.
-    Ok(())
+    Ok(clock.finish())
 }
 
 /// The file beside the ROM that says where each RM2k variable and each

@@ -28,9 +28,10 @@ use rm2k_rules::tree::Tree;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use crate::assemble::{assemble, which, Failure};
+use crate::assemble::{assemble_timed, which, Failure};
 use rm2k_snes_audio::game::Game;
 use rm2k_snes_audio::tracks::{Tracks, GAIN};
+use rm2k_snes_convert::timings::{self, Timings};
 
 pub use rm2k_project::environment::RELEASE;
 
@@ -81,7 +82,7 @@ pub const SPACE: &str = "space.json";
 /// What a build thread leaves: whether it built —`release` says that
 /// through a channel instead, earlier— and the tracks' line.
 struct Outcome {
-    built: Option<Result<bool, String>>,
+    built: Option<Result<Option<Timings>, String>>,
     tracks: Option<Result<String, String>>,
 }
 
@@ -929,10 +930,10 @@ impl Cartridges {
     /// Converts and assembles the cartridge, if it is not up to date or if
     /// `force` says so: that is how one rebuilds after changing what the
     /// fingerprint does not look at by content, the RTP or the SoundFont.
-    /// Says whether it built it.
-    pub fn build(&self, name: &str, inputs: &str, force: bool) -> Result<bool, String> {
+    /// Says where its time went if it built it, None if it was up to date.
+    pub fn build(&self, name: &str, inputs: &str, force: bool) -> Result<Option<Timings>, String> {
         if !force && self.stale(name, inputs)?.is_none() {
-            return Ok(false);
+            return Ok(None);
         }
         let directory = self.directory(name)?;
         // The stamp goes before converting: a build that fails half-way
@@ -950,11 +951,11 @@ impl Cartridges {
             }
         }
         let rom = self.rom_of(name)?;
-        self.convert(name, &directory, &rom, &[])?;
+        let timings = self.convert_timed(name, &directory, &rom, &[])?;
         self.measure_space(name)?;
         std::fs::write(&stamp, self.stamp(name, inputs)?)
             .map_err(|e| format!("{}: {e}", stamp.display()))?;
-        Ok(true)
+        Ok(Some(timings))
     }
 
     /// What the built cartridge has left, measured from what its build
@@ -1040,7 +1041,12 @@ impl Cartridges {
                         failed.get_or_insert(e);
                     }
                 };
-                let state = |built: bool| if built { "built" } else { "up to date" };
+                // Where a built one's time went, the dearest; the rest at
+                // the end of its `converter.log`.
+                let state = |built: Option<Timings>| match built {
+                    Some(t) => format!("built {}", t.line()),
+                    None => "up to date".into(),
+                };
                 if name == RELEASE {
                     let built = release_done
                         .recv()
@@ -1070,6 +1076,19 @@ impl Cartridges {
         sfc: &Path,
         extra: &[String],
     ) -> Result<(), String> {
+        self.convert_timed(name, dest, sfc, extra).map(drop)
+    }
+
+    /// [`Self::convert`], answering where its time went —the converter's
+    /// phases and the assembling's—, which also goes at the end of
+    /// `converter.log`.
+    pub fn convert_timed(
+        &self,
+        name: &str,
+        dest: &Path,
+        sfc: &Path,
+        extra: &[String],
+    ) -> Result<Timings, String> {
         let cartridge = self.cartridge(name)?;
         std::fs::create_dir_all(dest).map_err(|e| format!("{}: {e}", dest.display()))?;
         let log_file = dest.join("converter.log");
@@ -1110,8 +1129,12 @@ impl Cartridges {
         let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             rm2k_snes_convert::convert(argv, &said)
         }));
+        let mut timings = Timings::default();
         let failure = match done {
-            Ok(Ok(())) => None,
+            Ok(Ok(measured)) => {
+                timings = measured;
+                None
+            }
             // As the binary said it: last, on its stderr.
             Ok(Err(stop)) => {
                 said.during(|| rm2k_project::errln!("{}", stop.message));
@@ -1152,7 +1175,7 @@ impl Cartridges {
         // The same cache the converter uses, for `ca65`'s objects; none with
         // `NO_CACHE=1`.
         let cache_dir = (!cache::disabled()).then(|| rm2k_project::absolute(&cache_dir));
-        match assemble(
+        match assemble_timed(
             &self.runtime.join("main.s"),
             dest,
             sfc,
@@ -1160,11 +1183,21 @@ impl Cartridges {
             &self.root,
             cache_dir.as_deref(),
         ) {
-            Ok(from_the_cache) => {
-                if from_the_cache {
+            Ok(assembled) => {
+                if assembled.from_the_cache {
                     println!("ca65: the object came from the cache");
                 }
-                Ok(())
+                timings.push("the bank packing", assembled.packing, None);
+                let cached = cache_dir.is_some().then_some(assembled.from_the_cache);
+                timings.push("ca65", assembled.ca65, cached);
+                timings.push("ld65", assembled.ld65, None);
+                // After what the converter said, which is already there.
+                std::fs::OpenOptions::new()
+                    .append(true)
+                    .open(&log_file)
+                    .and_then(|mut log| write!(log, "\n{}", timings.section()))
+                    .map_err(|e| format!("{}: {e}", log_file.display()))?;
+                Ok(timings)
             }
             Err(failure) => {
                 // `ca65` and `ld65` said why on their own stderr. A message
@@ -1186,6 +1219,7 @@ impl Cartridges {
     /// which is printed in its place; the tracks it makes are printed as
     /// they come.
     pub fn msu_tracks(&self) -> Result<String, String> {
+        let started = std::time::Instant::now();
         // A call of the music's library since 2026-11-25; until then
         // `rm2k-snes-audio msu`, run from the PATH, whose last line this
         // printed in its place. Its cache keys on what the tracks are made
@@ -1217,7 +1251,8 @@ impl Cartridges {
             })
             .map_err(|e| failed(e.to_string()))?;
         Ok(format!(
-            "{RELEASE}: MSU-1 tracks, {made} made and {already} that were already there"
+            "{RELEASE}: MSU-1 tracks, {made} made and {already} that were already there, in {}",
+            timings::clock(started.elapsed())
         ))
     }
 

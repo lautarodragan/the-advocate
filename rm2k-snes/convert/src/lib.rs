@@ -53,6 +53,7 @@ mod settings;
 pub mod stage;
 mod systems;
 mod text;
+pub mod timings;
 mod trim;
 mod variants;
 
@@ -62,6 +63,8 @@ use rm2k_project::log::Log;
 /// everything it says goes into `log` instead of stdout and stderr. What
 /// it answers no to is the [`fail::Stop`] the caller prints last, as the
 /// binary did until 2026-11-27 before exiting with its code.
-pub fn convert(argv: Vec<String>, log: &Log) -> fail::Result<()> {
+///
+/// It answers where its time went: see [`timings`].
+pub fn convert(argv: Vec<String>, log: &Log) -> fail::Result<timings::Timings> {
     log.during(|| options::parse(argv).and_then(convert::run))
 }

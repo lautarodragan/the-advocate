@@ -787,9 +787,13 @@ fn way(name: &str) -> Result<wally::background::panorama::Way> {
 /// Runs the stage on each `(map, request)` —every prepared map's, and the
 /// ones of its ChipSet variants, see `variants.rs`—, in parallel, and hands
 /// back what each wrote, in order.
+///
+/// `took` gets each request's wall time and whether the cache answered it,
+/// in the same order: what the build says of Wally's dearest maps.
 pub fn run_requests(
     c: &Cartridge,
     prepared: &[(i32, &wally::request::Asked)],
+    took: &mut Vec<(std::time::Duration, bool)>,
 ) -> Result<Vec<BTreeMap<String, Vec<u8>>>> {
     let search_dirs: Vec<PathBuf> = c.search_dirs.iter().map(rm2k_project::absolute).collect();
     // What the binary was run with when it was one, which is what the cache
@@ -809,6 +813,10 @@ pub fn run_requests(
         .iter()
         .map(|_| std::sync::Mutex::new(None))
         .collect();
+    let timed: Vec<std::sync::Mutex<(std::time::Duration, bool)>> = prepared
+        .iter()
+        .map(|_| std::sync::Mutex::default())
+        .collect();
     // Each worker converts for this conversion: its cache, and its log.
     let carried = stage::carried();
     std::thread::scope(|scope| {
@@ -821,15 +829,18 @@ pub fn run_requests(
                     }
                     let request = prepared[k].1;
                     let value = serde_json::to_value(request).expect("a request is JSON");
+                    let started = std::time::Instant::now();
                     let done = stage::call(WALLY_MAP, &value, &flags, || {
                         wally::stage::map(&c.game.dump, &search_dirs, request)
                     })
                     .map_err(|e| e.in_map(prepared[k].0));
+                    *timed[k].lock().unwrap() = (started.elapsed(), stage::last_cached());
                     *results[k].lock().unwrap() = Some(done);
                 })
             });
         }
     });
+    took.extend(timed.into_iter().map(|t| t.into_inner().unwrap()));
     results
         .into_iter()
         .map(|r| r.into_inner().unwrap().unwrap())
