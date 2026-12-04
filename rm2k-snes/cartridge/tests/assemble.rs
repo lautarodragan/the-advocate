@@ -161,6 +161,166 @@ fn the_object_key_is_what_ca65_reads_not_where() {
     );
 }
 
+/// The data blocks' bytes are in `mapdata.bin`, and `mapdata.inc` names
+/// only a range of it: a build whose bytes changed and whose ranges did not
+/// has the same `.inc`. If the key were only the `.inc`, that build would
+/// take the object of the bytes before, and the ROM would carry them.
+#[test]
+fn the_object_key_reads_what_the_incbins_include() {
+    let dir = scratch("object_key_incbin");
+    let ca65 = dir.join("ca65");
+    fs::write(&ca65, "an assembler").unwrap();
+    let runtime = dir.join("runtime");
+    let build = dir.join("build");
+    fs::create_dir_all(&runtime).unwrap();
+    fs::create_dir_all(&build).unwrap();
+    fs::write(runtime.join("main.s"), ".include \"mapdata.inc\"\n").unwrap();
+    fs::write(
+        build.join("mapdata.inc"),
+        "maps:\n    .incbin \"mapdata.bin\", 0, 2\n",
+    )
+    .unwrap();
+    let key = || object_key(&ca65, &runtime.join("main.s"), &build).unwrap();
+    fs::write(build.join("mapdata.bin"), [1, 2]).unwrap();
+    let before = key();
+    assert_eq!(before, key());
+    fs::write(build.join("mapdata.bin"), [1, 3]).unwrap();
+    assert_ne!(before, key(), "the same .inc with other bytes");
+}
+
+/// `ca65` opens an `.incbin` first from where it runs and only then next
+/// to the `.inc` that names it: one in the root would go into the ROM
+/// instead of the build's, without a word. Refused before packing or
+/// linking anything, like a shadowed `.inc`.
+#[test]
+fn refuses_an_incbin_that_ca65_would_find_in_the_root() {
+    let dir = scratch("shadowed_incbin");
+    let build = dir.join("build");
+    fs::create_dir_all(&build).unwrap();
+    fs::write(dir.join("main.s"), ".include \"mapdata.inc\"\n").unwrap();
+    fs::write(
+        build.join("mapdata.inc"),
+        ".segment \"RODATA\"\nmaps:\n    .incbin \"mapdata.bin\", 0, 1\n",
+    )
+    .unwrap();
+    fs::write(build.join("mapdata.bin"), [1]).unwrap();
+    fs::write(dir.join("mapdata.bin"), [2]).unwrap();
+    let result = assemble(
+        &dir.join("main.s"),
+        &build,
+        &build.join("x.sfc"),
+        None,
+        &dir,
+        None,
+    );
+    match result {
+        Err(Failure::Message(message)) => {
+            assert!(message.contains("mapdata.bin"), "{message}");
+            assert!(message.contains("other data"), "{message}");
+        }
+        other => panic!("it had to refuse, and gave {other:?}"),
+    }
+    assert!(!build.join("memory.cfg").exists());
+}
+
+/// The generated files' literal data goes to a `.bin` beside each, and the
+/// ROM is the same: the same bytes, at the same place, from text or from
+/// the `.bin`. And a file that has nothing left to take is not touched.
+#[test]
+fn the_data_goes_to_a_binary_and_the_rom_is_the_same() {
+    use cartridge::assemble::which;
+    use cartridge::incbin::extract;
+    if which("ca65").is_none() || which("ld65").is_none() {
+        eprintln!("skipped: ca65 and ld65 are not on the PATH");
+        return;
+    }
+    let dir = scratch("extract");
+    let mut roms = Vec::new();
+    for side in ["text", "binary"] {
+        let build = dir.join(side);
+        fs::create_dir_all(&build).unwrap();
+        fs::write(
+            dir.join("main.s"),
+            ".p816\n.include \"mapdata.inc\"\n.include \"musicdata.inc\"\n\
+             .segment \"CODE\"\n  rts\n\
+             .segment \"HEADER\"\n  .res 28\n  .word $FFFF\n  .word $0000\n",
+        )
+        .unwrap();
+        let block = |label: &str, n: usize, from: u8| {
+            let mut out = format!(".block {n}\n{label}:\n");
+            let bytes: Vec<u8> = (0..n).map(|k| from.wrapping_add(k as u8)).collect();
+            for line in bytes.chunks(16) {
+                let hex: Vec<String> = line.iter().map(|b| format!("${b:02X}")).collect();
+                out += &format!("    .byte {}\n", hex.join(","));
+            }
+            out
+        };
+        // Bigger than a bank, so that the packing splits an `.incbin`; and
+        // in two files, so that it moves one into the other.
+        fs::write(
+            build.join("mapdata.inc"),
+            ".segment \"RODATA\"\n".to_string()
+                + &block("small", 3, 1)
+                + &block("maps", 70000, 7)
+                + ".block 3\npointer:\n    .byte <(maps), >(maps), ^(maps)\n",
+        )
+        .unwrap();
+        fs::write(
+            build.join("musicdata.inc"),
+            ".segment \"RODATA\"\n".to_string() + &block("songs", 300, 200),
+        )
+        .unwrap();
+        if side == "binary" {
+            assert!(extract(&build.join("mapdata.inc")).unwrap());
+            let date = fs::metadata(build.join("mapdata.inc")).unwrap().modified();
+            assert!(
+                !extract(&build.join("mapdata.inc")).unwrap(),
+                "a second time"
+            );
+            assert_eq!(
+                date.unwrap(),
+                fs::metadata(build.join("mapdata.inc"))
+                    .unwrap()
+                    .modified()
+                    .unwrap()
+            );
+            let inc = fs::read_to_string(build.join("mapdata.inc")).unwrap();
+            assert!(
+                inc.contains("maps:\n    .incbin \"mapdata.bin\", 0, 70000\n"),
+                "{inc}"
+            );
+            assert!(inc.contains("small:\n    .byte $01,$02,$03\n"), "{inc}");
+        } else {
+            // The text side is assembled as it is: nothing taken out.
+            let text = |name: &str| fs::read_to_string(build.join(name)).unwrap();
+            let (inc, music) = (text("mapdata.inc"), text("musicdata.inc"));
+            fs::write(
+                build.join("mapdata.inc"),
+                inc.replace(".byte $", ".byte  $"),
+            )
+            .unwrap();
+            fs::write(
+                build.join("musicdata.inc"),
+                music.replace(".byte $", ".byte  $"),
+            )
+            .unwrap();
+        }
+        assemble(
+            &dir.join("main.s"),
+            &build,
+            &build.join("game.sfc"),
+            None,
+            &dir,
+            None,
+        )
+        .unwrap();
+        roms.push(fs::read(build.join("game.sfc")).unwrap());
+    }
+    assert!(dir.join("binary").join("musicdata.bin").is_file());
+    assert!(!dir.join("text").join("mapdata.bin").exists());
+    assert!(roms[0] == roms[1], "the two ROMs differ");
+}
+
 /// An object from the cache names, in its debug info, the files of the
 /// build that assembled it first: the generated ones by their absolute path
 /// in that build's directory, and every one with that build's dates. `ld65`
@@ -200,7 +360,15 @@ fn a_cached_object_gives_the_dbg_a_fresh_one_gives() {
                  .segment \"HEADER\"\n  .res 28\n  .word $FFFF\n  .word $0000\n",
             )
             .unwrap();
-            fs::write(build.join("mapdata.inc"), ".segment \"CODE\"\n  nop\n").unwrap();
+            // With a data block as the converter writes it, which the
+            // assembling takes into `mapdata.bin`: the `.dbg` names that
+            // like a source.
+            fs::write(
+                build.join("mapdata.inc"),
+                ".segment \"CODE\"\n  nop\n.segment \"RODATA\"\n.block 6\nmaps:\n    \
+                 .byte $09,$08,$07,$06,$05,$04\n",
+            )
+            .unwrap();
             if side == "one" {
                 let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
                 for file in [
@@ -215,6 +383,9 @@ fn a_cached_object_gives_the_dbg_a_fresh_one_gives() {
         }
         let date = |p: &Path| fs::metadata(p).unwrap().modified().unwrap();
         let before = date(&build.join("mapdata.inc"));
+        let binary_before = fs::metadata(build.join("mapdata.bin"))
+            .ok()
+            .map(|m| m.modified().unwrap());
         let hit = assemble(
             &runtime.join("main.s"),
             &build,
@@ -235,6 +406,11 @@ fn a_cached_object_gives_the_dbg_a_fresh_one_gives() {
                 date(&build.join("mapdata.inc")),
                 "the build rewrote mapdata.inc"
             );
+            assert_eq!(
+                binary_before,
+                Some(date(&build.join("mapdata.bin"))),
+                "the build rewrote mapdata.bin"
+            );
         }
         dbgs.push(fs::read_to_string(build.join("game.sfc.dbg")).unwrap());
     }
@@ -249,6 +425,13 @@ fn a_cached_object_gives_the_dbg_a_fresh_one_gives() {
             .iter()
             .any(|l| l.contains("name=\"runtime/rest.s\"")),
         "the test is not looking at the runtime: {}",
+        dbgs[2]
+    );
+    assert!(
+        files(&dbgs[2])
+            .iter()
+            .any(|l| l.contains("mapdata.bin\",size=6,")),
+        "the test is not looking at the data's bytes: {}",
         dbgs[2]
     );
     assert_eq!(files(&dbgs[1]), files(&dbgs[2]));
