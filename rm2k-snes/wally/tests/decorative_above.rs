@@ -1,0 +1,258 @@
+//! Wally's `map` stage with `decorative` on, above the hero and with tiles:
+//! a decorative event above the hero is painted into the layer above if it
+//! is opaque, and into both layers over what each draws if it is
+//! translucent; one drawn with a ChipSet tile is painted like a CharSet's;
+//! and one the console's RAM left out is painted too, from the whole map.
+//!
+//! A small game is generated inside each test, as in `decorative.rs`.
+
+mod common;
+
+use rm2k_render::{picture, Picture};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("wally-decor-above-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn write(path: &Path, width: usize, height: usize, pixel: impl Fn(usize, usize) -> [u8; 4]) {
+    let mut rgba = Vec::with_capacity(width * height * 4);
+    for y in 0..height {
+        for x in 0..width {
+            rgba.extend_from_slice(&pixel(x, y));
+        }
+    }
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    picture::write_png(
+        path,
+        &Picture {
+            width,
+            height,
+            rgba,
+        },
+    )
+    .unwrap();
+}
+
+/// A page of `name` —a CharSet, or a tile if empty, `index` its index—
+/// on `layer`, animated as `animation` says.
+fn page(name: &str, index: i32, layer: i32, animation: i32) -> Value {
+    json!({"id": 1, "character_name": name, "character_index": index,
+           "character_direction": 2, "character_pattern": 1, "layer": layer,
+           "move_type": 0, "move_speed": 3, "animation_type": animation,
+           "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": false,
+                                   "item": false, "actor": false, "timer": false}},
+           "move_route": {"move_commands": []}, "event_commands": []})
+}
+
+/// A map 8 cells wide and 4 high, its upper layer empty, with `events`.
+/// Upper tile 6 closes its cell; the rest let the hero through.
+fn game(dir: &Path, events: Value) -> (PathBuf, PathBuf) {
+    let dump = dir.join("dump");
+    std::fs::create_dir_all(dump.join("maps")).unwrap();
+    std::fs::create_dir_all(dump.join("db")).unwrap();
+    std::fs::write(
+        dump.join("ditto.json"),
+        json!({"ditto": 2, "view": "resolved"}).to_string(),
+    )
+    .unwrap();
+    let mut upper = vec![15u8; 144];
+    upper[6] = 0;
+    std::fs::write(
+        dump.join("db/chipsets.json"),
+        json!([{"id": 2, "chipset_name": "tiles", "passable_data_lower": vec![15u8; 162],
+                "passable_data_upper": upper}])
+        .to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        dump.join("db/actors.json"),
+        json!([{"id": 1, "character_name": "Roof", "character_index": 1}]).to_string(),
+    )
+    .unwrap();
+    std::fs::write(dump.join("db/commonevents.json"), "[]").unwrap();
+    std::fs::write(
+        dump.join("maps.json"),
+        json!({"maps": [], "start": {"party_map_id": 9, "party_x": 1, "party_y": 1}}).to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        dump.join("maps/Map0007.json"),
+        json!({"chipset_id": 2, "width": 8, "height": 4, "events": events}).to_string(),
+    )
+    .unwrap();
+    let lower: Vec<String> = (0..4).map(|_| ["  5000"; 8].concat()).collect();
+    let upper: Vec<String> = (0..4).map(|_| [" 10000"; 8].concat()).collect();
+    std::fs::write(
+        dump.join("maps/Map0007.tiles"),
+        format!(
+            "# 8x4\n# lower\n{}\n# upper\n{}\n",
+            lower.join("\n"),
+            upper.join("\n")
+        ),
+    )
+    .unwrap();
+    let pictures = dir.join("game");
+    // The ChipSet: a few colours in 8x8 squares, and the upper tiles —from
+    // (288, 128), `common_origin` in rm2k-rules— transparent but for tiles
+    // 5 and 6, a red square each with its top row transparent: an opaque
+    // one below the hero is baked as a tile, see `baking.rs`.
+    write(&pictures.join("ChipSet/tiles.png"), 480, 256, |x, y| {
+        let upper = (x >= 288 && y >= 128) || x >= 384;
+        if upper {
+            let (t5, t6) = ((368..384, 128..144), (288..304, 144..160));
+            let top = y == 128 || y == 144;
+            return if !top
+                && ((t5.0.contains(&x) && t5.1.contains(&y))
+                    || (t6.0.contains(&x) && t6.1.contains(&y)))
+            {
+                [200, 20, 20, 255]
+            } else {
+                [0, 0, 0, 0]
+            };
+        }
+        let k = (x / 8 + y / 8) % 3;
+        [(k * 40) as u8, (60 + k * 30) as u8, 90, 255]
+    });
+    // Roof and Shade draw only the 16x16 where the cell is: a roof in two
+    // colours, a black shade.
+    write(&pictures.join("CharSet/Roof.png"), 288, 256, |x, y| {
+        let (px, py) = (x % 24, y % 32);
+        if !(4..20).contains(&px) || py < 16 {
+            return [0, 0, 0, 0];
+        }
+        let column = ((x % 72) / 24) as u8;
+        [120 + 40 * column, 80, 40 + (py as u8 % 2) * 30, 255]
+    });
+    write(&pictures.join("CharSet/Shade.png"), 288, 256, |x, y| {
+        let (px, py) = (x % 24, y % 32);
+        if !(4..20).contains(&px) || py < 16 {
+            return [0, 0, 0, 0];
+        }
+        [0, 0, 0, 255]
+    });
+    (dump, pictures)
+}
+
+/// The stage's answer for map 7, with `extra`'s keys in the request: the
+/// map, the layers, and the layer above's and the background's tiles.
+fn convert(dir: &Path, dump: &Path, pictures: &Path, extra: Value) -> (Value, Vec<u8>, Vec<u8>) {
+    let request = dir.join("request.json");
+    let mut body = json!({
+        "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+        "test_event": false, "leaders": [1], "pages": [],
+        "route_graphics": [], "also_walk": [],
+        "timer": null, "rain": false, "picture": null,
+        "battle_animation": false, "singles": [], "palette_weight": {},
+        "dither": "five_of_eight", "substitutions": [], "common_substitutions": [],
+        "layouts": [], "window_colors": 13,
+    });
+    for (k, v) in extra.as_object().unwrap() {
+        body[k] = v.clone();
+    }
+    std::fs::write(&request, body.to_string()).unwrap();
+    let out = dir.join("out");
+    let _ = std::fs::remove_dir_all(&out);
+    common::map(dump, pictures, &request, &out);
+    let map: Value =
+        serde_json::from_str(&std::fs::read_to_string(out.join("map.json")).unwrap()).unwrap();
+    let above = std::fs::read(out.join("above.bin")).unwrap();
+    let background = std::fs::read(out.join("background.bin")).unwrap();
+    (map, above, background)
+}
+
+fn events(map: &Value) -> Vec<i64> {
+    map["npcs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["event"].as_i64().unwrap())
+        .collect()
+}
+
+/// How many of the layer above's 4-bit tiles draw something.
+fn drawn_tiles(above: &[u8]) -> usize {
+    above
+        .chunks(32)
+        .filter(|t| t.iter().any(|&b| b != 0))
+        .count()
+}
+
+#[test]
+fn above_the_hero_opaque_into_the_layer_above_and_tiles_too() {
+    let dir = scratch("opaque");
+    let placed = json!([
+        // An opaque CharSet above the hero: into the layer above.
+        {"id": 1, "x": 2, "y": 2, "pages": [page("Roof", 0, 2, 0)]},
+        // A tile above the hero: the same.
+        {"id": 2, "x": 4, "y": 2, "pages": [page("", 5, 2, 0)]},
+        // A tile below him that lends its cell the passage it has: into the
+        // background.
+        {"id": 3, "x": 1, "y": 1, "pages": [page("", 5, 0, 0)]},
+        // A tile below him that would close his cell: an object.
+        {"id": 4, "x": 3, "y": 1, "pages": [page("", 6, 0, 0)]},
+        // One above the hero that animates in place: an object.
+        {"id": 5, "x": 6, "y": 1, "pages": [page("Roof", 0, 2, 1)]},
+    ]);
+    let (dump, pictures) = game(&dir, placed);
+    let (plain, plain_above, _) = convert(&dir, &dump, &pictures, json!({}));
+    let (map, above, _) = convert(&dir, &dump, &pictures, json!({"decorative": true}));
+    assert_eq!(events(&plain), vec![0, 1, 2, 3, 4]);
+    assert_eq!(map["decorative"], json!([0, 1, 2]));
+    assert_eq!(events(&map), vec![3, 4]);
+    // The roof's cell and the tile's, four 8x8 cells each, drawn above.
+    assert_eq!(drawn_tiles(&plain_above), 0);
+    assert!(drawn_tiles(&above) >= 2, "{}", drawn_tiles(&above));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn above_the_hero_translucent_into_what_each_layer_draws() {
+    // A shade above the hero, translucent —the port's name for its page
+    // says so—, over a cell whose layer above draws nothing: it darkens the
+    // background and leaves the layer above as it was.
+    let dir = scratch("translucent");
+    let placed = json!([
+        {"id": 1, "x": 2, "y": 2, "pages": [page("Shade", 0, 2, 0)]},
+    ]);
+    let (dump, pictures) = game(&dir, placed);
+    let names = json!({"names": [[1, 1, "Shade~horneado:7:2:2"]]});
+    let (plain, plain_above, plain_bg) = convert(&dir, &dump, &pictures, names.clone());
+    let mut on = names.clone();
+    on["decorative"] = json!(true);
+    let (map, above, bg) = convert(&dir, &dump, &pictures, on);
+    assert_eq!(events(&plain), vec![0]);
+    assert_eq!(map["decorative"], json!([0]));
+    assert!(events(&map).is_empty());
+    assert_eq!(above, plain_above);
+    assert_ne!(bg, plain_bg);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn one_the_ram_left_out_is_painted_from_the_whole_map() {
+    // The converter left event 2 out —it does not fit in the console's
+    // RAM—: Wally paints it all the same, and says so.
+    let dir = scratch("dropped");
+    let placed = json!([
+        {"id": 1, "x": 6, "y": 1, "pages": [page("Roof", 0, 2, 1)]},
+        {"id": 2, "x": 2, "y": 2, "pages": [page("Roof", 0, 2, 0)]},
+    ]);
+    let (dump, pictures) = game(&dir, placed);
+    let dropped = json!({"dropped_events": {"7": [2]}});
+    let (plain, plain_above, _) = convert(&dir, &dump, &pictures, dropped.clone());
+    let mut on = dropped.clone();
+    on["decorative"] = json!(true);
+    let (map, above, _) = convert(&dir, &dump, &pictures, on);
+    assert_eq!(plain["painted_trimmed"], json!([]));
+    assert_eq!(map["painted_trimmed"], json!([2]));
+    // It had no row to leave: the table is the same.
+    assert_eq!(map["decorative"], json!([]));
+    assert_eq!(events(&map), events(&plain));
+    assert!(drawn_tiles(&above) > drawn_tiles(&plain_above));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

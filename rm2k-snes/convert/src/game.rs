@@ -626,7 +626,8 @@ impl Game {
                 .cloned()
                 .collect();
             let painting = self.painted_events.on(id);
-            let mut out = crate::trim::left_out_painting(&rest, &named, cap, painting);
+            let decor = self.decorative;
+            let mut out = crate::trim::left_out_painting(&rest, &named, cap, painting, decor);
             // An exit left out would do nothing, and nothing would say why:
             // taro walked into the six of Zounds' map 47 and stood there.
             // So if any is, one more event goes, and the lowest exit left
@@ -634,7 +635,7 @@ impl Game {
             // as twins, so every one of their cells says it.
             let mut boxed = None;
             if out.iter().any(|&(_, l)| l == crate::trim::Loss::Exit) {
-                out = crate::trim::left_out_painting(&rest, &named, cap - 1, painting);
+                out = crate::trim::left_out_painting(&rest, &named, cap - 1, painting, decor);
                 boxed = out
                     .iter()
                     .find(|&&(_, l)| l == crate::trim::Loss::Exit)
@@ -710,7 +711,10 @@ impl Game {
                     if matches!(
                         loss,
                         crate::trim::Loss::StillWall | crate::trim::Loss::LooksAndStillWall
-                    ) || (loss == crate::trim::Loss::Painted && blocks)
+                    ) || (matches!(
+                        loss,
+                        crate::trim::Loss::Painted | crate::trim::Loss::Decorative
+                    ) && blocks)
                     {
                         self.walls.entry(id).or_default().push(at);
                     }
