@@ -467,18 +467,22 @@ pub fn party_changes(maps: &[&GameMap], scan: &Scan) -> Result<Vec<Vec<Vec<Batch
 /// their own on each map that shows them as an event.
 ///
 /// And a fourth way: each page on its own from **the party it presumes**,
-/// the actors it removes before adding them, and only an actor the page
-/// itself adds counts as its leader. A party built across maps is out of
-/// reach of the three above: Vampires Dawn's intro leaves the Boy alone
-/// through two maps' pages, and the Introhaus' page that adds Asgar and
-/// removes the Boy, played from the cartridge's party, left Unsichtbar
-/// leading, so Asgar walked undrawn from there on. The presumed actors
-/// themselves do not count: in which order they stood is not known, and
-/// whoever puts them in front is another page, which counts them. Playing
-/// every page from every party some page leaves, to a fixed point, saw it
-/// too, but ignoring the story's order it made eight of ABL's actors
-/// leaders that never lead, each with a palette where it stands as an
-/// event.
+/// the actors it removes before adding them, where only a hand-over
+/// counts: an actor the page puts in **behind** someone, who the page's
+/// removals then leave in front. A party built across maps is out of reach
+/// of the three above: Vampires Dawn's intro leaves the Boy alone through
+/// two maps' pages, and the Introhaus' page that adds Asgar and removes
+/// the Boy, played from the cartridge's party, left Unsichtbar leading,
+/// so Asgar walked undrawn from there on. The presumed actors themselves
+/// do not count: in which order they stood is not known, and whoever puts
+/// them in front is another page, which counts them. Nor does one who
+/// joins with the presumed already gone: "take out whoever of these is
+/// there, then put this one in" —ABL's debug room's doors, which pick a
+/// companion— presumes nothing, and from an empty party it is the third
+/// way's, when the game can empty it. Playing every page from every party
+/// some page leaves, to a fixed point, saw Asgar too, but ignoring the
+/// story's order it made eight of ABL's actors leaders that never lead,
+/// each with a palette where it stands as an event.
 pub fn possible_leaders(changes: &[Vec<Vec<Batch>>], party: &[i32]) -> Vec<i32> {
     let play = |state: &mut PartyState, batch: &[(i32, i32)]| {
         for &(operation, actor) in batch {
@@ -514,15 +518,23 @@ pub fn possible_leaders(changes: &[Vec<Vec<Batch>>], party: &[i32]) -> Vec<i32> 
         }
     }
     for page in changes.iter().flatten() {
-        let (presumed, added) = presumed_party(page);
+        let presumed = presumed_party(page);
         if presumed.is_empty() {
             continue;
         }
         let mut state = PartyState::new(&presumed);
+        // Who the page put in behind someone: the hand-overs.
+        let mut behind = BTreeSet::new();
         for batch in page {
-            play(&mut state, batch);
+            for &(operation, actor) in batch {
+                let before = state.party.len();
+                state.change_party(operation, actor);
+                if operation != PARTY_REMOVE && before > 0 && state.party.len() > before {
+                    behind.insert(actor);
+                }
+            }
             if let Some(leader) = state.leader() {
-                if added.contains(&leader) && !actors.contains(&leader) {
+                if behind.contains(&leader) && !actors.contains(&leader) {
                     actors.push(leader);
                 }
             }
@@ -531,10 +543,9 @@ pub fn possible_leaders(changes: &[Vec<Vec<Batch>>], party: &[i32]) -> Vec<i32> 
     actors
 }
 
-/// The party a page presumes —the actors it removes before it adds them,
-/// in that order, as many as fit— and the actors it adds. See
-/// [`possible_leaders`]' fourth way.
-fn presumed_party(page: &[Batch]) -> (Vec<i32>, BTreeSet<i32>) {
+/// The party a page presumes: the actors it removes before it adds them,
+/// in that order, as many as fit. See [`possible_leaders`]' fourth way.
+fn presumed_party(page: &[Batch]) -> Vec<i32> {
     let mut presumed = Vec::new();
     let mut added = BTreeSet::new();
     for &(operation, actor) in page.iter().flatten() {
@@ -547,7 +558,7 @@ fn presumed_party(page: &[Batch]) -> (Vec<i32>, BTreeSet<i32>) {
         }
     }
     presumed.truncate(rm2k_snes_mapdata::engine::PARTY_MAX as usize);
-    (presumed, added)
+    presumed
 }
 
 /// The first of [`possible_leaders`]' ways alone: each map's pages
@@ -888,6 +899,22 @@ mod tests {
         let maps = [&shrine];
         let changes = party_changes(&maps, &everything_compiles(&maps)).unwrap();
         assert_eq!(possible_leaders(&changes, &[10]), [10, 14]);
+        // Nor one who joins once the presumed are gone: ABL's debug room's
+        // door for Arden (15) takes Arden, Saldra (17) and AG7-17 (18) out,
+        // whichever is there, and puts Arden in behind Talan (14), who is
+        // not touched. It presumes nothing; Arden does not lead.
+        let debug_room = map(
+            1000,
+            vec![vec![
+                party(PARTY_REMOVE, 15),
+                party(PARTY_REMOVE, 17),
+                party(PARTY_REMOVE, 18),
+                party(PARTY_ADD, 15),
+            ]],
+        );
+        let maps = [&debug_room];
+        let changes = party_changes(&maps, &everything_compiles(&maps)).unwrap();
+        assert_eq!(possible_leaders(&changes, &[14]), [14]);
     }
 
     #[test]
