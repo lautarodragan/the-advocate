@@ -40,7 +40,8 @@ no_cache:
     sep #$20
 .a8
     ; The timer goes before anyone: its objects are the lowest-indexed and
-    ; therefore the ones shown in front. It leaves `obj_big` at 32x32.
+    ; therefore the ones shown in front. It writes them straight to OAM, and
+    ; counts on being first: see `timer_oam`.
     lda #$02
     sta obj_big
     jsr timer_oam

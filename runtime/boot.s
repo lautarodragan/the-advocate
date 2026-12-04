@@ -427,6 +427,16 @@ party_ready:
     CALL0 pan_recentre
     jsl f:boot_transition           ; and the teleport, with fade
     jsl f:encounter_boot        ; the encounters' random seed
+    ; And the battle's, at zero: `sk_heal_use` reads zero as "nothing drew
+    ; from it since the power-on" and seeds it then. With garbage —bsnes's;
+    ; snes9x's $5555— a heal from the menu before any battle rolled on it,
+    ; and differently on each core and console.
+    rep #$20
+.a16
+    lda #0
+    sta f:BAT_LENGTH + BA_SEED  ; `stz` has no long mode
+    sep #$20
+.a8
     jsl f:walk_boot + FAST      ; and the walkers'
     jsl f:speed_keys_boot       ; and L and R's bonus on the hero's speed
     jsl f:share_boot + FAST     ; and no map with shared slots yet
