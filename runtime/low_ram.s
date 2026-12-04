@@ -423,9 +423,8 @@ timer_watch: .res 1
 ; recomputed when the second changes and not every frame: dividing by 60 and
 ; by 10 sixty times a second would be work for nothing.
 timer_dig:  .res 4
-; And what `timer_oam` keeps track of while it draws: which of the five glyphs
-; it is on, which of its two halves, and which glyph it got.
-timer_i:     .res 1
+; And what `glyph_oam` keeps track of while it draws the counter: which of
+; the glyph's two halves, and which glyph it is.
 timer_half: .res 1
 timer_glyph: .res 1
 ; The counter —see `op_counter`—: whether it is on screen, the top-left
