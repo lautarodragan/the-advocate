@@ -3,8 +3,8 @@
 ; --- random encounters, outside bank 0 ---------------------------------------
 ;
 ; What RM2k does, from `Game_Player::UpdateEncounterSteps`, `GetEncountersAt`
-; and `PrepareEncounter`, and written the same way in `events.Encounters`,
-; which is what it is compared against:
+; and `PrepareEncounter`; the test game's `test_encounter_rates.py` holds
+; the accumulated rate and the row to them, step by step:
 ;
 ;   * each hero step **with the pad** —a forced move route exits early, via
 ;     `IsMoveRouteOverwritten`— adds the `encounter_rate` of the terrain it
@@ -120,9 +120,8 @@ with_base:
 ; trip to Tasgarde asks for. It does not touch the distance walked: easyrpg's
 ; `SetEncounterSteps` does not either.
 ;
-; On a map with no troops or areas it does nothing, which is what
-; `events.Encounters.set_steps` does: with no zones there is no encounter
-; to turn on. Nor does it outlast the map, as in RM2k: `encounter_map` puts
+; On a map with no troops or areas it does nothing: with no zones there is
+; no encounter to turn on. Nor does it outlast the map, as in RM2k: `encounter_map` puts
 ; the map's back on each load.
 ;
 ; It is entered with `jsl` from the interpreter, with Y on the operand and the
@@ -577,7 +576,7 @@ outside:
 ; The encounters' xorshift step: the same as `random_next` and `ba_random`,
 ; on `ENC_RNG`, which has **its own seed**. Walking does not advance the
 ; map's randomness: a random `ControlVars` has to give the same result with
-; and without encounters. It is `events.Encounters._roll`.
+; and without encounters.
 .proc enc_random
 .a16
 .i16

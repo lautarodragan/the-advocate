@@ -5995,8 +5995,7 @@ fn command(
             //
             // The `1 / steps` and the rows' seven thresholds, from
             // `rm2k-snes-battle`, as for the map's registry, so a change of
-            // steps changes the chance and the rows together, same as
-            // `Encounters.set_steps` in the converter's model. It lasts until
+            // steps changes the chance and the rows together. It lasts until
             // the next map load: the ROM sets the map's again, which is what
             // RM2k does.
             if n == 0 {
