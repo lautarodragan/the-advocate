@@ -18,6 +18,8 @@
     {"code": "ControlVars", "parameters": [0, 2294, 2294, 0, 5, 7, 3]},
     {"code": "ChangeSP", "parameters": [1, 7, 0, 1, 2292]},
     {"code": "ControlVars", "parameters": [0, 2295, 2295, 0, 5, 7, 3]},
+    {"code": "ChangeHP", "parameters": [0, 0, 1, 0, 15, 0]},
+    {"code": "ControlVars", "parameters": [0, 2297, 2297, 0, 5, 1, 2]},
     {"code": "FullHeal", "parameters": [0, 0]},
     {"code": "ControlVars", "parameters": [0, 2296, 2296, 0, 5, 1, 2]},
     {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
