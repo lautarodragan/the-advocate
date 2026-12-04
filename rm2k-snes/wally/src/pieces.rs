@@ -65,7 +65,7 @@ const CALL_MAP_EVENT: i32 = 1;
 const THIS_EVENT: i32 = 10005;
 
 /// One piece, ready to paint.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Piece {
     /// Its index in the map's table, or `None` for one the RAM's trim left
     /// out of it, which only the painting draws.

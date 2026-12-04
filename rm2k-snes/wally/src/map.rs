@@ -41,6 +41,7 @@ use rm2k_rules::passability::ALL;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
+use std::rc::Rc;
 
 /// The `ShowPicture` pictures this map carries, already decided and cut:
 /// their names, for the notes; how many objects; their tiles; and how many
@@ -226,10 +227,46 @@ fn quoted(name: &str) -> String {
     format!("{name:?}")
 }
 
-/// The layers of one baking.
+/// The layers of one baking. Shared with what [`layered`] remembers, so a
+/// conversion asked again costs no copy of its pictures: the map's
+/// conversion changes `converted` only once, at its end, and that takes a
+/// copy of its own —`Rc::make_mut`—.
+#[derive(Clone)]
 struct Layered {
-    drawn: Drawn,
-    converted: Converted,
+    drawn: Rc<Drawn>,
+    converted: Rc<Converted>,
+}
+
+thread_local! {
+    /// What [`layered`] was asked on this thread since the last [`forget`],
+    /// each request once, and its answer while it can be asked again: see
+    /// [`layered`].
+    static LAYERED: std::cell::RefCell<Vec<(LayersRequest, Option<Result<Layered>>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    /// How many times [`layered`] was asked, and how many of those it
+    /// converted, on this thread since the last [`forget`]: see
+    /// [`layered_counts`].
+    static LAYERED_COUNTS: std::cell::Cell<(usize, usize)> =
+        const { std::cell::Cell::new((0, 0)) };
+}
+
+/// Empties what [`layered`] remembers: what a map's conversion answered is
+/// not another's —the key does not say the game, and a ChipSet variant of
+/// the map is the same map read with another `Game`—. [`convert`] calls it
+/// on entry, as it does `layers::forget`.
+fn forget() {
+    LAYERED.with_borrow_mut(Vec::clear);
+    LAYERED_COUNTS.set((0, 0));
+}
+
+/// How many times the last map converted on this thread asked for its
+/// layers, how many of those were converted, and how many different
+/// requests there were: a test's question, so that a conversion that asks
+/// for the same background again converts it once.
+#[doc(hidden)]
+pub fn layered_counts() -> (usize, usize, usize) {
+    let (asked, converted) = LAYERED_COUNTS.get();
+    (asked, converted, LAYERED.with_borrow(Vec::len))
 }
 
 fn layered(
@@ -260,8 +297,51 @@ fn layered(
         spills: extra.spills.clone(),
         pieces: extra.pieces.clone(),
     };
-    let (drawn, converted) = stage_layers::draw_converted(game, &request)?;
-    Ok(Layered { drawn, converted })
+    // A map's conversion asks for the same layers again and again: once for
+    // each way of laying out its slots and each count of still events
+    // `convert_fitting` tries, which do not change the background, and
+    // again as the decoration's `reference`, which is `without`. Vampires
+    // Dawn's map 1 asked 102 times for four or five, 18 s each (2026-12-04,
+    // "Where a cold build spends its time" in the book). The answer reads
+    // only the game, the same for the whole conversion, and the request:
+    // the request is the key, whole, and an error is remembered too.
+    let (asked, converted) = LAYERED_COUNTS.get();
+    LAYERED_COUNTS.set((asked + 1, converted));
+    let known = LAYERED.with_borrow(|memo| {
+        memo.iter()
+            .find(|(k, _)| *k == request)
+            .and_then(|(_, answer)| answer.clone())
+    });
+    if let Some(answer) = known {
+        return answer;
+    }
+    LAYERED_COUNTS.set((asked + 1, converted + 1));
+    let answer = stage_layers::draw_converted(game, &request).map(|(drawn, converted)| Layered {
+        drawn: Rc::new(drawn),
+        converted: Rc::new(converted),
+    });
+    LAYERED.with_borrow_mut(|memo| {
+        // Only what can be asked again is kept. The fusion asks for fewer
+        // tiles each time —`convert_fitting`'s loop— and never again for a
+        // count it left, so a fused answer is let go when another count is
+        // asked; the unfused ones stay, which a conversion without the
+        // battle animation or without the dresses asks again. Kept, map 1
+        // held ten answers of half a gigabyte each, and the build's peak
+        // memory doubled. The request stays, so one asked again after all
+        // is converted again and counted: see [`layered_counts`].
+        if request.fuse_tiles.is_some() {
+            for (k, answer) in memo.iter_mut() {
+                if k.fuse_tiles.is_some() && k.fuse_tiles != request.fuse_tiles {
+                    *answer = None;
+                }
+            }
+        }
+        match memo.iter_mut().find(|(k, _)| *k == request) {
+            Some((_, kept)) => *kept = Some(answer.clone()),
+            None => memo.push((request, Some(answer.clone()))),
+        }
+    });
+    answer
 }
 
 /// How the map is drawn besides its two layers as the game has them: the
@@ -1446,6 +1526,7 @@ pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
     // What the last map's conversion worked out of its reach is not this
     // one's: see `Memos` in `layers`.
     stage_layers::forget();
+    forget();
     let with = convert_fitting(game, request)?;
     if with.dressed.is_empty() {
         return Ok(with);
@@ -2831,7 +2912,7 @@ fn convert_with(
     }
     let apart = crate::substitutions::apart(&request.substitutions, &request.common_substitutions);
     let (passability, mut blocks) =
-        stage_layers::blocks(&layers.drawn, &mut layers.converted, &apart)?;
+        stage_layers::blocks(&layers.drawn, Rc::make_mut(&mut layers.converted), &apart)?;
     // Each one's blocks, from the cells below the map; and its cell of the
     // grid starts with the pose its row starts with.
     let map_width = raw.width as usize;
@@ -2878,7 +2959,7 @@ fn convert_with(
     let mut done = Whole {
         layers: Final {
             panorama: layers.drawn.panorama.clone(),
-            converted: layers.converted,
+            converted: Rc::unwrap_or_clone(layers.converted),
             passability,
             blocks,
         },
