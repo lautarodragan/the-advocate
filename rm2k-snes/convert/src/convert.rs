@@ -1413,14 +1413,19 @@ pub fn run(options: Options) -> Result<()> {
                 // is warned about and not refused, since checking it stopped
                 // ABL (map 32's pages flashing the hero on 33) and Frozen
                 // World, whose pages now compile. It is a cosmetic double
-                // flash, not a broken page.
+                // flash, not a broken page. And so is one on a possible
+                // leader when there are several: the leaders are an
+                // approximation —see `scan::possible_leaders`—, and which one
+                // leads when the page flashes is not known. Frozen World's
+                // map 140 flashes the hero with Borto and the Wizard standing
+                // there, who lead other scenes.
                 let line = format!(
                     "map {}: a page (of map {from}) makes the hero flash there, and {who} is drawn with {name}[{i}], \
                      which an NPC of the map also uses. On the console they share a palette and \
                      both would flash",
                     m.id
                 );
-                if *away {
+                if *away || (given.is_none() && leaders.len() > 1) {
                     outln!("  WARNING, {line}");
                     degradations.map(m.id as i64, "flash-shared-palette", &line, &[]);
                 } else {
