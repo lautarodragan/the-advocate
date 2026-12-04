@@ -684,8 +684,9 @@ def check_turns(turns):
 # --- trying seeds on the ROM -------------------------------------------------
 #
 # A test that needs RM2k to land a roll —a critical, the loot, a condition
-# taking hold— writes `BA_SEED` with 1, 2, 3… and plays until the ROM's own
-# record shows it, from the same state each time. Each seed's play is
+# taking hold, a random encounter— writes `BA_SEED`, or the generator the
+# roll is the ROM's, with 1, 2, 3… and plays until the ROM's own record
+# shows it, from the same state each time. Each seed's play is
 # deterministic, so it is not flaky, and nothing predicts which seed
 # works: changing the generator changes which one, not the test. Until
 # 2026-11-27 our model of the battle searched the seed, and the test
@@ -710,14 +711,15 @@ def write_seed(sess, seed):
     sess.console.write_ram(Symbols(sess)["BA_SEED"], [seed & 0xFF, seed >> 8])
 
 
-def until_it_happens(sess, play, happened, limit=40):
+def until_it_happens(sess, play, happened, limit=40, write=write_seed):
     """From the console as it is now, `play()` with `BA_SEED` at 1, 2, 3…
-    until `happened(what play returned)`: returns that and the seed. Red if
-    none of `limit` seeds gets there: then it never happens."""
+    —or whatever `write(sess, seed)` seeds— until `happened(what play
+    returned)`: returns that and the seed. Red if none of `limit` seeds gets
+    there: then it never happens."""
     start = snapshot(sess)
     for seed in range(1, limit + 1):
         restore(sess, start)
-        write_seed(sess, seed)
+        write(sess, seed)
         result = play()
         if happened(result):
             return result, seed
