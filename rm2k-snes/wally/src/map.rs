@@ -238,8 +238,10 @@ struct Layered {
 }
 
 thread_local! {
-    /// What [`layered`] answered on this thread since the last [`forget`].
-    static LAYERED: std::cell::RefCell<Vec<(LayersRequest, Result<Layered>)>> =
+    /// What [`layered`] was asked on this thread since the last [`forget`],
+    /// each request once, and its answer while it can be asked again: see
+    /// [`layered`].
+    static LAYERED: std::cell::RefCell<Vec<(LayersRequest, Option<Result<Layered>>)>> =
         const { std::cell::RefCell::new(Vec::new()) };
     /// How many times [`layered`] was asked, and how many of those it
     /// converted, on this thread since the last [`forget`]: see
@@ -264,12 +266,7 @@ fn forget() {
 #[doc(hidden)]
 pub fn layered_counts() -> (usize, usize, usize) {
     let (asked, converted) = LAYERED_COUNTS.get();
-    let distinct = LAYERED.with_borrow(|memo| {
-        (0..memo.len())
-            .filter(|&i| !memo[..i].iter().any(|(k, _)| *k == memo[i].0))
-            .count()
-    });
-    (asked, converted, distinct)
+    (asked, converted, LAYERED.with_borrow(Vec::len))
 }
 
 fn layered(
@@ -313,7 +310,7 @@ fn layered(
     let known = LAYERED.with_borrow(|memo| {
         memo.iter()
             .find(|(k, _)| *k == request)
-            .map(|(_, answer)| answer.clone())
+            .and_then(|(_, answer)| answer.clone())
     });
     if let Some(answer) = known {
         return answer;
@@ -323,7 +320,27 @@ fn layered(
         drawn: Rc::new(drawn),
         converted: Rc::new(converted),
     });
-    LAYERED.with_borrow_mut(|memo| memo.push((request, answer.clone())));
+    LAYERED.with_borrow_mut(|memo| {
+        // Only what can be asked again is kept. The fusion asks for fewer
+        // tiles each time —`convert_fitting`'s loop— and never again for a
+        // count it left, so a fused answer is let go when another count is
+        // asked; the unfused ones stay, which a conversion without the
+        // battle animation or without the dresses asks again. Kept, map 1
+        // held ten answers of half a gigabyte each, and the build's peak
+        // memory doubled. The request stays, so one asked again after all
+        // is converted again and counted: see [`layered_counts`].
+        if request.fuse_tiles.is_some() {
+            for (k, answer) in memo.iter_mut() {
+                if k.fuse_tiles.is_some() && k.fuse_tiles != request.fuse_tiles {
+                    *answer = None;
+                }
+            }
+        }
+        match memo.iter_mut().find(|(k, _)| *k == request) {
+            Some((_, kept)) => *kept = Some(answer.clone()),
+            None => memo.push((request, Some(answer.clone()))),
+        }
+    });
     answer
 }
 
