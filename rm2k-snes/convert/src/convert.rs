@@ -670,9 +670,12 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     let mut prepared = Vec::new();
     // What stops one map says which in its own line, also from Wally's
     // calls in `run_requests`: see `Stop::in_map`.
-    for id in &order {
-        prepared
-            .push(maps::prepare(&cartridge, &mut animation_cache, *id).map_err(|e| e.in_map(*id))?);
+    for (id, preparing) in order.iter().zip(maps::prepare_all(&cartridge, &order)) {
+        prepared.push(
+            preparing
+                .finish(&game, &mut animation_cache)
+                .map_err(|e| e.in_map(*id))?,
+        );
     }
     // And each map once more for each ChipSet its pages swap in, in the
     // same run: see `variants.rs`.

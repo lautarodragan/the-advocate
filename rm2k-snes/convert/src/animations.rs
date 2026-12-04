@@ -145,26 +145,32 @@ impl Animations {
     /// the pages are compiled afterwards. A superset: a page that in the
     /// end does not compile leaves the box reserved and unused, and it has
     /// to be so, because a bytecode that showed an animation the map did
-    /// not reserve would write over a character's tiles. `commands` are the
-    /// test pages' that run there.
-    pub fn map_shows_animation<'a>(
-        &mut self,
-        game: &Game,
-        map_commands: impl Iterator<Item = &'a Command>,
-        commands: &'a [Command],
-    ) -> Result<bool> {
-        let mut numbers = BTreeSet::new();
-        for cmd in commands.iter().chain(map_commands) {
-            if cmd.code == SHOW_BATTLE_ANIMATION && cmd.parameters.len() >= 3 {
-                numbers.insert(cmd.parameters[0]);
-            }
-        }
-        let numbers: Vec<i32> = numbers.into_iter().collect();
+    /// not reserve would write over a character's tiles. `numbers` are the
+    /// ones [`shown_by`] found in its commands.
+    pub fn map_shows_animation(&mut self, game: &Game, numbers: &[i32]) -> Result<bool> {
         Ok(self
-            .by_numbers(game, &numbers)?
+            .by_numbers(game, numbers)?
             .values()
             .any(Option::is_some))
     }
+}
+
+/// The battle animations a map's commands and `commands` —the test pages'
+/// that run there— can show, by number, for
+/// [`Animations::map_shows_animation`]. Apart, so the maps can be prepared
+/// in parallel and ask the cache only after, one by one and in order: see
+/// `maps::prepare_all`.
+pub fn shown_by<'a>(
+    map_commands: impl Iterator<Item = &'a Command>,
+    commands: &'a [Command],
+) -> Vec<i32> {
+    let mut numbers = BTreeSet::new();
+    for cmd in commands.iter().chain(map_commands) {
+        if cmd.code == SHOW_BATTLE_ANIMATION && cmd.parameters.len() >= 3 {
+            numbers.insert(cmd.parameters[0]);
+        }
+    }
+    numbers.into_iter().collect()
 }
 
 /// The battle animations the already emitted bytecode shows: their numbers.

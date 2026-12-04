@@ -18,6 +18,7 @@ use crate::game::{Command, Event, Game, GameMap, COPY_SUFFIX, TILE_PREFIX};
 use crate::pictures::{self, Big, ForMap};
 use crate::settings::Settings;
 use crate::stage;
+use rm2k_project::log::Log;
 use rm2k_project::outln;
 use rm2k_snes_events::answer::{OwnRoute, Page, Scan};
 use rm2k_snes_events::codes::{FLASH_SPRITE, MOVE_EVENT, TILE_SUBSTITUTION};
@@ -281,6 +282,93 @@ pub struct Prepared {
     pub request: wally::request::Asked,
 }
 
+/// A map [`prepare`]d on a thread of its own, but for whether it shows a
+/// battle animation, which the conversion's [`Animations`] answers: see
+/// [`prepare_all`].
+pub struct Preparing {
+    /// What its preparation said, to say in the conversion's log in order.
+    said: Log,
+    done: std::thread::Result<Result<Pending>>,
+}
+
+/// What [`prepare`] answers: all of it but the animations.
+struct Pending {
+    /// The battle animations its commands can show: see
+    /// [`animations::shown_by`].
+    animations: Vec<i32>,
+    /// The rest, which can stop the conversion only after the animations
+    /// were asked for.
+    rest: Result<Prepared>,
+}
+
+impl Preparing {
+    /// The map prepared, as [`prepare`] did it when it was one function on
+    /// one thread: its lines said in the thread's log, and then the
+    /// animations asked of `animations`. **Called in the order of the
+    /// maps**: a call to the stage converts the animations no map before
+    /// asked for, so the order says which call converts which, and that is
+    /// a key of the cache.
+    pub fn finish(self, game: &Game, animations: &mut Animations) -> Result<Prepared> {
+        rm2k_project::log::out(format_args!(
+            "{}",
+            String::from_utf8_lossy(&self.said.out())
+        ));
+        rm2k_project::log::err(format_args!(
+            "{}",
+            String::from_utf8_lossy(&self.said.err())
+        ));
+        // A panic said its message into `said`, from the hook: see
+        // `rm2k_project::log::panics_into_logs`.
+        let pending = self
+            .done
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
+        let shows = animations.map_shows_animation(game, &pending.animations)?;
+        let mut prepared = pending.rest?;
+        prepared.request.battle_animation = shows;
+        Ok(prepared)
+    }
+}
+
+/// Each map of `order` [`prepare`]d, in parallel and handed back in order,
+/// to [`Preparing::finish`] one after another. What is dear in it are the
+/// big pictures —`pictures::big_for_map`—, which do not depend on each
+/// other: until 2026-12-04 the maps went one after another, and in Vampires
+/// Dawn that was a minute on one core. A map that stops the conversion does
+/// not stop the others being prepared: what they did is only not said.
+pub fn prepare_all(c: &Cartridge, order: &[i32]) -> Vec<Preparing> {
+    let workers = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(order.len())
+        .max(1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let done: Vec<std::sync::Mutex<Option<Preparing>>> =
+        order.iter().map(|_| std::sync::Mutex::new(None)).collect();
+    // Each worker prepares for this conversion: its cache, its count of
+    // calls; but each map says its lines into a log of its own.
+    let carried = stage::carried();
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| loop {
+                let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if k >= order.len() {
+                    break;
+                }
+                let said = Log::new();
+                let prepared = carried.saying_into(said.clone()).within(|| {
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| prepare(c, order[k])))
+                });
+                *done[k].lock().unwrap() = Some(Preparing {
+                    said,
+                    done: prepared,
+                });
+            });
+        }
+    });
+    done.into_iter()
+        .map(|d| d.into_inner().unwrap().unwrap())
+        .collect()
+}
+
 /// What the log says of veil `v` drawn on map `map_id`.
 fn drawn_lines(map_id: i32, v: &pictures::Veil) {
     outln!(
@@ -335,7 +423,7 @@ fn system_path(game: &Game) -> Result<PathBuf> {
         })
 }
 
-pub fn prepare(c: &Cartridge, animations: &mut Animations, map_id: i32) -> Result<Prepared> {
+fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     let game = c.game;
     let mut map = game.map(map_id)?;
     let chipset = game.chipset(map.chipset_id)?;
@@ -546,192 +634,198 @@ pub fn prepare(c: &Cartridge, animations: &mut Animations, map_id: i32) -> Resul
             None,
         )?
     };
-    let shows_animation =
-        animations.map_shows_animation(game, map.all_commands(), &case_commands)?;
-    let mut triples = Vec::new();
-    let mut lists: Vec<&Command> = map.all_commands().collect();
-    for (m, cmds) in &c.cases {
-        if *m == map_id {
-            lists.extend(cmds.iter());
+    let animations = animations::shown_by(map.all_commands(), &case_commands);
+    // What is left can stop the conversion too, but only after the
+    // animations were asked for, as it did when this was one function: see
+    // `Pending`.
+    let rest = (|| -> Result<Prepared> {
+        let mut triples = Vec::new();
+        let mut lists: Vec<&Command> = map.all_commands().collect();
+        for (m, cmds) in &c.cases {
+            if *m == map_id {
+                lists.extend(cmds.iter());
+            }
         }
-    }
-    substitution_triples(lists, &mut triples);
-    // A map whose still pieces are painted into it is one picture, and goes
-    // painted even if the project does not ask it of the others; and what
-    // the test pages name stays an object.
-    let painting = game.painted_events.on(map_id);
-    let commands = || {
-        case_commands
-            .iter()
-            .map(|c| (c.code, c.parameters.clone()))
-            .collect::<Vec<_>>()
-    };
-    // Where characters can be, with what the map does not say: Wally draws
-    // below the tiles above the hero that none can ever cover. Only when
-    // the project asks, as the painted maps. And where the still events go
-    // into the background, for those drawn past their cells, without the
-    // lowering if the project does not ask for it; and the pieces painted,
-    // for what goes in front of the hero.
-    let reach = game.unreachable_above_below || game.posed.on(map_id) || painting;
-    let without_layer = || vram::LAYOUTS.iter().filter(|l| l.panorama.is_none());
-    let request = wally::request::Asked {
-        map: map_id,
-        map_files: game.forks.map_files(),
-        dropped_events: game
-            .dropped
-            .get(&map_id)
-            .map(|ids| (map_id, ids.clone()))
-            .into_iter()
-            .collect(),
-        // The still walls left out, which Wally closes in the passability.
-        walls: game
-            .walls
-            .get(&map_id)
-            .map(|cells| {
-                (
-                    map_id,
-                    cells
-                        .iter()
-                        .map(|&(x, y)| (x as usize, y as usize))
-                        .collect(),
-                )
-            })
-            .into_iter()
-            .collect(),
-        chipset_files: game
-            .forks
-            .chipsets
-            .iter()
-            .map(|(m, (path, _))| (*m, path.clone()))
-            .collect(),
-        names: compiler::names([&map])
-            .into_iter()
-            .map(|(_, e, p, n)| (e, p, n))
-            .collect(),
-        test_event,
-        leaders: c.leaders.clone(),
-        pages: scanned.pages.iter().map(scanned_page).collect(),
-        route_graphics: route_graphics.iter().map(graphic).collect(),
-        hero_graphics,
-        also_walk,
-        // What the test pages name, so a decorative event is never one a
-        // test moves: only when the project asks for them.
-        decorative: game.decorative,
-        // And the still events that change pose, into the background: not
-        // on a map that loops, whose cells the console builds elsewhere —see
-        // `wrap.s`—.
-        posed_stills: game.posed.on(map_id) && map.scroll_type == 0,
-        posed_over_panoramas: game.posed_over_panoramas.on(map_id),
-        baked_events_nudge: game.nudge,
-        test_commands: if game.decorative || game.posed.on(map_id) || painting {
-            commands()
-        } else {
-            Vec::new()
-        },
-        timer,
-        map_pictures: c
-            .map_pictures
-            .of(map_id)
-            .iter()
-            .map(|p| p.asked())
-            .collect(),
-        rain: c.with_rain,
-        rain_falls: c.rain_maps.contains(&map_id),
-        sand: c.sand_maps.as_ref().map(|m| m.contains(&map_id)),
-        picture: pictures.as_ref().map(ForMap::asked),
-        battle_animation: shows_animation,
-        // The inn's gold window takes a sprite palette of its own: from the
-        // compiler's first call, as the routes' graphics. The emission
-        // checks it got one, with the pages of the real compilation.
-        gold_window: scanned
-            .compiled
-            .iter()
-            .map(|(_, _, code)| crate::bytecode::opens_gold_window(&code.0))
-            .collect::<Result<Vec<bool>>>()?
-            .contains(&true),
-        singles,
-        palette_weight: palette_weights(c.settings)?,
-        dither: std::env::var("DITHER_PATTERN").unwrap_or_else(|_| "five_of_eight".to_string()),
-        // The `TileSubstitution`s that can run here, whose blocks the stage
-        // builds before any page compiles, and the common events', which it
-        // only translates.
-        substitutions: triples,
-        common_substitutions: c.common_substitutions.clone(),
-        // The VRAM layouts a map can get, and the ones for a map that shows
-        // its panorama, which Wally decides.
-        layouts: without_layer()
-            .map(|l| {
-                (
-                    l.tiles.count as usize,
-                    l.sprites.count as usize,
-                    l.above.count as usize,
-                )
-            })
-            .collect(),
-        panorama: Some(wally::request::Panorama {
-            layouts: vram::LAYOUTS
+        substitution_triples(lists, &mut triples);
+        // A map whose still pieces are painted into it is one picture, and goes
+        // painted even if the project does not ask it of the others; and what
+        // the test pages name stays an object.
+        let painting = game.painted_events.on(map_id);
+        let commands = || {
+            case_commands
                 .iter()
-                .filter_map(|l| {
-                    let p = l.panorama?;
-                    let count = |n: u32| n as usize;
-                    Some((
-                        p.mode,
-                        count(l.tiles.count),
-                        count(l.sprites.count),
-                        count(l.above.count),
-                        count(p.count()),
-                    ))
+                .map(|c| (c.code, c.parameters.clone()))
+                .collect::<Vec<_>>()
+        };
+        // Where characters can be, with what the map does not say: Wally draws
+        // below the tiles above the hero that none can ever cover. Only when
+        // the project asks, as the painted maps. And where the still events go
+        // into the background, for those drawn past their cells, without the
+        // lowering if the project does not ask for it; and the pieces painted,
+        // for what goes in front of the hero.
+        let reach = game.unreachable_above_below || game.posed.on(map_id) || painting;
+        let without_layer = || vram::LAYOUTS.iter().filter(|l| l.panorama.is_none());
+        let request = wally::request::Asked {
+            map: map_id,
+            map_files: game.forks.map_files(),
+            dropped_events: game
+                .dropped
+                .get(&map_id)
+                .map(|ids| (map_id, ids.clone()))
+                .into_iter()
+                .collect(),
+            // The still walls left out, which Wally closes in the passability.
+            walls: game
+                .walls
+                .get(&map_id)
+                .map(|cells| {
+                    (
+                        map_id,
+                        cells
+                            .iter()
+                            .map(|&(x, y)| (x as usize, y as usize))
+                            .collect(),
+                    )
+                })
+                .into_iter()
+                .collect(),
+            chipset_files: game
+                .forks
+                .chipsets
+                .iter()
+                .map(|(m, (path, _))| (*m, path.clone()))
+                .collect(),
+            names: compiler::names([&map])
+                .into_iter()
+                .map(|(_, e, p, n)| (e, p, n))
+                .collect(),
+            test_event,
+            leaders: c.leaders.clone(),
+            pages: scanned.pages.iter().map(scanned_page).collect(),
+            route_graphics: route_graphics.iter().map(graphic).collect(),
+            hero_graphics,
+            also_walk,
+            // What the test pages name, so a decorative event is never one a
+            // test moves: only when the project asks for them.
+            decorative: game.decorative,
+            // And the still events that change pose, into the background: not
+            // on a map that loops, whose cells the console builds elsewhere —see
+            // `wrap.s`—.
+            posed_stills: game.posed.on(map_id) && map.scroll_type == 0,
+            posed_over_panoramas: game.posed_over_panoramas.on(map_id),
+            baked_events_nudge: game.nudge,
+            test_commands: if game.decorative || game.posed.on(map_id) || painting {
+                commands()
+            } else {
+                Vec::new()
+            },
+            timer,
+            map_pictures: c
+                .map_pictures
+                .of(map_id)
+                .iter()
+                .map(|p| p.asked())
+                .collect(),
+            rain: c.with_rain,
+            rain_falls: c.rain_maps.contains(&map_id),
+            sand: c.sand_maps.as_ref().map(|m| m.contains(&map_id)),
+            picture: pictures.as_ref().map(ForMap::asked),
+            // Asked of the animations after, in order: see `Preparing::finish`.
+            battle_animation: false,
+            // The inn's gold window takes a sprite palette of its own: from the
+            // compiler's first call, as the routes' graphics. The emission
+            // checks it got one, with the pages of the real compilation.
+            gold_window: scanned
+                .compiled
+                .iter()
+                .map(|(_, _, code)| crate::bytecode::opens_gold_window(&code.0))
+                .collect::<Result<Vec<bool>>>()?
+                .contains(&true),
+            singles,
+            palette_weight: palette_weights(c.settings)?,
+            dither: std::env::var("DITHER_PATTERN").unwrap_or_else(|_| "five_of_eight".to_string()),
+            // The `TileSubstitution`s that can run here, whose blocks the stage
+            // builds before any page compiles, and the common events', which it
+            // only translates.
+            substitutions: triples,
+            common_substitutions: c.common_substitutions.clone(),
+            // The VRAM layouts a map can get, and the ones for a map that shows
+            // its panorama, which Wally decides.
+            layouts: without_layer()
+                .map(|l| {
+                    (
+                        l.tiles.count as usize,
+                        l.sprites.count as usize,
+                        l.above.count as usize,
+                    )
                 })
                 .collect(),
-            baked_tiles: without_layer()
-                .map(|l| l.tiles.count as usize)
-                .max()
-                .unwrap_or(0),
-            way: c.panorama_ways.get(&map_id).map(|w| way(w)).transpose()?,
-            // Only when the project asks: a request without the key is the
-            // one a game always got.
-            painted: game.painted_maps || painting,
-            veil: veil.as_ref().map(pictures::Veil::asked),
-            // The region the layout of a veil over a panorama shares between
-            // the map and the veil in BG3, in 2-bit tiles: see `Way::Veiled`
-            // in Wally. Only with a veil.
-            veil_tiles: if veil.is_some() {
-                vram::LAYOUTS
+            panorama: Some(wally::request::Panorama {
+                layouts: vram::LAYOUTS
                     .iter()
-                    .filter_map(|l| l.veil)
-                    .map(|v| v.shared.count as usize)
+                    .filter_map(|l| {
+                        let p = l.panorama?;
+                        let count = |n: u32| n as usize;
+                        Some((
+                            p.mode,
+                            count(l.tiles.count),
+                            count(l.sprites.count),
+                            count(l.above.count),
+                            count(p.count()),
+                        ))
+                    })
+                    .collect(),
+                baked_tiles: without_layer()
+                    .map(|l| l.tiles.count as usize)
                     .max()
-                    .unwrap_or(0)
-            } else {
-                0
-            },
-        }),
-        // Where the background starts: after the backdrop and the window.
-        window_colors: c.window_colors as usize,
-        painted_events: painting,
-        reach: reach.then(|| c.arrivals.reach(map_id, &commands())),
-        reach_lowers: reach.then_some(game.unreachable_above_below),
-        boots_here: reach.then_some(map_id == c.order[c.start_index]),
-        // Only on a map whose copies of common events show pictures of their
-        // own: see `picture_own` in Wally.
-        picture_own: pictures_own
-            .as_ref()
-            .map(|own| own.as_ref().map(ForMap::asked)),
-        chipsets: BTreeMap::new(),
-    };
-    Ok(Prepared {
-        map,
-        chipset_filename,
-        passability,
-        route_graphics,
-        pictures,
-        pictures_own,
-        big_pictures,
-        big_over_black,
-        veil,
-        own_panorama,
-        request,
-    })
+                    .unwrap_or(0),
+                way: c.panorama_ways.get(&map_id).map(|w| way(w)).transpose()?,
+                // Only when the project asks: a request without the key is the
+                // one a game always got.
+                painted: game.painted_maps || painting,
+                veil: veil.as_ref().map(pictures::Veil::asked),
+                // The region the layout of a veil over a panorama shares between
+                // the map and the veil in BG3, in 2-bit tiles: see `Way::Veiled`
+                // in Wally. Only with a veil.
+                veil_tiles: if veil.is_some() {
+                    vram::LAYOUTS
+                        .iter()
+                        .filter_map(|l| l.veil)
+                        .map(|v| v.shared.count as usize)
+                        .max()
+                        .unwrap_or(0)
+                } else {
+                    0
+                },
+            }),
+            // Where the background starts: after the backdrop and the window.
+            window_colors: c.window_colors as usize,
+            painted_events: painting,
+            reach: reach.then(|| c.arrivals.reach(map_id, &commands())),
+            reach_lowers: reach.then_some(game.unreachable_above_below),
+            boots_here: reach.then_some(map_id == c.order[c.start_index]),
+            // Only on a map whose copies of common events show pictures of their
+            // own: see `picture_own` in Wally.
+            picture_own: pictures_own
+                .as_ref()
+                .map(|own| own.as_ref().map(ForMap::asked)),
+            chipsets: BTreeMap::new(),
+        };
+        Ok(Prepared {
+            map,
+            chipset_filename,
+            passability,
+            route_graphics,
+            pictures,
+            pictures_own,
+            big_pictures,
+            big_over_black,
+            veil,
+            own_panorama,
+            request,
+        })
+    })();
+    Ok(Pending { animations, rest })
 }
 
 /// A route graphic as Wally's request carries it.
