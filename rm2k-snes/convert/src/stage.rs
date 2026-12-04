@@ -156,6 +156,16 @@ pub fn carried() -> Carried {
 }
 
 impl Carried {
+    /// The same, but with the lines going into `log`: for work whose lines
+    /// are said in the conversion's log later, in order, as
+    /// `maps::prepare_all` does.
+    pub fn saying_into(&self, log: rm2k_project::log::Log) -> Carried {
+        Carried {
+            log: Some(log),
+            ..self.clone()
+        }
+    }
+
     /// Runs `f` with what this carries, in the thread that runs it.
     pub fn within<T>(&self, f: impl FnOnce() -> T) -> T {
         let _kept = keep_answers_in(self.cache.clone());
