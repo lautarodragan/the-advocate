@@ -183,6 +183,10 @@ jobs:
           # patches, in the same order, as A Blurred Line's `just audit-core`.
           git -C bsnes apply "$GITHUB_WORKSPACE/rm2k-snes/harness/cores/bsnes-display-audit.patch"
           git -C bsnes apply "$GITHUB_WORKSPACE/rm2k-snes/harness/cores/bsnes-msu-log.patch"
+          # From clean: bsnes's makefile does not see the headers and files
+          # the patches change under its unity objects, so an incremental
+          # build links the MSU-1 log's reader without its definition.
+          make -C bsnes clean
           make -C bsnes -j"$(nproc)"
           cp bsnes/bsnes_libretro.so ~/cores/bsnes_audit_libretro.so
 
