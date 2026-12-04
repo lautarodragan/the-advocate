@@ -22,6 +22,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use rm2k_project::{absolute, cache, relative};
 
@@ -313,6 +314,30 @@ pub fn assemble(
     root: &Path,
     cache_dir: Option<&Path>,
 ) -> Result<bool, Failure> {
+    assemble_timed(source, include, rom, table, root, cache_dir).map(|a| a.from_the_cache)
+}
+
+/// What [`assemble_timed`] answers: whether `ca65`'s object came from the
+/// cache, and the wall time of each step, for the build to say where its
+/// time went.
+pub struct Assembled {
+    pub from_the_cache: bool,
+    pub packing: Duration,
+    pub ca65: Duration,
+    pub ld65: Duration,
+}
+
+/// [`assemble`], timing the packing, `ca65` —or its key and the cache—
+/// and `ld65` with what follows it.
+pub fn assemble_timed(
+    source: &Path,
+    include: &Path,
+    rom: &Path,
+    table: Option<&Path>,
+    root: &Path,
+    cache_dir: Option<&Path>,
+) -> Result<Assembled, Failure> {
+    let started = Instant::now();
     // The bytecodes' equates first, so that they are generated files like
     // the others: found in `include`, and refused if a stale copy shadows
     // them.
@@ -336,6 +361,8 @@ pub fn assemble(
     }
     let cfg = include.join(MEMORY_MAP);
     std::fs::write(&cfg, banks::cfg()).map_err(|e| format!("{}: {e}", cfg.display()))?;
+    let packing_took = started.elapsed();
+    let started = Instant::now();
 
     let root = absolute(root);
     let source_r = under(source, &root);
@@ -385,6 +412,8 @@ pub fn assemble(
             }
         }
     }
+    let ca65_took = started.elapsed();
+    let started = Instant::now();
     run(Command::new(&ld65)
         .arg("-C")
         .arg(include_r.join(MEMORY_MAP))
@@ -415,7 +444,12 @@ pub fn assemble(
         rom.display(),
         data.len()
     );
-    Ok(from_the_cache)
+    Ok(Assembled {
+        from_the_cache,
+        packing: packing_took,
+        ca65: ca65_took,
+        ld65: started.elapsed(),
+    })
 }
 
 /// The two directories `ca65` names a build's sources by, as it was given

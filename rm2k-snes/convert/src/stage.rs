@@ -27,7 +27,8 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 /// What a stage answers: every file it made, by name, as its binary wrote
 /// them into `--out`.
@@ -46,6 +47,68 @@ thread_local! {
     /// conversion with another cache would have kept its answers in the
     /// first one's.
     static CACHE: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    /// How many answers this thread's conversion asked for, and how many
+    /// came from the cache: what `timings` says of each phase. The
+    /// conversion's, as the cache is, and carried to its threads.
+    static TALLY: RefCell<Option<Arc<Tally>>> = const { RefCell::new(None) };
+    /// Whether the last [`call`] on this thread was answered by the cache:
+    /// for `run_requests`, which times each map.
+    static LAST_CACHED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// See `TALLY`: two counters, touched once a call.
+#[derive(Default)]
+pub struct Tally {
+    asked: AtomicUsize,
+    cached: AtomicUsize,
+}
+
+/// Counts this thread's calls into a new tally, and the threads' it
+/// carries to, until what this returns is dropped.
+#[must_use = "the calls are counted only while this lives"]
+pub fn count_calls() -> Counting {
+    Counting(Some(TALLY.with(|t| t.replace(Some(Arc::default())))))
+}
+
+/// See [`count_calls`].
+pub struct Counting(Option<Option<Arc<Tally>>>);
+
+impl Drop for Counting {
+    fn drop(&mut self) {
+        if let Some(before) = self.0.take() {
+            TALLY.with(|t| *t.borrow_mut() = before);
+        }
+    }
+}
+
+/// The calls counted so far, as (asked, from the cache): (0, 0) when
+/// nothing counts them.
+pub fn calls() -> (usize, usize) {
+    TALLY.with(|t| {
+        t.borrow().as_ref().map_or((0, 0), |t| {
+            (
+                t.asked.load(Ordering::Relaxed),
+                t.cached.load(Ordering::Relaxed),
+            )
+        })
+    })
+}
+
+/// Whether the last [`call`] on this thread came from the cache.
+pub fn last_cached() -> bool {
+    LAST_CACHED.with(|c| c.get())
+}
+
+fn counted(cached: bool) {
+    LAST_CACHED.with(|c| c.set(cached));
+    TALLY.with(|t| {
+        if let Some(t) = t.borrow().as_ref() {
+            t.asked.fetch_add(1, Ordering::Relaxed);
+            if cached {
+                t.cached.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    });
 }
 
 /// Keeps the stages' answers in `directory` —in none if it is None— until
@@ -80,6 +143,7 @@ impl Drop for Kept {
 pub struct Carried {
     log: Option<rm2k_project::log::Log>,
     cache: Option<PathBuf>,
+    tally: Option<Arc<Tally>>,
 }
 
 /// This thread's [`Carried`], to hand to the threads it starts.
@@ -87,6 +151,7 @@ pub fn carried() -> Carried {
     Carried {
         log: rm2k_project::log::current(),
         cache: CACHE.with(|c| c.borrow().clone()),
+        tally: TALLY.with(|t| t.borrow().clone()),
     }
 }
 
@@ -94,6 +159,7 @@ impl Carried {
     /// Runs `f` with what this carries, in the thread that runs it.
     pub fn within<T>(&self, f: impl FnOnce() -> T) -> T {
         let _kept = keep_answers_in(self.cache.clone());
+        let _counting = Counting(Some(TALLY.with(|t| t.replace(self.tally.clone()))));
         rm2k_project::log::within(self.log.clone(), f)
     }
 }
@@ -320,13 +386,16 @@ pub fn call<E: Display>(
     answer: impl FnOnce() -> std::result::Result<Files, E>,
 ) -> Result<Files> {
     let Some(cache_dir) = CACHE.with(|c| c.borrow().clone()) else {
+        counted(false);
         return call_uncached(stage, answer);
     };
     let cache_dir = &cache_dir;
     let key = key(stage, request, flags, cache_dir)?;
     if let Some(files) = cache::load(cache_dir, CATEGORY, &key).and_then(|v| unpack(&v)) {
+        counted(true);
         return Ok(files);
     }
+    counted(false);
     let files = call_uncached(stage, answer)?;
     cache::store(cache_dir, CATEGORY, &key, &pack(&files));
     Ok(files)
