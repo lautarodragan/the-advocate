@@ -76,7 +76,7 @@ LINE_EXCEPTIONS = {
     # Comments the emission writes into the cartridge's `.inc`: comments
     # there, string literals here. What is emitted into the `.inc` is not
     # touched yet (`decisions/the-tools-split-from-abl.md` in the book).
-    ("rm2k-snes/mapdata/src/emit/header.rs", '"; Lashe City ran at 30 frames.'),
+    ("rm2k-snes/mapdata/src/emit/header.rs", '; Lashe City ran at 30 frames.'),
     ("rm2k-snes/mapdata/src/record.rs",
      '"; fourteen maps and no more: with the whole of Lashe City it is 33"'),
     # The test game's `People3` is EasyRPG's RTP file of that name (its

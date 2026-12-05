@@ -67,16 +67,12 @@ pub fn section(out: &mut Inc, custom: &CustomMenus) -> Result<()> {
         equates.push_str(&format!("{name} = {n}\n"));
     }
     out.push_str(&equates);
-    out.push_str(&format!(
-        "CM_MENUS = {}\nCM_LAYOUTS = {}\nCM_BORDER_TILES = {}\nCM_BORDER_COLORS = {}\nCM_INKS_N = {}\n\
-         CM_PORTRAITS = {}\n",
-        custom.labels.len(),
-        layouts.len(),
-        border_tiles.len(),
-        border_colors.len(),
-        inks.len(),
-        portraits.len()
-    ));
+    out.constant("CM_MENUS", custom.labels.len());
+    out.constant("CM_LAYOUTS", layouts.len());
+    out.constant("CM_BORDER_TILES", border_tiles.len());
+    out.constant("CM_BORDER_COLORS", border_colors.len());
+    out.constant("CM_INKS_N", inks.len());
+    out.constant("CM_PORTRAITS", portraits.len());
     // The data the screen walks, in one block: it reads it with
     // `lda f:cmenu_data, x`, and its offsets are sixteen bits.
     out.block("cmenu_data", &built.blob);
