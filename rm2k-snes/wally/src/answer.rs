@@ -50,6 +50,10 @@ fn read<T: for<'de> Deserialize<'de>>(files: &Files, name: &str) -> Result<T> {
 pub struct Map {
     /// The events painted into the background, by index: no longer events.
     pub decorative: Vec<usize>,
+    /// The decorations painted below the hero and kept as events, masks
+    /// behind BG1, by index: their rows go at object priority 0.
+    #[serde(default)]
+    pub masks: Vec<usize>,
     /// The events the RAM's trim left out that are painted in, by RM2k id.
     pub painted_trimmed: Vec<i32>,
     /// Each event baked into the layers: its index, its CharSet index and

@@ -28,6 +28,12 @@
 //!   the ground, and one dithered there would checker the ground: the
 //!   choice is taro's to make, and this is the one that draws the map right.
 //!
+//! * **above the hero, opaque, on a map whose layer above shares BG1 with
+//!   the ground** —flattened or veiled—: into the lower layer, as one below
+//!   the hero, and kept an object too, a [`Decoration::mask`] behind BG1
+//!   that hides whoever stands under it to the pixel. The map's stage
+//!   decides it once it knows the way (`map.rs`).
+//!
 //! Left as they were: one above the hero that animates, since the layer
 //! above has no drawings to animate; and one on the hero's own layer whose
 //! pose leaves its cell, which would be drawn behind a hero standing in
@@ -117,6 +123,16 @@ pub struct Decoration {
     /// What a translucent one is drawn with when blending does not fit: its
     /// poses dithered, as a sprite would be.
     pub dithered: Option<Vec<Picture>>,
+    /// An opaque one above the hero on a map whose layer above shares BG1
+    /// with the ground: painted into the lower layer, under the
+    /// characters, and kept an event too, at object priority 0 and before
+    /// the hero in OAM. Between objects the PPU keeps, at each pixel, the
+    /// opaque one with the lowest index *with its own priority*, and only
+    /// then compares it with the backgrounds —bsnes's `PPU::Object::run`,
+    /// snes9x's `DrawOBJS`—: where the piece is opaque the mask takes the
+    /// hero's pixel and loses it to BG1, which draws the piece in the
+    /// background's colours. Nobody under it, the mask is never seen.
+    pub mask: bool,
 }
 
 impl Decoration {
@@ -244,6 +260,7 @@ pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Ve
                 translucent: false,
                 sheet: format!("{}{}", crate::sprites::split::TILE_PREFIX, map.chipset),
                 dithered: None,
+                mask: false,
             });
             continue;
         }
@@ -300,6 +317,7 @@ pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Ve
             translucent,
             sheet: name.to_string(),
             dithered,
+            mask: false,
         });
     }
     out.sort_by_key(|d| (d.layer, d.y, d.x, d.id));
@@ -379,8 +397,10 @@ pub fn compose(layers: &mut Layers, decor: &[Decoration]) {
         }
     }
     // Above the hero, in RM2k's order, after the layer above's tiles: an
-    // opaque one over them, a translucent one only where they draw.
-    for d in decor.iter().filter(|d| d.layer == LAYER_ABOVE) {
+    // opaque one over them, a translucent one only where they draw. A mask
+    // is not: it went into the lower layer above, the last of them, since
+    // it sorts after every layer below the hero.
+    for d in decor.iter().filter(|d| d.layer == LAYER_ABOVE && !d.mask) {
         paint(&mut layers.upper, d, &d.frames[0], !d.upper);
     }
 }

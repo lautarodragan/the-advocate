@@ -238,6 +238,9 @@ pub struct NpcRow {
     /// Drawn into the background: its number among them and which of its
     /// characters it starts with. See [`crate::posed`].
     pub posed: Option<(i64, i64)>,
+    /// A mask behind BG1: a decoration painted below the hero and kept as
+    /// an event, at object priority 0. See wally's `Decoration::mask`.
+    pub mask: bool,
 }
 
 /// The drawn events ready for the console, already sorted the way RM2k draws
@@ -285,6 +288,7 @@ pub fn npc_table(map: &Map) -> Result<Vec<NpcRow>> {
                 translucent: npc.translucent,
                 tile_pass: npc.tile_pass,
                 posed: Some((p, g)),
+                mask: false,
             });
             continue;
         }
@@ -390,6 +394,7 @@ pub fn npc_table(map: &Map) -> Result<Vec<NpcRow>> {
             translucent: npc.translucent,
             tile_pass: npc.tile_pass,
             posed: None,
+            mask: npc.mask,
         });
     }
     if rows.len() > NPC_MAX {
@@ -419,9 +424,15 @@ pub fn npc_bytes(rows: &[NpcRow]) -> Vec<u8> {
         word(&mut out, sort_key(npc.layer, npc.y));
         out.push((npc.tile & 0xFF) as u8);
         // vhoopppN: the events marked "above" go at priority 2, the rest
-        // share 1 with the hero; one drawn into the background, the
-        // priority no row's object has.
-        let priority = if npc.layer == LAYER_ABOVE {
+        // share 1 with the hero; a mask at 0, behind BG1, which draws its
+        // piece —see wally's `Decoration::mask`—. Its row sorts as the
+        // events above the hero do, before him in OAM, which is what makes
+        // it hide him. Its one page never changes —a decoration has no
+        // conditions and nobody names it—, so `page_graphic` never puts
+        // the page's priority back.
+        let priority = if npc.mask {
+            0
+        } else if npc.layer == LAYER_ABOVE {
             OBJ_PRIORITY_ABOVE
         } else {
             OBJ_PRIORITY

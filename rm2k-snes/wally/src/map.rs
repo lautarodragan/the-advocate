@@ -130,6 +130,10 @@ pub struct MapRequest {
     /// Set by the conversion itself, never by the caller: the background
     /// is drawn with at most this many tiles. See [`convert`].
     pub fuse_tiles: Option<usize>,
+    /// Set by the conversion itself, never by the caller: the decorations
+    /// above the hero are painted into the layer above even where it shares
+    /// BG1, with no masks. See [`convert_fitting`].
+    pub no_masks: bool,
     /// Set by the conversion itself, never by the caller: two of the
     /// characters' palettes become one while the map's own pictures have
     /// none left. See [`convert_fitting`].
@@ -440,7 +444,10 @@ fn decor_fits(
     with: &Converted,
     decor: &[Decoration],
 ) -> bool {
-    let above_the_hero = decor.iter().any(|d| d.layer == crate::pieces::LAYER_ABOVE);
+    // A mask is painted below the hero, and is weighed as one.
+    let above_the_hero = decor
+        .iter()
+        .any(|d| d.layer == crate::pieces::LAYER_ABOVE && !d.mask);
     if !above_the_hero && without.background.merges.is_empty() {
         return same_split(without, with, true);
     }
@@ -1484,6 +1491,9 @@ pub struct Whole {
     /// are no longer events, so the caller leaves them out of its page
     /// table. See [`crate::decor`].
     pub decorative: Vec<usize>,
+    /// The decorations painted below the hero and kept as events, masks
+    /// behind BG1, by index. See [`Decoration::mask`].
+    pub masks: Vec<usize>,
     pub notes: Vec<Note>,
     pub npcs: Vec<Npc>,
     pub palette_cap: usize,
@@ -1857,6 +1867,38 @@ fn convert_fitting_as_asked(game: &Game, request: &MapRequest) -> Result<Whole> 
                 return Ok(done);
             }
             dropped = Some(alone);
+        }
+        // Then the masks, before anything seen: their sprite tiles are what
+        // the map took on last, and without them its pieces are drawn as
+        // before them, flattened. Before the join of two characters'
+        // palettes too —see `convert_fitting`—, which this conversion
+        // without masks still tries if its pictures do not go in.
+        // Vampires Dawn's maps 298 and 318 show Valnar's five pictures, which
+        // stopped fitting with one and seven masks.
+        if !plain.masks.is_empty() && !request.no_masks {
+            let without = MapRequest {
+                no_masks: true,
+                ..request.clone()
+            };
+            let mut done = convert_fitting(game, &without)?;
+            if !done
+                .notes
+                .iter()
+                .any(|n| n.loss == Some("pictures-not-drawn"))
+            {
+                done.notes.push(lost(
+                    "masks-for-pictures",
+                    vec![],
+                    format!(
+                        "  map {}: its decorative events above the hero are painted into the layer \
+                         above, flattened, and not kept as masks: with their sprite tiles the \
+                         pictures {} fit no VRAM layout",
+                        request.map,
+                        quoted(&asked.name)
+                    ),
+                ));
+                return Ok(done);
+            }
         }
         if let Some(done) = fewer_still_animations(game, request, looks)? {
             return Ok(done);
@@ -2538,8 +2580,10 @@ fn convert_with(
         layers
     };
     let mut kept_decor: Vec<Decoration> = Vec::new();
-    if !wanted_decor.is_empty() {
-        let reference = layered(
+    let reference = if wanted_decor.is_empty() {
+        None
+    } else {
+        Some(layered(
             game,
             id,
             request.window_colors,
@@ -2548,7 +2592,72 @@ fn convert_with(
             &[],
             request.fuse_tiles,
             &extra,
-        )?;
+        )?)
+    };
+    // An opaque one above the hero is painted into the layer above only
+    // where that layer is a background of its own. Flattened or veiled, it
+    // is drawn into BG1 with the ground, and only each 8x8 cell's priority
+    // bit puts it in front of the characters or behind them —see `Way` in
+    // `background/panorama.rs`—: a piece painted there is a whole cell over
+    // every one of them, or under. Vampires Dawn's map 27, Introhaus, goes
+    // flattened: the piece of bed over the boy, `EV0011`, hid a corner of
+    // his face and lost its edge over his arm. Left an object, its colours
+    // came out a shade off the background's (taro found it worse on every
+    // map but the bed). So it is painted below the hero, in the
+    // background's colours, and stays an event as a mask —see
+    // [`Decoration::mask`]—. A translucent one is still painted as it was:
+    // it goes only over what the layer above draws already, and moves no
+    // cell's priority; a mask would hide the hero whole under a half-seen
+    // piece. And so is one the console's RAM left out, which has no row to
+    // mask with, and one past the rows the console's table has room for:
+    // its row would be trimmed below, and the piece drawn under the hero.
+    // The table is counted as it will be with every decoration gone —the
+    // groups only take more rows out, a route's hidden rows put some in—,
+    // and the lowest indices keep theirs, as `over_the_table` trims the
+    // highest first. Vampires Dawn's map 347 has 110 drawn events and four
+    // such decorations.
+    use crate::background::panorama::Way;
+    let wanted_decor = match &reference {
+        Some(r)
+            if !request.no_masks
+                && matches!(r.converted.way, Some(Way::Flattened | Way::Veiled)) =>
+        {
+            let rows = npcs0.len()
+                - wanted_decor
+                    .iter()
+                    .filter(|d| d.event.is_some_and(|e| npcs0.iter().any(|n| n.event == e)))
+                    .count();
+            let room = NPC_MAX.saturating_sub(rows);
+            let mut candidates: Vec<usize> = wanted_decor
+                .iter()
+                .filter(|d| d.upper)
+                .filter_map(|d| d.event)
+                .collect();
+            candidates.sort();
+            let left: Vec<usize> = candidates.split_off(room.min(candidates.len()));
+            if !left.is_empty() {
+                let ids: Vec<String> = left.iter().map(|&e| events[e].id.to_string()).collect();
+                notes.push(lost("mask-no-row", vec![], format!(
+                    "  map {id}: {} decorative event(s) above the hero are painted into the layer above, flattened, since the console's table has no row left for their masks: {}",
+                    left.len(),
+                    ids.join(", ")
+                )));
+            }
+            wanted_decor
+                .into_iter()
+                .map(|d| {
+                    let mask = d.upper && d.event.is_some_and(|e| candidates.contains(&e));
+                    Decoration {
+                        upper: d.upper && !mask,
+                        mask,
+                        ..d
+                    }
+                })
+                .collect()
+        }
+        _ => wanted_decor,
+    };
+    if let (false, Some(reference)) = (wanted_decor.is_empty(), reference) {
         // One that does not convert at all —the layer above past what any
         // layout holds, a panorama with no way left— does not fit either.
         let attempt = |decor: &[Decoration], baked: &Baked| -> Result<Option<Layered>> {
@@ -2646,13 +2755,24 @@ fn convert_with(
             )));
         }
     }
+    let masks: Vec<&Decoration> = kept_decor.iter().filter(|d| d.mask).collect();
+    if !masks.is_empty() {
+        let ids: Vec<String> = masks.iter().map(|d| d.id.to_string()).collect();
+        notes.push(note(format!(
+            "  map {id}: {} decorative event(s) above the hero are painted below him and kept as masks behind BG1, the layer above shares BG1 with the ground: {}",
+            masks.len(),
+            ids.join(", ")
+        )));
+    }
     // They are not events any more: no row, no slot, no sprite tiles, and
     // no walking or turning of their own for the page scan to count. The
     // cells still count as taken for where the hero starts.
     let used: HashSet<(i32, i32)> = npcs0.iter().map(|n| (n.x, n.y)).collect();
     // And the pieces that are nothing but their looks, the same.
+    // A mask stays one: it is drawn in BG1, but its row is what hides.
     let gone: BTreeSet<usize> = kept_decor
         .iter()
+        .filter(|d| !d.mask)
         .filter_map(|d| d.event)
         .chain(
             extra
@@ -2846,6 +2966,26 @@ fn convert_with(
             .extend(all_poses());
     }
 
+    // The characters only masks draw, whose colours are never seen: see
+    // `Ask::masks`.
+    let mask_events: BTreeSet<usize> = kept_decor
+        .iter()
+        .filter(|d| d.mask)
+        .filter_map(|d| d.event)
+        .collect();
+    let others: BTreeSet<Key> = npcs0
+        .iter()
+        .filter(|n| !mask_events.contains(&n.event))
+        .flat_map(Npc::keys)
+        .chain(leaders.iter().cloned())
+        .chain(request.route_graphics.iter().cloned())
+        .collect();
+    let mask_keys: BTreeSet<Key> = npcs0
+        .iter()
+        .filter(|n| mask_events.contains(&n.event))
+        .flat_map(Npc::keys)
+        .filter(|k| !others.contains(k))
+        .collect();
     let sheets = drawer.sheets().clone();
     let ask = |cap: usize| Ask {
         sheets: &sheets,
@@ -2857,6 +2997,7 @@ fn convert_with(
         only_here: &request.singles,
         poses: &quantized,
         weights: &request.weights,
+        masks: &mask_keys,
     };
     // All eight palettes, or seven in a map that shows battle animations:
     // the box needs a whole one. Unless the timer does not fit with seven.
@@ -3145,6 +3286,11 @@ fn convert_with(
         },
         baked: baked.clone(),
         decorative: gone.iter().copied().collect(),
+        masks: kept_decor
+            .iter()
+            .filter(|d| d.mask)
+            .filter_map(|d| d.event)
+            .collect(),
         notes,
         npcs: Vec::new(),
         palette_cap,
@@ -4223,6 +4369,7 @@ pub fn files(done: &Whole) -> Result<Files> {
     };
     let answer = answer::Map {
         decorative: done.decorative.clone(),
+        masks: done.masks.clone(),
         painted_trimmed: done.painted_trimmed.clone(),
         baked: done.baked.iter().map(|(e, (c, t))| (*e, *c, *t)).collect(),
         notes: done.notes.iter().map(answer_note).collect(),
