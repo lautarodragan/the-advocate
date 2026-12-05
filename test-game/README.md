@@ -416,7 +416,9 @@ cannot be done or would take absurdly long, which it says on that line.
     test_change_system.py
                         the wardrobe's `ChangeSystemGraphics`: the window,
                         its bar and its arrow with dusk's System, on both
-                        cores, and the System through a save and a reset
+                        cores, the System through a save and a reset, and
+                        a box with a face right after a change, in the
+                        face's colours
     test_variable_in_text.py
                         `\V[n]` in a box and in a choice against the number
                         written, and `\\` drawn
