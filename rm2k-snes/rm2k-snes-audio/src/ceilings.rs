@@ -154,7 +154,7 @@ impl Song {
                 Some(&start) => start,
                 None => {
                     if at + data.len() > aram.len() {
-                        return Err(Bad::answer(format!(
+                        return Err(Bad::new(format!(
                             "{name}: its samples do not fit in the ARAM of the model that \
                              measures its volume ceiling"
                         )));

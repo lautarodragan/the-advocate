@@ -175,7 +175,7 @@ pub fn cut(layer: &Picture, col: usize, row: usize, index: &HashMap<Color, u8>) 
             if p[3] != 0 {
                 let color = rgb15(p);
                 *value = *index.get(&color).ok_or_else(|| {
-                    Bad::answer(format!(
+                    Bad::new(format!(
                         "the colour {color:?} at ({sx}, {sy}) is in no palette of this screen"
                     ))
                 })?;

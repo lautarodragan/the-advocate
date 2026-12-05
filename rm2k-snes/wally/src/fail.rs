@@ -1,39 +1,26 @@
-//! What goes wrong, and which of the two kinds of wrong it is.
-//!
-//! "The map's colours cannot be split" is this tool answering no about its
-//! input; a missing file or a request that is not JSON is the call being
-//! wrong. They were the binary's two exit codes until it went, on
-//! 2026-11-27.
+//! What goes wrong: why the stage answers no —"the map's colours cannot
+//! be split", a missing file, a request that is not JSON—, which stops the
+//! conversion with the message.
 
 use std::fmt;
 
+/// Why the stage said no, as the message the conversion stops with.
 #[derive(Clone, Debug)]
-pub enum Bad {
-    /// The answer is no: the map does not fit, or the dump is broken.
-    Answer(String),
-    /// The call is wrong: a missing file, a request that is not JSON.
-    Usage(String),
-}
+pub struct Bad(pub String);
 
 impl Bad {
-    pub fn answer<S: Into<String>>(message: S) -> Self {
-        Bad::Answer(message.into())
-    }
-
-    pub fn usage<S: Into<String>>(message: S) -> Self {
-        Bad::Usage(message.into())
+    pub fn new<S: Into<String>>(message: S) -> Self {
+        Bad(message.into())
     }
 
     pub fn message(&self) -> &str {
-        match self {
-            Bad::Answer(m) | Bad::Usage(m) => m,
-        }
+        &self.0
     }
 }
 
 impl fmt::Display for Bad {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.message())
+        f.write_str(&self.0)
     }
 }
 
@@ -41,16 +28,13 @@ impl std::error::Error for Bad {}
 
 impl From<crate::background::Bad> for Bad {
     fn from(bad: crate::background::Bad) -> Self {
-        Bad::Answer(bad.0)
+        Bad(bad.0)
     }
 }
 
 impl From<rm2k_render::Bad> for Bad {
     fn from(bad: rm2k_render::Bad) -> Self {
-        match bad {
-            rm2k_render::Bad::Usage(m) => Bad::Usage(m),
-            rm2k_render::Bad::Answer(m) => Bad::Answer(m),
-        }
+        Bad(bad.message().to_string())
     }
 }
 

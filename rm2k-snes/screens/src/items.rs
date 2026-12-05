@@ -82,7 +82,7 @@ pub fn ink_colors(skin: &Skin, color: i32) -> Result<(Vec<Color>, Color)> {
             .map(|x| rgb15(ink.text_at(x, y)))
             .collect();
         if row.len() != 1 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "row {y} of System colour {color} has {} distinct colours; the cartridge paints a \
                  row with a single one",
                 row.len()
@@ -115,7 +115,7 @@ pub fn glyphs_after(
         Vec::new()
     };
     if ICON_GLYPH_FIRST + 2 * icons.len() + font::FIRST as usize > 256 {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the text screens draw {} icons, and a byte names {}",
             icons.len(),
             (256 - font::FIRST as usize - ICON_GLYPH_FIRST) / 2

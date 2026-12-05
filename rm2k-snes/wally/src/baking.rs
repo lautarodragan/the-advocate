@@ -215,7 +215,7 @@ pub fn hold(
     if baked.is_empty() {
         return Ok(());
     }
-    let broken = |what: String| Err(Bad::answer(format!("baking an event broke {what}")));
+    let broken = |what: String| Err(Bad::new(format!("baking an event broke {what}")));
     let zero = tile_alphas(drawer, map.chipset, 0)?;
     if zero.is_none_or(|a| a.iter().any(|&v| v != 0)) {
         return broken(format!(

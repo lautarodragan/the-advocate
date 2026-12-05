@@ -20,7 +20,7 @@ pub const OUTPUT_MAX: usize = lz2::MAX_OUTPUT;
 pub fn compress_many(blocks: &[&[u8]]) -> Result<Vec<Vec<u8>>> {
     for b in blocks {
         if b.len() > OUTPUT_MAX {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "a block of {} bytes does not fit in an LZ2 stream: the limit is {OUTPUT_MAX}",
                 b.len()
             )));
@@ -48,9 +48,9 @@ pub fn compress_many(blocks: &[&[u8]]) -> Result<Vec<Vec<u8>>> {
 /// One block, as a stream the console reads.
 pub fn compress(block: &[u8]) -> Result<Vec<u8>> {
     let stream = lz2::compress_with(block, lz2::Options { increasing: false })
-        .map_err(|e| Bad::answer(format!("lz2: {e}")))?;
+        .map_err(|e| Bad::new(format!("lz2: {e}")))?;
     if let Some(missing) = what_the_rom_does_not_read(&stream) {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "lz2 emitted {missing}, which `lz2_decompress` does not read"
         )));
     }

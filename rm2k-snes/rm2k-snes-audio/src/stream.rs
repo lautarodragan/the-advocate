@@ -469,7 +469,7 @@ pub fn pack(frames: &Frames, length: i64, init: &[(u8, u8)]) -> Result<(Vec<u8>,
     c.op(&[OP_DSP, sdsp::KOF, 0xFF]);
     c.op(&[OP_END]);
     if c.sounds.len() > 256 * 256 {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the song uses {} sounds and OP_SOUND_PAGE names 256 pages of 256",
             c.sounds.len()
         )));
@@ -503,7 +503,7 @@ pub fn decode_counting(stream: &[u8], sounds: &[Sound]) -> Result<(Vec<Write>, u
     let (mut back_to, mut left): (Option<usize>, u8) = (None, 0);
     // The page of sounds the notes name: every song starts in 0.
     let mut page = 0usize;
-    let bad = |m: String| Bad::answer(m);
+    let bad = |m: String| Bad::new(m);
 
     let read = |i: &mut usize| -> Result<u8> {
         let b = *stream
@@ -524,7 +524,7 @@ pub fn decode_counting(stream: &[u8], sounds: &[Sound]) -> Result<(Vec<Write>, u
         if !force {
             match cache.get(&register) {
                 None => {
-                    return Err(Bad::answer(format!(
+                    return Err(Bad::new(format!(
                         "the stream compares register ${register:02X} against the cache before \
                          writing it: in the ROM it would be garbage"
                     )))
@@ -810,12 +810,10 @@ fn events_of(stream: &[u8]) -> Result<Vec<std::ops::Range<usize>>> {
     loop {
         let op = *stream
             .get(i)
-            .ok_or_else(|| Bad::answer("the stream ends without OP_END"))?;
-        let n = opcode_size(op).ok_or_else(|| Bad::answer(format!("opcode ${op:02X} at {i}")))?;
+            .ok_or_else(|| Bad::new("the stream ends without OP_END"))?;
+        let n = opcode_size(op).ok_or_else(|| Bad::new(format!("opcode ${op:02X} at {i}")))?;
         if i + n > stream.len() {
-            return Err(Bad::answer(format!(
-                "the stream ends inside the event at {i}"
-            )));
+            return Err(Bad::new(format!("the stream ends inside the event at {i}")));
         }
         out.push(i..i + n);
         i += n;
@@ -909,7 +907,7 @@ pub fn fold(stream: &[u8]) -> Result<Vec<u8>> {
         k += 1;
     }
     if unfold(&out)? != stream[..events[n - 1].end] {
-        return Err(Bad::answer("folding the stream changed what it says"));
+        return Err(Bad::new("folding the stream changed what it says"));
     }
     Ok(out)
 }
@@ -926,7 +924,7 @@ pub fn unfold(stream: &[u8]) -> Result<Vec<u8>> {
         }
         let back = e[1] as usize | (e[2] as usize) << 8;
         let wrong = || {
-            Bad::answer(format!(
+            Bad::new(format!(
                 "the OP_REPEAT at {} goes {back} bytes back",
                 event.start
             ))
@@ -939,7 +937,7 @@ pub fn unfold(stream: &[u8]) -> Result<Vec<u8>> {
         for _ in 0..e[3] {
             let op = stream[i];
             let size = opcode_size(op).filter(|_| repeatable(op)).ok_or_else(|| {
-                Bad::answer(format!(
+                Bad::new(format!(
                     "the OP_REPEAT at {} reads opcode ${op:02X}",
                     event.start
                 ))
@@ -979,7 +977,7 @@ pub fn check(name: &str, stream: &[u8], sounds: &[Sound], reference: &[Write]) -
         .position(|(a, b)| a != b)
         .unwrap_or(out.len().min(reference.len()));
     let show = |w: Option<&Write>| w.map_or("none".to_string(), |w| format!("{w:?}"));
-    Err(Bad::answer(format!(
+    Err(Bad::new(format!(
         "the stream of {name} does not write what it has to write: write {n} is {} and it had \
          to be {} (frame, register, value)",
         show(out.get(n)),

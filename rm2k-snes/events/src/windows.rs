@@ -100,7 +100,7 @@ impl Shown {
 /// written wrong stops the build, saying what: it is ours, not the game's.
 pub fn directive(first: &str, rest: &[String]) -> Result<Option<Directive>> {
     let words: Vec<&str> = first.split_whitespace().collect();
-    let bad = |why: String| Bad::answer(format!("`{first}`: {why}"));
+    let bad = |why: String| Bad::new(format!("`{first}`: {why}"));
     let number = |w: &str| -> Result<i64> {
         w.parse::<i64>()
             .map_err(|_| bad(format!("{w:?} is not a number")))
@@ -265,7 +265,7 @@ impl Registry {
                     for line in &w.lines {
                         let c = line_cells(line, window);
                         if (c * 8) as i64 > w.text_width() {
-                            return Err(Bad::answer(format!(
+                            return Err(Bad::new(format!(
                                 "window {}'s line {line:?} is {} pixels and the window has {}",
                                 w.id,
                                 line_pixels(line, window),
@@ -285,7 +285,7 @@ impl Registry {
             next += tiles;
         }
         if next > BACKGROUND_TILE {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the game's windows take {next} text tiles together and the message window's bank has \
                  {BACKGROUND_TILE} for them: {}",
                 windows
@@ -296,7 +296,7 @@ impl Registry {
             )));
         }
         if windows.len() > u8::MAX as usize {
-            return Err(Bad::answer("more than 255 window ids"));
+            return Err(Bad::new("more than 255 window ids"));
         }
         Ok(Registry { windows })
     }

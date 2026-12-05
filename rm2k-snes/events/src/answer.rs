@@ -268,6 +268,10 @@ pub struct CompiledMap {
     /// The route graphics the table had no room for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub graphics_dropped: Vec<(String, i64)>,
+    /// `(event, why)` of each event left out whole that the log warns
+    /// about —see `pages::warned_left_out`—.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<(i32, String)>,
 }
 
 /// The text block.

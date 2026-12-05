@@ -1,33 +1,22 @@
 //! What stops a conversion, and how it says so.
 //!
-//! The converter answers no in one way only: a [`Stop`], with why and the
-//! code 1, which the binary exited with until 2026-11-27. The cartridges'
-//! builder shows it: the message goes last in the cartridge's
-//! `converter.log`, after everything the conversion printed. A command
-//! line that makes no sense carries 2, the way the flags' parser says.
+//! The converter answers no in one way only: a [`Stop`], with why. The
+//! cartridges' builder shows it: the message goes last in the cartridge's
+//! `converter.log`, after everything the conversion printed.
 
 use std::fmt;
 
 #[derive(Debug)]
 pub struct Stop {
     pub message: String,
-    pub code: u8,
 }
 
 impl Stop {
-    /// The answer is no: something does not fit, or a stage said no.
+    /// The answer is no: something does not fit, a stage said no, or the
+    /// call is wrong.
     pub fn new<S: Into<String>>(message: S) -> Stop {
         Stop {
             message: message.into(),
-            code: 1,
-        }
-    }
-
-    /// The call is wrong.
-    pub fn usage<S: Into<String>>(message: S) -> Stop {
-        Stop {
-            message: message.into(),
-            code: 2,
         }
     }
 
@@ -47,10 +36,7 @@ impl Stop {
         if says_it {
             self
         } else {
-            Stop {
-                message: format!("map {id}: {}", self.message),
-                code: self.code,
-            }
+            Stop::new(format!("map {id}: {}", self.message))
         }
     }
 }
@@ -72,15 +58,12 @@ macro_rules! stop {
 }
 
 /// A command line the flags' parser refused, or asked for its help: said
-/// as the parser says it, with its code —0 for the help—. In the binary
-/// the parser used to exit by itself; a conversion called as a library
-/// must not take its caller down for a flag a project file wrote wrong.
+/// as the parser says it. A conversion called as a library must not take
+/// its caller down for a flag a project file wrote wrong, as the parser
+/// would by exiting.
 impl From<clap::Error> for Stop {
     fn from(e: clap::Error) -> Stop {
-        Stop {
-            message: e.render().to_string().trim_end().to_string(),
-            code: u8::try_from(e.exit_code()).unwrap_or(2),
-        }
+        Stop::new(e.render().to_string().trim_end())
     }
 }
 
@@ -130,6 +113,5 @@ mod tests {
             named("a teleport to map 1 fails\nmap 15"),
             "map 15: a teleport to map 1 fails\nmap 15"
         );
-        assert_eq!(Stop::usage("x").in_map(3).code, 2);
     }
 }

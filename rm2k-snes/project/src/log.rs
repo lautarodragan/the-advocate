@@ -2,8 +2,12 @@
 //! running beside it says.
 //!
 //! The converter and the stages it calls report as they go —each map's
-//! header, what a package lost to fit, an event left out—, and the
-//! cartridges' builder keeps it in each cartridge's `converter.log`. While
+//! header, what a package lost to fit—, and the cartridges' builder keeps
+//! it in each cartridge's `converter.log`. **A stage whose answer the
+//! cache keeps does not write here**: what it has to say goes in its
+//! answer, for the converter to say, or an answer from the cache says
+//! nothing. The event compiler's left-out events printed here until
+//! 2026-12-04, and were lost that way. While
 //! the converter was a process of its own that was its stdout and stderr,
 //! which the builder captured: one process per cartridge, so each log held
 //! one cartridge's lines. Since the builder calls the converter as a

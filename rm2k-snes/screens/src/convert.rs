@@ -90,7 +90,7 @@ pub fn font_glyphs(game: &Game, letters: &texts::ScreenLetters) -> Result<Vec<u8
         !letters.screens.is_empty(),
     )?;
     if rm2k_snes_text::font::CONSOLE_GLYPHS + all.len() != letters.at {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the screens' letters start at glyph {} and the font puts them at {}",
             letters.at,
             rm2k_snes_text::font::CONSOLE_GLYPHS + all.len()
@@ -100,7 +100,7 @@ pub fn font_glyphs(game: &Game, letters: &texts::ScreenLetters) -> Result<Vec<u8
     // A glyph's number is a byte: the composers multiply it.
     let glyphs = rm2k_snes_text::font::CONSOLE_GLYPHS + all.len();
     if glyphs > 256 {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the font carries {glyphs} glyphs —{} letters, {} glyphs for the screens before them— \
              and a byte names 256",
             letters.all.len(),
@@ -288,7 +288,7 @@ fn slots_with_room(
         let menu_free = free_after(bank.menu_tiles);
         let slot_free = slot_free(&bank);
         if request.slot_text_last && bank.menu_tiles == bank.tiles.len() {
-            return Err(Bad::answer(
+            return Err(Bad::new(
                 "the slot screen's text was asked to go last, and no tile of it was left past \
                  the menu's: the branch the knob is for would not be assembled",
             ));
@@ -310,7 +310,7 @@ fn slots_with_room(
                 } else {
                     " and without any face"
                 };
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "the menu's bank has no room for the composed names, even with each screen's \
                      text apart{without}: the menu shows {} tiles and leaves {menu_free} free up to \
                      its tilemap, and its names can ask for {}: {party} the party's and {medicine} \
@@ -651,7 +651,7 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
     let font = message_window::font_bytes_with(&game.font, &request.letters)?;
     let letters = texts::screen_letters(game, &request.letters, &request.screen_letters)?;
     if letters.screens != texts::carried_letters() {
-        return Err(Bad::usage(
+        return Err(Bad::new(
             "the screens' letters were not carried when the game was read",
         ));
     }
@@ -1034,7 +1034,7 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
             // Outside the main screen, the message goes in a one-line
             // window.
             if !lines[1].is_empty() && k >= 2 {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "the shop message {text:?}, of set {set}, takes two lines and its window has one"
                 )));
             }

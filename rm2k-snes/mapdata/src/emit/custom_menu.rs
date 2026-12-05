@@ -58,12 +58,12 @@ pub fn section(out: &mut Inc, custom: &CustomMenus) -> Result<()> {
     let geometry = custom
         .layout
         .as_object()
-        .ok_or_else(|| Bad::answer("the custom menus' layout is not an object"))?;
+        .ok_or_else(|| Bad::new("the custom menus' layout is not an object"))?;
     let mut equates = String::new();
     for (name, value) in by_key(geometry) {
         let n = value
             .as_i64()
-            .ok_or_else(|| Bad::answer(format!("the custom menus' {name} is not a number")))?;
+            .ok_or_else(|| Bad::new(format!("the custom menus' {name} is not a number")))?;
         equates.push_str(&format!("{name} = {n}\n"));
     }
     out.push_str(&equates);
@@ -84,7 +84,7 @@ pub fn section(out: &mut Inc, custom: &CustomMenus) -> Result<()> {
     for (k, layout) in layouts.iter().enumerate() {
         let data = words(layout);
         if data.len() != SCREEN_MAP_BYTES {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "custom menu arrangement {k} is {} bytes and a tilemap {SCREEN_MAP_BYTES}",
                 data.len()
             )));

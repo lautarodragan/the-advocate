@@ -70,13 +70,12 @@ fn compile_answers_the_music_and_what_goes_with_it() {
 /// A lone song whose samples do not fit even at the minimum is still a no:
 /// there is nothing to relieve.
 #[test]
-fn samples_that_do_not_fit_even_at_the_minimum_are_an_answer() {
+fn samples_that_do_not_fit_even_at_the_minimum_are_a_no() {
     let dir = scratch("tight");
     let done = compile(&dir, fixture::JOB, 0x0400 + 4 * 16 + 9 + 500);
     let _ = std::fs::remove_dir_all(&dir);
     match done {
-        Err(Bad::Answer(e)) => assert!(e.contains("do not fit"), "{e}"),
-        Err(e) => panic!("the call was taken as wrong: {e:?}"),
+        Err(Bad(e)) => assert!(e.contains("do not fit"), "{e}"),
         Ok(_) => panic!("it fit"),
     }
 }
@@ -124,13 +123,12 @@ fn a_package_that_does_not_fit_is_relieved_and_says_what_it_lost() {
 }
 
 #[test]
-fn a_broken_job_is_the_call_being_wrong() {
+fn a_broken_job_says_what_is_wrong() {
     let dir = scratch("broken");
     let done = compile(&dir, r#"{"songs": "alpha"}"#, fixture::ARAM_END);
     let _ = std::fs::remove_dir_all(&dir);
     match done {
-        Err(Bad::Usage(e)) => assert!(e.contains("songs"), "{e}"),
-        Err(e) => panic!("taken as a no: {e:?}"),
+        Err(Bad(e)) => assert!(e.contains("songs"), "{e}"),
         Ok(_) => panic!("it compiled"),
     }
 }

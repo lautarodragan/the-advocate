@@ -65,11 +65,10 @@ fn text(files: &Files, name: &str) -> String {
     String::from_utf8(files[name].clone()).unwrap()
 }
 
-/// What it said no with; a yes or a bad call fails the test.
+/// What it said no with; a yes fails the test.
 fn no(done: Result<Files, Bad>) -> String {
     match done {
-        Err(Bad::Answer(why)) => why,
-        Err(bad) => panic!("a bad call, not a no: {bad}"),
+        Err(Bad(why)) => why,
         Ok(_) => panic!("a yes"),
     }
 }

@@ -345,7 +345,7 @@ fn split_lines(term: &str, measure: &dyn Fn(&str) -> usize, width: usize) -> Res
             continue;
         }
         if empty {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the victory term has a word longer than the line: {word:?}"
             )));
         }
@@ -401,7 +401,7 @@ pub fn revived_text(db: &Db) -> Result<String> {
     db.states
         .get(&1)
         .map(|s| s.message_recovery.clone())
-        .ok_or_else(|| Bad::answer("there is no state 1, the dead one, in the database"))
+        .ok_or_else(|| Bad::new("there is no state 1, the dead one, in the database"))
 }
 
 /// What a fallen actor's line says where the state goes: the dead state's
@@ -411,7 +411,7 @@ pub fn dead_text(db: &Db) -> Result<String> {
     db.states
         .get(&1)
         .map(|s| s.name.clone())
-        .ok_or_else(|| Bad::answer("there is no state 1, the dead one, in the database"))
+        .ok_or_else(|| Bad::new("there is no state 1, the dead one, in the database"))
 }
 
 /// The answer is no if a victory line does not fit in
@@ -441,7 +441,7 @@ pub fn check_victory(
     };
     let long: Vec<&String> = lines.iter().filter(|r| !fits(r)).collect();
     if !long.is_empty() {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "these victory lines do not fit in the window's {} cells: {long:?}",
             BA_PAGE_MSG_WIDTH
         )));

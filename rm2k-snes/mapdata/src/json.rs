@@ -10,13 +10,13 @@ pub fn int(value: &Value) -> Result<i64> {
     value
         .as_i64()
         .or_else(|| value.as_bool().map(i64::from))
-        .ok_or_else(|| Bad::answer(format!("{value} is not a whole number")))
+        .ok_or_else(|| Bad::new(format!("{value} is not a whole number")))
 }
 
 pub fn list(value: &Value) -> Result<&Vec<Value>> {
     value
         .as_array()
-        .ok_or_else(|| Bad::answer(format!("{} is not a list", short(value))))
+        .ok_or_else(|| Bad::new(format!("{} is not a list", short(value))))
 }
 
 pub fn ints(value: &Value) -> Result<Vec<i64>> {
@@ -26,7 +26,7 @@ pub fn ints(value: &Value) -> Result<Vec<i64>> {
 pub fn text(value: &Value) -> Result<&str> {
     value
         .as_str()
-        .ok_or_else(|| Bad::answer(format!("{} is not text", short(value))))
+        .ok_or_else(|| Bad::new(format!("{} is not text", short(value))))
 }
 
 /// An object's entries in the order of their keys as text, for what

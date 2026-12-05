@@ -217,7 +217,7 @@ impl<'a> Substitutions<'a> {
         let bytes: Vec<u8> = lower_half.iter().chain(upper_half).copied().collect();
         let terrain = terrain_of(self.chipset, low);
         let terrain = u8::try_from(terrain).map_err(|_| {
-            Bad::answer(format!(
+            Bad::new(format!(
                 "a tile with terrain {terrain} and the ROM's table carries one byte per block"
             ))
         })?;
@@ -232,7 +232,7 @@ impl<'a> Substitutions<'a> {
             None => {
                 let n = self.blocks.passability.len();
                 if n >= MAX_BLOCKS {
-                    return Err(Bad::answer(format!(
+                    return Err(Bad::new(format!(
                         "map {} goes over {MAX_BLOCKS} blocks building the ones `TileSubstitution` \
                          needs",
                         self.id

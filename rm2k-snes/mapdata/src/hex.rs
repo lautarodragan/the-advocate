@@ -17,11 +17,11 @@ pub fn decode(text: &str) -> Result<Vec<u8>> {
         b'0'..=b'9' => Ok(c - b'0'),
         b'a'..=b'f' => Ok(c - b'a' + 10),
         b'A'..=b'F' => Ok(c - b'A' + 10),
-        _ => Err(Bad::answer(format!("{:?} is not hex", c as char))),
+        _ => Err(Bad::new(format!("{:?} is not hex", c as char))),
     };
     let bytes = text.as_bytes();
     if !bytes.len().is_multiple_of(2) {
-        return Err(Bad::answer("hex text of an odd length"));
+        return Err(Bad::new("hex text of an odd length"));
     }
     bytes
         .chunks(2)

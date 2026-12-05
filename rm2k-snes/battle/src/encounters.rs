@@ -150,7 +150,7 @@ impl Encounters {
                 continue;
             }
             if steps > STEPS_MAX {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "map {} has an encounter every {steps} steps, and the console counts up \
                      to {STEPS_MAX}: the accumulated rate of the last row would not fit in a word",
                     map.id
@@ -175,7 +175,7 @@ impl Encounters {
             || e.zone_n.iter().any(|&n| n > 0xFF)
             || e.zones.iter().any(|z| z.troops.len() > 0xFF)
         {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the encounters don't fit in the tables: {} record(s) of at most {MAX_RECORDS}, \
                  {} zone(s), {} troop(s) of at most {MAX_TROOPS}, and at most 255 zones in a \
                  record and 255 troops in a zone",

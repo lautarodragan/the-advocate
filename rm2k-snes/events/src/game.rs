@@ -286,7 +286,7 @@ pub const SYSTEM_SE: [&str; 8] = [
 ];
 
 fn answer(e: ditto::lcf::Error) -> Bad {
-    Bad::answer(e.0)
+    Bad::new(e.0)
 }
 
 fn sound(s: &schema::Sound) -> Sound {

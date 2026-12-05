@@ -71,7 +71,7 @@ pub fn member(game: &Game, actor: i32) -> Result<Option<Member>> {
     let index = a.character_index;
     let poses: BTreeSet<i32> = (0..FRAMES as i32).map(|f| FACING_DOWN * 3 + f).collect();
     let (colors, lookup, mapping) = character::character_palette(&sheet, index, None, Some(&poses))
-        .map_err(|e| Bad::answer(e.0))?;
+        .map_err(|e| Bad::new(e.0))?;
     let mut frames = Vec::new();
     for &pose in &poses {
         frames.push(frame_tiles(&sheet, index, pose, &lookup, &mapping)?);
@@ -105,7 +105,7 @@ fn frame_tiles(
                     }
                     let c = rgb15(p);
                     *entry = *mapping.get(&c).and_then(|m| lookup.get(m)).ok_or_else(|| {
-                        Bad::answer(format!("colour {c:?} of pose {pose} has no palette entry"))
+                        Bad::new(format!("colour {c:?} of pose {pose} has no palette entry"))
                     })?;
                 }
             }

@@ -238,7 +238,7 @@ pub fn plan(c: &Cartridge) -> Result<Plan> {
             number(&mut names, name)
         };
         if index > 0xFF {
-            return Err(Bad::answer(format!("song {name:?} doesn't fit in a byte")));
+            return Err(Bad::new(format!("song {name:?} doesn't fit in a byte")));
         }
         map_song.push(index);
     }
@@ -680,7 +680,7 @@ pub fn msu(backdrops: &[(Vec<u8>, Vec<u8>)], quality: &Effects, magic: &[u8; 4])
     }
     for table in [&rows, &heights] {
         if table.len() > 0x8000 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the .msu sound effect tables go over a bank: {} B",
                 table.len()
             )));
@@ -764,7 +764,7 @@ pub fn effects_json(music: &Music, sounds: &[(String, i64, i64, i64)], rates: &V
 /// What `[music] apart_themes` says: {map: its separate songs}.
 pub fn apart_themes(list: &[toml::Value]) -> Result<HashMap<i64, HashSet<String>>> {
     let bad =
-        || Bad::usage("[music] apart_themes: each one is {map = N, themes = [...]}".to_string());
+        || Bad::new("[music] apart_themes: each one is {map = N, themes = [...]}".to_string());
     let mut out = HashMap::new();
     for entry in list {
         let map = entry
@@ -785,9 +785,8 @@ pub fn apart_themes(list: &[toml::Value]) -> Result<HashMap<i64, HashSet<String>
 
 /// What `[music] jumps_that_never_happen` says: (map, destination) pairs.
 pub fn never_happen(list: &[toml::Value]) -> Result<Vec<(i64, i64)>> {
-    let bad = || {
-        Bad::usage("[music] jumps_that_never_happen: each one is [map, destination]".to_string())
-    };
+    let bad =
+        || Bad::new("[music] jumps_that_never_happen: each one is [map, destination]".to_string());
     list.iter()
         .map(|p| {
             let pair = p.as_array().ok_or_else(bad)?;

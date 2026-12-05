@@ -226,7 +226,7 @@ pub fn check_map(map_id: i64, blocks: &RawBlocks) -> Result<()> {
     let used = grid_high_used(of("map_cells").len());
     let ram = of("map_ram").len() + of("map_code").len() + of("map_pages").len();
     if used + ram > BEHIND_ROOM {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "map {map_id}: what lives behind its grid is {ram} bytes and the grid leaves {} of \
              the upper half of bank $7F, whose top {GRID_TOP_BYTES} are `GRID_TOP`'s: see \
              `lz2_grid` in runtime/decompress.s and `GRID_TOP` in runtime/far_ram.s",
@@ -245,7 +245,7 @@ pub fn check_streams(map_id: i64, kind: &str, data: &[u8]) -> Result<()> {
     let parts = compressed_parts(kind, data);
     for part in &parts {
         if part.len() > cap {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "map {map_id}: a stream of {kind} is {} bytes and {cap} fit in WRAM: see the LZ2 \
                  reservation in runtime/far_ram.s",
                 part.len()
@@ -253,7 +253,7 @@ pub fn check_streams(map_id: i64, kind: &str, data: &[u8]) -> Result<()> {
         }
     }
     if parts.len() > count {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "map {map_id}: {kind} is {} bytes, which is {} streams, and the ROM reads {count}",
             data.len(),
             parts.len()
@@ -330,14 +330,14 @@ pub fn raw_files(raw: &[RawBlocks]) -> BTreeMap<String, Vec<u8>> {
 /// The directory is emptied first: a map that left the cartridge would
 /// leave its files, and a test that walks it would look at them.
 pub fn write_raw(directory: &std::path::Path, files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
-    let bad = |e: std::io::Error| Bad::usage(format!("{}: {e}", directory.display()));
+    let bad = |e: std::io::Error| Bad::new(format!("{}: {e}", directory.display()));
     if directory.is_dir() {
         std::fs::remove_dir_all(directory).map_err(bad)?;
     }
     std::fs::create_dir_all(directory).map_err(bad)?;
     for (name, data) in files {
         let path = directory.join(name);
-        std::fs::write(&path, data).map_err(|e| Bad::usage(format!("{}: {e}", path.display())))?;
+        std::fs::write(&path, data).map_err(|e| Bad::new(format!("{}: {e}", path.display())))?;
     }
     Ok(())
 }

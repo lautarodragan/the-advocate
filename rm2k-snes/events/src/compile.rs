@@ -3845,9 +3845,7 @@ pub fn compile_picture(
         return Ok(None);
     };
     let Some(&tenths) = p.get(14) else {
-        return Err(Stop::Fatal(Bad::answer(
-            "a MovePicture without its duration",
-        )));
+        return Err(Stop::Fatal(Bad::new("a MovePicture without its duration")));
     };
     let frames = tenths as i64 * FRAMES_PER_TENTH;
     if !(0..=PICTURE_FRAMES_MAX).contains(&frames) {
@@ -3875,9 +3873,7 @@ fn picture_wait(p: &[i32]) -> Step<Vec<u8>> {
         return Ok(Vec::new());
     }
     let Some(&tenths) = p.get(14) else {
-        return Err(Stop::Fatal(Bad::answer(
-            "a MovePicture without its duration",
-        )));
+        return Err(Stop::Fatal(Bad::new("a MovePicture without its duration")));
     };
     let frames = i64::from(tenths.clamp(0, 10000)) * FRAMES_PER_TENTH;
     let mut out = vec![OP_DELAY];
@@ -4070,9 +4066,7 @@ fn compile_big_picture(cmd: &Command, pictures: &Pictures) -> Step<Option<Vec<u8
         return Ok(None);
     };
     let Some(&tenths) = p.get(14) else {
-        return Err(Stop::Fatal(Bad::answer(
-            "a MovePicture without its duration",
-        )));
+        return Err(Stop::Fatal(Bad::new("a MovePicture without its duration")));
     };
     let frames = tenths as i64 * FRAMES_PER_TENTH;
     if !(0..=PICTURE_FRAMES_MAX).contains(&frames) {
@@ -4155,9 +4149,7 @@ fn digit_image(name: &str) -> Option<u8> {
 fn counter_place(game: &Game, common: i32) -> Result<(u8, u8)> {
     let whose = format!("the counter of common event {common}");
     let Some(c) = game.common_events.get(&common) else {
-        return Err(Bad::answer(format!(
-            "{whose}: there is no such common event"
-        )));
+        return Err(Bad::new(format!("{whose}: there is no such common event")));
     };
     let mut places: BTreeMap<i32, (i64, i64)> = BTreeMap::new();
     for cmd in &c.commands {
@@ -4166,21 +4158,21 @@ fn counter_place(game: &Game, common: i32) -> Result<(u8, u8)> {
             continue;
         }
         if p.len() < 4 || p[1] != 0 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "{whose}: picture {} is placed by variable",
                 p.first().copied().unwrap_or(0)
             )));
         }
         let here = (p[2] as i64, p[3] as i64);
         if *places.entry(p[0]).or_insert(here) != here {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "{whose}: picture {} is shown in two places",
                 p[0]
             )));
         }
     }
     if places.len() != 2 {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "{whose}: it shows digits on {} pictures, and a counter is two, the tens and the ones",
             places.len()
         )));
@@ -4192,7 +4184,7 @@ fn counter_place(game: &Game, common: i32) -> Result<(u8, u8)> {
     let y = cy * CONSOLE_SCREEN.1 / RM_SCREEN.1 - COUNTER_GLYPH.1 / 2;
     match (u8::try_from(x), u8::try_from(y)) {
         (Ok(x), Ok(y)) => Ok((x, y)),
-        _ => Err(Bad::answer(format!(
+        _ => Err(Bad::new(format!(
             "{whose}: it falls off the screen, at ({x}, {y})"
         ))),
     }
@@ -4280,7 +4272,7 @@ fn whole_instructions(code: &[u8]) -> Result<()> {
     if at == code.len() {
         Ok(())
     } else {
-        Err(Bad::answer(format!(
+        Err(Bad::new(format!(
             "the compiler emitted a page that does not walk by the declared \
              sizes —it ends at {at} and is {} bytes long—; it starts {}",
             code.len(),
@@ -5907,7 +5899,7 @@ fn command(
             // a test page's that `prepare` did not see, and that is a bug
             // of ours and not of the game.
             let Some(at) = ctx.indices.faces.iter().position(|f| f == face) else {
-                return Err(Stop::Fatal(Bad::answer(format!(
+                return Err(Stop::Fatal(Bad::new(format!(
                     "face {face:?} is not among the game's {} faces",
                     ctx.indices.faces.len()
                 ))));
@@ -7051,7 +7043,7 @@ fn compile_window(ctx: &mut Ctx, cmd: &Command, extra: &[String]) -> Step<Vec<u8
             if crate::windows::tiles(&w.lines, &window) > tiles
                 || cells.iter().any(|&c| (c * 8) as i64 > w.text_width())
             {
-                return Err(Stop::Fatal(Bad::answer(format!(
+                return Err(Stop::Fatal(Bad::new(format!(
                     "`@window {}`: its text is wider or longer than the game's window {} has room for",
                     w.id, w.id
                 ))));

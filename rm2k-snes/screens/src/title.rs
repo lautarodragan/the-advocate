@@ -64,7 +64,7 @@ pub fn draw(
     let w = texts.iter().map(|t| font.width(t)).max().unwrap_or(0) + 2 * BORDER;
     let h = texts.len() * LINE + 2 * BORDER;
     if w > width {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the title's menu is {w} pixels wide and the screen {width}: {texts:?}"
         )));
     }
