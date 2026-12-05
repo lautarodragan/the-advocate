@@ -52,20 +52,14 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>) -> Result<()> {
         out.push_str(&format!("{name} = {n}\n"));
     }
     let (border_tiles, border_colors) = (&debug.tiles, &debug.colors);
-    out.push_str(&format!(
-        "DBG_BORDER_TILES = {}\nDBG_BORDER_COLORS = {}\n",
-        border_tiles.len(),
-        border_colors.len()
-    ));
+    out.constant("DBG_BORDER_TILES", border_tiles.len());
+    out.constant("DBG_BORDER_COLORS", border_colors.len());
     // The state's page's names, which debug_switches.s writes.
     for (k, name) in STATE_SWITCHES.iter().chain(&STATE_COUNTS).enumerate() {
         out.push_str(&format!(".define DBG_STATE_NAME_{k} \"{name}\"\n"));
     }
-    out.push_str(&format!(
-        "DBG_STATE_SWITCHES = {}\nDBG_STATE_NAMES = {}\n",
-        STATE_SWITCHES.len(),
-        STATE_SWITCHES.len() + STATE_COUNTS.len()
-    ));
+    out.constant("DBG_STATE_SWITCHES", STATE_SWITCHES.len());
+    out.constant("DBG_STATE_NAMES", STATE_SWITCHES.len() + STATE_COUNTS.len());
     out.push_str(".segment \"RODATA\"\n");
     // A piece per page: its names —their table and their strings—, which
     // the screen loads into WRAM when the page changes, and its ranges'
@@ -76,7 +70,7 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>) -> Result<()> {
         out.msu_only_block(format!("dbg_page{k}"), page);
         units.push(format!(".loword(dbg_page{k})"));
     }
-    out.push_str(&format!(".block {}\ndbg_pages:\n", 2 * units.len()));
+    out.declare("dbg_pages", 2 * units.len());
     for line in units.chunks(8) {
         out.push_str(&format!("    .word {}\n", line.join(", ")));
     }
@@ -104,11 +98,8 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>) -> Result<()> {
         bars.extend(data);
     }
     let frame: Vec<u8> = layout.iter().chain(&bars).copied().collect();
-    out.push_str(&format!(
-        "DBG_FRAME_BYTES = {}\nDBG_BARS_AT = {}\n",
-        frame.len(),
-        layout.len()
-    ));
+    out.constant("DBG_FRAME_BYTES", frame.len());
+    out.constant("DBG_BARS_AT", layout.len());
     out.msu_only_block("dbg_frame", &frame);
     // The windows' tiles —at 2bpp: BG2's in mode 5, the 512-wide mode the
     // screen runs in— and their colours behind them, one piece the screen
@@ -147,6 +138,6 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>) -> Result<()> {
         glyphs = Some(data.len() / FONT_PRE_CHAR);
         out.msu_only_block(format!("dbg_pre{phase}"), data);
     }
-    out.push_str(&format!("DBG_GLYPHS = {}\n", glyphs.unwrap_or(0)));
+    out.constant("DBG_GLYPHS", glyphs.unwrap_or(0));
     Ok(())
 }

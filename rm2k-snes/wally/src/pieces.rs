@@ -98,7 +98,7 @@ pub type Commons = BTreeMap<i32, Vec<(i32, Vec<i32>)>>;
 /// What running event `e`'s pages can reach: their own commands, and those
 /// of every common event and map event page a call among them reaches, and
 /// theirs. `None` if a call by a variable reaches what nobody can say.
-fn reached<'a>(
+pub(crate) fn reached<'a>(
     events: &'a [Event],
     e: usize,
     commons: &'a Commons,
