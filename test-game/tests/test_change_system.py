@@ -31,7 +31,10 @@ What **nobody** checks, which A Blurred Line's `UNTESTED.md` said until
 then:
 
 * the change with a big picture at the top —the upload waits for it to go
-  down; see `flush_video`—, nor with the window open at that moment;
+  down; see `flush_video`—, nor with the window open at that moment —a
+  parallel page's—: the upload writes the window's cells as the ROM has
+  them, palette 0, so a face up then would lose its colours until the next
+  box;
 * the window with a background in the middle and at the top with another
   System: the wardrobe's goes at the bottom —the one of each place is the
   same window with another piece of HDMA—;
@@ -48,7 +51,7 @@ import pytest
 from rm2k_snes_harness import BSNES, MESSAGE_SHOWN, SNES9X, core_name, golden
 from rm2k_snes_harness.retro import fifteen_bits
 
-from play import boot, choose, forget_saves, go_to, load, walk_and_talk
+from play import boot, choose, forget_saves, go_to, load, playing, walk_and_talk
 
 
 def shown(sess, limit=600):
@@ -142,3 +145,29 @@ def test_the_system_travels_in_the_save(core):
             "the number came back but the window is read from another System")
     finally:
         forget_saves(sess)
+
+
+def test_a_face_right_after_the_change(core):
+    """The case `face-after-a-system`: a change to dusk and, right after
+    it, a box with Actor1's face; then the starting System back and
+    another box with the same face. The face in its own colours in both,
+    palette 1, and not in the window's.
+
+    The System goes up in a vblank of its own, and its tilemap is the
+    ROM's cells, palette 0, over the face's. Until 2026-12-04 it waited for
+    the first vblank without a box's line, after the box's face had gone to
+    palette 1 with its lines, and the face came out in the window's
+    colours: Asgar's on Vampires Dawn's graveyard, where a page changes the
+    System right before his box. Seen red before the fix in both boxes,
+    `MSG_FACE_SHOWN` at 0 with a face up."""
+    sess = playing(core, "face-after-a-system")
+    for name, system in (("system-face-after", 1), ("system-face-back", 0)):
+        shown(sess)
+        assert sess.byte("WINDOW_SYSTEM") == system, sess.byte("WINDOW_SYSTEM")
+        assert sess.byte("MSG_FACE_DRAW") == 1, "the box has no face"
+        assert sess.byte("MSG_FACE_SHOWN") == 1, (
+            "the box has its face and the window's cells say palette 0: the "
+            "System's upload wrote them after the face's step")
+        golden(name, sess.image(), core)
+        sess.press("a")
+    sess.until("the case over", sess.has_control, 300)
