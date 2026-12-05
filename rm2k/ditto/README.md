@@ -25,7 +25,8 @@ does not carry and a reader of it needs: see
 The command a person runs is `advocate`, in the-advocate's
 `rm2k-snes/advocate/`: `advocate import` is `unpack` and `round_trip` over a
 game, a directory or a `.zip`, into a project's dump, and `advocate export`
-is `pack`. Until 2026-11-27 Ditto had a binary of its own, `ditto`, with
+is `pack`, with the database's lists made contiguous: a dump written by hand
+can skip ids, and RPG_RT does not open a list with holes. Until 2026-11-27 Ditto had a binary of its own, `ditto`, with
 `read`, `write`, `unpack`, `pack` and `schema`; taro's, that day: `advocate
 import` instead, and Ditto a library.
 
