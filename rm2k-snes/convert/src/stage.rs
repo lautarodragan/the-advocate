@@ -182,9 +182,9 @@ enum Reads {
     Everything,
     /// A `--search-dir`: only RM2k's resource folders right below it, and
     /// the files right inside them, which is all a lookup opens —see
-    /// `find_resource` in `rm2k-render`—. One of them is the root of the
-    /// tools' checkout, and taking it whole would expire every answer with
-    /// any change to the runtime or the tests, which no stage reads.
+    /// `find_resource` in `rm2k-render`—. A game's folder has more than
+    /// that —its executable, its saves, its database—, which no lookup
+    /// opens and which would expire every answer with each change.
     Resources,
 }
 
@@ -508,10 +508,10 @@ mod tests {
         );
     }
 
-    /// One of the folders searched is the root of the tools' checkout: a
-    /// branch that only touches the runtime must find Wally's answers all
-    /// the same. What a lookup can open —a file in a folder named as one of
-    /// RM2k's— does change the key.
+    /// A folder searched has files no lookup opens —a game's saves, its
+    /// executable—: changing them must find Wally's answers all the same.
+    /// What a lookup can open —a file in a folder named as one of RM2k's—
+    /// does change the key.
     #[test]
     fn a_search_dir_goes_by_its_resource_folders_alone() {
         let root = scratch("search");
@@ -519,22 +519,21 @@ mod tests {
         let data = root.join("data");
         std::fs::create_dir_all(&data).unwrap();
         let mut keys = Vec::new();
-        for (side, runtime, picture) in [
-            ("one", "lda #0", "a"),
-            ("two", "lda #1", "a"),
-            ("three", "lda #1", "b"),
+        for (side, save, picture) in [
+            ("one", "hp 10", "a"),
+            ("two", "hp 11", "a"),
+            ("three", "hp 11", "b"),
         ] {
-            let tools = root.join(side);
-            std::fs::create_dir_all(tools.join("runtime")).unwrap();
-            std::fs::create_dir_all(tools.join("picture")).unwrap();
-            std::fs::write(tools.join("runtime").join("main.s"), runtime).unwrap();
-            std::fs::write(tools.join("README.md"), side).unwrap();
-            std::fs::write(tools.join("picture").join("Sign.png"), picture).unwrap();
+            let game = root.join(side);
+            std::fs::create_dir_all(game.join("picture")).unwrap();
+            std::fs::write(game.join("Save01.lsd"), save).unwrap();
+            std::fs::write(game.join("RPG_RT.ini"), side).unwrap();
+            std::fs::write(game.join("picture").join("Sign.png"), picture).unwrap();
             let flags: Vec<OsString> = vec![
                 "--data".into(),
                 data.clone().into_os_string(),
                 "--search-dir".into(),
-                tools.into_os_string(),
+                game.into_os_string(),
             ];
             keys.push(key(WALLY_MAP, &json!({}), &flags, &cache_dir).unwrap());
         }

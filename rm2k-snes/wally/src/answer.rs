@@ -148,6 +148,10 @@ pub struct Sprite {
     pub turn_block: Option<usize>,
     /// The pictures' first tile and palette; 0 if none went in.
     pub image: (usize, usize),
+    /// Whether they went narrow, beside the last row of blocks: their
+    /// objects' tiles are numbered again with `sprites::extras::narrow`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub image_narrow: bool,
     pub animation: Option<Animation>,
     pub characters: usize,
     pub shared: Option<crate::map::SharedObjects>,
