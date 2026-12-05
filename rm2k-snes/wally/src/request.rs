@@ -480,6 +480,7 @@ impl Asked {
             window_colors: self.window_colors,
             panorama: budget(&self.panorama, whose)?,
             fuse_tiles: None,
+            join_for_pictures: false,
             decorative: self.decorative,
             test_commands: self.test_commands.clone(),
             reach: self.reach.clone(),

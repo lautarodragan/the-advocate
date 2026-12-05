@@ -130,6 +130,10 @@ pub struct MapRequest {
     /// Set by the conversion itself, never by the caller: the background
     /// is drawn with at most this many tiles. See [`convert`].
     pub fuse_tiles: Option<usize>,
+    /// Set by the conversion itself, never by the caller: two of the
+    /// characters' palettes become one while the map's own pictures have
+    /// none left. See [`convert_fitting`].
+    pub join_for_pictures: bool,
     /// Whether the events that are only a drawing are painted into the
     /// background: see [`crate::decor`]. A project's choice, off unless it
     /// says so.
@@ -1703,9 +1707,74 @@ fn no_bigger(with: &Whole, without: &Whole) -> bool {
     tiles(with) <= tiles(without)
 }
 
+/// The most of a pair's shown pixels joining its two palettes for the
+/// map's pictures may draw in another colour, in percent: Desert
+/// Nightmare's map 28 draws 0.83 % so, which taro took for its silhouette
+/// (2026-11-29). Sunset Over Imdahl's, El Dorado's and Zounds' maps that
+/// would join to show theirs move 2.5 to 17 %, and are a choice of looks
+/// not yet made (2026-12-05).
+const JOIN_FOR_PICTURES_PERCENT: u64 = 1;
+
 /// [`convert`] without its first question —whether the rows a route
-/// dresses cost the map something—: as it always was, fitting a layout.
+/// dresses cost the map something—: as it always was, fitting a layout,
+/// and, if the map's own pictures did not go in, once more with two of its
+/// characters' palettes made one for them —`join_for_pictures`—.
+///
+/// That one is taken only if the pictures go in, the pair loses little
+/// —[`JOIN_FOR_PICTURES_PERCENT`]—, nothing else is lost that was not
+/// —the shared palette's own loss aside— and the bank is no longer
+/// ([`no_bigger`]). Never for the common events' copies, which go in only
+/// if they cost nothing: then `picture_own` is set. Desert Nightmare's
+/// warehouse, map 28: its silhouette coming down from the cabinet and its
+/// green marks found seven palettes taken by its characters and one by
+/// the battle animation's box (taro's, 2026-11-29).
 fn convert_fitting(game: &Game, request: &MapRequest) -> Result<Whole> {
+    let done = convert_fitting_as_asked(game, request)?;
+    let drawn = |w: &Whole| w.objects.as_ref().is_some_and(|o| o.image.0 != 0);
+    if request.picture.is_none()
+        || request.picture_own.is_some()
+        || request.join_for_pictures
+        || request.fuse_tiles.is_some()
+        || drawn(&done)
+    {
+        return Ok(done);
+    }
+    let joining = MapRequest {
+        join_for_pictures: true,
+        ..request.clone()
+    };
+    let joined = convert_fitting_as_asked(game, &joining)?;
+    let kinds = |w: &Whole| -> BTreeSet<&'static str> {
+        w.notes
+            .iter()
+            .filter_map(|n| n.loss)
+            .filter(|k| !matches!(*k, "palette-shared" | "pictures-not-drawn" | "palette-lent"))
+            .collect()
+    };
+    let shared = joined
+        .notes
+        .iter()
+        .filter(|n| n.loss == Some("palette-shared"))
+        .count()
+        > done
+            .notes
+            .iter()
+            .filter(|n| n.loss == Some("palette-shared"))
+            .count();
+    if drawn(&joined)
+        && shared
+        && kinds(&joined).is_subset(&kinds(&done))
+        && no_bigger(&joined, &done)
+        && (request.layouts.is_empty()
+            || fits(&joined, &layouts_for(&joined.layers.converted, request)))
+    {
+        return Ok(joined);
+    }
+    Ok(done)
+}
+
+/// [`convert_fitting`] without trying the pictures' join.
+fn convert_fitting_as_asked(game: &Game, request: &MapRequest) -> Result<Whole> {
     // The pictures of the common events' copies go in only if they cost
     // nothing: the map as it is, with them placed and fitting a layout.
     // Otherwise the map is converted with its own, as if it had no copies,
@@ -2827,6 +2896,57 @@ fn convert_with(
         };
         used + top < OBJ_PALETTES
     };
+    // When asked —see `convert_fitting`—, the map's own pictures get their
+    // palettes, which their transparency needs whole: the characters' pair
+    // that loses least becomes one while they leave too few, each pair
+    // within `JOIN_FOR_PICTURES_PERCENT`. What the pictures show is lost
+    // whole without it, and the pair loses a shade here and there.
+    if pictures > 0 && request.join_for_pictures {
+        let baked_keys: BTreeSet<Key> = npcs
+            .iter()
+            .filter(|n| baked.contains_key(&n.event))
+            .map(|n| (n.charset.clone(), n.index))
+            .collect();
+        // On a copy: if no pair is left before they fit, nothing is joined
+        // for pictures that do not go in after all.
+        let mut joining = split.clone();
+        let mut said = Vec::new();
+        while joining.palettes.len() + box_palette + pictures > OBJ_PALETTES {
+            let Some(joined) = join_two(&ask(palette_cap), &mut joining, &baked_keys)
+                .map_err(|b| Bad::new(b.0))?
+            else {
+                break;
+            };
+            if joined.moved * 100 > joined.total * JOIN_FOR_PICTURES_PERCENT {
+                break;
+            }
+            let names = |keys: &[Key]| {
+                keys.iter()
+                    .map(|k| format!("{}:{}", k.0, k.1))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            said.push(lost(
+                "palette-shared",
+                vec![],
+                format!(
+                    "  map {id}: two sprite palettes share one to leave the pictures theirs: {} \
+                     with {}, {} colour(s) lost, {} of their {} shown pixels ({:.2}%) drawn in \
+                     another colour",
+                    names(&joined.kept),
+                    names(&joined.joined),
+                    joined.colors_lost,
+                    joined.moved,
+                    joined.total,
+                    100.0 * joined.moved as f64 / joined.total.max(1) as f64
+                ),
+            ));
+        }
+        if joining.palettes.len() + box_palette + pictures <= OBJ_PALETTES {
+            split = joining;
+            notes.extend(said);
+        }
+    }
     if request.gold_window {
         let baked_keys: BTreeSet<Key> = npcs
             .iter()
