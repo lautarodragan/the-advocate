@@ -24,7 +24,7 @@ bytecode! {
 
     OP_DELAY = 0x03 (frames: word);
 
-    OP_TINT = 0x04 (red: byte, green: byte, blue: byte, saturation: byte);
+    OP_TINT = 0x04 (red: byte, green: byte, blue: byte, saturation: byte, frames: word);
 
     OP_PARTY = 0x05 (operation: byte, actor: byte);
 
