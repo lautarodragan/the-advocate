@@ -436,7 +436,10 @@ fn decor_fits(
     with: &Converted,
     decor: &[Decoration],
 ) -> bool {
-    let above_the_hero = decor.iter().any(|d| d.layer == crate::pieces::LAYER_ABOVE);
+    // A mask is painted below the hero, and is weighed as one.
+    let above_the_hero = decor
+        .iter()
+        .any(|d| d.layer == crate::pieces::LAYER_ABOVE && !d.mask);
     if !above_the_hero && without.background.merges.is_empty() {
         return same_split(without, with, true);
     }
@@ -1475,6 +1478,9 @@ pub struct Whole {
     /// are no longer events, so the caller leaves them out of its page
     /// table. See [`crate::decor`].
     pub decorative: Vec<usize>,
+    /// The decorations painted below the hero and kept as events, masks
+    /// behind BG1, by index. See [`Decoration::mask`].
+    pub masks: Vec<usize>,
     pub notes: Vec<Note>,
     pub npcs: Vec<Npc>,
     pub palette_cap: usize,
@@ -2408,8 +2414,10 @@ fn convert_with(
         layers
     };
     let mut kept_decor: Vec<Decoration> = Vec::new();
-    if !wanted_decor.is_empty() {
-        let reference = layered(
+    let reference = if wanted_decor.is_empty() {
+        None
+    } else {
+        Some(layered(
             game,
             id,
             request.window_colors,
@@ -2418,7 +2426,40 @@ fn convert_with(
             &[],
             request.fuse_tiles,
             &extra,
-        )?;
+        )?)
+    };
+    // An opaque one above the hero is painted into the layer above only
+    // where that layer is a background of its own. Flattened or veiled, it
+    // is drawn into BG1 with the ground, and only each 8x8 cell's priority
+    // bit puts it in front of the characters or behind them —see `Way` in
+    // `background/panorama.rs`—: a piece painted there is a whole cell over
+    // every one of them, or under. Vampires Dawn's map 27, Introhaus, goes
+    // flattened: the piece of bed over the boy, `EV0011`, hid a corner of
+    // his face and lost its edge over his arm. Left an object, its colours
+    // came out a shade off the background's (taro found it worse on every
+    // map but the bed). So it is painted below the hero, in the
+    // background's colours, and stays an event as a mask —see
+    // [`Decoration::mask`]—. A translucent one is still painted as it was:
+    // it goes only over what the layer above draws already, and moves no
+    // cell's priority; a mask would hide the hero whole under a half-seen
+    // piece. And so is one the console's RAM left out, which has no row to
+    // mask with.
+    use crate::background::panorama::Way;
+    let wanted_decor = match &reference {
+        Some(r) if matches!(r.converted.way, Some(Way::Flattened | Way::Veiled)) => wanted_decor
+            .into_iter()
+            .map(|d| {
+                let mask = d.upper && d.event.is_some();
+                Decoration {
+                    upper: d.upper && !mask,
+                    mask,
+                    ..d
+                }
+            })
+            .collect(),
+        _ => wanted_decor,
+    };
+    if let (false, Some(reference)) = (wanted_decor.is_empty(), reference) {
         // One that does not convert at all —the layer above past what any
         // layout holds, a panorama with no way left— does not fit either.
         let attempt = |decor: &[Decoration], baked: &Baked| -> Result<Option<Layered>> {
@@ -2516,13 +2557,24 @@ fn convert_with(
             )));
         }
     }
+    let masks: Vec<&Decoration> = kept_decor.iter().filter(|d| d.mask).collect();
+    if !masks.is_empty() {
+        let ids: Vec<String> = masks.iter().map(|d| d.id.to_string()).collect();
+        notes.push(note(format!(
+            "  map {id}: {} decorative event(s) above the hero are painted below him and kept as masks behind BG1, the layer above shares BG1 with the ground: {}",
+            masks.len(),
+            ids.join(", ")
+        )));
+    }
     // They are not events any more: no row, no slot, no sprite tiles, and
     // no walking or turning of their own for the page scan to count. The
     // cells still count as taken for where the hero starts.
     let used: HashSet<(i32, i32)> = npcs0.iter().map(|n| (n.x, n.y)).collect();
     // And the pieces that are nothing but their looks, the same.
+    // A mask stays one: it is drawn in BG1, but its row is what hides.
     let gone: BTreeSet<usize> = kept_decor
         .iter()
+        .filter(|d| !d.mask)
         .filter_map(|d| d.event)
         .chain(
             extra
@@ -2964,6 +3016,11 @@ fn convert_with(
         },
         baked: baked.clone(),
         decorative: gone.iter().copied().collect(),
+        masks: kept_decor
+            .iter()
+            .filter(|d| d.mask)
+            .filter_map(|d| d.event)
+            .collect(),
         notes,
         npcs: Vec::new(),
         palette_cap,
@@ -4034,6 +4091,7 @@ pub fn files(done: &Whole) -> Result<Files> {
     };
     let answer = answer::Map {
         decorative: done.decorative.clone(),
+        masks: done.masks.clone(),
         painted_trimmed: done.painted_trimmed.clone(),
         baked: done.baked.iter().map(|(e, (c, t))| (*e, *c, *t)).collect(),
         notes: done.notes.iter().map(answer_note).collect(),

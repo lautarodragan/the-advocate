@@ -204,6 +204,7 @@ fn npc(row: &answer::Row) -> request::Npc {
         translucent: n.translucent,
         tile_pass: n.tile_pass.map(i64::from),
         posed: row.posed.map(|(p, g)| [p as i64, g as i64]),
+        mask: false,
     }
 }
 
@@ -240,7 +241,14 @@ pub fn map_record(m: &MapInfo, access: u8) -> Result<request::Map> {
         terrain_outside: m.terrain_outside.into(),
         wrap: [wrap_x, wrap_y],
         sprite: Some(m.sprite.clone()),
-        npcs: m.npcs.iter().map(npc).collect(),
+        npcs: m
+            .npcs
+            .iter()
+            .map(|r| request::Npc {
+                mask: m.masks.contains(&(r.npc.event as i64)),
+                ..npc(r)
+            })
+            .collect(),
         movable: indices(&m.movable),
         posed: m.posed_table.clone(),
         groups: m.groups.clone(),

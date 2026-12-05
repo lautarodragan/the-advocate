@@ -294,3 +294,54 @@ fn a_map_that_fits_no_layout_without_them_still_takes_them() {
     assert!(events(&map).is_empty());
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn above_the_hero_is_a_mask_where_the_layer_above_shares_bg1() {
+    // A map with a panorama: flattened, the layer above is drawn into BG1
+    // with the ground and goes in front of the characters or behind them a
+    // whole 8x8 cell at a time. So the roof is painted below the hero, in
+    // the background, and kept an event too, a mask behind BG1 that hides
+    // who stands under it to the pixel —Vampires Dawn's map 27, the piece
+    // of bed over the boy—. In mode 1 the layer above is BG2, a background
+    // of its own, and the roof is painted into it and gone as an event.
+    let dir = scratch("shared-bg1");
+    let placed = json!([
+        {"id": 1, "x": 2, "y": 2, "pages": [page("Roof", 0, 2, 0)]},
+    ]);
+    let (dump, pictures) = game(&dir, placed);
+    write(&pictures.join("Panorama/pano.png"), 320, 240, |x, _| {
+        [10, 200, (x % 2 * 40) as u8, 255]
+    });
+    let path = dump.join("maps/Map0007.json");
+    let mut map: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    map["parallax_flag"] = json!(true);
+    map["parallax_name"] = json!("pano");
+    std::fs::write(&path, map.to_string()).unwrap();
+    let way = |way: &str, decorative: bool| {
+        json!({"decorative": decorative,
+               "panorama": {"layouts": [[3, 256, 384, 1, 576], [1, 512, 384, 64, 256]],
+                            "baked_tiles": 544, "way": way}})
+    };
+    let (_, plain_above, plain_bg) = convert(&dir, &dump, &pictures, way("flattened", false));
+    let (flat, above, bg) = convert(&dir, &dump, &pictures, way("flattened", true));
+    assert_eq!(flat["decorative"], json!([]));
+    assert_eq!(flat["masks"], json!([0]));
+    assert_eq!(events(&flat), vec![0]);
+    assert_eq!(above, plain_above);
+    assert_ne!(bg, plain_bg);
+    let notes: Vec<&str> = flat["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["text"].as_str().unwrap())
+        .collect();
+    let mask = "  map 7: 1 decorative event(s) above the hero are painted below him and kept \
+                as masks behind BG1, the layer above shares BG1 with the ground: 1";
+    assert!(notes.contains(&mask), "{notes:?}");
+    let (mode1, above, _) = convert(&dir, &dump, &pictures, way("mode1", true));
+    assert_eq!(mode1["decorative"], json!([0]));
+    assert_eq!(mode1["masks"], json!([]));
+    assert!(events(&mode1).is_empty());
+    assert!(drawn_tiles(&above) >= 1, "{}", drawn_tiles(&above));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

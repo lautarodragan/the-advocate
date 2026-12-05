@@ -870,6 +870,10 @@ pub struct Npc {
     /// [`crate::posed`].
     #[serde(default)]
     pub posed: Option<[i64; 2]>,
+    /// A mask behind BG1: a decoration painted below the hero and kept as
+    /// an event, at object priority 0. See wally's `Decoration::mask`.
+    #[serde(default)]
+    pub mask: bool,
 }
 
 /// An event page, compiled.
