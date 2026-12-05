@@ -1288,7 +1288,13 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         _ => &p.pictures,
     };
     let pictures = match went_in {
-        Some(f) if s.image.0 != 0 => Some((s.image.0 as i64, f.table.clone(), f.images.clone())),
+        Some(f) if s.image.0 != 0 => {
+            let mut images = f.images.clone();
+            if s.image_narrow {
+                pictures::narrow(&mut images);
+            }
+            Some((s.image.0 as i64, f.table.clone(), images))
+        }
         _ => None,
     };
     // If it found none, the ones the map shows over a black screen go in

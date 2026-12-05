@@ -1218,6 +1218,25 @@ fn as_cells(drawn: &[usize]) -> bool {
 /// tile is the word's low nine bits, from the pictures' base. `PIC_SMALL`
 /// in the runtime's `picture_far.s`.
 pub const SMALL_BIT: i64 = 0x8000;
+/// The tile's bits in an object's tile word: see [`SMALL_BIT`].
+const TILE_BITS: i64 = 0x1FF;
+
+/// The pictures' objects with their tiles numbered as Wally put them when
+/// they go narrow, four to a row beside the last row of blocks —see
+/// `picture_of_image` in Wally—: only pictures of 8x8 objects go so, their
+/// tiles in a row from 0.
+pub fn narrow(images: &mut [PictureImage]) {
+    for image in images {
+        for object in &mut image.objects {
+            debug_assert!(
+                object[2] & SMALL_BIT != 0,
+                "a 32x32 object in narrow pictures"
+            );
+            let tile = (object[2] & TILE_BITS) as usize;
+            object[2] = wally::sprites::extras::narrow(tile) as i64 | (object[2] & !TILE_BITS);
+        }
+    }
+}
 
 /// One converted picture of the map, before its tiles are placed.
 struct Shown {
