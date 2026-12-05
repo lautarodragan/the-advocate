@@ -281,17 +281,20 @@ no_ceiling:
     ; nothing changes. What changes is on the window's lines.
     ; First the compositor: the line it left ready, and the whole window when
     ; none are left.
-    lda msg_upload
-    beq no_upload
-    jsl f:upload_line           ; and the face's step, if the line still fits
-    VBLANK_WROTE 8
 .if ::WINDOW_SYSTEMS > 1
-    bra no_swap
-no_upload:
-    ; Or the window of the System a `ChangeSystemGraphics` switched to, in a
-    ; vblank without a line: both would not fit. Not with a big picture up,
-    ; which has the window's tilemap elsewhere and puts it back with the
-    ; current System's tiles when it ends: it waits for then.
+    ; Or, before it, the window of the System a `ChangeSystemGraphics`
+    ; switched to, and the line waits for the next vblank: both would not
+    ; fit. **The System first**: its `stamp_window` writes the ROM's cells,
+    ; palette 0, over the face's, and a box's face steps go up with its
+    ; lines. Behind them, the swap waited for the first vblank without a
+    ; line, after the steps had put the face's side in palette 1, and the
+    ; face came out in the window's colours: Asgar's on Vampires Dawn's
+    ; graveyard, whose page changes the System right before his box
+    ; (2026-12-04, task
+    ; `vampires-dawn-a-face-in-the-wrong-palette-on-the-graveyard` in the
+    ; tasks repository). Not with a big picture up, which has the window's
+    ; tilemap elsewhere and puts it back with the current System's tiles
+    ; when it ends: it waits for then.
     lda f:WINDOW_SWAP
     beq no_swap
     lda f:BIG_FLAGS
@@ -299,10 +302,14 @@ no_upload:
     bcs no_swap
     jsl f:window_swap_upload
     jsr stamp_window
+    bra no_upload
 no_swap:
-.else
-no_upload:
 .endif
+    lda msg_upload
+    beq no_upload
+    jsl f:upload_line           ; and the face's step, if the line still fits
+    VBLANK_WROTE 8
+no_upload:
     lda msg_state
     cmp #2
     bne no_finished

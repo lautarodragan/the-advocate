@@ -1,0 +1,12 @@
+{
+  "event_commands": [
+    {"code": "ChangeSystemGraphics", "string": "Dusk", "parameters": [0, 0]},
+    {"code": "ChangeFaceGraphic", "parameters": [0, 0, 0], "string": "Actor1"},
+    {"code": "ShowMessage", "string": "Dusk's window, and the face in its"},
+    {"code": "ShowMessage_2", "string": "own colours, not the window's."},
+    {"code": "ChangeSystemGraphics", "string": "System", "parameters": [0, 0]},
+    {"code": "ShowMessage", "string": "The System back, and the face still"},
+    {"code": "ShowMessage_2", "string": "in its own."},
+    {"code": "ChangeFaceGraphic", "parameters": [0, 0, 0], "string": ""}
+  ]
+}
