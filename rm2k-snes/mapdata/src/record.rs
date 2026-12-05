@@ -6,7 +6,7 @@
 //! Everything here reads what the map's conversion already decided, and
 //! writes text: nothing here decides anything about a map.
 
-use crate::asm::{block, pointer};
+use crate::asm::{block, or_zero, pointer, Inc};
 use crate::cgram::BACKDROP;
 use crate::fail::{Bad, Result};
 use crate::materials::{
@@ -586,19 +586,19 @@ pub fn variant_data(
     rows: &[NpcRow],
     own: &Labels,
     materials: &mut Materials,
-) -> Result<(String, Vec<VariantRecord>, Vec<String>)> {
+    out: &mut Inc,
+) -> Result<(Vec<VariantRecord>, Vec<String>)> {
     let layout = layout_of(map)?;
-    let mut out = Vec::new();
     let mut records = Vec::new();
     let mut alone = Vec::new();
-    let keep = |out: &mut Vec<String>, (label, text): (String, String)| {
+    let keep = |out: &mut Inc, (label, text): (String, String)| {
         if !text.is_empty() {
-            out.push(text);
+            out.line(&text);
         }
         label
     };
     let ram = map_ram(&map.blocks, &map.block_pass);
-    alone.push(keep(&mut out, materials.store_compressed("map_ram", &ram)));
+    alone.push(keep(out, materials.store_compressed("map_ram", &ram)));
     let grid = map.grid();
     for (k, v) in map.variants.iter().enumerate() {
         let whose = format!("map {}, ChipSet {}", map.id, v.chipset);
@@ -631,12 +631,12 @@ pub fn variant_data(
             } else {
                 materials.store(name, &data)
             };
-            labels.insert(name, keep(&mut out, stored));
+            labels.insert(name, keep(out, stored));
         }
         let ram = map_ram(&v.blocks, &v.block_pass);
         let joined = materials.store_compressed_joined(&[("map_cells", &grid), ("map_ram", &ram)]);
-        labels.insert("map_cells", keep(&mut out, joined));
-        alone.push(keep(&mut out, materials.store_compressed("map_ram", &ram)));
+        labels.insert("map_cells", keep(out, joined));
+        alone.push(keep(out, materials.store_compressed("map_ram", &ram)));
         let mut fields = map_fields(map, layout, rows);
         for (name, value) in [
             ("MAP_TILES", (v.tiles.len() / BYTES_PER_TILE) as i64),
@@ -658,7 +658,7 @@ pub fn variant_data(
             labels,
         });
     }
-    Ok((out.join("\n"), records, alone))
+    Ok((records, alone))
 }
 
 /// `ChangeMapTileset`'s tables, for `tileset.s`: `tileset_maps`, a word per
@@ -668,10 +668,11 @@ pub fn variant_data(
 /// [`TILESET_STRIDE`] bytes. `alone` is, per map, the labels of the block
 /// tables alone that [`variant_data`] stored, the map's first.
 pub fn tileset_table(
+    out: &mut Inc,
     maps: &[Map],
     variants: &[VariantRecord],
     alone: &BTreeMap<usize, Vec<String>>,
-) -> Result<String> {
+) -> Result<()> {
     let records = maps.len() + variants.len();
     if records > RECORDS_MAX {
         return Err(Bad::new(format!(
@@ -681,24 +682,20 @@ pub fn tileset_table(
     }
     let entries: usize = alone.values().map(Vec::len).sum();
     let mut starts = vec!["$FFFF".to_string(); maps.len()];
-    let mut out = vec![
-        ".segment \"RODATA\"".to_string(),
-        "; `ChangeMapTileset`'s variants: see `tileset.s`. Assembled only in a".into(),
-        "; cartridge that has some.".into(),
-        "tileset_variants = 1".into(),
-        format!("TILESET_STRIDE = {TILESET_STRIDE}"),
-    ];
-    let mut table = vec![
-        format!(".block {}", TILESET_STRIDE * entries),
-        "tileset_table:".into(),
-    ];
+    out.line(".segment \"RODATA\"");
+    out.line("; `ChangeMapTileset`'s variants: see `tileset.s`. Assembled only in a");
+    out.line("; cartridge that has some.");
+    out.line("tileset_variants = 1");
+    out.line(&format!("TILESET_STRIDE = {TILESET_STRIDE}"));
+    let mut table = Inc::default();
+    table.declare("tileset_table", TILESET_STRIDE * entries);
     let mut at = 0;
     for (&number, labels) in alone {
         starts[number] = format!("${at:04X}");
         let count = labels.len();
         let mut entry = |record: usize, label: &str, draws: bool, what: String| {
-            table.push(format!("    .word ${:04X} ; {what}", record * MAP_STRIDE));
-            table.push(format!(
+            table.line(&format!("    .word ${:04X} ; {what}", record * MAP_STRIDE));
+            table.line(&format!(
                 "    .byte <({label}), >({label}), ^({label}), {}, {count}, $00",
                 u8::from(draws)
             ));
@@ -724,13 +721,9 @@ pub fn tileset_table(
         }
         at += TILESET_STRIDE * labels.len();
     }
-    out.push(format!(".block {}", 2 * maps.len()));
-    out.push("tileset_maps:".into());
-    for chunk in starts.chunks(16) {
-        out.push(format!("    .word {}", chunk.join(", ")));
-    }
-    out.extend(table);
-    Ok(out.join("\n"))
+    out.words("tileset_maps", starts);
+    out.push_str(&table.into_text());
+    Ok(())
 }
 
 /// What the console decompresses of a map, by class.
@@ -1043,11 +1036,9 @@ pub fn grid_narrow_offset() -> usize {
 /// five bytes each: the map's index in `map_table` and where its grid is;
 /// ended by $FFFF. `grid_find` in `rom_grid.s` looks the map up in it
 /// when it loads. With `rom_grids`, which is what assembles that file.
-pub fn rom_grid_table(maps: &[Map], labels: &[Labels]) -> String {
-    let mut out = vec![
-        "; The grids that stay in the cartridge: see `rom_grid.s`.".to_string(),
-        "rom_grids = 1".to_string(),
-    ];
+pub fn rom_grid_table(out: &mut Inc, maps: &[Map], labels: &[Labels]) {
+    out.line("; The grids that stay in the cartridge: see `rom_grid.s`.");
+    out.line("rom_grids = 1");
     let rows: Vec<String> = maps
         .iter()
         .enumerate()
@@ -1060,11 +1051,7 @@ pub fn rom_grid_table(maps: &[Map], labels: &[Labels]) -> String {
             )
         })
         .collect();
-    out.push(format!(".block {}", 5 * rows.len() + 2));
-    out.push("rom_grid_table:".to_string());
-    out.extend(rows);
-    out.push("    .word $FFFF".to_string());
-    out.join("\n")
+    out.ended("rom_grid_table", 5, &rows);
 }
 
 /// Where the record says which axes the map loops on —bit 0 across, bit 1
@@ -1093,7 +1080,7 @@ fn wrap_bits(map: &Map) -> u8 {
 /// `labels` names, with the grid's width and the axes it loops on in their
 /// fourth bytes.
 fn record_lines(
-    out: &mut Vec<String>,
+    out: &mut Inc,
     fields: &HashMap<&'static str, i64>,
     labels: &Labels,
     grid: u8,
@@ -1106,14 +1093,14 @@ fn record_lines(
         } else {
             format!("  {comment}")
         };
-        out.push(format!(
+        out.line(&format!(
             "    .word {:<6} ; +{used:<3} {name}{comment}",
             fields[name]
         ));
         used += 2;
     }
     for (name, comment) in MAP_BYTES {
-        out.push(format!(
+        out.line(&format!(
             "    .byte ${:02X}    ; +{used:<3} {name}  {comment}",
             fields[name]
         ));
@@ -1123,7 +1110,7 @@ fn record_lines(
     // Without padding the line does not go: a `.byte` without operands
     // is an error for ca65.
     if padding > 0 {
-        out.push(format!(
+        out.line(&format!(
             "    .byte {} ; +{used}  padding up to the pointers",
             vec!["$00"; padding].join(",")
         ));
@@ -1138,13 +1125,13 @@ fn record_lines(
         } else {
             "$00".to_string()
         };
-        out.push(format!(
+        out.line(&format!(
             "    .byte <({label}), >({label}), ^({label}), {fourth} ; +{used}  {name}"
         ));
         used += MAP_PTR_STEP;
     }
     if used < MAP_STRIDE {
-        out.push(format!(
+        out.line(&format!(
             "    .byte {}",
             vec!["$00"; MAP_STRIDE - used].join(",")
         ));
@@ -1170,12 +1157,13 @@ pub struct VariantRecord {
 /// records of their `variants`, which only `tileset.s` points `map_ofs`
 /// at.
 pub fn map_table(
+    out: &mut Inc,
     maps: &[Map],
     labels: &[Labels],
     rows: &[Vec<NpcRow>],
     variants: &[VariantRecord],
-) -> Result<String> {
-    let mut out: Vec<String> = vec![
+) -> Result<()> {
+    let head: Vec<String> = vec![
         ".segment \"RODATA\"".into(),
         format!("; The map table: one record of {MAP_STRIDE} bytes per map, with everything"),
         "; the ROM needs to load it. The pointers are 24 bits because the".into(),
@@ -1197,19 +1185,19 @@ pub fn map_table(
         "; of the suite didn't see it because their table landed somewhere".into(),
         "; else, which is exactly the kind of error that shows up when adding".into(),
         "; a byte anywhere else.".into(),
-        format!(".block {}", MAP_STRIDE * (maps.len() + variants.len())),
-        "map_table:".into(),
     ];
+    out.line(&head.join("\n"));
+    out.declare("map_table", MAP_STRIDE * (maps.len() + variants.len()));
     for (number, map) in maps.iter().enumerate() {
         let fields = map_fields(map, layout_of(map)?, &rows[number]);
         // The console's tests read the table order from this line.
-        out.push(format!(
+        out.line(&format!(
             "    ; --- {number}: map {} {} ---",
             map.id,
             quoted(&map.name)
         ));
         record_lines(
-            &mut out,
+            out,
             &fields,
             &labels[number],
             grid_bits(map),
@@ -1219,7 +1207,7 @@ pub fn map_table(
     // Not `--- N: map`, which the tests read the maps' order from.
     for (n, v) in variants.iter().enumerate() {
         let map = &maps[v.number];
-        out.push(format!(
+        out.line(&format!(
             "    ; --- record {}: ChipSet {} of map {} {}, its variant {} ---",
             maps.len() + n,
             v.chipset,
@@ -1227,28 +1215,14 @@ pub fn map_table(
             quoted(&map.name),
             v.k
         ));
-        record_lines(
-            &mut out,
-            &v.fields,
-            &v.labels,
-            grid_bits(map),
-            wrap_bits(map),
-        );
+        record_lines(out, &v.fields, &v.labels, grid_bits(map), wrap_bits(map));
     }
     // And each map's RM2k id, by index: `MemorizeLocation` writes it into a
     // variable and `RecallToLocation` looks it up.
-    out.push(String::new());
-    out.push("; Each map's RM2k id, in the order of `map_table`.".into());
-    out.push(format!(".block {}", 2 * maps.len()));
-    out.push("map_rm2k:".into());
-    out.push(format!(
-        "    .word {}",
-        maps.iter()
-            .map(|m| m.id.to_string())
-            .collect::<Vec<_>>()
-            .join(", ")
-    ));
-    Ok(out.join("\n"))
+    out.line("");
+    out.line("; Each map's RM2k id, in the order of `map_table`.");
+    out.words("map_rm2k", maps.iter().map(|m| m.id));
+    Ok(())
 }
 
 /// How many shared slots the runtime keeps track of: its `SHARE_MAX`, which
@@ -1273,8 +1247,9 @@ pub const SHARED_MAX: usize = 15;
 ///
 /// Both in one `.block`: `share_want` reads them with `lda f:share_data, x`,
 /// and the offsets are sixteen bits.
-pub fn share_table(maps: &[Map]) -> Result<String> {
-    let mut data: Vec<String> = vec!["    .byte $00 ; offset 0: no map shares".into()];
+pub fn share_table(out: &mut Inc, maps: &[Map]) -> Result<()> {
+    let mut data = Inc::default();
+    data.line("    .byte $00 ; offset 0: no map shares");
     let mut size = 1usize;
     let mut starts = Vec::with_capacity(maps.len());
     for map in maps {
@@ -1293,10 +1268,10 @@ pub fn share_table(maps: &[Map]) -> Result<String> {
         let events_at = start + 5 + 2 * n;
         let poses_at = events_at + 2 * map.events.len();
         starts.push(start);
-        data.push(format!("    ; map {} {}", map.id, quoted(&map.name)));
-        data.push(format!("    .word {events_at}, {poses_at}"));
-        data.push(format!("    .byte {n}"));
-        data.push(format!(
+        data.line(&format!("    ; map {} {}", map.id, quoted(&map.name)));
+        data.line(&format!("    .word {events_at}, {poses_at}"));
+        data.line(&format!("    .byte {n}"));
+        data.line(&format!(
             "    .word {}",
             shared
                 .slots
@@ -1316,7 +1291,7 @@ pub fn share_table(maps: &[Map]) -> Result<String> {
             by_event[e] = (slot as u8, pose as u8);
         }
         for chunk in by_event.chunks(8) {
-            data.push(format!(
+            data.line(&format!(
                 "    .byte {}",
                 chunk
                     .iter()
@@ -1325,7 +1300,7 @@ pub fn share_table(maps: &[Map]) -> Result<String> {
                     .join(", ")
             ));
         }
-        data.push(format!(
+        data.line(&format!(
             "    .word {}",
             shared
                 .poses
@@ -1334,34 +1309,18 @@ pub fn share_table(maps: &[Map]) -> Result<String> {
                 .collect::<Vec<_>>()
                 .join(", ")
         ));
-        data.push(format!(
+        data.line(&format!(
             ".assert {n} <= SHARE_MAX, error, \"map {}: more shared slots than SHARE_MAX\"",
             map.id
         ));
         size = poses_at + 2 * shared.poses.len();
     }
-    let mut out = vec![
-        ".segment \"RODATA\"".to_string(),
-        "; The slots still events take turns in: see `share_table` in rm2k-snes-mapdata.".into(),
-        format!(".block {}", 2 * maps.len().max(1)),
-        "share_maps:".into(),
-        format!(
-            "    .word {}",
-            if starts.is_empty() {
-                "0".to_string()
-            } else {
-                starts
-                    .iter()
-                    .map(|s| s.to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            }
-        ),
-        format!(".block {size}"),
-        "share_data:".into(),
-    ];
-    out.extend(data);
-    Ok(out.join("\n"))
+    out.line(".segment \"RODATA\"");
+    out.line("; The slots still events take turns in: see `share_table` in rm2k-snes-mapdata.");
+    out.words("share_maps", starts);
+    out.declare("share_data", size);
+    out.push_str(&data.into_text());
+    Ok(())
 }
 
 /// How many slots a cache can have: the runtime's `CACHE_MAX` and Wally's,
@@ -1387,8 +1346,9 @@ pub const CACHE_STILLS_MAX: usize = wally::sprites::cache::STILLS_MAX;
 ///
 /// Which still pose each event starts with is not here: its row carries it
 /// in the tile byte, and so do the pages of the ones that change graphic.
-pub fn cache_table(maps: &[Map]) -> Result<String> {
-    let mut data: Vec<String> = vec!["    .byte $00 ; offset 0: no map has a cache".into()];
+pub fn cache_table(out: &mut Inc, maps: &[Map]) -> Result<()> {
+    let mut data = Inc::default();
+    data.line("    .byte $00 ; offset 0: no map has a cache");
     let mut size = 1usize;
     let mut starts = Vec::with_capacity(maps.len());
     for map in maps {
@@ -1413,10 +1373,10 @@ pub fn cache_table(maps: &[Map]) -> Result<String> {
         let start = size;
         let stills_at = start + 3 + 2 * n;
         starts.push(start);
-        data.push(format!("    ; map {} {}", map.id, quoted(&map.name)));
-        data.push(format!("    .byte {n}"));
-        data.push(format!("    .word {stills_at}"));
-        data.push(format!(
+        data.line(&format!("    ; map {} {}", map.id, quoted(&map.name)));
+        data.line(&format!("    .byte {n}"));
+        data.line(&format!("    .word {stills_at}"));
+        data.line(&format!(
             "    .word {}",
             cache
                 .slots
@@ -1426,7 +1386,7 @@ pub fn cache_table(maps: &[Map]) -> Result<String> {
                 .join(", ")
         ));
         if !cache.stills.is_empty() {
-            data.push(format!(
+            data.line(&format!(
                 "    .word {}",
                 cache
                     .stills
@@ -1436,34 +1396,18 @@ pub fn cache_table(maps: &[Map]) -> Result<String> {
                     .join(", ")
             ));
         }
-        data.push(format!(
+        data.line(&format!(
             ".assert {n} <= CACHE_MAX, error, \"map {}: a bigger cache than CACHE_MAX\"",
             map.id
         ));
         size = stills_at + 2 * cache.stills.len();
     }
-    let mut out = vec![
-        ".segment \"RODATA\"".to_string(),
-        "; The caches of slots: see `cache_table` in rm2k-snes-mapdata.".into(),
-        format!(".block {}", 2 * maps.len().max(1)),
-        "cache_maps:".into(),
-        format!(
-            "    .word {}",
-            if starts.is_empty() {
-                "0".to_string()
-            } else {
-                starts
-                    .iter()
-                    .map(|s| s.to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            }
-        ),
-        format!(".block {size}"),
-        "cache_data:".into(),
-    ];
-    out.extend(data);
-    Ok(out.join("\n"))
+    out.line(".segment \"RODATA\"");
+    out.line("; The caches of slots: see `cache_table` in rm2k-snes-mapdata.");
+    out.words("cache_maps", starts);
+    out.declare("cache_data", size);
+    out.push_str(&data.into_text());
+    Ok(())
 }
 
 /// The 32x32 blocks the sprite bank has, the 512 tiles an object names.
@@ -1485,7 +1429,7 @@ pub const POSE_BLOCKS: usize = 32;
 /// its 64 bytes start inside `pose_masks_data`. Maps with the same masks
 /// share them. It goes here and not in the record because the record is
 /// full.
-pub fn pose_masks_table(maps: &[Map]) -> String {
+pub fn pose_masks_table(out: &mut Inc, maps: &[Map]) {
     let mut distinct: Vec<Vec<u16>> = Vec::new();
     let mut starts = Vec::with_capacity(maps.len());
     for map in maps {
@@ -1499,31 +1443,21 @@ pub fn pose_masks_table(maps: &[Map]) -> String {
         };
         starts.push(at * 2 * POSE_BLOCKS);
     }
-    let mut out = vec![
-        ".segment \"RODATA\"".to_string(),
-        "; What each block of the sprite bank holds when a map loads: see `pose_masks_table` in rm2k-snes-mapdata.".into(),
-        format!(".block {}", 2 * maps.len().max(1)),
-        "pose_masks_maps:".into(),
-        format!(
-            "    .word {}",
-            if starts.is_empty() {
-                "0".to_string()
-            } else {
-                starts.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(", ")
-            }
-        ),
-        format!(".block {}", 2 * POSE_BLOCKS * distinct.len().max(1)),
-        "pose_masks_data:".into(),
-    ];
+    out.line(".segment \"RODATA\"");
+    out.line(
+        "; What each block of the sprite bank holds when a map loads: see `pose_masks_table` in rm2k-snes-mapdata.",
+    );
+    out.words("pose_masks_maps", starts);
+    out.declare("pose_masks_data", 2 * POSE_BLOCKS * distinct.len().max(1));
     if distinct.is_empty() {
-        out.push(format!(
+        out.line(&format!(
             "    .word {}",
             vec!["$FFFF"; POSE_BLOCKS].join(", ")
         ));
     }
     for masks in &distinct {
         for half in masks.chunks(POSE_BLOCKS / 2) {
-            out.push(format!(
+            out.line(&format!(
                 "    .word {}",
                 half.iter()
                     .map(|m| format!("${m:04X}"))
@@ -1532,7 +1466,6 @@ pub fn pose_masks_table(maps: &[Map]) -> String {
             ));
         }
     }
-    out.join("\n")
 }
 
 /// The sprite palettes an object names: OAM has three bits for them.
@@ -1680,29 +1613,20 @@ fn arrow_notes(maps: &[Map]) -> Result<Vec<String>> {
 /// `arrow_obj` for every map, a word each in the order of `map_table`:
 /// `arrow_objs`. It goes here and not in the record because the record is
 /// full.
-pub fn arrow_objs_table(maps: &[Map]) -> Result<String> {
+pub fn arrow_objs_table(out: &mut Inc, maps: &[Map]) -> Result<()> {
     let words = maps.iter().map(arrow_obj).collect::<Result<Vec<u16>>>()?;
-    Ok([
-        ".segment \"RODATA\"".to_string(),
-        "; Where a window without its background draws its arrow as objects, per map: see `arrow_obj` in rm2k-snes-mapdata.".into(),
-        format!("ARROW_OBJ_TILES = {ARROW_OBJ_TILES}"),
-        format!(".block {}", 2 * maps.len().max(1)),
-        "arrow_objs:".into(),
-        format!(
-            "    .word {}",
-            if words.is_empty() {
-                "0".to_string()
-            } else {
-                words.iter().map(|w| format!("${w:04X}")).collect::<Vec<_>>().join(", ")
-            }
-        ),
-    ]
-    .join("\n"))
+    out.line(".segment \"RODATA\"");
+    out.line(
+        "; Where a window without its background draws its arrow as objects, per map: see `arrow_obj` in rm2k-snes-mapdata.",
+    );
+    out.line(&format!("ARROW_OBJ_TILES = {ARROW_OBJ_TILES}"));
+    out.words("arrow_objs", words.iter().map(|w| format!("${w:04X}")));
+    Ok(())
 }
 
 /// [`Map::layer_text`] for every map, a byte each in the order of
 /// `map_table`: `layer_texts`. Here and not in the record, which is full.
-pub fn layer_texts_table(maps: &[Map]) -> String {
+pub fn layer_texts_table(out: &mut Inc, maps: &[Map]) {
     let bytes: Vec<String> = maps.iter().map(|m| m.layer_text.to_string()).collect();
     // The runtime assembles `message_layer.s` only in a cartridge with some.
     let on = if maps.iter().any(|m| m.layer_text > 0) {
@@ -1710,18 +1634,12 @@ pub fn layer_texts_table(maps: &[Map]) -> String {
     } else {
         ";"
     };
-    [
-        on.to_string(),
-        ".segment \"RODATA\"".to_string(),
-        "; How many palettes under the layer above's hold the text's copies, per map: see `layer_text` in rm2k-snes-mapdata.".into(),
-        format!(".block {}", maps.len().max(1)),
-        "layer_texts:".into(),
-        format!(
-            "    .byte {}",
-            if bytes.is_empty() { "0".to_string() } else { bytes.join(", ") }
-        ),
-    ]
-    .join("\n")
+    out.line(on);
+    out.line(".segment \"RODATA\"");
+    out.line(
+        "; How many palettes under the layer above's hold the text's copies, per map: see `layer_text` in rm2k-snes-mapdata.",
+    );
+    out.bytes("layer_texts", or_zero(bytes));
 }
 
 /// Each block's mask, from the sprite bank's tiles as they are uploaded:
@@ -1749,14 +1667,11 @@ fn block_masks(tiles: &[u8]) -> Vec<u16> {
 /// how long it is. It is what the console needs to carry a page that goes
 /// on running after a teleport: see `code_carry_before` in the runtime's
 /// `decompress.s`.
-pub fn map_code_table(maps: &[Map], labels: &[Labels]) -> String {
-    let mut out = vec![
-        ".segment \"RODATA\"".to_string(),
-        "MAP_CODE_STRIDE = 8".to_string(),
-        format!("LZ2_CAP_CODE = ${:04X}", LZ2_CAP_CODE),
-        format!(".block {}", 8 * maps.len().max(1)),
-        "map_code:".to_string(),
-    ];
+pub fn map_code_table(out: &mut Inc, maps: &[Map], labels: &[Labels]) {
+    out.line(".segment \"RODATA\"");
+    out.line("MAP_CODE_STRIDE = 8");
+    out.line(&format!("LZ2_CAP_CODE = ${:04X}", LZ2_CAP_CODE));
+    out.declare("map_code", 8 * maps.len().max(1));
     for (map, labels) in maps.iter().zip(labels) {
         // One in the cartridge is 0 bytes behind the grid: see
         // [`code_in_rom`].
@@ -1765,7 +1680,7 @@ pub fn map_code_table(maps: &[Map], labels: &[Labels]) -> String {
         } else {
             map.evcode.len()
         };
-        out.push(format!(
+        out.line(&format!(
             "    .byte {}, $00\n    .word .loword({}), {}",
             pointer(&labels["code_stream"]),
             labels["evcode"],
@@ -1773,9 +1688,8 @@ pub fn map_code_table(maps: &[Map], labels: &[Labels]) -> String {
         ));
     }
     if maps.is_empty() {
-        out.push("    .byte 0, 0, 0, 0, 0, 0, 0, 0".into());
+        out.line("    .byte 0, 0, 0, 0, 0, 0, 0, 0");
     }
-    out.join("\n")
 }
 
 /// One entry per map with both runs of the ChipSet's animation already
@@ -1784,11 +1698,12 @@ pub fn map_code_table(maps: &[Map], labels: &[Labels]) -> String {
 /// padding of the second family carries whether the map has some still
 /// event with continuous animation.
 pub fn anim_table(
+    out: &mut Inc,
     maps: &[Map],
     rows: &[Vec<NpcRow>],
     variants: &[(usize, &[Run])],
-) -> Result<String> {
-    let mut out: Vec<String> = vec![
+) -> Result<()> {
+    let head: Vec<String> = vec![
         ".segment \"RODATA\"".into(),
         format!("; The ChipSet animation, one entry of {ANIM_STRIDE} bytes per map."),
         "; See `anim_table` in rm2k-snes-mapdata's record.rs and `anim_flush` in runtime/chipset_animation.s.".into(),
@@ -1797,33 +1712,33 @@ pub fn anim_table(
         "; for the same reason as `map_table`: it is 16 bytes per map, and".into(),
         "; with the maps the tests ask for bank 0 went over by 361. Whole".into(),
         "; within one bank, because what follows $xxFFFF isn't the next one's ROM.".into(),
-        format!(".block {}", ANIM_STRIDE * (maps.len() + variants.len())),
-        "anim_table:".into(),
     ];
+    out.line(&head.join("\n"));
+    out.declare("anim_table", ANIM_STRIDE * (maps.len() + variants.len()));
     for (number, map) in maps.iter().enumerate() {
-        out.push(format!(
+        out.line(&format!(
             "    ; --- map {} {} ---",
             map.id,
             quoted(&map.name)
         ));
-        anim_entry(&mut out, map, &map.runs, &rows[number])?;
+        anim_entry(out, map, &map.runs, &rows[number])?;
     }
     // Behind the maps', their ChipSet variants', in the order of their
     // records in `map_table`: `anim_where` finds the entry from `map_ofs`.
     for &(number, runs) in variants {
         let map = &maps[number];
-        out.push(format!(
+        out.line(&format!(
             "    ; --- a ChipSet variant of map {} {} ---",
             map.id,
             quoted(&map.name)
         ));
-        anim_entry(&mut out, map, runs, &rows[number])?;
+        anim_entry(out, map, runs, &rows[number])?;
     }
-    Ok(out.join("\n"))
+    Ok(())
 }
 
 /// A map's entry in [`anim_table`], with its runs or a variant's.
-fn anim_entry(out: &mut Vec<String>, map: &Map, runs: &[Run], rows: &[NpcRow]) -> Result<()> {
+fn anim_entry(out: &mut Inc, map: &Map, runs: &[Run], rows: &[NpcRow]) -> Result<()> {
     let layout = layout_of(map)?;
     let mut offset = 0;
     // A background at 4bpp —a map whose panorama goes in mode 1— has
@@ -1833,11 +1748,11 @@ fn anim_entry(out: &mut Vec<String>, map: &Map, runs: &[Run], rows: &[NpcRow]) -
         let run = runs.iter().find(|r| r.family == *family);
         let tiles = run.map_or(0, |r| r.tiles);
         let vram = i64::from(layout.tiles.base) + run.map_or(0, |r| r.base) * bytes_per_tile / 2;
-        out.push(format!("    .word {vram:<6} ; VRAM of {name}"));
-        out.push(format!(
+        out.line(&format!("    .word {vram:<6} ; VRAM of {name}"));
+        out.line(&format!(
             "    .word {offset:<6} ; drawing 0, inside the block"
         ));
-        out.push(format!(
+        out.line(&format!(
             "    .word {:<6} ; bytes per drawing",
             tiles * bytes_per_tile
         ));
@@ -1852,7 +1767,7 @@ fn anim_entry(out: &mut Vec<String>, map: &Map, runs: &[Run], rows: &[NpcRow]) -
         } else {
             0
         };
-        out.push(format!(
+        out.line(&format!(
             "    .byte {tiles}, {padding}   ; {tiles} tile(s){}",
             if padding != 0 {
                 ", and the map has still events that animate"
@@ -1879,10 +1794,8 @@ pub fn page_table(map: &PageMap, number: usize, evcode: &str) -> String {
 /// `dest`: a map whose bytecode stays in the cartridge has it in several
 /// blocks, one per bank —see [`rom_code_chunks`]—.
 pub fn page_table_with(map: &PageMap, number: usize, dest: &dyn Fn(usize) -> String) -> String {
-    let mut out = vec![
-        format!(".block {}", PAGE_BYTES * map.pages.len()),
-        format!("pages_{number}:"),
-    ];
+    let mut out = Inc::default();
+    out.declare(format!("pages_{number}"), PAGE_BYTES * map.pages.len());
     let events_where = |f: &dyn Fn(&Page) -> bool| -> BTreeSet<i64> {
         map.pages.iter().filter(|p| f(p)).map(|p| p.event).collect()
     };
@@ -1910,7 +1823,7 @@ pub fn page_table_with(map: &PageMap, number: usize, dest: &dyn Fn(usize) -> Str
         } else {
             "$00, $00, $00".to_string()
         };
-        out.push(format!(
+        out.line(&format!(
             "    .word {:<4} ; +0  the event it belongs to",
             page.event
         ));
@@ -1920,31 +1833,31 @@ pub fn page_table_with(map: &PageMap, number: usize, dest: &dyn Fn(usize) -> Str
         // assembling with a `Range error`. Widening it would cost a byte of
         // every page for a number nobody reads. What does bound the pages is
         // `MAX_PAGES`.
-        out.push(format!(
+        out.line(&format!(
             "    .byte {:<4} ; +2  its page number",
             page.page & 0xFF
         ));
         // Bit 7: a parallel page that runs only when what it reads changes
         // —`pure_page` in the events compiler—; the console masks it off
         // where it reads the trigger, and the parallels' list keeps it.
-        out.push(format!(
+        out.line(&format!(
             "    .byte {:<4} ; +3  what triggers it",
             page.trigger | if page.pure { 0x80 } else { 0 }
         ));
-        out.push(format!(
+        out.line(&format!(
             "    .word {:<4} ; +4  switch it asks for, or 0",
             page.switch_a
         ));
-        out.push(format!(
+        out.line(&format!(
             "    .word {:<4} ; +6  the second, or 0",
             page.switch_b
         ));
-        out.push(format!("    .byte {pointer} ; +8  its code"));
-        out.push(format!(
+        out.line(&format!("    .byte {pointer} ; +8  its code"));
+        out.line(&format!(
             "    .byte {:<4} ; +11 the actor it asks for in the party, or 0",
             page.actor
         ));
-        out.push(format!(
+        out.line(&format!(
             "    .byte {:<4} ; +12 its layer: 1 is the hero's, the one that blocks its way",
             page.layer
         ));
@@ -1962,10 +1875,10 @@ pub fn page_table_with(map: &PageMap, number: usize, dest: &dyn Fn(usize) -> Str
                 | bit(follows(page.event), 32)
                 | bit(with_autostart.contains(&page.event), 128);
             let dest = dest(page.route_offset);
-            out.push(format!(
+            out.line(&format!(
                 "    .byte {flags:<4} ; +13 the flags of its own route"
             ));
-            out.push(format!(
+            out.line(&format!(
                 "    .byte {:<4} ; +14 its frequency",
                 own.frequency
             ));
@@ -1980,35 +1893,35 @@ pub fn page_table_with(map: &PageMap, number: usize, dest: &dyn Fn(usize) -> Str
                 | fixed_graphic(page);
             // The comment names the speed alone: the other bits are told
             // above.
-            out.push(format!("    .byte {speed:<4} ; +15 and its speed"));
-            out.push(format!(
+            out.line(&format!("    .byte {speed:<4} ; +15 and its speed"));
+            out.line(&format!(
                 "    .byte <({dest}), >({dest}), ^({dest}) ; +16 its commands"
             ));
-            out.push(format!("    .byte {:<4} ; +19 how many", own.orders));
+            out.line(&format!("    .byte {:<4} ; +19 how many", own.orders));
         } else {
             let flags = bit(with_route.contains(&page.event), 64)
                 | bit(follows(page.event), 32)
                 | bit(with_autostart.contains(&page.event), 128)
                 | bit(page.fixed_direction, 8);
-            out.push(format!(
+            out.line(&format!(
                 "    .byte {flags:<4} ; +13 no own route; bit 6 says whether another page of the \
                  event has one, 5 whether the graphic follows the page, 7 whether the event has \
                  some automatic one, 3 whether it always faces the same way"
             ));
-            out.push(format!(
+            out.line(&format!(
                 "    .byte {:<4} ; +14 its frequency",
                 page.frequency
             ));
-            out.push(format!(
+            out.line(&format!(
                 "    .byte {:<4} ; +15 and its speed, that of a route forced on the event",
                 page.speed | fixed_graphic(page)
             ));
-            out.push("    .byte 0,0,0,0".into());
+            out.line("    .byte 0,0,0,0");
         }
         // +20: what the page draws, for the events that change graphic.
         match page.draws.as_ref().map(|d| page_oam(d, page.layer)) {
-            None => out.push("    .byte $00, $00, $00, $FF ; +20 no graphic".into()),
-            Some([a, b, c, d]) => out.push(format!(
+            None => out.line("    .byte $00, $00, $00, $FF ; +20 no graphic"),
+            Some([a, b, c, d]) => out.line(&format!(
                 "    .byte ${a:02X}, ${b:02X}, ${c:02X}, ${d:02X} ; +20 its graphic: tile, attributes, \
                  pose, passage"
             )),
@@ -2017,17 +1930,20 @@ pub fn page_table_with(map: &PageMap, number: usize, dest: &dyn Fn(usize) -> Str
         // and against what, signed.
         match page.variable {
             None => {
-                out.push("    .byte $FF, 0 ; +24 no variable condition".into());
-                out.push("    .word 0".into());
+                out.line("    .byte $FF, 0 ; +24 no variable condition");
+                out.line("    .word 0");
             }
             Some((slot, comparison, against)) => {
-                out.push(format!(
+                out.line(&format!(
                     "    .byte {slot}, {comparison} ; +24 the variable it asks for and the comparison"
                 ));
-                out.push(format!("    .word {} ; +26 against what", against & 0xFFFF));
+                out.line(&format!(
+                    "    .word {} ; +26 against what",
+                    against & 0xFFFF
+                ));
             }
         }
-        out.push(format!(
+        out.line(&format!(
             "    .word {:<4} ; +28 the item it asks for, or 0",
             page.item
         ));
@@ -2056,16 +1972,16 @@ pub fn page_table_with(map: &PageMap, number: usize, dest: &dyn Fn(usize) -> Str
             _ => 0,
         };
         let pose = pose | bit(!(turns && k.is_some()), 0x80);
-        out.push(format!(
+        out.line(&format!(
             "    .byte ${:02X}, ${pose:02X} ; +30 its poses and +31 its pose, palette and whether it turns",
             k.map_or(0xFF, |k| k as i64)
         ));
     }
     if map.pages.is_empty() {
         // A label cannot be left empty.
-        out.push("    .byte $00".into());
+        out.line("    .byte $00");
     }
-    out.join("\n")
+    out.into_text()
 }
 
 /// What `AnimType_fixed_graphic` adds to a page's speed byte, +15: bit 6,
@@ -2194,7 +2110,8 @@ pub fn map_data(
     poses: &PoseLabels,
     hero_colors: &HeroColors,
     materials: &mut Materials,
-) -> Result<(String, Labels)> {
+    out: &mut Inc,
+) -> Result<Labels> {
     let sprite = map.sprite.as_ref();
     // Two bytes per graphic, and behind them one per graphic: its entry in
     // `hero_colors`, from 1, or 0. See `hero_poses_of_graphic`.
@@ -2237,7 +2154,6 @@ pub fn map_data(
         ("anim_tiles", anim_bytes(map)),
     ];
     let mut labels = Labels::new();
-    let mut out = Vec::new();
     for (name, data) in pairs {
         let (label, text) = if COMPRESSED_KINDS.contains(&name) {
             materials.store_compressed(name, &data)
@@ -2246,14 +2162,14 @@ pub fn map_data(
         };
         labels.insert(name, label);
         if !text.is_empty() {
-            out.push(text);
+            out.line(&text);
         }
     }
     let animated = sprite.map_or(&[][..], |s| s.animated.as_slice());
     let (size, lines) = npc_poses_asm(animated, poses);
     let (label, text) = materials.store_symbolic("npc_poses", number, size, &lines);
     if !text.is_empty() {
-        out.push(text);
+        out.line(&text);
     }
     labels.insert("npc_poses", label);
     // The leader candidates are the party's, so most maps of a cartridge
@@ -2264,7 +2180,7 @@ pub fn map_data(
     let (label, text) =
         materials.store_text("actor_table", &format!("actor_table_{number}"), size, &body);
     if !text.is_empty() {
-        out.push(text);
+        out.line(&text);
     }
     labels.insert("actor_table", label);
     // The grid, in its two streams, and the block table and its passability
@@ -2274,7 +2190,7 @@ pub fn map_data(
     let (label, text) =
         materials.store_compressed_joined(&[("map_cells", &grid), ("map_ram", &ram)]);
     if !text.is_empty() {
-        out.push(text);
+        out.line(&text);
     }
     labels.insert("map_cells", label);
     // Or the grid stays in the cartridge, raw, and those two streams are
@@ -2285,7 +2201,7 @@ pub fn map_data(
     if map.grid_in_rom() {
         let (label, text) = materials.store("rom_grid", &map.cells_grid());
         if !text.is_empty() {
-            out.push(text);
+            out.line(&text);
         }
         labels.insert("rom_grid", label);
     }
@@ -2307,7 +2223,7 @@ pub fn map_data(
     let (label, text) =
         materials.store_compressed_joined(&[("map_code", stream), ("map_pages", &pages)]);
     if !text.is_empty() {
-        out.push(text);
+        out.line(&text);
     }
     labels.insert("code_stream", label);
     for (name, address) in map_ram_pointers(map) {
@@ -2321,7 +2237,7 @@ pub fn map_data(
         for (start, bytes) in rom_code_chunks(map)? {
             let (label, text) = materials.store("rom_code", bytes);
             if !text.is_empty() {
-                out.push(text);
+                out.line(&text);
             }
             chunks.push((start, label));
         }
@@ -2330,7 +2246,7 @@ pub fn map_data(
     if in_wram {
         // Nothing in the cartridge: the record points behind the bytecode.
         labels.insert("pages", format!("GRID_HIGH + ${:04X}", pages_offset(map)));
-        return Ok((out.join("\n"), labels));
+        return Ok(labels);
     }
     if in_rom {
         let dest = |offset: usize| {
@@ -2341,16 +2257,16 @@ pub fn map_data(
                 .unwrap();
             format!("{label} + {}", offset - start)
         };
-        out.push(page_table_with(&PageMap::of(map), number, &dest));
+        out.push_str(&page_table_with(&PageMap::of(map), number, &dest));
     } else {
-        out.push(page_table(&PageMap::of(map), number, &labels["evcode"]));
+        out.push_str(&page_table(&PageMap::of(map), number, &labels["evcode"]));
     }
     // The page table is not shared: it carries symbolic pointers inside,
     // whose bytes the linker sets, so there is no content to compare it by.
     // The npc_poses and the actor table are shared, and already have their
     // labels.
     labels.insert("pages", format!("pages_{number}"));
-    Ok((out.join("\n"), labels))
+    Ok(labels)
 }
 
 /// That what each map spends fits the VRAM layout it got.
@@ -2858,77 +2774,91 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
             map.id,
             quoted(&map.name)
         );
-        let (data, theirs) = map_data(
+        let mut data = Inc::default();
+        let theirs = map_data(
             map,
             number,
             &rows[number],
             &poses.per_map[number],
             &hero_colors,
             &mut materials,
+            &mut data,
         )?;
-        text.push_str(&data);
-        text.push('\n');
         // And its ChipSet variants', right behind: see [`variant_data`].
         if !map.variants.is_empty() {
-            let (data, records, blocks) =
-                variant_data(map, number, &rows[number], &theirs, &mut materials)?;
-            text.push_str(&data);
-            text.push('\n');
+            let (records, blocks) = variant_data(
+                map,
+                number,
+                &rows[number],
+                &theirs,
+                &mut materials,
+                &mut data,
+            )?;
             variants.extend(records);
             alone.insert(number, blocks);
         }
+        text.push_str(&data.into_text());
         labels.push(theirs);
     }
     let variant_runs: Vec<(usize, &[Run])> = variants
         .iter()
         .map(|v| (v.number, maps[v.number].variants[v.k - 1].runs.as_slice()))
         .collect();
-    let mut tables = format!(
-        "{}\n\n{}\n\n{}\n\n{}\n\n{}\n",
-        map_table(maps, &labels, &rows, &variants)?,
-        anim_table(maps, &rows, &variant_runs)?,
-        map_code_table(maps, &labels),
-        share_table(maps)?,
-        cache_table(maps)?
-    );
-    let _ = write!(tables, "\n{}\n", pose_masks_table(maps));
-    let _ = write!(tables, "\n{}\n", arrow_objs_table(maps)?);
-    let _ = write!(tables, "\n{}\n", layer_texts_table(maps));
+    // Each table, and a blank line between two.
+    let mut tables = Inc::default();
+    map_table(&mut tables, maps, &labels, &rows, &variants)?;
+    tables.line("");
+    anim_table(&mut tables, maps, &rows, &variant_runs)?;
+    tables.line("");
+    map_code_table(&mut tables, maps, &labels);
+    tables.line("");
+    share_table(&mut tables, maps)?;
+    tables.line("");
+    cache_table(&mut tables, maps)?;
+    tables.line("");
+    pose_masks_table(&mut tables, maps);
+    tables.line("");
+    arrow_objs_table(&mut tables, maps)?;
+    tables.line("");
+    layer_texts_table(&mut tables, maps);
     // And `ChangeMapTileset`'s, only in a cartridge with a map that swaps its
     // ChipSet: see `tileset.s`, which assembles nothing without
     // `tileset_variants`.
     if !variants.is_empty() {
-        let _ = write!(tables, "\n{}\n", tileset_table(maps, &variants, &alone)?);
+        tables.line("");
+        tileset_table(&mut tables, maps, &variants, &alone)?;
     }
     // And the still events drawn into the background, only in a cartridge
     // that has some: see `posed.s`, which assembles nothing without
     // `posed_stills`.
     if maps.iter().any(|m| !m.posed.is_empty()) {
-        let _ = write!(tables, "\n{}\n", crate::posed::posed_table(maps)?);
+        tables.line("");
+        crate::posed::posed_table(&mut tables, maps)?;
     }
     // And their groups, the same: `posed.s` assembles nothing of them
     // without `posed_groups`.
     if maps.iter().any(|m| !m.groups.is_empty()) {
-        let _ = write!(tables, "\n{}\n", crate::posed::group_table(maps)?);
+        tables.line("");
+        crate::posed::group_table(&mut tables, maps)?;
     }
     // Only in a cartridge that shows some panorama: one that does not gets
     // the same `.inc` as before there were any. See `pano.s`.
     if maps.iter().any(|m| m.panorama.is_some()) {
-        let _ = write!(
-            tables,
-            "\n{}\n",
-            crate::panorama::panorama_table(maps, msu)?
-        );
+        tables.line("");
+        crate::panorama::panorama_table(&mut tables, maps, msu)?;
     }
     // And the code of the maps that loop, only in a cartridge that has one:
     // see `wrap.s`, which assembles nothing without `wrap_maps`.
     if maps.iter().any(|m| m.wrap[0] || m.wrap[1]) {
-        tables.push_str("\n; Some map loops: see `wrap.s`.\nwrap_maps = 1\n");
+        tables.line("");
+        tables.line("; Some map loops: see `wrap.s`.");
+        tables.line("wrap_maps = 1");
     }
     // And the grids that stay in the cartridge, only in one that has some:
     // see `rom_grid.s`, which assembles nothing without `rom_grids`.
     if maps.iter().any(Map::grid_in_rom) {
-        let _ = write!(tables, "\n{}\n", rom_grid_table(maps, &labels));
+        tables.line("");
+        rom_grid_table(&mut tables, maps, &labels);
     }
     // And the painted ones, only in a cartridge that has some: see
     // `painted.s`, which assembles nothing without `paint_table`.
@@ -2936,12 +2866,13 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
         .iter()
         .any(|m| m.panorama.as_ref().is_some_and(|p| p.mode == 4))
     {
-        let _ = write!(tables, "\n{}\n", crate::panorama::paint_table(maps)?);
+        tables.line("");
+        crate::panorama::paint_table(&mut tables, maps)?;
     }
     Ok(Written {
         offsets: offsets(),
         maps: text,
-        tables,
+        tables: tables.into_text(),
         notes: poses.notes.into_iter().chain(arrow_notes(maps)?).collect(),
         report: materials.report(),
         frames,
@@ -2952,6 +2883,13 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What `table` writes.
+    fn written(table: impl FnOnce(&mut Inc) -> Result<()>) -> String {
+        let mut out = Inc::default();
+        table(&mut out).unwrap();
+        out.into_text()
+    }
 
     #[test]
     fn a_block_s_mask_is_what_the_bank_leaves_in_its_tiles() {
@@ -3408,7 +3346,7 @@ mod tests {
             .unwrap()
             .maps;
         // Nobody has one: a zero per map.
-        let none = cache_table(&maps).unwrap();
+        let none = written(|out| cache_table(out, &maps));
         assert!(
             none.contains(&format!(
                 "cache_maps:\n    .word {}\n",
@@ -3437,7 +3375,7 @@ mod tests {
             slots: vec![5, 6],
             turners: Default::default(),
         });
-        let table = cache_table(&maps).unwrap();
+        let table = written(|out| cache_table(out, &maps));
         let mut starts = vec!["0"; maps.len()];
         starts[k] = "1";
         assert!(
@@ -3504,7 +3442,7 @@ mod tests {
             .unwrap()
             .maps;
         // Nobody shares: a zero per map, and the byte offset 0 points at.
-        let none = share_table(&maps).unwrap();
+        let none = written(|out| share_table(out, &maps));
         assert!(
             none.contains(&format!(
                 "share_maps:\n    .word {}\n",
@@ -3524,7 +3462,7 @@ mod tests {
             poses: vec![(2, 7), (0, 4)],
             slots: vec![5, 6],
         });
-        let table = share_table(&maps).unwrap();
+        let table = written(|out| share_table(out, &maps));
         let mut starts = vec!["0"; maps.len()];
         starts[k] = "1";
         assert!(

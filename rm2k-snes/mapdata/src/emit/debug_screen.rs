@@ -76,7 +76,7 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>) -> Result<()> {
         out.msu_only_block(format!("dbg_page{k}"), page);
         units.push(format!(".loword(dbg_page{k})"));
     }
-    out.push_str(&format!(".block {}\ndbg_pages:\n", 2 * units.len()));
+    out.declare("dbg_pages", 2 * units.len());
     for line in units.chunks(8) {
         out.push_str(&format!("    .word {}\n", line.join(", ")));
     }

@@ -5,7 +5,7 @@
 //! troops and their pages, the battle scene, and the tables the console
 //! reads from bank 0.
 
-use crate::asm::{block, unplaced, Inc};
+use crate::asm::{block, or_zero, unplaced, Inc};
 use crate::cgram::{cgram_reserved, PRIORITY_ABOVE, WINDOW_PALETTE};
 use crate::engine::*;
 use crate::fail::{Bad, Result};
@@ -470,17 +470,6 @@ impl Texts {
             numbers.insert(id, self.add(&shown));
         }
         Ok(numbers)
-    }
-}
-
-/// What a byte table that says 0 when there is nothing, and not the `$FF`
-/// of [`Inc::bytes`], puts through it. Each of them always wrote its 0, and
-/// those bytes are in the ROM.
-fn or_zero(values: Vec<String>) -> Vec<String> {
-    if values.is_empty() {
-        vec!["0".to_string()]
-    } else {
-        values
     }
 }
 
@@ -1167,10 +1156,7 @@ fn message_faces(out: &mut Inc, faces: &[MessageFace]) -> Result<()> {
         out.block(format!("message_face_{k}"), &data);
     }
     // The pointers, by hand: a word and a bank each, like `window_systems`.
-    out.push_str(&format!(
-        ".block {}\nmessage_face_ptr:\n",
-        (faces.len() * 3).max(1)
-    ));
+    out.declare("message_face_ptr", (faces.len() * 3).max(1));
     if faces.is_empty() {
         out.push_str("    .byte $FF\n");
     }
@@ -1459,12 +1445,9 @@ const GOLD_TILES: usize = crate::record::GOLD_OBJ_TILES;
 /// cartridge's order, a pointer to each of its pieces.
 fn window_systems_table(out: &mut Inc, systems: usize) {
     let bytes = WINDOW_SYSTEM_BYTES;
-    out.push_str(&format!(
-        "; The message window of each System, for `window_select`.\n\
-         WINDOW_SYSTEM_BYTES = {bytes}\n\
-         .block {}\nwindow_systems:\n",
-        systems * bytes
-    ));
+    out.line("; The message window of each System, for `window_select`.");
+    out.line(&format!("WINDOW_SYSTEM_BYTES = {bytes}"));
+    out.declare("window_systems", systems * bytes);
     for k in 0..systems {
         let suffix = system_suffix(k);
         for piece in [
@@ -1767,10 +1750,7 @@ fn picture_common_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> R
             sets.len()
         )));
     }
-    out.push_str(&format!(
-        ".block {}\npicture_sets:\n",
-        COMMON_SET_ENTRY * sets.len()
-    ));
+    out.declare("picture_sets", COMMON_SET_ENTRY * sets.len());
     for (k, set) in sets.iter().enumerate() {
         out.far(&format!("picture_set_tiles_{k}"));
         out.push_str(&format!(
@@ -1998,10 +1978,7 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
     let refs: Vec<&[u8]> = raw.iter().map(Vec::as_slice).collect();
     let streams = crate::compress::compress_many(&refs)?;
     let shared = big_shared(&r.big_pictures);
-    out.push_str(&format!(
-        ".block {}\nbig_table:\n",
-        BIG_ENTRY * r.big_pictures.len()
-    ));
+    out.declare("big_table", BIG_ENTRY * r.big_pictures.len());
     for (k, big) in r.big_pictures.iter().enumerate() {
         let vofs = (-big.top - 1) as i16 as u16;
         let corner = ((big.center[1] - big.half[1]) * BIG_CONSOLE_HEIGHT).div_euclid(BIG_RM_HEIGHT);
@@ -2307,7 +2284,7 @@ fn full_screens_section(out: &mut Inc, r: &Emit) -> Result<()> {
     for (number, (name, _, _)) in rows.iter().enumerate() {
         out.push_str(&format!("SCREEN_{name} = {number}\n"));
     }
-    out.push_str(&format!(".block {}\nscreens_table:\n", 8 * rows.len()));
+    out.declare("screens_table", 8 * rows.len());
     for (_, label, data) in &rows {
         out.far(label);
         out.push_str(&format!(
@@ -2590,10 +2567,7 @@ impl Rest<'_> {
             );
         }
         out.block("ti_party_k", &party_k);
-        out.line(&format!(
-            ".block {}\nti_party_ptr:",
-            3 * party_pointers.len().max(1)
-        ));
+        out.declare("ti_party_ptr", 3 * party_pointers.len().max(1));
         if party_pointers.is_empty() {
             out.line("    .byte 0, 0, 0");
         }
@@ -4324,10 +4298,7 @@ impl Rest<'_> {
         // runs always—, whether it is pure, and where its body starts.
         let parallel = &r.parallel_common;
         out.push_str(&format!("COMPAR_N = {}\n", parallel.len()));
-        out.push_str(&format!(
-            ".block {}\ncompar_table:\n",
-            6 * parallel.len().max(1)
-        ));
+        out.declare("compar_table", 6 * parallel.len().max(1));
         if parallel.is_empty() {
             out.push_str("    .byte 0, 0, 0, 0, 0, 0\n");
         }
@@ -4905,11 +4876,7 @@ impl Rest<'_> {
         self.attributes(out, x, n_actors)?;
         // The battle scene: the backdrops and the battlers, in the order of
         // `troop_id`.
-        out.push_str(&crate::scene::scenes_asm(
-            &r.scene,
-            used,
-            r.rom.msu != MsuData::Optional,
-        )?);
+        crate::scene::scenes_asm(out, &r.scene, used, r.rom.msu != MsuData::Optional)?;
         out.push_str(".segment \"TABLES\"\n");
         // Two products that have to fit in sixteen bits: the healing's
         // `recover_hp_rate * hp_max`, and the hit's `(100 - hit) * agility`.

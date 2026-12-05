@@ -8,7 +8,7 @@
 //! which of the event's characters it shows; and the tile byte, which holds
 //! the event's number in this table instead of a tile.
 
-use crate::asm::{block, pointer};
+use crate::asm::{pointer, Inc};
 use crate::fail::{Bad, Result};
 use crate::request::Map;
 
@@ -45,14 +45,13 @@ pub const POSED_STRIDE: usize = 12;
 /// The table of every map that has some: `posed_table`, five bytes a map —its
 /// index in `map_table` and where its record is— ended by $FFFF; and each
 /// map's record, its count first. See `posed_find` in the runtime.
-pub fn posed_table(maps: &[Map]) -> Result<String> {
-    let mut out = vec![
-        "; The still events drawn into the background: see `posed.rs` in rm2k-snes-mapdata and `posed.s`."
-            .to_string(),
-        "posed_stills = 1".to_string(),
-        format!("POSED_STRIDE = {POSED_STRIDE}"),
-        format!("POSED_MAX = {POSED_MAX}"),
-    ];
+pub fn posed_table(out: &mut Inc, maps: &[Map]) -> Result<()> {
+    out.line(
+        "; The still events drawn into the background: see `posed.rs` in rm2k-snes-mapdata and `posed.s`.",
+    );
+    out.line("posed_stills = 1");
+    out.line(&format!("POSED_STRIDE = {POSED_STRIDE}"));
+    out.line(&format!("POSED_MAX = {POSED_MAX}"));
     let mut entries = Vec::new();
     for (number, map) in maps.iter().enumerate() {
         if map.posed.is_empty() {
@@ -100,14 +99,11 @@ pub fn posed_table(maps: &[Map]) -> Result<String> {
             data.extend_from_slice(&b.to_le_bytes());
         }
         let label = format!("posed_{number}");
-        out.push(block(&label, &data));
+        out.block(&label, &data);
         entries.push(format!("    .word {number}\n    .byte {}", pointer(&label)));
     }
-    out.push(format!(".block {}", 5 * entries.len() + 2));
-    out.push("posed_table:".into());
-    out.extend(entries);
-    out.push("    .word $FFFF".into());
-    Ok(out.join("\n"))
+    out.ended("posed_table", 5, &entries);
+    Ok(())
 }
 
 /// How many groups a map can have: the console keeps whether each shows in
@@ -136,15 +132,14 @@ pub const GROUP_CELL: usize = 7;
 /// Wally—: `group_table`, five bytes a map —its index in `map_table` and
 /// where its record is— ended by $FFFF; and each map's record, its count
 /// first. See `group_find` in the runtime's `posed.s`.
-pub fn group_table(maps: &[Map]) -> Result<String> {
-    let mut out = vec![
-        "; The groups of still events drawn into the background: see `posed.rs` in rm2k-snes-mapdata and `posed.s`."
-            .to_string(),
-        "posed_groups = 1".to_string(),
-        format!("GROUP_STRIDE = {GROUP_STRIDE}"),
-        format!("GROUP_CELL = {GROUP_CELL}"),
-        format!("GROUPS_MAX = {GROUPS_MAX}"),
-    ];
+pub fn group_table(out: &mut Inc, maps: &[Map]) -> Result<()> {
+    out.line(
+        "; The groups of still events drawn into the background: see `posed.rs` in rm2k-snes-mapdata and `posed.s`.",
+    );
+    out.line("posed_groups = 1");
+    out.line(&format!("GROUP_STRIDE = {GROUP_STRIDE}"));
+    out.line(&format!("GROUP_CELL = {GROUP_CELL}"));
+    out.line(&format!("GROUPS_MAX = {GROUPS_MAX}"));
     let mut entries = Vec::new();
     for (number, map) in maps.iter().enumerate() {
         if map.groups.is_empty() {
@@ -198,14 +193,11 @@ pub fn group_table(maps: &[Map]) -> Result<String> {
             )));
         }
         let label = format!("groups_{number}");
-        out.push(block(&label, &data));
+        out.block(&label, &data);
         entries.push(format!("    .word {number}\n    .byte {}", pointer(&label)));
     }
-    out.push(format!(".block {}", 5 * entries.len() + 2));
-    out.push("group_table:".into());
-    out.extend(entries);
-    out.push("    .word $FFFF".into());
-    Ok(out.join("\n"))
+    out.ended("group_table", 5, &entries);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -240,7 +232,9 @@ mod tests {
     #[test]
     fn an_event_s_record_and_its_blocks() {
         let map = with_one();
-        let text = posed_table(&[map]).unwrap();
+        let mut out = Inc::default();
+        posed_table(&mut out, &[map]).unwrap();
+        let text = out.into_text();
         assert!(text.contains("posed_stills = 1"));
         assert!(text.contains("posed_table:"));
         assert!(text.contains("    .word 0\n    .byte <(posed_0), >(posed_0), ^(posed_0)"));
@@ -294,7 +288,9 @@ mod tests {
             leader: 9,
             cells: vec![(3, 1, 40, 5), (3, 2, 41, 6)],
         }];
-        let text = group_table(&[map]).unwrap();
+        let mut out = Inc::default();
+        group_table(&mut out, &[map]).unwrap();
+        let text = out.into_text();
         assert!(text.contains("posed_groups = 1"));
         assert!(text.contains("    .word 0\n    .byte <(groups_0), >(groups_0), ^(groups_0)"));
         let bytes = bytes_of(&text, "groups_0:");
