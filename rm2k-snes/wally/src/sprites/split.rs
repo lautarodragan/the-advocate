@@ -591,8 +591,12 @@ fn cost(pixels: &[(Color, u64, Color)]) -> u64 {
 /// contiguous: the characters keep their colours, not their number.
 pub fn join_two(ask: &Ask, split: &mut Split, keep: &BTreeSet<Key>) -> Result<Option<Joined>> {
     let mut members: Vec<Vec<Key>> = vec![Vec::new(); split.palettes.len()];
+    // Not the masks that borrow a palette —see `Ask::masks`—: none of their
+    // colours is seen, so they weigh nothing in what a join costs nor in
+    // what it moves, and the renumbering below takes them along wherever
+    // their palette goes.
     for (key, n) in split.palette_of.iter() {
-        if !split.own.contains(key) {
+        if !split.own.contains(key) && !ask.masks.contains(key) {
             members[n].push(key.clone());
         }
     }

@@ -476,3 +476,60 @@ fn a_mask_borrows_a_palette_instead_of_taking_one() {
     assert!(!after.split.lent.contains(&alone));
     assert!(after.discarded.is_empty(), "{:?}", after.discarded);
 }
+
+#[test]
+fn a_join_of_two_palettes_does_not_weigh_the_masks_that_borrow_them() {
+    // A mask borrows a palette and none of its colours is seen —see
+    // `Ask::masks`—: joining two characters' palettes for a map's pictures
+    // counts the pixels the characters show, not the mask's, which goes
+    // along with its palette wherever it is renumbered.
+    let sheets = sheets();
+    let flags = flags();
+    let leaders = leaders();
+    let events = events("light");
+    let npcs = collect_npcs(&events, "chip", &flags);
+    let poses = map_poses(
+        &leaders,
+        &npcs,
+        &BTreeSet::new(),
+        &BTreeMap::new(),
+        &[],
+        &BTreeSet::new(),
+    );
+    let keys: Vec<Key> = npcs
+        .iter()
+        .map(|n| (n.charset.clone(), n.index))
+        .filter(|k| !leaders.contains(k) && !k.0.starts_with("@tile"))
+        .collect();
+    let mask = keys.first().expect("a character").clone();
+    let masks = BTreeSet::from([mask.clone()]);
+    let ask = Ask {
+        sheets: &sheets,
+        leaders: &leaders,
+        cap: 8,
+        route_graphics: &[],
+        hero_graphics: &Default::default(),
+        timer_colors: &[],
+        only_here: &Default::default(),
+        poses: &poses,
+        weights: &Default::default(),
+        masks: &masks,
+    };
+    let mut split = drawable_npcs(&ask, npcs.clone()).unwrap().split;
+    let mut joins = 0;
+    while let Some(joined) =
+        wally::sprites::split::join_two(&ask, &mut split, &BTreeSet::new()).unwrap()
+    {
+        joins += 1;
+        assert!(
+            !joined.kept.contains(&mask) && !joined.joined.contains(&mask),
+            "the mask weighed in a join"
+        );
+        let p = split
+            .palette_of
+            .get(&mask)
+            .expect("the mask keeps a palette");
+        assert!(p < split.palettes.len());
+    }
+    assert!(joins > 0, "no pair to join: the case shows nothing");
+}
