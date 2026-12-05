@@ -111,6 +111,11 @@ pub struct Ask<'a> {
     pub only_here: &'a HashSet<Key>,
     pub poses: &'a BTreeMap<Key, BTreeSet<i32>>,
     pub weights: &'a BTreeMap<String, i64>,
+    /// The characters only masks draw —see `Decoration::mask` in
+    /// `decor.rs`—: hidden behind BG1, which draws the piece, so their
+    /// colours are never seen and only which pixels are opaque counts. They
+    /// take no palette of their own while there is someone else's to borrow.
+    pub masks: &'a BTreeSet<Key>,
 }
 
 struct Splitter<'a> {
@@ -137,6 +142,19 @@ impl Splitter<'_> {
     /// visible error; one that is not drawn is a trap. `false` only when
     /// there is no palette at all that is not a leader's.
     fn fits(&mut self, key: &Key, force: bool, leader: bool) -> Result<bool> {
+        // A mask borrows any palette there is, and is no loss: no colour of
+        // it is ever seen.
+        if self.ask.masks.contains(key)
+            && self
+                .split
+                .palettes
+                .iter()
+                .enumerate()
+                .any(|(n, p)| !self.split.leader_owned.contains(&n) && !p.is_empty())
+        {
+            self.pending.push(key.clone());
+            return Ok(true);
+        }
         let image = sheet(self.ask.sheets, &key.0)?;
         let (palette, _, _) = character_palette(image, key.1, None, self.ask.poses.get(key))?;
         let s = &mut self.split;
@@ -338,7 +356,10 @@ pub fn drawable_npcs(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
     by_weight.sort_by_key(|n| -weight(ask.weights, &n.charset));
     for npc in by_weight {
         for key in npc.keys() {
-            if !seen.contains(&key) && !key.0.starts_with(TILE_PREFIX) {
+            // A mask goes last, with the tiles: it borrows what the rest
+            // leave. See `Ask::masks`.
+            if !seen.contains(&key) && !key.0.starts_with(TILE_PREFIX) && !ask.masks.contains(&key)
+            {
                 seen.insert(key.clone());
                 sp.fits(&key, false, false)?;
             }
@@ -777,6 +798,7 @@ mod tests {
             only_here: &here,
             poses: &poses,
             weights: &weights,
+            masks: &Default::default(),
         };
         let c = |k: i32| ("C".to_string(), k);
 

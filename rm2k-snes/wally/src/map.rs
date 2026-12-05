@@ -2443,20 +2443,49 @@ fn convert_with(
     // it goes only over what the layer above draws already, and moves no
     // cell's priority; a mask would hide the hero whole under a half-seen
     // piece. And so is one the console's RAM left out, which has no row to
-    // mask with.
+    // mask with, and one past the rows the console's table has room for:
+    // its row would be trimmed below, and the piece drawn under the hero.
+    // The table is counted as it will be with every decoration gone —the
+    // groups only take more rows out, a route's hidden rows put some in—,
+    // and the lowest indices keep theirs, as `over_the_table` trims the
+    // highest first. Vampires Dawn's map 347 has 110 drawn events and four
+    // such decorations.
     use crate::background::panorama::Way;
     let wanted_decor = match &reference {
-        Some(r) if matches!(r.converted.way, Some(Way::Flattened | Way::Veiled)) => wanted_decor
-            .into_iter()
-            .map(|d| {
-                let mask = d.upper && d.event.is_some();
-                Decoration {
-                    upper: d.upper && !mask,
-                    mask,
-                    ..d
-                }
-            })
-            .collect(),
+        Some(r) if matches!(r.converted.way, Some(Way::Flattened | Way::Veiled)) => {
+            let rows = npcs0.len()
+                - wanted_decor
+                    .iter()
+                    .filter(|d| d.event.is_some_and(|e| npcs0.iter().any(|n| n.event == e)))
+                    .count();
+            let room = NPC_MAX.saturating_sub(rows);
+            let mut candidates: Vec<usize> = wanted_decor
+                .iter()
+                .filter(|d| d.upper)
+                .filter_map(|d| d.event)
+                .collect();
+            candidates.sort();
+            let left: Vec<usize> = candidates.split_off(room.min(candidates.len()));
+            if !left.is_empty() {
+                let ids: Vec<String> = left.iter().map(|&e| events[e].id.to_string()).collect();
+                notes.push(lost("mask-no-row", vec![], format!(
+                    "  map {id}: {} decorative event(s) above the hero are painted into the layer above, flattened, since the console's table has no row left for their masks: {}",
+                    left.len(),
+                    ids.join(", ")
+                )));
+            }
+            wanted_decor
+                .into_iter()
+                .map(|d| {
+                    let mask = d.upper && d.event.is_some_and(|e| candidates.contains(&e));
+                    Decoration {
+                        upper: d.upper && !mask,
+                        mask,
+                        ..d
+                    }
+                })
+                .collect()
+        }
         _ => wanted_decor,
     };
     if let (false, Some(reference)) = (wanted_decor.is_empty(), reference) {
@@ -2768,6 +2797,26 @@ fn convert_with(
             .extend(all_poses());
     }
 
+    // The characters only masks draw, whose colours are never seen: see
+    // `Ask::masks`.
+    let mask_events: BTreeSet<usize> = kept_decor
+        .iter()
+        .filter(|d| d.mask)
+        .filter_map(|d| d.event)
+        .collect();
+    let others: BTreeSet<Key> = npcs0
+        .iter()
+        .filter(|n| !mask_events.contains(&n.event))
+        .flat_map(Npc::keys)
+        .chain(leaders.iter().cloned())
+        .chain(request.route_graphics.iter().cloned())
+        .collect();
+    let mask_keys: BTreeSet<Key> = npcs0
+        .iter()
+        .filter(|n| mask_events.contains(&n.event))
+        .flat_map(Npc::keys)
+        .filter(|k| !others.contains(k))
+        .collect();
     let sheets = drawer.sheets().clone();
     let ask = |cap: usize| Ask {
         sheets: &sheets,
@@ -2779,6 +2828,7 @@ fn convert_with(
         only_here: &request.singles,
         poses: &quantized,
         weights: &request.weights,
+        masks: &mask_keys,
     };
     // All eight palettes, or seven in a map that shows battle animations:
     // the box needs a whole one. Unless the timer does not fit with seven.

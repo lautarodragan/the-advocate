@@ -288,6 +288,7 @@ fn every_split_fits_the_console_and_keeps_the_leaders_apart() {
             only_here: &singles,
             poses: &poses,
             weights: &weights,
+            masks: &Default::default(),
         };
         let d = drawable_npcs(&ask, npcs).unwrap();
         let s = &d.split;
@@ -416,4 +417,62 @@ fn every_split_fits_the_console_and_keeps_the_leaders_apart() {
         );
         assert!(palettes.len() <= cap, "{name}: {} palettes", palettes.len());
     }
+}
+
+#[test]
+fn a_mask_borrows_a_palette_instead_of_taking_one() {
+    // A character only a mask draws —a decoration painted below the hero
+    // and kept as an object behind BG1, see `Decoration::mask`— never shows
+    // a colour: the one that had a palette all to itself borrows someone
+    // else's, and the split has one palette fewer. Nor is it a loss.
+    let sheets = sheets();
+    let flags = flags();
+    let leaders = leaders();
+    let events = events("light");
+    let npcs = collect_npcs(&events, "chip", &flags);
+    let poses = map_poses(
+        &leaders,
+        &npcs,
+        &BTreeSet::new(),
+        &BTreeMap::new(),
+        &[],
+        &BTreeSet::new(),
+    );
+    let split = |masks: &BTreeSet<Key>| {
+        let ask = Ask {
+            sheets: &sheets,
+            leaders: &leaders,
+            cap: 8,
+            route_graphics: &[],
+            hero_graphics: &Default::default(),
+            timer_colors: &[],
+            only_here: &Default::default(),
+            poses: &poses,
+            weights: &Default::default(),
+            masks,
+        };
+        drawable_npcs(&ask, npcs.clone()).unwrap()
+    };
+    let before = split(&BTreeSet::new());
+    let s = &before.split;
+    let alone = npcs
+        .iter()
+        .map(|n| (n.charset.clone(), n.index))
+        .filter(|k| !leaders.contains(k) && !k.0.starts_with("@tile"))
+        .find(|k| {
+            let p = s.palette_of.get(k);
+            p.is_some() && s.palette_of.iter().filter(|(_, n)| Some(*n) == p).count() == 1
+        })
+        .expect("a character with a palette of its own");
+    let masks = BTreeSet::from([alone.clone()]);
+    let after = split(&masks);
+    assert_eq!(after.split.palettes.len() + 1, s.palettes.len());
+    let p = after
+        .split
+        .palette_of
+        .get(&alone)
+        .expect("the mask has a palette");
+    assert!(p < after.split.palettes.len());
+    assert!(!after.split.lent.contains(&alone));
+    assert!(after.discarded.is_empty(), "{:?}", after.discarded);
 }

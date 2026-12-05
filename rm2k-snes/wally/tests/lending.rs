@@ -112,6 +112,7 @@ fn a_character_is_lent_the_palette_it_is_drawn_nearest_with() {
         only_here: &only_here,
         poses: &poses,
         weights: &Default::default(),
+        masks: &Default::default(),
     };
     let s = drawable_npcs(&ask, npcs).unwrap().split;
     let chest = ("chest".to_string(), 0);
@@ -192,6 +193,7 @@ fn every_event_is_drawn_when_the_palettes_fall_short() {
         only_here: &only_here,
         poses: &poses,
         weights: &Default::default(),
+        masks: &Default::default(),
     };
     let d = drawable_npcs(&ask, npcs).unwrap();
     let s = &d.split;

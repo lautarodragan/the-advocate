@@ -345,3 +345,51 @@ fn above_the_hero_is_a_mask_where_the_layer_above_shares_bg1() {
     assert!(drawn_tiles(&above) >= 1, "{}", drawn_tiles(&above));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_mask_with_no_row_left_in_the_table_is_painted_above() {
+    // A flattened map whose table, with every decoration gone, has no row
+    // left for the roof's mask: trimmed, the roof would be drawn under the
+    // hero. So it is painted into the layer above as before the masks
+    // —Vampires Dawn's map 347, 110 drawn events for 104 rows—. One row
+    // fewer, and it is a mask.
+    let mask_with = |fillers: usize| {
+        let dir = scratch(&format!("no-row-{fillers}"));
+        let wait = json!([{"code": 11410, "indent": 0, "string": "", "parameters": [1]}]);
+        let mut placed = vec![json!({"id": 1, "x": 2, "y": 2, "pages": [page("Roof", 0, 2, 0)]})];
+        for k in 0..fillers {
+            let mut filler = page("Roof", 1, 0, 0);
+            filler["event_commands"] = wait.clone();
+            placed.push(json!({"id": k + 2, "x": (k % 8) as i64, "y": 0, "pages": [filler]}));
+        }
+        let (dump, pictures) = game(&dir, Value::Array(placed));
+        write(&pictures.join("Panorama/pano.png"), 320, 240, |x, _| {
+            [10, 200, (x % 2 * 40) as u8, 255]
+        });
+        let path = dump.join("maps/Map0007.json");
+        let mut map: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        map["parallax_flag"] = json!(true);
+        map["parallax_name"] = json!("pano");
+        std::fs::write(&path, map.to_string()).unwrap();
+        let request = json!({"decorative": true,
+            "panorama": {"layouts": [[3, 256, 384, 1, 576], [1, 512, 384, 64, 256]],
+                         "baked_tiles": 544, "way": "flattened"}});
+        let (map, _, _) = convert(&dir, &dump, &pictures, request);
+        std::fs::remove_dir_all(&dir).unwrap();
+        map
+    };
+    let full = mask_with(104);
+    assert_eq!(full["masks"], json!([]));
+    assert_eq!(full["decorative"], json!([0]));
+    let says = full["notes"].as_array().unwrap().iter().any(|n| {
+        n["text"]
+            .as_str()
+            .unwrap()
+            .contains("no row left for their masks: 1")
+    });
+    assert!(says, "{}", full["notes"]);
+    let room = mask_with(103);
+    assert_eq!(room["masks"], json!([0]));
+    assert_eq!(room["decorative"], json!([]));
+}
