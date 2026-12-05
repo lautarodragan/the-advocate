@@ -5,7 +5,7 @@
 //! troops and their pages, the battle scene, and the tables the console
 //! reads from bank 0.
 
-use crate::asm::{block, or_zero, unplaced, Inc};
+use crate::asm::{hex, or_zero, unplaced, Inc};
 use crate::cgram::{cgram_reserved, PRIORITY_ABOVE, WINDOW_PALETTE};
 use crate::engine::*;
 use crate::fail::{Bad, Result};
@@ -224,6 +224,14 @@ impl Geometry<'_> {
             .get(name)
             .and_then(Value::as_i64)
             .unwrap_or_else(|| panic!("the geometry has no {name}"))
+    }
+
+    /// Each of `names`, a constant of the `.inc` under the name it has in
+    /// the geometry, with its value there.
+    fn consts(&self, out: &mut Inc, names: &[&str]) {
+        for name in names {
+            out.constant(name, self.n(name));
+        }
     }
 
     fn v(&self, name: &str) -> &Value {
@@ -638,7 +646,6 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
     let t = Geometry(&screens.layout);
     let model = &r.battle_model;
     let bs = Geometry(&model.layout);
-    let slot_text_max = SLOT_TEXT_LEVEL as i64 + t.n("LEVEL_DIGITS");
 
     // Everything that goes per map, first: it is also where what each map
     // spends is checked against its VRAM layout.
@@ -664,222 +671,8 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
         )));
     }
     let faces: BTreeMap<i64, &Vec<u16>> = slots.faces.iter().map(|(&k, v)| (k.into(), v)).collect();
-    let cell = CELL;
-    let cols = COLS;
-    // The RAM table of route graphics, as big as the map that asks for most:
-    // see `route_gfx_buf` in runtime/far_ram.s. At least one entry, so the
-    // `.res` is never empty.
-    let route_gfx_max = r
-        .maps
-        .iter()
-        .filter_map(|m| m.sprite.as_ref().map(|s| s.route_gfx.len()))
-        .max()
-        .unwrap_or(0)
-        .max(1);
-
-    // Where the slot screen's names go.
-    let slot_names = slots.slot_names;
     let menu_counts = title_menu.map_or((0, 0), |menu| (menu.tiles.len(), menu.texts.len()));
-    let mut out = Inc::new(format!(
-        header!(),
-        maps = r
-            .maps
-            .iter()
-            .map(|m| format!("{} {}", m.id, m.name))
-            .collect::<Vec<_>>()
-            .join(", "),
-        map_count = r.maps.len(),
-        map_stride = MAP_STRIDE,
-        map_initial = r.start,
-        vram_above_map = VRAM_ABOVE_MAP,
-        map_layout = MAP_LAYOUT,
-        npc_stride = NPC_STRIDE,
-        npc_max = NPC_MAX,
-        npc_still = NPC_STILL,
-        ev_stride = EV_STRIDE,
-        ev_max = EV_MAX,
-        twin_stride = TWIN_STRIDE,
-        route_ev_max = ROUTE_EV_MAX,
-        page_bytes = PAGE_BYTES,
-        turn_none = TURN_NONE,
-        route_gfx_max = route_gfx_max,
-        header_lines = HEADER_LINES,
-        header_autoclose = HEADER_AUTO_CLOSE,
-        pause_frames = PAUSE_FRAMES,
-        var_refresh = VAR_REFRESH,
-        var_slot = VAR_SLOT_MAX,
-        anim_entry = ANIM_ENTRY_BYTES,
-        anim_sound = ANIM_SOUND,
-        anim_flash = ANIM_SCREEN_FLASH,
-        key_wait = KEY_WAIT,
-        key_dirs = KEY_DIRS,
-        key_decision = KEY_DECISION,
-        key_cancel = KEY_CANCEL,
-        key_starts = KEY_START,
-        key_value_decision = KEY_VALUE_DECISION,
-        key_value_cancel = KEY_VALUE_CANCEL,
-        key_value_up = KEY_VALUE_DIR[0],
-        key_value_right = KEY_VALUE_DIR[1],
-        key_value_left = KEY_VALUE_DIR[3],
-        key_value_down = KEY_VALUE_DIR[2],
-        picture_obj_stride = OBJ_SIDE,
-        picture_row_stride = (4 * GRID),
-        rain_drops_max = RAIN_DROPS.iter().copied().max().unwrap_or(0),
-        rain_drops_0 = RAIN_DROPS[0],
-        rain_drops_1 = RAIN_DROPS[1],
-        rain_drops_2 = RAIN_DROPS[2],
-        rain_life = RAIN_LIFE,
-        rain_born = RAIN_SPAWN,
-        rain_seed = RAIN_SEED,
-        weather_rain = WEATHER_RAIN,
-        weather_sand = WEATHER_SAND,
-        items_n = ITEMS_N,
-        item_max = ITEM_MAX,
-        variables_n = variables_n,
-        var_add = VAR_ADD,
-        var_variable = VAR_VARIABLE,
-        var_random = VAR_RANDOM,
-        var_other = VAR_OTHER,
-        var_character = VAR_CHARACTER,
-        character_x = CHARACTER_X,
-        character_y = CHARACTER_Y,
-        var_actor = VAR_ACTOR,
-        cell_y = CELL_Y,
-        cell_refresh = CELL_REFRESH,
-        random_seed = RANDOM_SEED,
-        enc_seed = ENC_SEED,
-        timer_set_var = TIMER_SET_VAR,
-        timer_slot = TIMER_SLOT,
-        cond_timer = COND_TIMER,
-        cond_gold = COND_GOLD,
-        cond_item = COND_ITEM,
-        cond_actor = COND_ACTOR,
-        cond_actor_skill = COND_ACTOR_SKILL,
-        cond_actor_equipment = COND_ACTOR_EQUIPMENT,
-        cond_actor_hp = COND_ACTOR_HP,
-        cond_actor_state = COND_ACTOR_STATE,
-        gold_max = GOLD_MAX,
-        pan_lock = PAN_LOCK,
-        pan_unlock = PAN_UNLOCK,
-        pan_run = PAN_SHIFT,
-        pan_return = PAN_RETURN,
-        timer_set = TIMER_SET,
-        timer_start = TIMER_START,
-        timer_x = TIMER_X,
-        timer_y = TIMER_Y,
-        timer_glyph_w = TIMER_GLYPH_W,
-        timer_two_points = (TIMER_GLYPHS - 1),
-        timer_frames = FRAMES_PER_SECOND,
-        more_timer = TIMER_EXTRA_FRAMES,
-        flash_max = FLASH_MAX,
-        parallel_max = PARALLEL_MAX,
-        trigger_auto = TRIGGER_AUTOSTART,
-        trigger_action = TRIGGER_ACTION,
-        trigger_touches_hero = TRIGGER_TOUCH_HERO,
-        trigger_collision = TRIGGER_COLLISION,
-        trigger_parallel = TRIGGER_PARALLEL,
-        frames_per_cell = FRAMES_PER_CELL,
-        route_frequency = ROUTE_FREQUENCY,
-        route_wait = ROUTE_WAIT_FRAMES,
-        jump_step = JUMP_STEP,
-        tint_neutral = NEUTRAL_TINT,
-        fade_load_tick = FADE_RAMP,
-        fade_total = FADE_TOTAL,
-        fade_ramp = FADE_RAMP,
-        fade_load = FADE_RAMP,
-        brightness_max = BRIGHTNESS_MAX,
-        transition_mosaic = TRANSITION_MOSAIC,
-        transition_cutoff = TRANSITION_CUT,
-        light_r = LUMA_R,
-        light_g = LUMA_G,
-        light_b = LUMA_B,
-        switch_bytes = switch_bytes(r.switch_top)?,
-        party_max = PARTY_MAX,
-        party_initial_n = r.party.len(),
-        actor_bytes = ACTOR_BYTES,
-        actor_colors = ACTOR_COLORS,
-        obj_colors = OBJ_COLORS,
-        hero_layer = LAYER_SAME,
-        hero_priority = OBJ_PRIORITY,
-        layer_above = LAYER_ABOVE,
-        npc_priority = OBJ_PRIORITY,
-        npc_priority_above = OBJ_PRIORITY_ABOVE,
-        cgram_base = cgram_reserved(r.window_colors),
-        window_cgadd = (WINDOW_PALETTE as usize * COLORS_PER_PALETTE),
-        window_tiles = (window.tiles.len() / 32),
-        window_rows_ = t.n("WINDOW_ROWS_INC"),
-        text_window_cols = t.n("WINDOW_COLS_INC"),
-        window_text_base = window.base,
-        window_text_row = t.n("WINDOW_TEXT_ROW"),
-        window_text_rows = t.n("WINDOW_TEXT_ROWS"),
-        window_text_col = t.n("WINDOW_TEXT_COL"),
-        window_text_cols = t.n("WINDOW_TEXT_COLS"),
-        message_width = t.n("MESSAGE_WIDTH"),
-        font_height = t.n("FONT_HEIGHT"),
-        font_width = t.n("FONT_WIDTH"),
-        font_shadow = window.shadow,
-        font_pre_rows = t.n("FONT_PRE_ROWS"),
-        font_pre_char = t.n("FONT_PRE_CHAR"),
-        choice_indent = t.n("CHOICE_INDENT"),
-        msg_face_row = t.n("MSG_FACE_ROW"),
-        msg_face_col_left = t.n("MSG_FACE_COL_LEFT"),
-        msg_face_col_right = t.n("MSG_FACE_COL_RIGHT"),
-        msg_face_text_x = t.n("MSG_FACE_TEXT_X"),
-        msg_face_right_x = t.n("MSG_FACE_RIGHT_X"),
-        window_arrow_row = t.n("WINDOW_ARROW_ROW"),
-        window_arrow_col = t.n("WINDOW_ARROW_COL"),
-        window_arrow_cells = t.n("WINDOW_ARROW_CELLS"),
-        anim_families = FAMILIES.len(),
-        anim_stride = ANIM_STRIDE,
-        anim_fam_stride = ANIM_FAM_STRIDE,
-        water_frames = WATER_FRAMES_SLOW,
-        water_drawings = FAMILIES[0].2,
-        water_cycle_n = WATER_CYCLE,
-        animated_frames = ANIMATED_FRAMES,
-        animated_steps = ANIMATED_STEPS,
-        bytes_per_tile = BYTES_PER_TILE,
-        title_tiles = title.map_or(0, |full| full.tiles),
-        title_bpp = title.map_or(8, |full| full.bpp),
-        title_menu_cgram = MENU_CGRAM,
-        title_menu_tiles = menu_counts.0,
-        title_menu_n = menu_counts.1,
-        slot_vram = SLOT_VRAM,
-        slot_map = SLOT_MAP,
-        sram_slots_n = slots.rows.len(),
-        slot_tiles = slots.tiles.len(),
-        slot_menu_tiles = slots.menu_tiles,
-        slot_names_first = slot_names.0,
-        slot_names_end = slot_names.1,
-        slot_hdr_row = (t.n("HEADER_Y").div_euclid(cell)),
-        slot_hdr_rows = t.n("HEADER_ROWS"),
-        slot_hdr_cells = (t.n("HEADER_ROWS") * cols),
-        slot_row0 = (t.n("SLOT_Y").div_euclid(cell)),
-        slot_jump = (t.n("SLOT_STEP").div_euclid(cell)),
-        slot_rows = t.n("SLOT_ROWS"),
-        slot_cells = (t.n("SLOT_ROWS") * cols),
-        slot_hdr_vram = (t.n("HEADER_Y").div_euclid(cell) * 32),
-        slot_faces_max = t.n("FACES_MAX"),
-        slot_face_cols = t.n("FACE_CELLS"),
-        slot_face_rows = t.n("FACE_CELLS"),
-        slot_name_cols = t.n("NAME_COLS"),
-        slot_text_width = SLOT_TEXT_WIDTH,
-        slot_text_level = SLOT_TEXT_LEVEL,
-        slot_text_max = slot_text_max,
-        slot_level_digits = t.n("LEVEL_DIGITS"),
-        slot_level_ofs =
-            ((t.n("LEVEL_ROW") - t.n("NAME_ROW")) * 32 + t.n("LEVEL_COL") - t.n("NAME_COL")),
-        glyph_digit_0 = ((i64::from(b'0') - t.n("ITEM_FIRST_CHAR")) * 4),
-        slot_actors_n = (faces
-            .keys()
-            .copied()
-            .chain(r.actors.iter().copied())
-            .max()
-            .unwrap_or(-1)
-            .max(-1)
-            + 1),
-        slot_cgram_n = (slots.palettes.len() * MENU_CGRAM),
-        title_menu_cgram_again = MENU_CGRAM,
-    ));
+    let mut out = Inc::new(header(r, window, menu_counts, variables_n)?);
 
     out.push_str(&for_readers(&t, &bs));
 
@@ -913,14 +706,12 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
     }
     out.push_str(&per_map.offsets);
     out.push_str("\n\n");
-    out.push_str(&format!(
-        "; Whether L and R change the hero's speed: see `hero_speed_keys.s`.\nHERO_SPEED_KEYS = {}\n\n",
-        u8::from(r.speed_keys)
-    ));
-    out.push_str(&format!(
-        "; Whether Select walks the hero through everything: see `phasing.s`.\nDEBUG_PHASING = {}\n\n",
-        u8::from(r.phasing)
-    ));
+    out.line("; Whether L and R change the hero's speed: see `hero_speed_keys.s`.");
+    out.constant("HERO_SPEED_KEYS", u8::from(r.speed_keys));
+    out.line("");
+    out.line("; Whether Select walks the hero through everything: see `phasing.s`.");
+    out.constant("DEBUG_PHASING", u8::from(r.phasing));
+    out.line("");
     // Only in a cartridge where some `Teleport` asks for a facing: one where
     // none does —every RM2k game's— gets the same `.inc` as before there was
     // one, and its runtime only the opcode's entry in the dispatch. See
@@ -935,11 +726,9 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
     // without gets the same `.inc` as before there was one, and its runtime
     // only the two opcodes' entries in the dispatch. See show_window.s.
     if r.window_slots > 0 {
-        out.push_str(&format!(
-            "; The game's ShowWindows: a slot per window id. See show_window.s.\n\
-             SHOW_WINDOW_SLOTS = {}\n\n",
-            r.window_slots
-        ));
+        out.line("; The game's ShowWindows: a slot per window id. See show_window.s.");
+        out.constant("SHOW_WINDOW_SLOTS", r.window_slots);
+        out.line("");
     }
     // Only in a test cartridge that asks for it: the probe costs cycles in
     // every vblank, so the ROM that gets played does not carry it. See
@@ -1007,14 +796,10 @@ fn font_section(out: &mut Inc, screens: &Answer) -> Result<()> {
     for (phase, data) in font.prerender.iter().enumerate() {
         out.block(format!("font_pre{phase}"), data);
     }
-    out.push_str(&format!(
-        "; The console's glyphs, and where a box's letter k is: glyph\n\
-         ; FONT_LETTERS_AT + k of the font, past the screens' own.\n\
-         FONT_CONSOLE_GLYPHS = {}\n\
-         FONT_LETTERS_AT = {}\n",
-        rm2k_snes_text::font::CONSOLE_GLYPHS,
-        font.letters_at
-    ));
+    out.line("; The console's glyphs, and where a box's letter k is: glyph");
+    out.line("; FONT_LETTERS_AT + k of the font, past the screens' own.");
+    out.constant("FONT_CONSOLE_GLYPHS", rm2k_snes_text::font::CONSOLE_GLYPHS);
+    out.constant("FONT_LETTERS_AT", font.letters_at);
     // And each letter the text screens carry, by its code point: the
     // glyph a screen's byte names, less 32. No byte of the ROM: a test
     // reads them from the symbols to decode what a screen wrote. The
@@ -1026,11 +811,8 @@ fn font_section(out: &mut Inc, screens: &Answer) -> Result<()> {
     // to take back to the window's numbering, and without the symbol its
     // code is not assembled.
     if !shown.letters.is_empty() {
-        out.push_str(&format!(
-            "; The letters the text screens reach, from FONT_LETTERS_AT.\n\
-             FONT_SCREEN_LETTERS = {}\n",
-            shown.letters.len()
-        ));
+        out.line("; The letters the text screens reach, from FONT_LETTERS_AT.");
+        out.constant("FONT_SCREEN_LETTERS", shown.letters.len());
     }
     for (k, c) in shown.letters.iter().enumerate() {
         if rm2k_snes_text::exfont::is_half(*c) {
@@ -1086,14 +868,14 @@ fn window_section(
     // because `prime_line` reads them all the same way.
     // How many: the runtime reads the pieces through `window_systems` only
     // when there are more than one —see `window_system.s`—.
-    out.push_str(&format!("WINDOW_SYSTEMS = {}\n", windows.len()));
+    out.constant("WINDOW_SYSTEMS", windows.len());
     // How many wide variables the cartridge has: the event compiler lists
     // their high words' slots with the variable's number negated. Without
     // any, the runtime leaves out the code that compares them —see
     // `OP_IF_WIDE` in number_input.s—, which a cartridge tight in `FAR3`
     // has no room for.
     let wide = r.variables.iter().filter(|(v, _)| *v < 0).count();
-    out.push_str(&format!("WIDE_VARIABLES = {wide}\n"));
+    out.constant("WIDE_VARIABLES", wide);
     let one_line = windows.iter().all(|w| Backdrop::of(w, t).is_one_line());
     for (k, w) in windows.iter().enumerate() {
         window_pieces(out, r, w, t, &system_suffix(k), one_line)?;
@@ -1114,14 +896,11 @@ fn window_section(
     out.block("messages", &r.messages);
     // How big it is and how big it can be, for the space a build measures: the operand
     // of `OP_MESSAGE` is sixteen bits, in steps of `MESSAGES_STEP`.
-    out.push_str(&format!(
-        "MESSAGES_BYTES = {}\nMESSAGES_CAP = {}\n",
-        r.messages.len(),
-        0x10000 * MESSAGES_STEP
-    ));
+    out.constant("MESSAGES_BYTES", r.messages.len());
+    out.constant("MESSAGES_CAP", 0x10000 * MESSAGES_STEP);
     // The pairs its letters are written with, for `message_tick`.
     out.block("message_pairs", &r.message_pairs.table);
-    out.push_str(&format!("MESSAGE_PAIR_FIRST = {}\n", r.message_pairs.first));
+    out.constant("MESSAGE_PAIR_FIRST", r.message_pairs.first);
     message_faces(out, &r.faces)?;
     Ok(())
 }
@@ -1136,13 +915,10 @@ pub const MESSAGE_FACE_BYTES: usize = 36 * 32 + 15 * 2;
 /// table of long pointers `OP_FACE` indexes, `message_face_ptr`. `faces.rs`
 /// in `rm2k-snes-screens` says what each one holds.
 fn message_faces(out: &mut Inc, faces: &[MessageFace]) -> Result<()> {
-    out.push_str(&format!(
-        "; The faces of the message window: `MESSAGE_FACES` of `MESSAGE_FACE_BYTES`\n\
-         ; each, and a long pointer to each one. See the runtime's message_face.s.\n\
-         MESSAGE_FACES = {}\nMESSAGE_FACE_BYTES = {}\n",
-        faces.len(),
-        MESSAGE_FACE_BYTES
-    ));
+    out.line("; The faces of the message window: `MESSAGE_FACES` of `MESSAGE_FACE_BYTES`");
+    out.line("; each, and a long pointer to each one. See the runtime's message_face.s.");
+    out.constant("MESSAGE_FACES", faces.len());
+    out.constant("MESSAGE_FACE_BYTES", MESSAGE_FACE_BYTES);
     for (k, face) in faces.iter().enumerate() {
         if face.tiles.len() != 36 * 32 || face.palette.len() != 15 {
             return Err(Bad::new(format!(
@@ -1335,15 +1111,15 @@ fn window_pieces(
             gold_block.extend(text_inks(window)?);
         }
         if suffix.is_empty() {
-            out.push_str(&format!(
-                "; The gold window: its size, where its number ends and its text's top,\n\
-                 ; in pixels. See the runtime's gold_window.s.\n\
-                 GOLD_WIDTH = {}\nGOLD_HEIGHT = {}\nGOLD_RIGHT = {}\nGOLD_TEXT_Y = {}\n\
-                 ; The window's entry a box's ink takes, 0 if its boxes type no\n\
-                 ; colour but 0. See the runtime's message_pace.s.\n\
-                 TEXT_INK_ENTRY = {}\n",
-                gold.width, gold.height, gold.right, gold.text_y, window.ink,
-            ));
+            out.line("; The gold window: its size, where its number ends and its text's top,");
+            out.line("; in pixels. See the runtime's gold_window.s.");
+            out.constant("GOLD_WIDTH", gold.width);
+            out.constant("GOLD_HEIGHT", gold.height);
+            out.constant("GOLD_RIGHT", gold.right);
+            out.constant("GOLD_TEXT_Y", gold.text_y);
+            out.line("; The window's entry a box's ink takes, 0 if its boxes type no");
+            out.line("; colour but 0. See the runtime's message_pace.s.");
+            out.constant("TEXT_INK_ENTRY", window.ink);
         }
         out.block(format!("window_gold{suffix}"), &gold_block);
     }
@@ -1355,7 +1131,7 @@ fn window_pieces(
     let backdrop = Backdrop::of(window, t);
     let backdrop_lines = if one_line { 1 } else { backdrop.lines };
     if suffix.is_empty() {
-        out.push_str(&format!("WINDOW_BACKDROP_LINES = {backdrop_lines}\n"));
+        out.constant("WINDOW_BACKDROP_LINES", backdrop_lines);
     }
     out.block(
         format!("window_backdrop{suffix}"),
@@ -1446,7 +1222,7 @@ const GOLD_TILES: usize = crate::record::GOLD_OBJ_TILES;
 fn window_systems_table(out: &mut Inc, systems: usize) {
     let bytes = WINDOW_SYSTEM_BYTES;
     out.line("; The message window of each System, for `window_select`.");
-    out.line(&format!("WINDOW_SYSTEM_BYTES = {bytes}"));
+    out.constant("WINDOW_SYSTEM_BYTES", bytes);
     out.declare("window_systems", systems * bytes);
     for k in 0..systems {
         let suffix = system_suffix(k);
@@ -1738,7 +1514,7 @@ const COMMON_TILE: usize = 32;
 /// each is judged alone. The log says on how many maps each one fits.
 fn picture_common_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> Result<()> {
     let sets = &r.common_pictures;
-    out.push_str(&format!("PICTURE_SETS = {}\n", sets.len()));
+    out.constant("PICTURE_SETS", sets.len());
     if sets.is_empty() {
         out.block("picture_sets", &[0]);
         out.block("picture_common_maps", &[0]);
@@ -1823,10 +1599,10 @@ fn picture_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> Result<(
     out.push_str(
         "\n; --- the ShowPicture pictures: see `picture_tables` in rm2k-snes-mapdata ---\n",
     );
-    out.push_str(&format!("PICTURE_ENTRY = {PICTURE_ENTRY}\n"));
+    out.constant("PICTURE_ENTRY", PICTURE_ENTRY);
     let (maps, mut data) = picture_tables(&r.maps)?;
     let common = common_entries(&r.common_pictures, &mut data)?;
-    out.push_str(&format!("PICTURE_COMMON = {common}\n"));
+    out.constant("PICTURE_COMMON", common);
     out.block("picture_maps", &maps);
     out.block("picture_data", &data);
     picture_common_section(out, r, notes)?;
@@ -1953,10 +1729,8 @@ pub fn big_tilemap(rows: usize, cells: &[u16], wider: bool) -> Result<(Vec<u16>,
 /// See `big_picture.s` in the runtime.
 fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
     out.push_str("\n; --- the big pictures: see `big_pictures_section` in rm2k-snes-mapdata ---\n");
-    out.push_str(&format!(
-        "BIG_PICTURES = {}\nBIG_ENTRY = {BIG_ENTRY}\n",
-        r.big_pictures.len()
-    ));
+    out.constant("BIG_PICTURES", r.big_pictures.len());
+    out.constant("BIG_ENTRY", BIG_ENTRY);
     if r.big_pictures.is_empty() {
         out.block("big_table", &[0]);
         return Ok(());
@@ -2114,32 +1888,30 @@ fn animations_section(out: &mut Inc, r: &Emit) -> Result<()> {
     let mut list: Vec<&crate::request::BattleAnimation> = a.list.iter().collect();
     list.sort_by_key(|x| x.number);
     let cap = list.last().map_or(1, |x| x.number + 1);
-    let mut lines: Vec<String> = vec![
-        "\n; --- the drawing of the battle animations ---".into(),
-        ";".into(),
-        "; The box is a single one for the whole ROM and the reason is in".into(),
-        "; rm2k-snes-convert's animations.rs: four 32x32 objects in one row of blocks".into(),
-        "; of the name grid, which is the most that fits in the sprite VRAM".into(),
-        "; map 2 has left free. What changes per map is where that row lands".into(),
-        "; and with which palette, and that goes in `anim_battle_split`,".into(),
-        "; one byte per map.".into(),
-        format!("ANIM_B_BOX    = {}", a.side),
-        format!("ANIM_B_OBJ    = {}", a.obj),
-        format!("ANIM_B_OBJECTS = {}", a.objects),
-        format!("ANIM_B_TILES  = {}", a.tiles),
-        format!("ANIM_B_BYTES  = {}", a.tiles * 32),
-        "ANIM_B_STRIDE = 8".into(),
-        "; How high an animation number `anim_battle` reaches: the bytecode".into(),
-        "; carries the RM2k number as is and a larger one isn't in the table,".into(),
-        "; so the ROM compares it before reading it.".into(),
-        format!("ANIM_B_MAX    = {cap}"),
-        "; The center of the screen, which is where the ones with scope".into(),
-        "; `Scope_screen` land: `DrawAt(screen_width / 2, screen_height / 2)`.".into(),
-        format!("ANIM_B_CENTER_X = {}", a.screen[0] / 2),
-        format!("ANIM_B_CENTER_Y = {}", a.screen[1] / 2),
-        format!("ANIM_B_NO       = ${ANIM_NO_DRAWING:02X}"),
-        format!("ANIM_B_SCREEN = ${ANIM_TARGET_SCREEN:02X}"),
-    ];
+    out.line("\n; --- the drawing of the battle animations ---");
+    out.line(";");
+    out.line("; The box is a single one for the whole ROM and the reason is in");
+    out.line("; rm2k-snes-convert's animations.rs: four 32x32 objects in one row of blocks");
+    out.line("; of the name grid, which is the most that fits in the sprite VRAM");
+    out.line("; map 2 has left free. What changes per map is where that row lands");
+    out.line("; and with which palette, and that goes in `anim_battle_split`,");
+    out.line("; one byte per map.");
+    out.constant("ANIM_B_BOX", a.side);
+    out.constant("ANIM_B_OBJ", a.obj);
+    out.constant("ANIM_B_OBJECTS", a.objects);
+    out.constant("ANIM_B_TILES", a.tiles);
+    out.constant("ANIM_B_BYTES", a.tiles * 32);
+    out.line("ANIM_B_STRIDE = 8");
+    out.line("; How high an animation number `anim_battle` reaches: the bytecode");
+    out.line("; carries the RM2k number as is and a larger one isn't in the table,");
+    out.line("; so the ROM compares it before reading it.");
+    out.constant("ANIM_B_MAX", cap);
+    out.line("; The center of the screen, which is where the ones with scope");
+    out.line("; `Scope_screen` land: `DrawAt(screen_width / 2, screen_height / 2)`.");
+    out.constant("ANIM_B_CENTER_X", a.screen[0] / 2);
+    out.constant("ANIM_B_CENTER_Y", a.screen[1] / 2);
+    out.constant("ANIM_B_NO", hex(2, ANIM_NO_DRAWING));
+    out.constant("ANIM_B_SCREEN", hex(2, ANIM_TARGET_SCREEN));
     let slot_of: HashMap<i64, usize> = list
         .iter()
         .enumerate()
@@ -2148,7 +1920,7 @@ fn animations_section(out: &mut Inc, r: &Emit) -> Result<()> {
     let numbered: Vec<u8> = (0..cap)
         .map(|n| slot_of.get(&n).map_or(0xFF, |&k| k as u8))
         .collect();
-    lines.push(block("anim_battle", &numbered));
+    out.block("anim_battle", &numbered);
     let mut table = Vec::new();
     let mut first = 0usize;
     for x in &list {
@@ -2166,7 +1938,7 @@ fn animations_section(out: &mut Inc, r: &Emit) -> Result<()> {
         ]);
         first += x.frames.len();
     }
-    lines.push(block("anim_battle_table", &table));
+    out.block("anim_battle_table", &table);
     let mut cgram = Vec::new();
     for x in &list {
         let mut colors = vec![[0u8, 0, 0]];
@@ -2174,37 +1946,30 @@ fn animations_section(out: &mut Inc, r: &Emit) -> Result<()> {
         colors.resize(colors.len().max(COLORS_PER_PALETTE), [0, 0, 0]);
         cgram.extend(cgram_bytes(&colors));
     }
-    lines.push(block("anim_battle_cgram", &cgram));
+    out.block("anim_battle_cgram", &cgram);
     // The pointers, declared with `.block` like the page table's: the
     // console reads it with a 24-bit pointer. Each frame is an LZ2 stream,
     // which `anim_frame_build` decompresses when the frame is due: one
     // frame at a time and not the whole animation, so that starting one
     // does not stop the map for frames while a big one decompresses.
-    let mut pointers = vec![
-        format!(".block {}", 4 * first),
-        "anim_battle_frames:".to_string(),
-    ];
+    out.declare("anim_battle_frames", 4 * first);
     let mut frames: Vec<Vec<u8>> = Vec::new();
     for x in &list {
         for (k, frame) in x.frames.iter().enumerate() {
-            pointers.push(format!("    .dword anim_battle_{}_{k}", x.number));
+            out.line(&format!("    .dword anim_battle_{}_{k}", x.number));
             frames.push(frame_without_gaps(frame, a.tiles as usize));
         }
     }
-    lines.push(pointers.join("\n"));
     // Where they land: two places, one for the frame being built and one for
     // the previous one, whose tiles are erased first. The largest a frame
     // can be is every tile of the box with its number, and the `$FF`.
-    lines.push(format!(
-        "ANIM_B_FRAME_MAX = {}",
-        (a.tiles as usize) * 33 + 1
-    ));
+    out.constant("ANIM_B_FRAME_MAX", (a.tiles as usize) * 33 + 1);
     let refs: Vec<&[u8]> = frames.iter().map(Vec::as_slice).collect();
     let mut streams = crate::compress::compress_many(&refs)?.into_iter();
     for x in &list {
         for k in 0..x.frames.len() {
             let stream = streams.next().expect("one stream per frame");
-            lines.push(block(&format!("anim_battle_{}_{k}", x.number), &stream));
+            out.block(format!("anim_battle_{}_{k}", x.number), &stream);
         }
     }
     // Per map, where and with which palette it is drawn: bit 7 "drawn
@@ -2225,9 +1990,7 @@ fn animations_section(out: &mut Inc, r: &Emit) -> Result<()> {
             }
         })
         .collect();
-    lines.push(block("anim_battle_split", &split));
-    out.push_str(&lines.join("\n"));
-    out.push('\n');
+    out.block("anim_battle_split", &split);
     Ok(())
 }
 
@@ -2255,10 +2018,10 @@ fn title_section(out: &mut Inc, menu: Option<&rm2k_snes_screens::answer::Title>)
 
 fn full_screens_section(out: &mut Inc, r: &Emit) -> Result<()> {
     out.push_str("\n; --- the full screens ---\n");
-    out.push_str(&format!(
-        "GAME_OVER_TILES = {}\n",
-        r.game_over.as_ref().map_or(0, |g| g.tiles)
-    ));
+    out.constant(
+        "GAME_OVER_TILES",
+        r.game_over.as_ref().map_or(0, |g| g.tiles),
+    );
     let mut rows = Vec::new();
     if let Some(g) = &r.game_over {
         rows.push(("GAME_OVER", "game_over_lz2", g));
@@ -2442,17 +2205,13 @@ impl Rest<'_> {
             }
         }
         out.block("ba_win_bars", &records);
-        out.push_str(&format!(
-            "BA_WIN_TILES      = {}\nBA_WIN_FIRST      = {}\nBA_WIN_CGRAM      = {}\nBA_WIN_COLORS     = {}\n\
-             BA_WIN_BAND_ROW   = {}\nBA_WIN_BAND_ROWS  = {}\nBA_WIN_HELP_ROWS  = {}\n",
-            bw.tiles.len(),
-            bw.first,
-            bw.cgram,
-            bw.colors.len(),
-            bw.band_row,
-            bw.band.first().map_or(0, Vec::len) / 32,
-            bw.help.len() / 32
-        ));
+        out.constant("BA_WIN_TILES", bw.tiles.len());
+        out.constant("BA_WIN_FIRST", bw.first);
+        out.constant("BA_WIN_CGRAM", bw.cgram);
+        out.constant("BA_WIN_COLORS", bw.colors.len());
+        out.constant("BA_WIN_BAND_ROW", bw.band_row);
+        out.constant("BA_WIN_BAND_ROWS", bw.band.first().map_or(0, Vec::len) / 32);
+        out.constant("BA_WIN_HELP_ROWS", bw.help.len() / 32);
         // The shop windows, on BG1 with their own base.
         let shop = &screens.shop_border;
         let ti_tiles = &shop.tiles;
@@ -2507,15 +2266,11 @@ impl Rest<'_> {
             .map(|b| b as u8)
             .collect();
         out.block("ti_layer_mode", &modes);
-        out.push_str(&format!(
-            "TI_BORDER_VRAM    = ${:04X}\nTI_BORDER_MAP     = ${:04X}\nTI_BORDER_TILES   = {}\n\
-             TI_BORDER_COLORS  = {}\nTI_BORDER_UP      = {}\n",
-            t.n("TI_VRAM"),
-            ti_map,
-            ti_tiles.len(),
-            ti_colors.len(),
-            shop.compact.top
-        ));
+        out.constant("TI_BORDER_VRAM", hex(4, t.n("TI_VRAM")));
+        out.constant("TI_BORDER_MAP", hex(4, ti_map));
+        out.constant("TI_BORDER_TILES", ti_tiles.len());
+        out.constant("TI_BORDER_COLORS", ti_colors.len());
+        out.constant("TI_BORDER_UP", shop.compact.top);
         // The shop's party: each possible member's three front frames,
         // twelve 4bpp tiles each, behind a pointer per member; its palette in
         // colour and in grey, sixteen colours each with the transparent one
@@ -2600,36 +2355,43 @@ impl Rest<'_> {
         }
         oam.resize(544, 0);
         out.block("ti_party_oam", &oam);
-        out.push_str(&format!(
-            "TI_PARTY_ACTORS   = {}\nTI_PARTY_TILE0    = {}\nTI_PARTY_VRAM     = ${:04X}\n\
-             TI_ARROW_TILE0    = {}\nTI_ARROW_VRAM     = ${:04X}\nTI_PARTY_MEMBERS  = {}\n\
-             TI_PARTY_X0       = {}\nTI_PARTY_Y0       = {}\nTI_PARTY_STEP     = {}\n\
-             TI_ARROW_DX       = {}\nTI_ARROW_DY       = {}\nTI_PARTY_RATE     = {}\n\
-             TI_FRAME_TILES    = {}\nTI_FRAME_COLS     = {}\nTI_ARROW_FRAMES   = {}\n\
-             TI_ARROW_UP       = {}\nTI_ARROW_SAME     = {}\nTI_ARROW_DOWN     = {}\n\
-             TI_ARROW_EQUIPPED = {}\nTI_LAYER_BUY      = {}\nTI_PARTY_ON       = {}\n",
-            n_party_actors,
-            party_tile0,
-            t.n("TI_VRAM") + party_tile0 * 16,
-            party_tile0 + t.n("TI_PARTY_MEMBERS") * 12,
-            t.n("TI_VRAM") + (party_tile0 + t.n("TI_PARTY_MEMBERS") * 12) * 16,
-            t.n("TI_PARTY_MEMBERS"),
-            t.n("TI_PARTY_X0"),
-            t.n("TI_PARTY_Y0"),
-            t.n("TI_PARTY_STEP"),
-            t.n("TI_ARROW_DX"),
-            t.n("TI_ARROW_DY"),
-            t.n("TI_PARTY_RATE"),
-            12,
-            3,
-            t.n("TI_ARROW_FRAMES"),
-            t.n("TI_ARROW_UP"),
-            t.n("TI_ARROW_SAME"),
-            t.n("TI_ARROW_DOWN"),
-            t.n("TI_ARROW_EQUIPPED"),
-            t.n("TI_LAYER_BUY"),
-            i64::from(party.on)
-        ));
+        out.constant("TI_PARTY_ACTORS", n_party_actors);
+        out.constant("TI_PARTY_TILE0", party_tile0);
+        out.constant("TI_PARTY_VRAM", hex(4, t.n("TI_VRAM") + party_tile0 * 16));
+        out.constant("TI_ARROW_TILE0", party_tile0 + t.n("TI_PARTY_MEMBERS") * 12);
+        out.constant(
+            "TI_ARROW_VRAM",
+            hex(
+                4,
+                t.n("TI_VRAM") + (party_tile0 + t.n("TI_PARTY_MEMBERS") * 12) * 16,
+            ),
+        );
+        t.consts(
+            out,
+            &[
+                "TI_PARTY_MEMBERS",
+                "TI_PARTY_X0",
+                "TI_PARTY_Y0",
+                "TI_PARTY_STEP",
+                "TI_ARROW_DX",
+                "TI_ARROW_DY",
+                "TI_PARTY_RATE",
+            ],
+        );
+        out.constant("TI_FRAME_TILES", 12);
+        out.constant("TI_FRAME_COLS", 3);
+        t.consts(
+            out,
+            &[
+                "TI_ARROW_FRAMES",
+                "TI_ARROW_UP",
+                "TI_ARROW_SAME",
+                "TI_ARROW_DOWN",
+                "TI_ARROW_EQUIPPED",
+                "TI_LAYER_BUY",
+            ],
+        );
+        out.constant("TI_PARTY_ON", i64::from(party.on));
         out.push_str("; --- the shop's party ends ---\n");
         // The End Game screen, whole: the "Yes" palette first.
         let end = &screens.end_game;
@@ -2643,17 +2405,13 @@ impl Rest<'_> {
             .map(|b| b as u8)
             .collect();
         out.block("end_ramp", &ramp);
-        out.push_str(&format!(
-            "END_TILES   = {}\nEND_ROW0    = {}\nEND_ROWS    = {}\nEND_ENTERS  = {}\nEND_NO      = {}\n\
-             END_FRAMES = {}\nEND_STEP_SONG = {}\n",
-            end_tiles.len(),
-            end.row0,
-            (end_rows.len() as i64).div_euclid(cols),
-            t.n("END_DEFAULT_CHOICE"),
-            t.n("END_NO"),
-            t.n("END_FADE_FRAMES"),
-            fade_step(t.n("END_SONG_FADE_MS"))
-        ));
+        out.constant("END_TILES", end_tiles.len());
+        out.constant("END_ROW0", end.row0);
+        out.constant("END_ROWS", (end_rows.len() as i64).div_euclid(cols));
+        out.constant("END_ENTERS", t.n("END_DEFAULT_CHOICE"));
+        t.consts(out, &["END_NO"]);
+        out.constant("END_FRAMES", t.n("END_FADE_FRAMES"));
+        out.constant("END_STEP_SONG", fade_step(t.n("END_SONG_FADE_MS")));
 
         // The texts the text screens compose, by index.
         let mut texts = Texts {
@@ -2818,7 +2576,7 @@ impl Rest<'_> {
         // The skills screen's level term, since 2026-10-12: after the
         // conditions', for the same reason they go last.
         let level_text = texts.add(&db_text(&shown, &term(db, "lvl_short")?));
-        out.push_str(&format!("SK_TXT_LEVEL = {level_text}\n"));
+        out.constant("SK_TXT_LEVEL", level_text);
         // And the terms of a skill's result lines, since 2026-10-20: after
         // that, for the same reason, and one after the other —see
         // `RESULT_TERMS`—.
@@ -2936,40 +2694,46 @@ impl Rest<'_> {
         let option_rows: Vec<i64> = (0..t.n("MENU_OPTIONS") + custom_n)
             .map(|n| (t.n("MENU_OPT_Y") + n * t.n("MENU_OPT_STEP")).div_euclid(cell))
             .collect();
-        out.push_str(&format!(
-            "MENU_OPTIONS      = {}\nMENU_EQUIPMENT    = {}\nMENU_SAVE         = {}\nMENU_END          = {}\n\
-             MENU_BLK_OPTION   = {}\nMENU_BLK_CURRENCY = {}\nMENU_BLK_ROW      = {}\nMENU_OPT_COLS     = {}\n\
-             MENU_CURRENCY_COLS = {}\nMENU_CURRENCY_VRAM = {}\nMENU_ACTOR_COLS   = {}\nMENU_ACTOR_ROWS   = {}\n\
-             MENU_ROWS_PARTY   = {}\nMENU_ACTORS_N     = {}\nMENU_HP_DIGITS    = {}\nMENU_HP_OFS       = {}\n\
-             MENU_FACE_CELLS   = {}\nMENU_NAME_COLS    = {}\nMENU_NAME_OFS = {}\nMENU_LEVEL_OFS    = {}\n\
-             MENU_MAX_DIGITS   = {}\nMENU_MAX_OFS      = {}\n",
-            t.n("MENU_OPTIONS"),
-            t.n("MENU_EQUIPMENT"),
-            t.n("MENU_SAVE"),
-            t.n("MENU_END"),
-            menu_option_block,
-            menu_currency_block,
-            menu_row_block,
-            t.n("MENU_OPT_COLS"),
-            t.n("MENU_CURRENCY_COLS"),
-            vram_cell(t.n("MENU_GOLD_Y").div_euclid(cell), t.n("MENU_CURRENCY_COL")),
-            t.n("MENU_ACTOR_COLS"),
-            t.n("MENU_ACTOR_ROWS"),
-            t.n("MENU_PARTY_ROWS"),
-            n_actors_slots,
-            t.n("MENU_HP_DIGITS"),
+        t.consts(
+            out,
+            &["MENU_OPTIONS", "MENU_EQUIPMENT", "MENU_SAVE", "MENU_END"],
+        );
+        out.constant("MENU_BLK_OPTION", menu_option_block);
+        out.constant("MENU_BLK_CURRENCY", menu_currency_block);
+        out.constant("MENU_BLK_ROW", menu_row_block);
+        t.consts(out, &["MENU_OPT_COLS", "MENU_CURRENCY_COLS"]);
+        out.constant(
+            "MENU_CURRENCY_VRAM",
+            vram_cell(
+                t.n("MENU_GOLD_Y").div_euclid(cell),
+                t.n("MENU_CURRENCY_COL"),
+            ),
+        );
+        t.consts(out, &["MENU_ACTOR_COLS", "MENU_ACTOR_ROWS"]);
+        out.constant("MENU_ROWS_PARTY", t.n("MENU_PARTY_ROWS"));
+        out.constant("MENU_ACTORS_N", n_actors_slots);
+        t.consts(out, &["MENU_HP_DIGITS"]);
+        out.constant(
+            "MENU_HP_OFS",
             t.n("MENU_HP_ROW") * 32 + t.n("MENU_HP_COL") - t.n("MENU_ACTOR_COL"),
-            t.n("FACE_CELLS"),
-            t.n("MENU_NAME_COLS"),
+        );
+        out.constant("MENU_FACE_CELLS", t.n("FACE_CELLS"));
+        t.consts(out, &["MENU_NAME_COLS"]);
+        out.constant(
+            "MENU_NAME_OFS",
             t.n("MENU_NAME_ROW") * 32 + t.n("MENU_NAME_COL") - t.n("MENU_ACTOR_COL"),
+        );
+        out.constant(
+            "MENU_LEVEL_OFS",
             t.n("MENU_LEVEL_ROW") * 32 + t.n("MENU_LEVEL_COL") - t.n("MENU_ACTOR_COL"),
-            t.n("MENU_MAX_DIGITS"),
-            t.n("MENU_HP_ROW") * 32 + t.n("MENU_MAX_COL") - t.n("MENU_ACTOR_COL")
-        ));
-        out.push_str(&format!(
-            "MENU_CUSTOM = {custom_n}\nMENU_ROWS_MAX = {}\n",
-            t.n("MENU_OPTIONS") + custom_n
-        ));
+        );
+        t.consts(out, &["MENU_MAX_DIGITS"]);
+        out.constant(
+            "MENU_MAX_OFS",
+            t.n("MENU_HP_ROW") * 32 + t.n("MENU_MAX_COL") - t.n("MENU_ACTOR_COL"),
+        );
+        out.constant("MENU_CUSTOM", custom_n);
+        out.constant("MENU_ROWS_MAX", t.n("MENU_OPTIONS") + custom_n);
         let done: BTreeSet<i64> = ints(t.v("MENU_DONE"))?.into_iter().collect();
         out.bytes_unplaced(
             "menu_done",
@@ -3066,10 +2830,10 @@ impl Rest<'_> {
         out.block("target_bars", &bars(&compact.bars));
         out.block("menu_bar_cells", &words(&compact.menu_bar));
         let bar_at = compact.menu_bar_at;
-        out.push_str(&format!(
-            "MENU_BAR_ROW0 = {}\nMENU_BAR_ROWS = {}\nMENU_BAR_COL0 = {}\nMENU_BAR_COLS = {}\n",
-            bar_at.0, bar_at.1, bar_at.2, bar_at.3
-        ));
+        out.constant("MENU_BAR_ROW0", bar_at.0);
+        out.constant("MENU_BAR_ROWS", bar_at.1);
+        out.constant("MENU_BAR_COL0", bar_at.2);
+        out.constant("MENU_BAR_COLS", bar_at.3);
         // The pause menu's command cursor and the slot cursor, each on its
         // first row and over nothing, like the bar: see `alone` in
         // `rm2k-snes-screens`.
@@ -3088,10 +2852,10 @@ impl Rest<'_> {
             ),
         ] {
             out.block(name, &words(cells));
-            out.push_str(&format!(
-                "{prefix}_ROW0 = {}\n{prefix}_ROWS = {}\n{prefix}_COL0 = {}\n{prefix}_COLS = {}\n",
-                bar_at.0, bar_at.1, bar_at.2, bar_at.3
-            ));
+            out.constant(&format!("{prefix}_ROW0"), bar_at.0);
+            out.constant(&format!("{prefix}_ROWS"), bar_at.1);
+            out.constant(&format!("{prefix}_COL0"), bar_at.2);
+            out.constant(&format!("{prefix}_COLS"), bar_at.3);
         }
         out.block("target_cgram", &cgram_bytes(obj_colors));
         // The same choice for a skill: the cost's term over the count's,
@@ -3104,11 +2868,14 @@ impl Rest<'_> {
         out.block("target_all_rows", &bars(&skill.all_rows));
         let all_index: Vec<u8> = skill.all.iter().flatten().copied().collect();
         out.block("target_all", &all_index);
-        out.push_str(&format!(
-            "TARGET_TERM_ROW0 = {}\nTARGET_TERM_ROWS = {}\nTARGET_TERM_COL0 = {}\nTARGET_TERM_COLS = {}\n\
-             TARGET_ALL_ROW0 = {}\nTARGET_ALL_ROWS = {}\nTARGET_ALL_COL0 = {}\nTARGET_ALL_COLS = {}\n",
-            term_at.0, term_at.1, term_at.2, term_at.3, all_at.0, all_at.1, all_at.2, all_at.3
-        ));
+        out.constant("TARGET_TERM_ROW0", term_at.0);
+        out.constant("TARGET_TERM_ROWS", term_at.1);
+        out.constant("TARGET_TERM_COL0", term_at.2);
+        out.constant("TARGET_TERM_COLS", term_at.3);
+        out.constant("TARGET_ALL_ROW0", all_at.0);
+        out.constant("TARGET_ALL_ROWS", all_at.1);
+        out.constant("TARGET_ALL_COL0", all_at.2);
+        out.constant("TARGET_ALL_COLS", all_at.3);
         // Each medicine's name on the line on top, `TARGET_NAME_WIDTH`
         // letters, as the screens stage stored it: `target_text` there.
         let width = t.n("TARGET_NAME_WIDTH") as usize;
@@ -3147,62 +2914,60 @@ impl Rest<'_> {
             names.push(b' '); // a label over nothing would be no `.block`
         }
         out.block("target_names", &names);
-        out.push_str(&format!(
-            "TARGET_VRAM       = ${:04X}\nTARGET_MAP        = ${:04X}\nTARGET_TILES      = {}\n\
-             TARGET_CGRAM      = {}\nTARGET_COLORS     = {}\nTARGET_NAME_WIDTH = {}\n\
-             TARGET_NAME_VRAM = {}\nTARGET_COUNT_VRAM = {}\nTARGET_BAR_ROW0 = {}\n\
-             TARGET_BAR_ROWS = {}\nTARGET_BAR_COL0 = {}\nTARGET_BAR_COLS = {}\n\
-             TARGET_ROW_CELLS = {}\n",
-            t.n("TARGET_VRAM"),
-            t.n("TARGET_MAP"),
-            obj_tiles.len(),
-            t.n("TARGET_CGRAM"),
-            obj_colors.len(),
-            t.n("TARGET_NAME_WIDTH"),
+        out.constant("TARGET_VRAM", hex(4, t.n("TARGET_VRAM")));
+        out.constant("TARGET_MAP", hex(4, t.n("TARGET_MAP")));
+        out.constant("TARGET_TILES", obj_tiles.len());
+        t.consts(out, &["TARGET_CGRAM"]);
+        out.constant("TARGET_COLORS", obj_colors.len());
+        t.consts(out, &["TARGET_NAME_WIDTH"]);
+        out.constant(
+            "TARGET_NAME_VRAM",
             vram_cell(t.n("TARGET_NAME_ROW"), t.n("TARGET_NAME_COL")),
+        );
+        out.constant(
+            "TARGET_COUNT_VRAM",
             vram_cell(t.n("TARGET_COUNT_ROW"), t.n("TARGET_COUNT_COL")),
-            compact.row0,
-            compact.rows,
-            compact.col0,
-            compact.cols,
-            t.n("TARGET_ROW_CELLS")
-        ));
-        out.push_str(&format!(
-            "MENU_EXP_X        = {}\nMENU_EXP_NUM_X    = {}\nMENU_EXP_Y        = {}\nMENU_EXP_STEP     = {}\n\
-             MENU_EXP_DIGITS   = {}\nMENU_EXP_LETTERS  = {}\n",
-            t.n("MENU_EXP_X"),
+        );
+        out.constant("TARGET_BAR_ROW0", compact.row0);
+        out.constant("TARGET_BAR_ROWS", compact.rows);
+        out.constant("TARGET_BAR_COL0", compact.col0);
+        out.constant("TARGET_BAR_COLS", compact.cols);
+        t.consts(out, &["TARGET_ROW_CELLS"]);
+        t.consts(out, &["MENU_EXP_X"]);
+        out.constant(
+            "MENU_EXP_NUM_X",
             t.n("MENU_EXP_X") + t.n("MENU_EXP_NUM_DX") - t.n("GLYPH_DX"),
-            t.n("MENU_EXP_Y") - t.n("GLYPH_DY"),
-            t.n("FONT_WIDTH"),
-            t.n("MENU_EXP_DIGITS"),
-            t.n("MENU_EXP_LETTERS")
-        ));
+        );
+        out.constant("MENU_EXP_Y", t.n("MENU_EXP_Y") - t.n("GLYPH_DY"));
+        out.constant("MENU_EXP_STEP", t.n("FONT_WIDTH"));
+        t.consts(out, &["MENU_EXP_DIGITS", "MENU_EXP_LETTERS"]);
         // The SP line, in cells on both screens: its letters, and on the
         // actor choice where its term goes, counted from a row's first
         // cell like the HP's —on the HP's line, see `TARGET_SP_COL`—. The
         // number follows the term: see `menu_sp_put`.
-        out.push_str(&format!(
-            "MENU_SP_LETTERS   = {}\nMENU_SP_TERM_CELLS = {}\nTARGET_SP_TERM_OFS = {}\n",
-            t.n("MENU_SP_LETTERS"),
-            t.n("MENU_SP_TERM_CELLS"),
-            t.n("MENU_HP_ROW") * 32 + t.n("TARGET_SP_COL") - t.n("TARGET_ACTOR_COL")
-        ));
+        t.consts(out, &["MENU_SP_LETTERS", "MENU_SP_TERM_CELLS"]);
+        out.constant(
+            "TARGET_SP_TERM_OFS",
+            t.n("MENU_HP_ROW") * 32 + t.n("TARGET_SP_COL") - t.n("TARGET_ACTOR_COL"),
+        );
         // The pause menu's list: three rows of nine cells from the first
         // row's cell, each actor painted there once; and the SP line in
         // cells, counted from the row's first cell like the HP's.
-        out.push_str(&format!(
-            "MENU_LIST_ROWS    = {}\nMENU_SHOWN        = {}\nMENU_LIST_HEIGHT  = {}\n\
-             MENU_LIST_VRAM    = {}\nMENU_SP_TERM_OFS  = {}\nMENU_SP_NUM_OFS   = {}\n\
-             MENU_ARROW_X      = {}\nMENU_ARROW_Y      = {}\n",
-            t.n("MENU_LIST_ROWS"),
-            t.n("MENU_SHOWN"),
-            t.n("MENU_LIST_ROWS") * cell,
+        t.consts(out, &["MENU_LIST_ROWS", "MENU_SHOWN"]);
+        out.constant("MENU_LIST_HEIGHT", t.n("MENU_LIST_ROWS") * cell);
+        out.constant(
+            "MENU_LIST_VRAM",
             i64::from(SLOT_MAP) + t.n("MENU_ACTOR_COL"),
+        );
+        out.constant(
+            "MENU_SP_TERM_OFS",
             t.n("MENU_SP_ROW") * 32 + t.n("MENU_SP_X") / cell - t.n("MENU_ACTOR_COL"),
+        );
+        out.constant(
+            "MENU_SP_NUM_OFS",
             t.n("MENU_SP_ROW") * 32 + t.n("MENU_HP_COL") - t.n("MENU_ACTOR_COL"),
-            t.n("MENU_ARROW_X"),
-            t.n("MENU_ARROW_Y")
-        ));
+        );
+        t.consts(out, &["MENU_ARROW_X", "MENU_ARROW_Y"]);
         self.menu_states(out, t, &slots.states)?;
         // Each actor's text, in ASCII: the name with trailing spaces, the
         // two digits of the level and max HP, in one row per actor.
@@ -3250,13 +3015,11 @@ impl Rest<'_> {
                 renamed_actors.push(*a);
             }
         }
-        out.push_str(&format!(
-            "; The actors some ChangeHeroName renames, in the order of their\n\
-             ; first rename: each one's place is its byte of ACTOR_NAME. And the\n\
-             ; row of slot_actor_text the first rename's name is in.\n\
-             NAME_SLOTS = {}\nSLOT_TEXT_ROWS = {n_actors_slots}\n",
-            renamed_actors.len()
-        ));
+        out.line("; The actors some ChangeHeroName renames, in the order of their");
+        out.line("; first rename: each one's place is its byte of ACTOR_NAME. And the");
+        out.line("; row of slot_actor_text the first rename's name is in.");
+        out.constant("NAME_SLOTS", renamed_actors.len());
+        out.constant("SLOT_TEXT_ROWS", n_actors_slots);
         out.words("name_actor", renamed_actors.iter().copied());
         out.bytes("slot_actor_text", or_zero(decimal(strip)));
         out.push_str(".segment \"TABLES\"\n");
@@ -3381,18 +3144,18 @@ impl Rest<'_> {
             attr.push(i64::from(ink.palette) << 10);
             cgram.extend(ink.cgram.iter().map(|&w| i64::from(w)));
         }
-        out.push_str(&format!(
-            "; The party's conditions, where the rows say Normal.\n\
-             MENU_STATE_OFS    = {}\nMENU_STATE_COLS   = {cols}\nSLOT_SHADOW       = {}\n\
-             SLOT_GRAY_SHADOW  = {}\nSTATE_NAMES_N     = {}\nSTATE_NAME_W      = {width}\n\
-             STATE_INKS_N      = {}\nSK_STATE_PALETTE  = {}\n",
+        out.line("; The party's conditions, where the rows say Normal.");
+        out.constant(
+            "MENU_STATE_OFS",
             t.n("MENU_LEVEL_ROW") * 32 + t.n("MENU_STATE_COL") - t.n("MENU_ACTOR_COL"),
-            states.shadow,
-            states.gray_shadow,
-            names.len(),
-            inks.len(),
-            t.n("SK_STATE_PALETTE"),
-        ));
+        );
+        out.constant("MENU_STATE_COLS", cols);
+        out.constant("SLOT_SHADOW", states.shadow);
+        out.constant("SLOT_GRAY_SHADOW", states.gray_shadow);
+        out.constant("STATE_NAMES_N", names.len());
+        out.constant("STATE_NAME_W", width);
+        out.constant("STATE_INKS_N", inks.len());
+        t.consts(out, &["SK_STATE_PALETTE"]);
         out.bytes("state_names", padded.iter());
         out.bytes("state_name_n", names.iter().map(|n| n.chars().count()));
         out.bytes("state_ink", states.ink.iter());
@@ -3427,10 +3190,7 @@ impl Rest<'_> {
                 })
                 .collect()
         };
-        out.push_str(&format!(
-            "STATES_N = {n}
-"
-        ));
+        out.constant("STATES_N", n);
         out.bytes("state_priority", per(&|st| st.priority.into()));
         out.bytes("state_restrict", per(&|st| st.restriction.to_i32().into()));
         out.bytes("state_hold", per(&|st| st.hold_turn.into()));
@@ -3628,7 +3388,7 @@ impl Rest<'_> {
         if used.len() > 255 {
             return Err(Bad::new(format!("{} conditions given", used.len())));
         }
-        out.push_str(&format!("ST_USED_N = {}\n", used.len()));
+        out.constant("ST_USED_N", used.len());
         out.bytes("st_lists", lists);
         out.words("skill_st_at", skill_at);
         out.words("item_st_at", item_at);
@@ -3689,32 +3449,33 @@ impl Rest<'_> {
         }
         let item = |n: i64| db.item(n as i32).map_err(bad);
         let k_of: HashMap<i64, usize> = items.iter().enumerate().map(|(k, &n)| (n, k)).collect();
-        out.push_str(&format!(
-            "ITEMS_ROM         = {}\nITEMS_CGRAM_N     = {}\nITEM_ROWS         = {}\n\
-             ITEM_CURSOR_COL   = {}\nITEM_NAME_COL     = {}\nITEM_DIGITS_COL   = {}\nITEM_LIST_POS     = {}\n\
-             ITEM_FIRST_CHAR = {}\nSCR_TEXT_X        = {}\nSCR_TEXT_Y        = {}\n\
-             ITEM_BORDER_VRAM  = ${:04X}\nITEM_BORDER_TILES = {}\n\
-             ITEM_BORDER_MAP   = ${:04X}\nITEM_BORDER_CGRAM = {}\nITEM_BORDER_COLORS = {}\nITEM_BORDER_ROWS  = {}\n\
-             ITEM_BORDER_LIST  = {}\nITEM_TEXT_MORE    = {}\n",
-            items.len(),
-            t.n("ITEM_UP") * MENU_CGRAM as i64,
-            t.n("ITEM_ROWS"),
-            t.n("ITEM_CURSOR_COL"),
-            t.n("ITEM_NAME_COL"),
-            t.n("ITEM_DIGITS_COL"),
-            t.n("ITEM_LIST_Y").div_euclid(cell) * 64,
-            t.n("ITEM_FIRST_CHAR"),
-            t.n("SCR_TEXT_X"),
-            t.n("SCR_TEXT_Y"),
-            i64::from(SLOT_VRAM) + self.screens.items_border_first as i64 * 32,
-            x.border_tiles,
-            t.n("ITEM_BORDER_MAP"),
-            t.n("ITEM_BORDER_CGRAM"),
-            x.border_colors,
-            ROWS,
-            t.n("ITEM_LIST_Y").div_euclid(cell),
-            t.n("ITEM_MORE_PAIRS")
-        ));
+        out.constant("ITEMS_ROM", items.len());
+        out.constant("ITEMS_CGRAM_N", t.n("ITEM_UP") * MENU_CGRAM as i64);
+        t.consts(
+            out,
+            &[
+                "ITEM_ROWS",
+                "ITEM_CURSOR_COL",
+                "ITEM_NAME_COL",
+                "ITEM_DIGITS_COL",
+            ],
+        );
+        out.constant("ITEM_LIST_POS", t.n("ITEM_LIST_Y").div_euclid(cell) * 64);
+        t.consts(out, &["ITEM_FIRST_CHAR", "SCR_TEXT_X", "SCR_TEXT_Y"]);
+        out.constant(
+            "ITEM_BORDER_VRAM",
+            hex(
+                4,
+                i64::from(SLOT_VRAM) + self.screens.items_border_first as i64 * 32,
+            ),
+        );
+        out.constant("ITEM_BORDER_TILES", x.border_tiles);
+        out.constant("ITEM_BORDER_MAP", hex(4, t.n("ITEM_BORDER_MAP")));
+        t.consts(out, &["ITEM_BORDER_CGRAM"]);
+        out.constant("ITEM_BORDER_COLORS", x.border_colors);
+        out.constant("ITEM_BORDER_ROWS", ROWS);
+        out.constant("ITEM_BORDER_LIST", t.n("ITEM_LIST_Y").div_euclid(cell));
+        out.constant("ITEM_TEXT_MORE", t.n("ITEM_MORE_PAIRS"));
         // The item tables go outside bank 0, read with `lda f:item_k, x`:
         // they grow with every item the maps bring. `item_k` is a word per
         // RM2k number, $FFFF for one the cartridge does not carry: ABL's
@@ -3758,9 +3519,10 @@ impl Rest<'_> {
             );
         }
         out.bytes("item_use", uses);
-        out.push_str(&format!(
-            "ITEM_USE_NO_TERRAIN_DAMAGE = ${ITEM_USE_NO_TERRAIN_DAMAGE:02X}\n"
-        ));
+        out.constant(
+            "ITEM_USE_NO_TERRAIN_DAMAGE",
+            hex(2, ITEM_USE_NO_TERRAIN_DAMAGE),
+        );
         // Each terrain's HP per step, by its id, signed: `damage` of the
         // database, which `terrain_step` takes from every actor as the
         // hero begins a step onto it. Id 0 is no terrain, and a hole in the
@@ -3773,7 +3535,7 @@ impl Rest<'_> {
                     .map_or(0, |t| i64::from(t.damage) & 0xFFFF)
             })
             .collect();
-        out.push_str(&format!("TERRAINS_N = {}\n", damage.len()));
+        out.constant("TERRAINS_N", damage.len());
         out.words("terrain_damage", damage);
         // And what each adds to the steps to a battle: its `encounter_rate`,
         // which `encounter_step` adds to the accumulated rate, and the same
@@ -4077,37 +3839,52 @@ impl Rest<'_> {
         out.push_str(".segment \"RODATA\"\n");
         out.words("item_price", per_item(&|i| i.price.into())?);
         out.push_str(".segment \"TABLES\"\n");
-        out.push_str(&format!(
-            "TI_TEXT           = {}\nTI_TEXT_HAVE      = {}\nTI_TEXT_CARRIED   = {}\nTI_TEXT_CURRENCY  = {}\n\
-             TI_SECOND         = {}\nTI_MAIN_MSG_POS = {}\nTI_MSG_POS        = {}\nTI_COMMAND_POS0   = {}\n\
-             TI_GOLD_POS       = {}\nTI_HAVE_POS       = {}\nTI_HAVE_NUM       = {}\nTI_CARRIED_POS    = {}\n\
-             TI_CARRIED_NUM    = {}\nTI_LIST_POS0      = {}\nTI_LIST_ROWS_BUY = {}\nTI_LIST_ROWS_SALE = {}\n\
-             TI_NAME           = {}\nTI_PRICE          = {}\nTI_COUNT_POS      = {}\nTI_COUNT_X_POS    = {}\n\
-             TI_COUNT_NUM_POS = {}\nTI_TOTAL_POS      = {}\nTI_RED            = {}\n",
-            x.shop_text,
-            x.owned_text,
-            x.carried_text,
-            x.currency_text,
-            t.n("TI_SECOND"),
+        out.constant("TI_TEXT", x.shop_text);
+        out.constant("TI_TEXT_HAVE", x.owned_text);
+        out.constant("TI_TEXT_CARRIED", x.carried_text);
+        out.constant("TI_TEXT_CURRENCY", x.currency_text);
+        t.consts(out, &["TI_SECOND"]);
+        out.constant(
+            "TI_MAIN_MSG_POS",
             pos(t.n("TI_MAIN_MSG_ROW"), t.n("ITEM_DESC_COL")),
-            pos(t.n("TI_MSG_ROW"), t.n("ITEM_DESC_COL")),
+        );
+        out.constant("TI_MSG_POS", pos(t.n("TI_MSG_ROW"), t.n("ITEM_DESC_COL")));
+        out.constant(
+            "TI_COMMAND_POS0",
             pos(t.n("TI_MAIN_MSG_ROW") + 2, t.n("TI_COMMAND_COL")),
-            pos(t.n("TI_GOLD_ROW"), t.n("TI_GOLD_COL")),
+        );
+        out.constant("TI_GOLD_POS", pos(t.n("TI_GOLD_ROW"), t.n("TI_GOLD_COL")));
+        out.constant(
+            "TI_HAVE_POS",
             pos(t.n("TI_OWNED_ROW"), t.n("TI_STATUS_COL")),
+        );
+        out.constant(
+            "TI_HAVE_NUM",
             pos(t.n("TI_OWNED_ROW"), t.n("TI_STATUS_NUM")),
+        );
+        out.constant(
+            "TI_CARRIED_POS",
             pos(t.n("TI_CARRIED_ROW"), t.n("TI_STATUS_COL")),
+        );
+        out.constant(
+            "TI_CARRIED_NUM",
             pos(t.n("TI_CARRIED_ROW"), t.n("TI_STATUS_NUM")),
-            pos(t.n("TI_LIST_ROW0"), 0),
-            t.n("TI_LIST_ROWS_BUY"),
-            t.n("TI_LIST_ROWS_SALE"),
-            t.n("TI_LIST_COL") * 2,
-            t.n("TI_PRICE_COL") * 2,
-            pos(t.n("TI_COUNT_ROW"), t.n("TI_LIST_COL")),
+        );
+        out.constant("TI_LIST_POS0", pos(t.n("TI_LIST_ROW0"), 0));
+        t.consts(out, &["TI_LIST_ROWS_BUY", "TI_LIST_ROWS_SALE"]);
+        out.constant("TI_NAME", t.n("TI_LIST_COL") * 2);
+        out.constant("TI_PRICE", t.n("TI_PRICE_COL") * 2);
+        out.constant("TI_COUNT_POS", pos(t.n("TI_COUNT_ROW"), t.n("TI_LIST_COL")));
+        out.constant(
+            "TI_COUNT_X_POS",
             pos(t.n("TI_COUNT_ROW"), t.n("TI_COUNT_X_COL")),
+        );
+        out.constant(
+            "TI_COUNT_NUM_POS",
             pos(t.n("TI_COUNT_ROW"), t.n("TI_COUNT_COL")),
-            pos(t.n("TI_TOTAL_ROW"), t.n("TI_GOLD_COL")),
-            t.n("ITEM_RED")
-        ));
+        );
+        out.constant("TI_TOTAL_POS", pos(t.n("TI_TOTAL_ROW"), t.n("TI_GOLD_COL")));
+        out.constant("TI_RED", t.n("ITEM_RED"));
         // `eq_bar` counts the slots' rows and the list's from the same one.
         if t.n("EQ_LIST_ROW0") != t.n("EQ_SLOT_ROW0") {
             return Err(Bad::new(format!(
@@ -4116,32 +3893,34 @@ impl Rest<'_> {
                 t.n("EQ_SLOT_ROW0")
             )));
         }
-        out.push_str(&format!(
-            "ACTORS_N          = {}\nSLOTS_EQUIPMENT   = {}\nEQ_TEXT_PARAM     = {}\nEQ_TEXT_SLOT      = {}\n\
-             EQ_ACTOR_POS      = {}\nEQ_BAR_ROW0       = {}\nEQ_BORDER_TEXT    = {}\nEQ_BORDER_TEXT_N  = {}\n\
-             EQ_PARAM_VALUE    = {}\nEQ_PARAM_ARROW    = {}\nEQ_SLOT_POS0      = {}\nEQ_SLOT_TERM      = {}\n\
-             EQ_SLOT_NAME      = {}\nEQ_SLOT_WIDTH     = {}\nEQ_LIST_POS0      = {}\nEQ_LIST_ROWS      = {}\n\
-             EQ_LIST_NAME      = {}\nSCR_TWO_POINTS    = {}\nSCR_DESC_POS      = {}\n",
-            n_actors,
-            EQUIPMENT_SLOTS,
-            x.param_text[0],
-            x.slot_text[0],
+        out.constant("ACTORS_N", n_actors);
+        out.constant("SLOTS_EQUIPMENT", EQUIPMENT_SLOTS);
+        out.constant("EQ_TEXT_PARAM", x.param_text[0]);
+        out.constant("EQ_TEXT_SLOT", x.slot_text[0]);
+        out.constant(
+            "EQ_ACTOR_POS",
             pos(t.n("EQ_ACTOR_ROW"), t.n("EQ_ACTOR_COL")),
-            t.n("EQ_SLOT_ROW0"),
-            t.n("EQ_SLOT_ROW0"),
+        );
+        out.constant("EQ_BAR_ROW0", t.n("EQ_SLOT_ROW0"));
+        out.constant("EQ_BORDER_TEXT", t.n("EQ_SLOT_ROW0"));
+        out.constant(
+            "EQ_BORDER_TEXT_N",
             (EQUIPMENT_SLOTS as i64).max(t.n("EQ_LIST_ROWS")) * 2,
-            t.n("EQ_PARAM_VALUE") * 2,
-            t.n("EQ_PARAM_ARROW") * 2,
-            pos(t.n("EQ_SLOT_ROW0"), 0),
-            t.n("EQ_SLOT_TERM_COL") * 2,
-            t.n("EQ_SLOT_NAME_COL") * 2,
-            t.n("EQ_SLOT_NAME_WIDTH"),
-            pos(t.n("EQ_LIST_ROW0"), 0),
-            t.n("EQ_LIST_ROWS"),
-            t.n("EQ_LIST_NAME_COL") * 2,
-            t.n("ITEM_COLON_COL") * 2,
-            pos(t.n("ITEM_DESC_Y").div_euclid(cell), t.n("ITEM_DESC_COL"))
-        ));
+        );
+        out.constant("EQ_PARAM_VALUE", t.n("EQ_PARAM_VALUE") * 2);
+        out.constant("EQ_PARAM_ARROW", t.n("EQ_PARAM_ARROW") * 2);
+        out.constant("EQ_SLOT_POS0", pos(t.n("EQ_SLOT_ROW0"), 0));
+        out.constant("EQ_SLOT_TERM", t.n("EQ_SLOT_TERM_COL") * 2);
+        out.constant("EQ_SLOT_NAME", t.n("EQ_SLOT_NAME_COL") * 2);
+        out.constant("EQ_SLOT_WIDTH", t.n("EQ_SLOT_NAME_WIDTH"));
+        out.constant("EQ_LIST_POS0", pos(t.n("EQ_LIST_ROW0"), 0));
+        t.consts(out, &["EQ_LIST_ROWS"]);
+        out.constant("EQ_LIST_NAME", t.n("EQ_LIST_NAME_COL") * 2);
+        out.constant("SCR_TWO_POINTS", t.n("ITEM_COLON_COL") * 2);
+        out.constant(
+            "SCR_DESC_POS",
+            pos(t.n("ITEM_DESC_Y").div_euclid(cell), t.n("ITEM_DESC_COL")),
+        );
         // --- the battle: each actor's max HP and SP at its level.
         out.push_str(".segment \"RODATA\"\n");
         let hp: Vec<i64> = (0..n_actors)
@@ -4297,7 +4076,7 @@ impl Rest<'_> {
         // switch's byte and its mask —$00 for one without a switch, which
         // runs always—, whether it is pure, and where its body starts.
         let parallel = &r.parallel_common;
-        out.push_str(&format!("COMPAR_N = {}\n", parallel.len()));
+        out.constant("COMPAR_N", parallel.len());
         out.declare("compar_table", 6 * parallel.len().max(1));
         if parallel.is_empty() {
             out.push_str("    .byte 0, 0, 0, 0, 0, 0\n");
@@ -4336,13 +4115,13 @@ impl Rest<'_> {
             .collect();
         // A loop of calls has no deepest chain: the ROM's stack skips what
         // does not fit.
-        out.push_str(&format!("COMMON_DEPTH = {}\n", commons.depth.unwrap_or(0)));
+        out.constant("COMMON_DEPTH", commons.depth.unwrap_or(0));
         out.words(
             "common_body_lo",
             labels.iter().map(|l| format!(".loword({l})")),
         );
         out.words("common_body_bank", labels.iter().map(|l| format!("^{l}")));
-        out.push_str(&format!("COMAUTO_N = {}\n", commons.autostart.len()));
+        out.constant("COMAUTO_N", commons.autostart.len());
         out.words("comauto_byte", commons.autostart.iter().map(|a| a.0 >> 3));
         out.bytes(
             "comauto_mask",
@@ -4409,21 +4188,24 @@ impl Rest<'_> {
                 }
             }
         }
-        out.push_str(&format!(
-            "; How many bytes the skill bits take in `FAR_SKILL`.\nSKILL_BYTES = {skill_bytes}\n"
-        ));
+        out.line("; How many bytes the skill bits take in `FAR_SKILL`.");
+        out.constant("SKILL_BYTES", skill_bytes);
         let mut variables = r.variables.clone();
         variables.sort_by_key(|v| v.1);
-        out.push_str(&format!(
-            "; The signature of the save format: see `SRAM_SIGNATURE`.\nGAME_SIGNATURE = ${:04X}\n",
-            save_signature(
-                &variables,
-                &pairs,
-                &r.battle_tables.slots,
-                n_actors,
-                switch_bytes(r.switch_top)?
-            )
-        ));
+        out.line("; The signature of the save format: see `SRAM_SIGNATURE`.");
+        out.constant(
+            "GAME_SIGNATURE",
+            hex(
+                4,
+                save_signature(
+                    &variables,
+                    &pairs,
+                    &r.battle_tables.slots,
+                    n_actors,
+                    switch_bytes(r.switch_top)?,
+                ),
+            ),
+        );
         out.words("skill_pair_init", skill_pair_start);
         out.bytes("skill_pair_n", skill_pair_n);
         let actors: BTreeSet<i64> = r.actors.iter().copied().collect();
@@ -4644,7 +4426,8 @@ impl Rest<'_> {
                 "{n} attributes, and `ATTR_N` multiplies as a byte"
             )));
         }
-        out.push_str(&format!("ATTR_N = {n}\nATTR_SHIFT_N = {n_shift}\n"));
+        out.constant("ATTR_N", n);
+        out.constant("ATTR_SHIFT_N", n_shift);
         let attrs: Vec<&ditto::schema::Attribute> = db.attributes.values().collect();
         let mut rates = Vec::new();
         for &k in &used {
@@ -4868,7 +4651,7 @@ impl Rest<'_> {
                 eacc_skill.len()
             )));
         }
-        out.push_str(&format!("ACTIONS_MAX = {}\n", bs.n("ACTIONS_MAX")));
+        out.constant("ACTIONS_MAX", bs.n("ACTIONS_MAX"));
         out.words("enemy_acc_init", eacc_start);
         out.bytes("enemy_acc_n", eacc_n);
         out.bytes("eacc_skill", eacc_skill);
@@ -4937,40 +4720,37 @@ impl Rest<'_> {
         ] {
             out.push_str(&format!("{name:<17} = {value}\n"));
         }
-        out.push_str(&format!(
-            "TROOPS_N          = {}\nBATTLE_SEED       = ${:04X}\nBA_TXT_BASE       = {}\n\
-             TROOP_PAGE_MAX    = {}\nTPAGE_SWITCH_A    = ${:02X}\nTPAGE_SWITCH_B    = ${:02X}\nTPAGE_VARIABLE    = ${:02X}\n\
-             TPAGE_TURN        = ${:02X}\nTPAGE_ENEMY       = ${:02X}\nTPAGE_ACTOR       = ${:02X}\n\
-             TPAGE_WITH_HEADER = ${:02X}\nTPAGE_HEADER      = {}\n",
-            used.len(),
-            bs.n("BATTLE_SEED"),
-            x.battle_text,
-            TROOP_PAGES_MAX,
-            TROOP_TRIGGER_SWITCH_A,
-            TROOP_TRIGGER_SWITCH_B,
-            TROOP_TRIGGER_VARIABLE,
-            TROOP_TRIGGER_TURN,
-            TROOP_TRIGGER_ENEMY,
-            TROOP_TRIGGER_ACTOR,
-            TROOP_WITH_HEADER,
-            TROOP_HEADER_BYTES
-        ));
+        out.constant("TROOPS_N", used.len());
+        out.constant("BATTLE_SEED", hex(4, bs.n("BATTLE_SEED")));
+        out.constant("BA_TXT_BASE", x.battle_text);
+        out.constant("TROOP_PAGE_MAX", TROOP_PAGES_MAX);
+        out.constant("TPAGE_SWITCH_A", hex(2, TROOP_TRIGGER_SWITCH_A));
+        out.constant("TPAGE_SWITCH_B", hex(2, TROOP_TRIGGER_SWITCH_B));
+        out.constant("TPAGE_VARIABLE", hex(2, TROOP_TRIGGER_VARIABLE));
+        out.constant("TPAGE_TURN", hex(2, TROOP_TRIGGER_TURN));
+        out.constant("TPAGE_ENEMY", hex(2, TROOP_TRIGGER_ENEMY));
+        out.constant("TPAGE_ACTOR", hex(2, TROOP_TRIGGER_ACTOR));
+        out.constant("TPAGE_WITH_HEADER", hex(2, TROOP_WITH_HEADER));
+        out.constant("TPAGE_HEADER", TROOP_HEADER_BYTES);
         // The battle's audio: the songs and the effects with the index they
         // got, $FF or $FFFF when the database has them off. The battle's
         // package goes after the maps', so its index is how many maps there
         // are.
         let audio = r.battle_audio.as_ref();
         let song = |which: fn(&BattleAudio) -> usize| audio.map_or(0xFF, which);
-        out.push_str(&format!(
-            "BA_SONG           = ${:02X}\nBA_SONG_END       = ${:02X}\nBA_PACKAGE        = ${:04X}\n",
-            song(|a| a.battle_music),
-            song(|a| a.battle_end_music),
-            if audio.is_some() {
-                r.maps.len() as i64
-            } else {
-                0xFFFF
-            }
-        ));
+        out.constant("BA_SONG", hex(2, song(|a| a.battle_music)));
+        out.constant("BA_SONG_END", hex(2, song(|a| a.battle_end_music)));
+        out.constant(
+            "BA_PACKAGE",
+            hex(
+                4,
+                if audio.is_some() {
+                    r.maps.len() as i64
+                } else {
+                    0xFFFF
+                },
+            ),
+        );
         // And the levels the two songs start a game with —gains, step and
         // fade-in, as `OP_BGM` carries them—, which a `ChangeSystemBGM`
         // changes: see `bgm_level_reset` in runtime/bgm_level.s. A request
@@ -5008,10 +4788,8 @@ impl Rest<'_> {
                 audio.map_or(0xFFFF, which)
             ));
         }
-        out.push_str(&format!(
-            "BA_TXT_VICTORY2   = {}\nBA_VIC_FINISHED_N = {}\n",
-            x.victory2_text, x.victory_lines
-        ));
+        out.constant("BA_TXT_VICTORY2", x.victory2_text);
+        out.constant("BA_VIC_FINISHED_N", x.victory_lines);
         for (k, (name, _)) in BATTLE_TERMS.iter().enumerate() {
             out.push_str(&format!(
                 "BA_TXT_{:<11}= BA_TXT_BASE + {}\n",
@@ -5019,47 +4797,33 @@ impl Rest<'_> {
                 k
             ));
         }
-        out.push_str(&format!("BA_TXT_REVIVED    = {}\n", x.revived_text));
-        out.push_str(&format!("BA_TXT_DEAD       = {}\n", x.dead_text));
+        out.constant("BA_TXT_REVIVED", x.revived_text);
+        out.constant("BA_TXT_DEAD", x.dead_text);
         let commands = list(bs.v("BA_COMMANDS"))?;
-        out.push_str(&format!("BA_COMMANDS_N     = {}\n", commands.len()));
-        out.push_str(&format!(
-            "BA_ITEM_POS0      = {}\nBA_ITEM_ROWS      = {}\nBA_ITEM_NAME_WIDTH = {}\nBA_ITEM_COUNT_DX  = {}\n",
-            pos(bs.n("BA_ITEM_ROW0"), 0),
-            bs.n("BA_ITEM_ROWS"),
-            bs.n("BA_ITEM_NAME_WIDTH"),
-            bs.n("BA_ITEM_COUNT_COL") * 2
-        ));
-        out.push_str(&format!("BA_COMMAND_USE    = {}\n", bs.n("BA_COMMAND_USE")));
-        out.push_str(&format!(
-            "BA_COMMAND_ESCAPE = {}\n",
-            bs.n("BA_COMMAND_ESCAPE")
-        ));
-        out.push_str(&format!(
-            "BA_COMMAND_ATTACK = {}\n",
-            bs.n("BA_COMMAND_ATTACK")
-        ));
-        out.push_str(&format!(
-            "BA_COMMAND_DEFEND = {}\n",
-            bs.n("BA_COMMAND_DEFEND")
-        ));
-        out.push_str(&format!("BA_COMMAND_SKILL= {}\n", bs.n("BA_COMMAND_SKILL")));
-        out.push_str(&format!(
-            "SKILLS_N          = {}\nBA_SKILL_DESC_POS = {}\nBA_SKILL_POS0     = {}\nBA_SKILL_ROWS     = {}\n\
-             BA_SKILL_COLUMNS  = {}\nBA_SKILL_COLUMN_DX = {}\nBA_SKILL_NAME_DX  = {}\nBA_SKILL_NAME_WIDTH = {}\n\
-             BA_SKILL_DASH_DX  = {}\nBA_SKILL_COST_DX  = {}\nBA_SKILL_COST_DIGITS = {}\n",
-            x.rom_skills.len(),
+        out.constant("BA_COMMANDS_N", commands.len());
+        out.constant("BA_ITEM_POS0", pos(bs.n("BA_ITEM_ROW0"), 0));
+        out.constant("BA_ITEM_ROWS", bs.n("BA_ITEM_ROWS"));
+        out.constant("BA_ITEM_NAME_WIDTH", bs.n("BA_ITEM_NAME_WIDTH"));
+        out.constant("BA_ITEM_COUNT_DX", bs.n("BA_ITEM_COUNT_COL") * 2);
+        out.constant("BA_COMMAND_USE", bs.n("BA_COMMAND_USE"));
+        out.constant("BA_COMMAND_ESCAPE", bs.n("BA_COMMAND_ESCAPE"));
+        out.constant("BA_COMMAND_ATTACK", bs.n("BA_COMMAND_ATTACK"));
+        out.constant("BA_COMMAND_DEFEND", bs.n("BA_COMMAND_DEFEND"));
+        out.constant("BA_COMMAND_SKILL", bs.n("BA_COMMAND_SKILL"));
+        out.constant("SKILLS_N", x.rom_skills.len());
+        out.constant(
+            "BA_SKILL_DESC_POS",
             pos(bs.n("BA_SKILL_DESC_ROW"), bs.n("BA_SKILL_DESC_COL")),
-            pos(bs.n("BA_SKILL_ROW0"), 0),
-            bs.n("BA_SKILL_ROWS"),
-            bs.n("BA_SKILL_COLUMNS"),
-            bs.n("BA_SKILL_COLUMN_DX") * 2,
-            bs.n("BA_SKILL_NAME_COL") * 2,
-            bs.n("BA_SKILL_NAME_WIDTH"),
-            bs.n("BA_SKILL_DASH_COL") * 2,
-            bs.n("BA_SKILL_COST_COL") * 2,
-            bs.n("BA_SKILL_COST_DIGITS")
-        ));
+        );
+        out.constant("BA_SKILL_POS0", pos(bs.n("BA_SKILL_ROW0"), 0));
+        out.constant("BA_SKILL_ROWS", bs.n("BA_SKILL_ROWS"));
+        out.constant("BA_SKILL_COLUMNS", bs.n("BA_SKILL_COLUMNS"));
+        out.constant("BA_SKILL_COLUMN_DX", bs.n("BA_SKILL_COLUMN_DX") * 2);
+        out.constant("BA_SKILL_NAME_DX", bs.n("BA_SKILL_NAME_COL") * 2);
+        out.constant("BA_SKILL_NAME_WIDTH", bs.n("BA_SKILL_NAME_WIDTH"));
+        out.constant("BA_SKILL_DASH_DX", bs.n("BA_SKILL_DASH_COL") * 2);
+        out.constant("BA_SKILL_COST_DX", bs.n("BA_SKILL_COST_COL") * 2);
+        out.constant("BA_SKILL_COST_DIGITS", bs.n("BA_SKILL_COST_DIGITS"));
         out.push_str(".segment \"RODATA\"\n");
         if commands.iter().map(text).collect::<Result<Vec<_>>>()? != BA_COMMAND_TERMS {
             return Err(Bad::new(format!(
@@ -5084,7 +4848,8 @@ impl Rest<'_> {
         // the layer above finds in the text's copy of the layer's palette:
         // see `layer_text`.
         let mask = crate::layer_text::Text::of(self.screens).map_or(0, |t| t.mask());
-        out.push_str(&format!("LAYER_TEXT_ENTRIES = ${mask:04X}\n\n"));
+        out.constant("LAYER_TEXT_ENTRIES", hex(4, mask));
+        out.line("");
         // A game can start with the party empty, as RM2k allows: the label
         // stays, with no bytes —`.byte` with nothing after it does not
         // assemble—, and `boot` copies none.
@@ -5145,10 +4910,12 @@ fn timer_and_case(out: &mut Inc, r: &Emit) {
         or_zero(hex2(r.maps.iter().map(|m| i64::from(m.access)))),
     );
     if let Some(slot) = r.case_slot {
-        out.push_str(&format!("\nCASE_SLOT = {slot}\n"));
+        out.line("");
+        out.constant("CASE_SLOT", slot);
     }
     if let Some(switch) = r.test_switch {
-        out.push_str(&format!("\nTEST_SWITCH = {switch}\n"));
+        out.line("");
+        out.constant("TEST_SWITCH", switch);
     }
 }
 

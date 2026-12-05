@@ -6,7 +6,7 @@
 //! Everything here reads what the map's conversion already decided, and
 //! writes text: nothing here decides anything about a map.
 
-use crate::asm::{block, or_zero, pointer, Inc};
+use crate::asm::{block, hex, or_zero, pointer, Inc};
 use crate::cgram::BACKDROP;
 use crate::fail::{Bad, Result};
 use crate::materials::{
@@ -686,7 +686,7 @@ pub fn tileset_table(
     out.line("; `ChangeMapTileset`'s variants: see `tileset.s`. Assembled only in a");
     out.line("; cartridge that has some.");
     out.line("tileset_variants = 1");
-    out.line(&format!("TILESET_STRIDE = {TILESET_STRIDE}"));
+    out.constant("TILESET_STRIDE", TILESET_STRIDE);
     let mut table = Inc::default();
     table.declare("tileset_table", TILESET_STRIDE * entries);
     let mut at = 0;
@@ -1619,7 +1619,7 @@ pub fn arrow_objs_table(out: &mut Inc, maps: &[Map]) -> Result<()> {
     out.line(
         "; Where a window without its background draws its arrow as objects, per map: see `arrow_obj` in rm2k-snes-mapdata.",
     );
-    out.line(&format!("ARROW_OBJ_TILES = {ARROW_OBJ_TILES}"));
+    out.constant("ARROW_OBJ_TILES", ARROW_OBJ_TILES);
     out.words("arrow_objs", words.iter().map(|w| format!("${w:04X}")));
     Ok(())
 }
@@ -1670,7 +1670,7 @@ fn block_masks(tiles: &[u8]) -> Vec<u16> {
 pub fn map_code_table(out: &mut Inc, maps: &[Map], labels: &[Labels]) {
     out.line(".segment \"RODATA\"");
     out.line("MAP_CODE_STRIDE = 8");
-    out.line(&format!("LZ2_CAP_CODE = ${:04X}", LZ2_CAP_CODE));
+    out.constant("LZ2_CAP_CODE", hex(4, LZ2_CAP_CODE));
     out.declare("map_code", 8 * maps.len().max(1));
     for (map, labels) in maps.iter().zip(labels) {
         // One in the cartridge is 0 bytes behind the grid: see
@@ -2722,36 +2722,28 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
         .collect();
     let poses = poses(maps, &rows)?;
     let hero_colors = HeroColors::of(maps)?;
-    let mut text = poses.text;
+    let mut text = Inc::new(poses.text);
     text.push_str(&hero_colors.asm());
-    let _ = write!(
-        text,
-        "; The LZ2 caps, which decompress.s enforces\n\
-         LZ2_CAP_BACKDROP = ${:04X}\n\
-         LZ2_CAP_ABOVE_Y_SPRITES = ${:04X}\n\
-         LZ2_CAP_ANIM = ${:04X}\n\
-         LZ2_CAP_GRID = ${:05X}\n\
-         ; The top of $7F's upper half, which nothing behind the grid reaches:\n\
-         ; `GRID_TOP` in far_ram.s, and `GRID_TOP_BYTES` in materials.rs\n\
-         GRID_TOP_GOLD = {}\n\
-         GRID_TOP_POSED = {}\n\
-         ; Where the grid is in WRAM, as this wrote it into what it compressed:\n\
-         ; far_ram.s asserts it is where the linker put `GRID` and `GRID_HIGH`\n\
-         GRID_AT = ${:06X}\n\
-         GRID_HIGH_AT = ${:06X}\n\
-         ; What of the grid's first half a painted map's grid may take: `PAINT_Q`\n\
-         ; in painted.s goes right after it\n\
-         PAINT_ROOM = ${:04X}\n\n",
-        crate::materials::LZ2_CAP_BACKDROP,
-        crate::materials::LZ2_CAP_ABOVE_AND_SPRITES,
-        crate::materials::LZ2_CAP_ANIM,
-        crate::materials::LZ2_CAP_GRID,
-        crate::materials::GRID_TOP_GOLD,
-        crate::materials::GRID_TOP_POSED,
-        crate::materials::GRID_AT,
-        crate::materials::GRID_HIGH_AT,
-        crate::materials::PAINT_ROOM
-    );
+    {
+        use crate::materials::*;
+        text.line("; The LZ2 caps, which decompress.s enforces");
+        text.constant("LZ2_CAP_BACKDROP", hex(4, LZ2_CAP_BACKDROP));
+        text.constant("LZ2_CAP_ABOVE_Y_SPRITES", hex(4, LZ2_CAP_ABOVE_AND_SPRITES));
+        text.constant("LZ2_CAP_ANIM", hex(4, LZ2_CAP_ANIM));
+        text.constant("LZ2_CAP_GRID", hex(5, LZ2_CAP_GRID));
+        text.line("; The top of $7F's upper half, which nothing behind the grid reaches:");
+        text.line("; `GRID_TOP` in far_ram.s, and `GRID_TOP_BYTES` in materials.rs");
+        text.constant("GRID_TOP_GOLD", GRID_TOP_GOLD);
+        text.constant("GRID_TOP_POSED", GRID_TOP_POSED);
+        text.line("; Where the grid is in WRAM, as this wrote it into what it compressed:");
+        text.line("; far_ram.s asserts it is where the linker put `GRID` and `GRID_HIGH`");
+        text.constant("GRID_AT", hex(6, GRID_AT));
+        text.constant("GRID_HIGH_AT", hex(6, GRID_HIGH_AT));
+        text.line("; What of the grid's first half a painted map's grid may take: `PAINT_Q`");
+        text.line("; in painted.s goes right after it");
+        text.constant("PAINT_ROOM", hex(4, PAINT_ROOM));
+        text.line("");
+    }
     let mut materials = Materials::new(true, compressed);
     materials.msu = msu;
     let mut labels = Vec::new();
@@ -2766,14 +2758,13 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
         // the text when it goes to the `.msu`. After a `.segment` it stays
         // in the text on its own: see `pack_with_msu` in rm2k-snes-cartridge.
         if msu {
-            text.push_str(".segment \"RODATA\"\n");
+            text.line(".segment \"RODATA\"");
         }
-        let _ = writeln!(
-            text,
+        text.line(&format!(
             "; --- {number}: map {} {} ---",
             map.id,
             quoted(&map.name)
-        );
+        ));
         let mut data = Inc::default();
         let theirs = map_data(
             map,
@@ -2871,7 +2862,7 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
     }
     Ok(Written {
         offsets: offsets(),
-        maps: text,
+        maps: text.into_text(),
         tables: tables.into_text(),
         notes: poses.notes.into_iter().chain(arrow_notes(maps)?).collect(),
         report: materials.report(),

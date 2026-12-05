@@ -6,7 +6,7 @@
 //! and come in the request already as bytes and numbers: see `scene` in the
 //! request. Here they are only written.
 
-use crate::asm::Inc;
+use crate::asm::{hex, Inc};
 use crate::compress;
 use crate::fail::{Bad, Result};
 use crate::request::Scene;
@@ -61,49 +61,46 @@ pub fn scenes_asm(out: &mut Inc, scene: &Scene, used: &[i64], msu: bool) -> Resu
     let backdrops = &scene.backdrops;
     let battlers = &scene.battlers;
     let terrains = scene.terrains.clone();
-    let head: Vec<String> = vec![
-        "\n; --- the battle scene: the backdrops and the battlers ---".into(),
-        ";".into(),
-        "; They go separately and the ROM composes them in an 8bpp layer of".into(),
-        "; 256x128, which is the seven text lines at the top. The reason is".into(),
-        "; in rm2k-snes-convert's scene.rs; only the bytes travel here.".into(),
-        "; The game's backdrops, which the .msu carries all of, and the ROM's.".into(),
-        format!("BACKDROPS_GAME  = {}", scene.game),
-        format!("SCENE_BACKDROPS = {}", backdrops.len()),
-        format!("BACKDROP_PLAIN  = ${FLAT_BACKDROP:02X}"),
-        format!("PLACE_BACKDROP = ${PLACE_BACKDROP:02X}"),
-        format!("BACKDROP_TERRAINS = {}", terrains.len().max(1)),
-        format!("SCENE_BATTLERS = {}", battlers.len()),
-        format!("SCENE_WIDTH     = {}", g.width),
-        format!("SCENE_HEIGHT    = {}", g.height),
-        format!("SCENE_TILES     = {}", g.tiles),
-        format!("SCENE_ROWS      = {}", g.tiles_y),
-        format!("SCENE_COLUMNS = {}", g.tiles_x),
-        format!("SCENE_COLORS    = {}", g.colors),
-        format!("SCENE_CGRAM     = {}", g.cgram_base),
-        format!("SCENE_VRAM      = ${:04X}", g.vram_tiles),
-        format!("SCENE_MAP       = ${:04X}", g.vram_map),
-        "; The ROM's light fallback: 4bpp and a single palette. See".into(),
-        "; rm2k-snes-convert's scene.rs.".into(),
-        format!("FALLBACK_COLORS = {}", g.fallback_colors),
-        format!("FALLBACK_TILE   = {}", g.fallback_planes * 8),
-        format!(
-            "FALLBACK_BYTES  = {}",
-            g.fallback_width * g.fallback_height * g.fallback_planes / 8
-        ),
-        format!("FALLBACK_SCALE = {}", g.fallback_scale),
-        format!("SCENE_BAT_PALETTE = {}", g.battler_palette),
-        "; How many bytes of battlers a troop has, at most: they are".into(),
-        "; decompressed together when the battle starts.".into(),
-        format!("LZ2_CAP_BATTLERS = ${BATTLERS_CAP:04X}"),
-        "; The tile that covers what is left below the scene. It falls".into(),
-        "; **outside** the tile block: 512 8bpp tiles are the 16,384 words".into(),
-        "; that go from SCENE_VRAM to the end of VRAM, so 512 wraps around".into(),
-        "; and lands on word 0, which during the battle is map VRAM that".into(),
-        "; nobody uses.".into(),
-        format!("SCENE_TARGET    = {}", g.tiles),
-    ];
-    out.line(&head.join("\n"));
+    out.line("\n; --- the battle scene: the backdrops and the battlers ---");
+    out.line(";");
+    out.line("; They go separately and the ROM composes them in an 8bpp layer of");
+    out.line("; 256x128, which is the seven text lines at the top. The reason is");
+    out.line("; in rm2k-snes-convert's scene.rs; only the bytes travel here.");
+    out.line("; The game's backdrops, which the .msu carries all of, and the ROM's.");
+    out.constant("BACKDROPS_GAME", scene.game);
+    out.constant("SCENE_BACKDROPS", backdrops.len());
+    out.constant("BACKDROP_PLAIN", hex(2, FLAT_BACKDROP));
+    out.constant("PLACE_BACKDROP", hex(2, PLACE_BACKDROP));
+    out.constant("BACKDROP_TERRAINS", terrains.len().max(1));
+    out.constant("SCENE_BATTLERS", battlers.len());
+    out.constant("SCENE_WIDTH", g.width);
+    out.constant("SCENE_HEIGHT", g.height);
+    out.constant("SCENE_TILES", g.tiles);
+    out.constant("SCENE_ROWS", g.tiles_y);
+    out.constant("SCENE_COLUMNS", g.tiles_x);
+    out.constant("SCENE_COLORS", g.colors);
+    out.constant("SCENE_CGRAM", g.cgram_base);
+    out.constant("SCENE_VRAM", hex(4, g.vram_tiles));
+    out.constant("SCENE_MAP", hex(4, g.vram_map));
+    out.line("; The ROM's light fallback: 4bpp and a single palette. See");
+    out.line("; rm2k-snes-convert's scene.rs.");
+    out.constant("FALLBACK_COLORS", g.fallback_colors);
+    out.constant("FALLBACK_TILE", g.fallback_planes * 8);
+    out.constant(
+        "FALLBACK_BYTES",
+        g.fallback_width * g.fallback_height * g.fallback_planes / 8,
+    );
+    out.constant("FALLBACK_SCALE", g.fallback_scale);
+    out.constant("SCENE_BAT_PALETTE", g.battler_palette);
+    out.line("; How many bytes of battlers a troop has, at most: they are");
+    out.line("; decompressed together when the battle starts.");
+    out.constant("LZ2_CAP_BATTLERS", hex(4, BATTLERS_CAP));
+    out.line("; The tile that covers what is left below the scene. It falls");
+    out.line("; **outside** the tile block: 512 8bpp tiles are the 16,384 words");
+    out.line("; that go from SCENE_VRAM to the end of VRAM, so 512 wraps around");
+    out.line("; and lands on word 0, which during the battle is map VRAM that");
+    out.line("; nobody uses.");
+    out.constant("SCENE_TARGET", g.tiles);
     let troop_backdrop: HashMap<i64, i64> = scene.troop_backdrop.iter().copied().collect();
     let by_troop: Vec<i64> = used
         .iter()

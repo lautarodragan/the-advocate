@@ -2,7 +2,7 @@
 //! placement declaration, and a symbolic 24-bit pointer; and [`Inc`], the
 //! writer the emission puts its tables through.
 
-use std::fmt::{Display, Write};
+use std::fmt::{Display, UpperHex, Write};
 
 /// The `.inc` as the emission writes it: its text, and the tables and
 /// blocks it carries, each a whole line or lines.
@@ -33,6 +33,11 @@ impl Inc {
     pub fn line(&mut self, text: &str) {
         self.text.push_str(text);
         self.text.push('\n');
+    }
+
+    /// A constant, `name = value`, for the runtime to read by its name.
+    pub fn constant(&mut self, name: &str, value: impl Display) {
+        let _ = writeln!(self.text, "{name} = {value}");
     }
 
     /// A [`block`].
@@ -147,6 +152,12 @@ impl Inc {
         };
         let _ = writeln!(self.text, "{label}:\n    {directive} {joined}");
     }
+}
+
+/// `value` in hexadecimal for ca65, `$` and `digits` digits at least: what
+/// a constant that is an address, a mask or a VRAM word is written as.
+pub fn hex(digits: usize, value: impl UpperHex) -> String {
+    format!("${value:0digits$X}")
 }
 
 /// What a byte table that says 0 when there is nothing, and not the `$FF`

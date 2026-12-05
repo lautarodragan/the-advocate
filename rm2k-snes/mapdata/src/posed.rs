@@ -50,8 +50,8 @@ pub fn posed_table(out: &mut Inc, maps: &[Map]) -> Result<()> {
         "; The still events drawn into the background: see `posed.rs` in rm2k-snes-mapdata and `posed.s`.",
     );
     out.line("posed_stills = 1");
-    out.line(&format!("POSED_STRIDE = {POSED_STRIDE}"));
-    out.line(&format!("POSED_MAX = {POSED_MAX}"));
+    out.constant("POSED_STRIDE", POSED_STRIDE);
+    out.constant("POSED_MAX", POSED_MAX);
     let mut entries = Vec::new();
     for (number, map) in maps.iter().enumerate() {
         if map.posed.is_empty() {
@@ -137,9 +137,9 @@ pub fn group_table(out: &mut Inc, maps: &[Map]) -> Result<()> {
         "; The groups of still events drawn into the background: see `posed.rs` in rm2k-snes-mapdata and `posed.s`.",
     );
     out.line("posed_groups = 1");
-    out.line(&format!("GROUP_STRIDE = {GROUP_STRIDE}"));
-    out.line(&format!("GROUP_CELL = {GROUP_CELL}"));
-    out.line(&format!("GROUPS_MAX = {GROUPS_MAX}"));
+    out.constant("GROUP_STRIDE", GROUP_STRIDE);
+    out.constant("GROUP_CELL", GROUP_CELL);
+    out.constant("GROUPS_MAX", GROUPS_MAX);
     let mut entries = Vec::new();
     for (number, map) in maps.iter().enumerate() {
         if map.groups.is_empty() {

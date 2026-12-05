@@ -74,7 +74,7 @@
 //!              which share the region with them —see `vram::VeilPieces`—
 //! ```
 
-use crate::asm::{pointer, Inc};
+use crate::asm::{hex, pointer, Inc};
 use crate::compress;
 use crate::fail::{Bad, Result};
 use crate::request::Map;
@@ -175,8 +175,8 @@ impl Picture<'_> {
 /// played, so it stays raw.
 pub fn panorama_table(out: &mut Inc, maps: &[Map], msu: bool) -> Result<()> {
     out.line("; The panoramas: see `panorama.rs` in rm2k-snes-mapdata and `pano.s`.");
-    out.line(&format!("PANO_STRIDE = {PANO_STRIDE}"));
-    out.line(&format!("LZ2_CAP_PANORAMA = ${LZ2_CAP_PANORAMA:04X}"));
+    out.constant("PANO_STRIDE", PANO_STRIDE);
+    out.constant("LZ2_CAP_PANORAMA", hex(4, LZ2_CAP_PANORAMA));
     // A cartridge with a veil assembles `veil.s`; one without, the ROM it was.
     // And one with a veil in BG3, the part of it that is BG3's.
     let bg3 = maps
@@ -421,8 +421,8 @@ pub fn panorama_table(out: &mut Inc, maps: &[Map], msu: bool) -> Result<()> {
             .veil
             .expect("the veil's layout has a veil");
         out.line("veil_bg3_maps = 1");
-        out.line(&format!("VEIL3_VRAM_MAP = ${:04X}", v.map));
-        out.line(&format!("VEIL3_STRIDE = {VEIL3_STRIDE}"));
+        out.constant("VEIL3_VRAM_MAP", hex(4, v.map));
+        out.constant("VEIL3_STRIDE", VEIL3_STRIDE);
         out.ended("veil3_table", VEIL3_STRIDE, &veils);
     }
     Ok(())
@@ -587,10 +587,10 @@ const CELL_BYTES: usize = 32;
 /// map's first, is the offset of its piece.
 pub fn paint_table(out: &mut Inc, maps: &[Map]) -> Result<()> {
     out.line("; The painted maps: see `panorama.rs` in rm2k-snes-mapdata and `painted.s`.");
-    out.line(&format!("PAINT_STRIDE = {PAINT_STRIDE}"));
-    out.line(&format!("PAINT_COLUMNS = {}", vram::PAINTED_COLUMNS));
-    out.line(&format!("PAINT_ROWS = {}", vram::PAINTED_ROWS));
-    out.line(&format!("PAINT_PIECE_CELLS = {PAINT_PIECE_CELLS}"));
+    out.constant("PAINT_STRIDE", PAINT_STRIDE);
+    out.constant("PAINT_COLUMNS", vram::PAINTED_COLUMNS);
+    out.constant("PAINT_ROWS", vram::PAINTED_ROWS);
+    out.constant("PAINT_PIECE_CELLS", PAINT_PIECE_CELLS);
     let mut pieces_table = Vec::new();
     let mut records = Vec::new();
     for (number, map) in maps.iter().enumerate() {
