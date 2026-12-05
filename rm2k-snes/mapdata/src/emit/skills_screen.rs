@@ -67,11 +67,8 @@ pub fn section(out: &mut Inc, screens: &Answer) -> Result<()> {
         )));
     }
     let bars = words(&sk.bars);
-    out.push_str(&format!(
-        "SK_BORDER_TILES = {}\nSK_BORDER_COLORS = {}\n",
-        border_tiles.len(),
-        border_colors.len()
-    ));
+    out.constant("SK_BORDER_TILES", border_tiles.len());
+    out.constant("SK_BORDER_COLORS", border_colors.len());
     out.push_str(".segment \"RODATA\"\n");
     // The arrangement, uploaded whole, and right after it in the same block
     // each place's bar, two half rows of sixteen words, the top one first:

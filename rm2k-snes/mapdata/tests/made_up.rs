@@ -210,7 +210,7 @@ fn troops_with_more_members_than_a_byte_numbers_start_in_words() {
 fn more_troops_than_a_byte_numbers_fit() {
     let (request, db) = whole_with_troop_copies(1, 7..301);
     let text = rm2k_snes_mapdata::emit::emit(&request, &db).unwrap().text;
-    assert!(text.contains("TROOPS_N          = 300\n"), "TROOPS_N");
+    assert!(text.contains("TROOPS_N = 300\n"), "TROOPS_N");
     let ids = text
         .split("troop_id:\n")
         .nth(1)
