@@ -431,6 +431,24 @@ class Console:
             os.close(saved)
         if not loaded:
             raise SystemExit("the core could not load %s" % rom)
+        # **The timings are asked right after loading, before any frame**,
+        # as a frontend does, and not only when somebody wants the sample
+        # rate. bsnes's libretro target keeps its audio in a static buffer
+        # that it hands over when the index reaches `audio_buffer_max`
+        # —`audio_queue`, in `target-libretro/libretro.cpp`—, a static
+        # that starts at 1920 values and that `retro_get_system_av_info`
+        # lowers to 1600 for an NTSC game. Asked for the first time with
+        # more than 1600 values already in the buffer, the index never
+        # equals it again: it writes past the buffer's end, over
+        # `Emulator::platform`, and the next sample segfaults in
+        # `Emulator::Audio::process`. The index is not reset by a load,
+        # and the length stays lowered for the whole process, so asking
+        # at every load keeps the first one before any frame. Until
+        # 2026-12-05 only `sample_rate` asked, and the first test in a
+        # process to want it on bsnes —the test game's
+        # `test_msu_effects.py`— crashed one time in six, depending on
+        # how much audio the consoles before it had left in the buffer.
+        self.lib.retro_get_system_av_info(ctypes.byref(AvInfo()))
 
     def _on_env(self, cmd, data):
         if cmd == ENV_SET_VARIABLES and data:
