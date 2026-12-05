@@ -1039,6 +1039,7 @@ fn posed_events(
 /// group, read of the map besides its events: see [`stills`].
 struct Stills {
     commands: Vec<(i32, Vec<i32>)>,
+    commons: crate::pieces::Commons,
     taken: BTreeSet<usize>,
     dressed: BTreeSet<usize>,
     apart: BTreeSet<i32>,
@@ -1062,6 +1063,7 @@ impl Stills {
             taken: &self.taken,
             dressed: &self.dressed,
             common: &self.commands,
+            commons: &self.commons,
             apart: &self.apart,
             width: self.width,
             lower: &self.lower,
@@ -1146,6 +1148,7 @@ fn stills(
     Ok(Some((
         Stills {
             commands,
+            commons: game.common_events()?,
             taken,
             dressed,
             apart,

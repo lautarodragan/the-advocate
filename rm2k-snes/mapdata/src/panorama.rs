@@ -74,7 +74,7 @@
 //!              which share the region with them —see `vram::VeilPieces`—
 //! ```
 
-use crate::asm::{block, msu_block, pointer};
+use crate::asm::{hex, pointer, Inc};
 use crate::compress;
 use crate::fail::{Bad, Result};
 use crate::request::Map;
@@ -173,12 +173,10 @@ impl Picture<'_> {
 /// pieces that may travel in the `.msu`, which `lz2_decompress` reads too.
 /// Not the tilemap, which the streaming reads row by row while the map is
 /// played, so it stays raw.
-pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
-    let mut out = vec![
-        "; The panoramas: see `panorama.rs` in rm2k-snes-mapdata and `pano.s`.".to_string(),
-        format!("PANO_STRIDE = {PANO_STRIDE}"),
-    ];
-    out.push(format!("LZ2_CAP_PANORAMA = ${LZ2_CAP_PANORAMA:04X}"));
+pub fn panorama_table(out: &mut Inc, maps: &[Map], msu: bool) -> Result<()> {
+    out.line("; The panoramas: see `panorama.rs` in rm2k-snes-mapdata and `pano.s`.");
+    out.constant("PANO_STRIDE", PANO_STRIDE);
+    out.constant("LZ2_CAP_PANORAMA", hex(4, LZ2_CAP_PANORAMA));
     // A cartridge with a veil assembles `veil.s`; one without, the ROM it was.
     // And one with a veil in BG3, the part of it that is BG3's.
     let bg3 = maps
@@ -189,7 +187,7 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
         .any(|m| m.panorama.as_ref().is_some_and(|p| p.veil))
         || bg3
     {
-        out.push("veil_maps = 1".into());
+        out.line("veil_maps = 1");
     }
     let mut veils = Vec::new();
     let mut records = Vec::new();
@@ -344,7 +342,7 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
                 } else {
                     &bytes
                 };
-                out.push(msu_block(&label, data, msu && kind == "tiles"));
+                out.msu_block(&label, data, msu && kind == "tiles");
                 emitted.insert((kind.to_string(), bytes), label.clone());
                 label
             };
@@ -411,35 +409,23 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
             } else {
                 let _ = writeln!(r, "    .res {}", PANO_STRIDE - 54);
             }
-            records.push(r);
+            records.push(r.trim_end().to_string());
         }
         if let Some(v) = &p.veil_bg3 {
-            veils.push(veil_record(
-                map, number, v, layout, &streams, msu, &mut out,
-            )?);
+            veils.push(veil_record(map, number, v, layout, &streams, msu, out)?);
         }
     }
-    out.push(format!(".block {}", PANO_STRIDE * records.len() + 2));
-    out.push("pano_table:".into());
-    for r in records {
-        out.push(r.trim_end().to_string());
-    }
-    out.push("    .word $FFFF".into());
+    out.ended("pano_table", PANO_STRIDE, &records);
     if bg3 {
         let v = vram::LAYOUT_PANORAMA_VEIL
             .veil
             .expect("the veil's layout has a veil");
-        out.push("veil_bg3_maps = 1".into());
-        out.push(format!("VEIL3_VRAM_MAP = ${:04X}", v.map));
-        out.push(format!("VEIL3_STRIDE = {VEIL3_STRIDE}"));
-        out.push(format!(".block {}", VEIL3_STRIDE * veils.len() + 2));
-        out.push("veil3_table:".into());
-        for r in veils {
-            out.push(r);
-        }
-        out.push("    .word $FFFF".into());
+        out.line("veil_bg3_maps = 1");
+        out.constant("VEIL3_VRAM_MAP", hex(4, v.map));
+        out.constant("VEIL3_STRIDE", VEIL3_STRIDE);
+        out.ended("veil3_table", VEIL3_STRIDE, &veils);
     }
-    Ok(out.join("\n"))
+    Ok(())
 }
 
 /// A `veil3_table` record's size.
@@ -458,7 +444,7 @@ fn veil_record(
     layout: &vram::Layout,
     streams: &HashMap<Vec<u8>, Vec<u8>>,
     msu: bool,
-    out: &mut Vec<String>,
+    out: &mut Inc,
 ) -> Result<String> {
     let pieces = layout.veil.ok_or_else(|| {
         Bad::new(format!(
@@ -509,8 +495,8 @@ fn veil_record(
     }
     let tiles_label = format!("veil3_tiles_{number}");
     let map_label = format!("veil3_map_{number}");
-    out.push(crate::asm::msu_block(&tiles_label, &streams[&v.tiles], msu));
-    out.push(block(&map_label, &cells));
+    out.msu_block(&tiles_label, &streams[&v.tiles], msu);
+    out.block(&map_label, &cells);
     Ok(format!(
         "    ; --- map {} {:?}: its veil in BG3, {count} tiles after the map's {units} units ---\n    .word {number}\n    .byte {}\n    .word {}\n    .byte {}\n    .word ${:04X}",
         map.id,
@@ -599,14 +585,12 @@ const CELL_BYTES: usize = 32;
 /// And `paint_pieces`, four bytes a piece: where it starts, and a spare
 /// byte, so that a number's high byte with its low two bits off, plus the
 /// map's first, is the offset of its piece.
-pub fn paint_table(maps: &[Map]) -> Result<String> {
-    let mut out = vec![
-        "; The painted maps: see `panorama.rs` in rm2k-snes-mapdata and `painted.s`.".to_string(),
-        format!("PAINT_STRIDE = {PAINT_STRIDE}"),
-        format!("PAINT_COLUMNS = {}", vram::PAINTED_COLUMNS),
-        format!("PAINT_ROWS = {}", vram::PAINTED_ROWS),
-        format!("PAINT_PIECE_CELLS = {PAINT_PIECE_CELLS}"),
-    ];
+pub fn paint_table(out: &mut Inc, maps: &[Map]) -> Result<()> {
+    out.line("; The painted maps: see `panorama.rs` in rm2k-snes-mapdata and `painted.s`.");
+    out.constant("PAINT_STRIDE", PAINT_STRIDE);
+    out.constant("PAINT_COLUMNS", vram::PAINTED_COLUMNS);
+    out.constant("PAINT_ROWS", vram::PAINTED_ROWS);
+    out.constant("PAINT_PIECE_CELLS", PAINT_PIECE_CELLS);
     let mut pieces_table = Vec::new();
     let mut records = Vec::new();
     for (number, map) in maps.iter().enumerate() {
@@ -652,7 +636,7 @@ pub fn paint_table(maps: &[Map]) -> Result<String> {
             }
         }
         let attrs_label = format!("paint_attrs_{number}");
-        out.push(block(&attrs_label, &attrs));
+        out.block(&attrs_label, &attrs);
         // Each cell's number, column by column, a cell not seen before on
         // the map taking the next one: a stretch of it seen for the first
         // time is a run of its pieces. A map has at most 65,536 cells, so
@@ -671,7 +655,7 @@ pub fn paint_table(maps: &[Map]) -> Result<String> {
         let first_piece = pieces_table.len() * 4;
         for (k, piece) in cells.chunks(PAINT_PIECE_CELLS).enumerate() {
             let label = format!("paint_tiles_{number}_{k}");
-            out.push(block(&label, &piece.concat()));
+            out.block(&label, &piece.concat());
             pieces_table.push(format!("    .byte {}, 0", pointer(&label)));
         }
         if pieces_table.len() * 4 > 0x10000 {
@@ -686,16 +670,15 @@ pub fn paint_table(maps: &[Map]) -> Result<String> {
         let mut columns = Vec::with_capacity(cols);
         for (k, piece) in index.chunks(per_piece * column_bytes).enumerate() {
             let label = format!("paint_cells_{number}_{k}");
-            out.push(block(&label, piece));
+            out.block(&label, piece);
             for c in 0..piece.len() / column_bytes {
                 columns.push(pointer(&format!("{label} + {}", c * column_bytes)));
             }
         }
         let columns_label = format!("paint_columns_{number}");
-        out.push(format!(".block {}", cols * 3));
-        out.push(format!("{columns_label}:"));
+        out.declare(&columns_label, cols * 3);
         for c in &columns {
-            out.push(format!("    .byte {c}"));
+            out.line(&format!("    .byte {c}"));
         }
         let mut r = String::new();
         let _ = writeln!(
@@ -713,23 +696,33 @@ pub fn paint_table(maps: &[Map]) -> Result<String> {
             vram::PAINTED_BLANK
         );
         let _ = writeln!(r, "    .word {first_piece}");
-        records.push(r);
+        records.push(r.trim_end().to_string());
     }
-    out.push(format!(".block {}", 4 * pieces_table.len()));
-    out.push("paint_pieces:".into());
-    out.extend(pieces_table);
-    out.push(format!(".block {}", PAINT_STRIDE * records.len() + 2));
-    out.push("paint_table:".into());
-    for r in records {
-        out.push(r.trim_end().to_string());
+    out.declare("paint_pieces", 4 * pieces_table.len());
+    for piece in &pieces_table {
+        out.line(piece);
     }
-    out.push("    .word $FFFF".into());
-    Ok(out.join("\n"))
+    out.ended("paint_table", PAINT_STRIDE, &records);
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What [`panorama_table`] writes of `maps`.
+    fn panorama_text(maps: &[Map], msu: bool) -> Result<String> {
+        let mut out = Inc::default();
+        panorama_table(&mut out, maps, msu)?;
+        Ok(out.into_text())
+    }
+
+    /// What [`paint_table`] writes of `maps`.
+    fn paint_text(maps: &[Map]) -> Result<String> {
+        let mut out = Inc::default();
+        paint_table(&mut out, maps)?;
+        Ok(out.into_text())
+    }
 
     #[test]
     fn the_speeds_are_rm2ks() {
@@ -787,14 +780,14 @@ mod tests {
     #[test]
     fn a_map_that_swaps_pictures_has_a_record_for_each() {
         let records = |out: &str| out.matches("    ; --- map ").count();
-        let alone = panorama_table(&[with_panorama(&[], false)], false).unwrap();
+        let alone = panorama_text(&[with_panorama(&[], false)], false).unwrap();
         assert_eq!(records(&alone), 1);
         assert!(
             alone.contains(&format!(".res {}", PANO_STRIDE - 54)),
             "{alone}"
         );
         assert!(!alone.contains("pano_colors"), "{alone}");
-        let two = panorama_table(&[with_panorama(&["other"], false)], false).unwrap();
+        let two = panorama_text(&[with_panorama(&["other"], false)], false).unwrap();
         assert_eq!(records(&two), 2);
         assert!(
             two.contains("pano_colors_0:") && two.contains("pano_colors_0_1:"),
@@ -808,7 +801,7 @@ mod tests {
             "{two}"
         );
         assert!(two.contains(": other in mode 3 ---"), "{two}");
-        let none = panorama_table(&[with_panorama(&["other"], true)], false).unwrap();
+        let none = panorama_text(&[with_panorama(&["other"], true)], false).unwrap();
         assert_eq!(records(&none), 3);
         let first = &none[none.find("pano_table:").unwrap()..];
         let first = &first[..first.find("    ; --- map 1 ").map_or(first.len(), |i| i)];
@@ -843,7 +836,7 @@ mod tests {
     #[test]
     fn a_veil_in_bg3_starts_where_its_map_ends() {
         for (units, start, first) in [(48, 0x2600, 192), (49, 0x2620, 196), (7, 0x20E0, 28)] {
-            let out = panorama_table(&[under_veil(units, 743)], false).unwrap();
+            let out = panorama_text(&[under_veil(units, 743)], false).unwrap();
             assert!(
                 out.contains(&format!(
                     "its veil in BG3, 743 tiles after the map's {units} units ---\n    .word 0\n    \
@@ -862,14 +855,14 @@ mod tests {
             assert_eq!(cells[32], (first + 742) | 0x1000);
         }
         // 49 units leave 828: the veil's 828 fit, and its last is 1023.
-        let out = panorama_table(&[under_veil(49, 828)], false).unwrap();
+        let out = panorama_text(&[under_veil(49, 828)], false).unwrap();
         let cells: Vec<u16> = under(&out, "veil3_map_0")
             .chunks(2)
             .map(|w| u16::from_le_bytes([w[0], w[1]]))
             .collect();
         assert_eq!(cells[32] & 0x3FF, 1023);
         let refused = |units, veil| {
-            panorama_table(&[under_veil(units, veil)], false)
+            panorama_text(&[under_veil(units, veil)], false)
                 .unwrap_err()
                 .message()
                 .to_string()
@@ -901,7 +894,7 @@ mod tests {
     /// bytes, with the cap the runtime checks; the tilemap stays raw.
     #[test]
     fn the_tiles_go_compressed() {
-        let out = panorama_table(&[with_panorama(&["other"], true)], false).unwrap();
+        let out = panorama_text(&[with_panorama(&["other"], true)], false).unwrap();
         assert!(out.contains("LZ2_CAP_PANORAMA = $6000"), "{out}");
         for (label, colour) in [("pano_tiles_0_1", 1u8), ("pano_tiles_0_2", 2)] {
             let stream = block_bytes(&out, label);
@@ -975,7 +968,7 @@ mod tests {
             painted(&[&[1, 2], &[1, 3], &[2, 2]]),
             painted(&[&[3, 4], &[1, 1], &[4, 3]]),
         ];
-        let text = paint_table(&maps).unwrap();
+        let text = paint_text(&maps).unwrap();
         let words = |label: &str| -> Vec<u16> {
             under(&text, label)
                 .chunks(2)

@@ -2,10 +2,11 @@
 //! placement declaration, and a symbolic 24-bit pointer; and [`Inc`], the
 //! writer the emission puts its tables through.
 
-use std::fmt::{Display, Write};
+use std::fmt::{Display, UpperHex, Write};
 
 /// The `.inc` as the emission writes it: its text, and the tables and
 /// blocks it carries, each a whole line or lines.
+#[derive(Default)]
 pub struct Inc {
     text: String,
 }
@@ -32,6 +33,11 @@ impl Inc {
     pub fn line(&mut self, text: &str) {
         self.text.push_str(text);
         self.text.push('\n');
+    }
+
+    /// A constant, `name = value`, for the runtime to read by its name.
+    pub fn constant(&mut self, name: &str, value: impl Display) {
+        let _ = writeln!(self.text, "{name} = {value}");
     }
 
     /// A [`block`].
@@ -88,6 +94,35 @@ impl Inc {
         self.table(label.as_ref(), ".word", 2, "0", values, false);
     }
 
+    /// The same with `.dword`, and one `0` when there is nothing: a table of
+    /// pointers the console reads four bytes at a time.
+    pub fn dwords<T: Display>(
+        &mut self,
+        label: impl AsRef<str>,
+        values: impl IntoIterator<Item = T>,
+    ) {
+        self.table(label.as_ref(), ".dword", 4, "0", values, true);
+    }
+
+    /// The `.block` of `size` bytes and the label of a table whose lines the
+    /// caller writes: records with their comments, pointers, fields of
+    /// several widths.
+    pub fn declare(&mut self, label: impl AsRef<str>, size: usize) {
+        let _ = writeln!(self.text, ".block {size}\n{}:", label.as_ref());
+    }
+
+    /// A table of `records`, `stride` bytes each and written by the caller,
+    /// ended by the word `$FFFF`: what the runtime walks looking a map up
+    /// —`posed_find`, `grid_find`, `pano_find`— until it finds it or the
+    /// end. With none, the end alone.
+    pub fn ended<S: AsRef<str>>(&mut self, label: impl AsRef<str>, stride: usize, records: &[S]) {
+        self.declare(label, stride * records.len() + 2);
+        for record in records {
+            self.line(record.as_ref());
+        }
+        self.line("    .word $FFFF");
+    }
+
     /// The two lines of a 24-bit pointer to `target`, for a table of
     /// pointers whose entries the caller writes one by one.
     pub fn far(&mut self, target: &str) {
@@ -116,6 +151,23 @@ impl Inc {
             values.join(", ")
         };
         let _ = writeln!(self.text, "{label}:\n    {directive} {joined}");
+    }
+}
+
+/// `value` in hexadecimal for ca65, `$` and `digits` digits at least: what
+/// a constant that is an address, a mask or a VRAM word is written as.
+pub fn hex(digits: usize, value: impl UpperHex) -> String {
+    format!("${value:0digits$X}")
+}
+
+/// What a byte table that says 0 when there is nothing, and not the `$FF`
+/// of [`Inc::bytes`], puts through it. Each of them always wrote its 0, and
+/// those bytes are in the ROM.
+pub fn or_zero(values: Vec<String>) -> Vec<String> {
+    if values.is_empty() {
+        vec!["0".to_string()]
+    } else {
+        values
     }
 }
 
@@ -174,6 +226,10 @@ pub fn unplaced(label: &str, data: &[u8]) -> String {
     placed(label, data, None)
 }
 
+/// The bytes go **exactly** as `    .byte $XX,$XX,…`, which is the only
+/// spelling `incbin::binary` in rm2k-snes-cartridge takes out of the text
+/// into a `.bin`: any other assembles the same and leaves `ca65` parsing it.
+/// `tests/incbin_writers.rs` there checks every writer of this file.
 fn placed(label: &str, data: &[u8], declaration: Option<String>) -> String {
     let mut out = String::new();
     if let Some(declaration) = declaration {
@@ -299,6 +355,27 @@ mod tests {
             ".block 2\nb:\n    .byte 1, 2\n.block 1\ne:\n    .byte $FF\n\
              .block 2\nw:\n    .word $0001\n.block 2\nz:\n    .word 0\n\
              u:\n    .word 7\n    .word .loword(t)\n    .byte ^t\n"
+        );
+    }
+
+    /// Pointers four bytes each, a hand-written table under its `.block`,
+    /// and a table of records ended by `$FFFF`, which with none is the end
+    /// alone.
+    #[test]
+    fn the_hand_written_tables_are_declared_by_their_size() {
+        let mut inc = Inc::default();
+        inc.dwords("d", ["a", "b"]);
+        inc.dwords("n", Vec::<i64>::new());
+        inc.declare("h", 3);
+        inc.line("    .byte <(x), >(x), ^(x)");
+        inc.ended("r", 5, &["    .word 1\n    .byte 2, 3, 4"]);
+        inc.ended("s", 5, &[] as &[&str]);
+        assert_eq!(
+            inc.into_text(),
+            ".block 8\nd:\n    .dword a, b\n.block 4\nn:\n    .dword 0\n\
+             .block 3\nh:\n    .byte <(x), >(x), ^(x)\n\
+             .block 7\nr:\n    .word 1\n    .byte 2, 3, 4\n    .word $FFFF\n\
+             .block 2\ns:\n    .word $FFFF\n"
         );
     }
 
