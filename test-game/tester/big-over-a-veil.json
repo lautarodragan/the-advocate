@@ -1,0 +1,9 @@
+{
+  "event_commands": [
+    {"code": "Teleport", "parameters": [68, 10, 10, 0]},
+    {"code": "Wait", "parameters": [5]},
+    {"code": "ShowPicture", "parameters": [10, 0, 100, 72, 0, 60, 0, 0, 100, 100, 100, 100, 0, 0], "string": "Sunrise"},
+    {"code": "Wait", "parameters": [10]},
+    {"code": "ErasePicture", "parameters": [10]}
+  ]
+}
