@@ -87,6 +87,8 @@ loop:
     ; was one frame ahead of RM2k forever, and it only showed on the frames
     ; where the colon blinks or a digit changes.
     jsr timer_tick
+    jsl f:tint_fade_tick        ; and `game_screen->Update()`'s tint fade,
+                                ; between the two as there: see tint_fade.s
     ; `UpdateForegroundEvents`, **after** the hero: what the step just
     ; finished queued —a touch event, a chest, a trap— starts on this same
     ; frame and not on the next. It was above `move_hero` until 2026-09-20,
@@ -310,6 +312,7 @@ party_ready:
     jsl f:dbg_off_boot + FAST     ; nothing forced off: see debug_switches.s
 .endif
     stz tint_pending
+    jsl f:tint_fade_clear       ; and no fade going: see tint_fade.s
     ; And the message window. `msg_open` with garbage leaves the page
     ; blocked forever: `events_tick` believes there is a message on screen
     ; and waits for an A that no longer closes anything. It is measured

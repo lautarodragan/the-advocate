@@ -140,6 +140,10 @@ has:
 .proc ba_tone_tick
 .a8
 .i16
+    ; A fade going, as `Scene_Battle::Update` runs the screen's. There it
+    ; goes before the troop's pages and here after them, so a page's fade
+    ; takes its first step on the frame it is asked for and not the next.
+    jsl f:tint_fade_tick        ; see tint_fade.s
     stz temp + 3                ; whether to build
     lda tint_pending
     beq no_tint

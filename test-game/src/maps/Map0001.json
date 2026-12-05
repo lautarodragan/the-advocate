@@ -1664,15 +1664,18 @@
             {"code": "CallEvent", "indent": 20, "parameters": [1, 13, 229]},
             {"code": "END", "indent": 20},
             {"code": "ShowChoiceOption", "indent": 19, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 20, "string": "tint-wait/tint-wait-speed/refresh-with-autostart", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 20, "string": "tint-wait/tint-wait-speed/tint-fade/refresh-with-autostart", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 20, "string": "tint-wait", "parameters": [0]},
             {"code": "CallEvent", "indent": 21, "parameters": [1, 13, 230]},
             {"code": "END", "indent": 21},
             {"code": "ShowChoiceOption", "indent": 20, "string": "tint-wait-speed", "parameters": [1]},
             {"code": "CallEvent", "indent": 21, "parameters": [1, 13, 231]},
             {"code": "END", "indent": 21},
-            {"code": "ShowChoiceOption", "indent": 20, "string": "refresh-with-autostart", "parameters": [2]},
+            {"code": "ShowChoiceOption", "indent": 20, "string": "tint-fade", "parameters": [2]},
             {"code": "CallEvent", "indent": 21, "parameters": [1, 13, 232]},
+            {"code": "END", "indent": 21},
+            {"code": "ShowChoiceOption", "indent": 20, "string": "refresh-with-autostart", "parameters": [3]},
+            {"code": "CallEvent", "indent": 21, "parameters": [1, 13, 233]},
             {"code": "END", "indent": 21},
             {"code": "ShowChoiceOption", "indent": 20, "string": "", "parameters": [4]},
             {"code": "END", "indent": 21},
@@ -1733,35 +1736,35 @@
             {"code": "ShowChoiceOption", "indent": 6, "string": "Party", "parameters": [1]},
             {"code": "ShowChoice", "indent": 7, "string": "inventory/gold/sprite-actor-crosses/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 7, "string": "inventory", "parameters": [0]},
-            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 233]},
-            {"code": "END", "indent": 8},
-            {"code": "ShowChoiceOption", "indent": 7, "string": "gold", "parameters": [1]},
             {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 234]},
             {"code": "END", "indent": 8},
-            {"code": "ShowChoiceOption", "indent": 7, "string": "sprite-actor-crosses", "parameters": [2]},
+            {"code": "ShowChoiceOption", "indent": 7, "string": "gold", "parameters": [1]},
             {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 235]},
+            {"code": "END", "indent": 8},
+            {"code": "ShowChoiceOption", "indent": 7, "string": "sprite-actor-crosses", "parameters": [2]},
+            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 236]},
             {"code": "END", "indent": 8},
             {"code": "ShowChoiceOption", "indent": 7, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 8, "string": "equipment-and-skills/experience-and-level/level-with-message/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 8, "string": "equipment-and-skills", "parameters": [0]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 236]},
-            {"code": "END", "indent": 9},
-            {"code": "ShowChoiceOption", "indent": 8, "string": "experience-and-level", "parameters": [1]},
             {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 237]},
             {"code": "END", "indent": 9},
-            {"code": "ShowChoiceOption", "indent": 8, "string": "level-with-message", "parameters": [2]},
+            {"code": "ShowChoiceOption", "indent": 8, "string": "experience-and-level", "parameters": [1]},
             {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 238]},
+            {"code": "END", "indent": 9},
+            {"code": "ShowChoiceOption", "indent": 8, "string": "level-with-message", "parameters": [2]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 239]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 9, "string": "level-with-message-written/experience-of-party-with-message/change-hp", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 9, "string": "level-with-message-written", "parameters": [0]},
-            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 239]},
-            {"code": "END", "indent": 10},
-            {"code": "ShowChoiceOption", "indent": 9, "string": "experience-of-party-with-message", "parameters": [1]},
             {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 240]},
             {"code": "END", "indent": 10},
-            {"code": "ShowChoiceOption", "indent": 9, "string": "change-hp", "parameters": [2]},
+            {"code": "ShowChoiceOption", "indent": 9, "string": "experience-of-party-with-message", "parameters": [1]},
             {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 241]},
+            {"code": "END", "indent": 10},
+            {"code": "ShowChoiceOption", "indent": 9, "string": "change-hp", "parameters": [2]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 242]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "", "parameters": [4]},
             {"code": "END", "indent": 10},
@@ -4009,13 +4012,23 @@
         {
           "id": 232,
           "event_commands": [
+            {"code": "Teleport", "parameters": [24, 20, 15]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlVars", "parameters": [0, 2200, 2200, 0, 0, 1, 0]},
+            {"code": "TintScreen", "parameters": [40, 60, 140, 40, 10, 1]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 233,
+          "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 1202, 1202, 0]},
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 9, 0]},
             {"code": "Teleport", "parameters": [24, 20, 15]}
           ]
         },
         {
-          "id": 233,
+          "id": 234,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ChangeItems", "parameters": [0, 0, 151, 0, 3]},
@@ -4027,7 +4040,7 @@
           ]
         },
         {
-          "id": 234,
+          "id": 235,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ChangeGold", "parameters": [0, 0, 100]},
@@ -4059,7 +4072,7 @@
           ]
         },
         {
-          "id": 235,
+          "id": 236,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ChangeSpriteAssociation", "string": "People1", "parameters": [1, 4, 0]},
@@ -4068,7 +4081,7 @@
           ]
         },
         {
-          "id": 236,
+          "id": 237,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ChangeEquipment", "parameters": [1, 13, 1, 0, 0]},
@@ -4092,7 +4105,7 @@
           ]
         },
         {
-          "id": 237,
+          "id": 238,
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
@@ -4114,7 +4127,7 @@
           ]
         },
         {
-          "id": 238,
+          "id": 239,
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
@@ -4131,7 +4144,7 @@
           ]
         },
         {
-          "id": 239,
+          "id": 240,
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
@@ -4149,7 +4162,7 @@
           ]
         },
         {
-          "id": 240,
+          "id": 241,
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
@@ -4167,7 +4180,7 @@
           ]
         },
         {
-          "id": 241,
+          "id": 242,
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ChangeHP", "parameters": [1, 7, 1, 0, 999, 0]},

@@ -215,6 +215,7 @@ save_table:
     .word party, 6              ; the party and how many there are, which are contiguous
     .word tint_r, 3             ; the tint, minus the saturation, which lives far away
     .word tint_s, 1
+    .word .loword(tint_fade), TINT_FADE_BYTES ; and the fade it is in: tint_fade.s
     .word timer_sec, 5          ; seconds, sub, whether it runs and whether it shows
     .word gold, 3
     .word .loword(switches), SWITCH_BYTES
