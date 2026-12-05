@@ -23,30 +23,26 @@
 ; `TintScreen` without a duration, on every frame the tint moves. A fade
 ; that moves less than one unit per frame does not ask every frame.
 ;
-; In `FAR4`, entered with `jsl` and without `+ FAST`. The values it moves
-; are `tint_r`, `tint_g` and `tint_b` in the direct page and `tint_s` in
-; `BSS`, read with `f:` so the data bank does not matter: the battle runs
-; this with it at `$7E`.
-
-.pushseg
-.segment "FARBSS"
-; One run, saved whole —see `save_table`—, so a game saved halfway through
-; a fade goes on with it when loaded, as RM2k saves `tint_time_left` and the
-; finish.
-tint_fade:
-tint_fade_left:  .res 2     ; frames still to go; 0, no fade
-tint_fade_total: .res 2     ; N, the frames the whole fade takes
-tint_fade_d:     .res 8     ; per channel, `to - from`, signed: r, g, b, sat
-tint_fade_acc:   .res 8     ; per channel, what is left over: see above
-tint_fade_to:    .res 8     ; per channel, where it goes: words, like the rest
-TINT_FADE_BYTES = 28
-.popseg
-.assert tint_fade_d = tint_fade + 4 && tint_fade_to = tint_fade + 20, error, "the tint's fade is not one run of TINT_FADE_BYTES"
+; In `FAR4`, entered with `jsl` and without `+ FAST`. Its state and the
+; four values are low RAM —the direct page and `BSS`—, which every data bank
+; this runs with sees: `$00`, `$80` and the battle's `$7E`.
 
 .pushseg
 .segment "BSS"
-tint_fade_tmp: .res 2       ; the channel's value while it is worked on
+; One run, saved whole —see `save_table`—, so a game saved halfway through
+; a fade goes on with it when loaded, as RM2k saves `tint_time_left` and the
+; finish. In `BSS` and not in `FARBSS`, and as small as it is, because
+; Desert Nightmare had four bytes of far RAM left on 2026-12-04, and
+; `BSS` about sixty in every port.
+tint_fade:
+tint_fade_left:  .res 2     ; frames still to go; 0, no fade
+tint_fade_total: .res 2     ; N, the frames the whole fade takes
+tint_fade_acc:   .res 8     ; per channel, a word: what is left over
+tint_fade_from:  .res 4     ; per channel, where it started: r, g, b, sat
+tint_fade_to:    .res 4     ; and where it goes
+TINT_FADE_BYTES = 20
 .popseg
+.assert tint_fade_acc = tint_fade + 4 && tint_fade_to = tint_fade + 16, error, "the tint's fade is not one run of TINT_FADE_BYTES"
 
 .pushseg
 .segment "FAR4"
@@ -56,9 +52,8 @@ tint_fade_tmp: .res 2       ; the channel's value while it is worked on
 ; At boot: no fade. RAM starts with garbage, and a `tint_fade_left` of
 ; garbage would walk the screen to a garbage tint.
 .proc tint_fade_clear
-    lda #0
-    sta f:tint_fade_left
-    sta f:tint_fade_left + 1
+    stz tint_fade_left
+    stz tint_fade_left + 1
     rtl
 .endproc
 
@@ -70,22 +65,23 @@ tint_fade_tmp: .res 2       ; the channel's value while it is worked on
     ldx #0
 operands:
     lda [code_ptr], y
-    sta f:tint_fade_to, x
-    lda #0
-    sta f:tint_fade_to + 1, x
+    sta tint_fade_to, x
     iny
     inx
-    inx
-    cpx #8
+    cpx #4
     bne operands
     rep #$20
 .a16
     lda [code_ptr], y
     iny
     iny
-    sta f:tint_fade_total
-    sta f:tint_fade_left
-    lda f:tint_fade_total       ; again, for Z: the `iny`s set it from Y
+    sta tint_fade_total
+    sta tint_fade_left
+    stz tint_fade_acc           ; whether it fades or not: nothing left over
+    stz tint_fade_acc + 2
+    stz tint_fade_acc + 4
+    stz tint_fade_acc + 6
+    lda tint_fade_total         ; again, for Z: the `iny`s set it from Y
     sep #$20
 .a8
     beq at_once                 ; `sep` does not touch Z: this looks at the frames
@@ -94,33 +90,29 @@ operands:
     lsr a                       ; DBG_OFF_TINT, into the carry
     bcs at_once
 .endif
-    ; `d` from where the tint is now, which may be halfway through another
+    ; From where the tint is now, which may be halfway through another
     ; fade: easyrpg's `interpolate` starts from the current value too.
-    phy
-    ldx #0
     lda tint_r
-    jsr start_channel
+    sta tint_fade_from
     lda tint_g
-    jsr start_channel
+    sta tint_fade_from + 1
     lda tint_b
-    jsr start_channel
-    lda f:tint_s
-    jsr start_channel
-    ply
+    sta tint_fade_from + 2
+    lda tint_s
+    sta tint_fade_from + 3
     rtl
 
 at_once:
-    lda #0
-    sta f:tint_fade_left
-    sta f:tint_fade_left + 1
-    lda f:tint_fade_to
+    stz tint_fade_left
+    stz tint_fade_left + 1
+    lda tint_fade_to
     sta tint_r
-    lda f:tint_fade_to + 2
+    lda tint_fade_to + 1
     sta tint_g
-    lda f:tint_fade_to + 4
+    lda tint_fade_to + 2
     sta tint_b
-    lda f:tint_fade_to + 6
-    sta f:tint_s
+    lda tint_fade_to + 3
+    sta tint_s
 .if ::DEBUG_SCREEN
     jsl f:dbg_tint_given        ; unless the debug screen forced it off
 .endif
@@ -132,34 +124,12 @@ at_once:
     rtl
 .endproc
 
-; One channel's `d` and `acc`, with A its value now and X twice its index;
-; leaves X on the next channel's.
-.proc start_channel
-.a8
-.i16
-    rep #$20
-.a16
-    and #$00FF                  ; the high byte of A is whatever was there
-    sta tint_fade_tmp
-    lda f:tint_fade_to, x
-    sec
-    sbc tint_fade_tmp           ; `to - from`
-    sta f:tint_fade_d, x
-    lda #0
-    sta f:tint_fade_acc, x
-    inx
-    inx
-    sep #$20
-.a8
-    rts
-.endproc
-
 ; One frame of the fade, if there is one: from the main loop and from the
 ; battle's. Sets `tint_pending` if what is seen changes.
 .proc tint_fade_tick
     rep #$20
 .a16
-    lda f:tint_fade_left
+    lda tint_fade_left
     bne going
     sep #$20
 .a8
@@ -167,7 +137,7 @@ at_once:
 .a16
 going:
     dec a
-    sta f:tint_fade_left
+    sta tint_fade_left
     sep #$20
 .a8
 .if ::DEBUG_SCREEN
@@ -176,80 +146,100 @@ going:
     lda f:dbg_off
     lsr a                       ; DBG_OFF_TINT, into the carry
     bcc not_forced
-    lda f:tint_fade_to
-    sta f:DBG_KEPT_TINT
-    lda f:tint_fade_to + 2
-    sta f:DBG_KEPT_TINT + 1
-    lda f:tint_fade_to + 4
-    sta f:DBG_KEPT_TINT + 2
-    lda f:tint_fade_to + 6
-    sta f:DBG_KEPT_TINT + 3
-    lda #0
-    sta f:tint_fade_left
-    sta f:tint_fade_left + 1
+    ldx #3
+kept:
+    lda tint_fade_to, x
+    sta f:DBG_KEPT_TINT, x
+    dex
+    bpl kept
+    stz tint_fade_left
+    stz tint_fade_left + 1
     rtl
 not_forced:
 .endif
     ldx #0
     lda tint_r
     jsr step_channel
+    cmp tint_r
+    beq same_r
     sta tint_r
+    inc tint_pending
+same_r:
     lda tint_g
     jsr step_channel
+    cmp tint_g
+    beq same_g
     sta tint_g
+    inc tint_pending
+same_g:
     lda tint_b
     jsr step_channel
+    cmp tint_b
+    beq same_b
     sta tint_b
-    lda f:tint_s
+    inc tint_pending
+same_b:
+    lda tint_s
     jsr step_channel
-    sta f:tint_s
+    cmp tint_s
+    beq same_s
+    sta tint_s
+    inc tint_pending
+same_s:
     rtl
 .endproc
 
-; One step of one channel: A its value now and X twice its index, A its new
-; value and X on the next channel's. If the value changes, `tint_pending`.
+; One step of one channel: A its value now and X its index, A its new value
+; and X the next channel's. The remainder walks Bresenham's way: `v * N +
+; acc = from * N + d * k`, with `0 <= acc < N`.
 .proc step_channel
 .a8
 .i16
     rep #$20
 .a16
     and #$00FF                  ; the high byte of A is whatever was there
-    sta tint_fade_tmp
     tay                         ; the value, in Y while the remainder moves
-    lda f:tint_fade_d, x
+    lda tint_fade_from, x
+    and #$00FF
+    pha
+    lda tint_fade_to, x
+    and #$00FF
+    sec
+    sbc 1, s                    ; d = to - from, from -200 to 200
+    sta 1, s
+    txa
+    asl a
+    tax                         ; two bytes per channel's remainder
+    lda 1, s
     bmi down
     clc
-    adc f:tint_fade_acc, x
+    adc tint_fade_acc, x
 up:
-    cmp f:tint_fade_total       ; under N + 200, and N under $8000: unsigned
+    cmp tint_fade_total         ; under N + 200, and N under $8000: unsigned
     bcc store                   ; is right
-    sbc f:tint_fade_total       ; the carry is set: `bcc` did not branch
+    sbc tint_fade_total         ; the carry is set: `bcc` did not branch
     iny
     bra up
 down:
     clc
-    adc f:tint_fade_acc, x      ; over -200: signed
+    adc tint_fade_acc, x        ; over -200: signed
 below:
     cmp #$0000                  ; the `adc`'s N would do, but not after `dey`
     bpl store
     clc
-    adc f:tint_fade_total
+    adc tint_fade_total
     dey
     bra below
 store:
-    sta f:tint_fade_acc, x
-    inx
-    inx
+    sta tint_fade_acc, x
+    pla                         ; d, done with
+    txa
+    lsr a
+    inc a
+    tax                         ; the next channel
     tya
     sep #$20
 .a8
-    cmp tint_fade_tmp
-    beq same
-    pha
-    lda #1
-    sta tint_pending
-    pla
-same:
     rts
 .endproc
 
