@@ -150,9 +150,7 @@ ran as a process.
 
 ## Its errors
 
-`Bad::Answer` when the answer is no: the samples do not fit in the ARAM
-even at the minimum, a song's stream would not write what it has to, a song
-or a WAV is not there, a song that still clips with its volume ceiling.
-`Bad::Usage` when the call is wrong: a job that does not parse, a file that
-cannot be read. Until 2026-11-28, when the binary went, they were its exit
-codes, `1` and `2`.
+One `Bad`, with the message the conversion stops with: the samples do not
+fit in the ARAM even at the minimum, a song's stream would not write what
+it has to, a song or a WAV is not there, a song that still clips with its
+volume ceiling, a job that does not parse, a file that cannot be read.

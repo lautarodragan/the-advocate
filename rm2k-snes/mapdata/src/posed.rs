@@ -59,7 +59,7 @@ pub fn posed_table(maps: &[Map]) -> Result<String> {
             continue;
         }
         if map.posed.len() > POSED_MAX {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "map {}: {} events drawn into the background and the console numbers {POSED_MAX}",
                 map.id,
                 map.posed.len()
@@ -68,7 +68,7 @@ pub fn posed_table(maps: &[Map]) -> Result<String> {
         // Drawing one in writes its block into the grid, and a grid that
         // stays in the cartridge cannot be written: see `posed_grid`.
         if map.grid_in_rom() {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "map {}: {} events drawn into the background, and its grid stays in the \
                  cartridge, where `posed_grid` cannot write their blocks",
                 map.id,
@@ -151,7 +151,7 @@ pub fn group_table(maps: &[Map]) -> Result<String> {
             continue;
         }
         if map.groups.len() > GROUPS_MAX {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "map {}: {} groups of still events drawn into the background and the console \
                  keeps {GROUPS_MAX}",
                 map.id,
@@ -161,7 +161,7 @@ pub fn group_table(maps: &[Map]) -> Result<String> {
         // The console writes a group's cells into the grid, and a grid that
         // stays in the cartridge cannot be written: see `group_cells`.
         if map.grid_in_rom() {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "map {}: {} groups of still events drawn into the background, and its grid stays \
                  in the cartridge, where `group_cells` cannot write their blocks",
                 map.id,
@@ -191,7 +191,7 @@ pub fn group_table(maps: &[Map]) -> Result<String> {
         }
         data.extend(cells);
         if data.len() > 0x10000 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "map {}: its groups' record takes {} bytes, past a bank",
                 map.id,
                 data.len()

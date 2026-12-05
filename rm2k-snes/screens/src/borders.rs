@@ -367,7 +367,7 @@ pub fn borders(screens: &[Screen], first_tile: usize, cgram: usize, cap: usize) 
     }
     let room = cap.saturating_sub(cgram);
     if room == 0 {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the windows' colours start at {cgram} and there is no room"
         )));
     }
@@ -520,7 +520,7 @@ type Alone = (Vec<u16>, (usize, usize, usize, usize));
 fn alone(screen: &(Vec<u16>, Vec<Vec<u16>>), first: usize, what: &str) -> Result<Alone> {
     let (map, bars) = screen;
     if map.iter().any(|&w| w != 0) {
-        return Err(Bad::answer(format!("{what} is not over an empty BG1")));
+        return Err(Bad::new(format!("{what} is not over an empty BG1")));
     }
     let bar = &bars[0];
     let used: Vec<(usize, usize)> = (0..bar.len())
@@ -587,7 +587,7 @@ pub fn compact_target_skill(
     let (skill_map, alls) = skill;
     let term_at = differing(item_map, skill_map).unwrap_or((TARGET_COUNT_ROW, 1, 0, 1));
     if term_at.0 + term_at.1 > TARGET_PARTY_ROW {
-        return Err(Bad::answer(
+        return Err(Bad::new(
             "the actor choice's cost term reaches the party's rows",
         ));
     }
@@ -609,7 +609,7 @@ pub fn compact_target_skill(
         }
     }
     let all_at =
-        union.ok_or_else(|| Bad::answer("the actor choice's bar over the party draws nothing"))?;
+        union.ok_or_else(|| Bad::new("the actor choice's bar over the party draws nothing"))?;
     let (r0, rows, c0, cols) = all_at;
     let mut all_rows: Vec<Vec<u16>> = Vec::new();
     let mut all = Vec::new();
@@ -626,7 +626,7 @@ pub fn compact_target_skill(
             };
             which.push(
                 u8::try_from(k)
-                    .map_err(|_| Bad::answer("the bar over the party has too many rows"))?,
+                    .map_err(|_| Bad::new("the bar over the party has too many rows"))?,
             );
         }
         all.push(which);
@@ -678,7 +678,7 @@ pub fn compact_shop(maps: &[(Vec<u16>, Vec<Vec<u16>>)]) -> Result<CompactShop> {
         .iter()
         .any(|f| (0..top).any(|n| row(f, n) != row(backdrops[0], n)))
     {
-        return Err(Bad::answer("the shop's layers do not share the help"));
+        return Err(Bad::new("the shop's layers do not share the help"));
     }
     let mut rows: Vec<Vec<u16>> = (0..top).map(|n| row(backdrops[0], n)).collect();
     let mut layers = Vec::new();

@@ -78,7 +78,7 @@ const CATEGORY: &str = "msu";
 const TRACKS: &str = "msu-tracks";
 
 fn io(path: &Path, e: std::io::Error) -> Bad {
-    Bad::usage(format!("{}: {e}", path.display()))
+    Bad::new(format!("{}: {e}", path.display()))
 }
 
 /// The sha256 of a file, read in pieces: a SoundFont or a track weighs
@@ -121,14 +121,14 @@ fn which(program: &str) -> Option<PathBuf> {
 /// machine without a sound card, and inside them goes a pointer address
 /// that changes on every run with ASLR —measured: the key never repeated—.
 fn program_fingerprint(program: &str, version_flag: &str, missing: &str) -> Result<String> {
-    let path = which(program).ok_or_else(|| Bad::usage(missing.to_string()))?;
+    let path = which(program).ok_or_else(|| Bad::new(missing.to_string()))?;
     let mut h = Sha256::new();
     h.update(std::fs::read(&path).map_err(|e| io(&path, e))?);
     let out = Command::new(program)
         .arg(version_flag)
         .stderr(Stdio::null())
         .output()
-        .map_err(|e| Bad::usage(format!("{program}: {e}")))?;
+        .map_err(|e| Bad::new(format!("{program}: {e}")))?;
     h.update(&out.stdout);
     Ok(cache::hex(&h.finalize()))
 }
@@ -218,7 +218,7 @@ pub fn cartridge_tracks(rom: &Path) -> Result<Vec<(String, i64)>> {
     let rom = rm2k_project::absolute(rom);
     let path = rom.parent().unwrap_or(Path::new("/")).join("music.json");
     let text = std::fs::read_to_string(&path).map_err(|_| {
-        Bad::usage(format!(
+        Bad::new(format!(
             "{} is missing: the tracks are those of the cartridge's songs, so it has to be built first",
             path.display()
         ))
@@ -226,7 +226,7 @@ pub fn cartridge_tracks(rom: &Path) -> Result<Vec<(String, i64)>> {
     let json: Value = serde_json::from_str(&text).map_err(|e| io(&path, e.into()))?;
     let songs = json["songs"]
         .as_array()
-        .ok_or_else(|| Bad::usage(format!("{}: no \"songs\"", path.display())))?;
+        .ok_or_else(|| Bad::new(format!("{}: no \"songs\"", path.display())))?;
     // By number and not by name: two songs that differ only in case are the
     // same file, and two threads writing the same track clobber each other.
     // The last one with a number wins, as in a dict.
@@ -244,7 +244,7 @@ pub fn cartridge_tracks(rom: &Path) -> Result<Vec<(String, i64)>> {
 /// interleaved, as they are in the file.
 fn read_wav(path: &Path) -> Result<(Vec<i16>, usize)> {
     let bytes = std::fs::read(path).map_err(|e| io(path, e))?;
-    let bad = || Bad::usage(format!("{} is not a WAV", path.display()));
+    let bad = || Bad::new(format!("{} is not a WAV", path.display()));
     if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return Err(bad());
     }
@@ -262,7 +262,7 @@ fn read_wav(path: &Path) -> Result<(Vec<i16>, usize)> {
             format = Some((channels, bits, rate));
         } else if id == b"data" {
             if format != Some((2, 16, 44100)) {
-                return Err(Bad::usage(format!(
+                return Err(Bad::new(format!(
                     "{} is not 16-bit stereo at 44100",
                     path.display()
                 )));
@@ -517,7 +517,7 @@ impl Tracks {
             let source = self
                 .game
                 .track_source(name)
-                .ok_or_else(|| Bad::usage(format!("cannot find the music for {name}")))?;
+                .ok_or_else(|| Bad::new(format!("cannot find the music for {name}")))?;
             if source.to_string_lossy().to_lowercase().ends_with(".mid") {
                 midi = Some(source);
             } else {
@@ -791,9 +791,9 @@ fn decode(audio: &Path, out: &Path) -> Result<()> {
         .args(["-ar", "44100", "-ac", "2", "-c:a", "pcm_s16le"])
         .arg(out)
         .status()
-        .map_err(|e| Bad::usage(format!("ffmpeg: {e}")))?;
+        .map_err(|e| Bad::new(format!("ffmpeg: {e}")))?;
     if !status.success() {
-        return Err(Bad::usage(format!(
+        return Err(Bad::new(format!(
             "ffmpeg could not decode {}: {status}",
             audio.display()
         )));
@@ -816,9 +816,9 @@ fn render(midi: &Path, out: &Path, soundfont: &Path, gain: f64) -> Result<()> {
         .arg(midi)
         .stdout(Stdio::null())
         .status()
-        .map_err(|e| Bad::usage(format!("fluidsynth: {e}")))?;
+        .map_err(|e| Bad::new(format!("fluidsynth: {e}")))?;
     if !status.success() {
-        return Err(Bad::usage(format!(
+        return Err(Bad::new(format!(
             "fluidsynth could not render {}: {status}",
             midi.display()
         )));

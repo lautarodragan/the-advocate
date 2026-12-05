@@ -346,7 +346,7 @@ impl StateInfo {
         let s = db
             .states
             .get(&(id as i32))
-            .ok_or_else(|| Bad::answer(format!("there is no condition {id}")))?;
+            .ok_or_else(|| Bad::new(format!("there is no condition {id}")))?;
         Ok(StateInfo {
             id,
             priority: s.priority as i64,
@@ -734,7 +734,7 @@ fn compare(a: i64, op: i64, b: i64) -> Result<bool> {
         3 => a > b,
         4 => a < b,
         5 => a != b,
-        _ => return Err(Bad::answer(format!("there is no comparison {op}"))),
+        _ => return Err(Bad::new(format!("there is no comparison {op}"))),
     })
 }
 
@@ -787,7 +787,7 @@ pub struct TroopPage {
 fn parameter(p: &[i32], k: usize) -> Result<i64> {
     p.get(k)
         .map(|&v| v as i64)
-        .ok_or_else(|| Bad::answer(format!("a troop page's command has no parameter {k}")))
+        .ok_or_else(|| Bad::new(format!("a troop page's command has no parameter {k}")))
 }
 
 impl TroopPage {
@@ -822,7 +822,7 @@ impl TroopPage {
             return Ok(false);
         }
         if f.variable {
-            return Err(Bad::answer(
+            return Err(Bad::new(
                 "a troop page on a variable: the battle has no variables",
             ));
         }
@@ -831,7 +831,7 @@ impl TroopPage {
         }
         let percent = |who: &Combatant| -> Result<i64> {
             if who.hp_max == 0 {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "{:?} has no HP to take a percentage of",
                     who.name
                 )));
@@ -895,7 +895,7 @@ impl TroopPage {
                             compare(value, parameter(p, 4)?, other)?
                         }
                         _ => {
-                            return Err(Bad::answer(
+                            return Err(Bad::new(
                                 "a battle branch that is not on a switch or a variable",
                             ))
                         }
@@ -914,7 +914,7 @@ impl TroopPage {
                         parameter(p, 3)?,
                     );
                     if mode != 0 || first != last || !(op == 0 || op == 1) {
-                        return Err(Bad::answer("a ControlSwitches the battle does not know"));
+                        return Err(Bad::new("a ControlSwitches the battle does not know"));
                     }
                     battle.state.insert(first, op == 0);
                     battle.lit_by_skills.remove(&first);
@@ -931,7 +931,7 @@ impl TroopPage {
                 }
                 CHANGE_PARTY_MEMBERS => {
                     if parameter(p, 1)? != 0 {
-                        return Err(Bad::answer("a ChangePartyMembers by variable"));
+                        return Err(Bad::new("a ChangePartyMembers by variable"));
                     }
                     let actor = parameter(p, 2)?;
                     if parameter(p, 0)? == 0 {
@@ -943,7 +943,7 @@ impl TroopPage {
                 CHANGE_EQUIPMENT => battle.change_equipment(db, p)?,
                 CHANGE_HP => {
                     if parameter(p, 3)? != 0 {
-                        return Err(Bad::answer("a ChangeHP by variable"));
+                        return Err(Bad::new("a ChangeHP by variable"));
                     }
                     let mut amount = parameter(p, 4)?;
                     if parameter(p, 2)? != 0 {
@@ -997,7 +997,7 @@ impl TroopPage {
                 }
                 CHANGE_MONSTER_HP | CHANGE_MONSTER_MP => {
                     if parameter(p, 2)? != 0 {
-                        return Err(Bad::answer("a ChangeMonsterHP or MP not by a constant"));
+                        return Err(Bad::new("a ChangeMonsterHP or MP not by a constant"));
                     }
                     let mut amount = parameter(p, 3)?;
                     if parameter(p, 1)? != 0 {
@@ -1186,7 +1186,7 @@ impl Battle {
 
     fn variable(&self, id: i64) -> Result<i64> {
         self.variables.get(&id).copied().ok_or_else(|| {
-            Bad::answer(format!(
+            Bad::new(format!(
                 "a troop page looks at variable {id}, which this battle does not know"
             ))
         })
@@ -1283,9 +1283,7 @@ impl Battle {
                 let usable = it.actor_set.get(id as usize - 1).copied().unwrap_or(false);
                 let t = it.r#type.to_i32() as i64;
                 if !(3..=5).contains(&t) {
-                    return Err(Bad::answer(
-                        "equipping a weapon or a shield from a troop page",
-                    ));
+                    return Err(Bad::new("equipping a weapon or a shield from a troop page"));
                 }
                 if !usable {
                     return Ok(());
@@ -1293,7 +1291,7 @@ impl Battle {
                 (t - 1, b as i32)
             }
             1 if (0..5).contains(&a) => (a, 0),
-            _ => return Err(Bad::answer("a ChangeEquipment the battle does not know")),
+            _ => return Err(Bad::new("a ChangeEquipment the battle does not know")),
         };
         let targets: Vec<usize> = (0..self.actors.len())
             .filter(|&k| !self.actors[k].hidden)
@@ -2083,7 +2081,7 @@ impl Battle {
             usize::try_from(k)
                 .ok()
                 .filter(|&k| k < list.len())
-                .ok_or_else(|| Bad::answer(format!("there is no {side} at place {k}")))
+                .ok_or_else(|| Bad::new(format!("there is no {side} at place {k}")))
         };
         // Whom a skill chosen by `actor` goes to: the one using it if it asks
         // for no target —`needs_target`—, and otherwise the place on the
@@ -2112,7 +2110,7 @@ impl Battle {
                                 unreachable!("the party gives the commands")
                             };
                             if !rules::item_usable_by(item, self.actors[k].number) {
-                                return Err(Bad::answer(format!(
+                                return Err(Bad::new(format!(
                                     "{} cannot use item {}: its actor_set leaves them out",
                                     self.actors[k].name, item.id
                                 )));
@@ -2137,13 +2135,13 @@ impl Battle {
                     // Nor one the battle never lets be chosen: a switch skill
                     // for the map, grey for everyone —`Algo::IsSkillUsable`—.
                     if !rules::usable_in_battle(skill) {
-                        return Err(Bad::answer(format!(
+                        return Err(Bad::new(format!(
                             "{} cannot use skill {}: it is not usable in battle",
                             self.actors[k].name, skill.id
                         )));
                     }
                     if !rules::weapons_allow(db, skill, &self.actors[k].equipment)? {
-                        return Err(Bad::answer(format!(
+                        return Err(Bad::new(format!(
                             "{} cannot use skill {}: its weapons do not carry its physical attributes",
                             self.actors[k].name, skill.id
                         )));
@@ -2230,9 +2228,7 @@ impl Battle {
                     self.logged(who, target, hit, critical, damage);
                 }
                 _ => {
-                    return Err(Bad::answer(format!(
-                        "command {command} has nothing to act on"
-                    )));
+                    return Err(Bad::new(format!("command {command} has nothing to act on")));
                 }
             }
         }

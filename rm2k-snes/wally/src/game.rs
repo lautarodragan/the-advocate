@@ -48,7 +48,7 @@ pub struct Game {
 }
 
 fn answer(e: ditto::lcf::Error) -> Bad {
-    Bad::answer(e.0)
+    Bad::new(e.0)
 }
 
 impl Game {
@@ -81,14 +81,14 @@ impl Game {
         let chipsets: Vec<Chipset> = dump.section("chipsets").map_err(answer)?;
         let found = chipsets.into_iter().find(|c| c.id == id);
         match (found, self.chipset_files.get(&id)) {
-            (Some(_), Some(path)) => Err(Bad::answer(format!(
+            (Some(_), Some(path)) => Err(Bad::new(format!(
                 "{}: ChipSet {id} is already in the dump, and the project adds ChipSets, it \
                  does not replace them",
                 path.display()
             ))),
             (Some(chipset), None) => Ok(chipset),
             (None, Some(path)) => added_chipset(path),
-            (None, None) => Err(Bad::answer(format!(
+            (None, None) => Err(Bad::new(format!(
                 "ChipSet {id} is neither in the dump nor added by the project"
             ))),
         }
@@ -165,12 +165,12 @@ impl Game {
 
 fn added_chipset(path: &Path) -> Result<Chipset> {
     let whose = path.display().to_string();
-    let text = std::fs::read_to_string(path).map_err(|e| Bad::usage(format!("{whose}: {e}")))?;
+    let text = std::fs::read_to_string(path).map_err(|e| Bad::new(format!("{whose}: {e}")))?;
     let mut data: serde_json::Value =
-        serde_json::from_str(&text).map_err(|e| Bad::answer(format!("{whose}: {e}")))?;
+        serde_json::from_str(&text).map_err(|e| Bad::new(format!("{whose}: {e}")))?;
     let entry = data
         .as_object_mut()
         .and_then(|o| o.remove("chipset"))
-        .ok_or_else(|| Bad::answer(format!("{whose}: no `chipset`")))?;
-    serde_json::from_value(entry).map_err(|e| Bad::answer(format!("{whose}: {e}")))
+        .ok_or_else(|| Bad::new(format!("{whose}: no `chipset`")))?;
+    serde_json::from_value(entry).map_err(|e| Bad::new(format!("{whose}: {e}")))
 }

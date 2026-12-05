@@ -204,13 +204,13 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
         }
         let layout = crate::record::layout_of(map)?;
         let pieces = layout.panorama.ok_or_else(|| {
-            Bad::answer(format!(
+            Bad::new(format!(
                 "map {}: it shows a panorama and its layout {} has none",
                 map.id, layout.name
             ))
         })?;
         if pieces.mode != p.mode {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "map {}: its panorama goes in mode {} and the layout {} is for mode {}",
                 map.id, p.mode, layout.name, pieces.mode
             )));
@@ -253,7 +253,7 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
         for (k, pic) in pictures.iter().enumerate() {
             let count = (pic.tiles.len() / bytes_per_tile) as u32;
             if pic.tiles.len() > LZ2_CAP_PANORAMA {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "map {}: its panorama {} has {} bytes of tiles and {LZ2_CAP_PANORAMA} fit in \
                      `LZ2_BUFFER`: see `pano_load`",
                     map.id,
@@ -262,7 +262,7 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
                 )));
             }
             if count > pieces.count() {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "map {}: its panorama {} has {count} tiles and the layout leaves it {}",
                     map.id,
                     pic.name,
@@ -461,7 +461,7 @@ fn veil_record(
     out: &mut Vec<String>,
 ) -> Result<String> {
     let pieces = layout.veil.ok_or_else(|| {
-        Bad::answer(format!(
+        Bad::new(format!(
             "map {}: it has a veil in BG3 and its layout {} has none",
             map.id, layout.name
         ))
@@ -471,7 +471,7 @@ fn veil_record(
     // conversion pads them to one.
     let units = map.tiles.len().div_ceil(crate::snes::BYTES_PER_TILE) as u32;
     if count > pieces.room(units) || v.tiles.len() > LZ2_CAP_PANORAMA {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "map {}: its veil has {count} tiles and the layout leaves it {} after the map's {units} \
              units",
             map.id,
@@ -482,7 +482,7 @@ fn veil_record(
     let cols = v.tilemap.first().map_or(0, Vec::len);
     let (w, h) = (vram::WINDOW_W as usize, vram::WINDOW_H as usize);
     if rows == 0 || cols == 0 || rows > h || cols > w {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "map {}: its veil is {cols}x{rows} cells and BG3's tilemap {w}x{h}",
             map.id
         )));
@@ -615,7 +615,7 @@ pub fn paint_table(maps: &[Map]) -> Result<String> {
         };
         let layout = crate::record::layout_of(map)?;
         let pieces = layout.panorama.filter(|q| q.mode == 4).ok_or_else(|| {
-            Bad::answer(format!(
+            Bad::new(format!(
                 "map {}: it is painted and its layout {} is not for a painted map",
                 map.id, layout.name
             ))
@@ -628,7 +628,7 @@ pub fn paint_table(maps: &[Map]) -> Result<String> {
             || rows * cols > 0x10000
             || column_bytes > 0x8000
         {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "map {}: a painting of {cols}x{rows} cells with {} bytes of tiles",
                 map.id,
                 p.tiles.len()
@@ -640,7 +640,7 @@ pub fn paint_table(maps: &[Map]) -> Result<String> {
         let in_wram =
             map.grid().len() + map.blocks.len() + map.block_pass.len() + map.block_terrain.len();
         if in_wram > crate::materials::PAINT_ROOM {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "map {}: it is painted and its grid takes {in_wram} bytes of WRAM, past the painted maps' queue",
                 map.id
             )));
@@ -675,7 +675,7 @@ pub fn paint_table(maps: &[Map]) -> Result<String> {
             pieces_table.push(format!("    .byte {}, 0", pointer(&label)));
         }
         if pieces_table.len() * 4 > 0x10000 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "map {}: the painted maps' pieces pass what a word's offset reaches",
                 map.id
             )));

@@ -266,7 +266,7 @@ struct Reader<'a> {
 
 impl Reader<'_> {
     fn bad(&self, what: &str) -> Bad {
-        Bad::answer(format!("{}: {what}", self.whose))
+        Bad::new(format!("{}: {what}", self.whose))
     }
 
     fn text(&self, v: &Value, key: &str) -> Result<Option<String>> {
@@ -344,9 +344,9 @@ fn pieces(game: &Game, text: &str) -> Result<Vec<Piece>> {
             .and_then(|a| a.find(']').map(|end| (&a[1..end], end + 2)));
         match (code, number) {
             (Some(c @ ('V' | 'N')), Some((digits, used))) => {
-                let n: i32 = digits.parse().map_err(|_| {
-                    Bad::answer(format!("{text:?}: \\{c}[{digits}] is not a number"))
-                })?;
+                let n: i32 = digits
+                    .parse()
+                    .map_err(|_| Bad::new(format!("{text:?}: \\{c}[{digits}] is not a number")))?;
                 if c == 'V' {
                     if !letters.is_empty() {
                         out.push(Piece::Text(std::mem::take(&mut letters)));
@@ -759,7 +759,7 @@ impl Inks {
         }
         let k = self.of.len();
         if k >= CM_INKS_MAX {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the custom menus write in more than {CM_INKS_MAX} System colours: the text layer has a palette each"
             )));
         }
@@ -789,7 +789,7 @@ impl Writer<'_> {
     fn string(&mut self, text: &str) -> Result<u16> {
         let l = letters(text);
         if l.len() > 255 {
-            return Err(Bad::answer(format!("{text:?} is longer than 255 letters")));
+            return Err(Bad::new(format!("{text:?} is longer than 255 letters")));
         }
         if let Some(&at) = self.strings.get(&l) {
             return Ok(at);
@@ -806,7 +806,7 @@ impl Writer<'_> {
             .variables
             .get(&variable)
             .map(|s| (*s * 2) as u16)
-            .ok_or_else(|| Bad::answer(format!("variable {variable} has no slot in the cartridge")))
+            .ok_or_else(|| Bad::new(format!("variable {variable} has no slot in the cartridge")))
     }
 
     fn cond(&mut self, c: &Cond) -> Result<()> {
@@ -841,9 +841,7 @@ impl Writer<'_> {
                 }
             }
             if bytes.len() > 255 {
-                return Err(Bad::answer(
-                    "a line of a custom menu is longer than 255 bytes",
-                ));
+                return Err(Bad::new("a line of a custom menu is longer than 255 bytes"));
             }
             encoded.push((row0 + 2 * k, line.col, ink, escaped, bytes));
         }
@@ -1219,7 +1217,7 @@ pub fn build(game: &Game, skin: &Skin, menus: Vec<Menu>, ctx: &Context) -> Resul
                         lines_in(body_y)
                     };
                     if page.lines.len() > visible && kind != PAGE_TEXT {
-                        return Err(Bad::answer(format!(
+                        return Err(Bad::new(format!(
                             "menu {:?}, {}, {}: the text under the {} takes {} lines and {visible} fit",
                             menu.name,
                             subject.name,
@@ -1234,7 +1232,7 @@ pub fn build(game: &Game, skin: &Skin, menus: Vec<Menu>, ctx: &Context) -> Resul
                     let before = match page.before {
                         None => 0xFF,
                         Some(c) => *ctx.before_bodies.get(&c).ok_or_else(|| {
-                            Bad::answer(format!(
+                            Bad::new(format!(
                                 "menu {:?}: common event {c}, which runs before a page, was not compiled",
                                 menu.name
                             ))
@@ -1307,7 +1305,7 @@ pub fn build(game: &Game, skin: &Skin, menus: Vec<Menu>, ctx: &Context) -> Resul
         w.blob.patch(offsets_at + 2 * k, *at);
     }
     if w.blob.bytes.len() > 0x8000 {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the custom menus take {} bytes and their block has to fit in half a bank",
             w.blob.bytes.len()
         )));

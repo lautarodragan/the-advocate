@@ -116,7 +116,7 @@ pub fn split_report(game: &Game, request: &MapRequest, palettes: usize) -> Resul
             actors
                 .get(a)
                 .cloned()
-                .ok_or_else(|| Bad::answer(format!("actor {a} is not in the database")))
+                .ok_or_else(|| Bad::new(format!("actor {a} is not in the database")))
         })
         .collect::<Result<_>>()?;
     let who = moves(
@@ -161,7 +161,7 @@ pub fn split_report(game: &Game, request: &MapRequest, palettes: usize) -> Resul
         },
         npcs,
     )
-    .map_err(|b| Bad::answer(b.0))?;
+    .map_err(|b| Bad::new(b.0))?;
     let s = &d.split;
     Ok(json!({
         "npcs": d.npcs.iter().map(|n| json!({"event": n.event, "charset": n.charset, "index": n.index})).collect::<Vec<_>>(),

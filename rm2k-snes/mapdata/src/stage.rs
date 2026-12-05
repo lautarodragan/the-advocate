@@ -54,7 +54,7 @@ pub fn emit(data: &Path, mut request: request::Emit) -> Result<Files> {
     let mut notes: Vec<String> = cut.into_iter().map(|(_, note)| note).collect();
     notes.extend(layer_text::bake_all(&mut request));
     let db = rm2k_snes_battle::db::Db::from_dump(data, true)
-        .map_err(|b| Bad::answer(b.message().to_string()))?;
+        .map_err(|b| Bad::new(b.message().to_string()))?;
     let emitted = crate::emit::emit(&request, &db)?;
     notes.extend(emitted.notes);
     let answer = Answer {
@@ -63,14 +63,10 @@ pub fn emit(data: &Path, mut request: request::Emit) -> Result<Files> {
         frames: emitted.frames,
         losses,
     };
-    // Through a JSON value, whose keys serde_json sorts unless the binary
-    // that links it keeps their order —`advocate` does, for the
-    // converter—. Until 2026-11-27 this crate's own binary wrote this file,
-    // with the keys sorted.
-    let answer = serde_json::to_value(&answer).expect("an answer is JSON");
+    let answer = serde_json::to_string(&answer).expect("an answer is JSON");
     let mut files = Files::from([
         ("mapdata.inc".to_string(), emitted.text.into_bytes()),
-        ("mapdata.json".to_string(), answer.to_string().into_bytes()),
+        ("mapdata.json".to_string(), answer.into_bytes()),
     ]);
     for (name, bytes) in materials::raw_files(&emitted.raw) {
         files.insert(format!("{RAW}{name}"), bytes);

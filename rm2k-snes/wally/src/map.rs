@@ -2221,7 +2221,7 @@ fn convert_with(
     let mut baked = bakeable(&mut drawer, &map, &events, &npcs0)?;
     // What is baked later is a part of this, never more.
     baking::hold(&mut drawer, &map, &events, &npcs0, &baked)
-        .map_err(|b| Bad::answer(format!("map {id}: {b}")))?;
+        .map_err(|b| Bad::new(format!("map {id}: {b}")))?;
     let wanted_decor = if request.decorative {
         let common = game.common_commands()?;
         let named = decor::named(&events, &common, &request.test_commands);
@@ -2639,7 +2639,7 @@ fn convert_with(
         actors
             .get(actor)
             .cloned()
-            .ok_or_else(|| Bad::answer(format!("actor {actor} is not in the database")))
+            .ok_or_else(|| Bad::new(format!("actor {actor} is not in the database")))
     };
     let leaders: Vec<Key> = request.leaders.iter().map(leader).collect::<Result<_>>()?;
     let animate = Animate {
@@ -2735,8 +2735,7 @@ fn convert_with(
     } else if timer.is_empty() {
         OBJ_PALETTES - 1
     } else {
-        let d =
-            drawable_npcs(&ask(OBJ_PALETTES - 1), npcs0.clone()).map_err(|b| Bad::answer(b.0))?;
+        let d = drawable_npcs(&ask(OBJ_PALETTES - 1), npcs0.clone()).map_err(|b| Bad::new(b.0))?;
         notes.extend(d.notes.into_iter().map(note));
         let mut clone = d.split.palettes.clone();
         if first_place(&mut clone, &d.split.leader_owned, &timer, OBJ_PALETTES - 1).is_none() {
@@ -2745,7 +2744,7 @@ fn convert_with(
             OBJ_PALETTES - 1
         }
     };
-    let d = drawable_npcs(&ask(palette_cap), npcs0.clone()).map_err(|b| Bad::answer(b.0))?;
+    let d = drawable_npcs(&ask(palette_cap), npcs0.clone()).map_err(|b| Bad::new(b.0))?;
     notes.extend(d.notes.iter().cloned().map(note));
     let mut split = d.split;
     let mut npcs = d.npcs;
@@ -2777,8 +2776,8 @@ fn convert_with(
             .map(|n| (n.charset.clone(), n.index))
             .collect();
         while !leaves_room(split.palettes.len()) {
-            let Some(joined) = join_two(&ask(palette_cap), &mut split, &baked_keys)
-                .map_err(|b| Bad::answer(b.0))?
+            let Some(joined) =
+                join_two(&ask(palette_cap), &mut split, &baked_keys).map_err(|b| Bad::new(b.0))?
             else {
                 break;
             };
@@ -3428,7 +3427,7 @@ fn convert_with(
         });
         return Ok(done);
     }
-    let banks = pose_bank(&sheets, &animated, &bank.colors).map_err(|b| Bad::answer(b.0))?;
+    let banks = pose_bank(&sheets, &animated, &bank.colors).map_err(|b| Bad::new(b.0))?;
     let shows = cartridge_poses(&animated, &poses, &turned, &shared_poses);
     let animated_index: HashMap<Key, usize> = animated
         .iter()
@@ -3552,8 +3551,7 @@ fn convert_with(
             actor_rows.push((*actor, 0, None, Vec::new()));
             continue;
         }
-        let image =
-            crate::sprites::character::sheet(&sheets, &key.0).map_err(|b| Bad::answer(b.0))?;
+        let image = crate::sprites::character::sheet(&sheets, &key.0).map_err(|b| Bad::new(b.0))?;
         let palette = bank.palette_of.get(key).unwrap_or(0);
         // One that shares a palette of the map brings that palette's colours,
         // as they end: the console uploads the leader's into its row, and
@@ -3562,7 +3560,7 @@ fn convert_with(
             palettes[palette].clone()
         } else {
             character_palette(image, key.1, None, None)
-                .map_err(|b| Bad::answer(b.0))?
+                .map_err(|b| Bad::new(b.0))?
                 .0
         };
         actor_rows.push((
@@ -3661,9 +3659,9 @@ fn convert_with(
         if k != 0xFF && split.leader_owned.contains(&palette) && !split.lent.contains(pair) {
             let colors = if split.own.contains(pair) {
                 let image = crate::sprites::character::sheet(&sheets, &pair.0)
-                    .map_err(|b| Bad::answer(b.0))?;
+                    .map_err(|b| Bad::new(b.0))?;
                 character_palette(image, pair.1, None, None)
-                    .map_err(|b| Bad::answer(b.0))?
+                    .map_err(|b| Bad::new(b.0))?
                     .0
             } else {
                 palettes[palette].clone()
@@ -4078,7 +4076,7 @@ pub fn files(done: &Whole) -> Result<Files> {
         pictures_own: done.own_pictures,
         groups: done.groups.clone(),
     };
-    let text = serde_json::to_string(&answer).map_err(|e| Bad::answer(e.to_string()))?;
+    let text = serde_json::to_string(&answer).map_err(|e| Bad::new(e.to_string()))?;
     file(ANSWER_FILE, text.as_bytes());
     Ok(out)
 }

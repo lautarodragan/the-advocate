@@ -56,10 +56,10 @@ pub fn floor_div(a: i64, b: i64) -> i64 {
 /// level in it.
 pub fn param_of(actor: &Actor, which: &str, level: Option<i64>) -> Result<i64> {
     let values = actor::curve(actor, which)
-        .ok_or_else(|| Bad::usage(format!("there is no curve {which:?}")))?;
+        .ok_or_else(|| Bad::new(format!("there is no curve {which:?}")))?;
     let level = level.unwrap_or_else(|| level_of(actor));
     actor::curve_at(values, level)
-        .ok_or_else(|| Bad::answer(format!("there is no level {level} in a curve")))
+        .ok_or_else(|| Bad::new(format!("there is no level {level} in a curve")))
 }
 
 /// Attack, defense, spirit and agility: the level's plus what the

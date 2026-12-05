@@ -357,7 +357,7 @@ fn a_baked_cell_is_painted_into_the_upper_layer() {
 }
 
 #[test]
-fn what_cannot_be_done_is_an_answer_and_a_wrong_call_is_misuse() {
+fn what_cannot_be_done_and_a_wrong_call_both_say_why() {
     let dir = scratch("errors");
     let (dump, pictures) = game(&dir);
     let out = dir.join("out");
@@ -368,7 +368,7 @@ fn what_cannot_be_done_is_an_answer_and_a_wrong_call_is_misuse() {
     let req = request(&dir, plain.clone());
     let done = layers(&dump, &[&dir.join("nowhere")], &req, &out);
     assert!(
-        matches!(&done, Err(Bad::Answer(m)) if m.contains("chipset of map 7")),
+        matches!(&done, Err(Bad(m)) if m.contains("chipset of map 7")),
         "{done:?}"
     );
 
@@ -383,7 +383,7 @@ fn what_cannot_be_done_is_an_answer_and_a_wrong_call_is_misuse() {
     both["chipset_files"] = json!({"2": added});
     let done = layers(&dump, &[&pictures], &request(&dir, both), &out);
     assert!(
-        matches!(&done, Err(Bad::Answer(m)) if m.contains("does not replace")),
+        matches!(&done, Err(Bad(m)) if m.contains("does not replace")),
         "{done:?}"
     );
 
@@ -391,14 +391,14 @@ fn what_cannot_be_done_is_an_answer_and_a_wrong_call_is_misuse() {
     let mut past = plain.clone();
     past["baked"] = json!([[WIDTH * HEIGHT, 10001]]);
     let done = layers(&dump, &[&pictures], &request(&dir, past), &out);
-    assert!(matches!(done, Err(Bad::Answer(_))), "{done:?}");
+    assert!(matches!(done, Err(Bad(_))), "{done:?}");
 
     // A request without what it has to say.
     let done = layers(&dump, &[&pictures], &request(&dir, json!({"map": 7})), &out);
-    assert!(matches!(done, Err(Bad::Answer(_))), "{done:?}");
+    assert!(matches!(done, Err(Bad(_))), "{done:?}");
 
     // No request file.
     let done = layers(&dump, &[&pictures], &dir.join("missing.json"), &out);
-    assert!(matches!(done, Err(Bad::Usage(_))), "{done:?}");
+    assert!(matches!(done, Err(Bad(_))), "{done:?}");
     std::fs::remove_dir_all(&dir).unwrap();
 }

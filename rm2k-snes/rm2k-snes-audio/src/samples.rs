@@ -242,7 +242,7 @@ pub fn encode(samples: &[i64], loop_block: Option<usize>) -> Result<Vec<u8>> {
     let pcm: Vec<i16> = samples
         .iter()
         .map(|&s| {
-            i16::try_from(s).map_err(|_| Bad::answer(format!("sample {s} does not fit in 16 bits")))
+            i16::try_from(s).map_err(|_| Bad::new(format!("sample {s} does not fit in 16 bits")))
         })
         .collect::<Result<_>>()?;
     Ok(gunter::codec::encode(&pcm, loop_block))

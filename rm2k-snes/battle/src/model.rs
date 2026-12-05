@@ -59,7 +59,7 @@ pub struct ModelRequest {
 impl ModelRequest {
     /// A request as JSON, or why not.
     pub fn of(request: &Value) -> Result<ModelRequest> {
-        ModelRequest::deserialize(request).map_err(|e| Bad::answer(format!("the request: {e}")))
+        ModelRequest::deserialize(request).map_err(|e| Bad::new(format!("the request: {e}")))
     }
 }
 
@@ -180,14 +180,14 @@ pub fn model(db: &Db, request: &ModelRequest) -> Result<Model> {
     for &e in &enemies {
         let theirs = rules::actions_of_enemy(db, e)?;
         if theirs.len() > ACTIONS_MAX {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "enemy {e} brings {} actions and the console weighs {ACTIONS_MAX}",
                 theirs.len()
             )));
         }
         for a in &theirs {
             if !(0 < a.rating && a.rating < 0x80) {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "enemy {e} brings an action with rating {} and the console carries it in \
                      seven bits",
                     a.rating
@@ -392,7 +392,7 @@ pub fn model(db: &Db, request: &ModelRequest) -> Result<Model> {
     let t = &db.terms;
     let victory = screen::victory_lines_in(&t.victory, game_font.as_ref())?;
     if victory.len() > screen::BA_VICTORY_TERM_MAX {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the victory term takes {} lines and the window leaves it {}: {victory:?}",
             victory.len(),
             screen::BA_VICTORY_TERM_MAX
@@ -489,7 +489,7 @@ fn font_named(spec: &str, spacing: i64, exfont: Option<&str>) -> Result<Font> {
     Font::named(spec, rm2k_snes_text::font::MINCHO)
         .and_then(|f| f.with_spacing(spacing))
         .and_then(|f| f.with_exfont_of(exfont.map(std::path::Path::new)))
-        .map_err(Bad::answer)
+        .map_err(Bad::new)
 }
 
 /// How many letters the cartridge keeps of an enemy's or a skill's name:

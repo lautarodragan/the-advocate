@@ -204,7 +204,7 @@ fn bytes_list(values: impl IntoIterator<Item = u8>) -> String {
 fn as_bytes(values: &[usize]) -> Result<Vec<u8>> {
     values
         .iter()
-        .map(|&v| u8::try_from(v).map_err(|_| Bad::answer(format!("{v} does not fit in a byte"))))
+        .map(|&v| u8::try_from(v).map_err(|_| Bad::new(format!("{v} does not fit in a byte"))))
         .collect()
 }
 
@@ -361,7 +361,7 @@ pub fn musicdata(music: &Music, emit: &Emit) -> Result<String> {
         }
     }
     if body.len() > 0x10000 {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the music's sounds go over one bank: {} B",
             body.len()
         )));
@@ -429,16 +429,16 @@ pub fn musicdata(music: &Music, emit: &Emit) -> Result<String> {
     // after it. It is the only thing uploaded at boot besides the driver.
     let n = (music_n + places).max(1);
     if n as i64 > bank::DIRECTORY_MAX {
-        return Err(Bad::answer(format!("the directory has {n} entries ({music_n} samples, {places} places) and SRCN is one byte")));
+        return Err(Bad::new(format!("the directory has {n} entries ({music_n} samples, {places} places) and SRCN is one byte")));
     }
     if voices.len() - music_n > 0xFF {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "there are {} sound effects and their number is one byte",
             voices.len() - music_n
         )));
     }
     if places > SE_PLACES_MAX {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the sound effects ask for {places} directory places and the ROM records \
              {SE_PLACES_MAX}: see FAR_EFFECT_IN"
         )));

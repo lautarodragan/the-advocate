@@ -37,6 +37,6 @@ fn a_dump_that_is_not_one_is_a_no() {
     let dir = std::env::temp_dir().join(format!("rm2k-snes-events-dump-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let done = Game::from_dump(&dir, request.patches.clone());
-    assert!(matches!(done, Err(Bad::Answer(_))), "{:?}", done.err());
+    assert!(matches!(done, Err(Bad(_))), "{:?}", done.err());
     std::fs::remove_dir_all(&dir).unwrap();
 }

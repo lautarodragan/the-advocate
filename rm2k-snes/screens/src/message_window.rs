@@ -249,7 +249,7 @@ pub fn convert_with(skin: &Skin, reserved: usize, rows: Option<&TextRows>) -> Re
         .ink
         .then(|| reserved.saturating_sub(1).min(PALETTE_ENTRIES) as u8);
     if entries + skin.ink as usize >= reserved {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the message window, its arrow and its cursor use colour-memory entries up to {entries} and \
              what follows starts at {reserved}"
         )));
@@ -324,7 +324,7 @@ pub fn convert_with(skin: &Skin, reserved: usize, rows: Option<&TextRows>) -> Re
     let bar_bare = text_tiles(&bare_bar, line_rows(0));
     // `draw` already fused the frame until it fitted: this is the net.
     if base > FRAME_TILES_MAX {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the window needs {} tiles —{base} of its frame and its arrow— and the bank has {WINDOW_TILES}",
             base + WINDOW_TEXT_ROWS * WINDOW_TEXT_COLS
         )));
@@ -621,7 +621,7 @@ pub fn gold(skin: &Skin, window: &Window, font: &Font, term: &str) -> Result<Gol
     let edge = GOLD_WIDTH - BORDER;
     let term_width = font.width(term);
     if term_width + font.width("999999") > edge - BORDER {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the gold term {term:?} and six digits do not fit in the gold window"
         )));
     }
@@ -990,12 +990,12 @@ fn console_chars(letters: &[char]) -> impl Iterator<Item = char> + '_ {
 /// One the font lacks is refused.
 pub fn font_bytes_with(font: &Font, letters: &[char]) -> Result<Vec<u8>> {
     if let Some(&c) = letters.iter().find(|&&c| !font.draws(c)) {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the boxes draw {c:?}, and the font does not have it"
         )));
     }
     if font.ink_width() > font::INK_MAX {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the font has a glyph {} pixels wide, and the console's composer takes {}",
             font.ink_width(),
             font::INK_MAX

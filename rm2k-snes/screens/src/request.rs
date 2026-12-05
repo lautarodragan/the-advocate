@@ -165,7 +165,7 @@ impl Convert {
             let mut all: Vec<usize> = rows.iter().flatten().copied().collect();
             all.sort_unstable();
             if all != (0..rm2k_snes_text::font::HEIGHT).collect::<Vec<_>>() {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "`text_rows` do not name every glyph row once: {rows:?}"
                 )));
             }

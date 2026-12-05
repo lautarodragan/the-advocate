@@ -207,7 +207,7 @@ impl Game {
                 .chain(named.iter())
                 .collect();
             if order.len() > 0xFE {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "Music/ has {all} songs, the game names {} of them and the track goes in a byte",
                     order.len()
                 )));
@@ -237,7 +237,7 @@ impl Game {
             .iter()
             .map(|(name, rate)| {
                 rate.as_integer().map(|r| (name.clone(), r)).ok_or_else(|| {
-                    Bad::usage(format!(
+                    Bad::new(format!(
                         "{}: sound_effects.whole.{name} must be an integer",
                         self.project.file().display()
                     ))

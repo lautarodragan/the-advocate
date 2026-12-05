@@ -23,7 +23,7 @@ use rm2k_snes_bytecode::level::Level;
 use serde_json::Value;
 
 fn bad_job(what: &str) -> Bad {
-    Bad::usage(format!("the job's {what} is not what it should be"))
+    Bad::new(format!("the job's {what} is not what it should be"))
 }
 
 fn strings(v: Option<&Value>, what: &str) -> Result<Vec<String>> {

@@ -196,7 +196,7 @@ fn varlen(data: &[u8], mut pos: usize) -> Result<(i64, usize)> {
 }
 
 fn truncated() -> Bad {
-    Bad::usage("the MIDI ends in the middle of an event")
+    Bad::new("the MIDI ends in the middle of an event")
 }
 
 fn at(data: &[u8], pos: usize) -> Result<u8> {
@@ -456,13 +456,13 @@ fn u32_be(data: &[u8], at: usize) -> Result<u32> {
 /// Reads a MIDI file's bytes. `name` only goes into the error messages.
 pub fn parse(data: &[u8], name: &str) -> Result<Midi> {
     if data.get(..4) != Some(b"MThd") {
-        return Err(Bad::usage(format!("{name} is not a MIDI file")));
+        return Err(Bad::new(format!("{name} is not a MIDI file")));
     }
     let header = u32_be(data, 4)? as usize;
     let tracks = u16_be(data, 10)?;
     let division = u16_be(data, 12)?;
     if division & 0x8000 != 0 {
-        return Err(Bad::usage(format!(
+        return Err(Bad::new(format!(
             "{name}: MIDI with SMPTE division, not supported"
         )));
     }
@@ -486,7 +486,7 @@ pub fn parse(data: &[u8], name: &str) -> Result<Midi> {
             &mut raw,
             &mut bounds,
         )
-        .map_err(|e| Bad::usage(format!("{name}: {e}")))?;
+        .map_err(|e| Bad::new(format!("{name}: {e}")))?;
         pos += 8 + length;
     }
 
@@ -584,7 +584,7 @@ pub fn for_fluidsynth(data: &[u8], midi: &Midi) -> std::result::Result<Option<Ve
 
 /// Reads a MIDI file.
 pub fn read(path: &std::path::Path) -> Result<Midi> {
-    let data = std::fs::read(path).map_err(|e| Bad::usage(format!("{}: {e}", path.display())))?;
+    let data = std::fs::read(path).map_err(|e| Bad::new(format!("{}: {e}", path.display())))?;
     parse(&data, &path.display().to_string())
 }
 

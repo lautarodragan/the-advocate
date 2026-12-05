@@ -423,7 +423,7 @@ pub fn skills(
         .map(|(slot, pair)| (pair, slot))
         .collect();
     if slots.len() > SKILL_SLOTS_MAX {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "there are {} skill pairs and `FAR_SKILL` holds {SKILL_SLOTS_MAX}",
             slots.len()
         )));
@@ -619,7 +619,7 @@ pub fn switch_top(game: &Game, maps: &[Map], extra: &BTreeSet<i32>) -> Result<i3
     let ids = named_switches(game, maps, extra);
     let top = ids.last().copied().unwrap_or(0).max(0);
     if top >= SWITCH_TABLE_MAX {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the game names switch {top} and the ROM's table holds {SWITCH_TABLE_MAX}: see SWITCHRAM in rm2k-snes/cartridge"
         )));
     }
@@ -641,7 +641,7 @@ pub fn test_switch(game: &Game, maps: &[Map], extra: &BTreeSet<i32>, wanted: i32
     let ids = named_switches(game, maps, extra);
     let free = (wanted..).find(|n| !ids.contains(n)).unwrap_or(wanted);
     if free >= SWITCH_TABLE_MAX {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the test pages' switch would be {free} and the ROM's table holds {SWITCH_TABLE_MAX}: see SWITCHRAM in rm2k-snes/cartridge"
         )));
     }
