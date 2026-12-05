@@ -174,6 +174,10 @@ pub fn unplaced(label: &str, data: &[u8]) -> String {
     placed(label, data, None)
 }
 
+/// The bytes go **exactly** as `    .byte $XX,$XX,…`, which is the only
+/// spelling `incbin::binary` in rm2k-snes-cartridge takes out of the text
+/// into a `.bin`: any other assembles the same and leaves `ca65` parsing it.
+/// `tests/incbin_writers.rs` there checks every writer of this file.
 fn placed(label: &str, data: &[u8], declaration: Option<String>) -> String {
     let mut out = String::new();
     if let Some(declaration) = declaration {
