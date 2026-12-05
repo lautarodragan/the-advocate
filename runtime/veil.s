@@ -117,6 +117,11 @@ VEIL3_ENT:  .res 2              ; its record in `veil3_table`
 ; screen, the map, the panorama and the objects on the subscreen, and the
 ; math on BG3.
 VEIL_BG3_FLAG = $20
+; PROTOTYPE (cardon-veil-mode1): the veil is the map's mode-1 panorama
+; itself, in BG3, with the layer above in BG2: no `veil3_table` record,
+; its tiles and tilemap are the panorama's. Everything else of BG3's veil
+; holds.
+VEIL_SELF_FLAG = $40
 BG3_TM      = $04
 BG3_TS      = $13
 BG3_MATH    = $44               ; CGADSUB: add, halved, on BG3
@@ -200,6 +205,12 @@ not_up:
     jsr veil3_find
     bra on
 not_bg3:
+    lda f:pano_table + PT_FLAGS, x
+    and #VEIL_SELF_FLAG
+    beq not_self
+    sta f:VEIL_BG3
+    bra on
+not_self:
 .endif
     lda f:pano_table + PT_FLAGS, x
     and #VEIL_FLAG
@@ -255,6 +266,7 @@ found:
 .a8
 .i16
     lda f:VEIL_BG3
+    and #VEIL_BG3_FLAG          ; not a veil that is the panorama itself
     bne on
     rtl
 on:

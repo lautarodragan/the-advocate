@@ -544,10 +544,43 @@ pub const LAYOUT_PANORAMA_VEIL: Layout = Layout {
     }),
 };
 
+/// PROTOTYPE (cardon-veil-mode1): a veil's map in mode 1 —the ground at 4
+/// bits in BG1, the layer above at 4 bits in BG2, the veil a panorama at 2
+/// bits in BG3—: [`LAYOUT_PANORAMA_MODE1`] with BG2's base moved as in
+/// [`LAYOUT_WINDOW_ABOVE`], for the 256 upper tiles Schauerwald's trees
+/// take, and room for a whole veil in BG3, at the ground's cost.
+///
+/// ```text
+///   sprites     $0000   8 KB  256 4bpp tiles      OBJ base at 0
+///   map         $1000   4 KB
+///   panorama    $1800   4 KB  its tilemap
+///   tiles       $2000   8 KB  256 4bpp tiles
+///   panorama    $3000  16 KB  1024 2bpp tiles     <- the BG3 base
+///   above       $5000   8 KB  256 tiles           <- the BG2 base
+///   window      $6000   8 KB  256 tiles           <- indices 256..511
+///   window_map  $7000   2 KB
+///   (the upper tilemap at $7800)
+/// ```
+pub const LAYOUT_PANORAMA_MODE1_VEIL: Layout = Layout {
+    name: "WINDOW_PANORAMA_M1_VEIL",
+    sprites: piece(0x0000, 256),
+    map: piece(0x1000, 1),
+    window_map: piece(0x7000, 1),
+    tiles: piece(0x2000, 128),
+    above: piece(0x5000, 256),
+    window: piece(0x6000, 256),
+    panorama: Some(PanoramaPieces {
+        mode: 1,
+        tiles: [piece(0x3000, 1024), piece(0x5000, 0)],
+        map: 0x1800,
+    }),
+    veil: None,
+};
+
 /// In the order `vram_layout` tries them, and then the panorama's, which
 /// it never gives: a map gets one of those only by showing its panorama,
 /// and the first of its mode it fits in —[`panorama_layout`]—.
-pub const LAYOUTS: [Layout; 13] = [
+pub const LAYOUTS: [Layout; 14] = [
     LAYOUT_WINDOW,
     LAYOUT_WINDOW_BG,
     LAYOUT_WINDOW_SPRITE,
@@ -561,6 +594,7 @@ pub const LAYOUTS: [Layout; 13] = [
     LAYOUT_PANORAMA_MODE3_BG_CEILING,
     LAYOUT_PAINTED,
     LAYOUT_PANORAMA_VEIL,
+    LAYOUT_PANORAMA_MODE1_VEIL,
 ];
 
 /// The layouts for a map that shows its panorama in `mode`, in the order
@@ -863,7 +897,8 @@ mod tests {
                 "VENTANA_PANORAMA_FONDO_SPRITE",
                 "VENTANA_PANORAMA_FONDO_TECHO",
                 "VENTANA_PINTADA",
-                "WINDOW_PANORAMA_VEIL"
+                "WINDOW_PANORAMA_VEIL",
+                "WINDOW_PANORAMA_M1_VEIL"
             ]
         );
     }

@@ -81,6 +81,10 @@ pub struct Drawn {
     /// was, of the extension if there is one: what goes in front of the
     /// hero. See `veil_way`.
     pub veil_upper: Option<picture::Picture>,
+    /// And the layers under a veil over black but not flattened, of the
+    /// extension if there is one: what the veil over mode 1 draws, the
+    /// ground in BG1 and the layer above in BG2. See `veil_way`.
+    pub veil_layers: Option<Layers>,
 }
 
 /// The stretch of a panorama the console can show, and how it moves: what
@@ -463,9 +467,12 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
     // `Drawn::veil_upper`.
     let veil = panorama.as_ref().is_some_and(|p| p.veil);
     let mut veil_upper = None;
+    let mut veil_layers = None;
     if veil {
         veil_upper = Some(layers.upper.clone());
-        layers = flattened(&on_black(&layers));
+        let black = on_black(&layers);
+        layers = flattened(&black);
+        veil_layers = Some(black);
     }
     let fused = request.fuse_tiles.map_or(0, |max| {
         crate::background::fuse::fuse_lower(&mut layers, max)
@@ -513,7 +520,9 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
         lower_cells(&mut layers, map.width, &below);
         if veil {
             veil_upper = Some(layers.upper.clone());
-            layers = flattened(&on_black(&layers));
+            let black = on_black(&layers);
+            layers = flattened(&black);
+            veil_layers = Some(black);
         }
         // Fused the same as the map, so that its cells are the map's: they
         // are what the blocks are made of, see `blocks`.
@@ -534,6 +543,7 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
         lowered,
         posed_at,
         veil_upper,
+        veil_layers,
     })
 }
 
@@ -1187,7 +1197,23 @@ fn veil_way(
     // map 179—: then it is fused to those first, and to the layout after,
     // as any map, by the conversion of the map.
     let why = match attempt(flat) {
-        Ok(done) => return Ok(done),
+        Ok(done) if done.above_lost <= ABOVE_LOST_MAX || p.holed => return Ok(done),
+        Ok(mut done) => {
+            // PROTOTYPE (cardon-veil-mode1): the veil over mode 1.
+            match veil_over_mode1(drawn, request, p, budget) {
+                Ok(mut one) => {
+                    one.tried = vec![format!(
+                        "flattened: {} pixels go to the wrong side of the hero, more than {ABOVE_LOST_MAX}",
+                        done.above_lost
+                    )];
+                    return Ok(one);
+                }
+                Err(why) => {
+                    done.tried = vec![format!("veil over mode 1: {why}")];
+                    return Ok(done);
+                }
+            }
+        }
         Err(why) if request.fuse_tiles.is_none() => {
             let mut fused = Layers {
                 lower: flat.lower.clone(),
@@ -1213,6 +1239,50 @@ fn veil_way(
     let mut done = crate::background::convert_with(&unflat, wc, None)?;
     done.tried = vec![format!("veil: {why}")];
     Ok(done)
+}
+
+/// PROTOTYPE (cardon-veil-mode1, for taro to judge by eye): a veil's map
+/// in mode 1, the ground at 4 bits in BG1, the layer above at 4 bits in BG2
+/// —a background of its own, so what goes above the hero is drawn to the
+/// pixel—, and the veil at 2 bits in BG3 as a mode-1 panorama, in the
+/// first layout of mode 1 the ground fits. The runtime blends BG3 over the
+/// rest as it does the veil of [`Way::Veiled`]: see `veil.s`. Its cost is
+/// the ground's colours, under the fog.
+fn veil_over_mode1(
+    drawn: &Drawn,
+    request: &LayersRequest,
+    p: &Panorama,
+    budget: &crate::request::PanoramaBudget,
+) -> std::result::Result<Converted, String> {
+    let layers = drawn
+        .veil_layers
+        .as_ref()
+        .ok_or("a veil's map drawn without its layers")?;
+    let mut why = "there is no layout for mode 1".to_string();
+    for layout in budget.of_mode(1) {
+        let ask = crate::background::PanoramaAsk {
+            picture: &p.picture,
+            mode: Mode::One,
+            tiles: layout.panorama,
+            extras: Vec::new(),
+        };
+        let done = crate::background::convert_with(layers, request.window_colors, Some(&ask))
+            .map_err(|e| e.to_string())?;
+        let spent = done.background.tiles.len() / 64;
+        let above = done.above.tiles.len() / 32;
+        if spent <= layout.background && above <= layout.above {
+            return Ok(Converted {
+                way: Some(Way::Mode1),
+                ..done
+            });
+        }
+        why = format!(
+            "in mode 1 the background spends {spent} units and the layer above {above} tiles, \
+             and the layout leaves them {} and {}",
+            layout.background, layout.above
+        );
+    }
+    Err(why)
 }
 
 /// A map whose own panorama is seen, under its veil: [`Way::Veiled`]. The

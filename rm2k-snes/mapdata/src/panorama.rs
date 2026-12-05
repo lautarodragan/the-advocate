@@ -15,7 +15,8 @@
 //!              what it draws above the hero to BG1 priority 1; bit 3: it
 //!              is the map's veil, which goes with the screen —see
 //!              `veil.s`—; bit 4: that veil has holes; bit 5: a veil goes
-//!              over it in BG3, and the PPU in mode 1 —see below—
+//!              over it in BG3, and the PPU in mode 1 —see below—; bit 6
+//!              (a prototype): it is the veil, in BG3 in mode 1
 //!   +4  word   how far it moves on its own each frame, signed, in 1/32 px:
 //!              RM2k's speed `s` is -(1 << s), or 1 << -s if negative
 //!   +6  word   and down
@@ -181,9 +182,13 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
     out.push(format!("LZ2_CAP_PANORAMA = ${LZ2_CAP_PANORAMA:04X}"));
     // A cartridge with a veil assembles `veil.s`; one without, the ROM it was.
     // And one with a veil in BG3, the part of it that is BG3's.
-    let bg3 = maps
-        .iter()
-        .any(|m| m.panorama.as_ref().is_some_and(|p| p.veil_bg3.is_some()));
+    // PROTOTYPE (cardon-veil-mode1): and a veil that is itself a mode-1
+    // panorama, in BG3, which needs the same part of `veil.s`.
+    let bg3 = maps.iter().any(|m| {
+        m.panorama
+            .as_ref()
+            .is_some_and(|p| p.veil_bg3.is_some() || (p.veil && p.mode == 1))
+    });
     if maps
         .iter()
         .any(|m| m.panorama.as_ref().is_some_and(|p| p.veil))
@@ -296,7 +301,10 @@ pub fn panorama_table(maps: &[Map], msu: bool) -> Result<String> {
                 | (u8::from(p.above_bg1) << 2)
                 | (u8::from(p.veil) << 3)
                 | (u8::from(p.holed) << 4)
-                | (u8::from(p.veil_bg3.is_some()) << 5);
+                | (u8::from(p.veil_bg3.is_some()) << 5)
+                // PROTOTYPE (cardon-veil-mode1): bit 6, the veil is this
+                // panorama, in BG3 in mode 1, and the layer above BG2's.
+                | (u8::from(p.veil && p.mode == 1) << 6);
             // Under a veil the record is mode 3's: the panorama is BG2's,
             // and bit 5 puts the PPU in mode 1.
             let mode = if p.mode == 5 { 3 } else { p.mode };
