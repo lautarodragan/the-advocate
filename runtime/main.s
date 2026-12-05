@@ -277,4 +277,5 @@ TEXT_BUF_BYTES = WINDOW_TEXT_COLS * 2 * 32
 .include "show_window.s"
 .include "tileset.s"
 .include "veil.s"
+.include "tint_fade.s"
 .include "header.s"

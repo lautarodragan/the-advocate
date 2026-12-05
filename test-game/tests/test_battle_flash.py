@@ -229,8 +229,12 @@ def test_the_captain_ends_the_battle_and_the_page_goes_on(core):
             if not f.is_open() or f.mode() in ("COMMAND", "ABORT"):
                 break
             if spoke and black is None and sess.byte("tint_r") == 0:
-                sess.console.run(2)
-                assert f.mode() == "PAGE"
+                # One frame, for the vblank to upload it. The tint fades
+                # since 2026-12-04, and its last step lands on the frame the
+                # page's wait ends, as in RM2k, so by then the page may have
+                # gone on to the abort; the scene is still up either way.
+                sess.console.run(1)
+                assert f.mode() in ("PAGE", "ABORT")
                 black, _ = strips(sess)
                 continue
             if (f.mode() == "PAGE" and f.word(s["BA_PAGE_MSG"]) != 0xFFFF

@@ -100,31 +100,17 @@ pan_no_wait:
 .endproc
 
 .proc op_tint
-    lda [code_ptr], y
-    sta tint_r
-    iny
-    lda [code_ptr], y
-    sta tint_g
-    iny
-    lda [code_ptr], y
-    sta tint_b
-    iny
-    lda [code_ptr], y
-    sta tint_s
-    iny
-.if ::DEBUG_SCREEN
-    jsl f:dbg_tint_given      ; unless the debug screen forced it off
-.endif
-    ; The tint is not applied here: it is requested, and `flush_video` does it
-    ; in the next vblank. `apply_tint` uploads three palettes to CGRAM by
-    ; DMA, and with the PPU drawing those writes are lost. While the
+    ; The four values and the frames, in `FAR4` with the fade: see
+    ; tint_fade.s. At once, it only requests the tint, and `event_tint`
+    ; applies it after the interpreter, into the shadow that `flush_video`
+    ; uploads in the next vblank: `apply_tint` uploads three palettes to
+    ; CGRAM by DMA, and with the PPU drawing those writes are lost. While the
     ; interpreter ran inside `enter_map`, with the screen off, it did not
     ; matter; when it moved to the main loop it started running with the
     ; screen on and the tint came in halfway —the upper layer and one sprite
     ; were tinted and the rest not, depending on which write the vblank
     ; caught—.
-    lda #1
-    sta tint_pending
+    jsl f:tint_from_code
     jmp run_code::other         ; `bra` does not reach: the loop is far away
 
 .endproc

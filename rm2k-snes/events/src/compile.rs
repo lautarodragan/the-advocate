@@ -6929,14 +6929,18 @@ fn command(
             Ok(out)
         }
         TINT_SCREEN => {
-            // OP_TINT: r, g, b, sat (a byte each)
+            // OP_TINT: r, g, b, sat (a byte each) and the frames it takes to
+            // get there (a word): `Game_Screen::TintScreen` with its `tenths
+            // * DEFAULT_FPS / 10`, which the runtime walks one frame at a
+            // time —see `tint_fade_tick`—. Zero is at once.
             //
-            // The gradient is discarded: the tint is applied at once. The
-            // screen being compared is always settled, so the final value is
-            // the one that matters; what is lost is the one-second gradient.
+            // Until 2026-12-04 the frames were not carried: the tint was set
+            // at once, from the first interpreter (c64e4d96) on, because the
+            // screen a test compares is the settled one. That made every
+            // scene that fades to night or to black jump instead.
             //
-            // **The wait is not.** The parameters are (r, g, b, sat, tenths,
-            // wait), and with the wait `CommandTintScreen` does
+            // **The wait is something else.** The parameters are (r, g, b,
+            // sat, tenths, wait), and with the wait `CommandTintScreen` does
             // `SetupWait(tenths)`, the same wait as the Wait command: so it
             // is an OP_DELAY after it, as with `FlashSprite`. Until
             // 2026-10-05 it went with the gradient, and the page ran on in
@@ -6953,20 +6957,21 @@ fn command(
             if p[..4].iter().any(|&v| !(0..=200).contains(&v)) {
                 return cannot();
             }
-            if n >= 5 && q(4) > 0 {
-                ctx.lose(
-                    cmd,
-                    "tint-gradient-dropped",
-                    format!(
-                        "the tint is applied at once instead of over {} tenths of a second",
-                        q(4)
-                    ),
-                );
+            let frames = if n >= 5 {
+                q(4).max(0) * FRAMES_PER_TENTH
+            } else {
+                0
+            };
+            // `tint_fade_tick` keeps each channel's remainder signed in
+            // sixteen bits, under the frames: nine minutes are enough.
+            if frames > 0x7FFF {
+                return cannot();
             }
             let mut out = vec![OP_TINT, p[0] as u8, p[1] as u8, p[2] as u8, p[3] as u8];
+            out.extend(word(frames)?);
             if n >= 6 && q(5) != 0 {
                 out.push(OP_DELAY);
-                out.extend(word(q(4) * FRAMES_PER_TENTH)?);
+                out.extend(word(frames)?);
             }
             Ok(out)
         }
@@ -7832,6 +7837,22 @@ mod tests {
             None,
             "Maniac's pixel pans do not compile"
         );
+    }
+
+    /// A tint over a second carries its sixty frames for the runtime to fade
+    /// over, and nothing is lost; with the wait, the page waits as long.
+    #[test]
+    fn a_tint_carries_its_frames_and_its_wait() {
+        let game = Game::default();
+        let (out, losses) =
+            losses_on_a_map(&game, &[cmd(TINT_SCREEN, &[40, 60, 140, 40, 10, 1], "")]);
+        assert_eq!(
+            out.unwrap()[..10],
+            [OP_TINT, 40, 60, 140, 40, 60, 0, OP_DELAY, 60, 0]
+        );
+        assert!(losses.is_empty(), "{losses:?}");
+        let (out, _) = losses_on_a_map(&game, &[cmd(TINT_SCREEN, &[0, 0, 0, 0, 0, 0], "")]);
+        assert_eq!(out.unwrap()[..8], [OP_TINT, 0, 0, 0, 0, 0, 0, OP_DONE]);
     }
 
     /// A flash longer than the byte the console counts it in fades out in
