@@ -130,6 +130,10 @@ pub struct MapRequest {
     /// Set by the conversion itself, never by the caller: the background
     /// is drawn with at most this many tiles. See [`convert`].
     pub fuse_tiles: Option<usize>,
+    /// Set by the conversion itself, never by the caller: the decorations
+    /// above the hero are painted into the layer above even where it shares
+    /// BG1, with no masks. See [`convert_fitting`].
+    pub no_masks: bool,
     /// Whether the events that are only a drawing are painted into the
     /// background: see [`crate::decor`]. A project's choice, off unless it
     /// says so.
@@ -1733,6 +1737,35 @@ fn convert_fitting(game: &Game, request: &MapRequest) -> Result<Whole> {
     // commands are accepted without being done—. Anything but fewer still
     // events animating, which is only looks.
     if let Some(asked) = &request.picture {
+        // The masks first: their sprite tiles are what the map took on last,
+        // and without them its pieces are drawn as before them, flattened.
+        // Vampires Dawn's maps 298 and 318 show Valnar's five pictures, which
+        // stopped fitting with one and seven masks.
+        if !plain.masks.is_empty() && !request.no_masks {
+            let without = MapRequest {
+                no_masks: true,
+                ..request.clone()
+            };
+            let mut done = convert_fitting(game, &without)?;
+            if !done
+                .notes
+                .iter()
+                .any(|n| n.loss == Some("pictures-not-drawn"))
+            {
+                done.notes.push(lost(
+                    "masks-for-pictures",
+                    vec![],
+                    format!(
+                        "  map {}: its decorative events above the hero are painted into the layer \
+                         above, flattened, and not kept as masks: with their sprite tiles the \
+                         pictures {} fit no VRAM layout",
+                        request.map,
+                        quoted(&asked.name)
+                    ),
+                ));
+                return Ok(done);
+            }
+        }
         if let Some(done) = fewer_still_animations(game, request, looks)? {
             return Ok(done);
         }
@@ -2452,7 +2485,10 @@ fn convert_with(
     // such decorations.
     use crate::background::panorama::Way;
     let wanted_decor = match &reference {
-        Some(r) if matches!(r.converted.way, Some(Way::Flattened | Way::Veiled)) => {
+        Some(r)
+            if !request.no_masks
+                && matches!(r.converted.way, Some(Way::Flattened | Way::Veiled)) =>
+        {
             let rows = npcs0.len()
                 - wanted_decor
                     .iter()
