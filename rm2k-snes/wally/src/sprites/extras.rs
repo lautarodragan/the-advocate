@@ -61,13 +61,7 @@ pub fn strip_base(tiles: usize, width: usize) -> usize {
     if used == 0 {
         return row;
     }
-    if used >= 3 * 16 + 4 && (used - 3 * 16).is_multiple_of(4) {
-        let column = used - 3 * 16;
-        if column + width <= 16 {
-            return row + column;
-        }
-    }
-    row + BLOCK_ROW
+    beside_blocks(tiles, width).unwrap_or(row + BLOCK_ROW)
 }
 
 fn grow(tiles: &mut Vec<u8>, count: usize) {
@@ -427,15 +421,32 @@ pub struct Image {
 /// are the ones the console can blend. `None` if the map's palettes leave
 /// fewer than that. After the timer or the drops, they start
 /// two rows of sixteen later, rounded to a row of blocks.
+///
+/// **Pictures of 8x8 objects alone go narrow beside the last row of
+/// blocks** when it leaves the columns for them —see [`narrow`]—, and
+/// nothing came after the blocks: the third value says so, and whoever
+/// numbered their objects' tiles numbers them again. In a row they would
+/// start a row of blocks of their own, and a cache gives up a slot for
+/// each block of that row: Desert Nightmare's warehouse, map 28, kept
+/// 7 slots of 11 for 10 events in view with its pictures' 9 tiles in a
+/// row, and keeps 10 with them beside three blocks (2026-12-04).
 pub fn picture_of_image(
     image: &Image,
     tiles: &mut Vec<u8>,
     palettes: &[Vec<Color>],
     previous_base: usize,
     shared: usize,
-) -> Option<(usize, usize)> {
+) -> Option<(usize, usize, bool)> {
     if palettes.len() + shared > OBJ_PALETTES {
         return None;
+    }
+    if previous_base == 0 && image.tiles <= NARROW_TILES {
+        if let Some(base) = beside_blocks(tiles.len() / 32, NARROW_COLUMNS) {
+            for (number, cell) in &image.cells {
+                put(tiles, base + narrow(*number), cell);
+            }
+            return Some((base, shared, true));
+        }
     }
     let base = if previous_base != 0 {
         (previous_base + 2 * 16).div_ceil(BLOCK_ROW) * BLOCK_ROW
@@ -446,7 +457,37 @@ pub fn picture_of_image(
     for (number, cell) in &image.cells {
         put(tiles, base + number, cell);
     }
-    Some((base, shared))
+    Some((base, shared, false))
+}
+
+/// How many columns pictures that go narrow take: a block's.
+const NARROW_COLUMNS: usize = 4;
+
+/// The most tiles pictures that go narrow can have: four rows of
+/// [`NARROW_COLUMNS`], a block's height. Pictures with a 32x32 object
+/// reserve a whole row of blocks, so they never have this few.
+pub const NARROW_TILES: usize = 4 * NARROW_COLUMNS;
+
+/// Where tile `number` of pictures numbered in a row —8x8 objects alone,
+/// the first at 0— goes when they go narrow: four to a row of the bank,
+/// one under the other.
+pub fn narrow(number: usize) -> usize {
+    (number / NARROW_COLUMNS) * 16 + number % NARROW_COLUMNS
+}
+
+/// The first of `width` columns the last row of blocks leaves free to its
+/// right, if a bank `tiles` long ends with blocks and they leave that many:
+/// see [`strip_base`] for how it tells.
+fn beside_blocks(tiles: usize, width: usize) -> Option<usize> {
+    let row = tiles / BLOCK_ROW * BLOCK_ROW;
+    let used = tiles - row;
+    if used >= 3 * 16 + 4 && (used - 3 * 16).is_multiple_of(4) {
+        let column = used - 3 * 16;
+        if column + width <= 16 {
+            return Some(row + column);
+        }
+    }
+    None
 }
 
 /// The battle animation's box at the end of the bank: its tiles, left
@@ -704,6 +745,57 @@ mod tests {
         assert_eq!(strip_base(0, RAIN_TILES), 0);
         // A bank cut short is not looked into.
         assert_eq!(strip_base(70, RAIN_TILES), 128);
+    }
+
+    /// Pictures of 8x8 objects alone go four to a row in the columns the
+    /// last row of blocks leaves, and the bank does not grow; in a row of
+    /// their own when the last row is whole, after another extra, or when
+    /// they have a 32x32 object.
+    #[test]
+    fn small_pictures_go_narrow_beside_the_blocks() {
+        let cell = |v: u8| [[v; 8]; 8];
+        let nine = Image {
+            tiles: 9,
+            cells: (0..9).map(|n| (n, cell(n as u8 + 1))).collect(),
+        };
+        let p = palettes(4, 2);
+        // Blocks 0 to 10: block 11's place, columns 12 to 15 of the third
+        // row, is free.
+        let eleven = 128 + 8 + 3 * 16 + 4;
+        let mut tiles = vec![0; 32 * eleven];
+        assert_eq!(
+            picture_of_image(&nine, &mut tiles, &p, 0, 1),
+            Some((128 + 12, 1, true))
+        );
+        assert_eq!(tiles.len(), 32 * eleven);
+        for n in 0..9 {
+            let at = 128 + 12 + narrow(n);
+            let mut want = vec![0; 32];
+            put(&mut want, 0, &cell(n as u8 + 1));
+            assert_eq!(tiles[32 * at..32 * (at + 1)], want[..]);
+        }
+        assert_eq!(narrow(8), 2 * 16);
+        // Twelve blocks: the row is whole.
+        let mut tiles = vec![0; 32 * 192];
+        assert_eq!(
+            picture_of_image(&nine, &mut tiles, &p, 0, 1),
+            Some((192, 1, false))
+        );
+        // After the drops, or with a block of their own: a row of their own.
+        let mut tiles = vec![0; 32 * eleven];
+        assert_eq!(
+            picture_of_image(&nine, &mut tiles, &p, 128 + 12, 1),
+            Some((192, 1, false))
+        );
+        let with_a_block = Image {
+            tiles: 64,
+            ..nine.clone()
+        };
+        let mut tiles = vec![0; 32 * eleven];
+        assert_eq!(
+            picture_of_image(&with_a_block, &mut tiles, &p, 0, 1),
+            Some((192, 1, false))
+        );
     }
 
     /// The drops in the free columns of the last row: the bank does not
