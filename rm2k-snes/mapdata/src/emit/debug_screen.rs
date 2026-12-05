@@ -44,11 +44,11 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>) -> Result<()> {
     let geometry = debug
         .geometry
         .as_object()
-        .ok_or_else(|| Bad::answer("the debug screen's geometry is not an object"))?;
+        .ok_or_else(|| Bad::new("the debug screen's geometry is not an object"))?;
     for (name, value) in by_key(geometry) {
         let n = value
             .as_i64()
-            .ok_or_else(|| Bad::answer(format!("the debug screen's {name} is not a number")))?;
+            .ok_or_else(|| Bad::new(format!("the debug screen's {name} is not a number")))?;
         out.push_str(&format!("{name} = {n}\n"));
     }
     let (border_tiles, border_colors) = (&debug.tiles, &debug.colors);
@@ -84,7 +84,7 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>) -> Result<()> {
     out.msu_only_block("dbg_state_block", &debug.state);
     let layout = words(&debug.layout);
     if layout.len() != SCREEN_MAP_BYTES {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the debug screen's tilemap is {} bytes and a tilemap {SCREEN_MAP_BYTES}",
             layout.len()
         )));
@@ -96,7 +96,7 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>) -> Result<()> {
     for bar in &debug.bars {
         let data = words(bar);
         if data.len() != BAR_BYTES {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "a debug screen bar is {} bytes and two cell rows {BAR_BYTES}",
                 data.len()
             )));
@@ -126,7 +126,7 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>) -> Result<()> {
     out.block("dbg_font_reach", &font.reach);
     let phases = &font.prerender;
     if phases.len() != 8 {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the debug screen's font has {} phases and a cell eight",
             phases.len()
         )));
@@ -138,7 +138,7 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>) -> Result<()> {
         if data.len() % FONT_PRE_CHAR != 0
             || glyphs.is_some_and(|g| g != data.len() / FONT_PRE_CHAR)
         {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the debug screen's phase {phase} is {} bytes, not a letter's {FONT_PRE_CHAR} \
                  times as many letters as the others",
                 data.len()

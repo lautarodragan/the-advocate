@@ -311,6 +311,48 @@ fn a_map_with_more_than_64_kb_of_text_scans() {
     assert!(answer.map(2).is_some());
 }
 
+/// An event left out whole that the log warns about travels in the
+/// compilation's answer, `left_out` of its map, for the converter to say
+/// beside the map's other warnings: printed while compiling, as it was
+/// until 2026-12-04, an answer from the cache said nothing and a compiled
+/// one said it three times. The small game, copied, with map 1's `EV0008`
+/// asking for a variable past the 256 slots —three hundred more the
+/// request names come before it—; as it is, that event asks for the timer
+/// and a variable, which is left out without a warning.
+#[test]
+fn an_event_left_out_with_a_warning_says_so_in_the_answer() {
+    let mut request = Request::from_json(&read("compile.json"), "compile.json").unwrap();
+    let answer = compile(&game(&request), &request).unwrap();
+    assert_eq!(answer.map(1).unwrap().left_out, vec![]);
+
+    let dump = std::env::temp_dir().join(format!("small-game-variable-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dump);
+    copy_dir(&here().join("game"), &dump);
+    let path = dump.join("maps").join("Map0001.json");
+    let mut map: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let event = map["events"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|e| e["id"] == 8)
+        .unwrap();
+    let condition = &mut event["pages"][1]["condition"];
+    condition["flags"]["timer"] = Value::Bool(false);
+    condition["variable_id"] = 9999.into();
+    std::fs::write(&path, serde_json::to_string(&map).unwrap()).unwrap();
+    request.extra_variables.extend(2000..2300);
+    let game = Game::from_dump(&dump, request.patches.clone()).unwrap();
+    let answer = compile(&game, &request);
+    std::fs::remove_dir_all(&dump).unwrap();
+    assert_eq!(
+        answer.unwrap().map(1).unwrap().left_out,
+        vec![(
+            8,
+            "a page's condition names variable 9999, which has no slot in far RAM".to_string()
+        )]
+    );
+}
+
 fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
     std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).unwrap() {

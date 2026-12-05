@@ -67,7 +67,7 @@ pub struct Game {
 }
 
 fn answer(e: ditto::lcf::Error) -> Bad {
-    Bad::answer(e.0)
+    Bad::new(e.0)
 }
 
 impl Game {
@@ -147,7 +147,7 @@ impl Game {
             .strip_prefix('#')
             .filter(|h| h.len() == 6 && h.chars().all(|c| c.is_ascii_hexdigit()));
         let hex = hex.ok_or_else(|| {
-            Bad::usage(format!(
+            Bad::new(format!(
                 "a window background is \"#rrggbb\", and {spec:?} is not"
             ))
         })?;
@@ -174,7 +174,7 @@ impl Game {
         self.font = Font::named(spec, self.font_id())
             .and_then(|f| f.with_spacing(spacing))
             .and_then(|f| f.with_exfont_of(exfont))
-            .map_err(Bad::answer)?;
+            .map_err(Bad::new)?;
         Ok(())
     }
 
@@ -194,7 +194,7 @@ impl Game {
         let name = &self.system.system_name;
         let background =
             system_rules::background(self.system.message_stretch).ok_or_else(|| {
-                Bad::answer(format!(
+                Bad::new(format!(
                     "the System's `message_stretch`, {:?}, is not one RM2k draws",
                     self.system.message_stretch
                 ))
@@ -213,7 +213,7 @@ impl Game {
                 redrawn: None,
                 ink: self.text_ink,
             }),
-            None => Err(Bad::answer(format!(
+            None => Err(Bad::new(format!(
                 "System {name:?} is not in {}{}",
                 self.game_dir.display(),
                 self.rtp_dir
@@ -252,7 +252,7 @@ impl Game {
         let mut dirs = vec![self.game_dir.clone()];
         dirs.extend(self.rtp());
         let path = find_resource(&dirs, "FaceSet", &actor.face_name).ok_or_else(|| {
-            Bad::answer(format!(
+            Bad::new(format!(
                 "FaceSet {:?} is not in {}",
                 actor.face_name,
                 self.game_dir.display()
@@ -300,7 +300,7 @@ impl Game {
     pub fn skill(&self, number: i32) -> Result<&Skill> {
         self.skills
             .get(&number)
-            .ok_or_else(|| Bad::answer(format!("there is no skill {number} in the database")))
+            .ok_or_else(|| Bad::new(format!("there is no skill {number} in the database")))
     }
 
     /// A skill's name and description as the cartridge carries them: in
@@ -338,7 +338,7 @@ impl Game {
     pub fn item(&self, number: i32) -> Result<&Item> {
         self.items
             .get(&number)
-            .ok_or_else(|| Bad::answer(format!("there is no item {number} in the database")))
+            .ok_or_else(|| Bad::new(format!("there is no item {number} in the database")))
     }
 
     /// A term of the database, by its liblcf name.
@@ -447,7 +447,7 @@ impl Game {
         ];
         match (set, order.iter().position(|o| *o == base)) {
             (Some(set), Some(k)) => plain(sets[set as usize - 1][k]),
-            _ => Err(Bad::usage(format!(
+            _ => Err(Bad::new(format!(
                 "the screens do not read the term {name:?}"
             ))),
         }
@@ -459,7 +459,7 @@ impl Game {
 /// screens could not write it.
 pub fn plain(text: &str) -> Result<String> {
     if text.chars().any(|c| C1.contains(&c) || !cp1252(c)) {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "{text:?} is not in cp1252, and the screens only write that"
         )));
     }

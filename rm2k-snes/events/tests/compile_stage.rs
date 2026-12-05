@@ -36,7 +36,7 @@ fn a_text_the_font_does_not_have_is_a_no() {
     // In a game page it stops only that page; a test page has to compile
     // whole. `¡` and `é` have a plain stand-in, the katakana do not.
     match compile(&request) {
-        Err(Bad::Answer(e)) => assert!(e.contains("text box does not compile"), "{e}"),
+        Err(Bad(e)) => assert!(e.contains("text box does not compile"), "{e}"),
         other => panic!("not a no: {other:?}"),
     }
 }

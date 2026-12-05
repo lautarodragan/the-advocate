@@ -620,7 +620,6 @@ mod tests {
     fn a_stage_that_says_no_or_panics_stops_with_its_message() {
         let no = call_uncached(BATTLE_LAYOUT, || Err::<Files, _>("it does not fit")).unwrap_err();
         assert_eq!(no.message, "rm2k-snes-battle: it does not fit");
-        assert_eq!(no.code, 1);
         let panicked = call_uncached(BATTLE_LAYOUT, || -> std::result::Result<Files, String> {
             panic!("index out of bounds: {}", 3)
         })

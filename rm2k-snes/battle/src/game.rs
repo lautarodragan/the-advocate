@@ -23,7 +23,7 @@ pub struct Game {
 impl Game {
     /// The actors and the tree of the dump in `data`.
     pub fn from_dump(data: &Path) -> Result<Game> {
-        let answer = |e: ditto::lcf::Error| Bad::answer(e.0);
+        let answer = |e: ditto::lcf::Error| Bad::new(e.0);
         let dump = Dump::open(data).map_err(answer)?;
         let actors: Vec<Actor> = dump.section("actors").map_err(answer)?;
         Ok(Game {

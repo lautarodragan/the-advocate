@@ -346,7 +346,7 @@ cases = ["garden", "showcase", "empty-map", "lantern", "big-narrow-map",
          "crossing-doorway", "crossing-ladder", "crossing-sign", "camera-fast",
          "camera-fast-x", "vault", "vault-allowed-saved",
          "forbidden-and-teleported", "forbidden-and-teleported-same",
-         "parallels"]
+         "parallels", "big-over-a-panorama", "big-over-a-veil"]
 
 [[tester.group]]
 label = "Hero and keys"

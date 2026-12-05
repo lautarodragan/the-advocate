@@ -28,12 +28,11 @@
 ; range in four layouts —"window", at $1C00, and three of the panorama
 ; ones, at $1800—, so it moves to $4800 meanwhile, in all of them. The
 ; window's tiles are at $5000 or above in every layout, and so are BG2's
-; base and tiles but in "panorama", whose BG2 base is at $4000 —where the
-; picture's tilemap goes—: see the draft
-; `big-picture-over-a-mode-3-panorama-may-show-its-tilemap-in-bg2` in the
-; work repo. The layer above the map is BG2
+; base and tiles but in "panorama" and the veil's, whose BG2 base is at
+; $4000 —where the picture's tilemap goes—. The layer above the map is BG2
 ; too, and in mode 1 it would draw over the picture: its tilemap is
-; emptied. The sprites are off: RM2k draws pictures over the characters,
+; emptied, naming a blank tile —BG2's tile 0, or in those two
+; BIG_BLANK_VRAM: see `big_load`—. The sprites are off: RM2k draws pictures over the characters,
 ; and the picture covers the screen; but for one that keeps them —see
 ; BIG_KEEPS below—.
 ;
@@ -64,6 +63,16 @@ BIG_KEEP_NBA    = BIG_KEEP_VRAM >> 12
 .assert BIG_KEEP_VRAM + 512 * 16 = BIG_VRAM_MAP, error, "512 tiles from BIG_KEEP_VRAM reach the tilemap: `BIG_KEEP_TILES` in rm2k-snes-mapdata"
 .assert BIG_KEEP_VRAM >= 512 * 16, error, "BIG_KEEP_VRAM leaves the 512 sprite tiles alone"
 BIG_VRAM_WINDOW = $4800
+; BG12NBA's high nibble when BG2's base is the picture's tilemap, and the
+; empty tile the layer above names then: see `big_load`. Past the window's
+; moved tilemap and before BG2's tile 256, the window's first: in the
+; panorama's first stretch, which the map's load puts back.
+BIG_BG2_OVER_MAP = (BIG_VRAM_MAP >> 12) << 4
+BIG_BLANK_BYTE  = $C0
+BIG_BLANK_VRAM  = BIG_VRAM_MAP + ((((BIG_BLANK_BYTE & $03) << 8) | BIG_BLANK_BYTE) * 16)
+.assert BIG_BLANK_VRAM >= BIG_VRAM_WINDOW + $400, error, "the blank tile is on the window's moved tilemap"
+.assert BIG_BLANK_VRAM + 16 <= BIG_VRAM_MAP + 256 * 16, error, "the blank tile is on the window's tiles"
+.assert BIG_BLANK_BYTE & $20 = 0, error, "the blank tile's entries ask for priority"
 ; BG1SC carries the tilemap's address in its six high bits; the size bits
 ; come with each picture.
 BIG_BG1SC       = >BIG_VRAM_MAP
@@ -373,23 +382,47 @@ word_0:
     lda #>BIG_VRAM_WINDOW
     sta f:MSG_SC
     jsl msg_hdma_build          ; the window's stretch, pointing there
-    ; The layer above, empty: its tile 0 is blank in every map.
-    rep #$20
-.a16
-    lda #VRAM_ABOVE_MAP
-    sta VMADDL
-    lda #.loword(big_zero)
-    sta A1T0L
-    lda #$1000                  ; its two screens of 32x32
-    sta DAS0L
-    sep #$20
-.a8
-    lda #^big_zero
-    sta A1B0
+    ; The layer above, empty: every entry names BG2's tile 0, which is
+    ; blank in every layout but those whose BG2 base is BIG_VRAM_MAP
+    ; —"panorama" and the veil's, see `vram.rs` in rm2k-snes-mapdata—.
+    ; There tile 0 is the first sixteen words of the picture's tilemap,
+    ; and it drew a field of short dashes wherever the picture does not
+    ; reach: Vampires Dawn's Alaine on map 17, over the panorama `Space`.
+    ; In those the entries name BIG_BLANK_VRAM instead, emptied here.
     lda #$09                    ; two registers, the source fixed
     sta DMAP0
     lda #$18
     sta BBAD0
+    lda #^big_zero
+    sta A1B0
+    ldx map_ofs
+    lda f:map_table + M_BG12NBA_VALUE, x
+    and #$F0
+    ldy #.loword(big_zero)
+    cmp #BIG_BG2_OVER_MAP
+    bne fill
+    rep #$20
+.a16
+    lda #BIG_BLANK_VRAM
+    sta VMADDL
+    sty A1T0L
+    lda #32                     ; a 4bpp tile
+    sta DAS0L
+    sep #$20
+.a8
+    lda #$01
+    sta MDMAEN
+    ldy #.loword(big_blank_entry)
+fill:
+    rep #$20
+.a16
+    lda #VRAM_ABOVE_MAP
+    sta VMADDL
+    sty A1T0L
+    lda #$1000                  ; its two screens of 32x32
+    sta DAS0L
+    sep #$20
+.a8
     lda #$01
     sta MDMAEN
     ; The registers: mode 1, BG1's tiles from word 0 —or BIG_KEEP_VRAM— and
@@ -483,6 +516,12 @@ layers:
 ; A zero word, which the DMA repeats to empty a tilemap.
 big_zero:
     .word 0
+; The byte the DMA repeats into the layer above where BG2's tile 0 is the
+; picture's tilemap: the source is fixed, so an entry is two of it. Its
+; tile number is its two low bits over itself; the flips and the palette
+; it also sets do not matter on an empty tile.
+big_blank_entry:
+    .byte BIG_BLANK_BYTE
 
 ; The picture's palette with its tone, its transparency and its saturation,
 ; for the vblank: see `big_palette_build` in picture.s.

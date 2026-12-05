@@ -64,7 +64,7 @@ pub fn draw(
     if width_of(game, &question) + 2 * BORDER > width {
         // RM2k would let it run off the screen; here it would be cut
         // without warning.
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the End Game question, {question:?}, does not fit in {width} pixels"
         )));
     }
@@ -202,7 +202,7 @@ pub fn convert(game: &Game, skin: &Skin) -> Result<EndGame> {
     // 0: transparent, the black background.
     pairs.insert(0, (BLACK, BLACK));
     if pairs.len() > END_COLORS_MAX {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the End Game screen uses {} pairs of colours and a 4bpp palette has {END_COLORS_MAX}",
             pairs.len()
         )));

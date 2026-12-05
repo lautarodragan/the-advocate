@@ -1105,6 +1105,9 @@ pub fn run(options: Options) -> Result<timings::Timings> {
                 m.route_graphics
             );
         }
+        for (event, why) in &entry.left_out {
+            outln!("  map {}: WARNING, event {event} is left out: {why}", m.id);
+        }
         for (graphic, index) in &entry.graphics_dropped {
             outln!(
                 "  map {}: WARNING, a route changes to the graphic {graphic} {index} and the map's table does not have it —full at {}, or a page the scan did not get that far in—: the change is ignored",

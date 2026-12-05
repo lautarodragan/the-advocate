@@ -308,7 +308,7 @@ pub fn before_commands(game: &Game, n: i32) -> Result<Vec<Command>> {
             continue;
         }
         if !BEFORE_KEEPS.contains(&c.code) && c.code != BREAK_LOOP {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "common event {n} runs before a custom menu's page, and command {} is not one the \
                  menu can run inside a frame: only switches, variables, branches, labels, loops and \
                  calls",
@@ -451,7 +451,7 @@ pub fn plan(
     let mut before_calls = BTreeSet::new();
     for &n in &s.game.patches.menus.before {
         if !s.game.common_events.contains_key(&n) {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "a custom menu runs common event {n}, and there is none"
             )));
         }
@@ -486,7 +486,7 @@ pub fn plan(
     }
     let kept = reach(starts, Some(&compiles));
     if kept.len() + s.game.patches.menus.before.len() > BODIES_MAX {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "{} shared common event bodies, and OP_CALL names {BODIES_MAX}",
             kept.len()
         )));
@@ -529,7 +529,7 @@ pub fn compile(
     let mut shared = Shared::default();
     for &n in plan.index.keys() {
         let Some(code) = body(s, n, &plan.index, messages, songs, troops, losses)? else {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "common event {n} compiled on its own and not with the cartridge's registries"
             )));
         };
@@ -542,7 +542,7 @@ pub fn compile(
         .collect();
     for (&n, &index) in &plan.before {
         let Some(code) = body_of(s, n, &plan.index, messages, songs, troops, true, losses)? else {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "common event {n}, which a custom menu runs before a page, does not compile"
             )));
         };

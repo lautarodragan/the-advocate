@@ -69,18 +69,17 @@ impl Request {
     /// A request file: see [`Request::of`].
     pub fn read(path: &Path, game: &mut Game) -> Result<Request> {
         let text = std::fs::read_to_string(path)
-            .map_err(|e| Bad::usage(format!("{}: {e}", path.display())))?;
+            .map_err(|e| Bad::new(format!("{}: {e}", path.display())))?;
         let whose = path.display().to_string();
         let data: Value =
-            serde_json::from_str(&text).map_err(|e| Bad::answer(format!("{whose}: {e}")))?;
+            serde_json::from_str(&text).map_err(|e| Bad::new(format!("{whose}: {e}")))?;
         Request::of(&data, &whose, game)
     }
 
     /// A request already parsed, with its tree's nodes put into `game`;
     /// `whose` is what its complaints start with.
     pub fn of(data: &Value, whose: &str, game: &mut Game) -> Result<Request> {
-        let request =
-            Request::deserialize(data).map_err(|e| Bad::answer(format!("{whose}: {e}")))?;
+        let request = Request::deserialize(data).map_err(|e| Bad::new(format!("{whose}: {e}")))?;
         request.put_nodes(whose, game)?;
         Ok(request)
     }
@@ -90,7 +89,7 @@ impl Request {
         // Nodes of the tree in the dump's shape: Ditto's type reads them.
         for node in &self.tree_nodes {
             let node = ditto::schema::MapInfo::deserialize(node)
-                .map_err(|e| Bad::answer(format!("{whose}: tree_nodes: {e}")))?;
+                .map_err(|e| Bad::new(format!("{whose}: tree_nodes: {e}")))?;
             game.add_node(node);
         }
         Ok(())

@@ -64,7 +64,7 @@ impl Vram {
     fn within(&self, what: &str, first: usize, last: usize) -> Result<()> {
         for (name, base, cap) in &self.bg1_banks {
             if first < *base || last > *cap {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "{what} at ${first:04X}..${last:04X}, and the BG1 bank of the layout {name} is \
                      ${base:04X}..${cap:04X}: coming back to the map would not restore it"
                 )));
@@ -79,7 +79,7 @@ impl Vram {
         let end_tiles = self.slot_vram + tiles * 16;
         let end_map = self.slot_map + 32 * 32;
         if !(end_tiles <= self.slot_map || end_map <= self.slot_vram) {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the {tiles} tiles of the slot screen reach ${end_tiles:04X} and overwrite its \
                  tilemap at ${:04X}",
                 self.slot_map
@@ -94,13 +94,13 @@ impl Vram {
     /// the layouts.
     pub fn items_border(&self, border: usize, pool: usize) -> Result<()> {
         if self.slot_vram != SLOT_VRAM_WORDS {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the slot screen's base is ${:04X} and the text screens count on ${SLOT_VRAM_WORDS:04X}",
                 self.slot_vram
             )));
         }
         if items_border_first(border) < pool + 1 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the item and equipment windows take {border} 8bpp tiles, and below them there is \
                  room for {} pairs of tiles of text and the screens need {pool}",
                 items_border_first(border).saturating_sub(1)
@@ -119,13 +119,13 @@ impl Vram {
     pub fn target(&self, tiles: usize) -> Result<()> {
         let end_tiles = TARGET_VRAM + tiles * 32;
         if end_tiles > TARGET_MAP {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the actor choice's windows are {tiles} 8bpp tiles and reach ${end_tiles:04X}, \
                  and their tilemap is at ${TARGET_MAP:04X}"
             )));
         }
         if TARGET_VRAM < self.slot_map + 32 * 32 {
-            return Err(Bad::answer(
+            return Err(Bad::new(
                 "the actor choice's windows overwrite the menu's tilemap",
             ));
         }
@@ -141,7 +141,7 @@ impl Vram {
     /// screen's, which `items_border` checks.
     pub fn shop(&self, tiles: usize) -> Result<()> {
         if TI_VRAM < self.slot_map + 32 * 32 {
-            return Err(Bad::answer("the shop's windows overwrite the text tilemap"));
+            return Err(Bad::new("the shop's windows overwrite the text tilemap"));
         }
         self.within("the shop's windows", TI_VRAM, TI_VRAM + tiles * 32)
     }
@@ -153,13 +153,13 @@ impl Vram {
     /// windows' 8bpp ones, `objects` the party's 4bpp ones.
     pub fn shop_party(&self, tiles: usize, objects: usize) -> Result<()> {
         if !TI_VRAM.is_multiple_of(0x2000) {
-            return Err(Bad::answer(
+            return Err(Bad::new(
                 "the shop's party takes the windows' base as the objects', and it is not a multiple of $2000",
             ));
         }
         let first = 2 * tiles;
         if first + objects > 256 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the shop's party starts at object tile {first} and takes {objects}: past 255"
             )));
         }

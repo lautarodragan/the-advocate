@@ -58,7 +58,7 @@ pub fn tables(game: &Game, party: &[i64]) -> Result<String> {
         .keys()
         .next_back()
         .map(|last| last + 1)
-        .ok_or_else(|| Bad::answer("the game has no actors"))?;
+        .ok_or_else(|| Bad::new("the game has no actors"))?;
     // A duplicate keeps the last of its slots, which is where the reset
     // leaves it: each slot is copied in order.
     let mut k_of: BTreeMap<i64, i64> = BTreeMap::new();
@@ -100,7 +100,7 @@ pub fn tables(game: &Game, party: &[i64]) -> Result<String> {
         }
     }
     if 4 * slots.len() > SAVE_BYTES {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "{} actors with experience don't fit in the {SAVE_BYTES} bytes of FAR_EXP",
             slots.len()
         )));

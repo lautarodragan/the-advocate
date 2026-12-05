@@ -332,14 +332,14 @@ where
 
 /// `T` out of the request `data`, with `whose` starting what is wrong.
 pub fn typed<T: serde::de::DeserializeOwned>(data: &Value, whose: &str) -> Result<T> {
-    T::deserialize(data).map_err(|e| Bad::answer(format!("{whose}: {e}")))
+    T::deserialize(data).map_err(|e| Bad::new(format!("{whose}: {e}")))
 }
 
 /// Reads a request file.
 pub fn read(path: &Path) -> Result<(Value, String)> {
     let whose = path.display().to_string();
-    let text = std::fs::read_to_string(path).map_err(|e| Bad::usage(format!("{whose}: {e}")))?;
-    let data = serde_json::from_str(&text).map_err(|e| Bad::answer(format!("{whose}: {e}")))?;
+    let text = std::fs::read_to_string(path).map_err(|e| Bad::new(format!("{whose}: {e}")))?;
+    let data = serde_json::from_str(&text).map_err(|e| Bad::new(format!("{whose}: {e}")))?;
     Ok((data, whose))
 }
 
@@ -350,7 +350,7 @@ impl Panorama {
             .iter()
             .map(|&(mode, background, sprites, above, panorama)| {
                 if ![1, 3, 4, 5].contains(&mode) {
-                    return Err(Bad::answer(format!(
+                    return Err(Bad::new(format!(
                         "{whose}: a panorama layout's mode is {mode}"
                     )));
                 }
@@ -385,7 +385,7 @@ impl Picture {
             .iter()
             .map(|(tile, values)| {
                 if values.len() != 64 {
-                    return Err(Bad::answer(format!(
+                    return Err(Bad::new(format!(
                         "{whose}: picture tile {tile} has {} colours, not 64",
                         values.len()
                     )));
@@ -444,7 +444,7 @@ impl Asked {
     /// in instead when theirs do not fit —see [`crate::map::convert`]—.
     pub fn request(&self, whose: &str) -> Result<MapRequest> {
         if self.baked_events_nudge < 0 {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "{whose}: `baked_events_nudge` is {}, not a number of pixels",
                 self.baked_events_nudge
             )));

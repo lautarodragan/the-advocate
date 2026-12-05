@@ -125,7 +125,7 @@ pub fn convert(
     room: Room,
 ) -> crate::Result<Option<Background>> {
     if !(1..=100).contains(&zoom) {
-        return Err(crate::Bad::answer(format!(
+        return Err(crate::Bad::new(format!(
             "a picture at {zoom}% zoom: only shrinking is done"
         )));
     }
@@ -135,13 +135,13 @@ pub fn convert(
             // The crop is in the file's pixels: at another zoom they would
             // be somewhere else, and nothing asks for it.
             if zoom != 100 {
-                return Err(crate::Bad::answer(format!(
+                return Err(crate::Bad::new(format!(
                     "a picture cropped from ({left}, {top}) at {zoom}% zoom: a crop is of the picture as it is"
                 )));
             }
             let (pw, ph) = (picture.width as i64, picture.height as i64);
             if left < 0 || top < 0 || left + width > pw || top + height > ph {
-                return Err(crate::Bad::answer(format!(
+                return Err(crate::Bad::new(format!(
                     "the console's {width}x{height} screen from ({left}, {top}) goes past the {pw}x{ph} picture"
                 )));
             }
@@ -149,7 +149,7 @@ pub fn convert(
         }
         None if for_console => {
             if zoom != 100 {
-                return Err(crate::Bad::answer(format!(
+                return Err(crate::Bad::new(format!(
                     "a picture drawn for the console at {zoom}% zoom: zooming it would scale it"
                 )));
             }
@@ -164,7 +164,7 @@ pub fn convert(
             );
             let (x, y, w, h) = screens.place(zw, zh, cx, cy);
             if w <= 0 || h <= 0 {
-                return Err(crate::Bad::answer(format!(
+                return Err(crate::Bad::new(format!(
                     "a {}x{} picture centred at ({cx}, {cy}) is {w}x{h} on the console's screen",
                     picture.width, picture.height
                 )));

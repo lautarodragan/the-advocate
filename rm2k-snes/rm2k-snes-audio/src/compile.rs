@@ -256,7 +256,7 @@ fn whole_effects_fit(
         }
     }
     if !not_fitting.is_empty() {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the whole sound effects do not fit without lowering an instrument's rate: {}. \
              Lower their rate in [sound_effects.whole], or remove them",
             not_fitting.join("; ")
@@ -322,10 +322,7 @@ fn in_song(bad: Bad, packages: &[Package], i: usize, name: &str) -> Bad {
     } else {
         format!("song {name:?}, in {}", carry.join(", "))
     };
-    match bad {
-        Bad::Answer(m) => Bad::Answer(format!("{whose}: {m}")),
-        Bad::Usage(m) => Bad::Usage(format!("{whose}: {m}")),
-    }
+    Bad(format!("{whose}: {}", bad.0))
 }
 
 /// Every song of the cartridge, sharing a single sample bank: one directory
@@ -531,7 +528,7 @@ pub fn build_per_key(job: &Job, game: &Game, samples: &Samples) -> Result<Music>
     }
     for (name, inherited) in &inheritance {
         let mut songs = songs_of.get(name.as_str()).cloned().ok_or_else(|| {
-            Bad::usage(format!(
+            Bad::new(format!(
                 "inheritance names package {name:?}, which is not one"
             ))
         })?;
@@ -721,7 +718,7 @@ pub fn build_per_key(job: &Job, game: &Game, samples: &Samples) -> Result<Music>
             pending = clipping;
         }
         if !pending.is_empty() {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "these songs clip even with every voice at a headroom of {:?}, so their volume \
                  ceiling cannot be measured: {}",
                 ceilings::MEASURING_HEADROOM / 2f64.powi(ceilings::HALVINGS as i32),
@@ -820,7 +817,7 @@ pub fn build_per_key(job: &Job, game: &Game, samples: &Samples) -> Result<Music>
         );
     }
     if !again.is_empty() {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "these songs still clip after their volume ceiling went down four times: {}",
             again
                 .iter()
@@ -915,7 +912,7 @@ pub fn sounds_the_same<'a>(
     let (mut srcn_before, mut srcn_after) = ([None; 8], [None; 8]);
     let mut rest = after.iter();
     let bad = |what: String| {
-        Bad::answer(format!(
+        Bad::new(format!(
             "the music of {name} sounds different merging its samples: {what}"
         ))
     };
@@ -1083,18 +1080,18 @@ mod tests {
             package("pelea", vec![1], vec![]),
         ];
         assert_eq!(
-            in_song(Bad::answer("too many"), &packages, 1, "Boss").to_string(),
+            in_song(Bad::new("too many"), &packages, 1, "Boss").to_string(),
             "song \"Boss\", in map 10, map 63, package pelea: too many"
         );
         // A `compile` job: each song its own package, named as the song.
         assert_eq!(
             in_song(
-                Bad::usage("x"),
+                Bad::new("x"),
                 &[package("Boss", vec![0], vec![])],
                 0,
                 "Boss"
             ),
-            Bad::usage("song \"Boss\": x")
+            Bad::new("song \"Boss\": x")
         );
     }
 }

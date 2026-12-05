@@ -208,7 +208,7 @@ pub fn layout_of(map: &Map) -> Result<&'static Layout> {
         .iter()
         .find(|l| l.name == map.layout)
         .ok_or_else(|| {
-            Bad::answer(format!(
+            Bad::new(format!(
                 "map {}: there is no VRAM layout {:?}",
                 map.id, map.layout
             ))
@@ -328,7 +328,7 @@ pub fn npc_table(map: &Map) -> Result<Vec<NpcRow>> {
             Some(Some(&(_, _, palette))) if twin.is_some() => {
                 let whose = twin.unwrap();
                 if !(0..0x80).contains(&whose) {
-                    return Err(Bad::answer(format!(
+                    return Err(Bad::new(format!(
                         "map {}: event {} animates in {whose}'s slot of the cache, and a cache's key names \
                          events below 128",
                         map.id, npc.event
@@ -338,7 +338,7 @@ pub fn npc_table(map: &Map) -> Result<Vec<NpcRow>> {
             }
             Some(Some(&(_, key, palette))) => (key.unwrap_or(0) as u32, palette as u32),
             Some(None) => {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "map {}: event {} is drawn and the cache does not know it",
                     map.id, npc.event
                 )))
@@ -346,7 +346,7 @@ pub fn npc_table(map: &Map) -> Result<Vec<NpcRow>> {
             None => {
                 let place = sprite.and_then(|s| s.place.iter().find(|(slot, ..)| *slot == wanted));
                 let Some(&(_, block, palette)) = place else {
-                    return Err(Bad::answer(format!(
+                    return Err(Bad::new(format!(
                         "map {}: event {} is drawn and has no slot in the sprite bank",
                         map.id, npc.event
                     )));
@@ -361,7 +361,7 @@ pub fn npc_table(map: &Map) -> Result<Vec<NpcRow>> {
                     .iter()
                     .position(|(c, i)| *c == npc.charset && *i == npc.index)
                     .ok_or_else(|| {
-                        Bad::answer(format!(
+                        Bad::new(format!(
                             "map {}: event {} walks without its poses",
                             map.id, npc.event
                         ))
@@ -393,7 +393,7 @@ pub fn npc_table(map: &Map) -> Result<Vec<NpcRow>> {
         });
     }
     if rows.len() > NPC_MAX {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "map {} has {} NPCs and {NPC_MAX} fit in OAM",
             map.id,
             rows.len()
@@ -504,7 +504,7 @@ pub fn sprite_colors_bytes(map: &Map) -> Vec<u8> {
 /// of them, to `ev_pos_buf`; `twin_in_cell` reads the rest in place.
 pub fn ev_pos_bytes(map: &Map) -> Result<Vec<u8>> {
     if map.events.len() > EV_MAX {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "map {} has {} events and the ROM's RAM holds {EV_MAX}",
             map.id,
             map.events.len()
@@ -518,7 +518,7 @@ pub fn ev_pos_bytes(map: &Map) -> Result<Vec<u8>> {
     out.extend_from_slice(&(map.twins.len() as u16).to_le_bytes());
     for &[x, y, owner] in &map.twins {
         if !(0..map.events.len() as i64).contains(&owner) {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "map {}: a twin at ({x}, {y}) shares the row of event {owner}, and the map has {}",
                 map.id,
                 map.events.len()
@@ -603,7 +603,7 @@ pub fn variant_data(
     for (k, v) in map.variants.iter().enumerate() {
         let whose = format!("map {}, ChipSet {}", map.id, v.chipset);
         if v.blocks.len() != map.blocks.len() || v.block_pass.len() != map.block_pass.len() {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "{whose}: its block table is not the map's size, and it goes where the map's does"
             )));
         }
@@ -612,7 +612,7 @@ pub fn variant_data(
             (v.above_tiles.len() / 32, "upper tiles", layout.above.count),
         ] {
             if count > room as usize {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "{whose}: in the map's VRAM layout, {name} need {count} tiles and {room} fit"
                 )));
             }
@@ -674,7 +674,7 @@ pub fn tileset_table(
 ) -> Result<String> {
     let records = maps.len() + variants.len();
     if records > RECORDS_MAX {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "the maps and their ChipSet variants are {records} records, and `map_ofs` reaches \
              {RECORDS_MAX}"
         )));
@@ -795,7 +795,7 @@ pub fn rom_code_chunks(map: &Map) -> Result<Vec<(usize, &[u8])>> {
     for pair in starts.windows(2) {
         let (start, end) = (pair[0], pair[1]);
         if end - start > ROM_CODE_MAX {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "map {}: a page's bytecode is {} bytes, and one page has to fit in a bank, \
                  {ROM_CODE_MAX}: see `rom_code_chunks` in rm2k-snes-mapdata",
                 map.id,
@@ -909,7 +909,7 @@ pub fn page_bytes(map: &Map, number: usize) -> Result<Vec<u8>> {
         format!("${:06X}", code + offset)
     });
     let bytes = crate::asm::numeric_bytes(&text).map_err(|operand| {
-        Bad::answer(format!(
+        Bad::new(format!(
             "map {}: the page table carries `{operand}`, which is not a number, and it goes to \
              WRAM compressed",
             map.id
@@ -1284,7 +1284,7 @@ pub fn share_table(maps: &[Map]) -> Result<String> {
         };
         let n = shared.slots.len();
         if n == 0 || n > SHARED_MAX {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "map {}: {n} shared slots, and the console keeps between 1 and {SHARED_MAX}",
                 map.id
             )));
@@ -1308,7 +1308,7 @@ pub fn share_table(maps: &[Map]) -> Result<String> {
         let mut by_event = vec![(0xFFu8, 0u8); map.events.len()];
         for &(event, slot, pose, _) in &shared.events {
             let e = Some(event).filter(|&e| e < by_event.len()).ok_or_else(|| {
-                Bad::answer(format!(
+                Bad::new(format!(
                     "map {}: event {event} takes turns and is not in the map",
                     map.id
                 ))
@@ -1398,13 +1398,13 @@ pub fn cache_table(maps: &[Map]) -> Result<String> {
         };
         let n = cache.slots.len();
         if n == 0 || n > CACHE_MAX {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "map {}: a cache of {n} slots, and the console keeps between 1 and {CACHE_MAX}",
                 map.id
             )));
         }
         if cache.stills.len() > CACHE_STILLS_MAX {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "map {}: {} still poses in its cache, and the console names {CACHE_STILLS_MAX}",
                 map.id,
                 cache.stills.len()
@@ -2367,14 +2367,14 @@ pub fn check_counts(map: &Map) -> Result<()> {
         (sprite_tiles, "sprites", layout.sprites.count),
     ] {
         if count > room as usize {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "map {}: with this VRAM layout, {name} needs {count} tiles and {room} fit",
                 map.id
             )));
         }
     }
     if map.pages.len() > MAX_PAGES {
-        return Err(Bad::answer(format!(
+        return Err(Bad::new(format!(
             "map {} has {} event pages and {MAX_PAGES} fit: see MAX_PAGES",
             map.id,
             map.pages.len()
@@ -2382,7 +2382,7 @@ pub fn check_counts(map: &Map) -> Result<()> {
     }
     if let Some(sprite) = &map.sprite {
         if sprite.route_gfx.len() > ROUTE_GFX_MAX {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "map {} has {} graphics of command 34 and {ROUTE_GFX_MAX} fit: see ROUTE_GFX_MAX",
                 map.id,
                 sprite.route_gfx.len()
@@ -2451,7 +2451,7 @@ pub fn poses(maps: &[Map], rows: &[Vec<NpcRow>]) -> Result<Poses> {
     for ((map, own), rows) in maps.iter().zip(&index_per_map).zip(rows) {
         for (k, asked) in requested(map, rows)? {
             let Some((pair, g)) = own.get(k) else {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "map {}: a row asks for entry {k} of the pose table and it has {}",
                     map.id,
                     own.len()
@@ -2459,7 +2459,7 @@ pub fn poses(maps: &[Map], rows: &[Vec<NpcRow>]) -> Result<Poses> {
             };
             let missing: Vec<usize> = asked.difference(&shown[*g]).copied().collect();
             if !missing.is_empty() {
-                return Err(Bad::answer(format!(
+                return Err(Bad::new(format!(
                     "map {}: {}:{} can show poses {missing:?} and its pose bank carries {:?}: see \
                      `map_poses` in Wally",
                     map.id, pair.0, pair.1, shown[*g]
@@ -2705,7 +2705,7 @@ impl HeroColors {
                     continue;
                 }
                 if colors.len() > OBJ_COLORS {
-                    return Err(Bad::answer(format!(
+                    return Err(Bad::new(format!(
                         "map {}: a graphic of command 34 brings {} colours and a palette holds {OBJ_COLORS}",
                         map.id,
                         colors.len()
@@ -2715,7 +2715,7 @@ impl HeroColors {
             }
         }
         if sets.len() > Self::MAX {
-            return Err(Bad::answer(format!(
+            return Err(Bad::new(format!(
                 "the graphics only the hero shows bring {} sets of colours and `hero_colors` names {}",
                 sets.len(),
                 Self::MAX

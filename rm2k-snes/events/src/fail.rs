@@ -1,4 +1,4 @@
-//! What goes wrong, and which of the two kinds of wrong it is.
+//! What goes wrong.
 //!
 //! A [`Bad`] stops the whole conversion: a text with a letter the font does
 //! not have, a request that is not JSON. "This page does not compile" is
@@ -7,33 +7,23 @@
 
 use std::fmt;
 
+/// Why the stage said no, as the message the conversion stops with.
 #[derive(Debug)]
-pub enum Bad {
-    /// The answer is no: the game cannot be compiled, or its dump is broken.
-    Answer(String),
-    /// The call is wrong: a missing file, a request that is not JSON.
-    Usage(String),
-}
+pub struct Bad(pub String);
 
 impl Bad {
-    pub fn answer<S: Into<String>>(message: S) -> Self {
-        Bad::Answer(message.into())
-    }
-
-    pub fn usage<S: Into<String>>(message: S) -> Self {
-        Bad::Usage(message.into())
+    pub fn new<S: Into<String>>(message: S) -> Self {
+        Bad(message.into())
     }
 
     pub fn message(&self) -> &str {
-        match self {
-            Bad::Answer(m) | Bad::Usage(m) => m,
-        }
+        &self.0
     }
 }
 
 impl fmt::Display for Bad {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.message())
+        f.write_str(&self.0)
     }
 }
 
