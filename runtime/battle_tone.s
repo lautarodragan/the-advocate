@@ -82,6 +82,7 @@ ba_tone_tint:  .res 1                 ; the tint changed: its tables are stale
     lda #$01
     sta f:MDMAEN
     stz tint_pending            ; this build already takes the tint
+    stz tint_half
     lda #1
     sta f:ba_tone_tint
     jsr ba_tone_build
@@ -143,11 +144,14 @@ has:
     ; A fade going, as `Scene_Battle::Update` runs the screen's. There it
     ; goes before the troop's pages and here after them, so a page's fade
     ; takes its first step on the frame it is asked for and not the next.
+    ; It moves every other frame, as on the map.
     jsl f:tint_fade_tick        ; see tint_fade.s
     stz temp + 3                ; whether to build
     lda tint_pending
-    beq no_tint
+    ora tint_half               ; a fade's step: the scene's palette is small
+    beq no_tint                 ; enough to build whole
     stz tint_pending
+    stz tint_half
     lda #1
     sta f:ba_tone_tint
     sta temp + 3

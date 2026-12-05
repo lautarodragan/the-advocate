@@ -17,11 +17,10 @@
 ; first step, as in RM2k. The battle runs it in `ba_tone_tick`, as
 ; `Scene_Battle::Update` runs the screen's.
 ;
-; What it costs is not this but what it asks for: a channel whose value
-; changed sets `tint_pending`, and `event_tint` builds the tables and runs
-; every colour of the map through them —`apply_tint`—, the same as a
-; `TintScreen` without a duration, on every frame the tint moves. A fade
-; that moves less than one unit per frame does not ask every frame.
+; What it costs is not this but what it asks for: a step whose values
+; changed has `event_tint` build the tables and run every colour of the map
+; through them —`apply_tint`—, in two halves on two frames: see
+; `tint_fade_tick`.
 ;
 ; In `FAR4`, entered with `jsl` and without `+ FAST`. Its state and the
 ; four values are low RAM —the direct page and `BSS`—, which every data bank
@@ -41,6 +40,9 @@ tint_fade_acc:   .res 8     ; per channel, a word: what is left over
 tint_fade_from:  .res 4     ; per channel, where it started: r, g, b, sat
 tint_fade_to:    .res 4     ; and where it goes
 TINT_FADE_BYTES = 20
+; Which half of a fade's step `event_tint` does next: 1 the first, 2 the
+; second, 0 none. Not saved: the load applies the tint whole.
+tint_half: .res 1
 .popseg
 .assert tint_fade_acc = tint_fade + 4 && tint_fade_to = tint_fade + 16, error, "the tint's fade is not one run of TINT_FADE_BYTES"
 
@@ -54,6 +56,7 @@ TINT_FADE_BYTES = 20
 .proc tint_fade_clear
     stz tint_fade_left
     stz tint_fade_left + 1
+    stz tint_half
     rtl
 .endproc
 
@@ -125,7 +128,20 @@ at_once:
 .endproc
 
 ; One frame of the fade, if there is one: from the main loop and from the
-; battle's. Sets `tint_pending` if what is seen changes.
+; battle's.
+;
+; **The tint moves every other frame**, two steps at a time: on the odd
+; frames of the fade —counted from its first, the frame after the page asks
+; for it— the values go to the next even step, and `tint_half` asks
+; `event_tint` for the first half of the palettes; on the even frames
+; nothing moves and `event_tint` does the second half, which uploads it. So
+; what is seen is the line at steps 2, 4, 6…, each on the frame RM2k shows
+; it, and the target on the frame RM2k reaches it: a fade's frames are
+; always an even count, six per tenth. Both halves at once do not fit in a
+; frame on a third of A Blurred Line's maps with a fade —`apply_tint`, 101
+; to 300 lines—, and the fade ran at half speed there; taro's choice, on
+; 2026-12-05, against every frame exact. The battle builds its smaller
+; palette whole, on the same odd frames.
 .proc tint_fade_tick
     rep #$20
 .a16
@@ -138,8 +154,15 @@ at_once:
 going:
     dec a
     sta tint_fade_left
+    lda tint_fade_total
+    sec
+    sbc tint_fade_left          ; k, this frame's step
+    lsr a                       ; odd, into the carry
     sep #$20
 .a8
+    bcs odd
+    rtl                         ; even: the second half, if any, is
+odd:                            ; `event_tint`'s
 .if ::DEBUG_SCREEN
     ; Forced off halfway: `dbg_tint_off` kept the tint it caught midway, and
     ; the game's is where the fade was going.
@@ -157,36 +180,61 @@ kept:
     rtl
 not_forced:
 .endif
+    jsr step_all                ; step k
+    rep #$20
+.a16
+    lda tint_fade_left
+    sep #$20
+.a8
+    beq done                    ; an odd count's last: nothing past it
+    jsr step_all                ; and k + 1, which is what is shown
+done:
+    rtl
+.endproc
+
+; The four values one step on, asking for the first half if one changed.
+.proc step_all
+.a8
+.i16
     ldx #0
     lda tint_r
     jsr step_channel
     cmp tint_r
     beq same_r
     sta tint_r
-    inc tint_pending
+    jsr changed
 same_r:
     lda tint_g
     jsr step_channel
     cmp tint_g
     beq same_g
     sta tint_g
-    inc tint_pending
+    jsr changed
 same_g:
     lda tint_b
     jsr step_channel
     cmp tint_b
     beq same_b
     sta tint_b
-    inc tint_pending
+    jsr changed
 same_b:
     lda tint_s
     jsr step_channel
     cmp tint_s
     beq same_s
     sta tint_s
-    inc tint_pending
+    jsr changed
 same_s:
-    rtl
+    rts
+.endproc
+
+; A value moved: the first half is due. Keeps A.
+.proc changed
+    pha
+    lda #1
+    sta tint_half
+    pla
+    rts
 .endproc
 
 ; One step of one channel: A its value now and X its index, A its new value
