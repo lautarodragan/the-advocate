@@ -265,6 +265,9 @@ class Session:
         self.put_byte("fade_base", self.word("ticks"))
         for name in ("tint_r", "tint_g", "tint_b", "tint_s"):
             self.put_byte(name, self.symbol("TINT_NEUTRAL"))
+        # And a fade the map before left going, or it walks the cleared
+        # tint on to where it was going: see the runtime's tint_fade.s.
+        self.put_word("tint_fade_left", 0)
         self.run(ticks)
 
     def window(self):
