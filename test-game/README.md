@@ -310,6 +310,12 @@ back into an exact dump in `build/exact/`, which is copied into
 `src/` by hand —and a map's `.tiles` loses the comment that says what it
 is for, which the editor does not keep—.
 
+**`src/db/` may skip ids**, as each group took the numbers handed out to
+it, and RPG_RT does not open a database whose lists have holes: `advocate
+export` writes every list contiguous and in order of id, each hole an entry
+as the editor leaves an untouched one. So what the editor saves, and what
+comes back in `build/exact/`, has them written out.
+
 **The SoundFont** belongs to the machine and comes in `SOUNDFONT`, with no
 default. Its samples go into the cartridge, so for the cartridge to be ours
 to give away it has to be a free one: CI builds with FluidR3_GM, MIT. The
