@@ -33,6 +33,7 @@
 use crate::events::{unbaked, Event, BAKED_SUFFIX, LAYER_BELOW, LAYER_SAME, UPPER_BASE};
 use crate::fail::Result;
 use crate::moves::ScannedPage;
+use crate::pieces::{reached, Commons};
 use crate::sheets::Drawer;
 use crate::sprites::character::Key;
 use crate::sprites::npc::Npc;
@@ -61,7 +62,6 @@ const MOVE_EVENT: i32 = 11330;
 /// `EraseEvent` and `CallEvent`: one of its own pages that erases it, or
 /// calls what may, can hide it.
 const ERASE_EVENT: i32 = 12320;
-const CALL_EVENT: i32 = 12330;
 /// "This event" in a command's event parameter.
 const THIS_EVENT: i32 = 10005;
 
@@ -110,6 +110,9 @@ pub struct Wants<'a> {
     pub dressed: &'a BTreeSet<usize>,
     /// The common events' commands, and the test pages': what they name.
     pub common: &'a [(i32, Vec<i32>)],
+    /// The common events by id: what a `CallEvent` among an event's pages
+    /// reaches, which [`spill`] asks whether it may erase the event.
+    pub commons: &'a Commons,
     /// The tile ids a substitution names: a cell with one swaps its block.
     pub apart: &'a BTreeSet<i32>,
     pub width: usize,
@@ -277,7 +280,7 @@ pub fn select(
         .collect();
     for (posed, npc) in past {
         let id = posed.id;
-        match spill(posed, &events[npc.event], npc, events, wants, &others) {
+        match spill(posed, npc, events, wants, &others) {
             Err(why) => not.entry(why).or_default().push(id),
             Ok(posed) => out.push(posed),
         }
@@ -305,8 +308,8 @@ pub fn select(
 /// **Only what is the same in every pose and never goes away**: the cells
 /// around it are drawn once, and the console writes only its own cell when
 /// its pose changes. So all its pages draw something, the first asks for
-/// nothing —there is always a page—, none erases it or calls what may, and
-/// it stays on one layer.
+/// nothing —there is always a page—, nothing they run erases it, and it
+/// stays on one layer.
 ///
 /// What it does not see: a character on its own cell —one on the layer
 /// below walking under it, or one through walls— draws its 4 px sides over
@@ -314,7 +317,6 @@ pub fn select(
 /// is taken as behind it, and so as something that rules the spill out.
 pub fn spill(
     mut posed: Posed,
-    event: &Event,
     npc: &Npc,
     events: &[Event],
     wants: &Wants,
@@ -323,7 +325,7 @@ pub fn spill(
     let Some(standing) = wants.standing else {
         return Err("a pose is drawn past its cell");
     };
-    if !always_there(event, npc) {
+    if !always_there(events, npc, wants.commons) {
         return Err("it is drawn past its cell and can go away");
     }
     if npc.layers.iter().any(|&l| l != posed.layer) {
@@ -493,17 +495,22 @@ pub(crate) fn covers(
 }
 
 /// Whether it is drawn whatever the game does: every page draws it, the
-/// first asks for nothing, so some page always holds, and none of its own
-/// erases it or calls a common event that may.
-fn always_there(event: &Event, npc: &Npc) -> bool {
+/// first asks for nothing, so some page always holds, and nothing its pages
+/// run erases it —their own commands, and those of every common event and
+/// map event page a call among them reaches, as [`reached`] follows them—.
+/// A call by a variable reaches what nobody can say, so it may.
+///
+/// Until 2026-12-04 any call counted as one that may erase it: in Desert
+/// Nightmare, whose still events call the message box's two common events
+/// and none of whose common events erases anything, that kept 194 of them
+/// on 25 maps as objects.
+fn always_there(events: &[Event], npc: &Npc, commons: &Commons) -> bool {
+    let event = &events[npc.event];
     npc.visible
         && npc.graphics.iter().all(Option::is_some)
         && event.pages.first().is_some_and(|p| p.conditions.is_empty())
-        && !event
-            .pages
-            .iter()
-            .flat_map(|p| &p.commands)
-            .any(|(code, _)| matches!(*code, ERASE_EVENT | CALL_EVENT))
+        && reached(events, npc.event, commons)
+            .is_some_and(|commands| !commands.iter().any(|(code, _)| *code == ERASE_EVENT))
 }
 
 /// The event drawn into the background, and whether its poses fit their
@@ -886,6 +893,63 @@ pub fn placed(posed: &[Posed], blocks: &[u16], own: impl Fn(&Posed) -> u16) -> V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A still event whose page calls the message box's common event is
+    /// always there; one whose call reaches an `EraseEvent`, or a call by a
+    /// variable, which may reach anything, is not.
+    #[test]
+    fn a_call_keeps_it_from_staying_only_if_what_it_reaches_erases() {
+        const CALL: i32 = 12330;
+        let page = |commands: Vec<(i32, Vec<i32>)>| crate::events::Page {
+            name: "Town".into(),
+            index: 0,
+            pose: 1,
+            layer: LAYER_SAME,
+            speed: 3,
+            animation: 0,
+            move_type: 0,
+            own_route: false,
+            translucent: false,
+            conditions: Vec::new(),
+            commands,
+        };
+        let npc = Npc {
+            event: 0,
+            x: 0,
+            y: 0,
+            charset: "Town".into(),
+            index: 0,
+            pose: 1,
+            layer: LAYER_SAME,
+            blocks: true,
+            speed: 3,
+            animates: false,
+            visible: true,
+            translucent: false,
+            changes: false,
+            graphics: vec![Some(("Town".into(), 0, 1))],
+            layers: vec![LAYER_SAME],
+            tile_pass: None,
+            outside: Default::default(),
+            appears: false,
+        };
+        let commons: Commons = BTreeMap::from([
+            (2, vec![(10110, vec![0])]),
+            (4, vec![(ERASE_EVENT, vec![])]),
+        ]);
+        let calling = |params: Vec<i32>| {
+            [Event {
+                id: 1,
+                x: 0,
+                y: 0,
+                pages: vec![page(vec![(CALL, params)])],
+            }]
+        };
+        assert!(always_there(&calling(vec![0, 2, 0]), &npc, &commons));
+        assert!(!always_there(&calling(vec![0, 4, 0]), &npc, &commons));
+        // A common event by the variable's value.
+        assert!(!always_there(&calling(vec![2, 7, 0]), &npc, &commons));
+    }
 
     fn frame(opaque: &[(usize, usize)]) -> Picture {
         let (w, h) = (POSE_WIDTH as usize, POSE_HEIGHT as usize);
