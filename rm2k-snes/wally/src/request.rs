@@ -590,6 +590,7 @@ mod tests {
                 painted: true,
                 veil: None,
                 veil_tiles: 0,
+                under_the_veil: UnderTheVeil::Mode1,
             }),
             reach: Some(Reach {
                 entries: None,
