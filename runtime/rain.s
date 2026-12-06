@@ -223,6 +223,42 @@ next:
     rts
 .endproc
 
+; One half of a drop, A (eight bits) its Y on screen: an object at Y, unless
+; it is below the screen, with `comp_dup`'s X and Y and `comp_dup + 2`'s tile
+; and attributes, each pair in one store. Its two bits in the small table are
+; both zero: `push_high`, and the byte out when its four objects are in.
+.macro rain_half
+.local sees, past
+    cmp #224
+    bcc sees
+    cmp #248
+    bcc past                    ; below; from 248 it peeks in from the top
+sees:
+    rep #$20
+.a16
+    cpy #128 * 4
+    bcs full
+    lda comp_dup
+    sta oam, y
+    lda comp_dup + 2
+    sta oam + 2, y
+    iny
+    iny
+    iny
+    iny
+    sep #$20
+.a8
+    lsr high_acc
+    lsr high_acc
+    tya
+    and #$0C
+    bne past
+    phx
+    jsr store_high
+    plx
+past:
+.endmacro
+
 ; The drops in OAM: two 8x8 objects per live drop, with priority 2, at the
 ; very end —any character covers them— and until the OAM fills up. A map
 ; with no room for their colors has `M_RAIN_BASE` at zero and draws no
@@ -274,7 +310,27 @@ rain_step:
     adc comp_color
     sta comp_color
 rain_priority:
-    stz comp_dup + 3
+    ; An object's tile and attributes as one word: the tile's nine bits, and
+    ; above them the palette and the priority. The ninth bit is bit 0 of the
+    ; high byte, which `comp_color` leaves clear, so adding them is putting
+    ; them together. A drop's is this plus its shade, and its bottom half's
+    ; sixteen more, a row down.
+    rep #$20
+.a16
+    lda comp_color
+    and #$00FF
+    xba
+    clc
+    adc comp_base
+    sta comp_base
+    ; Y is the object's place in the OAM, times four, for the whole loop;
+    ; `oam_slot` gets it back at the end.
+    lda oam_slot
+    asl a
+    asl a
+    tay
+    sep #$20
+.a8
     ldx #0
 drop:
     lda f:RAIN_L + 2, x
@@ -294,7 +350,13 @@ tone0:
 tone1:
     lda #1
 tone:
-    sta comp_dup + 2
+    rep #$21                    ; and the carry clear for the `adc`
+.a16
+    and #$00FF
+    adc comp_base
+    sta comp_dup + 2            ; its top half's tile and attributes
+    sep #$20
+.a8
     ; On screen: minus the map's scroll, in eight bits.
     lda f:RAIN_L, x
     sec
@@ -304,78 +366,21 @@ tone:
     sec
     sbc camera_y
     sta comp_dup + 1
-    stz comp_row                ; the half: 0 top, 1 bottom
-half:
-    lda comp_dup + 1
-    cmp #224
-    bcc se_sees
-    cmp #248
-    bcs se_sees                 ; peeks in from the top
-    jmp other_half
-se_sees:
-    rep #$20
-.a16
-    lda oam_slot
-    cmp #128
-    bcc remains_place
-    sep #$20
-.a8
-    rts
-.a16
-remains_place:
-    asl a
-    asl a
-    tay
-    ; The tile: base + 16 * half + shade, nine bits.
-    lda comp_row
-    and #$00FF
-    asl a
-    asl a
-    asl a
-    asl a
-    clc
-    adc comp_dup + 2
-    clc
-    adc comp_base
-    sep #$20
-.a8
-    sta oam + 2, y
-    xba
-    and #$01
-    ora comp_color
-    sta oam + 3, y
-    lda comp_dup
-    sta oam, y
-    lda comp_dup + 1
-    sta oam + 1, y
-    ; Its two bits in the small table, both zero: `push_high`.
-    lda high_acc
-    lsr a
-    lsr a
-    sta high_acc
-    lda oam_slot
-    and #$03
-    cmp #$03
-    bne no_byte
-    phx
-    jsr store_high
-    plx
-no_byte:
-    rep #$20
-.a16
-    inc oam_slot
-    sep #$20
-.a8
-other_half:
+    rain_half
+    ; The bottom half: eight lines down, and its tile a row down.
     lda comp_dup + 1
     clc
     adc #8
     sta comp_dup + 1
-    inc comp_row
-    lda comp_row
-    cmp #2
-    bcs next
-    jmp half
+    rep #$21
+.a16
+    lda comp_dup + 2
+    adc #16
+    sta comp_dup + 2
+    sep #$20
+.a8
+    lda comp_dup + 1
+    rain_half
 next:
     inx
     inx
@@ -383,7 +388,19 @@ next:
     dec comp_col
     beq ready
     jmp drop
+.a16
+full:
+    sep #$20
+.a8
 ready:
+    rep #$20
+.a16
+    tya
+    lsr a
+    lsr a
+    sta oam_slot
+    sep #$20
+.a8
     rts
 .endproc
 
