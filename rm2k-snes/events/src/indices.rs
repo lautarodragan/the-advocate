@@ -704,7 +704,20 @@ pub fn build(
         faces: faces(game, maps),
         switch_top: switch_top(game, maps, extra_switches)?,
         test_switch: None,
+        watched: Some(watched(maps)),
     })
+}
+
+/// Which variables some page condition of any map looks at: each map's
+/// `MapEvents::watched`, for the whole game. A write that does not know its
+/// map asks for the refresh only for one of these; see `refresh` in the
+/// compiler.
+pub fn watched(maps: &[Map]) -> BTreeSet<i32> {
+    maps.iter()
+        .flat_map(|m| m.events.iter())
+        .flat_map(|e| e.pages.iter())
+        .filter_map(|p| p.condition.variable.map(|(v, _, _)| v))
+        .collect()
 }
 
 #[cfg(test)]
