@@ -780,6 +780,9 @@ workshop:
                         the mosaic halfway down and up
     test_tint_wait.py   `TintScreen` with "wait" waits as long as it
                         lasts, and a route of the hero runs meanwhile
+    test_tint_fade.py   `TintScreen` over a second walks its four values on
+                        RM2k's straight line, frame by frame, and halfway
+                        the screen is neither the map nor the tint
     test_refresh_with_autostart.py
                         with the Director's autostart running, the Called
                         shows on its switch and the Uncalled does not

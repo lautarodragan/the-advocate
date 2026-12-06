@@ -50,6 +50,10 @@ fn read<T: for<'de> Deserialize<'de>>(files: &Files, name: &str) -> Result<T> {
 pub struct Map {
     /// The events painted into the background, by index: no longer events.
     pub decorative: Vec<usize>,
+    /// The decorations painted below the hero and kept as events, masks
+    /// behind BG1, by index: their rows go at object priority 0.
+    #[serde(default)]
+    pub masks: Vec<usize>,
     /// The events the RAM's trim left out that are painted in, by RM2k id.
     pub painted_trimmed: Vec<i32>,
     /// Each event baked into the layers: its index, its CharSet index and
@@ -148,6 +152,10 @@ pub struct Sprite {
     pub turn_block: Option<usize>,
     /// The pictures' first tile and palette; 0 if none went in.
     pub image: (usize, usize),
+    /// Whether they went narrow, beside the last row of blocks: their
+    /// objects' tiles are numbered again with `sprites::extras::narrow`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub image_narrow: bool,
     pub animation: Option<Animation>,
     pub characters: usize,
     pub shared: Option<crate::map::SharedObjects>,

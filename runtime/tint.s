@@ -47,39 +47,28 @@
     sbc temp
     sta temp                    ; 200 - value
     inc tint_mirror
+    ; Each entry is `floor(j * value / 100)`, walked from the one before it
+    ; instead of multiplied and divided: the remainder in `temp + 1` takes
+    ; the value each step, and gives the quotient one each time it reaches
+    ; 100 —the value is at most 100 here, so once at most—. The same table,
+    ; exact, in about half the time the multiplier and the divider took with
+    ; their waits (measured on Vampires Dawn's Klennar): a fade builds it every other frame (see tint_fade.s).
 start:
+    stz temp + 1                ; the remainder
+    ldx #$0000                  ; the quotient, the entry
     ldy #$0000
 each:
-    tya
-    sta WRMPYA
-    lda temp
-    sta WRMPYB                  ; starts: the product takes eight cycles
-    nop
-    nop
-    nop
-    nop
-    rep #$20
-.a16
-    lda RDMPYL
-    sta WRDIVL                  ; the dividend, in a single 16-bit write
-    sep #$20
-.a8
-    lda #TINT_NEUTRAL
-    sta WRDIVB                  ; starts: the quotient takes sixteen cycles
-    nop
-    nop
-    nop
-    nop
-    nop
-    nop
-    nop
-    nop
-    lda RDDIVL
-    cmp #32
-    bcc fits
-    lda #31                     ; the channel has five bits and no more
-fits:
-    sta (temp + 2), y
+    txa                         ; at most 31: the value is at most 100 here,
+    sta (temp + 2), y           ; the compiler takes no tint past 200
+    lda temp + 1
+    clc
+    adc temp
+    cmp #TINT_NEUTRAL
+    bcc same
+    sbc #TINT_NEUTRAL           ; the carry is set
+    inx
+same:
+    sta temp + 1
     iny
     cpy #32
     bne each
@@ -122,9 +111,110 @@ go_back:
 .proc tint_palette
 .a8
 .i16
+    lda tint_s
+    cmp #TINT_NEUTRAL
+    beq straight
     jsr build_palette
     jmp copy_to_shadow
+straight:
+    ; With neutral saturation, straight into the shadow, without `pal_buf`
+    ; and the copy after: about a third less than the build and the copy
+    ; took (measured on Vampires Dawn's Klennar), and a fade does this every
+    ; other frame —see tint_fade.s—. The
+    ; source is read with the same index the shadow is written with, so the
+    ; pointer goes back by where the palette starts in CGRAM: `[dp], y`
+    ; carries into the bank, so it holds across one. Nobody reads
+    ; `tint_ptr` after this without setting it again.
+    rep #$20
+.a16
+    lda tint_count
+    asl a                       ; two bytes per color
+    beq none                    ; a palette with no colors
+    sta tint_end
+    lda tint_cgadd
+    and #$00FF
+    asl a
+    tay                         ; the first color's place in the shadow
+    clc
+    adc tint_end
+    sta tint_end                ; and where it ends
+    tya
+    eor #$FFFF
+    sec
+    adc tint_ptr                ; the pointer minus that place
+    sta tint_ptr
+    sep #$20
+.a8
+    lda tint_ptr + 2
+    sbc #0
+    sta tint_ptr + 2
+    rep #$20
+.a16
+    jsr neutral_colors
+    sep #$20
+.a8
+    lda #1
+    sta tint_ready
+    rts
+none:
+.a16
+    sep #$20
+.a8
+    rts
 .endproc
+
+; `build_palette`'s neutral loop, into `cgram_shadow` from Y to `tint_end`:
+; see `tint_palette`. Enters and leaves with A at sixteen bits, with at least
+; one colour. Leaner than the one it copies, because a fade runs it every
+; other frame and every cycle is 256 per palette of the map: the loop asks
+; at the end and not at the start, and the green and the blue are read one
+; byte early —the table before them ends just there, they are contiguous—,
+; so the value comes already in the high byte and needs no `xba`.
+.proc neutral_colors
+.a16
+.i16
+each:
+    lda [tint_ptr], y
+    sta temp
+    and #$001F                  ; the red
+    tax
+    lda table_r, x
+    and #$001F
+    sta temp + 2
+    lda temp
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    and #$001F                  ; the green
+    tax
+    lda table_g - 1, x
+    and #$1F00                  ; times 256
+    lsr a
+    lsr a
+    lsr a                       ; to bits 5 to 9
+    ora temp + 2
+    sta temp + 2
+    lda temp
+    xba                         ; the high byte down
+    lsr a
+    lsr a
+    and #$001F                  ; the blue, which was in bits 10 to 14
+    tax
+    lda table_b - 1, x
+    and #$1F00                  ; times 256
+    asl a
+    asl a                       ; to bits 10 to 14
+    ora temp + 2
+    sta cgram_shadow, y
+    iny
+    iny
+    cpy tint_end
+    bne each
+    rts
+.endproc
+.assert table_g = table_r + 32 && table_b = table_r + 64, error, "neutral_colors reads the green and the blue one byte early"
 ; Copies the palette just built in `pal_buf` to its place in `cgram_shadow`,
 ; and leaves the tint ready for `flush_video` to upload in the vblank.
 .proc copy_to_shadow
@@ -141,13 +231,19 @@ go_back:
     ldx #$0000
     cpx tint_end
     beq ready                   ; a palette with no colors
+    rep #$20                    ; a colour at a time: `tint_end` is even
+.a16
 copy:
     lda pal_buf, x
     sta cgram_shadow, y
     inx
+    inx
+    iny
     iny
     cpx tint_end
     bne copy
+    sep #$20
+.a8
 ready:
     lda #1
     sta tint_ready
@@ -586,65 +682,22 @@ fits:
 
 ; And uploads it from `pal_buf` to CGRAM entry `tint_cgadd`.
 
-; The tint the event left, applied to the map's three palettes.
+; The tint the event left, applied to the map's three palettes: both halves
+; at once. A fade does them on two frames, one each —see `event_tint`—,
+; because together they do not fit in one on a third of A Blurred Line's
+; maps.
 .proc apply_tint
 .a8
 .i16
-    jsr tint_tables
-.ifdef sand_table
-    jsl f:sand_tint             ; the sandstorm's overlay goes in the tables
-.endif
+    jsr apply_tint_a
+    ; fallthrough
+.endproc
 
-    ; The background, from where it starts: below it are the screen's
-    ; backdrop color and the window's palette, which **are not tinted**. That
-    ; they stay out comes from where the range starts and not from
-    ; remembering to skip them.
-    ldx #M_PTR_MAP_CGRAM
-    ldy #M_MAP_CGRAM
-    lda #CGRAM_BASE
-    jsr one_palette
-.ifdef veil_bg3_maps
-    jsr veil3_raw               ; but a veil's in BG3, which is a picture
-.endif
-
-    ; The backdrop, in a map whose panorama goes in mode 1: there it is the
-    ; panorama's colour. See `pano_backdrop`.
-    jsl f:pano_backdrop
-    beq no_backdrop
-    stz tint_cgadd
-    jsr tint_palette
-no_backdrop:
-
-    ; The upper layer, at whatever entry this map got. It has to be read from
-    ; the record before loading X with the field, because the record is
-    ; addressed precisely with X.
-    ldx map_ofs
-    lda f:map_table + M_ABOVE_FIRST, x
-    pha
-    ldx #M_PTR_ABOVE_CGRAM
-    ldy #M_ABOVE_CGRAM
-    pla
-.ifdef veil_maps
-    ; Unless it is a veil's —the layer above's place, see veil.s—: RM2k 2000
-    ; does not tone a picture with the screen (easyrpg's `ShowParams::flags`
-    ; leave `affected_by_tint` off but in 2003's 1.12). The `pla` goes after
-    ; the branch, which looks at `VEIL_ON`.
-    pha
-    lda f:VEIL_ON
-    beq tinted_above
-.ifdef veil_bg3_maps
-    ; In BG3 the veil is not the layer above, which is the panorama's.
-    lda f:VEIL_BG3
-    bne tinted_above
-.endif
-    pla
-    jsr one_palette_raw
-    bra above_done
-tinted_above:
-    pla
-.endif
-    jsr one_palette
-above_done:
+; The second half: the panorama's swapped colours, the sprites and what
+; goes on top of them, with the tables the first half left.
+.proc apply_tint_b
+.a8
+.i16
 
     ; And the colours of the panorama a `ChangePBG` swapped in, over the
     ; first one's, which came with the background or the layer above. See
@@ -714,6 +767,72 @@ no_leader_pal:
     rts
 .endproc
 
+; The first half: the tables, the background with what lives in it, and the
+; upper layer. Which half each part goes in is measured: the tables cost
+; about what the upper layer does, and the sprites' 128 colours alone are
+; the most expensive part.
+.proc apply_tint_a
+.a8
+.i16
+    jsr tint_tables
+.ifdef sand_table
+    jsl f:sand_tint             ; the sandstorm's overlay goes in the tables
+.endif
+
+    ; The background, from where it starts: below it are the screen's
+    ; backdrop color and the window's palette, which **are not tinted**. That
+    ; they stay out comes from where the range starts and not from
+    ; remembering to skip them.
+    ldx #M_PTR_MAP_CGRAM
+    ldy #M_MAP_CGRAM
+    lda #CGRAM_BASE
+    jsr one_palette
+.ifdef veil_bg3_maps
+    jsr veil3_raw               ; but a veil's in BG3, which is a picture
+.endif
+
+    ; The backdrop, in a map whose panorama goes in mode 1: there it is the
+    ; panorama's colour. See `pano_backdrop`.
+    jsl f:pano_backdrop
+    beq no_backdrop
+    stz tint_cgadd
+    jsr tint_palette
+no_backdrop:
+
+    ; The upper layer, at whatever entry this map got. It has to be read from
+    ; the record before loading X with the field, because the record is
+    ; addressed precisely with X.
+    ldx map_ofs
+    lda f:map_table + M_ABOVE_FIRST, x
+    pha
+    ldx #M_PTR_ABOVE_CGRAM
+    ldy #M_ABOVE_CGRAM
+    pla
+.ifdef veil_maps
+    ; Unless it is a veil's —the layer above's place, see veil.s—: RM2k 2000
+    ; does not tone a picture with the screen (easyrpg's `ShowParams::flags`
+    ; leave `affected_by_tint` off but in 2003's 1.12). The `pla` goes after
+    ; the branch, which looks at `VEIL_ON`.
+    pha
+    lda f:VEIL_ON
+    beq tinted_above
+.ifdef veil_bg3_maps
+    ; In BG3 the veil is not the layer above, which is the panorama's.
+    lda f:VEIL_BG3
+    bne tinted_above
+.endif
+    pla
+    jsr one_palette_raw
+    bra above_done
+tinted_above:
+    pla
+.endif
+    jsr one_palette
+above_done:
+
+    rts
+.endproc
+
 ; The tint an event may have requested, with the screen off while it lasts.
 ;
 ; CGRAM does not accept writes with the PPU drawing, so this cannot run at
@@ -742,11 +861,45 @@ no_leader_pal:
 .a8
 .i16
     lda tint_pending
-    beq nothing
+    beq half
     stz tint_pending
-    jsr apply_tint              ; to the shadow; CGRAM is written in the vblank
+    stz tint_half               ; whole, it takes a half in flight along
+    jmp apply_tint              ; to the shadow; CGRAM is written in the vblank
+    ; A fade's step, in two halves on two frames, as the screen flash does
+    ; its own: see tint_fade.s. The first half's palettes stay in the
+    ; shadow without asking for the upload —the background would go up a
+    ; step ahead of the sprites— and the second asks for it. Only the
+    ; timer's `timer_repaint` can upload in between, if the counter shows
+    ; up on that very frame: one frame with the background a step ahead.
+half:
+    lda tint_half
+    beq nothing
+    cmp #2
+    beq second
+    ; Under a screen flash, whole: the first half builds in `pal_buf`, where
+    ; the flash keeps its own between its two frames, and `flash_tick` only
+    ; knows to redo it when it finds `tint_ready`. Both at once lose the
+    ; frame, as every flash over a tint change always did.
+    rep #$20
+.a16
+    lda flash_level
+    sep #$20
+.a8
+    beq split
+    stz tint_half
+    jmp apply_tint
+split:
+    inc tint_half
+    lda tint_ready
+    pha
+    jsr apply_tint_a
+    pla
+    sta tint_ready
 nothing:
     rts
+second:
+    stz tint_half               ; with the tables the first half left: who
+    jmp apply_tint_b            ; borrows them gives them back, `restore_tables`
 .endproc
 
 ; `apply_tint` for `tail_pump`, in bank $C0.

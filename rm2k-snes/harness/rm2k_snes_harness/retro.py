@@ -248,6 +248,27 @@ class _PowerOn:
 # a core is a single console at a time and its cache is a single power-on.
 _power_on = {}
 
+# By core path too, the console whose game the core holds now: the last one
+# created on it. **A new load first unloads the previous one and
+# deinitialises the core** —`retro_unload_game` and `retro_deinit`, as a
+# frontend does when it closes a game—, and that console is left as it
+# was, with its frames and its audio, but without a core: see `_leave`.
+# Until 2026-12-05 the next console called `retro_init` over a core that
+# still had the previous game loaded, and bsnes, whose `retro_init` makes a
+# new `Program` without deleting the old one and whose `retro_load_game`
+# unloads whatever the console still has, did two things with it: it kept
+# every console's `Program`, some 9 MB each, until the process ended; and
+# it saved the previous game's SRAM as the `.srm` beside the new ROM
+# —where the new console's environment says saves go— and loaded it, so
+# every bsnes console started with the SRAM of the one before.
+#
+# It holds the console, and not only its name, because the core holds its
+# callbacks: unloading asks the environment for the save directory, and a
+# console already collected would leave the core calling freed memory. So
+# the previous console, and its scratch directory, live until the next one
+# takes the core.
+_tenant = {}
+
 
 class Console:
 
@@ -332,6 +353,17 @@ class Console:
                 handle.write(data)
         self._directory = (cached.directory if cached is not None else
                            ctypes.c_char_p(os.path.dirname(path).encode()))
+        self._gone = False
+
+        # The previous console of this core gives it up before any callback
+        # of this one goes in: its unload asks its own environment where its
+        # saves go. From a kept power-on the game stays loaded —it is the
+        # same ROM's, and `retro_unserialize` puts it back— so there is
+        # nothing to unload. See `_tenant`.
+        previous = _tenant.get(core)
+        if previous is not None:
+            previous._leave(unload=cached is None)
+        _tenant[core] = self
 
         # The callbacks are kept on self: if they are left as temporaries,
         # Python's collector frees them and the core calls into dead memory.
@@ -403,6 +435,32 @@ class Console:
         if self._msu_log is not None:
             ctypes.memset(base, 0, ctypes.sizeof(MsuLog))
 
+    def _leave(self, unload):
+        """Gives the core to the next console: what this one already ran
+        stays —its last frame, copied now, its audio, its counts—, and what
+        would ask the core raises. If `unload`, the game is unloaded and the
+        core deinitialised, for the next one's `retro_init`."""
+        if self._shown is not None:
+            data, w, h, pitch = self._shown
+            self._frame = (ctypes.string_at(data, pitch * h), w, h, pitch)
+            self._shown = None
+        if unload:
+            self.lib.retro_unload_game()
+            self.lib.retro_deinit()
+        # Both live in the core: the next console's, from now on.
+        self._audit = self._msu_log = None
+        self._gone = True
+
+    def _core(self):
+        """The core, if this console still has it; see `_tenant`."""
+        if self._gone:
+            raise RuntimeError(
+                "this console gave its core to a newer one on the same core "
+                "—a libretro core is a single console per process—: what "
+                "it ran is still here, but it cannot run or be asked any "
+                "more")
+        return self.lib
+
     def _load(self, rom, path, data, wants_path):
         """`retro_load_game`, with the ROM from scratch."""
         self._buf = ctypes.create_string_buffer(data, len(data))
@@ -431,6 +489,24 @@ class Console:
             os.close(saved)
         if not loaded:
             raise SystemExit("the core could not load %s" % rom)
+        # **The timings are asked right after loading, before any frame**,
+        # as a frontend does, and not only when somebody wants the sample
+        # rate. bsnes's libretro target keeps its audio in a static buffer
+        # that it hands over when the index reaches `audio_buffer_max`
+        # —`audio_queue`, in `target-libretro/libretro.cpp`—, a static
+        # that starts at 1920 values and that `retro_get_system_av_info`
+        # lowers to 1600 for an NTSC game. Asked for the first time with
+        # more than 1600 values already in the buffer, the index never
+        # equals it again: it writes past the buffer's end, over
+        # `Emulator::platform`, and the next sample segfaults in
+        # `Emulator::Audio::process`. The index is not reset by a load,
+        # and the length stays lowered for the whole process, so asking
+        # at every load keeps the first one before any frame. Until
+        # 2026-12-05 only `sample_rate` asked, and the first test in a
+        # process to want it on bsnes —the test game's
+        # `test_msu_effects.py`— crashed one time in six, depending on
+        # how much audio the consoles before it had left in the buffer.
+        self.lib.retro_get_system_av_info(ctypes.byref(AvInfo()))
 
     def _on_env(self, cmd, data):
         if cmd == ENV_SET_VARIABLES and data:
@@ -552,13 +628,14 @@ class Console:
         only the last, showed the menu from before the fade instead of
         black. Only a loop whose clock advances to the end knows that its
         last frame was emulated and drawn."""
+        lib = self._core()
         audit = self._audit if self._watching else None
         for _ in range(frames):
             if audit is not None:
                 ctypes.memset(ctypes.addressof(audit), 0,
                               ctypes.sizeof(audit))
             self._draw = draw
-            self.lib.retro_run()
+            lib.retro_run()
             self.frame_count += 1
             if audit is not None and audit.any():
                 self.display_accesses.append(audit.seen(self.frame_count))
@@ -586,6 +663,7 @@ class Console:
         accurate PPU, `bsnes_ppu_fast` at `OFF`: the fast one does not
         count. Without the audit, this raises.
         """
+        self._core()
         if self._audit is None:
             raise RuntimeError("this core has no display-access audit: "
                                "`just audit-core` builds the one that does")
@@ -603,6 +681,7 @@ class Console:
         and the log starts over. Only bsnes with the audit carries the log
         —`just audit-core`—; without it, this raises, and so does a log that
         overflowed its 256 entries, which would hide the end."""
+        self._core()
         log = self._msu_log
         if log is None:
             raise RuntimeError("this core has no MSU-1 log: `just "
@@ -618,6 +697,7 @@ class Console:
 
     def forget_msu_accesses(self):
         """Starts the MSU-1's log over, whatever it held."""
+        self._core()
         if self._msu_log is None:
             raise RuntimeError("this core has no MSU-1 log: `just "
                                "audit-core` builds the one that does")
@@ -632,7 +712,7 @@ class Console:
         `audio` to a wav has to ask for it, or the sound drifts from the video.
         """
         info = AvInfo()
-        self.lib.retro_get_system_av_info(ctypes.byref(info))
+        self._core().retro_get_system_av_info(ctypes.byref(info))
         return info.sample_rate
 
     # The emulator's WRAM, which is the only way to look inside without a
@@ -668,10 +748,11 @@ class Console:
         frontend dumps this very thing to a `.srm`, so what is here is what
         survives turning the console off.
         """
-        self.lib.retro_get_memory_data.restype = ctypes.c_void_p
-        self.lib.retro_get_memory_size.restype = ctypes.c_size_t
-        base = self.lib.retro_get_memory_data(self.MEMORY_SAVE_RAM)
-        total = self.lib.retro_get_memory_size(self.MEMORY_SAVE_RAM)
+        lib = self._core()
+        lib.retro_get_memory_data.restype = ctypes.c_void_p
+        lib.retro_get_memory_size.restype = ctypes.c_size_t
+        base = lib.retro_get_memory_data(self.MEMORY_SAVE_RAM)
+        total = lib.retro_get_memory_size(self.MEMORY_SAVE_RAM)
         if not base or not total:
             raise RuntimeError("this core does not expose the cartridge's SRAM")
         if length is None:
@@ -683,10 +764,11 @@ class Console:
         `.srm` into the cartridge, like the one a previous build left. It
         exists to test that the ROM rejects a save file that is not in its
         format."""
-        self.lib.retro_get_memory_data.restype = ctypes.c_void_p
-        self.lib.retro_get_memory_size.restype = ctypes.c_size_t
-        base = self.lib.retro_get_memory_data(self.MEMORY_SAVE_RAM)
-        total = self.lib.retro_get_memory_size(self.MEMORY_SAVE_RAM)
+        lib = self._core()
+        lib.retro_get_memory_data.restype = ctypes.c_void_p
+        lib.retro_get_memory_size.restype = ctypes.c_size_t
+        base = lib.retro_get_memory_data(self.MEMORY_SAVE_RAM)
+        total = lib.retro_get_memory_size(self.MEMORY_SAVE_RAM)
         if not base or not total:
             raise RuntimeError("this core does not expose the cartridge's SRAM")
         data = bytes(data)
@@ -701,16 +783,17 @@ class Console:
         It is how a saved game is tested to really load: save, reset, and look
         at where the hero starts.
         """
-        self.lib.retro_reset()
+        self._core().retro_reset()
         self._drawn = True
         self.frame = None
 
     def ram(self, address=0, length=None):
         """Bytes of the WRAM from `address`, which is the one in bank $7E."""
-        self.lib.retro_get_memory_data.restype = ctypes.c_void_p
-        self.lib.retro_get_memory_size.restype = ctypes.c_size_t
-        base = self.lib.retro_get_memory_data(self.MEMORY_SYSTEM_RAM)
-        total = self.lib.retro_get_memory_size(self.MEMORY_SYSTEM_RAM)
+        lib = self._core()
+        lib.retro_get_memory_data.restype = ctypes.c_void_p
+        lib.retro_get_memory_size.restype = ctypes.c_size_t
+        base = lib.retro_get_memory_data(self.MEMORY_SYSTEM_RAM)
+        total = lib.retro_get_memory_size(self.MEMORY_SYSTEM_RAM)
         if not base or not total:
             raise RuntimeError("this core does not expose the WRAM")
         if length is None:
@@ -730,10 +813,11 @@ class Console:
         at the screen: the map window is a torus and a PNG does not tell which
         cell ended up in which slot. `RETRO_MEMORY_VIDEO_RAM` is id 3.
         """
-        self.lib.retro_get_memory_data.restype = ctypes.c_void_p
-        self.lib.retro_get_memory_size.restype = ctypes.c_size_t
-        base = self.lib.retro_get_memory_data(self.MEMORY_VIDEO_RAM)
-        total = self.lib.retro_get_memory_size(self.MEMORY_VIDEO_RAM)
+        lib = self._core()
+        lib.retro_get_memory_data.restype = ctypes.c_void_p
+        lib.retro_get_memory_size.restype = ctypes.c_size_t
+        base = lib.retro_get_memory_data(self.MEMORY_VIDEO_RAM)
+        total = lib.retro_get_memory_size(self.MEMORY_VIDEO_RAM)
         if not base or not total:
             raise RuntimeError("this core does not expose the VRAM")
         if words is None:
@@ -754,10 +838,11 @@ class Console:
         models the real path, and skipping that path would be comparing two
         things that did not go through the same thing.
         """
-        self.lib.retro_get_memory_data.restype = ctypes.c_void_p
-        self.lib.retro_get_memory_size.restype = ctypes.c_size_t
-        base = self.lib.retro_get_memory_data(self.MEMORY_SYSTEM_RAM)
-        total = self.lib.retro_get_memory_size(self.MEMORY_SYSTEM_RAM)
+        lib = self._core()
+        lib.retro_get_memory_data.restype = ctypes.c_void_p
+        lib.retro_get_memory_size.restype = ctypes.c_size_t
+        base = lib.retro_get_memory_data(self.MEMORY_SYSTEM_RAM)
+        total = lib.retro_get_memory_size(self.MEMORY_SYSTEM_RAM)
         if not base or not total:
             raise RuntimeError("this core does not expose the WRAM")
         data = bytes(data)

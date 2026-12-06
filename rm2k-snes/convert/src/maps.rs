@@ -986,6 +986,9 @@ pub struct MapInfo {
     /// The events Wally painted into the background: they are no events,
     /// so they have no page in the table. Their indices, not their ids.
     pub decorative: BTreeSet<i64>,
+    /// The decorations painted below the hero and kept as events, masks
+    /// behind BG1, by index: their rows go at object priority 0.
+    pub masks: BTreeSet<i64>,
     /// The events the RAM's trim left out that Wally painted into the map,
     /// by RM2k id: they lose nothing. See [`crate::trim::Loss::Painted`].
     pub painted_trimmed: BTreeSet<i64>,
@@ -1288,7 +1291,13 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         _ => &p.pictures,
     };
     let pictures = match went_in {
-        Some(f) if s.image.0 != 0 => Some((s.image.0 as i64, f.table.clone(), f.images.clone())),
+        Some(f) if s.image.0 != 0 => {
+            let mut images = f.images.clone();
+            if s.image_narrow {
+                pictures::narrow(&mut images);
+            }
+            Some((s.image.0 as i64, f.table.clone(), images))
+        }
         _ => None,
     };
     // If it found none, the ones the map shows over a black screen go in
@@ -1759,6 +1768,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         big_table: Vec::new(),
         veil,
         decorative: answer.decorative.iter().map(|&d| d as i64).collect(),
+        masks: answer.masks.iter().map(|&d| d as i64).collect(),
         painted_trimmed: answer
             .painted_trimmed
             .iter()

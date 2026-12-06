@@ -2289,18 +2289,14 @@ fn write_slots(
 }
 
 /// Where the pictures are looked for: the images of the ChipSets the
-/// project adds go first, built now —see `chipsets`—, and then the suite's,
-/// the game's and the RTP.
+/// project adds go first, built now —see `chipsets`—, and then the game's
+/// and the RTP's.
 pub fn search_dirs(
     game: &Game,
     project: &Project,
     rtp_dir: &std::path::Path,
 ) -> Result<Vec<PathBuf>> {
-    let mut dirs: Vec<PathBuf> = vec![
-        rm2k_project::suite::root(),
-        game.game_dir.clone(),
-        rtp_dir.to_path_buf(),
-    ];
+    let mut dirs: Vec<PathBuf> = vec![game.game_dir.clone(), rtp_dir.to_path_buf()];
     let built = project.build().join("patches-manual");
     crate::chipsets::build_images(game, &built, &dirs)?;
     dirs.insert(0, built);

@@ -141,6 +141,7 @@ fn the_timer_is_lent_a_palette_when_every_one_lends_itself() {
         only_here: &only_here,
         poses: &poses,
         weights: &Default::default(),
+        masks: &Default::default(),
     };
     let d = drawable_npcs(&ask, npcs).unwrap();
     let s = &d.split;
