@@ -81,6 +81,15 @@ WRAP_PX:    .res 2              ; the 16x16 cell `wrap_ptr` points at
 WRAP_PY:    .res 2
 .popseg
 
+; `WRAP_ON` again, in bank 0's RAM: what `build_oam` looks at for every row
+; before calling the fold, with an `ldy` that leaves A alone. On a map that
+; does not loop the long call, its pushes and the long read of `WRAP_ON` were
+; spent on every row drawn, every frame.
+.pushseg
+.segment "BSS"
+wrap_axes:  .res 2
+.popseg
+
 ; A routine of bank 0 is called from here with `CALL0`: see registers.s.
 ;
 ; The other way round: a hook that comes here with `jsl` from the top of a
@@ -127,6 +136,7 @@ WRAP_PY:    .res 2
     lda f:map_table + M_WRAP, x
     and #$0003
     sta f:WRAP_ON
+    sta f:wrap_axes
     lda #1
     sta f:WRAP_FRESH
     lda map_width

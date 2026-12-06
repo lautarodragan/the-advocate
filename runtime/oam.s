@@ -110,7 +110,10 @@ an_object:
     sec
     sbc screen_x
 .ifdef wrap_maps
+    ldy wrap_axes               ; only on a map that loops: Y is free here,
+    beq :+                      ; and the `sbc` below sets the flags again
     jsl f:wrap_fold_x           ; on the lap the screen is on: see wrap.s
+:
 .endif
     sec
     sbc #SPRITE_OFF_X
@@ -823,7 +826,10 @@ no:
     sec
     sbc camera_y
 .ifdef wrap_maps
+    ldy wrap_axes               ; as in `build_oam`
+    beq :+
     jsl f:wrap_fold_y
+:
 .endif
     sec
     sbc #SPRITE_OFF_Y
