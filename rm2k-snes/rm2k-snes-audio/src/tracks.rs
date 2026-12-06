@@ -616,7 +616,7 @@ impl Tracks {
         // Written alongside and renamed, instead of overwriting the `.pcm`
         // in place: truncating it would change the content for whoever has
         // it open —an emulator playing it— or linked under another name.
-        let new = PathBuf::from(format!("{}.nuevo", out_path.display()));
+        let new = PathBuf::from(format!("{}.new", out_path.display()));
         std::fs::write(&new, &bytes).map_err(|e| io(&new, e))?;
         std::fs::rename(&new, &out_path).map_err(|e| io(&out_path, e))?;
         std::fs::remove_file(&tmp_wav).map_err(|e| io(&tmp_wav, e))?;

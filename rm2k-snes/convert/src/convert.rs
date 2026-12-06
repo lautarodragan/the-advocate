@@ -1685,7 +1685,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             .parent()
             .map(rm2k_project::absolute)
             .unwrap_or_default()
-            .join("sin-msu.png");
+            .join("msu-missing.png");
         let screen = crate::msu_missing::screen(&font.font, &png)?;
         outln!(
             "  the cartridge needs the MSU-1 ({}); the screen that says so when it is missing: \
@@ -2233,7 +2233,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     }
     // Alongside and renamed, and not overwritten in place: an emulator may
     // have it open.
-    let fresh = PathBuf::from(format!("{}.nuevo", msu.display()));
+    let fresh = PathBuf::from(format!("{}.new", msu.display()));
     std::fs::write(&fresh, &blob).map_err(|e| crate::fail::io(&fresh, e))?;
     std::fs::rename(&fresh, &msu).map_err(|e| crate::fail::io(&msu, e))?;
     // And what the music lost to fit in the ARAM —a package's songs that

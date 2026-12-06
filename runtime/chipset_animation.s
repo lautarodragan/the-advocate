@@ -297,8 +297,8 @@ next:
 ; frame the video lags behind. It is measured, not reasoned: with
 ; `ticks - 1` the test suite goes red on **one tick in every 24** —the one of
 ; the change— and on no other, which is 32% of the screen on map 5. The case
-; that catches it is `snes-caminando 5 left` with advance 46, that is, exactly
-; tick 24.
+; that caught it was A Blurred Line's `walking 5 left` (`snes-caminando`
+; then) with advance 46, that is, exactly tick 24.
 ;
 ; What it uploads is subtracted from the pose budget instead of setting it, so
 ; that it adds to whatever the tint or a line of the window already took.

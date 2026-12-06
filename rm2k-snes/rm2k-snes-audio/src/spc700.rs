@@ -55,14 +55,11 @@ pub const DRIVER_ADDR: u16 = 0x0200;
 //
 // The music keeps sending 0 commands without touching port 2: whoever
 // uploads to the ARAM leaves it at zero before releasing the bus.
-//
-// The labels are in Spanish because that is how the driver was written, and
-// they are part of its source, not of any output.
 pub const DRIVER: &str = "
     mov x, $F7          ; start with whatever token is there, without firing
-espera:
+wait:
     cmp x, $F7
-    beq espera
+    beq wait
     mov x, $F7
     mov a, $F6          ; the command
     bne no_dsp
@@ -71,7 +68,7 @@ espera:
     mov a, $F5          ; the value that goes in that register
     mov $F3, a
     mov $F7, x          ; acknowledge by handing the token back
-    bra espera
+    bra wait
 no_dsp:
     cmp a, #$01
     bne no_byte
@@ -80,30 +77,30 @@ no_dsp:
     mov [$00]+y, a
     incw $00
     mov $F7, x
-    bra espera
+    bra wait
 no_byte:
     cmp a, #$02
-    bne no_puntero
+    bne no_pointer
     mov a, $F4
     mov $00, a
     mov a, $F5
     mov $01, a
     mov $F7, x
-    bra espera
-no_puntero:
+    bra wait
+no_pointer:
     cmp a, #$04
-    bne bloque
+    bne block
     mov a, #$80         ; the IPL ROM, back at $FFC0
     mov $F1, a
     jmp !$FFC0
-bloque:
+block:
     mov a, $F4
     mov $02, a
     mov $F7, x
     mov y, #$00
-terna:
+triple:
     cmp x, $F7
-    beq terna
+    beq triple
     mov x, $F7
     mov a, $F4
     mov [$00]+y, a
@@ -116,8 +113,8 @@ terna:
     inc y
     mov $F7, x
     dec $02
-    bne terna
-    bra espera
+    bne triple
+    bra wait
 ";
 
 /// (mnemonic, operand shape, opcode, how many operand bytes), in the order

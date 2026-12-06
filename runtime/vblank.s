@@ -796,7 +796,7 @@ upper_column:
     ; The upper layer: the same slot in its tilemap, and its strip right after
     ; the other in RAM. The slot comes from masking and not from adding a fixed
     ; distance because the background's tilemap is not always in the same
-    ; place —see LAYOUT_VENTANA_AMBOS—; it is enough that both start at
+    ; place —see LAYOUT_WINDOW_BOTH—; it is enough that both start at
     ; multiples of 2048 words, which the converter checks for the background's.
     rep #$20
 .a16

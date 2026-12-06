@@ -316,7 +316,8 @@ party_ready:
     ; And the message window. `msg_open` with garbage leaves the page
     ; blocked forever: `events_tick` believes there is a message on screen
     ; and waits for an A that no longer closes anything. It is measured
-    ; —without this `stz`, `snes-cerrar` fails on all twelve runs, and on
+    ; —without this `stz`, the `close` case (`snes-cerrar` then; the test
+    ; game's `test_box_waits.py` today) failed on all twelve runs, and on
     ; snes9x as well as on bsnes—.
     stz msg_open
     stz pick_active
@@ -882,7 +883,7 @@ anim_continues:
     ; BG12NBA and BG1SC come from the map, so enter_map sets them —and
     ; `back_to_map`—. Here they would keep the previous map's value as soon
     ; as there is more than one: the background's tilemap is not in the same
-    ; place in every layout, see LAYOUT_VENTANA_AMBOS.
+    ; place in every layout, see LAYOUT_WINDOW_BOTH.
     stz BG1HOFS                 ; the scroll takes two writes, low byte
     stz BG1HOFS                 ; and high byte
     ; The PPU shows line vofs+1 on the first visible scanline, not vofs. With

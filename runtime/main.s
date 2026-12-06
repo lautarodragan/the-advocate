@@ -86,7 +86,7 @@
 ; built cartridge: abl/tests/tooling/test_jumps_between_banks.py in the-advocate-ports
 ; reads the `.dbg` and flags every absolute `jsr`/`jmp`, jump table and
 ; absolute data access that lands somewhere other than the symbol it names.
-; It assumes the data bank per file —its `BANCO_DE_DATOS`—, so code that
+; It assumes the data bank per file —its `DATA_BANK`—, so code that
 ; runs with another one is listed there. A `jsl` to `FAR2`, `FAR3` or `FAR4`
 ; with `+ FAST` does not need it: `ld65` refuses it with a range error.
 ;

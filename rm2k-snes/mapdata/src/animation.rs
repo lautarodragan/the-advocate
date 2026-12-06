@@ -113,7 +113,7 @@ pub fn fit(map: &mut Map) -> Option<String> {
     // In the order their drawings go: the same as `anim_bytes`.
     let order: Vec<usize> = FAMILIES
         .iter()
-        .filter_map(|(_, family, _)| map.runs.iter().position(|r| r.family == *family))
+        .filter_map(|(family, _)| map.runs.iter().position(|r| r.family == *family))
         .collect();
     let offers: Vec<Offer> = order
         .iter()

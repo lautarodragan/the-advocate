@@ -77,8 +77,8 @@ fn a_missing_key_is_named_up_to_where_it_is_missing() {
         error.to_string(),
         "/games/one/advocate.toml: missing key cartridges"
     );
-    let error = p.string(&["rom", "nombre"]).unwrap_err();
-    assert!(error.to_string().ends_with("missing key rom.nombre"));
+    let error = p.string(&["rom", "subtitle"]).unwrap_err();
+    assert!(error.to_string().ends_with("missing key rom.subtitle"));
 }
 
 #[test]

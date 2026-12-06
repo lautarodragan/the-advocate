@@ -29,12 +29,12 @@
 ; touch: see `eq_screen_upload` and `eq_bar`.
 ;   eq_actor     is comp_char      ; the actor number
 ;   eq_slot      is comp_col       ; the highlighted slot, 0 to 4
-;   eq_eligiendo is comp_col + 1   ; whether the list is shown
-;   eq_elegido   is comp_phase      ; the cursor's place in the list
-;   eq_arriba    is comp_phase + 1  ; and the first one visible
+;   eq_choosing  is comp_col + 1   ; whether the list is shown
+;   eq_chosen    is comp_phase      ; the cursor's place in the list
+;   eq_top       is comp_phase + 1  ; and the first one visible
 ;   eq_n         is comp_base      ; how many are in the list, with the empty one
 ;   eq_cand      is comp_mask      ; the item under the cursor, 0 if none
-;   eq_suma      is comp_or01      ; a parameter, while being added up
+;   eq_sum       is comp_or01      ; a parameter, while being added up
 ;   eq_param     is comp_or01 + 2  ; which one
 ;   eq_s         is comp_or01 + 3  ; the slot being looked at
 ;   eq_id        is comp_or23      ; an item, two bytes
@@ -634,8 +634,7 @@ param:
     jsl f:ba_t_glyph
     jsl f:eq_parameter            ; after: with what the cursor is on
     ; And its color, `Window_EquipStatus::GetNewParameterColor`'s: equal in
-    ; white, more in the "goes up" one and less in gray. It is `pantallas.
-    ; color_del_valor_nuevo`.
+    ; white, more in the "goes up" one and less in gray.
     rep #$20
 .a16
     pla                         ; the current one

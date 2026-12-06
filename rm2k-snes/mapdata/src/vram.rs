@@ -193,7 +193,7 @@ impl PanoramaPieces {
 ///   (the upper tilemap at $7800)
 /// ```
 pub const LAYOUT_WINDOW: Layout = Layout {
-    name: "VENTANA",
+    name: "WINDOW",
     sprites: piece(0x0000, 448),
     window_map: piece(0x1C00, 1),
     tiles: piece(0x2000, 448),
@@ -207,7 +207,7 @@ pub const LAYOUT_WINDOW: Layout = Layout {
 /// Sprite tiles traded for background tiles, for the maps that spend more
 /// background: 480 instead of 448, with 256 sprite tiles.
 pub const LAYOUT_WINDOW_BG: Layout = Layout {
-    name: "VENTANA_FONDO",
+    name: "WINDOW_BG",
     sprites: piece(0x0000, 256),
     tiles: piece(0x1000, 480),
     window_map: piece(0x4C00, 1),
@@ -223,7 +223,7 @@ pub const LAYOUT_WINDOW_BG: Layout = Layout {
 /// with `OBSEL`'s name select at zero both tables end up adjacent. The 2 KB
 /// free at $5400 are the price of the alignment.
 pub const LAYOUT_WINDOW_SPRITE: Layout = Layout {
-    name: "VENTANA_SPRITE",
+    name: "WINDOW_SPRITE",
     sprites: piece(0x0000, 512),
     tiles: piece(0x2000, 384),
     window_map: piece(0x5000, 1),
@@ -245,7 +245,7 @@ pub const LAYOUT_WINDOW_SPRITE: Layout = Layout {
 /// of 2048 words, and the map's cannot be zero —`col_addr` at zero means
 /// "no column"—.
 pub const LAYOUT_WINDOW_BOTH: Layout = Layout {
-    name: "VENTANA_AMBOS",
+    name: "WINDOW_BOTH",
     sprites: piece(0x0000, 384),
     map: piece(0x1800, 1),
     tiles: piece(0x2000, 480),
@@ -260,7 +260,7 @@ pub const LAYOUT_WINDOW_BOTH: Layout = Layout {
 /// 34 KB, more than the LZ2 buffer, which is why a background goes in two
 /// streams.
 pub const LAYOUT_WINDOW_BG_CEILING: Layout = Layout {
-    name: "VENTANA_FONDO_TECHO",
+    name: "WINDOW_BG_CEILING",
     sprites: piece(0x0000, 256),
     tiles: piece(0x1000, 544),
     window_map: piece(0x5400, 1),
@@ -276,7 +276,7 @@ pub const LAYOUT_WINDOW_BG_CEILING: Layout = Layout {
 /// carry that index baked in: that is why there are two layouts of the
 /// window's cells —see [`WINDOW_BASES`]—.
 pub const LAYOUT_WINDOW_ABOVE: Layout = Layout {
-    name: "VENTANA_ENCIMA",
+    name: "WINDOW_ABOVE",
     sprites: piece(0x0000, 384),
     map: piece(0x1800, 1),
     tiles: piece(0x2000, 384),
@@ -306,7 +306,7 @@ pub const LAYOUT_WINDOW_ABOVE: Layout = Layout {
 ///   (its tilemap at $7800)
 /// ```
 pub const LAYOUT_PANORAMA_MODE3: Layout = Layout {
-    name: "VENTANA_PANORAMA",
+    name: "WINDOW_PANORAMA",
     sprites: piece(0x0000, 384),
     map: piece(0x1800, 1),
     tiles: piece(0x2000, 256),
@@ -340,7 +340,7 @@ pub const LAYOUT_PANORAMA_MODE3: Layout = Layout {
 ///   (the upper tilemap at $7800)
 /// ```
 pub const LAYOUT_PANORAMA_MODE1: Layout = Layout {
-    name: "VENTANA_PANORAMA_M1",
+    name: "WINDOW_PANORAMA_M1",
     sprites: piece(0x0000, 256),
     map: piece(0x1000, 1),
     window_map: piece(0x1800, 1),
@@ -370,7 +370,7 @@ pub const LAYOUT_PANORAMA_MODE1: Layout = Layout {
 ///   (its tilemap at $7800)
 /// ```
 pub const LAYOUT_PANORAMA_MODE3_BG: Layout = Layout {
-    name: "VENTANA_PANORAMA_FONDO",
+    name: "WINDOW_PANORAMA_BG",
     sprites: piece(0x0000, 384),
     map: piece(0x1800, 1),
     tiles: piece(0x2000, 384),
@@ -399,7 +399,7 @@ pub const LAYOUT_PANORAMA_MODE3_BG: Layout = Layout {
 ///   (its tilemap at $7800)
 /// ```
 pub const LAYOUT_PANORAMA_MODE3_BG_SPRITE: Layout = Layout {
-    name: "VENTANA_PANORAMA_FONDO_SPRITE",
+    name: "WINDOW_PANORAMA_BG_SPRITE",
     sprites: piece(0x0000, 256),
     map: piece(0x1000, 1),
     window_map: piece(0x1800, 1),
@@ -430,7 +430,7 @@ pub const LAYOUT_PANORAMA_MODE3_BG_SPRITE: Layout = Layout {
 ///   (its tilemap at $7800)
 /// ```
 pub const LAYOUT_PANORAMA_MODE3_BG_CEILING: Layout = Layout {
-    name: "VENTANA_PANORAMA_FONDO_TECHO",
+    name: "WINDOW_PANORAMA_BG_CEILING",
     sprites: piece(0x0000, 256),
     map: piece(0x1000, 1),
     window_map: piece(0x1800, 1),
@@ -476,7 +476,7 @@ pub const PAINTED_BLANK: u32 = PAINTED_SLOTS;
 ///   (the upper tilemap at $7800)
 /// ```
 pub const LAYOUT_PAINTED: Layout = Layout {
-    name: "VENTANA_PINTADA",
+    name: "WINDOW_PAINTED",
     sprites: piece(0x0000, 256),
     // Up to the tilemap, past the blank one: the screens that open over the
     // map write BG1 up to $4C00 —the actor choice— and count on the load to
@@ -717,7 +717,7 @@ fn check_layout(layout: &Layout) -> Result<()> {
             // In the mode-3 panorama layout the upper layer is the
             // panorama's blank tile 0, and counted there.
             (
-                "encima",
+                "above",
                 if layout.panorama.is_some_and(|p| p.in_bg2()) {
                     0
                 } else {
@@ -725,18 +725,18 @@ fn check_layout(layout: &Layout) -> Result<()> {
                 },
                 0x1000,
             ),
-            ("ventana", layout.window.count * 16, 1),
-            ("ventana_map", 32 * 32, 0x400),
+            ("window", layout.window.count * 16, 1),
+            ("window_map", 32 * 32, 0x400),
             // 2048 and not 1024, which is what `BG1SC` asks for:
             // `push_strips` steps to the upper layer by masking eleven bits.
-            ("mapa", WINDOW_W * WINDOW_H, 0x800),
+            ("map", WINDOW_W * WINDOW_H, 0x800),
         ];
         let base_of = |piece: &str| match piece {
             "sprites" => layout.sprites.base,
             "tiles" => layout.tiles.base,
-            "encima" => layout.above.base,
-            "ventana" => layout.window.base,
-            "ventana_map" => layout.window_map.base,
+            "above" => layout.above.base,
+            "window" => layout.window.base,
+            "window_map" => layout.window_map.base,
             _ => layout.map.base,
         };
         let mut stretches = vec![(
@@ -897,18 +897,18 @@ mod tests {
         assert_eq!(
             names,
             [
-                "VENTANA",
-                "VENTANA_FONDO",
-                "VENTANA_SPRITE",
-                "VENTANA_AMBOS",
-                "VENTANA_FONDO_TECHO",
-                "VENTANA_ENCIMA",
-                "VENTANA_PANORAMA",
-                "VENTANA_PANORAMA_M1",
-                "VENTANA_PANORAMA_FONDO",
-                "VENTANA_PANORAMA_FONDO_SPRITE",
-                "VENTANA_PANORAMA_FONDO_TECHO",
-                "VENTANA_PINTADA",
+                "WINDOW",
+                "WINDOW_BG",
+                "WINDOW_SPRITE",
+                "WINDOW_BOTH",
+                "WINDOW_BG_CEILING",
+                "WINDOW_ABOVE",
+                "WINDOW_PANORAMA",
+                "WINDOW_PANORAMA_M1",
+                "WINDOW_PANORAMA_BG",
+                "WINDOW_PANORAMA_BG_SPRITE",
+                "WINDOW_PANORAMA_BG_CEILING",
+                "WINDOW_PAINTED",
                 "WINDOW_PANORAMA_VEIL",
                 "WINDOW_PANORAMA_M1_VEIL"
             ]
@@ -1018,7 +1018,7 @@ mod tests {
         assert_eq!(p.number(575, 0x4000), 895);
         assert_eq!(
             panorama_layout(1, false, 256, 256, 1, 768).unwrap().name,
-            "VENTANA_PANORAMA_M1"
+            "WINDOW_PANORAMA_M1"
         );
         assert!(!panorama_layout(3, false, 300, 300, 0, 500)
             .unwrap_err()
@@ -1026,7 +1026,7 @@ mod tests {
             .is_empty());
         assert_eq!(
             panorama_layout(3, false, 300, 300, 0, 320).unwrap().name,
-            "VENTANA_PANORAMA_FONDO"
+            "WINDOW_PANORAMA_BG"
         );
         assert!(!panorama_layout(3, false, 300, 300, 0, 384)
             .unwrap_err()
@@ -1034,7 +1034,7 @@ mod tests {
             .is_empty());
         assert_eq!(
             panorama_layout(3, false, 300, 200, 0, 384).unwrap().name,
-            "VENTANA_PANORAMA_FONDO_SPRITE"
+            "WINDOW_PANORAMA_BG_SPRITE"
         );
     }
 

@@ -235,11 +235,12 @@ with_plane:
 ; the window WRAM has on bus B, that is WMADD plus $2180.
 
 ; How many characters per pass of the loop. The number is **measured**, not
-; chosen: composing the `snes-anclada` message over map 6, with 5 no frame is
-; lost, with 6 neither, and with 8 one is lost. It is 5 and not 7 for margin,
-; because a pass costs differently on each map —the background streaming, the
-; NPCs, the music— and losing frames does not show by looking: what happens is
-; that the hero walks slower than in RM2k.
+; chosen: composing the `anchored` case's message (`snes-anclada` then) over
+; A Blurred Line's map 6, with 5 no frame is lost, with 6 neither, and with 8
+; one is lost. It is 5 and not 7 for margin, because a pass costs differently
+; on each map —the background streaming, the NPCs, the music— and losing
+; frames does not show by looking: what happens is that the hero walks slower
+; than in RM2k.
 ;
 ; Measured again on 2026-10-03, when the font got variable width and the
 ; tables went to eight phases, over the same map with the camera scrolling,
@@ -248,10 +249,10 @@ with_plane:
 ; than it was; the number is left at 5 so that a message appears as fast as
 ; it always did.
 ;
-; What it costs: the three-line, 51-character message of `snes-ventana` takes
-; about 15 frames to appear, and one with four full lines would take about 36.
-; That is a quarter of a second, which does not stand out in RM2k either:
-; there the window opens with an animation.
+; What it costs: the three-line, 51-character message of the `window` case
+; (`snes-ventana` then) takes about 15 frames to appear, and one with four
+; full lines would take about 36. That is a quarter of a second, which does
+; not stand out in RM2k either: there the window opens with an animation.
 MSG_CHARS = 5
 
 ; Where the text starts inside the window, in pixels. It is `Window`'s

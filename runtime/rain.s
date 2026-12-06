@@ -226,8 +226,7 @@ next:
 ; The drops in OAM: two 8x8 objects per live drop, with priority 2, at the
 ; very end —any character covers them— and until the OAM fills up. A map
 ; with no room for their colors has `M_RAIN_BASE` at zero and draws no
-; rain. See `gotas_en_oam` in snes_expect.py, which has the rule for what is
-; dropped.
+; rain.
 ;
 ; It does not go through `emit_object`, which for 150 objects was more than
 ; half a screen: a drop's X always stays between 0 and 255 —the ninth bit and
