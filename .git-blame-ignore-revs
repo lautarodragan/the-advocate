@@ -65,3 +65,14 @@ e8b9287b9d740a0339bad09f53f910730111b566
 # with NO_CACHE=1: the .sfc, .msu, .inc and .pcm came out byte for byte
 # equal, and the .dbg too save ld65's source mtimes.
 cab6995ddb1fbdd9aec9867b629214d07757e64f
+
+# The last names in Spanish (2026-12-06): the VRAM layouts' names and their
+# pieces, the names of what the build writes beside the ROM (Adeleine's
+# images, the "needs the MSU-1" screen, the `.new` written before a rename),
+# the SPC700 driver's labels and the scratch fields named in comments. The
+# test game's cartridges (with release's tracks), ABL's and every other
+# port's built with the tools before and after, from empty build folders:
+# the .sfc, .msu and .pcm byte for byte equal; the .inc differ only in a
+# comment, `VRAM of agua` -> `VRAM of water`, and Adeleine's images only in
+# their names.
+364732bdbc1172c615ac72c987367575739955d1
