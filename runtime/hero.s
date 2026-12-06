@@ -583,6 +583,103 @@ no8:
     rts
 .endproc
 
+; --- the event whose row may impose its passability bits ---------------------
+;
+; `pass_with_event` walks every row from the end for the one that imposes on
+; its cell, and it runs twice for every step a walker starts: on Vampires
+; Dawn's Shannar, a town of walkers with one tile event among its rows, that
+; walk was half of what deciding a step cost. So `pass_has` says more than
+; whether some row may impose: 0 none, the event plus one when only one
+; event's row has had a +15 other than $FF since the map loaded, and
+; PASS_SEVERAL past one. With one, `pass_near` looks at where that event
+; stands before walking, and the walk is almost never needed. An event is
+; never taken out, so it may say yes too often, never no too often; and the
+; walk itself, when it comes, is the one it was: who wins among several is
+; still the last row's. No RAM of its own: far RAM has a few bytes left in
+; Desert Nightmare.
+PASS_SEVERAL = $FF
+.assert EV_MAX < PASS_SEVERAL, error, "pass_has holds an event plus one below PASS_SEVERAL"
+.pushseg
+.segment "FAR4"
+; `pass_has` right after the NPC table is loaded, from its rows. Runs once
+; per map.
+.proc pass_look
+.a8
+.i16
+    stz pass_has
+    ldy #$0000
+other:
+    cpy npc_total
+    beq ready
+    lda npc_buf + 15, y
+    cmp #$FF
+    beq :+
+    lda npc_buf + 8, y          ; its event may impose
+    jsl f:pass_note
+:
+    rep #$21
+.a16
+    tya
+    adc #NPC_STRIDE
+    tay
+    sep #$20
+.a8
+    bra other
+ready:
+    rtl
+.endproc
+
+; Event A (eight bits) may impose its passability bits: into `pass_has`.
+; Clobbers A; keeps X and Y.
+.proc pass_note
+.a8
+.i16
+    inc a                       ; plus one, so that 0 is none
+    cmp pass_has
+    beq done                    ; already the one
+    xba
+    lda pass_has
+    beq first
+    lda #PASS_SEVERAL           ; a second one: the walk, always
+    sta pass_has
+    rtl
+first:
+    xba
+    sta pass_has
+done:
+    rtl
+.endproc
+
+; Whether `pass_with_event` has to walk the rows for cell `pass_x`/`pass_y`,
+; with `pass_has` not zero: C=1 if the one event that may impose stands
+; there, or there are several. Sixteen bits; clobbers A and Y.
+.proc pass_near
+.a16
+.i16
+    lda pass_has
+    and #$00FF
+    cmp #PASS_SEVERAL
+    beq walk                    ; C=1: equal
+    dec a
+    asl a
+    asl a                       ; times EV_STRIDE
+.assert EV_STRIDE = 4, error, "the arithmetic above multiplies by four by hand"
+    tay
+    lda ev_pos_buf, y
+    cmp pass_x
+    bne none
+    lda ev_pos_buf + 2, y
+    cmp pass_y
+    bne none
+walk:
+    sec
+    rtl
+none:
+    clc
+    rtl
+.endproc
+.popseg
+
 ; The passage bits of cell `pass_x`/`pass_y`: the ones A brings —the
 ; terrain's, from `pass_of_ptr`— unless a tile event on the lower layer
 ; imposes its own. It is `Game_Map::IsPassableTile`: of the events standing
@@ -604,6 +701,8 @@ no8:
     lda pass_has
     and #$00FF
     beq none                    ; no row on this map imposes anything
+    jsl f:pass_near             ; and none of those that may stands there
+    bcc none
     ldy npc_total
     bra next
 other:

@@ -526,10 +526,11 @@ pg_pass:     .res 1
 pass_x:      .res 2
 pass_y:      .res 2
 ; Whether any NPC row on this map can impose its passability bits (+15 other
-; than $FF). `pass_look` sets it when the map loads, and the refresh does when
-; a page with a tile graphic brings them; it is not cleared until the next map,
-; so it can say yes too often, never no too often. With zero,
-; `pass_with_event` does not walk the table.
+; than $FF): 0 none, the event plus one if only one event's row can, and
+; PASS_SEVERAL past one —see hero.s—. `pass_look` sets it when the map loads,
+; and the refresh does when a page with a tile graphic brings them; it is not
+; cleared until the next map, so it can say yes too often, never no too
+; often. With zero, `pass_with_event` does not walk the table.
 pass_has:    .res 1
 pg_freq:     .res 1
 pg_speed:    .res 1

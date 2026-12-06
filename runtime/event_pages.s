@@ -1463,8 +1463,8 @@ level_kept:
     sta npc_buf + 15, y
     cmp #$FF
     beq :+
-    lda #1                      ; not the bits: closed on all four sides is $00
-    sta pass_has                ; it imposes: `pass_with_event` has to look
+    lda npc_buf + 8, y          ; it imposes: `pass_with_event` has to look
+    jsl f:pass_note             ; at its event, see `pass_has`
 :
     ; The key: the page's layer, with the row's Y.
     rep #$20
