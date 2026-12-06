@@ -369,12 +369,18 @@ pub fn prepare_all(c: &Cartridge, order: &[i32]) -> Vec<Preparing> {
         .collect()
 }
 
-/// What the log says of veil `v` drawn on map `map_id`.
-fn drawn_lines(map_id: i32, v: &pictures::Veil) {
+/// What the log says of veil `v` drawn on map `map_id`: in BG2, or in BG3
+/// if the project puts it over mode 1 —`[graphics] veil_over_mode1`—.
+fn drawn_lines(map_id: i32, v: &pictures::Veil, over_mode1: bool) {
     outln!(
-        "  map {map_id}: picture {} {} is its veil, drawn in BG2 at half over the map (RM2k: {} %)",
+        "  map {map_id}: picture {} {} is its veil, drawn in {} at half over the map (RM2k: {} %)",
         v.number,
         crate::text::quoted(&v.name),
+        if over_mode1 {
+            "BG3 over mode 1, the layer above in BG2,"
+        } else {
+            "BG2"
+        },
         100 - v.transparency
     );
     if v.wave {
@@ -540,7 +546,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
                 own.retain(|k| k.number != v.number);
             }
         } else {
-            drawn_lines(map_id, v);
+            drawn_lines(map_id, v, game.veil_over_mode1.contains(&map_id));
         }
     }
     if let Some(own) = own_keys.as_mut() {
@@ -1346,7 +1352,11 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
                 );
             } else if p.own_panorama {
                 outln!("  map {map_id}: its own panorama goes hidden, and leaves BG2 to its veil");
-                drawn_lines(map_id, &v);
+                drawn_lines(
+                    map_id,
+                    &v,
+                    layers.panorama.as_ref().is_some_and(|p| p.veil && p.mode == 1),
+                );
             }
             Some(v)
         }
@@ -1399,21 +1409,34 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
             if v.wave {
                 lost.push("still where RM2k waves it".to_string());
             }
-            lost.push(format!(
-                "{}; and the map flattened under it, {} pixels on the wrong side of the hero",
-                if v.holed {
-                    "under the characters and what the map draws above the hero"
-                } else {
-                    "over every sprite"
-                },
-                layers.panorama_above_lost
-            ));
+            // Over mode 1 —`[graphics] veil_over_mode1`— the map is not
+            // flattened: what it loses is the veil's colours and the ground's.
+            let over_mode1 = layers.panorama.as_ref().is_some_and(|p| p.mode == 1);
+            if over_mode1 {
+                let p = layers.panorama.as_ref().unwrap();
+                lost.push(format!(
+                    "at 2 bits, {} colours of {} in {} tiles of {} distinct; over every sprite; \
+                     and the ground under it at 4 bits, the layer above in BG2",
+                    p.kept, p.colors, p.tiles, p.distinct
+                ));
+            } else {
+                lost.push(format!(
+                    "{}; and the map flattened under it, {} pixels on the wrong side of the hero",
+                    if v.holed {
+                        "under the characters and what the map draws above the hero"
+                    } else {
+                        "over every sprite"
+                    },
+                    layers.panorama_above_lost
+                ));
+            }
             losses.push((
                 "picture-as-veil".to_string(),
                 format!(
-                    "  map {map_id}: picture {} {} is a veil in BG2: {}",
+                    "  map {map_id}: picture {} {} is a veil in {}: {}",
                     v.number,
                     crate::text::quoted(&v.name),
+                    if over_mode1 { "BG3, over mode 1" } else { "BG2" },
                     lost.join("; ")
                 ),
                 Vec::new(),
