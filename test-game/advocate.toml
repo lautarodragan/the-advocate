@@ -125,6 +125,21 @@ flags = ["--no-title"]
 cases = []
 excluded_cases = []
 
+# Each audio package's own version of its music's samples, in the `.msu`
+# —`--msu-versions`, what `[music] samples_per_package_in_msu` turns on for
+# a whole game—: the ROM takes them with its `.msu` and no tracks. A flag
+# and not the project's key because the rest of the test game has to stay
+# the bank's. The meadow, where it boots, and the bandstand's rooms, whose
+# packages are full. See `tests/test_msu_versions.py`.
+[cartridges.test-msu-versions]
+start_map = 1
+party = []
+maps = [1, 41, 42, 44, 45]
+test_graphics = []
+flags = ["--no-title", "--msu-versions"]
+cases = []
+excluded_cases = []
+
 # The reading room, map 21, alone: a cartridge whose boxes type no colour
 # and that changes no System. It is the other side of what `release`
 # assembles on its content —`TEXT_INK_ENTRY` 0 and not the ink's entry,
