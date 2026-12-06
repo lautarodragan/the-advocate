@@ -530,6 +530,14 @@ done:
 ; Dawn's towns, with up to fifty-six— still has room for `MoveEvent`; the
 ; rest stand at their cell. The other own routes take it as before. Keeps
 ; A; X and Y are free, the caller asks for the slot afterwards.
+;
+; How many are free is not counted: `free_slot` hands out the lowest free
+; slot and raises `route_ev_cap` past it, and a slot is only freed when a map
+; loads, which puts the cap back at zero —`reclaim_slot` hands a slot to
+; another event, it does not free it—, so the slots below the cap are the
+; taken ones and the rest are free. Until 2026-12-06 it walked the whole
+; table, and the walkers left without a slot ask again on every refresh:
+; Vampires Dawn's towns have dozens.
 .proc walk_may_take
 .a8
 .i16
@@ -537,26 +545,9 @@ done:
     lda pg_speed
     and #PAGE_BY_TYPE
     beq yes
-    ldy #0                      ; how many are free
-    ldx #$0000
-seek:
-    lda route_ev, x
-    cmp #ROUTE_EV_FREE
-    bne taken
-    iny
-taken:
-    rep #$20
-.a16
-    txa
-    clc
-    adc #ROUTE_EV_STRIDE
-    tax
-    cmp #ROUTE_EV_MAX * ROUTE_EV_STRIDE
-    sep #$20
-.a8
-    bcc seek
-    cpy #WALK_RESERVE + 1
-    bcs yes
+    lda route_ev_cap
+    cmp #ROUTE_EV_MAX - WALK_RESERVE
+    bcc yes                     ; more than WALK_RESERVE free
     pla
     clc
     rtl

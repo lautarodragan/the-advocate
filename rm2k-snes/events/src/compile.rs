@@ -560,6 +560,10 @@ pub struct Indices {
     /// request asks for, or the first above it the game does not name. See
     /// [`crate::indices::test_switch`]. None if the request asks for none.
     pub test_switch: Option<i32>,
+    /// Which variables some page condition of any of the game's maps looks
+    /// at: what a write without a map asks a refresh for. See `refresh`.
+    /// None, the tests' default, is "not known", and every such write asks.
+    pub watched: Option<BTreeSet<i32>>,
 }
 
 /// Only the tests use it: without a game, the table holds every switch it
@@ -575,6 +579,7 @@ impl Default for Indices {
             faces: Vec::new(),
             switch_top: SWITCH_TABLE_MAX - 1,
             test_switch: None,
+            watched: None,
         }
     }
 }
@@ -4301,19 +4306,22 @@ pub fn instructions(code: &[u8]) -> impl Iterator<Item = usize> + '_ {
 ///
 /// It is `SetNeedRefreshForVarChange` resolved at compile time: only the
 /// variables some page condition of the map looks at ask for a refresh.
-/// **Without the map it is always asked for**, and after leaving it too,
-/// which is what the port did before this and the only honest thing when it
-/// is not known who looks at what.
-fn refresh(number: i64, map_events: Option<&MapEvents>) -> i64 {
-    match map_events.and_then(|m| m.watched.as_ref()) {
-        None => VAR_REFRESH,
-        Some(w) => {
-            if i32::try_from(number).is_ok_and(|n| w.contains(&n)) {
-                VAR_REFRESH
-            } else {
-                0
-            }
-        }
+/// **Without the map** —a common event, a page after a jump to another map—
+/// it is not known which map's pages look, so the question is the game's:
+/// a variable some page condition of **any** map looks at asks for it, and
+/// one no map looks at does not, which is never less than easyrpg refreshes
+/// and only more on a map that does not look. Vampires Dawn's `Regen` writes
+/// variable 7, which no page looks at, every frame, and each refresh cost
+/// map 28 more than a frame. Without the game's answer either —the tests'
+/// [`Indices::default`]— it is always asked for.
+fn refresh(number: i64, map_events: Option<&MapEvents>, indices: &Indices) -> i64 {
+    let looked = |n: i32| match map_events.and_then(|m| m.watched.as_ref()) {
+        Some(w) => w.contains(&n),
+        None => indices.watched.as_ref().is_none_or(|w| w.contains(&n)),
+    };
+    match i32::try_from(number) {
+        Ok(n) if !looked(n) => 0,
+        _ => VAR_REFRESH,
     }
 }
 
@@ -5152,7 +5160,7 @@ fn command(
                 return Ok(vec![
                     OP_KEY,
                     slot,
-                    (flags | refresh(q(0), map_events)) as u8,
+                    (flags | refresh(q(0), map_events, ctx.indices)) as u8,
                 ]);
             }
             // The one that waits goes twice: the first eats the edge that
@@ -5177,7 +5185,7 @@ fn command(
             // 5's slot, the one of the stones minigame engine on map 11, which
             // is `(8, 1, 1, 0, 0)`: without this no stone can be thrown.
             let slot = ctx.indices.variable_slot(q(0))?;
-            let flags = flags | refresh(q(0), map_events);
+            let flags = flags | refresh(q(0), map_events, ctx.indices);
             Ok(vec![
                 OP_KEY,
                 slot,
@@ -6123,7 +6131,7 @@ fn command(
             }
             let mut mode = 0u8;
             for (bit, &number) in PLACE_REFRESHES.iter().zip(&p[..3]) {
-                if refresh(number as i64, map_events) != 0 {
+                if refresh(number as i64, map_events, ctx.indices) != 0 {
                     mode |= bit;
                 }
             }
@@ -6371,7 +6379,7 @@ fn command(
                 return cannot();
             }
             let slot = ctx.indices.variable_slot(q(1))?;
-            let refresh = refresh(q(1), map_events);
+            let refresh = refresh(q(1), map_events, ctx.indices);
             if !(VAR_SET..=VAR_MODULO).contains(&q(3)) {
                 return cannot();
             }
@@ -6739,7 +6747,7 @@ fn command(
                 }
                 (q(1), q(2))
             };
-            let mode = q(0) | refresh(q(3), map_events);
+            let mode = q(0) | refresh(q(3), map_events, ctx.indices);
             let mut out = vec![OP_TERRAIN, byte(mode)?];
             out.extend(word(x)?);
             out.extend(word(y)?);
@@ -10162,8 +10170,18 @@ mod tests {
     /// The operation byte of the one `ControlVars` write to variable 123 in
     /// the page, compiled on `map`: the one that carries the refresh bit.
     fn writing_123(map: &crate::game::Map, before: &[Command]) -> i64 {
+        writing_123_in(map, before, None)
+    }
+
+    /// The same, in a game whose maps' pages look at `watched`.
+    fn writing_123_in(
+        map: &crate::game::Map,
+        before: &[Command],
+        watched: Option<BTreeSet<i32>>,
+    ) -> i64 {
         let indices = Indices {
             variables: BTreeMap::from([(123, 7)]),
+            watched,
             ..Default::default()
         };
         let mut commands = before.to_vec();
@@ -10191,6 +10209,34 @@ mod tests {
         };
         let jump = cmd(TELEPORT, &[7, 4, 7], "");
         assert_ne!(writing_123(&quiet, &[jump]) & VAR_REFRESH, 0);
+    }
+
+    #[test]
+    fn a_write_without_its_map_asks_only_for_what_some_map_looks_at() {
+        // After the jump the map is not known, so the game is asked: a
+        // variable no page of any map looks at asks for nothing —Vampires
+        // Dawn's `Regen` writing variable 7 every frame—, and one some map
+        // looks at still asks, on whichever map the write lands.
+        let quiet = crate::game::Map {
+            id: 5,
+            events: Vec::new(),
+        };
+        let jump = || cmd(TELEPORT, &[7, 4, 7], "");
+        let nobody = Some(BTreeSet::from([5]));
+        assert_eq!(writing_123_in(&quiet, &[jump()], nobody) & VAR_REFRESH, 0);
+        let some_map = Some(BTreeSet::from([123]));
+        assert_ne!(
+            writing_123_in(&quiet, &[jump()], some_map.clone()) & VAR_REFRESH,
+            0
+        );
+        // Its own map's answer still comes first while the map is known.
+        assert_eq!(writing_123_in(&quiet, &[], some_map) & VAR_REFRESH, 0);
+    }
+
+    #[test]
+    fn the_game_s_answer_is_every_map_s_pages() {
+        let maps = [watching(1, 123), watching(2, 9)];
+        assert_eq!(crate::indices::watched(&maps), BTreeSet::from([9, 123]));
     }
 
     /// The bytes of each `OP_ROUTE`'s path on the hero in `code`.

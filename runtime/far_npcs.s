@@ -170,36 +170,6 @@ go_back:
 .endproc
 .assert .bankbyte(npc_buf) = 0 && .loword(npc_buf) < $2000, error, "fit_far shifts the rows in bank $7E: npc_buf has to be in low RAM"
 
-; --- whether some row imposes its passability bits --------------------------
-;
-; `pass_has` right after the NPC table is loaded: one if some row has a +15
-; other than $FF. Runs once per map.
-.proc pass_look
-.a8
-.i16
-    stz pass_has
-    ldy #$0000
-other:
-    cpy npc_total
-    beq ready
-    lda npc_buf + 15, y
-    cmp #$FF
-    beq :+
-    lda #1                      ; a one and not the bits: a tile closed on
-    sta pass_has                ; all four sides imposes $00
-:
-    rep #$21
-.a16
-    tya
-    adc #NPC_STRIDE
-    tay
-    sep #$20
-.a8
-    bra other
-ready:
-    rtl
-.endproc
-
 ; --- the objects, hidden -----------------------------------------------------
 ;
 ; All objects start hidden, and `build_oam` does it at the start of every

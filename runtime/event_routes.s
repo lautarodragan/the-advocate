@@ -717,6 +717,8 @@ with_graphic:
     lda npc_buf + 14, y         ; and it is visible, in case it was hidden,
     ora #$01                    ; as transparent as it was: `SetSpriteGraphic`
     sta npc_buf + 14, y         ; does not touch the level
+    lda route_ev + 0, x         ; and a refresh that finds it with no page
+    jsl f:page_shown            ; hides it again: see `APPLIED_HIDDEN`
 ready_gfx:
     jmp other_command
 

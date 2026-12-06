@@ -428,10 +428,11 @@ each_event:
     ; which is none for the events with nothing but a static graphic —the
     ; pick skips them—: they are the ones that only this hides. It is not
     ; one of the parallels either, so the list is rebuilt without it.
-    jsl f:page_unapplied
+    jsl f:page_hidden           ; C=1: hidden by a refresh before, and not
+    bcs :+                      ; shown since: its row is not looked for again
     lda rp_ev
     jsr hide_npc
-    lda rp_ev
+:   lda rp_ev
     jsr event_slot
     cpx #$FFFF
     beq :+
@@ -545,10 +546,11 @@ no_route:
 hide16:
     sep #$20
 .a8
-    jsl f:page_unapplied
+    jsl f:page_hidden           ; as for the erased ones, above
+    bcs :+
     lda rp_ev
     jsr hide_npc
-    jmp next
+:   jmp next
 .a16
 no_active16:
     sep #$20
@@ -1461,8 +1463,8 @@ level_kept:
     sta npc_buf + 15, y
     cmp #$FF
     beq :+
-    lda #1                      ; not the bits: closed on all four sides is $00
-    sta pass_has                ; it imposes: `pass_with_event` has to look
+    lda npc_buf + 8, y          ; it imposes: `pass_with_event` has to look
+    jsl f:pass_note             ; at its event, see `pass_has`
 :
     ; The key: the page's layer, with the row's Y.
     rep #$20
@@ -1638,6 +1640,8 @@ seek:
 .a8
     bcc seek
     ; None free: one whose move route ended gives it up, if there is one.
+    ; No slot goes back to free until the next map: `walk_may_take` counts on
+    ; it.
     jmp reclaim_slot
 ready:
     ; The slot now has an owner, so the limit goes up if it ended up above the
@@ -2625,8 +2629,18 @@ no:
 ; it reading the code, in a draft deleted when this fixed it.
 ;
 ; It is forgotten —all $FFFF— on loading a map, so the next refresh sets
-; every row up again; and per event when it is hidden: the page that comes
-; back after is set up again even if it is the same. When the rows' poses are
+; every row up again; and per event when it is hidden, which is
+; `APPLIED_HIDDEN`: the page that comes back after is set up again even if it
+; is the same.
+;
+; `APPLIED_HIDDEN` also says the refresh already hid the row, so the next
+; one does not look for it again —`event_npc` is a linear search over the
+; rows, and on Vampires Dawn's map 28 the events erased or with no page,
+; hidden again on every refresh, were a large part of what it cost—. What shows the
+; row in between says so: a new page goes through `page_graphic`, a route's
+; `change_graphic` calls `page_shown`, and after `npc_poses_forget` every row
+; is hidden again as before. RM2k's `Game_Event::RefreshPage` does nothing
+; for an event whose page did not change, so this is nearer to it. When the rows' poses are
 ; forgotten (`npc_poses_forget`) the next full refresh sets every row up
 ; again too, the same page included, but `applied_again` tells `page_graphic`
 ; it is the same: a walker's page has to upload its pose again, and a page
@@ -2641,8 +2655,10 @@ pages_again: .res 1
 applied_again: .res 1
 .popseg
 
+; In `FAR4` since 2026-12-06, when `page_hidden` left no room for it in
+; Desert Nightmare's `FAR3`.
 .pushseg
-.segment "FAR3"
+.segment "FAR4"
 ; The event in `rp_ev` gets the page at `page_ofs`: C=1 if it already had it
 ; set up, and else it is noted and C=0. After `npc_poses_forget` the same page
 ; is C=0 too, with `applied_again` set. Clobbers A and X.
@@ -2686,21 +2702,57 @@ kept:
     rtl
 .endproc
 
-; The event in `rp_ev` has no page set up any more. Clobbers X; keeps A.
-.proc page_unapplied
+; The event in `rp_ev` is hidden by the refresh: C=1 if the refresh before
+; already hid it and nothing showed it since, and the caller leaves its row
+; alone; else it is noted, and C=0. Clobbers A and X.
+APPLIED_HIDDEN = $FFFE          ; not a page: those are below the sentinels of `pick_by_ev`
+.proc page_hidden
 .a8
 .i16
-    pha
     rep #$20
 .a16
     lda f:rp_ev
     asl a
     tax
-    lda #$FFFF
+    lda #APPLIED_HIDDEN
+    cmp f:applied_page, x
+    beq again                   ; C=1: equal
     sta f:applied_page, x
     sep #$20
 .a8
-    pla
+    clc
+    rtl
+.a16
+again:
+    sep #$20
+.a8
+    lda f:pages_again           ; neither touches C
+    beq kept
+    clc                         ; the poses were forgotten: hidden again
+kept:
+    rtl
+.endproc
+
+; Something other than a refresh showed the row of event A (eight bits): a
+; refresh that finds the event still hidden hides it again. Keeps X and Y.
+.proc page_shown
+.a8
+.i16
+    phx
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    tax
+    lda f:applied_page, x
+    cmp #APPLIED_HIDDEN
+    bne ready
+    lda #$FFFF
+    sta f:applied_page, x
+ready:
+    sep #$20
+.a8
+    plx
     rtl
 .endproc
 

@@ -80,7 +80,8 @@ pub struct MapEvents {
     pub owner: Option<i32>,
     /// Which variables some page condition of the map looks at: a write to
     /// one of them asks for the refresh. None is "not known" —after the page
-    /// jumped to another map— and every write asks for it.
+    /// jumped to another map, or in a common event— and the game's answer is
+    /// asked instead: see `refresh` in the compiler.
     ///
     /// It is `Game_Map::RefreshEvent`'s `map_cache`, which is filled with
     /// each page's `pg.condition.variable_id`. `refresh` in the compiler
