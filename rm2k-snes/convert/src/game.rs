@@ -77,6 +77,18 @@ fn baked_events(project: &Project) -> Result<OnMaps> {
     OnMaps::read(project, &["graphics", "baked_events"])
 }
 
+/// `[graphics] veil_over_mode1`: the maps whose veil goes over mode 1, see
+/// [`Game::veil_over_mode1`]. A list and nothing else: `true` would ask it
+/// of every map, and every map without a veil would refuse.
+fn veil_over_mode1(project: &Project) -> Result<BTreeSet<i32>> {
+    let key = ["graphics", "veil_over_mode1"];
+    match project.value(&key) {
+        Err(_) => Ok(BTreeSet::new()),
+        Ok(v) if v.is_array() => Ok(project.ints(&key)?.into_iter().map(|m| m as i32).collect()),
+        Ok(_) => crate::stop!("[graphics] veil_over_mode1 is a list of maps"),
+    }
+}
+
 /// `[graphics] baked_events_nudge` when the project does not say: see
 /// [`Game::nudge`]. On by default, taro's; 2 because it is where a drawing
 /// that is only misaligned stops: on A Blurred Line, on 2026-11-16, 1 lets
@@ -353,6 +365,14 @@ pub struct Game {
     /// as they were, and a game whose cartridge has no room for them says
     /// nothing. taro's, on 2026-11-28.
     pub posed_over_panoramas: OnMaps,
+    /// `[graphics] veil_over_mode1`: the maps whose veil —a picture over
+    /// the whole screen, see `veil_for_map`— goes over mode 1, the layer
+    /// above in a background of its own, instead of flattened with the
+    /// ground: `UnderTheVeil` in Wally. Per map and by the project, not by
+    /// what each loses, so that the maps of one path look alike (taro's, on
+    /// 2026-12-05). A listed map that cannot go so stops the build. None
+    /// when the key is missing.
+    pub veil_over_mode1: BTreeSet<i32>,
     /// `[graphics] baked_events_nudge`: how many pixels, in x and in y, the
     /// poses of one of those may be moved to fit its 16x16 cell when they
     /// are drawn a little past it —see `posed::shift_into_the_cell` in
@@ -565,6 +585,7 @@ impl Game {
                 &["graphics", "baked_events_over_panoramas"],
             )?,
             nudge: nudge(project)?,
+            veil_over_mode1: veil_over_mode1(project)?,
             map_pictures: match project.value(&["graphics", "map_pictures"]) {
                 Err(_) => false,
                 Ok(_) => project.boolean(&["graphics", "map_pictures"])?,
@@ -1011,5 +1032,21 @@ mod tests {
         assert!(read("[graphics]\nbaked_events_nudge = -1").is_err());
         assert!(read("[graphics]\nbaked_events_nudge = 17").is_err());
         assert!(read("[graphics]\nbaked_events_nudge = true").is_err());
+    }
+
+    /// None when the key is missing; a list of maps, and nothing else.
+    #[test]
+    fn veil_over_mode1_is_a_list_of_maps() {
+        let read = |text: &str| {
+            veil_over_mode1(&Project::from_text(Path::new("/nowhere"), text).unwrap())
+        };
+        assert!(read("").unwrap().is_empty());
+        assert!(read("[graphics]\nveil_over_mode1 = []").unwrap().is_empty());
+        assert_eq!(
+            read("[graphics]\nveil_over_mode1 = [10, 8]").unwrap(),
+            BTreeSet::from([8, 10])
+        );
+        assert!(read("[graphics]\nveil_over_mode1 = true").is_err());
+        assert!(read("[graphics]\nveil_over_mode1 = 8").is_err());
     }
 }

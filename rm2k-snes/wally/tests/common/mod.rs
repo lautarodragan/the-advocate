@@ -18,3 +18,18 @@ pub fn map(dump: impl AsRef<Path>, pictures: impl AsRef<Path>, request: &Path, o
         std::fs::write(out.join(name), bytes).unwrap();
     }
 }
+
+/// [`map`], answering what the stage said instead of failing the test when
+/// it says no; nothing written.
+#[allow(dead_code)]
+pub fn try_map(
+    dump: impl AsRef<Path>,
+    pictures: impl AsRef<Path>,
+    request: &Path,
+) -> Result<(), String> {
+    let (asked, whose) = request::read(request).map_err(|bad| bad.to_string())?;
+    let asked = request::typed(&asked, &whose).map_err(|bad| bad.to_string())?;
+    stage::map(dump.as_ref(), &[pictures.as_ref().to_path_buf()], &asked)
+        .map(|_| ())
+        .map_err(|bad| bad.to_string())
+}

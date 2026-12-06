@@ -651,6 +651,9 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         // painted even if the project does not ask it of the others; and what
         // the test pages name stays an object.
         let painting = game.painted_events.on(map_id);
+        // A veil's map whose project asks for its veil over mode 1: see
+        // `UnderTheVeil` in Wally.
+        let veil_over_mode1 = game.veil_over_mode1.contains(&map_id);
         let commands = || {
             case_commands
                 .iter()
@@ -761,8 +764,15 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
                 })
                 .collect(),
             panorama: Some(wally::request::Panorama {
+                // A map whose veil goes over mode 1 is sent the layouts for
+                // it instead of mode 1's; any other, none of those —see
+                // `vram::panorama_layouts`—.
                 layouts: vram::LAYOUTS
                     .iter()
+                    .filter(|l| {
+                        let mode1 = l.panorama.is_some_and(|p| p.mode == 1);
+                        vram::veil_over_mode1(l) == (mode1 && veil_over_mode1)
+                    })
                     .filter_map(|l| {
                         let p = l.panorama?;
                         let count = |n: u32| n as usize;
@@ -796,6 +806,11 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
                         .unwrap_or(0)
                 } else {
                     0
+                },
+                under_the_veil: if veil_over_mode1 {
+                    wally::request::UnderTheVeil::Mode1
+                } else {
+                    wally::request::UnderTheVeil::Flattened
                 },
             }),
             // Where the background starts: after the backdrop and the window.
@@ -1253,6 +1268,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
             None => vram::vram_layout(tiles_count as u32, count as u32, above_count as u32).ok(),
             Some(pano) => vram::panorama_layout(
                 pano.mode,
+                pano.veil && pano.mode == 1,
                 tiles_count as u32,
                 count as u32,
                 above_count as u32,
@@ -1574,6 +1590,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         Some(pano) => {
             let layout = vram::panorama_layout(
                 pano.mode,
+                pano.veil && pano.mode == 1,
                 tiles_count as u32,
                 sprite_count,
                 above_count as u32,

@@ -8,7 +8,7 @@ use crate::background::panorama::{Mode, Way};
 use crate::background::{Converted, Run};
 use crate::fail::{Bad, Result};
 use crate::game::Game;
-use crate::request::LayersRequest;
+use crate::request::{LayersRequest, UnderTheVeil};
 use crate::stage::Files;
 use ditto::schema::Chipset;
 use rm2k_render::{picture, Atlas, Layers, Map};
@@ -946,6 +946,18 @@ fn draw_converted_own(game: &Game, request: &LayersRequest) -> Result<(Drawn, Co
 }
 
 fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
+    // A way for a veil's map, asked of a map that is not one: the caller's
+    // mistake, said rather than ignored.
+    if let Some(b) = &request.panorama {
+        if b.under_the_veil != UnderTheVeil::Flattened
+            && !drawn.panorama.as_ref().is_some_and(|p| p.veil)
+        {
+            return Err(Bad::new(format!(
+                "map {}: asked for its veil over mode 1, and it has no veil",
+                request.map
+            )));
+        }
+    }
     let (Some(p), Some(budget)) = (&drawn.panorama, &request.panorama) else {
         // With the rows its substitutions need, if it has them: they are cut
         // off again in `blocks`.
@@ -1161,6 +1173,17 @@ fn veil_way(
     budget: &crate::request::PanoramaBudget,
 ) -> Result<Converted> {
     let wc = request.window_colors;
+    match budget.under_the_veil {
+        UnderTheVeil::Flattened => {}
+        UnderTheVeil::Mode1 => {
+            return veil_over_mode1(drawn, request, p, budget).map_err(|why| {
+                Bad::new(format!(
+                    "map {}: asked for its veil over mode 1, and {why}",
+                    request.map
+                ))
+            });
+        }
+    }
     // Already flattened over black: see `Drawn::veil_upper`.
     let flat = drawn.extended.as_ref().map_or(&drawn.layers, |(_, l)| l);
     let upper = drawn
@@ -1197,23 +1220,7 @@ fn veil_way(
     // map 179—: then it is fused to those first, and to the layout after,
     // as any map, by the conversion of the map.
     let why = match attempt(flat) {
-        Ok(done) if done.above_lost <= ABOVE_LOST_MAX || p.holed => return Ok(done),
-        Ok(mut done) => {
-            // PROTOTYPE (cardon-veil-mode1): the veil over mode 1.
-            match veil_over_mode1(drawn, request, p, budget) {
-                Ok(mut one) => {
-                    one.tried = vec![format!(
-                        "flattened: {} pixels go to the wrong side of the hero, more than {ABOVE_LOST_MAX}",
-                        done.above_lost
-                    )];
-                    return Ok(one);
-                }
-                Err(why) => {
-                    done.tried = vec![format!("veil over mode 1: {why}")];
-                    return Ok(done);
-                }
-            }
-        }
+        Ok(done) => return Ok(done),
         Err(why) if request.fuse_tiles.is_none() => {
             let mut fused = Layers {
                 lower: flat.lower.clone(),
@@ -1241,19 +1248,26 @@ fn veil_way(
     Ok(done)
 }
 
-/// PROTOTYPE (cardon-veil-mode1, for taro to judge by eye): a veil's map
-/// in mode 1, the ground at 4 bits in BG1, the layer above at 4 bits in BG2
-/// —a background of its own, so what goes above the hero is drawn to the
-/// pixel—, and the veil at 2 bits in BG3 as a mode-1 panorama, in the
-/// first layout of mode 1 the ground fits. The runtime blends BG3 over the
-/// rest as it does the veil of [`Way::Veiled`]: see `veil.s`. Its cost is
-/// the ground's colours, under the fog.
+/// [`UnderTheVeil::Mode1`]: a veil's map in mode 1, the ground at 4 bits
+/// in BG1, the layer above at 4 bits in BG2 —a background of its own, so
+/// what goes above the hero is drawn to the pixel—, and the veil at 2 bits
+/// in BG3 as a mode-1 panorama, in the first layout of mode 1 the caller
+/// sends —for this map, the ones of its own, see
+/// `LAYOUT_PANORAMA_MODE1_VEIL` in rm2k-snes-mapdata—. The runtime blends
+/// BG3 over the rest as it does the veil of [`Way::Veiled`]: see `veil.s`.
+/// Its cost is the ground's colours under the fog, and the veil's at 2
+/// bits. Why not, if it does not fit: the caller asked, so it is an error.
 fn veil_over_mode1(
     drawn: &Drawn,
     request: &LayersRequest,
     p: &Panorama,
     budget: &crate::request::PanoramaBudget,
 ) -> std::result::Result<Converted, String> {
+    // A veil with holes is blended the other way round —the map over it—,
+    // which BG3, behind everything in mode 1, cannot be.
+    if p.holed {
+        return Err("its veil has holes".to_string());
+    }
     let layers = drawn
         .veil_layers
         .as_ref()
@@ -1277,7 +1291,7 @@ fn veil_over_mode1(
             });
         }
         why = format!(
-            "in mode 1 the background spends {spent} units and the layer above {above} tiles, \
+            "its ground at 4 bits spends {spent} units and its layer above {above} tiles, \
              and the layout leaves them {} and {}",
             layout.background, layout.above
         );
