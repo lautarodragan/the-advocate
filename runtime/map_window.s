@@ -205,7 +205,7 @@ inside:
     sta temp
     and #$001F
     clc
-    adc f:FAR_VRAM_MAP          ; the layout picks it: see LAYOUT_VENTANA_AMBOS
+    adc f:FAR_VRAM_MAP          ; the layout picks it: see LAYOUT_WINDOW_BOTH
     sta col_addr
     lda temp
     and #$0020

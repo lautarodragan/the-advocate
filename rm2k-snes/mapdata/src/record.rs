@@ -192,9 +192,9 @@ pub const ANIM_STRIDE: usize = 16;
 pub const ANIM_FAM_STRIDE: usize = ANIM_STRIDE / 2;
 
 /// The two tile families the ChipSet animates, with how many drawings each
-/// one has, in the order their runs go to VRAM: by the name the `.inc`
-/// gives them and the one the maps' stage does.
-pub const FAMILIES: [(&str, &str, usize); 2] = [("agua", "water", 3), ("animado", "animated", 4)];
+/// one has, in the order their runs go to VRAM, by the name the maps'
+/// stage gives them.
+pub const FAMILIES: [(&str, usize); 2] = [("water", 3), ("animated", 4)];
 
 /// The 4-byte pointer to a map's block, by the record's name.
 pub type Labels = HashMap<&'static str, String>;
@@ -550,7 +550,7 @@ pub fn anim_bytes(map: &Map) -> Vec<u8> {
 /// [`anim_bytes`] of some runs: a map's, or one of its variants'.
 pub fn runs_bytes(runs: &[Run]) -> Vec<u8> {
     let mut data = Vec::new();
-    for (_, family, _) in FAMILIES {
+    for (family, _) in FAMILIES {
         if let Some(run) = runs.iter().find(|r| r.family == family) {
             for drawing in &run.drawings {
                 data.extend_from_slice(drawing);
@@ -1755,11 +1755,11 @@ fn anim_entry(out: &mut Inc, map: &Map, runs: &[Run], rows: &[NpcRow]) -> Result
     // A background at 4bpp —a map whose panorama goes in mode 1— has
     // tiles of half the bytes.
     let bytes_per_tile = (BYTES_PER_TILE * map.bpp / 8) as i64;
-    for (k, (name, family, count)) in FAMILIES.iter().enumerate() {
+    for (k, (family, count)) in FAMILIES.iter().enumerate() {
         let run = runs.iter().find(|r| r.family == *family);
         let tiles = run.map_or(0, |r| r.tiles);
         let vram = i64::from(layout.tiles.base) + run.map_or(0, |r| r.base) * bytes_per_tile / 2;
-        out.line(&format!("    .word {vram:<6} ; VRAM of {name}"));
+        out.line(&format!("    .word {vram:<6} ; VRAM of {family}"));
         out.line(&format!(
             "    .word {offset:<6} ; drawing 0, inside the block"
         ));
@@ -2290,7 +2290,7 @@ pub fn check_counts(map: &Map) -> Result<()> {
             "tiles",
             layout.tiles.count,
         ),
-        (map.above_tiles.len() / 32, "encima", layout.above.count),
+        (map.above_tiles.len() / 32, "above", layout.above.count),
         (sprite_tiles, "sprites", layout.sprites.count),
     ] {
         if count > room as usize {

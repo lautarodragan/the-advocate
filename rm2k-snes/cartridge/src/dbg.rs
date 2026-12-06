@@ -119,13 +119,13 @@ mod tests {
         let text = "scope\tid=0,name=\"\",mod=0,size=10\n\
             scope\tid=1,name=\"battle_run\",mod=0,type=scope,size=5,parent=0\n\
             sym\tid=0,name=\"enc_random\",addrsize=absolute,scope=0,val=0x19FDD,seg=1,type=lab\n\
-            sym\tid=1,name=\"espera\",addrsize=absolute,scope=1,val=0x1993E,seg=1,type=lab\n\
+            sym\tid=1,name=\"wait\",addrsize=absolute,scope=1,val=0x1993E,seg=1,type=lab\n\
             sym\tid=2,name=\"PICTURE_X\",addrsize=absolute,scope=0,val=0xFFFFFFF3,type=equ\n\
-            sym\tid=3,name=\"afuera\",addrsize=absolute,scope=0,type=imp\n";
+            sym\tid=3,name=\"outside\",addrsize=absolute,scope=0,type=imp\n";
         let table = symbols(text);
         assert_eq!(table.len(), 3);
         assert_eq!(table["enc_random"], 0x19FDD);
-        assert_eq!(table["battle_run::espera"], 0x1993E);
+        assert_eq!(table["battle_run::wait"], 0x1993E);
         assert_eq!(table["PICTURE_X"], -13);
     }
 }

@@ -1117,14 +1117,6 @@ fn file<'a>(written: &'a BTreeMap<String, Vec<u8>>, name: &str) -> Result<&'a Ve
         .ok_or_else(|| Stop::new(format!("{} did not write {name}", WALLY_MAP.binary)))
 }
 
-fn family(name: &str) -> &str {
-    match name {
-        "water" => "agua",
-        "animated" => "animado",
-        other => other,
-    }
-}
-
 /// The note of a mechanism that is not drawn stops the build: it was a
 /// line among fifty, and on 2026-09-07 it cost an afternoon —a door that
 /// did not change tile, and the player could not get through—. A
@@ -1250,13 +1242,11 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
             above_png = png;
             continue;
         }
-        let name = if name == "background" {
-            "fondo".to_string()
-        } else if name == "panorama" {
-            "panorama".to_string()
+        let name = if name == "background" || name == "panorama" {
+            name.to_string()
         } else {
             let (fam, drawing) = name.rsplit_once('-').unwrap_or((name, ""));
-            format!("{}-{drawing}", family(fam))
+            format!("{fam}-{drawing}")
         };
         pictures_bg.push((name, png));
     }
@@ -1897,7 +1887,7 @@ pub fn write_adeleine(dir: &Path, maps: &[MapInfo]) -> Result<()> {
     for m in maps {
         let mut pictures: Vec<(&str, &Vec<u8>)> =
             m.pictures_bg.iter().map(|(n, p)| (n.as_str(), p)).collect();
-        pictures.push(("encima", &m.above_png));
+        pictures.push(("above", &m.above_png));
         for (name, png) in pictures {
             let path = dir.join(format!("{:04}-{name}.png", m.id));
             std::fs::write(&path, png).map_err(|e| crate::fail::io(&path, e))?;

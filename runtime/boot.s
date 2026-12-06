@@ -882,7 +882,7 @@ anim_continues:
     ; BG12NBA and BG1SC come from the map, so enter_map sets them —and
     ; `back_to_map`—. Here they would keep the previous map's value as soon
     ; as there is more than one: the background's tilemap is not in the same
-    ; place in every layout, see LAYOUT_VENTANA_AMBOS.
+    ; place in every layout, see LAYOUT_WINDOW_BOTH.
     stz BG1HOFS                 ; the scroll takes two writes, low byte
     stz BG1HOFS                 ; and high byte
     ; The PPU shows line vofs+1 on the first visible scanline, not vofs. With

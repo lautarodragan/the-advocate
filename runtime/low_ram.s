@@ -310,7 +310,7 @@ ev_pos_buf: .res EV_MAX * EV_STRIDE
 ;   +13 jump       what is left of the current jump, 0 if there is none
 ;   +14 jump_dx   and where it started from, in cells and signed
 ;   +15 jump_dy
-;   +10 paso       which point of the walk cycle it is on
+;   +10 step       which point of the walk cycle it is on
 ;   +11 timer      how many frames until the next frame
 ;
 ; The stride is 16 and not 9 so the slot is indexed with four shifts instead

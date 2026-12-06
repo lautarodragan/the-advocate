@@ -644,7 +644,7 @@ pose_slot_masks: .res 64
 .i16
     ; A map whose panorama goes in mode 3 has no upper layer: BG2 is the
     ; panorama, which `pano_load` uploads below. Nothing goes to BG2's base,
-    ; which in `VENTANA_PANORAMA_FONDO_TECHO` is inside the background's
+    ; which in `WINDOW_PANORAMA_BG_CEILING` is inside the background's
     ; tiles. See `vram.rs` in rm2k-snes-mapdata.
     lda f:PANO_ON
     cmp #3

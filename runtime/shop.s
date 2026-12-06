@@ -12,12 +12,12 @@
 ; `FAR_ITEM_LIST`.
 ;
 ; The scratch space, borrowed from the message compositor:
-;   ti_modo      is comp_col       ; TI_MAIN ... TI_SOLD
+;   ti_mode      is comp_col       ; TI_MAIN ... TI_SOLD
 ;   ti_type      is comp_col + 1   ; 0 buys and sells, 1 buys, 2 sells
 ;   ti_set       is comp_phase      ; the message set, 0 to 2
-;   ti_resaludo  is comp_phase + 1  ; whether it already went back to the main one
-;   ti_elegido   is comp_base      ; the cursor
-;   ti_arriba    is comp_base + 1  ; the first visible one of the list
+;   ti_regreeted is comp_phase + 1  ; whether it already went back to the main one
+;   ti_chosen    is comp_base      ; the cursor
+;   ti_top       is comp_base + 1  ; the first visible one of the list
 ;   ti_n         is comp_mask      ; how many there are in the mode's list
 ;   ti_nt        is comp_mask + 1  ; how many the shop sells
 ;   ti_count     is comp_color     ; the quantity being chosen

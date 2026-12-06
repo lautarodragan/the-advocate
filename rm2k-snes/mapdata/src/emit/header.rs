@@ -78,7 +78,7 @@ pub(super) fn header(
     let window_arrow_col = t.n("WINDOW_ARROW_COL");
     let window_arrow_cells = t.n("WINDOW_ARROW_CELLS");
     let anim_families = FAMILIES.len();
-    let water_drawings = FAMILIES[0].2;
+    let water_drawings = FAMILIES[0].1;
     let title_tiles = title.map_or(0, |full| full.tiles);
     let title_bpp = title.map_or(8, |full| full.bpp);
     let title_menu_tiles = menu_counts.0;
