@@ -20,7 +20,7 @@ use crate::fail::{Bad, Result};
 use crate::game::Game;
 use crate::relief::Loss;
 use crate::samples::SoundFontSamples;
-use crate::{compile as compiler, emit, job, msu, msu_data, stream};
+use crate::{compile as compiler, emit, job, msu, msu_data, stream, versions};
 use ditto::dump::Dump;
 use ditto::schema::System;
 use rm2k_project::{outln, suite, Project};
@@ -106,6 +106,9 @@ pub struct Compiled {
     pub music: compiler::Music,
     pub audio: Map<String, Value>,
     pub quality: Option<msu::Effects>,
+    /// With `emit` and `Emit::msu_versions`, each package's own versions of
+    /// its music's samples: see [`crate::versions`].
+    pub versions: Option<versions::Versions>,
     /// With `emit`, `musicdata.inc` and `music.json`. `audio.json` is the
     /// caller's to write, with whatever it adds.
     pub files: Files,
@@ -205,8 +208,14 @@ pub fn compile(
 
     let mut files = Files::new();
     let mut quality = None;
+    let mut planned = None;
     if let Some(emit) = emit {
-        let text = emit::musicdata(&music, emit)?;
+        if emit.msu_versions {
+            let v = versions::plan(&music, emit, &samples)?;
+            out.insert("versions".into(), versions::json(&v));
+            planned = Some(v);
+        }
+        let text = emit::musicdata(&music, emit, planned.as_ref())?;
         files.insert("musicdata.inc".into(), text.into_bytes());
         files.insert(
             "music.json".into(),
@@ -239,6 +248,7 @@ pub fn compile(
         music,
         audio: out,
         quality,
+        versions: planned,
         files,
     })
 }
@@ -330,6 +340,11 @@ pub struct Request {
     /// `Emit::msu_samples`.
     #[serde(default)]
     pub msu_samples: bool,
+    /// Whether each package's music goes to the `.msu` in a version of its
+    /// own, for this cartridge alone: the converter's `--msu-versions`. The
+    /// project's `[music] samples_per_package_in_msu` turns it on for all.
+    #[serde(default)]
+    pub msu_versions: bool,
 }
 
 /// The backdrops' bytes as `[[tiles, colors]]` of hex strings.
@@ -452,6 +467,7 @@ pub fn cartridge(flags: &Flags, request: &Request) -> Result<Answer> {
         named_songs: named_songs.into_iter().collect(),
         decompress_frames: request.decompress_frames,
         msu_samples: request.msu_samples,
+        msu_versions: request.msu_versions || game.samples_per_package_in_msu()?,
     };
     let magic = msu_magic(project)?;
 
@@ -515,7 +531,7 @@ pub fn cartridge(flags: &Flags, request: &Request) -> Result<Answer> {
         .quality
         .as_ref()
         .expect("with emit there are quality sound effects");
-    let written = cartridge::msu(&request.backdrops, quality, &magic)?;
+    let written = cartridge::msu(&request.backdrops, quality, done.versions.as_ref(), &magic)?;
     say(format!(
         "  .msu: {} backdrop(s) and {} sound effect(s) in {} B, signature {} -> {}",
         written.backdrops,

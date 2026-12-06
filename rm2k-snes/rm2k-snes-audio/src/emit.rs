@@ -9,6 +9,7 @@ use crate::samples::BLOCK_BYTES;
 use crate::sdsp;
 use crate::spc700::DRIVER_ADDR;
 use crate::stream::{self, SAMPLES_ADDR};
+use crate::versions::Versions;
 use crate::voices::{SE_VOICE, SE_VOICE2};
 use rm2k_snes_bytecode::level::Level;
 use rm2k_snes_bytecode::music::OP_END;
@@ -72,6 +73,11 @@ pub struct Emit {
     /// `rm2k-snes-cartridge`—. They are uploaded when an audio package
     /// loads, which is when a map does.
     pub msu_samples: bool,
+    /// Whether each package also gets its own version of its music's
+    /// samples, in the `.msu`, which the ROM uploads instead of the bank's
+    /// when the `.msu` is its own and the tracks are not there: see
+    /// [`crate::versions`].
+    pub msu_versions: bool,
 }
 
 /// A package as the ROM gets it: its songs, its sound effects by number, its
@@ -215,7 +221,11 @@ fn as_bytes(values: &[usize]) -> Result<Vec<u8>> {
 /// per map, and the directory starts with all of them pointing to the
 /// silence. The sound effects share the directory's last places, so its
 /// entries are the music's samples and those places, not one per sample.
-pub fn musicdata(music: &Music, emit: &Emit) -> Result<String> {
+///
+/// With `versions`, each package's own versions of its music's samples:
+/// their rows go behind the bank's in `sample_table`, and the tables the ROM
+/// reads them by after them. See [`crate::versions`].
+pub fn musicdata(music: &Music, emit: &Emit, versions: Option<&Versions>) -> Result<String> {
     let songs = &music.songs;
     let voices = music.all_samples();
     let music_n = music.bank.entries().len();
@@ -478,7 +488,7 @@ pub fn musicdata(music: &Music, emit: &Emit) -> Result<String> {
             .map(|(d, l)| (d.len(), l * BLOCK_BYTES))
             .collect()
     };
-    let sample_rows: Vec<String> = rows_of
+    let mut sample_rows: Vec<String> = rows_of
         .iter()
         .enumerate()
         .map(|(i, (length, lp))| {
@@ -487,6 +497,65 @@ pub fn musicdata(music: &Music, emit: &Emit) -> Result<String> {
             )
         })
         .collect();
+    // Each package's versions, behind the bank's rows and in the same
+    // block, so that `sample_row` reaches them with the same index: their
+    // bytes are in the `.msu`, so where the bank's say where they are these
+    // say nothing —the package's list says it—.
+    let mut versions_text = String::new();
+    if let Some(v) = versions {
+        let row0 = sample_rows.len();
+        for r in &v.rows {
+            let (length, lp) = (r.data.len(), r.loop_block * BLOCK_BYTES);
+            sample_rows.push(format!(
+                "    .byte 0, 0, 0, <{length}, >{length}, <{lp}, >{lp}"
+            ));
+        }
+        if 7 * sample_rows.len() > 0x10000 {
+            return Err(Bad::new(format!(
+                "sample_table with each package's versions goes over a bank: {} rows",
+                sample_rows.len()
+            )));
+        }
+        let probe = songs
+            .iter()
+            .find_map(|t| t.track.filter(|&n| n != 0))
+            .unwrap_or(0);
+        let words = |values: Vec<usize>| -> String {
+            values
+                .iter()
+                .map(|w| format!("${w:04X}"))
+                .collect::<Vec<_>>()
+                .chunks(16)
+                .map(|c| format!("\n    .word {}", c.join(",")))
+                .collect()
+        };
+        let firsts: Vec<usize> = v.first.iter().map(|&f| row0 + f).collect();
+        let factors: Vec<usize> = v.rows.iter().map(|r| r.factor as usize).collect();
+        write!(
+            versions_text,
+            "\n; Each package's versions of its music's samples: see\n\
+             ; rm2k-snes-audio's versions.rs. Per music entry, the row of its\n\
+             ; version 1 in `sample_table`; and per version row, from MSV_ROW0,\n\
+             ; its rate over the bank's in 1/{} parts.\n\
+             .block {}\nmsv_first:{}\n.block {}\nmsv_factor:{}\n",
+            1u32 << crate::versions::FACTOR_BITS,
+            2 * firsts.len().max(1),
+            if firsts.is_empty() { words(vec![0]) } else { words(firsts) },
+            2 * factors.len().max(1),
+            if factors.is_empty() { words(vec![0]) } else { words(factors) },
+        )
+        .unwrap();
+        versions_text.insert_str(
+            0,
+            &format!(
+                "\n; Each package's samples come from the `.msu` when it is this\n\
+                 ; cartridge's and the tracks are missing: see versions.rs in\n\
+                 ; rm2k-snes-audio and `msv_prepare` in the runtime. MSV_PROBE is\n\
+                 ; the track asked for to know whether they are there, 0 for none.\n\
+                 MSU_VERSIONS = 1\nMSV_ROW0 = {row0}\nMSV_PROBE = {probe}\n"
+            ),
+        );
+    }
     // Which samples each song uses, and each map's package: two blocks with
     // an index of offsets in front, and each list terminated with $FF.
     let song_samples: Vec<Vec<Vec<u8>>> = if songs.is_empty() {
@@ -517,6 +586,10 @@ pub fn musicdata(music: &Music, emit: &Emit) -> Result<String> {
         })
         .collect::<Vec<_>>()
         .join(", ");
+    let (versions_head, versions_tables) = match versions_text.find(".block") {
+        Some(i) => versions_text.split_at(i),
+        None => (versions_text.as_str(), ""),
+    };
     let mut out = String::new();
     // The line after the first, with the "no music" in it, is data: the
     // tools that read the cartridge look for "; Songs: " to know which song
@@ -582,13 +655,13 @@ pub fn musicdata(music: &Music, emit: &Emit) -> Result<String> {
          SE_REG           = ${:02X}\n\
          SE2_BIT          = ${:02X}\n\
          SE2_REG          = ${:02X}\n\
-         SOUNDS_N         = {}\n\n\
+         SOUNDS_N         = {}\n{}\n\
          ; The DSP prologue of the MSU-1 path, in bank 0 like everything\n\
          ; the CPU walks with `lda table, x`. Where each song starts and\n\
          ; its MSU-1 track are outside it, and are read with `f:`.\n\
          .segment \"TABLES\"\n{}\n\n\
          .segment \"RODATA\"\n{}\n{}\n{}\n{}\n{}\n\
-         .block {}\nsample_table:\n{}\n{}\n{}\n{}\n{}\n",
+         .block {}\nsample_table:\n{}\n{}{}\n{}\n{}\n{}\n",
         songs.len(),
         emit.boot,
         emit.title,
@@ -615,6 +688,7 @@ pub fn musicdata(music: &Music, emit: &Emit) -> Result<String> {
         1u32 << SE_VOICE2,
         SE_VOICE2 as u32 * 16,
         emit.sounds.len(),
+        versions_head,
         table,
         far_songs,
         se_table,
@@ -623,6 +697,7 @@ pub fn musicdata(music: &Music, emit: &Emit) -> Result<String> {
         block("spc_samples", &directory, false),
         7 * sample_rows.len(),
         sample_rows.join("\n"),
+        versions_tables,
         lists("song_samples", &song_samples),
         lists("packages", &package_lists),
         sample_blocks.join("\n"),

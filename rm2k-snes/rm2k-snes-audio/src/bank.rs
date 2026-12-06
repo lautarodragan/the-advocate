@@ -122,6 +122,14 @@ impl Key {
         k
     }
 
+    /// The key it is a copy of, or itself: what the SoundFont is asked for.
+    pub fn base(&self) -> Key {
+        Key {
+            copies: Vec::new(),
+            ..self.clone()
+        }
+    }
+
     /// Whether `other` is this key or a copy of it.
     pub fn is_prefix_of(&self, other: &Key) -> bool {
         self.kind == other.kind

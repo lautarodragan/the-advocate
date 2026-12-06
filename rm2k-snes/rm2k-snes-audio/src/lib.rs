@@ -33,6 +33,7 @@ pub mod spc700;
 pub mod stage;
 pub mod stream;
 pub mod tracks;
+pub mod versions;
 pub mod voices;
 
 pub use fail::{Bad, Result};
