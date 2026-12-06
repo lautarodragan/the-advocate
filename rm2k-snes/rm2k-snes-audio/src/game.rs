@@ -269,10 +269,7 @@ impl Game {
     /// samples in the `.msu`: see [`crate::versions`]. A knob at rest when
     /// it is missing —a game that says nothing is the one it always was—.
     pub fn samples_per_package_in_msu(&self) -> Result<bool> {
-        match self
-            .project
-            .value(&["music", "samples_per_package_in_msu"])
-        {
+        match self.project.value(&["music", "samples_per_package_in_msu"]) {
             Err(_) => Ok(false),
             Ok(_) => Ok(self
                 .project

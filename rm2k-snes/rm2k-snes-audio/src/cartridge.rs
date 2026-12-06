@@ -740,7 +740,7 @@ pub fn msu(
     // more than the ARAM: it carries the versions of the songs it leaves
     // to by a jump, each allocated alone, and those go up one at a time.
     let (mut msv_pkg, mut msv_list) = (Vec::new(), Vec::new());
-    for ((data, at), entry) in runs.iter().zip(&run_entry) {
+    for ((_, at), entry) in runs.iter().zip(&run_entry) {
         msv_pkg.extend_from_slice(&(msv_list.len() as u16).to_le_bytes());
         let start = entry.map_or(0, |i| offset[i] as u32);
         msv_pkg.extend_from_slice(&start.to_le_bytes());

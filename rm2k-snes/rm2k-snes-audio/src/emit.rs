@@ -540,9 +540,17 @@ pub fn musicdata(music: &Music, emit: &Emit, versions: Option<&Versions>) -> Res
              .block {}\nmsv_first:{}\n.block {}\nmsv_factor:{}\n",
             1u32 << crate::versions::FACTOR_BITS,
             2 * firsts.len().max(1),
-            if firsts.is_empty() { words(vec![0]) } else { words(firsts) },
+            if firsts.is_empty() {
+                words(vec![0])
+            } else {
+                words(firsts)
+            },
             2 * factors.len().max(1),
-            if factors.is_empty() { words(vec![0]) } else { words(factors) },
+            if factors.is_empty() {
+                words(vec![0])
+            } else {
+                words(factors)
+            },
         )
         .unwrap();
         versions_text.insert_str(

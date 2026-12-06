@@ -178,7 +178,9 @@ pub fn plan(music: &Music, emit: &Emit, samples: &Samples) -> Result<Versions> {
     // The ARAM the ROM has for samples: from behind the directory and the
     // silence to the end.
     let free = music.aram_end
-        - (i64::from(SAMPLES_ADDR) + 4 * (music_n + music.places) as i64 + bank::SILENCE.len() as i64);
+        - (i64::from(SAMPLES_ADDR)
+            + 4 * (music_n + music.places) as i64
+            + bank::SILENCE.len() as i64);
     let song_entries: Vec<Vec<usize>> = music
         .songs
         .iter()
@@ -210,13 +212,18 @@ pub fn plan(music: &Music, emit: &Emit, samples: &Samples) -> Result<Versions> {
             .map(|&&i| music.effects[i].data.len() as i64)
             .sum();
         let of = |ts: &[usize]| -> BTreeSet<usize> {
-            ts.iter().flat_map(|&t| song_entries[t].iter().copied()).collect()
+            ts.iter()
+                .flat_map(|&t| song_entries[t].iter().copied())
+                .collect()
         };
         let mut groups: Vec<(BTreeSet<usize>, i64)> = vec![(of(songs), free - effect_bytes)];
         groups.extend(exits.iter().map(|&t| (of(&[t]), free)));
         groups.extend(separate.iter().map(|&t| (of(&[t]), free - effect_bytes)));
         groups.retain(|(es, _)| !es.is_empty());
-        let all: BTreeSet<usize> = groups.iter().flat_map(|(es, _)| es.iter().copied()).collect();
+        let all: BTreeSet<usize> = groups
+            .iter()
+            .flat_map(|(es, _)| es.iter().copied())
+            .collect();
         let constraints: Vec<Constraint> = groups
             .iter()
             .enumerate()
