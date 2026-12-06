@@ -204,7 +204,9 @@ converter leaves out; and the canopy, the same page over grass that
 covers its night sky everywhere, where it is the veil. And the haze, the
 same slab under a mist that slides over a sky scrolling on its own on
 both axes, which goes in mode 1, the mist in BG3, and a watcher on the
-slab who says so.
+slab who says so. And the fogwood, the canopy's page over grass and six
+trees the hero walks under, which the project puts over mode 1: the trees
+in BG2, over the hero to the pixel, and the mist in BG3.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -1029,6 +1031,16 @@ And the haze, map 68:
                         arriving and later; the message window over it
                         unblended; and the build listing it as a
                         `picture-as-veil` in BG3 and nothing left out
+
+And the fogwood, map 70:
+
+    test_veil_over_mode1.py
+                        a veil's map the project lists in `[graphics]
+                        veil_over_mode1`: the picture as its veil in BG3,
+                        the grass at 4 bits in BG1 and the trees in BG2,
+                        over the hero, in mode 1, in a golden per core on
+                        arriving and later; and the build listing it as a
+                        `picture-as-veil` in BG3 over mode 1
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

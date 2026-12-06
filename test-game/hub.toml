@@ -302,6 +302,11 @@ to = [67, 10, 10, 3]
 [[guide.map]]
 label = "Haze"
 to = [68, 10, 10, 3]
+# Right below the middle tree of the fogwood, his head under its trunk,
+# facing down, the canopy's mist over it in mode 1.
+[[guide.map]]
+label = "Fogwood"
+to = [70, 10, 9, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
