@@ -544,10 +544,45 @@ pub const LAYOUT_PANORAMA_VEIL: Layout = Layout {
     }),
 };
 
+/// A veil's map in mode 1, when its project asks for it —the ground at 4
+/// bits in BG1, the layer above at 4 bits in BG2, the veil a panorama at 2
+/// bits in BG3: `UnderTheVeil::Mode1` in Wally—: [`LAYOUT_PANORAMA_MODE1`]
+/// with BG2's base moved as in [`LAYOUT_WINDOW_ABOVE`], for the 256 upper
+/// tiles Schauerwald's trees take, and room for a whole veil in BG3, at the
+/// ground's cost. Only such a map gets it, and it gets no other: see
+/// [`panorama_layouts`].
+///
+/// ```text
+///   sprites     $0000   8 KB  256 4bpp tiles      OBJ base at 0
+///   map         $1000   4 KB
+///   panorama    $1800   4 KB  its tilemap
+///   tiles       $2000   8 KB  256 4bpp tiles
+///   panorama    $3000  16 KB  1024 2bpp tiles     <- the BG3 base
+///   above       $5000   8 KB  256 tiles           <- the BG2 base
+///   window      $6000   8 KB  256 tiles           <- indices 256..511
+///   window_map  $7000   2 KB
+///   (the upper tilemap at $7800)
+/// ```
+pub const LAYOUT_PANORAMA_MODE1_VEIL: Layout = Layout {
+    name: "WINDOW_PANORAMA_M1_VEIL",
+    sprites: piece(0x0000, 256),
+    map: piece(0x1000, 1),
+    window_map: piece(0x7000, 1),
+    tiles: piece(0x2000, 128),
+    above: piece(0x5000, 256),
+    window: piece(0x6000, 256),
+    panorama: Some(PanoramaPieces {
+        mode: 1,
+        tiles: [piece(0x3000, 1024), piece(0x5000, 0)],
+        map: 0x1800,
+    }),
+    veil: None,
+};
+
 /// In the order `vram_layout` tries them, and then the panorama's, which
 /// it never gives: a map gets one of those only by showing its panorama,
 /// and the first of its mode it fits in —[`panorama_layout`]—.
-pub const LAYOUTS: [Layout; 13] = [
+pub const LAYOUTS: [Layout; 14] = [
     LAYOUT_WINDOW,
     LAYOUT_WINDOW_BG,
     LAYOUT_WINDOW_SPRITE,
@@ -561,26 +596,37 @@ pub const LAYOUTS: [Layout; 13] = [
     LAYOUT_PANORAMA_MODE3_BG_CEILING,
     LAYOUT_PAINTED,
     LAYOUT_PANORAMA_VEIL,
+    LAYOUT_PANORAMA_MODE1_VEIL,
 ];
 
-/// The layouts for a map that shows its panorama in `mode`, in the order
-/// they are tried.
-pub fn panorama_layouts(mode: u8) -> impl Iterator<Item = &'static Layout> {
-    LAYOUTS
-        .iter()
-        .filter(move |l| l.panorama.is_some_and(|p| p.mode == mode))
+/// Whether `layout` is one for a veil over mode 1 alone: see
+/// [`LAYOUT_PANORAMA_MODE1_VEIL`].
+pub fn veil_over_mode1(layout: &Layout) -> bool {
+    layout.name == LAYOUT_PANORAMA_MODE1_VEIL.name
 }
 
-/// The layout of a map that shows its panorama in `mode`: the first that
-/// holds its background, sprite, upper and panorama tiles.
+/// The layouts for a map that shows its panorama in `mode`, in the order
+/// they are tried: if `veil_over`, a veil's map in mode 1, only the ones
+/// for it, and if not, none of those. Apart because a map that today goes
+/// another way would fit in that one, and take it.
+pub fn panorama_layouts(mode: u8, veil_over: bool) -> impl Iterator<Item = &'static Layout> {
+    LAYOUTS.iter().filter(move |l| {
+        l.panorama.is_some_and(|p| p.mode == mode) && veil_over_mode1(l) == veil_over
+    })
+}
+
+/// The layout of a map that shows its panorama in `mode` —a veil's in mode
+/// 1 if `veil_over`—: the first that holds its background, sprite, upper
+/// and panorama tiles.
 pub fn panorama_layout(
     mode: u8,
+    veil_over: bool,
     background: u32,
     sprites: u32,
     above: u32,
     panorama: u32,
 ) -> Result<&'static Layout> {
-    panorama_layouts(mode)
+    panorama_layouts(mode, veil_over)
         .find(|l| {
             background <= l.tiles.count
                 && sprites <= l.sprites.count
@@ -863,7 +909,8 @@ mod tests {
                 "VENTANA_PANORAMA_FONDO_SPRITE",
                 "VENTANA_PANORAMA_FONDO_TECHO",
                 "VENTANA_PINTADA",
-                "WINDOW_PANORAMA_VEIL"
+                "WINDOW_PANORAMA_VEIL",
+                "WINDOW_PANORAMA_M1_VEIL"
             ]
         );
     }
@@ -877,13 +924,13 @@ mod tests {
     fn the_veil_layout_holds_a_veil_over_a_panorama() {
         for units in [34, 49] {
             assert_eq!(
-                panorama_layout(5, units, 128, 1, 576).unwrap(),
+                panorama_layout(5, false, units, 128, 1, 576).unwrap(),
                 &LAYOUT_PANORAMA_VEIL
             );
         }
-        assert_eq!(panorama_layouts(5).count(), 1);
-        assert!(panorama_layouts(3).all(|l| l.veil.is_none()));
-        assert!(panorama_layout(5, 257, 128, 1, 576).is_err());
+        assert_eq!(panorama_layouts(5, false).count(), 1);
+        assert!(panorama_layouts(3, false).all(|l| l.veil.is_none()));
+        assert!(panorama_layout(5, false, 257, 128, 1, 576).is_err());
         let v = LAYOUT_PANORAMA_VEIL.veil.unwrap();
         // Today's split, 48 units, and the peak's, 49: two 4-bit tiles are
         // eight 2-bit ones.
@@ -946,6 +993,22 @@ mod tests {
 
     /// The mode-3 panorama's second stretch is numbered from where it
     /// lands: after the window, which is BG2's 256 to 511, and its tilemap.
+    /// The veil over mode 1's layout goes to a map that asks for it and
+    /// to no other, and such a map gets no other: one that today goes
+    /// another way would fit in it, and the cartridge would change.
+    #[test]
+    fn the_veil_over_mode1_layout_is_for_those_maps_alone() {
+        let names = |v| panorama_layouts(1, v).map(|l| l.name).collect::<Vec<_>>();
+        assert_eq!(names(true), vec![LAYOUT_PANORAMA_MODE1_VEIL.name]);
+        assert!(!names(false).contains(&LAYOUT_PANORAMA_MODE1_VEIL.name));
+        assert!(panorama_layouts(3, true).next().is_none());
+        assert_eq!(
+            panorama_layout(1, true, 128, 256, 256, 1024).unwrap().name,
+            LAYOUT_PANORAMA_MODE1_VEIL.name
+        );
+        assert!(panorama_layout(1, true, 129, 256, 256, 1024).is_err());
+    }
+
     #[test]
     fn the_panorama_tiles_are_numbered_from_where_they_land() {
         let p = LAYOUT_PANORAMA_MODE3.panorama.unwrap();
@@ -954,23 +1017,23 @@ mod tests {
         assert_eq!(p.number(256, 0x4000), 576);
         assert_eq!(p.number(575, 0x4000), 895);
         assert_eq!(
-            panorama_layout(1, 256, 256, 1, 768).unwrap().name,
+            panorama_layout(1, false, 256, 256, 1, 768).unwrap().name,
             "VENTANA_PANORAMA_M1"
         );
-        assert!(!panorama_layout(3, 300, 300, 0, 500)
+        assert!(!panorama_layout(3, false, 300, 300, 0, 500)
             .unwrap_err()
             .message()
             .is_empty());
         assert_eq!(
-            panorama_layout(3, 300, 300, 0, 320).unwrap().name,
+            panorama_layout(3, false, 300, 300, 0, 320).unwrap().name,
             "VENTANA_PANORAMA_FONDO"
         );
-        assert!(!panorama_layout(3, 300, 300, 0, 384)
+        assert!(!panorama_layout(3, false, 300, 300, 0, 384)
             .unwrap_err()
             .message()
             .is_empty());
         assert_eq!(
-            panorama_layout(3, 300, 200, 0, 384).unwrap().name,
+            panorama_layout(3, false, 300, 200, 0, 384).unwrap().name,
             "VENTANA_PANORAMA_FONDO_SPRITE"
         );
     }

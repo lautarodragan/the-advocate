@@ -250,6 +250,10 @@ map_pictures = true
 # 69, whose six mourners, each drawn past its cell on one switch, go in as
 # a group —`tests/test_vigil.py`—.
 baked_events = [15, 19, 52, 56, 57, 69]
+# The veil over mode 1: on the fogwood, map 70, the canopy's mist over a
+# grove whose trees go above the hero, the layer above in BG2 instead of
+# flattened with the ground —`tests/test_veil_over_mode1.py`—.
+veil_over_mode1 = [70]
 
 [graphics.palette_weight]
 

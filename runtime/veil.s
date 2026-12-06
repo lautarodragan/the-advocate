@@ -119,7 +119,24 @@ VEIL3_ENT:  .res 2              ; its record in `veil3_table`
 VEIL_BG3_FLAG = $20
 BG3_TM      = $04
 BG3_TS      = $13
+.ifdef veil_over_mode1_maps
+; A veil over mode 1 —`UnderTheVeil::Mode1` in Wally—: the veil is the map's
+; mode-1 panorama itself, in BG3, with the layer above in BG2. No
+; `veil3_table` record: its tiles and tilemap are the panorama's, which
+; `pano.s` loads and scrolls. Everything else of BG3's veil holds.
+VEIL_SELF_FLAG = $40
+; CGADSUB: add, halved, on BG3 and on the backdrop. A mode-1 panorama
+; leaves its most drawn colour to the backdrop —`background::panorama` in
+; Wally—, so a veil that is one shows that colour through BG3's holes, and
+; with the math off there it came out raw: an opaque grey along the fog's
+; bands (taro saw it, 2026-12-05). The veil of the veiled way has no holes,
+; so on it the backdrop never reaches the main screen and the bit changes
+; nothing; it is set only on a cartridge with such a veil so that the
+; others are the ROM they were.
+BG3_MATH    = $64
+.else
 BG3_MATH    = $44               ; CGADSUB: add, halved, on BG3
+.endif
 ; A `veil3_table` record's fields: see `panorama.rs` in rm2k-snes-mapdata.
 V3_TILES    = 2
 V3_BYTES    = 5
@@ -200,6 +217,14 @@ not_up:
     jsr veil3_find
     bra on
 not_bg3:
+.ifdef veil_over_mode1_maps
+    lda f:pano_table + PT_FLAGS, x
+    and #VEIL_SELF_FLAG
+    beq not_self
+    sta f:VEIL_BG3
+    bra on
+not_self:
+.endif
 .endif
     lda f:pano_table + PT_FLAGS, x
     and #VEIL_FLAG
@@ -255,6 +280,9 @@ found:
 .a8
 .i16
     lda f:VEIL_BG3
+.ifdef veil_over_mode1_maps
+    and #VEIL_BG3_FLAG          ; not a veil that is the panorama itself
+.endif
     bne on
     rtl
 on:

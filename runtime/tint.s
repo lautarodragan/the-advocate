@@ -796,6 +796,24 @@ no_leader_pal:
     jsl f:pano_backdrop
     beq no_backdrop
     stz tint_cgadd
+.ifdef veil_over_mode1_maps
+    ; Unless that panorama is a veil over mode 1, whose colours stay out of
+    ; the tint —`veil3_raw`—, and the backdrop is one of them. Only that veil
+    ; gets here with `VEIL_BG3` set: the veiled way's panorama is mode 3's,
+    ; and `pano_backdrop` answers 0 for it.
+    lda f:VEIL_BG3
+    beq tinted_backdrop
+    rep #$20
+.a16
+    lda [tint_ptr]
+    sta cgram_shadow
+    sep #$20
+.a8
+    lda #1
+    sta tint_ready
+    bra no_backdrop
+tinted_backdrop:
+.endif
     jsr tint_palette
 no_backdrop:
 

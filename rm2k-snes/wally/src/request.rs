@@ -128,6 +128,37 @@ pub struct PanoramaBudget {
     /// the map's own is seen: the veil gets what the map leaves. See
     /// `Way::Veiled`.
     pub veil_tiles: usize,
+    /// What a map whose panorama is its veil does with what it draws above
+    /// the hero: see [`UnderTheVeil`].
+    pub under_the_veil: UnderTheVeil,
+}
+
+/// What a map whose veil is its panorama —see [`Veil`]— does with what it
+/// draws above the hero, which the veil leaves no layer of its own. Chosen
+/// per map by the caller, not here: three maps of one path should look
+/// alike, which a choice by what each loses does not give (taro's, on
+/// 2026-12-05; `[graphics] veil_over_mode1` in rm2k-snes-convert). A new
+/// way of drawing it joins as one more of these.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UnderTheVeil {
+    /// The layer above flattened into BG1 with the ground, at 8 bits, each
+    /// 8x8 cell wholly in front of the characters or behind them: see
+    /// `Way::Flattened`.
+    #[default]
+    Flattened,
+    /// Mode 1: the ground at 4 bits in BG1, the layer above at 4 bits in
+    /// BG2, to the pixel, and the veil a 2-bit panorama in BG3 —the colour
+    /// it draws most on the backdrop, as any mode-1 panorama's—, in the
+    /// layout of its own the caller sends for it. A map that does not fit
+    /// so is an error, not flattened: the caller asked for it.
+    Mode1,
+}
+
+impl UnderTheVeil {
+    fn is_flattened(&self) -> bool {
+        *self == UnderTheVeil::Flattened
+    }
 }
 
 /// A map's veil: a translucent picture over the whole screen, which the
@@ -306,6 +337,10 @@ pub struct Panorama {
     /// [`PanoramaBudget::veil_tiles`]: left out with no veil, and so 0.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub veil_tiles: usize,
+    /// [`PanoramaBudget::under_the_veil`]: left out when flattened, so that
+    /// a request that does not ask is the one it always was.
+    #[serde(default, skip_serializing_if = "UnderTheVeil::is_flattened")]
+    pub under_the_veil: UnderTheVeil,
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -370,6 +405,7 @@ impl Panorama {
             painted: self.painted,
             veil: self.veil.clone(),
             veil_tiles: self.veil_tiles,
+            under_the_veil: self.under_the_veil,
         })
     }
 }
@@ -554,6 +590,7 @@ mod tests {
                 painted: true,
                 veil: None,
                 veil_tiles: 0,
+                under_the_veil: UnderTheVeil::Mode1,
             }),
             reach: Some(Reach {
                 entries: None,

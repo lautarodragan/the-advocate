@@ -1162,3 +1162,104 @@ fn a_veil_over_a_panorama_that_is_seen_goes_in_bg3() {
     assert!(tried(&layers).contains("has holes"), "{}", tried(&layers));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A veil's map —one with no panorama of its own, under a picture over the
+/// whole screen— goes over mode 1 only when the request asks for it,
+/// `under_the_veil`: the ground at 4 bits in BG1, the layer above in BG2,
+/// the veil a mode-1 panorama in BG3. Asked, it goes so or the stage says
+/// no and why —a veil with holes, a ground the layout does not hold, no
+/// veil at all—, never flattened instead: the project asked for it.
+#[test]
+fn a_veil_goes_over_mode1_when_asked_or_says_why_not() {
+    let dir = scratch("veil-over-mode1");
+    let (dump, pictures) = game(&dir);
+    let veil = pictures.join("Picture/mist.png");
+    write(
+        &veil,
+        &picture_of(320, 240, |x, y| {
+            let k = ((x / 9 + y / 7) % 20) as u8;
+            [60 + k * 7, 70 + k * 7, 110 + k * 6, 255]
+        }),
+    );
+    let path = dump.join("maps/Map0007.json");
+    let mut map: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    map["events"] = json!([]);
+    std::fs::write(&path, map.to_string()).unwrap();
+    std::fs::write(dump.join("db/commonevents.json"), "[]").unwrap();
+    let flat = json!([[3, 256, 384, 1, 576]]);
+    // And the veil over mode 1's own, `WINDOW_PANORAMA_M1_VEIL` in
+    // rm2k-snes-mapdata.
+    let own = json!([[3, 256, 384, 1, 576], [1, 128, 256, 256, 1024]]);
+    let ask = |layouts: &Value, veiled: bool, holed: bool, under: &str| -> PathBuf {
+        let mut panorama = json!({"layouts": layouts, "baked_tiles": 544, "way": null});
+        if veiled {
+            panorama["veil"] = json!({"name": "mist", "path": veil, "size": [256, 224],
+                                      "tone": [100, 100, 100, 100], "holed": holed});
+        }
+        if !under.is_empty() {
+            panorama["under_the_veil"] = json!(under);
+        }
+        let body = json!({
+            "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+            "test_event": false, "leaders": [1],
+            "pages": [], "route_graphics": [], "also_walk": [],
+            "timer": null, "rain": false, "picture": null,
+            "battle_animation": false, "singles": [], "palette_weight": {},
+            "dither": "five_of_eight", "substitutions": [], "common_substitutions": [],
+            "layouts": [], "window_colors": 13, "panorama": panorama,
+        });
+        let request = dir.join("request.json");
+        std::fs::write(&request, body.to_string()).unwrap();
+        request
+    };
+    let layers = |request: &Path| -> Value {
+        let out = dir.join("out");
+        let _ = std::fs::remove_dir_all(&out);
+        common::map(&dump, &pictures, request, &out);
+        serde_json::from_str(&std::fs::read_to_string(out.join("layers.json")).unwrap()).unwrap()
+    };
+    // Unasked, flattened, as every veil's map was.
+    let plain = layers(&ask(&own, true, false, ""));
+    assert_eq!(plain["panorama_way"], json!("flattened"));
+    // Asked, over mode 1: the veil is the map's panorama, in mode 1.
+    let over = layers(&ask(&own, true, false, "mode1"));
+    assert_eq!(over["panorama_way"], json!("mode1"));
+    assert_eq!(over["panorama"]["mode"], json!(1));
+    assert_eq!(over["panorama"]["veil"], json!(true));
+    assert_eq!(over["background"]["bpp"], json!(4));
+    // And the stage says no, saying why.
+    let refused = |request: PathBuf, why: &str| {
+        let said = common::try_map(&dump, &pictures, &request).unwrap_err();
+        assert!(
+            said.contains("asked for its veil over mode 1") && said.contains(why),
+            "{said}"
+        );
+    };
+    refused(ask(&own, true, true, "mode1"), "its veil has holes");
+    refused(
+        ask(&flat, true, false, "mode1"),
+        "there is no layout for mode 1",
+    );
+    refused(
+        ask(&json!([[1, 0, 256, 256, 1024]]), true, false, "mode1"),
+        "its ground at 4 bits spends",
+    );
+    refused(ask(&own, false, false, "mode1"), "it has no veil");
+    // And a map with a panorama of its own that it covers everywhere,
+    // which goes hidden and leaves the veil in its place —Vampires Dawn's
+    // Schauerwald—: seen with its panorama first, then without, under the
+    // veil, over mode 1 as asked.
+    write(
+        &pictures.join("Panorama/pano.png"),
+        &picture_of(320, 240, |x, y| {
+            [10, (y % 5 * 40) as u8, (x % 3 * 40) as u8, 255]
+        }),
+    );
+    map["parallax_flag"] = json!(true);
+    map["parallax_name"] = json!("pano");
+    std::fs::write(&path, map.to_string()).unwrap();
+    let hidden = layers(&ask(&own, true, false, "mode1"));
+    assert_eq!(hidden["panorama_way"], json!("mode1"));
+    assert_eq!(hidden["panorama"]["veil"], json!(true));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

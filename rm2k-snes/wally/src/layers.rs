@@ -8,7 +8,7 @@ use crate::background::panorama::{Mode, Way};
 use crate::background::{Converted, Run};
 use crate::fail::{Bad, Result};
 use crate::game::Game;
-use crate::request::LayersRequest;
+use crate::request::{LayersRequest, UnderTheVeil};
 use crate::stage::Files;
 use ditto::schema::Chipset;
 use rm2k_render::{picture, Atlas, Layers, Map};
@@ -81,6 +81,10 @@ pub struct Drawn {
     /// was, of the extension if there is one: what goes in front of the
     /// hero. See `veil_way`.
     pub veil_upper: Option<picture::Picture>,
+    /// And the layers under a veil over black but not flattened, of the
+    /// extension if there is one: what the veil over mode 1 draws, the
+    /// ground in BG1 and the layer above in BG2. See `veil_way`.
+    pub veil_layers: Option<Layers>,
 }
 
 /// The stretch of a panorama the console can show, and how it moves: what
@@ -463,9 +467,12 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
     // `Drawn::veil_upper`.
     let veil = panorama.as_ref().is_some_and(|p| p.veil);
     let mut veil_upper = None;
+    let mut veil_layers = None;
     if veil {
         veil_upper = Some(layers.upper.clone());
-        layers = flattened(&on_black(&layers));
+        let black = on_black(&layers);
+        layers = flattened(&black);
+        veil_layers = Some(black);
     }
     let fused = request.fuse_tiles.map_or(0, |max| {
         crate::background::fuse::fuse_lower(&mut layers, max)
@@ -513,7 +520,9 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
         lower_cells(&mut layers, map.width, &below);
         if veil {
             veil_upper = Some(layers.upper.clone());
-            layers = flattened(&on_black(&layers));
+            let black = on_black(&layers);
+            layers = flattened(&black);
+            veil_layers = Some(black);
         }
         // Fused the same as the map, so that its cells are the map's: they
         // are what the blocks are made of, see `blocks`.
@@ -534,6 +543,7 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
         lowered,
         posed_at,
         veil_upper,
+        veil_layers,
     })
 }
 
@@ -869,7 +879,29 @@ fn on_a_layer(done: &Converted) -> bool {
 /// it fits: the panorama, the map and the veil, each in a layer of mode 1.
 /// If not, it goes as it would, and the veil is left out; why is in
 /// [`Converted::tried`], as `veiled: …`.
+///
+/// A way for a veil's map —[`UnderTheVeil`]— asked of a map that ends up
+/// without one as its panorama —none, or its own panorama seen— is the
+/// caller's mistake, and an error rather than ignored. Said here and not
+/// in [`convert`], which sees a map whose own panorama goes hidden first
+/// with that panorama, and only then without it, under the veil.
 pub fn draw_converted(game: &Game, request: &LayersRequest) -> Result<(Drawn, Converted)> {
+    let (drawn, done) = draw_converted_ways(game, request)?;
+    let asked = request
+        .panorama
+        .as_ref()
+        .is_some_and(|b| b.under_the_veil != UnderTheVeil::Flattened);
+    if asked && !drawn.panorama.as_ref().is_some_and(|p| p.veil) {
+        return Err(Bad::new(format!(
+            "map {}: asked for its veil over mode 1, and it has no veil",
+            request.map
+        )));
+    }
+    Ok((drawn, done))
+}
+
+/// [`draw_converted`], each way.
+fn draw_converted_ways(game: &Game, request: &LayersRequest) -> Result<(Drawn, Converted)> {
     if request.panorama.as_ref().and_then(|b| b.way) == Some(Way::Veiled) {
         let drawn = draw(game, request)?;
         let done = veiled(&drawn, request).map_err(|why| {
@@ -1151,6 +1183,17 @@ fn veil_way(
     budget: &crate::request::PanoramaBudget,
 ) -> Result<Converted> {
     let wc = request.window_colors;
+    match budget.under_the_veil {
+        UnderTheVeil::Flattened => {}
+        UnderTheVeil::Mode1 => {
+            return veil_over_mode1(drawn, request, p, budget).map_err(|why| {
+                Bad::new(format!(
+                    "map {}: asked for its veil over mode 1, and {why}",
+                    request.map
+                ))
+            });
+        }
+    }
     // Already flattened over black: see `Drawn::veil_upper`.
     let flat = drawn.extended.as_ref().map_or(&drawn.layers, |(_, l)| l);
     let upper = drawn
@@ -1213,6 +1256,57 @@ fn veil_way(
     let mut done = crate::background::convert_with(&unflat, wc, None)?;
     done.tried = vec![format!("veil: {why}")];
     Ok(done)
+}
+
+/// [`UnderTheVeil::Mode1`]: a veil's map in mode 1, the ground at 4 bits
+/// in BG1, the layer above at 4 bits in BG2 —a background of its own, so
+/// what goes above the hero is drawn to the pixel—, and the veil at 2 bits
+/// in BG3 as a mode-1 panorama, in the first layout of mode 1 the caller
+/// sends —for this map, the ones of its own, see
+/// `LAYOUT_PANORAMA_MODE1_VEIL` in rm2k-snes-mapdata—. The runtime blends
+/// BG3 over the rest as it does the veil of [`Way::Veiled`]: see `veil.s`.
+/// Its cost is the ground's colours under the fog, and the veil's at 2
+/// bits. Why not, if it does not fit: the caller asked, so it is an error.
+fn veil_over_mode1(
+    drawn: &Drawn,
+    request: &LayersRequest,
+    p: &Panorama,
+    budget: &crate::request::PanoramaBudget,
+) -> std::result::Result<Converted, String> {
+    // A veil with holes is blended the other way round —the map over it—,
+    // which BG3, behind everything in mode 1, cannot be.
+    if p.holed {
+        return Err("its veil has holes".to_string());
+    }
+    let layers = drawn
+        .veil_layers
+        .as_ref()
+        .ok_or("a veil's map drawn without its layers")?;
+    let mut why = "there is no layout for mode 1".to_string();
+    for layout in budget.of_mode(1) {
+        let ask = crate::background::PanoramaAsk {
+            picture: &p.picture,
+            mode: Mode::One,
+            tiles: layout.panorama,
+            extras: Vec::new(),
+        };
+        let done = crate::background::convert_with(layers, request.window_colors, Some(&ask))
+            .map_err(|e| e.to_string())?;
+        let spent = done.background.tiles.len() / 64;
+        let above = done.above.tiles.len() / 32;
+        if spent <= layout.background && above <= layout.above {
+            return Ok(Converted {
+                way: Some(Way::Mode1),
+                ..done
+            });
+        }
+        why = format!(
+            "its ground at 4 bits spends {spent} units and its layer above {above} tiles, \
+             and the layout leaves them {} and {}",
+            layout.background, layout.above
+        );
+    }
+    Err(why)
 }
 
 /// A map whose own panorama is seen, under its veil: [`Way::Veiled`]. The
