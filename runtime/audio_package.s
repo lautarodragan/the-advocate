@@ -116,6 +116,15 @@ other:
     inx
     cpx #(2 * SAMPLES_N)
     bcc other
+.ifdef MSU_VERSIONS
+    ldx #0
+no_version:
+    sta f:FAR_VID, x            ; A is still 0
+    inx
+    cpx #SE_FIRST
+    bcc no_version
+    sta f:MSV_ON                ; and decided again, at the next package
+.endif
     ldx #0
     lda #$FF
     bra none_more
@@ -190,6 +199,12 @@ wait:
 .proc sample_block
 .a8
 .i16
+.ifdef MSU_VERSIONS
+    jsr msv_block               ; a version goes up whole from the `.msu`
+    bcc not_version
+    rts
+not_version:
+.endif
     phy
     rep #$30
 .a16
@@ -392,7 +407,29 @@ ready:
 .a16
     and #$00FF
     cmp #SE_FIRST
+.ifdef MSU_VERSIONS
+    bcs effect
+    ; The version in ARAM, if it is not the bank's: see msu_versions.s.
+    tax
+    lda f:FAR_VID, x
+    and #$00FF
+    beq bank_row
+    dec a
+    sta temp
+    txa
+    asl a
+    tax
+    lda f:msv_first, x
+    clc
+    adc temp
+    bra from_music
+bank_row:
+    txa
+    bra from_music
+effect:
+.else
     bcc from_music
+.endif
     tax
     lda f:FAR_EFFECT_IN - SE_FIRST, x
     and #$00FF
@@ -433,6 +470,9 @@ from_music:
     beq no_is
     rts                         ; already there
 no_is:
+.ifdef MSU_VERSIONS
+    jsr msv_take                ; this package's version: see msu_versions.s
+.endif
     lda f:PKG_S
     jsr sample_row
     rep #$30
@@ -1349,6 +1389,11 @@ ready:
 .a8
 .i16
     pha
+.ifdef MSU_VERSIONS
+    lda f:MSV_ON                ; no tracks: see msu_versions.s
+    cmp #1
+    beq no
+.endif
     lda f:MSU_HAS
     beq no
     lda 1, s
@@ -1541,6 +1586,9 @@ lazy_set:
     sta f:PKG_PARTIAL
     sta f:PKG_COMPACT
     jsr se_mute
+.ifdef MSU_VERSIONS
+    jsr msv_prepare             ; before the sound effects: it may turn them off
+.endif
     jsl se_msu_prepare          ; with the `.msu` sound effects, all are
                                 ; uploaded again: see msu_effects.s
     ldx #0
@@ -1669,6 +1717,23 @@ forget:
 wants:
     lda f:FAR_ARAM_OF, x
     beq next                    ; wanted but not there: the next step uploads it
+.ifdef MSU_VERSIONS
+    ; There, but another package's version: out, as if nobody wanted it,
+    ; and placed again with this one's.
+    txa
+    lsr a
+    sep #$20
+.a8
+    jsr msv_stale
+    rep #$20
+.a16
+    bcc same_version
+    lda #0
+    sta f:FAR_ARAM_OF, x
+    bra next
+same_version:
+    lda f:FAR_ARAM_OF, x
+.endif
     sta f:PKG_A
     txa
     lsr a

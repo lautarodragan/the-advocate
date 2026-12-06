@@ -145,6 +145,11 @@ ready:
     lda f:MSU_HAS               ; one byte at a time: with `ldx` it read the
                                 ; next byte too
     beq no_msu1
+.ifdef MSU_VERSIONS
+    lda f:MSV_ON                ; the tracks are not there: see msu_versions.s
+    cmp #1
+    beq no_msu1
+.endif
     pla
     cmp #SONG_TOTAL
     bcs no
@@ -275,6 +280,16 @@ MSU_DATA    = $2001             ; read: the next byte
 .proc msu_data_seek
 .a16
 .i16
+.ifdef MSU_VERSIONS
+    ; Whoever seeks moves the port from where the uploads left it, and the
+    ; next one has to know: see `msv_upload`. The battle backgrounds seek
+    ; without saying so, which the sound effects alone never minded.
+    pha
+    lda #$FFFF
+    sta f:MSU_SE_NEXT
+    sta f:MSU_SE_NEXT + 1
+    pla
+.endif
     sta f:MSU_SEEK
     tya
     sta f:MSU_SEEK + 2

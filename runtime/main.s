@@ -178,6 +178,7 @@ TEXT_BUF_BYTES = WINDOW_TEXT_COLS * 2 * 32
 .include "rain.s"
 .include "msu1.s"
 .include "audio_package.s"
+.include "msu_versions.s"
 .include "sound_effects.s"
 .include "items.s"
 .include "animated_stills.s"
