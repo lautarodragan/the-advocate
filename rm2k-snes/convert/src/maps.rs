@@ -1355,7 +1355,10 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
                 drawn_lines(
                     map_id,
                     &v,
-                    layers.panorama.as_ref().is_some_and(|p| p.veil && p.mode == 1),
+                    layers
+                        .panorama
+                        .as_ref()
+                        .is_some_and(|p| p.veil && p.mode == 1),
                 );
             }
             Some(v)
@@ -1436,7 +1439,11 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
                     "  map {map_id}: picture {} {} is a veil in {}: {}",
                     v.number,
                     crate::text::quoted(&v.name),
-                    if over_mode1 { "BG3, over mode 1" } else { "BG2" },
+                    if over_mode1 {
+                        "BG3, over mode 1"
+                    } else {
+                        "BG2"
+                    },
                     lost.join("; ")
                 ),
                 Vec::new(),

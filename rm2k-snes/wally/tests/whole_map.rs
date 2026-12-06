@@ -1236,7 +1236,10 @@ fn a_veil_goes_over_mode1_when_asked_or_says_why_not() {
         );
     };
     refused(ask(&own, true, true, "mode1"), "its veil has holes");
-    refused(ask(&flat, true, false, "mode1"), "there is no layout for mode 1");
+    refused(
+        ask(&flat, true, false, "mode1"),
+        "there is no layout for mode 1",
+    );
     refused(
         ask(&json!([[1, 0, 256, 256, 1024]]), true, false, "mode1"),
         "its ground at 4 bits spends",

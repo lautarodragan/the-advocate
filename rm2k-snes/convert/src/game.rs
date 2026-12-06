@@ -1037,9 +1037,8 @@ mod tests {
     /// None when the key is missing; a list of maps, and nothing else.
     #[test]
     fn veil_over_mode1_is_a_list_of_maps() {
-        let read = |text: &str| {
-            veil_over_mode1(&Project::from_text(Path::new("/nowhere"), text).unwrap())
-        };
+        let read =
+            |text: &str| veil_over_mode1(&Project::from_text(Path::new("/nowhere"), text).unwrap());
         assert!(read("").unwrap().is_empty());
         assert!(read("[graphics]\nveil_over_mode1 = []").unwrap().is_empty());
         assert_eq!(
