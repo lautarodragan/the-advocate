@@ -751,6 +751,12 @@ no:
 .proc se_msu_upload
 .a8
 .i16
+.ifdef MSU_VERSIONS
+    jsl f:msv_whole_l           ; a music entry's version: see msu_versions.s
+    bcc not_version
+    rtl
+not_version:
+.endif
     lda f:MSU_SE
     cmp #1
     bne no
@@ -932,6 +938,16 @@ byte:
 ready:
     rts
 .endproc
+
+.ifdef MSU_VERSIONS
+; For msu_versions.s, which lives in `FAR2`.
+.proc msu_a_aram_l
+.a8
+.i16
+    jsr msu_a_aram
+    rtl
+.endproc
+.endif
 
 ; For `upload_sample`, in a cartridge that needs the MSU-1: its sample is in
 ; the `.msu` —the bank in `comp_glyph + 2` is `MSU_SPILL_BANK`, and the

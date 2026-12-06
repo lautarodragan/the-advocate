@@ -192,6 +192,10 @@ pub fn parse(v: &Value, aram_end: i64) -> Result<(Job, Option<Emit>)> {
                     .get("msu_samples")
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
+                msu_versions: e
+                    .get("msu_versions")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
             })
         }
     };

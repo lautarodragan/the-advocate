@@ -105,6 +105,17 @@ fn command() -> clap::Command {
             ),
     )
     .arg(
+        Arg::new("msu_versions")
+            .long("msu-versions")
+            .action(ArgAction::SetTrue)
+            .help(
+                "each audio package's music also goes to the .msu in a version of its own, at \
+         the rate the package's ARAM allows, and the ROM uploads those when the .msu is its own \
+         and the MSU-1 tracks are missing: what `[music] samples_per_package_in_msu` turns on \
+         for every cartridge of a game, for one cartridge",
+            ),
+    )
+    .arg(
         Arg::new("enemy_hp")
             .long("enemy-hp")
             .action(ArgAction::SetTrue)
@@ -249,6 +260,7 @@ pub struct Options {
     pub no_title: bool,
     pub title_4bpp: bool,
     pub msu_everything: bool,
+    pub msu_versions: bool,
     pub enemy_hp: bool,
     pub debug_screen: bool,
     pub phasing: bool,
@@ -339,6 +351,7 @@ pub fn parse(argv: Vec<String>) -> Result<Options> {
         no_title: matches.get_flag("no_title"),
         title_4bpp: matches.get_flag("title_4bpp"),
         msu_everything: matches.get_flag("msu_everything"),
+        msu_versions: matches.get_flag("msu_versions"),
         enemy_hp: matches.get_flag("enemy_hp"),
         debug_screen: matches.get_flag("debug_screen"),
         phasing: matches.get_flag("phasing"),

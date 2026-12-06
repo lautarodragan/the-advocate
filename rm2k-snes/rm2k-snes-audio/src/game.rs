@@ -264,6 +264,18 @@ impl Game {
             .project
             .int(&["music", "effect_slots_of_first_copies"])?)
     }
+
+    /// Whether each audio package gets its own version of its music's
+    /// samples in the `.msu`: see [`crate::versions`]. A knob at rest when
+    /// it is missing —a game that says nothing is the one it always was—.
+    pub fn samples_per_package_in_msu(&self) -> Result<bool> {
+        match self.project.value(&["music", "samples_per_package_in_msu"]) {
+            Err(_) => Ok(false),
+            Ok(_) => Ok(self
+                .project
+                .boolean(&["music", "samples_per_package_in_msu"])?),
+        }
+    }
 }
 
 #[cfg(test)]

@@ -2198,6 +2198,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         // Whether the samples may travel in the `.msu`, in a cartridge
         // that needs the MSU-1: see `Emit::msu_samples` in the stage.
         msu_samples: msu_data != request::MsuData::Optional,
+        msu_versions: options.msu_versions,
     };
     let flags = rm2k_snes_audio::stage::Flags {
         place: rm2k_snes_audio::stage::Place {

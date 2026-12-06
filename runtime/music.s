@@ -1135,11 +1135,37 @@ already:
     tax
     plp
 .a8
+.ifdef MSU_VERSIONS
+    ; The pitch, for the version of the sample that is in ARAM: see
+    ; `msv_pitch_l` in msu_versions.s.
+    php
+    rep #$20
+.a16
+    lda f:music_sounds, x
+    sta f:MSV_P
+    sep #$20
+.a8
+    lda f:music_sounds + 2, x   ; its SRCN
+    jsl f:msv_pitch_l
+    plp
+    lda f:MSV_P
+    jsr mus_write
+    iny
+    lda f:MSV_P + 1
+    jsr mus_write
+    iny
+    .repeat 3, k
+    lda f:music_sounds + 2 + k, x
+    jsr mus_write
+    iny
+    .endrepeat
+.else
     .repeat 5, k
     lda f:music_sounds + k, x
     jsr mus_write
     iny
     .endrepeat
+.endif
     lda f:music_sounds + 5, x
     tyx                         ; the voice's register 8, which is ENVX
     sta f:MUS_SHADOW + 1, x
@@ -1221,6 +1247,28 @@ with_gain:
     clv
     iny
     iny                         ; PITCH_L
+.ifdef MSU_VERSIONS
+    ; For the version in ARAM of the voice's sample, whose SRCN the
+    ; shadow has two registers on: see `msv_pitch_l`.
+    lda [music]
+    jsr advance
+    sta f:MSV_P
+    lda [music]
+    jsr advance
+    sta f:MSV_P + 1
+    php
+    phx
+    tyx
+    lda f:MUS_SHADOW + 2, x
+    jsl f:msv_pitch_l
+    plx
+    plp
+    lda f:MSV_P
+    jsr mus_write
+    iny
+    lda f:MSV_P + 1
+    jsr mus_write
+.else
     lda [music]
     jsr advance
     jsr mus_write
@@ -1228,6 +1276,7 @@ with_gain:
     lda [music]
     jsr advance
     jsr mus_write
+.endif
     jmp music_frame::read
 .endproc
 

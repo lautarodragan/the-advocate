@@ -73,6 +73,7 @@ fn cartridge(name: &str) -> Cartridge {
         named_songs: Vec::new(),
         decompress_frames: c["decompress_frames"].as_f64().unwrap(),
         msu_samples: false,
+        msu_versions: false,
     }
 }
 
@@ -140,11 +141,8 @@ fn a_maps_level_and_the_titles_go_into_the_job() {
     );
 }
 
-#[test]
-/// The `.msu` reads back as one of this game's —signed, versioned— with an
-/// entry per backdrop's tiles and colours and per package's version, each
-/// the bytes it was given.
-fn the_msu_reads_back() {
+/// The fixture's backdrops and sound effect versions for the `.msu`.
+fn msu_fixture() -> (Vec<(Vec<u8>, Vec<u8>)>, Effects) {
     let game: Value = serde_json::from_str(GAME).unwrap();
     let m = &game["msu"];
     let backdrops: Vec<(Vec<u8>, Vec<u8>)> = m["backdrops"]
@@ -189,7 +187,16 @@ fn the_msu_reads_back() {
             .collect(),
         rates: Vec::new(),
     };
-    let msu = cartridge::msu(&backdrops, &quality, b"TEST").unwrap();
+    (backdrops, quality)
+}
+
+#[test]
+/// The `.msu` reads back as one of this game's —signed, versioned— with an
+/// entry per backdrop's tiles and colours and per package's version, each
+/// the bytes it was given.
+fn the_msu_reads_back() {
+    let (backdrops, quality) = msu_fixture();
+    let msu = cartridge::msu(&backdrops, &quality, None, b"TEST").unwrap();
     let entries = rm2k_snes_audio::msu_data::index(&msu.blob, b"TEST").unwrap();
     // The backdrops' tiles and colours, then each package's versions in
     // order, each entry the bytes it was given.
@@ -210,4 +217,107 @@ fn the_msu_reads_back() {
         assert_eq!(&msu.blob[at..at + length], *data, "entry {k}");
     }
     assert_eq!((msu.backdrops, msu.effects), (2, 3));
+}
+
+/// The bytes of the table `label` in a generated `.inc`: its `.byte` lines.
+fn table(inc: &str, label: &str) -> Vec<u8> {
+    let at = inc.find(&format!("{label}:")).unwrap();
+    inc[at..]
+        .lines()
+        .skip(1)
+        .take_while(|l| l.trim_start().starts_with(".byte"))
+        .flat_map(|l| {
+            l.trim_start()[".byte".len()..]
+                .split(',')
+                .map(|b| u8::from_str_radix(b.trim().trim_start_matches('$'), 16).unwrap())
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+#[test]
+/// Each package's versions of its music's samples go behind the sound
+/// effects, one entry per package that has any, in its list's order; and
+/// `msv_pkg` and `msv_list` say where each one is: per package, where its
+/// list starts and where its run starts in the `.msu`, and per entry, its
+/// version and where in the run, closed with $FF. A version that is the
+/// bank's —0— takes no bytes.
+fn each_packages_versions_go_where_its_list_says() {
+    use rm2k_snes_audio::versions::{PackageVersions, Version as SampleVersion, Versions};
+    let (backdrops, quality) = msu_fixture();
+    let version = |entry: usize, fill: u8, blocks: usize| SampleVersion {
+        entry,
+        data: vec![fill; 9 * blocks],
+        loop_block: 0,
+        rate: 16000.0,
+        factor: 4096,
+    };
+    // Entry 0 has two versions, entry 1 one, entry 2 none but the bank's.
+    let versions = Versions {
+        rows: vec![
+            version(0, 0xA0, 2),
+            version(0, 0xA1, 3),
+            version(1, 0xB0, 1),
+        ],
+        first: vec![0, 2, 3],
+        packages: vec![
+            PackageVersions {
+                name: "a".into(),
+                entries: vec![(0, 2), (1, 1), (2, 0)],
+            },
+            PackageVersions {
+                name: "b".into(),
+                entries: vec![(2, 0)],
+            },
+            PackageVersions {
+                name: "c".into(),
+                entries: vec![(0, 1)],
+            },
+        ],
+        rates: Vec::new(),
+        bank_rates: vec![16000.0; 3],
+    };
+    let plain = cartridge::msu(&backdrops, &quality, None, b"TEST").unwrap();
+    let msu = cartridge::msu(&backdrops, &quality, Some(&versions), b"TEST").unwrap();
+    let entries = rm2k_snes_audio::msu_data::index(&msu.blob, b"TEST").unwrap();
+    let before = rm2k_snes_audio::msu_data::index(&plain.blob, b"TEST").unwrap();
+    assert_eq!(
+        entries.len(),
+        before.len() + 2,
+        "a run for a and one for c, none for b"
+    );
+    assert_eq!(
+        (msu.backdrops, msu.effects),
+        (plain.backdrops, plain.effects)
+    );
+    let pkg = table(&msu.inc, "msv_pkg");
+    let list = table(&msu.inc, "msv_list");
+    assert_eq!(pkg.len(), 6 * 3);
+    let mut seen = 0;
+    for (p, package) in versions.packages.iter().enumerate() {
+        let row = &pkg[6 * p..6 * p + 6];
+        let mut at = u16::from_le_bytes([row[0], row[1]]) as usize;
+        let start = u32::from_le_bytes([row[2], row[3], row[4], row[5]]) as usize;
+        for &(e, vid) in &package.entries {
+            assert_eq!(
+                (list[at] as usize, list[at + 1] as usize),
+                (e, vid),
+                "package {p}"
+            );
+            let off = list[at + 2] as usize
+                | (list[at + 3] as usize) << 8
+                | (list[at + 4] as usize) << 16;
+            if vid != 0 {
+                let data = &versions.rows[versions.first[e] + vid - 1].data;
+                assert_eq!(
+                    &msu.blob[start + off..start + off + data.len()],
+                    data.as_slice()
+                );
+                seen += 1;
+            }
+            at += 5;
+        }
+        assert_eq!(list[at], 0xFF, "package {p}'s list is closed");
+    }
+    assert_eq!(seen, 3);
 }

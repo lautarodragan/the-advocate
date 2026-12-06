@@ -59,7 +59,7 @@ fn music_of(dir: &Path, merged: bool) -> (compile::Music, emit::Emit, Game) {
 fn the_fixture_compiles_into_everything_a_cartridge_takes() {
     let dir = scratch("whole");
     let (music, emit, game) = music_of(&dir, true);
-    let inc = emit::musicdata(&music, &emit).unwrap();
+    let inc = emit::musicdata(&music, &emit, None).unwrap();
     assert!(inc.contains("\n; Songs: "), "the line the tools read");
     let songs = emit::songs_json(&music.songs);
     assert_eq!(
@@ -184,7 +184,7 @@ fn the_music_s_sounds_take_a_whole_bank_and_no_more() {
     music.songs.extend(std::iter::repeat_n(song.clone(), added));
     let size = 6 * (before + 256 * added);
     assert!(size > 0x8000);
-    let inc = emit::musicdata(&music, &emit).unwrap();
+    let inc = emit::musicdata(&music, &emit, None).unwrap();
     // One table, with its `.block`, which is what the packing keeps in one
     // bank.
     let lines: Vec<&str> = inc.lines().collect();
@@ -193,7 +193,7 @@ fn the_music_s_sounds_take_a_whole_bank_and_no_more() {
     while 6 * music.songs.iter().map(|t| t.sounds.len()).sum::<usize>() <= 0x10000 {
         music.songs.push(song.clone());
     }
-    let error = emit::musicdata(&music, &emit).unwrap_err();
+    let error = emit::musicdata(&music, &emit, None).unwrap_err();
     assert!(
         format!("{error:?}").contains("the music's sounds go over one bank"),
         "{error:?}"

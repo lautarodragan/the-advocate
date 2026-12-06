@@ -13,6 +13,7 @@ use crate::compile::Music;
 use crate::fail::{Bad, Result};
 use crate::msu::Effects;
 use crate::msu_data;
+use crate::versions::Versions;
 use rm2k_snes_bytecode::level::Level;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -172,6 +173,9 @@ pub struct Cartridge {
     /// Whether the samples may travel in the `.msu`: in a cartridge that
     /// needs the MSU-1. See `Emit::msu_samples`.
     pub msu_samples: bool,
+    /// Whether each package's music goes to the `.msu` in a version of its
+    /// own: see `Emit::msu_versions`.
+    pub msu_versions: bool,
 }
 
 /// What was decided, which the rest of the stage prints.
@@ -414,6 +418,9 @@ pub fn plan(c: &Cartridge) -> Result<Plan> {
     if c.msu_samples {
         emit.insert("msu_samples".into(), json!(true));
     }
+    if c.msu_versions {
+        emit.insert("msu_versions".into(), json!(true));
+    }
     let mut job = Map::new();
     job.insert("songs".into(), json!(names));
     job.insert("effects".into(), json!(effects));
@@ -623,7 +630,18 @@ pub struct Msu {
 /// Which version of each sound effect goes in each package, and at which
 /// pitch it plays there, is [`crate::msu::effects`]'s. This puts them in the
 /// file.
-pub fn msu(backdrops: &[(Vec<u8>, Vec<u8>)], quality: &Effects, magic: &[u8; 4]) -> Result<Msu> {
+///
+/// With `versions`, behind the sound effects go each package's versions of
+/// its music's samples, one entry per package with them all in directory
+/// order —one seek per package, as the sound effects—, and the ROM gets
+/// where each package's start and, per package, which version of each entry
+/// it uploads and where it is in its entry. See [`crate::versions`].
+pub fn msu(
+    backdrops: &[(Vec<u8>, Vec<u8>)],
+    quality: &Effects,
+    versions: Option<&Versions>,
+    magic: &[u8; 4],
+) -> Result<Msu> {
     let mut entries: Vec<&[u8]> = backdrops
         .iter()
         .flat_map(|(t, c)| [t.as_slice(), c.as_slice()])
@@ -639,6 +657,20 @@ pub fn msu(backdrops: &[(Vec<u8>, Vec<u8>)], quality: &Effects, magic: &[u8; 4])
                 .iter()
                 .map(|&v| quality.versions[v].data.as_slice()),
         );
+    }
+    let effects = entries.len() - 2 * backdrops.len();
+    let runs: Vec<(Vec<u8>, Vec<(usize, usize, usize)>)> = match versions {
+        Some(v) => (0..v.packages.len()).map(|p| v.run(p)).collect(),
+        None => Vec::new(),
+    };
+    let mut run_entry = Vec::new();
+    for (data, _) in &runs {
+        if data.is_empty() {
+            run_entry.push(None);
+        } else {
+            run_entry.push(Some(entries.len()));
+            entries.push(data.as_slice());
+        }
     }
     let (blob, offset) = msu_data::build(&entries, backdrops.len(), magic)?;
     let signature = blob[..msu_data::SIGNATURE_SIZE].to_vec();
@@ -694,7 +726,6 @@ pub fn msu(backdrops: &[(Vec<u8>, Vec<u8>)], quality: &Effects, magic: &[u8; 4])
     if backdrop_pos.is_empty() {
         backdrop_pos = vec![0; 8];
     }
-    let effects = entries.len() - 2 * backdrops.len();
     let empty = vec![0u8; 2];
     let or_two = |d: &Vec<u8>| {
         if d.is_empty() {
@@ -703,17 +734,44 @@ pub fn msu(backdrops: &[(Vec<u8>, Vec<u8>)], quality: &Effects, magic: &[u8; 4])
             d.clone()
         }
     };
-    let blocks: Vec<String> = [
+    // Per package, where its list starts in `msv_list` and where its
+    // versions start in the `.msu`; and its list: (entry, vid, where in its
+    // run, three bytes), by entry, closed with $FF. A package's run can be
+    // more than the ARAM: it carries the versions of the songs it leaves
+    // to by a jump, each allocated alone, and those go up one at a time.
+    let (mut msv_pkg, mut msv_list) = (Vec::new(), Vec::new());
+    for ((_, at), entry) in runs.iter().zip(&run_entry) {
+        msv_pkg.extend_from_slice(&(msv_list.len() as u16).to_le_bytes());
+        let start = entry.map_or(0, |i| offset[i] as u32);
+        msv_pkg.extend_from_slice(&start.to_le_bytes());
+        for &(e, vid, off) in at {
+            msv_list.extend_from_slice(&[e as u8, vid as u8]);
+            msv_list.extend_from_slice(&(off as u32).to_le_bytes()[..3]);
+        }
+        msv_list.push(0xFF);
+    }
+    if msv_list.len() > 0x10000 {
+        return Err(Bad::new(format!(
+            "the packages' version lists go over a bank: {} B",
+            msv_list.len()
+        )));
+    }
+    let mut tables: Vec<(&str, Vec<u8>)> = vec![
         ("msu_data_signature", or_two(&signature)),
         ("msu_backdrop_pos", backdrop_pos),
         ("se_msu_pkg", or_two(&from_rows)),
         ("se_msu_rows", or_two(&rows)),
         ("se_msu_pitch_pkg", or_two(&from_heights)),
         ("se_msu_pitch", or_two(&heights)),
-    ]
-    .iter()
-    .map(|(label, data)| block(label, data))
-    .collect();
+    ];
+    if versions.is_some() {
+        tables.push(("msv_pkg", or_two(&msv_pkg)));
+        tables.push(("msv_list", or_two(&msv_list)));
+    }
+    let blocks: Vec<String> = tables
+        .iter()
+        .map(|(label, data)| block(label, data))
+        .collect();
     let inc = format!(
         "\n; The `.msu`: see `msu` in rm2k-snes-audio's cartridge.rs.\n\
          ; How many entries of the .msu are backdrops —two per backdrop,\n\
