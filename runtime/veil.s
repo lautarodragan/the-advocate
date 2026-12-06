@@ -124,7 +124,14 @@ VEIL_BG3_FLAG = $20
 VEIL_SELF_FLAG = $40
 BG3_TM      = $04
 BG3_TS      = $13
-BG3_MATH    = $44               ; CGADSUB: add, halved, on BG3
+; CGADSUB: add, halved, on BG3 and on the backdrop. PROTOTYPE
+; (cardon-veil-mode1): a mode-1 panorama leaves its most drawn colour to the
+; backdrop —`background::panorama` in Wally—, so a veil that is one shows
+; that colour through BG3's holes, and with the math off there it came out
+; raw: an opaque grey along the fog's bands. The veil of the veiled way has
+; no holes, so on it the backdrop never reaches the main screen and the bit
+; changes nothing.
+BG3_MATH    = $64
 ; A `veil3_table` record's fields: see `panorama.rs` in rm2k-snes-mapdata.
 V3_TILES    = 2
 V3_BYTES    = 5
