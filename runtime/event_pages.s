@@ -1640,6 +1640,8 @@ seek:
 .a8
     bcc seek
     ; None free: one whose move route ended gives it up, if there is one.
+    ; No slot goes back to free until the next map: `walk_may_take` counts on
+    ; it.
     jmp reclaim_slot
 ready:
     ; The slot now has an owner, so the limit goes up if it ended up above the
