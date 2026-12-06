@@ -627,7 +627,7 @@ song_current: .res 2
 ; how it is added to the cell.
 jump_dx16: .res 2
 jump_dy16: .res 2
-; And what `dibujo_del_salto` takes and returns: the position in pixels of
+; And what `jump_height_of` takes and returns: the position in pixels of
 ; whoever jumps, how much the jump has left, and how much the drawing has to
 ; be raised.
 jump_px:   .res 2

@@ -288,9 +288,9 @@ square:
     ; to the SRAM: it is the only way to address it without a pointer on the
     ; direct page, which is full.
     ;
-    ; The slot's offset travels in X: in LoROM, with the bank at $70, `lda
-    ; ranura_ofs` read the SRAM. In ExHiROM the SRAM's banks also have the
-    ; low WRAM, and the offset is zero since each slot has its bank.
+    ; The slot's offset travels in X: in LoROM, with the bank at $70, an `lda`
+    ; of the slot's offset read the SRAM. In ExHiROM the SRAM's banks also
+    ; have the low WRAM, and the offset is zero since each slot has its bank.
     jsr slot_bank
     phb
     pha

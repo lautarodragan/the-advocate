@@ -634,8 +634,7 @@ param:
     jsl f:ba_t_glyph
     jsl f:eq_parameter            ; after: with what the cursor is on
     ; And its color, `Window_EquipStatus::GetNewParameterColor`'s: equal in
-    ; white, more in the "goes up" one and less in gray. It is `pantallas.
-    ; color_del_valor_nuevo`.
+    ; white, more in the "goes up" one and less in gray.
     rep #$20
 .a16
     pla                         ; the current one

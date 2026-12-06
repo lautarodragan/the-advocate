@@ -105,8 +105,8 @@
 ; whose active page is the same as before is left alone, and its route goes on
 ; where it was; one whose page changed loads the new one's route from the
 ; start, with the turn's wait before the first command; and one whose new page
-; has no route is left with no commands. The page's speed stays in
-; `vel_por_ev` for forced move routes.
+; has no route is left with no commands. The page's speed stays in its
+; route slot, `route_ev + 17`, for forced move routes.
 ;
 ; It is two passes and not one loop inside the other: the page table is walked
 ; only once noting each event's winner, and then events are looked at one by
@@ -726,9 +726,10 @@ wait_button:
     ; the hero had in front of him. In RM2k the message stays active some eight
     ; more frames, while the close animates (easyrpg
     ; `window_message.cpp:379-403`), and with a message active the hero does
-    ; not look for events (`game_player.cpp:297`). It is enforced by
-    ; `test_la_a_que_cierra_el_
-    ; mensaje_no_le_habla_al_de_enfrente`.
+    ; not look for events (`game_player.cpp:297`). It was enforced by A
+    ; Blurred Line's `test_the_a_that_closes_the_message_does_not_talk_to_
+    ; the_one_in_front` until 2026-11-30, when it left with the stones' map;
+    ; no test covers it today.
     lda pad_a
     sta pad_a_prev
 continues:

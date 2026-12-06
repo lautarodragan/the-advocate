@@ -868,7 +868,7 @@ raw:
 
 wait_short:
     sec
-    sbc #OP_WAIT_1 - 1          ; from 1 to ESPERA_CORTA
+    sbc #OP_WAIT_1 - 1          ; from 1 to SHORT_WAIT, see stream.rs
     rep #$20
 .a16
     and #$00FF

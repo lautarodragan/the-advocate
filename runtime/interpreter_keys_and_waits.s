@@ -38,8 +38,9 @@
     ; menu or triggering events" (`game_interpreter.cpp:3403-3408`). A
     ; parallel runs before the hero, so without this the A with which the
     ; boulder engine of map 11 primes one also talked to the gate the hero was
-    ; facing. It is covered by `test_con_a_y_una_direccion_la_piedra_sale_
-    ; volando`.
+    ; facing. A Blurred Line's `test_with_a_and_a_direction_the_stone_flies`
+    ; covered it until 2026-11-30, when it left with the stones' map; no test
+    ; covers it today.
     lda pad
     sta pad_prev
     lda pad_a

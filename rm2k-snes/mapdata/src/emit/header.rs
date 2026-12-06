@@ -323,10 +323,9 @@ ACTOR_COLORS   = {ACTOR_COLORS}
 OBJ_COLORS     = {OBJ_COLORS}
 ; The hero's layer, to sort it against the NPCs.
 HERO_LAYER  = {LAYER_SAME}
-; Its object priority. $10 —below the upper layer— in every ROM
-; other than `encima`'s, which raises it to $20 to exercise priority
-; 2. No event of the game gets to exercise it: see `test_encima` in
-; test_caminar_golden.py.
+; Its object priority. $10 —below the upper layer— in every ROM. An
+; event above the hero exercises priority 2: see the test game's
+; `test_above_the_hero_by_its_page.py`.
 HERO_PRIORITY = ${OBJ_PRIORITY:02X}
 ; An event's object priority by its page's layer —above the hero, or
 ; any other—, which an NPC row's attributes already carry: the page

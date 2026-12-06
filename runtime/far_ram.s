@@ -798,8 +798,8 @@ WMADDH   = $2183
 ; attribute byte— and the hero's arrives as HERO_PRIORITY in mapdata.inc.
 ; Having them here as well was the usual duplication: two sides that can be
 ; wrong the same way and a comparison that gives zero. The hero's is $10 in
-; every ROM except `snes-encima`'s, which raises it to $20 to exercise
-; priority 2.
+; every ROM; until 2026-11-29 A Blurred Line's `above` case (`snes-encima`
+; before 2026-10-12) raised it to $20 to exercise priority 2.
 
 ; RM2k poses are 24x32 and the SNES has no such size, so the 32x32 object is
 ; used and a bit is left over on the sides. The OBSEL value, which carries

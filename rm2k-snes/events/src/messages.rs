@@ -809,7 +809,8 @@ impl Messages {
     /// The escape tail comes off **here** —see `escape_tail`— and not in the
     /// compiler, so that everyone who builds a box goes through the same
     /// place: the game's `ShowMessage`s and those of the test pages —which
-    /// is how this is tested: `autocierre` in the suite— and a
+    /// is how this is tested: the test game's `auto-close`, in
+    /// `test_box_waits.py`— and a
     /// `ShowChoice`'s options.
     ///
     /// Trimming to what fits in a line is done after the tail and before
