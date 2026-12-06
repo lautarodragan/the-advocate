@@ -879,7 +879,29 @@ fn on_a_layer(done: &Converted) -> bool {
 /// it fits: the panorama, the map and the veil, each in a layer of mode 1.
 /// If not, it goes as it would, and the veil is left out; why is in
 /// [`Converted::tried`], as `veiled: …`.
+///
+/// A way for a veil's map —[`UnderTheVeil`]— asked of a map that ends up
+/// without one as its panorama —none, or its own panorama seen— is the
+/// caller's mistake, and an error rather than ignored. Said here and not
+/// in [`convert`], which sees a map whose own panorama goes hidden first
+/// with that panorama, and only then without it, under the veil.
 pub fn draw_converted(game: &Game, request: &LayersRequest) -> Result<(Drawn, Converted)> {
+    let (drawn, done) = draw_converted_ways(game, request)?;
+    let asked = request
+        .panorama
+        .as_ref()
+        .is_some_and(|b| b.under_the_veil != UnderTheVeil::Flattened);
+    if asked && !drawn.panorama.as_ref().is_some_and(|p| p.veil) {
+        return Err(Bad::new(format!(
+            "map {}: asked for its veil over mode 1, and it has no veil",
+            request.map
+        )));
+    }
+    Ok((drawn, done))
+}
+
+/// [`draw_converted`], each way.
+fn draw_converted_ways(game: &Game, request: &LayersRequest) -> Result<(Drawn, Converted)> {
     if request.panorama.as_ref().and_then(|b| b.way) == Some(Way::Veiled) {
         let drawn = draw(game, request)?;
         let done = veiled(&drawn, request).map_err(|why| {
@@ -946,18 +968,6 @@ fn draw_converted_own(game: &Game, request: &LayersRequest) -> Result<(Drawn, Co
 }
 
 fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
-    // A way for a veil's map, asked of a map that is not one: the caller's
-    // mistake, said rather than ignored.
-    if let Some(b) = &request.panorama {
-        if b.under_the_veil != UnderTheVeil::Flattened
-            && !drawn.panorama.as_ref().is_some_and(|p| p.veil)
-        {
-            return Err(Bad::new(format!(
-                "map {}: asked for its veil over mode 1, and it has no veil",
-                request.map
-            )));
-        }
-    }
     let (Some(p), Some(budget)) = (&drawn.panorama, &request.panorama) else {
         // With the rows its substitutions need, if it has them: they are cut
         // off again in `blocks`.

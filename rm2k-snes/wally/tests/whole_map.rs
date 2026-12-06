@@ -1242,5 +1242,21 @@ fn a_veil_goes_over_mode1_when_asked_or_says_why_not() {
         "its ground at 4 bits spends",
     );
     refused(ask(&own, false, false, "mode1"), "it has no veil");
+    // And a map with a panorama of its own that it covers everywhere,
+    // which goes hidden and leaves the veil in its place —Vampires Dawn's
+    // Schauerwald—: seen with its panorama first, then without, under the
+    // veil, over mode 1 as asked.
+    write(
+        &pictures.join("Panorama/pano.png"),
+        &picture_of(320, 240, |x, y| {
+            [10, (y % 5 * 40) as u8, (x % 3 * 40) as u8, 255]
+        }),
+    );
+    map["parallax_flag"] = json!(true);
+    map["parallax_name"] = json!("pano");
+    std::fs::write(&path, map.to_string()).unwrap();
+    let hidden = layers(&ask(&own, true, false, "mode1"));
+    assert_eq!(hidden["panorama_way"], json!("mode1"));
+    assert_eq!(hidden["panorama"]["veil"], json!(true));
     std::fs::remove_dir_all(&dir).unwrap();
 }
