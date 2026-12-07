@@ -738,7 +738,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     // the map is missing. Only the boot map stops the conversion.
     let mut left_out = Vec::new();
     infos.retain(|m| {
-        let ram = m.blocks.len() + m.block_pass.len();
+        let ram = m.blocks.len() + m.block_pass.len() + m.block_shade.len();
         let blocks = m.blocks.len() / rm2k_snes_mapdata::materials::BLOCK_BYTES;
         if rm2k_snes_mapdata::materials::cell_bytes(m.cells.len() / 2, blocks, ram).is_some()
             || ram <= rm2k_snes_mapdata::materials::BEHIND_ROOM
@@ -1202,7 +1202,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             rm2k_snes_mapdata::materials::code_behind_grid(
                 m.cells.len() / 2,
                 m.blocks.len() / rm2k_snes_mapdata::materials::BLOCK_BYTES,
-                m.blocks.len() + m.block_pass.len(),
+                m.blocks.len() + m.block_pass.len() + m.block_shade.len(),
                 code,
             )
         };

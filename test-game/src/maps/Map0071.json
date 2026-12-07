@@ -1,0 +1,244 @@
+{
+  "chipset_id": 1,
+  "width": 40,
+  "height": 30,
+  "events": [
+    {
+      "id": 1,
+      "name": "Blot",
+      "x": 10,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Shade",
+          "character_index": 0,
+          "character_direction": "down",
+          "translucent": true,
+          "layer": "above",
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Blot",
+      "x": 10,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Shade",
+          "character_index": 0,
+          "character_direction": "down",
+          "translucent": true,
+          "layer": "above",
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Blot",
+      "x": 9,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Shade",
+          "character_index": 0,
+          "character_direction": "down",
+          "translucent": true,
+          "layer": "above",
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Blot",
+      "x": 11,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Shade",
+          "character_index": 0,
+          "character_direction": "down",
+          "translucent": true,
+          "layer": "above",
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Blot",
+      "x": 34,
+      "y": 21,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Shade",
+          "character_index": 0,
+          "character_direction": "down",
+          "translucent": true,
+          "layer": "above",
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Blot",
+      "x": 35,
+      "y": 22,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Shade",
+          "character_index": 0,
+          "character_direction": "down",
+          "translucent": true,
+          "layer": "above",
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Blot",
+      "x": 33,
+      "y": 24,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Shade",
+          "character_index": 0,
+          "character_direction": "down",
+          "translucent": true,
+          "layer": "above",
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Blot",
+      "x": 2,
+      "y": 27,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Shade",
+          "character_index": 0,
+          "character_direction": "down",
+          "translucent": true,
+          "layer": "above",
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Beam",
+      "x": 13,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Shade",
+          "character_index": 1,
+          "character_direction": "down",
+          "translucent": true,
+          "layer": "above",
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Beam",
+      "x": 14,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Shade",
+          "character_index": 1,
+          "character_direction": "down",
+          "translucent": true,
+          "layer": "above",
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Beam",
+      "x": 34,
+      "y": 19,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Shade",
+          "character_index": 1,
+          "character_direction": "down",
+          "translucent": true,
+          "layer": "above",
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Beam",
+      "x": 6,
+      "y": 20,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Shade",
+          "character_index": 1,
+          "character_direction": "down",
+          "translucent": true,
+          "layer": "above",
+          "move_type": "stationary"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Watcher",
+      "x": 10,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "character_direction": "up",
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "ShowMessage",
+              "string": "Under the shade."
+            },
+            {
+              "code": "TintScreen",
+              "parameters": [
+                60,
+                70,
+                140,
+                100,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

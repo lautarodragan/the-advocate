@@ -196,6 +196,11 @@ pub struct Converted {
     /// The veil in BG3, at 2 bits, on a map whose panorama goes
     /// `Way::Veiled`: see [`crate::background::veiled`].
     pub veil: Option<Panorama>,
+    /// The shades in BG3, at 2 bits, on a map that has some and no
+    /// panorama: the map goes in mode 1 and the colour math blends them
+    /// over it. Its tilemap is the whole map's, which the blocks carry. See
+    /// `decor::shades` and [`crate::background::mode1`].
+    pub shade: Option<Panorama>,
 }
 
 /// A map's panorama as the conversion is asked for it: the stretch of it the
@@ -212,6 +217,9 @@ pub struct PanoramaAsk<'a> {
     /// its palettes keep: see `request::VeilDither`. `None` for any other
     /// panorama.
     pub dither: Option<adeleine::Dither>,
+    /// Whether `picture` is no panorama but the map's shades, in mode 1:
+    /// see [`Converted::shade`].
+    pub shade: bool,
 }
 
 /// Both layers together, which is the only way to split colour memory well.
@@ -374,6 +382,7 @@ pub fn convert_with(
         dropped: Vec::new(),
         unseen: false,
         veil: None,
+        shade: None,
         pictures,
     })
 }
@@ -719,6 +728,7 @@ mod tests {
             tiles: 64,
             extras: vec![&many],
             dither: None,
+            shade: false,
         };
         let done = convert_with(&layers, 0, Some(&ask)).unwrap();
         let p = done.panorama.as_ref().unwrap();

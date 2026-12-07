@@ -194,10 +194,13 @@ pub fn panorama_table(out: &mut Inc, maps: &[Map], msu: bool) -> Result<()> {
     if over_mode1 {
         out.line("veil_over_mode1_maps = 1");
     }
+    // A map with shades blends them as a veil with holes: see `shade.s`.
+    let shades = maps.iter().any(|m| m.shade.is_some());
     if maps
         .iter()
         .any(|m| m.panorama.as_ref().is_some_and(|p| p.veil))
         || bg3
+        || shades
     {
         out.line("veil_maps = 1");
     }
@@ -440,6 +443,119 @@ pub fn panorama_table(out: &mut Inc, maps: &[Map], msu: bool) -> Result<()> {
         out.constant("VEIL3_STRIDE", VEIL3_STRIDE);
         out.ended("veil3_table", VEIL3_STRIDE, &veils);
     }
+    if shades {
+        shade_table(out, maps, msu)?;
+    }
+    Ok(())
+}
+
+/// A `shade_table` record's size.
+pub const SHADE_STRIDE: usize = 17;
+
+/// The maps with shades —see [`crate::request::Shade`]— in `shade_table`,
+/// which `shade.s` in the runtime reads, and their tiles, an LZ2 stream
+/// each, which may travel in the `.msu` with `msu`:
+///
+/// ```text
+///   +0  word   the map's index in `map_table`; $FFFF ends the table
+///   +2  long   its 2-bit tiles, an LZ2 stream
+///   +5  word   their bytes
+///   +7  word   the VRAM word they go to
+///   +9  word   where its blocks' BG3 cells start, from the block table's
+///              pointer: behind the table and the passability, see
+///              `materials::map_ram`
+///   +11 byte   BG3SC
+///   +12 byte   BG34NBA
+///   +13 word   the tilemap word of a cell with no shade
+///   +15 word   BG3's tilemap in VRAM, a multiple of 2048 words
+/// ```
+///
+/// A map that loops, that swaps ChipSets, or whose grid stays in the
+/// cartridge cannot have them: the runtime streams BG3 from the blocks in
+/// WRAM in `build_column` and `build_row`, which those do not go through or
+/// change under it. The converter does not ask for them there.
+fn shade_table(out: &mut Inc, maps: &[Map], msu: bool) -> Result<()> {
+    out.line("shade_maps = 1");
+    out.constant("SHADE_STRIDE", SHADE_STRIDE);
+    let mut raw: Vec<&[u8]> = Vec::new();
+    for map in maps {
+        if let Some(s) = &map.shade {
+            if !raw.contains(&s.tiles.as_slice()) {
+                raw.push(&s.tiles);
+            }
+        }
+    }
+    let streams = compress::compress_many(&raw)?;
+    let mut labels: Vec<(&[u8], String)> = Vec::new();
+    let mut records = Vec::new();
+    for (number, map) in maps.iter().enumerate() {
+        let Some(s) = &map.shade else { continue };
+        let layout = crate::record::layout_of(map)?;
+        let pieces = layout.shade.ok_or_else(|| {
+            Bad::new(format!(
+                "map {}: it has shades and its layout {} has no room for them",
+                map.id, layout.name
+            ))
+        })?;
+        let why_not = if map.wrap[0] || map.wrap[1] {
+            Some("it loops")
+        } else if !map.variants.is_empty() {
+            Some("its pages swap ChipSets")
+        } else if map.grid_in_rom() {
+            Some("its grid stays in the cartridge")
+        } else {
+            None
+        };
+        if let Some(why) = why_not {
+            return Err(Bad::new(format!(
+                "map {}: it has shades and {why}: the runtime cannot stream them",
+                map.id
+            )));
+        }
+        let blocks = map.blocks.len() / crate::materials::BLOCK_BYTES;
+        if map.block_shade.len() != blocks * 8 {
+            return Err(Bad::new(format!(
+                "map {}: {} bytes of shade cells for {blocks} blocks, and they go eight a block",
+                map.id,
+                map.block_shade.len()
+            )));
+        }
+        let count = s.tiles.len() / 16;
+        if count > pieces.tiles.count as usize || s.tiles.len() > LZ2_CAP_PANORAMA {
+            return Err(Bad::new(format!(
+                "map {}: {count} shade tiles, and its layout {} holds {}",
+                map.id, layout.name, pieces.tiles.count
+            )));
+        }
+        let k = raw
+            .iter()
+            .position(|r| *r == s.tiles.as_slice())
+            .expect("collected above");
+        let label = match labels.iter().find(|(r, _)| *r == raw[k]) {
+            Some((_, l)) => l.clone(),
+            None => {
+                let label = format!("shade_tiles_{number}");
+                out.msu_block(&label, &streams[k], msu);
+                labels.push((raw[k], label.clone()));
+                label
+            }
+        };
+        let behind = map.blocks.len() + map.block_pass.len();
+        let bg3sc = ((pieces.map / 0x400) << 2) | vram::MAP_LAYOUT;
+        let bg34nba = pieces.base / 0x1000;
+        records.push(format!(
+            "    ; --- map {} {:?}: {count} shade tiles in {} ---\n    .word {number}\n    .byte {}\n    .word {}\n    .word ${:04X}\n    .word {behind}\n    .byte ${bg3sc:02X}, ${bg34nba:02X}\n    .word ${:04X}\n    .word ${:04X}",
+            map.id,
+            map.name,
+            layout.name,
+            pointer(&label),
+            s.tiles.len(),
+            pieces.tiles.base,
+            s.blank,
+            pieces.map
+        ));
+    }
+    out.ended("shade_table", SHADE_STRIDE, &records);
     Ok(())
 }
 
@@ -636,8 +752,7 @@ pub fn paint_table(out: &mut Inc, maps: &[Map]) -> Result<()> {
         // The runtime keeps its queue and the cells it gathers at the end
         // of the grid's bank: the grid and what lives behind it have to end
         // before. See `PAINT_Q` in `painted.s`.
-        let in_wram =
-            map.grid().len() + map.blocks.len() + map.block_pass.len() + map.block_terrain.len();
+        let in_wram = map.grid().len() + map.ram_len() + map.block_terrain.len();
         if in_wram > crate::materials::PAINT_ROOM {
             return Err(Bad::new(format!(
                 "map {}: it is painted and its grid takes {in_wram} bytes of WRAM, past the painted maps' queue",

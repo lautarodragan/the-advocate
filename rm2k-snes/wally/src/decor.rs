@@ -21,18 +21,16 @@
 //! * **above the hero, opaque**: into the layer above, over its tiles —RM2k
 //!   draws those events over the ChipSet's tiles that go above the hero—, so
 //!   the characters walk under it;
-//! * **above the hero, translucent** —a shadow, a beam of light—: blended
-//!   into both layers, over what each draws there, so that the map looks as
-//!   RM2k draws it; the characters walk **over** it, not through it. A
-//!   blend into the layer above alone would hide the hero under a copy of
-//!   the ground, and one dithered there would checker the ground: the
-//!   choice is taro's to make, and this is the one that draws the map right.
-//!   Where the blend's shades do not fit, the blend is drawn with the
-//!   colours the map already has, its palette's or its 8x8 tile's
-//!   ([`Decoration::snapped`]), and only if that does not fit either,
-//!   dithered;
+//! * **above the hero, translucent** —a shadow, a beam of light—: a
+//!   **shade**, not painted. It goes to a layer of its own, BG3, which the
+//!   console's colour math blends over the map at half —see
+//!   [`Decoration::shade`] and [`shades`]—; on a map that cannot have that
+//!   layer it is not drawn at all. Painted into the map's tiles, its blend
+//!   brought colours the tiles had no room for, and what was drawn instead
+//!   —the map's own colours, or a dither— looked like broken tiles: taro's,
+//!   on 2026-12-07, in `vampires-dawn-lights-and-shadows-over-the-hero`;
 //! * **above the hero, translucent, with commands** —a shadow that is also
-//!   a door—: painted the same, and it stays an event with no row,
+//!   a door—: a shade the same, and it stays an event with no row,
 //!   [`Decoration::pages`].
 //!
 //! * **above the hero, opaque, on a map whose layer above shares BG1 with
@@ -57,14 +55,12 @@ use crate::fail::Result;
 use crate::pieces::LAYER_ABOVE;
 use crate::sheets::Drawer;
 use crate::sprites::split::DITHER_SUFFIX;
-use adeleine::Color;
 use rm2k_render::{Family, Layers, Picture};
 use rm2k_rules::charset::{character_origin, OFFSET_X, OFFSET_Y, POSE_HEIGHT, POSE_WIDTH};
 use rm2k_rules::chipset::TILE;
 use rm2k_rules::event::TRANSLUCENT_OPACITY;
 use rm2k_rules::passability::{cell, ABOVE, ALL};
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 
 /// `ShowBattleAnimation`, `ChangeEventLocation`, `TradeEventLocations`,
 /// `FlashSprite`, `MoveEvent` and `ConditionalBranch`, liblcf's codes: the
@@ -148,151 +144,15 @@ pub struct Decoration {
     /// hero's pixel and loses it to BG1, which draws the piece in the
     /// background's colours. Nobody under it, the mask is never seen.
     pub mask: bool,
-    /// For a translucent one whose blend does not fit: the colours each
-    /// pixel of the map may take, those its layer already has, and the
-    /// blend is drawn with the nearest of them. See [`Decoration::snapped`].
-    pub snap: Option<Rc<Snap>>,
     /// A translucent one whose page has commands —a shadow that is also a
     /// door—: its looks are painted as any decoration's and its row goes,
     /// but it stays an event, its page in the table, triggered as an
     /// invisible one is.
     pub pages: bool,
-}
-
-/// The colours a converted map already draws each pixel of its layers
-/// with: what a translucent decoration's blend is brought to when its own
-/// shades do not fit. See [`Decoration::snapped`].
-#[derive(PartialEq, Eq)]
-pub struct Snap {
-    pub lower: Palettes,
-    /// `None` where the conversion has no layer above of its own.
-    pub upper: Option<Palettes>,
-    /// Whether each pixel takes only the colours its own 8x8 tile already
-    /// has, instead of its palette's: see [`tile_nearest`].
-    pub tile: bool,
-}
-
-// By hand: the pixels are a map's, and a decoration is printed whole.
-impl std::fmt::Debug for Snap {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "Snap({}x{}, tile {})",
-            self.lower.width, self.lower.height, self.tile
-        )
-    }
-}
-
-/// [`adeleine::lab`], of the 32,768 colours, each worked out once.
-fn lab_of(color: Color) -> [i64; 3] {
-    thread_local! {
-        static LABS: Vec<[i64; 3]> = (0..1usize << 15)
-            .map(|i| adeleine::lab([(i & 31) as u8, (i >> 5 & 31) as u8, (i >> 10) as u8]))
-            .collect();
-    }
-    let i = color[0] as usize | (color[1] as usize) << 5 | (color[2] as usize) << 10;
-    LABS.with(|labs| labs[i])
-}
-
-/// The colour of the 8x8 tile of `picture` around `(x, y)` nearest `color`,
-/// in Lab, among those the tile draws. At 4 bits a pixel the colour memory
-/// is fifteen colours a palette, and which tiles share one Adeleine decides
-/// again with every conversion: a tile that takes a colour of its palette
-/// it did not have changes the problem, and on Asgars Schloss (Vampires
-/// Dawn's map 28) the packing that came out merged a quarter more of the
-/// ground than without its shadows. A tile drawn only with its own colours
-/// asks nothing new of any palette.
-fn tile_nearest(picture: &Picture, x: usize, y: usize, color: Color) -> Option<Color> {
-    let (x0, y0) = (x & !7, y & !7);
-    let lab = lab_of(color);
-    let mut best: Option<(i64, Color)> = None;
-    for ty in y0..(y0 + 8).min(picture.height) {
-        for tx in x0..(x0 + 8).min(picture.width) {
-            let at = (ty * picture.width + tx) * 4;
-            if picture.rgba[at + 3] == 0 {
-                continue;
-            }
-            let c: Color = [0, 1, 2].map(|k| picture.rgba[at + k] >> 3);
-            let l = lab_of(c);
-            let d = (0..3).map(|k| (l[k] - lab[k]).pow(2)).sum::<i64>();
-            let key = (d, c);
-            if best.is_none_or(|b| key < b) {
-                best = Some(key);
-            }
-        }
-    }
-    best.map(|(_, c)| c)
-}
-
-/// One layer's colours, pixel by pixel: [`Snap`].
-#[derive(PartialEq, Eq)]
-pub struct Palettes {
-    pub width: usize,
-    pub height: usize,
-    /// Each pixel's palette, an index into `choices`.
-    pub palette: Vec<u16>,
-    /// Each palette's colours, 15-bit, with their Lab: the colours of that
-    /// palette the layer draws somewhere. The last one is all of them,
-    /// for a pixel the layer drew nothing on.
-    pub choices: Vec<Vec<(Color, [i64; 3])>>,
-}
-
-impl Palettes {
-    /// From a converted layer, as indices of colour memory: at 4 bits a
-    /// pixel each 16 entries are a palette, and a pixel can only take the
-    /// colours of its tile's; at 8 bits, any the layer has.
-    pub fn new(picture: &voodoo::grid::Picture, bpp: usize) -> Palettes {
-        let size = if bpp == 4 { 16 } else { 256 };
-        let groups = 256 / size;
-        let mut used = vec![BTreeSet::new(); groups + 1];
-        for &i in &picture.pixels {
-            let i = i as usize;
-            if i.is_multiple_of(size) {
-                continue;
-            }
-            if let Some(Some(c)) = picture.colors.get(i) {
-                let c: Color = [c.0, c.1, c.2];
-                used[i / size].insert(c);
-                used[groups].insert(c);
-            }
-        }
-        let palette = picture
-            .pixels
-            .iter()
-            .map(|&i| {
-                let i = i as usize;
-                (if i.is_multiple_of(size) {
-                    groups
-                } else {
-                    i / size
-                }) as u16
-            })
-            .collect();
-        let choices = used
-            .into_iter()
-            .map(|set| set.into_iter().map(|c| (c, adeleine::lab(c))).collect())
-            .collect();
-        Palettes {
-            width: picture.width,
-            height: picture.height,
-            palette,
-            choices,
-        }
-    }
-
-    /// The colour of pixel `(x, y)`'s palette nearest `color`, in Lab;
-    /// `None` if the pixel is outside the layer or its palette has none.
-    fn nearest(&self, x: usize, y: usize, color: Color) -> Option<Color> {
-        if x >= self.width || y >= self.height {
-            return None;
-        }
-        let choices = &self.choices[self.palette[y * self.width + x] as usize];
-        let lab = adeleine::lab(color);
-        choices
-            .iter()
-            .min_by_key(|(c, l)| ((0..3).map(|k| (l[k] - lab[k]).pow(2)).sum::<i64>(), *c))
-            .map(|&(c, _)| c)
-    }
+    /// A translucent one above the hero: drawn in BG3 with its own colours
+    /// and blended by the colour math, never painted into the map. See the
+    /// module's top, and `runtime/shade.s` in the-advocate.
+    pub shade: bool,
 }
 
 impl Decoration {
@@ -312,23 +172,6 @@ impl Decoration {
                 ..self.clone()
             },
             None => self.clone(),
-        }
-    }
-
-    /// The same event blended as RM2k blends it, and each pixel of the
-    /// blend brought to the nearest colour its layer already draws that
-    /// pixel's tile with: no colour new to the map, so it costs the ground
-    /// none, and no dither. A shade over grass is drawn with the darkest
-    /// greens the grass's palette has; where it has none dark enough, it is
-    /// lighter than RM2k's. taro's, on 2026-12-04: the shades under the
-    /// hero, and without dithering.
-    pub fn snapped(&self, snap: &Rc<Snap>) -> Decoration {
-        if !self.translucent {
-            return self.clone();
-        }
-        Decoration {
-            snap: Some(snap.clone()),
-            ..self.clone()
         }
     }
 
@@ -451,8 +294,8 @@ pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Ve
                 sheet: format!("{}{}", crate::sprites::split::TILE_PREFIX, map.chipset),
                 dithered: None,
                 mask: false,
-                snap: None,
                 pages: false,
+                shade: false,
             });
             continue;
         }
@@ -510,8 +353,8 @@ pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Ve
             sheet: name.to_string(),
             dithered,
             mask: false,
-            snap: None,
             pages: commands,
+            shade: page.layer == LAYER_ABOVE && translucent,
         });
     }
     out.sort_by_key(|d| (d.layer, d.y, d.x, d.id));
@@ -521,16 +364,8 @@ pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Ve
 /// `frame` painted on `picture` at the cell of `d`; with `drawn_only`, only
 /// over the pixels `picture` draws, as a translucent one above the hero is
 /// over the layer above's tiles —where it has none, the one below shows,
-/// and it is painted there—. A translucent one with `snap` is brought to its
-/// colours: see [`Decoration::snapped`].
-fn paint(
-    picture: &mut Picture,
-    d: &Decoration,
-    frame: &Picture,
-    drawn_only: bool,
-    snap: Option<&Snap>,
-    upper: bool,
-) {
+/// and it is painted there—.
+fn paint(picture: &mut Picture, d: &Decoration, frame: &Picture, drawn_only: bool) {
     let alpha = TRANSLUCENT_OPACITY as u32;
     let (x0, y0) = (
         d.x * TILE as i64 + OFFSET_X as i64,
@@ -555,29 +390,10 @@ fn paint(
                 continue;
             }
             if d.translucent {
-                let rgb = [0, 1, 2].map(|c| {
+                for c in 0..3 {
                     let (over, under) = (frame.rgba[at + c] as u32, picture.rgba[to + c] as u32);
-                    ((over * alpha + under * (255 - alpha)) / 255) as u8
-                });
-                let blend = rgb.map(|v| v >> 3);
-                // Before the pixel is written: by the tile, its own colour
-                // is one the tile has.
-                let (x, y) = (x as usize, y as usize);
-                let snapped = match snap {
-                    Some(s) if s.tile => tile_nearest(picture, x, y, blend),
-                    Some(s) => (if upper {
-                        s.upper.as_ref()
-                    } else {
-                        Some(&s.lower)
-                    })
-                    .and_then(|p| p.nearest(x, y, blend)),
-                    None => None,
-                };
-                let rgb = match snapped {
-                    Some(c) => c.map(|v| v << 3 | v >> 2),
-                    None => rgb,
-                };
-                picture.rgba[to..to + 3].copy_from_slice(&rgb);
+                    picture.rgba[to + c] = ((over * alpha + under * (255 - alpha)) / 255) as u8;
+                }
                 picture.rgba[to + 3] = 255;
             } else {
                 picture.rgba[to..to + 4].copy_from_slice(&frame.rgba[at..at + 4]);
@@ -602,13 +418,13 @@ pub fn compose(layers: &mut Layers, decor: &[Decoration]) {
         layers.variants.insert(0, (Family::Water, clean));
     }
     let each = |picture: &mut Picture, step: usize| {
-        for d in decor.iter().filter(|d| !d.upper) {
+        for d in decor.iter().filter(|d| !d.upper && !d.shade) {
             let frame = if d.animated() {
                 &d.frames[step]
             } else {
                 &d.frames[0]
             };
-            paint(picture, d, frame, false, d.snap.as_deref(), false);
+            paint(picture, d, frame, false);
         }
     };
     each(&mut layers.lower, 0);
@@ -621,143 +437,35 @@ pub fn compose(layers: &mut Layers, decor: &[Decoration]) {
     // opaque one over them, a translucent one only where they draw. A mask
     // is not: it went into the lower layer above, the last of them, since
     // it sorts after every layer below the hero.
-    for d in decor.iter().filter(|d| d.layer == LAYER_ABOVE && !d.mask) {
-        paint(
-            &mut layers.upper,
-            d,
-            &d.frames[0],
-            !d.upper,
-            d.snap.as_deref(),
-            true,
-        );
+    for d in decor
+        .iter()
+        .filter(|d| d.layer == LAYER_ABOVE && !d.mask && !d.shade)
+    {
+        paint(&mut layers.upper, d, &d.frames[0], !d.upper);
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A translucent black shade on cell (0, 0) of a light grey cell.
-    fn shade() -> (Picture, Decoration) {
-        let ground = Picture {
-            width: 16,
-            height: 16,
-            rgba: [200, 200, 200, 255].repeat(256),
-        };
-        let (w, h) = (POSE_WIDTH as usize, POSE_HEIGHT as usize);
-        let mut frame = Picture {
-            width: w,
-            height: h,
-            rgba: vec![0; w * h * 4],
-        };
-        for y in 16..32 {
-            for x in 4..20 {
-                frame.rgba[(y * w + x) * 4..][..4].copy_from_slice(&[0, 0, 0, 255]);
-            }
-        }
-        let d = Decoration {
-            event: Some(0),
-            id: 1,
-            x: 0,
-            y: 0,
-            layer: LAYER_ABOVE,
-            upper: false,
-            frames: vec![frame],
-            translucent: true,
-            sheet: "Shade".to_string(),
-            dithered: None,
-            mask: false,
-            snap: None,
-            pages: false,
-        };
-        (ground, d)
+/// The shades of `decor` —[`Decoration::shade`]— drawn over a transparent
+/// picture of `width` by `height` pixels, each with its own colours and
+/// opaque where its pose draws, in the order RM2k stacks them: what goes
+/// to BG3, where the colour math blends it over the map at half. `None`
+/// without any.
+pub fn shades(decor: &[Decoration], width: usize, height: usize) -> Option<Picture> {
+    let shades: Vec<&Decoration> = decor.iter().filter(|d| d.shade).collect();
+    if shades.is_empty() {
+        return None;
     }
-
-    #[test]
-    fn a_snapped_blend_takes_the_nearest_colour_of_each_pixels_palette() {
-        // The converted cell at 4 bits: its left half in palette 0, which
-        // has a dark grey, its right half in palette 1, which has nearly a
-        // black. RM2k's blend, 160 of black over 200, is 74: the left half
-        // is drawn with the dark grey, the right with the near black, and
-        // neither with a colour its palette does not have.
-        let (mut ground, d) = shade();
-        let mut colors = vec![None; 256];
-        colors[1] = Some((25, 25, 25));
-        colors[2] = Some((12, 12, 12));
-        colors[17] = Some((25, 25, 25));
-        colors[18] = Some((3, 3, 3));
-        let pixels = (0..256)
-            .map(|i| {
-                let row = i / 16 % 2;
-                if i % 16 < 8 {
-                    [1u8, 2][row]
-                } else {
-                    [17u8, 18][row]
-                }
-            })
-            .collect();
-        let converted = voodoo::Picture {
-            width: 16,
-            height: 16,
-            pixels,
-            colors,
+    let mut picture = Picture {
+        width,
+        height,
+        rgba: vec![0; width * height * 4],
+    };
+    for d in shades {
+        let opaque = Decoration {
+            translucent: false,
+            ..d.clone()
         };
-        let snap = snap(Palettes::new(&converted, 4), false);
-        let mut plain = ground.clone();
-        paint(&mut plain, &d, &d.frames[0], false, None, false);
-        assert_eq!(plain.rgba[..3], [74, 74, 74]);
-        paint(&mut ground, &d, &d.frames[0], false, Some(&snap), false);
-        assert_eq!(ground.rgba[..3], [99, 99, 99]);
-        assert_eq!(ground.rgba[15 * 4..][..3], [24, 24, 24]);
+        paint(&mut picture, &opaque, &d.frames[0], false);
     }
-
-    #[test]
-    fn at_8_bits_any_colour_of_the_layer_will_do() {
-        let (mut ground, d) = shade();
-        let mut colors = vec![None; 256];
-        colors[1] = Some((25, 25, 25));
-        colors[200] = Some((9, 9, 10));
-        let pixels = (0..256).map(|i| if i == 255 { 200 } else { 1 }).collect();
-        let converted = voodoo::Picture {
-            width: 16,
-            height: 16,
-            pixels,
-            colors,
-        };
-        let snap = snap(Palettes::new(&converted, 8), false);
-        paint(&mut ground, &d, &d.frames[0], false, Some(&snap), false);
-        assert_eq!(ground.rgba[..3], [74, 74, 82]);
-    }
-
-    fn snap(lower: Palettes, tile: bool) -> Snap {
-        Snap {
-            lower,
-            upper: None,
-            tile,
-        }
-    }
-
-    #[test]
-    fn by_the_tile_a_pixel_takes_only_what_its_8x8_already_has() {
-        // The left 8x8 tiles light grey with one dark pixel, the right ones
-        // light grey alone: with the tile's colours the left half of the
-        // shade is the dark pixel's colour, and the right half, with
-        // nothing darker to take, keeps the ground's.
-        let (mut ground, d) = shade();
-        for y in [0, 8] {
-            ground.rgba[(y * 16) * 4..][..3].copy_from_slice(&[96, 96, 96]);
-        }
-        let mut colors = vec![None; 256];
-        colors[1] = Some((25, 25, 25));
-        let converted = voodoo::Picture {
-            width: 16,
-            height: 16,
-            pixels: vec![1; 256],
-            colors,
-        };
-        let snap = snap(Palettes::new(&converted, 4), true);
-        paint(&mut ground, &d, &d.frames[0], false, Some(&snap), false);
-        assert_eq!(ground.rgba[(16 + 1) * 4..][..3], [99, 99, 99]);
-        assert_eq!(ground.rgba[(16 + 9) * 4..][..3], [206, 206, 206]);
-    }
+    Some(picture)
 }

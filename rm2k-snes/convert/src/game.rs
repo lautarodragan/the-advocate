@@ -364,11 +364,12 @@ pub struct Game {
     /// instead of its own background, by its name —see
     /// [`Game::window_background`]—.
     pub window_backgrounds: BTreeMap<String, WindowBackground>,
-    /// `[graphics] decorative_events`: whether the events that are only a
-    /// drawing are painted into the background and stop being events. Off
-    /// when the key is missing: it changes the map of any game that has
-    /// them, and a game opts in.
-    pub decorative: bool,
+    /// `[graphics] decorative_events`: on which maps the events that are
+    /// only a drawing are painted into the background and stop being
+    /// events —`true` every map, a list only those—. Off when the key is
+    /// missing: it changes the map of any game that has them, and a game
+    /// opts in.
+    pub decorative: OnMaps,
     /// `[graphics] baked_events`: on which maps the still events that
     /// change pose —a floor switch, a chest— are drawn into the background's
     /// cells, a block per pose, instead of as objects: see `posed` in Wally.
@@ -598,10 +599,7 @@ impl Game {
             system: system_choice(project)?,
             text_ink: false,
             window_backgrounds: project.window_backgrounds()?,
-            decorative: match project.value(&["graphics", "decorative_events"]) {
-                Err(_) => false,
-                Ok(_) => project.boolean(&["graphics", "decorative_events"])?,
-            },
+            decorative: OnMaps::read(project, &["graphics", "decorative_events"])?,
             posed: baked_events(project)?,
             posed_over_panoramas: OnMaps::read(
                 project,
@@ -671,7 +669,7 @@ impl Game {
                 .cloned()
                 .collect();
             let painting = self.painted_events.on(id);
-            let decor = self.decorative;
+            let decor = self.decorative.on(id);
             let mut out = crate::trim::left_out_painting(&rest, &named, cap, painting, decor);
             // An exit left out would do nothing, and nothing would say why:
             // taro walked into the six of Zounds' map 47 and stood there.

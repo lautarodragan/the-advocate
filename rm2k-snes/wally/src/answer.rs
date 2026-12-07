@@ -293,6 +293,25 @@ pub struct Layers {
     pub pictures: Vec<Picture>,
     pub passability: Vec<u8>,
     pub blocks: Blocks,
+    /// The shades in BG3, on a map that has them: see
+    /// `crate::layers::shaded`. Left out without them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shade: Option<ShadeLayer>,
+}
+
+/// A map's shades in BG3, at 2 bits: its tiles' file and how many, the
+/// file of each block's four BG3 cells —`Blocks::shade` in
+/// `background::blocks`—, numbered from its first tile with BG3's palettes
+/// 4 to 7, and what was lost. Its colours went with the background's.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ShadeLayer {
+    pub tiles: usize,
+    pub file: String,
+    pub blocks: String,
+    pub distinct: usize,
+    pub colors: usize,
+    pub kept: usize,
+    pub merges: Vec<Merge>,
 }
 
 /// The panorama the map shows, converted, and the others its `ChangePBG`s

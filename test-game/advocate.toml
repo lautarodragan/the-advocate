@@ -269,6 +269,12 @@ baked_events = [15, 19, 52, 56, 57, 69]
 # grove whose trees go above the hero, the layer above in BG2 instead of
 # flattened with the ground —`tests/test_veil_over_mode1.py`—.
 veil_over_mode1 = [70]
+# The events that are only a drawing, drawn into the map and no longer
+# events: on the shadows, map 71, whose translucent ones above the hero are
+# its shades, in BG3 and blended by the colour math —`tests/test_shades.py`—.
+# A list, since on every map it would move the goldens of every map with
+# such an event.
+decorative_events = [71]
 
 [graphics.palette_weight]
 

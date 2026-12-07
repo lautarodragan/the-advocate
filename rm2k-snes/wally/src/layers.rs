@@ -27,6 +27,10 @@ pub const ABOVE_CGRAM: &str = "above-cgram.bin";
 pub const PANORAMA_TILES: &str = "panorama.bin";
 /// The veil's tiles, if it goes in BG3: see `Way::Veiled`.
 pub const VEIL_TILES: &str = "veil.bin";
+/// A map's shades' tiles, and each block's BG3 cells: see
+/// [`answer::ShadeLayer`].
+pub const SHADE_TILES: &str = "shade.bin";
+pub const SHADE_BLOCKS: &str = "blocks-shade.bin";
 /// The block table, and each block's passability and terrain.
 pub const BLOCK_TABLE: &str = "blocks.bin";
 pub const BLOCK_PASSABILITY: &str = "block-passability.bin";
@@ -85,6 +89,11 @@ pub struct Drawn {
     /// extension if there is one: what the veil over mode 1 draws, the
     /// ground in BG1 and the layer above in BG2. See `veil_way`.
     pub veil_layers: Option<Layers>,
+    /// The map's shades —`request.decor`'s [`crate::decor::Decoration::shade`]—
+    /// over a transparent picture of the size the layers are converted at,
+    /// the extension's if there is one: what goes in BG3. `None` without
+    /// any. See [`shaded`].
+    pub shade: Option<picture::Picture>,
 }
 
 /// The stretch of a panorama the console can show, and how it moves: what
@@ -531,7 +540,13 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
         }
         Some((map, layers))
     };
+    // The shades, at the size of what is converted: the map's, or with its
+    // extension's rows below, where they draw nothing.
+    let size = &extended.as_ref().map_or(&layers, |(_, l)| l).lower;
+    let (w, h) = (size.width, size.height);
+    let shade = crate::decor::shades(&request.decor, w, h);
     Ok(Drawn {
+        shade,
         map: drawn,
         chipset,
         layers,
@@ -968,6 +983,14 @@ fn draw_converted_own(game: &Game, request: &LayersRequest) -> Result<(Drawn, Co
 }
 
 fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
+    if let Some(shade) = &drawn.shade {
+        return shaded(drawn, request, shade).map_err(|why| {
+            Bad::new(format!(
+                "map {}: its shades can't go in BG3: {why}",
+                request.map
+            ))
+        });
+    }
     let (Some(p), Some(budget)) = (&drawn.panorama, &request.panorama) else {
         // With the rows its substitutions need, if it has them: they are cut
         // off again in `blocks`.
@@ -1057,6 +1080,7 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
                                 tiles: layout.panorama,
                                 extras: extras.clone(),
                                 dither: None,
+                                shade: false,
                             };
                             let done = crate::background::convert_with(layers, wc, Some(&ask))
                                 .map_err(|e| e.to_string())?;
@@ -1213,6 +1237,7 @@ fn veil_way(
                 extras: Vec::new(),
                 // At 4 bits in BG2, where a dither has fifteen colours.
                 dither: None,
+                shade: false,
             };
             let done =
                 crate::background::convert_with(flat, wc, Some(&ask)).map_err(|e| e.to_string())?;
@@ -1293,6 +1318,7 @@ fn veil_over_mode1(
             tiles: layout.panorama,
             extras: Vec::new(),
             dither: budget.veil_dither.how(),
+            shade: false,
         };
         let done = crate::background::convert_with(layers, request.window_colors, Some(&ask))
             .map_err(|e| e.to_string())?;
@@ -1388,6 +1414,49 @@ fn veiled(drawn: &Drawn, request: &LayersRequest) -> std::result::Result<Convert
             ));
         }
         return Ok(done);
+    }
+    Err(why)
+}
+
+/// A map with shades: in mode 1, the ground at 4 bits in BG1, the layer
+/// above at 4 bits in BG2 as in mode 3, and the shades at 2 bits in BG3,
+/// in the first of `request.shade`'s layouts where the ground, the layer
+/// above and the shades fit —see `LAYOUT_SHADE` in rm2k-snes-mapdata—. The
+/// runtime puts BG3 alone on the subscreen and blends it at half over the
+/// map: see `runtime/shade.s`. Not on a map with a panorama of its own or
+/// a veil, which takes the layer: the caller does not ask it of one, and
+/// it is an error here.
+fn shaded(
+    drawn: &Drawn,
+    request: &LayersRequest,
+    shade: &picture::Picture,
+) -> std::result::Result<Converted, String> {
+    if drawn.panorama.is_some() {
+        return Err("it has a panorama or a veil, which takes BG3".to_string());
+    }
+    let layers = drawn.extended.as_ref().map_or(&drawn.layers, |(_, l)| l);
+    let mut why = "the cartridge has no layout for shades".to_string();
+    for layout in &request.shade {
+        let ask = crate::background::PanoramaAsk {
+            picture: shade,
+            mode: Mode::One,
+            tiles: layout.shade,
+            extras: Vec::new(),
+            dither: None,
+            shade: true,
+        };
+        let done = crate::background::convert_with(layers, request.window_colors, Some(&ask))
+            .map_err(|e| e.to_string())?;
+        let spent = done.background.tiles.len() / 64;
+        let above = done.above.tiles.len() / 32;
+        if spent <= layout.background && above <= layout.above {
+            return Ok(done);
+        }
+        why = format!(
+            "its ground at 4 bits spends {spent} units and its layer above {above} tiles, \
+             and the layout leaves them {} and {}",
+            layout.background, layout.above
+        );
     }
     Err(why)
 }
@@ -1696,6 +1765,9 @@ pub fn blocks(
         converted.background.tilemap.truncate(rows);
         converted.background.cells = converted.background.tilemap.iter().map(Vec::len).sum();
         converted.above.tilemap.truncate(rows);
+        if let Some(s) = converted.shade.as_mut() {
+            s.tilemap.truncate(rows);
+        }
         return Ok((passability, made));
     }
     blocks_of(drawn, &drawn.map, converted, apart)
@@ -1734,6 +1806,7 @@ fn blocks_of(
         },
         &converted.background.tilemap,
         &converted.above.tilemap,
+        converted.shade.as_ref().map(|s| s.tilemap.as_slice()),
     )?;
     Ok((passability, made))
 }
@@ -1880,6 +1953,19 @@ pub fn files(
         },
         pictures,
         passability: passability.to_vec(),
+        shade: converted.shade.as_ref().map(|s| {
+            write_file(SHADE_TILES, &s.tiles);
+            write_file(SHADE_BLOCKS, &made.shade);
+            answer::ShadeLayer {
+                tiles: s.tiles.len() / 16,
+                file: SHADE_TILES.to_string(),
+                blocks: SHADE_BLOCKS.to_string(),
+                distinct: s.distinct,
+                colors: s.colors,
+                kept: s.kept,
+                merges: answer::merges(&s.merges),
+            }
+        }),
         blocks: answer::Blocks {
             cells: made.cells.clone(),
             combos: made.combos.iter().map(|&((l, u), b)| (l, u, b)).collect(),

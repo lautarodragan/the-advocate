@@ -299,11 +299,18 @@ has:
     lda f:PAINT_ON
     bne rain_step
 .endif
+.ifdef shade_maps
+    lda f:SHADE_ON              ; and a map with shades: see shade.s
+    bne rain_shade_step
+.endif
     lda f:PANO_ON
     cmp #1
     bne rain_priority
 .ifdef paint_table
 rain_step:
+.endif
+.ifdef shade_maps
+rain_shade_step:
 .endif
     lda #$10
     clc

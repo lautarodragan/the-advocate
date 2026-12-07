@@ -120,6 +120,10 @@ pub struct MapRequest {
     /// tiles, sprite tiles, upper tiles)`. A map that fits none of them is
     /// converted again with still events sharing slots; empty, never.
     pub layouts: Vec<(usize, usize, usize)>,
+    /// The layouts for a map whose shades go in BG3, in the order they are
+    /// tried: [`crate::request::ShadeLayout`]. Empty, the cartridge has
+    /// none, and a map's shades are not drawn.
+    pub shade: Vec<crate::request::ShadeLayout>,
     /// The colour-memory entries the message window takes after the
     /// backdrop: the background starts after them. See
     /// [`crate::background::layers::cgram_reserved`].
@@ -304,6 +308,7 @@ fn layered(
         posed: extra.posed.iter().chain(&extra.groups).cloned().collect(),
         spills: extra.spills.clone(),
         pieces: extra.pieces.clone(),
+        shade: extra.shade.clone(),
     };
     // A map's conversion asks for the same layers again and again: once for
     // each way of laying out its slots and each count of still events
@@ -372,6 +377,8 @@ struct Extra {
     /// The still pieces painted into the panorama, with the ChipSet's layers
     /// folded in: see [`crate::pieces`].
     pieces: Option<Vec<crate::pieces::Piece>>,
+    /// The layouts for the shades in BG3: [`MapRequest::shade`].
+    shade: Vec<crate::request::ShadeLayout>,
 }
 
 /// What drawing the tiles above the hero nobody can cover below costs the
@@ -2173,6 +2180,14 @@ fn fits(done: &Whole, layouts: &[(usize, usize, usize)]) -> bool {
 /// gets one of the panorama's for its mode that hold its panorama's tiles;
 /// any other, the request's.
 fn layouts_for(converted: &Converted, request: &MapRequest) -> Vec<(usize, usize, usize)> {
+    if let Some(shade) = &converted.shade {
+        return request
+            .shade
+            .iter()
+            .filter(|l| shade.tiles.len() / 16 <= l.shade)
+            .map(|l| (l.background, l.sprites, l.above))
+            .collect();
+    }
     match (&converted.panorama, &request.panorama) {
         (Some(p), Some(budget)) => {
             let bytes = if p.mode.number() == 1 { 16 } else { 32 };
@@ -2502,6 +2517,7 @@ fn convert_with(
         spills: Vec::new(),
         groups: Vec::new(),
         pieces,
+        shade: request.shade.clone(),
         needed: !beyond.is_empty(),
         rows,
         below: match &request.reach {
@@ -2657,6 +2673,10 @@ fn convert_with(
         }
         _ => wanted_decor,
     };
+    // The shades apart: they go in BG3, blended by the colour math, or
+    // nowhere —never into the map's tiles—. See [`Decoration::shade`].
+    let (shades, wanted_decor): (Vec<Decoration>, Vec<Decoration>) =
+        wanted_decor.into_iter().partition(|d| d.shade);
     if let (false, Some(reference)) = (wanted_decor.is_empty(), reference) {
         // One that does not convert at all —the layer above past what any
         // layout holds, a panorama with no way left— does not fit either.
@@ -2676,88 +2696,40 @@ fn convert_with(
                 .is_ok_and(|w| decor_fits(request, &reference.converted, &w.converted, decor));
             Ok(if fits { with.ok() } else { None })
         };
-        // Translucent ones blended first; if that does not fit, blended and
-        // brought to the colours each layer already draws there —see
-        // [`Decoration::snapped`]—, which costs the ground none; and only if
-        // even that does not fit, dithered as the sprites would be.
+        // Translucent ones blended first, and if that does not fit, dithered
+        // as the sprites would be: the colours of the ground and the water
+        // and none between.
         let dithered: Vec<Decoration> = wanted_decor.iter().map(Decoration::dithered).collect();
         let translucent = dithered
             .iter()
             .zip(&wanted_decor)
             .any(|(a, b)| a.translucent != b.translucent);
-        let converted = &reference.converted;
-        let palettes = |name: &str, bpp: usize| {
-            converted
-                .pictures
-                .iter()
-                .find(|p| p.name == name)
-                .map(|p| decor::Palettes::new(&p.picture, bpp))
-        };
-        // Two ways of snapping: to the colours of each pixel's palette, and,
-        // if that moves how the palettes are packed —see
-        // `decor::tile_nearest`—, to the colours of each pixel's own tile.
-        let snapped_by = |tile: bool| -> Vec<Decoration> {
-            match palettes("background", converted.background.bpp) {
-                Some(lower) => {
-                    let snap = Rc::new(decor::Snap {
-                        lower,
-                        upper: palettes("above", 4),
-                        tile,
-                    });
-                    wanted_decor.iter().map(|d| d.snapped(&snap)).collect()
-                }
-                None => wanted_decor.clone(),
-            }
-        };
-        let (snapped, by_tile) = if translucent {
-            (snapped_by(false), snapped_by(true))
-        } else {
-            (wanted_decor.clone(), wanted_decor.clone())
-        };
         // A background at 4 bits —a map whose panorama goes in mode 1— has
         // five palettes of fifteen, and a blend brings a shade of every
-        // colour it covers: it is not even tried. Asked blended, Asgars
-        // Schloss (Vampires Dawn's map 28), with its 175 shadows, spent
-        // minutes in Adeleine to be told no.
-        let four_bits = converted.background.bpp == 4;
-        let stages: Vec<(&str, &Vec<Decoration>)> = match (translucent, four_bits) {
-            (false, _) => vec![("blended", &wanted_decor)],
-            (true, false) => vec![
-                ("blended", &wanted_decor),
-                ("snapped", &snapped),
-                ("by its tile", &by_tile),
-                ("dithered", &dithered),
-            ],
-            (true, true) => vec![
-                ("snapped", &snapped),
-                ("by its tile", &by_tile),
-                ("dithered", &dithered),
-            ],
+        // colour it covers: it goes dithered straight away. Asked blended,
+        // Asgars Schloss (Vampires Dawn's map 28), with its 175 shadows,
+        // spent minutes in Adeleine to be told no.
+        let four_bits = reference.converted.background.bpp == 4;
+        let stages: Vec<&Vec<Decoration>> = match (translucent, four_bits) {
+            (false, _) => vec![&wanted_decor],
+            (true, false) => vec![&wanted_decor, &dithered],
+            (true, true) => vec![&dithered],
         };
         let mut done = false;
-        for &(how, stage) in &stages {
+        for (k, stage) in stages.iter().enumerate() {
             if let Some(with) = attempt(stage, &baked)? {
-                match how {
-                    "snapped" => notes.push(lost("translucent-snapped", vec![], format!(
-                        "  map {id}: the translucent decorative events are drawn with the colours the map already has: blended they cost the ground too many colours"
-                    ))),
-                    "by its tile" => notes.push(lost("translucent-snapped", vec![], format!(
-                        "  map {id}: the translucent decorative events are drawn with the colours each tile already has: blended, or with their palettes', they cost the ground too many colours"
-                    ))),
-                    "dithered" => notes.push(lost("translucent-dithered", vec![], format!(
-                        "  map {id}: the translucent decorative events are dithered: blended they cost the ground too many colours, and drawn with the map's own they do not fit either"
-                    ))),
-                    _ => {}
+                if translucent && (k > 0 || four_bits) {
+                    notes.push(lost("translucent-dithered", vec![], format!(
+                        "  map {id}: the translucent decorative events are dithered: blended against their cells they cost the ground too many colours"
+                    )));
                 }
-                kept_decor = stage.clone();
+                kept_decor = (*stage).clone();
                 layers = with;
                 done = true;
                 break;
             }
         }
-        // What is kept a group at a time when not all of it fits: snapped to
-        // each tile's colours, which asks the palettes nothing.
-        let wanted_decor = by_tile;
+        let wanted_decor = stages[stages.len() - 1].clone();
         if !done {
             // The ones the console's RAM left out first, alone: unpainted
             // they are not drawn at all, where the others stay objects.
@@ -2803,6 +2775,56 @@ fn convert_with(
             )));
         }
     }
+    // The shades, over what the others left: the map in mode 1 with them in
+    // BG3, if it has no panorama or veil of its own —which takes the layer—
+    // and fits a layout for them. If not, they are not drawn at all, and
+    // their events go as the painted ones do: taro's, on 2026-12-07, "ni
+    // las barras negras ni las sombras con uno o dos colores permiten
+    // jugar al juego", in `vampires-dawn-lights-and-shadows-over-the-hero`.
+    let mut removed_shades: Vec<Decoration> = Vec::new();
+    if !shades.is_empty() {
+        let why = if request.shade.is_empty() {
+            // The converter offers none on a map that loops or swaps
+            // ChipSets, where the runtime cannot stream them.
+            Some("no layout was offered for them: the map loops or swaps ChipSets".to_string())
+        } else {
+            // One with a panorama or a veil of its own is refused there:
+            // that takes BG3. See `layers::shaded`.
+            let mut trial = kept_decor.clone();
+            trial.extend(shades.iter().cloned());
+            trial.sort_by_key(|d| (d.layer, d.y, d.x, d.id));
+            match layered(
+                game,
+                id,
+                request.window_colors,
+                panorama.clone(),
+                &baked,
+                &trial,
+                request.fuse_tiles,
+                &extra,
+            ) {
+                Ok(with) => {
+                    kept_decor = trial;
+                    layers = with;
+                    None
+                }
+                Err(e) => Some(e.to_string()),
+            }
+        };
+        match why {
+            Some(why) => {
+                notes.push(lost("shades-left-out", vec![], format!(
+                    "  map {id}: its {} translucent decorative event(s) above the hero are not drawn: {why}",
+                    shades.len()
+                )));
+                removed_shades = shades;
+            }
+            None => notes.push(note(format!(
+                "  map {id}: {} translucent decorative event(s) above the hero go in BG3, blended at half by the colour math",
+                shades.len()
+            ))),
+        }
+    }
     let masks: Vec<&Decoration> = kept_decor.iter().filter(|d| d.mask).collect();
     if !masks.is_empty() {
         let ids: Vec<String> = masks.iter().map(|d| d.id.to_string()).collect();
@@ -2818,8 +2840,10 @@ fn convert_with(
     let used: HashSet<(i32, i32)> = npcs0.iter().map(|n| (n.x, n.y)).collect();
     // And the pieces that are nothing but their looks, the same.
     // A mask stays one: it is drawn in BG1, but its row is what hides.
+    // And the shades that are not drawn, the same.
     let gone: BTreeSet<usize> = kept_decor
         .iter()
+        .chain(&removed_shades)
         .filter(|d| !d.mask)
         .filter_map(|d| d.event)
         .chain(
@@ -2837,6 +2861,7 @@ fn convert_with(
     // still run and send others walking.
     let with_pages: BTreeSet<usize> = kept_decor
         .iter()
+        .chain(&removed_shades)
         .filter(|d| d.pages)
         .filter_map(|d| d.event)
         .collect();
