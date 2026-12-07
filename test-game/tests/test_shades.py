@@ -15,7 +15,8 @@ in WRAM, and the shades are a veil with holes always up: see
 The shadows, map 71, is 40x30 of grass with four of the Exterior's trees
 above the hero, dark blots and beams of light from `CharSet/Shade.png`,
 translucent above the hero. The guide leaves the hero under a blot,
-facing the watcher under another; the watcher's box goes over them whole,
+facing the watcher under another; the pause menu, opened and closed, gives
+back the same screen; the watcher's box goes over them whole,
 BG3 off the subscreen on its lines; then he tints the screen night blue,
 and walking to the far corner the shades there came in with the ground's
 columns and rows, and the tree there, the layer above, is tinted with the
@@ -29,12 +30,14 @@ import os
 from rm2k_snes_harness import cartridge, core_name, golden
 
 from arrival import at, guided
-from play import step
+from play import open_the_pause_menu, step, tap
 
 SHADOWS = 71
 SETTLED = 10
 # The box typed whole, waiting for A.
 BOX_LIMIT = 300
+# Frames from the B that closes the pause menu to the map drawn again.
+MENU_SETTLED = 40
 
 
 def test_the_shadows_shades_are_blended_over_the_map_and_not_the_characters(core):
@@ -48,6 +51,13 @@ def test_the_shadows_shades_are_blended_over_the_map_and_not_the_characters(core
     # its frames in RGB565, whose sixth bit of green keeps the half that
     # bsnes's 15 bits drop —see the haze's in `test_veil_in_bg3.py`—.
     suffix = "" if core_name(core) == "snes9x" else "-" + core_name(core)
+    golden("shades-shadows" + suffix, sess.image(), core)
+    # The pause menu covers the map and gives it back: the shades with it,
+    # the same screen as before it.
+    open_the_pause_menu(sess)
+    tap(sess, "b")
+    sess.console.run(MENU_SETTLED)
+    assert not sess.byte("menu_open"), "the pause menu did not close"
     golden("shades-shadows" + suffix, sess.image(), core)
     sess.press("a")
     sess.until("the watcher's box", sess.box_up, BOX_LIMIT)
