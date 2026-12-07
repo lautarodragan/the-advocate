@@ -21,15 +21,16 @@
 //! * **above the hero, opaque**: into the layer above, over its tiles —RM2k
 //!   draws those events over the ChipSet's tiles that go above the hero—, so
 //!   the characters walk under it;
-//! * **above the hero, translucent** —a shadow, a beam of light—: blended
-//!   into both layers, over what each draws there, so that the map looks as
-//!   RM2k draws it; the characters walk **over** it, not through it. A
-//!   blend into the layer above alone would hide the hero under a copy of
-//!   the ground, and one dithered there would checker the ground: the
-//!   choice is taro's to make, and this is the one that draws the map right.
-//!   Where the blend's shades do not fit, dithered;
+//! * **above the hero, translucent** —a shadow, a beam of light—: a
+//!   **shade**, not painted. It goes to a layer of its own, BG3, which the
+//!   console's colour math blends over the map at half —see
+//!   [`Decoration::shade`] and [`shades`]—; on a map that cannot have that
+//!   layer it is not drawn at all. Painted into the map's tiles, its blend
+//!   brought colours the tiles had no room for, and what was drawn instead
+//!   —the map's own colours, or a dither— looked like broken tiles: taro's,
+//!   on 2026-12-07, in `vampires-dawn-lights-and-shadows-over-the-hero`;
 //! * **above the hero, translucent, with commands** —a shadow that is also
-//!   a door—: painted the same, and it stays an event with no row,
+//!   a door—: a shade the same, and it stays an event with no row,
 //!   [`Decoration::pages`].
 //!
 //! * **above the hero, opaque, on a map whose layer above shares BG1 with
@@ -148,6 +149,10 @@ pub struct Decoration {
     /// but it stays an event, its page in the table, triggered as an
     /// invisible one is.
     pub pages: bool,
+    /// A translucent one above the hero: drawn in BG3 with its own colours
+    /// and blended by the colour math, never painted into the map. See the
+    /// module's top, and `runtime/shade.s` in the-advocate.
+    pub shade: bool,
 }
 
 impl Decoration {
@@ -290,6 +295,7 @@ pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Ve
                 dithered: None,
                 mask: false,
                 pages: false,
+                shade: false,
             });
             continue;
         }
@@ -348,6 +354,7 @@ pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Ve
             dithered,
             mask: false,
             pages: commands,
+            shade: page.layer == LAYER_ABOVE && translucent,
         });
     }
     out.sort_by_key(|d| (d.layer, d.y, d.x, d.id));
@@ -411,7 +418,7 @@ pub fn compose(layers: &mut Layers, decor: &[Decoration]) {
         layers.variants.insert(0, (Family::Water, clean));
     }
     let each = |picture: &mut Picture, step: usize| {
-        for d in decor.iter().filter(|d| !d.upper) {
+        for d in decor.iter().filter(|d| !d.upper && !d.shade) {
             let frame = if d.animated() {
                 &d.frames[step]
             } else {
@@ -430,7 +437,35 @@ pub fn compose(layers: &mut Layers, decor: &[Decoration]) {
     // opaque one over them, a translucent one only where they draw. A mask
     // is not: it went into the lower layer above, the last of them, since
     // it sorts after every layer below the hero.
-    for d in decor.iter().filter(|d| d.layer == LAYER_ABOVE && !d.mask) {
+    for d in decor
+        .iter()
+        .filter(|d| d.layer == LAYER_ABOVE && !d.mask && !d.shade)
+    {
         paint(&mut layers.upper, d, &d.frames[0], !d.upper);
     }
+}
+
+/// The shades of `decor` —[`Decoration::shade`]— drawn over a transparent
+/// picture of `width` by `height` pixels, each with its own colours and
+/// opaque where its pose draws, in the order RM2k stacks them: what goes
+/// to BG3, where the colour math blends it over the map at half. `None`
+/// without any.
+pub fn shades(decor: &[Decoration], width: usize, height: usize) -> Option<Picture> {
+    let shades: Vec<&Decoration> = decor.iter().filter(|d| d.shade).collect();
+    if shades.is_empty() {
+        return None;
+    }
+    let mut picture = Picture {
+        width,
+        height,
+        rgba: vec![0; width * height * 4],
+    };
+    for d in shades {
+        let opaque = Decoration {
+            translucent: false,
+            ..d.clone()
+        };
+        paint(&mut picture, &opaque, &d.frames[0], false);
+    }
+    Some(picture)
 }

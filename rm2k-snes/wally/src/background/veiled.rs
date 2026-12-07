@@ -258,6 +258,7 @@ pub fn convert(
             ..pano
         }),
         veil: Some(veil),
+        shade: None,
         way: None,
         tried: Vec::new(),
         above_lost: 0,

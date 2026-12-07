@@ -369,6 +369,7 @@ fn each_map_makes_its_blocks_and_every_cell_has_one() {
             },
             tilemap,
             &done.above.tilemap,
+            None,
         )
         .unwrap();
         let n = made.passability.len();

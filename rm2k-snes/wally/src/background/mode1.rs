@@ -19,6 +19,13 @@
 //! The map chooses first, as the 8-bit background does: it keeps the
 //! palettes it needs for its colours without merging, if five are enough,
 //! and the layer above takes what is left.
+//!
+//! **A map with shades and no panorama** goes the same way, with its
+//! shades in BG3 where the panorama would be —[`PanoramaAsk::shade`]—: at
+//! 2 bits in BG3's palettes 4 to 7 as a veil is, with no backdrop, since
+//! where a shade draws nothing the map has to show whole; and with the
+//! map's tilemap, which the blocks carry. See `runtime/shade.s` in
+//! the-advocate, which blends it.
 
 use crate::background::fail::{Bad, Result};
 use crate::background::grid::{colors, counts, Grid, CELL};
@@ -153,7 +160,11 @@ pub fn convert(layers: &Layers, window_colors: usize, ask: &PanoramaAsk) -> Resu
                 .collect()
         })
         .collect();
-    let (mut pano, pano_picture) = panorama::mode1(ask.picture, ask.tiles, ask.dither)?;
+    let (mut pano, pano_picture) = if ask.shade {
+        panorama::veil(ask.picture, ask.tiles, None)?
+    } else {
+        panorama::mode1(ask.picture, ask.tiles, ask.dither)?
+    };
     // The others in the same palettes of BG3, each with its own colours.
     pano.extras = ask
         .extras
@@ -235,7 +246,7 @@ pub fn convert(layers: &Layers, window_colors: usize, ask: &PanoramaAsk) -> Resu
         picture: above_picture,
     });
     pictures.push(Decided {
-        name: "panorama".to_string(),
+        name: if ask.shade { "shade" } else { "panorama" }.to_string(),
         picture: pano_picture,
     });
     // The record counts a background's tiles in 64-byte units, an 8-bit
@@ -260,7 +271,8 @@ pub fn convert(layers: &Layers, window_colors: usize, ask: &PanoramaAsk) -> Resu
             runs,
         },
         above,
-        panorama: Some(pano),
+        panorama: (!ask.shade).then(|| pano.clone()),
+        shade: ask.shade.then_some(pano),
         way: None,
         tried: Vec::new(),
         above_lost: 0,

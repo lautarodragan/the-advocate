@@ -435,6 +435,7 @@ mod tests {
         Blocks {
             cells: vec![0, 1, 2],
             table,
+            shade: Vec::new(),
             passability: vec![15, 15, 15],
             terrain: vec![1, 1, 1],
             combos: vec![

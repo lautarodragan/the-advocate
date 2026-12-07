@@ -95,6 +95,22 @@ pub struct LayersRequest {
     /// project asks it of, whose panorama is fixed to it. `None` for every
     /// other map; an empty list still folds the layers.
     pub pieces: Option<Vec<crate::pieces::Piece>>,
+    /// The VRAM layouts a map whose shades go in BG3 can get, in the order
+    /// they are tried: see [`ShadeLayout`]. Read only if `decor` has
+    /// shades.
+    pub shade: Vec<ShadeLayout>,
+}
+
+/// A VRAM layout for a map whose shades —the translucent decorations above
+/// the hero, [`crate::decor::Decoration::shade`]— go in BG3, in mode 1: how
+/// many tiles it leaves each thing. The background's in 64-byte units, two
+/// 4-bit tiles each; the shades' 2-bit tiles.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShadeLayout {
+    pub background: usize,
+    pub sprites: usize,
+    pub above: usize,
+    pub shade: usize,
 }
 
 /// A VRAM layout for a map that shows its panorama: the mode the map goes
@@ -317,6 +333,10 @@ pub struct Asked {
     pub substitutions: Vec<Triple>,
     pub common_substitutions: Vec<Triple>,
     pub layouts: Vec<(usize, usize, usize)>,
+    /// [`MapRequest::shade`]: left out when there are none, so that a
+    /// request that does not have them is the one it always was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shade_layouts: Vec<ShadeLayout>,
     #[serde(default)]
     pub panorama: Option<Panorama>,
     pub window_colors: usize,
@@ -557,6 +577,7 @@ impl Asked {
             substitutions: self.substitutions.clone(),
             common_substitutions: self.common_substitutions.clone(),
             layouts: self.layouts.clone(),
+            shade: self.shade_layouts.clone(),
             window_colors: self.window_colors,
             panorama: budget(&self.panorama, whose)?,
             fuse_tiles: None,

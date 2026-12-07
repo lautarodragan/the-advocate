@@ -22,6 +22,11 @@ use std::collections::BTreeSet;
 /// each.
 pub const BLOCK_BYTES: usize = 16;
 
+/// A block's shades, in a table of their own beside the other: four BG3
+/// cells, one word each. Only a map with shades has it: see
+/// [`Blocks::shade`].
+pub const SHADE_BYTES: usize = 8;
+
 /// The most blocks the table takes: it is read with `lda table, x`, in bank
 /// 0 with the code.
 pub const MAX_BLOCKS: usize = 1024;
@@ -35,6 +40,13 @@ pub struct Blocks {
     /// `BLOCK_BYTES` per block: the four background cells, then the four
     /// above, each top-left, top-right, bottom-left, bottom-right.
     pub table: Vec<u8>,
+    /// On a map with shades, `SHADE_BYTES` per block, in the same order:
+    /// its four cells of BG3, top-left, top-right, bottom-left,
+    /// bottom-right, numbered from the shades' first tile. Empty on any
+    /// other. A table of its own and not four more words in the other, so
+    /// that every other map's blocks and every routine that walks them stay
+    /// as they were: see `runtime/shade.s`.
+    pub shade: Vec<u8>,
     /// Each block's passability and terrain.
     pub passability: Vec<u8>,
     pub terrain: Vec<u8>,
@@ -76,9 +88,16 @@ pub fn tag(apart: &BTreeSet<i32>, (low, high): (i32, i32)) -> (i32, i32) {
     (kept(low), kept(high))
 }
 
-/// The map in blocks, from the two tilemaps the layers were converted to.
-pub fn blocks(map: &Map, background: &[Vec<u16>], above: &[Vec<u16>]) -> Result<Blocks> {
-    type Key = ([u16; 4], [u16; 4], u8, i32, (i32, i32));
+/// The map in blocks, from the two tilemaps the layers were converted to,
+/// and the shades' if it has them: a cell's shades are its block's as much
+/// as what it draws.
+pub fn blocks(
+    map: &Map,
+    background: &[Vec<u16>],
+    above: &[Vec<u16>],
+    shade: Option<&[Vec<u16>]>,
+) -> Result<Blocks> {
+    type Key = ([u16; 4], [u16; 4], u8, i32, (i32, i32), [u16; 4]);
     let mut numbers: std::collections::HashMap<Key, u16> = std::collections::HashMap::new();
     let mut keys: Vec<Key> = Vec::new();
     let mut cells = Vec::with_capacity(map.width * map.height);
@@ -100,6 +119,7 @@ pub fn blocks(map: &Map, background: &[Vec<u16>], above: &[Vec<u16>]) -> Result<
                 map.passability[at],
                 map.terrain[at],
                 tag(map.apart, (map.lower[at], map.upper[at])),
+                shade.map_or([0; 4], |s| quarter(s, bx, by)),
             );
             let number = *numbers.entry(key).or_insert_with(|| {
                 keys.push(key);
@@ -119,11 +139,17 @@ pub fn blocks(map: &Map, background: &[Vec<u16>], above: &[Vec<u16>]) -> Result<
         )));
     }
     let mut table = Vec::with_capacity(BLOCK_BYTES * keys.len());
+    let mut shades = Vec::new();
     let mut passability = Vec::with_capacity(keys.len());
     let mut terrain = Vec::with_capacity(keys.len());
-    for (bg, above, pass, ter, _) in keys {
+    for (bg, above, pass, ter, _, shade_cells) in keys {
         for cell in bg.iter().chain(&above) {
             table.extend_from_slice(&cell.to_le_bytes());
+        }
+        if shade.is_some() {
+            for cell in shade_cells {
+                shades.extend_from_slice(&cell.to_le_bytes());
+            }
         }
         passability.push(pass);
         terrain.push(u8::try_from(ter).map_err(|_| {
@@ -135,6 +161,7 @@ pub fn blocks(map: &Map, background: &[Vec<u16>], above: &[Vec<u16>]) -> Result<
     Ok(Blocks {
         cells,
         table,
+        shade: shades,
         passability,
         terrain,
         combos,
@@ -161,7 +188,7 @@ mod tests {
             terrain: &[1, 1, 2],
             apart: &BTreeSet::new(),
         };
-        let made = blocks(&map, &bg, &above).unwrap();
+        let made = blocks(&map, &bg, &above, None).unwrap();
         assert_eq!(made.cells, [0, 0, 1]);
         assert_eq!(made.table.len(), 2 * BLOCK_BYTES);
         assert_eq!(&made.table[..8], &[1, 0, 2, 0, 3, 0, 4, 0]);
@@ -178,6 +205,7 @@ mod tests {
             },
             &bg,
             &above,
+            None,
         )
         .unwrap();
         assert_eq!(made.cells, [0, 1, 2]);
@@ -196,6 +224,6 @@ mod tests {
             apart: &BTreeSet::new(),
         };
         let one = vec![vec![0; 2]; 2];
-        assert!(blocks(&map, &one, &one).is_err());
+        assert!(blocks(&map, &one, &one, None).is_err());
     }
 }

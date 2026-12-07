@@ -1,7 +1,7 @@
 //! Wally's `map` stage with `decorative` on, above the hero and with tiles:
 //! a decorative event above the hero is painted into the layer above if it
-//! is opaque, and into both layers over what each draws if it is
-//! translucent; one drawn with a ChipSet tile is painted like a CharSet's;
+//! is opaque, and goes in BG3 as a shade if it is translucent —or nowhere,
+//! if the map cannot have that layer—; one drawn with a ChipSet tile is painted like a CharSet's;
 //! and one the console's RAM left out is painted too, from the whole map.
 //!
 //! A small game is generated inside each test, as in `decorative.rs`.
@@ -210,11 +210,27 @@ fn above_the_hero_opaque_into_the_layer_above_and_tiles_too() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// The layouts for shades the tests give: room for everything.
+fn shade_layouts() -> Value {
+    json!([{"background": 512, "sprites": 256, "above": 256, "shade": 128}])
+}
+
+fn notes(map: &Value) -> Vec<String> {
+    map["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["text"].as_str().unwrap().to_string())
+        .collect()
+}
+
 #[test]
-fn above_the_hero_translucent_into_what_each_layer_draws() {
+fn above_the_hero_translucent_goes_in_bg3_or_nowhere() {
     // A shade above the hero, translucent —the port's name for its page
-    // says so—, over a cell whose layer above draws nothing: it darkens the
-    // background and leaves the layer above as it was.
+    // says so—. With a layout for shades, it goes in BG3 at 2 bits, the
+    // map in mode 1 —its ground at 4 bits—, and neither the ground nor the
+    // layer above draws it. Without one, it is not drawn at all: never
+    // painted into the map's tiles (taro's, 2026-12-07).
     let dir = scratch("translucent");
     let placed = json!([
         {"id": 1, "x": 2, "y": 2, "pages": [page("Shade", 0, 2, 0)]},
@@ -222,23 +238,66 @@ fn above_the_hero_translucent_into_what_each_layer_draws() {
     let (dump, pictures) = game(&dir, placed);
     let names = json!({"names": [[1, 1, "Shade~horneado:7:2:2"]]});
     let (plain, plain_above, plain_bg) = convert(&dir, &dump, &pictures, names.clone());
-    let mut on = names.clone();
-    on["decorative"] = json!(true);
-    let (map, above, bg) = convert(&dir, &dump, &pictures, on);
     assert_eq!(events(&plain), vec![0]);
+
+    let mut nowhere = names.clone();
+    nowhere["decorative"] = json!(true);
+    let (map, above, bg) = convert(&dir, &dump, &pictures, nowhere);
     assert_eq!(map["decorative"], json!([0]));
     assert!(events(&map).is_empty());
     assert_eq!(above, plain_above);
-    assert_ne!(bg, plain_bg);
+    assert_eq!(bg, plain_bg);
+    assert!(!dir.join("out/shade.bin").exists());
+    let said = notes(&map);
+    assert!(
+        said.iter()
+            .any(|n| n.contains("1 translucent decorative event(s) above the hero are not drawn")),
+        "{said:?}"
+    );
+
+    let mut bg3 = names.clone();
+    bg3["decorative"] = json!(true);
+    bg3["shade_layouts"] = shade_layouts();
+    let (map, above, _) = convert(&dir, &dump, &pictures, bg3);
+    assert_eq!(map["decorative"], json!([0]));
+    assert!(events(&map).is_empty());
+    assert_eq!(above, plain_above);
+    let layers: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("out/layers.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        layers["background"]["bpp"],
+        json!(4),
+        "{}",
+        layers["background"]
+    );
+    let shade = &layers["shade"];
+    assert_eq!(shade["file"], json!("shade.bin"));
+    // The black square, in 2-bit tiles: something drawn, and a blank.
+    let tiles = std::fs::read(dir.join("out/shade.bin")).unwrap();
+    assert_eq!(tiles.len(), 16 * shade["tiles"].as_u64().unwrap() as usize);
+    assert!(tiles.iter().any(|&b| b != 0));
+    // Each block's four BG3 cells, beside the table's sixteen bytes.
+    let table = std::fs::read(dir.join("out/blocks.bin")).unwrap();
+    let cells = std::fs::read(dir.join("out/blocks-shade.bin")).unwrap();
+    assert_eq!(cells.len() * 2, table.len());
+    assert!(cells.chunks(2).any(|w| w != [0, 0]));
+    let said = notes(&map);
+    assert!(
+        said.iter()
+            .any(|n| n.contains("1 translucent decorative event(s) above the hero go in BG3")),
+        "{said:?}"
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
-fn a_translucent_one_with_commands_is_painted_and_keeps_its_pages() {
-    // A shade above the hero that is a door too: its looks are painted as
-    // the shade's above, its row goes, and it stays an event —it is not
-    // among the decorative ones, whose pages the table drops—. One on the
-    // hero's layer, which blocks with its row, stays an object.
+fn a_translucent_one_with_commands_loses_its_row_and_keeps_its_pages() {
+    // A shade above the hero that is a door too: its looks go as the
+    // shade's above —here nowhere, without a layout for them—, its row
+    // goes, and it stays an event —it is not among the decorative ones,
+    // whose pages the table drops—. One on the hero's layer, which blocks
+    // with its row, stays an object.
     let dir = scratch("door");
     let door = |layer: i32| {
         let mut p = page("Shade", 0, layer, 0);
@@ -258,7 +317,7 @@ fn a_translucent_one_with_commands_is_painted_and_keeps_its_pages() {
     assert_eq!(events(&plain), vec![0, 1]);
     assert_eq!(map["decorative"], json!([]));
     assert_eq!(events(&map), vec![1]);
-    assert_ne!(bg, plain_bg);
+    assert_eq!(bg, plain_bg);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
