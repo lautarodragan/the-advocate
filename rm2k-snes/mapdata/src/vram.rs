@@ -58,6 +58,31 @@ pub struct Layout {
     /// Where a veil goes in BG3, in the one layout that has one: see
     /// [`LAYOUT_PANORAMA_VEIL`].
     pub veil: Option<VeilPieces>,
+    /// Where a map's shades go in BG3, in the layouts for a map with them:
+    /// see [`LAYOUT_SHADE`].
+    pub shade: Option<ShadePieces>,
+}
+
+/// Where a layout puts a map's shades —the translucent decorations above
+/// the hero, `Decoration::shade` in Wally— in BG3, at 2 bits: their tiles
+/// right after BG1's, numbered from BG3's base, and BG3's 64x32 tilemap,
+/// which the runtime streams with the map's: see `runtime/shade.s`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShadePieces {
+    /// The tiles, in 2-bit tiles of eight words.
+    pub tiles: Piece,
+    /// BG3's base, which BG34NBA gives in steps of $1000 words.
+    pub base: u32,
+    /// BG3's tilemap: at a multiple of the window's 2048 words, as the
+    /// map's, so that a strip's slot in it is the map's by a mask.
+    pub map: u32,
+}
+
+impl ShadePieces {
+    /// The BG3 number of the shades' tile `k`.
+    pub fn number(&self, k: u32) -> u32 {
+        (self.tiles.base - self.base) / 8 + k
+    }
 }
 
 /// Where a layout puts a veil in BG3, at 2 bits: in the region it shares
@@ -202,6 +227,7 @@ pub const LAYOUT_WINDOW: Layout = Layout {
     window: piece(0x6800, 256),
     panorama: None,
     veil: None,
+    shade: None,
 };
 
 /// Sprite tiles traded for background tiles, for the maps that spend more
@@ -216,6 +242,7 @@ pub const LAYOUT_WINDOW_BG: Layout = Layout {
     window: piece(0x6800, 256),
     panorama: None,
     veil: None,
+    shade: None,
 };
 
 /// The opposite: background tiles traded for sprite tiles. 512 is the
@@ -232,6 +259,7 @@ pub const LAYOUT_WINDOW_SPRITE: Layout = Layout {
     window: piece(0x6800, 256),
     panorama: None,
     veil: None,
+    shade: None,
 };
 
 /// **Moves the background's tilemap** from $5800 to $1800, the 2 KB left
@@ -254,6 +282,7 @@ pub const LAYOUT_WINDOW_BOTH: Layout = Layout {
     window: piece(0x6800, 256),
     panorama: None,
     veil: None,
+    shade: None,
 };
 
 /// The ceiling of the background with 256 sprite tiles: 544. That is
@@ -269,6 +298,7 @@ pub const LAYOUT_WINDOW_BG_CEILING: Layout = Layout {
     window: piece(0x6800, 256),
     panorama: None,
     veil: None,
+    shade: None,
 };
 
 /// The only one that **moves the BG2 base**, to give the upper layer 256
@@ -285,6 +315,7 @@ pub const LAYOUT_WINDOW_ABOVE: Layout = Layout {
     window_map: piece(0x7000, 1),
     panorama: None,
     veil: None,
+    shade: None,
 };
 
 /// A map that shows its panorama in mode 3: BG2 is the panorama, at 4
@@ -321,6 +352,7 @@ pub const LAYOUT_PANORAMA_MODE3: Layout = Layout {
         map: VRAM_ABOVE_MAP,
     }),
     veil: None,
+    shade: None,
 };
 
 /// A map that shows its panorama and draws something above the hero:
@@ -353,6 +385,7 @@ pub const LAYOUT_PANORAMA_MODE1: Layout = Layout {
         map: 0x5800,
     }),
     veil: None,
+    shade: None,
 };
 
 /// [`LAYOUT_PANORAMA_MODE3`] with panorama tiles traded for background
@@ -383,6 +416,7 @@ pub const LAYOUT_PANORAMA_MODE3_BG: Layout = Layout {
         map: VRAM_ABOVE_MAP,
     }),
     veil: None,
+    shade: None,
 };
 
 /// The same with sprite tiles traded for panorama tiles: 256 sprites and
@@ -412,6 +446,7 @@ pub const LAYOUT_PANORAMA_MODE3_BG_SPRITE: Layout = Layout {
         map: VRAM_ABOVE_MAP,
     }),
     veil: None,
+    shade: None,
 };
 
 /// The ceiling of the background with a panorama in mode 3: 448 8-bit
@@ -443,6 +478,7 @@ pub const LAYOUT_PANORAMA_MODE3_BG_CEILING: Layout = Layout {
         map: VRAM_ABOVE_MAP,
     }),
     veil: None,
+    shade: None,
 };
 
 /// The slots a painted map keeps in VRAM: one per cell the screen can show
@@ -492,6 +528,7 @@ pub const LAYOUT_PAINTED: Layout = Layout {
         map: 0x5000,
     }),
     veil: None,
+    shade: None,
 };
 
 /// A map that shows its panorama with a veil over it —a translucent
@@ -542,6 +579,7 @@ pub const LAYOUT_PANORAMA_VEIL: Layout = Layout {
         base: 0x2000,
         map: 0x1800,
     }),
+    shade: None,
 };
 
 /// A veil's map in mode 1, when its project asks for it —the ground at 4
@@ -577,12 +615,85 @@ pub const LAYOUT_PANORAMA_MODE1_VEIL: Layout = Layout {
         map: 0x1800,
     }),
     veil: None,
+    shade: None,
+};
+
+/// A map with shades, in mode 1: the ground at 4 bits in BG1, the layer
+/// above at 4 bits in BG2 as in mode 3, and the shades at 2 bits in BG3,
+/// which the colour math blends over the map —see `runtime/shade.s` and
+/// `layers::shaded` in Wally—. BG2's base as in [`LAYOUT_PANORAMA_MODE1_VEIL`],
+/// for 256 upper tiles; the ground's 4-bit tiles to where the shades' start.
+/// Only such a map gets it, the first of the two it fits: see
+/// [`shade_layout`].
+///
+/// ```text
+///   sprites     $0000   8 KB  256 4bpp tiles      OBJ base at 0
+///   map         $1000   4 KB
+///   shade map   $1800   4 KB  BG3's tilemap
+///   tiles       $2000  22 KB  704 4bpp tiles
+///   shade       $4C00   2 KB  128 2bpp tiles      <- BG3 base $4000, 384..511
+///   above       $5000   8 KB  256 tiles           <- the BG2 base
+///   window      $6000   8 KB  256 tiles           <- indices 256..511
+///   window_map  $7000   2 KB
+///   (the upper tilemap at $7800)
+/// ```
+pub const LAYOUT_SHADE: Layout = Layout {
+    name: "WINDOW_SHADE",
+    sprites: piece(0x0000, 256),
+    map: piece(0x1000, 1),
+    tiles: piece(0x2000, 352),
+    above: piece(0x5000, 256),
+    window: piece(0x6000, 256),
+    window_map: piece(0x7000, 1),
+    panorama: None,
+    veil: None,
+    shade: Some(ShadePieces {
+        tiles: piece(0x4C00, 128),
+        base: 0x4000,
+        map: 0x1800,
+    }),
+};
+
+/// [`LAYOUT_SHADE`] with upper tiles traded for sprites: 384 sprite
+/// tiles and 128 upper ones. The ground keeps its 352 units, since the
+/// screens over the map write BG1's bank up to `$4C00` in every layout
+/// —the actor choice's windows—, and what is there has to come back with
+/// `load_map`; so BG3's tilemap goes where the layer above's second half
+/// was, and the shades' tiles in the 2 KB between the window's tilemap and
+/// the layer above's, from BG3's base at `$6000`.
+///
+/// ```text
+///   sprites     $0000  12 KB  384 4bpp tiles      OBJ base at 0
+///   map         $1800   4 KB
+///   tiles       $2000  22 KB  704 4bpp tiles
+///   above       $5000   4 KB  128 tiles           <- the BG2 base
+///   shade map   $5800   4 KB  BG3's tilemap
+///   window      $6000   8 KB  256 tiles           <- indices 256..511
+///   window_map  $7000   2 KB
+///   shade       $7400   2 KB  128 2bpp tiles      <- BG3 base $6000, 640..767
+///   (the upper tilemap at $7800)
+/// ```
+pub const LAYOUT_SHADE_SPRITE: Layout = Layout {
+    name: "WINDOW_SHADE_SPRITE",
+    sprites: piece(0x0000, 384),
+    map: piece(0x1800, 1),
+    tiles: piece(0x2000, 352),
+    above: piece(0x5000, 128),
+    window: piece(0x6000, 256),
+    window_map: piece(0x7000, 1),
+    panorama: None,
+    veil: None,
+    shade: Some(ShadePieces {
+        tiles: piece(0x7400, 128),
+        base: 0x6000,
+        map: 0x5800,
+    }),
 };
 
 /// In the order `vram_layout` tries them, and then the panorama's, which
 /// it never gives: a map gets one of those only by showing its panorama,
 /// and the first of its mode it fits in —[`panorama_layout`]—.
-pub const LAYOUTS: [Layout; 14] = [
+pub const LAYOUTS: [Layout; 16] = [
     LAYOUT_WINDOW,
     LAYOUT_WINDOW_BG,
     LAYOUT_WINDOW_SPRITE,
@@ -597,7 +708,37 @@ pub const LAYOUTS: [Layout; 14] = [
     LAYOUT_PAINTED,
     LAYOUT_PANORAMA_VEIL,
     LAYOUT_PANORAMA_MODE1_VEIL,
+    LAYOUT_SHADE,
+    LAYOUT_SHADE_SPRITE,
 ];
+
+/// The layouts for a map with shades, in the order they are tried.
+pub fn shade_layouts() -> impl Iterator<Item = &'static Layout> {
+    LAYOUTS.iter().filter(|l| l.shade.is_some())
+}
+
+/// The layout of a map with shades: the first that holds its background,
+/// sprite, upper and shade tiles.
+pub fn shade_layout(
+    background: u32,
+    sprites: u32,
+    above: u32,
+    shade: u32,
+) -> Result<&'static Layout> {
+    shade_layouts()
+        .find(|l| {
+            background <= l.tiles.count
+                && sprites <= l.sprites.count
+                && above <= l.above.count
+                && l.shade.is_some_and(|s| shade <= s.tiles.count)
+        })
+        .ok_or_else(|| {
+            Bad::new(format!(
+                "there is no layout for shades that holds {background} background units, \
+                 {sprites} sprite tiles, {above} upper tiles and {shade} shade tiles"
+            ))
+        })
+}
 
 /// Whether `layout` is one for a veil over mode 1 alone: see
 /// [`LAYOUT_PANORAMA_MODE1_VEIL`].
@@ -684,7 +825,7 @@ pub const WINDOW_BASES: [u32; 2] = [
 pub fn vram_layout(tiles: u32, sprites: u32, above: u32) -> Result<&'static Layout> {
     LAYOUTS
         .iter()
-        .filter(|l| l.panorama.is_none())
+        .filter(|l| l.panorama.is_none() && l.shade.is_none())
         .find(|l| tiles <= l.tiles.count && sprites <= l.sprites.count && above <= l.above.count)
         .ok_or_else(|| {
             Bad::new(format!(
@@ -779,6 +920,27 @@ fn check_layout(layout: &Layout) -> Result<()> {
             if base % 0x1000 != 0 || p.tiles[0].base < base || last >= 1024 {
                 return Err(Bad::new(format!(
                     "LAYOUT_{name}: the panorama's tiles go past what its layer reaches"
+                )));
+            }
+        }
+        // Shades in BG3: their tiles where BG3's ten bits reach from its
+        // base, in steps of $1000 words; their tilemap at a multiple of the
+        // window's 2048 words, as the map's, since a strip's slot in it is
+        // the map's by a mask —`shade_push` in the runtime—.
+        if let Some(sh) = &layout.shade {
+            stretches.push(("shade map", sh.map, sh.map + WINDOW_W * WINDOW_H));
+            stretches.push(("shade", sh.tiles.base, sh.tiles.base + sh.tiles.count * 8));
+            if sh.base % 0x1000 != 0
+                || sh.tiles.base < sh.base
+                || sh.number(sh.tiles.count - 1) >= 1024
+            {
+                return Err(Bad::new(format!(
+                    "LAYOUT_{name}: the shades' tiles go past what BG3 reaches from its base"
+                )));
+            }
+            if sh.map % 0x800 != 0 || sh.map == 0 {
+                return Err(Bad::new(format!(
+                    "LAYOUT_{name}: the shades' tilemap is not at a multiple of 2048 words"
                 )));
             }
         }
@@ -881,7 +1043,7 @@ mod tests {
             for sprites in (0..513).step_by(16) {
                 let fitting: Vec<&Layout> = LAYOUTS
                     .iter()
-                    .filter(|l| l.panorama.is_none())
+                    .filter(|l| l.panorama.is_none() && l.shade.is_none())
                     .filter(|l| background <= l.tiles.count && sprites <= l.sprites.count)
                     .collect();
                 if let Some(first) = fitting.first() {
@@ -910,7 +1072,9 @@ mod tests {
                 "WINDOW_PANORAMA_BG_CEILING",
                 "WINDOW_PAINTED",
                 "WINDOW_PANORAMA_VEIL",
-                "WINDOW_PANORAMA_M1_VEIL"
+                "WINDOW_PANORAMA_M1_VEIL",
+                "WINDOW_SHADE",
+                "WINDOW_SHADE_SPRITE"
             ]
         );
     }

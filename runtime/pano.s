@@ -331,6 +331,15 @@ not_veiled:
     bra done
 not_painted:
 .endif
+.ifdef shade_maps
+    ; A map with shades is mode 1 too, with BG3 the shades': see shade.s.
+    jsl f:shade_ppu
+    bcc not_shaded
+    lda #1
+    sta f:PANO_WAS1
+    bra done
+not_shaded:
+.endif
     lda f:PANO_WAS1
     beq done
     lda #0

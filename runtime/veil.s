@@ -110,6 +110,9 @@ VEIL_TABLE: .res HDMA_ENTRIES * 3 + 1
 VEIL_BG3:   .res 1              ; not 0 on a map whose veil is BG3's
 VEIL3_ENT:  .res 2              ; its record in `veil3_table`
 .endif
+.ifdef shade_maps
+VEIL_SHADE: .res 1              ; not 0 on a map with shades: see shade.s
+.endif
 .popseg
 
 .ifdef veil_bg3_maps
@@ -159,6 +162,14 @@ HOLED_TS    = $02               ; BG2 alone
 HOLED_MATH  = $51               ; CGADSUB: add, halved, on BG1 and the objects
 PLAIN_TM    = $13
 PLAIN_TS    = $00
+.ifdef shade_maps
+; A map's shades: the map and the characters on the main screen, BG3 alone
+; on the subscreen, and the math on BG1, BG2 and the backdrop —not the
+; objects: no character is darkened—. See shade.s.
+SHADE_TM    = $13
+SHADE_TS    = $04
+SHADE_MATH  = $63               ; CGADSUB: add, halved, on BG1, BG2 and the backdrop
+.endif
 
 ; Nothing up, nothing moving: on reset and on every map change, from
 ; `pic_clear`. RM2k erases the pictures there.
@@ -203,6 +214,17 @@ not_up:
     sta f:VEIL_HOLED
 .ifdef veil_bg3_maps
     sta f:VEIL_BG3
+.endif
+.ifdef shade_maps
+    ; A map with shades has no panorama record, and its veil is its shades,
+    ; up and seen while it lasts: see shade.s.
+    jsl f:shade_find            ; keeps the carry; Z if none
+    sta f:VEIL_SHADE
+    beq no_shade
+    sta f:VEIL_UP
+    sta f:VEIL_SEEN
+    bra none                    ; with A at 1: VEIL_ON
+no_shade:
 .endif
     bcs none
     lda f:pano_table + PT_FLAGS, x
@@ -674,6 +696,10 @@ inside:
     beq down
     lda f:VEIL_SEEN
     beq down
+.ifdef shade_maps
+    lda f:VEIL_SHADE
+    bne shade
+.endif
     lda f:VEIL_HOLED
     bne holed
 .ifdef veil_bg3_maps
@@ -699,6 +725,15 @@ holed:
     lda #HOLED_TS
     sta TS
     lda #HOLED_MATH
+.ifdef shade_maps
+    bra math
+shade:
+    lda #SHADE_TM
+    sta TM
+    lda #SHADE_TS
+    sta TS
+    lda #SHADE_MATH
+.endif
 math:
     sta CGADSUB
     lda #$02                    ; CGWSEL: add the subscreen, always
@@ -746,6 +781,10 @@ stretch:
     lda hdma_sc + 1, y
     cmp f:MSG_SC
     beq window
+.ifdef shade_maps
+    lda f:VEIL_SHADE
+    bne shade
+.endif
     lda f:VEIL_HOLED
     bne holed
 .ifdef veil_bg3_maps
@@ -769,6 +808,14 @@ holed:
     inx
     lda #HOLED_TS
     bra next
+.ifdef shade_maps
+shade:
+    lda #SHADE_TM
+    sta f:VEIL_TABLE, x
+    inx
+    lda #SHADE_TS
+    bra next
+.endif
 window:
     lda #PLAIN_TM
     sta f:VEIL_TABLE, x

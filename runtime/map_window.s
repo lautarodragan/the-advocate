@@ -260,6 +260,9 @@ short:
     ; around: the block table no longer lives in bank 0 —with several maps it
     ; does not fit— so it is read with a 24-bit pointer, and that mode only
     ; indexes by Y.
+.ifdef shade_maps
+    jsr shade_mark              ; where the walk starts, for BG3's: shade.s
+.endif
 row:
     lda [cells_ptr]             ; this cell's block
     and cell_mask
@@ -292,6 +295,9 @@ row:
 same:
     dec strip_left
     bne row
+.ifdef shade_maps
+    jsr shade_column            ; and BG3's, on a map with shades
+.endif
 .ifdef paint_table
     ; A painted map's BG1 is the painting, not the blocks: see painted.s.
     jsl f:paint_column
@@ -401,6 +407,9 @@ from_left:
     lda strip_total
 short:
     sta strip_left
+.ifdef shade_maps
+    jsr shade_mark              ; where the walk starts, for BG3's: shade.s
+.endif
     lda strip_left
     beq empty_right             ; the whole row falls outside the map
 column:
@@ -449,12 +458,188 @@ empty_right:
     dec strip_total
     bra empty_right
 ready:
+.ifdef shade_maps
+    jsr shade_row               ; and BG3's, on a map with shades
+.endif
 .ifdef paint_table
     ; A painted map's BG1 is the painting, not the blocks: see painted.s.
     jsl f:paint_row
 .endif
     rts
 .endproc
+
+.ifdef shade_maps
+; --- BG3's strips, on a map with shades ----------------------------------------
+;
+; `build_column` and `build_row` mark where their walk over the grid starts,
+; and once they built the ground's and the layer above's they walk it again
+; for BG3's cells, which each block carries in WRAM behind its
+; passability, `SHADE_BEHIND` bytes past the block table: see shade.s. Again
+; and not in their loop, so that a map without shades —and every cartridge
+; without one, which assembles none of this— pays a flag a strip and not
+; a read a cell. Here, in bank 0, because the walk is theirs: `ptr_more`
+; and `cell_replaced`.
+
+; The walk's start: `cells_ptr`, `strip_ofs`, the slot in X and the cells
+; inside the map. A16; keeps X.
+.proc shade_mark
+.a16
+.i16
+    lda f:SHADE_ON
+    beq off
+    lda cells_ptr
+    sta f:SHADE_P
+    lda cells_ptr + 1           ; the bank, in the high byte
+    sta f:SHADE_P + 1
+    lda strip_ofs
+    sta f:SHADE_OFS
+    txa
+    sta f:SHADE_SLOT
+    lda strip_left
+    sta f:SHADE_LEFT
+off:
+    rts
+.endproc
+
+; And back to it, for the walk: X the slot. A16.
+.proc shade_restore
+.a16
+.i16
+    lda f:SHADE_P + 1
+    sta cells_ptr + 1
+    lda f:SHADE_P
+    sta cells_ptr
+    lda f:SHADE_OFS
+    sta strip_ofs
+    lda f:SHADE_LEFT
+    sta strip_left
+    lda f:SHADE_SLOT
+    tax
+    rts
+.endproc
+
+; A, a block: its BG3 cell at `strip_ofs`, into A. Y is spent.
+.proc shade_word
+.a16
+.i16
+    asl a
+    asl a
+    asl a                       ; eight bytes a block
+    clc
+    adc strip_ofs               ; 0 top-left, 2 top-right, 4 and 6 below
+    clc
+    adc f:SHADE_BEHIND
+    tay
+    lda [blocks_ptr], y
+    rts
+.endproc
+
+; The column `build_column` built, into `SHADE_COL`, and the blank cell in
+; the window's rows past the map's foot.
+.proc shade_column
+.a16
+.i16
+    lda f:SHADE_ON
+    bne on
+    rts
+on:
+    jsr shade_restore
+    lda strip_left
+    beq rest
+cell:
+    lda [cells_ptr]
+    and cell_mask
+    jsr cell_replaced
+    jsr shade_word
+    sta f:SHADE_COL, x
+    inx
+    inx
+    txa
+    and #(WINDOW_ROWS * 2 - 1)
+    tax
+    lda strip_ofs
+    eor #$0004                  ; the other half of the block
+    sta strip_ofs
+    and #$0004
+    bne same
+    lda strip_step_col
+    jsr ptr_more                ; to the next block row
+same:
+    dec strip_left
+    bne cell
+rest:
+    lda #WINDOW_ROWS
+    sec
+    sbc f:SHADE_LEFT
+    beq done
+    sta strip_left
+blank:
+    lda f:SHADE_BLANK
+    sta f:SHADE_COL, x
+    inx
+    inx
+    txa
+    and #(WINDOW_ROWS * 2 - 1)
+    tax
+    dec strip_left
+    bne blank
+done:
+    rts
+.endproc
+
+; The row `build_row` built, into `SHADE_ROW`, and the blank cell in the
+; window's columns on either side of the map.
+.proc shade_row
+.a16
+.i16
+    lda f:SHADE_ON
+    bne on
+    rts
+on:
+    jsr shade_restore
+    lda strip_left
+    beq rest
+cell:
+    lda [cells_ptr]
+    and cell_mask
+    jsr cell_replaced
+    jsr shade_word
+    sta f:SHADE_ROW, x
+    inx
+    inx
+    txa
+    and #(WINDOW_COLS * 2 - 1)
+    tax
+    lda strip_ofs
+    eor #$0002                  ; the other half of the block, across
+    sta strip_ofs
+    and #$0002
+    bne same
+    lda cell_bytes
+    jsr ptr_more                ; to the next block over
+same:
+    dec strip_left
+    bne cell
+rest:
+    lda #WINDOW_COLS
+    sec
+    sbc f:SHADE_LEFT
+    beq done
+    sta strip_left
+blank:
+    lda f:SHADE_BLANK
+    sta f:SHADE_ROW, x
+    inx
+    inx
+    txa
+    and #(WINDOW_COLS * 2 - 1)
+    tax
+    dec strip_left
+    bne blank
+done:
+    rts
+.endproc
+.endif
 
 ; What has to be redrawn this frame: the rows and the columns the camera just
 ; uncovered.
@@ -967,6 +1152,9 @@ ready:
     lda row_addr
     beq ready                   ; none is built
     sta row_addr_b
+.ifdef shade_maps
+    jsl f:shade_save_row        ; and BG3's: shade.s
+.endif
     ; The row's two strips are contiguous —see their `.res`—, so they go in a
     ; single `mvn`, which copies A + 1 bytes and leaves the data bank at the
     ; destination.
@@ -987,6 +1175,9 @@ ready:
     lda col_addr
     beq ready
     sta col_addr_b
+.ifdef shade_maps
+    jsl f:shade_save_column     ; and BG3's: shade.s
+.endif
     ldx #.loword(strip_col)
     ldy #.loword(FAR_STRIP_COL)
     lda #(WINDOW_ROWS * 2 * 2 - 1)
@@ -1031,6 +1222,9 @@ ready:
     jsr zero_to_tilemap
 .ifdef paint_table
     jsl f:paint_clear           ; a painted map's, at its blank tile
+.endif
+.ifdef shade_maps
+    jsl f:shade_clear           ; and BG3's, on a map with shades: shade.s
 .endif
     ldx #$0000
 strips:
@@ -1142,6 +1336,11 @@ no_rows:
 .proc fill_columns
 .a8
 .i16
+.ifdef shade_maps
+    ; BG3's tilemap first, at its blank cell: a battle took it, and its
+    ; columns do not reach past the map. See shade.s.
+    jsl f:shade_clear
+.endif
     rep #$20
 .a16
     lda win_col

@@ -72,6 +72,14 @@ pub struct Map {
     pub block_pass: Vec<u8>,
     #[serde(with = "hex")]
     pub block_terrain: Vec<u8>,
+    /// On a map with shades, each block's four BG3 cells, a word each,
+    /// numbered for its layout: what lives in WRAM behind the passability
+    /// —see [`crate::materials::map_ram`]—. Empty on any other.
+    #[serde(default, with = "hex", skip_serializing_if = "Vec::is_empty")]
+    pub block_shade: Vec<u8>,
+    /// And the shades' tiles: see [`Shade`]. Missing, none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shade: Option<Shade>,
     pub terrain_outside: i64,
     /// Whether the map loops across and down, `[x, y]`: the converter
     /// decided it from RM2k's `scroll_type`. Missing, it does not.
@@ -175,11 +183,30 @@ fn eight() -> usize {
     8
 }
 
+/// A map's shades in BG3 —the translucent decorations above the hero, see
+/// `Decoration::shade` in Wally—: their 2-bit tiles, and the tilemap word
+/// of a cell with none, which goes past the map's edges. Its layout says
+/// where they go: [`crate::vram::LAYOUT_SHADE`]. The runtime streams BG3
+/// with the map and blends it: `runtime/shade.s`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Shade {
+    #[serde(with = "hex")]
+    pub tiles: Vec<u8>,
+    pub blank: u16,
+}
+
 impl Map {
+    /// What lives in WRAM behind its grid before the bytecode: the block
+    /// table, the passability and the shades' cells. See
+    /// [`crate::materials::map_ram`].
+    pub fn ram_len(&self) -> usize {
+        self.blocks.len() + self.block_pass.len() + self.block_shade.len()
+    }
+
     /// How many bytes each cell of its grid takes in WRAM, or `None` if
     /// the grid does not fit: see [`crate::materials::cell_bytes`].
     pub fn cell_bytes(&self) -> Option<usize> {
-        let ram = self.blocks.len() + self.block_pass.len();
+        let ram = self.ram_len();
         crate::materials::cell_bytes(
             self.cells.len() / 2,
             self.blocks.len() / crate::materials::BLOCK_BYTES,

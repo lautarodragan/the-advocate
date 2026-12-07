@@ -635,6 +635,9 @@ done:
 .proc push_strips
 .a8
 .i16
+.ifdef shade_maps
+    jsl f:shade_push            ; BG3's, before the addresses go: shade.s
+.endif
     ; Four strips at most: the column and row this pass built, and the spare
     ; ones it left saved if the camera uncovered two on one axis. Each one is
     ; uploaded on its own, and an address at zero means there is none.

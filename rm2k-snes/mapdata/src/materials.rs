@@ -177,12 +177,16 @@ pub fn code_behind_grid(cells: usize, blocks: usize, ram: usize, code: usize) ->
 }
 
 /// What of a map lives in WRAM behind its grid, in this order: the block
-/// table, and the passability of each block. The record points into it
-/// —see `map_ram_pointers` in record.rs— and the console decompresses it
-/// with the grid, so it is there whenever the grid is.
-pub fn map_ram(blocks: &[u8], pass: &[u8]) -> Vec<u8> {
+/// table, the passability of each block, and on a map with shades each
+/// block's BG3 cells —empty on any other—. The record points into it —see
+/// `map_ram_pointers` in record.rs— and the console decompresses it with
+/// the grid, so it is there whenever the grid is. The shades go last so
+/// that a map without them is what it was, and the runtime reaches them
+/// from the block table's pointer: see `shade_table` in panorama.rs.
+pub fn map_ram(blocks: &[u8], pass: &[u8], shade: &[u8]) -> Vec<u8> {
     let mut out = blocks.to_vec();
     out.extend_from_slice(pass);
+    out.extend_from_slice(shade);
     out
 }
 

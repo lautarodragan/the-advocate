@@ -238,6 +238,8 @@ pub fn map_record(m: &MapInfo, access: u8) -> Result<request::Map> {
         blocks: m.blocks.clone(),
         block_pass: m.block_pass.clone(),
         block_terrain: m.block_terrain.clone(),
+        block_shade: m.block_shade.clone(),
+        shade: m.shade.clone(),
         terrain_outside: m.terrain_outside.into(),
         wrap: [wrap_x, wrap_y],
         sprite: Some(m.sprite.clone()),

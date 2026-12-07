@@ -570,7 +570,7 @@ pub fn variant_raw(map: &Map, v: &Variant) -> crate::materials::RawBlocks {
     raw.insert("above_tiles".into(), v.above_tiles.clone());
     raw.insert("anim_tiles".into(), runs_bytes(&v.runs));
     raw.insert("map_cells".into(), map.grid());
-    raw.insert("map_ram".into(), map_ram(&v.blocks, &v.block_pass));
+    raw.insert("map_ram".into(), map_ram(&v.blocks, &v.block_pass, &[]));
     raw
 }
 
@@ -608,7 +608,7 @@ pub fn variant_data(
         }
         label
     };
-    let ram = map_ram(&map.blocks, &map.block_pass);
+    let ram = map_ram(&map.blocks, &map.block_pass, &map.block_shade);
     alone.push(keep(out, materials.store_compressed("map_ram", &ram)));
     let grid = map.grid();
     for (k, v) in map.variants.iter().enumerate() {
@@ -644,7 +644,7 @@ pub fn variant_data(
             };
             labels.insert(name, keep(out, stored));
         }
-        let ram = map_ram(&v.blocks, &v.block_pass);
+        let ram = map_ram(&v.blocks, &v.block_pass, &[]);
         let joined = materials.store_compressed_joined(&[("map_cells", &grid), ("map_ram", &ram)]);
         labels.insert("map_cells", keep(out, joined));
         alone.push(keep(out, materials.store_compressed("map_ram", &ram)));
@@ -750,7 +750,10 @@ pub fn raw_blocks(map: &Map) -> Result<crate::materials::RawBlocks> {
     );
     raw.insert("anim_tiles".into(), anim_bytes(map));
     raw.insert("map_cells".into(), map.grid());
-    raw.insert("map_ram".into(), map_ram(&map.blocks, &map.block_pass));
+    raw.insert(
+        "map_ram".into(),
+        map_ram(&map.blocks, &map.block_pass, &map.block_shade),
+    );
     // A map whose bytecode stays in the cartridge decompresses none: see
     // [`code_in_rom`].
     let code = if code_in_rom(map) {
@@ -842,7 +845,7 @@ pub fn code_in_rom(map: &Map) -> bool {
     !crate::materials::code_behind_grid(
         map.cells.len() / 2,
         map.blocks.len() / crate::materials::BLOCK_BYTES,
-        map.blocks.len() + map.block_pass.len(),
+        map.ram_len(),
         map.evcode.len(),
     )
 }
@@ -857,7 +860,7 @@ pub fn code_in_rom(map: &Map) -> bool {
 pub fn map_ram_pointers(map: &Map) -> [(&'static str, String); 3] {
     let start = grid_high_used(map.grid().len());
     let pass = start + map.blocks.len();
-    let code = pass + map.block_pass.len();
+    let code = pass + map.block_pass.len() + map.block_shade.len();
     [
         ("map_blocks", format!("GRID_HIGH + ${start:04X}")),
         ("block_pass", format!("GRID_HIGH + ${pass:04X}")),
@@ -873,7 +876,7 @@ const GRID_HIGH: usize = crate::materials::GRID_HIGH_AT;
 /// Where a map's bytecode starts behind its grid, as an offset from
 /// `GRID_HIGH`: the same as `evcode` in [`map_ram_pointers`].
 fn code_offset(map: &Map) -> usize {
-    grid_high_used(map.grid().len()) + map.blocks.len() + map.block_pass.len()
+    grid_high_used(map.grid().len()) + map.ram_len()
 }
 
 /// Whether a map's page table goes to WRAM, right behind its bytecode, in
@@ -2196,7 +2199,7 @@ pub fn map_data(
     labels.insert("actor_table", label);
     // The grid, in its two streams, and the block table and its passability
     // in a third: see `lz2_grid`.
-    let ram = map_ram(&map.blocks, &map.block_pass);
+    let ram = map_ram(&map.blocks, &map.block_pass, &map.block_shade);
     let grid = map.grid();
     let (label, text) =
         materials.store_compressed_joined(&[("map_cells", &grid), ("map_ram", &ram)]);
@@ -2843,9 +2846,13 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
         tables.line("");
         crate::posed::group_table(&mut tables, maps)?;
     }
-    // Only in a cartridge that shows some panorama: one that does not gets
-    // the same `.inc` as before there were any. See `pano.s`.
-    if maps.iter().any(|m| m.panorama.is_some()) {
+    // Only in a cartridge that shows some panorama, or has a map with
+    // shades, which go with the veils: one that does not gets the same
+    // `.inc` as before there were any. See `pano.s` and `shade.s`.
+    if maps
+        .iter()
+        .any(|m| m.panorama.is_some() || m.shade.is_some())
+    {
         tables.line("");
         crate::panorama::panorama_table(&mut tables, maps, msu)?;
     }

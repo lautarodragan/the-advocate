@@ -1106,6 +1106,10 @@ has_room:
     lda f:PAINT_ON              ; and a painted map, which is mode 1 too
     bne one_step
 .endif
+.ifdef shade_maps
+    lda f:SHADE_ON              ; and a map with shades: see shade.s
+    bne shade_step
+.endif
     lda f:PANO_ON
     cmp #1
 .ifdef veil_bg3_maps
@@ -1119,6 +1123,9 @@ one_step_veil:
 .endif
 .ifdef paint_table
 one_step:
+.endif
+.ifdef shade_maps
+shade_step:
 .endif
     lda oam + 3, x
     and #$30

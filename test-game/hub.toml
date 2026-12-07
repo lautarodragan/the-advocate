@@ -307,6 +307,11 @@ to = [68, 10, 10, 3]
 [[guide.map]]
 label = "Fogwood"
 to = [70, 10, 9, 3]
+# Under a shade, facing the watcher under another: the shadows' shades go
+# in BG3, blended by the colour math, and neither is darkened.
+[[guide.map]]
+label = "Shadows"
+to = [71, 10, 9, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

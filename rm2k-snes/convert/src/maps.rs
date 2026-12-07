@@ -719,14 +719,14 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             also_walk,
             // What the test pages name, so a decorative event is never one a
             // test moves: only when the project asks for them.
-            decorative: game.decorative,
+            decorative: game.decorative.on(map_id),
             // And the still events that change pose, into the background: not
             // on a map that loops, whose cells the console builds elsewhere —see
             // `wrap.s`—.
             posed_stills: game.posed.on(map_id) && map.scroll_type == 0,
             posed_over_panoramas: game.posed_over_panoramas.on(map_id),
             baked_events_nudge: game.nudge,
-            test_commands: if game.decorative || game.posed.on(map_id) || painting {
+            test_commands: if game.decorative.on(map_id) || game.posed.on(map_id) || painting {
                 commands()
             } else {
                 Vec::new()
@@ -772,6 +772,26 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
                     )
                 })
                 .collect(),
+            // And the ones for a map whose shades go in BG3 —the translucent
+            // decorations above the hero—: none on a map that loops or swaps
+            // ChipSets, which the runtime cannot stream them on —see
+            // `shade_table` in rm2k-snes-mapdata—, and there Wally does not
+            // draw them.
+            shade_layouts: if map.scroll_type == 0 && crate::variants::asked(game, &map).is_empty()
+            {
+                vram::shade_layouts()
+                    .filter_map(|l| {
+                        Some(wally::request::ShadeLayout {
+                            background: l.tiles.count as usize,
+                            sprites: l.sprites.count as usize,
+                            above: l.above.count as usize,
+                            shade: l.shade?.tiles.count as usize,
+                        })
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            },
             panorama: Some(wally::request::Panorama {
                 // A map whose veil goes over mode 1 is sent the layouts for
                 // it instead of mode 1's; any other, none of those —see
@@ -1055,6 +1075,11 @@ pub struct MapInfo {
     pub blocks: Vec<u8>,
     pub block_pass: Vec<u8>,
     pub block_terrain: Vec<u8>,
+    /// On a map with shades, each block's BG3 cells numbered for its
+    /// layout, and their tiles: see `Shade` in rm2k-snes-mapdata. Empty and
+    /// `None` on any other.
+    pub block_shade: Vec<u8>,
+    pub shade: Option<request::Shade>,
     pub terrain_outside: i32,
     pub layout_name: String,
     /// The objects, as the emission takes them: Wally's with the bytes of
@@ -1269,6 +1294,13 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         // layout and not on the palettes.
         let count = animation.count;
         let layout = match &layers.panorama {
+            None if layers.shade.is_some() => vram::shade_layout(
+                tiles_count as u32,
+                count as u32,
+                above_count as u32,
+                layers.shade.as_ref().map_or(0, |s| s.tiles as u32),
+            )
+            .ok(),
             None => vram::vram_layout(tiles_count as u32, count as u32, above_count as u32).ok(),
             Some(pano) => vram::panorama_layout(
                 pano.mode,
@@ -1564,12 +1596,17 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
     let blocks = file(&written, "blocks.bin")?.clone();
     let block_pass = file(&written, "block-passability.bin")?.clone();
     let block_terrain = file(&written, "block-terrain.bin")?.clone();
+    // The shades' cells, as Wally numbered them: see below.
+    let shade_cells = match &layers.shade {
+        Some(sh) => file(&written, &sh.blocks)?.clone(),
+        None => Vec::new(),
+    };
     // One byte a cell or two, as the emission will carry it; a grid that
     // fits neither way is said as two, and the map is left out.
     let cell_bytes = rm2k_snes_mapdata::materials::cell_bytes(
         cells_list.len(),
         blocks.len() / rm2k_snes_mapdata::materials::BLOCK_BYTES,
-        blocks.len() + block_pass.len(),
+        blocks.len() + block_pass.len() + shade_cells.len(),
     )
     .unwrap_or(2);
     outln!(
@@ -1612,7 +1649,28 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         );
     }
     let sprite_count = (sprite_tiles.len() / 32) as u32;
+    let shade_layer = layers.shade.as_ref();
     let layout = match &layers.panorama {
+        None if shade_layer.is_some() => {
+            let s = shade_layer.expect("just asked");
+            let layout = vram::shade_layout(
+                tiles_count as u32,
+                sprite_count,
+                above_count as u32,
+                s.tiles as u32,
+            )
+            .map_err(|refused| Stop::new(format!("map {map_id}: {}", refused.message())))?;
+            outln!(
+                "  map {map_id}: its shades in BG3, {} tiles of {} distinct, {} colors of {}, {} merged, in {}",
+                s.tiles,
+                s.distinct,
+                s.kept,
+                s.colors,
+                s.merges.len(),
+                layout.name
+            );
+            layout
+        }
         None => vram::vram_layout(tiles_count as u32, sprite_count, above_count as u32)
             .map_err(|refused| Stop::new(format!("map {map_id}: {}", refused.message())))?,
         Some(pano) => {
@@ -1675,6 +1733,39 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
                 );
             }
             layout
+        }
+    };
+    // The shades' cells, numbered where their layout puts their tiles, and
+    // the word of a cell with none: their first all-transparent tile's.
+    let (block_shade, shade) = match &layers.shade {
+        None => (Vec::new(), None),
+        Some(s) => {
+            let pieces = layout.shade.ok_or_else(|| {
+                Stop::new(format!(
+                    "map {map_id}: it has shades and its layout {} has none",
+                    layout.name
+                ))
+            })?;
+            let tiles = file(&written, &s.file)?.clone();
+            let renumber = |w: u16| (w & !0x3FF) | pieces.number(u32::from(w & 0x3FF)) as u16;
+            let block_shade: Vec<u8> = shade_cells
+                .chunks_exact(2)
+                .map(|c| renumber(u16::from_le_bytes([c[0], c[1]])))
+                .flat_map(u16::to_le_bytes)
+                .collect();
+            let blank = tiles
+                .chunks_exact(16)
+                .position(|t| t.iter().all(|&b| b == 0))
+                .ok_or_else(|| {
+                    Stop::new(format!("map {map_id}: its shades have no transparent tile"))
+                })?;
+            (
+                block_shade,
+                Some(request::Shade {
+                    tiles,
+                    blank: pieces.number(blank as u32) as u16,
+                }),
+            )
         }
     };
     for (picture, why) in &layers.panorama_dropped {
@@ -1774,6 +1865,8 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         blocks,
         block_pass,
         block_terrain,
+        block_shade,
+        shade,
         // The terrain of a cell **outside the map**: `GetTerrainTag` uses
         // the ChipSet's index 0, that is the first autotile.
         terrain_outside: rm2k_rules::chipset::terrain_of(chipset, 0),

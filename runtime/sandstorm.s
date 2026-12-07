@@ -613,11 +613,18 @@ has:
     lda f:PAINT_ON
     bne sand_step
 .endif
+.ifdef shade_maps
+    lda f:SHADE_ON              ; and a map with shades: see shade.s
+    bne sand_shade_step
+.endif
     lda f:PANO_ON
     cmp #1
     bne sand_priority
 .ifdef paint_table
 sand_step:
+.endif
+.ifdef shade_maps
+sand_shade_step:
 .endif
     lda #$10
     clc
