@@ -25,10 +25,10 @@
 //!   dithering"); the matrix says which of the two at each place. A flat
 //!   colour that is in the palette stays flat.
 //! * [`Dither::Diffused`]: Floyd and Steinberg's error diffusion, in linear
-//!   light, serpentine, each pixel the palette's colour nearest in Lab to
-//!   what it was plus the error its neighbours passed on. Less regular than
-//!   Bayer's cross-hatch, and since the error never leaves the tile, its
-//!   last row and column carry what they could not pass on.
+//!   light, serpentine, each pixel whichever of that same pair comes nearer
+//!   in Lab to what it was plus the error its neighbours passed on. Less
+//!   regular than Bayer's cross-hatch, and since the error never leaves the
+//!   tile, its last row and column carry what they could not pass on.
 //!
 //! What neither does: mix with a colour outside the palette, or fake
 //! transparency with a checkerboard —a translucent picture keeps blending
@@ -148,9 +148,17 @@ fn diffused(tile: &Tile, palette: &[Color]) -> Tile {
             let Some(w) = want[y][x] else { continue };
             let w = w.map(|v| v.clamp(0.0, 1.0));
             let lw = lab_linear(w);
-            let k = (0..palette.len())
-                .min_by(|&a, &b| lab_dist(lw, labs[a]).total_cmp(&lab_dist(lw, labs[b])))
-                .unwrap();
+            // Between the pair its own colour would be mixed of, as in the
+            // ordered way: free among the whole palette, the error a tile's
+            // last pixels could not pass on picked a far colour, a dark
+            // speck in a light fog.
+            let (a, b, _) = plan(tile[y][x].expect("drawn where wanted"), palette);
+            let pair = [a, b].map(|c| palette.iter().position(|&p| p == c).unwrap());
+            let k = if lab_dist(lw, labs[pair[1]]) < lab_dist(lw, labs[pair[0]]) {
+                pair[1]
+            } else {
+                pair[0]
+            };
             out[y][x] = Some(palette[k]);
             let err = [0, 1, 2].map(|ch| w[ch] - lin[k][ch]);
             let dx: isize = if forward { 1 } else { -1 };
