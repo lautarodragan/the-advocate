@@ -234,6 +234,35 @@ fn above_the_hero_translucent_into_what_each_layer_draws() {
 }
 
 #[test]
+fn a_translucent_one_with_commands_is_painted_and_keeps_its_pages() {
+    // A shade above the hero that is a door too: its looks are painted as
+    // the shade's above, its row goes, and it stays an event —it is not
+    // among the decorative ones, whose pages the table drops—. One on the
+    // hero's layer, which blocks with its row, stays an object.
+    let dir = scratch("door");
+    let door = |layer: i32| {
+        let mut p = page("Shade", 0, layer, 0);
+        p["event_commands"] = json!([{"code": 10810, "indent": 0, "parameters": [9, 1, 1]}]);
+        p
+    };
+    let placed = json!([
+        {"id": 1, "x": 2, "y": 2, "pages": [door(2)]},
+        {"id": 2, "x": 5, "y": 2, "pages": [door(1)]},
+    ]);
+    let (dump, pictures) = game(&dir, placed);
+    let names = json!({"names": [[1, 1, "Shade~horneado:7:2:2"], [2, 1, "Shade~horneado:7:5:2"]]});
+    let (plain, _, plain_bg) = convert(&dir, &dump, &pictures, names.clone());
+    let mut on = names.clone();
+    on["decorative"] = json!(true);
+    let (map, _, bg) = convert(&dir, &dump, &pictures, on);
+    assert_eq!(events(&plain), vec![0, 1]);
+    assert_eq!(map["decorative"], json!([]));
+    assert_eq!(events(&map), vec![1]);
+    assert_ne!(bg, plain_bg);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn one_the_ram_left_out_is_painted_from_the_whole_map() {
     // The converter left event 2 out —it does not fit in the console's
     // RAM—: Wally paints it all the same, and says so.

@@ -31,6 +31,9 @@
 //!   colours the map already has, its palette's or its 8x8 tile's
 //!   ([`Decoration::snapped`]), and only if that does not fit either,
 //!   dithered;
+//! * **above the hero, translucent, with commands** —a shadow that is also
+//!   a door—: painted the same, and it stays an event with no row,
+//!   [`Decoration::pages`].
 //!
 //! * **above the hero, opaque, on a map whose layer above shares BG1 with
 //!   the ground** —flattened or veiled—: into the lower layer, as one below
@@ -74,6 +77,12 @@ const MOVE_EVENT: i32 = 11330;
 const COND_BRANCH: i32 = 12010;
 /// A `ConditionalBranch` of the kind that asks where an event looks.
 const BRANCH_EVENT_FACING: i32 = 6;
+/// `EraseEvent` and `CallEvent`: one of its own pages that erases it, or
+/// calls what may, can hide it.
+const ERASE_EVENT: i32 = 12320;
+const CALL_EVENT: i32 = 12330;
+/// "This event" in a command's event parameter.
+const THIS_EVENT: i32 = 10005;
 
 /// The event ids a command names, if it names any.
 pub fn names(code: i32, parameters: &[i32]) -> Vec<i32> {
@@ -143,6 +152,11 @@ pub struct Decoration {
     /// pixel of the map may take, those its layer already has, and the
     /// blend is drawn with the nearest of them. See [`Decoration::snapped`].
     pub snap: Option<Rc<Snap>>,
+    /// A translucent one whose page has commands —a shadow that is also a
+    /// door—: its looks are painted as any decoration's and its row goes,
+    /// but it stays an event, its page in the table, triggered as an
+    /// invisible one is.
+    pub pages: bool,
 }
 
 /// The colours a converted map already draws each pixel of its layers
@@ -355,10 +369,23 @@ pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Ve
         let [page] = event.pages.as_slice() else {
             continue;
         };
-        if !page.commands.is_empty()
-            || !page.conditions.is_empty()
-            || page.move_type != 0
-            || page.own_route
+        if !page.conditions.is_empty() || page.move_type != 0 || page.own_route {
+            continue;
+        }
+        // One with commands keeps them, and only its looks are painted: see
+        // [`Decoration::pages`]. Only a translucent one, which as an object
+        // is drawn opaque —Vampires Dawn's Asgars Schloss, map 28, has two
+        // shadows that are doors too—; not one on the hero's layer, whose
+        // row is what blocks; and none whose commands could change what it
+        // looks like or where it stands.
+        let commands = !page.commands.is_empty();
+        if commands
+            && (!page.name.contains(&format!("{BAKED_SUFFIX}:"))
+                || page.layer == LAYER_SAME
+                || page.commands.iter().any(|(code, parameters)| {
+                    matches!(*code, ERASE_EVENT | CALL_EVENT)
+                        || names(*code, parameters).contains(&THIS_EVENT)
+                }))
         {
             continue;
         }
@@ -421,6 +448,7 @@ pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Ve
                 dithered: None,
                 mask: false,
                 snap: None,
+                pages: false,
             });
             continue;
         }
@@ -479,6 +507,7 @@ pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Ve
             dithered,
             mask: false,
             snap: None,
+            pages: commands,
         });
     }
     out.sort_by_key(|d| (d.layer, d.y, d.x, d.id));
@@ -635,6 +664,7 @@ mod tests {
             dithered: None,
             mask: false,
             snap: None,
+            pages: false,
         };
         (ground, d)
     }

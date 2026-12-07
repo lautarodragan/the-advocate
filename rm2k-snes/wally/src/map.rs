@@ -2832,6 +2832,15 @@ fn convert_with(
         )
         .collect();
     npcs0.retain(|n| !gone.contains(&n.event));
+    // Of those, the ones that are no events at all: one painted that keeps
+    // its pages —[`Decoration::pages`]— loses only its row, and its pages
+    // still run and send others walking.
+    let with_pages: BTreeSet<usize> = kept_decor
+        .iter()
+        .filter(|d| d.pages)
+        .filter_map(|d| d.event)
+        .collect();
+    let decorative: BTreeSet<usize> = gone.difference(&with_pages).copied().collect();
     // And the events a route dresses whose pages draw nothing: a hidden row
     // each, with the graphics that draw something —one that dresses an
     // event with a blank slot is hiding it, and that needs no row—. See
@@ -2929,7 +2938,7 @@ fn convert_with(
         .cloned()
         .collect();
     npcs0.retain(|n| !posed_set.contains(&n.event));
-    let pages = pages_that_move(&request.pages, &gone, &posed_set);
+    let pages = pages_that_move(&request.pages, &decorative, &posed_set);
 
     // The characters.
     let actors = game.actors()?;
@@ -3333,7 +3342,7 @@ fn convert_with(
             blocks,
         },
         baked: baked.clone(),
-        decorative: gone.iter().copied().collect(),
+        decorative: decorative.iter().copied().collect(),
         masks: kept_decor
             .iter()
             .filter(|d| d.mask)
