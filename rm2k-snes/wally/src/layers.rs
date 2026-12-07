@@ -1056,6 +1056,7 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
                                 mode,
                                 tiles: layout.panorama,
                                 extras: extras.clone(),
+                                dither: None,
                             };
                             let done = crate::background::convert_with(layers, wc, Some(&ask))
                                 .map_err(|e| e.to_string())?;
@@ -1210,6 +1211,8 @@ fn veil_way(
                 mode: Mode::Three,
                 tiles: layout.panorama,
                 extras: Vec::new(),
+                // At 4 bits in BG2, where a dither has fifteen colours.
+                dither: None,
             };
             let done =
                 crate::background::convert_with(flat, wc, Some(&ask)).map_err(|e| e.to_string())?;
@@ -1289,6 +1292,7 @@ fn veil_over_mode1(
             mode: Mode::One,
             tiles: layout.panorama,
             extras: Vec::new(),
+            dither: budget.veil_dither.how(),
         };
         let done = crate::background::convert_with(layers, request.window_colors, Some(&ask))
             .map_err(|e| e.to_string())?;
@@ -1363,6 +1367,7 @@ fn veiled(drawn: &Drawn, request: &LayersRequest) -> std::result::Result<Convert
             layout.panorama,
             &picture,
             budget.veil_tiles,
+            budget.veil_dither.how(),
         )
         .map_err(|e| e.to_string())?;
         let spent = done.background.tiles.len() / 64;

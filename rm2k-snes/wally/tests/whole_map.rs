@@ -1075,8 +1075,8 @@ fn a_veil_over_a_panorama_that_is_seen_goes_in_bg3() {
     std::fs::write(&path, map.to_string()).unwrap();
     std::fs::write(dump.join("db/commonevents.json"), "[]").unwrap();
     let tried = |l: &Value| -> String { l["panorama_tried"].to_string() };
-    let run_in = |layouts: Value, holed: bool, shared: usize| -> Value {
-        let body = json!({
+    let run_dithered = |layouts: Value, holed: bool, shared: usize, dither: &str| -> Value {
+        let mut body = json!({
             "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
             "test_event": false, "leaders": [1],
             "pages": [], "route_graphics": [], "also_walk": [],
@@ -1089,6 +1089,9 @@ fn a_veil_over_a_panorama_that_is_seen_goes_in_bg3() {
                                   "tone": [100, 100, 100, 100], "holed": holed},
                          "veil_tiles": shared},
         });
+        if !dither.is_empty() {
+            body["panorama"]["veil_dither"] = json!(dither);
+        }
         let request = dir.join("request.json");
         std::fs::write(&request, body.to_string()).unwrap();
         let out = dir.join("out");
@@ -1104,6 +1107,9 @@ fn a_veil_over_a_panorama_that_is_seen_goes_in_bg3() {
         }
         layers
     };
+    let run_in = |layouts: Value, holed: bool, shared: usize| -> Value {
+        run_dithered(layouts, holed, shared, "")
+    };
     // The region the map and the veil share, as the layout has it: 1024
     // 2-bit tiles, the veil's after the map's —`VeilPieces` in
     // rm2k-snes-mapdata—.
@@ -1117,6 +1123,16 @@ fn a_veil_over_a_panorama_that_is_seen_goes_in_bg3() {
     let veil = &layers["panorama"]["veil_bg3"];
     let count = veil["tiles"].as_u64().unwrap();
     assert!(count > 1 && count + units * 4 <= 1024, "{units} {veil}");
+    // Dithered when the request asks, `veil_dither`: the same colours, kept
+    // from as many, in other tiles; and the map under it as it was.
+    for dither in ["ordered", "diffused"] {
+        let dithered = run_dithered(both.clone(), false, 1024, dither);
+        assert_eq!(dithered["panorama_way"], json!("veiled"));
+        let d = &dithered["panorama"]["veil_bg3"];
+        assert_eq!((&d["kept"], &d["colors"]), (&veil["kept"], &veil["colors"]));
+        assert_ne!(d["tilemap"], veil["tilemap"], "{dither}");
+        assert_eq!(dithered["background"], layers["background"], "{dither}");
+    }
     // A smaller region, which moves the split: the veil gets what the map
     // leaves, and groups its cells tighter to fit it.
     let room = 64;
@@ -1190,27 +1206,34 @@ fn a_veil_goes_over_mode1_when_asked_or_says_why_not() {
     // And the veil over mode 1's own, `WINDOW_PANORAMA_M1_VEIL` in
     // rm2k-snes-mapdata.
     let own = json!([[3, 256, 384, 1, 576], [1, 128, 256, 256, 1024]]);
-    let ask = |layouts: &Value, veiled: bool, holed: bool, under: &str| -> PathBuf {
-        let mut panorama = json!({"layouts": layouts, "baked_tiles": 544, "way": null});
-        if veiled {
-            panorama["veil"] = json!({"name": "mist", "path": veil, "size": [256, 224],
+    let ask_dithered =
+        |layouts: &Value, veiled: bool, holed: bool, under: &str, dither: &str| -> PathBuf {
+            let mut panorama = json!({"layouts": layouts, "baked_tiles": 544, "way": null});
+            if !dither.is_empty() {
+                panorama["veil_dither"] = json!(dither);
+            }
+            if veiled {
+                panorama["veil"] = json!({"name": "mist", "path": veil, "size": [256, 224],
                                       "tone": [100, 100, 100, 100], "holed": holed});
-        }
-        if !under.is_empty() {
-            panorama["under_the_veil"] = json!(under);
-        }
-        let body = json!({
-            "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
-            "test_event": false, "leaders": [1],
-            "pages": [], "route_graphics": [], "also_walk": [],
-            "timer": null, "rain": false, "picture": null,
-            "battle_animation": false, "singles": [], "palette_weight": {},
-            "dither": "five_of_eight", "substitutions": [], "common_substitutions": [],
-            "layouts": [], "window_colors": 13, "panorama": panorama,
-        });
-        let request = dir.join("request.json");
-        std::fs::write(&request, body.to_string()).unwrap();
-        request
+            }
+            if !under.is_empty() {
+                panorama["under_the_veil"] = json!(under);
+            }
+            let body = json!({
+                "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+                "test_event": false, "leaders": [1],
+                "pages": [], "route_graphics": [], "also_walk": [],
+                "timer": null, "rain": false, "picture": null,
+                "battle_animation": false, "singles": [], "palette_weight": {},
+                "dither": "five_of_eight", "substitutions": [], "common_substitutions": [],
+                "layouts": [], "window_colors": 13, "panorama": panorama,
+            });
+            let request = dir.join("request.json");
+            std::fs::write(&request, body.to_string()).unwrap();
+            request
+        };
+    let ask = |layouts: &Value, veiled: bool, holed: bool, under: &str| -> PathBuf {
+        ask_dithered(layouts, veiled, holed, under, "")
     };
     let layers = |request: &Path| -> Value {
         let out = dir.join("out");
@@ -1227,6 +1250,21 @@ fn a_veil_goes_over_mode1_when_asked_or_says_why_not() {
     assert_eq!(over["panorama"]["mode"], json!(1));
     assert_eq!(over["panorama"]["veil"], json!(true));
     assert_eq!(over["background"]["bpp"], json!(4));
+    // Dithered when asked: the same palettes and backdrop, other tiles.
+    for dither in ["ordered", "diffused"] {
+        let d = layers(&ask_dithered(&own, true, false, "mode1", dither));
+        assert_eq!(d["panorama_way"], json!("mode1"));
+        for same in ["cgram", "backdrop", "kept"] {
+            assert_eq!(
+                d["panorama"][same], over["panorama"][same],
+                "{dither} {same}"
+            );
+        }
+        assert_ne!(
+            d["panorama"]["tilemap"], over["panorama"]["tilemap"],
+            "{dither}"
+        );
+    }
     // And the stage says no, saying why.
     let refused = |request: PathBuf, why: &str| {
         let said = common::try_map(&dump, &pictures, &request).unwrap_err();

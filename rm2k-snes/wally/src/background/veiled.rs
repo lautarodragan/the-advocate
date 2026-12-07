@@ -43,6 +43,8 @@ use voodoo::{Options, Picture};
 /// are the map's, flattened —nothing above—; `pano_tiles` the 4-bit tiles
 /// the layout leaves the panorama, and `shared` the 2-bit ones of the
 /// region the map and the veil share: the veil gets what the map leaves.
+/// `dither`, how the veil's colours are dithered, if they are: see
+/// `request::VeilDither`.
 pub fn convert(
     layers: &Layers,
     window_colors: usize,
@@ -50,6 +52,7 @@ pub fn convert(
     pano_tiles: usize,
     veil: &rm2k_render::Picture,
     shared: usize,
+    dither: Option<adeleine::Dither>,
 ) -> Result<Converted> {
     let reserved = cgram_reserved(window_colors);
     if reserved > COLORS_PER_PALETTE {
@@ -198,7 +201,7 @@ pub fn convert(
             tiles.len() / 64
         )));
     }
-    let (veil, veil_picture) = panorama::veil(veil, room)?;
+    let (veil, veil_picture) = panorama::veil(veil, room, dither)?;
     let mut runs = Vec::new();
     for (family, run) in families.into_iter().zip(done.animations) {
         if run.count == 0 {

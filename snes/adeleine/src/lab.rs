@@ -29,7 +29,7 @@
 use crate::Color;
 
 /// A channel of five bits, linear light from 0 to 1.
-fn linear(v: u8) -> f64 {
+pub(crate) fn linear(v: u8) -> f64 {
     debug_assert!(v < 32, "a 15-bit colour has five bits a channel: {v}");
     let v = f64::from((v << 3) | (v >> 2)) / 255.0;
     if v <= 0.04045 {
@@ -42,7 +42,14 @@ fn linear(v: u8) -> f64 {
 /// The colour in CIE Lab, in tenths: lightness from 0 to 1000, and the two
 /// hue axes around 0.
 pub fn lab(color: Color) -> [i64; 3] {
-    let (r, g, b) = (linear(color[0]), linear(color[1]), linear(color[2]));
+    lab_linear([linear(color[0]), linear(color[1]), linear(color[2])])
+        .map(|v| (v * 10.0).round() as i64)
+}
+
+/// A colour in linear light, each channel from 0 to 1, in CIE Lab: what
+/// [`lab`] is for a 15-bit one, unrounded, for a colour that is a mix of
+/// two —see `dither`—.
+pub(crate) fn lab_linear([r, g, b]: [f64; 3]) -> [f64; 3] {
     let x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047;
     let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
     let z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
@@ -54,7 +61,7 @@ pub fn lab(color: Color) -> [i64; 3] {
         }
     };
     let (fx, fy, fz) = (f(x), f(y), f(z));
-    [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)].map(|v| (v * 10.0).round() as i64)
+    [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
 }
 
 /// How far apart two 15-bit colours look, squared, in tenths of Lab: CIE76.

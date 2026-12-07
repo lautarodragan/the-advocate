@@ -208,6 +208,10 @@ pub struct PanoramaAsk<'a> {
     /// The other pictures a `ChangePBG` of the map names, their stretches
     /// cut the same way: see `Panorama::extras`.
     pub extras: Vec<&'a rm2k_render::Picture>,
+    /// A veil in BG3 —its panorama, in mode 1— dithered between the colours
+    /// its palettes keep: see `request::VeilDither`. `None` for any other
+    /// panorama.
+    pub dither: Option<adeleine::Dither>,
 }
 
 /// Both layers together, which is the only way to split colour memory well.
@@ -714,6 +718,7 @@ mod tests {
             mode: Mode::Three,
             tiles: 64,
             extras: vec![&many],
+            dither: None,
         };
         let done = convert_with(&layers, 0, Some(&ask)).unwrap();
         let p = done.panorama.as_ref().unwrap();

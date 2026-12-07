@@ -14,6 +14,7 @@
 //! a tile is the set of colours it draws with, and a palette has sixteen
 //! entries of which the first is transparent.
 
+pub mod dither;
 pub mod fail;
 pub mod fuse;
 pub mod lab;
@@ -22,6 +23,7 @@ pub mod most_used;
 pub mod pack;
 pub mod tiles;
 
+pub use dither::{dither_tile, Dither};
 pub use fail::{Bad, Result};
 pub use fuse::{merge_least_visible_tiles, Drawn};
 pub use lab::{lab, lab_distance};

@@ -153,13 +153,13 @@ pub fn convert(layers: &Layers, window_colors: usize, ask: &PanoramaAsk) -> Resu
                 .collect()
         })
         .collect();
-    let (mut pano, pano_picture) = panorama::mode1(ask.picture, ask.tiles)?;
+    let (mut pano, pano_picture) = panorama::mode1(ask.picture, ask.tiles, ask.dither)?;
     // The others in the same palettes of BG3, each with its own colours.
     pano.extras = ask
         .extras
         .iter()
         .map(|e| {
-            panorama::mode1(e, ask.tiles)
+            panorama::mode1(e, ask.tiles, ask.dither)
                 .map(|(q, _)| q)
                 .map_err(|e| e.to_string())
         })
