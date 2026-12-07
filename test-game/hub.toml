@@ -416,7 +416,7 @@ cases = ["picture-two", "picture-hue", "picture-variable", "picture-map",
 label = "Big pictures"
 cases = ["big-picture-zoom", "big-picture-zoom-music", "big-picture-scroll",
          "big-picture-dawn", "big-picture-waves", "big-picture-return",
-         "big-picture-return-without"]
+         "big-picture-return-without", "big-picture-slide"]
 
 # Teleports alone: the hero standing, or walking with the pad, on the
 # promenade, map 31, and the yard; and the window's director, map 32, which

@@ -36,6 +36,14 @@ SCENES = (
     # The waves at 6 going down to 1, with a box over them, and the second
     # one, saturated and with waves at 8, with the box already closed.
     ("big-picture-waves", (10, 40, 180)),
+    # A cable car shown half off the left edge at transparency 100, which
+    # slides to the middle as it appears, in five seconds —300 frames, past
+    # a byte: the ramp steps every second frame—, and out to the right as
+    # it goes, in two: a third of the way in, two thirds, arrived, and
+    # halfway out. Vampires Dawn's portraits do it, and until 2026-12-07 a
+    # big picture did not move sideways and the move was left out, its fade
+    # with it: the screen stayed black.
+    ("big-picture-slide", (100, 200, 310, 370)),
 )
 
 
