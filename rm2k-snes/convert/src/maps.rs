@@ -167,14 +167,34 @@ pub fn separate_from_hero(
         let a = game.db.actor(*actor)?;
         owned.insert((a.character_name.clone(), a.character_index));
     }
+    copy_leaders_graphics(map, &owned);
+    Ok(())
+}
+
+/// `separate_from_hero`'s half that reads no database: the pages drawn
+/// with one of the `owned` graphics get `COPY_SUFFIX`.
+///
+/// **A leader without a CharSet owns nothing**: an actor whose
+/// `character_name` is empty —Vampires Dawn's `Unsichtbar`— draws no
+/// hero, so there is no palette to share. Matched, its `("", 0)` was every
+/// page that draws nothing and its `("", n)` every page drawn with upper
+/// tile `n`; the suffix gave the first a name, `~aparte`, that Wally took
+/// for a graphic, and the second lost its tile. On Vampires Dawn's Shannar
+/// (map 15) 22 events without a graphic became rows with a blank 32x32
+/// object each, eight of them on the road's two rows, and the hero walking
+/// there passed the console's 34 sprite tiles a line and lost his body:
+/// see `tasks/vampires-dawn-shannar-s-road-is-drawn-over-the-hero.md` in
+/// the tasks repository.
+pub fn copy_leaders_graphics(map: &mut GameMap, owned: &HashSet<(String, i32)>) {
     for event in &mut map.events {
         for page in &mut event.pages {
-            if owned.contains(&(page.character_name.clone(), page.character_index)) {
+            if !page.character_name.is_empty()
+                && owned.contains(&(page.character_name.clone(), page.character_index))
+            {
                 page.character_name.push_str(COPY_SUFFIX);
             }
         }
     }
-    Ok(())
 }
 
 /// The `(upper layer, old, new)` of the `TileSubstitution`s in `lists`,
@@ -2034,5 +2054,62 @@ mod tests {
                 "animation type {animation_type}"
             );
         }
+    }
+
+    /// A leader without a CharSet —Vampires Dawn's `Unsichtbar`— owns no
+    /// graphic: the pages that draw nothing stay without one, and those
+    /// drawn with an upper tile keep it. One with a CharSet still gets its
+    /// copy. Until 2026-12-07 the empty pages became `~aparte`, a blank
+    /// object each, and on Shannar's road they took the hero's body off
+    /// the line —see `copy_leaders_graphics`—.
+    #[test]
+    fn a_leader_without_a_charset_owns_no_graphic() {
+        let page = |name: &str, index: i32| crate::game::Page {
+            id: 1,
+            character_name: name.into(),
+            dump_name: name.into(),
+            character_index: index,
+            direction: 2,
+            pattern: 1,
+            layer: 0,
+            animation_type: 0,
+            translucent: false,
+            trigger: 1,
+            commands: Vec::new(),
+            switches_off: Vec::new(),
+        };
+        let mut map = GameMap {
+            id: 15,
+            chipset_id: 1,
+            width: 20,
+            height: 15,
+            scroll_type: 0,
+            events: vec![crate::game::Event {
+                id: 1,
+                x: 0,
+                y: 0,
+                pages: vec![page("", 0), page("", 8), page("Hero", 2), page("Hero", 3)],
+            }],
+            lower_layer: Vec::new(),
+            upper_layer: Vec::new(),
+            twins: Vec::new(),
+        };
+        let owned = HashSet::from([
+            (String::new(), 0),
+            (String::new(), 8),
+            ("Hero".to_string(), 2),
+        ]);
+        copy_leaders_graphics(&mut map, &owned);
+        let names: Vec<&str> = map.events[0]
+            .pages
+            .iter()
+            .map(|p| p.character_name.as_str())
+            .collect();
+        assert_eq!(names, ["", "", &format!("Hero{COPY_SUFFIX}"), "Hero"]);
+        assert_eq!(page_graphic(&map.events[0].pages[0], "chipset"), None);
+        assert_eq!(
+            page_graphic(&map.events[0].pages[1], "chipset").map(|g| g.0),
+            Some(tile_name("chipset", 8))
+        );
     }
 }
