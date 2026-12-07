@@ -709,6 +709,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             names: compiler::names([&map])
                 .into_iter()
                 .map(|(_, e, p, n)| (e, p, n))
+                .chain(game.dropped_names(map_id)?)
                 .collect(),
             test_event,
             leaders: c.leaders.clone(),
