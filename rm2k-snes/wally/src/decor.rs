@@ -247,7 +247,7 @@ impl Palettes {
         let mut used = vec![BTreeSet::new(); groups + 1];
         for &i in &picture.pixels {
             let i = i as usize;
-            if i % size == 0 {
+            if i.is_multiple_of(size) {
                 continue;
             }
             if let Some(Some(c)) = picture.colors.get(i) {
@@ -261,7 +261,11 @@ impl Palettes {
             .iter()
             .map(|&i| {
                 let i = i as usize;
-                (if i % size == 0 { groups } else { i / size }) as u16
+                (if i.is_multiple_of(size) {
+                    groups
+                } else {
+                    i / size
+                }) as u16
             })
             .collect();
         let choices = used
