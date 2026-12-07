@@ -22,7 +22,7 @@ use crate::background::fail::{Bad, Result};
 use crate::background::grid::{colors, counts, Cell, Grid, CELL};
 use crate::background::layers::{memory, paint, COLORS_PER_PALETTE, MAX_TILES};
 use crate::background::Merge;
-use adeleine::Color;
+use adeleine::{Color, Dither};
 use std::collections::{BTreeSet, HashMap};
 use voodoo::{Options, Picture};
 
@@ -428,7 +428,14 @@ fn four_bits(
 
 /// The panorama in mode 1: BG3 at 2 bits, palettes 4 to 7, the colour it
 /// draws most on the backdrop, and `budget` tiles.
-pub fn mode1(picture: &rm2k_render::Picture, budget: usize) -> Result<(Panorama, Picture)> {
+///
+/// A panorama that is a veil can ask for its colours `dither`ed between the
+/// ones its palettes keep: see [`dithered_palettes`].
+pub fn mode1(
+    picture: &rm2k_render::Picture,
+    budget: usize,
+    dither: Option<Dither>,
+) -> Result<(Panorama, Picture)> {
     let grid = Grid::quantize(picture);
     let totals = counts(&[&grid]);
     let colors_before = totals.len();
@@ -453,7 +460,10 @@ pub fn mode1(picture: &rm2k_render::Picture, budget: usize) -> Result<(Panorama,
                 .map(|cell| cell.map(|row| row.map(|p| p.filter(|c| *c != backdrop))))
                 .collect(),
         };
-        let (holed, palettes, merges) = two_bit_palettes(&holed)?;
+        let (holed, palettes, merges) = match dither {
+            None => two_bit_palettes(&holed)?,
+            Some(how) => dithered_palettes(g, &holed, Some(backdrop), how)?,
+        };
         let (done, picture) = two_bits(&holed, &palettes, backdrop)?;
         Ok((done, picture, palettes, merges, holed))
     })?;
@@ -485,11 +495,19 @@ pub fn mode1(picture: &rm2k_render::Picture, budget: usize) -> Result<(Panorama,
 /// three colours each and no backdrop, since the screen's is the window's
 /// and shows on the window's lines; and `budget` tiles. A veil is opaque:
 /// every pixel draws one of its twelve colours.
-pub fn veil(picture: &rm2k_render::Picture, budget: usize) -> Result<(Panorama, Picture)> {
+/// `dither` as in [`mode1`].
+pub fn veil(
+    picture: &rm2k_render::Picture,
+    budget: usize,
+    dither: Option<Dither>,
+) -> Result<(Panorama, Picture)> {
     let grid = Grid::quantize(picture);
     let colors_before = counts(&[&grid]).len();
     let (done, decided, palettes, merges, distinct) = fitted(&grid, budget, |g| {
-        let (g, palettes, merges) = two_bit_palettes(g)?;
+        let (g, palettes, merges) = match dither {
+            None => two_bit_palettes(g)?,
+            Some(how) => dithered_palettes(g, g, None, how)?,
+        };
         let (done, picture) = two_bits(&g, &palettes, [0, 0, 0])?;
         Ok((done, picture, palettes, merges, g))
     })?;
@@ -523,6 +541,64 @@ fn two_bit_palettes(grid: &Grid) -> Result<(Grid, Vec<Vec<Color>>, Vec<Merge>)> 
     }
     let (mut grids, palettes, merges) = reduce(&[grid], MODE1_PALETTES, MODE1_COLORS)?;
     Ok((grids.remove(0), palettes, merges))
+}
+
+/// [`two_bit_palettes`], each place then drawn from `source` —the grid
+/// before the palettes, which `holed` is with the backdrop's pixels taken
+/// out, in mode 1— with its palette's colours alone, and the backdrop's,
+/// dithered `how`: Adeleine's [`adeleine::dither_tile`]. Where a colour fell
+/// between two the palettes keep, a grain of both instead of a band.
+///
+/// Each cell is dithered **the way of turning it that comes first** and
+/// turned back, as [`grouped`] draws it, so that two mirrored places of
+/// one palette stay one tile; what it costs in tiles is the bands the
+/// palettes merged into one cell that the grain keeps apart, and
+/// [`fitted`] groups tighter if they pass the budget.
+fn dithered_palettes(
+    source: &Grid,
+    holed: &Grid,
+    backdrop: Option<Color>,
+    how: Dither,
+) -> Result<(Grid, Vec<Vec<Color>>, Vec<Merge>)> {
+    if holed.cells.iter().all(|c| colors(c).is_empty()) {
+        return Ok((holed.clone(), Vec::new(), Vec::new()));
+    }
+    let totals = counts(&[holed]);
+    let tiles: Vec<BTreeSet<Color>> = holed.at.iter().map(|&i| colors(&holed.cells[i])).collect();
+    let reduced = super::reduce_colors(&totals, &tiles, MODE1_PALETTES, MODE1_COLORS)?;
+    let palettes: Vec<Vec<Color>> = reduced
+        .palettes
+        .into_iter()
+        .map(|g| g.into_iter().collect())
+        .collect();
+    let mut index: HashMap<Cell, usize> = HashMap::new();
+    let mut cells = Vec::new();
+    let mut at = Vec::with_capacity(holed.at.len());
+    for (place, decided) in source.at.iter().zip(&reduced.tiles) {
+        let mut allowed: Vec<Color> = decided
+            .palette
+            .map(|p| palettes[p].clone())
+            .unwrap_or_default();
+        allowed.extend(backdrop);
+        let (canon, k) = canonical(&source.cells[*place]);
+        let drawn = flipped(&adeleine::dither_tile(&canon, &allowed, how), k)
+            .map(|row| row.map(|p| p.filter(|c| Some(*c) != backdrop)));
+        let number = *index.entry(drawn).or_insert_with(|| {
+            cells.push(drawn);
+            cells.len() - 1
+        });
+        at.push(number);
+    }
+    Ok((
+        Grid {
+            columns: holed.columns,
+            rows: holed.rows,
+            at,
+            cells,
+        },
+        palettes,
+        reduced.merges.into_iter().map(Merge::from).collect(),
+    ))
 }
 
 /// A grid at 2 bits in BG3's palettes 4 to 7.
@@ -583,4 +659,159 @@ fn two_bits(
     options.max_tiles = MAX_TILES;
     let done = voodoo::convert(&picture, &[], &options)?;
     Ok((done, picture))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A fog's gradient: a grey that goes from dark to light across the
+    /// picture, a 15-bit level every eight pixels, with a blue that drifts
+    /// down it so that it has more colours than four palettes of three
+    /// hold.
+    fn gradient() -> rm2k_render::Picture {
+        let (width, height) = (256, 32);
+        let mut rgba = Vec::with_capacity(width * height * 4);
+        for y in 0..height {
+            for x in 0..width {
+                let level = (x / 8) as u8 * 8;
+                rgba.extend([level, level, level.saturating_add(y as u8 / 8 * 8), 255]);
+            }
+        }
+        rm2k_render::Picture {
+            width,
+            height,
+            rgba,
+        }
+    }
+
+    /// A 5-bit channel in linear light, how the eye adds two pixels: a
+    /// plain gamma of 2.2 is near enough to compare.
+    fn light(v: u8) -> f64 {
+        (f64::from(v) / 31.0).powf(2.2)
+    }
+
+    /// Each column's mean colour, in linear light, of an indexed picture.
+    fn columns(p: &Picture) -> Vec<[f64; 3]> {
+        (0..p.width)
+            .map(|x| {
+                let mut sum = [0.0; 3];
+                for y in 0..p.height {
+                    let (r, g, b) = p.colors[p.pixels[y * p.width + x] as usize].unwrap();
+                    for (k, v) in [r, g, b].into_iter().enumerate() {
+                        sum[k] += light(v) / p.height as f64;
+                    }
+                }
+                sum
+            })
+            .collect()
+    }
+
+    /// How far each column's mean is from the source's, summed: what a band
+    /// costs, which dithering pays back.
+    fn error(p: &Picture, source: &rm2k_render::Picture) -> f64 {
+        let want: Vec<[f64; 3]> = (0..source.width)
+            .map(|x| {
+                let mut sum = [0.0; 3];
+                for y in 0..source.height {
+                    let at = (y * source.width + x) * 4;
+                    for (k, s) in sum.iter_mut().enumerate() {
+                        *s += light(source.rgba[at + k] >> 3) / source.height as f64;
+                    }
+                }
+                sum
+            })
+            .collect();
+        columns(p)
+            .iter()
+            .zip(&want)
+            .map(|(a, b)| (0..3).map(|k| (a[k] - b[k]).abs()).sum::<f64>())
+            .sum()
+    }
+
+    /// Dithered, a veil keeps the colours and the palettes it had —the
+    /// decision of which ones is the reduction's, before— and draws only
+    /// with them, but where the gradient fell between two it mixes both:
+    /// the columns' means come nearer the source's, and the cells the bands
+    /// had made alike come apart, so there are more tiles.
+    #[test]
+    fn a_dithered_veil_keeps_its_colours_and_breaks_its_bands() {
+        let source = gradient();
+        let (flat, flat_picture) = veil(&source, 1024, None).unwrap();
+        for how in [Dither::Ordered, Dither::Diffused] {
+            let (dithered, picture) = veil(&source, 1024, Some(how)).unwrap();
+            assert_eq!(dithered.cgram, flat.cgram, "{how:?}");
+            assert_eq!(dithered.kept, flat.kept, "{how:?}");
+            assert!(
+                dithered.tiles.len() > flat.tiles.len(),
+                "{how:?}: {} bytes of tiles against {}",
+                dithered.tiles.len(),
+                flat.tiles.len()
+            );
+            let (was, now) = (error(&flat_picture, &source), error(&picture, &source));
+            assert!(now < was * 0.6, "{how:?}: {now} against {was}");
+        }
+    }
+
+    /// In mode 1 the backdrop is a fourth colour of every cell, and the
+    /// dither draws with it too —as a hole, where the backdrop shows—.
+    #[test]
+    fn a_dithered_panorama_in_mode1_mixes_the_backdrop_too() {
+        let source = gradient();
+        let (flat, _) = mode1(&source, 1024, None).unwrap();
+        let (dithered, picture) = mode1(&source, 1024, Some(Dither::Ordered)).unwrap();
+        assert_eq!(dithered.backdrop, flat.backdrop);
+        assert_eq!(dithered.cgram, flat.cgram);
+        // Entry 0 of a palette —the backdrop— in cells that also draw
+        // another colour.
+        let mixed = (0..picture.height / CELL)
+            .flat_map(|cy| (0..picture.width / CELL).map(move |cx| (cx, cy)))
+            .filter(|&(cx, cy)| {
+                let cell: BTreeSet<u8> = (0..CELL * CELL)
+                    .map(|i| {
+                        picture.pixels
+                            [(cy * CELL + i / CELL) * picture.width + cx * CELL + i % CELL]
+                            % MODE1_ENTRIES as u8
+                    })
+                    .collect();
+                cell.contains(&0) && cell.len() > 1
+            })
+            .count();
+        assert!(mixed > 0);
+    }
+
+    /// The same cell mirrored is one tile dithered as it was flat: each
+    /// place is dithered the way of turning it that comes first.
+    #[test]
+    fn a_mirrored_cell_dithered_is_still_one_tile() {
+        // Its levels not on the cells' edges, so that a cell is not its
+        // own mirror.
+        let mut half = gradient();
+        for y in 0..half.height {
+            for x in 0..half.width {
+                let level = ((x + 3) * 31 / half.width) as u8 * 8;
+                let at = (y * half.width + x) * 4;
+                half.rgba[at..at + 3].copy_from_slice(&[level, level, level]);
+            }
+        }
+        let (width, height) = (half.width * 2, half.height);
+        let mut rgba = Vec::with_capacity(width * height * 4);
+        for y in 0..height {
+            for x in 0..width {
+                let sx = if x < half.width { x } else { width - 1 - x };
+                let at = (y * half.width + sx) * 4;
+                rgba.extend_from_slice(&half.rgba[at..at + 4]);
+            }
+        }
+        let mirrored = rm2k_render::Picture {
+            width,
+            height,
+            rgba,
+        };
+        for how in [Dither::Ordered, Dither::Diffused] {
+            let (one, _) = veil(&half, 1024, Some(how)).unwrap();
+            let (two, _) = veil(&mirrored, 1024, Some(how)).unwrap();
+            assert_eq!(one.tiles.len(), two.tiles.len(), "{how:?}");
+        }
+    }
 }

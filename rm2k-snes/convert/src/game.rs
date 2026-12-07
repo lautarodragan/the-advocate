@@ -89,6 +89,23 @@ fn veil_over_mode1(project: &Project) -> Result<BTreeSet<i32>> {
     }
 }
 
+/// `[graphics] veil_dither`: how a veil in BG3, at 2 bits, is dithered
+/// —`"off"`, `"ordered"` or `"diffused"`—, see [`Game::veil_dither`]. Off
+/// when the key is missing.
+fn veil_dither(project: &Project) -> Result<wally::request::VeilDither> {
+    use wally::request::VeilDither;
+    let key = ["graphics", "veil_dither"];
+    if project.value(&key).is_err() {
+        return Ok(VeilDither::Off);
+    }
+    match project.string(&key) {
+        Ok("off") => Ok(VeilDither::Off),
+        Ok("ordered") => Ok(VeilDither::Ordered),
+        Ok("diffused") => Ok(VeilDither::Diffused),
+        _ => crate::stop!("[graphics] veil_dither is \"off\", \"ordered\" or \"diffused\""),
+    }
+}
+
 /// `[graphics] baked_events_nudge` when the project does not say: see
 /// [`Game::nudge`]. On by default, taro's; 2 because it is where a drawing
 /// that is only misaligned stops: on A Blurred Line, on 2026-11-16, 1 lets
@@ -373,6 +390,12 @@ pub struct Game {
     /// 2026-12-05). A listed map that cannot go so stops the build. None
     /// when the key is missing.
     pub veil_over_mode1: BTreeSet<i32>,
+    /// `[graphics] veil_dither`: how every veil drawn in BG3 at 2 bits —a
+    /// veil over mode 1, or over a panorama of the map's own— is dithered
+    /// between the colours its palettes keep: `VeilDither` in Wally. For
+    /// the whole project, so that every fog of a game looks alike. Off when
+    /// the key is missing.
+    pub veil_dither: wally::request::VeilDither,
     /// `[graphics] baked_events_nudge`: how many pixels, in x and in y, the
     /// poses of one of those may be moved to fit its 16x16 cell when they
     /// are drawn a little past it —see `posed::shift_into_the_cell` in
@@ -586,6 +609,7 @@ impl Game {
             )?,
             nudge: nudge(project)?,
             veil_over_mode1: veil_over_mode1(project)?,
+            veil_dither: veil_dither(project)?,
             map_pictures: match project.value(&["graphics", "map_pictures"]) {
                 Err(_) => false,
                 Ok(_) => project.boolean(&["graphics", "map_pictures"])?,
@@ -1047,5 +1071,28 @@ mod tests {
         );
         assert!(read("[graphics]\nveil_over_mode1 = true").is_err());
         assert!(read("[graphics]\nveil_over_mode1 = 8").is_err());
+    }
+
+    /// Off when the key is missing; one of three names, and nothing else.
+    #[test]
+    fn veil_dither_is_one_of_three_names() {
+        use wally::request::VeilDither;
+        let read =
+            |text: &str| veil_dither(&Project::from_text(Path::new("/nowhere"), text).unwrap());
+        assert_eq!(read("").unwrap(), VeilDither::Off);
+        assert_eq!(
+            read("[graphics]\nveil_dither = \"off\"").unwrap(),
+            VeilDither::Off
+        );
+        assert_eq!(
+            read("[graphics]\nveil_dither = \"ordered\"").unwrap(),
+            VeilDither::Ordered
+        );
+        assert_eq!(
+            read("[graphics]\nveil_dither = \"diffused\"").unwrap(),
+            VeilDither::Diffused
+        );
+        assert!(read("[graphics]\nveil_dither = true").is_err());
+        assert!(read("[graphics]\nveil_dither = \"bayer\"").is_err());
     }
 }

@@ -131,6 +131,45 @@ pub struct PanoramaBudget {
     /// What a map whose panorama is its veil does with what it draws above
     /// the hero: see [`UnderTheVeil`].
     pub under_the_veil: UnderTheVeil,
+    /// How a veil in BG3, at 2 bits, is dithered: see [`VeilDither`].
+    pub veil_dither: VeilDither,
+}
+
+/// How a veil drawn in BG3 at 2 bits —three colours a cell, the fog of a
+/// whole map in some thirteen— is dithered between the colours its
+/// palettes keep, so that a gradient that falls between two of them is a
+/// fine grain and not a band with an edge: Adeleine's `dither`. The veil
+/// still blends at half as `veil.s` blends it; this is no checkerboard
+/// faking that. It changes the veil's tiles and nothing at run time, and
+/// it costs tiles —the grain keeps apart cells the bands had made alike—,
+/// which the conversion takes back by grouping the cells tighter. Chosen
+/// by the project for every such veil (`[graphics] veil_dither` in
+/// rm2k-snes-convert); a veil in BG2, at 4 bits, is never dithered.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VeilDither {
+    /// Each colour sent to the nearest of its palette, as always.
+    #[default]
+    Off,
+    /// Bayer's ordered dither: a regular cross-hatch.
+    Ordered,
+    /// Floyd and Steinberg's error diffusion, inside each cell.
+    Diffused,
+}
+
+impl VeilDither {
+    fn is_off(&self) -> bool {
+        *self == VeilDither::Off
+    }
+
+    /// Adeleine's, if it dithers.
+    pub fn how(self) -> Option<adeleine::Dither> {
+        match self {
+            VeilDither::Off => None,
+            VeilDither::Ordered => Some(adeleine::Dither::Ordered),
+            VeilDither::Diffused => Some(adeleine::Dither::Diffused),
+        }
+    }
 }
 
 /// What a map whose veil is its panorama —see [`Veil`]— does with what it
@@ -341,6 +380,10 @@ pub struct Panorama {
     /// a request that does not ask is the one it always was.
     #[serde(default, skip_serializing_if = "UnderTheVeil::is_flattened")]
     pub under_the_veil: UnderTheVeil,
+    /// [`PanoramaBudget::veil_dither`]: left out when off, so that a
+    /// request that does not ask is the one it always was.
+    #[serde(default, skip_serializing_if = "VeilDither::is_off")]
+    pub veil_dither: VeilDither,
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -406,6 +449,7 @@ impl Panorama {
             veil: self.veil.clone(),
             veil_tiles: self.veil_tiles,
             under_the_veil: self.under_the_veil,
+            veil_dither: self.veil_dither,
         })
     }
 }
@@ -591,6 +635,7 @@ mod tests {
                 veil: None,
                 veil_tiles: 0,
                 under_the_veil: UnderTheVeil::Mode1,
+                veil_dither: VeilDither::Ordered,
             }),
             reach: Some(Reach {
                 entries: None,

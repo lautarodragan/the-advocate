@@ -818,6 +818,11 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
                 } else {
                     wally::request::UnderTheVeil::Flattened
                 },
+                veil_dither: if veil.is_some() {
+                    game.veil_dither
+                } else {
+                    wally::request::VeilDither::Off
+                },
             }),
             // Where the background starts: after the backdrop and the window.
             window_colors: c.window_colors as usize,
