@@ -1165,9 +1165,11 @@ big_sine:
 ; The sideways scroll, in the console's pixels: where the layer is, where
 ; the ramp's started and how far it goes from there, signed. And whether
 ; the ramp steps every second frame: bit 7, and bit 0 which of the two
-; frames it is.
+; frames it is. In the low RAM's BSS, not in FARBSS: Desert Nightmare's
+; switches leave far RAM four bytes, and these are seven. Reached with
+; long addresses all the same, from bank 1 and from FAR4.
 .pushseg
-.segment "FARBSS"
+.segment "BSS"
 BIG_X:      .res 2
 BIG_X_FROM: .res 2
 BIG_DX:     .res 2
