@@ -2676,88 +2676,40 @@ fn convert_with(
                 .is_ok_and(|w| decor_fits(request, &reference.converted, &w.converted, decor));
             Ok(if fits { with.ok() } else { None })
         };
-        // Translucent ones blended first; if that does not fit, blended and
-        // brought to the colours each layer already draws there —see
-        // [`Decoration::snapped`]—, which costs the ground none; and only if
-        // even that does not fit, dithered as the sprites would be.
+        // Translucent ones blended first, and if that does not fit, dithered
+        // as the sprites would be: the colours of the ground and the water
+        // and none between.
         let dithered: Vec<Decoration> = wanted_decor.iter().map(Decoration::dithered).collect();
         let translucent = dithered
             .iter()
             .zip(&wanted_decor)
             .any(|(a, b)| a.translucent != b.translucent);
-        let converted = &reference.converted;
-        let palettes = |name: &str, bpp: usize| {
-            converted
-                .pictures
-                .iter()
-                .find(|p| p.name == name)
-                .map(|p| decor::Palettes::new(&p.picture, bpp))
-        };
-        // Two ways of snapping: to the colours of each pixel's palette, and,
-        // if that moves how the palettes are packed —see
-        // `decor::tile_nearest`—, to the colours of each pixel's own tile.
-        let snapped_by = |tile: bool| -> Vec<Decoration> {
-            match palettes("background", converted.background.bpp) {
-                Some(lower) => {
-                    let snap = Rc::new(decor::Snap {
-                        lower,
-                        upper: palettes("above", 4),
-                        tile,
-                    });
-                    wanted_decor.iter().map(|d| d.snapped(&snap)).collect()
-                }
-                None => wanted_decor.clone(),
-            }
-        };
-        let (snapped, by_tile) = if translucent {
-            (snapped_by(false), snapped_by(true))
-        } else {
-            (wanted_decor.clone(), wanted_decor.clone())
-        };
         // A background at 4 bits —a map whose panorama goes in mode 1— has
         // five palettes of fifteen, and a blend brings a shade of every
-        // colour it covers: it is not even tried. Asked blended, Asgars
-        // Schloss (Vampires Dawn's map 28), with its 175 shadows, spent
-        // minutes in Adeleine to be told no.
-        let four_bits = converted.background.bpp == 4;
-        let stages: Vec<(&str, &Vec<Decoration>)> = match (translucent, four_bits) {
-            (false, _) => vec![("blended", &wanted_decor)],
-            (true, false) => vec![
-                ("blended", &wanted_decor),
-                ("snapped", &snapped),
-                ("by its tile", &by_tile),
-                ("dithered", &dithered),
-            ],
-            (true, true) => vec![
-                ("snapped", &snapped),
-                ("by its tile", &by_tile),
-                ("dithered", &dithered),
-            ],
+        // colour it covers: it goes dithered straight away. Asked blended,
+        // Asgars Schloss (Vampires Dawn's map 28), with its 175 shadows,
+        // spent minutes in Adeleine to be told no.
+        let four_bits = reference.converted.background.bpp == 4;
+        let stages: Vec<&Vec<Decoration>> = match (translucent, four_bits) {
+            (false, _) => vec![&wanted_decor],
+            (true, false) => vec![&wanted_decor, &dithered],
+            (true, true) => vec![&dithered],
         };
         let mut done = false;
-        for &(how, stage) in &stages {
+        for (k, stage) in stages.iter().enumerate() {
             if let Some(with) = attempt(stage, &baked)? {
-                match how {
-                    "snapped" => notes.push(lost("translucent-snapped", vec![], format!(
-                        "  map {id}: the translucent decorative events are drawn with the colours the map already has: blended they cost the ground too many colours"
-                    ))),
-                    "by its tile" => notes.push(lost("translucent-snapped", vec![], format!(
-                        "  map {id}: the translucent decorative events are drawn with the colours each tile already has: blended, or with their palettes', they cost the ground too many colours"
-                    ))),
-                    "dithered" => notes.push(lost("translucent-dithered", vec![], format!(
-                        "  map {id}: the translucent decorative events are dithered: blended they cost the ground too many colours, and drawn with the map's own they do not fit either"
-                    ))),
-                    _ => {}
+                if translucent && (k > 0 || four_bits) {
+                    notes.push(lost("translucent-dithered", vec![], format!(
+                        "  map {id}: the translucent decorative events are dithered: blended against their cells they cost the ground too many colours"
+                    )));
                 }
-                kept_decor = stage.clone();
+                kept_decor = (*stage).clone();
                 layers = with;
                 done = true;
                 break;
             }
         }
-        // What is kept a group at a time when not all of it fits: snapped to
-        // each tile's colours, which asks the palettes nothing.
-        let wanted_decor = by_tile;
+        let wanted_decor = stages[stages.len() - 1].clone();
         if !done {
             // The ones the console's RAM left out first, alone: unpainted
             // they are not drawn at all, where the others stay objects.
