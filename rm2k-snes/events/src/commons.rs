@@ -680,6 +680,7 @@ pub fn parallel_commons(
 ) -> Result<(ParallelCommons, Vec<(i32, Vec<String>)>)> {
     let mut out = Vec::new();
     let mut sounds = Vec::new();
+    let associations = s.landings.map(Landings::associations_only);
     for (&number, c) in &s.game.common_events {
         if c.trigger != COMMON_PARALLEL || c.commands.is_empty() {
             continue;
@@ -711,8 +712,10 @@ pub fn parallel_commons(
                 face: None,
                 // A parallel body goes on in the same frame on the map it
                 // was on, as a parallel page: no landings, and a graphic
-                // after its jump is dropped as before.
-                landings: None,
+                // after its jump is dropped as before. But not the
+                // associations, which every map's table has at the same
+                // index: Vampires Dawn's wolf and bat give the hero one.
+                landings: associations.as_ref(),
                 jump: None,
                 decision_key: Some(false),
             };
@@ -922,6 +925,71 @@ mod tests {
         assert_eq!(sounds, [(94, vec!["Rain1".to_string()])]);
         assert!(songs.per_package.is_empty());
         assert!(songs.loose.is_none());
+    }
+
+    /// Vampires Dawn's wolf, common event 18, cut down: parallel on switch
+    /// 43, it gives Asgar, actor 2, the wolf, waits until switch 31 —the
+    /// Retransform skill's— is on, gives him back his own and turns its
+    /// switch off. Until 2026-12-07 a body without a map had no table to
+    /// number the graphic in and did not compile, so switch 43 stayed on
+    /// with nobody to turn it off: the wolf had no way back.
+    #[test]
+    fn a_parallel_common_event_gives_an_actor_a_graphic_and_takes_it_back() {
+        use crate::messages::{Messages, Window};
+        use rm2k_snes_bytecode::events::OP_ACTOR_SPRITE;
+        let give = |charset: &str, index: i32| {
+            Command::new(CHANGE_SPRITE_ASSOCIATION, 0, charset, vec![2, index, 0])
+        };
+        let mut game = Game::default();
+        let body = vec![
+            give("rs3monst", 3),
+            c(LOOP, 0, vec![]),
+            c(WAIT, 1, vec![10]),
+            c(COND_BRANCH, 1, vec![COND_SWITCH as i32, 31, 0, 0, 0, 0]),
+            c(BREAK_LOOP, 2, vec![]),
+            c(END, 2, vec![]),
+            c(COND_END, 1, vec![]),
+            c(END, 1, vec![]),
+            c(END_LOOP, 0, vec![]),
+            give("modified2", 2),
+            c(CONTROL_SWITCHES, 0, vec![0, 43, 43, 1]),
+        ];
+        game.common_events
+            .insert(18, common(COMMON_PARALLEL, Some(43), body));
+        let associations = crate::indices::associations(&[], &game.common_events, &[]);
+        let landings = Landings::gather(
+            &[],
+            &game.common_events,
+            &associations,
+            &BTreeSet::new(),
+            |_| false,
+        );
+        let indices = Indices {
+            switch_top: 43,
+            ..Indices::default()
+        };
+        let sound = SoundSettings::default();
+        let setting = Setting {
+            game: &game,
+            indices: &indices,
+            sound: &sound,
+            map_index: &|_| None,
+            pictures: &Pictures::default(),
+            sets: &BTreeMap::new(),
+            landings: Some(&landings),
+        };
+        let (bodies, _) = parallel_commons(
+            &setting,
+            &mut Messages::new(1, Window::columns(39, 4)),
+            &mut Songs::default(),
+            &mut Troops::default(),
+            &mut Losses::default(),
+        )
+        .unwrap();
+        let code = bodies[0].3.as_ref().expect("the wolf does not compile");
+        let given = |graphic: u8| code.0.windows(3).any(|w| w == [OP_ACTOR_SPRITE, 2, graphic]);
+        assert!(given(0), "Asgar is not given the wolf, slot 0");
+        assert!(given(1), "Asgar is not given his own back, slot 1");
     }
 
     /// Where its effects go: the maps that can turn its switch on, by

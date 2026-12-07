@@ -13,7 +13,7 @@ use crate::compile::{
     SWITCH_TABLE_MAX, VAR_SLOT_MAX, VAR_VARIABLE,
 };
 use crate::fail::{Bad, Result};
-use crate::game::{Command, Game, Map};
+use crate::game::{Command, CommonEvent, Game, Map};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The bits live in `FAR_SKILL`, which has 256 bytes in the far RAM map.
@@ -452,14 +452,29 @@ pub fn skills(
 /// In the game they are two pairs —`Future3:0` and `BLVehicles:2`— and only
 /// if the ROM carries any of maps 49, 50, 52 or 54, which are the car chase.
 ///
+/// The common events' bodies go after the maps', every one of them,
+/// whether it runs in this cartridge or not, for the same reason: a body
+/// is compiled once, without a map, and runs on whatever map is on, so
+/// the graphic it gives can only be one every map's table has at the same
+/// index. In Vampires Dawn they are the wolf and the bat, the parallel
+/// common events 10, 11 and 18, which give `rs3monst` 3 and `F04` 1 —no
+/// page names the first— and give the hero back `modified8` 1 and
+/// `modified2` 2; until 2026-12-07 they were not gathered, the bodies did
+/// not compile, and a wolf had no way back.
+///
 /// `extra` are the commands of the test pages, which go after.
-pub fn associations(maps: &[Map], extra: &[Command]) -> Vec<(String, i32)> {
+pub fn associations(
+    maps: &[Map],
+    commons: &BTreeMap<i32, CommonEvent>,
+    extra: &[Command],
+) -> Vec<(String, i32)> {
     let mut pairs: Vec<(String, i32)> = Vec::new();
     let commands = maps
         .iter()
         .flat_map(|m| m.events.iter())
         .flat_map(|e| e.pages.iter())
         .flat_map(|p| p.commands.iter())
+        .chain(commons.values().flat_map(|c| c.commands.iter()))
         .chain(extra.iter());
     for cmd in commands {
         if cmd.code != CHANGE_SPRITE_ASSOCIATION {
@@ -746,6 +761,37 @@ mod tests {
         );
         let slots = variables(&game, &[], &BTreeSet::from([100]));
         assert_eq!(slots, BTreeMap::from([(70, 0), (100, 1), (134, 2)]));
+    }
+
+    /// Vampires Dawn's wolf, common event 18: a parallel common event gives
+    /// Asgar `rs3monst` 3, which no map's page names, and gives him back
+    /// `modified2` 2. Both get a slot, before the test pages': the body runs
+    /// on whatever map, so its graphics are numbered alike in all of them.
+    #[test]
+    fn a_common_event_s_association_gets_a_slot() {
+        let give = |charset: &str, index: i32| {
+            Command::new(CHANGE_SPRITE_ASSOCIATION, 0, charset, vec![2, index, 0])
+        };
+        let mut game = Game::default();
+        game.common_events.insert(
+            18,
+            CommonEvent {
+                trigger: 4,
+                switch_flag: true,
+                switch_id: 43,
+                commands: vec![give("rs3monst", 3), give("modified2", 2)],
+            },
+        );
+        let extra = [give("modified2", 2), give("People1", 0)];
+        let pairs = associations(&[], &game.common_events, &extra);
+        assert_eq!(
+            pairs,
+            [
+                ("rs3monst".to_string(), 3),
+                ("modified2".to_string(), 2),
+                ("People1".to_string(), 0)
+            ]
+        );
     }
 
     /// Desert Nightmare's two safes: a number into a variable and a branch
