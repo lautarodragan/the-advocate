@@ -44,6 +44,10 @@
 ; the ChipSet's animation —they would land on the picture—, nor the tint:
 ; RM2k does not tint pictures, and the map's palettes are reloaded tinted
 ; when it goes. See `flush_video`.
+;
+; **It slides sideways by scrolling the layer**, since 2026-12-07: BG1's
+; horizontal scroll, as `big_move` scrolls it up and down. See "The slide"
+; at the end of this file.
 
 ; Where the layer lives, in VRAM words.
 BIG_VRAM_MAP    = $4000
@@ -146,10 +150,10 @@ off:
     rts
 .endproc
 
-; `OP_BIG_SHOW`: number, image, r, g, b, transparency, saturation, wave.
+; `OP_BIG_SHOW`: number, image, r, g, b, transparency, saturation, wave, x.
 ; Enters with Y on the operands and leaves it past them. The picture is up
-; with its tone from this frame on, unscrolled and with its wave starting
-; over, as `Game_Pictures::Show` leaves it.
+; with its tone from this frame on, its centre at that x, unscrolled up or
+; down and with its wave starting over, as `Game_Pictures::Show` leaves it.
 ;
 ; **The console shows one, and remembers the one under it**: RM2k draws a
 ; higher number over a lower one, and a big picture covers the screen, so
@@ -224,6 +228,7 @@ loaded:
     jsr big_wave_flag
     jsr big_palette
     ply
+    jsl f:big_show_x            ; the x, now that the image is known
     pla
     rtl
 under:
@@ -239,7 +244,7 @@ under:
 .a16
     tya
     clc
-    adc #6                      ; past its tone
+    adc #8                      ; past its tone and its x
     tay
     sep #$20
 .a8
@@ -257,6 +262,8 @@ tone:
     inx
     cpx #6
     bne tone
+    iny                         ; its x: it comes back where it was drawn
+    iny
     rtl
 .endproc
 .assert BIG_TRANS = BIG_TONE + 3 && BIG_SAT = BIG_TONE + 4 && BIG_WAVE = BIG_TONE + 5, error, "big_show reads its operands in the order of their RAM"
@@ -596,7 +603,8 @@ gone:
 .endproc
 
 ; The one under is the one up, as `big_show` would put it up: its tone,
-; unscrolled, the wave starting over.
+; unscrolled, the wave starting over; and sideways where it was drawn,
+; which is where its moves leave it: its scroll is not kept.
 .proc big_pop
 .a8
 .i16
@@ -616,14 +624,16 @@ tone:
     sta f:BIG_PHASE
     sta f:BIG_Y
     sta f:BIG_Y + 1
+    jsl f:big_x_home
     jsr big_load
     jsr big_wave_flag
     jmp big_palette
 .endproc
 
-; `OP_BIG_MOVE`: number, r, g, b, transparency, frames, y, wave, saturation.
-; Enters with Y on the operands and leaves it past them, and the carry set
-; if it moved the one up —`big_zoom` asks—.
+; `OP_BIG_MOVE`: number, r, g, b, transparency, frames (word), x, y, wave,
+; saturation. Enters with Y on the operands and leaves it past them, and
+; the carry set if it moved the one up —`big_zoom` asks—. The frames and
+; the x are `big_move_fx`'s.
 ;
 ; A move of the one under —see `big_show`— gives it where it goes at once,
 ; unseen: it is seen again only after the one up goes. Its scroll is not
@@ -649,7 +659,7 @@ past:
 .a16
     tya
     clc
-    adc #9
+    adc #12                     ; past the operands
     tay
     sep #$20
 .a8
@@ -665,7 +675,10 @@ under_tone:
     cpx #4
     bne under_tone
     iny                         ; past the frames
-    iny                         ; and the centre's y
+    iny
+    iny                         ; the centre's x: its scroll is not kept
+    iny
+    iny                         ; and its y
     iny
     lda [code_ptr], y
     iny
@@ -688,9 +701,7 @@ to:
     inx
     cpx #4
     bne to
-    lda [code_ptr], y
-    iny
-    sta f:PIC_STEPS
+    jsl f:big_move_fx           ; the frames, and where it goes sideways
     ; Where its corner goes: RM2k's, from the centre and half the height,
     ; on the console's screen —fourteen fifteenths, rounded down—, against
     ; where it was shown. It is computed here and not by the compiler
@@ -789,6 +800,7 @@ each:
     sta f:BIG_WAVE
     lda f:BIG_DY
     jsr big_scroll_part
+    jsl f:big_slide_part        ; PIC_STEP is PIC_STEPS, 0: where it goes
     lda #PIC_NONE
     sta f:PIC_RAMP
     jsr big_wave_flag
@@ -837,6 +849,8 @@ up:
     lda f:PIC_RAMP
     cmp #PIC_BIG
     bne no_ramp
+    jsl f:big_slow_skip
+    bcs no_ramp
     jsr big_step
 no_ramp:
     lda f:BIG_FLAGS
@@ -897,6 +911,7 @@ wave:
     lda f:BIG_DY
     jsr pic_part
     jsr big_scroll_part
+    jsl f:big_slide_part
     lda temp
     beq unchanged
     jsr big_palette
@@ -1011,6 +1026,8 @@ left:
     lda RDMPYL + 1
     and #$00FF
 put:
+    clc
+    adc f:BIG_X                 ; and where the layer slid to
     sta f:BIG_WAVE_BANK, x
     sep #$20
 .a8
@@ -1068,8 +1085,7 @@ no_palette:
     sta BG1VOFS
     xba
     sta BG1VOFS
-    stz BG1HOFS                 ; the wave's channel writes it from line 0
-    stz BG1HOFS
+    jsl f:big_hofs              ; the wave's channel writes it from line 0
     ; The wave's channel at the table that is ready: the HDMA reads its
     ; address again at the top of each frame.
     lda #$02                    ; one register, written twice
@@ -1119,3 +1135,306 @@ big_sine:
     .byte 117, 116, 115, 113, 112, 111, 109, 107, 106, 104, 102, 100, 98, 96, 94, 92
     .byte 90, 88, 85, 83, 81, 78, 76, 73, 71, 68, 65, 63, 60, 57, 54, 51
     .byte 49, 46, 43, 40, 37, 34, 31, 28, 25, 22, 19, 16, 12, 9, 6, 3
+
+; --- the slide ---------------------------------------------------------------
+;
+; **The layer slides sideways by BG1's horizontal scroll**, since 2026-12-07.
+; It is two screens side by side —64x32— when it is as tall as the screen,
+; and the second is empty but for a picture the screen's sides cut, whose
+; edges it mirrors for the wave: so a layer that is not that, nor taller,
+; nor zoomed, can be scrolled up to a whole screen either way and what
+; leaves one side never comes back on the other. Where a show or a move
+; puts its centre, RM2k's x, the console turns into a scroll with half the
+; width of the picture that is up, as `big_move` does with the y: see
+; `big_slide_to`. A picture cut by the screen's sides where it is shown is
+; drawn where a move of its number leaves it whole —`slid_center` in
+; rm2k-snes/convert/src/pictures.rs—: Vampires Dawn's portraits, shown
+; half off the left edge at transparency 100 and slid to the middle as
+; they appear. Until then a move to another x was left out whole, its fade
+; with it, and they never appeared.
+;
+; **And a move past 255 frames steps every second frame**, up to 510: the
+; ramps' arithmetic is a byte's —`pic_part`— and the portraits slide in for
+; 300. The compiler does a longer one in 510.
+;
+; It lives in FAR4 and is entered with `jsl`: bank 1, where the rest of the
+; big picture is, has a few dozen bytes left on the tightest cartridges.
+; So it does its own products and quotients, which `pic_part` and
+; `pic_scale_x` do there.
+
+; The sideways scroll, in the console's pixels: where the layer is, where
+; the ramp's started and how far it goes from there, signed. And whether
+; the ramp steps every second frame: bit 7, and bit 0 which of the two
+; frames it is.
+.pushseg
+.segment "FARBSS"
+BIG_X:      .res 2
+BIG_X_FROM: .res 2
+BIG_DX:     .res 2
+BIG_SLOW:   .res 1
+.popseg
+; `big_slide`'s half width for a layer that does not slide: `BIG_STILL` in
+; rm2k-snes-mapdata.
+BIG_STILL = $8000
+
+.pushseg
+.segment "FAR4"
+.a8
+.i16
+
+; From `big_show`: the x at Y, past it, as the scroll of the picture up.
+.proc big_show_x
+.a8
+.i16
+    rep #$20
+.a16
+    lda [code_ptr], y
+    iny
+    iny
+    phy
+    jsr big_slide_to
+    sta f:BIG_X
+    ply
+    sep #$20
+.a8
+    rtl
+.endproc
+
+; From `big_pop`: where it was drawn.
+.proc big_x_home
+.a8
+.i16
+    lda #0
+    sta f:BIG_X
+    sta f:BIG_X + 1
+    rtl
+.endproc
+
+; From `big_move`, the operands at Y, which it leaves past them: the
+; frames, into PIC_STEPS —past a byte, half of them, and BIG_SLOW—, and
+; where the centre goes sideways, into the ramp's BIG_X_FROM and BIG_DX.
+.proc big_move_fx
+.a8
+.i16
+    rep #$20
+.a16
+    lda [code_ptr], y           ; the frames
+    iny
+    iny
+    ldx #$0000                  ; BIG_SLOW
+    cmp #$0100
+    bcc paced
+    lsr a                       ; half as many steps, every second frame
+    ldx #$0080
+paced:
+    sep #$20
+.a8
+    sta f:PIC_STEPS
+    txa
+    sta f:BIG_SLOW
+    rep #$20
+.a16
+    lda [code_ptr], y           ; the centre's x
+    iny
+    iny
+    phy
+    jsr big_slide_to
+    sec
+    sbc f:BIG_X
+    sta f:BIG_DX
+    lda f:BIG_X
+    sta f:BIG_X_FROM
+    ply
+    sep #$20
+.a8
+    rtl
+.endproc
+
+; From `big_frame`: carry set on the frames a slow ramp skips.
+.proc big_slow_skip
+.a8
+.i16
+    lda f:BIG_SLOW
+    beq every
+    eor #$01
+    sta f:BIG_SLOW
+    lsr a                       ; bit 0: the frame it skips
+    rtl
+every:
+    clc
+    rtl
+.endproc
+
+; From the vblank: BG1's horizontal scroll, where the layer slid to.
+.proc big_hofs
+.a8
+.i16
+    lda f:BIG_X
+    sta BG1HOFS
+    lda f:BIG_X + 1
+    sta BG1HOFS
+    rtl
+.endproc
+
+; A16 = the scroll that puts the centre of the picture that is up at A16,
+; RM2k's x: where it was drawn, minus the corner RM2k computes from the
+; centre and half its width, on the console's screen —four fifths, rounded
+; down, as the conversion placed it—. 0 for a layer that does not slide
+; —see `big_slide_section` in rm2k-snes-mapdata—, and no more than a
+; screen either way: past that it is off the screen all the same, and the
+; layer is two screens wide. Leaves X anything.
+.proc big_slide_to
+.a16
+.i16
+    pha
+    sep #$20
+.a8
+    lda f:BIG_IMG
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    asl a                       ; four bytes each
+    tax
+    lda f:big_slide + 2, x      ; half its width
+    bmi still                   ; BIG_STILL
+    eor #$FFFF
+    sec
+    adc 1, s                    ; the corner, on RM2k's screen
+    ; Four fifths, rounded down with negatives too: the sign out before
+    ; dividing —the divider has none—, and a negative one rounded away
+    ; from zero. `pic_scale_x`'s arithmetic.
+    ldy #$0000                  ; whether it was negative
+    ora #0
+    bpl positive
+    eor #$FFFF
+    inc a
+    asl a
+    asl a
+    clc
+    adc #4
+    iny
+    bra divide
+positive:
+    asl a
+    asl a
+divide:
+    sta WRDIVL
+    sep #$20
+.a8
+    lda #5
+    sta WRDIVB                  ; the quotient takes sixteen cycles
+    nop
+    nop
+    nop
+    nop
+    nop
+    nop
+    nop
+    nop
+    rep #$20
+.a16
+    lda RDDIVL
+    cpy #0
+    bne below                   ; the corner's negative: the scroll adds it
+    eor #$FFFF
+    inc a
+below:
+    clc
+    adc f:big_slide, x          ; where it was drawn, minus the corner
+    ply                         ; the x, off the stack
+    ora #0                      ; the scroll's sign, not the x's `ply` left
+    bmi left
+    cmp #$0101
+    bcc done
+    lda #$0100
+    rts
+left:
+    cmp #$FF00
+    bcs done
+    lda #$FF00
+done:
+    rts
+still:
+    pla
+    lda #0
+    rts
+.endproc
+.assert BIG_STILL = $8000, error, "big_slide_to tells BIG_STILL by its sign"
+
+; From the ramp: BIG_X at PIC_STEP of PIC_STEPS of the way, from BIG_X_FROM,
+; BIG_DX of it; where it goes, exact, at the last step or with no steps.
+; The distance can be two screens, past what a byte's product holds: then
+; it is halved, and doubled back.
+.proc big_slide_part
+.a8
+.i16
+    lda f:PIC_STEP
+    cmp f:PIC_STEPS
+    rep #$20
+.a16
+    bcs exact                   ; `rep` does not touch the carry
+    lda f:BIG_DX
+    bpl ahead
+    eor #$FFFF
+    inc a
+ahead:
+    ldy #$0000                  ; whether it was halved
+    cmp #$0100
+    bcc product
+    lsr a
+    iny
+product:
+    sep #$20
+.a8
+    sta WRMPYA
+    lda f:PIC_STEP
+    sta WRMPYB
+    nop                         ; eight cycles until the product is ready
+    nop
+    nop
+    nop
+    rep #$20
+.a16
+    lda RDMPYL
+    sta WRDIVL
+    sep #$20
+.a8
+    lda f:PIC_STEPS
+    sta WRDIVB                  ; the quotient takes sixteen cycles
+    nop
+    nop
+    nop
+    nop
+    nop
+    nop
+    nop
+    nop
+    rep #$20
+.a16
+    lda RDDIVL
+    cpy #0
+    beq whole
+    asl a
+whole:
+    tay                         ; the part, unsigned
+    lda f:BIG_DX
+    bpl add
+    tya
+    eor #$FFFF
+    inc a
+    bra sum
+add:
+    tya
+    bra sum
+exact:
+    lda f:BIG_DX
+sum:
+    clc
+    adc f:BIG_X_FROM
+    sta f:BIG_X
+    sep #$20
+.a8
+    rtl
+.endproc
+.popseg

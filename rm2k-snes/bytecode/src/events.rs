@@ -266,19 +266,22 @@ bytecode! {
     /// picture's number in RM2k, 1 to 127: the console remembers the one
     /// under the one shown —one level— and shows it again when the top one
     /// goes. `OP_PICTURE_ERASE` with slot $80 plus the number takes it down.
+    /// `x` is the centre's on RM2k's screen, where it is shown: the console
+    /// scrolls the layer sideways from where the conversion drew it.
     OP_BIG_SHOW = 0x3D (
         number: byte, image: byte, red: byte, green: byte, blue: byte,
-        transparency: byte, saturation: byte, wave: byte,
+        transparency: byte, saturation: byte, wave: byte, x: signed word,
     );
 
-    /// And its `MovePicture`: the tone, the transparency, the centre's `y` on
-    /// RM2k's screen —it scrolls the layer up or down; sideways it does not move—
+    /// And its `MovePicture`: the tone, the transparency, the centre's `x` and
+    /// `y` on RM2k's screen —they scroll the layer, sideways and up or down—
     /// and the wave's strength it goes to in `frames`, and the saturation it
     /// takes at once. Of picture `number`: one under the one shown takes that
-    /// tone at once, unseen.
+    /// tone at once, unseen. `frames` is a word: past 255 the ramp steps
+    /// every second frame, up to 510.
     OP_BIG_MOVE = 0x3E (
-        number: byte, red: byte, green: byte, blue: byte, transparency: byte, frames: byte,
-        y: signed word, wave: byte, saturation: byte,
+        number: byte, red: byte, green: byte, blue: byte, transparency: byte, frames: word,
+        x: signed word, y: signed word, wave: byte, saturation: byte,
     );
 
     /// `CallEvent` inside a shared common event body: the body `body` —its index
@@ -316,8 +319,8 @@ bytecode! {
     /// carries with a mode 7 texture: the console shows it still in mode 1 and
     /// zooms it in mode 7. See `big_picture.s` in the runtime.
     OP_BIG_ZOOM = 0x43 (
-        number: byte, red: byte, green: byte, blue: byte, transparency: byte, frames: byte,
-        y: signed word, wave: byte, saturation: byte, size: byte,
+        number: byte, red: byte, green: byte, blue: byte, transparency: byte, frames: word,
+        x: signed word, y: signed word, wave: byte, saturation: byte, size: byte,
     );
 
     /// The level-up message of the `OP_EXP` right before it, one page at a

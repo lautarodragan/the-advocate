@@ -61,6 +61,12 @@ pub const VAR_SLOT_MAX: usize = 0xFF;
 /// byte. The two of the "1 year earlier" page —see `compile_picture`— last
 /// 210 and 120.
 const PICTURE_FRAMES_MAX: i64 = 255;
+/// And a big picture's, whose ramp steps every second frame past 255: see
+/// `big_move` in the runtime's `big_picture.s`. A longer one is done in
+/// this many frames, arriving early —its wait is still the page's—:
+/// Vampires Dawn's portraits slide in for five seconds, 300 frames, and
+/// until 2026-12-07 a big picture's move past 255 was left out whole.
+const BIG_FRAMES_MAX: i64 = 2 * PICTURE_FRAMES_MAX;
 
 /// `OP_PANORAMA`'s picture that keeps the one there is: `PANO_KEEP_IMAGE`
 /// in `pano.s`.
@@ -3767,10 +3773,35 @@ pub fn compile_picture(
     let own_small = cmd.code == MOVE_PICTURE
         && p.first()
             .is_some_and(|&n| pictures.common.iter().any(|c| c.key.number == n));
-    if !own_small {
-        if let Some(out) = compile_big_picture(cmd, pictures)? {
+    // And one of a number the map also shows small moves that one too:
+    // which of them is up is known only when it runs, and each opcode does
+    // nothing to a number that is not. Since 2026-12-07 a big picture takes
+    // a move to any x —see [`big_moved`]—, and the tester's digit 1, small
+    // on the meadow, stopped sliding to its corner: the meadow shows a big
+    // picture under number 1 too.
+    let small_too = cmd.code == MOVE_PICTURE
+        && p.first()
+            .is_some_and(|&n| pictures.numbered(n).next().is_some());
+    if own_small {
+        // The body's own small one moves, below.
+    } else if small_too {
+        let mut quiet = cmd.clone();
+        if let Some(wait) = quiet.parameters.get_mut(15) {
+            *wait = 0;
+        }
+        if let Some(mut out) = compile_big_picture(&quiet, pictures)? {
+            let alone = Pictures {
+                big: Vec::new(),
+                ..pictures.clone()
+            };
+            match compile_picture(cmd, Some(&alone), indices)? {
+                Some(small) => out.extend(small),
+                None => out.extend(picture_wait(p)?),
+            }
             return Ok(Some(out));
         }
+    } else if let Some(out) = compile_big_picture(cmd, pictures)? {
+        return Ok(Some(out));
     }
     if !picture_fits(p) {
         return Ok(None);
@@ -3987,14 +4018,15 @@ fn big_slot(number: i32) -> u8 {
 /// [`BigPicture`].
 ///
 /// ```text
-/// OP_BIG_SHOW  number, image, r, g, b, transparency, saturation, wave:
-///              puts the image up, where the conversion drew it, with that
-///              tone —or under the one up, if that one's number is higher—.
-/// OP_BIG_MOVE  number, r, g, b, transparency, frames, y (word), wave,
-///              saturation: the tone, the transparency, the centre's y and
-///              the wave it goes to in how many frames; the saturation at
-///              once. Like OP_PICTURE_MOVE, it does not wait: an OP_DELAY
-///              goes after.
+/// OP_BIG_SHOW  number, image, r, g, b, transparency, saturation, wave,
+///              x (word): puts the image up with that tone, its centre at
+///              that x —or under the one up, if that one's number is
+///              higher—.
+/// OP_BIG_MOVE  number, r, g, b, transparency, frames (word), x (word),
+///              y (word), wave, saturation: the tone, the transparency, the
+///              centre's x and y and the wave it goes to in how many frames;
+///              the saturation at once. Like OP_PICTURE_MOVE, it does not
+///              wait: an OP_DELAY goes after.
 /// ```
 ///
 /// **The number goes with each**, since 2026-11-29: the console shows one
@@ -4005,12 +4037,17 @@ fn big_slot(number: i32) -> u8 {
 /// opened again. See `big_show` in the runtime.
 ///
 /// **The place is the conversion's**: the picture is drawn into the layer
-/// where its `ShowPicture` puts it, so the image does not move sideways.
-/// What a `MovePicture` can do is **scroll it up or down** —the layer is
-/// taller than the screen when the picture is—, which is what the
-/// instructions of map 285 do: `y` is RM2k's centre, and the console
-/// computes the corner from it as RM2k does, with half the size of the
-/// picture that is up —which one is, it only knows when it runs—.
+/// where its `ShowPicture` puts it —or, if the screen's sides cut it there,
+/// where a move of its number leaves it whole: `slid_center` in
+/// rm2k-snes-convert—. What a show and a `MovePicture` do is **scroll the
+/// layer**: up or down —the layer is taller than the screen when the
+/// picture is—, which is what the instructions of map 285 do, and
+/// sideways since 2026-12-07, which is what Vampires Dawn's portraits do
+/// as they appear. `x` and `y` are RM2k's centre, and the console computes
+/// the corner from them as RM2k does, with half the size of the picture
+/// that is up —which one is, it only knows when it runs—. A layer that
+/// cannot go sideways —taller than the screen, cut by its sides, with a
+/// texture— stays where it was drawn, and the rest of the move is done.
 ///
 /// **A zoom is done in mode 7, if the cartridge carries the picture with a
 /// texture for it** —one that a `MovePicture` of its map zooms: see
@@ -4046,58 +4083,90 @@ fn compile_big_picture(cmd: &Command, pictures: &Pictures) -> Step<Option<Vec<u8
         let Some(big) = picture_key(cmd).and_then(|key| pictures.big_of(&key).cloned()) else {
             return Ok(None);
         };
+        // Where it is shown sideways: the console scrolls the layer there
+        // from where the conversion drew it. One placed by variables or that
+        // goes with the map has no x of its own here, and is shown where it
+        // was drawn.
+        let x = big.key.at.map_or(big.center.0, |(x, _)| x);
+        let Ok(x) = i16::try_from(x) else {
+            return Ok(None);
+        };
         let mut out = vec![OP_BIG_SHOW, number, big.image];
         out.extend(tone);
         out.extend([p[6] as u8, p[11] as u8, wave(p)]);
+        out.extend(x.to_le_bytes());
         return Ok(Some(out));
     }
-    // MovePicture: one of the number's big pictures that stays where it is
-    // sideways and does not grow. Which one is up is not known until it
-    // runs, as with the small ones, and a big one shown under the number is
-    // what the game's pages move.
+    // MovePicture: one of the number's big pictures that does not grow.
+    // Which one is up is not known until it runs, as with the small ones,
+    // and a big one shown under the number is what the game's pages move.
     if p[1] != 0 {
         return Ok(None);
     }
-    // One with a texture can also grow past the size it was shown at: the
-    // matrix of mode 7 does both. Up to what the size's byte holds.
-    let size = |b: &BigPicture| p[5] * 100 / b.key.zoom.max(1);
-    let Some(big) = pictures
-        .numbered_big(p[0])
-        .find(|b| {
-            b.center.0 == p[2] && (p[5] <= b.key.zoom || (b.texture && size(b) <= ZOOM_SIZE_MAX))
-        })
-        .cloned()
-    else {
+    let Some(big) = big_moved(p, pictures) else {
         return Ok(None);
     };
     let Some(&tenths) = p.get(14) else {
         return Err(Stop::Fatal(Bad::new("a MovePicture without its duration")));
     };
     let frames = tenths as i64 * FRAMES_PER_TENTH;
-    if !(0..=PICTURE_FRAMES_MAX).contains(&frames) {
+    if frames < 0 {
         return Ok(None);
     }
-    let Ok(y) = i16::try_from(p[3]) else {
+    let frames = (frames.min(BIG_FRAMES_MAX) as u16).to_le_bytes();
+    let (Ok(x), Ok(y)) = (i16::try_from(p[2]), i16::try_from(p[3])) else {
         return Ok(None);
     };
     let mut out = if big.texture {
         let mut out = vec![OP_BIG_ZOOM, number];
         out.extend(tone);
-        out.extend([p[6] as u8, frames as u8]);
+        out.push(p[6] as u8);
+        out.extend(frames);
+        out.extend(x.to_le_bytes());
         out.extend(y.to_le_bytes());
-        out.extend([wave(p), p[11] as u8, size(&big) as u8]);
+        out.extend([wave(p), p[11] as u8, big_size(p, big) as u8]);
         out
     } else {
         let transparency = 100 - (100 - p[6]) * p[5] / big.key.zoom;
         let mut out = vec![OP_BIG_MOVE, number];
         out.extend(tone);
-        out.extend([transparency as u8, frames as u8]);
+        out.push(transparency as u8);
+        out.extend(frames);
+        out.extend(x.to_le_bytes());
         out.extend(y.to_le_bytes());
         out.extend([wave(p), p[11] as u8]);
         out
     };
     out.extend(picture_wait(p)?);
     Ok(Some(out))
+}
+
+/// The size a big picture's `MovePicture` takes `big` to, in percent of the
+/// size it was shown at.
+fn big_size(p: &[i32], big: &BigPicture) -> i32 {
+    p[5] * 100 / big.key.zoom.max(1)
+}
+
+/// Which of the big pictures under a `MovePicture`'s number it compiles
+/// for: the first that does not grow, or that has a texture and grows no
+/// more than the size's byte holds —the matrix of mode 7 does both—.
+///
+/// **One with a texture has to stay where it is sideways**: mode 7 places
+/// it with its own matrix, which BG1's horizontal scroll does not move.
+/// The rest can go anywhere: the console scrolls the layer sideways from
+/// where the conversion drew it, since 2026-12-07 —see `big_slide_to` in
+/// `runtime/big_picture.s`—. Until then a move to another x was left out
+/// whole, its fade with it, and Vampires Dawn's portraits, shown at
+/// transparency 100 half off the screen to slide in as they appear, never
+/// appeared.
+fn big_moved<'a>(p: &[i32], pictures: &'a Pictures) -> Option<&'a BigPicture> {
+    pictures.numbered_big(p[0]).find(|b| {
+        if b.texture {
+            b.center.0 == p[2] && (p[5] <= b.key.zoom || big_size(p, b) <= ZOOM_SIZE_MAX)
+        } else {
+            p[5] <= b.key.zoom
+        }
+    })
 }
 
 /// Whether a `MovePicture` that compiled is a big picture's zoom done as a
@@ -4109,10 +4178,7 @@ fn big_zoom_as_fade(cmd: &Command, pictures: Option<&Pictures>) -> Option<String
     if !picture_shows(p, 0) || p[1] != 0 {
         return None;
     }
-    let size = |b: &BigPicture| p[5] * 100 / b.key.zoom.max(1);
-    let big = pictures.numbered_big(p[0]).find(|b| {
-        b.center.0 == p[2] && (p[5] <= b.key.zoom || (b.texture && size(b) <= ZOOM_SIZE_MAX))
-    })?;
+    let big = big_moved(p, pictures)?;
     (!big.texture && p[5] != big.key.zoom).then(|| {
         format!(
             "picture {} shrinks from {}% to {}% in RM2k and fades to black here instead",
@@ -5600,6 +5666,9 @@ fn command(
                 }
                 if cmd.code == MOVE_PICTURE && picture_shows(&cmd.parameters, 0) {
                     p.gather_zoom(cmd.parameters[0], cmd.parameters[5]);
+                    if cmd.parameters[1] == 0 {
+                        p.gather_slide(cmd.parameters[0], cmd.parameters[2]);
+                    }
                 }
                 // A tone other than the neutral, shown or moved to: the
                 // red, green, blue and saturation, `p[8..12]`.
@@ -10869,6 +10938,7 @@ mod tests {
             big: Vec::new(),
             gathering: false,
             zooms: Vec::new(),
+            slides: Vec::new(),
             tinted: Vec::new(),
             common: Vec::new(),
             with_map: with_map.to_vec(),
@@ -11131,14 +11201,24 @@ mod tests {
     /// `commands` compiled for a map that carries `big` as a background
     /// layer, and nothing in its sprites.
     fn with_big(big: &[BigPicture], commands: &[Command]) -> Vec<u8> {
+        with_big_and_small(big, &[], commands)
+    }
+
+    /// The same, on a map whose sprites carry `table` too.
+    fn with_big_and_small(
+        big: &[BigPicture],
+        table: &[(PictureKey, u8)],
+        commands: &[Command],
+    ) -> Vec<u8> {
         let game = Game::default();
         let sound = SoundSettings::default();
         let indices = Indices::default();
         let mut pictures = Pictures {
-            table: Vec::new(),
+            table: table.to_vec(),
             big: big.to_vec(),
             gathering: false,
             zooms: Vec::new(),
+            slides: Vec::new(),
             tinted: Vec::new(),
             common: Vec::new(),
             with_map: Vec::new(),
@@ -11311,6 +11391,8 @@ mod tests {
                 0,
                 100,
                 0,
+                160,
+                0,
                 OP_BIG_MOVE,
                 6,
                 100,
@@ -11318,6 +11400,9 @@ mod tests {
                 100,
                 0,
                 240,
+                0,
+                160,
+                0,
                 50,
                 0,
                 0,
@@ -11360,6 +11445,8 @@ mod tests {
                 0,
                 200,
                 8,
+                160,
+                0,
                 OP_BIG_MOVE,
                 20,
                 100,
@@ -11367,6 +11454,9 @@ mod tests {
                 100,
                 100,
                 120,
+                0,
+                160,
+                0,
                 120,
                 0,
                 4,
@@ -11415,6 +11505,8 @@ mod tests {
                 0,
                 100,
                 0,
+                160,
+                0,
                 OP_BIG_ZOOM,
                 20,
                 100,
@@ -11422,6 +11514,9 @@ mod tests {
                 100,
                 0,
                 120,
+                0,
+                160,
+                0,
                 120,
                 0,
                 0,
@@ -11436,6 +11531,9 @@ mod tests {
                 0,
                 0,
                 0,
+                0,
+                0,
+                160,
                 0,
                 120,
                 0,
@@ -11467,6 +11565,9 @@ mod tests {
                 0,
                 0,
                 60,
+                0,
+                160,
+                0,
                 120,
                 0,
                 0,
@@ -11511,9 +11612,105 @@ mod tests {
         compile_page(&mut ctx, &commands, None, 0, 0).unwrap();
         assert_eq!(pictures.zooms, [(20, 0), (3, 100)]);
         assert_eq!(
+            pictures.slides,
+            [(20, 160), (3, 10)],
+            "and where each goes sideways, once"
+        );
+        assert_eq!(
             pictures.tinted,
             [20, 3],
             "and their tone, black, is not the neutral"
+        );
+    }
+
+    #[test]
+    fn a_big_picture_slides_in_as_it_fades_in() {
+        // Vampires Dawn's portrait on map 17: shown half off the left edge
+        // at transparency 100, slid to the middle as it appears, waiting,
+        // and out to the right as it goes. The conversion drew it where the
+        // first move leaves it, (160, 80); the show and each move say the
+        // centre's x, and the console scrolls the layer from there.
+        let show = cmd(
+            SHOW_PICTURE,
+            &[1, 0, 0, 80, 0, 100, 100, 0, 100, 100, 100, 100, 0, 0],
+            "alaine",
+        );
+        let big = BigPicture {
+            key: picture_key(&show).unwrap(),
+            image: 5,
+            center: (160, 80),
+            texture: false,
+        };
+        let code = with_big(
+            std::slice::from_ref(&big),
+            &[show, moving(1, (160, 80), 100, 0, 50, true)],
+        );
+        assert_eq!(
+            code,
+            [
+                OP_BIG_SHOW,
+                1,
+                5,
+                100,
+                100,
+                100,
+                100,
+                100,
+                0,
+                0,
+                0,
+                OP_BIG_MOVE,
+                1,
+                0,
+                0,
+                0,
+                0,
+                44,
+                1,
+                160,
+                0,
+                80,
+                0,
+                0,
+                100,
+                OP_DELAY,
+                44,
+                1,
+                OP_DONE
+            ]
+        );
+        // Out past the left edge, a negative x.
+        let out = with_big(
+            std::slice::from_ref(&big),
+            &[moving(1, (-40, 80), 100, 100, 0, false)],
+        );
+        assert_eq!((out[0], &out[8..10]), (OP_BIG_MOVE, &[0xD8, 0xFF][..]));
+        // On a map that also shows a small picture under the number, the
+        // move goes to both, and the wait after them: which is up is only
+        // known when it runs. The test game's meadow slides its digit 1
+        // and shows a big one under 1 too.
+        let digit = picture(1, "Digit1", 0, (40, 40), false, 100, 0);
+        let both = with_big_and_small(
+            std::slice::from_ref(&big),
+            &[(picture_key(&digit).unwrap(), 5)],
+            &[moving(1, (280, 200), 100, 0, 10, true)],
+        );
+        assert_eq!(both[0], OP_BIG_MOVE);
+        let small = size_of(OP_BIG_MOVE);
+        assert_eq!(&both[small..small + 2], [OP_PICTURE_MOVE, 5]);
+        assert_eq!(
+            &both[both.len() - 4..],
+            [OP_DELAY, 60, 0, OP_DONE],
+            "one wait, after both"
+        );
+        // One with a texture stays where it is sideways: mode 7 places it.
+        let textured = BigPicture {
+            texture: true,
+            ..big
+        };
+        assert_eq!(
+            with_big(&[textured], &[moving(1, (0, 80), 100, 0, 5, false)]),
+            [OP_DONE]
         );
     }
 
@@ -12717,7 +12914,7 @@ mod tests {
         assert_eq!(
             seen.bodies[0].1,
             [
-                &[OP_BIG_SHOW, 2, 3, 100, 100, 100, 0, 100, 0][..],
+                &[OP_BIG_SHOW, 2, 3, 100, 100, 100, 0, 100, 0, 160, 0][..],
                 &[OP_PICTURE_ERASE, PICTURE_BIG | 2],
                 &off,
                 &[OP_RETURN],
@@ -13331,6 +13528,7 @@ mod tests {
             big: vec![big(&note, 0), big(&face, 1)],
             gathering: false,
             zooms: Vec::new(),
+            slides: Vec::new(),
             tinted: Vec::new(),
             common: Vec::new(),
             with_map: Vec::new(),
@@ -13373,6 +13571,8 @@ mod tests {
                 0,
                 100,
                 0,
+                160,
+                0,
                 OP_WINDOW_COVER,
                 2,
                 OP_PICTURE_ERASE,
@@ -13387,6 +13587,8 @@ mod tests {
                 100,
                 0,
                 100,
+                0,
+                160,
                 0,
                 OP_WINDOW_COVER,
                 1,
