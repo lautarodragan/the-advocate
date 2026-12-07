@@ -119,6 +119,7 @@ found:
 done:
     plx
     plp
+.a8
     lda f:SHADE_ON
     rtl
 .endproc
