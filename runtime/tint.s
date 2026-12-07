@@ -834,6 +834,11 @@ no_backdrop:
     pha
     lda f:VEIL_ON
     beq tinted_above
+.ifdef shade_maps
+    ; The shades' veil is BG3, and BG2 is still the map's layer above.
+    lda f:VEIL_SHADE
+    bne tinted_above
+.endif
 .ifdef veil_bg3_maps
     ; In BG3 the veil is not the layer above, which is the panorama's.
     lda f:VEIL_BG3

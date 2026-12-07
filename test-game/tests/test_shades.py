@@ -16,8 +16,11 @@ The shadows, map 71, is 40x30 of grass with four of the Exterior's trees
 above the hero, dark blots and beams of light from `CharSet/Shade.png`,
 translucent above the hero. The guide leaves the hero under a blot,
 facing the watcher under another; the watcher's box goes over them whole,
-BG3 off the subscreen on its lines; and walking to the far corner the
-shades there came in with the ground's columns and rows.
+BG3 off the subscreen on its lines; then he tints the screen night blue,
+and walking to the far corner the shades there came in with the ground's
+columns and rows, and the tree there, the layer above, is tinted with the
+ground —the tint had once taken the shades for a veil, whose layer above
+it leaves alone—.
 """
 
 import json

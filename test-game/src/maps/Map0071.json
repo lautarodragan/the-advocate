@@ -224,6 +224,17 @@
             {
               "code": "ShowMessage",
               "string": "Under the shade."
+            },
+            {
+              "code": "TintScreen",
+              "parameters": [
+                60,
+                70,
+                140,
+                100,
+                0,
+                0
+              ]
             }
           ]
         }
