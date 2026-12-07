@@ -1641,6 +1641,9 @@ const BIG_ENTRY: usize = 32;
 /// to the other as `Screens::place` in rm2k-snes-images takes it.
 const BIG_RM_HEIGHT: i64 = 240;
 const BIG_CONSOLE_HEIGHT: i64 = 224;
+/// And across, for `big_slide`.
+const BIG_RM_WIDTH: i64 = 320;
+const BIG_CONSOLE_WIDTH: i64 = 256;
 
 /// A big picture's tilemap as VRAM holds it, and its `BG1SC` size bits.
 ///
@@ -1733,6 +1736,7 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
     out.constant("BIG_ENTRY", BIG_ENTRY);
     if r.big_pictures.is_empty() {
         out.block("big_table", &[0]);
+        out.block("big_slide", &[0]);
         return Ok(());
     }
     let mut raw: Vec<Vec<u8>> = Vec::new();
@@ -1784,6 +1788,7 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
         }
     }
     out.push('\n');
+    big_slide_section(out, &r.big_pictures);
     for (k, big) in r.big_pictures.iter().enumerate() {
         if big.palettes.len() > BIG_PALETTES {
             return Err(Bad::new(format!(
@@ -1820,6 +1825,47 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
     }
     Ok(())
 }
+
+/// `big_slide`, four bytes per big picture beside `big_table`'s entry: what
+/// the console scrolls it sideways by —`big_slide` in `big_picture.s`—.
+///
+/// ```text
+///   word  its left edge on the console's screen, where it was drawn
+///   word  half its width, in RM2k's pixels; BIG_STILL if it does not slide
+/// ```
+///
+/// The console computes the corner a centre's x puts it at as RM2k does,
+/// with half the width of the picture that is up, and scrolls the layer by
+/// how far that is from where it was drawn; at the x it was drawn at, by
+/// nothing. **What does not slide** is a layer whose left and right
+/// screens are not the picture's and nothing: one taller than the screen,
+/// whose tilemap is 32 columns that wrap; one that goes past the screen's
+/// sides, whose right screen carries its edges mirrored for the wave
+/// —[`big_tilemap`]—; one with a texture, which mode 7 places with its
+/// matrix; and one over a map's panorama, which is part of it. In a
+/// separate table and not in the entry because the entry's 32 bytes are
+/// taken, and doubling them is 32 bytes more per picture for four.
+fn big_slide_section(out: &mut Inc, bigs: &[crate::request::BigLayer]) {
+    out.declare("big_slide", 4 * bigs.len());
+    for big in bigs {
+        let (left, half) = big_slide(big);
+        out.push_str(&format!("    .word {left}, {half}\n"));
+    }
+}
+
+/// A big picture's entry of `big_slide`: see [`big_slide_section`].
+pub fn big_slide(big: &crate::request::BigLayer) -> (u16, u16) {
+    let still = big.rows > BIG_SCREEN || big.wider || big.mode7.is_some() || big.keeps_objects;
+    if still {
+        return (0, BIG_STILL);
+    }
+    let left = ((big.center[0] - big.half[0]) * BIG_CONSOLE_WIDTH).div_euclid(BIG_RM_WIDTH);
+    (left as i16 as u16, big.half[0] as u16)
+}
+
+/// `big_slide`'s half width for a layer that does not slide: bit 15, which
+/// no half width reaches. `BIG_STILL` in the runtime's `big_picture.s`.
+pub const BIG_STILL: u16 = 0x8000;
 
 /// For each big picture, the one whose tiles, tilemap and colours its entry
 /// points at: the first with the same three, itself if none before has

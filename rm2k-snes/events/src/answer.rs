@@ -150,6 +150,10 @@ pub struct ScanMap {
     pub pictures: Vec<PictureKey>,
     /// `[number, zoom]` of each `MovePicture` that zooms.
     pub zooms: Vec<(i32, i32)>,
+    /// `[number, x]` of each `MovePicture` placed by a constant: see
+    /// `Pictures::slides`. Left out when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slides: Vec<(i32, i32)>,
     /// The numbers it tones.
     pub tinted: Vec<i64>,
     /// How many of `pictures` are its own, before the copies': only on a
@@ -167,6 +171,8 @@ pub struct CommonPictures {
     pub common: i32,
     pub pictures: Vec<PictureKey>,
     pub zooms: Vec<(i32, i32)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slides: Vec<(i32, i32)>,
 }
 
 /// A set of the common events' small pictures: see

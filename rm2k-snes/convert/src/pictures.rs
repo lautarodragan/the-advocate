@@ -440,6 +440,41 @@ pub fn any_small(game_dir: &Path, keys: &[Key], cropped: &Cropped) -> Result<boo
     Ok(false)
 }
 
+/// The centre's x a big picture of `width` —RM2k's pixels, at its zoom—
+/// is drawn at: `cx`, where it is shown, if the screen's sides do not cut
+/// it there; or else the nearest x a move of its number goes to —`slides`,
+/// `[number, x]`— that leaves it whole, if there is one.
+///
+/// **The layer is the width of the screen**, and what the sides cut where
+/// it is drawn is not in the cartridge: Vampires Dawn shows its portraits
+/// half off the left edge at transparency 100 and slides them to the middle
+/// as they appear, so drawn where they are shown half of each would be
+/// lost. Drawn where the move leaves them, the console scrolls the layer
+/// —BG1's horizontal scroll, `big_slide_to` in the runtime's `big_picture.s`—
+/// from where they are shown, and the half off the screen is simply not
+/// seen, as in RM2k. Which picture a move of the number moves is not known
+/// here, as with `zooms`: a picture is drawn where some move of its number
+/// leaves it whole, and a move that goes elsewhere scrolls it all the same.
+pub fn slid_center(key: &Key, cx: i64, width: i64, slides: &[(i32, i32)]) -> i64 {
+    if key.map_fixed || key.at.is_none() {
+        return cx;
+    }
+    let whole = |x: i64| {
+        let left = x - width.div_euclid(2);
+        left >= 0 && left + width <= RM_WIDTH
+    };
+    if whole(cx) {
+        return cx;
+    }
+    slides
+        .iter()
+        .filter(|&&(number, _)| number == key.number)
+        .map(|&(_, x)| i64::from(x))
+        .filter(|&x| whole(x))
+        .min_by_key(|&x| ((x - cx).abs(), x))
+        .unwrap_or(cx)
+}
+
 /// Where the layer is drawn from: the key's centre, or the screen's for
 /// one that goes with the map, which covers it whole.
 fn big_center(key: &Key) -> (i64, i64) {
@@ -513,10 +548,16 @@ fn moved_to_another_size(key: &Key, zooms: &[(i32, i32)]) -> bool {
 /// With `under`, a map's still panorama and the pictures [`still_over`]
 /// it: those are drawn over the panorama, which fills their holes, and
 /// their layer says so with `under`. See [`still_over`].
+///
+/// `slides` is where the moves of the map take each number sideways, as
+/// the scan wrote it down: one that the screen's sides cut where it is
+/// shown is drawn where one of them leaves it whole —see [`slid_center`]—.
+#[allow(clippy::too_many_arguments)]
 pub fn big_for_map(
     game_dir: &Path,
     keys: &[Key],
     zooms: &[(i32, i32)],
+    slides: &[(i32, i32)],
     whose: &str,
     cropped: &Cropped,
     small: &dyn Fn(&Key) -> bool,
@@ -533,6 +574,27 @@ pub fn big_for_map(
         }
         let (cx, cy) = big_center(key);
         let zoom = i64::from(key.zoom);
+        let (mut width, mut height) = png_size(&path)?;
+        // One drawn for the console, by the size RM2k would scale to it, as
+        // in `convert`.
+        if cropped.for_console(name) {
+            (width, height) = (
+                (width * RM_WIDTH).div_euclid(WIDTH),
+                (height * RM_HEIGHT).div_euclid(HEIGHT),
+            );
+        }
+        let shown = cx;
+        let cx = if cropped.of(name).is_none() && !moved_to_another_size(key, zooms) {
+            slid_center(key, cx, zoomed(width, zoom), slides)
+        } else {
+            cx
+        };
+        if cx != shown {
+            outln!(
+                "  {whose}: the picture {} is drawn at x {cx}, where a move of its number leaves it whole, and slides from x {shown}",
+                crate::text::quoted(name)
+            );
+        }
         // Only one with holes —a quarter of it or more, as a picture that
         // is part of a map, `map_pictures`—: over an opaque one the small
         // pictures under its number would come out in front of it.
@@ -573,15 +635,6 @@ pub fn big_for_map(
             );
             continue;
         };
-        let (mut width, mut height) = png_size(&path)?;
-        // One drawn for the console, by the size RM2k would scale to it, as
-        // in `convert`.
-        if cropped.for_console(name) {
-            (width, height) = (
-                (width * RM_WIDTH).div_euclid(WIDTH),
-                (height * RM_HEIGHT).div_euclid(HEIGHT),
-            );
-        }
         if let Some(panorama) = panorama {
             outln!(
                 "  {whose}: the picture {} is drawn over the panorama {}, which shows through its holes",
@@ -2190,6 +2243,33 @@ mod tests {
         let zooms = [(20, 100), (3, 0)];
         assert!(!moved_to_another_size(&key("Photo"), &zooms));
         assert!(moved_to_another_size(&key("Photo"), &[(20, 0)]));
+    }
+
+    #[test]
+    fn a_big_picture_cut_by_the_sides_is_drawn_where_a_move_leaves_it_whole() {
+        // Vampires Dawn's Alaine, 119 wide, shown at x 0 —half off the left
+        // edge—, moved to 160 and then out to 320, under number 1.
+        let alaine = Key::from(PictureKey {
+            number: 1,
+            name: "alaine".into(),
+            zoom: 100,
+            at: Some((0, 80)),
+            ..PictureKey::default()
+        });
+        let slides = [(1, 160), (1, 320), (2, 100)];
+        assert_eq!(slid_center(&alaine, 0, 119, &slides), 160);
+        // Of two that leave it whole, the nearest; and none, where it is.
+        assert_eq!(slid_center(&alaine, 0, 119, &[(1, 220), (1, 100)]), 100);
+        assert_eq!(slid_center(&alaine, 0, 119, &[(1, 300), (2, 160)]), 0);
+        // One whole where it is shown stays there, wherever it goes.
+        let whole = Key::from(PictureKey {
+            at: Some((100, 70)),
+            ..alaine.key.clone()
+        });
+        assert_eq!(slid_center(&whole, 100, 119, &slides), 100);
+        // As wide as the screen it is whole at the middle alone: Desert
+        // Nightmare's sandstorm, 320 wide, shown at -160 and at 160.
+        assert_eq!(slid_center(&alaine, -160, 320, &[(1, 0), (1, 160)]), 160);
     }
 
     #[test]

@@ -787,6 +787,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             &game.game_dir,
             &pictures::keys(&c.pictures),
             &c.zooms,
+            &c.slides,
             &format!("common event {n}"),
             &game.cropped,
             &|_| false,

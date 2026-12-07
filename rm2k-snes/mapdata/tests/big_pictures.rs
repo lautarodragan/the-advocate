@@ -130,3 +130,61 @@ fn a_layer_with_the_same_tiles_tilemap_and_colours_shares_them() {
     ];
     assert_eq!(big_shared(&bigs), [0, 1, 0, 3, 1]);
 }
+
+/// What the console scrolls a big picture sideways by: its left edge on the
+/// console's screen where it was drawn, and half its width in RM2k's
+/// pixels; nothing for a layer whose second screen is not empty, or that
+/// mode 7 places.
+#[test]
+fn a_layer_slides_from_its_left_edge_unless_it_cannot() {
+    use rm2k_snes_mapdata::emit::{big_slide, BIG_STILL};
+    use rm2k_snes_mapdata::request::{BigLayer, Mode7Texture};
+    // Vampires Dawn's Alaine, 119x164, drawn at (160, 80).
+    let alaine = || BigLayer {
+        top: 0,
+        center: [160, 80],
+        half: [59, 82],
+        wider: false,
+        rows: 28,
+        tiles: vec![0; 32],
+        tilemap: vec![0; 28 * SCREEN],
+        palettes: vec![],
+        mode7: None,
+        keeps_objects: false,
+    };
+    assert_eq!(
+        big_slide(&alaine()),
+        (80, 59),
+        "101 of RM2k's pixels, 80 of ours"
+    );
+    // Drawn at x 20, its left edge falls off the screen: -39 of RM2k, -32 rounded down.
+    let left = BigLayer {
+        center: [20, 80],
+        ..alaine()
+    };
+    assert_eq!(big_slide(&left), (-32i16 as u16, 59));
+    for still in [
+        BigLayer {
+            rows: 35,
+            ..alaine()
+        },
+        BigLayer {
+            wider: true,
+            ..alaine()
+        },
+        BigLayer {
+            keeps_objects: true,
+            ..alaine()
+        },
+        BigLayer {
+            mode7: Some(Mode7Texture {
+                tiles: vec![0; 64],
+                map: vec![0; SCREEN],
+                center: [128, 112],
+            }),
+            ..alaine()
+        },
+    ] {
+        assert_eq!(big_slide(&still).1, BIG_STILL);
+    }
+}

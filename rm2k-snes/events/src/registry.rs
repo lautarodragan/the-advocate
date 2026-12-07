@@ -439,6 +439,12 @@ pub struct Pictures {
     /// which picture the number names is not known here, and an extra
     /// texture costs only cartridge.
     pub zooms: Vec<(i32, i32)>,
+    /// And each `MovePicture` placed by a constant, as its number and the
+    /// centre's x it goes to: the caller draws a big picture that the
+    /// screen's sides cut where it is shown where such a move of its number
+    /// leaves it whole, and the console scrolls it from there. See
+    /// `big_for_map` in rm2k-snes-convert.
+    pub slides: Vec<(i32, i32)>,
     /// And the numbers a `ShowPicture` or a `MovePicture` of the map gives a
     /// tone other than the neutral: the caller gives their pictures a
     /// sprite palette of their own, since the console tones a picture by
@@ -504,6 +510,7 @@ impl Pictures {
             big: Vec::new(),
             gathering: true,
             zooms: Vec::new(),
+            slides: Vec::new(),
             tinted: Vec::new(),
             common: Vec::new(),
             with_map: Vec::new(),
@@ -576,6 +583,13 @@ impl Pictures {
     pub fn gather_zoom(&mut self, number: i32, zoom: i32) {
         if !self.zooms.contains(&(number, zoom)) {
             self.zooms.push((number, zoom));
+        }
+    }
+
+    /// Gathers a move of `number` to the centre's `x`, once.
+    pub fn gather_slide(&mut self, number: i32, x: i32) {
+        if !self.slides.contains(&(number, x)) {
+            self.slides.push((number, x));
         }
     }
 
