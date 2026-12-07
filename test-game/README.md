@@ -206,7 +206,10 @@ same slab under a mist that slides over a sky scrolling on its own on
 both axes, which goes in mode 1, the mist in BG3, and a watcher on the
 slab who says so. And the fogwood, the canopy's page over grass and six
 trees the hero walks under, which the project puts over mode 1: the trees
-in BG2, over the hero to the pixel, and the mist in BG3.
+in BG2, over the hero to the pixel, and the mist in BG3. And the flight,
+the fair's grass with ten wanderers far east and three that flee from the
+hero by the west end: more walkers by a movement type than the console
+walks at once.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -1041,6 +1044,13 @@ And the fogwood, map 70:
                         over the hero, in mode 1, in a golden per core on
                         arriving and later; and the build listing it as a
                         `picture-as-veil` in BG3 over mode 1
+
+And the flight, map 72:
+
+    test_flight.py      more walkers by a type than the eight slots they
+                        share: the three that flee, in sight, take the
+                        slots of wanderers out of it and flee; walked east,
+                        the wanderers in sight get them back
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

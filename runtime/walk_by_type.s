@@ -528,7 +528,8 @@ done:
 ; take one: the carry. One that walks by a type takes it only while
 ; WALK_RESERVE others stay free, so that a map full of walkers —Vampires
 ; Dawn's towns, with up to fifty-six— still has room for `MoveEvent`; the
-; rest stand at their cell. The other own routes take it as before. Keeps
+; rest stand at their cell until they come into sight, where `walk_rotate`
+; finds them a slot. The other own routes take it as before. Keeps
 ; A; X and Y are free, the caller asks for the slot afterwards.
 ;
 ; How many are free is not counted: `free_slot` hands out the lowest free
@@ -556,3 +557,282 @@ yes:
     sec
     rtl
 .endproc
+
+; --- the walkers in sight take the slots of the ones out of it ---------------
+;
+; `walk_may_take` leaves eight slots to the walkers, and they go to the first
+; eight in the map's order when it loads, wherever they are. On a map with
+; more —fifteen in Vampires Dawn, up to fifty-five on Limm— the ones left
+; out stood at their cell for the whole visit, the ones in sight too: on
+; Shannar Hinrichtung (57) eighteen vampires and four animals far from the
+; square took the eight, and the nine villagers that flee from Asgar once he
+; is found out —their page 2, on switch 56— stood still. See
+; tasks/vampires-dawn-shannar-s-villagers-do-not-flee-from-asgar.md.
+;
+; So while the walkers' share is full, a few events a frame are looked at,
+; in turns, and one whose page walks by a type, with no slot and in sight
+; —`in_sight`, RM2k's two cells around the screen— is handed one: first a
+; slot whose route ended, as `reclaim_slot` does for a forced route —a
+; villager bitten, whose dead page does not walk—, and if there is none, the
+; slot of a walker out of sight that stands between two steps. That one
+; stays where it is, facing where it faced, until it comes into sight and
+; takes one back. RM2k walks them all; out of sight what changes is only
+; where one is found again. See "What walking by a movement type does not
+; model" in the book.
+
+.pushseg
+.segment "FARBSS"
+walk_scan:   .res 2         ; the last event looked at
+walk_left:   .res 1         ; how many are left this frame
+.popseg
+
+; `in_sight` for the code below, which is in another bank.
+.proc in_sight_far
+.a8
+.i16
+    jsr in_sight
+    rtl
+.endproc
+
+; In `FAR4`: Vampires Dawn's `FAR` had a hundred bytes left.
+.pushseg
+.segment "FAR4"
+
+; How many events are looked at per frame: Vampires Dawn's fullest maps go
+; round in half a second.
+WALK_SCAN = 4
+
+; From `move_events`, before the routes walk. C=1: the event in `rp_ev`,
+; whose page —at `page_ofs`— walks by a type, is in sight and has no slot,
+; and X is the slot of a walker out of sight that can give its own, or
+; $FFFF: `walk_handover` decides. C=0: nothing to do. Clobbers `temp`,
+; `cell_x`, `cell_y` and `page_ptr`, which it points at the map's pages.
+.proc walk_rotate
+.a8
+.i16
+    lda route_ev_cap
+    cmp #ROUTE_EV_MAX - WALK_RESERVE
+    bcs full
+    clc                         ; room left: whoever asks gets one
+    rtl
+full:
+    ldx map_ofs
+    rep #$20
+.a16
+    lda f:map_table + M_PTR_PAGES, x
+    sta page_ptr
+    sep #$20
+.a8
+    lda f:map_table + M_PTR_PAGES + 2, x
+    sta page_ptr + 2
+    lda #WALK_SCAN
+    sta f:walk_left
+each:
+    rep #$20
+.a16
+    lda f:walk_scan
+    inc a
+    cmp ev_total
+    bcc :+
+    lda #0
+:   sta f:walk_scan
+    sta rp_ev
+    tax
+    sep #$20
+.a8
+    lda ev_flags, x
+    and #FLAG_ERASED
+    bne next
+    rep #$20
+.a16
+    txa
+    asl a
+    tax
+    lda f:applied_page, x       ; the page its row was set up from, or a
+    cmp #APPLIED_HIDDEN         ; sentinel: none
+    bcs next16
+    sta page_ofs
+    clc
+    adc #15
+    tay
+    sep #$20
+.a8
+    lda [page_ptr], y           ; +15, its speed byte
+    and #PAGE_BY_TYPE
+    beq next
+    jsr walk_has_slot
+    bcs next
+    rep #$20
+.a16
+    lda rp_ev
+    asl a
+    asl a                       ; EV_STRIDE bytes per event
+    tax
+    lda ev_pos_buf, x
+    sta cell_x
+    lda ev_pos_buf + 2, x
+    sta cell_y
+    sep #$20
+.a8
+    jsl f:in_sight_far + FAST
+    bcc next
+    jsr walk_ended              ; a slot for it: X
+    cpx #$FFFF
+    bne found
+    jsr walk_victim
+    cpx #$FFFF
+    beq none                    ; every walker is in sight: it waits
+found:
+    sec
+    rtl
+.a16
+next16:
+    sep #$20
+.a8
+next:
+    lda f:walk_left
+    dec a
+    sta f:walk_left
+    bne each
+none:
+    clc
+    rtl
+.endproc
+.assert EV_STRIDE = 4, error, "walk_rotate multiplies by EV_STRIDE with two asl"
+
+; Whether the event in `rp_ev` has a slot: the carry. Clobbers X and `temp`.
+.proc walk_has_slot
+.a8
+.i16
+    lda route_ev_cap
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a                       ; times ROUTE_EV_STRIDE
+    sta temp
+    ldx #$0000
+seek:
+    cpx temp
+    bcs none
+    sep #$20
+.a8
+    lda route_ev, x
+    cmp rp_ev
+    beq found
+    rep #$20
+.a16
+    txa
+    clc
+    adc #ROUTE_EV_STRIDE
+    tax
+    bra seek
+none:
+    sep #$20
+.a8
+    clc
+    rts
+found:
+    sec
+    rts
+.endproc
+
+; A taken slot whose route ended —no page route, no commands left, no
+; step, wait or jump: `route_busy`, which is in bank 0—: X, or $FFFF. Only
+; below `route_ev_cap`: the free ones above it are the forced routes'.
+.proc walk_ended
+.a8
+.i16
+    ldx #$0000
+seek:
+    lda route_ev, x
+    cmp #ROUTE_EV_FREE
+    beq next
+    lda route_ev + 18, x
+    and #$01
+    bne next
+    lda route_ev + 5, x
+    cmp route_ev + 4, x
+    bcc next
+    lda route_ev + 7, x
+    ora route_ev + 9, x
+    ora route_ev + 13, x
+    beq found
+next:
+    rep #$20
+.a16
+    txa
+    clc
+    adc #ROUTE_EV_STRIDE
+    tax
+    cmp #ROUTE_EV_MAX * ROUTE_EV_STRIDE
+    sep #$20
+.a8
+    bcc seek
+    ldx #$FFFF
+found:
+    rts
+.endproc
+
+; A slot whose page walks by a type, standing between two steps —no step,
+; no jump— with its event out of sight: X, or $FFFF. One with a forced
+; route on it is not its page's, and is left alone.
+.proc walk_victim
+.a8
+.i16
+    ldx #$0000
+seek:
+    lda route_ev, x
+    cmp #ROUTE_EV_FREE
+    beq next
+    lda route_ev + 18, x
+    and #$01                    ; its page's own route
+    beq next
+    lda route_ev + 7, x
+    ora route_ev + 13, x
+    bne next                    ; mid-step or mid-jump
+    rep #$20
+.a16
+    lda route_ev + 20, x
+    clc
+    adc #15
+    tay
+    sep #$20
+.a8
+    lda [page_ptr], y           ; its page's speed byte
+    and #PAGE_BY_TYPE
+    beq next
+    lda route_ev + 0, x
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    asl a                       ; EV_STRIDE bytes per event
+    tay
+    lda ev_pos_buf, y
+    sta cell_x
+    lda ev_pos_buf + 2, y
+    sta cell_y
+    sep #$20
+.a8
+    jsl f:in_sight_far + FAST   ; keeps X
+    bcc found
+next:
+    rep #$20
+.a16
+    txa
+    clc
+    adc #ROUTE_EV_STRIDE
+    tax
+    cmp #ROUTE_EV_MAX * ROUTE_EV_STRIDE
+    sep #$20
+.a8
+    bcc seek
+    ldx #$FFFF
+found:
+    rts
+.endproc
+.popseg
