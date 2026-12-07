@@ -886,6 +886,33 @@ impl Game {
         })
     }
 
+    /// The translucent pages of the events the RAM's trim left out of map
+    /// `id`, as `(event, page, name)`, their names decorated as [`Game::map`]
+    /// decorates the others'. Wally paints the decorative ones among them
+    /// from the whole map, and reads whether a page is translucent in its
+    /// name: without these it took them for opaque, and Vampires Dawn's
+    /// Asgars Schloss (map 28) painted the shadows the table left out as
+    /// solid black bars in the layer above, over the hero.
+    pub fn dropped_names(&self, id: i32) -> Result<Vec<(i32, i32, String)>> {
+        let Some(dropped) = self.dropped.get(&id).filter(|d| !d.is_empty()) else {
+            return Ok(Vec::new());
+        };
+        let raw = self.raw_map(id)?;
+        let mut out = Vec::new();
+        for e in raw.events.iter().filter(|e| dropped.contains(&e.id)) {
+            for p in &e.pages {
+                if !p.translucent || p.character_name.is_empty() {
+                    continue;
+                }
+                let name = decorate_translucent(&self.translucent, &p.character_name, id, e.x, e.y);
+                if name != p.character_name {
+                    out.push((e.id, p.id, name));
+                }
+            }
+        }
+        Ok(out)
+    }
+
     /// The numbers of every map in the original game's folder, in order:
     /// what a sweep over the whole game walks.
     pub fn game_map_ids(&self) -> Result<Vec<i32>> {
