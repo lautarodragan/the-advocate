@@ -27,6 +27,9 @@ CHARACTER_SCREEN_X = 4
 ; `var_item_count`.
 VAR_SUBTRACT = 2
 VAR_ITEM = 4
+; And "other"'s party size, `ControlVariables::Other`'s 2: OTHER_PARTY_SIZE in
+; the event compiler. Its 0 is the gold and 1 the timer.
+OTHER_PARTY_SIZE = 2
 .proc op_var
 .a8
 .i16
@@ -92,7 +95,18 @@ operand16:
     bra var_apply
 other_var:
     lda [code_ptr], y
+    beq gold_var
+    cmp #OTHER_PARTY_SIZE
     bne timer_var
+    ; How many are in the party: `GetActors().size()`.
+    rep #$20
+.a16
+    lda party_n                 ; sixteen bits: see boot.s
+    sta temp + 2
+    sep #$20
+.a8
+    bra var_apply
+gold_var:
     ; The gold, capped at 32767: the variable is sixteen bits signed.
     lda gold + 2
     bne var_gold_cap

@@ -88,6 +88,10 @@ pub fn command_variables(commands: &[Command]) -> BTreeSet<i32> {
             // The amount by a variable, since 2026-11-22, as OP_EXP reads it
             // with `EXP_BY_VARIABLE`.
             ids.insert(p[4]);
+        } else if code == CHANGE_PARAMETERS && p.len() >= 6 && p[4] != 0 {
+            // The amount by a variable, since 2026-12-07, as OP_PARAMETERS
+            // reads it with `PARAM_VARIABLE`.
+            ids.insert(p[5]);
         } else if code == CHANGE_ITEMS && p.len() >= 5 {
             // The item and the amount by a variable, since 2026-10-14: The
             // Book of Three's essences and Vampires Dawn's.

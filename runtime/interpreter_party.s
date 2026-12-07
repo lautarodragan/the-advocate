@@ -83,6 +83,15 @@ gfx_no_leads:
 
 .endproc
 
+; `ChangeParameters`: only the entry, like `op_actor`. The body is
+; `param_change`, in medicine.s, next to the materials that add to the same
+; parameters.
+.proc op_parameters
+    jsl f:param_change
+    jmp run_code::other
+
+.endproc
+
 ; `ChangeEquipment` and `ChangeSkills`: like `op_heal`, only the entry. The
 ; bodies are `equipment_remove` and `skill_change`, outside bank 0.
 .proc op_equipment

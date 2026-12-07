@@ -340,7 +340,7 @@ label = "Variables"
 cases = ["variables", "variables-arithmetic", "variables-branch-no",
          "variables-item-count", "variables-past-the-word",
          "variables-random-wide", "variables-saved", "actor-stats",
-         "variables-place", "variables-cells"]
+         "variables-place", "variables-cells", "variables-past-the-byte"]
 
 [[tester.group]]
 label = "Events"

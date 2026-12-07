@@ -153,9 +153,15 @@ const VAR_ACTOR: i64 = 5;
 const ACTOR_STAT_LEVEL: i64 = 0;
 const ACTOR_STAT_EXP: i64 = 1;
 const ACTOR_STAT_ACCESSORY: i64 = 14;
+// And kind 7, "other", with `ControlVariables::Other`'s numbers: 0 the gold,
+// 1 the seconds the timer has left and 2 how many are in the party
+// —`GetActors().size()`, what Vampires Dawn's summons ask before calling
+// one—. The rest —saves, battles, wins, defeats, escapes, MIDI ticks— the
+// ROM does not count.
 const VAR_OTHER: i64 = 7;
 const OTHER_GOLD: i64 = 0;
 const OTHER_TIMER: i64 = 1;
+const OTHER_PARTY_SIZE: i64 = 2;
 const CHARACTER_MAP: i64 = 0;
 const CHARACTER_X: i64 = 1;
 const CHARACTER_Y: i64 = 2;
@@ -3493,6 +3499,14 @@ pub fn battle_audio(ctx: &mut Ctx) -> Option<crate::answer::BattleAudio> {
 /// the amount as a variable's slot, a loss that can kill, and subtracting.
 /// The ROM reads them with the same numbers: `ACT_*` in
 /// runtime/level.s.
+// `OP_PARAMETERS`' `what`: which parameter in the low three bits, with
+// `CommandChangeParameters`' numbers —0 maximum HP, 1 maximum SP, 2 attack,
+// 3 defense, 4 spirit, 5 agility—, the amount as a variable's slot, and
+// subtracting. The runtime's `param_change` reads them by these numbers.
+const PARAM_MAX_HP: i64 = 0;
+const PARAM_AGILITY: i64 = 5;
+const PARAM_VARIABLE: u8 = 0x20;
+const PARAM_SUBTRACTS: u8 = 0x80;
 const ACT_SP: u8 = 0x01;
 const ACT_REVIVE: u8 = 0x02;
 const ACT_EQUIP: u8 = 0x04;
@@ -4968,6 +4982,49 @@ fn command(
             if what & EXP_WITH_MESSAGE != 0 {
                 out.push(OP_LEVEL_PAGE);
             }
+            Ok(out)
+        }
+        CHANGE_PARAMETERS => {
+            // [type, id, subtracts, which, amount by variable, amount]:
+            // `CommandChangeParameters`, which adds `OperateValue`'s value
+            // to one of an actor's six base parameters —maximum HP, maximum
+            // SP, attack, defense, spirit, agility— on each actor of the
+            // target. `SetBaseAgi(GetBaseAgi() + value)` and its siblings
+            // are adding to the actor's modifier, clamped to the
+            // parameter's maximum either way: the same `FAR_GROWTH` a
+            // material adds to. See `param_change` in runtime/medicine.s.
+            //
+            // Vampires Dawn's common events 48 and 49 raise the party's
+            // agility and strength by a random 30 to 60 for a while.
+            //
+            // OP_PARAMETERS: actor (byte, 0 the party), what (byte: the
+            // parameter in the low three bits, PARAM_VARIABLE, and
+            // PARAM_SUBTRACTS), amount (word, or a variable's slot).
+            if n < 6 {
+                return cannot();
+            }
+            if !(PARAM_MAX_HP..=PARAM_AGILITY).contains(&q(3)) {
+                return cannot();
+            }
+            // One actor, one the database has: the ROM's `actor_exp_k` is
+            // indexed by its number.
+            if q(0) == 1 && !ctx.game.actors.contains_key(&p[1]) {
+                return cannot();
+            }
+            let mut what = q(3) as u8;
+            if q(2) != 0 {
+                what |= PARAM_SUBTRACTS;
+            }
+            let amount = if q(4) != 0 {
+                what |= PARAM_VARIABLE;
+                i64::from(ctx.indices.variable_slot(q(5))?)
+            } else if (0..=0x7FFF).contains(&q(5)) {
+                q(5)
+            } else {
+                return cannot();
+            };
+            let mut out = vec![OP_PARAMETERS, target_actor(p)?, what];
+            out.extend(word(amount)?);
             Ok(out)
         }
         CHANGE_SKILLS => {
@@ -6566,7 +6623,7 @@ fn command(
                     return cannot();
                 }
             } else if operand_kind == VAR_OTHER {
-                if !(a == OTHER_GOLD || a == OTHER_TIMER) {
+                if !matches!(a, OTHER_GOLD | OTHER_TIMER | OTHER_PARTY_SIZE) {
                     return cannot();
                 }
                 b = 0;
@@ -10625,6 +10682,86 @@ mod tests {
         let mut beside = on_the_cell(&body);
         beside[3].indent = 0; // the second one, next to the other
         assert!(!opcodes_of(&on_the_cell_compiled(&beside)).contains(&OP_CELL_TEST));
+    }
+
+    #[test]
+    fn change_parameters_is_op_parameters() {
+        // Vampires Dawn's common event 48: the party's agility up by a
+        // variable, and down by it. See `param_change` in
+        // runtime/medicine.s.
+        let mut game = Game::default();
+        game.actors.insert(14, vec![]);
+        let one = |c: Command| compile_with(&game, &[c]).unwrap();
+        assert_eq!(
+            one(cmd(CHANGE_PARAMETERS, &[0, 0, 0, 5, 1, 48], "")),
+            Some(vec![OP_PARAMETERS, 0, 5 | PARAM_VARIABLE, 5, 0, OP_DONE])
+        );
+        assert_eq!(
+            one(cmd(CHANGE_PARAMETERS, &[0, 0, 1, 5, 1, 48], "")),
+            Some(vec![
+                OP_PARAMETERS,
+                0,
+                5 | PARAM_VARIABLE | PARAM_SUBTRACTS,
+                5,
+                0,
+                OP_DONE
+            ])
+        );
+        // Actor 14's maximum HP up by 300, a constant.
+        assert_eq!(
+            one(cmd(CHANGE_PARAMETERS, &[1, 14, 0, 0, 0, 300], "")),
+            Some(vec![OP_PARAMETERS, 14, 0, 0x2C, 0x01, OP_DONE])
+        );
+        // An actor the database lacks, a parameter past agility and the
+        // actor by a variable do not compile.
+        assert_eq!(one(cmd(CHANGE_PARAMETERS, &[1, 15, 0, 0, 0, 1], "")), None);
+        assert_eq!(one(cmd(CHANGE_PARAMETERS, &[0, 0, 0, 6, 0, 1], "")), None);
+        assert_eq!(one(cmd(CHANGE_PARAMETERS, &[2, 48, 0, 0, 0, 1], "")), None);
+    }
+
+    #[test]
+    fn control_vars_from_the_partys_size() {
+        // "Other" 2, `GetActors().size()`: Vampires Dawn's summons ask it
+        // before calling one. The saves, the battles and the rest of
+        // "other" the ROM does not count.
+        let game = Game::default();
+        let one = |c: Command| compile_with(&game, &[c]).unwrap();
+        assert_eq!(
+            one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 7, 2, 0], "")),
+            Some(vec![OP_VAR, 5, 0, 0x80, 7, 2, 0, 0, 0, OP_DONE])
+        );
+        assert_eq!(one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 7, 3, 0], "")), None);
+    }
+
+    #[test]
+    fn a_slot_past_a_byte_is_a_word_everywhere() {
+        // Vampires Dawn's 461st variable, slot 460: what its summons write
+        // the party's size into and branch on. Until 2026-12-07 the slot
+        // was a byte, and neither compiled.
+        let indices = Indices {
+            variables: BTreeMap::from([(461, 460), (24, 23)]),
+            ..Default::default()
+        };
+        let code = on_a_map_with(
+            &indices,
+            &[
+                cmd(CONTROL_VARS, &[0, 461, 461, 0, 7, 2, 0], ""),
+                cmd(COND_BRANCH, &[1, 461, 0, 4, 4, 1], ""),
+                cmd(COND_END, &[], ""),
+            ],
+        )
+        .unwrap();
+        assert_eq!(code[..9], [OP_VAR, 0xCC, 0x01, 0, 7, 2, 0, 0, 0]);
+        assert_eq!(code[9..16], [OP_IF_VAR, 0xCC, 0x01, 0, 4, 4, 0]);
+        // And in a box's text: the slot's two bytes after the mark.
+        let lines = with_variables(&["\\v[461]".to_string()], &indices).unwrap();
+        let mut messages =
+            crate::messages::Messages::new(1, crate::messages::Window::columns(39, 4));
+        let at = messages.add(&lines).ok().unwrap();
+        assert_eq!(
+            messages.data[at..],
+            [1, 1, crate::messages::VARIABLE, 0xCC, 0x01]
+        );
     }
 
     #[test]
