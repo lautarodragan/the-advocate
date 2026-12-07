@@ -274,5 +274,26 @@
       {"code": "PlaySound", "parameters": [100, 100, 50], "string": "Chime1"},
       {"code": "Wait", "parameters": [30]}
     ]
+  },
+  {
+    "id": 43,
+    "name": "Shapeshift",
+    "trigger": "parallel",
+    "switch_flag": true,
+    "switch_id": 1991,
+    "event_commands": [
+      {"code": "ChangeSpriteAssociation", "parameters": [1, 2, 0], "string": "Object1"},
+      {"code": "Loop"},
+      {"code": "Wait", "indent": 1, "parameters": [10]},
+      {"code": "ConditionalBranch", "indent": 1, "parameters": [0, 1992, 0, 0, 0, 0]},
+      {"code": "BreakLoop", "indent": 2},
+      {"code": "END", "indent": 2},
+      {"code": "EndBranch", "indent": 1},
+      {"code": "END", "indent": 1},
+      {"code": "EndLoop"},
+      {"code": "ChangeSpriteAssociation", "parameters": [1, 2, 0], "string": "People1"},
+      {"code": "ControlSwitches", "parameters": [0, 1992, 1992, 1]},
+      {"code": "ControlSwitches", "parameters": [0, 1991, 1991, 1]}
+    ]
   }
 ]
