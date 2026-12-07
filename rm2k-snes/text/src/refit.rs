@@ -214,9 +214,10 @@ fn tail_start(last: &str) -> usize {
 /// no room.
 pub const WAITS: [char; 3] = ['.', '|', '!'];
 
-/// Where the wait marks start: Unicode's last private use plane, past the
-/// marks of a variable's value —`VARIABLE_MARK` in `rm2k-snes-events`,
-/// `0xF0000` plus a byte—. No text of a game can carry one: the compiler
+/// Where the wait marks start: Unicode's last private use plane, past
+/// where the marks of a variable's value were until 2026-12-07
+/// —`VARIABLE_MARK` in `rm2k-snes-events`, `0xF0000` plus a byte; now in
+/// plane 16—. No text of a game can carry one: the compiler
 /// stops at anything that is not printable ASCII.
 const WAIT_MARK: u32 = 0xF0100;
 

@@ -783,8 +783,7 @@ ACT_SUBTRACT = $80
     beq constant
     rep #$20
 .a16
-    lda temp
-    and #$00FF
+    lda temp                    ; the slot, a word
     asl a
     tax
     lda f:FAR_LENGTH + FAR_VARIABLES, x
@@ -1324,8 +1323,7 @@ EXP_SUBTRACTS    = $80
     ; it is: a negative one that adds takes away.
     rep #$20
 .a16
-    lda LVL_AMOUNT
-    and #$00FF
+    lda LVL_AMOUNT              ; the slot, its low word
     asl a
     tax
     lda FAR_VARIABLES, x

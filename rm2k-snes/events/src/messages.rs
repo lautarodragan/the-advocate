@@ -43,8 +43,8 @@ pub const PAIR_FIRST: u8 = 96;
 /// of one, and 64 leave [`PAIRS_MAX`] less 64 for the text.
 pub const LETTERS_MAX: usize = 64;
 
-/// The byte that stands for **a variable's value**, `\V[n]`: the next byte
-/// is the variable's slot, and the ROM's composer writes its digits there
+/// The byte that stands for **a variable's value**, `\V[n]`: the next two
+/// bytes are the variable's slot, low first, and the ROM's composer writes its digits there
 /// when it opens the box —see `msg_letter` in runtime/message_letter.s—.
 ///
 /// It is the last of the pair range, taken from the pairs, and not a value
@@ -104,14 +104,18 @@ pub const PAIRS_MAX: usize = NAME as usize - PAIR_FIRST as usize;
 
 /// How a `\V[n]` travels inside a line between the compiler and this
 /// module: one character of Unicode's last private use plane, this plus the
-/// slot. No text of a game can carry it —[`units`] stops at anything outside
+/// slot. Plane 16 and not plane 15 with the other marks since 2026-12-07,
+/// when the slot stopped being a byte: plane 15 has the waits' marks a
+/// byte's worth past `0xF0000`. No text of a game can carry it —[`units`] stops at anything outside
 /// printable ASCII— so it cannot be mistaken for a letter, and as a single
 /// character it goes through the escape tail, the trimming and the
 /// deduplication key like any other.
-const VARIABLE_MARK: u32 = 0xF0000;
+const VARIABLE_MARK: u32 = 0x10_0000;
+/// How many slots [`VARIABLE_MARK`] holds: every slot a variable can take.
+const VARIABLE_MARKS: u32 = crate::compile::VAR_SLOT_MAX as u32 + 1;
 
 /// The mark of a variable's value, with its slot: see [`VARIABLE_MARK`].
-pub fn variable_mark(slot: u8) -> char {
+pub fn variable_mark(slot: u16) -> char {
     char::from_u32(VARIABLE_MARK + slot as u32).unwrap()
 }
 
@@ -156,7 +160,7 @@ fn latin_char(i: usize) -> Option<char> {
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Unit {
     Letter(u8),
-    Variable(u8),
+    Variable(u16),
     /// A name, as the actor: see [`NAME`].
     Name(u8),
     /// A wait, a colour, a speed or the instant text, as what follows
@@ -462,7 +466,7 @@ impl Window {
         }
         let c = if is_backslash_mark(c) { ESCAPE } else { c };
         let code = c as u32;
-        if (VARIABLE_MARK..VARIABLE_MARK + 0x100).contains(&code)
+        if (VARIABLE_MARK..VARIABLE_MARK + VARIABLE_MARKS).contains(&code)
             || (NAME_MARK..NAME_MARK + 0x100).contains(&code)
         {
             return self.advances[('0' as usize) - 32] as usize;
@@ -597,8 +601,8 @@ fn units(text: &str, window: Window) -> Result<Vec<Unit>> {
             if let Some(control) = control_of(ch) {
                 return Ok(Unit::Control(control_byte(control)));
             }
-            if (VARIABLE_MARK..VARIABLE_MARK + 0x100).contains(&c) {
-                return Ok(Unit::Variable((c - VARIABLE_MARK) as u8));
+            if (VARIABLE_MARK..VARIABLE_MARK + VARIABLE_MARKS).contains(&c) {
+                return Ok(Unit::Variable((c - VARIABLE_MARK) as u16));
             }
             if (NAME_MARK..NAME_MARK + 0x100).contains(&c) {
                 return Ok(Unit::Name((c - NAME_MARK) as u8));
@@ -636,7 +640,7 @@ fn letter_runs(units: &[Unit]) -> Vec<Vec<u8>> {
 /// `Pairs`—. With an empty table each letter is its byte, as it was before
 /// there were pairs.
 ///
-/// A variable's value is [`VARIABLE`] and its slot, and counts as **one**
+/// A variable's value is [`VARIABLE`] and its slot, a word, and counts as **one**
 /// letter in the length: how many digits it takes is known only when the
 /// box opens, and the ROM adds the rest to the line's length there. A line
 /// that grows past the window is cut by the composer at the edge.
@@ -675,7 +679,8 @@ pub fn message_bytes(
                 Unit::Variable(slot) => {
                     out.extend(pairs.encode(&run));
                     run.clear();
-                    out.extend([VARIABLE, slot]);
+                    out.push(VARIABLE);
+                    out.extend(slot.to_le_bytes());
                 }
                 Unit::Name(actor) => {
                     out.extend(pairs.encode(&run));
@@ -1215,7 +1220,7 @@ mod tests {
         assert_eq!(pairs.bytes(), [65, 66]);
         let mut m = Messages::with_pairs(1, WINDOW, pairs);
         let at = m.add(&[line]).ok().unwrap();
-        assert_eq!(m.data[at..], [1, 5, PAIR_FIRST, VARIABLE, 3, PAIR_FIRST]);
+        assert_eq!(m.data[at..], [1, 5, PAIR_FIRST, VARIABLE, 3, 0, PAIR_FIRST]);
         // Three fewer than when the font had 95 letters and there were no
         // waits nor names: the 96th letter is the cursor's blank, `WAIT`
         // took the value before `VARIABLE` and `NAME` the one before that.

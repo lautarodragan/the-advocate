@@ -11,8 +11,10 @@
 ; The timer is in interpreter_timer.s, and the conditions on a variable
 ; in interpreter_conditions.s.
 
-; `ControlVars`, one variable at a time: slot, operation, operand class, and
-; sixteen-bit a and b. See OP_VAR in the event compiler. Sixteen bits signed:
+; `ControlVars`, one variable at a time: slot (a word), operation, operand
+; class, and sixteen-bit a and b. The slot waits on the stack, under the
+; cursor, for the end: `temp + 1` is the operation —`var_arith` reads it
+; there— and `temp + 2` the operand, so `temp` has no room for a word. See OP_VAR in the event compiler. Sixteen bits signed:
 ; adding and subtracting wrap around, and multiplying clamps —see
 ; variable_arithmetic.s—.
 ;
@@ -28,8 +30,13 @@ VAR_ITEM = 4
 .proc op_var
 .a8
 .i16
+    rep #$20
+.a16
     lda [code_ptr], y
-    sta temp                    ; the slot
+    pha                         ; the slot: 3,s once the cursor is pushed
+    sep #$20
+.a8
+    iny
     iny
     lda [code_ptr], y
     sta temp + 1                ; the operation, with VAR_REFRESH on top
@@ -73,6 +80,8 @@ VAR_ITEM = 4
 .a8
     bra var_apply
 variable_var:
+    rep #$20
+.a16
     lda [code_ptr], y           ; the slot it comes from
     jsr var_read
 .a16
@@ -120,7 +129,9 @@ var_apply:
     lda temp + 1
     and #<~VAR_REFRESH
     beq var_sets
-    lda temp
+    rep #$20
+.a16
+    lda 3,s                     ; the slot, under the cursor
     jsr var_read                ; A = what it had, sixteen bits
 .a16
     pha
@@ -159,11 +170,15 @@ var_arithmetic:
 .a8
 var_sets:
     lda temp + 1                ; the operation, which carries the refresh bit
-    xba
-    lda temp
+    asl a                       ; into the carry
+    ply
+    rep #$20
+.a16
+    pla                         ; the slot
     jsr var_write               ; and the refresh, if the operation asks for
                                 ; it: the pages that look at this variable may
-    ply                         ; change. See `var_write`
+                                ; change. See `var_write`
+.a8
     iny                         ; a and b, four bytes
     iny
     iny

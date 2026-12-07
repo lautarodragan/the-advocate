@@ -263,14 +263,12 @@ own:
     phx
     rep #$20
 .a16
-    lda temp
-    and #$00FF
+    lda temp                    ; the slots are words
     asl a
     tax
     lda f:FAR_LENGTH + FAR_VARIABLES, x
     sta temp
     lda temp + 2
-    and #$00FF
     asl a
     tax
     lda f:FAR_LENGTH + FAR_VARIABLES, x

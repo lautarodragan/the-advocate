@@ -667,7 +667,7 @@ fn left_out_why(indices: &Indices, event: &crate::game::Event) -> Option<(String
         ));
     }
     // A page whose condition names a variable that has no slot (the game
-    // has more than fit in far RAM).
+    // has more than the bytecode's slot holds: see `VAR_SLOT_MAX`).
     if let Some(v) = event
         .pages
         .iter()
@@ -676,7 +676,7 @@ fn left_out_why(indices: &Indices, event: &crate::game::Event) -> Option<(String
         .find(|&v| variable_slot(indices, v).is_err())
     {
         return Some((
-            format!("a page's condition names variable {v}, which has no slot in far RAM"),
+            format!("a page's condition names variable {v}, which has no slot"),
             true,
         ));
     }
@@ -893,10 +893,9 @@ fn route_turns(code: &[u8]) -> Vec<usize> {
 }
 
 /// A page condition's variable has a slot always: the sweep saw it. And
-/// not one of the two the record reserves —`$FF` is "none" and
-/// [`TIMER_SLOT`] the timer—: 174 slots are used today, so this is a wall
-/// for a game with many more, not a case that happens.
-fn variable_slot(indices: &Indices, v: i32) -> Result<u8> {
+/// not the one the record reserves, [`TIMER_SLOT`], the timer: the slots
+/// stop at RM2k's five thousand variables, so this is a wall for no game.
+fn variable_slot(indices: &Indices, v: i32) -> Result<u16> {
     let slot = indices
         .variable_slot(v as i64)
         .map_err(|_| Bad::new(format!("variable {v} of a page condition has no slot")))?;
@@ -909,8 +908,10 @@ fn variable_slot(indices: &Indices, v: i32) -> Result<u8> {
 }
 
 /// The slot a page record's variable condition carries to mean "the
-/// timer's seconds": `conditions_ok` reads `timer_sec` instead.
-pub const TIMER_SLOT: u8 = 0xFE;
+/// timer's seconds": `conditions_ok` reads `timer_sec` instead. The
+/// highest the record's thirteen bits hold: see `PAGE_VAR_SLOT` in
+/// rm2k-snes-mapdata's engine.
+pub const TIMER_SLOT: u16 = 0x1FFF;
 
 /// `compare_var`'s `<=`: the codes are `CheckOperator`'s, `==` `>=` `<=` `>`
 /// `<` `!=`.

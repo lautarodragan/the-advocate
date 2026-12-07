@@ -209,26 +209,25 @@ done:
     sta cell_y
     iny
     iny
+    lda [code_ptr], y           ; the slot where it is stored, a word: it
+    iny                         ; waits on the stack, under the cursor
+    iny
+    pha
     sep #$20
 .a8
-    lda [code_ptr], y           ; the slot where it is stored
-    iny
-    sta temp + 1
     phy
     lda temp
     and #<~VAR_REFRESH
     beq terrain_cell
     ; By variable: what came in the opcode is two slots, and they are read now
     ; —it is the `ValueOrVariable` of `CommandStoreTerrainID`—.
-    lda cell_x
-    jsr var_read                ; returns with M at sixteen
+    rep #$20
 .a16
+    lda cell_x
+    jsr var_read
     sta cell_x
-    sep #$20
-.a8
     lda cell_y
     jsr var_read
-.a16
     sta cell_y
     sep #$20
 .a8
@@ -277,10 +276,14 @@ terrain_set:
     sta temp + 2                ; `var_write` takes it from here
     stz temp + 3
     lda temp                    ; the mode, which carries the refresh bit:
-    xba                         ; `cell_ptr` and `cell_replaced` do
-    lda temp + 1                ; not touch `temp`
+    asl a                       ; `cell_ptr` and `cell_replaced` do not
+    rep #$20                    ; touch `temp`. Into the carry
+.a16
+    lda 3,s                     ; the slot, under the cursor
     jsr var_write               ; with its refresh, if the mode asks for it
+.a8
     ply
+    plx                         ; the slot, dropped: X reaches the loop free
     jmp run_code::other
 
 .endproc
