@@ -2784,7 +2784,9 @@ fn convert_with(
     let mut removed_shades: Vec<Decoration> = Vec::new();
     if !shades.is_empty() {
         let why = if request.shade.is_empty() {
-            Some("the cartridge has no layout for them".to_string())
+            // The converter offers none on a map that loops or swaps
+            // ChipSets, where the runtime cannot stream them.
+            Some("no layout was offered for them: the map loops or swaps ChipSets".to_string())
         } else {
             // One with a panorama or a veil of its own is refused there:
             // that takes BG3. See `layers::shaded`.
