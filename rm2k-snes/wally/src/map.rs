@@ -2693,15 +2693,26 @@ fn convert_with(
                 .find(|p| p.name == name)
                 .map(|p| decor::Palettes::new(&p.picture, bpp))
         };
-        let snapped: Vec<Decoration> = match palettes("background", converted.background.bpp) {
-            Some(lower) => {
-                let snap = Rc::new(decor::Snap {
-                    lower,
-                    upper: palettes("above", 4),
-                });
-                wanted_decor.iter().map(|d| d.snapped(&snap)).collect()
+        // Two ways of snapping: to the colours of each pixel's palette, and,
+        // if that moves how the palettes are packed —see
+        // `decor::tile_nearest`—, to the colours of each pixel's own tile.
+        let snapped_by = |tile: bool| -> Vec<Decoration> {
+            match palettes("background", converted.background.bpp) {
+                Some(lower) => {
+                    let snap = Rc::new(decor::Snap {
+                        lower,
+                        upper: palettes("above", 4),
+                        tile,
+                    });
+                    wanted_decor.iter().map(|d| d.snapped(&snap)).collect()
+                }
+                None => wanted_decor.clone(),
             }
-            None => wanted_decor.clone(),
+        };
+        let (snapped, by_tile) = if translucent {
+            (snapped_by(false), snapped_by(true))
+        } else {
+            (wanted_decor.clone(), wanted_decor.clone())
         };
         // A background at 4 bits —a map whose panorama goes in mode 1— has
         // five palettes of fifteen, and a blend brings a shade of every
@@ -2714,9 +2725,14 @@ fn convert_with(
             (true, false) => vec![
                 ("blended", &wanted_decor),
                 ("snapped", &snapped),
+                ("by its tile", &by_tile),
                 ("dithered", &dithered),
             ],
-            (true, true) => vec![("snapped", &snapped), ("dithered", &dithered)],
+            (true, true) => vec![
+                ("snapped", &snapped),
+                ("by its tile", &by_tile),
+                ("dithered", &dithered),
+            ],
         };
         let mut done = false;
         for &(how, stage) in &stages {
@@ -2724,6 +2740,9 @@ fn convert_with(
                 match how {
                     "snapped" => notes.push(lost("translucent-snapped", vec![], format!(
                         "  map {id}: the translucent decorative events are drawn with the colours the map already has: blended they cost the ground too many colours"
+                    ))),
+                    "by its tile" => notes.push(lost("translucent-snapped", vec![], format!(
+                        "  map {id}: the translucent decorative events are drawn with the colours each tile already has: blended, or with their palettes', they cost the ground too many colours"
                     ))),
                     "dithered" => notes.push(lost("translucent-dithered", vec![], format!(
                         "  map {id}: the translucent decorative events are dithered: blended they cost the ground too many colours, and drawn with the map's own they do not fit either"
@@ -2736,13 +2755,9 @@ fn convert_with(
                 break;
             }
         }
-        // What is kept a group at a time when not all of it fits: snapped,
-        // which costs no colour.
-        let wanted_decor = if translucent {
-            snapped.clone()
-        } else {
-            wanted_decor.clone()
-        };
+        // What is kept a group at a time when not all of it fits: snapped to
+        // each tile's colours, which asks the palettes nothing.
+        let wanted_decor = by_tile;
         if !done {
             // The ones the console's RAM left out first, alone: unpainted
             // they are not drawn at all, where the others stay objects.

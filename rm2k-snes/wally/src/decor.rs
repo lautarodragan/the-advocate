@@ -27,6 +27,10 @@
 //!   blend into the layer above alone would hide the hero under a copy of
 //!   the ground, and one dithered there would checker the ground: the
 //!   choice is taro's to make, and this is the one that draws the map right.
+//!   Where the blend's shades do not fit, the blend is drawn with the
+//!   colours the map already has, its palette's or its 8x8 tile's
+//!   ([`Decoration::snapped`]), and only if that does not fit either,
+//!   dithered;
 //!
 //! * **above the hero, opaque, on a map whose layer above shares BG1 with
 //!   the ground** —flattened or veiled—: into the lower layer, as one below
@@ -149,13 +153,61 @@ pub struct Snap {
     pub lower: Palettes,
     /// `None` where the conversion has no layer above of its own.
     pub upper: Option<Palettes>,
+    /// Whether each pixel takes only the colours its own 8x8 tile already
+    /// has, instead of its palette's: see [`tile_nearest`].
+    pub tile: bool,
 }
 
 // By hand: the pixels are a map's, and a decoration is printed whole.
 impl std::fmt::Debug for Snap {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Snap({}x{})", self.lower.width, self.lower.height)
+        write!(
+            f,
+            "Snap({}x{}, tile {})",
+            self.lower.width, self.lower.height, self.tile
+        )
     }
+}
+
+/// [`adeleine::lab`], of the 32,768 colours, each worked out once.
+fn lab_of(color: Color) -> [i64; 3] {
+    thread_local! {
+        static LABS: Vec<[i64; 3]> = (0..1usize << 15)
+            .map(|i| adeleine::lab([(i & 31) as u8, (i >> 5 & 31) as u8, (i >> 10) as u8]))
+            .collect();
+    }
+    let i = color[0] as usize | (color[1] as usize) << 5 | (color[2] as usize) << 10;
+    LABS.with(|labs| labs[i])
+}
+
+/// The colour of the 8x8 tile of `picture` around `(x, y)` nearest `color`,
+/// in Lab, among those the tile draws. At 4 bits a pixel the colour memory
+/// is fifteen colours a palette, and which tiles share one Adeleine decides
+/// again with every conversion: a tile that takes a colour of its palette
+/// it did not have changes the problem, and on Asgars Schloss (Vampires
+/// Dawn's map 28) the packing that came out merged a quarter more of the
+/// ground than without its shadows. A tile drawn only with its own colours
+/// asks nothing new of any palette.
+fn tile_nearest(picture: &Picture, x: usize, y: usize, color: Color) -> Option<Color> {
+    let (x0, y0) = (x & !7, y & !7);
+    let lab = lab_of(color);
+    let mut best: Option<(i64, Color)> = None;
+    for ty in y0..(y0 + 8).min(picture.height) {
+        for tx in x0..(x0 + 8).min(picture.width) {
+            let at = (ty * picture.width + tx) * 4;
+            if picture.rgba[at + 3] == 0 {
+                continue;
+            }
+            let c: Color = [0, 1, 2].map(|k| picture.rgba[at + k] >> 3);
+            let l = lab_of(c);
+            let d = (0..3).map(|k| (l[k] - lab[k]).pow(2)).sum::<i64>();
+            let key = (d, c);
+            if best.is_none_or(|b| key < b) {
+                best = Some(key);
+            }
+        }
+    }
+    best.map(|(_, c)| c)
 }
 
 /// One layer's colours, pixel by pixel: [`Snap`].
@@ -443,7 +495,8 @@ fn paint(
     d: &Decoration,
     frame: &Picture,
     drawn_only: bool,
-    snap: Option<&Palettes>,
+    snap: Option<&Snap>,
+    upper: bool,
 ) {
     let alpha = TRANSLUCENT_OPACITY as u32;
     let (x0, y0) = (
@@ -469,17 +522,30 @@ fn paint(
                 continue;
             }
             if d.translucent {
-                for c in 0..3 {
+                let rgb = [0, 1, 2].map(|c| {
                     let (over, under) = (frame.rgba[at + c] as u32, picture.rgba[to + c] as u32);
-                    picture.rgba[to + c] = ((over * alpha + under * (255 - alpha)) / 255) as u8;
-                }
+                    ((over * alpha + under * (255 - alpha)) / 255) as u8
+                });
+                let blend = rgb.map(|v| v >> 3);
+                // Before the pixel is written: by the tile, its own colour
+                // is one the tile has.
+                let (x, y) = (x as usize, y as usize);
+                let snapped = match snap {
+                    Some(s) if s.tile => tile_nearest(picture, x, y, blend),
+                    Some(s) => (if upper {
+                        s.upper.as_ref()
+                    } else {
+                        Some(&s.lower)
+                    })
+                    .and_then(|p| p.nearest(x, y, blend)),
+                    None => None,
+                };
+                let rgb = match snapped {
+                    Some(c) => c.map(|v| v << 3 | v >> 2),
+                    None => rgb,
+                };
+                picture.rgba[to..to + 3].copy_from_slice(&rgb);
                 picture.rgba[to + 3] = 255;
-                let blend = [0, 1, 2].map(|c| picture.rgba[to + c] >> 3);
-                if let Some(c) = snap.and_then(|s| s.nearest(x as usize, y as usize, blend)) {
-                    for k in 0..3 {
-                        picture.rgba[to + k] = c[k] << 3 | c[k] >> 2;
-                    }
-                }
             } else {
                 picture.rgba[to..to + 4].copy_from_slice(&frame.rgba[at..at + 4]);
             }
@@ -509,8 +575,7 @@ pub fn compose(layers: &mut Layers, decor: &[Decoration]) {
             } else {
                 &d.frames[0]
             };
-            let snap = d.snap.as_ref().map(|s| &s.lower);
-            paint(picture, d, frame, false, snap);
+            paint(picture, d, frame, false, d.snap.as_deref(), false);
         }
     };
     each(&mut layers.lower, 0);
@@ -524,8 +589,14 @@ pub fn compose(layers: &mut Layers, decor: &[Decoration]) {
     // is not: it went into the lower layer above, the last of them, since
     // it sorts after every layer below the hero.
     for d in decor.iter().filter(|d| d.layer == LAYER_ABOVE && !d.mask) {
-        let snap = d.snap.as_ref().and_then(|s| s.upper.as_ref());
-        paint(&mut layers.upper, d, &d.frames[0], !d.upper, snap);
+        paint(
+            &mut layers.upper,
+            d,
+            &d.frames[0],
+            !d.upper,
+            d.snap.as_deref(),
+            true,
+        );
     }
 }
 
@@ -597,11 +668,11 @@ mod tests {
             pixels,
             colors,
         };
-        let palettes = Palettes::new(&converted, 4);
+        let snap = snap(Palettes::new(&converted, 4), false);
         let mut plain = ground.clone();
-        paint(&mut plain, &d, &d.frames[0], false, None);
+        paint(&mut plain, &d, &d.frames[0], false, None, false);
         assert_eq!(plain.rgba[..3], [74, 74, 74]);
-        paint(&mut ground, &d, &d.frames[0], false, Some(&palettes));
+        paint(&mut ground, &d, &d.frames[0], false, Some(&snap), false);
         assert_eq!(ground.rgba[..3], [99, 99, 99]);
         assert_eq!(ground.rgba[15 * 4..][..3], [24, 24, 24]);
     }
@@ -619,8 +690,40 @@ mod tests {
             pixels,
             colors,
         };
-        let palettes = Palettes::new(&converted, 8);
-        paint(&mut ground, &d, &d.frames[0], false, Some(&palettes));
+        let snap = snap(Palettes::new(&converted, 8), false);
+        paint(&mut ground, &d, &d.frames[0], false, Some(&snap), false);
         assert_eq!(ground.rgba[..3], [74, 74, 82]);
+    }
+
+    fn snap(lower: Palettes, tile: bool) -> Snap {
+        Snap {
+            lower,
+            upper: None,
+            tile,
+        }
+    }
+
+    #[test]
+    fn by_the_tile_a_pixel_takes_only_what_its_8x8_already_has() {
+        // The left 8x8 tiles light grey with one dark pixel, the right ones
+        // light grey alone: with the tile's colours the left half of the
+        // shade is the dark pixel's colour, and the right half, with
+        // nothing darker to take, keeps the ground's.
+        let (mut ground, d) = shade();
+        for y in [0, 8] {
+            ground.rgba[(y * 16) * 4..][..3].copy_from_slice(&[96, 96, 96]);
+        }
+        let mut colors = vec![None; 256];
+        colors[1] = Some((25, 25, 25));
+        let converted = voodoo::Picture {
+            width: 16,
+            height: 16,
+            pixels: vec![1; 256],
+            colors,
+        };
+        let snap = snap(Palettes::new(&converted, 4), true);
+        paint(&mut ground, &d, &d.frames[0], false, Some(&snap), false);
+        assert_eq!(ground.rgba[(16 + 1) * 4..][..3], [99, 99, 99]);
+        assert_eq!(ground.rgba[(16 + 9) * 4..][..3], [206, 206, 206]);
     }
 }
