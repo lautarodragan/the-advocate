@@ -108,7 +108,8 @@ fn plan(c: Color, palette: &[Color]) -> (Color, Color, usize) {
                     break;
                 }
                 let t = n as f64 / LEVELS as f64;
-                let cost = lab_dist(want, lab_linear(mix(lin[i], lin[j], t))) + PAIR_PENALTY * spread;
+                let cost =
+                    lab_dist(want, lab_linear(mix(lin[i], lin[j], t))) + PAIR_PENALTY * spread;
                 if cost < best.3 {
                     best = (palette[i], palette[j], n, cost);
                 }
