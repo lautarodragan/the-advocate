@@ -987,7 +987,11 @@ mod tests {
         )
         .unwrap();
         let code = bodies[0].3.as_ref().expect("the wolf does not compile");
-        let given = |graphic: u8| code.0.windows(3).any(|w| w == [OP_ACTOR_SPRITE, 2, graphic]);
+        let given = |graphic: u8| {
+            code.0
+                .windows(3)
+                .any(|w| w == [OP_ACTOR_SPRITE, 2, graphic])
+        };
         assert!(given(0), "Asgar is not given the wolf, slot 0");
         assert!(given(1), "Asgar is not given his own back, slot 1");
     }
