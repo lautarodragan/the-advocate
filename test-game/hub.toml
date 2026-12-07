@@ -410,6 +410,7 @@ cases = ["lock-hero", "lock-hero-route", "lock-hero-talks", "tram-fixed",
          "jump-blocked-hero", "jump-event-locked", "camera-jump-stuck",
          "jump-final-event", "jump-final-wait", "jump-teleport-in-air",
          "jump-hero-fast", "jump-hero-slow", "jump-in-place-hero",
+         "fixed-after-a-route",
          "hop-in-place", "hero-hidden", "hero-reappears", "hero-visible"]
 
 [[tester.group]]
