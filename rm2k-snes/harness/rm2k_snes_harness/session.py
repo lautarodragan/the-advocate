@@ -255,6 +255,14 @@ class Session:
         assert map_id in self.cartridge.maps, (
             "map %d is not in this cartridge; it carries %s"
             % (map_id, self.cartridge.maps))
+        # A door cannot be crossed with a box open, but this one is forced
+        # from outside: the map would load under the box and break it —its
+        # window's tiles, its face's palette—, a frame that looks like a
+        # bug of the game (`tasks/the-harness-jumps-to-a-map-with-a-box-up.md`
+        # in the tasks repository).
+        assert not self.byte("msg_open"), (
+            "go_to_map(%d) with a message box open on map %d: close it, or "
+            "wait for control, before jumping" % (map_id, self.map_()))
         self.put_word("fade_map", self.cartridge.maps.index(map_id))
         self.put_word("entry_x", x)
         self.put_word("entry_y", y)
