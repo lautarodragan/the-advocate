@@ -243,7 +243,10 @@ down:
 .proc move_events
 .a8
 .i16
-    ldx #$0000
+    jsl f:walk_rotate           ; a walker in sight with no slot, and one
+    bcc :+                      ; for it: see walk_by_type.s
+    jsr walk_handover
+:   ldx #$0000
 other:
     lda route_ev, x
     cmp #ROUTE_EV_FREE

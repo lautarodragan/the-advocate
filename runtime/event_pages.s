@@ -513,20 +513,7 @@ fresh:
 no_room:
     jmp next                    ; no room: it stays still
 :
-    lda rp_ev
-    sta route_ev + 0, x
-    jsl f:slot_record + FAST
-    stz route_ev + 6, x
-    stz route_ev + 7, x
-    lda #ROUTE_EV_NO_FACE
-    sta route_ev + 8, x
-    stz route_ev + 12, x
-    stz route_ev + 13, x
-    lda #1
-    sta route_ev + 10, x
-    stz route_ev + 11, x
-    stz route_ev + 22, x
-    stz route_ev + 23, x
+    jsr take_slot
 load:
     phx
     lda rp_ev
@@ -1620,6 +1607,43 @@ no_has:
     rts
 .endproc
 
+; Slot X, fresh, for the event in `rp_ev`, whose page's route the caller
+; loads. Keeps X.
+.proc take_slot
+.a8
+.i16
+    lda rp_ev
+    sta route_ev + 0, x
+    jsl f:slot_record + FAST
+    stz route_ev + 6, x
+    stz route_ev + 7, x
+    lda #ROUTE_EV_NO_FACE
+    sta route_ev + 8, x
+    stz route_ev + 12, x
+    stz route_ev + 13, x
+    lda #1
+    sta route_ev + 10, x
+    stz route_ev + 11, x
+    stz route_ev + 22, x
+    stz route_ev + 23, x
+    rts
+.endproc
+
+; A walker in sight with no slot gets slot X, which `walk_rotate` chose:
+; the event is in `rp_ev`, its page at `page_ofs`. See `walk_by_type.s`.
+.proc walk_handover
+.a8
+.i16
+    jsr release_slot
+    jsr take_slot
+    jsr read_page               ; keeps X
+    phx
+    lda rp_ev
+    jsr turn_per_route          ; as when its page came: see `apply_pages`
+    plx
+    jmp load_page_into_slot
+.endproc
+
 ; A free move route slot: X, or $FFFF if none is left.
 .proc free_slot
 .a8
@@ -1686,7 +1710,7 @@ already_was:
     ldx #$0000
 seek:
     jsr route_busy
-    beq found                   ; `route_busy` loads A last: its Z is A's
+    beq release_slot            ; `route_busy` loads A last: its Z is A's
     rep #$20
 .a16
     txa
@@ -1699,7 +1723,14 @@ seek:
     bcc seek
     ldx #$FFFF
     rts                         ; no room: the limit is not touched
-found:
+.endproc
+
+; Slot X stops being its event's, which keeps where it faces in its row; the
+; caller hands it out. `reclaim_slot`'s, and `walk_handover`'s. Keeps X, Y
+; and `temp`.
+.proc release_slot
+.a8
+.i16
     phy
     lda temp
     pha
