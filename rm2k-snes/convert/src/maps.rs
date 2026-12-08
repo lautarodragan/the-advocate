@@ -609,8 +609,17 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // Which can go as a band of BG2, if they are too wide for the objects:
     // none on a map whose BG2 may be something else than the layer above
     // —a panorama of its own, a veil, a painting—. See
-    // [`pictures::Bands`].
-    let bands = (!own_panorama && veil.is_none() && !game.painted_events.on(map_id)).then(|| {
+    // [`pictures::Bands`]. And only in a game whose window leaves palette 0
+    // whole, which a band falls back on: whether the map leaves a palette
+    // free is known only once Wally has its colours, after the pictures are
+    // cut, and with no fallback the conversion would stop —The Book of
+    // Three's credits did— instead of keeping them as objects.
+    let window_whole = rm2k_snes_mapdata::cgram::cgram_reserved(c.window_colors) == 16;
+    let bands = (window_whole
+        && !own_panorama
+        && veil.is_none()
+        && !game.painted_events.on(map_id))
+    .then(|| {
         pictures::Bands::scan(
             map.events
                 .iter()

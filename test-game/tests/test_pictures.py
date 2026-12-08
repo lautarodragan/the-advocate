@@ -31,8 +31,9 @@ from rm2k_snes_harness import golden
 from play import playing
 
 # The slots the converter gives the numbers: the highest number first,
-# which OAM draws in front.
-BAR, ONE, THREE = 0, 5, 3
+# which OAM draws in front, of every picture the meadow's cases show —slot 0
+# is the band's banner, number 20, `picture-band`'s—.
+BAR, ONE, THREE = 1, 6, 4
 
 
 def ramp(sess, slot):
