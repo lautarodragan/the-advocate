@@ -597,7 +597,7 @@ pub(crate) fn prepare(game: &Game, request: &Request) -> Result<Prepared> {
             None => game.map(id),
         })
         .collect::<Result<Vec<_>>>()?;
-    let associations = indices::associations(&maps, &request.test_commands);
+    let associations = indices::associations(&maps, &game.common_events, &request.test_commands);
     // The common events that run on any map: the automatic ones, and the
     // ones the test pages call, which run where the harness puts them.
     let everywhere: BTreeSet<i32> = commons::automatic(game, &indices)
