@@ -1,0 +1,10 @@
+{
+  "event_commands": [
+    {"code": "ChangeFaceGraphic", "parameters": [0, 0, 0], "string": "Actor1"},
+    {"code": "ShowMessage", "string": "A face on the left."},
+    {"code": "ChangeFaceGraphic", "parameters": [1, 1, 0], "string": "Actor1"},
+    {"code": "ShowMessage", "string": "Now on the right."},
+    {"code": "ChangeFaceGraphic", "parameters": [0, 0, 0], "string": ""},
+    {"code": "ShowMessage", "string": "And no face at all."}
+  ]
+}
