@@ -154,15 +154,15 @@ PAUSE_FRAMES        = {PAUSE_FRAMES}
 ; The top bit of the flags byte of the opcodes that write a
 ; variable: whether the write asks for the page refresh. The
 ; converter resolves it by looking at which variables this map's
-; page conditions look at; `var_apuntar` masks the slot with
-; VAR_SLOT. See VAR_REFRESH in events.py: without this half of
+; page conditions look at; VAR_SLOT is the highest slot. See
+; VAR_REFRESH in events.py: without this half of
 ; Lashe City ran at 30 frames.
 VAR_REFRESH = ${VAR_REFRESH:02X}
-VAR_SLOT     = ${VAR_SLOT_MAX:02X}
+VAR_SLOT     = ${VAR_SLOT_MAX:04X}
 ANIM_ENTRY = {ANIM_ENTRY_BYTES}
 ANIM_SOUND   = {ANIM_SOUND}
 ANIM_FLASH = {ANIM_SCREEN_FLASH}
-; The flags of `KeyInputProc`, which go in the second byte of
+; The flags of `KeyInputProc`, which go in the flags byte of
 ; OP_KEY. See `op_key` in rom/src/interpreter_keys_and_waits.s.
 KEY_WAIT       = ${KEY_WAIT:02X}
 KEY_DIRS       = ${KEY_DIRS:02X}
@@ -228,7 +228,12 @@ RANDOM_SEED   = ${RANDOM_SEED:04X}
 ; ENC_SEED in events.py.
 ENC_SEED      = ${ENC_SEED:04X}
 TIMER_SET_VAR = {TIMER_SET_VAR}
-TIMER_SLOT    = ${TIMER_SLOT:02X}
+TIMER_SLOT    = ${TIMER_SLOT:04X}
+; A page record's variable condition: the slot in these bits of
+; its word, the comparison above them, or all set for none. See
+; PAGE_VAR_SLOT in rm2k-snes-mapdata's engine.
+PAGE_VAR_SLOT = ${PAGE_VAR_SLOT:04X}
+PAGE_VAR_NONE = ${PAGE_VAR_NONE:04X}
 ; The ConditionalBranch condition classes we know, with the RM2k
 ; number as is.
 COND_TIMER  = {COND_TIMER}

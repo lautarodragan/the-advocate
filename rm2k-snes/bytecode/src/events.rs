@@ -79,10 +79,14 @@ bytecode! {
 
     OP_SAVE = 0x16 ();
 
-    OP_VAR = 0x17 (slot: byte, operation: byte, kind: byte, a: word, b: word);
+    /// A variable's slot is a **word** wherever an opcode carries one: a game
+    /// names as many variables as it likes —Vampires Dawn six hundred—, and
+    /// until 2026-12-07 the byte left every page that named one past the
+    /// 256th out. See `variables` in the event compiler's indices.
+    OP_VAR = 0x17 (slot: word, operation: byte, kind: byte, a: word, b: word);
 
     OP_IF_VAR = 0x18 (
-        slot: byte, kind: byte, comparison: byte, value: word,
+        slot: word, kind: byte, comparison: byte, value: word,
         destination: word,
     );
 
@@ -106,7 +110,7 @@ bytecode! {
     /// The three picture ones act on a `slot` the interpreter keeps a picture in.
     /// `OP_PICTURE` puts up `image` —an entry of the loaded map's picture table—
     /// centred at (`x`, `y`): RM2k's screen pixels, or, with bit 0 of `mode`,
-    /// two variable slots in the low bytes. Bit 1 of `mode` is "it goes with the
+    /// two variable slots. Bit 1 of `mode` is "it goes with the
     /// map". The tone is RM2k's, 100 neutral, and `transparency` its percentage.
     OP_PICTURE = 0x1F (
         slot: byte, image: byte, mode: byte, x: signed word, y: signed word,
@@ -142,16 +146,16 @@ bytecode! {
 
     OP_ACTOR_SPRITE = 0x25 (actor: byte, graphic: byte);
 
-    OP_KEY = 0x26 (slot: byte, flags: byte);
+    OP_KEY = 0x26 (slot: word, flags: byte);
 
-    OP_PLACE_VAR = 0x27 (target: byte, x_slot: byte, y_slot: byte);
+    OP_PLACE_VAR = 0x27 (target: byte, x_slot: word, y_slot: word);
 
     OP_HEAL = 0x28 (actor: byte, amount: word);
 
     OP_TILE_SUB = 0x29 (pairs: count byte)
         repeated substitutions (old_cell: word, new_cell: word);
 
-    OP_TERRAIN = 0x2A (mode: byte, x: word, y: word, slot: byte);
+    OP_TERRAIN = 0x2A (mode: byte, x: word, y: word, slot: word);
 
     OP_EQUIPMENT = 0x2B (actor: byte, slot: byte);
 
@@ -161,7 +165,7 @@ bytecode! {
 
     OP_TRANSITION = 0x2E (which: byte, kind: byte);
 
-    OP_LOCATION = 0x2F (mode: byte, map_slot: byte, x_slot: byte, y_slot: byte);
+    OP_LOCATION = 0x2F (mode: byte, map_slot: word, x_slot: word, y_slot: word);
 
     OP_MEMORIZED_BGM = 0x30 (play: byte);
 
@@ -201,7 +205,7 @@ bytecode! {
     /// leading zero, in the timer's glyphs, with the tens' top-left corner at
     /// (`x`, `y`) of the console's screen and the ones eight pixels to its right.
     /// It stays until the map changes. `slot` is the variable's.
-    OP_COUNTER = 0x35 (slot: byte, x: byte, y: byte);
+    OP_COUNTER = 0x35 (slot: word, x: byte, y: byte);
 
     /// What `OP_HEAL` does not do to an actor —0 the whole party—: the `ChangeHP`
     /// that subtracts or reads a variable, `ChangeSP`, and the `ChangeCondition`
@@ -227,7 +231,7 @@ bytecode! {
     /// —see `OP_IF_WIDE`—, and the number goes whole into the two; otherwise it
     /// is `slot` again, and the number goes saturated at 65535, as the
     /// variables are sixteen bits.
-    OP_NUMBER = 0x38 (slot: byte, digits: byte, high: byte, window: word);
+    OP_NUMBER = 0x38 (slot: word, digits: byte, high: word, window: word);
 
     /// `ChangeSystemBGM` for the battle (`slot` 0) and the victory (1): the song
     /// the next battle plays instead of the database's, with its level, in
@@ -309,7 +313,7 @@ bytecode! {
     /// `Game_Actor::ChangeExp` and `ChangeLevel` do it, with the skills the
     /// levels it goes through teach. `what` carries bits: levels and not
     /// experience ($01), note the level-up message for `OP_LEVEL_PAGE`
-    /// ($02), `amount`'s low byte as a variable's slot ($20), and
+    /// ($02), `amount`'s low word as a variable's slot ($20), and
     /// subtracting ($80). See `exp_change` in the runtime's `level.s`.
     OP_EXP = 0x42 (actor: byte, what: byte, amount: long);
 
@@ -487,7 +491,7 @@ bytecode! {
     /// safes. See `wide` in the event compiler's indices, and `op_if_wide`
     /// in the runtime's `interpreter_conditions.s`.
     OP_IF_WIDE = 0x58 (
-        low: byte, high: byte, comparison: byte, value: signed long,
+        low: word, high: word, comparison: byte, value: signed long,
         destination: word,
     );
 
@@ -534,6 +538,14 @@ bytecode! {
     /// converter decides which picture is a map's veil: see `veil_for_map`
     /// in rm2k-snes-convert.
     OP_VEIL = 0x5D (kind: byte, x: signed word, y: signed word, frames: word);
+
+    /// `ChangeParameters`: one of the six base parameters of `actor` —0 the
+    /// whole party— goes up or down by `amount`, or by the variable whose
+    /// slot it is. `what` is the parameter in its low three bits, with
+    /// `CommandChangeParameters`' numbers —0 maximum HP to 5 agility—, $20
+    /// for the variable and $80 for subtracting. See `param_change` in the
+    /// runtime's `medicine.s`.
+    OP_PARAMETERS = 0x5E (actor: byte, what: byte, amount: word);
 }
 
 /// `OP_VEIL`'s kinds: the veil up at its place, moving to it, or down.

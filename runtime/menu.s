@@ -120,9 +120,9 @@ other:
 ; directions, `pad_a` against `pad_a_prev` for A —A lives in the other byte of
 ; the controller—, which is the same thing a message is closed with.
 ;
-; `temp + 3` is the only one of the four that is free here: `temp` carries the
-; slot and `temp + 1` the flags, and `op_key` stores the answer in `temp + 2`
-; **after** returning from here.
+; `temp + 3` is free here, and so is `temp` since the slot became a word and
+; `op_key` stopped keeping it: `temp + 1` carries the flags, and `op_key`
+; stores the answer in `temp + 2` **after** returning from here.
 .proc key_value
 .a8
 .i16

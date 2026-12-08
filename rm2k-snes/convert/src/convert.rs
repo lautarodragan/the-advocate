@@ -386,10 +386,12 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         compiler.test_switch = switch as i32;
         compiler.extra_switches.insert(switch as i32);
     }
-    // The slot is a byte: the variables past it have no place in far RAM.
-    // They are dropped from the list, and the compiler already leaves out
-    // the pages that name one (`variable_slot`), so the game loses those
-    // pages and not the cartridge.
+    // The slot has a top —a word, with the offset's top two bits for
+    // `OP_CELL_TEST`—: the variables past it would have no slot. They are
+    // dropped from the list, and the compiler already leaves out the pages
+    // that name one (`variable_slot`), so the game loses those pages and
+    // not the cartridge. RM2k's variables stop at 5,000, below the top, so
+    // no game gets here; until 2026-12-07 the top was a byte's 256.
     let slot_max = rm2k_snes_mapdata::engine::VAR_SLOT_MAX as i64;
     let lost: Vec<i64> = indices
         .variables
@@ -400,7 +402,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     if !lost.is_empty() {
         indices.variables.retain(|(_, s)| *s <= slot_max);
         outln!(
-            "WARNING: the game names {} variables and {} fit in far RAM: the pages that use one of the {} past it are left out (variables {:?})",
+            "WARNING: the game names {} variables and the bytecode holds {}: the pages that use one of the {} past it are left out (variables {:?})",
             indices.variables.len() + lost.len(),
             slot_max + 1,
             lost.len(),

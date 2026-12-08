@@ -519,3 +519,209 @@ ready:
 .a8
     rts
 .endproc
+
+; --- ChangeParameters ---------------------------------------------------------
+;
+; easyrpg's `CommandChangeParameters` (`game_interpreter.cpp:1769`): the value
+; of `OperateValue` added to one of the six base parameters of each actor of
+; the target, `SetBaseMaxHp(GetBaseMaxHp() + value)` and its siblings. As for a
+; material, that is adding to the modifier —RM2k's `hp_mod` and the rest,
+; here `FAR_GROWTH`—, clamped to plus or minus the parameter's maximum, 999 in
+; RM2k: the clamps of `GetBaseMaxHp` cancel out. And `SetBaseMaxHp` and
+; `SetBaseMaxSp` end with `SetHp(current)` and `SetSp(current)`, which cap
+; the HP or the SP at the new maximum.
+;
+; Entered from `op_parameters` with `jsl`, with Y on the operands —the actor,
+; 0 the whole party; what, with the parameter in its low three bits; and the
+; amount, or a variable's slot— and it returns with Y after them. Any data
+; bank: everything goes with `f:`. Clobbers A, X and `temp`.
+;
+; An actor with no experience slot —one that cannot join the party— keeps
+; no modifier, so nothing changes for it: neither the menu nor a battle
+; could show it.
+;
+; In `FAR4`, entered with `jsl` and without `+ FAST`: bank 1 had a few
+; hundred bytes left in the test game's MSU cartridge.
+.segment "FAR4"
+PARAM_WHICH     = $07
+PARAM_VARIABLE  = $20
+PARAM_SUBTRACTS = $80
+.proc param_change
+.a8
+.i16
+    lda [code_ptr], y           ; the actor, 0 the party
+    iny
+    sta temp
+    lda [code_ptr], y           ; what
+    iny
+    sta temp + 1
+    rep #$20
+.a16
+    lda [code_ptr], y           ; the amount, or the variable's slot
+    iny
+    iny
+    sta temp + 2
+    sep #$20
+.a8
+    lda temp + 1
+    and #PARAM_VARIABLE
+    beq constant
+    rep #$20
+.a16
+    lda temp + 2
+    asl a                       ; two bytes per variable
+    tax
+    lda f:FAR_LENGTH + FAR_VARIABLES, x
+    sta temp + 2
+    sep #$20
+.a8
+constant:
+    lda temp + 1
+    bpl adds                    ; PARAM_SUBTRACTS is bit 7
+    rep #$20
+.a16
+    lda #0
+    sec
+    sbc temp + 2
+    sta temp + 2
+    sep #$20
+.a8
+adds:
+    ; The amount, clamped to twice the maximum: the modifier is within plus
+    ; or minus GROWTH_MAX, so past that the sum is clamped the same, and the
+    ; sixteen-bit sum cannot overflow.
+    rep #$20
+.a16
+    lda temp + 2
+    bmi negative
+    cmp #(2 * GROWTH_MAX + 1)
+    bcc amount_ready
+    lda #(2 * GROWTH_MAX)
+    bra amount_ready
+negative:
+    cmp #.loword(-2 * GROWTH_MAX)
+    bcs amount_ready
+    lda #.loword(-2 * GROWTH_MAX)
+amount_ready:
+    sta temp + 2
+    sep #$20
+.a8
+    phy
+    lda temp
+    bne one
+    ldx #0
+each:
+    cpx party_n
+    bcs ready
+    lda party, x
+    phx
+    jsr param_one
+    plx
+    inx
+    bra each
+one:
+    jsr param_one
+ready:
+    ply
+    rtl
+
+; Actor A8: `temp + 2` added to its parameter in `temp + 1`. Clobbers X and
+; Y.
+param_one:
+    pha                         ; the actor
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda f:actor_exp_k, x
+    cmp #$FF
+    bne has_slot
+    jmp no_slot                 ; past a branch's reach
+has_slot:
+    ; Its row of `FAR_GROWTH`, twelve bytes, and the parameter's word in it.
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    asl a                       ; times four
+    pha
+    asl a                       ; times eight
+    clc
+    adc 1,s                     ; times twelve
+    sta 1,s
+    lda temp + 1
+    and #PARAM_WHICH
+    asl a
+    clc
+    adc 1,s
+    tax
+    pla
+    lda f:FAR_GROWTH, x
+    clc
+    adc temp + 2
+    bmi below
+    cmp #(GROWTH_MAX + 1)
+    bcc stores
+    lda #GROWTH_MAX
+    bra stores
+below:
+    cmp #.loword(-GROWTH_MAX)
+    bcs stores                  ; from -999 to -1
+    lda #.loword(-GROWTH_MAX)
+stores:
+    sta f:FAR_GROWTH, x
+    sep #$20
+.a8
+    ; The maximum HP or SP: the current one, capped at the new maximum.
+    lda temp + 1
+    and #PARAM_WHICH
+    cmp #2
+    bcs no_slot                 ; a parameter that has no current value
+    ; `tay` with a sixteen-bit index takes B too, and B is the high byte of
+    ; the modifier just stored: with -999 it is $FC, and `level_param` read
+    ; its row from $FC00 on and capped at whatever was there.
+    rep #$20
+.a16
+    and #$00FF
+    tay                         ; `level_param`'s Y: 0 the HP, 1 the SP
+    sep #$20
+.a8
+    lda 1,s
+    jsl f:level_param           ; X: the new maximum
+    phx
+    lda 3,s                     ; the actor
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    tax
+    sep #$20
+.a8
+    lda temp + 1
+    and #PARAM_WHICH
+    rep #$20                    ; Z is the `and`'s: `rep` does not touch it
+.a16
+    bne sp
+    lda f:FAR_LENGTH + FAR_HP, x
+    cmp 1,s
+    bcc capped
+    lda 1,s
+    sta f:FAR_LENGTH + FAR_HP, x
+    bra capped
+sp:
+    lda f:FAR_LENGTH + FAR_SP, x
+    cmp 1,s
+    bcc capped
+    lda 1,s
+    sta f:FAR_LENGTH + FAR_SP, x
+capped:
+    plx                         ; the maximum, dropped
+    sep #$20
+.a8
+no_slot:
+    pla
+    rts
+.endproc
+.segment "FAR"

@@ -1940,16 +1940,31 @@ pub fn page_table_with(map: &PageMap, number: usize, dest: &dyn Fn(usize) -> Str
                  pose, passage"
             )),
         }
-        // +24: the variable condition: the slot or $FF, how it is compared
-        // and against what, signed.
+        use crate::engine::{PAGE_VAR_COMPARISON_SHIFT, PAGE_VAR_NONE, PAGE_VAR_SLOT};
+        // +24: the variable condition: one word with the slot and how it
+        // is compared —see PAGE_VAR_SLOT—, or PAGE_VAR_NONE; and against
+        // what, signed.
         match page.variable {
             None => {
-                out.line("    .byte $FF, 0 ; +24 no variable condition");
+                out.line(&format!(
+                    "    .word ${PAGE_VAR_NONE:04X} ; +24 no variable condition"
+                ));
                 out.line("    .word 0");
             }
             Some((slot, comparison, against)) => {
+                // The event compiler only writes slots below the timer's and
+                // RM2k's six comparisons: see `variable_slot` in its pages.
+                assert!(
+                    (0..=PAGE_VAR_SLOT as i64).contains(&slot)
+                        && (0..PAGE_VAR_NONE as i64 >> PAGE_VAR_COMPARISON_SHIFT)
+                            .contains(&comparison),
+                    "page {} of event {}: the variable condition ({slot}, {comparison}) does not fit in its word",
+                    page.page,
+                    page.event
+                );
+                let packed = slot | comparison << PAGE_VAR_COMPARISON_SHIFT;
                 out.line(&format!(
-                    "    .byte {slot}, {comparison} ; +24 the variable it asks for and the comparison"
+                    "    .word ${packed:04X} ; +24 the variable it asks for, slot {slot}, and the comparison, {comparison}"
                 ));
                 out.line(&format!(
                     "    .word {} ; +26 against what",

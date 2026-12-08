@@ -54,9 +54,13 @@ pub const ITEMS_N: i64 = 451;
 /// The equipment slots of an actor: weapon, shield, armor, helmet and
 /// accessory.
 const EQUIPMENT_SLOTS: i64 = rm2k_rules::actor::EQUIPMENT_SLOTS as i64;
-/// The variable slot is a byte, and far RAM has room for 256: see
-/// `VAR_REFRESH` for why it stopped being seven bits.
-pub const VAR_SLOT_MAX: usize = 0xFF;
+/// The highest variable slot: a slot is a word in the bytecode, and a
+/// slot times two —its offset in far RAM— still has to leave the top two
+/// bits free, which `OP_CELL_TEST` carries `CELL_Y` and `CELL_REFRESH` in.
+/// RM2k's variables stop at 5,000, so this never binds; until 2026-12-07
+/// the slot was a byte, and Vampires Dawn lost every page that named one of
+/// its variables past the 256th.
+pub const VAR_SLOT_MAX: usize = 0x1FFF;
 /// How many frames a `MovePicture` can last to fit in `OP_PICTURE_MOVE`'s
 /// byte. The two of the "1 year earlier" page —see `compile_picture`— last
 /// 210 and 120.
@@ -149,9 +153,15 @@ const VAR_ACTOR: i64 = 5;
 const ACTOR_STAT_LEVEL: i64 = 0;
 const ACTOR_STAT_EXP: i64 = 1;
 const ACTOR_STAT_ACCESSORY: i64 = 14;
+// And kind 7, "other", with `ControlVariables::Other`'s numbers: 0 the gold,
+// 1 the seconds the timer has left and 2 how many are in the party
+// —`GetActors().size()`, what Vampires Dawn's summons ask before calling
+// one—. The rest —saves, battles, wins, defeats, escapes, MIDI ticks— the
+// ROM does not count.
 const VAR_OTHER: i64 = 7;
 const OTHER_GOLD: i64 = 0;
 const OTHER_TIMER: i64 = 1;
+const OTHER_PARTY_SIZE: i64 = 2;
 const CHARACTER_MAP: i64 = 0;
 const CHARACTER_X: i64 = 1;
 const CHARACTER_Y: i64 = 2;
@@ -596,7 +606,7 @@ impl Indices {
         (0..=self.switch_top as i64).contains(&number)
     }
 
-    pub fn variable_slot(&self, number: i64) -> Step<u8> {
+    pub fn variable_slot(&self, number: i64) -> Step<u16> {
         let slot = *i32::try_from(number)
             .ok()
             .and_then(|n| self.variables.get(&n))
@@ -604,7 +614,7 @@ impl Indices {
         if slot > VAR_SLOT_MAX {
             return Err(Stop::Cannot);
         }
-        Ok(slot as u8)
+        Ok(slot as u16)
     }
 
     /// The actors some `ChangeHeroName` renames, in the order of their
@@ -2886,8 +2896,8 @@ fn questions(
 /// the first line —Desert Nightmare's four locks, after a message that
 /// closed or a face that changed—.
 ///
-/// OP_NUMBER: the variable's slot (byte), how many digits (byte), the slot
-/// of its high word if it is wide or the same slot (byte), and the
+/// OP_NUMBER: the variable's slot (word), how many digits (byte), the slot
+/// of its high word if it is wide or the same slot (word), and the
 /// message's box (word). The box is the message's as it is, and the ROM
 /// writes the digits' line below its lines, from RAM: what changes when the
 /// player presses up or down is that line, and nothing of it is in the text
@@ -2913,7 +2923,7 @@ fn compile_number(
         .ok()
         .and_then(|v| ctx.indices.wide.get(&v))
     {
-        Some(&h) => u8::try_from(h).map_err(|_| Stop::Cannot)?,
+        Some(&h) => u16::try_from(h).map_err(|_| Stop::Cannot)?,
         None => slot,
     };
     let Some(messages) = ctx.messages.as_deref_mut() else {
@@ -2931,7 +2941,10 @@ fn compile_number(
         }
         None => messages.add(&[])?,
     };
-    let mut out = vec![OP_NUMBER, slot, digits as u8, high];
+    let mut out = vec![OP_NUMBER];
+    out.extend(slot.to_le_bytes());
+    out.push(digits as u8);
+    out.extend(high.to_le_bytes());
     out.extend(usize_word(at)?);
     Ok(out)
 }
@@ -3110,11 +3123,15 @@ fn branch_bytes(ctx: &Ctx, cmd: &Command, map_events: Option<&MapEvents>) -> Ste
             {
                 return cannot();
             }
-            let high = u8::try_from(high).map_err(|_| Stop::Cannot)?;
+            let high = u16::try_from(high).map_err(|_| Stop::Cannot)?;
+            let [slot_lo, slot_hi] = slot.to_le_bytes();
+            let [high_lo, high_hi] = high.to_le_bytes();
             return Ok(vec![
                 OP_IF_WIDE,
-                slot,
-                high,
+                slot_lo,
+                slot_hi,
+                high_lo,
+                high_hi,
                 comparison as u8,
                 (v & 0xFF) as u8,
                 ((v >> 8) & 0xFF) as u8,
@@ -3140,9 +3157,11 @@ fn branch_bytes(ctx: &Ctx, cmd: &Command, map_events: Option<&MapEvents>) -> Ste
         if !(0..=CMP_NOT_EQUAL).contains(&comparison) {
             return cannot();
         }
+        let [slot_lo, slot_hi] = slot.to_le_bytes();
         return Ok(vec![
             OP_IF_VAR,
-            slot,
+            slot_lo,
+            slot_hi,
             operand_kind as u8,
             comparison as u8,
             (value & 0xFF) as u8,
@@ -3259,7 +3278,7 @@ fn cell_own_writes(commands: &[Command]) -> Vec<usize> {
 /// would with the two `OP_VAR`. The destinations, which are never taken,
 /// point at that next instruction. `at` is where the piece goes in the page.
 fn cell_own_piece(writes: &[Vec<u8>; 2], at: usize) -> Step<Option<Vec<u8>>> {
-    let Some(&slot) = writes[0].get(1) else {
+    let (Some(&lo), Some(&hi)) = (writes[0].get(1), writes[0].get(2)) else {
         return Ok(None);
     };
     // The first variable written, against itself: what `cell_test_piece`
@@ -3267,11 +3286,12 @@ fn cell_own_piece(writes: &[Vec<u8>; 2], at: usize) -> Step<Option<Vec<u8>>> {
     // equality, with the same slot on the right—.
     let itself = vec![
         OP_IF_VAR,
-        slot,
+        lo,
+        hi,
         VAR_VARIABLE as u8,
         CMP_EQUAL as u8,
-        slot,
-        0,
+        lo,
+        hi,
     ];
     let Some(mut piece) = cell_test_piece(writes, &[itself.clone(), itself])? else {
         return Ok(None);
@@ -3287,37 +3307,44 @@ fn cell_own_piece(writes: &[Vec<u8>; 2], at: usize) -> Step<Option<Vec<u8>>> {
 /// loose opcodes would be —so the checks and the refresh are the same—, or
 /// None if they cannot be fused.
 fn cell_test_piece(writes: &[Vec<u8>; 2], branches: &[Vec<u8>; 2]) -> Step<Option<Vec<u8>>> {
+    // The loose opcodes, read back by OP_VAR's and OP_IF_VAR's layouts in
+    // the declaration: `[op, slot (word), operation, kind, a (word), b
+    // (word)]` and `[op, slot (word), kind, comparison, value (word), …]`.
+    let at = |v: &Vec<u8>, i: usize| i64::from(u16::from_le_bytes([v[i], v[i + 1]]));
     for v in writes {
-        if v.len() < 8
+        if v.len() < 9
             || v[0] != OP_VAR
-            || v[3] as i64 != VAR_CHARACTER
-            || v[5] != 0
-            || v[7] != 0
-            || !(v[6] as i64 == CHARACTER_X || v[6] as i64 == CHARACTER_Y)
-            || (v[2] as i64 & !VAR_REFRESH) != VAR_SET
+            || v[4] as i64 != VAR_CHARACTER
+            || v[6] != 0
+            || v[8] != 0
+            || !(v[7] as i64 == CHARACTER_X || v[7] as i64 == CHARACTER_Y)
+            || (v[3] as i64 & !VAR_REFRESH) != VAR_SET
         {
             return Ok(None);
         }
     }
     let (v1, v2) = (&writes[0], &writes[1]);
-    if v1[4] != v2[4] {
+    if v1[5] != v2[5] {
         return Ok(None);
     }
     for r in branches {
-        if r[0] != OP_IF_VAR || r[2] as i64 != VAR_VARIABLE || r[3] as i64 != CMP_EQUAL || r[5] != 0
+        if r.len() < 7
+            || r[0] != OP_IF_VAR
+            || r[3] as i64 != VAR_VARIABLE
+            || r[4] as i64 != CMP_EQUAL
         {
             return Ok(None);
         }
     }
     let (r1, r2) = (&branches[0], &branches[1]);
     let write = |v: &Vec<u8>| {
-        (v[1] as i64 * 2)
-            | if v[6] as i64 == CHARACTER_Y {
+        (at(v, 1) * 2)
+            | if v[7] as i64 == CHARACTER_Y {
                 CELL_Y
             } else {
                 0
             }
-            | if v[2] as i64 & VAR_REFRESH != 0 {
+            | if v[3] as i64 & VAR_REFRESH != 0 {
                 CELL_REFRESH
             } else {
                 0
@@ -3326,14 +3353,14 @@ fn cell_test_piece(writes: &[Vec<u8>; 2], branches: &[Vec<u8>; 2]) -> Step<Optio
     let words = [
         write(v1),
         write(v2),
-        r1[1] as i64 * 2,
-        r1[4] as i64 * 2,
+        at(r1, 1) * 2,
+        at(r1, 5) * 2,
         0,
-        r2[1] as i64 * 2,
-        r2[4] as i64 * 2,
+        at(r2, 1) * 2,
+        at(r2, 5) * 2,
         0,
     ];
-    let mut piece = vec![OP_CELL_TEST, v1[4]];
+    let mut piece = vec![OP_CELL_TEST, v1[5]];
     for w in words {
         piece.extend(word(w)?);
     }
@@ -3472,6 +3499,14 @@ pub fn battle_audio(ctx: &mut Ctx) -> Option<crate::answer::BattleAudio> {
 /// the amount as a variable's slot, a loss that can kill, and subtracting.
 /// The ROM reads them with the same numbers: `ACT_*` in
 /// runtime/level.s.
+// `OP_PARAMETERS`' `what`: which parameter in the low three bits, with
+// `CommandChangeParameters`' numbers —0 maximum HP, 1 maximum SP, 2 attack,
+// 3 defense, 4 spirit, 5 agility—, the amount as a variable's slot, and
+// subtracting. The runtime's `param_change` reads them by these numbers.
+const PARAM_MAX_HP: i64 = 0;
+const PARAM_AGILITY: i64 = 5;
+const PARAM_VARIABLE: u8 = 0x20;
+const PARAM_SUBTRACTS: u8 = 0x80;
 const ACT_SP: u8 = 0x01;
 const ACT_REVIVE: u8 = 0x02;
 const ACT_EQUIP: u8 = 0x04;
@@ -4306,7 +4341,10 @@ fn compile_counter(ctx: &Ctx, common: i32) -> Step<Vec<u8>> {
     let variable = ctx.game.patches.counters[&common];
     let slot = ctx.indices.variable_slot(variable as i64)?;
     let (x, y) = counter_place(ctx.game, common)?;
-    Ok(vec![OP_COUNTER, slot, x, y])
+    let mut out = vec![OP_COUNTER];
+    out.extend(slot.to_le_bytes());
+    out.extend([x, y]);
+    Ok(out)
 }
 
 // --- one command -------------------------------------------------------------------------
@@ -4946,6 +4984,49 @@ fn command(
             }
             Ok(out)
         }
+        CHANGE_PARAMETERS => {
+            // [type, id, subtracts, which, amount by variable, amount]:
+            // `CommandChangeParameters`, which adds `OperateValue`'s value
+            // to one of an actor's six base parameters —maximum HP, maximum
+            // SP, attack, defense, spirit, agility— on each actor of the
+            // target. `SetBaseAgi(GetBaseAgi() + value)` and its siblings
+            // are adding to the actor's modifier, clamped to the
+            // parameter's maximum either way: the same `FAR_GROWTH` a
+            // material adds to. See `param_change` in runtime/medicine.s.
+            //
+            // Vampires Dawn's common events 48 and 49 raise the party's
+            // agility and strength by a random 30 to 60 for a while.
+            //
+            // OP_PARAMETERS: actor (byte, 0 the party), what (byte: the
+            // parameter in the low three bits, PARAM_VARIABLE, and
+            // PARAM_SUBTRACTS), amount (word, or a variable's slot).
+            if n < 6 {
+                return cannot();
+            }
+            if !(PARAM_MAX_HP..=PARAM_AGILITY).contains(&q(3)) {
+                return cannot();
+            }
+            // One actor, one the database has: the ROM's `actor_exp_k` is
+            // indexed by its number.
+            if q(0) == 1 && !ctx.game.actors.contains_key(&p[1]) {
+                return cannot();
+            }
+            let mut what = q(3) as u8;
+            if q(2) != 0 {
+                what |= PARAM_SUBTRACTS;
+            }
+            let amount = if q(4) != 0 {
+                what |= PARAM_VARIABLE;
+                i64::from(ctx.indices.variable_slot(q(5))?)
+            } else if (0..=0x7FFF).contains(&q(5)) {
+                q(5)
+            } else {
+                return cannot();
+            };
+            let mut out = vec![OP_PARAMETERS, target_actor(p)?, what];
+            out.extend(word(amount)?);
+            Ok(out)
+        }
         CHANGE_SKILLS => {
             // [type, id, forgets, skill by variable, skill]. It is easyrpg's
             // `CommandChangeSkills`: `LearnSkill` or `UnlearnSkill` on each
@@ -5100,7 +5181,7 @@ fn command(
             Ok(vec![OP_ACTOR, target_actor(p)?, what, q(3) as u8, 0])
         }
         KEY_INPUT_PROC => {
-            // `KeyInputProc`: variable slot (byte) and which keys it looks at
+            // `KeyInputProc`: variable slot (word) and which keys it looks at
             // (byte).
             //
             // In RM2k it is `CommandKeyInputProc` plus the piece of
@@ -5222,10 +5303,11 @@ fn command(
                 // `Teleport` from a parallel page was not handled with the
                 // foreground idle —see the main loop—.
                 // `test_playthrough_race_golden.py` enforces it.
-                let slot = ctx.indices.variable_slot(q(0))?;
+                let [lo, hi] = ctx.indices.variable_slot(q(0))?.to_le_bytes();
                 return Ok(vec![
                     OP_KEY,
-                    slot,
+                    lo,
+                    hi,
                     (flags | refresh(q(0), map_events, ctx.indices)) as u8,
                 ]);
             }
@@ -5250,14 +5332,16 @@ fn command(
             // —the one that waits for all three— and, together with variable
             // 5's slot, the one of the stones minigame engine on map 11, which
             // is `(8, 1, 1, 0, 0)`: without this no stone can be thrown.
-            let slot = ctx.indices.variable_slot(q(0))?;
+            let [lo, hi] = ctx.indices.variable_slot(q(0))?.to_le_bytes();
             let flags = flags | refresh(q(0), map_events, ctx.indices);
             Ok(vec![
                 OP_KEY,
-                slot,
+                lo,
+                hi,
                 (flags | KEY_START) as u8,
                 OP_KEY,
-                slot,
+                lo,
+                hi,
                 flags as u8,
             ])
         }
@@ -5484,13 +5568,14 @@ fn command(
             // a variable".
             //
             // OP_GOLD: sign (byte: GOLD_SUBTRACTS, GOLD_BY_VARIABLE) and a
-            // 24-bit amount, or the variable's slot in its low byte. It goes
+            // 24-bit amount, or the variable's slot in its low word. It goes
             // in three bytes because RM2k's cap is 999999 and the game uses
             // the whole value: there is a command that gives exactly that.
             if n >= 3 && q(1) == 1 {
                 let slot = ctx.indices.variable_slot(q(2))?;
                 let sign = if q(0) != 0 { GOLD_SUBTRACTS } else { 0 };
-                return Ok(vec![OP_GOLD, sign | GOLD_BY_VARIABLE, slot, 0, 0]);
+                let [lo, hi] = slot.to_le_bytes();
+                return Ok(vec![OP_GOLD, sign | GOLD_BY_VARIABLE, lo, hi, 0]);
             }
             //
             // RM2k's gold cap does not travel: the ROM clamps to [0,
@@ -6191,7 +6276,7 @@ fn command(
         // they say: the plant's breaking floors, and the way back from the
         // tutorials.
         //
-        // OP_LOCATION: mode (byte), and the slots of the map, x and y (a byte
+        // OP_LOCATION: mode (byte), and the slots of the map, x and y (a word
         // each). `MemorizeLocation` and `RecallToLocation` are the same
         // opcode because they are the same location read or written: bit 0
         // of the mode says which —`PLACE_JUMP`—, and when memorizing, which
@@ -6214,7 +6299,7 @@ fn command(
             }
             let mut out = vec![OP_LOCATION, mode];
             for &number in &p[..3] {
-                out.push(ctx.indices.variable_slot(number as i64)?);
+                out.extend(ctx.indices.variable_slot(number as i64)?.to_le_bytes());
             }
             Ok(out)
         }
@@ -6224,7 +6309,7 @@ fn command(
             }
             let mut out = vec![OP_LOCATION, PLACE_JUMP];
             for &number in &p[..3] {
-                out.push(ctx.indices.variable_slot(number as i64)?);
+                out.extend(ctx.indices.variable_slot(number as i64)?.to_le_bytes());
             }
             Ok(out)
         }
@@ -6443,7 +6528,7 @@ fn command(
             // is more honest than truncating. The bytecode talks in slots:
             // see `variables` in [`crate::indices`].
             //
-            // OP_VAR: slot (byte), operation (byte), kind (byte), a (word),
+            // OP_VAR: slot (word), operation (byte), kind (byte), a (word),
             // b (word)
             //
             // `[how it is chosen, from, to, operation, operand kind, a, b]`.
@@ -6546,7 +6631,7 @@ fn command(
                     return cannot();
                 }
             } else if operand_kind == VAR_OTHER {
-                if !(a == OTHER_GOLD || a == OTHER_TIMER) {
+                if !matches!(a, OTHER_GOLD | OTHER_TIMER | OTHER_PARTY_SIZE) {
                     return cannot();
                 }
                 b = 0;
@@ -6606,9 +6691,11 @@ fn command(
                 if b == CHARACTER_MAP && a != ROUTE_HERO {
                     // An event's map is RPG_RT 2000's 0, whichever event:
                     // see VAR_CHARACTER. The ROM is spared the class.
+                    let [lo, hi] = slot.to_le_bytes();
                     return Ok(vec![
                         OP_VAR,
-                        slot,
+                        lo,
+                        hi,
                         byte(operation | refresh)?,
                         VAR_CONSTANT as u8,
                         0,
@@ -6632,9 +6719,11 @@ fn command(
             } else {
                 return cannot();
             }
+            let [lo, hi] = slot.to_le_bytes();
             Ok(vec![
                 OP_VAR,
-                slot,
+                lo,
+                hi,
                 byte(operation | refresh)?,
                 byte(operand_kind)?,
                 (a & 0xFF) as u8,
@@ -6660,7 +6749,8 @@ fn command(
             if q(0) == TIMER_SET {
                 if q(1) != TIMER_FIXED_SECONDS {
                     let slot = ctx.indices.variable_slot(q(2))?;
-                    return Ok(vec![OP_TIMER, TIMER_SET_VAR as u8, slot, 0, 0]);
+                    let [lo, hi] = slot.to_le_bytes();
+                    return Ok(vec![OP_TIMER, TIMER_SET_VAR as u8, lo, hi, 0]);
                 }
                 // The ROM counts the frames in sixteen bits, so the cap is not
                 // the operand's but the count's. It is eighteen minutes, and
@@ -6731,10 +6821,12 @@ fn command(
                 // `Main_Data::game_variables->Get(x)`.
                 //
                 // It goes in its own opcode and not in a bit of `OP_PLACE`
-                // because the operands are different: two one-byte slots
-                // against two words. `OPCODE_SIZE` is a table, so an opcode
-                // whose size depends on a bit cannot be walked by either the
-                // converter or the ROM.
+                // because the operands are different: two slots to read
+                // against a cell. When it was written they were also of
+                // another size —a slot was a byte until 2026-12-07— and
+                // `OPCODE_SIZE` is a table, so an opcode whose size depends
+                // on a bit cannot be walked by either the converter or the
+                // ROM.
                 //
                 // What it unlocks is **one page**, measured over the whole
                 // game, and there are 129 occurrences in 32 pages: the other
@@ -6744,13 +6836,11 @@ fn command(
                 // player is standing and therefore none can be thrown.
                 //
                 // OP_PLACE_VAR: target (byte, as in OP_PLACE), slot of x
-                // (byte), slot of y (byte)
-                return Ok(vec![
-                    OP_PLACE_VAR,
-                    target,
-                    ctx.indices.variable_slot(q(2))?,
-                    ctx.indices.variable_slot(q(3))?,
-                ]);
+                // (word), slot of y (word)
+                let mut out = vec![OP_PLACE_VAR, target];
+                out.extend(ctx.indices.variable_slot(q(2))?.to_le_bytes());
+                out.extend(ctx.indices.variable_slot(q(3))?.to_le_bytes());
+                return Ok(out);
             }
             if !((0..=0xFFFF).contains(&q(2)) && (0..=0xFFFF).contains(&q(3))) {
                 return cannot();
@@ -6828,7 +6918,7 @@ fn command(
             let mut out = vec![OP_TERRAIN, byte(mode)?];
             out.extend(word(x)?);
             out.extend(word(y)?);
-            out.push(dest);
+            out.extend(dest.to_le_bytes());
             Ok(out)
         }
         SHOW_HIDDEN_MONSTER => {
@@ -7980,7 +8070,7 @@ mod tests {
         let all =
             |game: &Game, p: &[i32]| compile_with(game, &[cmd(KEY_INPUT_PROC, p, "")]).unwrap();
         let short = all(&game_2000, &[48, 1, 1, 1, 1]).unwrap();
-        assert_eq!(short, [OP_KEY, 5, 0x9F, OP_KEY, 5, 0x8F, OP_DONE]);
+        assert_eq!(short, [OP_KEY, 5, 0, 0x9F, OP_KEY, 5, 0, 0x8F, OP_DONE]);
         // RM2k 1.50's ten, the four directions one by one and shift: the
         // same program, and the shift is noted as a key the pad lacks.
         assert_eq!(
@@ -8041,7 +8131,7 @@ mod tests {
                 compile_with(&game, &[cmd(CONTROL_VARS, &[0, 48, 48, 0, 5, 14, b], "")])
                     .unwrap()
                     .unwrap(),
-                [OP_VAR, 5, 0x80, 5, 14, 0, b as u8, 0, OP_DONE],
+                [OP_VAR, 5, 0, 0x80, 5, 14, 0, b as u8, 0, OP_DONE],
                 "stat {b}"
             );
         }
@@ -8317,7 +8407,7 @@ mod tests {
         // left and eight up.
         let game = with_counter(true, &TWO_DIGITS);
         let code = compile_with(&game, &[cmd(CALL_EVENT, &[0, 9, 0], "")]);
-        assert_eq!(code.unwrap().unwrap(), [OP_COUNTER, 5, 41, 20, OP_DONE]);
+        assert_eq!(code.unwrap().unwrap(), [OP_COUNTER, 5, 0, 41, 20, OP_DONE]);
     }
 
     #[test]
@@ -8331,7 +8421,7 @@ mod tests {
             )
         };
         let code = compile_with(&game, &[show(2, "9")]);
-        assert_eq!(code.unwrap().unwrap(), [OP_COUNTER, 5, 41, 20, OP_DONE]);
+        assert_eq!(code.unwrap().unwrap(), [OP_COUNTER, 5, 0, 41, 20, OP_DONE]);
         // Another image on it, or a digit on a picture that is not the
         // counter's, is still any picture: accepted without being done.
         for other in [show(2, "Gauge"), show(1, "9")] {
@@ -9353,8 +9443,8 @@ mod tests {
         ];
         let code = on_a_map_with(&with_the_password(), &page).unwrap();
         // The high word's slot is the variable's own: it is not wide.
-        assert_eq!(code, [OP_NUMBER, 3, 6, 3, 0, 0, OP_DONE]);
-        assert_eq!(instruction_size(&code, 0), 6);
+        assert_eq!(code, [OP_NUMBER, 3, 0, 6, 3, 0, 0, 0, OP_DONE]);
+        assert_eq!(instruction_size(&code, 0), 8);
     }
 
     #[test]
@@ -9369,13 +9459,13 @@ mod tests {
         ];
         let code = on_a_map_with(&with_the_password(), &page).unwrap();
         let at = code.iter().position(|&b| b == OP_NUMBER).unwrap();
-        assert_eq!(code[at..at + 4], [OP_NUMBER, 3, 5, 3]);
+        assert_eq!(code[at..at + 6], [OP_NUMBER, 3, 0, 5, 3, 0]);
         // Its box is another one than the message's, and has no lines.
         assert_eq!(code[0], OP_MESSAGE);
-        assert_ne!(code[1..3], code[at + 4..at + 6]);
+        assert_ne!(code[1..3], code[at + 6..at + 8]);
         let alone =
             on_a_map_with(&with_the_password(), &[cmd(INPUT_NUMBER, &[5, 143], "")]).unwrap();
-        assert_eq!(alone[..4], [OP_NUMBER, 3, 5, 3]);
+        assert_eq!(alone[..6], [OP_NUMBER, 3, 0, 5, 3, 0]);
     }
 
     #[test]
@@ -9433,16 +9523,18 @@ mod tests {
         ];
         let code = on_a_map_with(&with_a_wide_safe(), &page).unwrap();
         // The number goes to slot 3 and its high word to 9.
-        assert_eq!(code[..4], [OP_NUMBER, 3, 5, 9]);
+        assert_eq!(code[..6], [OP_NUMBER, 3, 0, 5, 9, 0]);
         // 71456 is $011720, and the destination is the end of the branch,
         // right after it.
-        let end = (6 + 9) as u8;
+        let end = (8 + 11) as u8;
         assert_eq!(
-            code[6..],
+            code[8..],
             [
                 OP_IF_WIDE,
                 3,
+                0,
                 9,
+                0,
                 CMP_EQUAL as u8,
                 0x20,
                 0x17,
@@ -9452,7 +9544,7 @@ mod tests {
                 OP_DONE
             ]
         );
-        assert_eq!(instruction_size(&code, 6), 9);
+        assert_eq!(instruction_size(&code, 8), 11);
         // A small constant goes wide too —the value is in two slots—, and
         // a negative one sign-extended; one past 24 bits does not compile.
         let branch = |value: i32| {
@@ -9464,10 +9556,13 @@ mod tests {
                 ],
             )
         };
-        assert_eq!(branch(12).unwrap()[..7], [OP_IF_WIDE, 3, 9, 4, 12, 0, 0]);
         assert_eq!(
-            branch(-2).unwrap()[..7],
-            [OP_IF_WIDE, 3, 9, 4, 0xFE, 0xFF, 0xFF]
+            branch(12).unwrap()[..9],
+            [OP_IF_WIDE, 3, 0, 9, 0, 4, 12, 0, 0]
+        );
+        assert_eq!(
+            branch(-2).unwrap()[..9],
+            [OP_IF_WIDE, 3, 0, 9, 0, 4, 0xFE, 0xFF, 0xFF]
         );
         assert_eq!(branch(9_999_999), None);
     }
@@ -9486,8 +9581,8 @@ mod tests {
         };
         let code = branch(CMP_EQUAL as i32, 35421).unwrap();
         assert_eq!(
-            &code[..6],
-            [OP_IF_VAR, 3, VAR_CONSTANT as u8, 0, 0x5D, 0x8A]
+            &code[..7],
+            [OP_IF_VAR, 3, 0, VAR_CONSTANT as u8, 0, 0x5D, 0x8A]
         );
         assert!(branch(CMP_NOT_EQUAL as i32, 35421).is_some());
         // Ordered, it would be signed; and 65535 is also everything an
@@ -10266,7 +10361,7 @@ mod tests {
         let code = on_this_map(&Game::default(), &indices, map, &commands).unwrap();
         let writes: Vec<i64> = instructions(&code)
             .filter(|&at| code[at] == OP_VAR)
-            .map(|at| code[at + 2] as i64)
+            .map(|at| code[at + 3] as i64)
             .collect();
         assert_eq!(writes.len(), 1, "{code:?}");
         writes[0]
@@ -10598,6 +10693,86 @@ mod tests {
     }
 
     #[test]
+    fn change_parameters_is_op_parameters() {
+        // Vampires Dawn's common event 48: the party's agility up by a
+        // variable, and down by it. See `param_change` in
+        // runtime/medicine.s.
+        let mut game = Game::default();
+        game.actors.insert(14, vec![]);
+        let one = |c: Command| compile_with(&game, &[c]).unwrap();
+        assert_eq!(
+            one(cmd(CHANGE_PARAMETERS, &[0, 0, 0, 5, 1, 48], "")),
+            Some(vec![OP_PARAMETERS, 0, 5 | PARAM_VARIABLE, 5, 0, OP_DONE])
+        );
+        assert_eq!(
+            one(cmd(CHANGE_PARAMETERS, &[0, 0, 1, 5, 1, 48], "")),
+            Some(vec![
+                OP_PARAMETERS,
+                0,
+                5 | PARAM_VARIABLE | PARAM_SUBTRACTS,
+                5,
+                0,
+                OP_DONE
+            ])
+        );
+        // Actor 14's maximum HP up by 300, a constant.
+        assert_eq!(
+            one(cmd(CHANGE_PARAMETERS, &[1, 14, 0, 0, 0, 300], "")),
+            Some(vec![OP_PARAMETERS, 14, 0, 0x2C, 0x01, OP_DONE])
+        );
+        // An actor the database lacks, a parameter past agility and the
+        // actor by a variable do not compile.
+        assert_eq!(one(cmd(CHANGE_PARAMETERS, &[1, 15, 0, 0, 0, 1], "")), None);
+        assert_eq!(one(cmd(CHANGE_PARAMETERS, &[0, 0, 0, 6, 0, 1], "")), None);
+        assert_eq!(one(cmd(CHANGE_PARAMETERS, &[2, 48, 0, 0, 0, 1], "")), None);
+    }
+
+    #[test]
+    fn control_vars_from_the_partys_size() {
+        // "Other" 2, `GetActors().size()`: Vampires Dawn's summons ask it
+        // before calling one. The saves, the battles and the rest of
+        // "other" the ROM does not count.
+        let game = Game::default();
+        let one = |c: Command| compile_with(&game, &[c]).unwrap();
+        assert_eq!(
+            one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 7, 2, 0], "")),
+            Some(vec![OP_VAR, 5, 0, 0x80, 7, 2, 0, 0, 0, OP_DONE])
+        );
+        assert_eq!(one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 7, 3, 0], "")), None);
+    }
+
+    #[test]
+    fn a_slot_past_a_byte_is_a_word_everywhere() {
+        // Vampires Dawn's 461st variable, slot 460: what its summons write
+        // the party's size into and branch on. Until 2026-12-07 the slot
+        // was a byte, and neither compiled.
+        let indices = Indices {
+            variables: BTreeMap::from([(461, 460), (24, 23)]),
+            ..Default::default()
+        };
+        let code = on_a_map_with(
+            &indices,
+            &[
+                cmd(CONTROL_VARS, &[0, 461, 461, 0, 7, 2, 0], ""),
+                cmd(COND_BRANCH, &[1, 461, 0, 4, 4, 1], ""),
+                cmd(COND_END, &[], ""),
+            ],
+        )
+        .unwrap();
+        assert_eq!(code[..9], [OP_VAR, 0xCC, 0x01, 0, 7, 2, 0, 0, 0]);
+        assert_eq!(code[9..16], [OP_IF_VAR, 0xCC, 0x01, 0, 4, 4, 0]);
+        // And in a box's text: the slot's two bytes after the mark.
+        let lines = with_variables(&["\\v[461]".to_string()], &indices).unwrap();
+        let mut messages =
+            crate::messages::Messages::new(1, crate::messages::Window::columns(39, 4));
+        let at = messages.add(&lines).ok().unwrap();
+        assert_eq!(
+            messages.data[at..],
+            [1, 1, crate::messages::VARIABLE, 0xCC, 0x01]
+        );
+    }
+
+    #[test]
     fn change_exp_and_change_level_are_op_exp() {
         // See `exp_change` in runtime/level.s for what the ROM does
         // with each bit.
@@ -10775,7 +10950,7 @@ mod tests {
         // there is no knowing that no page looks at it.
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 5, 14, 2], "")),
-            [OP_VAR, 5, 0x80, 5, 14, 0, 2, 0, OP_DONE]
+            [OP_VAR, 5, 0, 0x80, 5, 14, 0, 2, 0, OP_DONE]
         );
         // Equipping an accessory: its slot, 4, on top of its number.
         let mut game = game.clone();
@@ -12269,11 +12444,11 @@ mod tests {
         let one = |c: Command| compile_with(&game, &[c]).unwrap();
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 6, 10001, 4], "")),
-            Some(vec![OP_VAR, 5, 0x80, 6, 0, 0, 4, 0, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x80, 6, 0, 0, 4, 0, OP_DONE])
         );
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 6, 10001, 5], "")),
-            Some(vec![OP_VAR, 5, 0x80, 6, 0, 0, 5, 0, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x80, 6, 0, 0, 5, 0, OP_DONE])
         );
         // The facing still does not compile.
         assert_eq!(
@@ -12292,15 +12467,15 @@ mod tests {
         let one = |c: Command| compile_with(&game, &[c]).unwrap();
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 6, 10001, 0], "")),
-            Some(vec![OP_VAR, 5, 0x80, 6, 0, 0, 0, 0, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x80, 6, 0, 0, 0, 0, OP_DONE])
         );
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 6, 10005, 0], "")),
-            Some(vec![OP_VAR, 5, 0x80, 0, 0, 0, 0, 0, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x80, 0, 0, 0, 0, 0, OP_DONE])
         );
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 1, 6, 3, 0], "")),
-            Some(vec![OP_VAR, 5, 0x81, 0, 0, 0, 0, 0, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x81, 0, 0, 0, 0, 0, OP_DONE])
         );
         // The Maniac patch's event id is not RM2k's.
         assert_eq!(
@@ -12319,11 +12494,11 @@ mod tests {
         let one = |c: Command| compile_with(&game, &[c]).unwrap();
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 0, 999_999, 0], "")),
-            Some(vec![OP_VAR, 5, 0x80, 0, 0xFF, 0x7F, 0, 0, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x80, 0, 0xFF, 0x7F, 0, 0, OP_DONE])
         );
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 0, -999_999, 0], "")),
-            Some(vec![OP_VAR, 5, 0x80, 0, 0x00, 0x80, 0, 0, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x80, 0, 0x00, 0x80, 0, 0, OP_DONE])
         );
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 1, 0, 999_999, 0], "")),
@@ -12342,19 +12517,19 @@ mod tests {
         let one = |c: Command| compile_with(&game, &[c]).unwrap();
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 3, 1000, 2500], "")),
-            Some(vec![OP_VAR, 5, 0x80, 3, 0xE8, 0x03, 0xC4, 0x09, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x80, 3, 0xE8, 0x03, 0xC4, 0x09, OP_DONE])
         );
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 3, 500, 100], "")),
-            Some(vec![OP_VAR, 5, 0x80, 3, 100, 0, 0xF4, 0x01, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x80, 3, 100, 0, 0xF4, 0x01, OP_DONE])
         );
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 1, 3, -0x8000, 0x7FFF], "")),
-            Some(vec![OP_VAR, 5, 0x81, 3, 0x00, 0x80, 0xFF, 0x7F, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x81, 3, 0x00, 0x80, 0xFF, 0x7F, OP_DONE])
         );
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 3, -10, -5], "")),
-            Some(vec![OP_VAR, 5, 0x80, 3, 0xF6, 0xFF, 0xFB, 0xFF, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x80, 3, 0xF6, 0xFF, 0xFB, 0xFF, OP_DONE])
         );
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 3, 0, 0x8000], "")),
@@ -12376,15 +12551,15 @@ mod tests {
         let one = |c: Command| compile_with(&game, &[c]).unwrap();
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 3, 1, 48, 0], "")),
-            Some(vec![OP_VAR, 5, 0x83, 1, 5, 0, 0, 0, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x83, 1, 5, 0, 0, 0, OP_DONE])
         );
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 4, 0, -100, 0], "")),
-            Some(vec![OP_VAR, 5, 0x84, 0, 0x9C, 0xFF, 0, 0, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x84, 0, 0x9C, 0xFF, 0, 0, OP_DONE])
         );
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 5, 3, 1, 6], "")),
-            Some(vec![OP_VAR, 5, 0x85, 3, 1, 0, 6, 0, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x85, 3, 1, 0, 6, 0, OP_DONE])
         );
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 3, 0, 0x8000, 0], "")),
@@ -12405,26 +12580,26 @@ mod tests {
         let one = |c: Command| compile_with(&game, &[c]).unwrap();
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 5, 0, 100_000, 0], "")),
-            Some(vec![OP_VAR, 5, 0x81, 0, 0, 0, 0, 0, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x81, 0, 0, 0, 0, 0, OP_DONE])
         );
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 5, 0, -1_000_000, 0], "")),
-            Some(vec![OP_VAR, 5, 0x81, 0, 0, 0, 0, 0, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x81, 0, 0, 0, 0, 0, OP_DONE])
         );
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 4, 0, 100_000, 0], "")),
-            Some(vec![OP_VAR, 5, 0x80, 0, 0, 0, 0, 0, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x80, 0, 0, 0, 0, 0, OP_DONE])
         );
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 4, 0, -0x8001, 0], "")),
-            Some(vec![OP_VAR, 5, 0x80, 0, 0, 0, 0, 0, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x80, 0, 0, 0, 0, 0, OP_DONE])
         );
         // 32768 itself: -32768 % 32768 is 0, so the modulo is by -32768,
         // which gives the same remainder for every word; and -32768 / 32768
         // is -1, which no single operation says, so it does not compile.
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 5, 0, 0x8000, 0], "")),
-            Some(vec![OP_VAR, 5, 0x85, 0, 0x00, 0x80, 0, 0, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x85, 0, 0x00, 0x80, 0, 0, OP_DONE])
         );
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 4, 0, 0x8000, 0], "")),
@@ -12440,11 +12615,11 @@ mod tests {
         let one = |c: Command| compile_with(&game, &[c]).unwrap();
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 4, 126, 0], "")),
-            Some(vec![OP_VAR, 5, 0x80, 4, 126, 0, 0, 0, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x80, 4, 126, 0, 0, 0, OP_DONE])
         );
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 1, 4, 0, 1], "")),
-            Some(vec![OP_VAR, 5, 0x81, 4, 0, 0, 1, 0, OP_DONE])
+            Some(vec![OP_VAR, 5, 0, 0x81, 4, 0, 0, 1, 0, OP_DONE])
         );
         // Held: only what the inventory carries; and no third count.
         assert_eq!(one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 4, 0, 0], "")), None);
@@ -12490,7 +12665,7 @@ mod tests {
         // One line of three units: a, the value, b.
         assert_eq!(
             messages.data[at..],
-            [1, 3, 65, crate::messages::VARIABLE, 7, 66]
+            [1, 3, 65, crate::messages::VARIABLE, 7, 0, 66]
         );
     }
 
@@ -12543,10 +12718,12 @@ mod tests {
                 crate::messages::VARIABLE,
                 1,
                 0,
+                0,
                 60,
                 0,
                 crate::messages::VARIABLE,
-                2
+                2,
+                0
             ]
         );
         // A `\\V[1]` is a backslash and the letters "V[1]", not a variable.

@@ -29,7 +29,7 @@
 ; item: `ba_record_skill` writes it on every skill an actor chooses, so it is
 ; never stale when the skill runs. The item is in `BA_ACC_ITEM`.
 .pushseg
-.segment "FARBSS"
+.segment "BATTLETOP"
 ba_item_cast: .res BA_PARTY_MAX
 .popseg
 

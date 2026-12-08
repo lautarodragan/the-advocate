@@ -14,14 +14,20 @@
 ; each parallel page of the race does four of these per frame. See
 ; tasks/race-2-at-60-frames.md.
 
-; A: the slot. Returns its value in a 16-bit A, and M at sixteen.
+; A16: the slot, a word —since 2026-12-07; it was a byte, and a game's 257th
+; variable had no slot—. Returns its value in a 16-bit A, and M at sixteen.
+;
+; It is entered with M at sixteen or at eight, and the `rep` makes them the
+; same: with M at eight, **B has to be the slot's high byte**, which is what a
+; 16-bit `lda` of the operand followed by a `sep` leaves. No mask: until the
+; slot was a word B carried whatever the caller had, and `and #VAR_SLOT`
+; dropped it; now every caller hands the whole word.
 .proc var_read
 .a8
 .i16
     phx
     rep #$20
 .a16
-    and #VAR_SLOT               ; the slot byte, without whatever B carries
     asl a                       ; two bytes per variable
     tax
     lda f:FAR_LENGTH + FAR_VARIABLES, x
@@ -29,8 +35,9 @@
     rts
 .endproc
 
-; A: the slot; B: the opcode's flags byte, with `VAR_REFRESH` in the top bit
-; if this write asks for a page refresh; `temp + 2`: the value.
+; A16: the slot, a word; the carry: whether this write asks for a page
+; refresh —`VAR_REFRESH`, the top bit of the opcode's flags byte, which an
+; `asl` of it leaves there—; `temp + 2`: the value. Returns with M at eight.
 ;
 ; The refresh is flagged **here and not in each opcode** because every write
 ; goes through here —`op_var`, both branches of `op_key`, `op_terrain` and
@@ -44,31 +51,22 @@
 ; refresh is decided where it is looked at, by `var_settle`.
 ;
 ; Until 2026-09-27 the bit came in the slot, and that capped the variables at
-; 128: see VAR_RANURA_MAX in events.py.
+; 128: see VAR_RANURA_MAX in events.py. Until 2026-12-07 it came in B, with
+; the slot a byte in A; a word slot leaves B no room, so it is the carry.
 .proc var_write
-.a8
+.a16
 .i16
     phx
-    xba                         ; the flags
-    bpl plain                   ; VAR_REFRESH is bit 7: see the .assert
-    xba                         ; and the slot back
-    rep #$20
-.a16
-    and #VAR_SLOT
+    bcs noted                   ; before the `asl`, which takes the carry
+    asl a                       ; two bytes per variable
+    tax
+    lda temp + 2
+    bra put
+noted:
     asl a
     tax
     lda temp + 2
     jsl f:var_note              ; the refresh, if it changes
-    bra put
-.a8
-plain:
-    xba
-    rep #$20
-.a16
-    and #VAR_SLOT
-    asl a
-    tax
-    lda temp + 2
 put:
     sta f:FAR_LENGTH + FAR_VARIABLES, x
     sep #$20
@@ -77,7 +75,7 @@ put:
     rts
 .endproc
 
-.assert VAR_REFRESH = $80, error, "var_write checks VAR_REFRESH with the N flag"
+.assert VAR_REFRESH = $80, error, "var_write's callers take VAR_REFRESH into the carry with an `asl`"
 
 ; Turns the switch in temp on or off according to A.
 ;

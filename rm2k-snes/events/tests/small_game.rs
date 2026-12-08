@@ -316,8 +316,9 @@ fn a_map_with_more_than_64_kb_of_text_scans() {
 /// beside the map's other warnings: printed while compiling, as it was
 /// until 2026-12-04, an answer from the cache said nothing and a compiled
 /// one said it three times. The small game, copied, with map 1's `EV0008`
-/// asking for a variable past the 256 slots —three hundred more the
-/// request names come before it—; as it is, that event asks for the timer
+/// asking for a variable past the slots the bytecode holds —8,300 more the
+/// request names come before it, past `VAR_SLOT_MAX`; until 2026-12-07 the
+/// slots stopped at 256, and three hundred were enough—; as it is, that event asks for the timer
 /// and a variable, which is left out without a warning.
 #[test]
 fn an_event_left_out_with_a_warning_says_so_in_the_answer() {
@@ -340,7 +341,7 @@ fn an_event_left_out_with_a_warning_says_so_in_the_answer() {
     condition["flags"]["timer"] = Value::Bool(false);
     condition["variable_id"] = 9999.into();
     std::fs::write(&path, serde_json::to_string(&map).unwrap()).unwrap();
-    request.extra_variables.extend(2000..2300);
+    request.extra_variables.extend(1000..9300);
     let game = Game::from_dump(&dump, request.patches.clone()).unwrap();
     let answer = compile(&game, &request);
     std::fs::remove_dir_all(&dump).unwrap();
@@ -348,7 +349,7 @@ fn an_event_left_out_with_a_warning_says_so_in_the_answer() {
         answer.unwrap().map(1).unwrap().left_out,
         vec![(
             8,
-            "a page's condition names variable 9999, which has no slot in far RAM".to_string()
+            "a page's condition names variable 9999, which has no slot".to_string()
         )]
     );
 }

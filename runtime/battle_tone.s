@@ -32,7 +32,7 @@
 ; going does not carry on: the battle's entry has its own two.
 
 .pushseg
-.segment "FARBSS"
+.segment "BATTLETOP"
 ba_bg_src:     .res SCENE_COLORS * 2  ; the background's colours, as uploaded
 ba_tone_ready: .res 1                 ; `pal_buf` has a palette to upload
 ba_tone_tint:  .res 1                 ; the tint changed: its tables are stale

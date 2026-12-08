@@ -676,8 +676,9 @@ pub fn msu(
     let signature = blob[..msu_data::SIGNATURE_SIZE].to_vec();
 
     // Per package, one row per sound effect of its list —in the order the
-    // ROM walks it—: where it is in the `.msu`, how long it is and where it
-    // loops back, which is always to the start because they go whole.
+    // ROM walks it—: where it is in the `.msu` and how long it is. They
+    // loop back to their start, since they go whole, so the row does not
+    // say where; `SE_MSU_ROW` in the runtime is its size.
     let (mut rows, mut from_rows) = (Vec::new(), Vec::new());
     let (mut heights, mut from_heights) = (Vec::new(), Vec::new());
     let mut already_done: HashMap<Vec<u8>, usize> = HashMap::new();
@@ -685,9 +686,11 @@ pub fn msu(
         from_rows.extend_from_slice(&(rows.len() as u16).to_le_bytes());
         for &j in &package.rows {
             let data = &quality.versions[package.versions[j]].data;
+            // Six bytes: where and how long. Until 2026-12-07 it was eight,
+            // two of them zeros, and Vampires Dawn's 8,744 rows —its summons'
+            // sound effects in every package— went over the bank.
             rows.extend_from_slice(&(offset[start + j] as u32).to_le_bytes());
             rows.extend_from_slice(&(data.len() as u16).to_le_bytes());
-            rows.extend_from_slice(&[0, 0]);
         }
         // And the pitch of each sound of `sound_table` with this package's
         // version: with that the ROM does no arithmetic, not even in the

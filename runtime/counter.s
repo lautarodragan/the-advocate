@@ -25,11 +25,11 @@
 .proc counter_set
 .a8
 .i16
-    lda [code_ptr], y           ; the slot
-    iny
     rep #$20
 .a16
-    and #$00FF
+    lda [code_ptr], y           ; the slot, a word
+    iny
+    iny
     asl a                       ; two bytes per variable
     tax
     lda f:FAR_LENGTH + FAR_VARIABLES, x
