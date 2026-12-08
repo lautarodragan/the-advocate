@@ -96,12 +96,23 @@ def _table_pitches():
 
 
 def _pitches(sess, frames=FRAMES):
-    """For each SRCN on a voice, the pitches it was written with."""
+    """For each SRCN on a voice, the pitches it was written with.
+
+    Only the voices that have had a note in this song, `MUS_VIEWS`: the
+    shadow of one that has not is whatever the WRAM held —on purpose: its
+    first note writes without looking at it, see `mus_write`—, and bsnes
+    starts the WRAM with garbage. Read without that, a silent voice whose
+    garbage SRCN was a sample the bandstand plays failed the case with a
+    pitch past 14 bits, and the bank's garbage widened what was
+    expected."""
     seen = {}
     for _ in range(frames):
         sess.console.run(1)
         shadow = sess.console.ram(sess._ram("MUS_SHADOW"), 0x80)
+        views = sess.byte("MUS_VIEWS")
         for v in range(8):
+            if not views & (1 << v):
+                continue
             srcn = shadow[16 * v + 4]
             seen.setdefault(srcn, set()).add(
                 shadow[16 * v + 2] | shadow[16 * v + 3] << 8)
