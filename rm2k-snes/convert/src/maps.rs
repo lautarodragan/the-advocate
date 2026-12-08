@@ -615,23 +615,22 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // cut, and with no fallback the conversion would stop —The Book of
     // Three's credits did— instead of keeping them as objects.
     let window_whole = rm2k_snes_mapdata::cgram::cgram_reserved(c.window_colors) == 16;
-    let bands = (window_whole
-        && !own_panorama
-        && veil.is_none()
-        && !game.painted_events.on(map_id))
-    .then(|| {
-        pictures::Bands::scan(
-            map.events
-                .iter()
-                .flat_map(|e| e.pages.iter().map(|p| p.commands.as_slice()))
-                .chain(
-                    c.cases
+    let bands =
+        (window_whole && !own_panorama && veil.is_none() && !game.painted_events.on(map_id)).then(
+            || {
+                pictures::Bands::scan(
+                    map.events
                         .iter()
-                        .filter(|(m, _)| *m == map_id)
-                        .map(|(_, cmds)| cmds.as_slice()),
-                ),
-        )
-    });
+                        .flat_map(|e| e.pages.iter().map(|p| p.commands.as_slice()))
+                        .chain(
+                            c.cases
+                                .iter()
+                                .filter(|(m, _)| *m == map_id)
+                                .map(|(_, cmds)| cmds.as_slice()),
+                        ),
+                )
+            },
+        );
     let pictures = pictures::for_map(
         &game.game_dir,
         &keys,

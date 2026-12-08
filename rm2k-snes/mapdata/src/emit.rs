@@ -1396,9 +1396,8 @@ pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>)
                 // A band's colours are a background palette's: never shared
                 // with a sprite palette of the same number.
                 Some([top, rows]) => {
-                    let byte = |v: i64| {
-                        u8::try_from(v).map_err(|_| whose(format!("a band's row {v}")))
-                    };
+                    let byte =
+                        |v: i64| u8::try_from(v).map_err(|_| whose(format!("a band's row {v}")));
                     let mut own = image.clone();
                     own.palette_index = BAND_COLORS_KEY + i as i64;
                     picture_entry(

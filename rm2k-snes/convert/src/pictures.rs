@@ -40,8 +40,8 @@ use crate::images;
 use rm2k_project::outln;
 use rm2k_project::Project;
 use rm2k_snes_events::codes::{
-    CHANGE_PBG, ERASE_PICTURE, INPUT_NUMBER, MOVE_PICTURE, SHOW_CHOICE, SHOW_MESSAGE,
-    SHOW_PICTURE, TINT_SCREEN,
+    CHANGE_PBG, ERASE_PICTURE, INPUT_NUMBER, MOVE_PICTURE, SHOW_CHOICE, SHOW_MESSAGE, SHOW_PICTURE,
+    TINT_SCREEN,
 };
 use rm2k_snes_events::registry::PictureKey;
 use rm2k_snes_events::request::{BackgroundPlane, Picture, Place};
@@ -1503,10 +1503,14 @@ impl Bank {
                 if cell.iter().all(|&v| v == 0) {
                     continue;
                 }
-                let at = self.cells.iter().position(|c| *c == cell).unwrap_or_else(|| {
-                    self.cells.push(cell);
-                    self.cells.len() - 1
-                });
+                let at = self
+                    .cells
+                    .iter()
+                    .position(|c| *c == cell)
+                    .unwrap_or_else(|| {
+                        self.cells.push(cell);
+                        self.cells.len() - 1
+                    });
                 out.push((col, row, Piece::Cell(at)));
             }
         }
@@ -1615,7 +1619,9 @@ impl Bands {
                         up.remove(&i64::from(p(0)));
                     }
                     MOVE_PICTURE => {
-                        bands.moves.push((i64::from(p(0)), p(1) != 0, p(2), p(3), p(5)));
+                        bands
+                            .moves
+                            .push((i64::from(p(0)), p(1) != 0, p(2), p(3), p(5)));
                     }
                     SHOW_MESSAGE | SHOW_CHOICE | INPUT_NUMBER => {
                         bands.talked.extend(up.iter().copied());
@@ -2582,7 +2588,10 @@ mod tests {
         ];
         assert_eq!(widest(&cut), 8);
         // A cell on a block's lines adds to them.
-        assert_eq!(widest(&[(0, 0, Piece::Block(0)), (64, 24, Piece::Cell(0))]), 5);
+        assert_eq!(
+            widest(&[(0, 0, Piece::Block(0)), (64, 24, Piece::Cell(0))]),
+            5
+        );
         assert_eq!(widest(&[]), 0);
     }
 

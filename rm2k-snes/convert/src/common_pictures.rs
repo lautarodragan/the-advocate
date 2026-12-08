@@ -66,7 +66,8 @@ pub fn sets(game: &Game, scan: &Scan) -> Result<CommonPictures> {
         let whose = format!("common events {}", names.join(", "));
         let keys = pictures::keys(&set.pictures);
         let tinted = &set.tinted;
-        if let Some(cut) = pictures::for_map(&game.game_dir, &keys, tinted, &whose, &game.cropped, None)?
+        if let Some(cut) =
+            pictures::for_map(&game.game_dir, &keys, tinted, &whose, &game.cropped, None)?
         {
             cuts.push((whose, set.parallel, &set.commons, cut));
         }
