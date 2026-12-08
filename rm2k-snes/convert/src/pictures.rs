@@ -1535,6 +1535,26 @@ impl Bank {
     }
 }
 
+/// The slivers the console draws on a line: 8-pixel columns of objects,
+/// which is what a picture spends of the characters' room on its lines.
+pub const LINE_SLIVERS: i64 = 34;
+
+/// How many slivers the busiest line of a picture cut as [`Bank::cut`] cuts
+/// it takes: four on each line of a 32x32 object, one on each of an 8x8.
+fn widest(cut: &[(i64, i64, Piece)]) -> i64 {
+    let mut lines = BTreeMap::new();
+    for &(_, dy, piece) in cut {
+        let (side, slivers) = match piece {
+            Piece::Block(_) => (OBJ, OBJ_SIDE),
+            Piece::Cell(_) => (8, 1),
+        };
+        for y in dy..dy + side {
+            *lines.entry(y).or_insert(0) += slivers;
+        }
+    }
+    lines.into_values().max().unwrap_or(0)
+}
+
 /// A picture whose file is missing, that does not fit the plane, or whose
 /// number is past the console's slots, is left out, and its commands are
 /// accepted without being done.
@@ -1616,6 +1636,13 @@ pub fn for_map(
     let palettes = share_palettes(&mut shown, tinted);
     let mut bank = Bank::default();
     let cuts: Vec<Vec<(i64, i64, Piece)>> = shown.iter().map(|s| bank.cut(&s.info)).collect();
+    for (s, cut) in shown.iter().zip(&cuts) {
+        outln!(
+            "  {whose}: the picture {} takes {} of a line's {LINE_SLIVERS} slivers at its widest",
+            crate::text::quoted(&s.name),
+            widest(cut)
+        );
+    }
     let cell_tiles = bank.cell_tiles();
     let (cells, tiles) = bank.tiles();
     let mut images = Vec::new();
@@ -2336,6 +2363,21 @@ mod tests {
         // What falls past the image is transparent.
         assert_eq!(bank.cells[1][63], 2);
         assert!(fits(&sparse));
+    }
+
+    #[test]
+    fn the_widest_line_counts_four_slivers_a_block_and_one_a_cell() {
+        // Two blocks side by side, and under the second one a cell: the
+        // blocks' lines take eight, the cell's line one.
+        let cut = [
+            (0, 0, Piece::Block(0)),
+            (32, 0, Piece::Block(1)),
+            (40, 32, Piece::Cell(0)),
+        ];
+        assert_eq!(widest(&cut), 8);
+        // A cell on a block's lines adds to them.
+        assert_eq!(widest(&[(0, 0, Piece::Block(0)), (64, 24, Piece::Cell(0))]), 5);
+        assert_eq!(widest(&[]), 0);
     }
 
     #[test]
