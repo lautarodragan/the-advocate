@@ -539,17 +539,13 @@ bytecode! {
     /// in rm2k-snes-convert.
     OP_VEIL = 0x5D (kind: byte, x: signed word, y: signed word, frames: word);
 
-    /// Held for an opcode another branch is adding: it ends the page until it
-    /// lands.
-    OP_RESERVED_5E = 0x5E ();
-
     /// `ChangeParameters`: one of the six base parameters of `actor` —0 the
     /// whole party— goes up or down by `amount`, or by the variable whose
     /// slot it is. `what` is the parameter in its low three bits, with
     /// `CommandChangeParameters`' numbers —0 maximum HP to 5 agility—, $20
     /// for the variable and $80 for subtracting. See `param_change` in the
     /// runtime's `medicine.s`.
-    OP_PARAMETERS = 0x5F (actor: byte, what: byte, amount: word);
+    OP_PARAMETERS = 0x5E (actor: byte, what: byte, amount: word);
 }
 
 /// `OP_VEIL`'s kinds: the veil up at its place, moving to it, or down.
