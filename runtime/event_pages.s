@@ -2295,7 +2295,7 @@ free:
     bcs not_erased
     lda ev_flags, x
     and #FLAG_ERASED
-    bne fails8
+    bne fails                   ; at eight bits: its `sep` changes nothing
 not_erased:
     rep #$20
 .a16
@@ -2307,7 +2307,15 @@ look_b:
     lda pg_sb
     beq met
     jsr switch_on
-    beq fails
+    bne met
+fails:
+    ; Here and not at the end, with `fails8`: the word the variable
+    ; condition became on 2026-12-07 left the end out of a branch's reach.
+    sep #$20
+.a8
+    lda #0                      ; Z=1
+    rts
+.a16
 met:
     sep #$20
 .a8
@@ -2315,11 +2323,11 @@ met:
     lda pg_actor
     beq look_var
     jsr in_party
-    beq fails8
+    beq fails
 look_var:
     ; And the item and the variable, which are read from the table and not
-    ; from a copy —the BSS is full—: +28 the item or 0, and +24 the slot or $FF
-    ; for "requires none", +25 how it compares and +26 against what. It is the
+    ; from a copy —the BSS is full—: +28 the item or 0, +24 the slot and how
+    ; it compares, or PAGE_VAR_NONE, and +26 against what. It is the
     ; same signed comparison as
     ; `ConditionalBranch`, `compare_var`, with the same six codes: RM2k uses
     ; `CheckOperator` for both. Clobbers X and Y, as `switch_on`
@@ -2351,23 +2359,31 @@ no_item:
     sec
     sbc #4
     tay                         ; +24
-    sep #$20
-.a8
-    lda [page_ptr], y           ; +24 the slot
-    cmp #$FF
-    beq met8
+    ; A word: the slot in its low thirteen bits and the comparison in its top
+    ; three, or PAGE_VAR_NONE —since 2026-12-07, when the slot stopped being
+    ; a byte; the record has no byte to spare, and the six comparisons fit in
+    ; three bits—.
+    lda [page_ptr], y           ; +24 the slot and the comparison
+    cmp #PAGE_VAR_NONE
+    beq met_var
     pha
     iny
-    lda [page_ptr], y           ; +25 the comparison
-    sta temp + 1
     iny
-    rep #$20
-.a16
     lda [page_ptr], y           ; +26 against what, signed
     sta temp + 2
     sep #$20
 .a8
+    lda 2,s                     ; the word's high byte
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta temp + 1                ; the comparison
+    rep #$20
+.a16
     pla
+    and #PAGE_VAR_SLOT
     ; **Or the timer**, which travels in the variable's place with a slot no
     ; variable has: `Game_Event::AreConditionsMet` asks for its seconds to be
     ; at most the page's, and the converter wrote `<=` and that number. And a
@@ -2375,12 +2391,18 @@ no_item:
     ; `timer_watch`.
     cmp #TIMER_SLOT
     bne read_var
-    sta timer_watch             ; nonzero
+    sep #$20
+.a8
+    sta timer_watch             ; nonzero: TIMER_SLOT's low byte
     rep #$20
 .a16
     lda timer_sec
     bra have_value
+met_var:
+    sep #$20
 .a8
+    bra met8
+.a16
 read_var:
     jsr var_read                ; A = the variable, sixteen bits
 .a16
@@ -2398,13 +2420,6 @@ no_use:
     sep #$20
 .a8
     lda #1                      ; Z=0
-    rts
-fails:
-.a16
-    ; it arrives at sixteen; the `sep` below shrinks it
-    sep #$20
-.a8
-    lda #0                      ; Z=1
     rts
 .endproc
 

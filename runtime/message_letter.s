@@ -109,7 +109,7 @@ control:
 name:
     jml f:msg_name_mark
 
-    ; `\V[n]`: the value of the variable whose slot is the next byte, in
+    ; `\V[n]`: the value of the variable whose slot is the next word, in
     ; decimal, with a minus sign if it is negative and no padding, which is
     ; what easyrpg's `PendingMessage::DefaultCommandInserter` writes. The
     ; characters go into `MSG_DIGITS` from the ones up, and are handed out
@@ -120,8 +120,11 @@ name:
     ; rest. One that ends up past the window is cut by the composer's column
     ; cap, at the edge.
 variable:
+    ; The slot is a word, read a byte at a time like the rest of the text:
+    ; each byte advances `msg_ptr` across a bank's end on its own.
     ldy #0
-    lda [msg_ptr], y            ; the slot
+    lda [msg_ptr], y            ; the slot's low byte
+    xba
     rep #$20
 .a16
     inc msg_ptr
@@ -132,10 +135,21 @@ variable:
 slot_same_bank:
     sep #$20
 .a8
+    lda [msg_ptr], y            ; and its high byte
+    xba                         ; the slot in B:A
+    rep #$20
+.a16
+    inc msg_ptr
+    bne slot_high_same_bank
+    sep #$20
+.a8
+    inc msg_ptr + 2
+slot_high_same_bank:
+    sep #$20
+.a8
     phx
     rep #$20
 .a16
-    and #$00FF
     asl a                       ; two bytes per variable
     tax
     lda f:FAR_LENGTH + FAR_VARIABLES, x

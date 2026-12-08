@@ -72,6 +72,9 @@ SCN_BAT_PTR_END = SCN_BAT_PTR + 16
 ; `LZ2_CAP_BATTLERS`.
 SCN_BATTLERS = GRID
 .assert SCN_BATTLERS + LZ2_CAP_BATTLERS <= GRID_END, error, "a troop's battlers do not fit in the grid's half of bank $7E"
+; And they stop under the battle's own far RAM, the top of the same half:
+; see `BATTLETOP` in far_ram.s.
+.assert SCN_BATTLERS + LZ2_CAP_BATTLERS <= __BATTLETOP_RUN__, error, "a troop's battlers reach the battle's own far RAM"
 ; What was on the direct page that gets borrowed: see `scn_dp_take`.
 SCN_DP_SAVE = SCN_ORIGIN + $80
 SCN_DP_BYTES = 48

@@ -16,12 +16,14 @@
 ; opcode and hands control back: the next frame runs it again. That is what
 ; avoids having to store "I am waiting" somewhere —the interpreter of a
 ; parallel event is seven bytes and none of them is spare—.
+;
+; The slot, a word, is not kept: `var_write` reads it again from the opcode,
+; three bytes back from where the cursor ends.
 .proc op_key
 .a8
 .i16
-    lda [code_ptr], y           ; the variable's slot
+    iny                         ; past the variable's slot
     iny
-    sta temp
     lda [code_ptr], y           ; the flags
     iny
     sta temp + 1
@@ -47,10 +49,8 @@
     sta pad_a_prev
     stz temp + 2
     stz temp + 3
-    lda temp + 1                ; the flags, which carry the refresh bit
-    xba
-    lda temp
-    jsr var_write               ; with its refresh, if the flags ask for it
+    jsr key_write               ; with its refresh, if the flags ask for it
+.a8
     sty ev_cur
     rts
 key_look:
@@ -81,17 +81,32 @@ key_read:
     lda temp + 2
     bne key_save
 key_rewind:
-    dey                         ; nothing yet: the cursor goes back to this opcode
-    dey
+    dey                         ; nothing yet: the cursor goes back to this
+    dey                         ; opcode, the slot's two bytes and the flags'
+    dey                         ; one before it
     dey
     sty ev_cur
     rts
 key_save:
-    lda temp + 1
-    xba
-    lda temp
-    jsr var_write               ; `SetNeedRefreshForVarChange`, like ControlVars:
+    jsr key_write               ; `SetNeedRefreshForVarChange`, like ControlVars:
+.a8
     jmp run_code::other         ; the flags decide it. See `var_write`
+
+; `temp + 2` into the variable whose slot is three bytes before Y, with the
+; refresh the flags in `temp + 1` ask for. Y comes back as it went.
+key_write:
+    lda temp + 1                ; the flags, which carry the refresh bit
+    asl a                       ; into the carry, which neither `dey`, `iny`
+    dey                         ; nor the `lda` touch
+    dey
+    dey
+    rep #$20
+.a16
+    lda [code_ptr], y           ; the slot
+    iny
+    iny
+    iny
+    jmp var_write
 
 .endproc
 

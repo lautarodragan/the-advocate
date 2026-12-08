@@ -463,8 +463,8 @@ pub fn compiling_pages(answer: &Scan, map_id: i32) -> Result<BTreeSet<(i64, i64)
         .collect())
 }
 
-/// The slot of `variable` in `indices`, or why it has none that fits in a
-/// byte.
+/// The slot of `variable` in `indices`, or why it has none the bytecode
+/// holds.
 pub fn variable_slot(indices: &Indices, variable: i64) -> Result<i64> {
     let slot = indices
         .variables
@@ -473,7 +473,7 @@ pub fn variable_slot(indices: &Indices, variable: i64) -> Result<i64> {
         .map(|(_, s)| *s)
         .ok_or_else(|| Stop::new(format!("variable {variable} has no slot in this ROM")))?;
     if slot > rm2k_snes_mapdata::engine::VAR_SLOT_MAX as i64 {
-        crate::stop!("slot {slot} does not fit in a byte: see VAR_SLOT_MAX");
+        crate::stop!("slot {slot} is past the highest the bytecode holds: see VAR_SLOT_MAX");
     }
     Ok(slot)
 }

@@ -24,12 +24,12 @@
 //!                everything that follows, up to the end of the last
 //!                entry
 //!     $08     4  the game's signature: `[rom] msu_data_signature`
-//!     $0C     2  the format version, 2 today
+//!     $0C     2  the format version, 3 today
 //!     $0E     2  how many entries there are, N
 //!     $10     8N per entry: where it starts in the file and how long it
 //!                is, 4 and 4
 //!     ...        zeros, up to BACKDROPS_START
-//!     $10000     the backdrops, one every BACKDROP_SPAN bytes and in order
+//!     $20000     the backdrops, one every BACKDROP_SPAN bytes and in order
 //!                of number: backdrop k at `backdrop_offset(k)`
 //!     ...        after the last one, the other entries, one after the
 //!                other and in the order of the index
@@ -52,7 +52,10 @@
 //! `BACKDROPS_START + k * BACKDROP_SPAN` its tiles, and `COLORS_AT` further
 //! on its colors. The index is still there, and says the same thing, for
 //! the tools. If the index were ever to go past `BACKDROPS_START` —more than
-//! eight thousand entries— [`build`] refuses.
+//! sixteen thousand entries— [`build`] refuses. Until 2026-12-07, format 2,
+//! the region started at $10000, room for eight thousand: Vampires Dawn's
+//! went past it when its summons compiled, whose sound effects go in every
+//! audio package because a skill calls them anywhere.
 //!
 //! Each place is 32,768 bytes of tiles, 192 of colors and padding up to the
 //! next multiple of 512: that way the tiles of each backdrop start at a
@@ -82,13 +85,13 @@
 use crate::fail::{Bad, Result};
 use sha2::{Digest, Sha256};
 
-pub const VERSION: u16 = 2;
+pub const VERSION: u16 = 3;
 pub const SIGNATURE_SIZE: usize = 8;
 pub const HEADER_SIZE: usize = 16;
 pub const ENTRY_SIZE: usize = 8;
 
 /// The backdrop region: see "The format".
-pub const BACKDROPS_START: usize = 0x10000;
+pub const BACKDROPS_START: usize = 0x20000;
 /// 512 tiles at 8bpp.
 pub const COLORS_AT: usize = 0x8000;
 /// And the 192 bytes of colors, to the sector.
@@ -248,11 +251,11 @@ mod tests {
             ]
         );
         let found = index(&blob, b"TEST").unwrap();
-        assert_eq!(found, vec![(0x10000, 0x8000), (0x18000, 192), (0x18200, 3)]);
-        assert_eq!(&blob[0x18200..], &[1, 2, 3]);
+        assert_eq!(found, vec![(0x20000, 0x8000), (0x28000, 192), (0x28200, 3)]);
+        assert_eq!(&blob[0x28200..], &[1, 2, 3]);
         assert!(index(&blob, b"ELSE").is_err());
         let mut other = blob.clone();
-        other[0x18200] ^= 0xFF;
+        other[0x28200] ^= 0xFF;
         assert!(index(&other, b"TEST").is_err());
         assert!(index(&sign(&other).unwrap(), b"TEST").is_ok());
     }

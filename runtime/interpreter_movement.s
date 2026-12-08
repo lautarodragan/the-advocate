@@ -132,8 +132,9 @@ place_plant:                    ; with Y already on the stack: see `op_place_var
 ; —the minigame on map 11 computes them beforehand— but it is the same rule
 ; and costs nothing.
 ;
-; `var_read` does not touch X or `temp`, so the row offset is computed only
-; once and survives both reads.
+; `var_read` does not touch X, Y or `temp`, so the row offset is computed
+; only once and survives both reads, and the slots —words— are read as they
+; come. The target stays in `temp`, which `plant_event` reads.
 .proc op_place_var
 .a8
 .i16
@@ -141,36 +142,27 @@ place_plant:                    ; with Y already on the stack: see `op_place_var
     dec a
     sta temp
     iny
-    lda [code_ptr], y           ; the slot for x
-    sta temp + 1
-    iny
-    lda [code_ptr], y           ; and the one for y
-    sta temp + 2
-    iny
-    phy
     rep #$20
 .a16
-    lda temp
     and #$00FF
     asl a
     asl a                       ; EV_STRIDE bytes per event
     tax
-    sep #$20
-.a8
-    lda temp + 1
-    jsr var_read                ; returns with M at sixteen
-.a16
-    pha
-    sep #$20
-.a8
-    lda temp + 2
+    lda [code_ptr], y           ; the slot for x
+    iny
+    iny
     jsr var_read
-.a16
+    pha
+    lda [code_ptr], y           ; and the one for y
+    iny
+    iny
+    jsr var_read
     sta ev_pos_buf + 2, x
     pla
     sta ev_pos_buf + 0, x
     sep #$20
 .a8
+    phy
     bra op_place::place_plant
 
 .endproc

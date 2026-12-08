@@ -40,7 +40,9 @@ GOLD_BY_VARIABLE = $02
     lda temp
     and #GOLD_BY_VARIABLE
     beq gold_amount
-    lda temp + 2                ; the slot
+    rep #$20
+.a16
+    lda temp + 2                ; the slot, a word
     jsr var_read
 .a16
     stz temp + 1                ; the high byte, and the slot's byte with it

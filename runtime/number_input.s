@@ -53,10 +53,12 @@ NUMBER_BLANK  = 127 - 32
     lda #PICK_NUMBER
     sta pick_active
     sty pick_table              ; where the slot is: A reads it from here
+    iny                         ; past the slot, a word
     iny
     lda [code_ptr], y           ; how many digits
     iny
-    iny                         ; past the high word's slot
+    iny                         ; past the high word's slot, a word
+    iny
     sta pick_n
     dec a
     sta pick_sel                ; `ResetIndex`: the last digit
@@ -298,24 +300,24 @@ no_left:
     bne nothing                 ; it was already held: not an edge
     jsr number_value
     ldy pick_table
-    lda [code_ptr], y           ; the variable's slot
+    rep #$20
+.a16
+    lda [code_ptr], y           ; the variable's slot, a word
     iny
     iny
+    iny                         ; past the digits
     cmp [code_ptr], y           ; and its high word's
     beq narrow
     ; A wide variable —see `OP_IF_WIDE`—: the high word to its own slot, and
     ; the number goes whole.
     lda [code_ptr], y
-    rep #$20
-.a16
-    and #VAR_SLOT
     asl a
     tax
     lda f:NUMBER_VALUE + 2
     sta f:FAR_LENGTH + FAR_VARIABLES, x
     bra low
 narrow:
-.a8
+.a16
     ; **Saturated at 65535**, because the variable is sixteen bits: seven
     ; digits go up to 9999999, and saturating is what keeps a number that
     ; does not fit from being equal to one that does —wrapping around, 100957
@@ -331,10 +333,9 @@ low:
     sep #$20
 .a8
     ldy pick_table
-    lda [code_ptr], y           ; the variable's slot
     rep #$20
 .a16
-    and #VAR_SLOT
+    lda [code_ptr], y           ; the variable's slot, a word
     asl a                       ; two bytes per variable, as `var_write`
     tax
     lda f:NUMBER_VALUE
@@ -559,22 +560,18 @@ WIDE_HOLDS:
 .proc wide_compare
 .a8
 .i16
-    lda [code_ptr], y           ; the low word's slot
-    iny
     rep #$20
 .a16
-    and #VAR_SLOT
+    lda [code_ptr], y           ; the low word's slot, a word
+    iny
+    iny
     asl a
     tax
     lda f:FAR_LENGTH + FAR_VARIABLES, x
     sta f:WIDE_DIFFERENCE
-    sep #$20
-.a8
     lda [code_ptr], y           ; the high word's
     iny
-    rep #$20
-.a16
-    and #VAR_SLOT
+    iny
     asl a
     tax
     lda f:FAR_LENGTH + FAR_VARIABLES, x

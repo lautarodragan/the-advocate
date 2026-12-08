@@ -41,7 +41,9 @@ no_sets:
     ; The seconds from a variable, which is what the Tram Officer on map 9
     ; does: "what the timer has left, minus sixty". A negative variable sets
     ; zero, like `Game_Party::SetTimer`.
-    lda [code_ptr], y           ; the slot
+    rep #$20
+.a16
+    lda [code_ptr], y           ; the slot, a word
     phy
     jsr var_read                ; 16-bit A
 .a16

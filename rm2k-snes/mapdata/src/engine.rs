@@ -20,14 +20,16 @@ pub const HEADER_AUTO_CLOSE: u32 = 0x08;
 /// saying 1 second, RPG_RT waits for 61 frames"—.
 pub const PAUSE_FRAMES: u32 = 61;
 /// The top bit of the flags byte of the opcodes that write a variable: the
-/// write asks for the page refresh; the slot is the low eight.
+/// write asks for the page refresh.
 pub const VAR_REFRESH: u32 = 0x80;
-pub const VAR_SLOT_MAX: u32 = 0xFF;
+/// The highest variable slot: `VAR_SLOT_MAX` in rm2k-snes-events, which
+/// says why.
+pub const VAR_SLOT_MAX: u32 = 0x1FFF;
 /// `OP_ANIMATION`'s entries: eight bytes, a sound or a screen flash.
 pub const ANIM_ENTRY_BYTES: u32 = 8;
 pub const ANIM_SOUND: u32 = 0;
 pub const ANIM_SCREEN_FLASH: u32 = 1;
-/// `KeyInputProc`'s flags, in `OP_KEY`'s second byte.
+/// `KeyInputProc`'s flags, in `OP_KEY`'s flags byte, after the slot.
 pub const KEY_WAIT: u32 = 0x01;
 pub const KEY_DIRS: u32 = 0x02;
 pub const KEY_DECISION: u32 = 0x04;
@@ -77,7 +79,14 @@ pub const TIMER_SET_VAR: u32 = 3;
 /// The slot a page's variable condition carries to mean "the timer's
 /// seconds": `TIMER_SLOT` in rm2k-snes-events, which writes it, and
 /// `conditions_ok`, which reads `timer_sec` instead of a variable.
-pub const TIMER_SLOT: u32 = 0xFE;
+pub const TIMER_SLOT: u32 = 0x1FFF;
+/// A page record's variable condition is one word: the slot in the low
+/// thirteen bits —this mask— and the comparison in the top three. All of it
+/// set, [`PAGE_VAR_NONE`], is a page that asks for no variable: no
+/// comparison is 7.
+pub const PAGE_VAR_SLOT: u32 = 0x1FFF;
+pub const PAGE_VAR_COMPARISON_SHIFT: u32 = 13;
+pub const PAGE_VAR_NONE: u32 = 0xFFFF;
 /// The `ConditionalBranch` classes, RM2k's numbers: the timer's seconds is
 /// `CommandConditionalBranch`'s case 2, the gold's question with another
 /// value.

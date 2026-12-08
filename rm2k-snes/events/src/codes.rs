@@ -20,6 +20,7 @@ pub const CHANGE_ITEMS: i32 = 10320;
 pub const CHANGE_PARTY_MEMBERS: i32 = 10330;
 pub const CHANGE_EXP: i32 = 10410;
 pub const CHANGE_LEVEL: i32 = 10420;
+pub const CHANGE_PARAMETERS: i32 = 10430;
 pub const CHANGE_SKILLS: i32 = 10440;
 pub const CHANGE_EQUIPMENT: i32 = 10450;
 pub const CHANGE_FACE_GRAPHIC: i32 = 10130;
@@ -201,6 +202,7 @@ mod tests {
             (CHANGE_PARTY_MEMBERS, C::ChangePartyMembers),
             (CHANGE_EXP, C::ChangeExp),
             (CHANGE_LEVEL, C::ChangeLevel),
+            (CHANGE_PARAMETERS, C::ChangeParameters),
             (CHANGE_SKILLS, C::ChangeSkills),
             (CHANGE_EQUIPMENT, C::ChangeEquipment),
             (CHANGE_FACE_GRAPHIC, C::ChangeFaceGraphic),

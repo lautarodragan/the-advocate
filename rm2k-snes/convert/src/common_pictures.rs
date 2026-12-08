@@ -33,6 +33,9 @@ use rm2k_snes_mapdata::request::CommonSet;
 /// many entries it can name: $FF is the runtime's `PIC_NONE`.
 const COMMON_BIT: usize = 0x80;
 const COMMON_MAX: usize = 0x7F;
+/// The tiles the objects can name: two tables of 256. A set with more fits
+/// on no map, whatever its bank leaves.
+const OBJ_TILES: usize = 512;
 
 /// What the converter does with the sets: the event compiler's entries and
 /// sets, and what the emission writes.
@@ -71,6 +74,18 @@ pub fn sets(game: &Game, scan: &Scan) -> Result<CommonPictures> {
     cuts.sort_by_key(|(_, _, _, cut)| cut.table.len());
     let mut out = CommonPictures::default();
     for (whose, parallel, commons, cut) in cuts {
+        // Left out here and not by the emission, which says on how many
+        // maps each set fits: its table counts a set's bytes in a word, and
+        // Vampires Dawn's options and menus came to 2,289 tiles —73,248 B—
+        // when the pages past its 256th variable compiled, on 2026-12-07.
+        if cut.tiles as usize > OBJ_TILES {
+            outln!(
+                "  {whose}: WARNING, their small pictures aren't shown: {} tiles, and the objects \
+                 name {OBJ_TILES}",
+                cut.tiles
+            );
+            continue;
+        }
         let first = out.entries.len();
         if first + cut.table.len() > COMMON_MAX {
             outln!(

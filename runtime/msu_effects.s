@@ -647,6 +647,11 @@ ready:
     rtl
 .endproc
 
+; A row of `se_msu_rows`: where the sound effect is in the `.msu`, four
+; bytes, and how long it is, two. `msu` in rm2k-snes-audio's cartridge.rs
+; writes them; until 2026-12-07 they were eight, two of them zeros.
+SE_MSU_ROW = 6
+
 ; The `se_msu_rows` row of sound effect number A in PKG_MAP's package, in X,
 ; and C at 1; C at 0 if the package does not carry it. Each package has one row per
 ; sound effect in its list in `packages`, in the same order. Does not touch Y.
@@ -669,7 +674,7 @@ songs:
     inx
     cmp #$FF
     bne songs
-    ldy #0                      ; the row, eight at a time
+    ldy #0                      ; the row, SE_MSU_ROW at a time
 effects:
     lda f:packages, x
     cmp #$FF
@@ -681,7 +686,7 @@ effects:
 .a16
     tya
     clc
-    adc #8
+    adc #SE_MSU_ROW
     tay
     sep #$20
 .a8
@@ -1115,8 +1120,8 @@ more:
 .endproc
 
 ; The directory entry of sample PKG_S, already uploaded to PKG_A: the loop
-; point is the start plus whatever its row X says, which for a whole sound
-; effect is 0.
+; point is its start, since a sound effect goes whole. Until 2026-12-07 the
+; row carried it —always 0— and this added it.
 .proc msu_directory
 .a8
 .i16
@@ -1129,9 +1134,7 @@ more:
     clc
     adc #SPC_SAMPLES_ADDR
     sta f:PKG_DEST
-    lda f:se_msu_rows + 6, x
-    clc
-    adc f:PKG_A
+    lda f:PKG_A
     sta temp
     sep #$20
 .a8

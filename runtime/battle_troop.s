@@ -686,12 +686,12 @@ ready:
     ; sign: the digits go into `MSG_DIGITS` from the ones up, and are put
     ; from the top down. The map's composer is not composing in battle.
 variable:
-    lda [msg_ptr], y            ; the slot
-    iny
-    phy
     rep #$20
 .a16
-    and #$00FF
+    lda [msg_ptr], y            ; the slot, a word: the block is in one bank
+    iny
+    iny
+    phy
     asl a
     tax
     lda f:FAR_LENGTH + FAR_VARIABLES, x

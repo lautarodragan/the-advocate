@@ -665,9 +665,13 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
         None => None,
     };
     let variables_n = r.variables.len().max(1);
-    if variables_n > 256 {
+    // The bytecode's slot is a word with a top, and the converter drops the
+    // variables past it before they get here: see VAR_SLOT_MAX. Far RAM is
+    // the linker's, which says so if `far_variables` does not fit.
+    if variables_n > VAR_SLOT_MAX as usize + 1 {
         return Err(Bad::new(format!(
-            "{variables_n} variables don't fit in far RAM: FAR_ITEMS is 512 bytes from FAR_VARIABLES"
+            "{variables_n} variables: the bytecode's slot holds {}, see VAR_SLOT_MAX",
+            VAR_SLOT_MAX + 1
         )));
     }
     let faces: BTreeMap<i64, &Vec<u16>> = slots.faces.iter().map(|(&k, v)| (k.into(), v)).collect();

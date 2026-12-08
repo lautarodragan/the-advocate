@@ -244,59 +244,79 @@ facing_no:
     jmp run_code::other
 .endproc
 
-; `ConditionalBranch` on a variable: slot, value class, comparison, the
-; sixteen-bit value and the target if it does not hold. The comparison is
+; `ConditionalBranch` on a variable: slot (a word), value class, comparison,
+; the sixteen-bit value and the target if it does not hold. The comparison is
 ; signed: after subtracting, "less than" is N different from V.
+;
+; The slot is a word in `temp`, so the comparison, which `compare_var` takes in
+; `temp + 1`, is put there only after the variable is read. `var_read` does
+; not touch Y, so the cursor is not saved.
 .proc op_if_var
 .a8
 .i16
+    rep #$20
+.a16
     lda [code_ptr], y
     sta temp                    ; the slot
+    sep #$20
+.a8
     iny
-    lda [code_ptr], y
-    sta temp + 1                ; the class: constant or another variable
     iny
-    lda [code_ptr], y           ; the comparison
-    pha
+    lda [code_ptr], y           ; the class: constant or another variable
+    bne if_var_against_variable
+    iny
+    iny                         ; past the comparison, to the value
+    rep #$20
+.a16
+    lda [code_ptr], y           ; the value
+    bra if_var_value
+.a8
+if_var_against_variable:
+    iny
     iny
     rep #$20
 .a16
-    lda [code_ptr], y           ; the value, or the slot
+    lda [code_ptr], y           ; the other variable's slot
+    jsr var_read
+if_var_value:
     sta temp + 2
     sep #$20
 .a8
+    dey
+    lda [code_ptr], y           ; the comparison
+    bne if_var_other
+    iny
     iny
     iny                         ; Y -> the target
-    ; `var_read` does not touch Y, so the cursor is not saved.
-    lda temp + 1
-    beq if_var_against_constant
-    lda temp + 2
-    jsr var_read
-.a16
-    sta temp + 2
-    sep #$20
-.a8
-if_var_against_constant:
-    pla                         ; the comparison
-    ; goombario: pull-branch: the comparison's kind, saved before reading
-    ; the second operand: 0 is "equal", and the rest goes to `if_var_other`
-    bne if_var_other
     ; "Equal", which is the one almost all of them use —the 40 pages of each
     ; lap of the race do it every frame— goes without `compare_var`: a
     ; sixteen-bit subtraction is enough.
+    rep #$20
+.a16
     lda temp
     jsr var_read                ; A = the variable, sixteen bits
-.a16
     cmp temp + 2
     sep #$20
 .a8
     beq if_var_continues        ; `sep` does not touch Z
     bra if_var_no
 if_var_other:
-    sta temp + 1
+    pha                         ; the comparison
+    iny
+    iny
+    iny                         ; Y -> the target
+    rep #$20
+.a16
     lda temp
     jsr var_read                ; A = the variable, sixteen bits
+    tax
+    sep #$20
+.a8
+    pla
+    sta temp + 1                ; the comparison, over the slot's high byte
+    rep #$20
 .a16
+    txa
     jsr compare_var
 .a8
     cmp #0                      ; the answer, in A: the flags are from

@@ -65,9 +65,9 @@
 ; refresh if the top bit of `temp + 1` asks for it, then shifts it.
 write:
     pha
-    lda [code_ptr], y           ; the slot, and the neighboring byte
+    lda [code_ptr], y           ; the slot, a word
     iny
-    and #$00FF
+    iny
     asl a                       ; two bytes per variable
     tax
     pla
@@ -99,7 +99,9 @@ seek:
     cpx #MAP_COUNT * 2
     bcc seek
     iny                         ; not in the cartridge: the other two
-    iny                         ; slots, and carry on
+    iny                         ; slots, a word each, and carry on
+    iny
+    iny
     sep #$20
 .a8
     clc
@@ -124,9 +126,9 @@ found:
 .a16
 ; The variable in the operand's slot, in a 16-bit A.
 read:
-    lda [code_ptr], y
+    lda [code_ptr], y           ; the slot, a word
     iny
-    and #$00FF
+    iny
     asl a
     tax
     lda f:FAR_LENGTH + FAR_VARIABLES, x
