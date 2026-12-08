@@ -1875,11 +1875,20 @@ ready:
 ; key is taken, on map 16 the motel's papers by the stairs, and on map 31
 ; the bar's smoke, whose next page is an empty cell and drew a white one or
 ; the smoker over again. A slot that no longer names a page —a forced route,
-; or the page was already page-less— is left alone: the old page is not
-; known, and this runs on every refresh. Keeps X; A and Y are lost.
+; or the page was already page-less— keeps facing where it does: the old page
+; is not known, and this runs on every refresh. But whether its graphic is
+; fixed is the new page's all the same, as `SetupFromPage` sets the animation
+; type under a forced route too: Vampires Dawn's map 58, where a forced route
+; takes the guard's head while its page draws nothing, a switch gives it a
+; page with a fixed graphic, and a second route flies it down the corridor.
+; Until 2026-12-07 the slot kept the empty page's mark, and the head walked
+; through its CharSet's columns, a fairy every other step. Keeps X; A and Y
+; are lost.
 .proc page_pose_into_slot
 .a8
 .i16
+    lda pg_speed
+    jsr fixed_graphic_into_slot ; `SetAnimFrame`, if its graphic is fixed
     rep #$20
 .a16
     lda route_ev + 20, x
@@ -1887,8 +1896,6 @@ ready:
     sep #$20                    ; keeps Z
 .a8
     beq ready
-    lda pg_speed
-    jsr fixed_graphic_into_slot ; `SetAnimFrame`, if its graphic is fixed
     lda route_ev + 7, x
     bne ready                   ; mid-step: `IsStopping` is false
     lda pg_pose

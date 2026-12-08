@@ -917,6 +917,19 @@
             {"code": "Wait", "parameters": [10]},
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
           ]
+        },
+        {
+          "id": 78,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 88},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [11, 8, 0, 0, 14]},
+            {"code": "Wait", "parameters": [2]},
+            {"code": "ControlSwitches", "parameters": [0, 2030, 2030, 0]},
+            {"code": "MoveEvent", "parameters": [11, 8, 0, 0, 2, 2, 2, 2]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
         }
       ]
     },
@@ -1014,6 +1027,29 @@
           "character_name": "People1",
           "character_index": 3,
           "layer": "same",
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Head",
+      "x": 84,
+      "y": 40,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false}, "switch_a_id": 2030},
+          "character_name": "People1",
+          "character_index": 0,
+          "layer": "same",
+          "animation_type": "fixed_graphic",
           "move_type": "stationary",
           "event_commands": []
         }

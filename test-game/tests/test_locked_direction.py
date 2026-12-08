@@ -157,3 +157,41 @@ def test_the_fixed_graphic_event_does_not_turn_with_a_forced_route(core):
                        sess.symbol("DIR_LEFT")), (
         "the cart has a fixed graphic facing left and the route left it "
         "facing %s" % name(slot[8]))
+
+
+# The yard's head, event 11: no graphic on its first page, a fixed one on
+# the page switch 2030 gives it.
+HEAD = 11
+
+
+def test_a_page_s_fixed_graphic_holds_under_a_route_already_running(core):
+    """`fixed-after-a-route`: a forced route takes the head while its page
+    draws nothing, switch 2030 gives it a page with "fixed graphic", and a
+    second route walks it down four cells: it has to show its page's
+    column all the way, as RM2k's `SetupFromPage` sets the animation type
+    under a forced route too.
+
+    It is Vampires Dawn's map 58, where the guard's head flies off so and
+    walked its CharSet's columns, a fairy every other step
+    (`tasks/vampires-dawn-a-flying-head-turns-into-a-fairy.md` in the tasks
+    repository): the slot the first route took was born without
+    `ROUTE_FIXED_GRAPHIC`, a page change on a slot a forced route holds
+    left it alone, and the second route reuses the slot.
+    """
+    sess = arrived(core, "fixed-after-a-route")
+    columns = set()
+    walked = False
+    for _ in range(120):
+        sess.run(1)
+        slot = event_slot(sess, HEAD)
+        if not (sess.switch(2030) and slot[7]):
+            continue
+        walked = True
+        columns.add(slot[10])
+        assert slot[12] & sess.symbol("ROUTE_FIXED_GRAPHIC"), (
+            "the head walks with a fixed graphic and its slot does not say so")
+    assert walked, ("the head never walked on its second page: the case "
+                    "stopped reproducing")
+    assert columns == {1}, (
+        "the head walked with a fixed graphic and showed columns %s, not "
+        "only its page's, 1" % sorted(columns))
