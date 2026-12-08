@@ -95,6 +95,9 @@ EXCEPTIONS.add("test-game/src/maps/Map0049.json")
 # And the vigil, map 69, whose mourners wear People3's, EasyRPG's RTP file
 # too.
 EXCEPTIONS.add("test-game/src/maps/Map0069.json")
+# And the throng, map 73, which needs more graphics on screen than its cache
+# of sprite slots holds, and dresses half its onlookers in People3's.
+EXCEPTIONS.add("test-game/src/maps/Map0073.json")
 
 # Files that are not text, or that are not ours: the pictures, the test
 # game's music and sounds, and the lock.
