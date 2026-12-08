@@ -637,7 +637,9 @@ param_one:
 .a8
     lda f:actor_exp_k, x
     cmp #$FF
-    beq no_slot
+    bne has_slot
+    jmp no_slot                 ; past a branch's reach
+has_slot:
     ; Its row of `FAR_GROWTH`, twelve bytes, and the parameter's word in it.
     rep #$20
 .a16
@@ -677,7 +679,15 @@ stores:
     and #PARAM_WHICH
     cmp #2
     bcs no_slot                 ; a parameter that has no current value
+    ; `tay` with a sixteen-bit index takes B too, and B is the high byte of
+    ; the modifier just stored: with -999 it is $FC, and `level_param` read
+    ; its row from $FC00 on and capped at whatever was there.
+    rep #$20
+.a16
+    and #$00FF
     tay                         ; `level_param`'s Y: 0 the HP, 1 the SP
+    sep #$20
+.a8
     lda 1,s
     jsl f:level_param           ; X: the new maximum
     phx
