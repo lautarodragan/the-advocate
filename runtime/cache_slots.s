@@ -49,8 +49,9 @@ CACHE_WAS: .res CACHE_WAS_SIZE * CACHE_WAS_MAX
 ;
 ; **If the cache is full** —every slot was drawn this frame or the last— the
 ; one asking is not drawn, and asks again next frame: it waits for someone to
-; leave the screen. It never hangs, and who waits is whoever `build_oam`
-; reaches last, which is the one furthest back. Wally warns when the events'
+; leave the screen, or for one drawn to be further from the hero than it.
+; It never hangs, and who waits is the furthest from the hero: see "who
+; waits", at the end. Wally warns when the events'
 ; starting places can put more on screen than the cache has; in ABL's farm
 ; they cannot, because its two crowds are never there together.
 ;
@@ -149,6 +150,8 @@ old:
     sta f:CACHE_AGE, x
     dex
     bpl old
+    jsl f:cache_waits_forget    ; and who waited: the screen is another,
+                                ; and a map's first frame always comes here
     rtl
 .endproc
 
@@ -498,10 +501,15 @@ younger:
     lda f:CACHE_T_SLOT
     cmp #$FF
     bne upload
-    ; Full: a row whose look changed on screen takes the slot of the one it
-    ; had, and the rest wait.
+    ; Full: the row a slot was reserved for takes it —see "who waits"—; a
+    ; row whose look changed on screen takes the slot of the one it had; and
+    ; the rest wait.
+    jsl f:cache_reserved_mine
+    bcc upload
     jsr cache_was_own
     bcc upload
+waits:
+    jsl f:cache_waited          ; who waits nearest to the hero: "who waits"
     lda #0
     sec
     rtl
@@ -515,6 +523,10 @@ found:
     sta f:CACHE_EV, x
     jsr cache_a_to_x
 drawn:
+    ; Unless the slot is reserved for a row that waited nearer to the hero,
+    ; and then this one waits: see "who waits".
+    jsl f:cache_drawn
+    bcs waits
     ; Drawn: its age back to 0, and its tile with the row's attributes.
     lda #0
     sta f:CACHE_AGE, x
@@ -643,6 +655,7 @@ source:
     sta f:CACHE_KEY, x
     lda #0
     sta f:CACHE_AGE, x
+    jsl f:cache_handed          ; the slot is the row's, reserved or not
     jsr cache_event_x
     lda f:CACHE_T_SLOT
     sta f:CACHE_EV, x
@@ -849,5 +862,397 @@ counted:
     rts
 .endproc
 
-.assert CACHE_EV + EV_MAX <= CACHE_N + $50 + EV_MAX, error, "the cache's events overflow its RAM"
+
+; --- who waits ------------------------------------------------------------------
+;
+; When more rows are on screen than the cache has slots, the nearest to the
+; hero get them, and the furthest wait. RM2k has no such limit: it draws
+; everyone, and this is a divergence. Until 2026-12-08 the one that waited
+; was whoever `build_oam` reached last, which has nothing to do with where
+; anyone is —the table goes by layer and by Y—: on Vampires Dawn's Shannar,
+; map 15, a door right in front of the hero went missing while villagers at
+; the other end of the screen were drawn, and at its execution, on map 57,
+; the townsfolk beside the guillotine went missing under the Mayor's box.
+;
+; **How far**: the cells the hero would walk to reach the row —the sum of
+; both axes, from their pixels over sixteen—, and not the most of the two:
+; the hero walks one axis at a time, so a row two cells away diagonally is
+; four steps off, not two, and a door straight above at two is nearer.
+; It also ties less often than the most of the two, which makes a ring of
+; one distance out of a square. A tie goes to the lower event number. On a
+; map that loops it is measured on the lap the row's pixels are on, not
+; the one the screen shows: a row past the seam counts as far.
+;
+; **How it is chosen**, without sorting anyone: a pass of `build_oam` notes
+; the nearest row that waited —`cache_waited`— and, in a pass that measures,
+; how far each slot's nearest row is —`cache_held`—. At the end of the pass
+; `cache_claim` compares them: if the furthest slot someone drew —of those
+; only one row drew, if any; see below— is `CACHE_MARGIN` cells or more
+; further than the one that waited, that slot
+; is **reserved** for it through the next pass: whoever drew it waits there
+; —`cache_drawn`—, nobody else can take it, since it was drawn in the last
+; frame, and the one that waited takes it when it finds the cache full
+; —`cache_reserved_mine`—, its pose going up in that vblank and the row
+; drawn from the next frame, as any row that gets a slot. One slot changes
+; hands per pass, the one that matters most; a crowd that comes into view
+; settles over a frame per row that has to swap.
+;
+; **A slot several rows draw goes last**: a still pose that more than one
+; row shows, or the slot of twins that animate together. Taking it from
+; them for one nearer row would draw fewer characters for one: Vampires
+; Dawn's execution, on map 57 with the hero by the scaffold, drew eleven
+; rows from its nine slots, four of them the pit's fire on one slot, and
+; nearest-first alone drew nine, the fire gone. So the furthest slot only
+; one row drew goes first, and one several share only when every slot is
+; shared.
+;
+; **Only after someone waited, and only when it can change**: a pass
+; measures the slots only if the one before had someone waiting
+; —`CACHE_MEASURE`—, so a map whose cache is not full pays for none of this
+; but a comparison per pass; and of those, only the passes after one that
+; reserved a slot, after the hero changes cell, and every eighth tick for
+; the rows that walk. A crowd that stands still with the hero among it, as
+; the execution's on map 57 does, is full on every pass, and measuring
+; every row on every pass cost it a seventh of a frame's work.
+;
+; **Why a margin, and of two cells**: two rows at the same distance, or
+; one apart, never swap, or a hero dithering between two cells would hand
+; a slot back and forth on every step, and the one losing it misses the
+; frame its pose takes to go up: a flicker. With two, a swap takes the
+; hero or the rows walking two cells before the other one can swap back.
+; A row whose slot was taken waits until it is again `CACHE_MARGIN` nearer
+; than someone holding one.
+;
+; **And the first frame of a map**: `build_oam_settled` builds it again,
+; with the screen off, after every pass that reserved a slot
+; —`cache_settled`—, so the screen opens on who is nearest, up to
+; `CACHE_MAX` swaps.
+;
+; Where a swap is lost, and asked for again at the end of the pass: a row
+; that waits for the reserved slot but shows an old look in it
+; —`cache_was_draw`—, or takes it for its new look —`cache_was_own`—,
+; keeps it; those are not checked, to keep this bank's bytes.
+;
+; What it does not do: give the rows the running page names a slot first,
+; a message's scene. Which events a page names is in its commands, and
+; nothing at run time keeps a list of them; the speaker alone is cheap to
+; know —`ev_running`— but at the scenes that need it the speaker is a
+; director with no graphic, not one of the crowd.
+CACHE_MARGIN = 2
+
+.pushseg
+.segment "FAR4"
+
+; Nobody waited and nothing is reserved: from `cache_settle`. Keeps X and
+; Y.
+.proc cache_waits_forget
+.a8
+.i16
+    lda #$FF
+    sta f:CACHE_WANT_DIST
+    sta f:CACHE_RES_SLOT
+    sta f:CACHE_HERO_X          ; no cell: the first pass that waits measures
+    sta f:CACHE_HERO_X + 1
+    lda #0
+    sta f:CACHE_MEASURE
+    sta f:CACHE_SETTLE_N
+    rtl
+.endproc
+
+; Row Y's distance from the hero, in cells along both axes, in A; $7E from
+; 126 on, so that bit 7 of `CACHE_DIST` is free. Clobbers `temp`; keeps X
+; and Y.
+.proc cache_dist
+.a8
+.i16
+    rep #$20
+.a16
+    lda npc_buf + 0, y
+    sec
+    sbc hero_x
+    bpl across
+    eor #$FFFF
+    inc a
+across:
+    sta temp
+    lda npc_buf + 2, y
+    sec
+    sbc hero_y
+    bpl down
+    eor #$FFFF
+    inc a
+down:
+    clc
+    adc temp
+    lsr a
+    lsr a
+    lsr a
+    lsr a                       ; sixteen pixels a cell
+    cmp #$007E
+    bcc near
+    lda #$007E
+near:
+    sep #$20
+.a8
+    rts
+.endproc
+
+
+; Row Y is the one a slot was reserved for: carry clear, and that slot in A
+; and `CACHE_T_SLOT`, for its pose to go up. Carry set if it is not, or if
+; someone drew the slot in this pass after all. Keeps X and Y.
+.proc cache_reserved_mine
+.a8
+.i16
+    lda f:CACHE_RES_SLOT
+    cmp #$FF
+    beq not_mine
+    lda npc_buf + 8, y
+    cmp f:CACHE_RES_EV
+    bne not_mine
+    phx
+    lda f:CACHE_RES_SLOT
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda f:CACHE_AGE, x
+    plx
+    cmp #0                      ; `plx` set the flags from X: see AGENTS.md
+    beq not_mine
+    lda f:CACHE_RES_SLOT
+    sta f:CACHE_T_SLOT
+    clc
+    rtl
+not_mine:
+    sec
+    rtl
+.endproc
+
+; Row Y waits for a slot: in a pass that measures, it is the one to reserve
+; one for if it is the nearest to the hero that waited, the lower event on
+; a tie; in one that does not, only someone waited. Keeps X and Y.
+.proc cache_waited
+.a8
+.i16
+    lda f:CACHE_MEASURE
+    bne measures
+    lda #$FE                    ; a pass that does not measure claims
+    sta f:CACHE_WANT_DIST       ; nothing: only that someone waited
+    rtl
+measures:
+    jsr cache_dist
+    cmp f:CACHE_WANT_DIST
+    bcc nearer
+    bne done
+    lda npc_buf + 8, y          ; as near: the lower event
+    cmp f:CACHE_WANT_EV
+    bcs done
+    lda f:CACHE_WANT_DIST
+nearer:
+    sta f:CACHE_WANT_DIST
+    lda npc_buf + 8, y
+    sta f:CACHE_WANT_EV
+done:
+    rtl
+.endproc
+
+; Row Y is about to be drawn from slot X: carry set if the slot is
+; reserved for another row —see "who waits"—, and this one waits; else carry
+; clear, and the slot measured as `cache_held` does. Keeps X and Y.
+.proc cache_drawn
+.a8
+.i16
+    txa
+    cmp f:CACHE_RES_SLOT
+    bne cache_held
+    lda npc_buf + 8, y          ; its event
+    cmp f:CACHE_RES_EV
+    beq cache_held
+    sec
+    rtl
+.endproc
+
+; Row Y is drawn from slot X: in a pass that measures, the slot is as near
+; as its nearest row, and with bit 7 set while only one row drew it —see
+; "who waits": a slot several share goes last—. Carry clear; keeps X and Y.
+; Right after `cache_drawn`, which falls into it.
+.proc cache_held
+.a8
+.i16
+    lda f:CACHE_MEASURE
+    beq done
+    lda f:CACHE_DIST, x
+    cmp #$FF
+    beq first
+    and #$7F                    ; a second row: shared from now on
+    sta f:CACHE_DIST, x
+    jsr cache_dist
+    cmp f:CACHE_DIST, x
+    bcs done
+    sta f:CACHE_DIST, x
+done:
+    clc
+    rtl
+first:
+    jsr cache_dist
+    ora #$80
+    sta f:CACHE_DIST, x
+    clc
+    rtl
+.endproc
+
+; Slot X is row `CACHE_T_ROW`'s from now on, from `cache_took`: if it was
+; reserved for it, it is no longer —others showing the same pose may draw
+; it—, and it is as near as the row. Keeps X; Y is lost.
+.proc cache_handed
+.a8
+.i16
+    txa
+    cmp f:CACHE_RES_SLOT
+    bne measured
+    lda #$FF
+    sta f:CACHE_RES_SLOT
+measured:
+    rep #$20
+.a16
+    lda f:CACHE_T_ROW
+    tay
+    sep #$20
+.a8
+    jmp cache_held
+.endproc
+
+; The end of a pass of `build_oam` in a map with a cache: the reservation of
+; the last one is over, and if a row waited and a slot's row is
+; `CACHE_MARGIN` cells further from the hero, that slot is reserved for it
+; through the next. And whether the next pass measures. See "who waits".
+.proc cache_claim
+.a8
+.i16
+    lda #$FF
+    sta f:CACHE_RES_SLOT
+    lda f:CACHE_WANT_DIST
+    cmp #$FF
+    beq measure                 ; nobody waited
+    lda f:CACHE_MEASURE
+    beq measure                 ; the slots were not measured in this pass
+    stz temp                    ; the furthest so far
+    rep #$20
+.a16
+    lda f:CACHE_N
+    and #$00FF
+    dec a
+    tax
+    sep #$20
+.a8
+further:
+    lda f:CACHE_DIST, x
+    cmp #$FF
+    beq nearer                  ; nobody drew it: free soon, for anyone
+    cmp temp
+    bcc nearer
+    sta temp
+    txa
+    sta temp + 1
+nearer:
+    dex
+    bpl further
+    lda temp
+    and #$7F                    ; shared or not
+    sec
+    sbc f:CACHE_WANT_DIST
+    bcc measure                 ; every slot's row is nearer
+    cmp #CACHE_MARGIN
+    bcc measure
+    lda temp + 1
+    sta f:CACHE_RES_SLOT
+    lda f:CACHE_WANT_EV
+    sta f:CACHE_RES_EV
+measure:
+    ; Whether the next pass measures: only if someone waited in this one,
+    ; and then if this one reserved a slot —a crowd still settling—, if the
+    ; hero is on another cell than when the slots were last measured, or on
+    ; every eighth tick, for the others that walk. See "who waits".
+    lda f:CACHE_WANT_DIST
+    cmp #$FF
+    beq unmeasured              ; nobody waited
+    lda #$FF
+    sta f:CACHE_WANT_DIST
+    lda f:CACHE_RES_SLOT
+    cmp #$FF
+    bne measured
+    rep #$20
+.a16
+    lda hero_x
+    and #$FFF0
+    cmp f:CACHE_HERO_X
+    bne moved
+    lda hero_y
+    and #$FFF0
+    cmp f:CACHE_HERO_Y
+    bne moved
+    sep #$20
+.a8
+    lda ticks
+    and #7
+    beq measured
+unmeasured:
+    lda #0
+    sta f:CACHE_MEASURE
+    rtl
+.a16
+moved:
+    sep #$20
+.a8
+measured:
+    lda #1
+    sta f:CACHE_MEASURE
+    rep #$20
+.a16
+    lda hero_x
+    and #$FFF0
+    sta f:CACHE_HERO_X
+    lda hero_y
+    and #$FFF0
+    sta f:CACHE_HERO_Y
+    lda f:CACHE_N
+    and #$00FF
+    dec a
+    tax
+    sep #$20
+.a8
+    lda #$FF
+forget:
+    sta f:CACHE_DIST, x
+    dex
+    bpl forget
+    rtl
+.endproc
+
+; From `build_oam_settled`, after a pass: carry set if it reserved a slot,
+; so that another pass hands it over before the screen opens; up to
+; `CACHE_MAX` of them, so that it ends whatever the rows do.
+.proc cache_settled
+.a8
+.i16
+    lda f:CACHE_RES_SLOT
+    cmp #$FF
+    beq none
+    lda f:CACHE_SETTLE_N
+    inc a
+    sta f:CACHE_SETTLE_N
+    cmp #CACHE_MAX + 1
+    bcs none
+    sec
+    rtl
+none:
+    clc
+    rtl
+.endproc
+.popseg
+
+.assert CACHE_EV + EV_MAX <= CACHE_N + $80 + EV_MAX, error, "the cache's events overflow its RAM"
 

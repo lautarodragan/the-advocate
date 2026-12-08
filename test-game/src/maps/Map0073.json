@@ -1,0 +1,662 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Doorkeeper",
+      "x": 10,
+      "y": 1,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Onlooker 1",
+      "x": 3,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "character_direction": "down",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Onlooker 2",
+      "x": 7,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "character_direction": "down",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Onlooker 3",
+      "x": 12,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "character_direction": "down",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Onlooker 4",
+      "x": 16,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "character_direction": "down",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Onlooker 5",
+      "x": 5,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "character_direction": "down",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Onlooker 6",
+      "x": 9,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "character_direction": "down",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Onlooker 7",
+      "x": 14,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 6,
+          "character_direction": "down",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Onlooker 8",
+      "x": 17,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "character_direction": "down",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Onlooker 9",
+      "x": 3,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 0,
+          "character_direction": "down",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Onlooker 10",
+      "x": 7,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 1,
+          "character_direction": "down",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Onlooker 11",
+      "x": 12,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 2,
+          "character_direction": "down",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Onlooker 12",
+      "x": 16,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 3,
+          "character_direction": "down",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Onlooker 13",
+      "x": 5,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 4,
+          "character_direction": "down",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "Onlooker 14",
+      "x": 9,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 5,
+          "character_direction": "down",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "Onlooker 15",
+      "x": 14,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 6,
+          "character_direction": "down",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "Onlooker 16",
+      "x": 17,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 7,
+          "character_direction": "down",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "Onlooker 17",
+      "x": 3,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "character_direction": "left",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "name": "Onlooker 18",
+      "x": 7,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "character_direction": "left",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "name": "Onlooker 19",
+      "x": 12,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "character_direction": "left",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "name": "Onlooker 20",
+      "x": 16,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "character_direction": "left",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "name": "Onlooker 21",
+      "x": 5,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "character_direction": "left",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "name": "Onlooker 22",
+      "x": 9,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "character_direction": "left",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "name": "Onlooker 23",
+      "x": 14,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 6,
+          "character_direction": "left",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "name": "Onlooker 24",
+      "x": 17,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "character_direction": "left",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "name": "Onlooker 25",
+      "x": 3,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 0,
+          "character_direction": "left",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "name": "Onlooker 26",
+      "x": 7,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 1,
+          "character_direction": "left",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "name": "Onlooker 27",
+      "x": 12,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 2,
+          "character_direction": "left",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "name": "Onlooker 28",
+      "x": 16,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 3,
+          "character_direction": "left",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "name": "Onlooker 29",
+      "x": 5,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 4,
+          "character_direction": "left",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "name": "Onlooker 30",
+      "x": 9,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 5,
+          "character_direction": "left",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "name": "Onlooker 31",
+      "x": 14,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 6,
+          "character_direction": "left",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "name": "Onlooker 32",
+      "x": 17,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 7,
+          "character_direction": "left",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "name": "Onlooker 33",
+      "x": 3,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "character_direction": "right",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "name": "Onlooker 34",
+      "x": 7,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "character_direction": "right",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "name": "Onlooker 35",
+      "x": 12,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "character_direction": "right",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "name": "Onlooker 36",
+      "x": 16,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "character_direction": "right",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "name": "Onlooker 37",
+      "x": 5,
+      "y": 13,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "character_direction": "right",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "name": "Onlooker 38",
+      "x": 9,
+      "y": 13,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "character_direction": "right",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "name": "Onlooker 39",
+      "x": 14,
+      "y": 13,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 6,
+          "character_direction": "right",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 41,
+      "name": "Onlooker 40",
+      "x": 17,
+      "y": 13,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "character_direction": "right",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    }
+  ]
+}

@@ -141,6 +141,10 @@ last:
     bne close
     jsr place_hero
 close:
+    lda f:SHARE_N
+    bpl no_claim
+    jsl f:cache_claim           ; who waits next pass: see cache_slots.s
+no_claim:
     jsr rain_oam                ; the drops, at the very end
 .ifdef sand_table
     jsl f:sand_oam              ; and the sandstorm's grains after them
@@ -165,8 +169,15 @@ again:
     jsr build_oam
     lda f:SHARE_N
     beq ready
+    bpl queued
+    ; A cache: again if the pass reserved a slot for someone nearer to the
+    ; hero, so that the screen opens on them. See "who waits" there.
+    jsl f:cache_settled
+    bcs drain
+queued:
     lda vq_n
     beq ready
+drain:
     lda #VQ_PER_FRAME
     sta vq_cap
     jsl f:vram_drain + FAST
