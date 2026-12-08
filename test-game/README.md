@@ -209,7 +209,9 @@ trees the hero walks under, which the project puts over mode 1: the trees
 in BG2, over the hero to the pixel, and the mist in BG3. And the flight,
 the fair's grass with ten wanderers far east and three that flee from the
 hero by the west end: more walkers by a movement type than the console
-walks at once.
+walks at once. And the throng, the same grass with a doorkeeper by the
+top hedge and forty onlookers below him, every one a still pose of its
+own: more characters on one screen than the map's sprite slots.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -1051,6 +1053,13 @@ And the flight, map 72:
                         share: the three that flee, in sight, take the
                         slots of wanderers out of it and flee; walked east,
                         the wanderers in sight get them back
+
+And the throng, map 73:
+
+    test_throng.py      more on screen than the cache's slots: the
+                        doorkeeper, a cell from the hero, is drawn and the
+                        furthest onlookers wait; standing still, nobody
+                        changes hands; and a golden
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

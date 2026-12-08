@@ -317,6 +317,11 @@ to = [71, 10, 9, 3]
 [[guide.map]]
 label = "Flight"
 to = [72, 3, 7, 2]
+# Below the throng's doorkeeper, facing him: forty onlookers further down,
+# more than the map's cache of sprite slots holds.
+[[guide.map]]
+label = "Throng"
+to = [73, 10, 2, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
