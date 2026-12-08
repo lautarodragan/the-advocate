@@ -30,7 +30,7 @@ far_party_steps: .res 4
 far_skill:       .res SKILL_BYTES
 far_exp:         .res EXP_K * 4
 far_page:        .res 16 + TROOP_PAGE_MAX
-CACHE_N:         .res $78 + EV_MAX
+CACHE_N:         .res $80 + EV_MAX
 FAR_EFFECT_IN:   .res SE_PLACES
 NPC_ROW_SEPARATE: .res NPC_STRIDE
 route_gfx_buf:    .res ROUTE_GFX_MAX * 2

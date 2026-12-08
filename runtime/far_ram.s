@@ -1189,14 +1189,15 @@ SHARE_MAX    = 15
 ;
 ; `CACHE_MAX` is also Wally's, in `sprites::cache`,
 ; and the `.inc` asserts every map against it.
-; `CACHE_N` and what follows, `$78` bytes and `EV_MAX`, are declared in
+; `CACHE_N` and what follows, `$80` bytes and `EV_MAX`, are declared in
 ; far_ram_game.s.
 ;
 ; And who waits when it is full, nearest to the hero first —"who waits",
 ; in cache_slots.s—: how far each slot's nearest row was in the last pass
 ; that measured, in cells; the nearest row that waited in this pass, and
 ; the slot reserved for it in the next; whether this pass measures, and
-; how many slots `build_oam_settled` has handed over so far.
+; how many slots `build_oam_settled` has handed over so far; and where the
+; hero was when the slots were last measured.
 CACHE_REC    = CACHE_N + $01             ; word
 CACHE_T_KEY  = CACHE_N + $03
 CACHE_T_SLOT = CACHE_N + $04
@@ -1213,12 +1214,14 @@ CACHE_RES_EV    = CACHE_N + $72
 CACHE_RES_SLOT  = CACHE_N + $73          ; $FF: none reserved
 CACHE_MEASURE   = CACHE_N + $74
 CACHE_SETTLE_N  = CACHE_N + $75
-CACHE_EV     = CACHE_N + $78             ; EV_MAX bytes: asserted in cache_slots.s
+CACHE_HERO_X    = CACHE_N + $76          ; word: the hero's cell when last measured
+CACHE_HERO_Y    = CACHE_N + $78          ; word
+CACHE_EV     = CACHE_N + $80             ; EV_MAX bytes: asserted in cache_slots.s
 CACHE_MAX    = 32
 .assert CACHE_KEY + CACHE_MAX <= CACHE_AGE, error, "the cache's keys overflow"
 .assert CACHE_AGE + CACHE_MAX <= CACHE_DIST, error, "the cache's ages overflow"
 .assert CACHE_DIST + CACHE_MAX <= CACHE_WANT_EV, error, "the cache's distances overflow"
-.assert CACHE_SETTLE_N < CACHE_EV, error, "who waits overflows into the cache's events"
+.assert CACHE_HERO_Y + 2 <= CACHE_EV, error, "who waits overflows into the cache's events"
 
 ; --- `InputNumber`: the digits' line ------------------------------------------
 ;
