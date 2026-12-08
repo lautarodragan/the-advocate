@@ -3913,7 +3913,7 @@ fn convert_with(
             if asked.peak > slots {
                 done.notes.push(lost("events-wait-for-a-slot", vec![], format!(
                     "  map {id}: WARNING, by where they start up to {} events are on screen at once and \
-                     the cache has {slots} slots: the ones drawn last wait for one",
+                     the cache has {slots} slots: the furthest from the hero wait for one",
                     asked.peak
                 )));
             }
