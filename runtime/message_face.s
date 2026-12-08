@@ -113,8 +113,11 @@ FACE_HOLD_LINES = FACE_END_LINE - 15
 FACE_CGADD = 16 + 1
 FACE_SHADOW = FACE_CGADD * 2
 FACE_PALETTE_BIT = $0400
-; The vblanks a box asks for before it shows: see `msg_face_vblank`.
+; The vblanks a box asks for before it shows, and the step between the last
+; two that waits for the main loop to compose the channel's colours: see
+; `msg_face_vblank`.
 FACE_STEPS = 3
+FACE_FILL = $81
 ; A row of cells of a line in `text_buf`, in bytes: thirty tiles; and the
 ; first cell of the face in the window's tilemap, before its column; and
 ; what is left from the face's last row of the first plane to its first row
@@ -682,16 +685,26 @@ first_row:
 
 ; In the vblank, from `flush_video`, once per line uploaded, when a box
 ; asked for it on opening: the side that was back to palette 0, the side
-; that is to palette 1, and the palette's HDMA table —one of the three per
+; that is to palette 1, and the palette's HDMA channel —one of the three per
 ; vblank, `MSG_FACE_PENDING` counting down from `FACE_STEPS`—. A box
 ; uploads its four lines in four vblanks, with the window hidden, so the
 ; three are done before it shows. **One side per vblank on purpose**: the
 ; line's 1920-byte DMA is already in it, and the 72 words of both sides on
 ; top of it ran past the vblank's end on the meadow, where the second side
-; was lost and the face came out in the text's colours (2026-10-15). And
-; one side alone still did, when the line went up late: since 2026-11-17
-; the words are composed before the vblank and go up by DMA, a line or two
-; —see `face_cells_fill`—.
+; was lost and the face came out in the text's colours (2026-10-15). A side
+; is some five lines —see `face_cells`—, and `upload_line` starts a line
+; whose vblank writes one only while both fit, `LINE_LATEST_FACE`.
+;
+; **The table's colours are not composed here**: that was some ten lines,
+; after the line's 1920 bytes, and they ran past the vblank. They are
+; WRAM, which the CPU may write while the screen is drawn, but not while
+; the HDMA reads them: so between the vblank that sets the side and the
+; one that turns the channel's table on, `FACE_FILL` asks `msg_face_fill`
+; for them, on the main loop's next tick. No frame between those two
+; vblanks has a window up —`msg_open` is 0 while a box's lines go up—, so
+; channel 5 is off then. Not at the box's opening, `msg_face_begin`: a page
+; opens its next box on the tick its previous one closed, and that frame
+; is still drawn with the previous box and its face's colours.
 .proc msg_face_vblank
 .a8
 .i16
@@ -706,10 +719,12 @@ first_row:
     beq clear_old
     cmp #2
     beq set_new
-    ; The last step: the table, if there is a face, and the channel's bit.
+    cmp #FACE_FILL
+    beq done                    ; the colours are not composed yet: the next line
+    ; The last step: the channel, if there is a face, and its bit.
     lda f:MSG_FACE_DRAW
     beq off
-    jsr face_table
+    jsr face_channel
     lda #$20                    ; channel 5
     sta f:MSG_FACE_HDMA
     bra last
@@ -723,10 +738,8 @@ done:
     rtl
 clear_old:
     ; The side that was, if another or none is coming: back to palette 0.
-    lda f:MSG_FACE_SHOWN
-    beq cleared
-    cmp f:MSG_FACE_DRAW
-    beq cleared
+    jsr face_clears
+    bcc cleared
     ldy #0                      ; FACE_CLEAR_BUF
     jsr face_cells
     lda #0
@@ -737,18 +750,102 @@ cleared:
     rtl
 set_new:
     ; The side that is, if the cells do not say it yet: palette 1.
-    lda f:MSG_FACE_DRAW
-    beq set
-    cmp f:MSG_FACE_SHOWN
-    beq set
+    jsr face_sets
+    bcc set
     ldy #FACE_CELLS_BYTES       ; FACE_SET_BUF
     jsr face_cells
     lda f:MSG_FACE_DRAW
     sta f:MSG_FACE_SHOWN
 set:
+    ; And the colours, out of the vblank, if there is a face.
+    lda f:MSG_FACE_DRAW
+    beq no_face
+    lda #FACE_FILL
+    bra pending
+no_face:
     lda #1
+pending:
     sta f:MSG_FACE_PENDING
     rtl
+.endproc
+
+; Whether the clearing step writes the side that was —another side or none
+; is coming—: carry set if so. A8; keeps X and Y.
+.proc face_clears
+.a8
+.i16
+    lda f:MSG_FACE_SHOWN
+    beq no
+    cmp f:MSG_FACE_DRAW
+    beq no
+    sec
+    rts
+no:
+    clc
+    rts
+.endproc
+
+; Whether the setting step writes the side that is —there is a face and the
+; cells do not say it yet—: carry set if so. A8; keeps X and Y.
+.proc face_sets
+.a8
+.i16
+    lda f:MSG_FACE_DRAW
+    beq no
+    cmp f:MSG_FACE_SHOWN
+    beq no
+    sec
+    rts
+no:
+    clc
+    rts
+.endproc
+
+; From `upload_line`, before it starts a line: whether the face's step in
+; this line's vblank writes a side's cells, some five lines after the
+; line's 1920 bytes —carry set— and so needs `LINE_LATEST_FACE`. A16 in
+; and out; keeps X and Y.
+.proc msg_face_writes
+.a16
+.i16
+    sep #$20
+.a8
+    lda f:MSG_FACE_PENDING
+    cmp #3
+    beq clearing
+    cmp #2
+    beq setting
+    clc
+    bra out
+clearing:
+    jsr face_clears
+    bra out
+setting:
+    jsr face_sets
+out:
+    rep #$20                    ; keeps the carry
+.a16
+    rtl
+.endproc
+
+; Every tick, from `msg_pace_tick`, out of the vblank: the colours of the
+; face's channel, when the vblank that set the side asked for them
+; —`FACE_FILL`, see `msg_face_vblank`—. A8; keeps X and Y.
+.proc msg_face_fill
+.a8
+.i16
+    lda f:MSG_FACE_PENDING
+    cmp #FACE_FILL
+    bne done
+    phx
+    phy
+    jsr face_table
+    ply
+    plx
+    lda #1                      ; the channel, on the next line's vblank
+    sta f:MSG_FACE_PENDING
+done:
+    rts
 .endproc
 
 ; The 36 cells of side A —1 left, 2 right— of the window's tilemap, both
@@ -849,7 +946,13 @@ same_plane:
 .endproc
 
 ; In the vblank: the 36 cells of side A, both planes, from the buffer at Y
-; —as `face_cells_fill`'s— where it left them. Twelve DMAs of six words, a line or two.
+; —as `face_cells_fill`'s— where it left them. Twelve DMAs of six words,
+; set up once: the source advances on its own past each row's twelve bytes,
+; so a row only names its VRAM address and its size again, from the direct
+; page. Four lines in snes9x, five in bsnes; until 2026-12-08 each row
+; recomputed both from far RAM, nine lines in Mesen2, and a
+; line that went up late lost the side's last rows past the vblank: see
+; `LINE_LATEST_FACE` in messages.s. Uses `temp`; X and Y are used.
 .proc face_cells
 .a8
 .i16
@@ -857,7 +960,9 @@ same_plane:
     rep #$20
 .a16
     tya
-    sta f:MSG_FACE_DST
+    clc
+    adc #.loword(FACE_CLEAR_BUF)
+    sta A1T0L
     sep #$20
 .a8
     pla
@@ -867,7 +972,13 @@ same_plane:
     and #$00FF
     clc
     adc #FACE_CELL0
-    sta f:MSG_FACE_CELL
+    sta temp                    ; the cell, in words from the tilemap's start
+    lda f:MSG_SC
+    and #$00FF
+    xba                         ; the tilemap's word address: its high byte
+    clc
+    adc temp
+    sta temp                    ; and in VRAM
     sep #$20
 .a8
     lda #$80
@@ -878,40 +989,52 @@ same_plane:
     sta BBAD0
     lda #^FACE_CLEAR_BUF
     sta A1B0
-    ldx #0
-row:
+    ldx #12                     ; a row's bytes: each DMA leaves DAS0 at 0
+    jsr face_cells_plane
     rep #$20
 .a16
-    lda f:MSG_SC
-    and #$00FF
-    xba                         ; the tilemap's word address: its high byte
+    lda temp
     clc
-    adc f:MSG_FACE_CELL
+    adc #FACE_PLANE_STEP        ; past the first plane's six rows already
+    sta temp
+    sep #$20
+.a8
+    ; and on into the second plane
+.endproc
+; Six rows of a plane from `temp`, the VRAM word of the first, which it
+; leaves past the sixth. A8 in and out; X the row's bytes; Y is used.
+.proc face_cells_plane
+.a8
+.i16
+    ldy #6
+    rep #$20
+.a16
+row:
+    lda temp
     sta VMADDL
-    lda f:MSG_FACE_DST
-    clc
-    adc #.loword(FACE_CLEAR_BUF)
-    sta A1T0L
-    lda f:MSG_FACE_DST
-    clc
-    adc #12
-    sta f:MSG_FACE_DST
-    lda #12
-    sta DAS0L
+    stx DAS0L
     sep #$20
 .a8
     lda #$01
     sta MDMAEN
-    jsr face_next_row
-    inx
-    cpx #12
-    bcc row
+    rep #$20
+.a16
+    lda temp
+    clc
+    adc #32
+    sta temp
+    dey
+    bne row
+    sep #$20
+.a8
     rts
 .endproc
 
 ; The HDMA of the face's palette: channel 5 in indirect mode, the table in
 ; ROM —one per window position, below— and the colours it points at in
-; `MSG_FACE_DATA`, filled here for the face and the map as they are now.
+; `MSG_FACE_DATA`, filled here for the face and the map as they are now,
+; out of the vblank (see `msg_face_vblank`); `face_channel` points the
+; channel at them, in it.
 ; Each line writes four bytes, mode 3 —CGADD twice, CGDATA twice—: one
 ; colour. The lines before the window write the map's own entry 31, which
 ; changes nothing; the window's first fifteen write the face's fifteen, one
@@ -979,6 +1102,14 @@ map_each:
     sta f:MSG_FACE_STEP
     cpy #FACE_SHADOW + 30
     bcc map_each
+    rts
+.endproc
+
+; In the vblank: channel 5 at the window position's table, over the
+; colours `face_table` composed. Some twenty register writes.
+.proc face_channel
+.a8
+.i16
     ; Channel 5 at the position's table. The HDMA reads its address at the
     ; top of each frame; `flush_video` turns the channel on with the
     ; window's.

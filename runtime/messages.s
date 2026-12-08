@@ -695,7 +695,8 @@ go:
 
 ; The last line on which the DMA may start: it takes some twelve —1920
 ; bytes at eight master cycles, 1364 to a line—, the face's step up to
-; one more, and the vblank's last line is 261. Two of margin for what goes
+; one more when it writes no side of its cells —one that does has
+; `LINE_LATEST_FACE`, below—, and the vblank's last line is 261. Two of margin for what goes
 ; after it in the same vblank: `msg_arrow`'s cells.
 LINE_LATEST = 261 - 12 - 1 - 2
 ; And in a window without its background, which does more after it in the
@@ -719,6 +720,21 @@ LINE_LATEST = 261 - 12 - 1 - 2
 ; answers the vblank's first line, and the line goes up wherever the beam
 ; is. See vblank.s.
 LINE_LATEST_BARE = VBLANK_WRITES_END - 15
+; And a line whose vblank also writes a side of a face's cells, 72 words in
+; twelve DMAs —`face_cells`, after the line, from `msg_face_vblank`—:
+; measured on the test game's `face-sides` in snes9x and bsnes
+; (2026-12-08), from the line `vblank_line` answers to the line's end
+; fourteen lines, and the side four more in snes9x and five in bsnes; and
+; the same three of margin as
+; the test game's vblank tests, `MARGIN`. A side used to be counted in
+; `LINE_LATEST`'s one line, when it was a handful of words; at twelve DMAs
+; it was nine, and on Vampires Dawn's map 57 the clearing of a left face
+; lost its last seven rows past the vblank: six black tiles on the next
+; box (task `vampires-dawn-the-execution-s-message-has-black-letters` in
+; the-advocate-work). On a box whose face does not change side nothing
+; changes.
+LINE_LATEST_FACE = 261 - 3 - 14 - 5
+.assert LINE_LATEST_FACE < LINE_LATEST, error, "a face's side has to start its line earlier"
 
 .proc upload_line
 .a8
@@ -749,6 +765,13 @@ LINE_LATEST_BARE = VBLANK_WRITES_END - 15
     cmp #LINE_LATEST + 1
     bcs late
     pha
+    jsl f:msg_face_writes       ; and a face's side after it, in this vblank?
+    bcc no_side
+    pla
+    cmp #LINE_LATEST_FACE + 1
+    bcs late
+    pha
+no_side:
     lda f:MSG_PLACE
     and #MSG_BARE
     beq framed
