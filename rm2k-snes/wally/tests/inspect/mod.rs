@@ -159,6 +159,7 @@ pub fn split_report(game: &Game, request: &MapRequest, palettes: usize) -> Resul
             poses: &poses,
             weights: &request.weights,
             masks: &Default::default(),
+            yielding: &Default::default(),
         },
         npcs,
     )

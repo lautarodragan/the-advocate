@@ -113,6 +113,7 @@ fn a_character_is_lent_the_palette_it_is_drawn_nearest_with() {
         poses: &poses,
         weights: &Default::default(),
         masks: &Default::default(),
+        yielding: &Default::default(),
     };
     let s = drawable_npcs(&ask, npcs).unwrap().split;
     let chest = ("chest".to_string(), 0);
@@ -194,6 +195,7 @@ fn every_event_is_drawn_when_the_palettes_fall_short() {
         poses: &poses,
         weights: &Default::default(),
         masks: &Default::default(),
+        yielding: &Default::default(),
     };
     let d = drawable_npcs(&ask, npcs).unwrap();
     let s = &d.split;
@@ -215,4 +217,111 @@ fn every_event_is_drawn_when_the_palettes_fall_short() {
         }
     }
     assert!(s.lent.contains(&door), "the door is lent one: {:?}", s.lent);
+}
+
+/// Fifteen pinks a step apart, `shift` steps bluer: a beam of light blended
+/// over a different carpet in each cell.
+fn pinks(shift: u8) -> Vec<[u8; 3]> {
+    (0..15)
+        .map(|j| [128 + 8 * j, 64 + 4 * j, 96 + 8 * shift])
+        .collect()
+}
+
+/// A split of `names`, one event each in that order, over `cap` palettes,
+/// with the graphics of `yielding` yielding theirs first.
+fn split_of(
+    sheets: &Sheets,
+    names: &[&str],
+    cap: usize,
+    yielding: &[&str],
+) -> wally::sprites::split::Drawable {
+    let events: Vec<Event> = names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| Event {
+            id: i as i32 + 1,
+            x: i as i32,
+            y: 0,
+            pages: vec![page(name)],
+        })
+        .collect();
+    let npcs = collect_npcs(&events, "chip", &vec![0u8; 65536]);
+    let poses = map_poses(
+        &[],
+        &npcs,
+        &BTreeSet::new(),
+        &BTreeMap::new(),
+        &[],
+        &BTreeSet::new(),
+    );
+    let only_here: HashSet<Key> = Default::default();
+    let yielding: BTreeSet<Key> = yielding.iter().map(|n| (n.to_string(), 0)).collect();
+    let ask = Ask {
+        sheets,
+        leaders: &[],
+        cap,
+        route_graphics: &[],
+        hero_graphics: &Default::default(),
+        timer_colors: &[],
+        only_here: &only_here,
+        poses: &poses,
+        weights: &Default::default(),
+        masks: &Default::default(),
+        yielding: &yielding,
+    };
+    drawable_npcs(&ask, npcs).unwrap()
+}
+
+/// Two window lights blended against their cells: each its own graphic of
+/// fifteen colours.
+fn lights() -> ([&'static str; 2], Sheets) {
+    let lights = ["Torch~horneado:50:12:14", "Torch~horneado:50:12:10"];
+    let mut sheets: Sheets = Default::default();
+    sheets.insert(lights[0].into(), Some(sheet(|_| pinks(0))));
+    sheets.insert(lights[1].into(), Some(sheet(|_| pinks(1))));
+    sheets.insert("greys".into(), Some(sheet(|_| greys())));
+    sheets.insert("browns".into(), Some(sheet(|_| browns())));
+    (lights, sheets)
+}
+
+/// The two lights come first in the map, as Vampires Dawn's Inneres Schloß,
+/// map 50, lists its ten. With three palettes, in map order they take two
+/// and the greys the third, and the browns —a character— are lent one. The
+/// lights yield first: their two palettes become one, and **no character is
+/// lent**. taro's, on 2026-12-08, after Asgar was drawn there in a zombie's
+/// greens.
+#[test]
+fn the_blended_lights_share_a_palette_before_a_character_is_lent_one() {
+    let (lights, sheets) = lights();
+    let d = split_of(
+        &sheets,
+        &[lights[0], lights[1], "greys", "browns"],
+        3,
+        &lights,
+    );
+    let s = &d.split;
+    assert!(s.lent.is_empty(), "lent: {:?}", s.lent);
+    assert!(s.palettes.len() <= 3);
+    let of = |name: &str| s.palette_of.get(&(name.to_string(), 0));
+    assert_eq!(of(lights[0]), of(lights[1]), "the lights share one");
+    assert_ne!(of("greys"), of("browns"));
+    assert_ne!(of("greys"), of(lights[0]));
+    assert_ne!(of("browns"), of(lights[0]));
+    assert_eq!(d.blended_joins.len(), 1, "one join: {:?}", d.blended_joins);
+    assert!(d.blended_joins[0].colors_lost > 0);
+}
+
+/// The same two blended graphics, but of events that are not only a
+/// drawing —translucent characters, Dooms 2's ghosts—: they keep the map's
+/// order, the browns are lent, and nothing is joined.
+#[test]
+fn blended_characters_that_are_not_only_a_drawing_keep_the_map_s_order() {
+    let (lights, sheets) = lights();
+    let d = split_of(&sheets, &[lights[0], lights[1], "greys", "browns"], 3, &[]);
+    assert_eq!(
+        d.split.lent,
+        BTreeSet::from([("browns".to_string(), 0)]),
+        "the last in map order is lent"
+    );
+    assert!(d.blended_joins.is_empty());
 }
