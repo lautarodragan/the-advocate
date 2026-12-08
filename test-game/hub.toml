@@ -367,7 +367,8 @@ cases = ["garden", "showcase", "empty-map", "lantern", "big-narrow-map",
 label = "Hero and keys"
 cases = ["key-long-form", "key-wait-for-a", "key-wait-for-all",
          "key-wait-for-dir", "speed", "speed-saved", "screen-of-hero",
-         "screen-of-events", "flash-leader", "autofire", "autofire-stand"]
+         "screen-of-events", "flash-leader", "autofire", "autofire-stand",
+         "shapeshift"]
 
 [[tester.group]]
 label = "Letters"

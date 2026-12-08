@@ -10,15 +10,15 @@ slot only to the variables a command or a page names—, so the test game
 names more than 256 and the last ones' slots do not fit in a byte —they
 were one until then—, and reads:
 
-    3649 plus one is 8, past the byte                   switch 1990
+    3649 plus one is 8, past the byte                   switch 1981
     3600 copied from 3649 equals it, variable against
-        variable                                        switch 1991
-    the party's size, "other" 2, is the Hero alone      switch 1992
+        variable                                        switch 1982
+    the party's size, "other" 2, is the Hero alone      switch 1983
     the party's agility up by variable 3646's 40: the
-        Hero's agility is 40 more than before           switch 1993
+        Hero's agility is 40 more than before           switch 1984
     the Hero's maximum HP down by 5000, a constant: it
-        stops at 1, RM2k's floor                        switch 1994
-    and his HP, capped at the new maximum, equals it    switch 1995
+        stops at 1, RM2k's floor                        switch 1985
+    and his HP, capped at the new maximum, equals it    switch 1986
 
 The agility is read before and after, so the number does not depend on
 his curves. The maximum HP is 1 because the modifier stops at -999, as
@@ -35,12 +35,12 @@ from play import playing
 
 CASE = "variables-past-the-byte"
 EXPECTED = {
-    1990: "variable 3649, past the byte's slots, did not read back 8",
-    1991: "variable 3600 copied from 3649 does not equal it",
-    1992: "the party's size is not 1",
-    1993: "the party's agility did not go up by variable 3646's 40",
-    1994: "the Hero's maximum HP down by 5000 is not 1",
-    1995: "the Hero's HP were not capped at his new maximum",
+    1981: "variable 3649, past the byte's slots, did not read back 8",
+    1982: "variable 3600 copied from 3649 does not equal it",
+    1983: "the party's size is not 1",
+    1984: "the party's agility did not go up by variable 3646's 40",
+    1985: "the Hero's maximum HP down by 5000 is not 1",
+    1986: "the Hero's HP were not capped at his new maximum",
 }
 
 

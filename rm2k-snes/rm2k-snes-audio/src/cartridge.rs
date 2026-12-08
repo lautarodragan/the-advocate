@@ -710,8 +710,15 @@ pub fn msu(
         });
         from_heights.extend_from_slice(&(at as u16).to_le_bytes());
     }
+    // A bank is ExHiROM's 64 KB: each table is a `.block`, placed whole in
+    // one, and the ROM indexes it with a 16-bit X —`se_msu_pkg` and
+    // `se_msu_pitch_pkg` are 16-bit offsets—. Until 2026-12-07 it was LoROM's
+    // 32 KB, from before the cartridge moved to ExHiROM, and Vampires Dawn's
+    // rows went over it with 'Barrier' in every package —the wolf's and the
+    // bat's parallel common events, which compile since, and a skill turns
+    // on anywhere—: 34784 B.
     for table in [&rows, &heights] {
-        if table.len() > 0x8000 {
+        if table.len() > 0x10000 {
             return Err(Bad::new(format!(
                 "the .msu sound effect tables go over a bank: {} B",
                 table.len()
