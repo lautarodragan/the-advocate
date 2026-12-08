@@ -606,7 +606,31 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // And the numbers the map tones, which do not share a palette.
     let tinted = &scanned.tinted;
     let whose = format!("map {map_id}");
-    let pictures = pictures::for_map(&game.game_dir, &keys, tinted, &whose, &game.cropped)?;
+    // Which can go as a band of BG2, if they are too wide for the objects:
+    // none on a map whose BG2 may be something else than the layer above
+    // —a panorama of its own, a veil, a painting—. See
+    // [`pictures::Bands`].
+    let bands = (!own_panorama && veil.is_none() && !game.painted_events.on(map_id)).then(|| {
+        pictures::Bands::scan(
+            map.events
+                .iter()
+                .flat_map(|e| e.pages.iter().map(|p| p.commands.as_slice()))
+                .chain(
+                    c.cases
+                        .iter()
+                        .filter(|(m, _)| *m == map_id)
+                        .map(|(_, cmds)| cmds.as_slice()),
+                ),
+        )
+    });
+    let pictures = pictures::for_map(
+        &game.game_dir,
+        &keys,
+        tinted,
+        &whose,
+        &game.cropped,
+        bands.as_ref(),
+    )?;
     let pictures_own = match &own_keys {
         Some(own) => Some(pictures::for_map(
             &game.game_dir,
@@ -614,6 +638,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             tinted,
             &whose,
             &game.cropped,
+            bands.as_ref(),
         )?),
         None => None,
     };
@@ -1836,6 +1861,19 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
             let block = sh.slots.get(slot).map(|&b| b as u32);
             shared.insert(event as i64, (block, palette as u32));
         }
+    }
+    // The bands' cells, to the words BG2 shows, now that the layout and the
+    // pictures' place in the sprite bank are known: see
+    // [`pictures::band_words`].
+    let mut pictures = pictures;
+    if let Some((base, _, images)) = pictures.as_mut() {
+        pictures::band_words(
+            images,
+            *base,
+            layout,
+            (bg.used as i64, bg.budget as i64, above_first),
+            &format!("map {map_id}"),
+        )?;
     }
     let subs = &answer.substitutions;
     Ok(MapInfo {

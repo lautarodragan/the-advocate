@@ -47,6 +47,7 @@ this file: the RTP's `COPYING`, unchanged.
 | `Picture/Curtain.png` | 2026 | this project | CC0 | none | ours: a 320x240 curtain of one dark plum, drawn by a script for `tests/test_big_fade_on.py` |
 | `Picture/Drape.png` | 2026 | this project | CC0 | none | ours: a 320x240 drape of one teal, drawn by a script for `tests/test_big_under.py` |
 | `Picture/Caption.png` | 2026 | this project | CC0 | none | ours: a 160x40 amber caption plate with rounded corners and a hole, in a transparent colour, 6 colours, drawn by a script for `tests/test_gallery.py` |
+| `Picture/Banner.png` | 2026 | this project | CC0 | none | ours: a 256x40 banner of block letters, "BAND OF GOLD", in a transparent colour, 3 colours, drawn by a script for `tests/test_band.py` |
 | `Picture/Rec.png` | 2026 | this project | CC0 | none | ours: a 48x20 red "REC" badge, 4 colours, drawn by a script for `tests/test_gallery.py` |
 | `Picture/Static.png` | 2026 | this project | CC0 | none | ours: a 320x240 landscape under noise, so every 8x8 cell is its own, 95 colours after an unused magenta key, drawn by a script for `tests/test_big_pictures.py` |
 | `Picture/Scroll.png` | 2026 | this project | CC0 | none | ours: a 320x400 page of bars like lines of text, taller than the screen, 5 colours, drawn by a script for `tests/test_big_pictures.py` |
