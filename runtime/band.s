@@ -1,0 +1,1150 @@
+; --- The band: a picture too wide for the objects, in BG2 ---------------------
+;
+; The console draws 34 slivers —8-pixel columns of objects— on a line, and a
+; place title as wide as the screen takes nearly all of them: the characters
+; on its lines lose theirs. So the converter sends such a picture, when it
+; can, to **a band of BG2**: on the lines it covers, HDMA points BG2 at rows
+; 20 and up of the message window's tilemap, past the message's two planes
+; —as `ShowWindow` does, show_window.s—, and those rows carry the picture's
+; cells. The objects are not touched, and the characters keep the line. See
+; `band` in the converter's pictures.rs for which pictures, and the decision
+; in the book, "A picture too wide for the objects is a band of BG2".
+;
+; **The cells are the map's sprite tiles**: the converter cut the picture on
+; the screen's 8-pixel grid into 8x8 cells of the map's sprite bank, as it
+; cuts a sparse one, and its entry's objects are those cells, each the
+; screen's column and row and the word BG2 shows there —a sprite tile
+; reached past BG2's base, which wraps at 32K words; its palette and the
+; priority of the layer above—. Nothing goes up when it is shown but its
+; tilemap rows and its colours.
+;
+; **The layer above stays beside the picture with the camera at rest**: the
+; band's rows are the layer's own rows, read from VRAM, with the inked cells
+; put over them, as ShowWindow does. Both tilemaps name tiles from BG2's
+; base, so an entry is the same in either. With the camera off the 8-pixel
+; grid, or moving, the rows are the inked cells alone: the layer above is
+; lost on the band's lines until the camera rests again.
+;
+; **Its colours go in a background palette while it shows**: one the map
+; leaves free, or palette 0, the window's, which the converter takes only
+; when the window leaves it all fifteen entries. They are written in every
+; vblank it shows —the screen's tint uploads the map's palettes from the
+; shadow, and a free one there is whatever the shadow has—, and palette 0
+; gets the System's colours back when it goes.
+;
+; **A message's window and the band share the screen when they can**: a
+; band with a palette of its own —not 0, the window's, nor 1, which a face
+; writes on the window's lines— whose lines are all above or all below the
+; window's stays up, and `msg_hdma_build` cuts the map's stretch around it
+; —`band_run`—. Otherwise the message wins: the band goes while it is being
+; composed or is up, and comes back when it closes. A choice and a big
+; picture always win. Vampires Dawn's place titles fade in under the box of
+; whoever is talking, from a parallel event: with the message winning they
+; never showed.
+;
+; **The rows are made one at a time**, in `BAND_BUF`, and go up one per
+; vblank: `text_buf` is the message's while a line is typed. Made again
+; while the band shows —the camera started or stopped—, its rows change one
+; by one over a few frames.
+;
+; **The transparency is a cut**: shown from the objects' half step down,
+; `PIC_HIDDEN`; hidden above it. A first version: the choice is taro's, in
+; the task `a-picture-too-wide-for-the-objects-shows-as-a-band-of-bg2`.
+;
+; One band at a time: the last picture shown with one takes it. The hooks
+; are `band_take` in `pic_show`, `band_clear` in `pic_clear`, `band_tick` in
+; `pic_tick`, `band_vblank` in `flush_video` when no message is up and
+; `band_with_window` when one is, `band_off` there when one appears,
+; `band_msg_start` and `band_run` in `msg_hdma_build`, and `band_lost` in
+; `stamp_window_at`.
+
+.ifdef BAND_PICTURES
+
+; The entry's palette byte: the picture is a band. `PICTURE_BAND` in
+; rm2k-snes-mapdata.
+PIC_BAND = $20
+
+BAND_PLANE_ROW = 20             ; the first row of the window's tilemap past
+                                ; the message's two planes
+BAND_ROWS_MAX  = 32 - BAND_PLANE_ROW
+
+; `BAND_PHASE`: what the main loop and the vblank pass each other. The tick
+; acts only in IDLE and READ_DONE, the vblank only in READ, PUT and HIDE.
+BP_IDLE      = 0
+BP_READ      = 1                ; the vblank reads the layer's row
+BP_READ_DONE = 2                ; the tick puts the cells over it
+BP_PUT       = 3                ; the vblank puts the row up
+BP_HIDE      = 4                ; the vblank takes the band off
+BP_MAKE      = 5                ; the tick makes the row of the cells alone
+
+; `BAND_KIND`: what the rows on the screen carry.
+BK_NONE  = 0
+BK_CELLS = 1                    ; the cells alone
+BK_LAYER = 2                    ; over the layer above, at `BAND_CAM`
+
+; The last line a vblank step may start on: a row read is two DMAs of up to
+; 64 bytes and their setup, a row put one, each under two lines. Before
+; `VBLANK_WRITES_END`.
+BAND_ROW_LATEST = VBLANK_WRITES_END - 2
+
+.pushseg
+.segment "FARBSS"
+BAND_SLOT:   .res 1             ; the slot whose picture it is, + 1; 0 none
+BAND_CELLS:  .res 2             ; its cells in `picture_data`
+BAND_COUNT:  .res 1             ; how many
+BAND_COLORS: .res 2             ; its colours in `picture_data`, entry 0's
+BAND_PAL:    .res 1             ; the background palette they go in
+BAND_TOP:    .res 1             ; the screen's first row it takes
+BAND_ROWS:   .res 1             ; and how many
+BAND_PHASE:  .res 1
+BAND_KIND:   .res 1             ; what the rows up carry; BK_NONE: off
+BAND_WANT:   .res 1             ; what the rows being made will carry
+BAND_CAM:    .res 2             ; the camera last frame, as one word
+BAND_RROW:   .res 1             ; the row being made
+BAND_BUF:    .res 64            ; and the row: 32 tilemap words
+BAND_OWN:    .res 1             ; its own tables are in `hdma_sc`
+BAND_MSG:    .res 1             ; the window's carry it; $FF: made again
+BAND_MOK:    .res 1             ; the window's being built carry it
+BAND_AT:     .res 1             ; the line they are built down to
+BAND_T:      .res 2             ; scratch
+BAND_U:      .res 2
+BAND_V:      .res 2
+.popseg
+
+.pushseg
+.segment "FAR4"
+.a8
+.i16
+
+; From `pic_show`, with the slot in X and its entry's palette byte in A:
+; a picture with a band takes it. Keeps X.
+.proc band_take
+.a8
+.i16
+    and #PIC_BAND
+    bne band
+    ; Another picture in the slot of the band's: the band goes.
+    txa
+    inc a
+    cmp f:BAND_SLOT
+    bne done
+    lda #0
+    sta f:BAND_SLOT
+done:
+    rtl
+band:
+    phx
+    txa
+    inc a
+    sta f:BAND_SLOT
+    lda f:PIC_IMG, x
+    jsr pic_entry_far
+    lda f:picture_data + 4, x
+    sta f:BAND_COUNT
+    lda f:picture_data + 5, x
+    and #$07
+    sta f:BAND_PAL
+    lda f:picture_data + 12, x
+    sta f:BAND_TOP
+    lda f:picture_data + 13, x
+    sta f:BAND_ROWS
+    rep #$20
+.a16
+    lda f:picture_data + 6, x
+    sta f:BAND_CELLS
+    lda f:picture_data + 8, x
+    sta f:BAND_COLORS
+    sep #$20
+.a8
+    ; Whatever is up is another picture's: made again, and the tables with
+    ; it.
+    lda #0
+    sta f:BAND_OWN
+    lda #$FF
+    sta f:BAND_MSG
+    lda #BK_NONE
+    sta f:BAND_WANT
+    lda f:BAND_KIND
+    beq off
+    lda #BK_CELLS               ; up, but stale: not the layer's
+    sta f:BAND_KIND
+    lda #$FF
+    sta f:BAND_CAM              ; and not at rest
+off:
+    plx
+    rtl
+.endproc
+
+; `pic_entry`, from this bank: the entry of picture A8 in X.
+.proc pic_entry_far
+.a8
+    jsl f:pic_entry_l
+    rts
+.endproc
+
+; From `pic_clear`: no band, on a map's load or a reset. The load turns the
+; HDMA off and writes the window's palette again.
+.proc band_clear
+.a8
+.i16
+    lda #0
+    sta f:BAND_SLOT
+    sta f:BAND_PHASE
+    sta f:BAND_KIND
+    sta f:BAND_OWN
+    sta f:BAND_MSG
+    rtl
+.endproc
+
+; From `stamp_window_at`: the window's tilemap and palette are the ROM's
+; again —a map's load, a battle, a big picture, a System—: what was up is
+; gone, and made again if it still shows. Keeps X and Y.
+.proc band_lost
+.a8
+.i16
+    php
+    sep #$20
+.a8
+    lda #BK_NONE
+    sta f:BAND_KIND
+    lda #BP_IDLE
+    sta f:BAND_PHASE
+    plp
+    rtl
+.endproc
+
+; Whether the band shows this frame: its slot's picture up, with a band,
+; under `PIC_HIDDEN`, and nothing that wins over it —a choice, a big
+; picture, or a message whose window it cannot share, `band_beside`—. The
+; carry set if it does. A8.
+.proc band_wanted
+.a8
+.i16
+    lda f:BAND_SLOT
+    beq no
+    dec a
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda f:PIC_IMG, x
+    cmp #PIC_NONE
+    beq gone
+    lda f:PIC_PAL, x
+    and #PIC_BAND
+    beq gone
+    lda f:PIC_TRANS, x
+    cmp #PIC_HIDDEN
+    bcs no
+    lda pick_active
+    bne no
+    lda f:BIG_FLAGS
+    lsr a                       ; BIG_ON
+    bcs no
+    lda msg_state
+    ora msg_open
+    beq yes
+    jsr band_beside
+    bcc no
+yes:
+    sec
+    rts
+gone:
+    lda #0
+    sta f:BAND_SLOT
+no:
+    clc
+    rts
+.endproc
+
+; The carry set if the band can stay with a message's window up: its own
+; palette —not the window's, 0, nor 1, which a face's HDMA writes on the
+; window's lines— and its lines all above or all below the window's
+; eighty. A8; keeps X and Y.
+.proc band_beside
+.a8
+.i16
+    lda f:BAND_PAL
+    cmp #2
+    bcc no
+    phx
+    lda f:MSG_PLACE
+    and #MSG_WHERE
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    asl a                       ; four bytes per position
+    tax
+    sep #$20
+.a8
+    lda f:BAND_TOP
+    clc
+    adc f:BAND_ROWS
+    asl a
+    asl a
+    asl a                       ; the line past the band
+    cmp f:place_rows + 0, x     ; where the window starts
+    bcc beside
+    beq beside
+    lda f:place_rows + 0, x
+    clc
+    adc #(TEXT_WINDOW_ROWS * 8)
+    sta f:BAND_T                ; the line past the window
+    lda f:BAND_TOP
+    asl a
+    asl a
+    asl a
+    cmp f:BAND_T
+    bcs beside
+    plx
+no:
+    clc
+    rts
+beside:
+    plx
+    sec
+    rts
+.endproc
+
+; The camera as one word, to tell whether it moved: ShowWindow's. A16 out.
+.proc band_camera
+.a8
+    rep #$20
+.a16
+    lda scroll_y
+    inc a
+    xba
+    eor f:screen_x
+    rts
+.endproc
+
+; The carry set if the camera is at rest on the 8-pixel grid: the screen's
+; cells are then the layer's, as they were last frame. A8.
+.proc band_at_rest
+.a8
+    lda f:screen_x
+    and #7
+    bne moving
+    lda scroll_y
+    inc a
+    and #7
+    bne moving
+    jsr band_camera
+.a16
+    cmp f:BAND_CAM
+    sep #$20
+.a8
+    bne moving
+    sec
+    rts
+moving:
+    clc
+    rts
+.endproc
+
+; Every frame, from `pic_tick`: what the band's rows have to carry, and the
+; row in `BAND_BUF` made —read by the vblank and the cells put over it, or
+; the cells alone—. A8.
+.proc band_tick
+.a8
+.i16
+    phx
+    phy
+    jsr band_wanted
+    bcs wanted
+    ; Off: the vblank takes it off, if it is up and nothing else is under
+    ; way —a read or a put it finds unwanted, it drops—.
+    lda f:BAND_PHASE
+    cmp #BP_READ_DONE
+    beq drop
+    cmp #BP_MAKE
+    bne not_ours
+drop:
+    lda #BP_IDLE
+    sta f:BAND_PHASE
+not_ours:
+    lda f:BAND_PHASE
+    bne camera
+    lda f:BAND_KIND
+    beq camera
+    lda #BP_HIDE
+    sta f:BAND_PHASE
+    bra camera
+wanted:
+    lda f:BAND_PHASE
+    cmp #BP_READ_DONE
+    beq read
+    cmp #BP_MAKE
+    beq make
+    cmp #BP_IDLE
+    bne camera                  ; the vblank's turn
+    ; What the rows have to carry: the layer at rest, the cells alone
+    ; otherwise.
+    jsr band_at_rest
+    lda #BK_CELLS
+    bcc kind
+    lda #BK_LAYER
+kind:
+    cmp f:BAND_KIND
+    beq camera                  ; up already
+    sta f:BAND_WANT
+    lda #0
+    sta f:BAND_RROW
+    lda f:BAND_WANT
+    cmp #BK_LAYER
+    beq to_read
+make:
+    jsr band_blank
+    jsr band_overlay
+    lda #BP_PUT
+    sta f:BAND_PHASE
+    bra camera
+to_read:
+    lda #BP_READ
+    sta f:BAND_PHASE
+    bra camera
+read:
+    ; The layer's row is in: still at rest where it was read, the cells
+    ; over it; moved since, it says nothing, and the rows are made again.
+    jsr band_at_rest
+    bcs still
+    lda #BP_IDLE
+    sta f:BAND_PHASE
+    bra camera
+still:
+    jsr band_overlay
+    lda #BP_PUT
+    sta f:BAND_PHASE
+camera:
+    jsr band_camera
+.a16
+    sta f:BAND_CAM
+    sep #$20
+.a8
+    ply
+    plx
+    rtl
+.endproc
+
+; `BAND_BUF` with nothing: 32 words, word 0 the empty cell, as
+; ShowWindow's. A8.
+.proc band_blank
+.a8
+    rep #$20
+.a16
+    ldx #64
+    lda #0
+clear:
+    dex
+    dex
+    sta f:BAND_BUF, x
+    bne clear                   ; the flags are `dex`'s
+    sep #$20
+.a8
+    rts
+.endproc
+
+; The picture's cells on the row `BAND_RROW` over `BAND_BUF`: each cell is
+; its column, its row on the screen and its word. A8.
+.proc band_overlay
+.a8
+    lda f:BAND_TOP
+    clc
+    adc f:BAND_RROW
+    sta f:BAND_U                ; the screen's row being made
+    lda f:BAND_COUNT
+    sta f:BAND_T
+    rep #$20
+.a16
+    lda f:BAND_CELLS
+    tay
+    sep #$20
+.a8
+cell:
+    lda f:BAND_T
+    beq done
+    dec a
+    sta f:BAND_T
+    tyx
+    lda f:picture_data + 1, x   ; the row
+    cmp f:BAND_U
+    bne next
+    rep #$20
+.a16
+    lda f:picture_data, x       ; the column
+    and #$001F
+    asl a
+    pha                         ; where it goes in `BAND_BUF`
+    lda f:picture_data + 2, x   ; the word
+    plx
+    sta f:BAND_BUF, x
+    sep #$20
+.a8
+next:
+    iny
+    iny
+    iny
+    iny
+    bra cell
+done:
+    rts
+.endproc
+
+; In the vblank, from `flush_video` when no message is up: the band's row
+; read, put up, or the band taken off, and its HDMA. The carry set when it
+; is on the screen: `flush_video` has nothing more to do for the window.
+; Keeps X and Y.
+.proc band_vblank
+.a8
+.i16
+    phx
+    phy
+    ; Something that wins over it: off now, whatever was under way.
+    lda pick_active
+    bne lose
+    lda f:BIG_FLAGS
+    lsr a                       ; BIG_ON
+    bcs lose
+    lda msg_state               ; a message being composed, if the window
+    beq phases                  ; it will open leaves the band its lines
+    jsr band_beside
+    bcs phases
+lose:
+    jsr band_hide
+    lda #BP_IDLE
+    sta f:BAND_PHASE
+    bra off
+phases:
+    jsr band_phase
+    lda f:BAND_KIND
+    beq off
+    ; On the screen: its colours —the tint may have written over a free
+    ; palette—, its tables if a message's are there, the camera for the
+    ; map's stretches, and the channels on while the vblank lasts.
+    jsr band_colours
+    bit HVBJOY
+    bpl tables_done             ; past the vblank: next one
+    lda f:BAND_OWN
+    bne tables_done
+    jsr band_tables
+    lda #1
+    sta f:BAND_OWN
+tables_done:
+    rep #$20
+.a16
+    lda f:screen_x
+    sta hdma_ofs_map
+    lda scroll_y
+    sta hdma_ofs_map + 2
+    sep #$20
+.a8
+    jsl f:pano_hdma
+    lda f:BIG_FLAGS
+    and #BIG_WAVE_ON
+    ora #HDMA_WINDOW
+    ora f:PANO_HDMA
+    bit HVBJOY
+    bpl on
+    sta HDMAEN
+on:
+    ply
+    plx
+    sec
+    rtl
+off:
+    ply
+    plx
+    clc
+    rtl
+.endproc
+
+; In the vblank, from `flush_video` while a message's window is up, after
+; it set the camera: the band's row read or put, or the band taken off if
+; it cannot share the window's lines, its colours, and the window's tables
+; built again when the band came or went since they were. Keeps X and Y.
+.proc band_with_window
+.a8
+.i16
+    php
+    phx
+    phy
+    sep #$20
+.a8
+    lda pick_active
+    bne lose
+    jsr band_beside
+    bcs phases
+lose:
+    jsr band_hide
+    lda #BP_IDLE
+    sta f:BAND_PHASE
+    bra tables
+phases:
+    jsr band_phase
+    lda f:BAND_KIND
+    beq tables
+    jsr band_colours
+tables:
+    ; Whether the window's tables carry it: `band_run` says so in
+    ; `BAND_MSG` as they are built.
+    lda f:BAND_KIND
+    beq want
+    lda #1
+want:
+    cmp f:BAND_MSG
+    beq done
+    bit HVBJOY
+    bpl done                    ; past the vblank: next one
+    jsl f:msg_hdma_build
+done:
+    ply
+    plx
+    plp
+    rtl
+.endproc
+
+; The vblank's step: a row read, a row put, or the band off. A8.
+.proc band_phase
+.a8
+.i16
+    lda f:BAND_PHASE
+    cmp #BP_READ
+    bne not_read
+    jmp band_read
+not_read:
+    cmp #BP_PUT
+    bne not_put
+    jmp band_put
+not_put:
+    cmp #BP_HIDE
+    bne done
+    jsr band_hide
+    lda #BP_IDLE
+    sta f:BAND_PHASE
+done:
+    rts
+.endproc
+
+; From `flush_video`, in the vblank in which a message's window appears:
+; the band off, its palette the window's again, unless it can share the
+; screen with the window. Keeps X and Y.
+.proc band_off
+.a8
+.i16
+    php
+    phx
+    phy
+    sep #$20
+.a8
+    jsr band_beside
+    bcs done
+    jsr band_hide
+    lda #BP_IDLE
+    sta f:BAND_PHASE
+done:
+    ply
+    plx
+    plp
+    rtl
+.endproc
+
+; Off the screen: `flush_video` turns the HDMA off, and palette 0 gets the
+; window's colours back if the band had it. A8.
+.proc band_hide
+.a8
+    lda f:BAND_KIND
+    beq hidden
+    lda #BK_NONE
+    sta f:BAND_KIND
+    lda f:BAND_PAL
+    bne hidden                  ; a free one: nobody else's
+    ; The window's, from entry 1, as `window_swap_upload` writes them.
+    lda #1
+    sta CGADD
+    rep #$20
+.a16
+    lda f:WINDOW_NOW + WS_CGRAM
+    inc a
+    inc a
+    sta A1T0L
+    lda #((CGRAM_BASE - 1) * 2)
+    sta DAS0L
+    sep #$20
+.a8
+    lda f:WINDOW_NOW + WS_CGRAM + 2
+    sta A1B0
+    stz DMAP0
+    lda #<CGDATA
+    sta BBAD0
+    lda #$01
+    sta MDMAEN
+hidden:
+    rts
+.endproc
+
+; The band's fifteen colours, from entry 1 of its palette. A8.
+.proc band_colours
+.a8
+    lda f:BAND_PAL
+    asl a
+    asl a
+    asl a
+    asl a
+    inc a
+    sta CGADD
+    rep #$20
+.a16
+    lda f:BAND_COLORS
+    clc
+    adc #.loword(picture_data) + 2
+    sta A1T0L
+    lda #15 * 2
+    sta DAS0L
+    sep #$20
+.a8
+    lda #^picture_data
+    sta A1B0
+    stz DMAP0
+    lda #<CGDATA
+    sta BBAD0
+    lda #$01
+    sta MDMAEN
+    rts
+.endproc
+
+; The window's tilemap's word address, from `MSG_SC`: where the map has it,
+; or where a big picture moved it. A16 out.
+.proc band_tilemap
+.a8
+    rep #$20
+.a16
+    lda f:MSG_SC
+    and #$00FC
+    xba
+    rts
+.endproc
+
+; The layer's row under the band's row `BAND_RROW`, into `BAND_BUF`, if it
+; fits in this vblank: from the column under the screen's left edge, in two
+; pieces where the layer's two screens meet. ShowWindow's `sw_read_rows`.
+; A8.
+.proc band_read
+.a8
+.i16
+    jsl f:vblank_line
+.a16
+    cmp #BAND_ROW_LATEST + 1
+    sep #$20
+.a8
+    bcc fits
+    rts                         ; next vblank
+fits:
+    lda #$80
+    sta VMAIN
+    lda #$81                    ; from the PPU to the RAM, two registers
+    sta DMAP0
+    lda #<VMDATALREAD
+    sta BBAD0
+    lda #^BAND_BUF
+    sta A1B0
+    rep #$20
+.a16
+    lda #.loword(BAND_BUF)
+    sta A1T0L
+    lda f:BAND_TOP
+    clc
+    adc f:BAND_RROW
+    and #$00FF
+    pha                         ; the screen's row
+    lda scroll_y
+    inc a
+    lsr a
+    lsr a
+    lsr a
+    clc
+    adc 1, s
+    and #31
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    sta 1, s                    ; the row's first word in a screen
+    lda f:screen_x
+    lsr a
+    lsr a
+    lsr a
+    and #63
+    sta f:BAND_T                ; the column
+    and #31
+    sta f:BAND_U                ; inside its screen
+    lda f:BAND_T
+    and #32
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a                       ; the screen: $400 words each
+    sta f:BAND_V
+    clc
+    adc 1, s
+    adc f:BAND_U
+    adc #VRAM_ABOVE_MAP
+    sta VMADDL
+    jsr prefetched
+    lda #32
+    sec
+    sbc f:BAND_U
+    asl a
+    sta DAS0L
+    sep #$20
+.a8
+    lda #$01
+    sta MDMAEN
+    rep #$20
+.a16
+    lda f:BAND_V
+    eor #$0400                  ; the other screen, from its left edge
+    clc
+    adc 1, s
+    adc #VRAM_ABOVE_MAP
+    sta VMADDL
+    jsr prefetched
+    pla
+    lda f:BAND_U
+    asl a
+    beq one_piece               ; zero bytes would be 64 KB
+    sta DAS0L                   ; `A1T0L` went on past the first piece
+    sep #$20
+.a8
+    lda #$01
+    sta MDMAEN
+one_piece:
+    sep #$20
+.a8
+    lda #BP_READ_DONE
+    sta f:BAND_PHASE
+    rts
+; After writing VMADD for a read, the word read and thrown away: see
+; `prefetched` in message_layer.s. A16, which it keeps.
+prefetched:
+.a16
+    sep #$20
+.a8
+    lda VMDATALREAD
+    lda VMDATALREAD + 1
+    rep #$20
+.a16
+    rts
+.endproc
+
+; The row in `BAND_BUF` up, to row `BAND_PLANE_ROW + BAND_RROW` of the
+; window's tilemap, if it fits in this vblank; after the last, the band is
+; what `BAND_WANT` said, from the next frame. A8.
+.proc band_put
+.a8
+.i16
+    jsl f:vblank_line
+.a16
+    cmp #BAND_ROW_LATEST + 1
+    sep #$20
+.a8
+    bcc fits
+    rts                         ; next vblank
+fits:
+    lda #$80
+    sta VMAIN
+    lda f:BAND_RROW
+    rep #$20
+.a16
+    and #$00FF
+    clc
+    adc #BAND_PLANE_ROW
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a                       ; 32 words a row
+    sta f:BAND_T
+    jsr band_tilemap
+.a16
+    clc
+    adc f:BAND_T
+    sta VMADDL
+    lda #.loword(BAND_BUF)
+    sta A1T0L
+    lda #64
+    sta DAS0L
+    sep #$20
+.a8
+    lda #^BAND_BUF
+    sta A1B0
+    lda #$01
+    sta DMAP0
+    lda #<VMDATAL
+    sta BBAD0
+    lda #$01
+    sta MDMAEN
+    ; The next row, or the band done.
+    lda f:BAND_RROW
+    inc a
+    sta f:BAND_RROW
+    cmp f:BAND_ROWS
+    beq last
+    lda f:BAND_WANT
+    cmp #BK_LAYER
+    beq to_read
+    lda #BP_MAKE
+    bra next
+to_read:
+    lda #BP_READ
+next:
+    sta f:BAND_PHASE
+    rts
+last:
+    lda f:BAND_WANT
+    sta f:BAND_KIND
+    lda #BP_IDLE
+    sta f:BAND_PHASE
+    rts
+.endproc
+
+; The band's scroll in `hdma_ofs_band`: none sideways, and the screen's line
+; L shows the tilemap's line `vofs + 1 + L`, which has to be
+; `L + 8 * (BAND_PLANE_ROW - BAND_TOP)`. A8.
+.proc band_scroll
+.a8
+    rep #$20
+.a16
+    lda #0
+    sta hdma_ofs_band
+    lda #BAND_PLANE_ROW
+    sec
+    sbc f:BAND_TOP
+    asl a
+    asl a
+    asl a
+    dec a
+    and #$00FF
+    sta hdma_ofs_band + 2
+    sep #$20
+.a8
+    rts
+.endproc
+
+; The HDMA's tables with no message up: the map above the band, the band,
+; the map below; the masks at none —the objects show on the band's lines—.
+; In the vblank. A8.
+.proc band_tables
+.a8
+.i16
+    jsr band_scroll
+    ldx #0
+    ldy #0
+    lda f:BAND_TOP
+    asl a
+    asl a
+    asl a
+    sta f:BAND_T
+    lda #0
+    jsr band_stretch
+    lda f:BAND_ROWS
+    asl a
+    asl a
+    asl a
+    sta f:BAND_T
+    lda #1
+    jsr band_stretch
+    lda f:BAND_TOP
+    clc
+    adc f:BAND_ROWS
+    asl a
+    asl a
+    asl a
+    sta f:BAND_T
+    lda #<LINES
+    sec
+    sbc f:BAND_T
+    sta f:BAND_T
+    lda #0
+    jsr band_stretch
+    lda #0
+    sta hdma_sc, x              ; the ends
+    sta hdma_ofs, y
+    ; The channels: 1 and 2 at their tables, as `build_hdma` left them, 3
+    ; and 6 at no mask.
+    lda #<BG2HOFS
+    sta BBAD2
+    lda #<WOBJSEL
+    sta BBAD3
+    lda #<W12SEL
+    sta BBAD6
+    ldx #.loword(mask_none)
+    stx A1T3L
+    stx A1T6L
+    lda #^mask_none
+    sta A1B3
+    sta A1B6
+    rts
+.endproc
+
+; `BAND_T` lines of kind A —0 the map's, 1 the band's—, into `hdma_sc` at
+; X and `hdma_ofs` at Y, which it leaves past them, in entries of at most
+; 127. A8.
+.proc band_stretch
+.a8
+.i16
+    pha
+more:
+    lda f:BAND_T
+    beq done
+    cmp #128
+    bcc last
+    lda #127
+last:
+    sta hdma_sc, x
+    sta hdma_ofs, y
+    lda f:BAND_T
+    sec
+    sbc hdma_sc, x
+    sta f:BAND_T
+    lda 1, s
+    beq map_kind
+    lda f:MSG_SC
+    sta hdma_sc + 1, x
+    rep #$20
+.a16
+    lda #.loword(hdma_ofs_band)
+    bra kind_done
+map_kind:
+.a8
+    lda #>VRAM_ABOVE_MAP | MAP_LAYOUT
+    sta hdma_sc + 1, x
+    rep #$20
+.a16
+    lda #.loword(hdma_ofs_map)
+kind_done:
+    sta hdma_ofs + 1, y
+    sep #$20
+.a8
+    inx
+    inx
+    iny
+    iny
+    iny
+    bra more
+done:
+    pla
+    rts
+.endproc
+
+; From `msg_hdma_build`, before its stretches: whether they carry the band
+; —up, and beside the window—, from line 0. Its own tables are gone. Keeps
+; X and Y.
+.proc band_msg_start
+.a8
+.i16
+    php
+    sep #$20
+.a8
+    lda #0
+    sta f:BAND_OWN
+    sta f:BAND_MSG
+    sta f:BAND_AT
+    sta f:BAND_MOK
+    lda f:BAND_KIND
+    beq done
+    jsr band_beside
+    bcc done
+    lda #1
+    sta f:BAND_MOK
+    jsr band_scroll
+done:
+    plp
+    rtl
+.endproc
+
+; From `run_emit`, with a stretch of A lines of kind `MSG_RUN_KIND` at X and
+; Y: if it is the map's and the band's lines are inside it, it goes out
+; here as the map, the band and the map, and the carry is set; if not, A is
+; kept, and the carry clear. Either way the line is counted. A8.
+.proc band_run
+.a8
+.i16
+    pha                         ; the lines
+    lda f:BAND_MOK
+    beq to_plain
+    lda f:MSG_RUN_KIND
+    beq of_the_map
+to_plain:
+    jmp plain
+of_the_map:
+    lda f:BAND_TOP
+    asl a
+    asl a
+    asl a
+    cmp f:BAND_AT
+    bcc to_plain                ; it starts above this stretch
+    sta f:BAND_V                ; where it starts
+    lda f:BAND_ROWS
+    asl a
+    asl a
+    asl a
+    clc
+    adc f:BAND_V
+    sta f:BAND_V + 1            ; where it ends
+    lda f:BAND_AT
+    clc
+    adc 1, s
+    cmp f:BAND_V + 1
+    bcc to_plain                ; it ends below this stretch
+    sta f:BAND_U                ; where the stretch ends
+    lda f:BAND_V
+    sec
+    sbc f:BAND_AT
+    sta f:BAND_T
+    lda #0
+    jsr band_stretch
+    lda f:BAND_V + 1
+    sec
+    sbc f:BAND_V
+    sta f:BAND_T
+    lda #1
+    jsr band_stretch
+    lda f:BAND_U
+    sec
+    sbc f:BAND_V + 1
+    sta f:BAND_T
+    lda #0
+    jsr band_stretch
+    lda #1
+    sta f:BAND_MSG
+    pla
+    clc
+    adc f:BAND_AT
+    sta f:BAND_AT
+    sec
+    rtl
+plain:
+    lda 1, s
+    clc
+    adc f:BAND_AT
+    sta f:BAND_AT
+    pla
+    clc
+    rtl
+.endproc
+
+.popseg
+
+.pushseg
+.segment "BSS"
+; The band's scroll, which the HDMA's `hdma_ofs` points at on its lines: in
+; bank 0 with the others, `hdma_ofs_window`'s.
+hdma_ofs_band: .res 4
+.popseg
+
+.endif

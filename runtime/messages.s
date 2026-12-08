@@ -149,6 +149,9 @@ with_plane:
     jsl f:sw_lost               ; and the windows up, drawn again over it: a
                                 ; map, a big picture, a System. show_window.s
 .endif
+.ifdef BAND_PICTURES
+    jsl f:band_lost             ; and the band's rows, made again: band.s
+.endif
     rts
 .endproc
 

@@ -734,6 +734,26 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
         out.constant("SHOW_WINDOW_SLOTS", r.window_slots);
         out.line("");
     }
+    // Only in a cartridge with some picture shown as a band of BG2: one
+    // without gets the same `.inc` and runtime as before. The band takes the
+    // rows of the window's tilemap ShowWindow takes, so a game does not get
+    // both. See band.s.
+    let bands = r
+        .maps
+        .iter()
+        .filter_map(|m| m.pictures.as_ref())
+        .any(|p| p.images.iter().any(|i| i.band.is_some()));
+    if bands {
+        if r.window_slots > 0 {
+            return Err(Bad::new(
+                "pictures as a band of BG2 and ShowWindow take the same rows of the \
+                 window's tilemap: a game does not get both",
+            ));
+        }
+        out.line("; Some picture is shown as a band of BG2. See band.s.");
+        out.constant("BAND_PICTURES", 1);
+        out.line("");
+    }
     // Only in a test cartridge that asks for it: the probe costs cycles in
     // every vblank, so the ROM that gets played does not carry it. See
     // `vblank_probe` in vblank.s.
@@ -1296,6 +1316,12 @@ pub const PICTURE_ENTRY: usize = 16;
 /// picture_far.s, which builds the object's attributes with it.
 pub const PICTURE_BEHIND: u8 = 0x10;
 
+/// The bit of an entry's palette byte that shows the picture as a band of
+/// BG2 and not as objects: `PIC_BAND` in the runtime's band.s. Its palette
+/// is then a background one, its objects its cells and its entry's bytes 12
+/// and 13 its first row and how many: see [`picture_tables`].
+pub const PICTURE_BAND: u8 = 0x20;
+
 /// The pictures each map carries, as the console reads them with
 /// `lda f:picture_data, x`: `picture_maps` has a word per map, the offset of
 /// its block in `picture_data`, or 0 if it carries none. A map's block is
@@ -1318,6 +1344,12 @@ pub const PICTURE_BEHIND: u8 = 0x10;
 ///     word  the first tile again, so drawing needs the entry alone
 ///     four bytes of nothing, so an entry is a shift away
 /// ```
+///
+/// A picture shown as a band of BG2 —`PictureImage::band`— has
+/// PICTURE_BAND in its palette byte, whose palette is then a background
+/// one, counted from 0; its objects are its cells, the screen's column and
+/// row and the word BG2 shows there; and the first two of the four bytes
+/// of nothing are the screen's first row it takes and how many.
 ///
 /// All in one `.block` each, so the offsets are sixteen bits and a colour
 /// pointer never crosses a bank.
@@ -1360,14 +1392,33 @@ pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>)
                         image.palette_index
                     ))
                 })?;
-            let entry = picture_entry(
-                &mut data,
-                image,
-                &mut colors_of,
-                palette | if image.behind_map { PICTURE_BEHIND } else { 0 },
-                [base[0], base[1], 0, 0],
-                &whose,
-            )?;
+            let entry = match image.band {
+                // A band's colours are a background palette's: never shared
+                // with a sprite palette of the same number.
+                Some([top, rows]) => {
+                    let byte = |v: i64| {
+                        u8::try_from(v).map_err(|_| whose(format!("a band's row {v}")))
+                    };
+                    let mut own = image.clone();
+                    own.palette_index = BAND_COLORS_KEY + i as i64;
+                    picture_entry(
+                        &mut data,
+                        &own,
+                        &mut colors_of,
+                        palette | PICTURE_BAND,
+                        [base[0], base[1], byte(top)?, byte(rows)?],
+                        &whose,
+                    )?
+                }
+                None => picture_entry(
+                    &mut data,
+                    image,
+                    &mut colors_of,
+                    palette | if image.behind_map { PICTURE_BEHIND } else { 0 },
+                    [base[0], base[1], 0, 0],
+                    &whose,
+                )?,
+            };
             let at = entries + i * PICTURE_ENTRY;
             data[at..at + PICTURE_ENTRY].copy_from_slice(&entry);
         }
@@ -1377,6 +1428,10 @@ pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>)
     }
     Ok((words_le(starts.iter().map(|&s| u32::from(s))), data))
 }
+
+/// Where `picture_tables` keys a band's colours, past any sprite palette's
+/// index: a band's are its own.
+const BAND_COLORS_KEY: i64 = 1 << 16;
 
 /// One picture's objects and its palette's colours, added to `data`, and
 /// its entry —see [`picture_tables`]—, whose offsets are indices of `data`.
@@ -4986,6 +5041,7 @@ mod tests {
             palette: vec![[31, 0, 0]],
             palette_index,
             behind_map: false,
+            band: None,
         };
         let set = |name: &str, images| crate::request::CommonSet {
             name: name.into(),

@@ -105,11 +105,21 @@ palettes:
 .ifdef veil_maps
     jsl f:veil_clear            ; and the veil: see veil.s
 .endif
+.ifdef BAND_PICTURES
+    jsl f:band_clear            ; and the band: band.s
+.endif
 .ifdef SHOW_WINDOW_SLOTS
     jsl f:sw_clear              ; and the windows, which RM2k's pictures are
 .endif
     rtl
 .endproc
+
+.ifdef BAND_PICTURES
+; `pic_entry` for band.s, in another bank.
+pic_entry_l:
+    jsr pic_entry
+    rtl
+.endif
 
 ; The entry of picture A8 in the loaded map's table, in X; the carry set if
 ; the map carries none. Leaves A at eight bits.
@@ -240,6 +250,9 @@ placed:
     lda f:picture_data + 5, x
     plx
     sta f:PIC_PAL, x
+.ifdef BAND_PICTURES
+    jsl f:band_take             ; a band's picture takes the band: band.s
+.endif
     lda f:PIC_IMG, x
     cmp #$80
     bcc own
@@ -986,6 +999,9 @@ next:
 test:
     cpx pic_last
     bne each
+.ifdef BAND_PICTURES
+    jsl f:band_tick             ; and what the band shows: band.s
+.endif
     rtl
 .endproc
 
@@ -1323,6 +1339,11 @@ each:
     lda f:PIC_TRANS, x
     cmp #PIC_HIDDEN
     bcs next
+.ifdef BAND_PICTURES
+    lda f:PIC_PAL, x
+    and #PIC_BAND
+    bne next                    ; a band's: no objects. band.s
+.endif
     phx
     jsr pic_draw
     plx

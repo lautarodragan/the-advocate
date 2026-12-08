@@ -328,6 +328,10 @@ no_upload:
     jsl f:msg_opened
     lda #1
     sta msg_open
+.ifdef BAND_PICTURES
+    jsl f:band_off              ; the band gives the window its place, or
+                                ; shares the screen with it: band.s
+.endif
     ; The tables for where this window goes, which `msg_start` decided: here
     ; and not there because the previous window may still be on screen this
     ; frame, and the HDMA reads its tables while it draws.
@@ -348,6 +352,9 @@ no_finished:
     sta hdma_ofs_map + 2
     sep #$20
 .a8
+.ifdef BAND_PICTURES
+    jsl f:band_with_window      ; and a band beside the window: band.s
+.endif
     jsl f:pano_hdma             ; BG2 is the panorama's in mode 3
     ; And the big picture's wave, if there is one: its flag is its channel.
     lda f:BIG_FLAGS
@@ -368,6 +375,12 @@ no_finished:
     sta HDMAEN
     bra on
 no_window:
+.ifdef BAND_PICTURES
+    ; Or a picture's band, which takes the window's HDMA when no message
+    ; does: see band.s.
+    jsl f:band_vblank
+    bcs on
+.endif
 .ifdef SHOW_WINDOW_SLOTS
     ; Or the game's windows, which take the window's HDMA when no message
     ; does: see show_window.s.

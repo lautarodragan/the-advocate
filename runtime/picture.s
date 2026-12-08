@@ -220,6 +220,11 @@ each:
     bcc next
     cmp #PIC_HIDDEN
     bcs next
+.ifdef BAND_PICTURES
+    lda f:PIC_PAL, x
+    and #PIC_BAND
+    bne next                    ; a band's has no objects to mix: band.s
+.endif
     lda #$02                    ; CGWSEL: add the subscreen, always
     sta CGWSEL
     lda #$50                    ; CGADSUB: add, halved, on the objects

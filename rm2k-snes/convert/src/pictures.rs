@@ -35,11 +35,14 @@
 //! The pixels are `rm2k-snes-images`'.
 
 use crate::fail::{Result, Stop};
-use crate::game::GameMap;
+use crate::game::{Command, GameMap};
 use crate::images;
 use rm2k_project::outln;
 use rm2k_project::Project;
-use rm2k_snes_events::codes::{CHANGE_PBG, MOVE_PICTURE, SHOW_PICTURE, TINT_SCREEN};
+use rm2k_snes_events::codes::{
+    CHANGE_PBG, ERASE_PICTURE, INPUT_NUMBER, MOVE_PICTURE, SHOW_CHOICE, SHOW_MESSAGE,
+    SHOW_PICTURE, TINT_SCREEN,
+};
 use rm2k_snes_events::registry::PictureKey;
 use rm2k_snes_events::request::{BackgroundPlane, Picture, Place};
 use rm2k_snes_mapdata::request::{self, PictureImage};
@@ -1301,6 +1304,9 @@ struct Shown {
     palette: usize,
     name: String,
     info: Converted,
+    /// As a band of BG2, its first row on the screen and how many: see
+    /// [`BAND_SLIVERS`]. None as objects.
+    band: Option<[i64; 2]>,
 }
 
 /// How far a colour of a picture may land from its own when it shares a
@@ -1328,6 +1334,10 @@ fn share_palettes(shown: &mut [Shown], tinted: &[i64]) -> Vec<Vec<[u8; 3]>> {
     // Whose each palette is: None for anyone's, or a toned number's.
     let mut owners: Vec<Option<i64>> = Vec::new();
     for s in shown.iter_mut() {
+        if s.band.is_some() {
+            // Its own colours, in a background palette: see `band_words`.
+            continue;
+        }
         let own = s.info.palette.clone();
         let owner = tinted.contains(&s.number).then_some(s.number);
         let found = palettes
@@ -1399,7 +1409,7 @@ fn cell_at(info: &Converted, x: i64, y: i64) -> Vec<i64> {
     for py in 0..8 {
         for px in 0..8 {
             let (x, y) = (x + px, y + py);
-            cell.push(if y < info.height && x < info.width {
+            cell.push(if y >= 0 && x >= 0 && y < info.height && x < info.width {
                 info.indices[y as usize][x as usize]
             } else {
                 0
@@ -1478,6 +1488,31 @@ impl Bank {
         out
     }
 
+    /// The picture as a band of BG2: each 8x8 cell of the screen's grid it
+    /// inks, `(column, row, piece)` on the console's screen. Its corner is
+    /// where the console shows it, which a band's never leaves: see
+    /// [`Bands`].
+    fn cut_band(&mut self, info: &Converted) -> Vec<(i64, i64, Piece)> {
+        let mut out = Vec::new();
+        let (first_col, first_row) = (info.x.div_euclid(8), info.y.div_euclid(8));
+        let last_col = (info.x + info.width - 1).div_euclid(8);
+        let last_row = (info.y + info.height - 1).div_euclid(8);
+        for row in first_row.max(0)..=last_row.min(HEIGHT / 8 - 1) {
+            for col in first_col.max(0)..=last_col.min(WIDTH / 8 - 1) {
+                let cell = cell_at(info, col * 8 - info.x, row * 8 - info.y);
+                if cell.iter().all(|&v| v == 0) {
+                    continue;
+                }
+                let at = self.cells.iter().position(|c| *c == cell).unwrap_or_else(|| {
+                    self.cells.push(cell);
+                    self.cells.len() - 1
+                });
+                out.push((col, row, Piece::Cell(at)));
+            }
+        }
+        out
+    }
+
     /// Where each distinct cell goes, from the pictures' base: the blocks
     /// fill rows of the name grid four to a row, and the cells go first in
     /// what the last row of blocks leaves free to its right, then after it.
@@ -1535,6 +1570,166 @@ impl Bank {
     }
 }
 
+/// A picture wider than this many slivers at its widest line, as the
+/// objects cut it, goes as a band of BG2 if it can —see [`Bands`] and
+/// `band.s` in the runtime—. Past 18 it leaves fewer than 16 of the line's
+/// [`LINE_SLIVERS`], room for fewer than four characters —a 32x32 object,
+/// four each— on its lines. Vampires Dawn's place titles that the objects
+/// cut take 20 to 32, and its shortest, which leave four, 12 to 17
+/// (2026-12-08, in the task
+/// `a-picture-too-wide-for-the-objects-shows-as-a-band-of-bg2`).
+pub const BAND_SLIVERS: i64 = 18;
+
+/// The rows of the window's tilemap past the message's two planes, which a
+/// band takes: a picture that inks more on the screen's grid stays objects.
+pub const BAND_ROWS: i64 = 12;
+
+/// Which pictures of a map can go as a band of BG2, from its commands and
+/// its test pages': one placed by constants on the screen and never moved
+/// elsewhere —a `MovePicture` of its number that changes no more than its
+/// transparency and its tone—, nor zoomed, nor shown with a message in its
+/// list while it is up, since a message takes the band's place: Zounds'
+/// signs are read under one. What the common events do to it is not
+/// looked at: a `MovePicture` of theirs leaves it where it is.
+#[derive(Debug, Default)]
+pub struct Bands {
+    /// Each `MovePicture`: its number, whether by variables, its x, y and
+    /// zoom.
+    moves: Vec<(i64, bool, i32, i32, i32)>,
+    /// The numbers up while a message runs.
+    talked: BTreeSet<i64>,
+}
+
+impl Bands {
+    pub fn scan<'a>(lists: impl IntoIterator<Item = &'a [Command]>) -> Bands {
+        let mut bands = Bands::default();
+        for list in lists {
+            let mut up = BTreeSet::new();
+            for c in list {
+                let p = |i: usize| c.parameters.get(i).copied().unwrap_or(0);
+                match c.code {
+                    SHOW_PICTURE => {
+                        up.insert(i64::from(p(0)));
+                    }
+                    ERASE_PICTURE => {
+                        up.remove(&i64::from(p(0)));
+                    }
+                    MOVE_PICTURE => {
+                        bands.moves.push((i64::from(p(0)), p(1) != 0, p(2), p(3), p(5)));
+                    }
+                    SHOW_MESSAGE | SHOW_CHOICE | INPUT_NUMBER => {
+                        bands.talked.extend(up.iter().copied());
+                    }
+                    _ => {}
+                }
+            }
+        }
+        bands
+    }
+
+    /// Whether `key`'s picture can go as a band, as far as its commands go.
+    pub fn allows(&self, key: &Key) -> bool {
+        let Some((x, y)) = key.at else {
+            return false;
+        };
+        let number = i64::from(key.number);
+        !key.by_variable
+            && !key.map_fixed
+            && !key.with_map
+            && !key.screen_on_map
+            && !key.behind_map
+            && key.zoom == 100
+            && !self.talked.contains(&number)
+            && self
+                .moves
+                .iter()
+                .filter(|m| m.0 == number)
+                .all(|&(_, by_variable, mx, my, zoom)| {
+                    !by_variable && (mx, my) == (x, y) && zoom == key.zoom
+                })
+    }
+}
+
+/// A band's cells to the words BG2 shows: each its tile in the map's
+/// sprite bank —from `base`, after [`narrow`]—, reached past BG2's base,
+/// which wraps at 32K words, with its palette and the layer above's
+/// priority; and the palette, into each band's `palette_index`. The palette
+/// is the first background one past the map's colours, if the layer
+/// above's leave it, or else 0, the window's, if the window leaves it all
+/// fifteen colours: `CGRAM_BASE` at 16. A map that gives a band neither, or
+/// whose layout leaves its tiles out of BG2's reach, stops the conversion:
+/// [`BAND_SLIVERS`] says which pictures want one.
+pub fn band_words(
+    images: &mut [PictureImage],
+    base: i64,
+    layout: &rm2k_snes_mapdata::vram::Layout,
+    colors: (i64, i64, i64),
+    whose: &str,
+) -> Result<()> {
+    if images.iter().all(|i| i.band.is_none()) {
+        return Ok(());
+    }
+    // The map's colours start where the window's end, and end `used` later;
+    // the layer above's palettes start at `above_first`.
+    let (used, budget, above_first) = colors;
+    let window_end = above_first * 16 - budget;
+    let free = (window_end + used + 15).div_euclid(16);
+    let palette = if free < above_first {
+        free
+    } else if window_end == 16 {
+        0
+    } else {
+        crate::stop!(
+            "{whose}: a picture as a band of BG2 and no background palette for it: \
+             the map's colours take up to palette {}, the layer above's start at {above_first}, \
+             and the window leaves palette 0 {} colours",
+            free - 1,
+            window_end - 1
+        );
+    };
+    for image in images.iter_mut().filter(|i| i.band.is_some()) {
+        for object in &mut image.objects {
+            let tile = base + (object[2] & TILE_BITS);
+            let word = (i64::from(layout.sprites.base) + 16 * tile - i64::from(layout.above.base))
+                .rem_euclid(0x8000)
+                / 16;
+            if word >= 1024 {
+                crate::stop!(
+                    "{whose}: a band's tile {tile} of the sprite bank is past BG2's reach \
+                     in layout {}",
+                    layout.name
+                );
+            }
+            object[2] = word | palette << 10 | BAND_PRIORITY;
+        }
+        image.palette_index = palette;
+    }
+    Ok(())
+}
+
+/// The priority bit of a band's cells: the layer above's, over the hero.
+const BAND_PRIORITY: i64 = 0x2000;
+
+/// The slivers the console draws on a line: 8-pixel columns of objects,
+/// which is what a picture spends of the characters' room on its lines.
+pub const LINE_SLIVERS: i64 = 34;
+
+/// How many slivers the busiest line of a picture cut as [`Bank::cut`] cuts
+/// it takes: four on each line of a 32x32 object, one on each of an 8x8.
+fn widest(cut: &[(i64, i64, Piece)]) -> i64 {
+    let mut lines = BTreeMap::new();
+    for &(_, dy, piece) in cut {
+        let (side, slivers) = match piece {
+            Piece::Block(_) => (OBJ, OBJ_SIDE),
+            Piece::Cell(_) => (8, 1),
+        };
+        for y in dy..dy + side {
+            *lines.entry(y).or_insert(0) += slivers;
+        }
+    }
+    lines.into_values().max().unwrap_or(0)
+}
+
 /// A picture whose file is missing, that does not fit the plane, or whose
 /// number is past the console's slots, is left out, and its commands are
 /// accepted without being done.
@@ -1544,6 +1739,7 @@ pub fn for_map(
     tinted: &[i64],
     whose: &str,
     cropped: &Cropped,
+    bands: Option<&Bands>,
 ) -> Result<Option<ForMap>> {
     let mut slots: Vec<i64> = Vec::new();
     let mut shown: Vec<Shown> = Vec::new();
@@ -1602,6 +1798,7 @@ pub fn for_map(
             palette: 0,
             name: name.to_string(),
             info,
+            band: None,
         });
     }
     if shown.is_empty() {
@@ -1613,9 +1810,41 @@ pub fn for_map(
     for s in shown.iter_mut() {
         s.slot = slots.iter().position(|n| *n == s.number).unwrap() as u8;
     }
+    // Each one as objects, or, if it is too wide for them and can, as a band:
+    // see [`BAND_SLIVERS`]. Before the palettes are shared: a band's colours
+    // go in a background palette of their own, and take no sprite one.
+    for s in shown.iter_mut() {
+        let slivers = widest(&Bank::default().cut(&s.info));
+        let band = Bank::default().cut_band(&s.info);
+        let rows = band.iter().map(|c| c.1);
+        let (top, bottom) = (rows.clone().min().unwrap_or(0), rows.max().unwrap_or(0));
+        let goes = slivers > BAND_SLIVERS
+            && bands.is_some_and(|b| b.allows(&s.key))
+            && !band.is_empty()
+            && bottom - top < BAND_ROWS;
+        let name = crate::text::quoted(&s.name);
+        if goes {
+            outln!(
+                "  {whose}: the picture {name} takes {slivers} of a line's {LINE_SLIVERS} slivers \
+                 at its widest: a band of BG2, rows {top} to {bottom}"
+            );
+            s.band = Some([top, bottom - top + 1]);
+        } else {
+            outln!(
+                "  {whose}: the picture {name} takes {slivers} of a line's {LINE_SLIVERS} slivers \
+                 at its widest: objects"
+            );
+        }
+    }
     let palettes = share_palettes(&mut shown, tinted);
     let mut bank = Bank::default();
-    let cuts: Vec<Vec<(i64, i64, Piece)>> = shown.iter().map(|s| bank.cut(&s.info)).collect();
+    let cuts: Vec<Vec<(i64, i64, Piece)>> = shown
+        .iter()
+        .map(|s| match s.band {
+            Some(_) => bank.cut_band(&s.info),
+            None => bank.cut(&s.info),
+        })
+        .collect();
     let cell_tiles = bank.cell_tiles();
     let (cells, tiles) = bank.tiles();
     let mut images = Vec::new();
@@ -1636,9 +1865,13 @@ pub fn for_map(
                 .iter()
                 .map(|&(dx, dy, piece)| [dx, dy, bank.word(piece, &cell_tiles)])
                 .collect(),
-            palette: palettes[palette].clone(),
+            palette: match s.band {
+                Some(_) => s.info.palette.clone(),
+                None => palettes[palette].clone(),
+            },
             palette_index: palette as i64,
             behind_map: s.key.behind_map,
+            band: s.band,
         });
         objects += cut.len();
     }
@@ -2339,6 +2572,118 @@ mod tests {
     }
 
     #[test]
+    fn the_widest_line_counts_four_slivers_a_block_and_one_a_cell() {
+        // Two blocks side by side, and under the second one a cell: the
+        // blocks' lines take eight, the cell's line one.
+        let cut = [
+            (0, 0, Piece::Block(0)),
+            (32, 0, Piece::Block(1)),
+            (40, 32, Piece::Cell(0)),
+        ];
+        assert_eq!(widest(&cut), 8);
+        // A cell on a block's lines adds to them.
+        assert_eq!(widest(&[(0, 0, Piece::Block(0)), (64, 24, Piece::Cell(0))]), 5);
+        assert_eq!(widest(&[]), 0);
+    }
+
+    #[test]
+    fn a_band_is_cut_on_the_screen_s_grid() {
+        // 16x9 at (4, 3): one pixel at its corner and one at its far
+        // corner. On the screen's grid the first is in cell (0, 0), the
+        // second, at (19, 11), in cell (2, 1).
+        let mut picture = info(16, 9, vec![[0, 0, 0]], &[(0, 0, 1), (15, 8, 1)]);
+        picture.x = 4;
+        picture.y = 3;
+        let mut bank = Bank::default();
+        let cut = bank.cut_band(&picture);
+        assert_eq!(cut, [(0, 0, Piece::Cell(0)), (2, 1, Piece::Cell(1))]);
+        // The first pixel lands at (4, 3) of its cell, the second at (3, 3).
+        assert_eq!(bank.cells[0][3 * 8 + 4], 1);
+        assert_eq!(bank.cells[1][3 * 8 + 3], 1);
+        // Off the screen's left edge: what is past it is left out.
+        picture.x = -12;
+        assert_eq!(Bank::default().cut_band(&picture), [(0, 1, Piece::Cell(0))]);
+    }
+
+    #[test]
+    fn a_band_is_a_picture_placed_by_constants_never_moved_nor_talked_over() {
+        use crate::game::Command;
+        let c = |code: i32, parameters: &[i32]| Command {
+            code,
+            indent: 0,
+            string: String::new(),
+            parameters: parameters.to_vec(),
+        };
+        let key = |number: i32| Key {
+            key: PictureKey {
+                number,
+                name: "Title".into(),
+                zoom: 100,
+                transparent_color: true,
+                map_fixed: false,
+                by_variable: false,
+                at: Some((160, 120)),
+            },
+            ..Key::default()
+        };
+        let fades = [
+            c(SHOW_PICTURE, &[20, 0, 160, 120, 0, 100, 100]),
+            // Only its transparency: it stays where it is.
+            c(MOVE_PICTURE, &[20, 0, 160, 120, 0, 100, 0]),
+            c(ERASE_PICTURE, &[20]),
+            // A message after it is erased says nothing of it.
+            c(SHOW_MESSAGE, &[]),
+            c(SHOW_PICTURE, &[5, 0, 160, 120, 0, 100, 0]),
+            c(SHOW_MESSAGE, &[]),
+            c(MOVE_PICTURE, &[7, 0, 100, 120, 0, 100, 0]),
+        ];
+        let bands = Bands::scan([&fades[..]]);
+        assert!(bands.allows(&key(20)));
+        assert!(!bands.allows(&key(5)), "a message while it is up");
+        assert!(!bands.allows(&key(7)), "moved elsewhere");
+        let mut zoomed = key(20);
+        zoomed.key.zoom = 50;
+        assert!(!bands.allows(&zoomed));
+        let mut by_variables = key(20);
+        by_variables.key.at = None;
+        by_variables.key.by_variable = true;
+        assert!(!bands.allows(&by_variables));
+    }
+
+    #[test]
+    fn a_band_takes_a_free_background_palette_or_the_window_s() {
+        use rm2k_snes_mapdata::vram::LAYOUTS;
+        let layout = |name: &str| LAYOUTS.iter().find(|l| l.name == name).unwrap();
+        let band = || PictureImage {
+            half: [120, 18],
+            objects: vec![[1, 12, SMALL_BIT | 3]],
+            palette: vec![[31, 0, 0]],
+            palette_index: 0,
+            behind_map: false,
+            band: Some([12, 1]),
+        };
+        // The window to 16, the map's colours 40 of them, the layer above
+        // from palette 6: palette 4 is free. BG2 at $6000 reaches the
+        // sprites at $0000 from its tile 512.
+        let window = layout("WINDOW");
+        let mut images = [band()];
+        band_words(&mut images, 64, window, (40, 6 * 16 - 16, 6), "map 1").unwrap();
+        let tile = (i64::from(window.sprites.base) + 16 * 67 - i64::from(window.above.base))
+            .rem_euclid(0x8000)
+            / 16;
+        assert_eq!(images[0].objects[0][2], tile | 4 << 10 | BAND_PRIORITY);
+        assert_eq!(images[0].palette_index, 4);
+        // No free one: palette 0, if the window leaves it whole.
+        let mut images = [band()];
+        band_words(&mut images, 64, window, (96, 7 * 16 - 16, 7), "map 1").unwrap();
+        assert_eq!(images[0].palette_index, 0);
+        // Not even that: a window that ends at 13 keeps the conversion from
+        // going on.
+        let mut images = [band()];
+        assert!(band_words(&mut images, 64, window, (99, 7 * 16 - 13, 7), "map 1").is_err());
+    }
+
+    #[test]
     fn cells_without_blocks_start_at_the_base_and_four_blocks_leave_no_gap() {
         let mut bank = Bank {
             blocks: vec![Vec::new(); 4],
@@ -2358,6 +2703,7 @@ mod tests {
             palette: 0,
             name: String::new(),
             info: info(8, 8, palette, &[(0, 0, 1), (1, 0, 2)]),
+            band: None,
         };
         let fifteen = || (0..15).map(|k| [k, 0, 0]).collect::<Vec<_>>();
         let mut pictures = vec![

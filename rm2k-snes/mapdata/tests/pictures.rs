@@ -28,6 +28,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 palette: vec![[31, 0, 0], [0, 31, 0]],
                 palette_index: 0,
                 behind_map: false,
+                band: None,
             },
             PictureImage {
                 half: [-1, 4],
@@ -35,6 +36,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 palette: vec![[1, 2, 3]],
                 palette_index: 1,
                 behind_map: true,
+                band: None,
             },
             // A third that shares the first one's palette.
             PictureImage {
@@ -43,6 +45,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 palette: vec![[31, 0, 0], [0, 31, 0]],
                 palette_index: 0,
                 behind_map: false,
+                band: None,
             },
         ],
     });

@@ -158,6 +158,9 @@ store:
     phy
     sep #$20
 .a8
+.ifdef BAND_PICTURES
+    jsl f:band_msg_start        ; whether the stretches carry a band: band.s
+.endif
     ; Whatever the arrow's cells say now is not known: this runs when a
     ; window appears and when a big picture moves its tilemap, which is
     ; stamped again without the arrow. `msg_arrow` writes them next vblank.
@@ -355,6 +358,11 @@ no_swap:
 .proc run_emit
 .a8
 .i16
+.ifdef BAND_PICTURES
+    jsl f:band_run              ; the map's, cut around a band: band.s
+    bcc more
+    rts
+.endif
 more:
     cmp #0                      ; for the flags: the callers come with any
     beq done

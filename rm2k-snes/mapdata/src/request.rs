@@ -360,6 +360,12 @@ pub struct PictureImage {
     pub palette_index: i64,
     #[serde(default)]
     pub behind_map: bool,
+    /// For one shown as a band of BG2 —`band.s` in the runtime—, the
+    /// screen's first row it takes and how many: its objects are then its
+    /// cells, each the screen's column and row and the word BG2 shows
+    /// there, and its palette is a background one. See `picture_tables`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub band: Option<[i64; 2]>,
 }
 
 /// `emit`: everything the cartridge carries, from every domain.

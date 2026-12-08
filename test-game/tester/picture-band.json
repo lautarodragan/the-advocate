@@ -1,0 +1,10 @@
+{
+  "event_commands": [
+    {"code": "ShowPicture", "parameters": [20, 0, 160, 120, 0, 100, 100, 1, 100, 100, 100, 100, 0, 0], "string": "Banner"},
+    {"code": "MovePicture", "parameters": [20, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 10, 1]},
+    {"code": "CallEvent", "parameters": [0, 4, 0]},
+    {"code": "JumpToLabel", "parameters": [1]},
+    {"code": "ErasePicture", "parameters": [20]},
+    {"code": "Label", "parameters": [1]}
+  ]
+}

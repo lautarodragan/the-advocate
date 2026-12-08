@@ -427,7 +427,7 @@ cases = ["lock-hero", "lock-hero-route", "lock-hero-talks", "tram-fixed",
 [[tester.group]]
 label = "Pictures"
 cases = ["picture-two", "picture-hue", "picture-variable", "picture-map",
-         "picture-battle", "picture-menu", "postcard"]
+         "picture-battle", "picture-menu", "postcard", "picture-band"]
 
 [[tester.group]]
 label = "Big pictures"
