@@ -154,9 +154,9 @@ PAUSE_FRAMES        = {PAUSE_FRAMES}
 ; The top bit of the flags byte of the opcodes that write a
 ; variable: whether the write asks for the page refresh. The
 ; converter resolves it by looking at which variables this map's
-; page conditions look at. See VAR_REFRESH in events.py: without
-; this half of Lashe City ran at 30 frames. VAR_SLOT is the highest
-; slot.
+; page conditions look at; VAR_SLOT is the highest slot. See
+; VAR_REFRESH in events.py: without this half of
+; Lashe City ran at 30 frames.
 VAR_REFRESH = ${VAR_REFRESH:02X}
 VAR_SLOT     = ${VAR_SLOT_MAX:04X}
 ANIM_ENTRY = {ANIM_ENTRY_BYTES}
