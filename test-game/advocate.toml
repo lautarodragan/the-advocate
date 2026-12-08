@@ -26,8 +26,9 @@ test = []
 
 # The tools demand a cartridge called `release` with every case: here only
 # `nothing`, the game as it boots. What used to be cases is played, from the
-# meadow's tester —see `hub.toml`—, and `terrace` and `grove` are
-# `test-vblank`'s alone, the same teleports as the guide's.
+# meadow's tester —see `hub.toml`—, and `terrace`, `grove` and
+# `face-sides` are `test-vblank`'s alone, the first two the same teleports
+# as the guide's.
 # With its title, as every RM2k game: "New Game" is how a test starts and
 # "Continue" how it loads —see `tests/play.py`—. Its picture, `Title/`, does
 # not fit in VRAM at 8 bits, so the title takes the 4bpp path on its own:
@@ -40,7 +41,7 @@ maps = "game"
 test_graphics = []
 flags = []
 cases = "all"
-excluded_cases = ["terrace", "grove"]
+excluded_cases = ["terrace", "grove", "face-sides"]
 
 # The terrace, map 9, and the grove, map 43, with `--vblank-probe`: the ROM
 # leaves in RAM on which vblank line each of the message window's lines
@@ -50,15 +51,16 @@ excluded_cases = ["terrace", "grove"]
 # because the ROM that gets played does not carry the probe —it costs
 # every vblank a few lines—, and because the grove carries the layer above
 # under its boxes only in a cartridge whose boxes type no colour, which
-# `release` does —the tester's `colours`—; the clearing, map 4, is only
-# somewhere to start.
+# `release` does —the tester's `colours`—; the clearing, map 4, is
+# somewhere to start, and where `face-sides` shows its three boxes, a face
+# on one side, on the other and none, for `tests/test_face_sides.py`.
 [cartridges.test-vblank]
 start_map = 4
 party = []
 maps = [4, 9, 43]
 test_graphics = []
 flags = ["--no-title", "--vblank-probe"]
-cases = ["terrace", "grove"]
+cases = ["terrace", "grove", "face-sides"]
 excluded_cases = []
 
 # A port that turns L and R's speed off, `--no-speed-keys`: the hero always

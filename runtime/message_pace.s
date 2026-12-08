@@ -214,6 +214,7 @@ typing:
 .proc msg_pace_tick
 .a8
 .i16
+    jsr msg_face_fill           ; a face's colours, when asked: message_face.s
     ; Nothing composing, nothing to do: it is every frame of the game.
     lda f:msg_state
     beq done
