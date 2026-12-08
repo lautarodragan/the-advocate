@@ -312,6 +312,11 @@ to = [70, 10, 9, 3]
 [[guide.map]]
 label = "Shadows"
 to = [71, 10, 9, 3]
+# At the flight's west end, facing east: the three that flee from him in
+# sight, the ten wanderers far east out of it.
+[[guide.map]]
+label = "Flight"
+to = [72, 3, 7, 2]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -362,7 +367,8 @@ cases = ["garden", "showcase", "empty-map", "lantern", "big-narrow-map",
 label = "Hero and keys"
 cases = ["key-long-form", "key-wait-for-a", "key-wait-for-all",
          "key-wait-for-dir", "speed", "speed-saved", "screen-of-hero",
-         "screen-of-events", "flash-leader", "autofire", "autofire-stand"]
+         "screen-of-events", "flash-leader", "autofire", "autofire-stand",
+         "shapeshift"]
 
 [[tester.group]]
 label = "Letters"

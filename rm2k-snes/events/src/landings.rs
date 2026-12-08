@@ -38,7 +38,8 @@
 //! `RecallToLocation`—. A **parallel** page or common event is not walked:
 //! it does not keep running there, it goes on in the same frame on its own
 //! map —see `op_teleport` in the runtime—, and its graphics are its own
-//! map's, or dropped in a parallel common event, as before.
+//! map's, or dropped in a parallel common event, as before: but for the
+//! associations, at the same index in every map's table.
 //!
 //! [`MapEvents::after_jump`]: crate::pages::MapEvents::after_jump
 
@@ -298,6 +299,25 @@ impl Landings {
         self.table(map)
             .iter()
             .position(|(c, i)| c == charset && *i == index)
+    }
+
+    /// The index of an association —see [`crate::indices::associations`]—:
+    /// the same in every map's table, so it is what a body without a map
+    /// can give an actor, parallel or not.
+    pub fn index_of_association(&self, charset: &str, index: i32) -> Option<usize> {
+        self.associations
+            .iter()
+            .position(|(c, i)| c == charset && *i == index)
+    }
+
+    /// Only the associations, for a parallel common event's body: it gets
+    /// no landings —see the module—, but the associations are at the same
+    /// index in every map's table.
+    pub fn associations_only(&self) -> Landings {
+        Landings {
+            associations: self.associations.clone(),
+            ..Default::default()
+        }
     }
 
     /// The index of a graphic a common event's body gives before jumping:

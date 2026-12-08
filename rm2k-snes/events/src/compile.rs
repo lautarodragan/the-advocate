@@ -5309,10 +5309,18 @@ fn command(
             if !(0 < q(0) && q(0) < 256) {
                 return cannot();
             }
-            let Some(graphics) = ctx.graphics.as_deref_mut() else {
-                return cannot();
+            // A common event's body has no map's table, and runs on any
+            // map: it numbers the graphic among the associations, which
+            // every map's table starts with —since 2026-12-07 the common
+            // events' are gathered too: Vampires Dawn's wolf and bat—.
+            let chosen = match (ctx.graphics.as_deref_mut(), ctx.landings) {
+                (Some(graphics), _) => graphics.index_capped(&cmd.string, p[1]),
+                (None, Some(l)) => l
+                    .index_of_association(&cmd.string, p[1])
+                    .filter(|&k| k < ROUTE_GFX_MAX),
+                (None, None) => None,
             };
-            let Some(chosen) = graphics.index_capped(&cmd.string, p[1]) else {
+            let Some(chosen) = chosen else {
                 return cannot();
             };
             Ok(vec![OP_ACTOR_SPRITE, q(0) as u8, chosen as u8])
