@@ -10,6 +10,16 @@
 .proc battle_run
 .a8
 .i16
+    ; The battle's own far RAM comes with the map's grid in it: zero, as
+    ; snes9x's WRAM was at the first battle in the pool. See `BATTLETOP` in
+    ; far_ram.s.
+    ldx #0
+    lda #0
+clear_top:
+    sta f:__BATTLETOP_RUN__, x  ; far: there is no long `stz`
+    inx
+    cpx #__BATTLETOP_SIZE__
+    bne clear_top
     rep #$20
 .a16
     lda #BATTLE_SEED

@@ -855,7 +855,7 @@ BA_RES_AGI    = 7               ; and agility, as the modifiers go
 BA_RES_MAX    = BA_COMB_MAX * 6
 .assert BA_MDEF = BA_MATK + 2 && BA_MSPI = BA_MATK + 4 && BA_MAGI = BA_MATK + 6, error, "ba_mod tells the parameter by its modifier's place"
 .pushseg
-.segment "FARBSS"
+.segment "BATTLETOP"
 ba_res_who:   .res BA_RES_MAX
 ba_res_what:  .res BA_RES_MAX
 ba_res_value: .res 2 * BA_RES_MAX

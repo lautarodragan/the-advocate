@@ -58,6 +58,23 @@
 .pushseg
 .segment "FARBSS": far
 .popseg
+
+; **The battle's own far RAM**, `BATTLETOP`: what lives only while a battle
+; lasts goes there and not in `FARBSS`, since 2026-12-07, when Vampires
+; Dawn's 600 variables did not fit in the pool with it. It is the top of the
+; grid's first half —an area of the `.cfg` over `GRIDLO`'s, `BATTLETOP` in
+; rm2k-snes/cartridge/src/banks.rs—, which the battle borrows whole: the
+; battlers below it (`SCN_BATTLERS`, which battle_scene.s asserts stops
+; under it), and `back_from_battle` decompresses the grid over both. So a
+; tenant here is one **no code reads or writes outside `battle_run`**: not
+; the map, not `op_battle` before the fade, not `battle_start` after it, not
+; a menu. `battle_run` zeroes it first, since it comes with the map's grid
+; in it. It is declared `far` here, as `FARBSS` is, so its labels carry the
+; bank `$7E` and the code that names them does not change.
+.pushseg
+.segment "BATTLETOP": far
+.popseg
+.import __BATTLETOP_RUN__, __BATTLETOP_SIZE__ ; the `.cfg`'s `define`
 ;
 ; **What the game sizes is declared in far_ram_game.s**, after the
 ; cartridge's `.inc` says how big it is: the names stay here, with their
@@ -346,7 +363,7 @@ BA_PAGE_DONE  = FAR_PAGE + 16   ; TROOP_PAGE_MAX bytes: already ran this turn
 ; added, on 2026-09-28: one block of $20 bytes, with a sixteen-bit address,
 ; like the rest of the battle.
 .pushseg
-.segment "FARBSS"
+.segment "BATTLETOP"
 far_ba_turn: .res $1B
 .popseg
 BA_TURN       = .loword(far_ba_turn)    ; word: the turn, `Game_Party::GetTurns`
@@ -562,7 +579,7 @@ BA_ONE     = FAR_BATTLE + 96      ; the combatants, BA_BYTES each
 ; changes. **Outside `FAR_BATTLE`**, in a block of its own. Like everything in the battle, with a sixteen-bit address and the
 ; data bank at $7E.
 .pushseg
-.segment "FARBSS"
+.segment "BATTLETOP"
 far_ba_mrevived: .res 6
 .popseg
 BA_MREVIVED = .loword(far_ba_mrevived)
@@ -587,7 +604,7 @@ BA_MTEXT      = BA_MBUF_LINES * BA_MBUF_MAX
 BA_MLINES_MAX = 4               ; the window's four
 BA_MBUF_BYTES = BA_MTEXT + 4 + 4 * BA_MBUF_LINES + 10 + 3 * BA_MLINES_MAX
 .pushseg
-.segment "FARBSS"
+.segment "BATTLETOP"
 far_ba_mbuf: .res BA_MBUF_BYTES
 .popseg
 BA_MBUF       = .loword(far_ba_mbuf)    ; RM2k's lines, BA_MBUF_MAX letters each
@@ -1262,7 +1279,7 @@ LZ2_BANK       = LZ2_TRAMPOLINE_LIT + $04        ; the output bank
 ; $7E. `ba_vic_start` writes all of them on winning and nobody reads them
 ; before, so there is no need to set them to anything at startup.
 .pushseg
-.segment "FARBSS"
+.segment "BATTLETOP"
 far_ba_vic: .res 8
 .popseg
 BA_VIC        = .loword(far_ba_vic)
@@ -1283,7 +1300,7 @@ BA_VIC_END    = BA_VIC + 8
 ; its page can list them. Like `BA_VIC`, with a sixteen-bit address, and
 ; `ba_vic_drop` writes them on winning before anyone reads them.
 .pushseg
-.segment "FARBSS"
+.segment "BATTLETOP"
 far_ba_drop: .res 1 + 2 * BA_ENEMIES_MAX
 .popseg
 BA_DROP       = .loword(far_ba_drop)

@@ -245,8 +245,10 @@ pub fn scenes_asm(out: &mut Inc, scene: &Scene, used: &[i64], msu: bool) -> Resu
 /// How many bytes of battlers a troop can have, the distinct ones together:
 /// the place the console decompresses them into, which is the grid's in
 /// bank $7E —the battle borrows it, and `back_from_battle` decompresses the
-/// grid again—. The runtime checks it against its own with `.assert`.
-pub const BATTLERS_CAP: usize = 0x8000;
+/// grid again—, but its top two kilobytes: the battle's own far RAM, the
+/// `BATTLETOP` area of rm2k-snes-cartridge, since 2026-12-07. The runtime
+/// checks it against its own with `.assert`.
+pub const BATTLERS_CAP: usize = 0x7800;
 
 #[cfg(test)]
 mod tests {

@@ -257,6 +257,14 @@ pub const GRID_HIGH_START: usize = 0x7F8000;
 /// borrow while the map is not drawn.
 pub const LOAD_BUFFER_START: usize = 0x7F0000;
 
+/// The battle's own far RAM: the top of the grid's first half, above where a
+/// troop's battlers are decompressed —`BATTLERS_CAP` in rm2k-snes-mapdata,
+/// which is what is left under it, and the runtime `.assert`s they do not
+/// meet—. What its tenants take is said by the link, and what a troop's
+/// battlers take by the converter, which refuses one past the cap.
+pub const BATTLE_TOP_SIZE: usize = 0x800;
+pub const BATTLE_TOP_START: usize = GRID_START + HALF - BATTLE_TOP_SIZE;
+
 /// An area of the WRAM outside bank 0 that the linker places the runtime's
 /// RAM in, with its segments in the order `ld65` lays them out in it.
 pub struct WramArea {
@@ -264,6 +272,9 @@ pub struct WramArea {
     pub start: usize,
     pub size: usize,
     pub segments: &'static [&'static str],
+    /// Whether `ld65` exports its segments' `__<SEGMENT>_RUN__` and
+    /// `__<SEGMENT>_SIZE__`, for a runtime that walks one whole.
+    pub define: bool,
 }
 
 /// The WRAM past bank 0's, whole: what [`cfg`] declares and what
@@ -278,18 +289,37 @@ pub const WRAM_AREAS: &[WramArea] = &[
         start: FAR_POOL_START,
         size: FAR_POOL_SIZE,
         segments: &["FARBSS", "SWITCHES"],
+        define: false,
     },
     WramArea {
         name: "GRIDLO",
         start: GRID_START,
         size: HALF,
         segments: &["GRID"],
+        define: false,
     },
     WramArea {
         name: "LOADBUF",
         start: LOAD_BUFFER_START,
         size: HALF,
         segments: &["LOADBUF"],
+        define: false,
+    },
+    // The battle's own far RAM, over the top of the grid's first half: what
+    // lives only while a battle lasts, which the map's grid lends it as it
+    // lends the rest of the half to the battlers —`SCN_BATTLERS`, under
+    // [`BATTLE_TOP_START`]—, and `back_from_battle` decompresses the grid
+    // over it again. It is an area of its own over `GRIDLO`'s, so that its
+    // tenants are `.res` the linker places and not offsets written by hand;
+    // `ld65` does not mind two areas over the same bytes. Since 2026-12-07,
+    // when Vampires Dawn's 600 variables did not fit in the far pool with
+    // the battle's state in it. See `runtime/far_ram.s`.
+    WramArea {
+        name: "BATTLETOP",
+        start: BATTLE_TOP_START,
+        size: BATTLE_TOP_SIZE,
+        segments: &["BATTLETOP"],
+        define: true,
     },
     // `GRIDTOP` goes after the grid: the runtime sizes `GRIDHI` so that it
     // lands at the end of the half.
@@ -298,6 +328,7 @@ pub const WRAM_AREAS: &[WramArea] = &[
         start: GRID_HIGH_START,
         size: HALF,
         segments: &["GRIDHI", "GRIDTOP"],
+        define: false,
     },
 ];
 
@@ -1358,9 +1389,10 @@ pub fn cfg() -> String {
     for area in WRAM_AREAS {
         for segment in area.segments {
             segments.push(format!(
-                "{:<9} load = {}, type = bss;",
+                "{:<9} load = {}, type = bss{};",
                 format!("{segment}:"),
-                area.name
+                area.name,
+                if area.define { ", define = yes" } else { "" }
             ));
         }
     }
