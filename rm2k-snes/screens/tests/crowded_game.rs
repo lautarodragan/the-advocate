@@ -60,6 +60,7 @@ fn what_a_crowded_game_is_told() {
         text_rows: None,
         names: Vec::new(),
         debug: false,
+        maps: Vec::new(),
         slot_text_last: false,
     };
     let answer = convert::convert(&game(), &request).unwrap();
@@ -185,6 +186,7 @@ fn names_that_do_not_fit_in_the_bank_are_refused() {
         text_rows: None,
         names: Vec::new(),
         debug: false,
+        maps: Vec::new(),
         slot_text_last: false,
     };
     let bad = convert::convert(&game(), &request).unwrap_err();
