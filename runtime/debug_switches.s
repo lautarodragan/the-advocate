@@ -48,7 +48,7 @@
 ; run only when a page asks for a tint, a timer or a weather, and each is a
 ; `jsl` —four bytes— in bank 0. The counts, a read of `STAT77` in the NMI
 ; and their zeroing on entering a map: fifteen bytes of bank 0 and nine
-; cycles a frame, and the NMI's `jsl` only on a frame that went over. The rest lives in `FAR2` and `FAR3`, and only with the debug screen
+; cycles a frame, and the NMI's `jsl` only on a frame that went over. The rest lives in `FAR`, `FAR2` and `FAR4`, and only with the debug screen
 ; —`[debug] debug_screen`—: without it this file assembles nothing.
 
 .if ::DEBUG_SCREEN
@@ -83,10 +83,10 @@ DBG_KEPT_WEATHER = dbg_kept + 5
 ; **Split between three banks, and tight**: what the boot and the NMI call
 ; is in `FAR`, bank 1, entered through the fast mirror; what the commands
 ; and `save_game` call is in `FAR2`, and what only the screen calls is in
-; `FAR3`, next to it.
+; `FAR4`, next to it —in `FAR3` until 2026-12-09, with the screen—.
 ; No bank had room for all of it in every game: Sunset over Imdahl's
-; `FAR2` and Zounds' `FAR3` are the fullest —measure them with `just space`
-; before adding here—.
+; `FAR2` is the fullest —measure them with `just space` before adding
+; here—.
 .pushseg
 .segment "FAR"
 .a8
@@ -310,7 +310,7 @@ done:
 ; --- the page, next to the screen ----------------------------------------------
 
 .pushseg
-.segment "FAR3"
+.segment "FAR4"
 .a8
 .i16
 
@@ -430,8 +430,9 @@ timer_now_back:
 .popseg
 
 ; The page's tables, read with long addresses, in bank 1 and not next to
-; the code that reads them: `FAR3` is Zounds' fullest bank, and they are
-; data the screen reaches from anywhere.
+; the code that reads them: `FAR3`, where that code was until 2026-12-09,
+; was Zounds' fullest bank, and they are data the screen reaches from
+; anywhere.
 .pushseg
 .segment "FAR"
 dbg_off_bits:

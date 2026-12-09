@@ -52,12 +52,13 @@
 ; The geometry and the data are `rm2k-snes-screens`'s `debug_screen.rs`,
 ; which says how a page of names is laid out —`pages`—, and the data
 ; travels only in the `.msu`: see "What comes from the `.msu`" below. It
-; lives in `FAR3`, entered with `jsl` from `cm_from_menu` with the pause
-; menu's data bank, 0.
+; lives in `FAR4`, entered with `jsl` from `cm_from_menu` with the pause
+; menu's data bank, 0. In `FAR3` until 2026-12-09, when Desert Nightmare's
+; had 15 bytes left and the map's name on the state's page asked for more.
 
 .if ::DEBUG_SCREEN
 .pushseg
-.segment "FAR3"
+.segment "FAR4"
 .a8
 .i16
 
