@@ -37,7 +37,7 @@ def test_the_database_has_what_the_cases_assume():
     items = rules.section("items")
     for number in (ANTIDOTE, REMEDY):
         medicine = items[number]
-        assert medicine["type"] in (6, "medicine")
+        assert medicine["type"] == "medicine"
         assert not medicine.get("ko_only")
         assert not any(medicine.get(k) for k in (
             "recover_hp", "recover_hp_rate", "recover_sp", "recover_sp_rate")), \
@@ -46,7 +46,7 @@ def test_the_database_has_what_the_cases_assume():
     assert ids(items[REMEDY]["state_set"]) == [POISON, BLIND]
     cure = rules.section("skills")[CURE]
     assert ids(cure["state_effects"]) == [POISON]
-    assert cure["scope"] in (3, "ally")
+    assert cure["scope"] == "ally"
     assert rules.items_usable_in_battle([ANTIDOTE, REMEDY]) == [ANTIDOTE, REMEDY]
 
 

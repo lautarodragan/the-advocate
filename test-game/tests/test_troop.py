@@ -52,9 +52,9 @@ def page_of_the_switch(switch):
 def what_it_says(page):
     lines = []
     for cmd in page["event_commands"]:
-        if cmd["code"] in ("ShowMessage", 10110) and not lines:
+        if cmd["code"] == "ShowMessage" and not lines:
             lines.append(cmd["string"])
-        elif cmd["code"] in ("ShowMessage_2", 20110) and lines:
+        elif cmd["code"] == "ShowMessage_2" and lines:
             lines.append(cmd["string"])
         elif lines:
             break
@@ -65,7 +65,7 @@ def what_it_teaches(page):
     out = {}
     for cmd in page["event_commands"]:
         p = cmd.get("parameters", [])
-        if cmd["code"] in ("ChangeSkills", 10440) and p[0] == 1 \
+        if cmd["code"] == "ChangeSkills" and p[0] == 1 \
                 and p[1] == KAEL:
             out[p[4]] = p[2] == 0
     return out
@@ -75,7 +75,7 @@ def what_it_counts(page):
     values = {}
     for cmd in page["event_commands"]:
         p = cmd.get("parameters", [])
-        if cmd["code"] not in ("ControlVars", 10220):
+        if cmd["code"] != "ControlVars":
             continue
         assert p[0] == 0 and p[1] == p[2] and p[4] == 0, p
         if p[3] == 0:

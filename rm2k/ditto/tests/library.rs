@@ -3,8 +3,8 @@
 //!
 //! What it has to hold is that the two views are one document: the exact dump
 //! and the resolved view of the same game read into the same values. A
-//! consumer that reads the resolved view —every field written, enums as
-//! numbers— then gets liblcf's names and types, and not a model of its own.
+//! consumer that reads the resolved view —every field written, enums by
+//! name— then gets liblcf's names and types, and not a model of its own.
 //!
 //! The game is written here, so none of this needs a corpus. It carries what
 //! makes the two views differ: fields at their default and away from it, an
@@ -106,8 +106,8 @@ fn map() -> Map {
     let page = EventPage {
         id: 1,
         trigger: EventPageTrigger::Parallel,
-        // A value `enums.csv` does not name: the exact dump writes it as
-        // `{"Other": 9}` and the resolved view as `9`.
+        // A value `enums.csv` does not name: both views write it as
+        // `{"Other": 9}`.
         layer: EventPageLayers::Other(9),
         event_commands: vec![EventCommand {
             code: EventCommandCode::from_i32(10110),
@@ -252,6 +252,35 @@ fn a_map_reads_from_its_path() {
         std::fs::copy(resolved.join("maps").join(f), elsewhere.join(f)).unwrap();
     }
     assert_eq!(read_map(&elsewhere.join("Map0001.json")).unwrap(), map());
+}
+
+/// The resolved view writes an enum the way the exact dump does: by the name
+/// `enums.csv` gives it, and `{"Other": n}` for a value it does not name. A
+/// number there is a page's `4` or a command's `11110` that nobody reads
+/// without liblcf's tables.
+#[test]
+fn the_resolved_view_writes_the_enums_by_name() {
+    let tmp = Temp::new("library-enum-names");
+    let (exact, resolved) = both_views(&tmp);
+    for dir in [&exact, &resolved] {
+        let json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("maps").join("Map0001.json")).unwrap())
+                .unwrap();
+        let page = &json["events"][0]["pages"][0];
+        assert_eq!(page["trigger"], "parallel", "{}", dir.display());
+        assert_eq!(
+            page["layer"],
+            serde_json::json!({"Other": 9}),
+            "{}",
+            dir.display()
+        );
+        assert_eq!(
+            page["event_commands"][0]["code"],
+            "ShowMessage",
+            "{}",
+            dir.display()
+        );
+    }
 }
 
 /// An enum reads from each of the three shapes the JSON can hold it in, and

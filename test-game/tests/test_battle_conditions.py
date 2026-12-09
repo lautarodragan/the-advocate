@@ -50,7 +50,7 @@ def page_conditions(troop, switch):
              and p["condition"]["switch_a_id"] == switch]
     assert len(pages) == 1, pages
     return [c["parameters"][:3] for c in pages[0]["event_commands"]
-            if c["code"] == 13130]
+            if c["code"] == "ChangeMonsterCondition"]
 
 
 def test_the_conditions_are_what_they_say():
@@ -59,7 +59,7 @@ def test_the_conditions_are_what_they_say():
     charm = condition(CHARM)
     assert (charm["restriction"], charm["hold_turn"],
             charm["auto_release_prob"], charm["release_by_damage"]) \
-        in ((3, 4, 100, 100), ("attack_ally", 4, 100, 100))
+        == ("attack_ally", 4, 100, 100)
     assert charm["message_recovery"]
     barbs = condition(BARBS)
     assert (barbs["hold_turn"], barbs["auto_release_prob"],

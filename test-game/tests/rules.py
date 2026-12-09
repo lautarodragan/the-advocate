@@ -31,10 +31,12 @@ from rm2k_snes_harness import cartridge
 PARAM_MAX = 999
 HP_MAX = 999
 SP_MAX = 999
-# `lcf::rpg::Item::Type`, `rpg::Skill::Type` and `rpg::Skill::Scope`.
-ITEM_WEAPON, ITEM_MEDICINE, ITEM_SPECIAL = 1, 6, 9
-SKILL_NORMAL, SKILL_SWITCH = 0, 3
-SCOPE_ENEMY, SCOPE_ENEMIES, SCOPE_SELF, SCOPE_ALLY, SCOPE_PARTY = range(5)
+# `lcf::rpg::Item::Type`, `rpg::Skill::Type` and `rpg::Skill::Scope`, by the
+# names the dump writes them with: liblcf's.
+ITEM_WEAPON, ITEM_MEDICINE, ITEM_SPECIAL = "weapon", "medicine", "special"
+SKILL_NORMAL, SKILL_SWITCH = "normal", "switch"
+SCOPE_ENEMY, SCOPE_ENEMIES, SCOPE_SELF, SCOPE_ALLY, SCOPE_PARTY = (
+    "enemy", "enemies", "self", "ally", "party")
 # The variance a normal attack rolls with: `CalcNormalAttackEffect`.
 ATTACK_VARIANCE = 4
 
@@ -336,11 +338,11 @@ def enemy_actions(number):
     acts = []
     for a in sorted(section("enemies")[number]["actions"],
                     key=lambda a: a["id"]):
-        if a["condition_type"] != 0 or a["switch_on"] or a["switch_off"]:
+        if a["condition_type"] != "always" or a["switch_on"] or a["switch_off"]:
             continue
-        if a["kind"] == 0 and a["basic"] == 0:
+        if a["kind"] == "basic" and a["basic"] == "attack":
             acts.append((a["rating"], None))
-        elif (a["kind"] == 1 and a["skill_id"] in section("skills")
+        elif (a["kind"] == "skill" and a["skill_id"] in section("skills")
               and section("skills")[a["skill_id"]]["type"] == SKILL_NORMAL):
             acts.append((a["rating"], a["skill_id"]))
     if not acts:

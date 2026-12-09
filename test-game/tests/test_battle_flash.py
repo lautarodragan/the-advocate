@@ -48,7 +48,7 @@ def grove_page():
 def the_flash_command():
     """(r, g, b, strength, tenths, wait) of the Grove's `FlashScreen`."""
     (flash,) = [c for c in grove_page()["event_commands"]
-                if c["code"] == 11040]
+                if c["code"] == "FlashScreen"]
     return tuple(flash["parameters"])
 
 
@@ -56,7 +56,7 @@ def captain_pages():
     pages = rules.section("troops")[CAPTAIN_TROOP]["pages"]
     start = [p for p in pages if (p["condition"]["turn_a"],
                                   p["condition"]["turn_b"]) == (0, 0)][0]
-    end = [p for p in pages if any(c["code"] == 13410
+    end = [p for p in pages if any(c["code"] == "TerminateBattle"
                                    for c in p["event_commands"])][0]
     return start, end
 
@@ -66,10 +66,10 @@ def test_the_pages_are_what_they_say():
     assert (strength, wait) == (31, 1) and tenths > 0
     start, end = captain_pages()
     assert [c["parameters"][:4] for c in start["event_commands"]
-            if c["code"] == 11030] == [[100, 100, 100, 100]]
+            if c["code"] == "TintScreen"] == [[100, 100, 100, 100]]
     assert (end["condition"]["turn_a"], end["condition"]["turn_b"]) == (0, 10)
     codes = [c["code"] for c in end["event_commands"]]
-    assert codes[-2:] == [11030, 13410]
+    assert codes[-2:] == ["TintScreen", "TerminateBattle"]
     assert end["event_commands"][-2]["parameters"][:3] == [0, 0, 0]
 
 
