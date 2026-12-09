@@ -185,6 +185,9 @@ no_tiles:
     jsl f:cache_load + FAST     ; nor what the cache's do
     jsr still_touched           ; nor what the still ones that animate show
     jsl f:picc_reload           ; and the common events' pictures go up again
+.ifdef BAND_PICTURES
+    jsl f:lend_reload           ; and a title that borrows the cache's slots
+.endif
 
     ; The palette goes to the upper half of CGRAM, which is the sprites': 8
     ; starts at color 128.

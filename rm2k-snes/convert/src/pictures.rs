@@ -1759,6 +1759,90 @@ pub fn band_words(
     Ok(())
 }
 
+/// **The bands of a map whose bank has no room for them, in its cache's
+/// last slots while one shows**: `bands`, cut alone —see [`bands_alone`]—,
+/// with its tiles moved to the 4x4s of some of the cache's `slots`,
+/// sixteen to a slot; what the emission carries of them; and the cache's
+/// slots in a new order, the borrowed ones last, which is where the
+/// console lends them from. `None` if they would leave the cache no slot
+/// of its own, not enough of its slots are within BG2's reach in `layout`
+/// —see [`band_words`]—, or the map leaves them no background palette
+/// —[`band_palette`]—: then they stay out.
+///
+/// The slots are interchangeable —a row asks for any, by its key—, so
+/// which ones are last is the emission's to choose: the lowest in the bank
+/// first, because in a layout whose layer above has 256 tiles BG2 reaches
+/// only the first 256 of the bank, which every map that lends is in.
+///
+/// The slots go back to the cache when the picture goes; meanwhile the
+/// cache has fewer, and the furthest from the hero wait for one —"who
+/// waits" in the runtime's `cache_slots.s`—. Vampires Dawn's titles fade
+/// in on arrival and out a few seconds later, on maps whose cache fills
+/// the bank: Shannar's, map 150, borrows six of its thirteen (taro's (b),
+/// 2026-12-08, in the task `a-title-the-vram-cannot-hold-is-not-drawn`).
+pub fn lend(
+    bands: &ForMap,
+    slots: &[usize],
+    layout: &rm2k_snes_mapdata::vram::Layout,
+    colors: &BandColors,
+) -> Option<(Vec<PictureImage>, request::Lent, Vec<usize>)> {
+    let tiles = bands.tiles as usize;
+    let lent = tiles.div_ceil(SLOT_TILES);
+    if lent == 0
+        || lent >= slots.len()
+        || bands.images.iter().any(|i| i.band.is_none())
+        || band_palette(colors).is_none()
+    {
+        return None;
+    }
+    let reached = |block: usize| {
+        let last = block_tile(block as i64) + (OBJ_SIDE - 1) * GRID + OBJ_SIDE - 1;
+        (0..=last).all(|t| reach(t, layout).is_some())
+    };
+    let mut lowest: Vec<usize> = slots.iter().copied().filter(|&b| reached(b)).collect();
+    lowest.sort_unstable();
+    if lowest.len() < lent {
+        return None;
+    }
+    let borrowed = &lowest[..lent];
+    let mut order: Vec<usize> = slots
+        .iter()
+        .copied()
+        .filter(|b| !borrowed.contains(b))
+        .collect();
+    order.extend(borrowed);
+    let to_slot = |rel: i64| -> i64 {
+        let (slot, within) = (rel as usize / SLOT_TILES, rel % SLOT_TILES as i64);
+        block_tile(borrowed[slot] as i64) + (within / OBJ_SIDE) * GRID + within % OBJ_SIDE
+    };
+    let mut images = bands.images.clone();
+    for image in &mut images {
+        for object in &mut image.objects {
+            object[2] = to_slot(object[2] & TILE_BITS) | (object[2] & !TILE_BITS);
+        }
+    }
+    Some((
+        images,
+        request::Lent {
+            slots: lent,
+            cells: bands.cells.clone(),
+        },
+        order,
+    ))
+}
+
+/// The word BG2 shows sprite tile `tile` with, past its base in `layout`,
+/// if it reaches it: see [`band_words`].
+fn reach(tile: i64, layout: &rm2k_snes_mapdata::vram::Layout) -> Option<i64> {
+    let word = (i64::from(layout.sprites.base) + 16 * tile - i64::from(layout.above.base))
+        .rem_euclid(0x8000)
+        / 16;
+    (word < 1024).then_some(word)
+}
+
+/// The tiles of a slot of the cache: a 32x32 block's.
+const SLOT_TILES: usize = 16;
+
 /// The priority bit of a band's cells: the layer above's, over the hero.
 const BAND_PRIORITY: i64 = 0x2000;
 

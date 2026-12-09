@@ -322,6 +322,12 @@ to = [72, 3, 7, 2]
 [[guide.map]]
 label = "Throng"
 to = [73, 10, 2, 1]
+# The throng again, with a place title fading in on arrival as Vampires
+# Dawn's do: a band of BG2 the full bank has no room for, which borrows the
+# cache's last slots while it shows.
+[[guide.map]]
+label = "Pageant"
+to = [74, 10, 2, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

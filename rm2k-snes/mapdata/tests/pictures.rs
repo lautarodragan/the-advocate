@@ -3,7 +3,7 @@
 //! count and an entry per picture that says where its objects and its
 //! colours are.
 
-use rm2k_snes_mapdata::emit::{picture_tables, PICTURE_BEHIND, PICTURE_ENTRY};
+use rm2k_snes_mapdata::emit::{picture_tables, PICTURE_BAND, PICTURE_BEHIND, PICTURE_ENTRY};
 use rm2k_snes_mapdata::request::{self, MapPictures, Maps, PictureImage};
 use std::path::Path;
 
@@ -48,8 +48,10 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 band: None,
             },
         ],
+        lent: None,
     });
-    let (starts, data) = picture_tables(&maps).unwrap();
+    let (starts, data, lent) = picture_tables(&maps).unwrap();
+    assert!(lent.is_empty(), "nothing borrows the cache's slots");
     assert_eq!(starts.len(), 2 * maps.len());
     assert_eq!(word(&starts, 0), 0, "the first map carries none");
     let start = word(&starts, 2) as usize;
@@ -91,4 +93,44 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
         colors,
         "a shared palette's colours are there once"
     );
+}
+
+#[test]
+fn a_band_that_borrows_the_cache_s_slots_says_how_many_and_whose_tiles() {
+    let mut maps = maps().maps;
+    let cell = |c: u8| vec![c; 64];
+    maps[1].pictures = Some(MapPictures {
+        base: 0,
+        images: vec![PictureImage {
+            half: [128, 20],
+            objects: vec![[3, 12, 0x2000 | 300]],
+            palette: vec![[31, 0, 0]],
+            palette_index: 2,
+            behind_map: false,
+            band: Some([12, 2]),
+        }],
+        lent: Some(request::Lent {
+            slots: 2,
+            cells: vec![(0, cell(1)), (17, cell(2))],
+        }),
+    });
+    let (starts, data, lent) = picture_tables(&maps).unwrap();
+    let entry = word(&starts, 2) as usize + 3;
+    assert_eq!(data[entry + 5], 2 | PICTURE_BAND);
+    assert_eq!(
+        &data[entry + 12..entry + 16],
+        &[12, 2, 2, 0],
+        "rows, then two slots of blob 0"
+    );
+    assert_eq!(lent.len(), 1);
+    // Per slot a pose with every tile: its mask, then sixteen tiles of 32.
+    let pose = 2 + 16 * 32;
+    assert_eq!(lent[0].len(), 2 * pose);
+    assert_eq!(&lent[0][0..2], &[0xFF, 0xFF]);
+    assert_eq!(&lent[0][pose..pose + 2], &[0xFF, 0xFF]);
+    // Colour 1 in every pixel: bitplane 0 all set, the rest clear.
+    assert_eq!(&lent[0][2..4], &[0xFF, 0x00]);
+    // Tile 17 is the second slot's second, colour 2: bitplane 1 set.
+    let t17 = pose + 2 + 32;
+    assert_eq!(&lent[0][t17..t17 + 2], &[0x00, 0xFF]);
 }

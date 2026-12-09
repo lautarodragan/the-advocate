@@ -109,7 +109,24 @@ BAND_AT:     .res 1             ; the line they are built down to
 BAND_T:      .res 2             ; scratch
 BAND_U:      .res 2
 BAND_V:      .res 2
+LEND_SLOT:   .res 1             ; the picture slot whose band borrows, + 1; 0 none
+LEND_K:      .res 1             ; how many of the cache's slots it borrows
+LEND_SENT:   .res 1             ; how many of them are in the queue already
+LEND_PHASE:  .res 1             ; LP_*
+LEND_SRC:    .res 3             ; its tiles: `picture_lent`'s blob
 .popseg
+
+; `LEND_PHASE`: how far the lent slots' tiles are.
+LP_SEND  = 1                    ; into `vram_drain`'s queue, a few a frame
+LP_DRAIN = 2                    ; queued: up when the queue has gone
+LP_READY = 3                    ; up: the band may show
+
+; How many lent slots go into the queue in one frame: with the hero's, which
+; goes in front, no more than `VQ_PER_FRAME`, so all of them go up in the
+; next vblank. And the bytes of each, a pose of the queue: its mask and its
+; sixteen tiles.
+LEND_BATCH = VQ_PER_FRAME - 1
+LEND_POSE  = 2 + 16 * 32
 
 .pushseg
 .segment "FAR4"
@@ -156,6 +173,12 @@ band:
     sta f:BAND_COLORS
     sep #$20
 .a8
+    ; One whose tiles the bank has no room for borrows the cache's slots:
+    ; see "lent slots", below.
+    lda f:picture_data + 14, x
+    beq own_tiles
+    jsr lend_take
+own_tiles:
     ; Whatever is up is another picture's: made again, and the tables with
     ; it.
     lda #0
@@ -193,7 +216,299 @@ off:
     sta f:BAND_KIND
     sta f:BAND_OWN
     sta f:BAND_MSG
+    sta f:LEND_SLOT
+    sta f:LEND_PHASE
     rtl
+.endproc
+
+; --- lent slots ------------------------------------------------------------------
+;
+; **A band whose tiles the sprite bank has no room for borrows the cache's
+; last slots while it shows**: the converter cut its tiles into those
+; slots' 4x4s —`pictures::lend`—, its entry says how many in byte 14 and
+; which of `picture_lent`'s blobs they are in byte 15, and nothing of it is
+; in the map's bank. Shown, the cache counts that many fewer
+; —`cache_lend`—, its tiles go up into them through `vram_drain`'s queue,
+; as poses do, and the band shows once they are up. The furthest from the
+; hero wait for a slot meanwhile; when the picture is erased the cache has
+; them back —`cache_unlend`—. Vampires Dawn's place titles fade in on
+; arrival and out a few seconds later, on maps whose cache fills the bank
+; (taro's (b), 2026-12-08, in the task
+; `a-title-the-vram-cannot-hold-is-not-drawn`).
+;
+; One title at a time borrows: another that borrows gives the first's slots
+; back first. Anything that reloads the bank —a battle, the menu, a big
+; picture— loads the cache whole again, and `lend_reload` borrows anew and
+; sends the tiles again.
+
+; From `band_take`, with the entry in X and its byte 14 in A: the slots
+; borrowed and the tiles on their way.
+.proc lend_take
+.a8
+.i16
+    pha                         ; how many
+    lda f:picture_data + 15, x  ; whose tiles
+    pha
+    jsr lend_return             ; one borrowing before gives them back
+    pla
+    rep #$20
+.a16
+    and #$00FF
+    sta f:BAND_T
+    asl a
+    clc
+    adc f:BAND_T                ; three bytes each
+    tax
+    lda f:picture_lent, x
+    sta f:LEND_SRC
+    sep #$20
+.a8
+    lda f:picture_lent + 2, x
+    sta f:LEND_SRC + 2
+    pla
+    sta f:LEND_K
+    jsr cache_lend
+    lda f:BAND_SLOT
+    sta f:LEND_SLOT
+    lda #0
+    sta f:LEND_SENT
+    lda #LP_SEND
+    sta f:LEND_PHASE
+    rts
+.endproc
+
+; The slots back to the cache, if a band borrows them. X is lost.
+.proc lend_return
+.a8
+.i16
+    lda f:LEND_SLOT
+    beq none
+    lda #0
+    sta f:LEND_SLOT
+    sta f:LEND_PHASE
+    jsr cache_unlend
+none:
+    rts
+.endproc
+
+; From `load_sprite`, after `cache_load` made the cache whole: a band that
+; borrows borrows again, and its tiles go up again. X is lost.
+.proc lend_reload
+.a8
+.i16
+    lda f:LEND_SLOT
+    beq none
+    lda f:LEND_K
+    jsr cache_lend
+    lda #0
+    sta f:LEND_SENT
+    lda #LP_SEND
+    sta f:LEND_PHASE
+none:
+    rtl
+.endproc
+
+; Every frame, from `band_tick`: the picture that borrows still up, or the
+; slots back; and its tiles a few slots a frame into the queue, only when
+; the queue is empty so that they go up in the next vblank, and then up
+; once it has emptied again.
+.proc lend_tick
+.a8
+.i16
+    lda f:LEND_SLOT
+    bne lent
+    rts
+lent:
+    dec a
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda f:PIC_IMG, x
+    cmp #PIC_NONE
+    beq back
+    jsr pic_entry_far
+    lda f:picture_data + 14, x
+    bne still                   ; another picture in its slot borrows none
+back:
+    jmp lend_return
+still:
+    lda f:LEND_PHASE
+    cmp #LP_SEND
+    beq send
+    cmp #LP_DRAIN
+    bne done
+    lda f:vq_n
+    bne done
+    lda #LP_READY
+    sta f:LEND_PHASE
+done:
+    rts
+send:
+    lda f:vq_n
+    bne done                    ; behind nobody
+    ldy #LEND_BATCH
+one:
+    lda f:LEND_SENT
+    cmp f:LEND_K
+    beq all
+    ; The lent slots are the ones past the count: the slot is the count
+    ; plus how many went already.
+    clc
+    adc f:CACHE_N
+    phy
+    jsr cache_slot_vram         ; `vq_dest`
+    ; Its tiles: the blob's pose number `LEND_SENT`.
+    lda f:LEND_SENT
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    lda #0
+    cpx #0
+    beq added
+add:
+    clc
+    adc #LEND_POSE
+    dex
+    bne add
+added:
+    clc
+    adc f:LEND_SRC
+    sta f:vq_src
+    sep #$20
+.a8
+    lda f:LEND_SRC + 2
+    sta f:vq_src + 2
+    jsr lend_queue
+    lda f:LEND_SENT
+    inc a
+    sta f:LEND_SENT
+    ply
+    dey
+    bne one
+    rts
+all:
+    lda #LP_DRAIN
+    sta f:LEND_PHASE
+    rts
+.endproc
+
+; The cache counts the last A slots fewer, so no row asks for them, and
+; whatever they held is nobody's: a row whose slot it was finds its key gone
+; and asks again —`cache_want`, in cache_slots.s—, waiting if the cache is
+; full. Who waited and what was reserved is forgotten. The old looks
+; `cache_was_note` kept are not: they are found by key among the slots
+; under the count, so a lent one is never found. Here and not in
+; cache_slots.s, whose bank is the cartridge's tightest.
+.proc cache_lend
+.a8
+.i16
+    sta f:BAND_T                ; how many
+    lda f:CACHE_N
+    sec
+    sbc f:BAND_T
+    sta f:CACHE_N
+    rep #$20
+.a16
+    and #$00FF
+    tax                         ; the first lent
+    lda f:BAND_T
+    and #$00FF
+    tay
+    sep #$20
+.a8
+    lda #$FF
+nobody:
+    sta f:CACHE_KEY, x
+    sta f:CACHE_AGE, x
+    inx
+    dey
+    bne nobody
+    jsl f:cache_waits_forget
+    rts
+.endproc
+
+; And back, all of them: the count the map's cache has. What the title left
+; in them is nobody's key, so the first rows that ask take them.
+.proc cache_unlend
+.a8
+.i16
+    lda f:SHARE_N
+    bpl none                    ; the map has no cache: a new map's load
+    rep #$20
+.a16
+    lda f:CACHE_REC
+    tax
+    sep #$20
+.a8
+    lda f:cache_data, x         ; how many slots
+    sta f:CACHE_N
+    jsl f:cache_waits_forget
+none:
+    rts
+.endproc
+
+; The VRAM word of slot A's first tile, in `vq_dest`: `cache_tile`'s, in
+; cache_slots.s, times sixteen words from the sprites' base.
+.proc cache_slot_vram
+.a8
+.i16
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    clc
+    adc f:CACHE_REC
+    tax
+    lda f:cache_data + 3, x
+    asl a
+    asl a
+    asl a
+    asl a
+    ldx map_ofs
+    clc
+    adc f:map_table + M_VRAM_SPRITE, x
+    sta f:vq_dest
+    sep #$20
+.a8
+    rts
+.endproc
+
+; `vq_src` and `vq_dest` at the end of `vram_drain`'s queue, as
+; `vram_queue` puts a pose, which is in bank 0. Only with room for it: the
+; caller sends no more than `LEND_BATCH` into an empty queue.
+.proc lend_queue
+.a8
+.i16
+    lda f:vq_n
+    sta f:BAND_T
+    asl a
+    asl a
+    clc
+    adc f:BAND_T                ; times five
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda f:vq_src
+    sta f:vq + 0, x
+    lda f:vq_src + 1
+    sta f:vq + 1, x
+    lda f:vq_src + 2
+    sta f:vq + 2, x
+    lda f:vq_dest
+    sta f:vq + 3, x
+    lda f:vq_dest + 1
+    sta f:vq + 4, x
+    lda f:vq_n
+    inc a
+    sta f:vq_n
+    rts
 .endproc
 
 ; From `stamp_window_at`: the window's tilemap and palette are the ROM's
@@ -222,6 +537,13 @@ off:
 .i16
     lda f:BAND_SLOT
     beq no
+    cmp f:LEND_SLOT
+    bne own
+    lda f:LEND_PHASE
+    cmp #LP_READY
+    bne no                      ; its tiles are not up yet
+    lda f:BAND_SLOT
+own:
     dec a
     rep #$20
 .a16
@@ -353,6 +675,7 @@ moving:
 .i16
     phx
     phy
+    jsr lend_tick
     jsr band_wanted
     bcs wanted
     ; Off: the vblank takes it off, if it is up and nothing else is under
