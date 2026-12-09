@@ -50,7 +50,6 @@ from play import (boot, forget_saves, go_to, load, playing,
 
 SAVE, MENU, ESCAPE, TELEPORT = 0x01, 0x02, 0x04, 0x08
 WORKSHOP, VAULT, GARDEN = 24, 25, 2
-FORBID = 2
 
 
 def access(sess):
@@ -64,18 +63,18 @@ def done(core, case):
 
 
 def _resolved(nodes, map_id, field):
-    """The tree's value for `field` on `map_id`, the parents climbed: 2 is
-    "forbid"; reaching the root, or a value that is not "the parent's", is
-    not."""
+    """Whether the tree's value for `field` on `map_id`, the parents climbed,
+    is `forbid`; reaching the root, or a value that is not `parent`, ends
+    the climb."""
     seen = set()
     while map_id and map_id not in seen:
         seen.add(map_id)
         node = nodes.get(map_id)
         if node is None:
             return False
-        value = node.get(field, 0)
-        if value not in (0, "parent"):
-            return value in (FORBID, "forbid")
+        value = node[field]
+        if value != "parent":
+            return value == "forbid"
         map_id = node.get("parent_map", 0)
     return False
 

@@ -36,9 +36,9 @@ YES, NO = 1, 2
 def test_the_database_has_what_the_case_assumes():
     states = rules.section("states")
     poison, blind = states[POISON], states[BLIND]
-    assert poison["type"] in (1, "persists") and not poison.get("auto_release_prob"), \
+    assert poison["type"] == "persists" and not poison.get("auto_release_prob"), \
         "Poison should outlive the battle"
-    assert blind["type"] in (0, "ends"), "Blind should end with the battle"
+    assert blind["type"] == "ends", "Blind should end with the battle"
     # Death's priority is what purges the poison of the one who falls.
     assert states[1]["priority"] - 10 >= poison["priority"]
 

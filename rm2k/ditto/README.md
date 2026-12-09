@@ -38,9 +38,12 @@ gives it. It is compact, it is the one that reads back, and it is the only one
 `pack` accepts. Reading it takes the schema.
 
 The **resolved view** is the same document with nothing left to know: **every
-field written**, its default already filled in, and every enum as the number the
-file stores. It is bigger —on the measured game, 19.4 MB against 30.9 MB— and it
-takes no schema at all: a consumer indexes the field and gets the value. It
+field written** and its default already filled in; an enum travels by name, as
+in the exact dump. It is bigger, and it takes no schema to read a value: a
+consumer indexes the field and gets it. The names are liblcf's —a page's
+`"parallel"`, a command's `"ShowPicture"`— because a number there is a `4` or an
+`11110` that nobody reads without the tables; a value liblcf does not name is
+`{"Other": n}`. It
 cannot be written back, and `pack` says so by name instead of quietly producing
 a binary with every chunk in it, which would be a valid file nobody ever wrote.
 
@@ -70,8 +73,9 @@ the schema's own types**, the same ones the binary is built from:
 
 **Either view reads into the same values.** The exact dump leaves a field
 out and `#[serde(default)]` puts its default back; the resolved view writes
-it. An enum reads from every shape the JSON holds it in —the name, the
-number the resolved view writes, and `{"Other": n}`—: that is why the
+it. An enum reads from every shape the JSON can hold it in —the name,
+`{"Other": n}`, and a bare number, which a view written before the names
+came back and a page written by hand can carry—: that is why the
 generator writes its `Deserialize` instead of deriving it. And since a field
 the JSON leaves out holds the format's default, a piece of a dump —a map a
 caller patched and sends somewhere, a node of the tree— reads with these
@@ -248,8 +252,8 @@ The exact dump **is not self-describing**, and that is the point: a field
 holding its default is left out, and an enum travels as a name. So a reader that
 is not Ditto cannot know what an absent `max_hp` holds, nor what number
 `"auto_start"` is. It needs the schema, and until it has it, it is reading the
-file wrong. (A reader that wants none of this reads the resolved view instead,
-and that is what it is for.)
+file wrong. (A reader that wants no defaults reads the resolved view instead,
+and that is what it is for; the number behind a name is still the schema's.)
 
     ditto::describe::to_json()
 

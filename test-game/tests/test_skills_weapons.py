@@ -34,7 +34,7 @@ def test_the_case_is_what_it_says():
     skill = rules.section("skills")[FIELD_DRESSING]
     knife = rules.section("items")[KNIFE]
     carried = lambda flags: [i + 1 for i, on in enumerate(flags) if on]
-    assert attributes[CUT]["type"] in (0, "physical")
+    assert attributes[CUT]["type"] == "physical"
     assert carried(skill["attribute_effects"]) == [CUT]
     assert not skill.get("affect_attr_defence")
     assert CUT in carried(knife["attribute_set"])

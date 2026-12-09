@@ -279,11 +279,10 @@ fn the_resolved_view_writes_every_field() {
     );
 }
 
-/// And the other half of the promise: an enum is the number the binary stores
-/// and not the name `enums.csv` gives it, which is what saves the reader the
-/// table.
+/// And the other half: an enum is written as the exact dump writes it, by the
+/// name `enums.csv` gives it, which is what saves the reader the table.
 #[test]
-fn the_resolved_view_writes_the_enums_as_numbers() {
+fn the_resolved_view_writes_the_enums_by_name() {
     let Some(dir) = common::dir() else { return };
     let Some(_) = common::files(&dir) else { return };
     let tmp = Temp::new("resolved-enums");
@@ -291,7 +290,7 @@ fn the_resolved_view_writes_the_enums_as_numbers() {
 
     // The first animation that does say where it is drawn: one holding the
     // default is not in the exact dump at all, and then there is no name to
-    // compare the number against.
+    // compare against.
     let there = read_json(&exact.join("db").join("animations.json"));
     let here = read_json(&resolved.join("db").join("animations.json"));
     let i = there
@@ -300,20 +299,7 @@ fn the_resolved_view_writes_the_enums_as_numbers() {
         .iter()
         .position(|a| a["position"].is_string())
         .expect("no animation names its position");
-    let (there, here) = (&there[i]["position"], &here[i]["position"]);
-    assert!(
-        here.is_number(),
-        "the resolved view should number it: {here}"
-    );
-    assert_eq!(
-        here.as_i64().unwrap(),
-        match there.as_str().unwrap() {
-            "up" => 0,
-            "middle" => 1,
-            "down" => 2,
-            other => panic!("a position the table does not name: {other}"),
-        }
-    );
+    assert_eq!(here[i]["position"], there[i]["position"]);
 }
 
 /// Packing the resolved view would write every chunk and give a binary no

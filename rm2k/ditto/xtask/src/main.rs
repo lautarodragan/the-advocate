@@ -508,10 +508,10 @@ fn emit_enum(out: &mut String, name: &str, variants: &[(String, i64)]) -> Vec<(S
     // every value: a number the table does not name is stored as a number and
     // comes back the same.
     // Neither `Serialize` nor `Deserialize` is derived: an enum goes into the
-    // JSON as its name in the exact dump and as its number in the resolved
-    // view, and both have to read back —the resolved one is what a consumer
-    // of the library reads—. Writing is `lcf::serialize_enum`'s; reading,
-    // `lcf::EnumRepr`'s.
+    // JSON as its name, or `{"Other": n}`, in both views, and reads back from
+    // that or from a bare number, which a `data/` written before 2026-12 and a
+    // page written by hand can carry. Writing is `lcf::serialize_enum`'s;
+    // reading, `lcf::EnumRepr`'s.
     out.push_str(&format!(
         "/// Generated from `enums.csv`.\n\
          #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n\
