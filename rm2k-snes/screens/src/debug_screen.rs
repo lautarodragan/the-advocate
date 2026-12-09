@@ -79,6 +79,11 @@ const GAP: usize = 4;
 /// letters the page shows.
 pub const STATE_SWITCHES: [&str; 3] = ["Tint", "Timer", "Weather"];
 pub const STATE_COUNTS: [&str; 2] = ["Range over", "Time over"];
+/// And under them, on the list's last row and out of the cursor's reach,
+/// the map the hero is on: this, its RM2k id in four digits, `: ` and its
+/// name in the map tree —taro's, on 2026-12-09—. The runtime writes the
+/// label from the emission's `DBG_MAP_LABEL`. See [`maps`].
+pub const MAP_LABEL: &str = "Map ";
 
 /// Where each thing goes, measured with the screen's font: the ranges'
 /// window is as wide as its widest label, and the list takes the rest.
@@ -210,6 +215,8 @@ pub struct Built {
     pub block_max: usize,
     /// The state's page's block: see [`STATE_SWITCHES`].
     pub state: Vec<u8>,
+    /// The maps' names and their letters: see [`maps`].
+    pub maps: Maps,
     /// The windows' tiles, colours and tilemaps.
     pub borders: Wide,
     pub says: Vec<String>,
@@ -454,6 +461,12 @@ fn run_keys(glyphs: &Glyphs, (x, letters): &Run) -> Vec<(usize, usize)> {
 /// What changes while playing —a variable's value— is not in it: it goes
 /// through the screen's cache a letter at a time, as before.
 fn block(glyphs: &Glyphs, list: &[Run], ranges: &[Run]) -> (usize, Vec<u8>) {
+    let keys = block_keys(glyphs, list, ranges);
+    (keys.len(), block_of(glyphs, &keys))
+}
+
+/// The letter-phases of [`block`], in its order.
+fn block_keys(glyphs: &Glyphs, list: &[Run], ranges: &[Run]) -> Vec<(usize, usize)> {
     let counted = |runs: &[Run]| {
         let mut counts: BTreeMap<(usize, usize), usize> = BTreeMap::new();
         for run in runs {
@@ -471,15 +484,20 @@ fn block(glyphs: &Glyphs, list: &[Run], ranges: &[Run]) -> (usize, Vec<u8>) {
             keys.push(key);
         }
     }
+    keys
+}
+
+/// A block of `keys` as the `.msu` has it: see [`block`].
+fn block_of(glyphs: &Glyphs, keys: &[(usize, usize)]) -> Vec<u8> {
     let size = crate::layout::FONT_PRE_CHAR;
     let mut out = (keys.len() as u16).to_le_bytes().to_vec();
-    for &(l, phase) in &keys {
+    for &(l, phase) in keys {
         out.extend((((l * 8 + phase) * 2) as u16).to_le_bytes());
     }
-    for &(l, phase) in &keys {
+    for &(l, phase) in keys {
         out.extend(&glyphs.prerender[phase][l * size..(l + 1) * size]);
     }
-    (keys.len(), out)
+    out
 }
 
 /// A piece per page of [`PAGE`]. First **its names**, which
@@ -624,11 +642,95 @@ fn pages(
             list.push(run_at(geometry.onoff_col, b"[OFF]"));
         }
     }
+    // And the map's label, the same for every map: its number's digits and
+    // its name are each map's own, in [`maps`].
+    list.push(run_at(geometry.number_col, MAP_LABEL.as_bytes()));
     let label = run_at(1, format!("D[0001-{rows:04}]").as_bytes());
-    let (n, data) = block(glyphs, &list, &[label]);
-    built.block_max = built.block_max.max(n);
-    built.state = data;
+    let keys = block_keys(glyphs, &list, &[label]);
+    built.block_max = built.block_max.max(keys.len());
+    built.state = block_of(glyphs, &keys);
+    built.state_keys = keys;
     Ok(built)
+}
+
+/// The maps' piece, `dbg_maps`, which the state's page reads when it shows:
+/// the map the hero is on, its name and the letters its row composes that
+/// the state's block does not have, so they cost no seek each —see
+/// [`block`]—. As the `.msu` has it:
+///
+///   +0      a pair of words per map of the cartridge, in its table's
+///           order —the runtime's `map_current`—: where its record is, a
+///           unit from the piece's start and a byte in it
+///   record  `name_bytes`: the name's length and its letters, already in
+///           the screen's, and zeros after them; then its block, the
+///           letter-phases of the row `Map 0054: Name` the state's block
+///           lacks
+///
+/// A record goes right after the one before, not from a unit: a few
+/// hundred bytes each, and Vampires Dawn has 440 maps. `names` are the
+/// maps' names as the screen writes them, already cut to the row —see
+/// [`map_names`]—.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Maps {
+    pub piece: Vec<u8>,
+    /// How many bytes a record's name takes: the longest name's and its
+    /// length byte.
+    pub name_bytes: usize,
+    /// The most letter-phases a map's block has.
+    pub block_max: usize,
+}
+
+fn maps(
+    glyphs: &Glyphs,
+    geometry: &Geometry,
+    state_keys: &[(usize, usize)],
+    names: &[(i32, String)],
+) -> Result<Maps> {
+    let encoded: Vec<Vec<u8>> = names.iter().map(|(_, n)| glyphs.encode(n)).collect();
+    let name_bytes = 1 + encoded.iter().map(Vec::len).max().unwrap_or(0);
+    let mut out = vec![0u8; 4 * names.len()];
+    let mut block_max = 0;
+    for (k, ((id, _), name)) in names.iter().zip(&encoded).enumerate() {
+        let unit = u16::try_from(out.len() / UNIT)
+            .map_err(|_| Bad::new("the debug screen's maps go past 16 MB"))?;
+        let byte = (out.len() % UNIT) as u16;
+        out[4 * k..4 * k + 2].copy_from_slice(&unit.to_le_bytes());
+        out[4 * k + 2..4 * k + 4].copy_from_slice(&byte.to_le_bytes());
+        let mut row = format!("{MAP_LABEL}{id:04}: ").into_bytes();
+        row.extend(name);
+        let mut keys: Vec<(usize, usize)> = Vec::new();
+        for key in run_keys(glyphs, &run_at(geometry.number_col, &row)) {
+            if !state_keys.contains(&key) && !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        block_max = block_max.max(keys.len());
+        let mut record = vec![0u8; name_bytes];
+        record[0] = name.len() as u8;
+        record[1..=name.len()].copy_from_slice(name);
+        out.extend(record);
+        out.extend(block_of(glyphs, &keys));
+    }
+    Ok(Maps {
+        piece: out,
+        name_bytes,
+        block_max,
+    })
+}
+
+/// The maps' names as the state's page writes them: in the font's letters
+/// and cut where the row ends, after `Map 0054: `. The row runs from the
+/// list's number to its last cell, as wide as a variable's name and its
+/// value together.
+fn map_names(font: &Font, geometry: &Geometry, maps: &[(i32, String)]) -> Vec<(i32, String)> {
+    let end = WIDE * (COLS - 1) * CELL;
+    let from = WIDE * (geometry.number_col * CELL + SCR_TEXT_X);
+    maps.iter()
+        .map(|(id, name)| {
+            let label = font.width(&format!("{MAP_LABEL}{id:04}: "));
+            (*id, fitted(font, name, end.saturating_sub(from + label)))
+        })
+        .collect()
 }
 
 /// What [`pages`] makes: a piece per page, how many bytes of each are its
@@ -639,11 +741,19 @@ struct Pages {
     names: Vec<usize>,
     block_max: usize,
     state: Vec<u8>,
+    /// The state's block's letter-phases: a map's block has the rest.
+    state_keys: Vec<(usize, usize)>,
 }
 
 /// The screen for `game`, whose variables the cartridge keeps in `slots`
-/// —number to slot—.
-pub fn build(game: &Game, skin: &Skin, slots: &BTreeMap<i32, usize>) -> Result<Built> {
+/// —number to slot— and whose maps are `maps`, id and name in its table's
+/// order.
+pub fn build(
+    game: &Game,
+    skin: &Skin,
+    slots: &BTreeMap<i32, usize>,
+    maps: &[(i32, String)],
+) -> Result<Built> {
     let font = Font::debug_screen();
     let geometry = Geometry::of(&font);
     let screen = Screen {
@@ -660,6 +770,7 @@ pub fn build(game: &Game, skin: &Skin, slots: &BTreeMap<i32, usize>) -> Result<B
             .collect(),
     };
     let borders = wide_borders(&screen)?;
+    let map_names = map_names(&font, &geometry, maps);
     // The Latin-1 letters the names write, in the alphabet's order: the
     // cartridge carries those and no more.
     let mut letters: Vec<char> = game
@@ -671,6 +782,7 @@ pub fn build(game: &Game, skin: &Skin, slots: &BTreeMap<i32, usize>) -> Result<B
                 .iter()
                 .map(|n| fitted(&font, n, geometry.variable_name_px)),
         )
+        .chain(map_names.iter().map(|(_, n)| n.clone()))
         .flat_map(|n| n.chars().collect::<Vec<_>>())
         .filter(|c| !c.is_ascii())
         .collect();
@@ -682,6 +794,7 @@ pub fn build(game: &Game, skin: &Skin, slots: &BTreeMap<i32, usize>) -> Result<B
         names,
         block_max,
         state,
+        state_keys,
     } = pages(
         &font,
         &glyphs,
@@ -690,7 +803,11 @@ pub fn build(game: &Game, skin: &Skin, slots: &BTreeMap<i32, usize>) -> Result<B
         &game.variable_names,
         slots,
     )?;
-    let says =
+    let maps = self::maps(&glyphs, &geometry, &state_keys, &map_names)?;
+    // A map's letters go into the cache after the state's: the most both
+    // take is what the cache keeps for a block.
+    let block_max = block_max.max(state_keys.len() + maps.block_max);
+    let mut says =
         vec![format!(
         "  debug screen: {} switches and {} variables ({} kept), {} B of names and {} B of the \
          ranges' letters, {} at most a range{}, windows in {} tiles and {} palettes",
@@ -708,6 +825,12 @@ pub fn build(game: &Game, skin: &Skin, slots: &BTreeMap<i32, usize>) -> Result<B
         borders.tiles.len(),
         borders.colors.chunks(4).filter(|p| p[1..].iter().any(|c| *c != BLACK)).count()
     )];
+    says.push(format!(
+        "  debug screen: {} maps' names in {} B, {} letters at most a map's",
+        map_names.len(),
+        maps.piece.len(),
+        maps.block_max
+    ));
     Ok(Built {
         geometry,
         glyphs,
@@ -717,6 +840,7 @@ pub fn build(game: &Game, skin: &Skin, slots: &BTreeMap<i32, usize>) -> Result<B
         names,
         block_max,
         state,
+        maps,
         borders,
         says,
     })
@@ -747,6 +871,8 @@ pub fn publish(b: &Built) -> Value {
         ("DBG_ONOFF_COL", g.onoff_col),
         // The value's last cell: a right-aligned number ends with it.
         ("DBG_VALUE_COL", COLS - 2),
+        // A map's record's name: see [`maps`].
+        ("DBG_MAP_NAME_BYTES", b.maps.name_bytes),
     ] {
         m.insert(name.to_string(), json!(value));
     }
@@ -760,6 +886,7 @@ pub fn answer(b: &Built) -> crate::answer::DebugScreen {
         label: LABEL.to_string(),
         pages: b.pages.clone(),
         state: b.state.clone(),
+        maps: b.maps.piece.clone(),
         layout: layout.clone(),
         bars: bars.clone(),
         tiles: b.borders.tiles.clone(),
@@ -849,6 +976,68 @@ mod tests {
             &piece[first + 1..first + 1 + piece[first] as usize],
             b"Door1"
         );
+    }
+
+    /// A map's record, where the table after the piece's start says: its
+    /// name in the screen's letters, and a block with the letter-phases of
+    /// its row the state's block does not have, so that between both every
+    /// letter its row composes is there. And a name the row cannot hold is
+    /// cut where it ends, and one the font does not draw goes plain.
+    #[test]
+    fn a_map_s_record_has_its_name_and_the_letters_the_state_s_block_lacks() {
+        let font = Font::debug_screen();
+        let geometry = Geometry::of(&font);
+        let named = [
+            (54, "Outfitter".to_string()),
+            (7, "Straße über Øre".to_string()),
+            (1203, "A".repeat(200)),
+        ];
+        let names = map_names(&font, &geometry, &named);
+        assert_eq!(names[0].1, "Outfitter");
+        assert_eq!(names[1].1, "Straße über Ore", "ß and ü drawn, Ø plain");
+        let cut = names[2].1.len();
+        assert!(cut > 20 && cut < 200, "a long name cut at {cut} letters");
+        let end = WIDE * (COLS - 1) * CELL;
+        let row_end = WIDE * (geometry.number_col * CELL + SCR_TEXT_X)
+            + font.width(&format!("{MAP_LABEL}1203: {}", names[2].1));
+        assert!(row_end <= end && row_end + font.advance('A') > end);
+        let glyphs = Glyphs::of(&font, vec!['ß', 'ü']).unwrap();
+        let state = pages(&font, &glyphs, &geometry, &[], &[], &BTreeMap::new())
+            .unwrap()
+            .state_keys;
+        let built = maps(&glyphs, &geometry, &state, &names).unwrap();
+        let piece = &built.piece;
+        let word = |at: usize| u16::from_le_bytes([piece[at], piece[at + 1]]) as usize;
+        assert_eq!(built.name_bytes, 1 + cut);
+        let size = crate::layout::FONT_PRE_CHAR;
+        for (k, (id, name)) in names.iter().enumerate() {
+            let at = word(4 * k) * UNIT + word(4 * k + 2);
+            let bytes = glyphs.encode(name);
+            assert_eq!(piece[at] as usize, bytes.len());
+            assert_eq!(&piece[at + 1..at + 1 + bytes.len()], &bytes[..]);
+            let at = at + built.name_bytes;
+            let n = word(at);
+            assert!(n <= built.block_max);
+            let keys: Vec<(usize, usize)> = (0..n)
+                .map(|j| {
+                    let key = word(at + 2 + 2 * j) / 2;
+                    (key / 8, key % 8)
+                })
+                .collect();
+            for (j, &(l, phase)) in keys.iter().enumerate() {
+                assert!(!state.contains(&(l, phase)));
+                let data = &piece[at + 2 + 2 * n + j * size..][..size];
+                assert_eq!(data, &glyphs.prerender[phase][l * size..(l + 1) * size]);
+            }
+            let mut row = format!("{MAP_LABEL}{id:04}: ").into_bytes();
+            row.extend(&bytes);
+            for key in run_keys(&glyphs, &run_at(geometry.number_col, &row)) {
+                assert!(
+                    state.contains(&key) || keys.contains(&key),
+                    "map {id}: {key:?} is in neither block"
+                );
+            }
+        }
     }
 
     /// A name keeps the Latin-1 the screen's font draws —Desert

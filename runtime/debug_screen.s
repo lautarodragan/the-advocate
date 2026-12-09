@@ -188,7 +188,14 @@ DBG_ALL_PAGES = DBG_PAGES + 1
                                      ; cache holds, its range and page; $FFFF none
 .define DBG_BN +(DBG_VARS + 16)      ; how many letters its block has
 .define DBG_BK +(DBG_VARS + 18)      ; and how many the cache took
-DBG_VARS_BYTES = 20
+.define DBG_B0 +(DBG_VARS + 20)      ; `block_take`: the slot a block goes
+                                     ; from, times two,
+.define DBG_BADDR +(DBG_VARS + 22)   ; and its address in bank $7F
+.define DBG_MAP_AT +(DBG_VARS + 24)  ; `dbg_map_load`: the map's record, its
+                                     ; unit and its byte in `dbg_maps`,
+.define DBG_MAP_NAME +(DBG_VARS + 28) ; and its name: a length and the
+                                     ; letters, `DBG_MAP_NAME_BYTES`
+DBG_VARS_BYTES = 28 + DBG_MAP_NAME_BYTES
 ; The bank all of it is in, with X an address in it: see `dbg_read`.
 .define DBG_BANK +(^DBG_VARS << 16)
 .define DBG_FRAME_RAM +(DBG_VARS + DBG_VARS_BYTES)
@@ -227,6 +234,7 @@ DBG_PAGE_N = DBG_ROWS * DBG_ROWS
 DBG_VARS_AT   = .loword(DBG_VARS)
 DBG_CINDEX_AT = .loword(DBG_CINDEX)
 DBG_CSLOTS_AT = .loword(DBG_CSLOTS)
+DBG_MAP_NAME_AT = .loword(DBG_MAP_NAME)
 DBG_SLOTS_N   = DBG_SLOTS
 DBG_BSLOTS_N  = DBG_BSLOTS
 
@@ -1095,6 +1103,12 @@ list:
 row:
     cmp f:DBG_COUNT
     bcc row_shown
+    ; And under the state's rows, the map the hero is on.
+    lda f:DBG_KIND
+    cmp #DBG_KIND_OFF
+    bne list_done
+    jmp dbg_map_row
+list_done:
     rts
 row_shown:
     pha
@@ -1864,6 +1878,9 @@ owner:
 ; owners, and the index. Nothing if the cache holds it already; if the
 ; `.msu` does not answer in time, the cache keeps what it had, and the
 ; letters go through the ring. Before `compose`. A8.
+;
+; The state's page reads two: the map's, its row's letters that are each
+; map's own —`dbg_map_load`, in debug_switches.s—, and after it its own.
 .proc block_load
 .a8
 .i16
@@ -1880,10 +1897,17 @@ owner:
 .a16
 other:
     sta f:DBG_BLOCK_AT
+    lda #0                      ; from the cache's first slot
+    sta f:DBG_B0
+    lda #.loword(DBG_CSLOTS)
+    sta f:DBG_BADDR
     lda f:DBG_KIND
     and #$00FF
     cmp #DBG_KIND_OFF
     bne game
+    jsr dbg_map_load
+    rep #$20
+.a16
     ldx #.loword(dbg_state_block) ; the state's page: a piece of its own
     bra unit
 game:
@@ -1907,7 +1931,10 @@ table:
     tax
     lda f:DBG_BANK, x
     bne listed
-    jmp none                    ; zeros: the page did not come
+    sep #$20                    ; zeros: the page did not come
+.a8
+    rts
+.a16
 listed:
     sta f:DBG_T0
     lda f:DBG_PAGE
@@ -1926,16 +1953,28 @@ unit:
     jsr dbg_read
 .a8
     bcc read
-    jmp none_a8                 ; the `.msu` did not answer in time
+    rts                         ; the `.msu` did not answer in time
 read:
     rep #$20
 .a16
-    ; As many as the cache holds: past its first `DBG_BSLOTS`, into the
-    ; ring, which goes on after them.
+    jmp block_take
+.endproc
+
+; A block whose count `DBG_BN` was just read, with the port at its
+; letter-phases, into the cache from slot `DBG_B0`, at `DBG_BADDR`; and
+; both after it, for the next. A16; returns with A8.
+.proc block_take
+.a16
+.i16
+    ; As many as the cache holds from there: past its first `DBG_BSLOTS`,
+    ; into the ring, which goes on after them.
+    lda #(2 * DBG_SLOTS)
+    sec
+    sbc f:DBG_B0
+    lsr a                       ; the slots left
+    cmp f:DBG_BN
+    bcc fits                    ; fewer than the block has
     lda f:DBG_BN
-    cmp #(DBG_SLOTS + 1)
-    bcc fits
-    lda #DBG_SLOTS
 fits:
     sta f:DBG_BK
     bne some
@@ -1944,9 +1983,13 @@ some:
     ; What the slots it takes held goes out of the index first —unless the
     ; index points to another copy—. The port waits where it is.
     asl a
-    sta f:DBG_T0
-    ldx #0
-    ldy #.loword(DBG_CSLOTS)
+    clc
+    adc f:DBG_B0
+    sta f:DBG_T0                ; where it ends, times two
+    lda f:DBG_B0
+    tax
+    lda f:DBG_BADDR
+    tay
 forget:
     lda f:DBG_COWNER, x
     cmp #$FFFF
@@ -1972,9 +2015,13 @@ forgotten:
     bcc forget
     ; Its letter-phases, as the slots' owners; those that do not fit read
     ; past, into what the letters overwrite next; and the letters.
-    lda f:DBG_T0
+    lda f:DBG_BK
+    asl a
     sta f:DBG_RD_LEN
-    ldy #.loword(DBG_COWNER)
+    lda f:DBG_B0
+    clc
+    adc #.loword(DBG_COWNER)
+    tay
     jsr dbg_more
     rep #$20
 .a16
@@ -1984,7 +2031,8 @@ forgotten:
     beq letters
     asl a
     sta f:DBG_RD_LEN
-    ldy #.loword(DBG_CSLOTS)
+    lda f:DBG_BADDR
+    tay
     jsr dbg_more
     rep #$20
 .a16
@@ -2001,12 +2049,15 @@ letters:
     nop
     lda f:RDMPYL
     sta f:DBG_RD_LEN
-    ldy #.loword(DBG_CSLOTS)
+    lda f:DBG_BADDR
+    tay
     jsr dbg_more
     rep #$20
 .a16
-    ldx #0
-    ldy #.loword(DBG_CSLOTS)
+    lda f:DBG_B0
+    tax
+    lda f:DBG_BADDR
+    tay
 index:
     phx
     lda f:DBG_COWNER, x
@@ -2023,8 +2074,13 @@ index:
     txa
     cmp f:DBG_T0
     bcc index
-    ; The ring goes on after what the block took of it.
-    lda f:DBG_BK
+    ; The next block goes on after this one, and the ring after what the
+    ; blocks took of it.
+    sta f:DBG_B0
+    tya
+    sta f:DBG_BADDR
+    lda f:DBG_B0
+    lsr a
     cmp #(DBG_BSLOTS + 1)
     bcc none
     cmp #DBG_SLOTS
@@ -2043,7 +2099,6 @@ after:
 none:
     sep #$20
 .a8
-none_a8:
     rts
 .endproc
 

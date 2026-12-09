@@ -18,7 +18,7 @@ use crate::fail::{Bad, Result};
 use crate::json::by_key;
 use crate::snes::{cgram_bytes, pack_tile, words_le};
 use rm2k_snes_screens::answer::DebugScreen;
-use rm2k_snes_screens::debug_screen::{STATE_COUNTS, STATE_SWITCHES};
+use rm2k_snes_screens::debug_screen::{MAP_LABEL, STATE_COUNTS, STATE_SWITCHES};
 
 /// How many bytes the windows' tilemap takes: 32 by 28 words.
 const SCREEN_MAP_BYTES: usize = 32 * 28 * 2;
@@ -58,6 +58,8 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>) -> Result<()> {
     for (k, name) in STATE_SWITCHES.iter().chain(&STATE_COUNTS).enumerate() {
         out.push_str(&format!(".define DBG_STATE_NAME_{k} \"{name}\"\n"));
     }
+    // And the label of its last row, the map the hero is on.
+    out.push_str(&format!(".define DBG_MAP_LABEL \"{MAP_LABEL}\"\n"));
     out.constant("DBG_STATE_SWITCHES", STATE_SWITCHES.len());
     out.constant("DBG_STATE_NAMES", STATE_SWITCHES.len() + STATE_COUNTS.len());
     out.push_str(".segment \"RODATA\"\n");
@@ -76,6 +78,9 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>) -> Result<()> {
     }
     // And the state's page's block: the letters its names compose.
     out.msu_only_block("dbg_state_block", &debug.state);
+    // And under them the map the hero is on: each map's name and letters,
+    // a piece the page reads when it shows. Its label goes above.
+    out.msu_only_block("dbg_maps", &debug.maps);
     let layout = words(&debug.layout);
     if layout.len() != SCREEN_MAP_BYTES {
         return Err(Bad::new(format!(

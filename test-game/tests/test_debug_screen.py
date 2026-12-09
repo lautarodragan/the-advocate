@@ -646,3 +646,110 @@ def test_the_state_s_page_shows_the_counts_and_a_zeroes_one():
     golden("debug-screen-state-counts", c.image(), SNES9X)
     step(c, "a")
     assert counts(s) == (123, 0)
+
+
+# --- the map the hero is on ----------------------------------------------------
+#
+# Under the state's rows, out of the cursor's reach: `Map 0054: Outfitter`.
+# taro asked for it on 2026-12-09: see
+# `tasks/the-debug-screen-shows-the-map-s-name-and-id.md` in
+# the-advocate-work, and "the map the hero is on" in the runtime's
+# debug_switches.s. The observatory's name in the tree is long and German
+# on purpose: `ß`, `ü` and `Ö`, which the debug font draws, and more than
+# the row holds.
+
+OBSERVATORY_NAME = "Ölberg: Sternwarte, Straße über dem langen Weg dahinter " \
+    "und noch weiter"
+
+
+def map_record(s):
+    """The map's name as the `.msu` has it, its length byte and its
+    letters: `dbg_maps`' record for `map_current`."""
+    with open(os.path.splitext(s.cartridge.rom)[0] + ".msu", "rb") as file:
+        msu = file.read()
+    start = (s.symbol("MSU_SPILL_AT") + (s.symbol("dbg_maps") & 0xFFFF)) * 256
+    k = start + 4 * s.word("map_current")
+    unit, at = (int.from_bytes(msu[k + n:k + n + 2], "little") for n in (0, 2))
+    at += start + unit * 256
+    return msu[at:at + 1 + msu[at]]
+
+
+def map_name_read(s, length):
+    """What the screen read of the record's name, in its WRAM."""
+    return bytes(s.console.ram(0x10000 + s.symbol("DBG_MAP_NAME_AT"), length))
+
+
+def the_state_s_page(s):
+    """The pause menu, the debug screen, and left to its last page. The
+    PPU's counts zeroed first: snes9x flags the boot's first frames and
+    bsnes does not —see `test_the_frames_the_ppu_drops_objects_are_counted`—,
+    and the goldens are the same for both."""
+    for name in ("dbg_range_over", "dbg_time_over"):
+        s.console.write_ram(in_the_wram(s.symbol(name)), [0, 0])
+    run_hardware(s.console, *OPEN_MENU)
+    run_hardware(s.console, *TO_DEBUG)
+    step(s.console, "a")
+    to_page(s, s.symbol("DBG_PAGES"))
+
+
+def test_the_state_s_page_says_which_map_the_hero_is_on(core):
+    """The outfitter's id and name, and through the gate the observatory's,
+    cut where the row ends; on both cores, against the same goldens. The
+    name the screen read is the `.msu`'s record of the map."""
+    s = on_the_map(core=core)
+    the_state_s_page(s)
+    golden("debug-screen-state-map", s.console.image(), core)
+    assert map_record(s) == b"\x09Outfitter" == map_name_read(s, 10)
+    # Out of the screen, from its ranges, and out of the menu.
+    step(s.console, "b")
+    run_hardware(s.console, 90, ("b:2",))
+    assert not s.byte("menu_open")
+    for direction, cells in TO_THE_GATE:
+        walk(s, direction, cells)
+    s.until("control at the observatory",
+            lambda: s.map_() == OBSERVATORY and s.has_control(), 600)
+    s.run(20)
+    the_state_s_page(s)
+    # The stargazers went over while the menu opened over them, a count
+    # that depends on the core: zeroed again, and the page composed again
+    # with A, into its list.
+    for name in ("dbg_range_over", "dbg_time_over"):
+        s.console.write_ram(in_the_wram(s.symbol(name)), [0, 0])
+    step(s.console, "a")
+    golden("debug-screen-state-map-cut", s.console.image(), core)
+    record = map_record(s)
+    assert 20 < record[0] < len(OBSERVATORY_NAME), record
+    assert map_name_read(s, len(record)) == record
+
+
+@pytest.mark.skipif(not os.path.exists(AUDIT),
+                    reason="no bsnes with the display-access audit at %s: "
+                    "build it from its source —see `rm2k-snes/harness/cores/`— "
+                    "and point AUDIT_CORE at it" % AUDIT)
+def test_the_state_s_page_reads_the_map_with_three_seeks():
+    """Into the state's page, three seeks and the counts' one: where the
+    map's record is, the record —its name, and its letters right after—,
+    and the page's own block; and the `0` of its counts. The map's letters
+    are not read one at a time, a seek each, which is what
+    `test_a_step_reads_its_letters_with_one_seek` keeps away from the other
+    pages."""
+    s = on_the_map(core=AUDIT, options=ACCURATE)
+    c = s.console
+    run_hardware(c, *OPEN_MENU)
+    run_hardware(c, *TO_DEBUG)
+    step(c, "a")
+    assert byte(s, "DBG_PAGE") == 0
+    # The PPU's counts are written right-aligned, like a variable's value,
+    # whose digits are in no block and go through the ring a seek each: at
+    # 0, one seek for both.
+    for name in ("dbg_range_over", "dbg_time_over"):
+        c.write_ram(in_the_wram(s.symbol(name)), [0, 0])
+    c.forget_msu_accesses()
+    seeks = 0
+    for n in range(SETTLE):
+        c.hold(*(("left",) if n < 2 else ()))
+        c.run(1)
+        seeks += sum(1 for a in c.msu_accesses()
+                     if a.kind == retro.MsuAccess.WRITE and a.reg == 3)
+    assert byte(s, "DBG_PAGE") == s.symbol("DBG_PAGES")
+    assert seeks == 3 + 1, "into the state's page, %d seeks" % seeks

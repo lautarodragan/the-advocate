@@ -408,6 +408,112 @@ timer_now_back:
     rts
 .endproc
 
+; --- the map the hero is on -------------------------------------------------
+;
+; Under the state's rows, on the list's last, out of the cursor's reach:
+; `Map 0054: Outfitter`, the map's RM2k id —`map_rm2k`, as the events see
+; it— and its name in the map tree. taro asked for it on 2026-12-09. The
+; names travel in the `.msu` with the screen's other data, a piece
+; `dbg_maps` with a record per map of the cartridge: its name, already in
+; the screen's letters and cut where the row ends, and the letter-phases
+; its row composes that the state's block does not have —see `maps` in
+; rm2k-snes-screens' debug_screen.rs—. The ROM keeps the piece's unit, the
+; label and this code.
+
+DBG_MAP_ROW = DBG_ROW0 + 2 * (DBG_ROWS - 1)
+.assert DBG_STATE_ROWS < DBG_ROWS - 1, error, "the map's row is not below the state's"
+
+; The map's record: its name into `DBG_MAP_NAME`, and its block into the
+; cache from `DBG_B0`, which the state's goes after. If the `.msu` does
+; not answer in time, no name: the row says the id. From `block_load`,
+; A16; returns with A8.
+.proc dbg_map_load
+.a16
+.i16
+    lda #0
+    sta f:DBG_MAP_NAME          ; no name until it is read
+    lda #4
+    sta f:DBG_RD_LEN
+    ldy #.loword(DBG_MAP_AT)
+    lda map_current
+    asl a
+    asl a                       ; a unit and a byte per map
+    ldx #.loword(dbg_maps)
+    jsr dbg_read
+.a8
+    bcs none
+    rep #$20
+.a16
+    lda #DBG_MAP_NAME_BYTES
+    sta f:DBG_RD_LEN
+    lda f:DBG_MAP_AT
+    clc
+    adc #.loword(dbg_maps)
+    tax
+    lda f:DBG_MAP_AT + 2
+    ldy #.loword(DBG_MAP_NAME)
+    jsr dbg_read
+.a8
+    bcs none
+    rep #$20
+.a16
+    ; Its block goes on right after the name.
+    lda #2
+    sta f:DBG_RD_LEN
+    ldy #.loword(DBG_BN)
+    jsr dbg_more
+    rep #$20
+.a16
+    jmp block_take
+none:
+    rts
+.endproc
+
+; The map's row: the label, the id and the name `dbg_map_load` read. The
+; last of `compose`, A8.
+.proc dbg_map_row
+.a8
+.i16
+    lda #DBG_WHITE
+    sta temp + 1
+    lda #DBG_MAP_ROW
+    ldy #DBG_NUMBER_COL
+    jsr at
+    ldx #0
+label:
+    lda f:dbg_map_label, x
+    jsr letter
+    inx
+    cpx #.strlen(DBG_MAP_LABEL)
+    bcc label
+    rep #$20
+.a16
+    lda map_current
+    asl a
+    tax
+    lda f:map_rm2k, x
+    jsr four_digits
+.a8
+    lda #':'
+    jsr letter
+    lda #' '
+    jsr letter
+    ldx #0
+name:
+    txa
+    cmp f:DBG_MAP_NAME          ; its length
+    bcs done
+    lda f:DBG_MAP_NAME + 1, x
+    jsr letter
+    inx
+    bra name
+done:
+    rts
+.endproc
+.assert DBG_MAP_NAME_BYTES < 256, error, "dbg_map_row counts a map's name in a byte"
+
+dbg_map_label: .byte DBG_MAP_LABEL
+
 ; Row A's name, a length and its letters: X its offset in `dbg_off_names`.
 ; Clobbers A.
 .proc dbg_off_name

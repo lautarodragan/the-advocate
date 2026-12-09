@@ -46,7 +46,7 @@
     {"id": 49, "indentation": 1, "name": "Fair", "type": "map"},
     {"id": 50, "indentation": 1, "name": "Annex", "type": "map", "background_type": "specific", "background_name": "Arena"},
     {"id": 52, "indentation": 1, "name": "Inn", "type": "map"},
-    {"id": 53, "indentation": 1, "name": "Observatory", "type": "map"},
+    {"id": 53, "indentation": 1, "name": "Ölberg: Sternwarte, Straße über dem langen Weg dahinter und noch weiter", "type": "map"},
     {"id": 54, "indentation": 1, "name": "Outfitter", "type": "map"},
     {"id": 55, "indentation": 1, "name": "Kiosk", "type": "map"},
     {"id": 56, "indentation": 1, "name": "Cloister", "type": "map"},
