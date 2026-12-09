@@ -1349,11 +1349,16 @@ pub const PICTURE_BAND: u8 = 0x20;
 /// PICTURE_BAND in its palette byte, whose palette is then a background
 /// one, counted from 0; its objects are its cells, the screen's column and
 /// row and the word BG2 shows there; and the first two of the four bytes
-/// of nothing are the screen's first row it takes and how many.
+/// of nothing are the screen's first row it takes and how many. On a map
+/// whose bands borrow the cache's slots —`MapPictures::lent`— the last two
+/// are how many slots and which of the third answer's blobs their tiles
+/// are, which `picture_lent` points at: per slot a pose as the console
+/// uploads one, every tile of its 4x4. Zero slots on every other.
 ///
 /// All in one `.block` each, so the offsets are sixteen bits and a colour
 /// pointer never crosses a bank.
-pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>)> {
+pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>, Vec<Vec<u8>>)> {
+    let mut lent_blobs: Vec<Vec<u8>> = Vec::new();
     let mut data = vec![0u8];
     let mut starts = Vec::with_capacity(maps.len());
     for map in maps {
@@ -1382,6 +1387,21 @@ pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>)
             .to_le_bytes();
         // Each palette's colours once, by its index.
         let mut colors_of = BTreeMap::new();
+        // The bands' borrowed tiles, if they borrow: how many slots and
+        // which blob.
+        let lent = match &p.lent {
+            Some(l) => {
+                let slots = u8::try_from(l.slots)
+                    .ok()
+                    .filter(|&s| s > 0)
+                    .ok_or_else(|| whose(format!("{} slots lent", l.slots)))?;
+                let index = u8::try_from(lent_blobs.len())
+                    .map_err(|_| whose("more than 255 maps lend".into()))?;
+                lent_blobs.push(lent_poses(l).map_err(&whose)?);
+                [slots, index]
+            }
+            None => [0, 0],
+        };
         for (i, image) in p.images.iter().enumerate() {
             let palette = u8::try_from(image.palette_index)
                 .ok()
@@ -1405,7 +1425,7 @@ pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>)
                         &own,
                         &mut colors_of,
                         palette | PICTURE_BAND,
-                        [base[0], base[1], byte(top)?, byte(rows)?],
+                        [base[0], base[1], byte(top)?, byte(rows)?, lent[0], lent[1]],
                         &whose,
                     )?
                 }
@@ -1414,7 +1434,7 @@ pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>)
                     image,
                     &mut colors_of,
                     palette | if image.behind_map { PICTURE_BEHIND } else { 0 },
-                    [base[0], base[1], 0, 0],
+                    [base[0], base[1], 0, 0, 0, 0],
                     &whose,
                 )?,
             };
@@ -1425,8 +1445,40 @@ pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>)
             u16::try_from(start).map_err(|_| whose("the pictures' table passes 64 KB".into()))?,
         );
     }
-    Ok((words_le(starts.iter().map(|&s| u32::from(s))), data))
+    Ok((
+        words_le(starts.iter().map(|&s| u32::from(s))),
+        data,
+        lent_blobs,
+    ))
 }
+
+/// A map's lent tiles as the console uploads them, slot by slot: each a
+/// pose of `vram_drain`'s queue, its mask with every tile —what the slot
+/// held before is all overwritten— and the sixteen tiles of its 4x4 by
+/// rows. See [`picture_tables`].
+fn lent_poses(lent: &crate::request::Lent) -> std::result::Result<Vec<u8>, String> {
+    let mut tiles = vec![0u8; lent.slots * LENT_SLOT_TILES * COMMON_TILE];
+    for (number, cell) in &lent.cells {
+        if cell.len() != 64 || *number >= lent.slots * LENT_SLOT_TILES {
+            return Err(format!(
+                "a lent tile {number} of {} slots with {} pixels",
+                lent.slots,
+                cell.len()
+            ));
+        }
+        tiles[number * COMMON_TILE..(number + 1) * COMMON_TILE]
+            .copy_from_slice(&pack_tile(&cell.chunks(8).collect::<Vec<_>>(), 4));
+    }
+    let mut out = Vec::with_capacity(lent.slots * (2 + LENT_SLOT_TILES * COMMON_TILE));
+    for slot in tiles.chunks(LENT_SLOT_TILES * COMMON_TILE) {
+        out.extend(0xFFFFu16.to_le_bytes());
+        out.extend(slot);
+    }
+    Ok(out)
+}
+
+/// The tiles of a slot of the cache, a 32x32 block's: see [`lent_poses`].
+const LENT_SLOT_TILES: usize = 16;
 
 /// Where `picture_tables` keys a band's colours, past any sprite palette's
 /// index: a band's are its own.
@@ -1443,7 +1495,7 @@ fn picture_entry(
     image: &crate::request::PictureImage,
     colors_of: &mut BTreeMap<i64, usize>,
     palette: u8,
-    tail: [u8; 4],
+    tail: [u8; 6],
     whose: &dyn Fn(String) -> Bad,
 ) -> Result<[u8; PICTURE_ENTRY]> {
     let objects_at = data.len();
@@ -1487,7 +1539,7 @@ fn picture_entry(
     entry[5] = palette;
     entry[6..8].copy_from_slice(&offset(objects_at)?);
     entry[8..10].copy_from_slice(&offset(colors_at)?);
-    entry[10..14].copy_from_slice(&tail);
+    entry[10..16].copy_from_slice(&tail);
     Ok(entry)
 }
 
@@ -1524,7 +1576,7 @@ pub fn common_entries(sets: &[crate::request::CommonSet], data: &mut Vec<u8>) ->
                 image,
                 &mut colors_of,
                 palette,
-                [0, 0, k as u8, 0x80],
+                [0, 0, k as u8, 0x80, 0, 0],
                 &whose,
             )?;
             data[at..at + PICTURE_ENTRY].copy_from_slice(&entry);
@@ -1658,11 +1710,25 @@ fn picture_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> Result<(
         "\n; --- the ShowPicture pictures: see `picture_tables` in rm2k-snes-mapdata ---\n",
     );
     out.constant("PICTURE_ENTRY", PICTURE_ENTRY);
-    let (maps, mut data) = picture_tables(&r.maps)?;
+    let (maps, mut data, lent) = picture_tables(&r.maps)?;
     let common = common_entries(&r.common_pictures, &mut data)?;
     out.constant("PICTURE_COMMON", common);
     out.block("picture_maps", &maps);
     out.block("picture_data", &data);
+    // The bands' tiles that borrow the cache's slots, each map's apart: see
+    // `picture_tables`.
+    if lent.is_empty() {
+        out.block("picture_lent", &[0]);
+    } else {
+        out.declare("picture_lent", 3 * lent.len());
+        for k in 0..lent.len() {
+            out.far(&format!("picture_lent_{k}"));
+        }
+        out.push('\n');
+        for (k, blob) in lent.iter().enumerate() {
+            out.block(format!("picture_lent_{k}"), blob);
+        }
+    }
     picture_common_section(out, r, notes)?;
     // The screen flash's products, `d * level // 31`, so the console does not
     // multiply and divide for each of its 96 entries every odd frame.

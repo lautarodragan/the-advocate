@@ -288,6 +288,14 @@ pub struct Prepared {
     /// into it, when those have some: what goes in if theirs do not fit.
     /// See [`crate::common_pages`].
     pub pictures_own: Option<Option<ForMap>>,
+    /// The map's place titles alone —its pictures that go as bands of
+    /// BG2—, when it has other pictures too: what goes in if all of them
+    /// do not fit. See [`pictures::bands_alone`].
+    pub pictures_title: Option<ForMap>,
+    /// The map's place titles alone, whether or not it has other pictures:
+    /// what borrows the cache's slots when the bank has no room for them.
+    /// See [`pictures::lend`].
+    pub pictures_lend: Option<ForMap>,
     pub big_pictures: Vec<Big>,
     /// The small pictures the map shows over a black screen, as big ones:
     /// what goes in the background layer if the sprites have no room for the
@@ -639,6 +647,24 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         &game.cropped,
         bands.as_ref(),
     )?;
+    // And its place titles alone, when it has some beside other pictures:
+    // what goes in if all of them do not fit. See `picture_title` in Wally.
+    let pictures_title = match (&pictures, &own_keys) {
+        (Some(all), None) => pictures::bands_alone(
+            &game.game_dir,
+            &keys,
+            tinted,
+            &whose,
+            &game.cropped,
+            bands.as_ref(),
+            all,
+        )?,
+        _ => None,
+    };
+    let pictures_lend = match &pictures {
+        Some(all) if all.images.iter().all(|i| i.band.is_some()) => Some(all.clone()),
+        _ => pictures_title.clone(),
+    };
     let pictures_own = match &own_keys {
         Some(own) => Some(pictures::for_map(
             &game.game_dir,
@@ -911,6 +937,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             picture_own: pictures_own
                 .as_ref()
                 .map(|own| own.as_ref().map(ForMap::asked)),
+            picture_title: pictures_title.as_ref().map(ForMap::asked),
             chipsets: BTreeMap::new(),
         };
         Ok(Prepared {
@@ -920,6 +947,8 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             route_graphics,
             pictures,
             pictures_own,
+            pictures_title,
+            pictures_lend,
             big_pictures,
             big_over_black,
             veil,
@@ -1172,6 +1201,9 @@ pub struct MapInfo {
     /// The `ShowPicture` pictures that went into the sprite bank: their
     /// first tile, their table for the event compiler and their images.
     pub pictures: Option<(i64, Vec<Picture>, Vec<request::PictureImage>)>,
+    /// The tiles its titles borrow from the cache, if they do: see
+    /// [`pictures::lend`].
+    pub pictures_lent: Option<request::Lent>,
     /// Whether the pictures that went in are the copied common events'
     /// too, and not the map's own instead: a map keeps its copy only if it
     /// draws. See [`crate::common_pages`].
@@ -1393,6 +1425,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
     // in instead.
     let went_in = match &p.pictures_own {
         Some(own) if answer.pictures_own => own,
+        _ if answer.pictures_title => &p.pictures_title,
         _ => &p.pictures,
     };
     let pictures = match went_in {
@@ -1549,6 +1582,84 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
             None
         }
         None => None,
+    };
+    // And if they did not go in, its place titles in the cache's slots
+    // while one shows, if it has a cache: see [`pictures::lend`].
+    let mut pictures_lent = None;
+    let mut lent_order = None;
+    // What a band's palette depends on: see [`pictures::band_palette`].
+    let band_colors = pictures::BandColors {
+        used: bg.used as i64,
+        budget: bg.budget as i64,
+        above_first: above.first as i64,
+        cells_top: bg
+            .tilemap
+            .iter()
+            .flatten()
+            .map(|&word| i64::from((word >> 10) & 7))
+            .filter(|&palette| palette < above.first as i64)
+            .max()
+            .map_or(0, |palette| palette + 1),
+        shades: layers.shade.is_some(),
+    };
+    // The layout it will get, which the bands' reach depends on, as it is
+    // chosen below: no map with a panorama shows a band, since BG2 is its.
+    let plain_layout = || -> Result<Option<&vram::Layout>> {
+        if layers.panorama.is_some() {
+            return Ok(None);
+        }
+        let sprites = (file(&written, &s.tiles)?.len() / 32) as u32;
+        let count = (tile_data.len() / BYTES_PER_TILE) as u32;
+        let above = (above_tiles.len() / 32) as u32;
+        Ok(match &layers.shade {
+            Some(shade) => vram::shade_layout(count, sprites, above, shade.tiles as u32).ok(),
+            None => vram::vram_layout(count, sprites, above).ok(),
+        })
+    };
+    let lending = match (&pictures, &p.pictures_lend, &s.cache) {
+        (None, Some(bands), Some(cache)) => plain_layout()?
+            .and_then(|layout| pictures::lend(bands, &cache.slots, layout, &band_colors))
+            .map(|lent| (bands, cache, lent)),
+        _ => None,
+    };
+    let pictures = match lending {
+        Some((bands, cache, (images, lent, order))) => {
+            let titles: BTreeSet<&str> = bands
+                .table
+                .iter()
+                .map(|p| p.key.key.name.as_str())
+                .collect();
+            outln!(
+                "  map {map_id}: the titles {} borrow {} of the cache's {} slots while one \
+                     shows: the furthest from the hero wait for one meanwhile",
+                crate::text::quoted(&titles.iter().copied().collect::<Vec<_>>().join(", ")),
+                lent.slots,
+                cache.slots.len()
+            );
+            let rest: Vec<&str> = p
+                .pictures
+                .iter()
+                .flat_map(|f| &f.table)
+                .map(|p| p.key.key.name.as_str())
+                .filter(|n| !titles.contains(n))
+                .collect();
+            losses.retain(|(kind, text, _)| {
+                kind != "pictures-not-drawn" || text.contains("the common events' pictures")
+            });
+            if !rest.is_empty() {
+                let line = format!(
+                    "  map {map_id}: WARNING, the pictures {} aren't drawn here: the map has \
+                         no room for them, and its titles borrow the cache's slots",
+                    crate::text::quoted(&rest.join(", "))
+                );
+                outln!("{line}");
+                losses.push(("pictures-not-drawn".to_string(), line, Vec::new()));
+            }
+            pictures_lent = Some(lent);
+            lent_order = Some(order);
+            Some((0, bands.table.clone(), images))
+        }
+        None => pictures,
     };
     let mut big_pictures = p.big_pictures;
     if let (Some(asked), None, false) = (went_in, &pictures, p.big_over_black.is_empty()) {
@@ -1848,7 +1959,12 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
             Some(shows),
         ));
     }
-    let sprite = crate::emit::sprite(s, sprite_tiles, banks);
+    let mut sprite = crate::emit::sprite(s, sprite_tiles, banks);
+    // The slots a title borrows go last in the cache's table, which is where
+    // the console lends them from: see [`pictures::lend`].
+    if let (Some(order), Some(cache)) = (lent_order, sprite.cache.as_mut()) {
+        cache.slots = order;
+    }
     let mut changing = BTreeSet::new();
     let mut appearing = BTreeSet::new();
     let mut outside = HashMap::new();
@@ -1875,13 +1991,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
     // [`pictures::band_words`].
     let mut pictures = pictures;
     if let Some((base, _, images)) = pictures.as_mut() {
-        pictures::band_words(
-            images,
-            *base,
-            layout,
-            (bg.used as i64, bg.budget as i64, above_first),
-            &format!("map {map_id}"),
-        )?;
+        pictures::band_words(images, *base, layout, band_colors, &format!("map {map_id}"))?;
     }
     let subs = &answer.substitutions;
     Ok(MapInfo {
@@ -1968,6 +2078,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         shared,
         copies_draw: pictures.is_some() && !answer.pictures_own,
         pictures,
+        pictures_lent,
         big_pictures,
         big_table: Vec::new(),
         veil,

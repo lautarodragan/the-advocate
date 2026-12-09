@@ -1656,41 +1656,87 @@ impl Bands {
     }
 }
 
+/// What a band's palette depends on, of the map's background: see
+/// [`band_palette`].
+#[derive(Clone, Copy, Debug)]
+pub struct BandColors {
+    /// The background's colours in CGRAM, and how many it had room for.
+    pub used: i64,
+    pub budget: i64,
+    /// The first of the layer above's palettes.
+    pub above_first: i64,
+    /// One past the highest palette the background's cells use below the
+    /// layer above's.
+    pub cells_top: i64,
+    /// Whether BG3 has the map's shades: in mode 1 its 2-bit palettes are
+    /// CGRAM's first 32 colours, the 4-bit palettes 0 and 1.
+    pub shades: bool,
+}
+
+impl BandColors {
+    /// Where the window's colours end: the map's start there.
+    fn window_end(&self) -> i64 {
+        self.above_first * 16 - self.budget
+    }
+
+    /// The first palette past the map's: past its colours counted from the
+    /// window's end, and past every palette its cells use. The count alone
+    /// is not enough, because the palettes repeat colours of one another:
+    /// Vampires Dawn's ice forest, map 399, puts 47 colours in five
+    /// palettes, and its title, a band in the sixth by the count, drew the
+    /// trees' trunks red (2026-12-09).
+    fn top(&self) -> i64 {
+        ((self.window_end() + self.used + 15).div_euclid(16)).max(self.cells_top)
+    }
+}
+
+/// **A band's background palette**: the first past the map's
+/// —[`BandColors::top`]—, if the layer above's leave it, or else 0, the
+/// window's, if the window leaves it all fifteen colours: `CGRAM_BASE` at
+/// 16. Neither 0 nor 1 on a map with shades, whose BG3 takes them. `None`
+/// if there is none.
+pub fn band_palette(colors: &BandColors) -> Option<i64> {
+    let free = colors.top();
+    let palette = if free < colors.above_first {
+        free
+    } else if colors.window_end() == 16 {
+        0
+    } else {
+        return None;
+    };
+    (!colors.shades || palette >= 2).then_some(palette)
+}
+
 /// A band's cells to the words BG2 shows: each its tile in the map's
 /// sprite bank —from `base`, after [`narrow`]—, reached past BG2's base,
 /// which wraps at 32K words, with its palette and the layer above's
-/// priority; and the palette, into each band's `palette_index`. The palette
-/// is the first background one past the map's colours, if the layer
-/// above's leave it, or else 0, the window's, if the window leaves it all
-/// fifteen colours: `CGRAM_BASE` at 16. A map that gives a band neither, or
-/// whose layout leaves its tiles out of BG2's reach, stops the conversion:
-/// [`BAND_SLIVERS`] says which pictures want one.
+/// priority; and the palette, into each band's `palette_index`: see
+/// [`band_palette`]. A map that gives a band none, or whose layout leaves
+/// its tiles out of BG2's reach, stops the conversion: [`BAND_SLIVERS`]
+/// says which pictures want one.
 pub fn band_words(
     images: &mut [PictureImage],
     base: i64,
     layout: &rm2k_snes_mapdata::vram::Layout,
-    colors: (i64, i64, i64),
+    colors: BandColors,
     whose: &str,
 ) -> Result<()> {
     if images.iter().all(|i| i.band.is_none()) {
         return Ok(());
     }
-    // The map's colours start where the window's end, and end `used` later;
-    // the layer above's palettes start at `above_first`.
-    let (used, budget, above_first) = colors;
-    let window_end = above_first * 16 - budget;
-    let free = (window_end + used + 15).div_euclid(16);
-    let palette = if free < above_first {
-        free
-    } else if window_end == 16 {
-        0
-    } else {
+    let Some(palette) = band_palette(&colors) else {
         crate::stop!(
             "{whose}: a picture as a band of BG2 and no background palette for it: \
-             the map's colours take up to palette {}, the layer above's start at {above_first}, \
-             and the window leaves palette 0 {} colours",
-            free - 1,
-            window_end - 1
+             the map's cells take up to palette {}, the layer above's start at {}, \
+             the window leaves palette 0 {} colours{}",
+            colors.top() - 1,
+            colors.above_first,
+            colors.window_end() - 1,
+            if colors.shades {
+                ", and its shades take 0 and 1"
+            } else {
+                ""
+            }
         );
     };
     for image in images.iter_mut().filter(|i| i.band.is_some()) {
@@ -1712,6 +1758,90 @@ pub fn band_words(
     }
     Ok(())
 }
+
+/// **The bands of a map whose bank has no room for them, in its cache's
+/// last slots while one shows**: `bands`, cut alone —see [`bands_alone`]—,
+/// with its tiles moved to the 4x4s of some of the cache's `slots`,
+/// sixteen to a slot; what the emission carries of them; and the cache's
+/// slots in a new order, the borrowed ones last, which is where the
+/// console lends them from. `None` if they would leave the cache no slot
+/// of its own, not enough of its slots are within BG2's reach in `layout`
+/// —see [`band_words`]—, or the map leaves them no background palette
+/// —[`band_palette`]—: then they stay out.
+///
+/// The slots are interchangeable —a row asks for any, by its key—, so
+/// which ones are last is the emission's to choose: the lowest in the bank
+/// first, because in a layout whose layer above has 256 tiles BG2 reaches
+/// only the first 256 of the bank, which every map that lends is in.
+///
+/// The slots go back to the cache when the picture goes; meanwhile the
+/// cache has fewer, and the furthest from the hero wait for one —"who
+/// waits" in the runtime's `cache_slots.s`—. Vampires Dawn's titles fade
+/// in on arrival and out a few seconds later, on maps whose cache fills
+/// the bank: Shannar's, map 150, borrows six of its thirteen (taro's (b),
+/// 2026-12-08, in the task `a-title-the-vram-cannot-hold-is-not-drawn`).
+pub fn lend(
+    bands: &ForMap,
+    slots: &[usize],
+    layout: &rm2k_snes_mapdata::vram::Layout,
+    colors: &BandColors,
+) -> Option<(Vec<PictureImage>, request::Lent, Vec<usize>)> {
+    let tiles = bands.tiles as usize;
+    let lent = tiles.div_ceil(SLOT_TILES);
+    if lent == 0
+        || lent >= slots.len()
+        || bands.images.iter().any(|i| i.band.is_none())
+        || band_palette(colors).is_none()
+    {
+        return None;
+    }
+    let reached = |block: usize| {
+        let last = block_tile(block as i64) + (OBJ_SIDE - 1) * GRID + OBJ_SIDE - 1;
+        (0..=last).all(|t| reach(t, layout).is_some())
+    };
+    let mut lowest: Vec<usize> = slots.iter().copied().filter(|&b| reached(b)).collect();
+    lowest.sort_unstable();
+    if lowest.len() < lent {
+        return None;
+    }
+    let borrowed = &lowest[..lent];
+    let mut order: Vec<usize> = slots
+        .iter()
+        .copied()
+        .filter(|b| !borrowed.contains(b))
+        .collect();
+    order.extend(borrowed);
+    let to_slot = |rel: i64| -> i64 {
+        let (slot, within) = (rel as usize / SLOT_TILES, rel % SLOT_TILES as i64);
+        block_tile(borrowed[slot] as i64) + (within / OBJ_SIDE) * GRID + within % OBJ_SIDE
+    };
+    let mut images = bands.images.clone();
+    for image in &mut images {
+        for object in &mut image.objects {
+            object[2] = to_slot(object[2] & TILE_BITS) | (object[2] & !TILE_BITS);
+        }
+    }
+    Some((
+        images,
+        request::Lent {
+            slots: lent,
+            cells: bands.cells.clone(),
+        },
+        order,
+    ))
+}
+
+/// The word BG2 shows sprite tile `tile` with, past its base in `layout`,
+/// if it reaches it: see [`band_words`].
+fn reach(tile: i64, layout: &rm2k_snes_mapdata::vram::Layout) -> Option<i64> {
+    let word = (i64::from(layout.sprites.base) + 16 * tile - i64::from(layout.above.base))
+        .rem_euclid(0x8000)
+        / 16;
+    (word < 1024).then_some(word)
+}
+
+/// The tiles of a slot of the cache: a 32x32 block's.
+const SLOT_TILES: usize = 16;
 
 /// The priority bit of a band's cells: the layer above's, over the hero.
 const BAND_PRIORITY: i64 = 0x2000;
@@ -1746,6 +1876,51 @@ pub fn for_map(
     whose: &str,
     cropped: &Cropped,
     bands: Option<&Bands>,
+) -> Result<Option<ForMap>> {
+    cut_for_map(game_dir, keys, tinted, whose, cropped, bands, true)
+}
+
+/// The pictures of `all` that go as bands of BG2, cut alone as
+/// [`for_map`] cuts them, if they are some of `all`'s and not every one:
+/// what a map whose pictures do not fit keeps before the rest, its place
+/// titles. See `picture_title` in Wally's `map::convert`. Its log already
+/// said how each one goes.
+pub fn bands_alone(
+    game_dir: &Path,
+    keys: &[Key],
+    tinted: &[i64],
+    whose: &str,
+    cropped: &Cropped,
+    bands: Option<&Bands>,
+    all: &ForMap,
+) -> Result<Option<ForMap>> {
+    let banded: Vec<&str> = all
+        .table
+        .iter()
+        .zip(&all.images)
+        .filter(|(_, image)| image.band.is_some())
+        .map(|(picture, _)| picture.key.key.name.as_str())
+        .collect();
+    if banded.is_empty() || banded.len() == all.images.len() {
+        return Ok(None);
+    }
+    let alone: Vec<Key> = keys
+        .iter()
+        .filter(|k| banded.contains(&k.name.as_str()))
+        .cloned()
+        .collect();
+    cut_for_map(game_dir, &alone, tinted, whose, cropped, bands, false)
+}
+
+/// [`for_map`], saying in the log how each picture goes if `log`.
+fn cut_for_map(
+    game_dir: &Path,
+    keys: &[Key],
+    tinted: &[i64],
+    whose: &str,
+    cropped: &Cropped,
+    bands: Option<&Bands>,
+    log: bool,
 ) -> Result<Option<ForMap>> {
     let mut slots: Vec<i64> = Vec::new();
     let mut shown: Vec<Shown> = Vec::new();
@@ -1829,7 +2004,11 @@ pub fn for_map(
             && !band.is_empty()
             && bottom - top < BAND_ROWS;
         let name = crate::text::quoted(&s.name);
-        if goes {
+        if !log {
+            if goes {
+                s.band = Some([top, bottom - top + 1]);
+            }
+        } else if goes {
             outln!(
                 "  {whose}: the picture {name} takes {slivers} of a line's {LINE_SLIVERS} slivers \
                  at its widest: a band of BG2, rows {top} to {bottom}"
@@ -2676,7 +2855,7 @@ mod tests {
         // sprites at $0000 from its tile 512.
         let window = layout("WINDOW");
         let mut images = [band()];
-        band_words(&mut images, 64, window, (40, 6 * 16 - 16, 6), "map 1").unwrap();
+        band_words(&mut images, 64, window, colors(40, 6 * 16 - 16, 6), "map 1").unwrap();
         let tile = (i64::from(window.sprites.base) + 16 * 67 - i64::from(window.above.base))
             .rem_euclid(0x8000)
             / 16;
@@ -2684,12 +2863,12 @@ mod tests {
         assert_eq!(images[0].palette_index, 4);
         // No free one: palette 0, if the window leaves it whole.
         let mut images = [band()];
-        band_words(&mut images, 64, window, (96, 7 * 16 - 16, 7), "map 1").unwrap();
+        band_words(&mut images, 64, window, colors(96, 7 * 16 - 16, 7), "map 1").unwrap();
         assert_eq!(images[0].palette_index, 0);
         // Not even that: a window that ends at 13 keeps the conversion from
         // going on.
         let mut images = [band()];
-        assert!(band_words(&mut images, 64, window, (99, 7 * 16 - 13, 7), "map 1").is_err());
+        assert!(band_words(&mut images, 64, window, colors(99, 7 * 16 - 13, 7), "map 1").is_err());
     }
 
     #[test]
@@ -2754,5 +2933,63 @@ mod tests {
         assert_eq!(share_palettes(&mut pictures, &[3]).len(), 2);
         let palettes: Vec<usize> = pictures.iter().map(|p| p.palette).collect();
         assert_eq!(palettes, [0, 1, 0, 1]);
+    }
+
+    /// A map's background for [`band_words`]: its colours, its budget and
+    /// the layer above's first palette, its cells within its colours.
+    fn colors(used: i64, budget: i64, above_first: i64) -> BandColors {
+        BandColors {
+            used,
+            budget,
+            above_first,
+            cells_top: 0,
+            shades: false,
+        }
+    }
+
+    /// A band's palette is past every palette the map's cells use, not only
+    /// past its colours counted: Vampires Dawn's ice forest, map 399, with
+    /// 47 colours from 37 that its cells spread over palettes 2 to 6, and
+    /// the layer above from 7, has none to give; with its cells up to 5 it
+    /// gets 6. And palette 0, the window's, never on a map with shades.
+    #[test]
+    fn a_band_s_palette_is_past_the_palettes_the_cells_use() {
+        let ice = BandColors {
+            used: 47,
+            budget: 75,
+            above_first: 7,
+            cells_top: 7,
+            shades: true,
+        };
+        assert_eq!(band_palette(&ice), None);
+        assert_eq!(
+            band_palette(&BandColors {
+                cells_top: 6,
+                ..ice
+            }),
+            Some(6)
+        );
+        assert_eq!(
+            band_palette(&BandColors {
+                cells_top: 0,
+                ..ice
+            }),
+            Some(6)
+        );
+        let full = BandColors {
+            used: 90,
+            budget: 96,
+            above_first: 7,
+            cells_top: 7,
+            shades: false,
+        };
+        assert_eq!(band_palette(&full), Some(0));
+        assert_eq!(
+            band_palette(&BandColors {
+                shades: true,
+                ..full
+            }),
+            None
+        );
     }
 }

@@ -290,6 +290,7 @@ pub fn map_record(m: &MapInfo, access: u8) -> Result<request::Map> {
             .map(|(base, _table, images)| request::MapPictures {
                 base: *base,
                 images: images.clone(),
+                lent: m.pictures_lent.clone(),
             }),
         // Not the converter's: the emission decides it, see
         // `layer_text::bake_all` in rm2k-snes-mapdata.

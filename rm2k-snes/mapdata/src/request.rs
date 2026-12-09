@@ -343,6 +343,21 @@ pub struct PanoramaImage {
 pub struct MapPictures {
     pub base: i64,
     pub images: Vec<PictureImage>,
+    /// The tiles its bands borrow from the cache's last slots while one
+    /// shows, when the sprite bank has no room for them: see [`Lent`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lent: Option<Lent>,
+}
+
+/// A map's place titles that the sprite bank has no room for, in the last
+/// `slots` slots of its cache while one shows —`lend_take` in the
+/// runtime's band.s—: each tile `[tile, 64 colour indices]`, numbered from
+/// 0, sixteen to a slot, by rows of the slot's 4x4. Their bands' cells
+/// already name the tiles of those slots. See `picture_tables`.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Lent {
+    pub slots: usize,
+    pub cells: Vec<(usize, Vec<u8>)>,
 }
 
 /// One picture: half its size in RM2k's pixels —the console computes its

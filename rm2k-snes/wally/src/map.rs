@@ -98,6 +98,10 @@ pub struct MapRequest {
     /// map anything. None when there are no such copies; `Some(None)` when
     /// the map has no pictures of its own.
     pub picture_own: Option<Option<PictureAsked>>,
+    /// The map's place titles alone —those of `picture` that go as bands
+    /// of BG2—, when it has other pictures too: what goes in when all of
+    /// them do not fit, before none. See [`convert_fitting_as_asked`].
+    pub picture_title: Option<PictureAsked>,
     /// Whether some page of the map can draw a battle animation.
     pub battle_animation: bool,
     /// Whether some page of the map opens an inn's gold window, which takes
@@ -1515,6 +1519,9 @@ pub struct Whole {
     /// Whether the pictures that went in are `picture_own` and not
     /// `picture`: see [`MapRequest::picture_own`].
     pub own_pictures: bool,
+    /// Whether the pictures that went in are `picture_title` and not
+    /// `picture`: see [`MapRequest::picture_title`].
+    pub title_pictures: bool,
     /// The events that got a row only because a route dresses them, by
     /// RM2k id: see `dressed_by_routes`.
     pub dressed: Vec<i32>,
@@ -1530,6 +1537,9 @@ pub struct Whole {
     /// The groups of still events drawn into the background: see
     /// [`crate::group`].
     pub groups: Vec<crate::group::Placed>,
+    /// How many distinct cells of the background were fused to fit: see
+    /// `Drawn::fused` in [`crate::layers`].
+    pub fused: usize,
 }
 
 /// The final layers and their blocks.
@@ -1914,6 +1924,83 @@ fn convert_fitting_as_asked(game: &Game, request: &MapRequest) -> Result<Whole> 
             Some(done) => done,
             None => convert_fitting(game, &without)?,
         };
+        // **A background the map fuses without its pictures is fused with
+        // them first**: the fusion is the very last step because it changes
+        // what is seen, but a map that ends up fusing its ground anyway
+        // loses nothing more for its pictures if they fit beside the same
+        // fusion. Taken only if it fuses no more cells than the map without
+        // them and loses nothing else they did not. Vampires Dawn's earth
+        // shrine, map 321: 401 background tiles fused to 383 either way, and
+        // its title and skull, 109 tiles, fit beside them in "+above".
+        if done.fused > 0 && request.fuse_tiles.is_none() && request.picture_own.is_none() {
+            let veiled = plain.layers.panorama.as_ref().is_some_and(|p| p.veil);
+            if let Some(room) = fusable(&plain, request) {
+                if let Some(fused) = fused_to_fit(game, request, room, veiled)? {
+                    let kinds = |w: &Whole| -> BTreeSet<&'static str> {
+                        w.notes
+                            .iter()
+                            .filter_map(|n| n.loss)
+                            .filter(|k| {
+                                !matches!(*k, "pictures-not-drawn" | "background-tiles-fused")
+                            })
+                            .collect()
+                    };
+                    // Drawn, and within BG2's reach if some are bands.
+                    let drawn = |w: &Whole| {
+                        w.objects.as_ref().is_some_and(|o| {
+                            o.image.0 != 0
+                                && bands_reached(w, o.image.0 + asked.image.tiles, request)
+                        })
+                    };
+                    if drawn(&fused)
+                        && fused.fused <= done.fused
+                        && kinds(&fused).is_subset(&kinds(&done))
+                    {
+                        return Ok(fused);
+                    }
+                }
+            }
+        }
+        // **Then the place titles alone, before none**: a map's small
+        // pictures are one bank of tiles, all or none, and a title as wide
+        // as the screen went out with pictures that never show with it.
+        // The title goes last (taro's, 2026-12-08, in the task
+        // `a-title-the-vram-cannot-hold-is-not-drawn`): Vampires Dawn's
+        // Tranak, map 126, fits without the five `Valnar` pictures of the
+        // gate guards' scene. This is that rule for titles alone; dropping
+        // the costliest of any pictures, round by round, is the task
+        // `a-map-s-small-pictures-go-in-all-or-none`'s.
+        if let Some(title) = &request.picture_title {
+            let alone = MapRequest {
+                picture: Some(title.clone()),
+                picture_title: None,
+                ..request.clone()
+            };
+            let mut kept = convert_fitting(game, &alone)?;
+            if kept.objects.as_ref().is_some_and(|o| {
+                o.image.0 != 0 && bands_reached(&kept, o.image.0 + title.image.tiles, request)
+            }) {
+                let titles: Vec<&str> = title.name.split(", ").collect();
+                let rest: Vec<&str> = asked
+                    .name
+                    .split(", ")
+                    .filter(|n| !titles.contains(n))
+                    .collect();
+                kept.notes.push(lost(
+                    "pictures-not-drawn",
+                    vec![],
+                    format!(
+                        "  map {}: WARNING, the pictures {} aren't drawn here: with them its \
+                         titles {} fit no VRAM layout, and the titles go in alone",
+                        request.map,
+                        quoted(&rest.join(", ")),
+                        quoted(&title.name)
+                    ),
+                ));
+                kept.title_pictures = true;
+                return Ok(kept);
+            }
+        }
         done.notes.push(lost(
             "pictures-not-drawn",
             vec![],
@@ -2015,42 +2102,81 @@ fn convert_fitting_as_asked(game: &Game, request: &MapRequest) -> Result<Whole> 
             fusable(&worst, request).or_else(|| fusable(&cached, request))
         };
         if let Some(room) = room {
-            let mut cap = room;
-            for _ in 0..FUSE_TRIES {
-                let asked = MapRequest {
-                    fuse_tiles: Some(cap),
-                    ..request.clone()
-                };
-                let done = convert_fitting(game, &asked)?;
-                if fits(&done, &layouts_for(&done.layers.converted, request)) {
-                    return Ok(done);
-                }
-                // The count the fusion aims at is not the console's to the
-                // tile —the animated families' come after it, and Voodoo
-                // keeps a blank one—: it asks for as many fewer as it was
-                // over by.
-                let spent = done.layers.converted.background.tiles.len() / 64;
-                if spent <= room || cap <= spent - room {
-                    break;
-                }
-                // A veil's map is flattened, and a cell fewer fused is
-                // hardly a tile fewer: Vampires Dawn's 181 went 449, 449,
-                // 449 asking one fewer each time, and ran out of tries. It
-                // asks for eight fewer at least.
-                let step = if veiled {
-                    (spent - room).max(VEIL_FUSE_STEP)
-                } else {
-                    spent - room
-                };
-                if cap <= step {
-                    break;
-                }
-                cap -= step;
+            if let Some(done) = fused_to_fit(game, request, room, veiled)? {
+                return Ok(done);
             }
         }
     }
     Ok(worst)
 }
+
+/// `request` converted with its background fused down to `room` tiles,
+/// asking for fewer each time it comes out over, up to [`FUSE_TRIES`]
+/// times; `None` if it never fits a layout.
+fn fused_to_fit(
+    game: &Game,
+    request: &MapRequest,
+    room: usize,
+    veiled: bool,
+) -> Result<Option<Whole>> {
+    let mut cap = room;
+    for _ in 0..FUSE_TRIES {
+        let asked = MapRequest {
+            fuse_tiles: Some(cap),
+            ..request.clone()
+        };
+        let done = convert_fitting(game, &asked)?;
+        if fits(&done, &layouts_for(&done.layers.converted, request)) {
+            return Ok(Some(done));
+        }
+        // The count the fusion aims at is not the console's to the
+        // tile —the animated families' come after it, and Voodoo
+        // keeps a blank one—: it asks for as many fewer as it was
+        // over by.
+        let spent = done.layers.converted.background.tiles.len() / 64;
+        if spent <= room || cap <= spent - room {
+            break;
+        }
+        // A veil's map is flattened, and a cell fewer fused is
+        // hardly a tile fewer: Vampires Dawn's 181 went 449, 449,
+        // 449 asking one fewer each time, and ran out of tries. It
+        // asks for eight fewer at least.
+        let step = if veiled {
+            (spent - room).max(VEIL_FUSE_STEP)
+        } else {
+            spent - room
+        };
+        if cap <= step {
+            break;
+        }
+        cap -= step;
+    }
+    Ok(None)
+}
+
+/// Whether a band whose tiles end at tile `end` of `done`'s sprite bank is
+/// within BG2's reach: in every layout but those whose layer above has more
+/// than [`ABOVE_SHARED`] tiles BG2 reaches the whole bank, and in those
+/// —"+above", whose BG2 base moves down— only its first [`BAND_REACH`]
+/// tiles (`band_words` in rm2k-snes-convert, which stops the conversion
+/// otherwise). Vampires Dawn's Tranak, map 126: its title alone went in at
+/// tile 192, 110 tiles, in "+above" (2026-12-08).
+fn bands_reached(done: &Whole, end: usize, request: &MapRequest) -> bool {
+    let layouts: Vec<(usize, usize, usize)> = layouts_for(&done.layers.converted, request)
+        .into_iter()
+        .filter(|l| l.2 <= ABOVE_SHARED)
+        .collect();
+    end <= BAND_REACH || fits(done, &layouts)
+}
+
+/// The tiles the layer above has in every layout but "+above", which BG2
+/// shares with the message window: past them it moves BG2's base. See
+/// `LAYOUT_WINDOW_ABOVE` in rm2k-snes-mapdata's `vram.rs`.
+const ABOVE_SHARED: usize = 128;
+
+/// How many of the sprite bank's first tiles BG2 reaches past its base in
+/// "+above": see [`bands_reached`].
+const BAND_REACH: usize = 256;
 
 /// How many times the fusion asks for fewer tiles before giving up.
 const FUSE_TRIES: usize = 4;
@@ -3413,7 +3539,9 @@ fn convert_with(
     } else {
         hero_start(&passability, raw.width as usize, raw.height as usize, &used)
     };
+    let fused = layers.drawn.fused;
     let mut done = Whole {
+        fused,
         layers: Final {
             panorama: layers.drawn.panorama.clone(),
             converted: Rc::unwrap_or_clone(layers.converted),
@@ -3434,6 +3562,7 @@ fn convert_with(
         start,
         moves: who.clone(),
         own_pictures: false,
+        title_pictures: false,
         substitutions: substituted,
         dressed: dressed_ids,
         painted_trimmed: extra
@@ -4546,6 +4675,7 @@ pub fn files(done: &Whole) -> Result<Files> {
             .map(|(e, keys)| (*e, keys.iter().cloned().collect()))
             .collect(),
         pictures_own: done.own_pictures,
+        pictures_title: done.title_pictures,
         groups: done.groups.clone(),
     };
     let text = serde_json::to_string(&answer).map_err(|e| Bad::new(e.to_string()))?;
