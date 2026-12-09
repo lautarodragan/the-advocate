@@ -1640,6 +1640,9 @@ each:
 .a8
     lda f:place_rows + 0, x
     sta f:SHARE_W
+.if ::TEXT_INK_ENTRY > 0
+    jsr share_ink
+.endif
     lda f:BAND_TOP
     asl a
     asl a
@@ -1650,6 +1653,15 @@ each:
     bra colours_done
 window_above:
     jsr band_window_colours     ; the window on top
+.if ::TEXT_INK_ENTRY > 0
+    ; With the box's ink over the System's, as `msg_pace_vblank` left it.
+    lda #TEXT_INK_ENTRY
+    sta CGADD
+    lda f:SHARE_INK
+    sta CGDATA
+    lda f:SHARE_INK + 1
+    sta CGDATA
+.endif
 colours_done:
     ; The table and the channel only while the vblank lasts: the HDMA reads
     ; them while it draws.
@@ -1688,6 +1700,30 @@ built:
 done:
     rts
 .endproc
+
+.if ::TEXT_INK_ENTRY > 0
+; The window's line of the ink's entry carries the box's ink once a colour
+; took it, `MSG_INK_WORD`: the ROM's colours `share_compose` took do not
+; have it, and the vblank writes those over it in palette 0. Until a box
+; takes one the System's colour stays, and after the box the last ink,
+; as CGRAM keeps it. In the vblank, which the HDMA does not read in. A8.
+SHARE_INK = SHARE_SYS + (TEXT_INK_ENTRY - 1) * SHARE_GROUP + 2
+.assert TEXT_INK_ENTRY < 16, error, "the box's ink is not in palette 0"
+.proc share_ink
+.a8
+.i16
+    bit HVBJOY
+    bpl done
+    lda f:MSG_INK
+    bmi done                    ; $FF: no colour took it yet
+    lda f:MSG_INK_WORD
+    sta f:SHARE_INK
+    lda f:MSG_INK_WORD + 1
+    sta f:SHARE_INK + 1
+done:
+    rts
+.endproc
+.endif
 
 ; `SHARE_TABLE` for the window starting on line `SHARE_W` and the band's
 ; lines: the higher one's last colour written again until the gap —it is
