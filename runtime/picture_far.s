@@ -628,6 +628,14 @@ negative:
 .a8
 .i16
     phx
+.ifdef BAND_PICTURES
+    ; Not a band's: its colours go in a background palette, which band.s
+    ; writes, and its `PIC_PAL` is no sprite palette —from it this wrote the
+    ; castle's title's reds over a door's on Vampires Dawn's map 56—.
+    lda f:PIC_PAL, x
+    and #PIC_BAND
+    bne none
+.endif
     lda f:PIC_IMG, x
     jsr pic_entry
     bcs none
