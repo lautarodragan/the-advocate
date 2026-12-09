@@ -362,6 +362,9 @@ no_finished:
     ora #HDMA_WINDOW
     ora f:PANO_HDMA             ; and BG1's mask, in a flattened map
     ora f:MSG_FACE_HDMA         ; and a face's palette, on the window's lines
+.ifdef BAND_PICTURES
+    ora f:SHARE_CH5             ; or the band's and the window's: band.s
+.endif
 .ifdef veil_maps
     ora f:VEIL_HDMA             ; and the veil's screens: see veil.s
 .endif
