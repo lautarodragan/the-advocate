@@ -22,7 +22,7 @@ use crate::relief::Loss;
 use crate::samples::SoundFontSamples;
 use crate::{compile as compiler, emit, job, msu, msu_data, stream, versions};
 use ditto::dump::Dump;
-use ditto::schema::System;
+use ditto::schema::{EventCommandCode, System};
 use rm2k_project::{outln, suite, Project};
 use rm2k_rules::tree::Tree;
 use rm2k_snes_bytecode::level::Level;
@@ -256,19 +256,25 @@ pub fn compile(
 /// Every song the game names: each `PlayBGM` and `ChangeSystemBGM` of its
 /// maps, its common events and its troops, and each map's song in the tree.
 /// Read as plain JSON and not through the schema's types: only two fields
-/// matter, and the walk is the same in the three kinds of file.
+/// matter, and the walk is the same in the three kinds of file. The `code`
+/// alone goes through the schema's type, which reads it in every shape the
+/// dump has written it —a name since 2026-12, a number before—: compared
+/// as a number, a `data/` written with names silently named no song.
 ///
 /// `ChangeSystemBGM` is accepted undone, so its songs do not play yet; they
 /// are counted anyway so that doing it does not renumber the tracks of a game
 /// whose `Music/` does not fit in the byte: see `Game::track_numbers`.
 fn named_songs(dump: &Dump) -> Result<BTreeSet<String>> {
-    const PLAY_BGM: i64 = 11510;
-    const CHANGE_SYSTEM_BGM: i64 = 10660;
     fn walk(v: &Value, out: &mut BTreeSet<String>) {
         match v {
             Value::Object(o) => {
-                let code = o.get("code").and_then(Value::as_i64);
-                if code == Some(PLAY_BGM) || code == Some(CHANGE_SYSTEM_BGM) {
+                let code = o
+                    .get("code")
+                    .and_then(|c| EventCommandCode::deserialize(c).ok());
+                if matches!(
+                    code,
+                    Some(EventCommandCode::PlayBGM | EventCommandCode::ChangeSystemBGM)
+                ) {
                     if let Some(name) = o.get("string").and_then(Value::as_str) {
                         out.insert(name.to_string());
                     }
@@ -703,4 +709,128 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
         .step_by(2)
         .map(|i| u8::from_str_radix(text.get(i..i + 2)?, 16).ok())
         .collect()
+}
+
+#[cfg(test)]
+mod named_songs_tests {
+    use super::*;
+    use ditto::file::Document;
+    use ditto::schema::{
+        CommonEvent, Database, Event, EventCommand, EventPage, Map as LcfMap, MapInfo, Music,
+        TreeMap, Troop, TroopPage,
+    };
+
+    fn command(code: EventCommandCode, song: &str) -> EventCommand {
+        EventCommand {
+            code,
+            string: song.into(),
+            ..Default::default()
+        }
+    }
+
+    /// The songs of a game unpacked as `advocate import` does, whose
+    /// resolved view names each command's `code` since 2026-12: every
+    /// `PlayBGM` and `ChangeSystemBGM` of its maps, common events and troops,
+    /// and the tree's. The walk compared the code as a number until then,
+    /// and over this view it found none of the commands' songs.
+    #[test]
+    fn the_songs_are_found_in_a_view_that_names_the_codes() {
+        let dir = std::env::temp_dir().join(format!(
+            "rm2k-snes-audio-named-songs-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let game = dir.join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        let write = |name: &str, doc: Document| {
+            std::fs::write(game.join(name), ditto::file::write(&doc).unwrap()).unwrap();
+        };
+        let data = Database {
+            commonevents: vec![CommonEvent {
+                id: 1,
+                event_commands: vec![command(EventCommandCode::ChangeSystemBGM, "system")],
+                ..Default::default()
+            }],
+            troops: vec![Troop {
+                id: 1,
+                pages: vec![TroopPage {
+                    id: 1,
+                    event_commands: vec![command(EventCommandCode::PlayBGM, "troop")],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        write(
+            "RPG_RT.ldb",
+            Document::Ldb {
+                header: "LcfDataBase".into(),
+                data,
+            },
+        );
+        let tree = TreeMap {
+            maps: vec![
+                MapInfo {
+                    id: 0,
+                    ..Default::default()
+                },
+                MapInfo {
+                    id: 1,
+                    music: Music {
+                        name: "tree".into(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            ],
+            tree_order: vec![0, 1],
+            ..Default::default()
+        };
+        write(
+            "RPG_RT.lmt",
+            Document::Lmt {
+                header: "LcfMapTree".into(),
+                data: tree,
+            },
+        );
+        let map = LcfMap {
+            width: 1,
+            height: 1,
+            lower_layer: vec![5000],
+            upper_layer: vec![10000],
+            events: vec![Event {
+                id: 1,
+                pages: vec![EventPage {
+                    id: 1,
+                    event_commands: vec![
+                        command(EventCommandCode::PlayBGM, "map"),
+                        command(EventCommandCode::ShowMessage, "not a song"),
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        write(
+            "Map0001.lmu",
+            Document::Lmu {
+                header: "LcfMapUnit".into(),
+                data: map,
+            },
+        );
+        let (exact, resolved) = (dir.join("exact"), dir.join("resolved"));
+        ditto::dump::unpack(&game, &exact, &resolved).unwrap();
+
+        let songs = named_songs(&Dump::open(&resolved).unwrap()).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(
+            songs.into_iter().collect::<Vec<_>>(),
+            ["map", "system", "tree", "troop"]
+        );
+    }
 }

@@ -9,8 +9,8 @@
 //! `unpack` writes that tree **twice**, in one run: the *exact* dump, which is
 //! the binary's own shape —a field holding its default left out, an enum by
 //! its name— and which is what `pack` reads back; and the *resolved* view,
-//! which is the same document with every field written, its default already
-//! filled in, and every enum as the number the file stores. The second one
+//! which is the same document with every field written and its default
+//! already filled in, its enums by name as in the exact dump. The second one
 //! needs no schema to be read, which is what it is for: a consumer that is not
 //! Ditto gets the data and not the rules. `ditto.json` says which one a
 //! directory is, and `pack` refuses the resolved one.
@@ -76,7 +76,7 @@ pub enum View {
     /// The binary's own shape: defaults omitted, enums by name. The only one
     /// `pack` reads.
     Exact,
-    /// Every field written, its default filled in, enums as numbers. Needs no
+    /// Every field written, its default filled in, enums by name. Needs no
     /// schema to be read, and cannot be written back.
     Resolved,
 }
@@ -305,8 +305,8 @@ pub fn grid(w: usize, h: usize, lower: &[i16], upper: &[i16]) -> String {
 ///
 /// Either view reads into the same types. The exact dump leaves a field out
 /// when it holds its default and `#[serde(default)]` puts it back; the
-/// resolved view writes it, and writes an enum as its number, which the
-/// generated `Deserialize` reads too. So a consumer that reads the resolved
+/// resolved view writes it. Both write an enum by name, and the generated
+/// `Deserialize` reads a bare number too. So a consumer that reads the resolved
 /// view —the one that needs no schema to be read by anybody else— still gets
 /// liblcf's names and types, and not a model of its own.
 pub struct Dump {

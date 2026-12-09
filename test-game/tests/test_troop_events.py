@@ -50,9 +50,9 @@ def troop_pages(troop):
 def what_it_says(page):
     messages = []
     for cmd in page["event_commands"]:
-        if cmd["code"] == 10110:
+        if cmd["code"] == "ShowMessage":
             messages.append([cmd["string"]])
-        elif cmd["code"] == 20110 and messages:
+        elif cmd["code"] == "ShowMessage_2" and messages:
             messages[-1].append(cmd["string"])
     return messages
 
@@ -329,7 +329,7 @@ def test_the_liftoff_plays_its_sound_effect(core):
     voice starts with the sample and the frames of its row of
     `sound_table`, looked up through `effects.json`. That it is in the
     battle's package is the project file's `troop_effects_in_package`."""
-    p = [c for c in liftoff_page()["event_commands"] if c["code"] == 11550][0]
+    p = [c for c in liftoff_page()["event_commands"] if c["code"] == "PlaySound"][0]
     sess, f = at(core, SKIPPER)
     with open(os.path.join(sess.cartridge.directory, "effects.json")) as fl:
         sounds = [tuple(x) for x in json.load(fl)["sounds"]]

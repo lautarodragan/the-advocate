@@ -74,9 +74,10 @@ def passability_map(game_map, flags):
     return bytes(result)
 
 
-LAYER_BELOW = 0
-LAYER_SAME = 1     # the hero's, and the only one that collides with him
-LAYER_ABOVE = 2
+# A page's `layer`, by liblcf's names, as the dump writes it.
+LAYER_BELOW = "below"
+LAYER_SAME = "same"     # the hero's, and the only one that collides with him
+LAYER_ABOVE = "above"
 
 
 # An event without a CharSet is drawn with a tile from the chipset's upper
@@ -121,12 +122,20 @@ def page_graphic(page, chipset):
     if not page.character_name and (page.character_index == 0
                                     or chipset is None):
         return None
-    # The walk is four phases over three columns: the middle one goes twice,
-    # so the fourth draws the same as the second.
-    column = 1 if page.character_pattern == 3 else page.character_pattern
+    # The pose is the CharSet's cell: a row per direction, a column per
+    # phase of the walk.
     return (page.character_name or tile_name(chipset, page.character_index),
             page.character_index if page.character_name else 0,
-            page.character_direction * 3 + column)
+            SHEET_ROW[page.character_direction] * 3
+            + SHEET_COLUMN[page.character_pattern])
+
+
+# Where a page's `character_direction` and `character_pattern` —liblcf's
+# names, as the dump writes them— fall on a CharSet's sheet: the rows go up,
+# right, down, left, and the walk is four phases over three columns, the
+# middle one twice, so `middle2` draws the same as `middle`.
+SHEET_ROW = {"up": 0, "right": 1, "down": 2, "left": 3}
+SHEET_COLUMN = {"left": 0, "middle": 1, "right": 2, "middle2": 1}
 
 
 def event_tile_passability(game_map, charset, layer):
@@ -196,6 +205,6 @@ def terrain_of(chipset, chip_id):
 # second type.
 
 
-# The `Teleport` command code, from liblcf. The harness's route planner uses
-# it to know where an event's page leads.
-TELEPORT = 10810
+# The `Teleport` command, by liblcf's name, as the dump writes it. The
+# harness's route planner uses it to know where an event's page leads.
+TELEPORT = "Teleport"

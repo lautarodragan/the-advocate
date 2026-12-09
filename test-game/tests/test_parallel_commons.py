@@ -43,8 +43,8 @@ STEP = 2391
 ERRAND = 35
 ERRANDS_SWITCH = 1959
 BELFRY = 62
-# A common event's trigger in the dump: 3 automatic, 4 parallel, 5 call.
-PARALLEL = 4
+# A common event's trigger in the dump: `automatic`, `parallel` or `call`.
+PARALLEL = "parallel"
 
 
 def saving_forbidden(sess):
