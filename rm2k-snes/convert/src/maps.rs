@@ -1879,7 +1879,20 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
             images,
             *base,
             layout,
-            (bg.used as i64, bg.budget as i64, above_first),
+            pictures::BandColors {
+                used: bg.used as i64,
+                budget: bg.budget as i64,
+                above_first,
+                cells_top: bg
+                    .tilemap
+                    .iter()
+                    .flatten()
+                    .map(|&word| i64::from((word >> 10) & 7))
+                    .filter(|&palette| palette < above_first)
+                    .max()
+                    .map_or(0, |palette| palette + 1),
+                shades: layers.shade.is_some(),
+            },
             &format!("map {map_id}"),
         )?;
     }
