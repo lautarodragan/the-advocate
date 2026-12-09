@@ -64,6 +64,10 @@ pub struct Request {
     /// `[debug] debug_screen`—: one more option of the pause menu, and its
     /// windows and names. See `debug_screen`.
     pub debug: bool,
+    /// The cartridge's maps in the order of its table, its RM2k id and its
+    /// name in the map tree: the debug screen's state's page shows the
+    /// one the hero is on. Empty without `debug`.
+    pub maps: Vec<(i32, String)>,
     /// The menu's bank puts the slot screen's text last even when the
     /// text in the order it is drawn fits —[`slots::Order::MenuFirst`] at
     /// least—: the converter's `--slot-text-last`, so a cartridge that
@@ -1057,7 +1061,12 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
         crate::custom_menu::answer(&built)
     };
     let debug_screen = if request.debug {
-        let built = crate::debug_screen::build(game, &skin, &request.menu_context.variables)?;
+        let built = crate::debug_screen::build(
+            game,
+            &skin,
+            &request.menu_context.variables,
+            &request.maps,
+        )?;
         says.extend(built.says.iter().cloned());
         Some(crate::debug_screen::answer(&built))
     } else {

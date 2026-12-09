@@ -367,6 +367,9 @@ pub struct DebugScreen {
     /// The state's page's block.
     #[serde(with = "hex")]
     pub state: Vec<u8>,
+    /// The maps' names and letters: see `debug_screen::maps`.
+    #[serde(with = "hex")]
+    pub maps: Vec<u8>,
     pub layout: Vec<u16>,
     pub bars: Vec<Vec<u16>>,
     pub tiles: Vec<Indices>,

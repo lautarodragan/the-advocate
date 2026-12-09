@@ -227,6 +227,9 @@ pub struct Menus {
     pub before_bodies: BTreeMap<i32, u8>,
     pub names: Vec<(i32, String)>,
     pub debug: bool,
+    /// The cartridge's maps, id and name, in its table's order: only with
+    /// `debug`.
+    pub maps: Vec<(i32, String)>,
     pub slot_text_last: bool,
 }
 
@@ -315,6 +318,7 @@ pub fn convert(
         before_bodies: menus.before_bodies,
         names: menus.names,
         debug: menus.debug,
+        maps: menus.maps,
         slot_text_last: menus.slot_text_last,
     };
     let (flags, place) = game_place(game);
