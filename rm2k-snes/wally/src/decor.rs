@@ -109,6 +109,24 @@ pub fn named(
         .collect()
 }
 
+/// Whether an event is only a drawing that stands in its cell: one page,
+/// with no condition, no command and no way of moving, and nobody names
+/// it —what [`select`] asks of a decoration before it looks at its layer
+/// and its animation, and without the commands it allows a shade—. A
+/// window's light that animates above the hero is not a decoration, but it
+/// is this, and its palette yields to the characters': see `Ask::yielding`
+/// in the split.
+pub fn only_a_drawing(event: &Event, named: &BTreeSet<i32>) -> bool {
+    let [page] = event.pages.as_slice() else {
+        return false;
+    };
+    page.conditions.is_empty()
+        && page.commands.is_empty()
+        && page.move_type == 0
+        && !page.own_route
+        && !named.contains(&event.id)
+}
+
 /// One decorative event, ready to paint.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Decoration {

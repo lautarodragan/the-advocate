@@ -5,6 +5,7 @@
 //! against its cell, one drawn apart from the hero—, which arrive in the
 //! request; and, in the map where a test starts, an empty event first.
 
+use crate::sprites::character::Key;
 use crate::sprites::npc::{Graphic, Npc};
 use crate::sprites::split::TILE_PREFIX;
 use ditto::schema::{Event as DumpEvent, EventPage};
@@ -140,6 +141,16 @@ pub fn unbaked(name: &str) -> &str {
         Some(at) => &name[..at],
         None => name,
     }
+}
+
+/// Whether a graphic is a translucent CharSet blended against the cell it
+/// stands on —see `decorate_translucent` in rm2k-snes-convert—: its colours
+/// are its own over the map's under it, so each cell is a graphic of its
+/// own, and a row of window lights over different carpets asks for a
+/// palette each. Which of them yield their palettes first is the map's: see
+/// `Ask::yielding` in the split.
+pub fn blended(key: &Key) -> bool {
+    key.0.contains(&format!("{BAKED_SUFFIX}:"))
 }
 
 /// What a page draws: its CharSet, or the sheet of its tile; `None` without

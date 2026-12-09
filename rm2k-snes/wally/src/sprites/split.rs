@@ -85,6 +85,11 @@ pub struct Drawable {
     pub split: Split,
     /// What it has to say, in order.
     pub notes: Vec<String>,
+    /// The joins that brought the [`Ask::yielding`] graphics' palettes
+    /// down so that fewer characters are lent one, in the order they were
+    /// done: empty when the split kept its first order. See
+    /// `drawable_npcs`.
+    pub blended_joins: Vec<Joined>,
 }
 
 /// How much a CharSet weighs when splitting the palettes, which the game
@@ -116,10 +121,20 @@ pub struct Ask<'a> {
     /// colours are never seen and only which pixels are opaque counts. They
     /// take no palette of their own while there is someone else's to borrow.
     pub masks: &'a BTreeSet<Key>,
+    /// The graphics blended against their cell —a translucent CharSet,
+    /// `blended` in the crate's `events`— of events that are only a drawing
+    /// standing still —a window's light, a torch's glow—: they yield their palettes
+    /// before any character is lent one. See `drawable_npcs`. A translucent
+    /// character, which walks or talks, is not one of them: Dooms 2's map
+    /// 1, where the party is chosen among ghosts, lent them before.
+    pub yielding: &'a BTreeSet<Key>,
 }
 
 struct Splitter<'a> {
     ask: &'a Ask<'a>,
+    /// How many palettes a character may open: the map's, or one fewer
+    /// while the characters go before the yielding ones, which keep one.
+    cap: usize,
     split: Split,
     /// Who fits in no palette, in the order they came: see `lend`.
     pending: Vec<Key>,
@@ -170,7 +185,7 @@ impl Splitter<'_> {
                 return Ok(true);
             }
         }
-        if force || s.palettes.len() < self.ask.cap {
+        if force || s.palettes.len() < self.cap {
             if leader {
                 s.leader_owned.insert(s.palettes.len());
             }
@@ -268,9 +283,59 @@ impl Splitter<'_> {
 /// —Dooms 2's map 1, where they are chosen— would otherwise give all eight
 /// palettes to leaders and leave the other events with none. The ones that
 /// do not get one are split later, with the events: see `shared_leaders`.
+///
+/// **The blended lights yield first.** On a map where that order lends a
+/// character someone else's palette, the split is done again with the
+/// [`Ask::yielding`] graphics last: the characters first, with one palette
+/// fewer, and then those, whose palettes become one with each other
+/// —the pair that loses least, as [`join_two`] chooses it— until they fit
+/// in what is left. A colour lost in a beam of light shows less than a
+/// character drawn in another one's colours: the carpet under the light is
+/// already not the carpet. taro's, on 2026-12-08, after Asgar was drawn
+/// with a zombie's greens on Vampires Dawn's Inneres Schloß, map 50, whose
+/// ten window lights took four palettes. The second split is kept only if
+/// it lends fewer characters and gives a palette to everyone the first one
+/// did —a first version that made every blended graphic yield left Dooms
+/// 2's map 1 with a leader candidate in none—; [`Drawable::blended_joins`]
+/// says what it cost.
 pub fn drawable_npcs(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
+    let first = split_npcs(ask, npcs.clone(), false)?;
+    let characters_lent = |d: &Drawable| {
+        d.split
+            .lent
+            .iter()
+            .filter(|k| !ask.yielding.contains(*k))
+            .count()
+    };
+    let yielding = npcs
+        .iter()
+        .flat_map(Npc::keys)
+        .any(|k| ask.yielding.contains(&k));
+    if characters_lent(&first) == 0 || !yielding {
+        return Ok(first);
+    }
+    let second = split_npcs(ask, npcs, true)?;
+    let everyone = first
+        .split
+        .palette_of
+        .iter()
+        .all(|(k, _)| second.split.palette_of.contains(k));
+    if second.split.palettes.len() <= ask.cap
+        && everyone
+        && characters_lent(&second) < characters_lent(&first)
+    {
+        Ok(second)
+    } else {
+        Ok(first)
+    }
+}
+
+/// One split, in the order [`drawable_npcs`] says; with `yielding_last`,
+/// the [`Ask::yielding`] graphics after every character.
+fn split_npcs(ask: &Ask, npcs: Vec<Npc>, yielding_last: bool) -> Result<Drawable> {
     let mut sp = Splitter {
         ask,
+        cap: ask.cap,
         split: Split {
             poses: ask.poses.clone(),
             ..Split::default()
@@ -278,6 +343,8 @@ pub fn drawable_npcs(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
         pending: Vec::new(),
     };
     let mut notes = Vec::new();
+    let mut blended_joins = Vec::new();
+    let held_back = |key: &Key| yielding_last && ask.yielding.contains(key);
 
     let npc_keys: HashSet<Key> = npcs.iter().flat_map(Npc::keys).collect();
     // The ones some page draws: a row only a route dresses waits for the
@@ -354,14 +421,23 @@ pub fn drawable_npcs(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
     // pale with someone else's.
     let mut by_weight: Vec<&Npc> = npcs.iter().filter(|n| !n.dressed()).collect();
     by_weight.sort_by_key(|n| -weight(ask.weights, &n.charset));
-    for npc in by_weight {
+    // The graphics held back keep one palette: see `drawable_npcs`.
+    if yielding_last {
+        sp.cap = ask.cap.saturating_sub(1).max(sp.split.palettes.len());
+    }
+    let mut held: Vec<Key> = Vec::new();
+    for npc in &by_weight {
         for key in npc.keys() {
             // A mask goes last, with the tiles: it borrows what the rest
             // leave. See `Ask::masks`.
             if !seen.contains(&key) && !key.0.starts_with(TILE_PREFIX) && !ask.masks.contains(&key)
             {
                 seen.insert(key.clone());
-                sp.fits(&key, false, false)?;
+                if held_back(&key) {
+                    held.push(key);
+                } else {
+                    sp.fits(&key, false, false)?;
+                }
             }
         }
     }
@@ -371,7 +447,34 @@ pub fn drawable_npcs(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
         if !seen.contains(key) && !sprite_colors(sheet(ask.sheets, &key.0)?, key.1, None).is_empty()
         {
             seen.insert(key.clone());
-            sp.fits(key, false, false)?;
+            if held_back(key) {
+                held.push(key.clone());
+            } else {
+                sp.fits(key, false, false)?;
+            }
+        }
+    }
+    // The graphics held back, each in a palette of its own if it fits in
+    // none, and then those palettes joined in pairs until the map's are
+    // enough. Only palettes all of whose characters were held back are
+    // joined: every other character is in `keep`.
+    if yielding_last {
+        sp.cap = ask.cap;
+        for key in &held {
+            sp.fits(key, true, false)?;
+        }
+        let keep: BTreeSet<Key> = sp
+            .split
+            .palette_of
+            .iter()
+            .map(|(k, _)| k.clone())
+            .filter(|k| !held.contains(k))
+            .collect();
+        while sp.split.palettes.len() > ask.cap {
+            match join_two(ask, &mut sp.split, &keep)? {
+                Some(joined) => blended_joins.push(joined),
+                None => break,
+            }
         }
     }
     // The timer before the tiles: it is on screen always, and a tile goes
@@ -521,6 +624,7 @@ pub fn drawable_npcs(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
         discarded,
         split: sp.split,
         notes,
+        blended_joins,
     })
 }
 
@@ -803,6 +907,7 @@ mod tests {
             poses: &poses,
             weights: &weights,
             masks: &Default::default(),
+            yielding: &Default::default(),
         };
         let c = |k: i32| ("C".to_string(), k);
 

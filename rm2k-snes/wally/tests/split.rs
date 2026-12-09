@@ -289,6 +289,7 @@ fn every_split_fits_the_console_and_keeps_the_leaders_apart() {
             poses: &poses,
             weights: &weights,
             masks: &Default::default(),
+            yielding: &Default::default(),
         };
         let d = drawable_npcs(&ask, npcs).unwrap();
         let s = &d.split;
@@ -450,6 +451,7 @@ fn a_mask_borrows_a_palette_instead_of_taking_one() {
             poses: &poses,
             weights: &Default::default(),
             masks,
+            yielding: &Default::default(),
         };
         drawable_npcs(&ask, npcs.clone()).unwrap()
     };
@@ -514,6 +516,7 @@ fn a_join_of_two_palettes_does_not_weigh_the_masks_that_borrow_them() {
         poses: &poses,
         weights: &Default::default(),
         masks: &masks,
+        yielding: &Default::default(),
     };
     let mut split = drawable_npcs(&ask, npcs.clone()).unwrap().split;
     let mut joins = 0;

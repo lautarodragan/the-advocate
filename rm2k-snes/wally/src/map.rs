@@ -3068,6 +3068,36 @@ fn convert_with(
         .flat_map(Npc::keys)
         .filter(|k| !others.contains(k))
         .collect();
+    // The blended graphics of the events that are only a drawing, which
+    // yield their palettes first: see `Ask::yielding`. Not one some other
+    // event, a leader or a route draws too.
+    // Only a map with blended graphics reads the common events.
+    let any_blended = npcs0
+        .iter()
+        .flat_map(Npc::keys)
+        .any(|k| crate::events::blended(&k));
+    let yielding: BTreeSet<Key> = if !any_blended {
+        BTreeSet::new()
+    } else {
+        let common = game.common_commands()?;
+        let named = decor::named(&events, &common, &request.test_commands);
+        let still = |n: &Npc| {
+            !request.also_walk.contains(&n.event) && decor::only_a_drawing(&events[n.event], &named)
+        };
+        let elsewhere: BTreeSet<Key> = npcs0
+            .iter()
+            .filter(|n| !still(n))
+            .flat_map(Npc::keys)
+            .chain(leaders.iter().cloned())
+            .chain(request.route_graphics.iter().cloned())
+            .collect();
+        npcs0
+            .iter()
+            .filter(|n| still(n))
+            .flat_map(Npc::keys)
+            .filter(|k| crate::events::blended(k) && !elsewhere.contains(k))
+            .collect()
+    };
     let sheets = drawer.sheets().clone();
     let ask = |cap: usize| Ask {
         sheets: &sheets,
@@ -3080,6 +3110,7 @@ fn convert_with(
         poses: &quantized,
         weights: &request.weights,
         masks: &mask_keys,
+        yielding: &yielding,
     };
     // All eight palettes, or seven in a map that shows battle animations:
     // the box needs a whole one. Unless the timer does not fit with seven.
@@ -3099,6 +3130,29 @@ fn convert_with(
     };
     let d = drawable_npcs(&ask(palette_cap), npcs0.clone()).map_err(|b| Bad::new(b.0))?;
     notes.extend(d.notes.iter().cloned().map(note));
+    for joined in &d.blended_joins {
+        let names = |keys: &[Key]| {
+            keys.iter()
+                .map(|k| format!("{}:{}", k.0, k.1))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        notes.push(lost(
+            "palette-shared",
+            vec![],
+            format!(
+                "  map {id}: two palettes of still drawings blended against their cells share \
+                 one to leave the characters theirs: {} with {}, {} colour(s) lost, {} of their \
+                 {} shown pixels ({:.2}%) drawn in another colour",
+                names(&joined.kept),
+                names(&joined.joined),
+                joined.colors_lost,
+                joined.moved,
+                joined.total,
+                100.0 * joined.moved as f64 / joined.total.max(1) as f64
+            ),
+        ));
+    }
     let mut split = d.split;
     let mut npcs = d.npcs;
     // An inn's gold window wants a sprite palette above everything else's
