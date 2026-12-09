@@ -77,6 +77,7 @@ fn request() -> Request {
         text_rows: None,
         names: Vec::new(),
         debug: false,
+        maps: Vec::new(),
         slot_text_last: false,
     }
 }

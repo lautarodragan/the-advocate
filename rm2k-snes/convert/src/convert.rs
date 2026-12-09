@@ -1510,6 +1510,14 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             .collect(),
         // And the debug screen, which shows every variable by its slot.
         debug: options.debug_screen,
+        // And the maps, in the table's order —`map_current` is an index in
+        // it—, whose names the debug screen shows; without it, none, so the
+        // request is what it was.
+        maps: if options.debug_screen {
+            infos.iter().map(|m| (m.id, m.name.clone())).collect()
+        } else {
+            Vec::new()
+        },
         // And the menu's bank with the slot screen's text last, which a
         // full bank does on its own: only a cartridge that lints asks.
         slot_text_last: options.slot_text_last,

@@ -153,6 +153,11 @@ pub struct Convert {
     pub names: Vec<(i32, String)>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub debug: bool,
+    /// The cartridge's maps in the order of its table, each its RM2k id
+    /// and its name in the map tree: only with `debug`, whose state's page
+    /// says which map the hero is on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub maps: Vec<(i32, String)>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub slot_text_last: bool,
 }
@@ -191,6 +196,7 @@ impl Convert {
             text_rows: self.text_rows.clone(),
             names: self.names.clone(),
             debug: self.debug,
+            maps: self.maps.clone(),
             slot_text_last: self.slot_text_last,
         })
     }
