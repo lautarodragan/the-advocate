@@ -53,9 +53,9 @@
           "event_commands": [
             {"code": "Wait", "parameters": [12]},
             {"code": "ChangeFaceGraphic", "string": "Actor1", "parameters": [0, 0, 0]},
-            {"code": "ShowMessage", "string": "The banner stays up over the box."},
+            {"code": "ShowMessage", "string": "\\c[2]The banner\\c[0] stays up over the box."},
             {"code": "ChangeFaceGraphic", "string": "", "parameters": [0, 0, 0]},
-            {"code": "ShowMessage", "string": "And over a box without a face."},
+            {"code": "ShowMessage", "string": "And over a box \\c[4]without\\c[0] a face."},
             {"code": "EraseEvent", "parameters": []}
           ]
         }
