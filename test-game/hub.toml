@@ -328,6 +328,13 @@ to = [73, 10, 2, 1]
 [[guide.map]]
 label = "Pageant"
 to = [74, 10, 2, 1]
+# The garden again, with the same banner fading in on arrival and two boxes
+# while it is up, one with a face and one without, as Vampires Dawn's
+# Klennar says "What a lousy weather !" under its title: the garden's cells
+# leave the band only palette 0, the window's.
+[[guide.map]]
+label = "Procession"
+to = [75, 10, 3, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

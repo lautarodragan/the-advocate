@@ -1134,6 +1134,16 @@ map_each:
     rts
 .endproc
 
+.ifdef BAND_PICTURES
+; `face_channel` from band.s, when a band in palette 0 gives channel 5 back.
+.proc face_channel_far
+.a8
+.i16
+    jsr face_channel
+    rtl
+.endproc
+.endif
+
 ; The tables, one per window position —top, middle, bottom, as `MSG_WHERE`
 ; counts them—: a line count, with the repeat bit for the entries that
 ; write a colour on every line, and where in `MSG_FACE_DATA` the four bytes
