@@ -1793,6 +1793,51 @@ pub fn for_map(
     cropped: &Cropped,
     bands: Option<&Bands>,
 ) -> Result<Option<ForMap>> {
+    cut_for_map(game_dir, keys, tinted, whose, cropped, bands, true)
+}
+
+/// The pictures of `all` that go as bands of BG2, cut alone as
+/// [`for_map`] cuts them, if they are some of `all`'s and not every one:
+/// what a map whose pictures do not fit keeps before the rest, its place
+/// titles. See `picture_title` in Wally's `map::convert`. Its log already
+/// said how each one goes.
+pub fn bands_alone(
+    game_dir: &Path,
+    keys: &[Key],
+    tinted: &[i64],
+    whose: &str,
+    cropped: &Cropped,
+    bands: Option<&Bands>,
+    all: &ForMap,
+) -> Result<Option<ForMap>> {
+    let banded: Vec<&str> = all
+        .table
+        .iter()
+        .zip(&all.images)
+        .filter(|(_, image)| image.band.is_some())
+        .map(|(picture, _)| picture.key.key.name.as_str())
+        .collect();
+    if banded.is_empty() || banded.len() == all.images.len() {
+        return Ok(None);
+    }
+    let alone: Vec<Key> = keys
+        .iter()
+        .filter(|k| banded.contains(&k.name.as_str()))
+        .cloned()
+        .collect();
+    cut_for_map(game_dir, &alone, tinted, whose, cropped, bands, false)
+}
+
+/// [`for_map`], saying in the log how each picture goes if `log`.
+fn cut_for_map(
+    game_dir: &Path,
+    keys: &[Key],
+    tinted: &[i64],
+    whose: &str,
+    cropped: &Cropped,
+    bands: Option<&Bands>,
+    log: bool,
+) -> Result<Option<ForMap>> {
     let mut slots: Vec<i64> = Vec::new();
     let mut shown: Vec<Shown> = Vec::new();
     for key in keys {
@@ -1875,7 +1920,11 @@ pub fn for_map(
             && !band.is_empty()
             && bottom - top < BAND_ROWS;
         let name = crate::text::quoted(&s.name);
-        if goes {
+        if !log {
+            if goes {
+                s.band = Some([top, bottom - top + 1]);
+            }
+        } else if goes {
             outln!(
                 "  {whose}: the picture {name} takes {slivers} of a line's {LINE_SLIVERS} slivers \
                  at its widest: a band of BG2, rows {top} to {bottom}"

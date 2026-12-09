@@ -288,6 +288,10 @@ pub struct Prepared {
     /// into it, when those have some: what goes in if theirs do not fit.
     /// See [`crate::common_pages`].
     pub pictures_own: Option<Option<ForMap>>,
+    /// The map's place titles alone —its pictures that go as bands of
+    /// BG2—, when it has other pictures too: what goes in if all of them
+    /// do not fit. See [`pictures::bands_alone`].
+    pub pictures_title: Option<ForMap>,
     pub big_pictures: Vec<Big>,
     /// The small pictures the map shows over a black screen, as big ones:
     /// what goes in the background layer if the sprites have no room for the
@@ -639,6 +643,20 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         &game.cropped,
         bands.as_ref(),
     )?;
+    // And its place titles alone, when it has some beside other pictures:
+    // what goes in if all of them do not fit. See `picture_title` in Wally.
+    let pictures_title = match (&pictures, &own_keys) {
+        (Some(all), None) => pictures::bands_alone(
+            &game.game_dir,
+            &keys,
+            tinted,
+            &whose,
+            &game.cropped,
+            bands.as_ref(),
+            all,
+        )?,
+        _ => None,
+    };
     let pictures_own = match &own_keys {
         Some(own) => Some(pictures::for_map(
             &game.game_dir,
@@ -911,6 +929,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             picture_own: pictures_own
                 .as_ref()
                 .map(|own| own.as_ref().map(ForMap::asked)),
+            picture_title: pictures_title.as_ref().map(ForMap::asked),
             chipsets: BTreeMap::new(),
         };
         Ok(Prepared {
@@ -920,6 +939,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             route_graphics,
             pictures,
             pictures_own,
+            pictures_title,
             big_pictures,
             big_over_black,
             veil,
@@ -1393,6 +1413,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
     // in instead.
     let went_in = match &p.pictures_own {
         Some(own) if answer.pictures_own => own,
+        _ if answer.pictures_title => &p.pictures_title,
         _ => &p.pictures,
     };
     let pictures = match went_in {

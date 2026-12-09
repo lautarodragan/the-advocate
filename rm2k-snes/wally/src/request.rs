@@ -359,6 +359,9 @@ pub struct Asked {
         deserialize_with = "present"
     )]
     pub picture_own: Option<Option<Picture>>,
+    /// [`MapRequest::picture_title`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture_title: Option<Picture>,
     /// [`Game::chipsets`]: a variant of the map, read with another ChipSet.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub chipsets: BTreeMap<i32, i32>,
@@ -569,6 +572,7 @@ impl Asked {
             sand: self.sand,
             picture: picture(&self.picture)?,
             picture_own: self.picture_own.as_ref().map(picture).transpose()?,
+            picture_title: picture(&self.picture_title)?,
             battle_animation: self.battle_animation,
             gold_window: self.gold_window,
             singles: self.singles.iter().cloned().collect(),

@@ -82,6 +82,11 @@ pub struct Map {
     /// written when it is so.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pictures_own: bool,
+    /// Whether the pictures that went in are the map's place titles alone,
+    /// `picture_title`, and not all of them: see [`crate::map::MapRequest`].
+    /// Only written when it is so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pictures_title: bool,
     /// The groups of still events drawn into the background: see
     /// [`crate::group`]. Only written when there are some.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
