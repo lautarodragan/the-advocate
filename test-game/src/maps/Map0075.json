@@ -1,0 +1,65 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Villager",
+      "x": 3,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Title",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowPicture", "string": "Banner", "parameters": [20, 0, 160, 120, 0, 100, 100, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "MovePicture", "parameters": [20, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 10, 1]},
+            {"code": "Wait", "parameters": [80]},
+            {"code": "MovePicture", "parameters": [20, 0, 160, 120, 0, 100, 100, 0, 100, 100, 100, 100, 0, 0, 10, 1]},
+            {"code": "ErasePicture", "parameters": [20]},
+            {"code": "EraseEvent", "parameters": []}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Herald",
+      "x": 1,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [12]},
+            {"code": "ChangeFaceGraphic", "string": "Actor1", "parameters": [0, 0, 0]},
+            {"code": "ShowMessage", "string": "The banner stays up over the box."},
+            {"code": "ChangeFaceGraphic", "string": "", "parameters": [0, 0, 0]},
+            {"code": "ShowMessage", "string": "And over a box without a face."},
+            {"code": "EraseEvent", "parameters": []}
+          ]
+        }
+      ]
+    }
+  ]
+}

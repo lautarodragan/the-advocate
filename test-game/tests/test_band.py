@@ -22,9 +22,10 @@ share the screen —the window's tables are cut around the band—; when the
 box closes the band is still there.
 
 Two goldens, in snes9x and in bsnes: the band beside the box, and the
-band alone. A box that takes the band's lines, a band in the window's
-palette and a choice still win over it, and the camera moving under a
-band, which makes its rows of the cells alone: no case here shows those.
+band alone. A band in the window's palette beside a box is the
+procession's, `test_procession.py`. A box that takes the band's lines and a
+choice still win over it, and the camera moving under a band, which makes
+its rows of the cells alone: no case here shows those.
 
 Seen red with the tools before the change: the banner was eight 32x32
 objects, and the golden of the band up differed.
