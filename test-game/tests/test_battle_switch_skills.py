@@ -31,7 +31,7 @@ RECALL, RALLY = 23, 24
 def test_the_database_is_what_it_says():
     skills = rules.section("skills")
     for s in (RECALL, RALLY):
-        assert skills[s]["type"] in ("switch", 3)
+        assert skills[s]["type"] == "switch"
     assert not skills[RECALL]["occasion_battle"]
     assert skills[RALLY]["occasion_battle"]
 

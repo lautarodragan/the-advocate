@@ -50,10 +50,10 @@ def skill_of(number):
 def test_the_database_is_what_it_says():
     items = rules.section("items")
     for number in (DRAUGHT, FIREBOMB):
-        assert items[number]["type"] in ("special", 9), number
+        assert items[number]["type"] == "special", number
     skills = rules.section("skills")
-    assert skills[skill_of(FIREBOMB)]["scope"] in ("enemy", 0)
-    assert skills[skill_of(DRAUGHT)]["scope"] in ("ally", 3)
+    assert skills[skill_of(FIREBOMB)]["scope"] == "enemy"
+    assert skills[skill_of(DRAUGHT)]["scope"] == "ally"
     assert not items[DRAUGHT]["actor_set"][TOBB - 1], "Tobb is left out"
     for who in PARTY:
         assert items[FIREBOMB]["actor_set"][who - 1], who

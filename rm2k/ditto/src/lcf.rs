@@ -221,16 +221,20 @@ pub fn enc_ber(v: i32) -> Vec<u8> {
 // can be rebuilt from.
 //
 // **The resolved view** is the same document with nothing left to know:
-// every field written, its default already filled in, and every enum as the
-// number the file stores. A reader of it needs no schema, which is the whole
-// point — whoever has the format keeps it instead of publishing it.
+// every field written and its default already filled in. A reader of it
+// needs no schema to know a field's value, which is the whole point —
+// whoever has the format keeps it instead of publishing it. Its enums travel
+// by name, as in the exact dump: the number alone made a page's `trigger` a
+// `4` and a command a `11110` that nobody could read without liblcf's
+// tables, and the reader that once needed numbers —Python, with no tables—
+// became Ditto's own types (the book's `decisions/data-is-the-resolved-view.md`).
 //
 // It is a thread-local because serde carries no context of its own: a
 // `Serializer` cannot be asked which view it is in, and the alternative
 // —a parallel set of types— would be the same schema written twice. It is
-// set around a whole document by `as_resolved` and read in exactly two
-// places: the `Serialize` that `schema_struct!` writes and the one the
-// generator writes for each enum.
+// set around a whole document by `as_resolved` and read only where a
+// `Serialize` decides whether to leave a field out: the one `schema_struct!`
+// writes and the ones the generator writes for the structs with 2003 bits.
 thread_local! {
     static RESOLVED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -257,18 +261,15 @@ pub fn as_resolved<T>(f: impl FnOnce() -> T) -> T {
 
 /// How an enum value goes into the JSON.
 ///
-/// In the resolved view, the number the binary stores. In the exact dump, the
-/// name `enums.csv` gives it, or `{"Other": n}` for a value the table does not
-/// name — which is how a number liblcf never heard of survives the round trip.
+/// The same in both views: the name `enums.csv` gives it, or `{"Other": n}`
+/// for a value the table does not name — which is how a number liblcf never
+/// heard of survives the round trip.
 pub fn serialize_enum<S: serde::Serializer>(
     enumeration: &'static str,
     variant: Option<&'static str>,
     value: i32,
     s: S,
 ) -> Result<S::Ok, S::Error> {
-    if resolved() {
-        return s.serialize_i32(value);
-    }
     match variant {
         Some(n) => s.serialize_str(n),
         // The index is what an externally tagged format would use to pick the
@@ -281,10 +282,9 @@ pub fn serialize_enum<S: serde::Serializer>(
 /// writes, from either view. The generated `Deserialize` of each enum reads
 /// one of these and turns it into its variant.
 ///
-/// The number is the resolved view's, and it is what lets the library read
-/// that view into the same types the exact dump reads into: without it, a
-/// consumer of the resolved view would need types of its own, which is the
-/// second reader this crate exists to avoid.
+/// The number is no longer written by either view —the resolved one wrote it
+/// until 2026-12— but is still read: a `data/` from before then, and a page
+/// written by hand, can carry it.
 #[derive(Deserialize)]
 #[serde(untagged)]
 pub enum EnumRepr {

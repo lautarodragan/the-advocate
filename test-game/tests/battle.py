@@ -836,10 +836,11 @@ def knows(sess, actor, skill):
 
 # --- the backdrops' numbers --------------------------------------------------
 
-# liblcf's codes, as the dump writes them.
-ENEMY_ENCOUNTER, CHANGE_BATTLE_BG = 10710, 13210
-# `EnemyEncounter`'s backdrop "specific", and the map tree's.
-NAMED, SPECIFIC = 1, 2
+# liblcf's codes, as the dump writes them: by name.
+ENEMY_ENCOUNTER, CHANGE_BATTLE_BG = "EnemyEncounter", "ChangeBattleBG"
+# `EnemyEncounter`'s backdrop "specific" —a parameter, so a number—, and the
+# map tree's —an enum, so its name—.
+NAMED, SPECIFIC = 1, "specific"
 
 
 @functools.lru_cache(maxsize=1)
