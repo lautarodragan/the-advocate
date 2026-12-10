@@ -2145,8 +2145,16 @@
             {"code": "END", "indent": 1},
             {"code": "ShowChoiceEnd"},
             {"code": "ChangeFaceGraphic", "parameters": [1, 0, 0], "string": "Actor1"},
-            {"code": "ShowMessage", "string": "Another face: the window closed"},
-            {"code": "ShowMessage_2", "string": "and opened again."}
+            {"code": "ShowMessage", "string": "Another face: the window stays up,"},
+            {"code": "ShowMessage_2", "string": "the face changed whole."},
+            {"code": "ChangeFaceGraphic", "parameters": [1, 1, 0], "string": "Actor1"},
+            {"code": "ShowMessage", "string": "The same face on the right:"},
+            {"code": "ShowMessage_2", "string": "it moves whole too."},
+            {"code": "ChangeFaceGraphic", "parameters": [0, 0, 0], "string": ""},
+            {"code": "ShowMessage", "string": ""},
+            {"code": "ChangeFaceGraphic", "parameters": [2, 0, 0], "string": "Actor1"},
+            {"code": "ShowMessage", "string": "A face after none: it comes in"},
+            {"code": "ShowMessage_2", "string": "whole, with the window up."}
           ]
         },
         {
