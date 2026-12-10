@@ -17,7 +17,10 @@
 ;   them as lines the box does not carry —`msg_lines` with no lines, the
 ;   rest of its header kept—, which primes each one with the window's
 ;   background and the face, uploads it, and gives the face and the inn's
-;   gold window the vblanks they ask for. Then the window opens.
+;   gold window the vblanks they ask for. Then the window opens. A box
+;   that takes the window the one before it left up —`msg_keep`, in
+;   message_place.s— blanks them the same, in the window, as RM2k's
+;   `InsertNewPage` clears it.
 ; * `TYPE_TYPING`: from the box's first line again, with the window up.
 ;   `msg_next` hands the composer its letters at RM2k's pace —
 ;   `SetWaitForCharacter` and `SetWaitForNonPrintable`, below—, and what was
