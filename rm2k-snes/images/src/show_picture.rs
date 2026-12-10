@@ -233,18 +233,18 @@ pub fn convert_shown(
     } else {
         screens.place(zw, zh, cx, cy)
     };
-    if w <= 0 || h <= 0 {
-        return Err(crate::Bad::new(format!(
-            "a {}x{} picture centred at ({cx}, {cy}) is {w}x{h} on the console's screen",
-            picture.width, picture.height
-        )));
-    }
-    let (width, height) = (w as usize, h as usize);
-    let scaled = if shown.for_console {
-        picture.clone()
+    // A zoom that leaves it under a pixel on the console's screen draws
+    // nothing, as RM2k draws nothing of what it shrinks to nothing: a
+    // transparent pixel where it lands, which the rest takes as any
+    // picture. An opening's logo shown at 1% to grow from a point is one.
+    let (scaled, w, h) = if w <= 0 || h <= 0 {
+        (Picture::transparent(1, 1), 1, 1)
+    } else if shown.for_console {
+        (picture.clone(), w, h)
     } else {
-        scaled_rgba(picture, width, height)
+        (scaled_rgba(picture, w as usize, h as usize), w, h)
     };
+    let (width, height) = (w as usize, h as usize);
     let pixels: Vec<Option<Color>> = scaled
         .rgba
         .chunks_exact(4)
@@ -369,6 +369,27 @@ mod tests {
         }
         let zoomed = Shown { zoom: 50, ..shown };
         assert!(convert_shown(&p, 160, 120, SCREENS, 15, zoomed).is_err());
+    }
+
+    /// Zoomed under a pixel of the console's screen —a 458x60 at 1% is 5x1
+    /// of RM2k's, 4x0 of the console's; a 24x32 at 6%, 0x2— it draws
+    /// nothing, as RM2k: one transparent pixel, not an error.
+    #[test]
+    fn zoomed_under_a_pixel_it_draws_nothing() {
+        let mut p = Picture::transparent(458, 60);
+        p.rgba.iter_mut().for_each(|v| *v = 255);
+        for (p, zoom, cx, cy) in [
+            (&p, 1, 160, 150),
+            (&Picture::filled(24, 32, [255; 4]), 6, 160, 104),
+        ] {
+            let shown = Shown {
+                zoom,
+                ..Shown::PLAIN
+            };
+            let c = convert_shown(p, cx, cy, SCREENS, 15, shown).unwrap();
+            assert_eq!((c.width, c.height), (1, 1));
+            assert_eq!(c.indices, vec![vec![0]]);
+        }
     }
 
     /// Plain and opaque, it is the road there always was.
