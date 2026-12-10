@@ -315,6 +315,8 @@ no_upload:
     bne no_finished
     lda msg_upload              ; its last line did not fit: next vblank
     bne no_finished
+    jsl f:msg_face_put          ; a face changed in a window kept up goes
+    bcs no_finished             ; in first: see message_face.s
     ; Only while the vblank lasts: what follows builds the tables the HDMA
     ; reads while it draws. If this vblank ran out the window appears on
     ; the next one. See the battle animation's frame, above. A window
