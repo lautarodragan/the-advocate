@@ -17,10 +17,12 @@ The band's lines, 96 to 127, miss the window's, 144 to 223, but until
 the box took the band off, and the title came back for the end of its fade
 out alone —38 frames, in taro's report
 (`tasks/vampires-dawn-klennar-s-title-shows-for-38-frames.md` in the tasks
-repository)—. Now channel 5 writes the window's colours into palette 0 on
-the fifteen lines above the window, and the face's colours after them, as
-it does for a face alone: see "palette 0 beside a window" in the runtime's
-band.s.
+repository)—. Now channel 5 writes the band's colours into palette 0 on
+the fifteen lines above the band and the window's back on the fifteen
+below it, and the face's colours on the window's lines, as it does for a
+face alone: see "palette 0 beside a window" in the runtime's band.s. That
+every frame is right, through a storm's flashes and a vblank that runs
+out, is `test_storm.py`'s.
 
 Looked at on both cores: the band up over the layer above while each box
 is up, with a golden of each, and gone once the page erases it.

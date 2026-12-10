@@ -1,0 +1,81 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Villager",
+      "x": 3,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Title",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowPicture", "string": "Banner", "parameters": [20, 0, 160, 120, 0, 100, 100, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "MovePicture", "parameters": [20, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 5, 1]},
+            {"code": "Wait", "parameters": [50]},
+            {"code": "ErasePicture", "parameters": [20]},
+            {"code": "EraseEvent", "parameters": []}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Herald",
+      "x": 1,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [15]},
+            {"code": "ChangeFaceGraphic", "string": "Actor1", "parameters": [0, 0, 0]},
+            {"code": "ShowMessage", "string": "\\c[2]The storm\\c[0] keeps the banner up."},
+            {"code": "EraseEvent", "parameters": []}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Storm",
+      "x": 2,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [20]},
+            {"code": "TintScreen", "parameters": [150, 150, 150, 100, 1, 1]},
+            {"code": "Wait", "parameters": [2]},
+            {"code": "TintScreen", "parameters": [100, 100, 100, 100, 10, 1]}
+          ]
+        }
+      ]
+    }
+  ]
+}
