@@ -127,21 +127,22 @@ store:
 ; between —a `Wait`, a route that waits, the end of the page with nothing
 ; queued— lets the close go through, as there.
 ;
-; Only **as it was**: a box that goes elsewhere or changes its background
-; —`MessageOptions` in between, the hero's dodge, a face that forces the
-; background—, or that draws another face or none where there was one,
-; closes it and opens again, as before 2026-12-09. RM2k keeps the window up
-; for those too and moves it or redraws its face at once; here the HDMA
-; tables of the window on screen are rebuilt only when the box is done
-; blanking (`msg_hdma_build`), and a face's cells and colours go up a step
-; a vblank over its lines (`msg_face_vblank`): kept up, for three or four
-; frames the old face showed in the new one's colours and the new one in
-; the old's, measured on the test game's `faces`. A face the same as the
-; box before's, or none after none, changes nothing of that. From the end
-; of `msg_face_begin`, which comes from `msg_start` after `msg_place`, on
-; every box: what it draws is noted for the next one. In FAR3 and not here
-; with `msg_place`: Desert Nightmare's bank $C0 had no room for it. A8;
-; keeps X and Y.
+; **With another face, another side or none** it is kept too, and the face
+; changes as `face_swap_begin`, in message_face.s, says: the old one goes
+; with its lines and the new one comes up whole, in its colours, before the
+; box is typed. Until 2026-12-10 those closed the window and opened it again.
+;
+; Only **in the same place**: a box that goes elsewhere or changes its
+; background —`MessageOptions` in between, the hero's dodge, a face that
+; forces the background— still closes it and opens again, as before
+; 2026-12-09. RM2k keeps the window up there too and moves it at once; here
+; the HDMA tables of the window on screen are rebuilt only when the box is
+; done blanking (`msg_hdma_build`), so the old box would show in the new
+; place, or the other way round, for its four lines' frames. From the end of
+; `msg_face_begin`, which comes from `msg_start` after `msg_place`, on every
+; box: what it draws is noted for the next one. In FAR3 and not here with
+; `msg_place`: Desert Nightmare's bank $C0 had no room for it. A8; keeps X
+; and Y.
 .pushseg
 .segment "FAR3"
 .proc msg_keep
@@ -157,18 +158,22 @@ store:
     lda f:MSG_PLACE
     cmp f:MSG_PLACE_WAS
     bne noted
+    lda #1
+    sta f:msg_open
+.if ::MESSAGE_FACES > 0
     rep #$20
 .a16
     lda f:MSG_FACE
     cmp f:MSG_FACE_WAS
     sep #$20                    ; keeps Z
 .a8
-    bne noted
+    bne swap
     lda f:MSG_FACE_RIGHT
     cmp f:MSG_FACE_RIGHT_WAS
-    bne noted
-    lda #1
-    sta f:msg_open
+    beq noted
+swap:
+    jsr face_swap_begin         ; another face: message_face.s
+.endif
 noted:
     rep #$20
 .a16
