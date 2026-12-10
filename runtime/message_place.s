@@ -50,6 +50,8 @@ DODGE_BOTTOM     = 144           ; from here, the bottom one moves up
     phy
     sep #$20
 .a8
+    lda f:MSG_PLACE
+    sta f:MSG_PLACE_WAS         ; the window that may still be up: `msg_keep`
     ; A new window: its arrow starts over, as `SetPause` starts its count.
     ; The previous one's stopped wherever the key closed it.
     lda #$FF
@@ -116,6 +118,69 @@ store:
     plp
     rtl
 .endproc
+
+; A box that opens on the tick the foreground's page closed the one before
+; —`msg_held`, see low_ram.s— keeps the window up: `msg_open` back at 1, so
+; `flush_video` never turns it off, and the new box's lines are blanked and
+; typed in it, where RM2k's `InsertNewPage` clears the window and types in it
+; with no close and no open between. A command that ends the frame in
+; between —a `Wait`, a route that waits, the end of the page with nothing
+; queued— lets the close go through, as there.
+;
+; Only **as it was**: a box that goes elsewhere or changes its background
+; —`MessageOptions` in between, the hero's dodge, a face that forces the
+; background—, or that draws another face or none where there was one,
+; closes it and opens again, as before 2026-12-09. RM2k keeps the window up
+; for those too and moves it or redraws its face at once; here the HDMA
+; tables of the window on screen are rebuilt only when the box is done
+; blanking (`msg_hdma_build`), and a face's cells and colours go up a step
+; a vblank over its lines (`msg_face_vblank`): kept up, for three or four
+; frames the old face showed in the new one's colours and the new one in
+; the old's, measured on the test game's `faces`. A face the same as the
+; box before's, or none after none, changes nothing of that. From the end
+; of `msg_face_begin`, which comes from `msg_start` after `msg_place`, on
+; every box: what it draws is noted for the next one. In FAR3 and not here
+; with `msg_place`: Desert Nightmare's bank $C0 had no room for it. A8;
+; keeps X and Y.
+.pushseg
+.segment "FAR3"
+.proc msg_keep
+.a8
+.i16
+    lda f:msg_held
+    beq noted
+    lda #0
+    sta f:msg_held
+    lda pair_ev
+    cmp #$FF
+    bne noted                   ; a parallel's box waits for the window to close
+    lda f:MSG_PLACE
+    cmp f:MSG_PLACE_WAS
+    bne noted
+    rep #$20
+.a16
+    lda f:MSG_FACE
+    cmp f:MSG_FACE_WAS
+    sep #$20                    ; keeps Z
+.a8
+    bne noted
+    lda f:MSG_FACE_RIGHT
+    cmp f:MSG_FACE_RIGHT_WAS
+    bne noted
+    lda #1
+    sta f:msg_open
+noted:
+    rep #$20
+.a16
+    lda f:MSG_FACE
+    sta f:MSG_FACE_WAS
+    sep #$20
+.a8
+    lda f:MSG_FACE_RIGHT
+    sta f:MSG_FACE_RIGHT_WAS
+    rtl
+.endproc
+.popseg
 
 ; Everything from here to `place_rows` —building the HDMA, the window's
 ; bands and the trade over a painting— lives in FAR3, bank $C1, and not in
@@ -522,6 +587,9 @@ line_band_off:
 .pushseg
 .segment "FARBSS"
 MSG_ROWS:      .res 1           ; the bands of the lines that draw, as `line_band`
+MSG_PLACE_WAS: .res 1           ; `MSG_PLACE` before `msg_place`: see `msg_keep`
+MSG_FACE_WAS:  .res 2           ; and the face and its side the box before drew
+MSG_FACE_RIGHT_WAS: .res 1
 MSG_RUN_BANDS: .res 1           ; the bands still to go, from bit 0
 MSG_RUN_BAND:  .res 1           ; which band
 MSG_RUN_KIND:  .res 1           ; the stretch's: 0 the map, 1 the window

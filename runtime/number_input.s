@@ -355,6 +355,7 @@ low:
     lda pad_a
     sta pad_a_prev
     lda #1
+    sta f:msg_held              ; the page's next box may keep the window
     rtl
 nothing:
     lda #0

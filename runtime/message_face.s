@@ -264,7 +264,7 @@ no_set:
     ply
     plx
 .endif
-    rtl
+    jml f:msg_keep              ; and whether the window stays up: message_place.s
 .endproc
 
 ; A line starts, from `message_tick`: where its first letter goes and where
@@ -702,7 +702,10 @@ first_row:
 ; one that turns the channel's table on, `FACE_FILL` asks `msg_face_fill`
 ; for them, on the main loop's next tick. No frame between those two
 ; vblanks has a window up —`msg_open` is 0 while a box's lines go up—, so
-; channel 5 is off then. Not at the box's opening, `msg_face_begin`: a page
+; channel 5 is off then; or, if the box took the window its previous one
+; left up —`msg_keep`, in message_place.s—, it draws the same face on the
+; same side, and the table is written with the colours it already holds.
+; Not at the box's opening, `msg_face_begin`: a page
 ; opens its next box on the tick its previous one closed, and that frame
 ; is still drawn with the previous box and its face's colours.
 .proc msg_face_vblank

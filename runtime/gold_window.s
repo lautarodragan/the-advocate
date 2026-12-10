@@ -237,6 +237,7 @@ picks:
     sta f:CHOICE_OFF
     sta f:GOLD_SHOWN
     lda #1
+    sta f:msg_held              ; the page's next box may keep the window
     rtl
 .endproc
 

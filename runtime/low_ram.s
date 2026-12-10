@@ -113,6 +113,18 @@ msg_open: .res 1
 ; copying `pair_ev`, which is $FF outside the parallel loop.
 msg_owner:   .res 1
 
+; Whether the foreground's page closed a box **on this tick**: an A, a `\^`,
+; a choice picked or a number entered. RPG_RT starts the close then and lets
+; the foreground interpreter, which runs right after it on the same frame,
+; take the window back: a message, a choice or a number the page reaches
+; before ending the frame opens in the window still up, and only its text
+; changes (easyrpg's `close_started_this_frame` in `GetAllowNextMessage`,
+; `window_message.h`; the `SetOpenAnimation(0)` of a window still visible in
+; `StartMessageProcessing`). `events_tick` clears it on entering and
+; `msg_keep`, in message_place.s, reads it. Not the parallels': theirs is
+; `CanShowMessage(false)`, which never takes a closing window.
+msg_held:    .res 1
+
 ; The compositor's state. A message does not appear on the frame it is asked
 ; for: it is composed MSG_CHARS characters per pass of the loop, line by line,
 ; and only when it is whole does the HDMA get turned on.

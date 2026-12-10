@@ -630,6 +630,7 @@ no_auto:
 .proc events_tick
 .a8
 .i16
+    stz msg_held                ; a box closed on an earlier tick: see there
     rep #$20
 .a16
     lda ev_waiting
@@ -724,7 +725,9 @@ wait_button:
 continues:
     ; And the page goes on **in this same frame**, falling into the usual
     ; `jsr run_code`. Closing here and resuming the next frame would cost
-    ; a frame to every page that closes a message.
+    ; a frame to every page that closes a message. And a box it opens before
+    ; the frame ends takes the window still up, as RM2k's: see `msg_held`.
+    inc msg_held
     bra no_message
 no_advances:
     rts

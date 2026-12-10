@@ -172,7 +172,11 @@ def box(sess):
 
 
 def window_ready(sess):
-    return sess.byte("msg_open") and sess.byte("msg_state") != 1
+    """The page up and typed whole. A page can take the window the box
+    before it left up —after the tester's choice, after the page before—,
+    and then the window is on while the page's lines are blanked: `box_up`
+    looks at the typing's phase too."""
+    return sess.box_up() and sess.byte("msg_state") != 1
 
 
 def pages(sess, limit=10):
