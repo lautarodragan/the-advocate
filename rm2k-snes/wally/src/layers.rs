@@ -12,7 +12,7 @@ use crate::request::{LayersRequest, UnderTheVeil};
 use crate::stage::Files;
 use ditto::schema::Chipset;
 use rm2k_render::{picture, Atlas, Layers, Map};
-use rm2k_rules::chipset::{passability_table, terrain_of};
+use rm2k_rules::chipset::{passability_table, terrain_of, CHIPSET_HEIGHT, CHIPSET_WIDTH};
 
 use std::collections::BTreeSet;
 
@@ -250,15 +250,23 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
         })?;
         *slot = tile;
     }
-    let path = game
-        .resource("ChipSet", &chipset.chipset_name)
-        .ok_or_else(|| {
-            Bad::new(format!(
-                "can't find the chipset of map {id}: {:?} is in none of the search directories",
-                chipset.chipset_name
-            ))
-        })?;
-    let atlas = Atlas::new(&picture::read_rm2k(&path)?);
+    // A ChipSet with no graphic draws no tile, in RM2k as in EasyRPG
+    // (`Spriteset_Map` loads none): what shows is the screen's black. A
+    // sheet with nothing on it, as a CharSet without a name in `sheets`.
+    let sheet = if chipset.chipset_name.is_empty() {
+        picture::Picture::transparent(CHIPSET_WIDTH as usize, CHIPSET_HEIGHT as usize)
+    } else {
+        let path = game
+            .resource("ChipSet", &chipset.chipset_name)
+            .ok_or_else(|| {
+                Bad::new(format!(
+                    "can't find the chipset of map {id}: {:?} is in none of the search directories",
+                    chipset.chipset_name
+                ))
+            })?;
+        picture::read_rm2k(&path)?
+    };
+    let atlas = Atlas::new(&sheet);
     let size = |name: &str, v: i32| {
         usize::try_from(v).map_err(|_| Bad::new(format!("map {id}: `{name}` is {v}")))
     };
@@ -270,7 +278,10 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
         passable_lower: chipset.passable_data_lower.clone(),
         passable_upper: chipset.passable_data_upper.clone(),
     };
-    let own = (own && map.parallax_flag).then(|| map.parallax_name.clone());
+    // A panorama turned on without a picture is none: RM2k and EasyRPG
+    // draw nothing there.
+    let own = (own && map.parallax_flag && !map.parallax_name.is_empty())
+        .then(|| map.parallax_name.clone());
     // The pictures its `ChangePBG`s name, unless the caller asks for the
     // map as it was before they were carried: see [`draw_converted`].
     let named = if named {

@@ -1301,3 +1301,50 @@ fn a_veil_goes_over_mode1_when_asked_or_says_why_not() {
     assert_eq!(hidden["panorama"]["veil"], json!(true));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A ChipSet with no graphic and a panorama turned on with no name: RM2k
+/// and EasyRPG draw neither, and the screen is black under the events. The
+/// map is converted —no tile drawn, no panorama— instead of looking up a
+/// file called "".
+#[test]
+fn a_chipset_and_a_panorama_without_a_name_draw_nothing() {
+    let dir = scratch("nameless");
+    let (dump, pictures) = game(&dir);
+    std::fs::write(
+        dump.join("db/chipsets.json"),
+        json!([{"id": 2, "chipset_name": "", "passable_data_lower": vec![15u8; 162],
+                "passable_data_upper": vec![15u8; 144]}])
+        .to_string(),
+    )
+    .unwrap();
+    std::fs::remove_file(pictures.join("ChipSet/tiles.png")).unwrap();
+    let path = dump.join("maps/Map0007.json");
+    let mut map: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    map["parallax_flag"] = json!(true);
+    map["parallax_name"] = json!("");
+    map["events"] = json!([]);
+    std::fs::write(&path, map.to_string()).unwrap();
+    std::fs::write(dump.join("db/commonevents.json"), "[]").unwrap();
+    let body = json!({
+        "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+        "test_event": false, "leaders": [1],
+        "pages": [], "route_graphics": [], "also_walk": [],
+        "timer": null, "rain": false, "picture": null,
+        "battle_animation": false, "singles": [], "palette_weight": {},
+        "dither": "five_of_eight", "substitutions": [], "common_substitutions": [],
+        "layouts": [], "window_colors": 13,
+        "panorama": {"layouts": [[3, 256, 384, 1, 576]], "baked_tiles": 544},
+    });
+    let request = dir.join("request.json");
+    std::fs::write(&request, body.to_string()).unwrap();
+    let out = dir.join("out");
+    common::map(&dump, &pictures, &request, &out);
+    let layers: Value =
+        serde_json::from_str(&std::fs::read_to_string(out.join("layers.json")).unwrap()).unwrap();
+    assert_eq!(layers["panorama"], Value::Null, "{layers:?}");
+    // Black, the one colour of the whole background: RM2k's screen with
+    // nothing on it.
+    assert_eq!(layers["background"]["cgram"], json!([0]), "{layers:?}");
+    assert_eq!(layers["background"]["colors"], json!(1));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
