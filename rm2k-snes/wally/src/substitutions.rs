@@ -22,11 +22,11 @@
 //! off is 80A→80—, so the block one needs is created by another, and the
 //! order the pages are compiled in cannot decide what compiles.
 
-use crate::background::blocks::{tag, Blocks, BLOCK_BYTES, MAX_BLOCKS};
+use crate::background::blocks::{passability, tag, Blocks, BLOCK_BYTES, MAX_BLOCKS};
 use crate::fail::{Bad, Result};
 use ditto::schema::Chipset;
 use rm2k_rules::chipset::{terrain_of, LOWER, TILES_PER_LAYER, UPPER};
-use rm2k_rules::passability::{cell, ABOVE};
+use rm2k_rules::passability::ABOVE;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// A `TileSubstitution`: whether it is the upper layer's, and the old and
@@ -223,7 +223,9 @@ impl<'a> Substitutions<'a> {
         })?;
         let print = (
             bytes,
-            cell(self.flags, low, high),
+            // With the new tile's counter: `IsCounter` reads the tile the
+            // substitution leaves.
+            passability(self.flags, low, high),
             terrain,
             tag(&self.apart, combination),
         );
@@ -464,6 +466,19 @@ mod tests {
             &b.table[48..64],
             &[1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2]
         );
+    }
+
+    #[test]
+    fn a_built_block_carries_its_upper_tiles_counter() {
+        // Upper tile 2 is a counter: the block (1, 2) the substitution
+        // builds keeps it, as `IsCounter` would read the tile there.
+        let mut flags = flags_with(&[UPPER + 2]);
+        flags[(UPPER + 2) as usize] |= rm2k_rules::passability::COUNTER;
+        let chipset = Chipset::default();
+        let mut b = blocks();
+        substitute(7, &mut b, &flags, &chipset, &[(false, 0, 1)], &[], false).unwrap();
+        assert_eq!(b.passability[3], 0x0F | rm2k_rules::passability::COUNTER);
+        assert_eq!(b.passability[1], 0x0F, "no counter over the empty tile");
     }
 
     #[test]

@@ -67,7 +67,8 @@ pub struct Map<'a> {
     pub height: usize,
     pub lower: &'a [i32],
     pub upper: &'a [i32],
-    /// Each cell's passability, already resolved from both layers.
+    /// Each cell's passability, already resolved from both layers, as
+    /// [`passability`] gives it: with the counter bit.
     pub passability: &'a [u8],
     /// Each cell's terrain.
     pub terrain: &'a [i32],
@@ -79,6 +80,20 @@ pub struct Map<'a> {
     /// 1 exactly like its floor, and its spikes swap through tile 1: shared,
     /// the whole floor would come out as spikes—.
     pub apart: &'a BTreeSet<i32>,
+}
+
+/// A block's passability byte, as the console reads it: the four side bits
+/// of [`rm2k_rules::passability::cell`], and `COUNTER` when the upper tile
+/// is a counter, for the action key —`runtime/action_key.s`—. Carried in
+/// the byte the sides already take, so it costs no ROM; a block can only
+/// split from one drawn alike if one's upper tile is a counter and the
+/// other's is not, which is a change of what the console does.
+///
+/// `cell` alone keeps answering only the sides: whoever asks whether a cell
+/// is open —where the hero starts, the reach— reads that.
+pub fn passability(flags: &[u8], lower: i32, upper: i32) -> u8 {
+    use rm2k_rules::passability::{cell, counter, COUNTER};
+    cell(flags, lower, upper) | if counter(flags, upper) { COUNTER } else { 0 }
 }
 
 /// What of a cell's two tiles keeps it apart from cells drawn alike: each
