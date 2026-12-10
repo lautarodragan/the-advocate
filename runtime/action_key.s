@@ -7,8 +7,8 @@
 ; against 110 autostart ones.
 ;
 ; The rule comes from `Game_Player::CheckActionEvent`: the touch events in
-; front, the hero's cell and then the one in front, all three. What is not
-; here yet is the loop of up to three counters.
+; front, the hero's cell and then the one in front, all three; and past a
+; counter in front, the cells beyond it, up to three: see `try_action`.
 
 ; Every event on (cell_x, cell_y) whose active page has `trigger_sought`,
 ; seen from the side `own_action` says, gets queued: `queue_by_action`
@@ -508,12 +508,75 @@ no:
     stz own_action
     jsr front_cell
     jsr action_in_cell
-    ; Whether any of the three queued: the caller only presses here with
-    ; nobody waiting —it looked at `waiting_n` first, in `events_tick`—, so
-    ; the count says it, without keeping three answers.
+    bne asked
+    ; **Across a counter.** With no action page answering in front and the
+    ; upper tile there a counter, the button asks the cell beyond, and so on,
+    ; up to three cells past the one in front: the innkeeper behind the bar.
+    ; It is the loop of `CheckActionEvent`, which asks those cells only for
+    ; action pages on the hero's layer —`trigger_sought` and `own_action` are
+    ; already that— and stops at the first that queued one. Until 2026-12-09
+    ; it was not here, and at Vampires Dawn's inn in Klennar Valnar could not
+    ; talk to Aysha behind it: see test_counter_reach.py in the test game.
+    ;
+    ; What it does not do is fold the cell across a looping map's seam, as
+    ; `XwithDirection` does: neither does `front_cell`.
+    lda #COUNTERS_MAX
+counters:
+    pha
+    jsr counter_cell
+    beq off_counter
+    jsr step_ahead
+    jsr action_in_cell
+    bne off_counter             ; somebody behind it answered
+    pla
+    dec a
+    bne counters
+    bra asked
+off_counter:
+    pla                         ; the count, dropped: nothing looks at it
+asked:
+    ; Whether any queued: the caller only presses here with nobody waiting
+    ; —it looked at `waiting_n` first, in `events_tick`—, so the count says
+    ; it, without keeping every answer.
     lda waiting_n
     rts
 with_route:
+    lda #0
+    rts
+.endproc
+
+; "RPG_RT allows maximum of 3 counter tiles", in `CheckActionEvent`.
+COUNTERS_MAX = 3
+
+; Whether (cell_x, cell_y) is on the map and its upper tile a counter:
+; `Game_Map::IsCounter`. A nonzero, with Z, if it is. Through the map's
+; substitutions, like RM2k's: the bit travels in the block, `PASS_COUNTER`,
+; and `pass_of_ptr` reads the block the substitutions leave. Not through a
+; tile event's passage, which is not the map's upper layer.
+.proc counter_cell
+.a8
+.i16
+    rep #$20
+.a16
+    lda cell_x
+    cmp map_width
+    bcs off                     ; past either edge: unsigned, -1 is $FFFF
+    lda cell_y
+    cmp map_height
+    bcs off
+    sep #$20
+.a8
+    jsr cell_ptr
+    rep #$20
+.a16
+    jsr pass_of_ptr
+    and #PASS_COUNTER
+    sep #$20                    ; `sep` keeps Z
+.a8
+    rts
+off:
+    sep #$20
+.a8
     lda #0
     rts
 .endproc
@@ -530,6 +593,14 @@ with_route:
     sta cell_y
     sep #$20
 .a8
+    ; falls through
+.endproc
+
+; (cell_x, cell_y) one cell further the way the hero looks: from his own,
+; the one in front; from a counter, the one beyond it.
+.proc step_ahead
+.a8
+.i16
     ; The cell of `GetDirection`, not of the `facing`: locked, the two part,
     ; and it is the way he last tried to go. See `hero_heading`. After a
     ; diagonal step of a move route they part too, and `XwithDirection` moves

@@ -1,0 +1,243 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "One",
+      "x": 3,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                1870,
+                1870,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Three",
+      "x": 6,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                1871,
+                1871,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Four",
+      "x": 9,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                1872,
+                1872,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Above",
+      "x": 12,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                1873,
+                1873,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Plain",
+      "x": 14,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                1874,
+                1874,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Side",
+      "x": 7,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                1875,
+                1875,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Director",
+      "x": 18,
+      "y": 1,
+      "pages": [
+        {
+          "id": 1,
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 1878
+          },
+          "trigger": "auto_start",
+          "event_commands": [
+            {
+              "code": "TileSubstitution",
+              "parameters": [
+                1,
+                111,
+                112
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                1878,
+                1878,
+                1
+              ]
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 1879
+          },
+          "trigger": "auto_start",
+          "event_commands": [
+            {
+              "code": "TileSubstitution",
+              "parameters": [
+                1,
+                112,
+                111
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                1879,
+                1879,
+                1
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

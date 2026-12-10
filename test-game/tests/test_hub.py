@@ -48,11 +48,13 @@ def test_the_harness_cases_are_only_the_boot_and_the_probe():
     each the guide's teleport to the same cell —keeping the facing the hero
     boots with, where the guide's turns them, which the scenes do not
     look at—, and its `face-sides`, three boxes on the clearing it starts
-    on, which no map of the probe cartridge carries."""
+    on, which no map of the probe cartridge carries; and `storm`, the
+    `test-storm` cartridge's teleport to the guide's cell, facing too."""
     cases = sorted(os.listdir(os.path.join(GAME, "cases")))
     assert cases == ["face-sides.json", "grove.json", "nothing.json",
-                     "terrace.json"]
-    for name, label in [("terrace", "Terrace"), ("grove", "Grove")]:
+                     "storm.json", "terrace.json"]
+    for name, label in [("terrace", "Terrace"), ("grove", "Grove"),
+                        ("storm", "Storm")]:
         with open(os.path.join(GAME, "cases", name + ".json")) as file:
             teleport = json.load(file)["event_commands"]
         to = next(m for m in hub.load()["guide"]["map"] if m["label"] == label)

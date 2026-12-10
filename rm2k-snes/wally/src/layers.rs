@@ -1787,8 +1787,18 @@ fn blocks_of(
         .zip(&upper)
         .map(|(&l, &u)| rm2k_rules::passability::cell(&flags, l, u))
         .collect();
+    // What the blocks carry: the same, and the counters. Two vectors so the
+    // one returned stays the sides alone, which is what its readers count.
+    let mut by_block: Vec<u8> = lower
+        .iter()
+        .zip(&upper)
+        .map(|(&l, &u)| blocks::passability(&flags, l, u))
+        .collect();
     for &cell in &drawn.blocked {
         passability[cell] = 0;
+        // A wall an event left keeps the tile's counter: RM2k's is the
+        // map's upper layer, whoever stands on it.
+        by_block[cell] &= rm2k_rules::passability::COUNTER;
     }
     let terrain: Vec<i32> = lower
         .iter()
@@ -1800,7 +1810,7 @@ fn blocks_of(
             height: map.height,
             lower: &lower,
             upper: &upper,
-            passability: &passability,
+            passability: &by_block,
             terrain: &terrain,
             apart,
         },

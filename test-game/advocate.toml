@@ -41,7 +41,7 @@ maps = "game"
 test_graphics = []
 flags = []
 cases = "all"
-excluded_cases = ["terrace", "grove", "face-sides"]
+excluded_cases = ["terrace", "grove", "face-sides", "storm"]
 
 # The terrace, map 9, and the grove, map 43, with `--vblank-probe`: the ROM
 # leaves in RAM on which vblank line each of the message window's lines
@@ -61,6 +61,21 @@ maps = [4, 9, 43]
 test_graphics = []
 flags = ["--no-title", "--vblank-probe"]
 cases = ["terrace", "grove", "face-sides"]
+excluded_cases = []
+
+# The storm, map 76, with `--vblank-probe` too, so that `VBLANK_STALL` can
+# hold `flush_video` until the band's and the window's vblank work lands
+# past the vblank, as Vampires Dawn's tint fades made it land on Klennar:
+# see `tests/test_storm.py`. Not on `test-vblank`, because its box types a
+# colour, and a cartridge with an ink takes the grove's layer above from
+# under its boxes —see above—. The clearing, map 4, is where it boots.
+[cartridges.test-storm]
+start_map = 4
+party = []
+maps = [4, 76]
+test_graphics = []
+flags = ["--no-title", "--vblank-probe"]
+cases = ["storm"]
 excluded_cases = []
 
 # A port that turns L and R's speed off, `--no-speed-keys`: the hero always

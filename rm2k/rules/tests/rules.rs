@@ -226,3 +226,25 @@ fn a_character_stands_on_its_middle_pattern() {
         );
     }
 }
+
+/// `Game_Map::IsCounter`: only an upper-layer tile is one, by the `0x40` of
+/// its passages, whatever its sides say.
+#[test]
+fn only_an_upper_tile_with_its_bit_is_a_counter() {
+    use rm2k_rules::chipset::{LOWER, UPPER};
+    use rm2k_rules::passability::{cell, counter, COUNTER};
+    let mut flags = vec![0x0Fu8; 65536];
+    flags[(UPPER + 90) as usize] = COUNTER;
+    flags[(LOWER + 90) as usize] = 0x0F | COUNTER;
+    assert!(counter(&flags, UPPER + 90));
+    assert!(!counter(&flags, UPPER + 91));
+    assert!(
+        !counter(&flags, LOWER + 90),
+        "a lower tile is never a counter"
+    );
+    assert_eq!(
+        cell(&flags, LOWER, UPPER + 90),
+        0,
+        "and it closes every side"
+    );
+}
