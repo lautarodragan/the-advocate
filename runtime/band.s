@@ -1052,7 +1052,7 @@ hidden:
     sta CGADD
     rep #$20
 .a16
-    lda f:WINDOW_NOW + WS_CGRAM
+    win_lo window_cgram, WS_CGRAM
     inc a
     inc a
     sta A1T0L
@@ -1060,7 +1060,7 @@ hidden:
     sta DAS0L
     sep #$20
 .a8
-    lda f:WINDOW_NOW + WS_CGRAM + 2
+    win_bank window_cgram, WS_CGRAM
     sta A1B0
     stz DMAP0
     lda #<CGDATA
@@ -1565,13 +1565,13 @@ plain:
     ; The window's, from entry 1, as `band_window_colours` writes them.
     rep #$20
 .a16
-    lda f:WINDOW_NOW + WS_CGRAM
+    win_lo window_cgram, WS_CGRAM
     inc a
     inc a
     sta temp
     sep #$20
 .a8
-    lda f:WINDOW_NOW + WS_CGRAM + 2
+    win_bank window_cgram, WS_CGRAM
     sta temp + 2
     ldx #0
     jsr share_fill
