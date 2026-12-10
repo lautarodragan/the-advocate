@@ -614,9 +614,9 @@ no:
 ; all above or all below the window's eighty, and its palette not 1, which
 ; a face's HDMA writes on the window's lines. One of its own, 2 or over,
 ; needs nothing more. Palette 0, the window's, needs `SHARE_GAP` lines
-; between the two, where channel 5 writes the colours of whichever is
-; lower —see "palette 0 beside a window", below—, and those colours
-; composed. A8; keeps X and Y.
+; between the two, where channel 5 writes the colours of the one below
+; —see "palette 0 beside a window", below—, and `share_fits`. A8; keeps X
+; and Y.
 .proc band_beside
 .a8
 .i16
@@ -627,8 +627,8 @@ no:
     lda #0                      ; the lines between: none
     bra lines
 shared:
-    lda f:SHARE_OK
-    beq no
+    jsr share_fits
+    bcc no
     lda #SHARE_GAP
 lines:
     phx
@@ -894,8 +894,17 @@ phases:
     beq off
     ; On the screen: its colours —the tint may have written over a free
     ; palette—, its tables if a message's are there, the camera for the
-    ; map's stretches, and the channels on while the vblank lasts.
+    ; map's stretches, and the channels on while the vblank lasts. In
+    ; palette 0, channel 5 too, writing them above it and the window's
+    ; below, for a window that opens: "palette 0 beside a window".
     jsr band_colours
+    jsr share_fits
+    bcc alone
+    jsr share_vblank
+    bra shared
+alone:
+    jsr share_off
+shared:
     bit HVBJOY
     bpl tables_done             ; past the vblank: next one
     lda f:BAND_OWN
@@ -917,6 +926,7 @@ tables_done:
     and #BIG_WAVE_ON
     ora #HDMA_WINDOW
     ora f:PANO_HDMA
+    ora f:SHARE_CH5
     bit HVBJOY
     bpl on
     sta HDMAEN
@@ -926,6 +936,7 @@ on:
     sec
     rtl
 off:
+    jsr share_off               ; `flush_video` turns the channel off
     ply
     plx
     clc
@@ -959,8 +970,15 @@ phases:
     beq unshared
     lda f:BAND_PAL
     bne own
-    jsr share_vblank            ; the window's palette: channel 5 parts them
-    bra tables
+    ; The window's palette: channel 5 parts them. Turned on only now, the
+    ; channel waits for the next vblank's `HDMAEN`, which this one may not
+    ; reach, and the window's tables carry the band from that one.
+    lda f:SHARE_CH5
+    pha
+    jsr share_vblank
+    pla
+    bne tables
+    bra done
 own:
     jsr band_colours
 unshared:
@@ -1008,7 +1026,9 @@ done:
 
 ; From `flush_video`, in the vblank in which a message's window appears:
 ; the band off, its palette the window's again, unless it can share the
-; screen with the window. Keeps X and Y.
+; screen with the window. Sharing palette 0, the table gets the window's
+; face here, before `msg_hdma_build` makes the window show: past it, this
+; vblank may run out —"palette 0 beside a window"—. Keeps X and Y.
 .proc band_off
 .a8
 .i16
@@ -1018,7 +1038,19 @@ done:
     sep #$20
 .a8
     jsr band_beside
-    bcs done
+    bcc hide
+    lda f:BAND_KIND
+    beq done
+    lda f:BAND_PAL
+    bne done
+    ; Channel 5 has to be on already, from `band_vblank`: turned on in
+    ; this vblank, it may miss `HDMAEN` and the window would show in the
+    ; band's colours. Then the window wins, this once.
+    lda f:SHARE_CH5
+    beq hide
+    jsr share_vblank
+    bra done
+hide:
     jsr band_hide
     lda #BP_IDLE
     sta f:BAND_PHASE
@@ -1045,7 +1077,11 @@ hidden:
 .endproc
 
 ; The window's fifteen colours into palette 0, from entry 1, as
-; `window_swap_upload` writes them. A8.
+; `window_swap_upload` writes them, and with a window up the box's ink over
+; them, as `msg_pace_vblank` left it: the ROM's colours do not carry it,
+; and a band going with the box up drew the box's name in colour 2 black
+; (2026-12-09, `vampires-dawn-klennar-s-title-and-the-box-swap-palettes`).
+; A8.
 .proc band_window_colours
 .a8
     lda #1
@@ -1067,6 +1103,19 @@ hidden:
     sta BBAD0
     lda #$01
     sta MDMAEN
+.if ::TEXT_INK_ENTRY > 0
+    lda msg_open
+    beq done
+    lda f:MSG_INK
+    bmi done                    ; $FF: no colour took it
+    lda #TEXT_INK_ENTRY
+    sta CGADD
+    lda f:MSG_INK_WORD
+    sta CGDATA
+    lda f:MSG_INK_WORD + 1
+    sta CGDATA
+done:
+.endif
     rts
 .endproc
 
@@ -1526,30 +1575,49 @@ plain:
 ; --- palette 0 beside a window ---------------------------------------------
 ;
 ; **A band in palette 0, the window's, stays up beside a message's window
-; when `SHARE_GAP` lines part them**: on the screen above the gap palette 0
-; holds the colours of whichever of the two is higher, written in the
-; vblank, and on the gap's fifteen lines channel 5 writes those of the
-; lower one, a colour a line, as a face's palette goes in on the window's
-; lines —message_face.s—. Neither the map's cells nor the objects use
-; palette 0, so nothing shows the swap. Vampires Dawn's Klennar fades its
-; title in while Valnar says "What a lousy weather !" under it, with his
-; face, and its cells leave the title no other palette: with the window
-; winning, the title came back for the end of its fade out alone, 38 frames
-; (2026-12-09, `vampires-dawn-klennar-s-title-shows-for-38-frames`).
+; when `SHARE_GAP` lines part them**: channel 5 writes the band's colours
+; into palette 0 on the fifteen lines above the band, a colour a line, and
+; the window's back on the fifteen below it, as a face's palette goes in
+; on the window's lines —message_face.s—. Palette 0 is the window's on the
+; rest of the screen, as with no band. Neither the map's cells nor the
+; objects use palette 0, so nothing shows the swap. Vampires Dawn's
+; Klennar fades its title in while Valnar says "What a lousy weather !"
+; under it, with his face, and its cells leave the title no other palette:
+; with the window winning, the title came back for the end of its fade out
+; alone, 38 frames (2026-12-09,
+; `vampires-dawn-klennar-s-title-shows-for-38-frames`).
+;
+; **Every colour is the HDMA's, none the CPU's**: the HDMA writes them on
+; every frame, at its lines, wherever the vblank's work ended and even on
+; a frame the main loop overran. The first version wrote the higher one's
+; colours from the vblank, and a vblank that ran out —each half of a tint
+; fade, the window's opening— dropped them: on Klennar the title took the
+; window's colours on every other frame of a lightning, the box opened in
+; the title's red, and with the title gone its name lost the box's ink
+; (2026-12-09, `vampires-dawn-klennar-s-title-and-the-box-swap-palettes`).
+; So **the channel runs while the band is up, with a window or not**
+; —`band_vblank` turns it on too—: when a window opens, its colours are
+; already being written below the band, and the opening's vblank only has
+; to add the face's entries to the table, before `msg_hdma_build` makes
+; the window show —`band_off`—. A band that comes while a window is up
+; shows from the vblank after the one that turned the channel on.
 ;
 ; Channel 5 is the face's, so with a face up the table carries the face's
 ; entries too, on the window's lines, pointing at `MSG_FACE_DATA` as its
 ; tables in ROM do; when the band stops sharing, the face's table is the
 ; channel's again —`share_off`—. The table is built in RAM, in the vblank,
-; when the window's place or the face changes —`SHARE_KEY`—: its entries
-; depend on the band's lines. The colours its lines write are composed
-; once per band and System, in the main loop —`share_compose`—, and
-; `band_beside` keeps the band off a window's screen until they are.
+; when the window comes or goes, or its place or face changes
+; —`SHARE_KEY`—. The colours its lines write are composed once per band
+; and System, in the main loop —`share_compose`—, and `band_beside` keeps
+; the band off a window's screen until they are.
 ;
-; A window fewer than fifteen lines from the band's still wins over it:
-; Klennar's title is rows 11 to 15, lines 88 to 127, and the window at the
-; bottom starts on 144, so it shares; at the top, ending on 80, or in the
-; middle, it does not.
+; It needs fifteen lines above the band and fifteen below it
+; —`share_fits`—, and a window fifteen lines from the band's: one closer
+; still wins over it. Klennar's title is rows 11 to 15, lines 88 to 127,
+; and the window at the bottom starts on 144, so it shares; at the top,
+; ending on 80, or in the middle, it does not. A band that does not fit
+; writes its colours from the vblank, as one of its own palette does, and
+; goes when a window comes.
 
 ; In the main loop, from `band_tick`: the two sets of lines, if a band in
 ; palette 0 is up and they are not composed. A8.
@@ -1621,60 +1689,35 @@ each:
     rts
 .endproc
 
-; In the vblank, from `band_with_window`, with the band up in palette 0
-; beside the window: the higher one's colours into palette 0, and channel
-; 5 at the table, built again if the window's place or its face changed.
-; A8.
+; In the vblank, while a band in palette 0 is up and `share_fits`: channel
+; 5 at the table, built again if the window came or went, or its place or
+; its face changed —`SHARE_KEY`—, and the box's ink in the window's lines.
+; From `band_vblank` with no window, from `band_off` in the vblank the
+; window opens in, before `msg_hdma_build` makes it show, and from
+; `band_with_window`. It writes no colour itself: see "palette 0 beside a
+; window". Nothing past the vblank, where the HDMA reads the table. A8.
 .proc share_vblank
 .a8
 .i16
-    lda f:MSG_PLACE
-    and #MSG_WHERE
-    rep #$20
-.a16
-    and #$00FF
-    asl a
-    asl a                       ; four bytes per position
-    tax
-    sep #$20
-.a8
-    lda f:place_rows + 0, x
-    sta f:SHARE_W
+    bit HVBJOY
+    bpl done
 .if ::TEXT_INK_ENTRY > 0
     jsr share_ink
 .endif
-    lda f:BAND_TOP
-    asl a
-    asl a
-    asl a
-    cmp f:SHARE_W
-    bcs window_above
-    jsr band_colours            ; the band on top
-    bra colours_done
-window_above:
-    jsr band_window_colours     ; the window on top
-.if ::TEXT_INK_ENTRY > 0
-    ; With the box's ink over the System's, as `msg_pace_vblank` left it.
-    lda #TEXT_INK_ENTRY
-    sta CGADD
-    lda f:SHARE_INK
-    sta CGDATA
-    lda f:SHARE_INK + 1
-    sta CGDATA
-.endif
-colours_done:
-    ; The table and the channel only while the vblank lasts: the HDMA reads
-    ; them while it draws.
-    bit HVBJOY
-    bpl done
-    lda f:MSG_FACE_HDMA
-    beq key
-    lda #4                      ; a face's colours in the table
-key:
+    lda #0
     sta f:SHARE_AT
+    lda msg_open
+    beq key                     ; 0: no window
+    lda f:MSG_FACE_HDMA
+    beq faceless
+    lda #4                      ; a face's colours in the table
+    sta f:SHARE_AT
+faceless:
     lda f:MSG_PLACE
     and #MSG_WHERE
+    ora #8                      ; a window, and where
     ora f:SHARE_AT
+key:
     cmp f:SHARE_KEY
     beq built
     sta f:SHARE_KEY
@@ -1701,12 +1744,43 @@ done:
     rts
 .endproc
 
+; The carry set if the band, in palette 0, has room on the screen for its
+; colours to go in above it and the window's back below it, and those
+; colours are composed. A8; keeps X and Y.
+.proc share_fits
+.a8
+.i16
+    lda f:BAND_PAL
+    bne no
+    lda f:SHARE_OK
+    beq no
+    lda f:BAND_TOP
+    asl a
+    asl a
+    asl a
+    cmp #SHARE_GAP
+    bcc no                      ; the band's first line, 15 or under
+    lda f:BAND_TOP
+    clc
+    adc f:BAND_ROWS
+    asl a
+    asl a
+    asl a
+    cmp #<(LINES - SHARE_GAP + 1)
+    bcs no                      ; and its last, 15 lines from the bottom
+    sec
+    rts
+no:
+    clc
+    rts
+.endproc
+
 .if ::TEXT_INK_ENTRY > 0
 ; The window's line of the ink's entry carries the box's ink once a colour
 ; took it, `MSG_INK_WORD`: the ROM's colours `share_compose` took do not
-; have it, and the vblank writes those over it in palette 0. Until a box
-; takes one the System's colour stays, and after the box the last ink,
-; as CGRAM keeps it. In the vblank, which the HDMA does not read in. A8.
+; have it. Until a box takes one the System's colour stays, and after the
+; box the last ink, as CGRAM keeps it. In the vblank, which the HDMA does
+; not read in. A8.
 SHARE_INK = SHARE_SYS + (TEXT_INK_ENTRY - 1) * SHARE_GROUP + 2
 .assert TEXT_INK_ENTRY < 16, error, "the box's ink is not in palette 0"
 .proc share_ink
@@ -1725,65 +1799,133 @@ done:
 .endproc
 .endif
 
-; `SHARE_TABLE` for the window starting on line `SHARE_W` and the band's
-; lines: the higher one's last colour written again until the gap —it is
-; what palette 0 has there, so it changes nothing—, the lower one's fifteen
-; on the gap, and the face's entries on the window's lines if it has one,
-; as `face_table_top` has them. In the vblank. A8.
+; The last colour of each set, which a stretch of lines that writes nothing
+; new writes again: see `share_table`.
+SHARE_SYS_LAST  = .loword(SHARE_SYS) + (SHARE_GAP - 1) * SHARE_GROUP
+SHARE_BAND_LAST = .loword(SHARE_BAND) + (SHARE_GAP - 1) * SHARE_GROUP
+
+; `SHARE_TABLE` for the band's lines, and the window's face if one is up:
+; the window's colours on the screen down to the fifteen lines above the
+; band, the band's on those, the band's last written again on its own
+; lines, the window's back on the fifteen below it, and the window's last
+; again down to the end. The face's three entries go where the window
+; starts, above the band or below it, as `face_table_top` has them; the
+; band's lines and the gaps never cross them (`band_beside`). Which line a
+; stretch that writes nothing new starts on is the last set's: it writes
+; that set's last colour again, which is what palette 0 has there. In the
+; vblank. A8.
 .proc share_table
 .a8
 .i16
     ldx #0
+    lda #0
+    sta f:SHARE_AT
+    jsr share_face_line
+    bcc band_part
     lda f:BAND_TOP
     asl a
     asl a
     asl a
     cmp f:SHARE_W
-    bcs window_above
-    ; The window below: the band's colours until the gap, the window's on
-    ; it, and the face's from the window's first line.
+    bcc band_part               ; the window below the band: its face after
+    ; The window above the band, with a face: the face first.
     lda f:SHARE_W
-    sec
-    sbc #SHARE_GAP
-    ldy #.loword(SHARE_BAND) + (SHARE_GAP - 1) * SHARE_GROUP
-    jsr share_hold
-    lda #$80 | SHARE_GAP
-    ldy #.loword(SHARE_SYS)
-    jsr share_entry
+    ldy #SHARE_SYS_LAST
+    jsr share_hold_to
     jsr share_face
-    bra done
-window_above:
-    ; The window above: from its first line the face's, the window's
-    ; colours until the gap, and the band's on it.
-    lda #0
-    sta f:SHARE_AT
-    lda f:MSG_FACE_HDMA
-    beq faceless
-    lda f:SHARE_W
-    ldy #.loword(SHARE_SYS) + (SHARE_GAP - 1) * SHARE_GROUP
-    jsr share_hold
-    jsr share_face
-    lda f:SHARE_W
-    clc
-    adc #FACE_END_LINE + 15
-    sta f:SHARE_AT
-faceless:
+    lda #$FF
+    sta f:SHARE_W               ; its face is in
+band_part:
     lda f:BAND_TOP
     asl a
     asl a
     asl a
     sec
     sbc #SHARE_GAP
-    sec
-    sbc f:SHARE_AT
-    ldy #.loword(SHARE_SYS) + (SHARE_GAP - 1) * SHARE_GROUP
-    jsr share_hold
-    lda #$80 | SHARE_GAP
+    ldy #SHARE_SYS_LAST
+    jsr share_hold_to
     ldy #.loword(SHARE_BAND)
-    jsr share_entry
+    jsr share_colours
+    lda f:BAND_TOP
+    clc
+    adc f:BAND_ROWS
+    asl a
+    asl a
+    asl a
+    ldy #SHARE_BAND_LAST
+    jsr share_hold_to
+    ldy #.loword(SHARE_SYS)
+    jsr share_colours
+    lda f:SHARE_W
+    cmp #$FF
+    beq done                    ; no face, or it is in already
+    ldy #SHARE_SYS_LAST
+    jsr share_hold_to
+    jsr share_face
 done:
     lda #0
     sta f:SHARE_TABLE, x        ; the end
+    rts
+.endproc
+
+; `SHARE_W` the first line of a window with a face, and the carry set; or
+; $FF and the carry clear if no window is up, or it has no face. A8; keeps
+; X and Y.
+.proc share_face_line
+.a8
+.i16
+    lda msg_open
+    beq none
+    lda f:MSG_FACE_HDMA
+    beq none
+    phx
+    lda f:MSG_PLACE
+    and #MSG_WHERE
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    asl a                       ; four bytes per position
+    tax
+    sep #$20
+.a8
+    lda f:place_rows + 0, x
+    sta f:SHARE_W
+    plx
+    sec
+    rts
+none:
+    lda #$FF
+    sta f:SHARE_W
+    clc
+    rts
+.endproc
+
+; The table's lines from `SHARE_AT` down to line A, writing Y's four bytes
+; once. A8; X past them, Y kept.
+.proc share_hold_to
+.a8
+.i16
+    pha
+    sec
+    sbc f:SHARE_AT
+    jsr share_hold
+    pla
+    sta f:SHARE_AT
+    rts
+.endproc
+
+; Fifteen lines of the table, each one of the fifteen colours at Y. A8; X
+; past them.
+.proc share_colours
+.a8
+.i16
+    lda #$80 | SHARE_GAP
+    jsr share_entry
+    lda f:SHARE_AT
+    clc
+    adc #SHARE_GAP
+    sta f:SHARE_AT
     rts
 .endproc
 
@@ -1810,14 +1952,12 @@ done:
     rts
 .endproc
 
-; The face's three entries from the window's first line, if one is up:
-; its fifteen colours one a line, its last held, and the map's fifteen
-; back. A8; X past them.
+; The face's three entries from the window's first line: its fifteen
+; colours one a line, its last held, and the map's fifteen back. A8; X
+; past them.
 .proc share_face
 .a8
 .i16
-    lda f:MSG_FACE_HDMA
-    beq done
     lda #$80 | 15
     ldy #.loword(MSG_FACE_DATA)
     jsr share_entry
@@ -1827,7 +1967,10 @@ done:
     lda #$80 | 15
     ldy #.loword(MSG_FACE_DATA) + 15 * 4
     jsr share_entry
-done:
+    lda f:SHARE_AT
+    clc
+    adc #FACE_END_LINE + 15
+    sta f:SHARE_AT
     rts
 .endproc
 
@@ -1849,9 +1992,8 @@ done:
     rts
 .endproc
 
-; In the vblank, from `band_with_window` when the band does not share the
-; window's palette: channel 5 the face's alone again, if the band had it.
-; A8.
+; In the vblank, when the band is not sharing palette 0: channel 5 the
+; face's alone again, if the band had it. A8.
 .proc share_off
 .a8
 .i16
@@ -1862,6 +2004,8 @@ done:
     lda #$FF
     sta f:SHARE_KEY
     lda f:MSG_FACE_HDMA
+    beq done
+    lda msg_open
     beq done
     jsl f:face_channel_far
 done:
