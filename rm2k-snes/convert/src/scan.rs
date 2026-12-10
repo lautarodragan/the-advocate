@@ -663,7 +663,16 @@ pub fn possible_leaders(changes: &[Vec<Vec<Batch>>], party: &[i32]) -> Vec<i32> 
 }
 
 /// The party a page presumes: the actors it removes before it adds them,
-/// in that order, as many as fit. See [`possible_leaders`]' fourth way.
+/// in that order. See [`possible_leaders`]' fourth way.
+///
+/// **None, if they do not fit in one party**: then they never stood
+/// together, and the page is a sweep of whoever of them is there, as
+/// ABL's common event 35 is —after a battle it takes out each of the
+/// eighteen shapes Lerle fought in and puts her back after each—. Cut to
+/// the first four, as until 2026-12-10, it presumed four of her shapes
+/// alone, and her joining behind them and their leaving made her a
+/// leader, which she never is: Talan stands in front. The common events'
+/// calls brought that page in, and the row cost ABL its last free bank.
 fn presumed_party(page: &[Batch]) -> Vec<i32> {
     let mut presumed = Vec::new();
     let mut added = BTreeSet::new();
@@ -676,7 +685,9 @@ fn presumed_party(page: &[Batch]) -> Vec<i32> {
             added.insert(actor);
         }
     }
-    presumed.truncate(rm2k_snes_mapdata::engine::PARTY_MAX as usize);
+    if presumed.len() > rm2k_snes_mapdata::engine::PARTY_MAX as usize {
+        presumed.clear();
+    }
     presumed
 }
 
@@ -1071,6 +1082,23 @@ mod tests {
             ]],
         );
         let maps = [&debug_room];
+        let changes = party_changes(
+            &maps,
+            &everything_compiles(&maps),
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+        )
+        .unwrap();
+        assert_eq!(possible_leaders(&changes, &[14]), [14]);
+        // Nor more actors than fit in a party, who never stood together:
+        // ABL's common event 35 takes out each of Lerle's (26) shapes in
+        // battle, 36 to 53, and puts her back after each. Talan (14) leads,
+        // and she goes behind him.
+        let shapes: Vec<Command> = (36..54)
+            .flat_map(|shape| [party(PARTY_REMOVE, shape), party(PARTY_ADD, 26)])
+            .collect();
+        let reset = map(1, vec![shapes]);
+        let maps = [&reset];
         let changes = party_changes(
             &maps,
             &everything_compiles(&maps),
