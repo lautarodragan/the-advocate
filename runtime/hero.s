@@ -17,6 +17,10 @@ PASS_DOWN  = $01
 PASS_LEFT  = $02
 PASS_RIGHT = $04
 PASS_UP    = $08
+; And one that is not about crossing: the upper tile is a counter, which the
+; action key reaches across —see `try_action`—. RM2k's own bit, `0x40` of the
+; ChipSet's upper passages, which the converter carries as it is.
+PASS_COUNTER = $40
 
 .proc move_hero
 .a8

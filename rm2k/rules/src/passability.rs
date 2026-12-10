@@ -5,7 +5,8 @@
 //! that side and the destination let one in on the opposite one.
 //!
 //! Two more bits say how it is drawn: `ABOVE` —over the hero— and `WALL`,
-//! which on a terrain autotile marks the face of a wall. They are read
+//! which on a terrain autotile marks the face of a wall. And on the upper
+//! layer, `COUNTER`: the action key reaches across it. They are read
 //! through [`crate::chipset::passability_table`], indexed by tile id.
 
 /// The four sides a tile can be crossed from.
@@ -18,6 +19,11 @@ pub const UP: u8 = 0x08;
 pub const ABOVE: u8 = 0x10;
 /// On a terrain autotile, the face of a wall.
 pub const WALL: u8 = 0x20;
+/// On an upper-layer tile, a counter: the action key steps over it to the
+/// next cell, up to three of them —`Game_Map::IsCounter` and
+/// `Game_Player::CheckActionEvent` in easyrpg-player—. It says nothing about
+/// crossing it, which is the four side bits'.
+pub const COUNTER: u8 = 0x40;
 pub const ALL: u8 = DOWN | LEFT | RIGHT | UP;
 
 /// The combinations of a terrain autotile —`(id - 4000) % 50`— that are the
@@ -51,6 +57,13 @@ pub fn cell(flags: &[u8], lower: i32, upper: i32) -> u8 {
         }
     }
     bits
+}
+
+/// Whether the upper-layer tile `upper` is a counter: `Game_Map::IsCounter`,
+/// which looks only at the upper layer, through its substitutions —the
+/// caller passes the tile they leave—. A lower-layer id is never one.
+pub fn counter(flags: &[u8], upper: i32) -> bool {
+    upper >= crate::chipset::UPPER && flags[upper as usize] & COUNTER != 0
 }
 
 /// [`cell`] for every cell of a map, in the layers' order.

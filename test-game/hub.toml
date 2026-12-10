@@ -335,6 +335,11 @@ to = [74, 10, 2, 1]
 [[guide.map]]
 label = "Procession"
 to = [75, 10, 3, 3]
+# Below the first of the counters, facing it: the keepers behind the bars,
+# whom the action key reaches across up to three.
+[[guide.map]]
+label = "Counters"
+to = [77, 3, 9, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -376,7 +381,8 @@ cases = ["branch", "branch-switched", "branch-skipped", "labels",
 label = "Maps"
 cases = ["garden", "showcase", "empty-map", "lantern", "big-narrow-map",
          "vast-map", "ring", "panorama-swap", "terrain", "crossing-both",
-         "crossing-doorway", "crossing-ladder", "crossing-sign", "camera-fast",
+         "crossing-doorway", "crossing-ladder", "crossing-sign", "counter",
+         "counter-away", "counter-in", "camera-fast",
          "camera-fast-x", "vault", "vault-allowed-saved",
          "forbidden-and-teleported", "forbidden-and-teleported-same",
          "parallels", "big-over-a-panorama", "big-over-a-veil"]
@@ -500,3 +506,12 @@ off = [1420]
 [tester.case.branch-switched]
 file = "branch"
 on = [1420]
+# The counters with a substitution made on arrival, by the director's
+# pages: the plank that is a counter for the one that is not, and the other
+# way.
+[tester.case.counter-away]
+file = "counter"
+on = [1878]
+[tester.case.counter-in]
+file = "counter"
+on = [1879]

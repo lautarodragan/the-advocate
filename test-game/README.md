@@ -69,7 +69,10 @@ where the workshop allows them, with a Sentry and a Spy whose parallel
 pages switches turn into others, and a Lever that turns them. The showcase's ChipSet gives its first four tiles a
 terrain each. And the crossing, four cells
 with two events standing on each, where every one whose trigger matches
-fires. And a common event that shows a box with escapes the console
+fires. And the counters, the clearing's field with bars of one, two, three
+and four counter tiles and a keeper behind each, whom the action key
+reaches across up to three, and a plank above the hero that is a counter
+beside one that is not, which a director swaps. And a common event that shows a box with escapes the console
 cannot show, which it drops and the build lists, one that changes the
 map's ChipSet, which it drops too, and one with letters outside ASCII,
 which it draws or shows plain. And a case that puts six small pictures
@@ -511,6 +514,11 @@ research—. They ask the ROM's RAM, not the screen, so they have no goldens:
                         when it opened, there and back
     test_own_action.py  the action key looks at the hero's own cell for an
                         event above them, and not at the one in front
+    test_counter_reach.py
+                        the action key across a counter: behind one, two
+                        and three tiles the keeper answers, behind four
+                        not; and through a `TileSubstitution` that swaps
+                        a counter for a tile that is not one, both ways
     test_camera.py      the patchwork's window in the VRAM against the
                         camera, two rows or columns a tick
 
