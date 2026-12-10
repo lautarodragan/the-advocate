@@ -648,6 +648,44 @@ def test_the_state_s_page_shows_the_counts_and_a_zeroes_one():
     assert counts(s) == (123, 0)
 
 
+
+def flagged(s, obsel):
+    """The lines of the OAM the ROM left in its shadow —the one the next
+    vblank uploads, or, on a screen that uploads none, the one it did— that
+    any emulator would flag, Mesen2's line 224 included: see
+    `FLAGGED_LINES` in `ppu_objects`. As (line, objects, slivers)."""
+    oam = s.console.ram(s.symbol("oam"), 512)
+    high = s.console.ram(s.symbol("oam_high"), 32)
+    counts = ppu_objects.per_line(ppu_objects.objects(oam, high, obsel),
+                                  lines=ppu_objects.FLAGGED_LINES)
+    return [(line, n, sl) for line, n, sl, _ in ppu_objects.over(counts)]
+
+
+def test_the_counts_stay_still_where_nothing_crowds(core):
+    """taro, on 2026-12-10, in Vampires Dawn on Mesen2: `Range over` went up
+    one a frame on the map, on the pause menu and with the debug screen up,
+    with nothing crowded on any of them. Every OAM hid its unused objects
+    at Y 224, which Mesen2 evaluates —for line 225, which is not shown— and
+    bsnes and snes9x do not: a hundred objects in range on it. Here, on the
+    outfitter's map, its pause menu and the debug screen over it, no line
+    of the OAM goes over by Mesen2's rules, and the counts do not move."""
+    s = on_the_map(core=core)
+    menu = s.symbol("SLOT_VRAM") // 0x2000      # `menu_exp_paint`'s OBSEL
+    before = counts(s)
+    s.run(10)
+    assert flagged(s, obsel(s, OUTFITTER)) == [], "on the map"
+    run_hardware(s.console, *OPEN_MENU)
+    assert flagged(s, menu) == [], "on the pause menu"
+    run_hardware(s.console, *TO_DEBUG)
+    step(s.console, "a")
+    assert flagged(s, menu) == [], "on the debug screen"
+    at = counts(s)
+    run_hardware(s.console, FRAMES)
+    assert counts(s) == at == before, (
+        "the counts moved: %s on the map, %s on the screen, %s after %d "
+        "frames of it" % (before, at, counts(s), FRAMES))
+
+
 # --- the map the hero is on ----------------------------------------------------
 #
 # Under the state's rows, out of the cursor's reach: `Map 0054: Outfitter`.

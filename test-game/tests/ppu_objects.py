@@ -23,6 +23,13 @@ against Mesen2's —`SnesPpu.cpp`, `EvaluateNextLineSprites`,
   the lines 0.. of the top. Lines are evaluated from 0 to 223, and the one
   evaluated on line N is drawn on the screen's line N + 1: the lines here
   are the OAM's, the ones its Y is written in.
+* **Except that Mesen2 evaluates line 224 too**, whose objects would be
+  drawn on line 225, which is not shown, and raises `STAT77`'s flags for
+  it: `_vblankStartScanline` is 225 in `SnesPpu.cpp`, where bsnes's
+  `onScanline` stops at `vdisp() - 1`. What the console does is not
+  measured. So the flags are predicted over `FLAGGED_LINES`, one more than
+  what is drawn: an OAM that keeps its hidden objects off both says the
+  same on every emulator.
 * **Range over is more than 32 in range**, counted over all 128, from the
   first object —`$2103` bit 7, the priority rotation, moves the first; this
   runtime never sets it—.
@@ -51,6 +58,7 @@ SIZES = (
 )
 
 LINES = 224             # evaluated: 0..223
+FLAGGED_LINES = 225     # and Mesen2's line 224, which is not drawn
 MAX_OBJECTS = 32        # range over past this
 MAX_SLIVERS = 34        # time over past this
 
@@ -88,16 +96,16 @@ def slivers(x, width):
     return count
 
 
-def per_line(objs, first=0):
+def per_line(objs, first=0, lines=LINES):
     """[(objects in range, slivers fetched, [indices in range])] for each
-    line 0..223. `objs` as `objects` gives them; `first` is the first
-    object evaluated —0 without the priority rotation—.
+    line 0..223, or up to `lines`. `objs` as `objects` gives them; `first`
+    is the first object evaluated —0 without the priority rotation—.
 
     The objects are the full count, past 32 too, so that it says by how much
     it goes over; the slivers, like the PPU, only those of the first 32."""
     ordered = sorted(objs, key=lambda o: (o[0] - first) & 127)
     result = []
-    for line in range(LINES):
+    for line in range(lines):
         seen = [o for o in ordered if on_line(o[1], o[2], o[3], o[4], line)]
         fetched = sum(slivers(o[1], o[3]) for o in seen[:MAX_OBJECTS])
         result.append((len(seen), fetched, [o[0] for o in seen]))
