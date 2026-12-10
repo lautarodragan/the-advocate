@@ -163,13 +163,14 @@ pub fn convert(
                 zoomed(picture.height as i64, zoom),
             );
             let (x, y, w, h) = screens.place(zw, zh, cx, cy);
+            // Under a pixel on the console's screen it draws nothing, as
+            // RM2k draws nothing of what it shrinks to nothing: a
+            // transparent pixel, as in `show_picture::convert_shown`.
             if w <= 0 || h <= 0 {
-                return Err(crate::Bad::new(format!(
-                    "a {}x{} picture centred at ({cx}, {cy}) is {w}x{h} on the console's screen",
-                    picture.width, picture.height
-                )));
+                (x, y, 1, 1, Picture::transparent(1, 1))
+            } else {
+                (x, y, w, h, scaled_rgba(picture, w as usize, h as usize))
             }
-            (x, y, w, h, scaled_rgba(picture, w as usize, h as usize))
         }
     };
     let pixels: Vec<Option<Color>> = drawn
@@ -453,6 +454,27 @@ mod tests {
         assert_eq!(drawn >> 10 & 7, 1, "in the first palette it was given");
         assert_eq!(layer.palettes.len(), 1);
         assert_eq!(layer.palettes[0][0], [0, 0, 0], "entry 0 is never drawn");
+    }
+
+    /// Zoomed under a pixel of the console's screen —a 458x60 at 1% is 5x1
+    /// of RM2k's, 4x0 of the console's— it draws nothing, as RM2k: a
+    /// blank layer, not an error.
+    #[test]
+    fn zoomed_under_a_pixel_it_draws_nothing() {
+        let layer = convert(
+            &stripes(458, 60, 4),
+            160,
+            150,
+            SCREENS,
+            1,
+            None,
+            false,
+            ROOM,
+        )
+        .unwrap()
+        .unwrap();
+        assert!(layer.tilemap.iter().all(|&t| t & 0x3FF == 0));
+        assert!(layer.pixels.iter().all(|&p| p == 0));
     }
 
     #[test]

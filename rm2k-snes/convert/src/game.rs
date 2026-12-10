@@ -814,7 +814,7 @@ impl Game {
     /// a veil, which is drawn where its panorama would go —see
     /// [`crate::pictures::veil_for_map`]—, and Wally would not draw one.
     pub fn has_panorama(&self, id: i32) -> Result<bool> {
-        Ok(self.raw_map(id)?.parallax_flag)
+        Ok(panorama_of_its_own(&self.raw_map(id)?))
     }
 
     /// Map `id` as the project has it, with every event.
@@ -1029,9 +1029,31 @@ fn database(dump: &Dump, forks: &Forks) -> Result<Database> {
     Ok(db)
 }
 
+/// Whether `map` shows a panorama of its own: turned on and with a
+/// picture. One turned on without a name is none —RM2k and EasyRPG draw
+/// nothing there, and Wally neither—, so it leaves room for a veil.
+fn panorama_of_its_own(map: &schema::Map) -> bool {
+    map.parallax_flag && !map.parallax_name.is_empty()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_panorama_turned_on_without_a_name_is_none() {
+        let map =
+            |value: serde_json::Value| -> schema::Map { serde_json::from_value(value).unwrap() };
+        assert!(panorama_of_its_own(&map(
+            serde_json::json!({"parallax_flag": true, "parallax_name": "sky"})
+        )));
+        assert!(!panorama_of_its_own(&map(
+            serde_json::json!({"parallax_flag": true, "parallax_name": ""})
+        )));
+        assert!(!panorama_of_its_own(&map(
+            serde_json::json!({"parallax_flag": false, "parallax_name": "sky"})
+        )));
+    }
 
     fn posed(text: &str) -> Result<OnMaps> {
         baked_events(&Project::from_text(Path::new("/nowhere"), text).unwrap())
