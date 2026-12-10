@@ -1,0 +1,24 @@
+{
+  "event_commands": [
+    {"code": "ChangeFaceGraphic", "parameters": [0, 0, 0], "string": "Actor1"},
+    {"code": "ShowMessage", "string": "Two boxes in a row: the window"},
+    {"code": "ShowMessage_2", "string": "stays up between them."},
+    {"code": "ChangeFaceGraphic", "parameters": [0, 0, 0], "string": "Actor1"},
+    {"code": "ShowMessage", "string": "The same face set between them:"},
+    {"code": "ShowMessage_2", "string": "it stays up too."},
+    {"code": "Wait", "parameters": [1]},
+    {"code": "ShowMessage", "string": "A wait between them: the window"},
+    {"code": "ShowMessage_2", "string": "closed, and opened again."},
+    {"code": "ChangeFaceGraphic", "parameters": [0, 0, 0], "string": "Actor1"},
+    {"code": "ShowChoice", "string": "Stay/Go", "parameters": [1]},
+    {"code": "ShowChoiceOption", "string": "Stay", "parameters": [0]},
+    {"code": "ShowMessage", "indent": 1, "string": "Picked: the window stayed up."},
+    {"code": "END", "indent": 1},
+    {"code": "ShowChoiceOption", "string": "Go", "parameters": [1]},
+    {"code": "END", "indent": 1},
+    {"code": "ShowChoiceEnd"},
+    {"code": "ChangeFaceGraphic", "parameters": [1, 0, 0], "string": "Actor1"},
+    {"code": "ShowMessage", "string": "Another face: the window closed"},
+    {"code": "ShowMessage_2", "string": "and opened again."}
+  ]
+}
