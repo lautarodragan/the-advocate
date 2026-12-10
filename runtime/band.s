@@ -977,6 +977,7 @@ phases:
     pha
     jsr share_vblank
     pla
+    ; goombario: pull-branch: the pulled `SHARE_CH5`, whether the channel was on before
     bne tables
     bra done
 own:
