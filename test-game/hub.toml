@@ -335,6 +335,13 @@ to = [74, 10, 2, 1]
 [[guide.map]]
 label = "Procession"
 to = [75, 10, 3, 3]
+# The garden again: the banner up, a box with a face and a coloured name
+# opening beside it, a storm's flashes over both, and the banner erased
+# with the box still up. `tests/test_storm.py` plays it on a cartridge of
+# its own, with the vblank probe.
+[[guide.map]]
+label = "Storm"
+to = [76, 10, 3, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
