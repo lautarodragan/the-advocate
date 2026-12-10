@@ -295,5 +295,22 @@
       {"code": "ControlSwitches", "parameters": [0, 1992, 1992, 1]},
       {"code": "ControlSwitches", "parameters": [0, 1991, 1991, 1]}
     ]
+  },
+  {
+    "id": 79,
+    "name": "Muster",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "CallEvent", "parameters": [0, 80, 0]}
+    ]
+  },
+  {
+    "id": 80,
+    "name": "Recruit",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ChangePartyMembers", "parameters": [0, 0, 17]},
+      {"code": "ChangePartyMembers", "parameters": [1, 0, 1]}
+    ]
   }
 ]

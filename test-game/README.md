@@ -365,6 +365,10 @@ cannot be done or would take absurdly long, which it says on that line.
     test_leader_name.py `\N[0]` before and after the party is reordered, a
                         renamed actor's `\N[n]` and the menu with its new
                         name, and the rename through a save and a reset
+    test_joins_by_a_common_event.py
+                        Rook, whom only common event 80 puts in the
+                        party, called from 79 that a case calls: he leads
+                        and is drawn, and the battle's band names him
     test_nested_calls.py
                         a chain of six CallEvents —the invisible events at
                         column 18, and common event 1— that returns to each
