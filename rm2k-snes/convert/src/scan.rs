@@ -406,7 +406,29 @@ pub type Batch = Vec<(i32, i32)>;
 /// everyone before adding someone back left three possible leaders more,
 /// with their poses and colors in every map of the cartridge. A page
 /// without any is not listed.
-pub fn party_changes(maps: &[&GameMap], scan: &Scan) -> Result<Vec<Vec<Vec<Batch>>>> {
+///
+/// **A `CallEvent` to a common event is walked in place**, and so are the
+/// ones that common event calls: in RPG Maker 2000 a common event changes
+/// the party like the page that called it, and the test game's arena
+/// team, put in by a common event its autostart page called, walked
+/// undrawn and had no names in the battle's band. The call itself ends a
+/// batch, as any other command: one more batch can only add a leader. See
+/// [`walk_party`] for the loops.
+///
+/// And **the parallel and autostart common events, `everywhere`**, which
+/// run on whatever map their switch is on in —or on every map, without
+/// one—, are one more entry after the maps', each a page: they are played
+/// as a map is, from the cartridge's party, and any leader they leave is
+/// one for every map, as a page's is. A common event no compiling page
+/// calls and that is not one of those changes nobody's party, and adds no
+/// leader.
+pub fn party_changes(
+    maps: &[&GameMap],
+    scan: &Scan,
+    common_events: &BTreeMap<i32, Vec<Command>>,
+    everywhere: &BTreeSet<i32>,
+) -> Result<Vec<Vec<Vec<Batch>>>> {
+    let changing = commons_changing_the_party(common_events);
     let mut out = Vec::new();
     for map in maps {
         let compiling = compiler::compiling_pages(scan, map.id)?;
@@ -416,20 +438,7 @@ pub fn party_changes(maps: &[&GameMap], scan: &Scan) -> Result<Vec<Vec<Vec<Batch
                 if !compiling.contains(&(e as i64, k as i64)) {
                     continue;
                 }
-                let mut batches: Vec<Batch> = Vec::new();
-                let mut open = false;
-                for cmd in &page.commands {
-                    match party_change(cmd) {
-                        None => open = false,
-                        Some(change) => {
-                            if !open {
-                                batches.push(Vec::new());
-                                open = true;
-                            }
-                            batches.last_mut().unwrap().push(change);
-                        }
-                    }
-                }
+                let batches = party_batches(&page.commands, common_events, &changing);
                 if !batches.is_empty() {
                     pages.push(batches);
                 }
@@ -437,7 +446,117 @@ pub fn party_changes(maps: &[&GameMap], scan: &Scan) -> Result<Vec<Vec<Vec<Batch
         }
         out.push(pages);
     }
+    let global: Vec<Vec<Batch>> = everywhere
+        .iter()
+        .filter_map(|n| common_events.get(n))
+        .map(|body| party_batches(body, common_events, &changing))
+        .filter(|batches| !batches.is_empty())
+        .collect();
+    if !global.is_empty() {
+        out.push(global);
+    }
     Ok(out)
+}
+
+/// A page's `ChangePartyMembers` in batches, with its calls to common
+/// events walked in place: see [`party_changes`].
+fn party_batches(
+    commands: &[Command],
+    common_events: &BTreeMap<i32, Vec<Command>>,
+    changing: &BTreeSet<i32>,
+) -> Vec<Batch> {
+    let mut stream = Vec::new();
+    walk_party(
+        commands,
+        common_events,
+        changing,
+        &mut Vec::new(),
+        &mut stream,
+    );
+    let mut batches: Vec<Batch> = Vec::new();
+    let mut open = false;
+    for item in stream {
+        match item {
+            None => open = false,
+            Some(change) => {
+                if !open {
+                    batches.push(Vec::new());
+                    open = true;
+                }
+                batches.last_mut().unwrap().push(change);
+            }
+        }
+    }
+    batches
+}
+
+/// The party changes of `commands` in order, `None` for any other command
+/// —what ends a batch—, with each `CallEvent` to one of the `changing`
+/// common events followed by that common event's own, walked the same
+/// way.
+///
+/// **A loop of calls is cut where it closes**: a common event already on
+/// the way down from the page —`path`— is not walked again from inside
+/// itself. RM2k runs such a loop for as long as a switch or a branch lets
+/// it, and how many turns is not known here; walked once, each of its
+/// `ChangePartyMembers` is already played from the party the way in
+/// leaves. A common event called twice in a row, not inside itself, is
+/// walked twice: that is no loop.
+pub fn walk_party(
+    commands: &[Command],
+    common_events: &BTreeMap<i32, Vec<Command>>,
+    changing: &BTreeSet<i32>,
+    path: &mut Vec<i32>,
+    out: &mut Vec<Option<(i32, i32)>>,
+) {
+    for cmd in commands {
+        out.push(party_change(cmd));
+        if let Some(n) = called_common(cmd) {
+            if changing.contains(&n) && !path.contains(&n) {
+                if let Some(body) = common_events.get(&n) {
+                    path.push(n);
+                    walk_party(body, common_events, changing, path, out);
+                    path.pop();
+                    out.push(None);
+                }
+            }
+        }
+    }
+}
+
+/// The common event a `CallEvent` calls, if it calls one.
+fn called_common(cmd: &Command) -> Option<i32> {
+    let p = &cmd.parameters;
+    (cmd.code == CALL_EVENT && p.len() >= 2 && p[0] == CALL_COMMON).then(|| p[1])
+}
+
+/// The common events with a `ChangePartyMembers` of their own or in one
+/// they call, at any depth: the only ones [`walk_party`] goes into, so a
+/// menu of common events calling each other is not walked from every page
+/// that opens it. To a fixed point, which a loop of calls reaches as any
+/// other.
+pub fn commons_changing_the_party(common_events: &BTreeMap<i32, Vec<Command>>) -> BTreeSet<i32> {
+    let mut changing: BTreeSet<i32> = common_events
+        .iter()
+        .filter(|(_, body)| body.iter().any(|c| party_change(c).is_some()))
+        .map(|(&n, _)| n)
+        .collect();
+    loop {
+        let more: Vec<i32> = common_events
+            .iter()
+            .filter(|(n, _)| !changing.contains(n))
+            .filter(|(_, body)| {
+                body.iter()
+                    .filter_map(called_common)
+                    .any(|m| changing.contains(&m))
+            })
+            .map(|(&n, _)| n)
+            .collect();
+        if more.is_empty() {
+            return changing;
+        }
+        changing.extend(more);
+    }
 }
 
 /// The actors that can end up drawn as the hero in this ROM: the party it
@@ -544,7 +663,16 @@ pub fn possible_leaders(changes: &[Vec<Vec<Batch>>], party: &[i32]) -> Vec<i32> 
 }
 
 /// The party a page presumes: the actors it removes before it adds them,
-/// in that order, as many as fit. See [`possible_leaders`]' fourth way.
+/// in that order. See [`possible_leaders`]' fourth way.
+///
+/// **None, if they do not fit in one party**: then they never stood
+/// together, and the page is a sweep of whoever of them is there, as
+/// ABL's common event 35 is —after a battle it takes out each of the
+/// eighteen shapes Lerle fought in and puts her back after each—. Cut to
+/// the first four, as until 2026-12-10, it presumed four of her shapes
+/// alone, and her joining behind them and their leaving made her a
+/// leader, which she never is: Talan stands in front. The common events'
+/// calls brought that page in, and the row cost ABL its last free bank.
 fn presumed_party(page: &[Batch]) -> Vec<i32> {
     let mut presumed = Vec::new();
     let mut added = BTreeSet::new();
@@ -557,7 +685,9 @@ fn presumed_party(page: &[Batch]) -> Vec<i32> {
             added.insert(actor);
         }
     }
-    presumed.truncate(rm2k_snes_mapdata::engine::PARTY_MAX as usize);
+    if presumed.len() > rm2k_snes_mapdata::engine::PARTY_MAX as usize {
+        presumed.clear();
+    }
     presumed
 }
 
@@ -664,12 +794,14 @@ pub fn drop_items(db: &Database, troops: &[i32]) -> BTreeSet<i32> {
 
 /// The actors that can be in the party with these maps in the ROM: the
 /// starting ones plus the ones any `ChangePartyMembers` of any page adds,
-/// whether it compiles or not —the slots screen needs the face and the
-/// name of whoever can show up in a saved game—. `party` can bring repeats
-/// and they are counted once.
+/// whether it compiles or not, or of any common event, whether something
+/// calls it or not —the slots screen needs the face and the name of
+/// whoever can show up in a saved game, and the battle's band their
+/// name—. `party` can bring repeats and they are counted once.
 pub fn possible_members<'a>(
     maps: impl IntoIterator<Item = &'a GameMap>,
     party: &[i32],
+    common_events: &BTreeMap<i32, Vec<Command>>,
     extra: &[Command],
 ) -> Vec<i32> {
     let mut actors: Vec<i32> = Vec::new();
@@ -688,6 +820,7 @@ pub fn possible_members<'a>(
     for map in maps {
         map.all_commands().for_each(&mut sweep);
     }
+    common_events.values().flatten().for_each(&mut sweep);
     extra.iter().for_each(&mut sweep);
     actors.sort();
     actors
@@ -802,7 +935,13 @@ mod tests {
         );
         let two = map(2, vec![vec![party(PARTY_ADD, 13), party(PARTY_REMOVE, 10)]]);
         let maps = [&one, &two];
-        let changes = party_changes(&maps, &everything_compiles(&maps)).unwrap();
+        let changes = party_changes(
+            &maps,
+            &everything_compiles(&maps),
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+        )
+        .unwrap();
         assert_eq!(
             changes[0],
             vec![vec![
@@ -831,14 +970,26 @@ mod tests {
         );
         let three = map(3, vec![vec![party(PARTY_ADD, 2)]]);
         let maps = [&one, &three];
-        let changes = party_changes(&maps, &everything_compiles(&maps)).unwrap();
+        let changes = party_changes(
+            &maps,
+            &everything_compiles(&maps),
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+        )
+        .unwrap();
         assert_eq!(possible_leaders(&changes, &[5]), [5, 7, 3, 2]);
         // Without a page that ends with the party empty, an actor who joins
         // goes behind the one leading: the empty party is not supposed. Not
         // even if a page empties it and fills it again, like ABL's car
         // chase.
         let three_alone = [&three];
-        let changes = party_changes(&three_alone, &everything_compiles(&three_alone)).unwrap();
+        let changes = party_changes(
+            &three_alone,
+            &everything_compiles(&three_alone),
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+        )
+        .unwrap();
         assert_eq!(possible_leaders(&changes, &[5]), [5]);
         let chase = map(
             4,
@@ -852,7 +1003,13 @@ mod tests {
             ],
         );
         let maps = [&chase];
-        let changes = party_changes(&maps, &everything_compiles(&maps)).unwrap();
+        let changes = party_changes(
+            &maps,
+            &everything_compiles(&maps),
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+        )
+        .unwrap();
         assert_eq!(possible_leaders(&changes, &[5]), [5, 20]);
     }
 
@@ -877,7 +1034,13 @@ mod tests {
         let fourteen = map(14, vec![vec![party(PARTY_REMOVE, 1), party(PARTY_ADD, 12)]]);
         let introhaus = map(27, vec![vec![party(PARTY_ADD, 2), party(PARTY_REMOVE, 12)]]);
         let maps = [&three, &fourteen, &introhaus];
-        let changes = party_changes(&maps, &everything_compiles(&maps)).unwrap();
+        let changes = party_changes(
+            &maps,
+            &everything_compiles(&maps),
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+        )
+        .unwrap();
         let leaders = possible_leaders(&changes, &[6]);
         assert!(leaders.contains(&2), "Asgar never leads: {leaders:?}");
         // The presumed actors do not lead for being presumed: whoever stood
@@ -897,7 +1060,13 @@ mod tests {
             ]],
         );
         let maps = [&shrine];
-        let changes = party_changes(&maps, &everything_compiles(&maps)).unwrap();
+        let changes = party_changes(
+            &maps,
+            &everything_compiles(&maps),
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+        )
+        .unwrap();
         assert_eq!(possible_leaders(&changes, &[10]), [10, 14]);
         // Nor one who joins once the presumed are gone: ABL's debug room's
         // door for Arden (15) takes Arden, Saldra (17) and AG7-17 (18) out,
@@ -913,7 +1082,30 @@ mod tests {
             ]],
         );
         let maps = [&debug_room];
-        let changes = party_changes(&maps, &everything_compiles(&maps)).unwrap();
+        let changes = party_changes(
+            &maps,
+            &everything_compiles(&maps),
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+        )
+        .unwrap();
+        assert_eq!(possible_leaders(&changes, &[14]), [14]);
+        // Nor more actors than fit in a party, who never stood together:
+        // ABL's common event 35 takes out each of Lerle's (26) shapes in
+        // battle, 36 to 53, and puts her back after each. Talan (14) leads,
+        // and she goes behind him.
+        let shapes: Vec<Command> = (36..54)
+            .flat_map(|shape| [party(PARTY_REMOVE, shape), party(PARTY_ADD, 26)])
+            .collect();
+        let reset = map(1, vec![shapes]);
+        let maps = [&reset];
+        let changes = party_changes(
+            &maps,
+            &everything_compiles(&maps),
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+        )
+        .unwrap();
         assert_eq!(possible_leaders(&changes, &[14]), [14]);
     }
 
@@ -927,10 +1119,119 @@ mod tests {
             }],
             ..Default::default()
         };
-        let changes = party_changes(&[&one], &scan).unwrap();
+        let changes = party_changes(&[&one], &scan, &BTreeMap::new(), &BTreeSet::new()).unwrap();
         assert_eq!(possible_leaders(&changes, &[10]), [10]);
         // The slots screen counts every page, and a repeat once.
-        assert_eq!(possible_members([&one], &[10, 10], &[]), [10, 11]);
+        assert_eq!(
+            possible_members([&one], &[10, 10], &BTreeMap::new(), &[]),
+            [10, 11]
+        );
+    }
+
+    fn call(common: i32) -> Command {
+        cmd(CALL_EVENT, &[CALL_COMMON, common, 0])
+    }
+
+    #[test]
+    fn a_common_event_a_page_calls_changes_the_party_like_the_page() {
+        // The test game's arena, as Chajá found it on 2026-11-29: the
+        // team —Kael (7) and Mira (8)— joined from a common event the
+        // arena's autostart page called, the hero (1) leaving, and Kael
+        // walked undrawn and had no name in the battle's band. Here through
+        // two calls: the page calls 3, which calls 4.
+        let commons = BTreeMap::from([
+            (3, vec![party(PARTY_REMOVE, 1), call(4)]),
+            (4, vec![party(PARTY_ADD, 7), party(PARTY_ADD, 8)]),
+            // Nobody calls 5: its Bram (20) never leads, but he is a
+            // member, as the members count every page.
+            (5, vec![party(PARTY_REMOVE, 1), party(PARTY_ADD, 20)]),
+        ]);
+        let arena = map(37, vec![vec![call(3), cmd(WAIT, &[1])]]);
+        let maps = [&arena];
+        let changes = party_changes(
+            &maps,
+            &everything_compiles(&maps),
+            &commons,
+            &BTreeSet::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            changes,
+            [vec![vec![
+                vec![(PARTY_REMOVE, 1)],
+                vec![(PARTY_ADD, 7), (PARTY_ADD, 8)]
+            ]]],
+            "the call ends a batch, and the calls are walked in place"
+        );
+        assert_eq!(possible_leaders(&changes, &[1]), [1, 7]);
+        assert_eq!(
+            possible_members([&arena], &[1], &commons, &[]),
+            [1, 7, 8, 20]
+        );
+        // And without the calls, nothing: the arena's page is only a call.
+        let alone = party_changes(
+            &maps,
+            &everything_compiles(&maps),
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+        )
+        .unwrap();
+        assert_eq!(possible_leaders(&alone, &[1]), [1]);
+    }
+
+    #[test]
+    fn a_parallel_or_autostart_common_event_is_a_page_of_every_map() {
+        // Common 6 runs on whatever map its switch is on in: nobody calls
+        // it, and Una (6) leads after it on any of them.
+        let commons = BTreeMap::from([(6, vec![party(PARTY_REMOVE, 1), party(PARTY_ADD, 6)])]);
+        let meadow = map(1, vec![vec![cmd(WAIT, &[1])]]);
+        let maps = [&meadow];
+        let scan = everything_compiles(&maps);
+        let called = party_changes(&maps, &scan, &commons, &BTreeSet::new()).unwrap();
+        assert_eq!(possible_leaders(&called, &[1]), [1]);
+        let everywhere = BTreeSet::from([6]);
+        let changes = party_changes(&maps, &scan, &commons, &everywhere).unwrap();
+        assert_eq!(changes.len(), 2, "the maps' entry and the common events'");
+        assert_eq!(possible_leaders(&changes, &[1]), [1, 6]);
+    }
+
+    #[test]
+    fn a_loop_of_calls_is_walked_once() {
+        // 3 puts Kael (7) in and calls 4; 4 takes the hero (1) out and calls
+        // 3 back, which a switch would stop in RM2k. Walked once, and cut
+        // where it closes: Kael leads, and the walk ends.
+        let commons = BTreeMap::from([
+            (3, vec![party(PARTY_ADD, 7), call(4)]),
+            (4, vec![party(PARTY_REMOVE, 1), call(3)]),
+            // And 8 calls itself, with nothing of the party: not walked.
+            (8, vec![call(8)]),
+        ]);
+        assert_eq!(commons_changing_the_party(&commons), BTreeSet::from([3, 4]));
+        let page = map(1, vec![vec![call(3), call(8)]]);
+        let maps = [&page];
+        let changes = party_changes(
+            &maps,
+            &everything_compiles(&maps),
+            &commons,
+            &BTreeSet::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            changes,
+            [vec![vec![vec![(PARTY_ADD, 7)], vec![(PARTY_REMOVE, 1)]]]]
+        );
+        assert_eq!(possible_leaders(&changes, &[1]), [1, 7]);
+        // Called twice in a row is no loop: walked twice.
+        let twice = map(1, vec![vec![call(4), call(4)]]);
+        let maps = [&twice];
+        let changes = party_changes(
+            &maps,
+            &everything_compiles(&maps),
+            &commons,
+            &BTreeSet::new(),
+        )
+        .unwrap();
+        assert_eq!(changes[0][0].len(), 4);
     }
 
     #[test]
@@ -947,7 +1248,13 @@ mod tests {
         let four = map(4, vec![vec![party(PARTY_REMOVE, 10), party(PARTY_ADD, 14)]]);
         let opening = map(1, vec![vec![party(PARTY_REMOVE, 10), party(PARTY_ADD, 11)]]);
         let leaders = |maps: &[&GameMap]| {
-            let changes = party_changes(maps, &everything_compiles(maps)).unwrap();
+            let changes = party_changes(
+                maps,
+                &everything_compiles(maps),
+                &BTreeMap::new(),
+                &BTreeSet::new(),
+            )
+            .unwrap();
             possible_leaders(&changes, &[10])
         };
         let straight = leaders(&[&four, &opening]);
