@@ -53,7 +53,10 @@ TI_P_END = TI_P + 29
 .assert TI_P_END <= BA_BATTLE_END, error, "the shop's party does not fit after its list"
 
 TI_PARTY_OAM_ARROWS = TI_PARTY_MEMBERS * TI_FRAME_TILES
-TI_PARTY_HIDDEN = 224           ; a y below the last visible line
+; A Y below every line the PPU evaluates, for an 8x8 object: see
+; `oam_hide` in far_npcs.s. The converter's `ti_party_oam` hides the rest
+; at the same one.
+TI_PARTY_HIDDEN = 240
 TI_PARTY_PRIORITY = $30         ; over every layer
 TI_PARTY_ARROW_PAL = TI_PARTY_MEMBERS
 TI_PARTY_FRAME_BYTES = TI_FRAME_TILES * 32

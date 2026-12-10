@@ -1207,7 +1207,8 @@ ready:
 .endproc
 
 ; On closing a byte may be left half done. It is completed with hidden
-; objects, which will end up with the Y off screen anyway.
+; objects, which `oam_hide` left at Y 240: small, as it left them —a large
+; one there wraps into the top lines, which the PPU evaluates—.
 .proc flush_high
 .a8
 .i16
@@ -1215,7 +1216,7 @@ complete:
     lda oam_slot
     and #$03
     beq ready
-    lda #$02
+    lda #$00
     jsr push_high
     rep #$20
 .a16

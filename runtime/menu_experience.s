@@ -44,7 +44,9 @@
 ;   comp_col + 1    whether a digit has already come out
 
 MENU_EXP_TERM_TILES = 4         ; the term: two wide, top and bottom
-MENU_EXP_HIDDEN = 224           ; a y below the last visible line
+; A Y below every line the PPU evaluates: an 8x8 object there covers 240 to
+; 247. Not 224, which Mesen2 evaluates: see `oam_hide` in far_npcs.s.
+MENU_EXP_HIDDEN = 240
 MENU_EXP_SPRITES = 128
 
 .assert MENU_EXP_TEXT + MENU_EXP_LETTERS <= MENU_EXP_TEXT_END, error, "the experience line does not fit in its place"

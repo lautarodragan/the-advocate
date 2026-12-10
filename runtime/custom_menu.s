@@ -109,6 +109,7 @@ CM_TEXT_POOL = CM_BG1_MAP / TL_PAIR_WORDS - 1
 ; reads; three by four objects, the last row's lower eight lines empty.
 CM_PORTRAIT_ROW_BYTES = CM_PORTRAIT_COLS * 32
 CM_PORTRAIT_OBJECTS = 12
+.assert CM_PORTRAIT_OBJECTS .mod 4 = 0, error, "cm_oam writes the portrait's bits in the high table as whole bytes"
 CM_PORTRAIT_PALETTE = 7         ; colours 240 to 255
 ; With the screen on, a few tile rows per vblank: they go after the text
 ; layer's sixteen pairs and the bar, which is some 2 KB, and two rows are
@@ -1745,6 +1746,13 @@ ready:
 
 ; The objects: the portrait's twelve, and every other one out of the
 ; screen. Through the port, with the screen off.
+;
+; **Out of the screen is off its left edge**, X -128 —$80 with the ninth
+; bit—, which no line evaluates whatever its Y and its size. Not below it:
+; the small size here is 32x32, and no Y keeps one of 32 lines off every
+; line the PPU evaluates —at 224 Mesen2 evaluates its first, and from 225
+; it wraps into the top—. Until 2026-12-10 they were at Y 224, and Mesen2
+; raised range over every frame: see `oam_hide` in far_npcs.s.
 cm_oam_table:
 .repeat 4, R
 .repeat 3, C
@@ -1765,18 +1773,25 @@ portrait:
     cpx #(4 * CM_PORTRAIT_OBJECTS)
     bcc portrait
     ldx #(128 - CM_PORTRAIT_OBJECTS)
+    lda #$80
 hidden:
-    stz OAMDATA
-    lda #224
+    sta OAMDATA                 ; X, and Y, which does not matter
     sta OAMDATA
     stz OAMDATA
     stz OAMDATA
     dex
     bne hidden
-    ; The high table: x below 256, and the small size, which is 32x32.
-    ldx #32
-high:
+    ; The high table: the portrait's x below 256, and the small size, which
+    ; is 32x32; the rest small, with the ninth bit of their X.
+    ldx #(CM_PORTRAIT_OBJECTS / 4)
+portrait_high:
     stz OAMDATA
+    dex
+    bne portrait_high
+    lda #$55
+    ldx #(32 - CM_PORTRAIT_OBJECTS / 4)
+high:
+    sta OAMDATA
     dex
     bne high
     rts
