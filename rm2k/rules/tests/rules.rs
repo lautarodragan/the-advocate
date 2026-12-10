@@ -238,6 +238,13 @@ fn only_an_upper_tile_with_its_bit_is_a_counter() {
     flags[(LOWER + 90) as usize] = 0x0F | COUNTER;
     assert!(counter(&flags, UPPER + 90));
     assert!(!counter(&flags, UPPER + 91));
-    assert!(!counter(&flags, LOWER + 90), "a lower tile is never a counter");
-    assert_eq!(cell(&flags, LOWER, UPPER + 90), 0, "and it closes every side");
+    assert!(
+        !counter(&flags, LOWER + 90),
+        "a lower tile is never a counter"
+    );
+    assert_eq!(
+        cell(&flags, LOWER, UPPER + 90),
+        0,
+        "and it closes every side"
+    );
 }
