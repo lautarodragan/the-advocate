@@ -139,7 +139,11 @@ store:
 ; the old's, measured on the test game's `faces`. A face the same as the
 ; box before's, or none after none, changes nothing of that. From the end
 ; of `msg_face_begin`, which comes from `msg_start` after `msg_place`, on
-; every box: what it draws is noted for the next one. A8; keeps X and Y.
+; every box: what it draws is noted for the next one. In FAR3 and not here
+; with `msg_place`: Desert Nightmare's bank $C0 had no room for it. A8;
+; keeps X and Y.
+.pushseg
+.segment "FAR3"
 .proc msg_keep
 .a8
 .i16
@@ -176,6 +180,7 @@ noted:
     sta f:MSG_FACE_RIGHT_WAS
     rtl
 .endproc
+.popseg
 
 ; Everything from here to `place_rows` —building the HDMA, the window's
 ; bands and the trade over a painting— lives in FAR3, bank $C1, and not in
