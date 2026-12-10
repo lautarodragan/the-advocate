@@ -102,19 +102,28 @@ pub fn handwritten_commands(path: &std::path::Path) -> Result<Vec<Command>> {
 }
 
 /// Which party the test continues with after its page, if the page touches
-/// it: the case's `ChangePartyMembers` applied to the cartridge's party.
-fn page_party(commands: &[Command], party: &[i32]) -> Option<Vec<i32>> {
+/// it: the case's `ChangePartyMembers` applied to the cartridge's party,
+/// with the common events it calls walked in place —see
+/// `scan::walk_party`—.
+fn page_party(
+    commands: &[Command],
+    party: &[i32],
+    common_events: &BTreeMap<i32, Vec<Command>>,
+) -> Option<Vec<i32>> {
+    let changing = scan::commons_changing_the_party(common_events);
+    let mut stream = Vec::new();
+    scan::walk_party(
+        commands,
+        common_events,
+        &changing,
+        &mut Vec::new(),
+        &mut stream,
+    );
     let mut state = scan::PartyState::new(party);
     let mut touches = false;
-    for cmd in commands {
-        let p = &cmd.parameters;
-        if cmd.code == rm2k_snes_events::codes::CHANGE_PARTY_MEMBERS
-            && p.len() >= 3
-            && p[1] == scan::PARTY_FIXED_ID
-        {
-            state.change_party(p[0], p[2]);
-            touches = true;
-        }
+    for (operation, actor) in stream.into_iter().flatten() {
+        state.change_party(operation, actor);
+        touches = true;
     }
     touches.then_some(state.party)
 }
@@ -409,13 +418,27 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             lost
         );
     }
-    let changes = scan::party_changes(&every_refs, &scan_answer)?;
+    // The common events that run on whatever map turns their switch on:
+    // their party changes count as a page of every map's.
+    let everywhere: BTreeSet<i32> = game
+        .db
+        .autostart_commons
+        .keys()
+        .chain(game.db.parallel_commons.iter())
+        .copied()
+        .collect();
+    let changes = scan::party_changes(
+        &every_refs,
+        &scan_answer,
+        &game.db.common_events,
+        &everywhere,
+    )?;
     let mut leaders = scan::possible_leaders(&changes, &party);
     // And those of the party each test page continues with: the test can
     // start with it in any map of the cartridge. Only in file order: see
     // `leaders_in_file_order`.
     for (_, commands, _) in &cases {
-        if let Some(test_party) = page_party(commands, &party) {
+        if let Some(test_party) = page_party(commands, &party, &game.db.common_events) {
             for actor in scan::leaders_in_file_order(&changes, &test_party) {
                 if !leaders.contains(&actor) {
                     leaders.push(actor);
@@ -880,7 +903,12 @@ pub fn run(options: Options) -> Result<timings::Timings> {
 
     // The actors that can be in the party when saving, to have their face
     // and their name in the cartridge. A superset on purpose.
-    let members = scan::possible_members(every_refs.iter().copied(), &party, &file_commands);
+    let members = scan::possible_members(
+        every_refs.iter().copied(),
+        &party,
+        &game.db.common_events,
+        &file_commands,
+    );
     // The random encounters of each map, and the experience tables:
     // `rm2k-snes-battle`'s first call.
     let request = rm2k_snes_battle::Request {
@@ -2624,8 +2652,11 @@ mod tests {
             string: String::new(),
             parameters: vec![0, 0, 11],
         };
-        assert_eq!(page_party(&[add], &[10]), Some(vec![10, 11]));
-        assert_eq!(page_party(&[], &[10]), None);
+        assert_eq!(
+            page_party(&[add], &[10], &BTreeMap::new()),
+            Some(vec![10, 11])
+        );
+        assert_eq!(page_party(&[], &[10], &BTreeMap::new()), None);
     }
 
     use rm2k_snes_bytecode::events::OP_DONE;
