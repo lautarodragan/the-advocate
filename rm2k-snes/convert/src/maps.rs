@@ -239,6 +239,9 @@ pub struct Cartridge<'a> {
     pub test_graphics: Option<Vec<(String, i32)>>,
     pub test_maps: BTreeSet<i32>,
     pub leaders: Vec<i32>,
+    /// The graphics only actors that never lead are given: see
+    /// `scan::others_dressed`.
+    pub others_dressed: BTreeSet<(String, i64)>,
     pub timer_maps: BTreeSet<i32>,
     pub with_rain: bool,
     /// The maps where it can rain —see `scan::rain_reach`—: empty without
@@ -518,9 +521,16 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // does, the test pages' too—: only the hero shows them, and Wally can
     // draw them in the leaders' palette, like a leader.
     let on_events = &scanned.graphics_on_events;
-    let hero_graphics = route_graphics
+    let hero_graphics: Vec<(String, i32)> = route_graphics
         .iter()
         .filter(|g| !on_events.contains(g))
+        .map(graphic)
+        .collect();
+    // Of those, the ones the hero himself can take: not a
+    // `ChangeSpriteAssociation`'s on an actor who never leads.
+    let hero_takes = route_graphics
+        .iter()
+        .filter(|g| !on_events.contains(g) && !c.others_dressed.contains(g))
         .map(graphic)
         .collect();
     // And the ones the test pages send walking, which don't come from the
@@ -795,6 +805,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             pages: scanned.pages.iter().map(scanned_page).collect(),
             route_graphics: route_graphics.iter().map(graphic).collect(),
             hero_graphics,
+            hero_takes,
             also_walk,
             // What the test pages name, so a decorative event is never one a
             // test moves: only when the project asks for them.

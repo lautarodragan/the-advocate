@@ -74,6 +74,43 @@ pub fn has_rain<'a>(maps: impl IntoIterator<Item = &'a GameMap>, extra: &[Comman
     extra.iter().any(rains) || maps.into_iter().any(|m| m.all_commands().any(rains))
 }
 
+/// The graphics a `ChangeSpriteAssociation` of these maps, of the common
+/// events or of `extra` gives, but only to actors that are not in
+/// `leaders`: the hero can never show them, since the console draws the
+/// leader's. Every map's graphics table carries them all the same —see
+/// `associations` in rm2k-snes-events—, so this is what tells them apart:
+/// a map whose leaders have no graphic keeps the hero's block of the
+/// sprite bank only for the graphics he can take (`hero_takes` in Wally's
+/// request). Over every page, whether it compiles or not, as
+/// `associations` does.
+pub fn others_dressed<'a>(
+    maps: impl IntoIterator<Item = &'a GameMap>,
+    common_events: &BTreeMap<i32, Vec<Command>>,
+    extra: &[Command],
+    leaders: &[i32],
+) -> BTreeSet<(String, i64)> {
+    let mut others = BTreeSet::new();
+    let mut leads = BTreeSet::new();
+    let mut note = |c: &Command| {
+        if c.code != CHANGE_SPRITE_ASSOCIATION || c.parameters.len() < 2 {
+            return;
+        }
+        let pair = (c.string.clone(), c.parameters[1] as i64);
+        if leaders.contains(&c.parameters[0]) {
+            leads.insert(pair);
+        } else {
+            others.insert(pair);
+        }
+    };
+    extra.iter().for_each(&mut note);
+    common_events.values().flatten().for_each(&mut note);
+    for map in maps {
+        map.all_commands().for_each(&mut note);
+    }
+    others.retain(|pair| !leads.contains(pair));
+    others
+}
+
 /// Whether some page of these maps, of the common events or of `extra`
 /// starts a sandstorm: then every map carries its grains, as with the
 /// rain, and the runtime assembles the sandstorm —see `sandstorm.s`—.
@@ -1373,6 +1410,26 @@ mod tests {
             &none,
             &[cmd(WEATHER_EFFECTS, &[WEATHER_SAND, 1])]
         ));
+    }
+
+    #[test]
+    fn a_graphic_only_others_are_given_is_not_the_heros() {
+        let dress = |actor: i32, charset: &str, index: i32| Command {
+            string: charset.to_string(),
+            ..cmd(CHANGE_SPRITE_ASSOCIATION, &[actor, index, 0])
+        };
+        let none = BTreeMap::new();
+        let field = map(1, vec![vec![dress(1, "Mask", 0), dress(2, "Coat", 3)]]);
+        let common = BTreeMap::from([(4, vec![dress(3, "Mask", 0), dress(3, "Cape", 1)])]);
+        // Actor 1 leads: the mask is his, whoever else wears it too.
+        let others = others_dressed([&field], &common, &[], &[1]);
+        assert_eq!(
+            others,
+            BTreeSet::from([("Cape".to_string(), 1), ("Coat".to_string(), 3)])
+        );
+        // A test page dressing actor 2, who leads there too.
+        let others = others_dressed([&field], &none, &[dress(2, "Coat", 3)], &[1, 2]);
+        assert!(others.is_empty(), "{others:?}");
     }
 
     #[test]

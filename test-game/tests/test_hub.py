@@ -49,10 +49,12 @@ def test_the_harness_cases_are_only_the_boot_and_the_probe():
     boots with, where the guide's turns them, which the scenes do not
     look at—, and its `face-sides`, three boxes on the clearing it starts
     on, which no map of the probe cartridge carries; and `storm`, the
-    `test-storm` cartridge's teleport to the guide's cell, facing too."""
+    `test-storm` cartridge's teleport to the guide's cell, facing too; and
+    `nobody-dressed`, the tester's `graphic-hero-own` for the cartridge of
+    that name, which `release` cannot be: led by Nobody."""
     cases = sorted(os.listdir(os.path.join(GAME, "cases")))
-    assert cases == ["face-sides.json", "grove.json", "nothing.json",
-                     "storm.json", "terrace.json"]
+    assert cases == ["face-sides.json", "grove.json", "nobody-dressed.json",
+                     "nothing.json", "storm.json", "terrace.json"]
     for name, label in [("terrace", "Terrace"), ("grove", "Grove"),
                         ("storm", "Storm")]:
         with open(os.path.join(GAME, "cases", name + ".json")) as file:
@@ -60,6 +62,10 @@ def test_the_harness_cases_are_only_the_boot_and_the_probe():
         to = next(m for m in hub.load()["guide"]["map"] if m["label"] == label)
         assert [c["code"] for c in teleport] == ["Teleport"]
         assert teleport[0]["parameters"][:3] == to["to"][:3]
+    with open(os.path.join(GAME, "cases", "nobody-dressed.json")) as file:
+        dressed = json.load(file)
+    with open(os.path.join(GAME, "tester", "graphic-hero-own.json")) as file:
+        assert dressed == json.load(file)
 
 
 def test_the_guide_goes_to_every_map():

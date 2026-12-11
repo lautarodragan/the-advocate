@@ -262,7 +262,8 @@ impl PanoramaBudget {
 ///  "pages": [{"event": 2, "page": 0, "trigger": 0, "compiles": true,
 ///             "route_targets": [2], "route_graphics": [[2, 0]],
 ///             "route_turns": [], "own_route": false, "turns": true}],
-///  "route_graphics": [["People1", 3]], "hero_graphics": [], "also_walk": [],
+///  "route_graphics": [["People1", 3]], "hero_graphics": [], "hero_takes": [],
+///  "also_walk": [],
 ///  "decorative": false, "posed_stills": false, "baked_events_nudge": 0,
 ///  "test_commands": [], "timer": null, "map_pictures": [], "rain": false,
 ///  "sand": null, "picture": null, "battle_animation": false,
@@ -298,6 +299,9 @@ pub struct Asked {
     pub route_graphics: Vec<Key>,
     #[serde(default)]
     pub hero_graphics: Vec<Key>,
+    /// [`MapRequest::hero_takes`].
+    #[serde(default)]
+    pub hero_takes: Vec<Key>,
     pub also_walk: BTreeSet<usize>,
     #[serde(default)]
     pub decorative: bool,
@@ -565,6 +569,7 @@ impl Asked {
             pages: self.pages.clone(),
             route_graphics: self.route_graphics.clone(),
             hero_graphics: self.hero_graphics.iter().cloned().collect(),
+            hero_takes: self.hero_takes.iter().cloned().collect(),
             also_walk: self.also_walk.clone(),
             timer: self.timer.clone(),
             rain: self.rain,
