@@ -352,6 +352,13 @@ to = [77, 3, 9, 1]
 [[guide.map]]
 label = "Greenhouse"
 to = [80, 20, 15, 3]
+# Eight characters spinning in step under a panorama too big for the
+# ring that scrolls eight pixels a frame on both axes: their poses and the
+# panorama's row and column all go up in the same vblanks.
+# `tests/test_carousel.py` plays it on the probe cartridge.
+[[guide.map]]
+label = "Carousel"
+to = [85, 10, 10, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

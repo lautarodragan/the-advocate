@@ -1,7 +1,7 @@
 # The test game's assets, and whose they are
 
 Every picture and sound in this folder but the `Picture/`, `Panorama/`, `Backdrop/`, `Title/` and `GameOver/` ones,
-`ChipSet/Winter.png`, `CharSet/Nobody.png`, `CharSet/Shade.png` and `System/Dusk.png`, which are this project's own, comes from **EasyRPG's RTP**, the free
+`ChipSet/Winter.png`, `CharSet/Nobody.png`, `CharSet/Shade.png`, `CharSet/Pinwheel.png` and `System/Dusk.png`, which are this project's own, comes from **EasyRPG's RTP**, the free
 replacement for RPG Maker 2000's run-time package:
 <https://github.com/EasyRPG/RTP>, taken at commit `993d88c`
 (2025-04-05). Its materials are licensed under the [Creative Commons
@@ -23,6 +23,7 @@ this file: the RTP's `COPYING`, unchanged.
 | `CharSet/People3.png` | 2023 | VictorSena (characters 1, 2, 6 and 7); Easychar (3, 4, 5 and 8): R.C.O, Jason Perry and Marina Navarro Travesset | CC BY 4.0; Jason Perry's parts CC0 | <https://vashmaker.blogspot.com/p/works.html>, <https://jetrotal.github.io/easychar/> | none: the RTP's file, byte for byte. The yard uses only its first character, VictorSena's |
 | `CharSet/Nobody.png` | 2026 | this project | CC0 | none | ours: a CharSet with not one opaque pixel, made by a script for `tests/test_routes.py`: what a route that changes a graphic to it leaves is a character that is not seen |
 | `CharSet/Shade.png` | 2026 | this project | CC0 | none | ours: a dark blot and a slanted beam of pale light, drawn by a script for the shadows' shades, `tests/test_shades.py` |
+| `CharSet/Pinwheel.png` | 2026 | this project | CC0 | none | ours: eight characters that are a whole 24x32 block of stripes facing up or down and a single dot facing sideways, so one that spins uploads the heaviest pose there is, made by a script for `tests/test_carousel.py` |
 | `FaceSet/Actor1.png` | 2024 | Garakuta | CC0 | <http://garakutamaker.blog.fc2.com/> | none: the RTP's file, byte for byte |
 | `System/System.png` | 2011 | andwhyisit | CC BY 4.0, OGA-BY 3.0 | none given | none: the RTP's file, byte for byte |
 | `System/Dusk.png` | 2026 | this project, from andwhyisit's `System.png` | CC BY 4.0, OGA-BY 3.0 | none given | ours: `System.png` with its background one flat plum and its frame, cursor and arrows turned to dusk's pinks —each colour's hue turned, the transparent one kept—, the text's colours and shadow untouched, made by a script for `tests/test_change_system.py` |
@@ -57,6 +58,7 @@ this file: the RTP's `COPYING`, unchanged.
 | `Picture/Gondola.png` | 2026 | this project | CC0 | none | ours: a 224x168 cable car under its cable, 11 colours after a magenta key and a few stray pixels of a near-magenta the recipe declares transparent, drawn by a script for the depot's ChipSet, `patches/manual/ChipSet/0009.json`, and `tests/test_cable_car.py` |
 | `Panorama/Stars.png` | 2026 | this project | CC0 | none | ours: a 320x240 night sky that loops on x —bands of blue, stars, a moon and hills—, 11 colours, drawn by a script for `tests/test_terrace.py` |
 | `Panorama/Dawn.png` | 2026 | this project | CC0 | none | ours: a 320x240 dawn —bands from purple to yellow, a sun, clouds and hills—, 8 colours, drawn by a script for `tests/test_panorama_swap.py` |
+| `Panorama/Quilt.png` | 2026 | this project | CC0 | none | ours: a 640x480 quilt of 8x8 cells in 31 flat colours, no row or column of it repeating within 32 rows or 64 columns, so a strip of it that does not go up shows; too big for the console's 64x32 ring, made by a script for `tests/test_carousel.py` |
 | `Backdrop/Arena.png` | 2026 | this project | CC0 | none | ours: a 320x160 battle backdrop —a dusk sky, a stone wall with arches and banners, a sand floor with a ring—, 9 colours, drawn by a script for the arena, map 37, and the strip, map 38, whose nodes in `src/maps.json` name it |
 | `Backdrop/Ruins.png` | 2026 | this project | CC0 | none | ours: a 320x160 battle backdrop —a green dusk, broken pillars, a grass floor—, 8 colours, drawn by a script for the arena's Swarm, whose `EnemyEncounter` names it |
 | `Backdrop/Tavern.png` | 2026 | this project | CC0 | none | ours: a 320x160 battle backdrop —a wall of planks, a stone hearth with its fire, two lanterns and a floor of flagstones—, 10 colours, drawn by a script for the terrain the Inn, map 52, is paved with, whose backdrop the ROM does not carry: `tests/test_inn.py` |

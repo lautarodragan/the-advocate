@@ -142,6 +142,9 @@ no_anim_frame:
     jsl f:paint_flush           ; a painted map's slots, before the poses
 .endif
     jsl f:vram_drain + FAST     ; the poses this OAM already takes as uploaded
+.ifdef VBLANK_PROBE
+    jsl f:vblank_map_wrote      ; only in a test cartridge: see below
+.endif
     lda #VQ_PER_FRAME
     sta vq_cap                  ; the coming vblank starts with everything
 
@@ -242,6 +245,9 @@ no_anim_pal:
     jsl f:posed_drain           ; the cells of the events drawn into the map
 .endif
     jsl f:pano_vblank           ; the panorama's scroll and strips, if any
+.ifdef VBLANK_PROBE
+    jsl f:vblank_map_wrote
+.endif
 big_up:
 .ifdef VBLANK_PROBE
     jsl f:vblank_stall          ; only in a test cartridge: see below
@@ -532,6 +538,10 @@ VBLANK_FORCED_N: .res 2
 VBLANK_FORCED_FROM: .res 2
 VBLANK_FORCED_TO: .res 2
 VBLANK_STALL: .res 2
+; And the latest line on which the map's uploads to VRAM ended —the poses,
+; the map's strips, the panorama's—, counted as `VBLANK_WRITES_LINE`; a
+; test clears it before each frame. See `tests/test_carousel.py`.
+VBLANK_MAP_LINE: .res 2
 .popseg
 .pushseg
 .segment "FAR3"
@@ -578,6 +588,28 @@ earlier:
     bcs in_vblank
     adc #262                    ; the carry is clear
 in_vblank:
+    rtl
+.endproc
+
+; `VBLANK_MAP_LINE`, after one of the map's uploads. A8; keeps
+; everything.
+.proc vblank_map_wrote
+.a8
+.i16
+    php
+    rep #$20
+.a16
+    pha
+    sep #$20
+.a8
+    jsl probe_counted
+.a16
+    cmp f:VBLANK_MAP_LINE
+    bcc earlier
+    sta f:VBLANK_MAP_LINE
+earlier:
+    pla
+    plp
     rtl
 .endproc
 
