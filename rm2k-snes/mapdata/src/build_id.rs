@@ -34,6 +34,12 @@ pub const MAGIC: &str = "BUILD:";
 pub const UNKNOWN: &str = "unknown";
 /// The mark of a tree with uncommitted changes.
 pub const DIRTY: char = '+';
+/// What the debug screen writes between the two halves. The request gave
+/// a `·` as an example, which the screen's font does not draw: the
+/// console's letters are ASCII, and the Latin-1 ones each game's names'.
+pub const SEPARATOR: &str = " / ";
+/// A commit's characters, which the screen writes in two groups of four.
+pub const COMMIT: usize = 8;
 
 /// Where a save's header carries the id of the build that wrote it, from
 /// its slot's start —the runtime's `SRAM_BUILD`—, and the slots: `SRAM_*`
@@ -142,22 +148,57 @@ impl BuildId {
         BuildId::new(&half(&bytes[..HALF])?, &half(&bytes[HALF..])?).ok()
     }
 
-    /// As the debug screen writes it, and as a person reads it: the two
-    /// halves with a space between them.
+    /// The two halves with a space between them, as one line of a
+    /// cartridge's stamp.
     pub fn text(&self) -> String {
         format!("{} {}", self.tools, self.game)
     }
+
+    /// As the debug screen writes it, and as a person reads it: each half
+    /// that is a commit —eight hex digits— in two groups of four, so two
+    /// builds are told apart at a glance (taro's, 2026-12-11), and
+    /// [`SEPARATOR`] between the halves: `8efe 7300+ / 5dab b80b`. A half
+    /// that is not a commit, as it is. `dbg_build_rows` in the runtime
+    /// writes the same, letter by letter.
+    pub fn shown(&self) -> String {
+        format!("{}{SEPARATOR}{}", grouped(&self.tools), grouped(&self.game))
+    }
+}
+
+/// A half as [`BuildId::shown`] writes it.
+fn grouped(half: &str) -> String {
+    let commit = half.len() >= COMMIT && half.bytes().take(COMMIT).all(is_hex);
+    if commit {
+        format!("{} {}", &half[..COMMIT / 2], &half[COMMIT / 2..])
+    } else {
+        half.to_string()
+    }
+}
+
+/// A commit's digit as git writes it, in lower case: the runtime's test.
+fn is_hex(b: u8) -> bool {
+    b.is_ascii_digit() || (b'a'..=b'f').contains(&b)
 }
 
 impl std::fmt::Display for BuildId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.text())
+        f.write_str(&self.shown())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_commit_shows_in_two_groups_of_four_and_anything_else_as_it_is() {
+        let id = |t: &str, g: &str| BuildId::new(t, g).unwrap().shown();
+        assert_eq!(id("8efe7300+", "5dabb80b"), "8efe 7300+ / 5dab b80b");
+        assert_eq!(id("unknown", "5dabb80b"), "unknown / 5dab b80b");
+        // Upper case is not git's, and a ninth digit is not a mark.
+        assert_eq!(id("8EFE7300", "v1.2"), "8EFE7300 / v1.2");
+        assert_eq!(id("8efe73001", "a"), "8efe 73001 / a");
+    }
 
     #[test]
     fn an_id_goes_and_comes_back_as_its_bytes() {

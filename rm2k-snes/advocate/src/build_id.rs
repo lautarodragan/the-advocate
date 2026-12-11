@@ -187,7 +187,7 @@ mod tests {
             1000..1000,
             MAGIC.bytes().chain(id("8efe7300+", "5dabb80b").bytes()),
         );
-        assert_eq!(describe(&rom), ["build 8efe7300+ 5dabb80b"]);
+        assert_eq!(describe(&rom), ["build 8efe 7300+ / 5dab b80b"]);
     }
 
     #[test]
@@ -207,7 +207,7 @@ mod tests {
             describe(&srm),
             [
                 "slot 1: empty, or saved by a build from before 2026-12-11",
-                "slot 2: saved by build 01234567 89abcdef+",
+                "slot 2: saved by build 0123 4567 / 89ab cdef+",
                 "slot 3: empty, or saved by a build from before 2026-12-11",
                 "slot 4: empty, or saved by a build from before 2026-12-11",
             ]
@@ -227,7 +227,7 @@ mod tests {
         gz.write_all(&wram).unwrap();
         assert_eq!(
             describe(&gz.finish().unwrap()),
-            ["build 8efe7300 5dabb80b, playing a save written by build 11111111 22222222+"]
+            ["build 8efe 7300 / 5dab b80b, playing a save written by build 1111 1111 / 2222 2222+"]
         );
         let mut wram = vec![0x55; 0x20000];
         wram.splice(0x100..0x100, record(&rom, None));
@@ -235,7 +235,7 @@ mod tests {
         z.write_all(&wram).unwrap();
         let mut state = b"MSS\x01header".to_vec();
         state.extend(z.finish().unwrap());
-        assert_eq!(describe(&state), ["build 8efe7300 5dabb80b"]);
+        assert_eq!(describe(&state), ["build 8efe 7300 / 5dab b80b"]);
     }
 
     #[test]

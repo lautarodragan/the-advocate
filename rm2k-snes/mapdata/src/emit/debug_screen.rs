@@ -48,7 +48,7 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>, build: &BuildId) -> R
     // the rest of the page: its id's letters, which the screens stage does
     // not know, go in after the block's own, and the cache holds as many
     // more —see `state_with_row`—. So the page still reads with one seek.
-    let (state, added) = state_with_row(debug, &format!("{BUILD_LABEL}{}", build.text()))
+    let (state, added) = state_with_row(debug, &format!("{BUILD_LABEL}{}", build.shown()))
         .map_err(|e| Bad::new(e.to_string()))?;
     let mut geometry = debug.geometry.clone();
     let block_max = geometry["DBG_BLOCK_MAX"]

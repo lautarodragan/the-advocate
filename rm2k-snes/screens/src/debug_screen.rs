@@ -1074,7 +1074,7 @@ mod tests {
             let (block, added) = block_with_row(&state.state, tables, col, label).unwrap();
             assert_eq!((block, added), (state.state.clone(), 0), "{label}");
         }
-        let row = format!("{BUILD_LABEL}0123abcd+ 456789ef");
+        let row = format!("{BUILD_LABEL}0123 abcd+ / 4567 89ef");
         let (block, added) = block_with_row(&state.state, tables, col, &row).unwrap();
         let keys = block_keys_of(&block).unwrap();
         let wanted = run_keys(&glyphs, &run_at(col, row.as_bytes()));
