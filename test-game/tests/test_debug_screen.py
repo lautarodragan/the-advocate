@@ -208,6 +208,43 @@ def test_start_opens_it_where_the_menu_is_closed(core):
     assert access & NO_MENU, "the screen opened the menu for the game"
 
 
+def test_start_halfway_through_a_step_waits_for_the_cell(core):
+    """START while the hero walks: the screen opens on the first frame he
+    stands on a cell, as the pause menu waits for the step to end, and the
+    map comes back with him there —`dbg_keys` in the runtime's
+    debug_screen.s—. Down from the outfitter's start, START pressed
+    halfway through the first step and the arrow held on."""
+    s = on_the_map(core=core)
+    c = s.console
+    start = s.cell()
+    c.hold("down")
+    for _ in range(30):
+        c.run(1)
+        if s.byte("step_left"):
+            break
+    else:
+        raise AssertionError("the hero did not start a step down")
+    c.hold("down", "start")
+    c.run(2)
+    assert s.byte("step_left") and not s.byte("menu_open"), (
+        "the screen opened halfway through the step")
+    for _ in range(30):
+        c.hold("down")
+        c.run(1)
+        if s.byte("menu_open"):
+            break
+    else:
+        raise AssertionError("START while walking never opened the screen")
+    assert s.word("hero_y") % 16 == 0 and not s.byte("step_left"), (
+        "the screen opened with the hero off a cell: y %d" % s.word("hero_y"))
+    opened_at = s.cell()
+    assert opened_at[1] > start[1], "the hero never left %s" % (start,)
+    run_hardware(c, SETTLE)
+    run_hardware(c, 90, ("b:2",))
+    assert not s.byte("menu_open"), "B did not leave the debug screen"
+    assert s.cell() == opened_at and s.has_control()
+
+
 def test_a_variable_moves_by_one_and_by_ten():
     s = on_the_map()
     c = s.console
