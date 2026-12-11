@@ -244,6 +244,13 @@ pub struct Veil {
     /// runtime blends it the other way round, see `veil.s`—.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub holed: bool,
+    /// Only this part of it is drawn, `(x, y, width, height)` on the
+    /// console's pixels of the picture at `size`: the part the screen ever
+    /// shows of a veil too big for BG3's tilemap —`veil_window` in
+    /// rm2k-snes-convert—. Its corner is the layer's first cell, and the
+    /// event compiler counts the scroll from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<(i64, i64, i64, i64)>,
 }
 
 impl PanoramaBudget {

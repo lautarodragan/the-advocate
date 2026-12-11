@@ -575,8 +575,13 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // knows: whether it is drawn or left out is said after, by
     // [`pictures::veil_fate`] in [`map_info`]. Either way it is no picture
     // of the map's.
-    let veil = pictures::veil_for_map(&game.game_dir, &map)?;
+    let mut veil = pictures::veil_for_map(&game.game_dir, &map)?;
     let own_panorama = game.has_panorama(map_id)?;
+    if own_panorama {
+        if let Some(v) = veil.as_mut() {
+            pictures::veil_window(v);
+        }
+    }
     if let Some(v) = &veil {
         keys.retain(|k| k.number != v.number);
         if own_panorama {

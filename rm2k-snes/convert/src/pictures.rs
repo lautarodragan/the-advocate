@@ -43,6 +43,7 @@ use rm2k_snes_events::codes::{
     CHANGE_PBG, ERASE_PICTURE, INPUT_NUMBER, MOVE_PICTURE, SHOW_CHOICE, SHOW_MESSAGE, SHOW_PICTURE,
     TINT_SCREEN,
 };
+use rm2k_snes_events::compile::PICTURE_ZOOM_MAX;
 use rm2k_snes_events::game::PictureSizes;
 use rm2k_snes_events::registry::PictureKey;
 use rm2k_snes_events::request::{BackgroundPlane, Picture, Place};
@@ -722,7 +723,32 @@ pub struct Veil {
     /// Whether it has holes —pixels of its colour key—, where the map shows
     /// as it is: see `request::Veil::holed` in Wally.
     pub holed: bool,
+    /// The zoom its shows give it, in percent.
+    pub zoom: i32,
+    /// Its file's size, in RM2k's pixels.
+    pub art: (i64, i64),
+    /// Where its shows and moves put its centre, in RM2k's pixels of the
+    /// screen: what [`Veil::seen`] is counted from.
+    pub places: Vec<(i32, i32)>,
+    /// The part of it the console's screen ever shows, on the console's
+    /// pixels of the picture scaled to [`Veil::size`]: see [`Veil::seen`].
+    pub seen: Rect,
+    /// That part, if only it is drawn: a veil too big for BG3's tilemap
+    /// over a panorama of the map's own, whose screen never shows more of
+    /// it than the tilemap holds. Set by the caller, which knows the map's
+    /// panorama: see `veil_window` in `maps.rs`.
+    pub window: Option<Rect>,
 }
+
+/// A rectangle, `(x, y, width, height)`.
+pub type Rect = (i64, i64, i64, i64);
+
+/// The largest veil, its whole on the console's screen, that is scaled:
+/// Wally scales it three times each way, as a tile that repeats —see
+/// `veil_panorama` there—, and 2^21 pixels are some 72 MB of it at four
+/// bytes each. The Way's mist at 290 %, the largest any game shows, is
+/// 1485x655.
+const VEIL_AREA_MAX: i64 = 1 << 21;
 
 impl Veil {
     /// What Wally is asked: see `request::Veil` there.
@@ -733,7 +759,41 @@ impl Veil {
             size: (self.size.0 as usize, self.size.1 as usize),
             tone: self.tone,
             holed: self.holed,
+            window: self.window,
         }
+    }
+
+    /// Its size on the console's screen at `zoom`: see [`Veil::size`].
+    fn size_at(art: (i64, i64), zoom: i32) -> (i64, i64) {
+        let (w, h) = (zoomed(art.0, zoom.into()), zoomed(art.1, zoom.into()));
+        (
+            (w * WIDTH).div_euclid(RM_WIDTH) + i64::from((w * WIDTH) % RM_WIDTH != 0),
+            (h * HEIGHT).div_euclid(RM_HEIGHT) + i64::from((h * HEIGHT) % RM_HEIGHT != 0),
+        )
+    }
+
+    /// The part of a veil of console size `size` that the console's screen
+    /// shows with its centre at each of `places`: the scroll the event
+    /// compiler gives each place —half the size less the centre on the
+    /// console's screen, see `compile_veil` there— and a screen from it,
+    /// all of them together. A move goes in a straight line from one place
+    /// to the next, so the part around them all holds every place between.
+    fn seen(size: (i64, i64), places: &[(i32, i32)]) -> Rect {
+        let scroll = |(x, y): (i32, i32)| {
+            (
+                size.0 / 2 - (i64::from(x) * 4).div_euclid(5),
+                size.1 / 2 - (i64::from(y) * 14).div_euclid(15),
+            )
+        };
+        let mut scrolls = places.iter().map(|&p| scroll(p));
+        let Some(first) = scrolls.next() else {
+            return (0, 0, WIDTH, HEIGHT);
+        };
+        let (mut x0, mut y0, mut x1, mut y1) = (first.0, first.1, first.0, first.1);
+        for (x, y) in scrolls {
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+        }
+        (x0, y0, x1 - x0 + WIDTH, y1 - y0 + HEIGHT)
     }
 
     /// Its entry in the map's table for the event compiler.
@@ -748,9 +808,15 @@ impl Veil {
                 },
                 ..Default::default()
             },
+            // The scroll is counted from half its size; if only a window
+            // of it is drawn, from the window's corner, which is where the
+            // tilemap starts.
             place: Place::Veil {
                 plane: rm2k_snes_events::request::VeilPlane::Veil,
-                half: ((self.size.0 / 2) as i32, (self.size.1 / 2) as i32),
+                half: {
+                    let (x, y, _, _) = self.window.unwrap_or_default();
+                    ((self.size.0 / 2 - x) as i32, (self.size.1 / 2 - y) as i32)
+                },
             },
         }
     }
@@ -855,7 +921,7 @@ pub fn veil_for_map(game_dir: &Path, map: &GameMap) -> Result<Option<Veil>> {
         let fits = p.len() >= 13
             && p[1] == 0
             && p[4] == 0
-            && (1..=200).contains(&p[5])
+            && (1..=PICTURE_ZOOM_MAX).contains(&p[5])
             && (veil_seen(p[6]) || p[6] == VEIL_UNSEEN)
             && (p[12] == 0 || p[12] == 2)
             && p.get(14).is_none_or(|&b| b == 0 || b == p[6]);
@@ -948,6 +1014,20 @@ pub fn veil_for_map(game_dir: &Path, map: &GameMap) -> Result<Option<Veil>> {
         if (holed && (keyed == 0 || alpha)) || !(covers || (holed && screen)) {
             continue;
         }
+        let art_size = (art.width as i64, art.height as i64);
+        let size = Veil::size_at(art_size, zoom);
+        if size.0 * size.1 > VEIL_AREA_MAX {
+            outln!(
+                "  map {}: picture {number} {} would be its veil, and at {zoom} % it is {}x{} on \
+                 the console: more than the converter scales",
+                map.id,
+                crate::text::quoted(&name),
+                size.0,
+                size.1
+            );
+            continue;
+        }
+        let places: Vec<(i32, i32)> = at.iter().map(|&(x, y, _)| (x, y)).collect();
         found.push(Veil {
             number,
             name: path
@@ -955,15 +1035,17 @@ pub fn veil_for_map(game_dir: &Path, map: &GameMap) -> Result<Option<Veil>> {
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or(name),
             path,
-            size: (
-                (w * WIDTH).div_euclid(RM_WIDTH) + i64::from((w * WIDTH) % RM_WIDTH != 0),
-                (h * HEIGHT).div_euclid(RM_HEIGHT) + i64::from((h * HEIGHT) % RM_HEIGHT != 0),
-            ),
+            size,
             tone,
             transparency,
             wave: effect != 0,
             fades,
             holed,
+            zoom,
+            art: art_size,
+            seen: Veil::seen(size, &places),
+            places,
+            window: None,
         });
     }
     if found.len() > 1 {
@@ -975,6 +1057,29 @@ pub fn veil_for_map(game_dir: &Path, map: &GameMap) -> Result<Option<Veil>> {
         return Ok(None);
     }
     Ok(found.pop())
+}
+
+/// BG3's tilemap, which holds a veil over a panorama of the map's own: see
+/// `Way::Veiled` in Wally.
+pub const VEIL_BG3: (i64, i64) = (512, 256);
+
+/// Draws only [`Veil::seen`] of `veil`, if the whole of it does not fit
+/// BG3's tilemap and that part does: the only layer a veil has over a
+/// panorama of the map's own is BG3, whose tilemap holds 512x256 and is no
+/// ring, and a veil enlarged past the screen is mostly never seen. The
+/// Way's mist, `cloudsky` at 175 % on map 7, is 896x396 on the console,
+/// and the screen shows 256x224 of it, still in the middle. A veil whose
+/// part does not fit either stays whole, and Wally says it does not fit.
+pub fn veil_window(veil: &mut Veil) {
+    let rounded = |(w, h): (i64, i64)| ((w + 7) / 8 * 8, (h + 7) / 8 * 8);
+    let fits = |(w, h): (i64, i64)| w <= VEIL_BG3.0 && h <= VEIL_BG3.1;
+    if fits(rounded(veil.size)) {
+        return;
+    }
+    let (_, _, w, h) = veil.seen;
+    if fits(rounded((w, h))) {
+        veil.window = Some(veil.seen);
+    }
 }
 
 /// Whether a big picture is taken wherever it is shown, or only over a
@@ -2317,6 +2422,53 @@ mod tests {
         );
         rm2k_render::picture::write_png(&dir.join("Picture/Night1.png"), &small).unwrap();
         assert!(veil_for_map(&dir, &map(fade(1))).unwrap().is_none());
+
+        // The Way's mist, `cloudsky`, 640x242. On map 7 at 175 %, still in
+        // the middle of the screen: 896x396 on the console, more than BG3's
+        // tilemap holds, of which the screen shows 256x224.
+        let mist = |zoom: i32, x: i32, y: i32, to: Option<(i32, i32)>| {
+            let mut out = vec![c(
+                SHOW_PICTURE,
+                "Clouds",
+                &[19, 0, x, y, 0, zoom, 70, 0, 100, 100, 100, 100, 0, 0],
+            )];
+            if let Some((tx, ty)) = to {
+                out.push(c(
+                    MOVE_PICTURE,
+                    "",
+                    &[
+                        19, 0, tx, ty, 0, zoom, 70, 0, 100, 100, 100, 100, 0, 0, 160, 0,
+                    ],
+                ));
+            }
+            out
+        };
+        let mut still = veil_for_map(&dir, &map(mist(175, 160, 120, None)))
+            .unwrap()
+            .expect("a veil");
+        assert_eq!((still.size, still.seen), ((896, 396), (320, 86, 256, 224)));
+        veil_window(&mut still);
+        assert_eq!(still.window, Some((320, 86, 256, 224)));
+        // The scroll is counted from the window's corner: centred, the
+        // screen starts at it.
+        let Place::Veil { half, .. } = still.entry().place else {
+            panic!("a veil's entry");
+        };
+        assert_eq!(half, (448 - 320, 198 - 86));
+        // On map 29 at 250 %, slid 500 pixels left: 656 across, which the
+        // tilemap does not hold, so it is left whole and Wally says why.
+        let mut slid = veil_for_map(&dir, &map(mist(250, 500, 141, Some((0, 120)))))
+            .unwrap()
+            .expect("a veil");
+        assert_eq!((slid.size, slid.seen), ((1280, 565), (240, 151, 656, 243)));
+        veil_window(&mut slid);
+        assert_eq!(slid.window, None);
+        // And one the tilemap holds whole is drawn whole.
+        let mut whole = veil_for_map(&dir, &map(mist(100, 160, 120, None)))
+            .unwrap()
+            .expect("a veil");
+        veil_window(&mut whole);
+        assert_eq!((whole.size, whole.window), ((512, 226), None));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

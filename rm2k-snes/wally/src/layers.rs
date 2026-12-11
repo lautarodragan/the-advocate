@@ -1357,7 +1357,9 @@ fn veil_over_mode1(
 ///
 /// * a veil with holes, which has to repeat where RM2k's screen is left
 ///   uncovered, or one bigger than BG3's 512x256: BG3's tilemap holds the
-///   veil whole, and does not repeat it as the panorama's ring does;
+///   veil whole, and does not repeat it as the panorama's ring does. Of a
+///   veil enlarged past that, the part the screen ever shows, if the
+///   caller asks for it —`request::Veil::window`— and it fits;
 /// * a map with other pictures its `ChangePBG`s name, or the map's
 ///   pictures drawn into its panorama, which nobody has asked of this way;
 /// * a map that puts more than [`ABOVE_LOST_MAX`] on the wrong side of the
@@ -1376,15 +1378,23 @@ fn veiled(drawn: &Drawn, request: &LayersRequest) -> std::result::Result<Convert
             veil.name
         ));
     }
-    let (w, h) = (
-        veil.size.0.next_multiple_of(8),
-        veil.size.1.next_multiple_of(8),
-    );
+    // Whole, or the part of it the screen shows: see `request::Veil::window`.
+    let rounded = |w: usize, h: usize| (w.next_multiple_of(8), h.next_multiple_of(8));
+    let (w, h) = match veil.window {
+        Some((_, _, w, h)) => rounded(w as usize, h as usize),
+        None => rounded(veil.size.0, veil.size.1),
+    };
     if w > 512 || h > 256 {
-        return Err(format!(
-            "its veil {:?} is {w}x{h} on the console, and BG3 holds 512x256",
-            veil.name
-        ));
+        return Err(match veil.window {
+            Some(_) => format!(
+                "the screen shows {w}x{h} of its veil {:?} on the console, and BG3 holds 512x256",
+                veil.name
+            ),
+            None => format!(
+                "its veil {:?} is {w}x{h} on the console, and BG3 holds 512x256",
+                veil.name
+            ),
+        });
     }
     if !p.extras.is_empty() {
         return Err("its `ChangePBG`s name other pictures".to_string());
@@ -1508,7 +1518,18 @@ fn veil_panorama(veil: &crate::request::Veil) -> Result<Panorama> {
     // layer repeats whole cells, and the scroll is counted from the
     // picture's own size, which the event compiler got.
     let (pw, ph) = (sw.next_multiple_of(8), sh.next_multiple_of(8));
-    let mut picture = scaled.crop(sw as i64, sh as i64, pw, ph);
+    let mut picture = match veil.window {
+        // Only the part the screen shows, from its corner: the picture
+        // repeats, so a corner a whole size away is the same one.
+        Some((x, y, w, h)) => scaled.crop(
+            sw as i64 + x.rem_euclid(sw as i64),
+            sh as i64 + y.rem_euclid(sh as i64),
+            (w as usize).next_multiple_of(8),
+            (h as usize).next_multiple_of(8),
+        ),
+        None => scaled.crop(sw as i64, sh as i64, pw, ph),
+    };
+    let (pw, ph) = (picture.width, picture.height);
     for px in picture.rgba.chunks_exact_mut(4) {
         px[3] = if veil.holed && px[3] < 128 { 0 } else { 255 };
     }
@@ -2047,6 +2068,7 @@ mod tests {
             size: (512, 226),
             tone: [100, 50, 100, 100],
             holed: false,
+            window: None,
         };
         let p = veil_panorama(&veil).unwrap();
         assert!(p.veil && p.looped == (true, true));
