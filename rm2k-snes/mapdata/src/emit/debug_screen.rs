@@ -14,11 +14,14 @@
 //! the MSU-1 START does not open the screen: see `debug_screen.s`.
 
 use crate::asm::Inc;
+use crate::build_id::BuildId;
 use crate::fail::{Bad, Result};
 use crate::json::by_key;
 use crate::snes::{cgram_bytes, pack_tile, words_le};
 use rm2k_snes_screens::answer::DebugScreen;
-use rm2k_snes_screens::debug_screen::{MAP_LABEL, STATE_COUNTS, STATE_SWITCHES};
+use rm2k_snes_screens::debug_screen::{
+    state_with_row, BUILD_LABEL, MAP_LABEL, SAVE_LABEL, STATE_COUNTS, STATE_SWITCHES,
+};
 
 /// How many bytes the windows' tilemap takes: 32 by 28 words.
 const SCREEN_MAP_BYTES: usize = 32 * 28 * 2;
@@ -33,16 +36,26 @@ fn words(v: &[u16]) -> Vec<u8> {
 }
 
 /// The section: `debug` is the screens stage's `debug_screen`, none if the
-/// cartridge does not carry it.
-pub fn section(out: &mut Inc, debug: Option<&DebugScreen>) -> Result<()> {
+/// cartridge does not carry it, and `build` the id its state's page shows.
+pub fn section(out: &mut Inc, debug: Option<&DebugScreen>, build: &BuildId) -> Result<()> {
     out.push_str("\n; --- the debug screen: see debug_screen.s ---\n");
     let Some(debug) = debug else {
         out.push_str("DEBUG_SCREEN = 0\n");
         return Ok(());
     };
     out.push_str("DEBUG_SCREEN = 1\n");
-    let geometry = debug
-        .geometry
+    // The build's row, which the state's page writes from its block like
+    // the rest of the page: its id's letters, which the screens stage does
+    // not know, go in after the block's own, and the cache holds as many
+    // more —see `state_with_row`—. So the page still reads with one seek.
+    let (state, added) = state_with_row(debug, &format!("{BUILD_LABEL}{}", build.shown()))
+        .map_err(|e| Bad::new(e.to_string()))?;
+    let mut geometry = debug.geometry.clone();
+    let block_max = geometry["DBG_BLOCK_MAX"]
+        .as_u64()
+        .ok_or_else(|| Bad::new("the debug screen's geometry has no DBG_BLOCK_MAX"))?;
+    geometry["DBG_BLOCK_MAX"] = (block_max + added as u64).into();
+    let geometry = geometry
         .as_object()
         .ok_or_else(|| Bad::new("the debug screen's geometry is not an object"))?;
     for (name, value) in by_key(geometry) {
@@ -60,6 +73,9 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>) -> Result<()> {
     }
     // And the label of its last row, the map the hero is on.
     out.push_str(&format!(".define DBG_MAP_LABEL \"{MAP_LABEL}\"\n"));
+    // And of the two above it, the build's and the save's.
+    out.push_str(&format!(".define DBG_BUILD_LABEL \"{BUILD_LABEL}\"\n"));
+    out.push_str(&format!(".define DBG_SAVE_LABEL \"{SAVE_LABEL}\"\n"));
     out.constant("DBG_STATE_SWITCHES", STATE_SWITCHES.len());
     out.constant("DBG_STATE_NAMES", STATE_SWITCHES.len() + STATE_COUNTS.len());
     out.push_str(".segment \"RODATA\"\n");
@@ -77,7 +93,7 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>) -> Result<()> {
         out.push_str(&format!("    .word {}\n", line.join(", ")));
     }
     // And the state's page's block: the letters its names compose.
-    out.msu_only_block("dbg_state_block", &debug.state);
+    out.msu_only_block("dbg_state_block", &state);
     // And under them the map the hero is on: each map's name and letters,
     // a piece the page reads when it shows. Its label goes above.
     out.msu_only_block("dbg_maps", &debug.maps);

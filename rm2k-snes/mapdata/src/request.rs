@@ -613,6 +613,9 @@ pub struct Rom {
     /// Whether the cartridge needs the MSU-1: see [`MsuData`].
     #[serde(default)]
     pub msu: MsuData,
+    /// Which build it is: see [`crate::build_id`]. Absent, `unknown`.
+    #[serde(default)]
+    pub build: crate::build_id::BuildId,
 }
 
 /// What the `.msu` may carry that the ROM cannot do without. Which pieces

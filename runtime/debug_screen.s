@@ -1188,10 +1188,12 @@ list:
 row:
     cmp f:DBG_COUNT
     bcc row_shown
-    ; And under the state's rows, the map the hero is on.
+    ; And under the state's rows, which build this is and the map the hero
+    ; is on.
     lda f:DBG_KIND
     cmp #DBG_KIND_OFF
     bne list_done
+    jsr dbg_build_rows
     jmp dbg_map_row
 list_done:
     rts

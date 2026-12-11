@@ -47,6 +47,12 @@ pub fn command() -> Command {
                 .help("build them even if they are up to date: the RTP and the SoundFont go into the fingerprint by their path and not their content, so after changing one in place this is how the cartridges see it"),
         )
         .arg(
+            Arg::new("game_commit")
+                .long("game-commit")
+                .value_name("ID")
+                .help("the game's half of the build's id, which the ROM carries and the debug screen shows: the project's commit, with a + if its tree has uncommitted changes in what goes into the ROM. Without this, `unknown`; the tools' half is their checkout's. A project's [rom] fixed_build_id fixes both"),
+        )
+        .arg(
             Arg::new("without_tracks")
                 .long("without-tracks")
                 .action(ArgAction::SetTrue)
@@ -96,7 +102,10 @@ pub fn run(matches: &ArgMatches) -> Result<(), String> {
             }
         }
     }
-    let cartridges = Cartridges::load(project, given.clone())?;
+    let mut cartridges = Cartridges::load(project, given.clone())?;
+    if let Some(half) = matches.get_one::<String>("game_commit") {
+        cartridges.game_commit(half)?;
+    }
     let names: Vec<String> = matches
         .get_many::<String>("names")
         .map(|n| n.cloned().collect())

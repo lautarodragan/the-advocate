@@ -11,6 +11,8 @@
 //!                                     the dump in [paths] data, checking
 //!                                     they come back byte for byte
 //!     advocate export EXACT DIR       an exact dump back as RPG Maker's files
+//!     advocate build-id FILE          which build a .sfc, a save or a
+//!                                     savestate comes from
 //!
 //! **One program, and it runs no other of ours**: the converter, its
 //! stages, the bank packing, the assembler and the MSU-1 tracks are
@@ -35,6 +37,7 @@ use std::process::ExitCode;
 use clap::Command;
 
 mod build;
+mod build_id;
 mod export;
 mod file;
 mod import;
@@ -48,6 +51,7 @@ fn command() -> Command {
         .subcommand(build::command())
         .subcommand(import::command())
         .subcommand(export::command())
+        .subcommand(build_id::command())
 }
 
 fn main() -> ExitCode {
@@ -56,6 +60,7 @@ fn main() -> ExitCode {
         Some(("build", sub)) => build::run(sub),
         Some(("import", sub)) => import::run(sub),
         Some(("export", sub)) => export::run(sub),
+        Some(("build-id", sub)) => build_id::run(sub),
         _ => unreachable!("clap requires a subcommand"),
     };
     match done {

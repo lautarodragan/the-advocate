@@ -17,6 +17,7 @@
 pub mod animation;
 pub mod answer;
 pub mod asm;
+pub mod build_id;
 pub mod cgram;
 pub mod compress;
 pub mod emit;

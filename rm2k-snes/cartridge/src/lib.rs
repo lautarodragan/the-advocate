@@ -15,6 +15,7 @@
 
 pub mod assemble;
 pub mod banks;
+pub mod build_id;
 pub mod cartridges;
 pub mod dbg;
 pub mod incbin;

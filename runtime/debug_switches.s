@@ -486,6 +486,134 @@ none:
     rts
 .endproc
 
+; Above the map's row, **which build the ROM is**, `Build 8efe 7300 / 5dab b80b`
+; —the tools' commit and the game's, see build_id.s—, and under it, only
+; when a save was loaded and another build wrote it, that one's: `Save` and
+; its id. taro asked for it on 2026-12-11. The ROM's letters are in the
+; state's block —the emission adds them, it is the one that knows the id:
+; `state_with_row` in rm2k-snes-screens—, so the page still reads with one
+; seek; a save's can be any, and go through the cache's ring.
+; How each half is written, at `id_letters`.
+DBG_BUILD_ROW = DBG_MAP_ROW - 4
+DBG_SAVE_ROW  = DBG_MAP_ROW - 2
+.assert DBG_ROW0 + 2 * DBG_STATE_ROWS <= DBG_BUILD_ROW, error, "the build's rows are not below the state's"
+
+; From `compose`, A8; clobbers A, X and Y.
+; The id at `source` as `BuildId::shown` writes it, in mapdata's
+; build_id.rs —the emission puts this row's letter-phases in the state's
+; block from that, so the two have to agree—: each half that is a commit,
+; eight hex digits in git's lower case, in two groups of four (taro's,
+; 2026-12-11), and `BUILD_SEPARATOR` between the halves. The padding is
+; not written. Clobbers X, Y and `DBG_T1`.
+.macro id_letters source
+    half_letters source, 0
+    jsr separator
+    half_letters source, BUILD_HALF
+.endmacro
+
+; One half of the id at `source`, from its byte `first`. `DBG_T1` says
+; whether it is a commit, for the gap after the fourth letter.
+.macro half_letters source, first
+.local check, digit, not_hex, keep, each, no_gap, blank
+    ldx #first
+    ldy #BUILD_COMMIT
+check:
+    lda f:source, x
+    cmp #'0'
+    bcc not_hex
+    cmp #'9' + 1
+    bcc digit
+    cmp #'a'
+    bcc not_hex
+    cmp #'f' + 1
+    bcs not_hex
+digit:
+    inx
+    dey
+    bne check
+    lda #1
+    bra keep
+not_hex:
+    lda #0
+keep:
+    sta f:DBG_T1
+    ldx #first
+each:
+    cpx #first + BUILD_COMMIT / 2
+    bne no_gap
+    lda f:DBG_T1
+    beq no_gap
+    lda #' '
+    jsr letter
+no_gap:
+    lda f:source, x
+    cmp #' '
+    beq blank
+    jsr letter
+blank:
+    inx
+    cpx #first + BUILD_HALF
+    bcc each
+.endmacro
+
+.proc dbg_build_rows
+.a8
+.i16
+    lda #DBG_WHITE
+    sta temp + 1
+    lda #DBG_BUILD_ROW
+    ldy #DBG_NUMBER_COL
+    jsr at
+    ldx #0
+label:
+    lda f:dbg_build_label, x
+    jsr letter
+    inx
+    cpx #.strlen(DBG_BUILD_LABEL)
+    bcc label
+    id_letters BUILD_ROM_ID
+    ; The save's, if one was loaded —its first byte is not zero— and it is
+    ; not this build's.
+    lda f:BUILD_RAM_SAVE
+    beq done
+    ldx #0
+same:
+    lda f:BUILD_RAM_SAVE, x
+    cmp f:BUILD_ROM_ID, x
+    bne other
+    inx
+    cpx #BUILD_ID_BYTES
+    bcc same
+done:
+    rts
+other:
+    lda #DBG_SAVE_ROW
+    ldy #DBG_NUMBER_COL
+    jsr at
+    ldx #0
+save_label:
+    lda f:dbg_save_label, x
+    jsr letter
+    inx
+    cpx #.strlen(DBG_SAVE_LABEL)
+    bcc save_label
+    id_letters BUILD_RAM_SAVE
+    rts
+
+separator:
+    ldx #0
+:   lda f:dbg_build_separator, x
+    jsr letter
+    inx
+    cpx #.strlen(BUILD_SEPARATOR)
+    bcc :-
+    rts
+.endproc
+
+dbg_build_label: .byte DBG_BUILD_LABEL
+dbg_save_label: .byte DBG_SAVE_LABEL
+dbg_build_separator: .byte BUILD_SEPARATOR
+
 ; The map's row: the label, the id and the name `dbg_map_load` read. The
 ; last of `compose`, A8.
 .proc dbg_map_row

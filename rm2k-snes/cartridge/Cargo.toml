@@ -17,6 +17,8 @@ rm2k-snes-bytecode = { path = "../bytecode" }
 # The converter and the MSU-1 tracks, called as libraries: the build runs
 # no tool of ours. Until 2026-11-25 both were run from the PATH.
 rm2k-snes-convert = { path = "../convert" }
+# What a build's id is and how the ROM carries it: see `src/build_id.rs`.
+rm2k-snes-mapdata = { path = "../mapdata" }
 rm2k-snes-audio = { path = "../rm2k-snes-audio" }
 serde_json = "1"
 sha2 = "0.10"

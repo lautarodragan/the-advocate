@@ -140,6 +140,24 @@ fn command() -> clap::Command {
             ),
     )
     .arg(
+        Arg::new("build_tools")
+            .long("build-tools")
+            .value_name("ID")
+            .help(
+                "the tools' half of the build's id: their commit, with a + if their tree had \
+         uncommitted changes. Without this, `unknown`. See `build_id` in rm2k-snes-mapdata",
+            ),
+    )
+    .arg(
+        Arg::new("build_game")
+            .long("build-game")
+            .value_name("ID")
+            .help(
+                "the game's half of the build's id: its project's commit, with a + if its tree \
+         had uncommitted changes. Without this, `unknown`",
+            ),
+    )
+    .arg(
         Arg::new("vblank_probe")
             .long("vblank-probe")
             .action(ArgAction::SetTrue)
@@ -264,6 +282,8 @@ pub struct Options {
     pub enemy_hp: bool,
     pub debug_screen: bool,
     pub phasing: bool,
+    /// Which build this is: `--build-tools` and `--build-game`.
+    pub build: rm2k_snes_mapdata::build_id::BuildId,
     pub vblank_probe: bool,
     pub slot_text_last: bool,
     pub no_speed_keys: bool,
@@ -355,6 +375,16 @@ pub fn parse(argv: Vec<String>) -> Result<Options> {
         enemy_hp: matches.get_flag("enemy_hp"),
         debug_screen: matches.get_flag("debug_screen"),
         phasing: matches.get_flag("phasing"),
+        build: {
+            let half = |name: &str| {
+                matches
+                    .get_one::<String>(name)
+                    .map_or(rm2k_snes_mapdata::build_id::UNKNOWN, String::as_str)
+                    .to_string()
+            };
+            rm2k_snes_mapdata::build_id::BuildId::new(&half("build_tools"), &half("build_game"))
+                .map_err(Stop::new)?
+        },
         vblank_probe: matches.get_flag("vblank_probe"),
         slot_text_last: matches.get_flag("slot_text_last"),
         no_speed_keys: matches.get_flag("no_speed_keys"),
