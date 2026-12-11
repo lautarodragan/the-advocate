@@ -1,16 +1,19 @@
-"""The debug screen: RPG_RT's F9 as the pause menu's last option, against its
-goldens and against RAM.
+"""The debug screen: RPG_RT's F9, which START opens from the map, against
+its goldens and against RAM.
 
 It is a feature of the tools for any game, behind `[debug] debug_screen`
 —`debug_screen.s` in the runtime, `debug_screen.rs` in
 `rm2k-snes-screens`—, and a port turns it on while it is being debugged:
 here it is the `debug` cartridge's `--debug-screen`, which starts at the
 outfitter's, map 54. What RPG_RT 2000 does, measured under Wine, is in
-`tasks/a-debug-screen-in-the-pause-menu.md` of the-advocate-work.
+`tasks/a-debug-screen-in-the-pause-menu.md` of the-advocate-work; it was
+the pause menu's last row until 2026-12-11, and START its own since,
+whatever the game does with the menu —
+`tasks/the-debug-screen-cannot-be-opened-where-the-menu-is-closed.md`—.
 
 * **A switch**: Wren, left of where the cartridge starts, has a second
   page on switch 1851, which draws nobody. The screen turns 1851 on, and
-  when the pause menu closes the map's refresh picks that page: she is
+  when the screen closes the map's refresh picks that page: she is
   gone. That is RPG_RT's `need_refresh`.
 * **A variable**: 2346, the weathercock's Gusts, goes up by one with
   right, by ten with R and down by one with left.
@@ -23,7 +26,7 @@ outfitter's, map 54. What RPG_RT 2000 does, measured under Wine, is in
   row are more slivers than the PPU fetches, against what its OAM predicts,
   shown in the page and zeroed with A.
 
-**All in hardware frames**: with the menu open `ticks` does not advance.
+**All in hardware frames**: with the screen open `ticks` does not advance.
 The pauses are long on purpose: after a range step the list's text takes
 some twenty-five frames to show whole —ten rows typeset—, and after a page
 flip some thirty-five: see `test_a_step_shows_whole_in_what_it_measured`.
@@ -31,8 +34,8 @@ flip some thirty-five: see `test_a_step_shows_whole_in_what_it_measured`.
 **With the MSU-1**: the screen's font, names and windows travel only in
 the `.msu` —see "What comes from the `.msu`" in the runtime's
 debug_screen.s—, so these sessions find it next to the ROM, and without
-it, or with another build's, the pause menu does not offer the screen:
-`test_without_the_msu_1_the_menu_does_not_offer_it`. What the screen read
+it, or with another build's, START does not open the screen:
+`test_without_the_msu_1_start_does_not_open_it`. What the screen read
 from the port is compared with the `.msu`'s bytes on the walk over every
 range, `test_no_range_runs_out_of_quads`.
 
@@ -60,9 +63,8 @@ THE_VARIABLE = 2346
 # observatory, from the start.
 TO_THE_GATE = (("down", 3), ("right", 4))
 
+# The pause menu, on B, and the frames it takes to draw.
 OPEN_MENU = (52, ("b:40",))
-# The last row, from the first: up goes round.
-TO_DEBUG = (30, ("up:2",))
 SETTLE = 60
 
 
@@ -138,10 +140,7 @@ def test_a_switch_turned_on_there_changes_the_page_on_the_map():
     c = s.console
     assert not s.switch(THE_SWITCH)
     golden("debug-screen-map-before", c.image(), SNES9X)
-    run_hardware(c, *OPEN_MENU)
-    run_hardware(c, *TO_DEBUG)
-    golden("debug-screen-menu-option", c.image(), SNES9X)
-    step(c, "a")
+    step(c, "start")
     golden("debug-screen-opened", c.image(), SNES9X)
     # The switches' page of 1801 to 1900, its sixth range, and A: the list
     # on 1851, its first row.
@@ -152,10 +151,10 @@ def test_a_switch_turned_on_there_changes_the_page_on_the_map():
     step(c, "a")
     assert s.switch(THE_SWITCH), "A on 1851 did not turn it on"
     golden("debug-screen-1851-on", c.image(), SNES9X)
-    # B to the ranges, B to the menu, B to the map: Wren is gone.
-    step(c, "b", "b")
-    golden("debug-screen-back-to-menu", c.image(), SNES9X)
+    # B to the ranges, B to the map: Wren is gone.
+    step(c, "b")
     run_hardware(c, 90, ("b:2",))
+    assert not s.byte("menu_open")
     golden("debug-screen-map-after", c.image(), SNES9X)
     assert s.switch(THE_SWITCH)
 
@@ -177,8 +176,8 @@ def test_start_opens_it_where_the_menu_is_closed(core):
     `the-debug-screen-cannot-be-opened-where-the-menu-is-closed` in the
     tasks—. B opens the pause menu at the outfitter's, where it is allowed;
     at the camp the night watch closes it, B no longer opens it, and START
-    opens the screen, as it opens from the menu; B leaves it, and the camp
-    is back with the menu still closed."""
+    opens the screen, as on any map; B leaves it, and the camp is back with
+    the menu still closed."""
     s = on_the_map(core=core)
     c = s.console
     run_hardware(c, *OPEN_MENU)
@@ -213,9 +212,7 @@ def test_a_variable_moves_by_one_and_by_ten():
     s = on_the_map()
     c = s.console
     assert s.variable(THE_VARIABLE) == 0
-    run_hardware(c, *OPEN_MENU)
-    run_hardware(c, *TO_DEBUG)
-    step(c, "a")
+    step(c, "start")
     # The variables' page of 2301 to 2346, the last but the state's: left
     # from the first goes round to the state's, and once more to it.
     to_page(s, switch_pages(s) + (THE_VARIABLE - 1) // 100)
@@ -259,9 +256,7 @@ def test_a_step_shows_whole_in_what_it_measured():
     steps, two page flips, and into the list and down it."""
     s = on_the_map()
     c = s.console
-    run_hardware(c, *OPEN_MENU)
-    run_hardware(c, *TO_DEBUG)
-    step(c, "a")
+    step(c, "start")
     seen = []
     for tap, kind in (("down", "range"), ("down", "range"),
                       ("down", "range"), ("right", "page"),
@@ -290,9 +285,7 @@ def test_a_step_reads_its_letters_with_one_seek():
     Counted on the audited bsnes, which logs the MSU-1's accesses."""
     s = on_the_map(core=AUDIT, options=ACCURATE)
     c = s.console
-    run_hardware(c, *OPEN_MENU)
-    run_hardware(c, *TO_DEBUG)
-    step(c, "a")
+    step(c, "start")
     c.forget_msu_accesses()
     for tap, expected in (("down", 1), ("down", 1), ("right", 2),
                           ("down", 1), ("left", 2)):
@@ -361,9 +354,7 @@ def test_scrolling_the_ranges_never_blanks_a_row_nor_composes_them_again():
     where the ranges do change."""
     s = on_the_map()
     c = s.console
-    run_hardware(c, *OPEN_MENU)
-    run_hardware(c, *TO_DEBUG)
-    step(c, "a")
+    step(c, "start")
     for tap in ("down", "up", "up", "right"):
         cells = ranges_cells(s)
         shots = every_frame(s, tap)
@@ -463,9 +454,7 @@ def test_no_range_runs_out_of_quads():
     `tests/`."""
     s = on_the_map()
     c = s.console
-    run_hardware(c, *OPEN_MENU)
-    run_hardware(c, *TO_DEBUG)
-    step(c, "a")
+    step(c, "start")
     pools = Pools(s)
     seen = set()
 
@@ -494,23 +483,35 @@ def test_no_range_runs_out_of_quads():
 
 
 def menu_rows(s):
-    """How many rows the pause menu has: `CM_ROWS`."""
-    return s.console.ram(in_the_wram(s.symbol("CM_ROWS")), 1)[0]
+    """The pause menu's rows' commands: `CM_ROW_CMD`, `CM_ROWS` of them."""
+    n = s.console.ram(in_the_wram(s.symbol("CM_ROWS")), 1)[0]
+    return list(s.console.ram(in_the_wram(s.symbol("CM_ROW_CMD")), n))
 
 
-def test_without_the_msu_1_the_menu_does_not_offer_it(tmp_path):
+def start_opens(s):
+    """START, and whether the screen came up: `menu_open`, which the
+    harness reads while it is."""
+    step(s.console, "start")
+    return bool(s.byte("menu_open"))
+
+
+def test_without_the_msu_1_start_does_not_open_it(tmp_path):
     """The screen's font and names are only in the `.msu`: without the
-    MSU-1 the pause menu is one row shorter —its last is End Game, and up
-    from the first goes round to it—, and so with a `.msu` whose region is
-    another build's —its signature, `msu_spill_signature`, changed—. With
-    the build's own, the row is there: the control."""
+    MSU-1 START does nothing, and so with a `.msu` whose region is another
+    build's —its signature, `msu_spill_signature`, changed—. With the
+    build's own it opens: the control. And the pause menu is the same with
+    the `.msu` and without it, RM2k's rows ending in End Game: the screen
+    was its last row until 2026-12-11, offered only with the `.msu`."""
     def rows_on(s):
         run_hardware(s.console, *OPEN_MENU)
         assert s.byte("menu_open")
         return menu_rows(s)
 
-    offered = rows_on(on_the_map())
-    assert rows_on(on_the_map(msu=False)) == offered - 1
+    assert start_opens(on_the_map())
+    assert not start_opens(on_the_map(msu=False))
+    with_it, without = rows_on(on_the_map()), rows_on(on_the_map(msu=False))
+    assert with_it == without, (with_it, without)
+    assert with_it[-1] == on_the_map().symbol("MENU_END")
     one = on_the_map()
     sfc = os.path.join(str(tmp_path), os.path.basename(one.cartridge.rom))
     shutil.copyfile(one.cartridge.rom, sfc)
@@ -519,12 +520,7 @@ def test_without_the_msu_1_the_menu_does_not_offer_it(tmp_path):
     msu[one.symbol("MSU_SPILL_AT") * 256] ^= 0xFF
     with open(os.path.splitext(sfc)[0] + ".msu", "wb") as file:
         file.write(msu)
-    other = on_the_map(rom=sfc)
-    assert rows_on(other) == offered - 1
-    # And up from the first row is End Game's, not a screen: A opens End
-    # Game —its "Yes" and "No"—, which the menu's own tests look at.
-    run_hardware(other.console, *TO_DEBUG)
-    assert other.byte("title_sel") == offered - 2
+    assert not start_opens(on_the_map(rom=sfc))
 
 
 # What the weathercock leaves: `TintScreen` 100, 100, 100 at 40 of
@@ -552,7 +548,7 @@ def test_the_state_s_switches_force_it_off_and_give_it_back():
     """The screen's last page: `Tint`, `Timer` and `Weather`, `[ON]` while
     the game has its way. A forces each one off —the screen neutral, the
     timer hidden, no rain— and keeps what the game wanted, and A again gives
-    it back; the map takes it when the pause menu closes. taro asked for it
+    it back; the map takes it when the screen closes. taro asked for it
     to bisect lag in their own game: see
     `tasks/debug-switches-for-the-global-state.md` in the-advocate-work.
 
@@ -566,11 +562,9 @@ def test_the_state_s_switches_force_it_off_and_give_it_back():
     rain = (s.symbol("WEATHER_RAIN"), 0, s.symbol("RAIN_DROPS_0"))
     game = (TINT, 1, rain)
     assert live(s) == game
-    run_hardware(c, *OPEN_MENU)
-    run_hardware(c, *TO_DEBUG)
     # Left from the first page goes round to the last: the state's. A, into
     # its list.
-    step(c, "a", "left", "a")
+    step(c, "start", "left", "a")
     golden("debug-screen-state", c.image(), SNES9X)
     assert state(s)[0] == 0
     # Each forced off, one at a time.
@@ -583,17 +577,15 @@ def test_the_state_s_switches_force_it_off_and_give_it_back():
     assert live(s)[2] == (0, 0, 0) and state(s)[3] == rain[:2]
     golden("debug-screen-state-off", c.image(), SNES9X)
     # Back on the map, all three still off, and the game's kept.
-    step(c, "b", "b")
+    step(c, "b")
     run_hardware(c, 90, ("b:2",))
     assert not s.byte("menu_open")
     assert live(s) == ((100, 100, 100, 100), 0, (0, 0, 0))
     assert state(s) == (s.symbol("DBG_OFF_TINT") | s.symbol("DBG_OFF_TIMER")
                         | s.symbol("DBG_OFF_WEATHER"), TINT, 1, rain[:2])
     # And given back, all three: what the game wanted, as it was.
-    run_hardware(c, *OPEN_MENU)
-    run_hardware(c, *TO_DEBUG)
-    step(c, "a", "a", "a", "down", "a", "down", "a")
-    step(c, "b", "b")
+    step(c, "start", "a", "a", "down", "a", "down", "a")
+    step(c, "b")
     run_hardware(c, 90, ("b:2",))
     assert state(s)[0] == 0
     assert live(s) == game
@@ -689,9 +681,7 @@ def test_the_state_s_page_shows_the_counts_and_a_zeroes_one():
     # and a count played to would move with every frame of timing.
     for name, value in (("dbg_range_over", 123), ("dbg_time_over", 4567)):
         c.write_ram(in_the_wram(s.symbol(name)), [value & 0xFF, value >> 8])
-    run_hardware(c, *OPEN_MENU)
-    run_hardware(c, *TO_DEBUG)
-    step(c, "a", "left", "a", "down", "down", "down", "down")
+    step(c, "start", "left", "a", "down", "down", "down", "down")
     golden("debug-screen-state-counts", c.image(), SNES9X)
     step(c, "a")
     assert counts(s) == (123, 0)
@@ -716,9 +706,9 @@ def test_the_counts_stay_still_where_nothing_crowds(core):
     with nothing crowded on any of them. Every OAM hid its unused objects
     at Y 224, which Mesen2 and bsnes's accurate PPU evaluate —for line
     225, which is not shown— and the cores here do not: a hundred objects
-    in range on it. Here, on the outfitter's map, its pause menu and the
-    debug screen over it, no line of the OAM goes over with line 224
-    counted, and the counts do not move. The accurate PPU's count is
+    in range on it. Here, on the outfitter's map, its pause menu, and the
+    debug screen START opens over the map, no line of the OAM goes over
+    with line 224 counted, and the counts do not move. The accurate PPU's count is
     `test_the_state_s_page_reads_the_map_with_three_seeks`'s."""
     s = on_the_map(core=core)
     menu = s.symbol("SLOT_VRAM") // 0x2000      # `menu_exp_paint`'s OBSEL
@@ -727,9 +717,11 @@ def test_the_counts_stay_still_where_nothing_crowds(core):
     assert flagged(s, obsel(s, OUTFITTER)) == [], "on the map"
     run_hardware(s.console, *OPEN_MENU)
     assert flagged(s, menu) == [], "on the pause menu"
-    run_hardware(s.console, *TO_DEBUG)
-    step(s.console, "a")
-    assert flagged(s, menu) == [], "on the debug screen"
+    run_hardware(s.console, 90, ("b:2",))
+    assert not s.byte("menu_open")
+    step(s.console, "start")
+    assert s.byte("menu_open")
+    assert flagged(s, obsel(s, OUTFITTER)) == [], "on the debug screen"
     at = counts(s)
     run_hardware(s.console, FRAMES)
     assert counts(s) == at == before, (
@@ -769,15 +761,13 @@ def map_name_read(s, length):
 
 
 def the_state_s_page(s):
-    """The pause menu, the debug screen, and left to its last page. The
+    """START, the debug screen, and left to its last page. The
     PPU's counts zeroed first: snes9x flags the boot's first frames and
     bsnes does not —see `test_the_frames_the_ppu_drops_objects_are_counted`—,
     and the goldens are the same for both."""
     for name in ("dbg_range_over", "dbg_time_over"):
         s.console.write_ram(in_the_wram(s.symbol(name)), [0, 0])
-    run_hardware(s.console, *OPEN_MENU)
-    run_hardware(s.console, *TO_DEBUG)
-    step(s.console, "a")
+    step(s.console, "start")
     to_page(s, s.symbol("DBG_PAGES"))
 
 
@@ -789,8 +779,7 @@ def test_the_state_s_page_says_which_map_the_hero_is_on(core):
     the_state_s_page(s)
     golden("debug-screen-state-map", s.console.image(), core)
     assert map_record(s) == b"\x09Outfitter" == map_name_read(s, 10)
-    # Out of the screen, from its ranges, and out of the menu.
-    step(s.console, "b")
+    # Out of the screen, from its ranges.
     run_hardware(s.console, 90, ("b:2",))
     assert not s.byte("menu_open")
     for direction, cells in TO_THE_GATE:
@@ -799,9 +788,9 @@ def test_the_state_s_page_says_which_map_the_hero_is_on(core):
             lambda: s.map_() == OBSERVATORY and s.has_control(), 600)
     s.run(20)
     the_state_s_page(s)
-    # The stargazers went over while the menu opened over them, a count
-    # that depends on the core: zeroed again, and the page composed again
-    # with A, into its list.
+    # The stargazers went over on the map, before START took them out of
+    # the OAM, a count that depends on the core: zeroed again, and the page
+    # composed again with A, into its list.
     for name in ("dbg_range_over", "dbg_time_over"):
         s.console.write_ram(in_the_wram(s.symbol(name)), [0, 0])
     step(s.console, "a")
@@ -830,9 +819,7 @@ def test_the_state_s_page_reads_the_map_with_three_seeks():
     place, asks one on the frame the counts are written."""
     s = on_the_map(core=AUDIT, options=ACCURATE)
     c = s.console
-    run_hardware(c, *OPEN_MENU)
-    run_hardware(c, *TO_DEBUG)
-    step(c, "a")
+    step(c, "start")
     assert byte(s, "DBG_PAGE") == 0
     # The PPU's counts are written right-aligned, like a variable's value,
     # whose digits are in no block and go through the ring a seek each; at

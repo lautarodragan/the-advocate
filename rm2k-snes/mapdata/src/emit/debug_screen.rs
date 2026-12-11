@@ -11,7 +11,7 @@
 //! as a `.msu_only` piece, which the packing sends to the `.msu` in any
 //! cartridge, and the ROM keeps the code, the geometry, the letters'
 //! advances and reaches and a table of where each page of names is. Without
-//! the MSU-1 the pause menu does not offer the screen: see `debug_screen.s`.
+//! the MSU-1 START does not open the screen: see `debug_screen.s`.
 
 use crate::asm::Inc;
 use crate::fail::{Bad, Result};

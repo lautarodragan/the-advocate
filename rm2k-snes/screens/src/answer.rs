@@ -360,7 +360,6 @@ pub struct Portrait {
 /// The debug screen: see `debug_screen::Built`.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct DebugScreen {
-    pub label: String,
     /// Each page's piece, as hex: its names and its ranges' blocks.
     #[serde(with = "hex::each")]
     pub pages: Vec<Vec<u8>>,

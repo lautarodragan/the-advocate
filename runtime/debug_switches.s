@@ -145,8 +145,9 @@ DBG_KEPT_WEATHER = dbg_kept + 5
 ; crowded —taro, in Vampires Dawn—: now they hide where no emulator
 ; evaluates, see `oam_hide` in far_npcs.s. **A screen that shows no
 ; objects is counted all the same**: the PPU evaluates OAM whatever `TM`
-; says, and this screen, or a battle, keeps the OAM the pause menu or the
-; map uploaded last —crowded only if what it covers was—.
+; says, and a battle keeps the OAM the map uploaded last —crowded only if
+; the map was—. This screen does not: `dbg_keys` hides the map's objects
+; before opening it, as the pause menu hides them.
 ;
 ; From `nmi_boot` with A8 and whatever index width the code it interrupted
 ; had, so no X; and the NMI saved only A's low byte, so the high one goes to
@@ -331,7 +332,7 @@ done:
 .i16
 
 ; Row A of the page, forced off if it was not and given back if it was. The
-; map takes it when the pause menu closes: `back_to_map` applies the tint
+; map takes it when the screen closes: `back_to_map` applies the tint
 ; and its palettes, the timer's included, and the objects are built again.
 .proc dbg_off_flip
     cmp #DBG_OFF_ROWS
