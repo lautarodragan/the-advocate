@@ -50,8 +50,13 @@ WIDTH = 256
 # that waits for a key, which blinks.
 WINDOW = range(144, 208)
 # No stall, and stalls that land the band's and the window's vblank work
-# past the vblank's end.
-STALLS = [0, 248, 254, 258]
+# past the vblank's end. 260: every vblank's work runs into line 0, where
+# the HDMA reads channel 5's address, so it is only right if nothing but
+# `share_vblank` points channel 5 while the band has it —the face's table
+# went there from the forced blank's vblanks, and the box came out in the
+# banner's colours for good; at 258 that showed on bsnes one run in a few,
+# on the frame the face went up (2026-12-11)—.
+STALLS = [0, 248, 254, 258, 260]
 # Frames after the banner is erased: past the storm's next flash.
 AFTER = 300
 BESIDE = "storm-the-banner-beside-the-box"

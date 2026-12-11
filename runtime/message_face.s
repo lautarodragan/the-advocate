@@ -1484,6 +1484,19 @@ map_each:
     ; Channel 5 at the position's table. The HDMA reads its address at the
     ; top of each frame; `flush_video` turns the channel on with the
     ; window's.
+.ifdef BAND_PICTURES
+    ; Not while a band in palette 0 has it: `share_vblank` points it at
+    ; `SHARE_TABLE`, which carries the face's lines too —`SHARE_KEY`—, and
+    ; gives it back through `share_off`. Pointed at the face's table from a
+    ; vblank that ran into the screen —`WAIT_CEILING`'s forced blank—,
+    ; `share_vblank` had to point it back in the next one, and a late one
+    ; changed `A1T5` and `A1B5` across the line-0 read of the HDMA: on bsnes
+    ; channel 5 then read its table from a mix of both addresses, WRAM
+    ; nobody wrote, and the band's colours went wrong for a frame (the
+    ; storm's stall of 258 lines in the test game's `test_storm.py`).
+    lda f:SHARE_CH5
+    bne done
+.endif
     rep #$20
 .a16
     lda f:MSG_PLACE
@@ -1502,6 +1515,7 @@ map_each:
     sta DMAP5
     lda #<CGADD
     sta BBAD5
+done:
     rts
 .endproc
 
