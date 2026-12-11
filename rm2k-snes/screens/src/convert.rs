@@ -61,8 +61,8 @@ pub struct Request {
     /// carries it. See the runtime's `actor_names.s`.
     pub names: Vec<(i32, String)>,
     /// Whether the cartridge carries the debug screen —the project's
-    /// `[debug] debug_screen`—: one more option of the pause menu, and its
-    /// windows and names. See `debug_screen`.
+    /// `[debug] debug_screen`—: its windows and names, which START opens
+    /// from the map. See `debug_screen`.
     pub debug: bool,
     /// The cartridge's maps in the order of its table, its RM2k id and its
     /// name in the map tree: the debug screen's state's page shows the
@@ -696,12 +696,7 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
         }
     }
     let menus = crate::custom_menu::read_all(game, &request.menus)?;
-    let mut labels: Vec<String> = menus.iter().map(|m| m.label.clone()).collect();
-    // The debug screen's option goes after the custom menus', as one more
-    // command: see `menu_rows_build` in the runtime.
-    if request.debug {
-        labels.push(crate::debug_screen::LABEL.to_string());
-    }
+    let labels: Vec<String> = menus.iter().map(|m| m.label.clone()).collect();
     for label in &labels {
         let taken = game.font.width(label);
         if taken > MENU_OPT_COLS * crate::cells::CELL {

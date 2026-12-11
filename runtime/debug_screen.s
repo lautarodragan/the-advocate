@@ -1,12 +1,13 @@
 ; --- the debug screen ---------------------------------------------------------
 ;
 ; RPG_RT's F9, `Scene_Debug` in a test play: the switches and the variables,
-; turned on and off and changed by hand. The console has no F9, so it is one
-; more option of the pause menu, its last row —see `menu_rows_build` and
-; `cm_from_menu`, in custom_menu.s—, and only in a
-; cartridge whose project asks for it with `[debug] debug_screen`: **without
-; it this file assembles nothing**, not even its segment, so that ROM is the
-; same byte for byte as before the screen existed.
+; turned on and off and changed by hand. The console has no F9, so **START
+; opens it from the map** —`dbg_keys`, below; until 2026-12-11 it was the
+; pause menu's last row, which a game that closes the menu left out of
+; reach—, and only in a cartridge whose project asks for it with `[debug]
+; debug_screen`: **without it this file assembles nothing**, not even its
+; segment, so that ROM is the same byte for byte as before the screen
+; existed.
 ;
 ; **What it shows is RPG_RT 2000's**, measured under Wine: two windows, the
 ; ranges on the left —ten rows of `S[0001-0010]`— and the list on the
@@ -29,7 +30,7 @@
 ;
 ; **A change takes effect when the map comes back**, as in RPG_RT, where the
 ; map's `need_refresh` is looked at on its next frame: a switch or a variable
-; that changes asks for the pages' refresh —`refresh`—, and the pause menu
+; that changes asks for the pages' refresh —`refresh`—, and `dbg_keys`
 ; asks the pure parallel common events to run again when it closes
 ; —`compar_owe`—.
 ;
@@ -45,15 +46,14 @@
 ; —`TM` and `TS` show BG1 and BG2 only, both, which is what shows every
 ; pixel of the 512—. The text's inks go after the windows' colours, in
 ; palettes 2 and 3: `DBG_WHITE` and `DBG_GREY`. When B leaves, mode 3 and
-; no subscreen again, which is what the pause menu draws in. The map comes
-; back as from a custom menu: `CM_DIRTY`, and `big_back_far` when the pause
-; menu closes.
+; no subscreen again, the map's, and the map comes back whole as from a
+; custom menu: `big_back_far`.
 ;
 ; The geometry and the data are `rm2k-snes-screens`'s `debug_screen.rs`,
 ; which says how a page of names is laid out —`pages`—, and the data
 ; travels only in the `.msu`: see "What comes from the `.msu`" below. It
-; lives in `FAR4`, entered with `jsl` from `cm_from_menu` with the pause
-; menu's data bank, 0. In `FAR3` until 2026-12-09, when Desert Nightmare's
+; lives in `FAR4`, entered with `jsl` from `dbg_keys` with the data bank at
+; bank 0's fast mirror. In `FAR3` until 2026-12-09, when Desert Nightmare's
 ; had 15 bytes left and the map's name on the state's page asked for more.
 
 .if ::DEBUG_SCREEN
@@ -66,7 +66,7 @@
 ; The VRAM, in words: the text's quads from 0 —the upper half's, 1024
 ; tiles— and from `TL_HI_LOWER` —the lower half's— up to the windows'
 ; tiles, and the two tilemaps at the top. Nothing of the map's is kept: it
-; comes back whole when the pause menu closes.
+; comes back whole when the screen closes.
 DBG_TILES_VRAM = $7000          ; the windows' tiles, BG2's
 DBG_WIN_MAP    = $7800          ; the windows' tilemap, BG2's
 .assert TL_HI_LOWER + 64 * (TL_HI_LAST_Q + 1 - TL_HI_LOWER_Q) <= DBG_TILES_VRAM, error, "the lower half's quads reach the windows' tiles"
@@ -144,13 +144,12 @@ DBG_ALL_PAGES = DBG_PAGES + 1
 ; rm2k-snes-mapdata and `pack_with_msu` in rm2k-snes-cartridge—, and their
 ; labels here are bank `MSU_SPILL_BANK` and their unit. It is taro's: they
 ; test with the `.msu`, and the screen is not needed to enjoy the game. So
-; **without the MSU-1, or with another build's `.msu`, the pause menu does
-; not offer it**: `dbg_available`, each time the menu is drawn.
+; **without the MSU-1, or with another build's `.msu`, START does not open
+; it**: `dbg_available`, each time START asks.
 ;
 ; While it is open it lives in `LZ2_BUFFER`, after the wide stage and up to
-; `ANIM_DRAWINGS_END`: `back_to_map` rebuilds all of that when the pause
-; menu closes, and the menu never opens over a big picture —see
-; `request_menu`—. `.define`s and not symbols, like `TL_STAGE_HI`: it is
+; `ANIM_DRAWINGS_END`: `back_to_map` rebuilds all of that when the screen
+; closes, and it never opens over a big picture —see `dbg_keys`—. `.define`s and not symbols, like `TL_STAGE_HI`: it is
 ; the load buffer, not a new tenant of the WRAM's upper half.
 ;
 ;   DBG_VARS        what the screen keeps while it is open and nobody else:
@@ -227,6 +226,7 @@ DBG_RING = 32
 DBG_PAGE_N = DBG_ROWS * DBG_ROWS
 .assert DBG_CSLOTS + DBG_BORDER_TILES * 16 + DBG_BORDER_COLORS * 2 <= ANIM_DRAWINGS_END, error, "the debug screen's windows do not fit where its cache goes"
 .assert ^DBG_FRAME_RAM = $7F && ^ANIM_DRAWINGS_END = $7F, error, "the debug screen's WRAM is not bank $7F: see dbg_read"
+.assert DBG_WANT = $80, error, "dbg_keys finds DBG_WANT with a bpl"
 .assert DBG_PAGE_MAX > 0 && DBG_FRAME_BYTES > 0, error, "a DMA of 0 bytes is 64 KB"
 .assert FONT_PRE_CHAR .mod 2 = 0, error, "dbg_glyph blanks a letter a word at a time"
 ; And for the tests, which compare the cache with the `.msu`: where it is,
@@ -238,12 +238,96 @@ DBG_MAP_NAME_AT = .loword(DBG_MAP_NAME)
 DBG_SLOTS_N   = DBG_SLOTS
 DBG_BSLOTS_N  = DBG_BSLOTS
 
-; From `cm_from_menu`: the screen, until B leaves it from the ranges.
+; --- START, on the map -----------------------------------------------------
+;
+; **START opens the screen straight from the map**, since 2026-12-11
+; —taro's: a game that closes the pause menu with `ChangeMainMenuAccess`,
+; or reads B for a menu of its own, as The Way does, left no way in—. So in
+; a cartridge with the screen START is the screen's and nobody else's: the
+; pause menu stays on B, and RM2k has no key a game could read on START
+; —`key_value` in menu.s reads B, A and the arrows—, so no game loses it.
+; RPG_RT's F9 is `Scene_Map::UpdateSceneCalling` in easyrpg: any frame
+; of the map, whatever the menu's permission.
+;
+; Once per frame, from the main loop before `move_hero` —at the end of
+; `phasing_keys`, or by itself without phasing—, with the pad already read.
+; START's edge notes the request —`DBG_WANT`, in debug_switches.s—, and it
+; is served on the first frame **the hero is between two steps** —as the
+; pause menu waits for the step to end, so the map comes back with him on a
+; cell—. A move route does not hold it back, nor a page running: easyrpg
+; opens it over both, and a custom menu already brings the map back halfway
+; through a page —`cm_from_page`—. What does drop it, as the pause menu's
+; request is dropped: a box up or being composed —the screen's text layer
+; is the box's—, a big picture —the map comes back under it, see
+; `request_menu`—, and no MSU-1 or another build's `.msu`
+; —`dbg_available`—. Clobbers A and X, and everything when it opens.
+.proc dbg_keys
+.a8
+.i16
+    lda pad
+    eor pad_prev
+    and pad
+    and #PAD_START
+    beq no_start
+    lda f:dbg_off
+    ora #DBG_WANT
+    sta f:dbg_off
+no_start:
+    lda f:dbg_off
+    bpl done                    ; `DBG_WANT` is bit 7
+    lda step_left               ; halfway through a step, or in the air: it
+    ora f:route_jump            ; waits for him to land on a cell. `f:`: the
+                                ; main loop's data bank is not asked
+    bne done
+    lda f:dbg_off
+    and #<~DBG_WANT
+    sta f:dbg_off               ; from here it is served or dropped
+    lda f:msg_open
+    ora f:msg_state
+    bne done
+    lda f:BIG_FLAGS
+    lsr a
+    bcs done
+    jsl f:dbg_available
+    bcc done
+    ; As `menu_screen` opens and closes, without its rows: the data bank to
+    ; bank 0's fast mirror, `menu_open` for the harness, and on the way out
+    ; the edges consumed, the clock's lost frames forgiven, the pure
+    ; parallel common events owed a run, and the map back whole.
+    phb
+    pea $8080
+    plb
+    plb
+    lda #1
+    sta menu_open
+    ; And the map's objects out of the OAM, as the pause menu takes them
+    ; out —`menu_exp_paint`—: the screen shows none, but the PPU still
+    ; evaluates them, and a crowded map would go on raising the counts the
+    ; screen shows. `build_oam` writes them again on the map's next frame.
+    lda #$80
+    sta INIDISP                 ; the screen goes off anyway, in `dbg_upload`
+    jsl f:oam_hide + FAST
+    CALL0 push_oam
+    jsl f:debug_screen
+    lda pad
+    sta pad_prev
+    lda pad_a
+    sta pad_a_prev
+    stz menu_open
+    lda boot_frames
+    sta nmi_seen
+    jsl f:compar_owe
+    plb
+    jsl f:screen_unerase        ; Scene_Debug is not the battle: see there
+    jsl f:big_back_far + FAST
+done:
+    rtl
+.endproc
+
+; From `dbg_keys`: the screen, until B leaves it from the ranges.
 .proc debug_screen
 .a8
 .i16
-    lda #1
-    sta f:CM_DIRTY              ; the map comes back whole when the menu closes
     rep #$20
 .a16
     lda f:DBG_SEEN
@@ -298,7 +382,8 @@ ranges:
     and #PAD_B
     beq ranges_no_b
     ; Out: the B that closes and the A from before are consumed, as the
-    ; pause menu does; and what of the objects the windows' colours took.
+    ; pause menu does —and `dbg_keys` again—; and what of the objects the
+    ; windows' colours took.
     lda pad
     sta pad_prev
     lda pad_a
@@ -452,19 +537,19 @@ changed:
 .endproc
 
 ; What the objects had of the colour memory and of OBSEL, back, and the
-; pause menu's mode: the pause menu draws itself again over the rest.
+; map's mode, the pause menu's too: `big_back_far` brings the rest.
 ; `cm_objects_back`, which is in FAR2. Returns from the screen.
 .proc objects_back
 .a8
 .i16
     lda #$80
     sta INIDISP
-    stz HDMAEN                  ; BG12NBA is the pause menu's again
-    lda #$03                    ; the pause menu's mode, and no subscreen
+    stz HDMAEN                  ; BG12NBA is the map's again
+    lda #$03                    ; the map's mode, and no subscreen
     sta BGMODE
     stz TS
     lda #0
-    jsl f:tl_hires              ; the strips the menu composes are 256 wide
+    jsl f:tl_hires              ; the boxes the map composes are 256 wide
     ldx map_ofs
     lda f:map_table + M_OBSEL_VALUE, x
     sta OBSEL
@@ -1691,13 +1776,14 @@ row:
 
 ; --- the `.msu` ------------------------------------------------------------------
 
-; Whether the pause menu offers the screen: carry set if there is an MSU-1,
-; its `.msu` is this build's —`msu_data_valid`— and so is the region its
-; pieces are in —its signature against `msu_spill_signature`, as
-; `msu_required` asks at the boot of a game that needs the MSU-1—. Two
-; seeks, each time the pause menu is drawn: nothing without an MSU-1, and
-; in Mednafen, where a seek takes one or two frames, that many more on
-; opening it. From `menu_rows_build`, with `jsl`. Clobbers A and X.
+; Whether START opens the screen: carry set if there is an MSU-1, its
+; `.msu` is this build's —`msu_data_valid`— and so is the region its pieces
+; are in —its signature against `msu_spill_signature`, as `msu_required`
+; asks at the boot of a game that needs the MSU-1—. Two seeks, each time
+; START asks: nothing without an MSU-1, and in Mednafen, where a seek takes
+; one or two frames, that many more on opening it. Until 2026-12-11 they
+; were paid each time the pause menu was drawn, for its row. From
+; `dbg_keys`, with `jsl`. Clobbers A and X.
 .proc dbg_available
 .a8
 .i16

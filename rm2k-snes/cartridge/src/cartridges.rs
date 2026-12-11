@@ -247,7 +247,7 @@ impl Cartridges {
         }
         // The enemies' HP in battle, in every cartridge.
         let with_enemy_hp = p.boolean(&["debug", "enemy_hp"])?;
-        // And the debug screen in the pause menu, in every cartridge too.
+        // And the debug screen on START, in every cartridge too.
         let with_debug_screen = p.boolean(&["debug", "debug_screen"])?;
         // And Select walking the hero through everything, RPG_RT's test
         // play's Ctrl: its own key and not the debug screen's, because every

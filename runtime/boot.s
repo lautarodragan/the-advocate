@@ -76,7 +76,10 @@ loop:
     jsl f:speed_keys            ; L and R, before the hero walks: not RM2k's
 .endif
 .if ::DEBUG_PHASING
-    jsl f:phasing_keys          ; and Select, in a debug build: see phasing.s
+    jsl f:phasing_keys          ; and Select, in a debug build: see phasing.s,
+                                ; and Start with the debug screen
+.elseif ::DEBUG_SCREEN
+    jsl f:dbg_keys              ; Start alone: see debug_screen.s
 .endif
     jsr move_hero               ; `game_player->Update()`
     jsr request_menu            ; B, at the end of the hero: see `request_menu`
@@ -161,8 +164,8 @@ counted:
     jsr anim_tick               ; which ChipSet drawing is due on the next
                                 ; iteration, so the vblank only has to upload it
     jsr count_lost
-.if ::DEBUG_PHASING || .defined(SHOW_WINDOW_SLOTS)
-    jmp loop                    ; `phasing_keys`'s `jsl`, or `sw_tick`'s, put it
+.if ::DEBUG_PHASING || ::DEBUG_SCREEN || .defined(SHOW_WINDOW_SLOTS)
+    jmp loop                    ; `phasing_keys`'s `jsl`, `dbg_keys`'s or `sw_tick`'s, put it
                                 ; out of a `bra`'s reach
 .else
     bra loop

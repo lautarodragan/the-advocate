@@ -250,7 +250,7 @@ own: more characters on one screen than the map's sprite slots.
                         whose boxes type no colour, `plain-window` with it
                         drawn with `Dusk`, a window over one colour, and
                         the outfitter's, whose shop has room for its
-                        party, `debug` with the pause menu's debug screen,
+                        party, `debug` with the debug screen on START,
                         from the outfitter's, and `lint` with every
                         flag the runtime assembles code on, for the root's
                         `just lint`
