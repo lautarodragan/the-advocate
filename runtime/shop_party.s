@@ -56,7 +56,7 @@ TI_PARTY_OAM_ARROWS = TI_PARTY_MEMBERS * TI_FRAME_TILES
 ; A Y below every line the PPU evaluates, for an 8x8 object: see
 ; `oam_hide` in far_npcs.s. The converter's `ti_party_oam` hides the rest
 ; at the same one.
-TI_PARTY_HIDDEN = 240
+TI_PARTY_HIDDEN = 248
 TI_PARTY_PRIORITY = $30         ; over every layer
 TI_PARTY_ARROW_PAL = TI_PARTY_MEMBERS
 TI_PARTY_FRAME_BYTES = TI_FRAME_TILES * 32

@@ -1750,9 +1750,10 @@ ready:
 ; **Out of the screen is off its left edge**, X -128 —$80 with the ninth
 ; bit—, which no line evaluates whatever its Y and its size. Not below it:
 ; the small size here is 32x32, and no Y keeps one of 32 lines off every
-; line the PPU evaluates —at 224 Mesen2 evaluates its first, and from 225
-; it wraps into the top—. Until 2026-12-10 they were at Y 224, and Mesen2
-; raised range over every frame: see `oam_hide` in far_npcs.s.
+; line the PPU evaluates —at 224 Mesen2 and bsnes's accurate PPU evaluate
+; its first, and from 225 it wraps into the top—. Until 2026-12-10 they
+; were at Y 224, and range over was raised every frame: see `oam_hide` in
+; far_npcs.s.
 cm_oam_table:
 .repeat 4, R
 .repeat 3, C

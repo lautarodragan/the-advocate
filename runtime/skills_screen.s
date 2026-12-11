@@ -686,7 +686,7 @@ no:
     ; Every object off the screen's left edge, X -128 with the ninth bit
     ; of the high table, which is off every line the PPU evaluates whatever
     ; OBSEL the screen was opened with: see `cm_oam`. Not at Y 224, which
-    ; Mesen2 evaluates.
+    ; Mesen2 and bsnes's accurate PPU evaluate.
     stz OAMADDL
     stz OAMADDL + 1
     ldx #128

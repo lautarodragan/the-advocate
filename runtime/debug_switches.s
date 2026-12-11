@@ -132,10 +132,11 @@ DBG_KEPT_WEATHER = dbg_kept + 5
 ; keeps the last frame's flags and a load right after a frame that went over
 ; counts its black frames too; bsnes and snes9x clear them anyway.
 ;
-; **Mesen2 evaluates line 224 too**, whose objects would go on line 225,
-; which is not shown; bsnes and snes9x stop at 223. Every OAM of the
-; runtime hid its unused objects at Y 224 until 2026-12-10, and on Mesen2
-; both counts went up every frame of every map and screen with nothing
+; **Mesen2 and bsnes's accurate PPU evaluate line 224 too**, whose objects
+; would go on line 225, which is not shown; bsnes's fast PPU —the libretro
+; core's— and snes9x stop at 223. Every OAM of the runtime hid its unused
+; objects at Y 224 until 2026-12-10, and on those two both counts went up
+; every frame of every map and screen with nothing
 ; crowded —taro, in Vampires Dawn—: now they hide where no emulator
 ; evaluates, see `oam_hide` in far_npcs.s. **A screen that shows no
 ; objects is counted all the same**: the PPU evaluates OAM whatever `TM`

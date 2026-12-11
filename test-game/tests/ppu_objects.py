@@ -23,13 +23,16 @@ against Mesen2's —`SnesPpu.cpp`, `EvaluateNextLineSprites`,
   the lines 0.. of the top. Lines are evaluated from 0 to 223, and the one
   evaluated on line N is drawn on the screen's line N + 1: the lines here
   are the OAM's, the ones its Y is written in.
-* **Except that Mesen2 evaluates line 224 too**, whose objects would be
-  drawn on line 225, which is not shown, and raises `STAT77`'s flags for
-  it: `_vblankStartScanline` is 225 in `SnesPpu.cpp`, where bsnes's
-  `onScanline` stops at `vdisp() - 1`. What the console does is not
+* **Except that line 224 is evaluated too**, whose objects would be
+  drawn on line 225, which is not shown, and it raises `STAT77`'s flags:
+  in Mesen2 —`_vblankStartScanline` is 225 in `SnesPpu.cpp`— and in
+  bsnes's accurate PPU —its `main.cpp` evaluates every line up to 240 and
+  `fetch` raises the flags whatever the line; those of 225 to 240 come
+  after the NMI's read and line 0 clears them—. bsnes's fast PPU, the
+  libretro core the suite runs, and snes9x stop at 223. The console is not
   measured. So the flags are predicted over `FLAGGED_LINES`, one more than
-  what is drawn: an OAM that keeps its hidden objects off both says the
-  same on every emulator.
+  what is drawn: an OAM that keeps its hidden objects off it says the same
+  on every emulator.
 * **Range over is more than 32 in range**, counted over all 128, from the
   first object —`$2103` bit 7, the priority rotation, moves the first; this
   runtime never sets it—.
@@ -58,7 +61,7 @@ SIZES = (
 )
 
 LINES = 224             # evaluated: 0..223
-FLAGGED_LINES = 225     # and Mesen2's line 224, which is not drawn
+FLAGGED_LINES = 225     # and line 224, which is not drawn
 MAX_OBJECTS = 32        # range over past this
 MAX_SLIVERS = 34        # time over past this
 

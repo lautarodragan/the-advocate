@@ -1207,7 +1207,7 @@ ready:
 .endproc
 
 ; On closing a byte may be left half done. It is completed with hidden
-; objects, which `oam_hide` left at Y 240: small, as it left them —a large
+; objects, which `oam_hide` left at Y 248: small, as it left them —a large
 ; one there wraps into the top lines, which the PPU evaluates—.
 .proc flush_high
 .a8
