@@ -352,6 +352,11 @@ to = [77, 3, 9, 1]
 [[guide.map]]
 label = "Greenhouse"
 to = [80, 20, 15, 3]
+# The haze's slab again, under its mist at 250 % slid half a screen and
+# more, as The Way's intro: `tests/test_mist.py`.
+[[guide.map]]
+label = "Mist"
+to = [84, 10, 10, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
