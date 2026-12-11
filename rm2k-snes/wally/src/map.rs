@@ -76,6 +76,11 @@ pub struct MapRequest {
     /// gives them to an event—: they can share the leaders' palette with
     /// colours of their own, like a leader. See `drawable_npcs`.
     pub hero_graphics: BTreeSet<Key>,
+    /// Those of `hero_graphics` the hero himself can be given —not a
+    /// `ChangeSpriteAssociation`'s on an actor who never leads—: with no
+    /// leader drawn, block 0 of the sprite bank is still his if one of them
+    /// is drawn. See `slots` in [`map`].
+    pub hero_takes: BTreeSet<Key>,
     /// The events someone other than the map's pages sends walking: a test
     /// page's route.
     pub also_walk: BTreeSet<usize>,
@@ -3746,9 +3751,27 @@ fn convert_with(
     // The slots of the VRAM bank, one pose each: the hero in block 0, each
     // event that walks with its own, the still ones shared by (CharSet,
     // index, pose), and the ones they take turns in.
+    //
+    // Block 0 is the hero's also when no leader has a graphic but the hero
+    // can take one here —`hero_takes`: a `ChangeSpriteAssociation` on a
+    // leader, a route's command 34 on the hero—: the console uploads his
+    // poses to block 0 whatever the map gave it. The Way's Rhue starts as
+    // an empty cell of a CharSet and is given his own on E1Map1; with block
+    // 0 handed to the water's ripples, he was drawn with them —dots— and
+    // they with him, in light blue in the river. Until it shows, the block
+    // holds that graphic's first pose and nothing draws it.
+    let hero_key = if with_graphic.is_empty() {
+        request
+            .route_graphics
+            .iter()
+            .zip(&visible)
+            .find(|(key, shows)| **shows && request.hero_takes.contains(*key))
+            .map(|(key, _)| key.clone())
+    } else {
+        Some(animated[0].clone())
+    };
     let mut slots: Vec<SlotPose> = Vec::new();
-    if !with_graphic.is_empty() {
-        let (charset, index) = animated[0].clone();
+    if let Some((charset, index)) = hero_key {
         slots.push(SlotPose {
             slot: Slot::Hero,
             charset,

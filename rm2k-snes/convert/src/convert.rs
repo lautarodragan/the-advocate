@@ -446,6 +446,12 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             }
         }
     }
+    let others_dressed = scan::others_dressed(
+        every_refs.iter().copied(),
+        &game.db.common_events,
+        &file_commands,
+        &leaders,
+    );
     // Which maps carry the timer digits, which cost a sprite palette: the
     // ones the timer can be running in. With `--no-timer`, only the maps
     // where a case that touches it runs. A map without digits doesn't draw
@@ -661,6 +667,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         test_graphics: options.test_graphic.clone(),
         test_maps: test_maps.clone(),
         leaders: leaders.clone(),
+        others_dressed,
         timer_maps: timer_maps.clone(),
         with_rain,
         rain_maps,

@@ -41,7 +41,7 @@ maps = "game"
 test_graphics = []
 flags = []
 cases = "all"
-excluded_cases = ["terrace", "grove", "face-sides", "storm"]
+excluded_cases = ["terrace", "grove", "face-sides", "storm", "nobody-dressed"]
 
 # The terrace, map 9, and the grove, map 43, with `--vblank-probe`: the ROM
 # leaves in RAM on which vblank line each of the message window's lines
@@ -108,6 +108,21 @@ maps = [4]
 test_graphics = []
 flags = ["--no-title"]
 cases = []
+excluded_cases = []
+
+# Led by Nobody too, but given a graphic on a map with walkers: its one
+# case sends the hero to the workshop, map 29, where the director's route
+# gives him `People3` 0. With no leader drawn, the hero's block 0 of the
+# sprite bank went to the first walker, as on The Way's E1Map1. In
+# `release` it cannot happen, for the same reason as above. See
+# `tests/test_nobody_dressed.py`.
+[cartridges.nobody-dressed]
+start_map = 4
+party = [14]
+maps = [4, 29]
+test_graphics = []
+flags = ["--no-title"]
+cases = ["nobody-dressed"]
 excluded_cases = []
 
 # Everything that can travel in the `.msu`, travelling there even if it

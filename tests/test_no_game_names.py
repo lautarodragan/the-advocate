@@ -85,6 +85,8 @@ LINE_EXCEPTIONS = {
     # taken: People1 by the actors, People2 and Nobody by the other routes,
     # Object1 by the chest.
     ("test-game/tests/test_routes.py", '("graphic-hero-own", "People3 0",'),
+    # The same case's graphic, given to a hero led by Nobody.
+    ("test-game/tests/test_nobody_dressed.py", 'GRAPHIC = ("People3", 0)'),
 }
 
 # Whole files that may: the fair, map 49 of the test game, walks People3's
