@@ -723,8 +723,11 @@ pub struct Veil {
     /// Whether it has holes —pixels of its colour key—, where the map shows
     /// as it is: see `request::Veil::holed` in Wally.
     pub holed: bool,
-    /// The zoom its shows give it, in percent.
+    /// The zoom it is drawn at, in percent: its shows', unless
+    /// [`veil_window`] fits its repeat to BG3's tilemap.
     pub zoom: i32,
+    /// The zoom its shows give it, in percent.
+    pub shown_zoom: i32,
     /// Its file's size, in RM2k's pixels.
     pub art: (i64, i64),
     /// Where its shows and moves put its centre, in RM2k's pixels of the
@@ -733,6 +736,10 @@ pub struct Veil {
     /// The part of it the console's screen ever shows, on the console's
     /// pixels of the picture scaled to [`Veil::size`]: see [`Veil::seen`].
     pub seen: Rect,
+    /// The smallest shift across that leaves its file the same, in its
+    /// file's pixels, if one shorter than its width does: `cloudsky` is two
+    /// copies of a 320-pixel mist. See [`veil_window`].
+    pub repeat: Option<i64>,
     /// That part, if only it is drawn: a veil too big for BG3's tilemap
     /// over a panorama of the map's own, whose screen never shows more of
     /// it than the tilemap holds. Set by the caller, which knows the map's
@@ -1042,9 +1049,11 @@ pub fn veil_for_map(game_dir: &Path, map: &GameMap) -> Result<Option<Veil>> {
             fades,
             holed,
             zoom,
+            shown_zoom: zoom,
             art: art_size,
             seen: Veil::seen(size, &places),
             places,
+            repeat: repeat_across(&art),
             window: None,
         });
     }
@@ -1068,8 +1077,23 @@ pub const VEIL_BG3: (i64, i64) = (512, 256);
 /// panorama of the map's own is BG3, whose tilemap holds 512x256 and is no
 /// ring, and a veil enlarged past the screen is mostly never seen. The
 /// Way's mist, `cloudsky` at 175 % on map 7, is 896x396 on the console,
-/// and the screen shows 256x224 of it, still in the middle. A veil whose
-/// part does not fit either stays whole, and Wally says it does not fit.
+/// and the screen shows 256x224 of it, still in the middle.
+///
+/// **A part wider than the tilemap, of a picture that repeats across**, is
+/// drawn at the zoom nearest its own whose repeat —or a few of them, that
+/// its width is made of— is the tilemap's width, or a half or a quarter of
+/// it: then the tilemap holds whole repeats, and its own wrap carries the
+/// slide on as far as it goes. The Way's intro,
+/// its map 29, slides `cloudsky` —two copies of a 320-pixel mist— at 250 %
+/// from (500, 141) to (0, 120), and the screen shows 656 of its columns
+/// on the way; at 200 % its repeat is 640 of RM2k's pixels, 512 of the
+/// console's, and the mist slides as far and as fast, a fifth smaller.
+/// Only a zoom that makes the repeat a whole number of pixels, so that it
+/// wraps with no seam, at which the veil still covers the screen wherever
+/// it goes, and whose part fits down.
+///
+/// A veil whose part does not fit either way stays whole, and Wally says
+/// it does not fit.
 pub fn veil_window(veil: &mut Veil) {
     let rounded = |(w, h): (i64, i64)| ((w + 7) / 8 * 8, (h + 7) / 8 * 8);
     let fits = |(w, h): (i64, i64)| w <= VEIL_BG3.0 && h <= VEIL_BG3.1;
@@ -1079,7 +1103,63 @@ pub fn veil_window(veil: &mut Veil) {
     let (_, _, w, h) = veil.seen;
     if fits(rounded((w, h))) {
         veil.window = Some(veil.seen);
+        return;
     }
+    let Some(repeat) = veil.repeat else {
+        return;
+    };
+    // Any whole number of repeats that the file's width is made of repeats
+    // too, taken to the zoom that makes it `VEIL_BG3.0 / k` of the
+    // console's pixels: five fourths of that on RM2k's screen.
+    let repeats = (1..=veil.art.0 / repeat)
+        .map(|n| n * repeat)
+        .filter(|r| veil.art.0 % r == 0);
+    let zooms = repeats.flat_map(|r| {
+        [1, 2, 4].into_iter().filter_map(move |k| {
+            let rm = VEIL_BG3.0 * RM_WIDTH / WIDTH / k;
+            (rm * 100 % r == 0).then_some(rm * 100 / r)
+        })
+    });
+    let best = zooms
+        .filter(|&zoom| (1..=i64::from(PICTURE_ZOOM_MAX)).contains(&zoom))
+        .filter(|&zoom| {
+            let (zw, zh) = (zoomed(veil.art.0, zoom), zoomed(veil.art.1, zoom));
+            zw * 100 == veil.art.0 * zoom
+                && veil.places.iter().all(|&(x, y)| {
+                    let (x0, y0) = (i64::from(x) - zw / 2, i64::from(y) - zh / 2);
+                    x0 <= 0 && y0 <= 0 && x0 + zw >= RM_WIDTH && y0 + zh >= RM_HEIGHT
+                })
+        })
+        .filter_map(|zoom| {
+            let zoom = i32::try_from(zoom).ok()?;
+            let size = Veil::size_at(veil.art, zoom);
+            let seen = Veil::seen(size, &veil.places);
+            (size.0 * size.1 <= VEIL_AREA_MAX && fits(rounded((VEIL_BG3.0, seen.3))))
+                .then_some((zoom, size, seen))
+        })
+        .min_by_key(|&(zoom, _, _)| (zoom - veil.zoom).abs());
+    if let Some((zoom, size, seen)) = best {
+        veil.zoom = zoom;
+        veil.size = size;
+        // One repeat from the picture's left edge: column `x` of the layer
+        // is column `x` of the picture, and of every repeat after it.
+        veil.seen = (0, seen.1, VEIL_BG3.0, seen.3);
+        veil.window = Some(veil.seen);
+    }
+}
+
+/// The smallest shift across, shorter than its width, that leaves every
+/// pixel of `art` the same, wrapping at its right edge: the width of what
+/// it repeats.
+fn repeat_across(art: &rm2k_render::Picture) -> Option<i64> {
+    let (w, h) = (art.width, art.height);
+    (1..w).filter(|p| w % p == 0).find_map(|p| {
+        let same = (0..h).all(|y| {
+            let row = &art.rgba[y * w * 4..(y + 1) * w * 4];
+            row[..(w - p) * 4] == row[p * 4..]
+        });
+        same.then_some(p as i64)
+    })
 }
 
 /// Whether a big picture is taken wherever it is shown, or only over a
@@ -2423,13 +2503,24 @@ mod tests {
         rm2k_render::picture::write_png(&dir.join("Picture/Night1.png"), &small).unwrap();
         assert!(veil_for_map(&dir, &map(fade(1))).unwrap().is_none());
 
-        // The Way's mist, `cloudsky`, 640x242. On map 7 at 175 %, still in
-        // the middle of the screen: 896x396 on the console, more than BG3's
-        // tilemap holds, of which the screen shows 256x224.
-        let mist = |zoom: i32, x: i32, y: i32, to: Option<(i32, i32)>| {
+        // The Way's mist, `cloudsky`, 640x242: two copies of a 320-pixel
+        // mist side by side. On map 7 at 175 %, still in the middle of the
+        // screen: 896x396 on the console, more than BG3's tilemap holds, of
+        // which the screen shows 256x224.
+        let mut cloudsky = rm2k_render::Picture::transparent(640, 242);
+        for (i, px) in cloudsky.rgba.chunks_exact_mut(4).enumerate() {
+            let (x, y) = (i % 640 % 320, i / 640);
+            px.copy_from_slice(&[(x * 7 % 256) as u8, (y % 256) as u8, 128, 255]);
+        }
+        rm2k_render::picture::write_png(&dir.join("Picture/Mist.png"), &cloudsky).unwrap();
+        // And one that does not repeat.
+        let mut fog = cloudsky.clone();
+        fog.rgba[0] ^= 1;
+        rm2k_render::picture::write_png(&dir.join("Picture/Fog.png"), &fog).unwrap();
+        let mist = |name: &str, zoom: i32, x: i32, y: i32, to: Option<(i32, i32)>| {
             let mut out = vec![c(
                 SHOW_PICTURE,
-                "Clouds",
+                name,
                 &[19, 0, x, y, 0, zoom, 70, 0, 100, 100, 100, 100, 0, 0],
             )];
             if let Some((tx, ty)) = to {
@@ -2443,12 +2534,13 @@ mod tests {
             }
             out
         };
-        let mut still = veil_for_map(&dir, &map(mist(175, 160, 120, None)))
+        let mut still = veil_for_map(&dir, &map(mist("Mist", 175, 160, 120, None)))
             .unwrap()
             .expect("a veil");
         assert_eq!((still.size, still.seen), ((896, 396), (320, 86, 256, 224)));
+        assert_eq!(still.repeat, Some(320));
         veil_window(&mut still);
-        assert_eq!(still.window, Some((320, 86, 256, 224)));
+        assert_eq!((still.zoom, still.window), (175, Some((320, 86, 256, 224))));
         // The scroll is counted from the window's corner: centred, the
         // screen starts at it.
         let Place::Veil { half, .. } = still.entry().place else {
@@ -2456,15 +2548,32 @@ mod tests {
         };
         assert_eq!(half, (448 - 320, 198 - 86));
         // On map 29 at 250 %, slid 500 pixels left: 656 across, which the
-        // tilemap does not hold, so it is left whole and Wally says why.
-        let mut slid = veil_for_map(&dir, &map(mist(250, 500, 141, Some((0, 120)))))
+        // tilemap does not hold. It repeats every 320 pixels, so it is drawn
+        // at 200 %, where that is the tilemap's 512, one repeat from its
+        // left edge, and as far down as the screen goes on it.
+        let slide = |name| mist(name, 250, 500, 141, Some((0, 120)));
+        let mut slid = veil_for_map(&dir, &map(slide("Mist")))
             .unwrap()
             .expect("a veil");
         assert_eq!((slid.size, slid.seen), ((1280, 565), (240, 151, 656, 243)));
         veil_window(&mut slid);
-        assert_eq!(slid.window, None);
+        assert_eq!(
+            (slid.zoom, slid.size, slid.window),
+            (200, (1024, 452), Some((0, 95, 512, 243)))
+        );
+        let Place::Veil { half, .. } = slid.entry().place else {
+            panic!("a veil's entry");
+        };
+        assert_eq!(half, (512, 226 - 95));
+        // One that does not repeat stays whole, and Wally says why.
+        let mut fog = veil_for_map(&dir, &map(slide("Fog")))
+            .unwrap()
+            .expect("a veil");
+        assert_eq!(fog.repeat, None);
+        veil_window(&mut fog);
+        assert_eq!((fog.zoom, fog.window), (250, None));
         // And one the tilemap holds whole is drawn whole.
-        let mut whole = veil_for_map(&dir, &map(mist(100, 160, 120, None)))
+        let mut whole = veil_for_map(&dir, &map(mist("Mist", 100, 160, 120, None)))
             .unwrap()
             .expect("a veil");
         veil_window(&mut whole);

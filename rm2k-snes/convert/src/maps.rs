@@ -1512,6 +1512,13 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
                 "at 50 % where RM2k shows it at {} %",
                 100 - v.transparency
             )];
+            if v.zoom != v.shown_zoom {
+                lost.push(format!(
+                    "at {} % where RM2k shows it at {} %, so that its repeat across is what \
+                     BG3's tilemap holds",
+                    v.zoom, v.shown_zoom
+                ));
+            }
             if v.fades {
                 lost.push(
                     "hidden, then at half halfway through a fade RM2k makes smooth".to_string(),
