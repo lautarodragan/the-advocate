@@ -37,6 +37,7 @@ pub mod route;
 pub mod stage;
 pub mod troops;
 pub mod windows;
+pub mod zooms;
 
 pub use fail::{Bad, Result};
 pub use game::Game;
@@ -280,6 +281,12 @@ impl Request {
                 .map(|(m, e, p, n)| ((*m, *e, *p), n.clone()))
                 .collect(),
             systems: a.systems.clone(),
+            pictures: game::PictureSizes(
+                a.picture_sizes
+                    .iter()
+                    .map(|(n, w, h)| (n.to_lowercase(), (*w, *h)))
+                    .collect(),
+            ),
             counters: a
                 .counters
                 .iter()

@@ -10,7 +10,7 @@
 //! * [`fullscreen`]: a picture that fills the screen at 8 bits a pixel,
 //!   as unique tiles, a palette and a tilemap —the title, the Game Over—;
 //! * [`show_picture`]: the picture of a `ShowPicture`, where it lands and
-//!   its fifteen colours;
+//!   its fifteen colours —[`enlarge`], over 100 %—;
 //! * [`background`]: the picture of a `ShowPicture` too big for the
 //!   sprites, as a 4bpp layer with a few palettes, and —[`mode7`]— the
 //!   same layer as a mode 7 texture, for a `MovePicture` that zooms it;
@@ -31,6 +31,7 @@
 pub mod animation;
 pub mod background;
 pub mod composite;
+pub mod enlarge;
 pub mod fail;
 pub mod fullscreen;
 pub mod mode7;

@@ -815,9 +815,15 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     let mut common_bigs = Vec::new();
     for c in &scan_answer.commons_pictures {
         let n = c.common;
+        // A common event's run over any map: over 100 %, none —see
+        // `pictures::big_anywhere`—.
+        let anywhere: Vec<pictures::Key> = pictures::keys(&c.pictures)
+            .into_iter()
+            .filter(pictures::big_anywhere)
+            .collect();
         let bigs = pictures::big_for_map(
             &game.game_dir,
-            &pictures::keys(&c.pictures),
+            &anywhere,
             &c.zooms,
             &c.slides,
             &format!("common event {n}"),

@@ -22,6 +22,7 @@ use ditto::schema;
 use rm2k_project::outln;
 use rm2k_project::windows::WindowBackground;
 use rm2k_project::Project;
+use rm2k_snes_events::game::PictureSizes;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -146,8 +147,14 @@ impl Command {
     }
 }
 
-pub fn commands(raw: &[schema::EventCommand]) -> Vec<Command> {
-    raw.iter().map(Command::from_dump).collect()
+/// The commands of a page or a common event, with the zoom of each
+/// picture that grows settled, as the event compiler settles it: see
+/// `zooms` in rm2k-snes-events.
+pub fn commands(raw: &[schema::EventCommand], pictures: &PictureSizes) -> Vec<Command> {
+    rm2k_snes_events::zooms::settled(raw, &|name| pictures.of(name))
+        .iter()
+        .map(Command::from_dump)
+        .collect()
 }
 
 /// An event page, with what the converter reads of it.
@@ -341,6 +348,8 @@ pub fn decorate_translucent(t: &Translucent, name: &str, map_id: i32, x: i32, y:
 pub struct Game {
     /// The original game's folder, where the pictures and the music are.
     pub game_dir: PathBuf,
+    /// The size of each of its pictures: see [`commands`].
+    pub picture_sizes: PictureSizes,
     /// The RTP, where what the game does not ship is looked for: the
     /// converter sets it, and the stages it calls get it as `--rtp-dir`.
     pub rtp_dir: Option<PathBuf>,
@@ -567,7 +576,8 @@ impl Game {
             &project.build().join("patches-manual"),
         )?;
         let dump = Dump::open(&dump_path)?;
-        let db = database(&dump, &forks)?;
+        let picture_sizes = crate::pictures::sizes(game_dir);
+        let db = database(&dump, &forks, &picture_sizes)?;
         let mut tree = Tree::default();
         for node in dump.tree()?.maps {
             tree.rules.insert(node);
@@ -588,6 +598,7 @@ impl Game {
             mode: std::env::var("TRANSLUCENT_MODE").unwrap_or_else(|_| "baked".to_string()),
         };
         Ok(Game {
+            picture_sizes,
             game_dir: rm2k_project::absolute(game_dir),
             rtp_dir: None,
             dump: dump_path,
@@ -863,7 +874,7 @@ impl Game {
                                 animation_type: p.animation_type.to_i32(),
                                 translucent: p.translucent,
                                 trigger: p.trigger.to_i32(),
-                                commands: commands(&p.event_commands),
+                                commands: commands(&p.event_commands, &self.picture_sizes),
                                 switches_off: rm2k_rules::reach::page_switches_off(p),
                             }
                         })
@@ -956,7 +967,7 @@ impl Game {
     }
 }
 
-fn database(dump: &Dump, forks: &Forks) -> Result<Database> {
+fn database(dump: &Dump, forks: &Forks, pictures: &PictureSizes) -> Result<Database> {
     let mut db = Database::default();
     for a in dump.section::<Vec<schema::Actor>>("actors")? {
         db.actors.insert(a.id, a);
@@ -980,7 +991,10 @@ fn database(dump: &Dump, forks: &Forks) -> Result<Database> {
             Troop {
                 members: members.iter().map(|m| m.enemy_id).collect(),
                 positions: members.iter().map(|m| (m.x, m.y)).collect(),
-                pages: pages.iter().map(|p| commands(&p.event_commands)).collect(),
+                pages: pages
+                    .iter()
+                    .map(|p| commands(&p.event_commands, pictures))
+                    .collect(),
             },
         );
     }
@@ -988,7 +1002,8 @@ fn database(dump: &Dump, forks: &Forks) -> Result<Database> {
         db.terrain_backdrops.insert(t.id, t.background_name.clone());
     }
     for c in dump.section::<Vec<schema::CommonEvent>>("commonevents")? {
-        db.common_events.insert(c.id, commands(&c.event_commands));
+        db.common_events
+            .insert(c.id, commands(&c.event_commands, pictures));
         if c.trigger.to_i32() == rm2k_snes_events::codes::TRIGGER_AUTOSTART && c.switch_flag {
             db.autostart_commons.insert(c.id, c.switch_id);
         }

@@ -1,0 +1,222 @@
+{
+  "chipset_id": 1,
+  "width": 40,
+  "height": 30,
+  "events": [
+    {
+      "id": 1,
+      "name": "Director",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": false,
+              "switch_b": false,
+              "variable": true,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "variable_id": 2400,
+            "variable_value": 1
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "Wait",
+              "parameters": [
+                5
+              ]
+            },
+            {
+              "code": "ShowPicture",
+              "string": "Caption",
+              "parameters": [
+                3,
+                0,
+                160,
+                120,
+                0,
+                10,
+                0,
+                1,
+                100,
+                100,
+                100,
+                100,
+                0,
+                0
+              ]
+            },
+            {
+              "code": "MovePicture",
+              "parameters": [
+                3,
+                0,
+                160,
+                120,
+                0,
+                150,
+                0,
+                0,
+                100,
+                100,
+                100,
+                100,
+                0,
+                0,
+                20,
+                1
+              ]
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                10
+              ]
+            },
+            {
+              "code": "MovePicture",
+              "parameters": [
+                3,
+                0,
+                160,
+                120,
+                0,
+                400,
+                100,
+                0,
+                100,
+                100,
+                100,
+                100,
+                0,
+                0,
+                5,
+                1
+              ]
+            },
+            {
+              "code": "ErasePicture",
+              "parameters": [
+                3
+              ]
+            },
+            {
+              "code": "ControlVars",
+              "parameters": [
+                0,
+                2400,
+                2400,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "condition": {
+            "flags": {
+              "switch_a": false,
+              "switch_b": false,
+              "variable": true,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "variable_id": 2400,
+            "variable_value": 2
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "TintScreen",
+              "parameters": [
+                0,
+                0,
+                0,
+                100,
+                0,
+                0
+              ]
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                5
+              ]
+            },
+            {
+              "code": "ShowPicture",
+              "string": "Gondola",
+              "parameters": [
+                7,
+                0,
+                160,
+                120,
+                0,
+                300,
+                0,
+                1,
+                100,
+                100,
+                100,
+                100,
+                0,
+                0
+              ]
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                20
+              ]
+            },
+            {
+              "code": "ErasePicture",
+              "parameters": [
+                7
+              ]
+            },
+            {
+              "code": "TintScreen",
+              "parameters": [
+                100,
+                100,
+                100,
+                100,
+                0,
+                0
+              ]
+            },
+            {
+              "code": "ControlVars",
+              "parameters": [
+                0,
+                2400,
+                2400,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

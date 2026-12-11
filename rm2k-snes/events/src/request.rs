@@ -66,6 +66,10 @@ pub struct Asked {
     pub common_sets: Vec<CommonSet>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub systems: Vec<String>,
+    /// The size of each picture file of the game's, `(name, width,
+    /// height)`: see `Patches::pictures`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub picture_sizes: Vec<(String, i64, i64)>,
     // What only `compile` reads, but for `counters`, `cases`,
     // `messages_step` and `test_switch`, which the scan reads too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
