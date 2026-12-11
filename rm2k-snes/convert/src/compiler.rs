@@ -222,6 +222,19 @@ impl<'a> Compiler<'a> {
             common_pictures: self.common_pictures.clone(),
             common_sets: self.common_sets.clone(),
             systems: self.systems.clone(),
+            // The pictures' sizes, by which the compiler settles a picture
+            // that grows as the converter's `Game` settled it.
+            picture_sizes: {
+                let mut sizes: Vec<(String, i64, i64)> = self
+                    .game
+                    .picture_sizes
+                    .0
+                    .iter()
+                    .map(|(n, &(w, h))| (n.clone(), w, h))
+                    .collect();
+                sizes.sort();
+                sizes
+            },
             // And the counters, so a counter's digits are its and not
             // pictures: without them its body is pasted where it is
             // called, and its twenty `ShowPicture`s of a digit would ask
