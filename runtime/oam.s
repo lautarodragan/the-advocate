@@ -180,7 +180,12 @@ queued:
 drain:
     lda #VQ_PER_FRAME
     sta vq_cap
+    ; With the screen off every pose fits wherever the beam is: without
+    ; this `vram_drain` would ask the clock, find it on the screen's lines,
+    ; upload nothing, and this would loop for ever.
+    inc vb_forced
     jsl f:vram_drain + FAST
+    stz vb_forced
     bra again
 ready:
     rts
