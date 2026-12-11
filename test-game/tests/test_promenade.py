@@ -55,16 +55,19 @@ def animation_ticks(sess):
 
 # Water steps every 24 of those ticks, the animated tiles every 6:
 # `WATER_FRAMES_SLOW` and `ANIMATED_FRAMES` in rm2k-snes-mapdata's `engine.rs`.
+# On the water's period both are in one phase.
 WATER = 24
-ANIMATED = 6
 
 # The case, where it lands, the pad, the pixels walked when it is looked at,
 # and the one of those where an animation steps, with its period.
 WALKING = (
     # By the pond: the water steps between 50 and 52.
     ("walking-water", PROMENADE, "left", (40, 50, 52, 54), (52, WATER)),
-    # Down towards the row of animated tiles: they step at 60.
-    ("walking-animated", PROMENADE, "down", (54, 56, 58, 60), (60, ANIMATED)),
+    # Down towards the row of animated tiles: they step at 60. On the
+    # water's period, which the pond on the screen steps by too: on the
+    # animated tiles' alone the pond came out in any of four phases, as the
+    # tester's menus took longer —the greenhouse's group, 2026-12-11—.
+    ("walking-animated", PROMENADE, "down", (54, 56, 58, 60), (60, WATER)),
     # On the yard, the camera halfway through its scroll, both ways.
     ("walking-right", YARD, "right", (40, 60, 80), None),
     ("walking-down", YARD, "down", (40, 60, 80), None),
