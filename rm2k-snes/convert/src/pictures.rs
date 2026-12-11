@@ -43,6 +43,7 @@ use rm2k_snes_events::codes::{
     CHANGE_PBG, ERASE_PICTURE, INPUT_NUMBER, MOVE_PICTURE, SHOW_CHOICE, SHOW_MESSAGE, SHOW_PICTURE,
     TINT_SCREEN,
 };
+use rm2k_snes_events::game::PictureSizes;
 use rm2k_snes_events::registry::PictureKey;
 use rm2k_snes_events::request::{BackgroundPlane, Picture, Place};
 use rm2k_snes_mapdata::request::{self, PictureImage};
@@ -162,6 +163,39 @@ impl Cropped {
 pub fn path_of(game_dir: &Path, name: &str) -> Option<PathBuf> {
     crate::resources::find(&[game_dir], "Picture", name, &[".png"])
         .map(|p| rm2k_project::absolute(&p))
+}
+
+/// The size of every picture file of the game's, by its name in
+/// lowercase: what the event compiler settles a picture that grows by —see
+/// `zooms` in rm2k-snes-events—. From the PNGs' headers, as
+/// [`path_of`] finds them: in the game's `Picture` folder, whatever its
+/// case. A file whose header does not read is left out.
+pub fn sizes(game_dir: &Path) -> PictureSizes {
+    let mut out = std::collections::HashMap::new();
+    let Ok(entries) = std::fs::read_dir(game_dir) else {
+        return PictureSizes(out);
+    };
+    for entry in entries.flatten() {
+        if entry.file_name().to_string_lossy().to_lowercase() != "picture" {
+            continue;
+        }
+        let Ok(files) = std::fs::read_dir(entry.path()) else {
+            continue;
+        };
+        for file in files.flatten() {
+            let path = file.path();
+            let is_png = path
+                .extension()
+                .is_some_and(|e| e.to_string_lossy().eq_ignore_ascii_case("png"));
+            let Some(stem) = path.file_stem().map(|s| s.to_string_lossy().to_lowercase()) else {
+                continue;
+            };
+            if let (true, Ok(size)) = (is_png, png_size(&path)) {
+                out.entry(stem).or_insert(size);
+            }
+        }
+    }
+    PictureSizes(out)
 }
 
 /// A PNG's width and height, from its header.
@@ -941,6 +975,22 @@ pub fn veil_for_map(game_dir: &Path, map: &GameMap) -> Result<Option<Veil>> {
         return Ok(None);
     }
     Ok(found.pop())
+}
+
+/// Whether a big picture is taken wherever it is shown, or only over a
+/// black screen —see [`over_black`]—: one enlarged past 100 % only there.
+///
+/// A big picture hides the map —see the book's "What large pictures do not
+/// model"—, and what games show over 100 % on a map is mostly laid over
+/// it: The Way's mist, `cloudsky`, at 135 to 290 % and translucent on six
+/// maps, its forests' foregrounds at 140 %, its shadows at 110 %. Until
+/// the console enlarged pictures, on 2026-12-11, none of those was shown
+/// and the map was seen without them; taken as big pictures, those maps
+/// went black under a mist or a foreground. Over black nothing is hidden.
+/// The mist is `the-way-the-mist-pictures-are-not-drawn`, a layer of its
+/// own over the map. A small one over 100 % goes in the sprites as any.
+pub fn big_anywhere(key: &Key) -> bool {
+    key.zoom <= 100
 }
 
 /// The pictures `map`'s pages show **over a black screen**, by number and

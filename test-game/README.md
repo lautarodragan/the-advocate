@@ -72,7 +72,9 @@ with two events standing on each, where every one whose trigger matches
 fires. And the counters, the clearing's field with bars of one, two, three
 and four counter tiles and a keeper behind each, whom the action key
 reaches across up to three, and a plank above the hero that is a counter
-beside one that is not, which a director swaps. And a common event that shows a box with escapes the console
+beside one that is not, which a director swaps. And the greenhouse, the
+gallery's grass again, where a caption grows out of a point and a gondola
+is shown at 300 % over a screen tinted black. And a common event that shows a box with escapes the console
 cannot show, which it drops and the build lists, one that changes the
 map's ChipSet, which it drops too, and one with letters outside ASCII,
 which it draws or shows plain. And a case that puts six small pictures
@@ -722,6 +724,9 @@ graphics a route changes to— on the yard:
                         the screen scrolled, a sunrise's tone from black,
                         the waves under a box, and the yard left the same
                         after one
+    test_grown_pictures.py  on the greenhouse, a picture that grows, shown
+                        at the size it is seen best at, and one at 300 %,
+                        enlarged when converting
     test_pan_axes.py    `PanScreen` against RM2k's model, the camera tick
                         by tick: an up without a wait and a right are one
                         diagonal, two on one axis add up at the last speed,

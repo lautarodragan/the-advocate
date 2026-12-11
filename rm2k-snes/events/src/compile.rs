@@ -3660,8 +3660,8 @@ pub const PICTURE_MOVES: u8 = 0x80;
 
 /// Whether the parameters of a `ShowPicture` or a `MovePicture` fall within
 /// what the console's pictures know how to do: no rotation nor waves, the
-/// saturation neutral, a zoom that shrinks, and a tone the tint's tables
-/// cover.
+/// saturation neutral, a zoom up to [`PICTURE_ZOOM_MAX`], and a tone the
+/// tint's tables cover.
 ///
 /// The indices come from easyrpg-player's `CommandShowPicture` and
 /// `CommandMovePicture`, **not from memory**: the color and the saturation
@@ -3678,6 +3678,12 @@ const EFFECT_NONE: i32 = 0;
 const EFFECT_WAVE: i32 = 2;
 const WAVE_MAX: i32 = 10;
 
+/// The highest zoom a picture is shown at: `ZOOM_MAX` in rm2k-snes-images'
+/// `show_picture`, which draws it —over 100 enlarged, as RM2k enlarges
+/// it—. Since 2026-12-11; until then the console only shrank pictures, and
+/// one shown over 100 % was not shown.
+pub const PICTURE_ZOOM_MAX: i32 = 2000;
+
 /// What the console shows at all, in one plane or the other: [`picture_fits`]
 /// and, for the big ones in the background layer, any saturation —the
 /// tint's tables already do it— and the wave effect, which is a scroll per
@@ -3687,7 +3693,7 @@ const WAVE_MAX: i32 = 10;
 fn picture_shows(p: &[i32], zoom_min: i32) -> bool {
     p.len() >= 14
         && (0..=1).contains(&p[1]) // position by constant or by variable
-        && (zoom_min..=100).contains(&p[5]) // the zoom, which only shrinks
+        && (zoom_min..=PICTURE_ZOOM_MAX).contains(&p[5]) // the zoom
         && (0..=100).contains(&p[6]) // the transparency
         && (0..=200).contains(&p[11]) // the saturation
         && (p[12] == EFFECT_NONE || (p[12] == EFFECT_WAVE && (0..=WAVE_MAX).contains(&p[13])))
@@ -12312,13 +12318,16 @@ mod tests {
     }
 
     #[test]
-    fn rotating_or_enlarging_is_not_a_picture() {
+    fn rotating_is_not_a_picture_and_enlarging_is() {
         let mut spin = picture(1, "x", 0, (0, 0), false, 100, 0);
         spin.parameters[12] = 1;
         let mut big = picture(1, "x", 0, (0, 0), false, 150, 0);
         big.parameters[12] = 0;
         assert!(picture_key(&spin).is_none());
-        assert!(picture_key(&big).is_none());
+        assert_eq!(picture_key(&big).map(|k| k.zoom), Some(150));
+        let mut past = big.clone();
+        past.parameters[5] = PICTURE_ZOOM_MAX + 1;
+        assert!(picture_key(&past).is_none());
     }
 
     #[test]

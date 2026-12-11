@@ -190,6 +190,20 @@ pub struct Patches {
     /// switches to. Empty is a cartridge that does not switch, and then the
     /// command does not compile.
     pub systems: Vec<String>,
+    /// The size of each picture of the game's: what a picture that grows
+    /// is settled by —see [`crate::zooms`]—.
+    pub pictures: PictureSizes,
+}
+
+/// The size of each picture file of the game's, its width and height, by
+/// its name in lowercase: RM2k finds a file without minding its case.
+#[derive(Debug, Clone, Default)]
+pub struct PictureSizes(pub HashMap<String, (i64, i64)>);
+
+impl PictureSizes {
+    pub fn of(&self, name: &str) -> Option<(i64, i64)> {
+        self.0.get(&name.to_lowercase()).copied()
+    }
 }
 
 /// See [`Patches::menus`].
@@ -294,12 +308,14 @@ fn sound(s: &schema::Sound) -> Sound {
 }
 
 /// The commands of a page or a common event, with its boxes rebuilt if
-/// `boxes` says so.
+/// `boxes` says so, and the zoom of each picture that grows settled —see
+/// [`crate::zooms`]— with the sizes of `pictures`.
 pub fn commands(
     raw: &[schema::EventCommand],
     boxes: Option<&HashMap<Vec<String>, Vec<Vec<String>>>>,
+    pictures: &PictureSizes,
 ) -> Vec<Command> {
-    let raw: Vec<Command> = raw
+    let raw: Vec<Command> = crate::zooms::settled(raw, &|name| pictures.of(name))
         .iter()
         .map(|c| Command {
             code: c.code.to_i32(),
@@ -383,7 +399,11 @@ impl Game {
                         trigger: c.trigger.to_i32(),
                         switch_flag: c.switch_flag,
                         switch_id: c.switch_id,
-                        commands: commands(&c.event_commands, Some(&patches.boxes)),
+                        commands: commands(
+                            &c.event_commands,
+                            Some(&patches.boxes),
+                            &patches.pictures,
+                        ),
                     },
                 )
             })
@@ -402,7 +422,7 @@ impl Game {
                         .iter()
                         .map(|p| TroopPage {
                             condition: p.condition.clone(),
-                            commands: commands(&p.event_commands, None),
+                            commands: commands(&p.event_commands, None, &patches.pictures),
                         })
                         .collect(),
                 )
@@ -668,7 +688,11 @@ impl Game {
                                 {
                                     exit_left_out_box()
                                 } else {
-                                    commands(&p.event_commands, Some(&self.patches.boxes))
+                                    commands(
+                                        &p.event_commands,
+                                        Some(&self.patches.boxes),
+                                        &self.patches.pictures,
+                                    )
                                 },
                                 route: p
                                     .move_route
