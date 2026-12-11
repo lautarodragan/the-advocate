@@ -301,6 +301,14 @@ no_start:
     plb
     lda #1
     sta menu_open
+    ; And the map's objects out of the OAM, as the pause menu takes them
+    ; out —`menu_exp_paint`—: the screen shows none, but the PPU still
+    ; evaluates them, and a crowded map would go on raising the counts the
+    ; screen shows. `build_oam` writes them again on the map's next frame.
+    lda #$80
+    sta INIDISP                 ; the screen goes off anyway, in `dbg_upload`
+    jsl f:oam_hide + FAST
+    CALL0 push_oam
     jsl f:debug_screen
     lda pad
     sta pad_prev
