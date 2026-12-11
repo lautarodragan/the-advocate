@@ -56,6 +56,16 @@ pub fn number(text: &str) -> Option<i64> {
 /// Labels inside a `.proc` come out as `proc::label`. `ld65` writes the
 /// values as unsigned 32 bits, so a negative constant is given back its sign.
 pub fn symbols(text: &str) -> BTreeMap<String, i64> {
+    of_kinds(text, &["lab", "equ"])
+}
+
+/// The labels alone, as [`symbols`]: what is at an address, without the
+/// equates whose values happen to look like one.
+pub fn labels(text: &str) -> BTreeMap<String, i64> {
+    of_kinds(text, &["lab"])
+}
+
+fn of_kinds(text: &str, kinds: &[&str]) -> BTreeMap<String, i64> {
     let mut scopes: HashMap<String, (String, Option<String>)> = HashMap::new();
     for c in records(text, "scope") {
         if let Some(id) = c.get("id") {
@@ -70,8 +80,10 @@ pub fn symbols(text: &str) -> BTreeMap<String, i64> {
     }
     let mut table = BTreeMap::new();
     for c in records(text, "sym") {
-        let kind = c.get("type").map(String::as_str);
-        if !matches!(kind, Some("lab") | Some("equ")) {
+        if !c
+            .get("type")
+            .is_some_and(|kind| kinds.contains(&kind.as_str()))
+        {
             continue;
         }
         let (Some(name), Some(val)) = (c.get("name"), c.get("val")) else {
@@ -127,5 +139,9 @@ mod tests {
         assert_eq!(table["enc_random"], 0x19FDD);
         assert_eq!(table["battle_run::wait"], 0x1993E);
         assert_eq!(table["PICTURE_X"], -13);
+        assert_eq!(
+            labels(text).keys().collect::<Vec<_>>(),
+            ["battle_run::wait", "enc_random"]
+        );
     }
 }
