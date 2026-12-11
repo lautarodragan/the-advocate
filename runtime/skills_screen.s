@@ -683,21 +683,25 @@ no:
     ldy #CM_BG1_VRAM
     lda #^sk_border_tiles
     jsr cm_dma_vram
-    ; Every object below the screen, and the high table at zero.
+    ; Every object off the screen's left edge, X -128 with the ninth bit
+    ; of the high table, which is off every line the PPU evaluates whatever
+    ; OBSEL the screen was opened with: see `cm_oam`. Not at Y 224, which
+    ; Mesen2 and bsnes's accurate PPU evaluate.
     stz OAMADDL
     stz OAMADDL + 1
     ldx #128
+    lda #$80
 hidden:
-    stz OAMDATA
-    lda #224
+    sta OAMDATA                 ; X, and Y, which does not matter
     sta OAMDATA
     stz OAMDATA
     stz OAMDATA
     dex
     bne hidden
+    lda #$55
     ldx #32
 high:
-    stz OAMDATA
+    sta OAMDATA
     dex
     bne high
     lda #(CM_BG1_VRAM / $1000)  ; BG2 from word 0, BG1 from its tiles

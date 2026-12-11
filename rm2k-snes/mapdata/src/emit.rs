@@ -2509,9 +2509,13 @@ impl Rest<'_> {
         // The whole OAM the shop opens with: each member's twelve objects,
         // three across by four down with palette `i` over every layer, the
         // four arrows and the rest below the screen, and the high table at
-        // zero —x below 256, all small—. See `ti_party_open`.
+        // zero —x below 256, all small—. See `ti_party_open`. Below the
+        // screen is y 248, where an 8x8 object is on no line the PPU
+        // evaluates: 224 is, in Mesen2 and bsnes's accurate PPU
+        // —`TI_PARTY_HIDDEN` in the runtime's shop_party.s, which says the
+        // same—.
         let mut oam = Vec::new();
-        let hidden = |oam: &mut Vec<u8>| oam.extend([0, 224, 0, 0]);
+        let hidden = |oam: &mut Vec<u8>| oam.extend([0, 248, 0, 0]);
         for i in 0..t.n("TI_PARTY_MEMBERS") {
             for j in 0..12 {
                 oam.push((t.n("TI_PARTY_X0") + t.n("TI_PARTY_STEP") * i + 8 * (j % 3)) as u8);

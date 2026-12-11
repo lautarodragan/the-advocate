@@ -648,6 +648,46 @@ def test_the_state_s_page_shows_the_counts_and_a_zeroes_one():
     assert counts(s) == (123, 0)
 
 
+
+def flagged(s, obsel):
+    """The lines of the OAM the ROM left in its shadow —the one the next
+    vblank uploads, or, on a screen that uploads none, the one it did— that
+    any emulator would flag, line 224 included: see `FLAGGED_LINES` in
+    `ppu_objects`. As (line, objects, slivers)."""
+    oam = s.console.ram(s.symbol("oam"), 512)
+    high = s.console.ram(s.symbol("oam_high"), 32)
+    counts = ppu_objects.per_line(ppu_objects.objects(oam, high, obsel),
+                                  lines=ppu_objects.FLAGGED_LINES)
+    return [(line, n, sl) for line, n, sl, _ in ppu_objects.over(counts)]
+
+
+def test_the_counts_stay_still_where_nothing_crowds(core):
+    """taro, on 2026-12-10, in Vampires Dawn on Mesen2: `Range over` went up
+    one a frame on the map, on the pause menu and with the debug screen up,
+    with nothing crowded on any of them. Every OAM hid its unused objects
+    at Y 224, which Mesen2 and bsnes's accurate PPU evaluate —for line
+    225, which is not shown— and the cores here do not: a hundred objects
+    in range on it. Here, on the outfitter's map, its pause menu and the
+    debug screen over it, no line of the OAM goes over with line 224
+    counted, and the counts do not move. The accurate PPU's count is
+    `test_the_state_s_page_reads_the_map_with_three_seeks`'s."""
+    s = on_the_map(core=core)
+    menu = s.symbol("SLOT_VRAM") // 0x2000      # `menu_exp_paint`'s OBSEL
+    before = counts(s)
+    s.run(10)
+    assert flagged(s, obsel(s, OUTFITTER)) == [], "on the map"
+    run_hardware(s.console, *OPEN_MENU)
+    assert flagged(s, menu) == [], "on the pause menu"
+    run_hardware(s.console, *TO_DEBUG)
+    step(s.console, "a")
+    assert flagged(s, menu) == [], "on the debug screen"
+    at = counts(s)
+    run_hardware(s.console, FRAMES)
+    assert counts(s) == at == before, (
+        "the counts moved: %s on the map, %s on the screen, %s after %d "
+        "frames of it" % (before, at, counts(s), FRAMES))
+
+
 # --- the map the hero is on ----------------------------------------------------
 #
 # Under the state's rows, out of the cursor's reach: `Map 0054: Outfitter`.
@@ -727,12 +767,18 @@ def test_the_state_s_page_says_which_map_the_hero_is_on(core):
                     "build it from its source —see `rm2k-snes/harness/cores/`— "
                     "and point AUDIT_CORE at it" % AUDIT)
 def test_the_state_s_page_reads_the_map_with_three_seeks():
-    """Into the state's page, three seeks and the counts' one: where the
-    map's record is, the record —its name, and its letters right after—,
-    and the page's own block; and the `0` of its counts. The map's letters
-    are not read one at a time, a seek each, which is what
-    `test_a_step_reads_its_letters_with_one_seek` keeps away from the other
-    pages."""
+    """Into the state's page, three seeks: where the map's record is, the
+    record —its name, and its letters right after—, and the page's own
+    block. The map's letters are not read one at a time, a seek each,
+    which is what `test_a_step_reads_its_letters_with_one_seek` keeps away
+    from the other pages.
+
+    Until 2026-12-10 this counted a fourth, which it said was the `0` of
+    the counts: it was a digit of a count that climbed every frame on this
+    core, whose accurate PPU evaluates line 224, where every OAM hid its
+    objects —`test_the_counts_stay_still_where_nothing_crowds`—. The `0`
+    asks none: it is in the cache already. A count of 7, written in its
+    place, asks one on the frame the counts are written."""
     s = on_the_map(core=AUDIT, options=ACCURATE)
     c = s.console
     run_hardware(c, *OPEN_MENU)
@@ -740,8 +786,8 @@ def test_the_state_s_page_reads_the_map_with_three_seeks():
     step(c, "a")
     assert byte(s, "DBG_PAGE") == 0
     # The PPU's counts are written right-aligned, like a variable's value,
-    # whose digits are in no block and go through the ring a seek each: at
-    # 0, one seek for both.
+    # whose digits are in no block and go through the ring a seek each; at
+    # 0, which the cache has, none.
     for name in ("dbg_range_over", "dbg_time_over"):
         c.write_ram(in_the_wram(s.symbol(name)), [0, 0])
     c.forget_msu_accesses()
@@ -752,4 +798,4 @@ def test_the_state_s_page_reads_the_map_with_three_seeks():
         seeks += sum(1 for a in c.msu_accesses()
                      if a.kind == retro.MsuAccess.WRITE and a.reg == 3)
     assert byte(s, "DBG_PAGE") == s.symbol("DBG_PAGES")
-    assert seeks == 3 + 1, "into the state's page, %d seeks" % seeks
+    assert seeks == 3, "into the state's page, %d seeks" % seeks

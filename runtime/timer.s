@@ -193,8 +193,8 @@ no_colon:
     lda timer_dig + 3
     jsr timer_glyph_oam
     ; Where `emit_object` would have left the count: eight or ten objects,
-    ; and the small table's first two bytes closed at zero —otherwise they
-    ; keep `oam_hide`'s large object 0—. With the colon, the last two
+    ; and the small table's first two bytes closed at zero —its X below 256
+    ; and small, which is what `oam_hide` left there anyway—. With the colon, the last two
     ; objects' bits are pending in `high_acc`, and they are zero, as it is.
     rep #$20
 .a16

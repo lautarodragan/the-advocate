@@ -173,8 +173,18 @@ go_back:
 ; --- the objects, hidden -----------------------------------------------------
 ;
 ; All objects start hidden, and `build_oam` does it at the start of every
-; frame. An object 32 tall at row 224 covers 224 to 255, that is, entirely
-; outside the 224 that are visible, and without wrapping the counter.
+; frame: **small, at Y 248**. The map's small size is 8x8 —`OBSEL_VALUE` in
+; rm2k-snes-mapdata—, so it covers 248 to 255: off every line an emulator
+; evaluates, and without wrapping to the top. Not at 224, where they were
+; until 2026-12-10: Mesen2 and bsnes's accurate PPU evaluate line 224 too
+; —for line 225, which is not shown—, and the hundred hidden objects there
+; raised `STAT77`'s range over every frame of every map, which the debug
+; screen counts; see "The PPU's flags" in debug_switches.s. And not at
+; 240: bsnes's accurate PPU goes on evaluating the vblank's lines up to
+; 240, after the NMI read the flags and before line 0 clears them —which
+; the NMI does not see, but a later read would—. And all small, object 0
+; too —it was large since the hero was written there by hand—: a large one
+; is 32 tall, and from 248 it would wrap into lines 0 to 23.
 ;
 ; Unrolled and in bank 1 —in the fast mirror—, because the one-object-at-a-time
 ; loop that was in bank 0 took fifteen lines of every frame, on every map: a
@@ -185,7 +195,7 @@ go_back:
 .i16
     ldx #$0000
 big:
-    lda #$E0
+    lda #248
     .repeat 16, k
     sta oam + 1 + k * 4, x      ; each object's Y
     .endrepeat
@@ -199,7 +209,7 @@ big:
     cpx #512
     bne big
     ; The small table: two bits per object, the high one says whether it is
-    ; large. Only object 0 is; the rest stay small and hidden all the same.
+    ; large. None is.
     rep #$20
 .a16
     .repeat 16, k
@@ -207,8 +217,6 @@ big:
     .endrepeat
     sep #$20
 .a8
-    lda #$02
-    sta oam_high                ; object 0: large size
     rtl
 .endproc
 
