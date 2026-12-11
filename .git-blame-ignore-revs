@@ -9,6 +9,15 @@
 # The ones below have it demonstrated, not assumed — the ROMs came out byte
 # for byte equal.
 #
+# Since 2026-12-11 every ROM carries the commits it was built from, so two
+# commits' ROMs always differ in that id and in the header's checksum. The
+# comparison is then `advocate compare <before>.sfc <after>.sfc`, on each
+# cartridge: byte for byte but for those two, which each ROM's `.dbg` says
+# where they are, and the `.msu` beside it whole. A cartridge with the
+# debug screen also differs when the two ids are written with different
+# letters —`compare.rs` in `rm2k-snes/advocate/` says why—: compare it
+# built with the same `[rom] fixed_build_id` on both sides.
+#
 # A commit that renames *and* fixes something along the way does not go in.
 # If needed, it is split into two commits and only the mechanical one is
 # ignored.
