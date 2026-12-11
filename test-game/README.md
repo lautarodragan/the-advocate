@@ -209,7 +209,9 @@ converter leaves out; and the canopy, the same page over grass that
 covers its night sky everywhere, where it is the veil. And the haze, the
 same slab under a mist that slides over a sky scrolling on its own on
 both axes, which goes in mode 1, the mist in BG3, and a watcher on the
-slab who says so. And the fogwood, the canopy's page over grass and six
+slab who says so; and the mist, the haze's slab and sky again under its
+mist at 250 %, slid more than half a screen every sixteen seconds, as The
+Way's intro. And the fogwood, the canopy's page over grass and six
 trees the hero walks under, which the project puts over mode 1: the trees
 in BG2, over the hero to the pixel, and the mist in BG3. And the flight,
 the fair's grass with ten wanderers far east and three that flee from the
@@ -1053,6 +1055,15 @@ And the haze, map 68:
                         arriving and later; the message window over it
                         unblended; and the build listing it as a
                         `picture-as-veil` in BG3 and nothing left out
+
+And the mist, map 84:
+
+    test_mist.py        a veil enlarged past what BG3's tilemap holds: its
+                        mist at 250 %, slid from (500, 141) to (0, 120)
+                        in sixteen seconds and shown again, as The Way's
+                        map 29; in BG3, sliding and jumping back, in a
+                        golden per core on arriving and later, and the
+                        build listing it as a `picture-as-veil` in BG3
 
 And the fogwood, map 70:
 

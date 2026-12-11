@@ -352,6 +352,11 @@ to = [77, 3, 9, 1]
 [[guide.map]]
 label = "Greenhouse"
 to = [80, 20, 15, 3]
+# The haze's slab again, under its mist at 250 % slid half a screen and
+# more, as The Way's intro: `tests/test_mist.py`.
+[[guide.map]]
+label = "Mist"
+to = [84, 10, 10, 3]
 # Eight characters spinning in step under a panorama too big for the
 # ring that scrolls eight pixels a frame on both axes: their poses and the
 # panorama's row and column all go up in the same vblanks.

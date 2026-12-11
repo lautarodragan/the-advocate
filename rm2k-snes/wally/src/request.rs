@@ -244,6 +244,19 @@ pub struct Veil {
     /// runtime blends it the other way round, see `veil.s`—.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub holed: bool,
+    /// Only this part of it is drawn, `(x, y, width, height)` on the
+    /// console's pixels of the picture at `size`: the part the screen ever
+    /// shows of a veil too big for BG3's tilemap —`veil_window` in
+    /// rm2k-snes-convert—. Its corner is the layer's first cell, and the
+    /// event compiler counts the scroll from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<(i64, i64, i64, i64)>,
+    /// RM2k's opacity while it is seen, in percent, if it is under the
+    /// console's half: in BG3, over a panorama of the map's own, its
+    /// colours are pulled toward the panorama's mean so that the half comes
+    /// out as RM2k's blend on average —`pull_toward` in `layers.rs`—.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<i32>,
 }
 
 impl PanoramaBudget {
