@@ -32,13 +32,16 @@
 //! cartridge with the debug screen writes the id's letter-phases into the
 //! screen's state block, in the `.msu`, after the block's own —see
 //! `state_with_row` in rm2k-snes-screens—. Two ids drawn with different
-//! letters grow the block by different sizes, so everything after it in
-//! the `.msu` moves, and with it the addresses the ROM keeps there
-//! (`tl_hi_pre_lo`, measured on 2026-12-11 with the test game's `debug` and
-//! `lint`). Such a pair is told as different, with a word on why; it
-//! compares when both sides are built with the same `[rom]
-//! fixed_build_id`. Every cartridge without the debug screen compared
-//! equal across a commit that only touched a comment, `.msu` included.
+//! letters grow the block by different sizes, and with it the screen's
+//! cache in WRAM, whose layout the ROM assembles as numbers; everything
+//! after the block in the `.msu` moves, so the addresses the ROM keeps
+//! there change, and so does `msu_spill_signature`, the ROM's signature
+//! of the `.msu`. Measured on 2026-12-11 with the test game's `debug` and
+//! `lint`, across a commit that only touched a comment. Such a pair is
+//! told as different, with a word on why; it compares when both sides are
+//! built with the same `[rom] fixed_build_id`. Every cartridge without the
+//! debug screen compared equal, `.msu` included: nothing else in them
+//! derives from the id.
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -343,8 +346,9 @@ fn compare(a: &Side, b: &Side) -> Result<Report, String> {
     if !equal && (a.debug_screen || b.debug_screen) && a.build() != b.build() {
         text.push_str(
             "the cartridge carries the debug screen, whose block in the .msu holds the id's \
-             letters: two ids of different letters move what follows it, in the .msu and in \
-             the addresses the ROM keeps there. Build both sides with the same [rom] \
+             letters: two ids of different letters grow it differently, which moves the \
+             screen's cache in WRAM, what follows the block in the .msu, the addresses the \
+             ROM keeps there and the .msu's signature. Build both sides with the same [rom] \
              fixed_build_id to compare it\n",
         );
     }
