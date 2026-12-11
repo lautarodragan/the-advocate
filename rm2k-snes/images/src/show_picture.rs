@@ -16,7 +16,8 @@
 //! them:
 //!
 //! * **its zoom**, a percentage the picture is drawn at before anything
-//!   else: RM2k's sprite is the file scaled by it, about its centre;
+//!   else: RM2k's sprite is the file scaled by it, about its centre —over
+//!   100, enlarged as RM2k enlarges it, see [`crate::enlarge`]—;
 //! * **that it go with the map** (`fixed_to_map`). Such a picture is part
 //!   of the world and the map is not scaled to the console's screen —its
 //!   tiles are sixteen pixels on both—, so it is not scaled either: only
@@ -35,6 +36,7 @@
 //! leaves transparent— keeps them as index 0: a pixel is the picture's if
 //! the scaled alpha reaches half, as with a battler.
 
+use crate::enlarge;
 use crate::pixels::{most_used, rgb_to_15_bits, scaled_rgb, scaled_rgba, to_15_bits};
 use adeleine::Color;
 use rm2k_render::Picture;
@@ -183,6 +185,13 @@ impl Shown {
     };
 }
 
+/// The highest zoom a picture is drawn at, in percent. Over 100 it is
+/// enlarged as RM2k enlarges it —see [`crate::enlarge`]—, and what that
+/// costs is what it covers of the screen, not its size: the limit is only
+/// there to catch a wrong number. The highest the ported games ask for is
+/// 1000, and this is twice that.
+pub const ZOOM_MAX: i64 = 2000;
+
 /// `zoom` percent of `side`, rounded to the nearest pixel and never under
 /// one.
 pub fn zoomed(side: i64, zoom: i64) -> i64 {
@@ -216,9 +225,9 @@ pub fn convert_shown(
     if shown.zoom == 100 && !shown.map_fixed && opaque && !shown.for_console {
         return convert(picture, cx, cy, screens, colors);
     }
-    if !(1..=100).contains(&shown.zoom) {
+    if !(1..=ZOOM_MAX).contains(&shown.zoom) {
         return Err(crate::Bad::new(format!(
-            "a picture at {}% zoom: only shrinking is done",
+            "a picture at {}% zoom: the console draws from 1 to {ZOOM_MAX}%",
             shown.zoom
         )));
     }
@@ -241,6 +250,16 @@ pub fn convert_shown(
         (Picture::transparent(1, 1), 1, 1)
     } else if shown.for_console {
         (picture.clone(), w, h)
+    } else if shown.zoom > 100 && shown.map_fixed {
+        // With the map it is not scaled: RM2k's enlarged picture is it.
+        (enlarge::nearest(picture, shown.zoom, (0, 0, w, h)), w, h)
+    } else if shown.zoom > 100 {
+        let window = (x, y, w, h);
+        (
+            enlarge::on_screen(picture, shown.zoom, cx, cy, screens, window),
+            w,
+            h,
+        )
     } else {
         (scaled_rgba(picture, w as usize, h as usize), w, h)
     };
@@ -390,6 +409,46 @@ mod tests {
             assert_eq!((c.width, c.height), (1, 1));
             assert_eq!(c.indices, vec![vec![0]]);
         }
+    }
+
+    /// Over 100 % it is enlarged as RM2k enlarges it and then scaled like
+    /// the screen: a 24x32 at 300 % is 72x96 of RM2k's pixels, 57x89 of the
+    /// console's, two colours side by side and their blend between.
+    #[test]
+    fn enlarged_it_is_rm2ks_screen_scaled() {
+        let mut p = Picture::transparent(24, 32);
+        for (i, px) in p.rgba.chunks_exact_mut(4).enumerate() {
+            px.copy_from_slice(if i % 24 < 12 {
+                &[248, 0, 0, 255]
+            } else {
+                &[0, 0, 248, 255]
+            });
+        }
+        let shown = Shown {
+            zoom: 300,
+            ..Shown::PLAIN
+        };
+        let c = convert_shown(&p, 160, 120, SCREENS, 15, shown).unwrap();
+        assert_eq!(SCREENS.place(72, 96, 160, 120), (99, 67, 57, 89));
+        assert_eq!((c.x, c.y, c.width, c.height), (99, 67, 57, 89));
+        let red = c.indices[45][2];
+        let blue = c.indices[45][55];
+        assert_ne!(red, blue);
+        assert!(c.indices.iter().all(|row| row[2] == red && row[55] == blue));
+        // With the map it is not scaled: RM2k's 72x96, each pixel 3x3.
+        let shown = Shown {
+            map_fixed: true,
+            ..shown
+        };
+        let c = convert_shown(&p, 160, 120, SCREENS, 15, shown).unwrap();
+        assert_eq!((c.x, c.y, c.width, c.height), (-36, -48, 72, 96));
+        assert_eq!(c.palette.len(), 3, "black, red and blue, nothing between");
+        // And past the highest zoom it is a mistake.
+        let shown = Shown {
+            zoom: ZOOM_MAX + 1,
+            ..Shown::PLAIN
+        };
+        assert!(convert_shown(&p, 160, 120, SCREENS, 15, shown).is_err());
     }
 
     /// Plain and opaque, it is the road there always was.

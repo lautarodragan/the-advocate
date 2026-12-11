@@ -13,6 +13,11 @@
 //! keeps—; if they do not fit, it is cut to the screen. Sideways it is
 //! always cut to the screen: nothing here scrolls a picture across.
 //!
+//! **Enlarged**, over 100 %, only what a canvas can hold of it is drawn
+//! —the screen's width, and the rows the room allows above and below—:
+//! see [`crate::enlarge`]. At 1000 % a picture is ten times its file, and
+//! the rest of it would be thrown away.
+//!
 //! **Or it is cropped, if the request says from where**: not scaled at all,
 //! the console's screen cut out of the picture with its corner at that
 //! pixel, wherever the `ShowPicture` puts it. It is for a picture that is a
@@ -25,8 +30,9 @@
 //! the tiles are cut. Voodoo cuts them, numbers the distinct ones and
 //! reuses the mirrored ones.
 
+use crate::enlarge;
 use crate::pixels::{counts, scaled_rgba, to_15_bits};
-use crate::show_picture::{zoomed, Screens};
+use crate::show_picture::{zoomed, Screens, ZOOM_MAX};
 use adeleine::{reduce_colors, Color, Colors, USABLE_COLORS};
 use rm2k_render::Picture;
 use std::collections::{BTreeSet, HashMap};
@@ -124,13 +130,15 @@ pub fn convert(
     for_console: bool,
     room: Room,
 ) -> crate::Result<Option<Background>> {
-    if !(1..=100).contains(&zoom) {
+    if !(1..=ZOOM_MAX).contains(&zoom) {
         return Err(crate::Bad::new(format!(
-            "a picture at {zoom}% zoom: only shrinking is done"
+            "a picture at {zoom}% zoom: the console draws from 1 to {ZOOM_MAX}%"
         )));
     }
     let (width, height) = (screens.console.0, screens.console.1);
-    let (x, y, w, h, drawn) = match crop {
+    // The picture's rectangle on the console's screen, and the part of it
+    // drawn: all of it but for one enlarged, see below.
+    let ((x, y, w, h), part, drawn) = match crop {
         Some((left, top)) => {
             // The crop is in the file's pixels: at another zoom they would
             // be somewhere else, and nothing asks for it.
@@ -145,7 +153,8 @@ pub fn convert(
                     "the console's {width}x{height} screen from ({left}, {top}) goes past the {pw}x{ph} picture"
                 )));
             }
-            (-left, -top, pw, ph, picture.clone())
+            let rect = (-left, -top, pw, ph);
+            (rect, rect, picture.clone())
         }
         None if for_console => {
             if zoom != 100 {
@@ -154,8 +163,8 @@ pub fn convert(
                 )));
             }
             let (pw, ph) = (picture.width as i64, picture.height as i64);
-            let (x, y, w, h) = screens.place_unscaled(pw, ph, cx, cy);
-            (x, y, w, h, picture.clone())
+            let rect = screens.place_unscaled(pw, ph, cx, cy);
+            (rect, rect, picture.clone())
         }
         None => {
             let (zw, zh) = (
@@ -167,9 +176,21 @@ pub fn convert(
             // RM2k draws nothing of what it shrinks to nothing: a
             // transparent pixel, as in `show_picture::convert_shown`.
             if w <= 0 || h <= 0 {
-                (x, y, 1, 1, Picture::transparent(1, 1))
+                ((x, y, 1, 1), (x, y, 1, 1), Picture::transparent(1, 1))
+            } else if zoom > 100 {
+                // Enlarged, only what a canvas can hold of it is drawn:
+                // the screen's width, and as many rows as the room above
+                // and below it. A picture that reaches past those does not
+                // fit whole, and is cut to the screen below anyway.
+                let reach = (room.rows * CELL) as i64;
+                let (x0, x1) = (x.max(0), (x + w).min(width));
+                let (y0, y1) = (y.max(-reach), (y + h).min(height + reach));
+                let window = (x0, y0, (x1 - x0).max(0), (y1 - y0).max(0));
+                let part = enlarge::on_screen(picture, zoom, cx, cy, screens, window);
+                ((x, y, w, h), window, part)
             } else {
-                (x, y, w, h, scaled_rgba(picture, w as usize, h as usize))
+                let rect = (x, y, w, h);
+                (rect, rect, scaled_rgba(picture, w as usize, h as usize))
             }
         }
     };
@@ -181,11 +202,12 @@ pub fn convert(
     let screen = (0, height);
     // A cropped one is the screen: what hangs past it is what the crop
     // leaves out.
+    let (px, py, pw, ph) = part;
     let whole = match crop {
         Some(_) => screen,
         None => (
-            y.min(0).div_euclid(CELL as i64) * CELL as i64,
-            (y + h).max(height),
+            py.min(0).div_euclid(CELL as i64) * CELL as i64,
+            (py + ph).max(height),
         ),
     };
     let mut tried = Vec::new();
@@ -203,7 +225,7 @@ pub fn convert(
             height: rows * CELL,
             top,
         };
-        let drawn = canvas.draw(&pixels, x, y, w as usize, h as usize);
+        let drawn = canvas.draw(&pixels, px, py, pw as usize, ph as usize);
         if let Some(mut layer) = layer(&canvas, &drawn, room)? {
             layer.wider = x < 0 || x + w > width;
             layer.center = match crop {
@@ -526,6 +548,46 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    /// Enlarged, the layer is what RM2k's screen shows of the picture: at
+    /// 1000 % a 548x277 is 5480x2770 of RM2k's pixels, and only the screen
+    /// of it is drawn, cut to it since it hangs far past every edge; its
+    /// centre is still the picture's, and it is wider than the screen.
+    #[test]
+    fn enlarged_only_what_the_screen_shows_is_drawn() {
+        let picture = stripes(548, 277, 4);
+        let layer = convert(&picture, 160, 180, SCREENS, 1000, None, false, ROOM)
+            .unwrap()
+            .unwrap();
+        assert_eq!((layer.top, layer.rows), (0, 28));
+        assert!(layer.wider);
+        // The centre: RM2k's (160, 180) on the console's screen, about.
+        assert_eq!(layer.center, (128, 167));
+        // Each stripe of the file is ten of RM2k's columns, eight of the
+        // console's: a column of the screen is one grey from top to bottom.
+        let column = |x: usize| {
+            (0..224)
+                .map(|y| layer.pixels[y * 256 + x])
+                .collect::<Vec<_>>()
+        };
+        for x in [4, 100, 250] {
+            let c = column(x);
+            assert!(c.iter().all(|&v| v == c[0] && v != 0), "column {x}");
+        }
+    }
+
+    /// At 200 % a picture that fits the canvas whole is drawn whole, above
+    /// and below the screen, as the one at 100 % is.
+    #[test]
+    fn enlarged_and_hanging_it_is_kept_whole_if_it_fits() {
+        let layer = convert(&ramp(100, 140), 160, 120, SCREENS, 200, None, false, ROOM)
+            .unwrap()
+            .unwrap();
+        // 280 of RM2k's rows from -20 are the console's -19 to 242: from
+        // the row of cells at -24 to the one that ends at 248.
+        assert_eq!((layer.top, layer.rows), (-24, 34));
+        assert!(!layer.wider, "200 of RM2k's columns fit its 320");
     }
 
     #[test]
