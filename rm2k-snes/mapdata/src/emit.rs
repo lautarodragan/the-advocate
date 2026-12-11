@@ -567,6 +567,32 @@ pub fn switch_bytes(top: i64) -> Result<i64> {
     Ok(bytes)
 }
 
+/// Which build the ROM is, and where a reader finds it: see
+/// [`crate::build_id`] and the runtime's `build_id.s`. The id goes as a
+/// string the runtime copies; the layout, as the numbers `build_id.s` and
+/// `save_game.s` assert theirs against.
+fn build_id_section(id: &crate::build_id::BuildId) -> String {
+    use crate::build_id::{
+        BYTES, HALF, MAGIC, SAVE_AT, SAVE_CRC_AT, SAVE_DATA_AT, SAVE_LENGTH_AT, SAVE_SLOTS,
+        SAVE_STRIDE,
+    };
+    format!(
+        "; Which build the ROM is: the tools' commit and the game's —see\n\
+         ; build_id.s—. It changes the ROM, and nothing else does with it.\n\
+         .define BUILD_ID \"{}\"\n\
+         .define BUILD_MAGIC \"{MAGIC}\"\n\
+         BUILD_ID_BYTES = {BYTES}\n\
+         BUILD_HALF = {HALF}\n\
+         BUILD_SAVE_AT = {SAVE_AT}\n\
+         BUILD_SAVE_STRIDE = {SAVE_STRIDE}\n\
+         BUILD_SAVE_SLOTS = {SAVE_SLOTS}\n\
+         BUILD_SAVE_CRC_AT = {SAVE_CRC_AT}\n\
+         BUILD_SAVE_LENGTH_AT = {SAVE_LENGTH_AT}\n\
+         BUILD_SAVE_DATA_AT = {SAVE_DATA_AT}\n\n",
+        String::from_utf8_lossy(&id.bytes())
+    )
+}
+
 /// Sixteen bits that change when what each byte of the saved game means
 /// changes —which variable goes in each slot, which actor each skill pair
 /// and each experience slot belongs to—, or how the slot is checked, so that
@@ -689,6 +715,7 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
          .define SRAM_MAGIC_TEXT \"{}\"\n\n",
         r.rom.title, r.rom.sram_signature
     ));
+    out.push_str(&build_id_section(&r.rom.build));
     // Only in a cartridge that needs the MSU-1: one that does not gets the
     // same `.inc` as before there was a way to need it.
     if r.rom.msu != MsuData::Optional {
@@ -796,7 +823,7 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
     };
     rest.write(&mut out, &mut notes)?;
     custom_menu::section(&mut out, &screens.custom_menus)?;
-    debug_screen::section(&mut out, screens.debug_screen.as_ref())?;
+    debug_screen::section(&mut out, screens.debug_screen.as_ref(), &r.rom.build)?;
     skills_screen::section(&mut out, screens)?;
     out.push_str(&per_map.tables);
     timer_and_case(&mut out, r);

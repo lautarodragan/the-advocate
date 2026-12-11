@@ -282,3 +282,4 @@ TEXT_BUF_BYTES = WINDOW_TEXT_COLS * 2 * 32
 .include "shade.s"
 .include "tint_fade.s"
 .include "header.s"
+.include "build_id.s"

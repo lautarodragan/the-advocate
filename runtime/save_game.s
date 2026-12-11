@@ -73,7 +73,13 @@ SRAM_CHECKSUM = SRAM_WINDOW + 4 ; the CRC-16 of the saved game's bytes:
 ; —`save_signature`—, which is what the length does not see.
 SRAM_BYTES = SRAM_WINDOW + 6     ; SAVE_BYTES
 SRAM_SIGNATURE = SRAM_WINDOW + 8 ; GAME_SIGNATURE
-SRAM_DATA = SRAM_WINDOW + $0A
+; And which build wrote it, `BUILD_ID_BYTES`: the ROM's id, to read and not to
+; refuse —see build_id.s—, so an `.srm` says which build it comes from.
+SRAM_BUILD = SRAM_WINDOW + $0A
+SRAM_DATA = SRAM_BUILD + BUILD_ID_BYTES
+; Where `advocate build-id` reads a slot: `build_id` in rm2k-snes-mapdata.
+.assert SRAM_BUILD - SRAM_WINDOW = BUILD_SAVE_AT && SRAM_CHECKSUM - SRAM_WINDOW = BUILD_SAVE_CRC_AT && SRAM_BYTES - SRAM_WINDOW = BUILD_SAVE_LENGTH_AT && SRAM_DATA - SRAM_WINDOW = BUILD_SAVE_DATA_AT, error, "a save's header is not where build_id.rs reads it"
+.assert SRAM_STRIDE = BUILD_SAVE_STRIDE && SRAM_SLOTS = BUILD_SAVE_SLOTS, error, "the slots are not where build_id.rs reads them"
 .assert SRAM_SLOTS * SRAM_STRIDE = SRAM_SIZE, error, "the slots are not the SRAM"
 .assert SRAM_DATA + SAVE_BYTES <= SRAM_WINDOW + SRAM_WINDOW_SIZE, error, "a saved game does not fit in its slot"
 
@@ -316,6 +322,17 @@ square:
     sta SRAM_MAGIC + 2, x
     lda #.strat(SRAM_MAGIC_TEXT, 3)
     sta SRAM_MAGIC + 3, x
+    ; And which build wrote it: see build_id.s. From the slot's offset,
+    ; which is zero —see `slot_bank`—, so the ROM's id is read with the
+    ; same X.
+    phx
+id:
+    lda f:BUILD_ROM_ID, x
+    sta SRAM_BUILD, x
+    inx
+    cpx #BUILD_ID_BYTES
+    bne id
+    plx
     plb
     ; With a `.msu` the FX Pak writes the SRAM to its card only while no
     ; track plays: without this, a game saved with its song on a track was
@@ -346,6 +363,17 @@ square:
     sep #$20
 .a8
     bne none
+    ; Which build wrote it, beside the ROM's in the WRAM, for the debug
+    ; screen and the savestates: see build_id.s. From the slot's offset,
+    ; zero, as `save_game` writes it.
+    phx
+id:
+    lda SRAM_BUILD, x
+    sta f:BUILD_RAM_SAVE, x
+    inx
+    cpx #BUILD_ID_BYTES
+    bne id
+    plx
     plb
     lda #$00                    ; from the SRAM to the WRAM window
     jsr save_copy

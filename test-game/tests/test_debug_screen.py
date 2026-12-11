@@ -45,6 +45,7 @@ map 278, and the tint, the timer, the rain were written in RAM; its walk
 over ABL's own names stays there.
 """
 
+import json
 import os
 import shutil
 
@@ -53,7 +54,8 @@ import pytest
 from rm2k_snes_harness import ACCURATE, AUDIT, SNES9X, Session, golden, retro
 
 import ppu_objects
-from play import choose, close_the_boxes, step as walk, talk, walk_and_talk
+from play import (choose, close_the_boxes, forget_saves, save_through_the_menu,
+                  step as walk, talk, walk_and_talk)
 
 CARTRIDGE = "debug"
 OUTFITTER, OBSERVATORY = 54, 53
@@ -872,3 +874,76 @@ def test_the_state_s_page_reads_the_map_with_three_seeks():
                      if a.kind == retro.MsuAccess.WRITE and a.reg == 3)
     assert byte(s, "DBG_PAGE") == s.symbol("DBG_PAGES")
     assert seeks == 3, "into the state's page, %d seeks" % seeks
+
+
+# --- which build the ROM is ------------------------------------------------------
+#
+# The ROM's id —the tools' commit and the game's—, in the ROM, in the WRAM
+# from boot, in each save the ROM writes and on the state's page above the
+# map's row; and under it, once a save another build wrote is loaded, that
+# one's. taro asked for it on 2026-12-11: see
+# `tasks/a-build-does-not-say-which-it-is.md` in the-advocate-work, and
+# build_id.s in the runtime. The test game's id is fixed, `[rom]
+# fixed_build_id` in its `advocate.toml`, so the state's page's goldens do
+# not move on every commit.
+
+MAGIC = b"BUILD:"
+HALF = 9
+# The test game's, as its `advocate.toml` fixes it: every hex digit and the
+# `+`, which the goldens show.
+OURS = ("0123abcd+", "456789ef")
+# Another build's: what a save from an older build of the game says.
+OTHER = ("11111111", "2222aaaa+")
+
+
+def id_bytes(tools, game):
+    return tools.ljust(HALF).encode() + game.ljust(HALF).encode()
+
+
+def the_build_built():
+    """The id `advocate build` says it gave the cartridges."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "build", "advocate.json")) as file:
+        build = json.load(file)["build"]
+    return build["tools"], build["game"]
+
+
+def the_build_ram(s):
+    """The magic, the ROM's id and the loaded save's, from the WRAM."""
+    at = in_the_wram(s.symbol("build_ram"))
+    return bytes(s.console.ram(at, len(MAGIC) + 4 * HALF))
+
+
+def test_the_build_s_id_is_in_the_rom_the_wram_the_save_and_the_screen():
+    """The id in the `.sfc`, once, after its magic; in the WRAM from boot,
+    with no save's; on the state's page; in the header of the slot the
+    pause menu saves to. And a save whose header says another build loads
+    —the id is to read, not to refuse— and the page says that build too.
+    In snes9x alone: bsnes keeps the SRAM from one console to the next."""
+    assert the_build_built() == OURS
+    ours = id_bytes(*OURS)
+    s = on_the_map()
+    try:
+        with open(s.cartridge.rom, "rb") as file:
+            assert file.read().count(MAGIC + ours) == 1
+        assert the_build_ram(s) == MAGIC + ours + bytes(2 * HALF)
+        the_state_s_page(s)
+        golden("debug-screen-state-map", s.console.image(), SNES9X)
+        run_hardware(s.console, 90, ("b:2",))
+        s.until_control()
+        save_through_the_menu(s)
+        header = s.symbol("SRAM_BUILD") - s.symbol("SRAM_WINDOW")
+        assert s.console.sram(header, 2 * HALF) == ours
+        # Another build's save: its id is outside what the CRC covers, so
+        # it loads as this build's would.
+        s.console.write_sram(header, id_bytes(*OTHER))
+        s.reset()
+        s.until("control at the outfitter's",
+                lambda: s.map_() == OUTFITTER and s.has_control(), 600)
+        s.run(40)
+        assert the_build_ram(s) == MAGIC + ours + id_bytes(*OTHER)
+        the_state_s_page(s)
+        golden("debug-screen-state-another-build-s-save", s.console.image(),
+               SNES9X)
+    finally:
+        forget_saves(s)

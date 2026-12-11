@@ -119,6 +119,10 @@ jobs:
             cp "target/${{ matrix.target }}/release/$bin" dist/the-advocate/bin/
           done
           cp -R runtime README.md dist/the-advocate/
+          # The commit the archive is, the tools' half of every build's id:
+          # with no `.git` beside its runtime, `advocate` reads it here. See
+          # `build_id.rs` in rm2k-snes-cartridge.
+          git rev-parse HEAD | cut -c1-8 > dist/the-advocate/COMMIT
           # The licence, and what the LGPL asks of the binaries for the
           # snes_spc they carry, `spc-dsp`'s: its text, and a notice that
           # they contain it and where its source is. See that crate's

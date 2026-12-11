@@ -318,6 +318,15 @@ value belongs to the caller. A Blurred Line's `justfile`, in its repo,
 translates its variables into flags. That nothing here reads one of its
 `ABL_*` variables is part of what `tests/test_no_game_names.py` checks.
 
+**Which build a ROM is comes in two halves** —see `build_id` in
+rm2k-snes-mapdata—: the game's, its commit, in `advocate build
+--game-commit`, which the game's `justfile` fills from its own `git`; and
+the tools', which `advocate` takes from the checkout its runtime comes
+from, the one `git` it runs. Without the flag the game's half is
+`unknown`. A project whose ROMs must not change on every commit —the test
+game, whose goldens would— fixes both with `[rom] fixed_build_id`, the one
+key of `[rom]` that may be missing: missing, nothing is fixed.
+
 ## `justfile`
 
 The tools' recipes —running their tests, installing— live in `justfile`,

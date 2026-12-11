@@ -17,6 +17,12 @@ name = "test-game"
 title = "TEST GAME"
 sram_signature = "TEST"
 msu_data_signature = "TESD"
+# Which build the ROM says it is —the debug screen's state's page shows it,
+# and every save carries it—: fixed, so that no golden moves on every commit
+# of this repository. A port's is its commits, which its `justfile` gives
+# and `advocate` takes. Every hex digit and the `+`, so the debug screen's
+# golden shows them all. See `build_id` in rm2k-snes-mapdata.
+fixed_build_id = ["0123abcd+", "456789ef"]
 
 [maps]
 below = 90

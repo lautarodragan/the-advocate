@@ -29,6 +29,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::assemble::{assemble_timed, which, Failure};
+use crate::build_id::{self, BuildId};
 use rm2k_snes_audio::game::Game;
 use rm2k_snes_audio::tracks::{Tracks, GAIN};
 use rm2k_snes_convert::timings::{self, Timings};
@@ -144,6 +145,12 @@ pub struct Cartridges {
     pub builder: PathBuf,
     /// The map tree, with the new maps' nodes in it.
     tree: Tree,
+    /// Which build the cartridges are: see [`crate::build_id`]. The
+    /// project's `[rom] fixed_build_id`, or the tools' checkout and what
+    /// [`Cartridges::game_commit`] says.
+    pub build: BuildId,
+    /// Whether the project fixed it, and the game's half is not taken.
+    fixed_build: bool,
 }
 
 fn read_json(path: &Path) -> Result<Value, String> {
@@ -319,6 +326,25 @@ impl Cartridges {
             }
         }
 
+        // Which build this is: fixed by the project —the test game's, so
+        // that no golden moves on every commit—, or the tools' checkout's
+        // commit and, until the caller says it, an unknown game's.
+        let fixed_build = p.value(&["rom", "fixed_build_id"]).is_ok();
+        let build = if fixed_build {
+            match p.strings(&["rom", "fixed_build_id"])?.as_slice() {
+                [tools, game] => BuildId::new(tools, game)
+                    .map_err(|e| format!("{}: [rom] fixed_build_id: {e}", p.file().display()))?,
+                _ => {
+                    return Err(format!(
+                        "{}: [rom] fixed_build_id is two strings, the tools' half and the game's",
+                        p.file().display()
+                    ))
+                }
+            }
+        } else {
+            BuildId::new(&build_id::tools_half(&suite::root()), build_id::UNKNOWN)?
+        };
+
         let mut cartridges = Cartridges {
             root: suite::root(),
             runtime: suite::runtime(),
@@ -343,6 +369,8 @@ impl Cartridges {
             tree,
             project: project.clone(),
             environment,
+            build,
+            fixed_build,
         };
         cartridges.game_maps =
             cartridges.rule_maps(&cartridges.excluded_maps, &cartridges.added_maps);
@@ -377,6 +405,16 @@ impl Cartridges {
                 .collect();
         }
         Ok(cartridges)
+    }
+
+    /// The game's half of the build's id, as the caller —the game's
+    /// `justfile`— says it: its project's commit and a `+` if its tree had
+    /// uncommitted changes. Ignored if the project fixes the id.
+    pub fn game_commit(&mut self, half: &str) -> Result<(), String> {
+        if !self.fixed_build {
+            self.build = BuildId::new(&self.build.tools, half)?;
+        }
+        Ok(())
     }
 
     fn word_or_list<'a>(&'a self, keys: &[&str]) -> Result<WordOrList<'a>, String> {
@@ -890,10 +928,13 @@ impl Cartridges {
     /// file.
     pub fn stamp(&self, name: &str, inputs: &str) -> Result<String, String> {
         let cartridge = self.cartridge(name)?;
+        // The build's id goes in: a commit with nothing else changed
+        // rebuilds the cartridge, or it would say the commit before.
         let mut out = format!(
-            "inputs {inputs}\nflags {}\n{}",
+            "inputs {inputs}\nflags {}\n{}build {}\n",
             serde_json::to_string(&cartridge.flags).unwrap(),
-            variables_stamp(|name| std::env::var(name).ok())
+            variables_stamp(|name| std::env::var(name).ok()),
+            self.build.text()
         );
         for case in self.cases(name)? {
             let path = self.case_path(&case);
@@ -1107,6 +1148,12 @@ impl Cartridges {
             text(&sfc.with_extension("msu")),
         ]);
         argv.extend(cartridge.flags.iter().cloned());
+        argv.extend([
+            "--build-tools".into(),
+            self.build.tools.clone(),
+            "--build-game".into(),
+            self.build.game.clone(),
+        ]);
         argv.extend(extra.iter().cloned());
         // The cases go at the end: after a `--case`, any cartridge flag would
         // belong to that case, and the converter rejects it. By their whole

@@ -28,7 +28,9 @@
 //!   cartridge is built with patches. See `patches.rs`;
 //! * `memory_map`: what `assemble --memory-map` printed;
 //! * `sources`: the runtime's `main.s` and what it includes, in `ca65`'s
-//!   order, as `assemble --sources` printed them.
+//!   order, as `assemble --sources` printed them;
+//! * `build`: which build the cartridges are, `tools` and `game`, as their
+//!   ROMs carry it —see `build_id` in rm2k-snes-mapdata—.
 //!
 //! **"Up to date" is what the build saw**, not what a test sees later: a
 //! source edited after building and before a `pytest` run by hand is not
@@ -85,6 +87,10 @@ pub fn write(cartridges: &Cartridges, given: &Environment) -> Result<Value, Stri
     out.insert("memory_map".into(), memory_map());
     let main = cartridges.runtime.join("main.s");
     out.insert("sources".into(), json!(sources(&main)?));
+    out.insert(
+        "build".into(),
+        json!({"tools": cartridges.build.tools, "game": cartridges.build.game}),
+    );
     let out = Value::Object(out);
 
     let build = project.build();

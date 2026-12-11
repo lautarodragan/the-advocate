@@ -484,6 +484,8 @@ party_ready:
     ; the reset. That is what happened on 2026-09-10 with the two counters
     ; that "gave 85": they were reading the emulator's garbage.
     stz menu_open
+    jsl f:build_boot            ; which build this is, and no save's yet:
+                                ; see build_id.s
     ; With a title screen this is not done here: loading or starting over is
     ; decided by the menu, and until the player picks it the saved game is not
     ; touched. Without a title screen —which is the whole suite— the usual

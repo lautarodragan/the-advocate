@@ -2045,6 +2045,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             title: settings.ascii(&["rom", "title"], None, Some(TITLE_HEADER))?,
             sram_signature: settings.ascii(&["rom", "sram_signature"], Some(4), None)?,
             msu: msu_data,
+            build: options.build.clone(),
         },
         screens: screens_answer,
         window_colors,

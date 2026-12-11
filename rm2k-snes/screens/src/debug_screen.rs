@@ -80,6 +80,14 @@ pub const STATE_COUNTS: [&str; 2] = ["Range over", "Time over"];
 /// name in the map tree —taro's, on 2026-12-09—. The runtime writes the
 /// label from the emission's `DBG_MAP_LABEL`. See [`maps`].
 pub const MAP_LABEL: &str = "Map ";
+/// And above it, which build the ROM is —its tools' commit and its game's,
+/// see `build_id.s` in the runtime—, and under that the build that wrote
+/// the loaded save, when it is another: taro's, on 2026-12-11. The labels
+/// go in the state's block; the id's letters, which only the emission
+/// knows, it adds there with [`state_with_row`]. A save's id can be any:
+/// its letters go through the cache's ring.
+pub const BUILD_LABEL: &str = "Build ";
+pub const SAVE_LABEL: &str = "Save ";
 
 /// Where each thing goes, measured with the screen's font: the ranges'
 /// window is as wide as its widest label, and the list takes the rest.
@@ -431,14 +439,19 @@ fn run_at(col: usize, bytes: &[u8]) -> Run {
 /// The letter-phases a run composes, in order: each letter that paints
 /// something, at the phase its x puts it —the eight tables of
 /// `font_prerender`—.
-fn run_keys(glyphs: &Glyphs, (x, letters): &Run) -> Vec<(usize, usize)> {
+fn run_keys(glyphs: &Glyphs, run: &Run) -> Vec<(usize, usize)> {
+    keys_of(&glyphs.advances, &glyphs.reach, run)
+}
+
+/// [`run_keys`] with the font's tables as the answer carries them.
+fn keys_of(advances: &[u8], reach: &[u8], (x, letters): &Run) -> Vec<(usize, usize)> {
     let mut x = *x;
     let mut out = Vec::new();
     for &l in letters {
-        if glyphs.reach[l] != 0 {
+        if reach[l] != 0 {
             out.push((l, x % 8));
         }
-        x += glyphs.advances[l] as usize;
+        x += advances[l] as usize;
     }
     out
 }
@@ -485,15 +498,77 @@ fn block_keys(glyphs: &Glyphs, list: &[Run], ranges: &[Run]) -> Vec<(usize, usiz
 
 /// A block of `keys` as the `.msu` has it: see [`block`].
 fn block_of(glyphs: &Glyphs, keys: &[(usize, usize)]) -> Vec<u8> {
+    block_with(&glyphs.prerender, keys)
+}
+
+/// [`block_of`] with the font's precomposed tables as the answer carries
+/// them.
+fn block_with(prerender: &[Vec<u8>], keys: &[(usize, usize)]) -> Vec<u8> {
     let size = crate::layout::FONT_PRE_CHAR;
     let mut out = (keys.len() as u16).to_le_bytes().to_vec();
     for &(l, phase) in keys {
         out.extend((((l * 8 + phase) * 2) as u16).to_le_bytes());
     }
     for &(l, phase) in keys {
-        out.extend(&glyphs.prerender[phase][l * size..(l + 1) * size]);
+        out.extend(&prerender[phase][l * size..(l + 1) * size]);
     }
     out
+}
+
+/// The letter-phases a block holds, in its order: what [`block_with`]
+/// wrote.
+fn block_keys_of(block: &[u8]) -> Result<Vec<(usize, usize)>> {
+    let word = |at: usize| -> Result<usize> {
+        block
+            .get(at..at + 2)
+            .map(|w| u16::from_le_bytes([w[0], w[1]]) as usize)
+            .ok_or_else(|| Bad::new("the debug screen's state block is cut short"))
+    };
+    (0..word(0)?)
+        .map(|k| word(2 + 2 * k).map(|key| (key / 2 / 8, key / 2 % 8)))
+        .collect()
+}
+
+/// The state's block of `debug` with the letter-phases of `row` —ASCII,
+/// written from the list's number as `compose` writes its rows— that it
+/// lacks, after its own; and how many it added, which the cache has to
+/// hold on top of what the screen counted. For the build's row, whose id
+/// only the emission knows: see [`BUILD_LABEL`].
+pub fn state_with_row(debug: &crate::answer::DebugScreen, row: &str) -> Result<(Vec<u8>, usize)> {
+    let col = debug.geometry["DBG_NUMBER_COL"]
+        .as_u64()
+        .ok_or_else(|| Bad::new("the debug screen's geometry has no DBG_NUMBER_COL"))?
+        as usize;
+    let font = &debug.font;
+    block_with_row(
+        &debug.state,
+        (&font.advances, &font.reach, &font.prerender),
+        col,
+        row,
+    )
+}
+
+/// [`state_with_row`] of a block and a font's tables: its advances, its
+/// reach and its precomposed glyphs.
+fn block_with_row(
+    state: &[u8],
+    (advances, reach, prerender): (&[u8], &[u8], &[Vec<u8>]),
+    col: usize,
+    row: &str,
+) -> Result<(Vec<u8>, usize)> {
+    if !row.bytes().all(|b| (font::FIRST as u8..0x7F).contains(&b)) {
+        return Err(Bad::new(format!(
+            "the debug screen's row {row:?} is not the console's letters"
+        )));
+    }
+    let mut keys = block_keys_of(state)?;
+    let had = keys.len();
+    for key in keys_of(advances, reach, &run_at(col, row.as_bytes())) {
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    Ok((block_with(prerender, &keys), keys.len() - had))
 }
 
 /// A piece per page of [`PAGE`]. First **its names**, which
@@ -641,6 +716,9 @@ fn pages(
     // And the map's label, the same for every map: its number's digits and
     // its name are each map's own, in [`maps`].
     list.push(run_at(geometry.number_col, MAP_LABEL.as_bytes()));
+    // And the build's and the save's labels: see [`BUILD_LABEL`].
+    list.push(run_at(geometry.number_col, BUILD_LABEL.as_bytes()));
+    list.push(run_at(geometry.number_col, SAVE_LABEL.as_bytes()));
     let label = run_at(1, format!("D[0001-{rows:04}]").as_bytes());
     let keys = block_keys(glyphs, &list, &[label]);
     built.block_max = built.block_max.max(keys.len());
@@ -978,6 +1056,35 @@ mod tests {
     /// its row the state's block does not have, so that between both every
     /// letter its row composes is there. And a name the row cannot hold is
     /// cut where it ends, and one the font does not draw goes plain.
+    #[test]
+    fn the_build_s_row_adds_to_the_state_s_block_only_the_letters_it_lacks() {
+        let font = Font::debug_screen();
+        let geometry = Geometry::of(&font);
+        let glyphs = Glyphs::of(&font, vec![]).unwrap();
+        let state = pages(&font, &glyphs, &geometry, &[], &[], &BTreeMap::new()).unwrap();
+        assert_eq!(block_keys_of(&state.state).unwrap(), state.state_keys);
+        let tables = (
+            &glyphs.advances[..],
+            &glyphs.reach[..],
+            &glyphs.prerender[..],
+        );
+        let col = geometry.number_col;
+        // The labels are the screen's own, already in the block.
+        for label in [BUILD_LABEL, SAVE_LABEL] {
+            let (block, added) = block_with_row(&state.state, tables, col, label).unwrap();
+            assert_eq!((block, added), (state.state.clone(), 0), "{label}");
+        }
+        let row = format!("{BUILD_LABEL}0123abcd+ 456789ef");
+        let (block, added) = block_with_row(&state.state, tables, col, &row).unwrap();
+        let keys = block_keys_of(&block).unwrap();
+        let wanted = run_keys(&glyphs, &run_at(col, row.as_bytes()));
+        assert_eq!(keys[..state.state_keys.len()], state.state_keys[..]);
+        assert_eq!(keys.len(), state.state_keys.len() + added);
+        assert!(added > 0 && wanted.iter().all(|k| keys.contains(k)));
+        assert_eq!(block, block_of(&glyphs, &keys));
+        assert!(block_with_row(&state.state, tables, col, "Build ñ").is_err());
+    }
+
     #[test]
     fn a_map_s_record_has_its_name_and_the_letters_the_state_s_block_lacks() {
         let font = Font::debug_screen();

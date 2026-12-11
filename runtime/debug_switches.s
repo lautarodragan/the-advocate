@@ -486,6 +486,95 @@ none:
     rts
 .endproc
 
+; Above the map's row, **which build the ROM is**, `Build 8efe7300 5dabb80b`
+; —the tools' commit and the game's, see build_id.s—, and under it, only
+; when a save was loaded and another build wrote it, that one's: `Save` and
+; its id. taro asked for it on 2026-12-11. The ROM's letters are in the
+; state's block —the emission adds them, it is the one that knows the id:
+; `state_with_row` in rm2k-snes-screens—, so the page still reads with one
+; seek; a save's can be any, and go through the cache's ring. A half is
+; written up to its first space, its padding.
+DBG_BUILD_ROW = DBG_MAP_ROW - 4
+DBG_SAVE_ROW  = DBG_MAP_ROW - 2
+.assert DBG_ROW0 + 2 * DBG_STATE_ROWS <= DBG_BUILD_ROW, error, "the build's rows are not below the state's"
+
+; From `compose`, A8; clobbers A, X and Y.
+.proc dbg_build_rows
+.a8
+.i16
+    lda #DBG_WHITE
+    sta temp + 1
+    lda #DBG_BUILD_ROW
+    ldy #DBG_NUMBER_COL
+    jsr at
+    ldx #0
+label:
+    lda f:dbg_build_label, x
+    jsr letter
+    inx
+    cpx #.strlen(DBG_BUILD_LABEL)
+    bcc label
+    ldx #0
+rom:
+    lda f:BUILD_ROM_ID, x
+    jsr half_letter
+    inx
+    cpx #BUILD_ID_BYTES
+    bcc rom
+    ; The save's, if one was loaded —its first byte is not zero— and it is
+    ; not this build's.
+    lda f:BUILD_RAM_SAVE
+    beq done
+    ldx #0
+same:
+    lda f:BUILD_RAM_SAVE, x
+    cmp f:BUILD_ROM_ID, x
+    bne other
+    inx
+    cpx #BUILD_ID_BYTES
+    bcc same
+done:
+    rts
+other:
+    lda #DBG_SAVE_ROW
+    ldy #DBG_NUMBER_COL
+    jsr at
+    ldx #0
+save_label:
+    lda f:dbg_save_label, x
+    jsr letter
+    inx
+    cpx #.strlen(DBG_SAVE_LABEL)
+    bcc save_label
+    ldx #0
+save:
+    lda f:BUILD_RAM_SAVE, x
+    jsr half_letter
+    inx
+    cpx #BUILD_ID_BYTES
+    bcc save
+    rts
+
+; Letter A of an id's X-th byte: a space between the two halves, and none
+; for the padding.
+half_letter:
+    cpx #BUILD_HALF
+    bne not_between
+    pha
+    lda #' '
+    jsr letter
+    pla
+not_between:
+    cmp #' '
+    beq blank
+    jsr letter
+blank:
+    rts
+.endproc
+
+dbg_build_label: .byte DBG_BUILD_LABEL
+dbg_save_label: .byte DBG_SAVE_LABEL
+
 ; The map's row: the label, the id and the name `dbg_map_load` read. The
 ; last of `compose`, A8.
 .proc dbg_map_row

@@ -21,6 +21,10 @@ rm2k-project = { path = "../project" }
 # The versioned patches, compared on every build and written with
 # `--write-patches`.
 rm2k-snes-patches = { path = "../patches" }
+# `build-id`: where the ROM, a save and the WRAM carry a build's id, and
+# the savestates' streams it looks inside.
+rm2k-snes-mapdata = { path = "../mapdata" }
+flate2 = "1"
 # `preserve_order`: the file keeps the order of the project file's tables,
 # as `rm2k-snes-project` printed them.
 serde_json = { version = "1", features = ["preserve_order"] }
