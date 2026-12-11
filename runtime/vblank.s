@@ -86,15 +86,16 @@ no_sub:
     stz vq_cap
     bra line_first
 no_line:
-    ; And a map strip waiting —the row or column the camera uncovered— too:
-    ; `push_strips` runs after the poses and until 2026-09-10 it did not
+    ; And a map strip waiting —the row or column the camera uncovered— too.
+    ; `push_strips` ran after the poses and until 2026-09-10 did not
     ; subtract anything, so in a vblank with all five poses its DMAs landed
     ; with the screen on and VRAM ignored them. The row was left undrawn until
     ; the camera went over it again. taro saw it playing on 2026-09-09, "sort
     ; of random", and EV0041 of map 8 reproduces it: the hero's jump queues new
-    ; poses right when the camera crosses a row. A row is four 64-byte DMAs,
-    ; half a pose: a whole one is subtracted so as not to go measuring the
-    ; edge.
+    ; poses right when the camera crosses a row. Since 2026-12-11 the strips
+    ; go before the poses —see below— and cannot be pushed out; the pose is
+    ; still subtracted so that the window's line, after the poses, keeps the
+    ; room it was measured with.
     lda row_addr
     ora row_addr + 1
     ora col_addr
@@ -138,12 +139,17 @@ line_first:
     sta f:ANIMB_UPLOAD
     jsr anim_drawing_dma
 no_anim_frame:
-.ifdef paint_table
-    jsl f:paint_flush           ; a painted map's slots, before the poses
-.endif
-    jsl f:vram_drain + FAST     ; the poses this OAM already takes as uploaded
-    lda #VQ_PER_FRAME
-    sta vq_cap                  ; the coming vblank starts with everything
+    ; **The strips before the poses**, and the palettes and the scroll with
+    ; them: a strip left out stays wrong on the screen until the camera goes
+    ; over it again, and a pose left out goes up in the next vblank, a frame
+    ; late. Until 2026-12-11 they went after the poses, which only counted
+    ; themselves —`vq_cap`—, and a pose with its slot's zeroing costs three
+    ; times one without: on The Way's E1Map1 five of the river's ripples ran
+    ; the poses to line 261 and the panorama's row went up on the screen's
+    ; lines, a band of the wrong panorama that stayed (task
+    ; `a-vblank-s-poses-can-push-a-panorama-strip-past-it` in the tasks
+    ; repository). Now the poses look at the clock as well: see
+    ; `POSE_LATEST`.
 
     ; The flash palettes left pending from the previous frame, **all of
     ; them**: one per slot. See FAR_FLASH_PAL.
@@ -242,6 +248,16 @@ no_anim_pal:
     jsl f:posed_drain           ; the cells of the events drawn into the map
 .endif
     jsl f:pano_vblank           ; the panorama's scroll and strips, if any
+
+.ifdef paint_table
+    jsl f:paint_flush           ; a painted map's slots, before the poses
+.endif
+    jsl f:vram_drain + FAST     ; the poses this OAM already takes as uploaded
+.ifdef VBLANK_PROBE
+    jsl f:vblank_map_wrote      ; only in a test cartridge: see below
+.endif
+    lda #VQ_PER_FRAME
+    sta vq_cap                  ; the coming vblank starts with everything
 big_up:
 .ifdef VBLANK_PROBE
     jsl f:vblank_stall          ; only in a test cartridge: see below
@@ -532,6 +548,10 @@ VBLANK_FORCED_N: .res 2
 VBLANK_FORCED_FROM: .res 2
 VBLANK_FORCED_TO: .res 2
 VBLANK_STALL: .res 2
+; And the latest line on which the map's uploads to VRAM ended —the poses,
+; the map's strips, the panorama's—, counted as `VBLANK_WRITES_LINE`; a
+; test clears it before each frame. See `tests/test_carousel.py`.
+VBLANK_MAP_LINE: .res 2
 .popseg
 .pushseg
 .segment "FAR3"
@@ -578,6 +598,28 @@ earlier:
     bcs in_vblank
     adc #262                    ; the carry is clear
 in_vblank:
+    rtl
+.endproc
+
+; `VBLANK_MAP_LINE`, after one of the map's uploads. A8; keeps
+; everything.
+.proc vblank_map_wrote
+.a8
+.i16
+    php
+    rep #$20
+.a16
+    pha
+    sep #$20
+.a8
+    jsl probe_counted
+.a16
+    cmp f:VBLANK_MAP_LINE
+    bcc earlier
+    sta f:VBLANK_MAP_LINE
+earlier:
+    pla
+    plp
     rtl
 .endproc
 

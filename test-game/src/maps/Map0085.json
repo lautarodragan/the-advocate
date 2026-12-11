@@ -1,0 +1,151 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "parallax_flag": true,
+  "parallax_name": "Quilt",
+  "parallax_loop_x": true,
+  "parallax_loop_y": true,
+  "parallax_auto_loop_x": true,
+  "parallax_auto_loop_y": true,
+  "parallax_sx": 8,
+  "parallax_sy": 8,
+  "events": [
+    {
+      "id": 1,
+      "name": "Spinner1",
+      "x": 7,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Pinwheel",
+          "character_index": 0,
+          "move_type": "stationary",
+          "animation_type": "spin",
+          "move_speed": "double",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Spinner2",
+      "x": 9,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Pinwheel",
+          "character_index": 1,
+          "move_type": "stationary",
+          "animation_type": "spin",
+          "move_speed": "double",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Spinner3",
+      "x": 11,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Pinwheel",
+          "character_index": 2,
+          "move_type": "stationary",
+          "animation_type": "spin",
+          "move_speed": "double",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Spinner4",
+      "x": 12,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Pinwheel",
+          "character_index": 3,
+          "move_type": "stationary",
+          "animation_type": "spin",
+          "move_speed": "double",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Spinner5",
+      "x": 7,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Pinwheel",
+          "character_index": 4,
+          "move_type": "stationary",
+          "animation_type": "spin",
+          "move_speed": "double",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Spinner6",
+      "x": 9,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Pinwheel",
+          "character_index": 5,
+          "move_type": "stationary",
+          "animation_type": "spin",
+          "move_speed": "double",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Spinner7",
+      "x": 11,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Pinwheel",
+          "character_index": 6,
+          "move_type": "stationary",
+          "animation_type": "spin",
+          "move_speed": "double",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Spinner8",
+      "x": 12,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Pinwheel",
+          "character_index": 7,
+          "move_type": "stationary",
+          "animation_type": "spin",
+          "move_speed": "double",
+          "layer": "same"
+        }
+      ]
+    }
+  ]
+}

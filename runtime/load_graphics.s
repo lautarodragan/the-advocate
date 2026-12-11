@@ -363,6 +363,18 @@ write:
 ; Uploads up to VQ_PER_FRAME poses from the queue and leaves the rest at the
 ; start.
 ;
+; **And only while the vblank has room for a whole one**: `vq_cap` counts
+; poses, and a pose that zeroes its slot's tiles costs up to three times
+; one that does not —2 to 3 lines against 6 to 7, measured on Mesen2 on The
+; Way's E1Map1, 2026-12-11—. Counted alone, five of them ran to line 261
+; there and what went up after them landed on the screen's lines (task
+; `a-vblank-s-poses-can-push-a-panorama-strip-past-it` in the tasks
+; repository). So before each pose it asks `vblank_line`, and what does not
+; fit waits for the next vblank like what `vq_cap` leaves; the strips went
+; up before, in `flush_video`, and the window's line after checks its own
+; clock. With the screen off —`build_oam_settled`— `vb_forced` makes them
+; all fit.
+;
 ; **A pose comes without its empty tiles**: a mask of the sixteen that draw
 ; something —bit i is tile i of the 4x4, by rows— and only those, in order
 ; (`pose_record` in rm2k-snes-mapdata). Half of the poses' tiles are fully
@@ -454,6 +466,10 @@ write:
 .a16
 .endmacro
 
+; The last line a pose may start on: the heaviest measured, 7 lines, before
+; `VBLANK_WRITES_END`, after which `flush_video` still has its lines.
+POSE_LATEST = VBLANK_WRITES_END - 7
+
 .proc vram_drain
 .a8
 .i16
@@ -486,7 +502,14 @@ other:
     cmp vq_n
     beq to_end
     cmp vq_cap
-    bne next_pose
+    beq to_end
+    ; And only while a whole one still fits: see `POSE_LATEST`.
+    jsl f:vblank_line
+.a16
+    cmp #POSE_LATEST + 1
+    sep #$20
+.a8
+    bcc next_pose
 to_end:
     jmp end                     ; too far for a branch
 next_pose:

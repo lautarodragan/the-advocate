@@ -47,7 +47,7 @@ maps = "game"
 test_graphics = []
 flags = []
 cases = "all"
-excluded_cases = ["terrace", "grove", "face-sides", "storm", "nobody-dressed"]
+excluded_cases = ["terrace", "grove", "face-sides", "storm", "carousel", "nobody-dressed"]
 
 # The terrace, map 9, and the grove, map 43, with `--vblank-probe`: the ROM
 # leaves in RAM on which vblank line each of the message window's lines
@@ -59,14 +59,16 @@ excluded_cases = ["terrace", "grove", "face-sides", "storm", "nobody-dressed"]
 # under its boxes only in a cartridge whose boxes type no colour, which
 # `release` does —the tester's `colours`—; the clearing, map 4, is
 # somewhere to start, and where `face-sides` shows its three boxes, a face
-# on one side, on the other and none, for `tests/test_face_sides.py`.
+# on one side, on the other and none, for `tests/test_face_sides.py`. And
+# the carousel, map 85, for the probe's line the map's uploads end on:
+# `tests/test_carousel.py`.
 [cartridges.test-vblank]
 start_map = 4
 party = []
-maps = [4, 9, 43]
+maps = [4, 9, 43, 85]
 test_graphics = []
 flags = ["--no-title", "--vblank-probe"]
-cases = ["terrace", "grove", "face-sides"]
+cases = ["terrace", "grove", "face-sides", "carousel"]
 excluded_cases = []
 
 # The storm, map 76, with `--vblank-probe` too, so that `VBLANK_STALL` can

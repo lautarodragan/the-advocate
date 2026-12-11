@@ -1,0 +1,5 @@
+{
+  "event_commands": [
+    {"code": "Teleport", "parameters": [85, 10, 10, 3]}
+  ]
+}
