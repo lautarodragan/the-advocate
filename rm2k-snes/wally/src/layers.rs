@@ -1402,7 +1402,10 @@ fn veiled(drawn: &Drawn, request: &LayersRequest) -> std::result::Result<Convert
     if drawn.front.is_some() {
         return Err("the map's pictures are drawn into its panorama".to_string());
     }
-    let picture = veil_panorama(veil).map_err(|e| e.to_string())?.picture;
+    let mut picture = veil_panorama(veil).map_err(|e| e.to_string())?.picture;
+    if let Some(opacity) = veil.opacity {
+        pull_toward(&mut picture, &p.picture, opacity);
+    }
     let rows = drawn.extended.as_ref().map_or(&drawn.layers, |(_, l)| l);
     let flat = flattened(rows);
     let mut why = "there is no layout for a veil over a panorama".to_string();
@@ -1487,6 +1490,39 @@ fn shaded(
 /// [`crate::background::layers::MAX_TILES`], with room for the blank one
 /// and the animated families' runs, which come after the fusion's count.
 const VEIL_FUSE_FIRST: usize = 960;
+
+/// A veil RM2k shows at `opacity` percent, under the console's half, with
+/// its colours pulled toward the mean of `under`'s, so that halved with
+/// what is under it, it comes out as RM2k's blend on average.
+///
+/// RM2k gives `(1 − a)·map + a·veil`; the console's colour math halves,
+/// `(map + veil′)/2`, and with `veil′ = 2a·veil + (1 − 2a)·mean` that is
+/// `map/2 + a·veil + (1/2 − a)·mean`: RM2k's where the map is its mean,
+/// and the map's contrast at half where RM2k keeps `1 − a` of it. Measured
+/// on The Way's map 7, `cloudsky` at 30 % over its panorama, over one
+/// screen at 15 bits: 0.67 levels of 31 from RM2k's blend, where the veil
+/// as it is comes 2.72 off —a mist at half, twice as thick—, and adding it
+/// without halving 1.35, clipping over the bright ground.
+fn pull_toward(veil: &mut picture::Picture, under: &picture::Picture, opacity: i32) {
+    let (mut sum, mut n) = ([0f64; 3], 0f64);
+    for px in under.rgba.chunks_exact(4).filter(|px| px[3] != 0) {
+        for (s, &c) in sum.iter_mut().zip(px) {
+            *s += f64::from(c);
+        }
+        n += 1.0;
+    }
+    if n == 0.0 {
+        return;
+    }
+    let k = 2.0 * f64::from(opacity.clamp(0, 50)) / 100.0;
+    for px in veil.rgba.chunks_exact_mut(4) {
+        for (c, s) in px.iter_mut().zip(sum) {
+            *c = (k * f64::from(*c) + (1.0 - k) * s / n)
+                .round()
+                .clamp(0.0, 255.0) as u8;
+        }
+    }
+}
 
 /// The veil as a panorama: its picture, toned as its shows tone it,
 /// scaled to its size on the console's screen. Scaled **as a tile that
@@ -2040,6 +2076,23 @@ mod tests {
             .collect()
     }
 
+    /// A grey mist, 200, at 30 % over ground at 50: RM2k gives 95, and so
+    /// does the console's half with the mist pulled to 140.
+    #[test]
+    fn a_veil_under_half_is_pulled_to_what_is_under_it() {
+        let mut veil = picture::Picture::filled(4, 4, [200, 200, 200, 255]);
+        let mut under = picture::Picture::filled(4, 4, [50, 50, 50, 255]);
+        // What draws nothing does not count in the mean.
+        under.rgba[0..4].copy_from_slice(&[255, 255, 255, 0]);
+        pull_toward(&mut veil, &under, 30);
+        assert_eq!(veil.get(1, 1), [140, 140, 140, 255]);
+        assert_eq!((50 + 140) / 2, (50 * 70 + 200 * 30) / 100);
+        // At half or over, as it is.
+        let mut half = picture::Picture::filled(2, 2, [200, 200, 200, 255]);
+        pull_toward(&mut half, &under, 50);
+        assert_eq!(half.get(0, 0), [200, 200, 200, 255]);
+    }
+
     /// A veil is carried at the console's size, each side rounded up to a
     /// cell with what comes after it around, toned, and opaque; and a sky
     /// of two copies side by side keeps its two copies, which is what lets
@@ -2069,6 +2122,7 @@ mod tests {
             tone: [100, 50, 100, 100],
             holed: false,
             window: None,
+            opacity: None,
         };
         let p = veil_panorama(&veil).unwrap();
         assert!(p.veil && p.looped == (true, true));

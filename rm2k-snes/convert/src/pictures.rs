@@ -767,6 +767,8 @@ impl Veil {
             tone: self.tone,
             holed: self.holed,
             window: self.window,
+            // Under the console's half: see `pull_toward` in Wally.
+            opacity: (self.transparency > 50).then_some(100 - self.transparency),
         }
     }
 

@@ -1508,10 +1508,19 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         // In BG3, over its own panorama: what it loses besides a veil's.
         Some(v) if bg3.is_some() => {
             let b = bg3.unwrap();
-            let mut lost = vec![format!(
-                "at 50 % where RM2k shows it at {} %",
-                100 - v.transparency
-            )];
+            // Under half, its colours are pulled toward its panorama's
+            // mean: see `pull_toward` in Wally.
+            let mut lost = vec![if v.transparency > 50 {
+                format!(
+                    "at 50 %, its colours pulled toward its panorama's mean so that it comes out \
+                     at RM2k's {} % on average, and what is under it at half where RM2k keeps \
+                     {} % of it",
+                    100 - v.transparency,
+                    v.transparency
+                )
+            } else {
+                format!("at 50 % where RM2k shows it at {} %", 100 - v.transparency)
+            }];
             if v.zoom != v.shown_zoom {
                 lost.push(format!(
                     "at {} % where RM2k shows it at {} %, so that its repeat across is what \

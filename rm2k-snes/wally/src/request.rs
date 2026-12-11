@@ -251,6 +251,12 @@ pub struct Veil {
     /// event compiler counts the scroll from it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<(i64, i64, i64, i64)>,
+    /// RM2k's opacity while it is seen, in percent, if it is under the
+    /// console's half: in BG3, over a panorama of the map's own, its
+    /// colours are pulled toward the panorama's mean so that the half comes
+    /// out as RM2k's blend on average —`pull_toward` in `layers.rs`—.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<i32>,
 }
 
 impl PanoramaBudget {
