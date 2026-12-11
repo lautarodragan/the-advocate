@@ -42,7 +42,8 @@ phasing: .res 1
 .segment "FAR3"
 
 ; Once per frame, from the main loop before `move_hero`, with the pad
-; already read: Select's rising edge toggles it. Clobbers A.
+; already read: Select's rising edge toggles it. Clobbers A; with the debug
+; screen, which START opens from its end —`dbg_keys`—, everything.
 .proc phasing_keys
 .a8
 .i16
@@ -55,7 +56,13 @@ phasing: .res 1
     eor #1
     sta f:phasing
 done:
+.if ::DEBUG_SCREEN
+    ; And START, the debug screen's: its `rtl` is ours. Here and not a
+    ; `jsl` of its own in the main loop, which is four bytes of bank 0.
+    jml f:dbg_keys
+.else
     rtl
+.endif
 .endproc
 .popseg
 

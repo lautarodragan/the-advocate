@@ -50,7 +50,7 @@ import pytest
 from rm2k_snes_harness import ACCURATE, AUDIT, SNES9X, Session, golden, retro
 
 import ppu_objects
-from play import close_the_boxes, step as walk, walk_and_talk
+from play import choose, close_the_boxes, step as walk, talk, walk_and_talk
 
 CARTRIDGE = "debug"
 OUTFITTER, OBSERVATORY = 54, 53
@@ -158,6 +158,55 @@ def test_a_switch_turned_on_there_changes_the_page_on_the_map():
     run_hardware(c, 90, ("b:2",))
     golden("debug-screen-map-after", c.image(), SNES9X)
     assert s.switch(THE_SWITCH)
+
+
+# The camp, map 33, where the night watch asks what is off-limits tonight:
+# below its landing, and his second option, the menu. See
+# `test_pause_menu.py`.
+CAMP = 33
+BELOW_THE_LANDING = (11, 9)
+THE_MENU = 1
+NO_MENU = 0x02
+
+
+def test_start_opens_it_where_the_menu_is_closed(core):
+    """taro, 2026-12-11, on The Way, which closes the pause menu and reads
+    B for a menu of its own: there was no way into the screen. So START is
+    the screen's, from the map, whatever the game did with the menu, and the
+    pause menu stays on B —`dbg_keys` in the runtime's debug_screen.s, and
+    `the-debug-screen-cannot-be-opened-where-the-menu-is-closed` in the
+    tasks—. B opens the pause menu at the outfitter's, where it is allowed;
+    at the camp the night watch closes it, B no longer opens it, and START
+    opens the screen, as it opens from the menu; B leaves it, and the camp
+    is back with the menu still closed."""
+    s = on_the_map(core=core)
+    c = s.console
+    run_hardware(c, *OPEN_MENU)
+    assert s.byte("menu_open"), "B did not open the pause menu"
+    run_hardware(c, 60, ("b:2",))
+    assert not s.byte("menu_open"), "B did not close the pause menu"
+    s.go_to_map(CAMP, *BELOW_THE_LANDING)
+    s.until("control at the camp",
+            lambda: s.map_() == CAMP and s.has_control(), 600)
+    talk(s, "right")
+    s.until("the night watch's box", s.box_up, 300)
+    s.press("a")
+    choose(s, THE_MENU)
+    s.until_control()
+    access = c.ram(in_the_wram(s.symbol("far_access")), 1)[0]
+    assert access & NO_MENU, "the night watch did not close the menu"
+    run_hardware(c, 60, ("b:2",))
+    assert not s.byte("menu_open"), "B opened the pause menu while closed"
+    cell = s.cell()
+    run_hardware(c, 60, ("start:2",))
+    assert s.byte("menu_open"), "START did not open the debug screen"
+    golden("debug-screen-opened", c.image(), core)
+    run_hardware(c, 90, ("b:2",))
+    assert not s.byte("menu_open"), "B did not leave the debug screen"
+    assert s.map_() == CAMP and s.cell() == cell and s.has_control()
+    golden("debug-screen-start-back-at-the-camp", c.image(), core)
+    access = c.ram(in_the_wram(s.symbol("far_access")), 1)[0]
+    assert access & NO_MENU, "the screen opened the menu for the game"
 
 
 def test_a_variable_moves_by_one_and_by_ten():

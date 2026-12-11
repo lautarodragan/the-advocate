@@ -227,6 +227,7 @@ DBG_RING = 32
 DBG_PAGE_N = DBG_ROWS * DBG_ROWS
 .assert DBG_CSLOTS + DBG_BORDER_TILES * 16 + DBG_BORDER_COLORS * 2 <= ANIM_DRAWINGS_END, error, "the debug screen's windows do not fit where its cache goes"
 .assert ^DBG_FRAME_RAM = $7F && ^ANIM_DRAWINGS_END = $7F, error, "the debug screen's WRAM is not bank $7F: see dbg_read"
+.assert DBG_WANT = $80, error, "dbg_keys finds DBG_WANT with a bpl"
 .assert DBG_PAGE_MAX > 0 && DBG_FRAME_BYTES > 0, error, "a DMA of 0 bytes is 64 KB"
 .assert FONT_PRE_CHAR .mod 2 = 0, error, "dbg_glyph blanks a letter a word at a time"
 ; And for the tests, which compare the cache with the `.msu`: where it is,
@@ -237,6 +238,86 @@ DBG_CSLOTS_AT = .loword(DBG_CSLOTS)
 DBG_MAP_NAME_AT = .loword(DBG_MAP_NAME)
 DBG_SLOTS_N   = DBG_SLOTS
 DBG_BSLOTS_N  = DBG_BSLOTS
+
+; --- START, on the map -----------------------------------------------------
+;
+; **START opens the screen straight from the map**, since 2026-12-11
+; —taro's: a game that closes the pause menu with `ChangeMainMenuAccess`,
+; or reads B for a menu of its own, as The Way does, left no way in—. So in
+; a cartridge with the screen START is the screen's and nobody else's: the
+; pause menu stays on B, and RM2k has no key a game could read on START
+; —`key_value` in menu.s reads B, A and the arrows—, so no game loses it.
+; RPG_RT's F9 is `Scene_Map::UpdateSceneCalling` in easyrpg: any frame
+; of the map, whatever the menu's permission.
+;
+; Once per frame, from the main loop before `move_hero` —at the end of
+; `phasing_keys`, or by itself without phasing—, with the pad already read.
+; START's edge notes the request —`DBG_WANT`, in debug_switches.s—, and it
+; is served on the first frame **the hero is between two steps** —as the
+; pause menu waits for the step to end, so the map comes back with him on a
+; cell—. A move route does not hold it back, nor a page running: easyrpg
+; opens it over both, and a custom menu already brings the map back halfway
+; through a page —`cm_from_page`—. What does drop it, as the pause menu's
+; request is dropped: a box up or being composed —the screen's text layer
+; is the box's—, a big picture —the map comes back under it, see
+; `request_menu`—, and no MSU-1 or another build's `.msu`
+; —`dbg_available`—. Clobbers A and X, and everything when it opens.
+.proc dbg_keys
+.a8
+.i16
+    lda pad
+    eor pad_prev
+    and pad
+    and #PAD_START
+    beq no_start
+    lda f:dbg_off
+    ora #DBG_WANT
+    sta f:dbg_off
+no_start:
+    lda f:dbg_off
+    bpl done                    ; `DBG_WANT` is bit 7
+    lda step_left               ; halfway through a step, or in the air: it
+    ora f:route_jump            ; waits for him to land on a cell. `f:`: the
+                                ; main loop's data bank is not asked
+    bne done
+    lda f:dbg_off
+    and #<~DBG_WANT
+    sta f:dbg_off               ; from here it is served or dropped
+    lda f:msg_open
+    ora f:msg_state
+    bne done
+    lda f:BIG_FLAGS
+    lsr a
+    bcs done
+    jsl f:dbg_available
+    bcc done
+    ; As `menu_screen` opens and closes, without its rows: the data bank to
+    ; bank 0's fast mirror, `menu_open` for the harness, and on the way out
+    ; the edges consumed, the clock's lost frames forgiven, the pure
+    ; parallel common events owed a run, and the map back whole.
+    phb
+    pea $8080
+    plb
+    plb
+    lda #1
+    sta menu_open
+    jsl f:debug_screen
+    lda pad
+    sta pad_prev
+    lda pad_a
+    sta pad_a_prev
+    stz menu_open
+    lda boot_frames
+    sta nmi_seen
+    jsl f:compar_owe
+    plb
+    jsl f:screen_unerase        ; Scene_Debug is not the battle: see there
+    lda #0
+    sta f:CM_DIRTY
+    jsl f:big_back_far + FAST
+done:
+    rtl
+.endproc
 
 ; From `cm_from_menu`: the screen, until B leaves it from the ranges.
 .proc debug_screen

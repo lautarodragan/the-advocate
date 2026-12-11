@@ -224,11 +224,13 @@ excluded_cases = []
 # where Wren's page changes on switch 1851, the weathercock tints, times
 # and rains and adds to variable 2346, and a gate leads to the
 # observatory, map 53, whose ten stargazers put more objects on a line
-# than the PPU fetches. See `tests/test_debug_screen.py`.
+# than the PPU fetches; and the camp, map 33, whose night watch closes the
+# pause menu, where START opens the screen all the same. See
+# `tests/test_debug_screen.py`.
 [cartridges.debug]
 start_map = 54
 party = []
-maps = [53]
+maps = [53, 33]
 test_graphics = []
 flags = ["--no-title", "--debug-screen"]
 cases = []
