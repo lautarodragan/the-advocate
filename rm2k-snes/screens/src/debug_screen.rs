@@ -1,7 +1,7 @@
-//! The debug screen: RPG_RT's F9 —`Scene_Debug` in a test play— as one
-//! more option of the pause menu, since the console has no F9. A project
-//! asks for it with `[debug] debug_screen`; without it the cartridge
-//! carries nothing of this.
+//! The debug screen: RPG_RT's F9 —`Scene_Debug` in a test play—, on START
+//! from the map, since the console has no F9. A project asks for it with
+//! `[debug] debug_screen`; without it the cartridge carries nothing of
+//! this.
 //!
 //! **What RPG_RT 2000 shows**, measured under Wine: two windows 176 tall,
 //! the ranges on the left —ten rows of `S[0001-0010]`— and the list on the
@@ -40,10 +40,6 @@ use rm2k_snes_text::font::{self, Font};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap};
 use voodoo::pack::Indices;
-
-/// The label of its option in the pause menu. RM2k has no term for it: the
-/// editor's F9 is not translated.
-pub const LABEL: &str = "Debug";
 
 /// The windows' top: centred, as RPG_RT's are at y = 32 of 240.
 pub const DBG_WINDOW_Y: usize = 24;
@@ -883,7 +879,6 @@ pub fn publish(b: &Built) -> Value {
 pub fn answer(b: &Built) -> crate::answer::DebugScreen {
     let (layout, bars) = &b.borders.maps;
     crate::answer::DebugScreen {
-        label: LABEL.to_string(),
         pages: b.pages.clone(),
         state: b.state.clone(),
         maps: b.maps.piece.clone(),

@@ -2861,10 +2861,7 @@ impl Rest<'_> {
         let vram_cell = |row: i64, col: i64| i64::from(SLOT_MAP) + row * 32 + col;
         // The custom menus' options go after RM2k's five, as commands 5 and
         // on, and the column has a row for each: see `menu_rows_build`.
-        // And the debug screen's, after them: one more command, which the
-        // screens stage drew after theirs.
-        let custom_n =
-            screens.custom_menus.labels.len() as i64 + i64::from(screens.debug_screen.is_some());
+        let custom_n = screens.custom_menus.labels.len() as i64;
         let option_rows: Vec<i64> = (0..t.n("MENU_OPTIONS") + custom_n)
             .map(|n| (t.n("MENU_OPT_Y") + n * t.n("MENU_OPT_STEP")).div_euclid(cell))
             .collect();

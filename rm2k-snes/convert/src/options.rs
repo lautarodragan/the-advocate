@@ -126,8 +126,8 @@ fn command() -> clap::Command {
             .long("debug-screen")
             .action(ArgAction::SetTrue)
             .help(
-                "the pause menu opens RM2k's F9 screen, which turns switches on and off and \
-         changes variables: for debugging",
+                "START opens RM2k's F9 screen from the map, which turns switches on and off \
+         and changes variables: for debugging",
             ),
     )
     .arg(
