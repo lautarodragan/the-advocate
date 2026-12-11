@@ -697,9 +697,17 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // with it under them: see [`pictures::still_over`].
     let panorama = game.screen_panorama(map_id)?;
     let still = pictures::still_over(&map);
+    // Over 100 %, a big one only over black: see
+    // [`pictures::big_anywhere`].
+    let black = pictures::over_black(&map);
+    let anywhere: Vec<pictures::Key> = keys
+        .iter()
+        .filter(|k| pictures::big_anywhere(k) || pictures::shown_in(k, &black))
+        .cloned()
+        .collect();
     let big_pictures = pictures::big_for_map(
         &game.game_dir,
-        &keys,
+        &anywhere,
         zooms,
         &scanned.slides,
         &format!("map {map_id}"),
@@ -710,7 +718,6 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // And the small ones the map shows over a black screen, in the
     // background layer too: what goes in if the sprites have no room for
     // the map's pictures. See [`pictures::over_black`].
-    let black = pictures::over_black(&map);
     let big_over_black = if black.is_empty() {
         Vec::new()
     } else {

@@ -977,6 +977,22 @@ pub fn veil_for_map(game_dir: &Path, map: &GameMap) -> Result<Option<Veil>> {
     Ok(found.pop())
 }
 
+/// Whether a big picture is taken wherever it is shown, or only over a
+/// black screen —see [`over_black`]—: one enlarged past 100 % only there.
+///
+/// A big picture hides the map —see the book's "What large pictures do not
+/// model"—, and what games show over 100 % on a map is mostly laid over
+/// it: The Way's mist, `cloudsky`, at 135 to 290 % and translucent on six
+/// maps, its forests' foregrounds at 140 %, its shadows at 110 %. Until
+/// the console enlarged pictures, on 2026-12-11, none of those was shown
+/// and the map was seen without them; taken as big pictures, those maps
+/// went black under a mist or a foreground. Over black nothing is hidden.
+/// The mist is `the-way-the-mist-pictures-are-not-drawn`, a layer of its
+/// own over the map. A small one over 100 % goes in the sprites as any.
+pub fn big_anywhere(key: &Key) -> bool {
+    key.zoom <= 100
+}
+
 /// The pictures `map`'s pages show **over a black screen**, by number and
 /// name in lowercase: a `ShowPicture` after a `TintScreen` to black in its
 /// page —red, green and blue at 0—, with no other tint between them; placed
