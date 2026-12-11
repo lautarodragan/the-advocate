@@ -3746,9 +3746,27 @@ fn convert_with(
     // The slots of the VRAM bank, one pose each: the hero in block 0, each
     // event that walks with its own, the still ones shared by (CharSet,
     // index, pose), and the ones they take turns in.
+    //
+    // Block 0 is the hero's also when no leader has a graphic but the hero
+    // can take one here —a `ChangeSpriteAssociation` on the leader, a route's
+    // command 34 on the hero—: the console uploads his poses to block 0
+    // whatever the map gave it. The Way's Rhue starts as an empty cell of a
+    // CharSet and is given his own on E1Map1; with block 0 handed to the
+    // water's ripples, he was drawn with them —dots— and they with him,
+    // in light blue in the river. Until it shows, the block holds that
+    // graphic's first pose and nothing draws it.
+    let hero_key = if with_graphic.is_empty() {
+        request
+            .route_graphics
+            .iter()
+            .zip(&visible)
+            .find(|(key, shows)| **shows && request.hero_graphics.contains(*key))
+            .map(|(key, _)| key.clone())
+    } else {
+        Some(animated[0].clone())
+    };
     let mut slots: Vec<SlotPose> = Vec::new();
-    if !with_graphic.is_empty() {
-        let (charset, index) = animated[0].clone();
+    if let Some((charset, index)) = hero_key {
         slots.push(SlotPose {
             slot: Slot::Hero,
             charset,
