@@ -30,6 +30,10 @@ pub const BYTES: usize = 2 * HALF;
 /// What comes before the id in the ROM and in WRAM, so a reader finds it
 /// in a savestate, whose layout is each emulator's.
 pub const MAGIC: &str = "BUILD:";
+/// The runtime's label of the ROM's copy, [`MAGIC`] and the id, whose span
+/// the linker's `.dbg` gives: what `advocate compare` leaves out when it
+/// compares two builds —`build_id.s`—.
+pub const ROM_LABEL: &str = "build_rom";
 /// A half nobody gave.
 pub const UNKNOWN: &str = "unknown";
 /// The mark of a tree with uncommitted changes.
