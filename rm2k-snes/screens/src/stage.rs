@@ -300,14 +300,7 @@ mod tests {
                     columns: 38,
                     ..request::Line::default()
                 };
-                boxes(
-                    &place.data,
-                    &request::Boxes {
-                        line,
-                        lines: 4,
-                        ..Default::default()
-                    },
-                )
+                boxes(&place.data, &request::Boxes { line, lines: 4 })
             }),
         ];
         for (name, stage) in stages {
