@@ -21,7 +21,6 @@ use clap::{Arg, ArgMatches};
 
 use crate::archive;
 use crate::images;
-use crate::own_files::{self, OwnFiles};
 use crate::paths::absolute;
 use crate::{Error, Project};
 
@@ -102,9 +101,6 @@ pub struct Environment {
     /// The values that came as a `.zip`, with its content hash, once
     /// [`Environment::unpack`] put their unpacked copy in `values`.
     archives: BTreeMap<&'static str, (PathBuf, String)>,
-    /// The port's own files, once [`Environment::unpack`] put them in front
-    /// of the game's.
-    own_files: Option<OwnFiles>,
 }
 
 /// The values that can be a `.zip`: the ones the resources are read from.
@@ -181,13 +177,10 @@ impl Environment {
     ///
     /// **Takes the game's images from the project's dump**: the game becomes
     /// the directory [`images::game`] builds, its music and sounds with the
-    /// dump's images, and the same goes for the tools this one runs.
-    ///
-    /// **And puts the port's own files in front of the game's**: if the
-    /// RM2k folders of `patches/manual/` have files, the game becomes the directory
-    /// [`own_files::merged`] builds —the game with ours on top—, and the
-    /// same goes for the tools this one runs. A game that already is one,
-    /// because whoever ran this tool built it, is kept as it comes.
+    /// dump's images, and the same goes for the tools this one runs. A game
+    /// that already is one, because whoever ran this tool built it, is kept
+    /// as it comes. Until 2026-12-12 the port's own files, in
+    /// `patches/manual/`, went on top of it here; they are in the dump now.
     pub fn unpack(&mut self, project: &Project) -> Result<(), Error> {
         // Held for the whole process, before anything is unpacked: whoever
         // reads the game reads it below the cache, also a tool that was
@@ -209,16 +202,12 @@ impl Environment {
         let Some(game) = self.values.get("game_dir").cloned() else {
             return Ok(());
         };
-        if let Some(already) = OwnFiles::read(&game)? {
-            self.own_files = Some(already);
-            return Ok(());
-        }
         // The game with the dump's images in place of its own: see
         // `images`. One that already is one, because whoever ran this tool
         // built it, is kept as it comes; and so is the game of a project
         // without a dump, which has nothing to convert.
-        let game = match project.data() {
-            Ok(data) if !images::is_built(&game) => {
+        if let Ok(data) = project.data() {
+            if !images::is_built(&game) {
                 let identity = self
                     .archives
                     .get("game_dir")
@@ -226,33 +215,9 @@ impl Environment {
                     .unwrap_or_default();
                 let built =
                     images::game(&game, &identity, &data, &self.cache(project)?.join("game"))?;
-                self.values.insert("game_dir", built.clone());
-                built
+                self.values.insert("game_dir", built);
             }
-            _ => game,
-        };
-        // A project without `[paths] patches` has no files of its own.
-        let Ok(own) = project.own_files() else {
-            return Ok(());
-        };
-        if !own_files::any(&own) {
-            return Ok(());
         }
-        // A directory the cache made, named by what it holds.
-        let identity = game
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let rtp = self.values.get("rtp_dir").cloned();
-        let merged = own_files::merged(
-            &game,
-            &identity,
-            &own,
-            rtp.as_deref(),
-            &self.cache(project)?.join("own-files"),
-        )?;
-        self.values.insert("game_dir", merged.directory.clone());
-        self.own_files = Some(merged);
         Ok(())
     }
 
@@ -263,12 +228,6 @@ impl Environment {
             .iter()
             .filter_map(|f| self.values.get(f.name).map(|v| (f.name, v.as_path())))
             .collect()
-    }
-
-    /// What the port's own files replaced in the game, if it has any: see
-    /// [`Self::unpack`].
-    pub fn own_files(&self) -> Option<&OwnFiles> {
-        self.own_files.as_ref()
     }
 
     /// The `.zip` a value came as, and its content hash, if it came as one

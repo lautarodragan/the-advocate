@@ -7,8 +7,7 @@
 //! with an actor the game does not have and one twice; and a party with
 //! nobody. For the encounters: maps with their own troops, with areas, with
 //! both, with steps 0 and 1, a map the tree does not have, an area without
-//! troops, an area inside an area, a node the request adds, and the steps a
-//! test cartridge forces.
+//! troops, an area inside an area, and the steps a test cartridge forces.
 //!
 //! **The path it guards**: those edges. A game's build makes these tables
 //! for its own actors and maps, and A Blurred Line's suite checks the
@@ -92,8 +91,7 @@ fn tree() -> Vec<Value> {
     ]
 }
 
-/// The cartridge's maps: id, width, height. 7 is not in the tree, and 20
-/// only in the request.
+/// The cartridge's maps: id, width, height. 7 is not in the tree.
 const MAPS: [(i64, i64, i64); 8] = [
     (4, 40, 30),
     (1, 20, 15),
@@ -133,18 +131,19 @@ fn tables(name: &str, party: &[i64], steps: Option<i64>) -> Tables {
         &dump.join("db").join("actors.json"),
         &Value::Array(ACTORS.iter().map(actor).collect()),
     );
-    write(&dump.join("maps.json"), &json!({"maps": tree()}));
+    let mut nodes = tree();
+    nodes.push(node(20, 1, 0, 40, &[11], NONE));
+    write(&dump.join("maps.json"), &json!({"maps": nodes}));
     let maps: Vec<Value> = MAPS
         .iter()
         .map(|(id, w, h)| json!({"id": id, "width": w, "height": h}))
         .collect();
     write(
         &dir.join("request.json"),
-        &json!({"party": party, "maps": maps, "encounter_steps": steps,
-                "tree_nodes": [node(20, 1, 0, 40, &[11], NONE)]}),
+        &json!({"party": party, "maps": maps, "encounter_steps": steps}),
     );
-    let mut game = Game::from_dump(&dump).unwrap();
-    let request = Request::read(&dir.join("request.json"), &mut game).unwrap();
+    let game = Game::from_dump(&dump).unwrap();
+    let request = Request::read(&dir.join("request.json")).unwrap();
     let tables = Tables::new(&game, &request).unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
     tables
@@ -200,22 +199,19 @@ fn big(n: i64) -> Tables {
         &dump.join("db").join("actors.json"),
         &Value::Array(ACTORS.iter().map(actor).collect()),
     );
-    write(
-        &dump.join("maps.json"),
-        &json!({"maps": [node(0, 0, 0, 25, &[], NONE)]}),
-    );
-    let nodes: Vec<Value> = (1..=n)
-        .map(|i| node(i, 1, 0, 25, &[i, 1000 + i], NONE))
+    let nodes: Vec<Value> = std::iter::once(node(0, 0, 0, 25, &[], NONE))
+        .chain((1..=n).map(|i| node(i, 1, 0, 25, &[i, 1000 + i], NONE)))
         .collect();
+    write(&dump.join("maps.json"), &json!({"maps": nodes}));
     let maps: Vec<Value> = (1..=n)
         .map(|i| json!({"id": i, "width": 20, "height": 15}))
         .collect();
     write(
         &dir.join("request.json"),
-        &json!({"party": [1], "maps": maps, "encounter_steps": null, "tree_nodes": nodes}),
+        &json!({"party": [1], "maps": maps, "encounter_steps": null}),
     );
-    let mut game = Game::from_dump(&dump).unwrap();
-    let request = Request::read(&dir.join("request.json"), &mut game).unwrap();
+    let game = Game::from_dump(&dump).unwrap();
+    let request = Request::read(&dir.join("request.json")).unwrap();
     let tables = Tables::new(&game, &request).unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
     tables

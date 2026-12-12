@@ -779,7 +779,6 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         let without_layer = || vram::LAYOUTS.iter().filter(|l| l.panorama.is_none());
         let request = wally::request::Asked {
             map: map_id,
-            map_files: game.forks.map_files(),
             dropped_events: game
                 .dropped
                 .get(&map_id)
@@ -800,12 +799,6 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
                     )
                 })
                 .into_iter()
-                .collect(),
-            chipset_files: game
-                .forks
-                .chipsets
-                .iter()
-                .map(|(m, (path, _))| (*m, path.clone()))
                 .collect(),
             names: compiler::names([&map])
                 .into_iter()
@@ -2286,8 +2279,6 @@ mod tests {
                 y: 0,
                 pages: vec![page("", 0), page("", 8), page("Hero", 2), page("Hero", 3)],
             }],
-            lower_layer: Vec::new(),
-            upper_layer: Vec::new(),
             twins: Vec::new(),
         };
         let owned = HashSet::from([

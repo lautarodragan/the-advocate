@@ -165,8 +165,7 @@ pub fn measure_of(line: &request::Line) -> Result<Measure> {
 /// console's window, as `boxes.json`.
 pub fn boxes(data: &Path, request: &request::Boxes) -> Result<Files> {
     let _fresh = Fresh::start();
-    let files: Vec<PathBuf> = request.map_files.values().cloned().collect();
-    let table = box_table::table(data, &files, &measure_of(&request.line)?, request.lines)?;
+    let table = box_table::table(data, &measure_of(&request.line)?, request.lines)?;
     Ok(one("boxes.json", &table))
 }
 

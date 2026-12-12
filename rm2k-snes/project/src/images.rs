@@ -51,6 +51,30 @@ pub const FOLDERS: &[&str] = &[
     "System2",
 ];
 
+/// RM2k's resource folders, the image folders and the sound ones: the
+/// folders right below a game or an RTP that a lookup opens.
+pub const RESOURCES: &[&str] = &[
+    "Backdrop",
+    "Battle",
+    "CharSet",
+    "ChipSet",
+    "FaceSet",
+    "GameOver",
+    "Monster",
+    "Movie",
+    "Music",
+    "Panorama",
+    "Picture",
+    "Sound",
+    "System",
+    "Title",
+    "Battle2",
+    "BattleCharSet",
+    "BattleWeapon",
+    "Frame",
+    "System2",
+];
+
 /// The extensions of the files an image folder can hold that RM2k reads:
 /// what [`import`] copies. A `Thumbs.db` Windows left is not the game's.
 /// `.xyz`, RM2k's own format, goes too although the tools do not read it

@@ -202,7 +202,6 @@ fn names_that_do_not_fit_in_the_bank_are_refused() {
 fn the_boxes_of_the_maps_and_the_common_events() {
     let table = boxes::table(
         &here().join("dump"),
-        &[],
         &rm2k_snes_text::refit::Measure::columns(39),
         4,
     )

@@ -912,8 +912,6 @@ mod tests {
                     pages: vec![page(c)],
                 })
                 .collect(),
-            lower_layer: Vec::new(),
-            upper_layer: Vec::new(),
             twins: Vec::new(),
         }
     }

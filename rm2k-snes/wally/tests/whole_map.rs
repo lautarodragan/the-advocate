@@ -162,7 +162,7 @@ fn request(dir: &Path, pictures: &Path, test_event: bool) -> PathBuf {
     // The test's empty event takes index 0.
     let first = usize::from(test_event);
     let body = json!({
-        "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+        "map": 7, "names": [],
         "test_event": test_event, "leaders": [1, 2],
         // The hero-looking event's page sends the other one walking.
         "pages": [{"event": first + 1, "page": 0, "trigger": 3, "compiles": true,
@@ -257,7 +257,7 @@ fn a_map_whose_animation_box_does_not_fit_loses_the_box() {
     std::fs::write(dump.join("db/commonevents.json"), "[]").unwrap();
     let body = |animation: bool, layouts: Value| {
         json!({
-            "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+            "map": 7, "names": [],
             "test_event": false, "leaders": [1, 2],
             "pages": [{"event": 1, "page": 0, "trigger": 3, "compiles": true,
                        "route_targets": [2], "own_route": false, "turns": false}],
@@ -327,12 +327,7 @@ fn ask(command: &str, dump: &Path, pictures: &Path, body: Value) -> Value {
 fn bakeable_says_what_is_baked_and_why_it_is_safe() {
     let dir = scratch("bakeable");
     let (dump, pictures) = game(&dir);
-    let answer = ask(
-        "bakeable",
-        &dump,
-        &pictures,
-        json!({"map": 7, "map_files": {}, "chipset_files": {}}),
-    );
+    let answer = ask("bakeable", &dump, &pictures, json!({"map": 7, }));
     let baked = answer["baked"].as_array().unwrap();
     assert_eq!(baked.len(), 1);
     let b = &baked[0];
@@ -392,12 +387,7 @@ fn an_event_a_page_moves_is_not_baked() {
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         map["events"][mover]["pages"][0]["event_commands"] = json!([command]);
         std::fs::write(&path, map.to_string()).unwrap();
-        let answer = ask(
-            "bakeable",
-            &dump,
-            &pictures,
-            json!({"map": 7, "map_files": {}, "chipset_files": {}}),
-        );
+        let answer = ask("bakeable", &dump, &pictures, json!({"map": 7, }));
         assert_eq!(answer["baked"].as_array().unwrap().len(), 0, "{name}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -411,7 +401,7 @@ fn split_answers_with_the_palettes_it_is_given() {
         "split",
         &dump,
         &pictures,
-        json!({"map": 7, "map_files": {}, "chipset_files": {}, "leaders": [1], "palettes": 8}),
+        json!({"map": 7, "leaders": [1], "palettes": 8}),
     );
     let owners: Vec<Value> = answer["palette_of"].as_array().unwrap().clone();
     assert!(owners.contains(&json!(["Hero", 0, 0])), "{owners:?}");
@@ -424,7 +414,7 @@ fn split_answers_with_the_palettes_it_is_given() {
         "split",
         &dump,
         &pictures,
-        json!({"map": 7, "map_files": {}, "chipset_files": {}, "leaders": [1], "palettes": 1}),
+        json!({"map": 7, "leaders": [1], "palettes": 1}),
     );
     assert_eq!(tight["shared_leaders"], json!([["Hero", 0]]));
     assert_eq!(tight["leader_owned"], json!([]));
@@ -562,7 +552,7 @@ fn the_lent_baked_note_names_the_event_by_its_id() {
     std::fs::write(
         &request,
         json!({
-            "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+            "map": 7, "names": [],
             "test_event": false, "leaders": [1], "pages": [],
             "route_graphics": [], "also_walk": [],
             "timer": null, "rain": false, "picture": null,
@@ -633,7 +623,7 @@ fn a_tile_the_map_does_not_draw_is_drawn_below_it_for_a_substitution() {
     .unwrap();
     let ring = json!([[false, 95, 1], [false, 94, 95], [false, 1, 94]]);
     let body = json!({
-        "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+        "map": 7, "names": [],
         "test_event": false, "leaders": [1, 2],
         "pages": [], "route_graphics": [], "also_walk": [],
         "timer": pictures.join("System/system.png"), "rain": false, "picture": null,
@@ -711,7 +701,7 @@ fn a_still_event_goes_into_the_background_of_a_map_that_hides_its_panorama() {
     // The common events, which the choice reads for what moves "this event".
     std::fs::write(dump.join("db/commonevents.json"), "[]").unwrap();
     let body = json!({
-        "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+        "map": 7, "names": [],
         "test_event": false, "leaders": [1],
         "pages": [], "route_graphics": [], "also_walk": [],
         "timer": null, "rain": false, "picture": null,
@@ -802,7 +792,7 @@ fn a_still_event_goes_into_the_background_over_a_panorama_that_shows_if_asked() 
     std::fs::write(dump.join("db/commonevents.json"), "[]").unwrap();
     let run = |way: Value, over: bool| -> (Value, Vec<String>) {
         let body = json!({
-            "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+            "map": 7, "names": [],
             "test_event": false, "leaders": [1],
             "pages": [], "route_graphics": [], "also_walk": [],
             "timer": null, "rain": false, "picture": null,
@@ -889,7 +879,7 @@ fn a_still_event_drawn_a_little_past_its_cell_goes_in_shifted() {
         std::fs::write(&path, map.to_string()).unwrap();
         std::fs::write(dump.join("db/commonevents.json"), "[]").unwrap();
         let mut body = json!({
-            "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+            "map": 7, "names": [],
             "test_event": false, "leaders": [1],
             "pages": [], "route_graphics": [], "also_walk": [],
             "timer": null, "rain": false, "picture": null,
@@ -964,7 +954,7 @@ fn baked_with(name: &str, events: Value, room: Option<usize>) -> (Vec<String>, u
     std::fs::write(dump.join("db/commonevents.json"), "[]").unwrap();
     let layouts = room.map_or(json!([]), |r| json!([[r, 512, 512]]));
     let body = json!({
-        "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+        "map": 7, "names": [],
         "test_event": false, "leaders": [1],
         "pages": [], "route_graphics": [], "also_walk": [],
         "timer": null, "rain": false, "picture": null,
@@ -1077,7 +1067,7 @@ fn a_veil_over_a_panorama_that_is_seen_goes_in_bg3() {
     let tried = |l: &Value| -> String { l["panorama_tried"].to_string() };
     let run_dithered = |layouts: Value, holed: bool, shared: usize, dither: &str| -> Value {
         let mut body = json!({
-            "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+            "map": 7, "names": [],
             "test_event": false, "leaders": [1],
             "pages": [], "route_graphics": [], "also_walk": [],
             "timer": null, "rain": false, "picture": null,
@@ -1220,7 +1210,7 @@ fn a_veil_goes_over_mode1_when_asked_or_says_why_not() {
                 panorama["under_the_veil"] = json!(under);
             }
             let body = json!({
-                "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+                "map": 7, "names": [],
                 "test_event": false, "leaders": [1],
                 "pages": [], "route_graphics": [], "also_walk": [],
                 "timer": null, "rain": false, "picture": null,
@@ -1326,7 +1316,7 @@ fn a_chipset_and_a_panorama_without_a_name_draw_nothing() {
     std::fs::write(&path, map.to_string()).unwrap();
     std::fs::write(dump.join("db/commonevents.json"), "[]").unwrap();
     let body = json!({
-        "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+        "map": 7, "names": [],
         "test_event": false, "leaders": [1],
         "pages": [], "route_graphics": [], "also_walk": [],
         "timer": null, "rain": false, "picture": null,

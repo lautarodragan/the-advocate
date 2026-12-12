@@ -129,8 +129,8 @@ impl Cropped {
             };
             out.insert(name.to_lowercase(), pair);
         }
-        // **A picture drawn for the console** is a port's own —see
-        // `patches/manual/Picture/`—, whose pixels already are the console's:
+        // **A picture drawn for the console** is a port's own —one it put in
+        // its dump's `Picture/`—, whose pixels already are the console's:
         // scaled to four fifths, text drawn pixel by pixel loses its
         // strokes. It is shown at its size, with its centre where RM2k's
         // lands: see `show_picture` in `rm2k-snes-images`.
@@ -2399,8 +2399,6 @@ mod tests {
                     switches_off: Vec::new(),
                 }],
             }],
-            lower_layer: Vec::new(),
-            upper_layer: Vec::new(),
             twins: Vec::new(),
         };
         // Tradan's: shown at (0, 120) at 40, slid to (320, 120).
@@ -2651,8 +2649,6 @@ mod tests {
                     page(vec![black, show("Placed", 1)]),
                 ],
             }],
-            lower_layer: Vec::new(),
-            upper_layer: Vec::new(),
             twins: Vec::new(),
         };
         let found = over_black(&map);
@@ -2721,8 +2717,6 @@ mod tests {
                     switches_off: Vec::new(),
                 }],
             }],
-            lower_layer: Vec::new(),
-            upper_layer: Vec::new(),
             twins: Vec::new(),
         };
         let dog = || {
@@ -2815,8 +2809,6 @@ mod tests {
                 y: 0,
                 pages: vec![page(commands)],
             }],
-            lower_layer: Vec::new(),
-            upper_layer: Vec::new(),
             twins: Vec::new(),
         };
         let screen = map(vec![

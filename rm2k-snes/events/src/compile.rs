@@ -5145,7 +5145,7 @@ fn command(
         GAME_OVER => Ok(vec![OP_GAME_OVER]),
         // `ReturntoTitleScreen`: the same without the screen, that is going
         // back to boot, which in `release` is the title screen. The end of
-        // the demo asks for it, in map 66's fork (`abl/patches/manual/` in the-advocate-ports).
+        // the demo asked for it, in a fork of map 66 that ABL once had.
         // Until 2026-09-28 it shared the opcode with `GameOver`, when neither
         // of the two drew anything.
         RETURN_TO_TITLE => Ok(vec![OP_RETURN_TO_TITLE]),

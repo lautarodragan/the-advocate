@@ -29,7 +29,7 @@ use wally::{request, Bad, Game, Result};
 /// what a whole map's says: what it leaves out is empty, nothing, or no.
 pub fn partial(dump: &Path, pictures: &Path, body: &Value) -> (Game, MapRequest) {
     let mut full = json!({
-        "map_files": {}, "chipset_files": {}, "names": [], "test_event": false,
+        "names": [], "test_event": false,
         "leaders": [], "pages": [], "route_graphics": [], "also_walk": [],
         "timer": null, "rain": false, "picture": null,
         "battle_animation": false, "singles": [], "palette_weight": {},

@@ -151,7 +151,7 @@ fn convert_with(
 ) -> (Value, Value) {
     let request = dir.join("request.json");
     let mut body = json!({
-        "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+        "map": 7, "names": [],
         "test_event": false, "leaders": [1], "pages": [],
         "route_graphics": [], "also_walk": [],
         "timer": null, "rain": false, "picture": null,

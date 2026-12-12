@@ -194,16 +194,15 @@ static VERSIONS: Mutex<BTreeMap<(PathBuf, Reads), String>> = Mutex::new(BTreeMap
 
 /// What goes into a key in place of a path: its content, so two checkouts
 /// with the same dump give the same key. A directory the cache itself made
-/// —a game unpacked from its `.zip`, the game with the dump's images, the
-/// game with the port's files on top— is already named by its content, so
-/// its name is enough.
+/// —a game unpacked from its `.zip`, the game with the dump's images— is
+/// already named by its content, so its name is enough.
 fn version(path: &Path, reads: Reads, cache_dir: &Path) -> Result<String> {
     let mut versions = VERSIONS.lock().unwrap_or_else(|e| e.into_inner());
     let memo = (path.to_path_buf(), reads);
     if let Some(v) = versions.get(&memo) {
         return Ok(v.clone());
     }
-    let made_by_the_cache = ["zip", "game", "own-files"]
+    let made_by_the_cache = ["zip", "game"]
         .iter()
         .find_map(|c| path.strip_prefix(cache_dir.join(c)).ok().map(|r| (c, r)));
     let v = if let Some((category, name)) = made_by_the_cache {
@@ -223,7 +222,7 @@ fn version(path: &Path, reads: Reads, cache_dir: &Path) -> Result<String> {
 /// ones right inside each of its folders named as one of RM2k's, whatever
 /// the case, with their names.
 fn resources_version(directory: &Path) -> Result<String> {
-    let folders: Vec<String> = rm2k_project::own_files::FOLDERS
+    let folders: Vec<String> = rm2k_project::images::RESOURCES
         .iter()
         .map(|f| f.to_lowercase())
         .collect();
@@ -308,8 +307,8 @@ pub fn key(stage: Stage, request: &Value, flags: &[OsString], cache_dir: &Path) 
     let mut names_a_path = false;
     for flag in flags {
         let flag = flag.to_string_lossy();
-        // A folder that is not there —`build/patches-manual` in a game
-        // without manual patches— is the same nothing in every worktree,
+        // A folder that is not there —one a game does not have— is the
+        // same nothing in every worktree,
         // and its path is the worktree's. Only after a flag that names a
         // path: in a request, a text that starts with a slash may be
         // anything.
@@ -485,9 +484,9 @@ mod tests {
             let data = root.join(side).join("data");
             std::fs::create_dir_all(data.join("some")).unwrap();
             std::fs::write(data.join("some").join("file"), map).unwrap();
-            let forked = root.join(side).join("forked");
-            std::fs::write(&forked, "forked").unwrap();
-            let request = json!({"map": 1, "map_files": {"1": forked.display().to_string()}});
+            let named = root.join(side).join("named");
+            std::fs::write(&named, "named").unwrap();
+            let request = json!({"map": 1, "files": {"1": named.display().to_string()}});
             let flags: Vec<OsString> = vec!["--data".into(), data.into_os_string()];
             keys.push(key(WALLY_MAP, &request, &flags, &cache_dir).unwrap());
         }
@@ -542,10 +541,10 @@ mod tests {
         assert_ne!(keys[1], keys[2]);
     }
 
-    /// A folder searched that a game does not have —the patches' built
-    /// images, `build/patches-manual`, in a game without manual patches—
-    /// is in each worktree's `build`: it goes into the key as missing, not
-    /// by where it would be. Measured: without this, Sunset, Vampires Dawn
+    /// A folder searched that a game does not have —until 2026-12-12 the
+    /// images built from a port's manual patches, in its `build`— is
+    /// in each worktree: it goes into the key as missing, not by where it
+    /// would be. Measured: without this, Sunset, Vampires Dawn
     /// and Zounds found none of Wally's answers from another worktree.
     #[test]
     fn a_missing_folder_goes_as_missing_wherever_it_would_be() {
@@ -557,7 +556,7 @@ mod tests {
                     "--search-dir".into(),
                     root.join(side)
                         .join("build")
-                        .join("patches-manual")
+                        .join("nowhere")
                         .into_os_string(),
                 ];
                 key(WALLY_MAP, &json!({}), &flags, &root.join("cache")).unwrap()

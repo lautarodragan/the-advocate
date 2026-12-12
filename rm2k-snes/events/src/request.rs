@@ -18,7 +18,6 @@ use serde::de::{Deserializer, MapAccess, Visitor};
 use serde::ser::{SerializeMap, Serializer};
 use serde::{Deserialize, Serialize};
 use std::marker::PhantomData;
-use std::path::PathBuf;
 
 /// A request, for `scan` or for `compile`: one type, because most of it is
 /// the same. What only one of the calls reads is optional, and a request
@@ -26,8 +25,6 @@ use std::path::PathBuf;
 /// required.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Asked {
-    /// The maps read from the project's files and not from the dump.
-    pub map_files: ByMap<PathBuf>,
     /// The events each map leaves out: see `Patches::dropped`. Not
     /// required: a request that leaves nothing out does not have to say it.
     #[serde(default, rename = "dropped_events")]

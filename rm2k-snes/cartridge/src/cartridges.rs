@@ -240,8 +240,8 @@ impl Cartridges {
         let with_debug_map = p.boolean(&["debug", "debug_map"])?;
         if new.len() > 1 || (with_debug_map && new.is_empty()) {
             return Err(format!(
-                "the debug map is the only map of {} from {FIRST_NEW_MAP} on, and there are {}: {:?}",
-                p.data()?.join("maps").display(),
+                "the debug map is the only map of the dump in {} from {FIRST_NEW_MAP} on, and there are {}: {:?}",
+                p.data()?.display(),
                 new.len(),
                 new.keys().collect::<Vec<_>>()
             ));
@@ -737,8 +737,7 @@ impl Cartridges {
 
     /// The files [`Self::fingerprint`] reads, in order: whatever changes the
     /// ROM and is not here leaves it silently stale. That is why the
-    /// binaries and the hand-made patches go in, since they change it without
-    /// touching any source. `runtime` is a parameter so a test can pass a
+    /// binaries go in, since they change it without touching any source. `runtime` is a parameter so a test can pass a
     /// tree built by hand.
     ///
     /// **The game's dump goes in, and so do the original game's resources,
@@ -788,31 +787,6 @@ impl Cartridges {
         if let Some((zip, _)) = self.environment.archive("rtp_dir") {
             parts.push(zip.to_path_buf());
         }
-        // The hand-made patches. Their RM2k folders hold the files that
-        // replace the game's —see `own_files` in `rm2k-project`—, and each
-        // of them goes in with its name, in `fingerprint`: renaming one
-        // changes which of the game's it replaces. They reach the converter
-        // inside `--game-dir`, but a game that is a `.zip` goes in here as
-        // the `.zip` alone.
-        let manual = self.project.manual_patches()?;
-        let mut patches = Vec::new();
-        if manual.is_dir() {
-            for directory in entries(&manual)? {
-                let directory = manual.join(directory);
-                if directory.is_dir() {
-                    for file in entries(&directory)? {
-                        let path = directory.join(file);
-                        if path.is_file() {
-                            patches.push(path);
-                        } else if path.is_dir() {
-                            patches.extend(files_below(&path)?);
-                        }
-                    }
-                }
-            }
-        }
-        sort_as_text(&mut patches);
-        parts.extend(patches);
         // And the project file, whole: the converter and the music read it,
         // and not only what reaches the stamp's flags.
         parts.push(self.project.file());
@@ -881,18 +855,14 @@ impl Cartridges {
         let mut h = Sha256::new();
         let game = self.environment.game()?;
         let data = self.project.data()?;
-        let own = self.project.own_files()?;
         for path in self.fingerprint_files(&self.runtime)? {
             // A game's file goes in with its name too: renaming a resource
             // changes which one a lookup finds. And so does one of the
-            // dump's, where the images are, and one of the port's own,
-            // which replaces the game's by name.
+            // dump's, where the images are.
             if let Ok(name) = path.strip_prefix(game) {
                 h.update(format!("game {}\n", name.display()));
             } else if let Ok(name) = path.strip_prefix(&data) {
                 h.update(format!("data {}\n", name.display()));
-            } else if let Ok(name) = path.strip_prefix(&own) {
-                h.update(format!("own {}\n", name.display()));
             }
             // A `.zip` by the hash `unpack` already took, and not read twice:
             // it is the biggest file here.

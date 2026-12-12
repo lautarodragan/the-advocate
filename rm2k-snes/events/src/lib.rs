@@ -267,7 +267,6 @@ impl Request {
                 .collect()
         };
         let mut patches = Patches {
-            map_files: a.map_files.0.iter().cloned().collect(),
             dropped: by_map(&a.dropped),
             boxed_exits: by_map(&a.boxed_exits),
             boxes: a

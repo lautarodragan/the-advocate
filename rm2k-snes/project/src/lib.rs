@@ -35,7 +35,6 @@ pub mod cache;
 pub mod environment;
 pub mod images;
 pub mod log;
-pub mod own_files;
 mod paths;
 mod project;
 mod resolved;

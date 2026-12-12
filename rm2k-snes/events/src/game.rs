@@ -13,7 +13,7 @@
 
 use crate::codes::*;
 use crate::fail::{Bad, Result};
-use ditto::dump::{read_map, Dump};
+use ditto::dump::Dump;
 use ditto::schema;
 use rm2k_rules::event::starting_page;
 use rm2k_snes_bytecode::level::Level;
@@ -157,9 +157,6 @@ pub type Sound = (String, i32, i32, i32);
 /// What the project changed on top of the dump, which the request brings.
 #[derive(Debug, Clone, Default)]
 pub struct Patches {
-    /// Maps that are read from another file than the dump's: a fork of one
-    /// of the game's, or one the game does not have.
-    pub map_files: BTreeMap<i32, PathBuf>,
     /// The text boxes rebuilt for the console's window: the lines as they
     /// are in the dump, and the boxes that go in their place. A box that is
     /// not here is kept as it is. It applies to the maps and the common
@@ -617,22 +614,16 @@ impl Game {
     /// a `ChangePBG` asks for another picture —see its arm—, which is rare
     /// enough to read the map again for it.
     pub fn panorama(&self, id: i32) -> Option<String> {
-        let raw = match self.patches.map_files.get(&id) {
-            Some(p) => read_map(p),
-            None => Dump::open(&self.dump).and_then(|d| d.map(id as u32)),
-        }
-        .ok()?;
+        let raw = Dump::open(&self.dump).and_then(|d| d.map(id as u32)).ok()?;
         Some(raw.parallax_name.clone())
     }
 
-    /// Map `id`: the project's file if it has one, the dump's otherwise.
+    /// Map `id`, as the dump has it.
     pub fn map(&self, id: i32) -> Result<Map> {
-        let raw = match self.patches.map_files.get(&id) {
-            Some(p) => read_map(p),
-            // Where the dump keeps a map is Ditto's to know.
-            None => Dump::open(&self.dump).and_then(|d| d.map(id as u32)),
-        }
-        .map_err(answer)?;
+        // Where the dump keeps a map is Ditto's to know.
+        let raw = Dump::open(&self.dump)
+            .and_then(|d| d.map(id as u32))
+            .map_err(answer)?;
         Ok(self.convert(id, &raw))
     }
 

@@ -64,13 +64,10 @@ fn is_false(b: &bool) -> bool {
     !*b
 }
 
-/// `boxes`' request: the maps' files the boxes are read from, by number
-/// —a fork's, or the dump's—, and the window they are reflowed for,
-/// `lines` tall.
+/// `boxes`' request: the window the dump's boxes are reflowed for, `lines`
+/// tall.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Boxes {
-    #[serde(default)]
-    pub map_files: BTreeMap<i32, PathBuf>,
     #[serde(flatten)]
     pub line: Line,
     #[serde(default)]

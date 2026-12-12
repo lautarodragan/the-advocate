@@ -101,7 +101,6 @@ pub fn boxes(
 ) -> Result<Vec<rm2k_snes_screens::boxes::Reflowed>> {
     let font = font.request();
     let request = request::Boxes {
-        map_files: game.forks.map_files(),
         line: request::Line {
             font: Some(font.font),
             letter_spacing: font.letter_spacing,
