@@ -151,7 +151,9 @@ pub struct Exported {
     /// The database's lists that had holes, and how many.
     pub filled: Vec<(String, usize)>,
     /// The fields of the dump the schema does not read, which the binary
-    /// cannot carry: see [`unread`].
+    /// cannot carry, so importing the edited game drops them from the dump:
+    /// said before, so the diff after has an explanation. See `Dump::unread`
+    /// in Ditto.
     pub unread: Vec<String>,
 }
 
@@ -201,7 +203,9 @@ pub fn export(dump: &Path, game: &Path) -> Result<Exported, String> {
     }
     let mut done = Exported {
         filled,
-        unread: unread(dump)?,
+        unread: ditto::dump::Dump::open(dump)
+            .and_then(|d| d.unread())
+            .map_err(|e| e.to_string())?,
         ..Default::default()
     };
     for from in packed {
@@ -235,94 +239,6 @@ pub fn export(dump: &Path, game: &Path) -> Result<Exported, String> {
     }
     done.images = images::export(dump, game).map_err(|e| e.to_string())?;
     Ok(done)
-}
-
-/// **The fields of the dump the schema does not read**, as `file: path` —
-/// `maps/Map1000.json: start`—: a project's own field in a map, a misspelt
-/// one. Ditto reads a dump without them, so the binary does not carry them
-/// and importing the edited game drops them from the dump; it is said
-/// before, so the diff after has an explanation. Found by reading each file
-/// with the schema's types and writing it back as the resolved view, which
-/// writes every field the schema has: what the file has and that does not
-/// is what nobody read.
-fn unread(dump: &Path) -> Result<Vec<String>, String> {
-    let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", dump.display());
-    let source = ditto::dump::Dump::open(dump).map_err(|e| fail(&e))?;
-    let read = |path: &Path| -> Result<Value, String> {
-        let text = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        serde_json::from_slice(&text).map_err(|e| format!("{}: {e}", path.display()))
-    };
-    let resolved = |v: Result<Value, serde_json::Error>| v.map_err(|e| fail(&e));
-    let mut out = Vec::new();
-
-    let tree = source.tree().map_err(|e| fail(&e))?;
-    let back = resolved(ditto::lcf::as_resolved(|| serde_json::to_value(&tree)))?;
-    missing(
-        &read(&dump.join("maps.json"))?,
-        &back,
-        "maps.json:",
-        &mut out,
-    );
-
-    let database = source.database().map_err(|e| fail(&e))?;
-    let back = resolved(ditto::lcf::as_resolved(|| serde_json::to_value(&database)))?;
-    let mut sections: Vec<PathBuf> = std::fs::read_dir(dump.join("db"))
-        .map_err(|e| fail(&e))?
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "json"))
-        .collect();
-    sections.sort();
-    for path in sections {
-        let stem = path
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let at = format!("db/{stem}.json:");
-        let theirs = if stem == "database" {
-            back.clone()
-        } else {
-            back.get(&stem).cloned().unwrap_or(Value::Null)
-        };
-        missing(&read(&path)?, &theirs, &at, &mut out);
-    }
-
-    for path in source.map_files().map_err(|e| fail(&e))? {
-        let map = ditto::dump::read_map(&path).map_err(|e| fail(&e))?;
-        let back = resolved(ditto::lcf::as_resolved(|| serde_json::to_value(&map)))?;
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        missing(&read(&path)?, &back, &format!("maps/{name}:"), &mut out);
-    }
-    Ok(out)
-}
-
-/// The keys of `theirs` that `back` does not have, at any depth, each as
-/// its path after `at`.
-fn missing(theirs: &Value, back: &Value, at: &str, out: &mut Vec<String>) {
-    match (theirs, back) {
-        (Value::Object(a), Value::Object(b)) => {
-            for (k, v) in a {
-                let here = if at.ends_with(':') {
-                    format!("{at} {k}")
-                } else {
-                    format!("{at}.{k}")
-                };
-                match b.get(k) {
-                    Some(w) => missing(v, w, &here, out),
-                    None => out.push(here),
-                }
-            }
-        }
-        (Value::Array(a), Value::Array(b)) => {
-            for (i, (v, w)) in a.iter().zip(b).enumerate() {
-                missing(v, w, &format!("{at}[{i}]"), out);
-            }
-        }
-        _ => {}
-    }
 }
 
 /// An `.ldb`, an `.lmt` or an `.lmu`, in any case: what `import` reads.
@@ -565,31 +481,24 @@ mod through_the_editor {
         data
     }
 
-    /// Every file of a dump `import` writes, by its path inside it, with its
-    /// bytes: the manifest, the tree, the maps, the database and the image
-    /// folders. Not what a project keeps beside them, like a README.
+    /// Every file of a dump, by its path inside it, with its bytes, but the
+    /// prose a project keeps beside what `import` writes —a port's
+    /// `data/README.md`—. Without naming the layout, which is Ditto's alone
+    /// (the-advocate's `tests/test_dump_readers.py`): it is the whole tree.
     fn dump_files(dump: &Path) -> BTreeMap<String, Vec<u8>> {
         fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
             for e in std::fs::read_dir(dir).unwrap() {
                 let p = e.unwrap().path();
                 if p.is_dir() {
                     walk(root, &p, out);
-                } else {
+                } else if p.extension().is_none_or(|x| x != "md") {
                     let rel = p.strip_prefix(root).unwrap().display().to_string();
                     out.insert(rel, std::fs::read(&p).unwrap());
                 }
             }
         }
         let mut out = BTreeMap::new();
-        for e in std::fs::read_dir(dump).unwrap() {
-            let p = e.unwrap().path();
-            let name = p.file_name().unwrap().to_string_lossy().into_owned();
-            if name == "ditto.json" || name == "maps.json" {
-                out.insert(name, std::fs::read(&p).unwrap());
-            } else if p.is_dir() && (name == "maps" || name == "db" || images::is_folder(&name)) {
-                walk(dump, &p, &mut out);
-            }
-        }
+        walk(dump, dump, &mut out);
         out
     }
 
@@ -703,12 +612,13 @@ mod through_the_editor {
     fn a_dump_comes_back_through_the_game() {
         let tmp = Temp::new("small");
         let game = small_game(&tmp.0);
-        let data = import(&game, &tmp.0.join("first"));
-        // The edits: a map taken out, and the picture repainted.
-        for f in ["Map0002.json", "Map0002.tiles"] {
-            std::fs::remove_file(data.join("maps").join(f)).unwrap();
-        }
-        std::fs::write(data.join("Picture/Menu.png"), "repainted").unwrap();
+        // The edits, made on a copy and imported: a map taken out, and the
+        // picture repainted. Not on the dump's files, whose layout is
+        // Ditto's alone to name.
+        let edited = small_game(&tmp.0.join("edited"));
+        std::fs::remove_file(edited.join("Map0002.lmu")).unwrap();
+        std::fs::write(edited.join("Picture/Menu.png"), "repainted").unwrap();
+        let data = import(&edited, &tmp.0.join("first"));
 
         let done = export(&data, &game).unwrap();
         assert_eq!(done.written.len(), 3, "{:?}", done.written);
@@ -731,29 +641,6 @@ mod through_the_editor {
         assert_eq!(
             disagree(&dump_files(&data), &dump_files(&again)),
             Vec::<String>::new()
-        );
-    }
-
-    /// A field the schema does not read —a project's own, in a map— cannot
-    /// go into the binary, and export says which before the import's diff
-    /// shows it gone.
-    #[test]
-    fn a_field_rpg_maker_does_not_have_is_said() {
-        let tmp = Temp::new("unread");
-        let game = small_game(&tmp.0);
-        let data = import(&game, &tmp.0.join("first"));
-        let path = data.join("maps").join("Map0001.json");
-        let mut map: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        map["start"] = serde_json::json!({"party_x": 3});
-        map["events"] = serde_json::json!([{"id": 1, "nickname": "door"}]);
-        std::fs::write(&path, serde_json::to_vec(&map).unwrap()).unwrap();
-        let done = export(&data, &game).unwrap();
-        assert_eq!(
-            done.unread,
-            [
-                "maps/Map0001.json: events[0].nickname",
-                "maps/Map0001.json: start"
-            ]
         );
     }
 
@@ -814,20 +701,28 @@ mod through_the_editor {
 
     /// The game's own files exported from `data/` are byte for byte the
     /// game's, but where the port edited them: a file may differ only when
-    /// what it comes from in `data/` differs from a fresh import of the
-    /// game. So a game without edits gives back every file.
+    /// what `data/` says of it —the database, the tree, a map, read with
+    /// Ditto's types— differs from a fresh import of the game. So a game
+    /// without edits gives back every file.
     #[test]
     fn a_game_s_files_come_back_byte_for_byte_but_where_it_was_edited() {
         let Some((data, original)) = corpus() else {
             return;
         };
         let tmp = Temp::new("corpus-bytes");
-        let fresh = dump_files(&import(&original, &tmp.0.join("fresh")));
-        let ours = dump_files(&data);
-        let edited = |prefix: &str| {
-            ours.iter()
-                .chain(fresh.iter())
-                .any(|(k, _)| k.starts_with(prefix) && ours.get(k) != fresh.get(k))
+        let fresh = ditto::dump::Dump::open(&import(&original, &tmp.0.join("fresh"))).unwrap();
+        let ours = ditto::dump::Dump::open(&data).unwrap();
+        let edited = |name: &str| -> bool {
+            let lower = name.to_lowercase();
+            match lower.rsplit_once('.') {
+                Some(("rpg_rt", "ldb")) => ours.database().ok() != fresh.database().ok(),
+                Some(("rpg_rt", "lmt")) => ours.tree().ok() != fresh.tree().ok(),
+                Some((stem, "lmu")) => match stem.strip_prefix("map").map(str::parse::<u32>) {
+                    Some(Ok(id)) => ours.map(id).ok() != fresh.map(id).ok(),
+                    _ => true,
+                },
+                _ => true,
+            }
         };
         let game = tmp.0.join("game");
         export(&data, &game).unwrap();
@@ -836,19 +731,17 @@ mod through_the_editor {
             let p = e.unwrap().path();
             let name = p.file_name().unwrap().to_string_lossy().into_owned();
             let lower = name.to_lowercase();
-            let source = match lower.rsplit_once('.') {
-                Some(("rpg_rt", "ldb")) => "db/".to_string(),
-                Some(("rpg_rt", "lmt")) => "maps.json".to_string(),
-                Some((_, "lmu")) => format!("maps/{}.", &name[..name.len() - 4]),
-                _ => continue,
-            };
+            let ours_by_name = lower == "rpg_rt.ldb" || lower == "rpg_rt.lmt";
+            if !(ours_by_name || lower.ends_with(".lmu")) {
+                continue;
+            }
             let theirs = std::fs::read(&p).unwrap();
             let written = find(&game, &name)
                 .unwrap()
                 .map(|w| std::fs::read(w).unwrap());
             if written.as_ref() == Some(&theirs) {
                 same += 1;
-            } else if !edited(&source) {
+            } else if !edited(&name) {
                 differ.push(name);
             }
         }

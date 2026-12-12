@@ -436,6 +436,45 @@ impl Dump {
         json_files(&self.dir.join(MAPS))
     }
 
+    /// **The fields of the dump the schema does not read**, each as `file:
+    /// path` —`maps/Map1000.json: start`, `db/items.json: [3].nickname`—: a
+    /// project's own field in a map, a misspelt one. Ditto reads a dump
+    /// without them, so [`pack`] writes a binary without them, and a game
+    /// imported back from it comes without them. Whoever packs a dump that
+    /// a person edited says so before, so the diff after has an explanation.
+    ///
+    /// Found by reading each file with the schema's types and writing it
+    /// back as the resolved view, which writes every field the schema has:
+    /// what the file has and that does not is what nobody read.
+    pub fn unread(&self) -> Result<Vec<String>> {
+        fn resolved<T: serde::Serialize>(v: &T) -> Result<Value> {
+            Ok(crate::lcf::as_resolved(|| serde_json::to_value(v))?)
+        }
+        let mut out = Vec::new();
+
+        let tree = resolved(&self.tree()?)?;
+        unread_keys(&read_json(&self.dir.join(TREE))?, &tree, TREE, &mut out);
+
+        let database = resolved(&self.database()?)?;
+        for path in json_files(&self.dir.join(DB))? {
+            let name = stem(&path)?;
+            let back = if path.file_name().is_some_and(|n| n == DB_REST) {
+                database.clone()
+            } else {
+                database.get(&name).cloned().unwrap_or(Value::Null)
+            };
+            let at = format!("{DB}/{name}.json");
+            unread_keys(&read_json(&path)?, &back, &at, &mut out);
+        }
+
+        for path in self.map_files()? {
+            let back = resolved(&read_map(&path)?)?;
+            let at = format!("{MAPS}/{}.json", stem(&path)?);
+            unread_keys(&read_json(&path)?, &back, &at, &mut out);
+        }
+        Ok(out)
+    }
+
     /// The header the manifest keeps for a kind of file —`database`, `tree`,
     /// `map`— or `fallback` if it has none.
     fn header(&self, kind: &str, fallback: &str) -> String {
@@ -457,6 +496,36 @@ impl Dump {
             .and_then(Value::as_str)
             .map_or_else(|| self.header("map", "LcfMapUnit"), str::to_string)
     }
+}
+
+/// The keys of `theirs` that `back` does not have, at any depth, each as
+/// `at: path` —`maps/Map0001.json: events[0].nickname`—. For
+/// [`Dump::unread`].
+fn unread_keys(theirs: &Value, back: &Value, at: &str, out: &mut Vec<String>) {
+    fn walk(theirs: &Value, back: &Value, at: &str, path: &str, out: &mut Vec<String>) {
+        match (theirs, back) {
+            (Value::Object(a), Value::Object(b)) => {
+                for (k, v) in a {
+                    let here = if path.is_empty() {
+                        k.clone()
+                    } else {
+                        format!("{path}.{k}")
+                    };
+                    match b.get(k) {
+                        Some(w) => walk(v, w, at, &here, out),
+                        None => out.push(format!("{at}: {here}")),
+                    }
+                }
+            }
+            (Value::Array(a), Value::Array(b)) => {
+                for (i, (v, w)) in a.iter().zip(b).enumerate() {
+                    walk(v, w, at, &format!("{path}[{i}]"), out);
+                }
+            }
+            _ => {}
+        }
+    }
+    walk(theirs, back, at, "", out);
 }
 
 /// `to` as `from`, a symbolic link per entry, except the files of

@@ -218,6 +218,42 @@ fn either_view_packs_back_to_the_game() {
     );
 }
 
+/// A field the schema does not read —a project's own in a map, a misspelt
+/// one in the database— is named by `unread`, with where it is: the binary
+/// cannot carry it, and a game packed from the dump comes without it.
+#[test]
+fn unread_names_what_the_schema_does_not_read() {
+    let tmp = Temp::new("library-unread");
+    let (exact, resolved) = both_views(&tmp);
+    for dir in [&exact, &resolved] {
+        assert_eq!(
+            Dump::open(dir).unwrap().unread().unwrap(),
+            Vec::<String>::new()
+        );
+    }
+    let edit = |path: PathBuf, f: &dyn Fn(&mut serde_json::Value)| {
+        let mut v: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        f(&mut v);
+        std::fs::write(&path, serde_json::to_vec(&v).unwrap()).unwrap();
+    };
+    edit(resolved.join("maps").join("Map0001.json"), &|m| {
+        m["start"] = serde_json::json!({"party_x": 3});
+        m["events"][0]["nickname"] = serde_json::json!("door");
+    });
+    edit(resolved.join("db").join("actors.json"), &|a| {
+        a[1]["nmae"] = serde_json::json!("typo");
+    });
+    assert_eq!(
+        Dump::open(&resolved).unwrap().unread().unwrap(),
+        [
+            "db/actors.json: [1].nmae",
+            "maps/Map0001.json: events[0].nickname",
+            "maps/Map0001.json: start",
+        ]
+    );
+}
+
 /// A game written on a case-insensitive file system can have its files in
 /// any case —`RPG_RT.LDB`, `RPG_RT.LMT`—, and RPG_RT finds them all the same.
 /// The maps were already looked for by extension in any case.
