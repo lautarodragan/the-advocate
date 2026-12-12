@@ -84,7 +84,6 @@ numbers from them and can take them from Wally's library.
 ## The request
 
     {"map": 7,
-     "map_files": {"11": "…/Map0011.json"}, "chipset_files": {"53": "…/0053.json"},
      "names": [[3, 1, "Ghost~horneado:7:4:5"]], "test_event": false,
      "leaders": [10, 1],
      "pages": [{"event": 2, "page": 0, "trigger": 0, "code": "0603…",
@@ -95,8 +94,8 @@ numbers from them and can take them from Wally's library.
      "palette_weight": {"savept": 1}, "dither": "five_of_eight",
      "layouts": [[448, 448, 128], [480, 384, 128]], "window_colors": 13}
 
-What the project put over the dump: `map_files` and `chipset_files`, its
-own maps and the ChipSets it adds; `names`, the names the caller gives some
+What the caller decided that the dump does not say: `names`, the names
+the caller gives some
 graphics —a translucent one baked against its cell, one drawn apart from
 the hero—, by event and page id; and `test_event`, an empty event first in
 the map where a test starts. And, **optional**, `dropped_events`: the

@@ -201,8 +201,8 @@ shakes the screen, turns the hero and changes how the sky scrolls, a
 ghost stands translucent and two couriers walk east until a dispatcher
 sends them back; the shaft, a map that is nothing but its panorama,
 falling past; and the depot, where a cable car hangs over the edge of a
-field on a ChipSet the project bakes out of a picture —its only manual
-patch, `patches/manual/ChipSet/0009.json`— and its panorama goes in
+field on a ChipSet baked out of a picture —`ChipSet/Depot.png`— and
+its panorama goes in
 mode 1. And the ridge, the lookout's slab in the night sky under a page
 that slides over it, which would be a veil anywhere else and which the
 converter leaves out; and the canopy, the same page over grass that
@@ -263,11 +263,6 @@ own: more characters on one screen than the map's sprite slots.
                         writes into `src/maps/Map0001.json`
     tester/             the cases the tester runs, one JSON each, in a
                         case's format: the commands of a page
-    patches/manual/ChipSet/0009.json
-                        the depot's ChipSet, a recipe that bakes
-                        `Picture/Gondola` into the Exterior's upper
-                        tiles, as a port's manual patch does: the map's
-                        ChipSet 9 is in no database but the converter's
     cases/              the test pages the harness still injects, like a
                         port's: `nothing`, the game as it boots, and the
                         probe cartridge's `terrace`
@@ -1031,7 +1026,7 @@ Hover-Tram on map 32, the panoramas of 3, 6, 32 and 94, and the talks of
                         the shaft, all panorama, in mode 3, and the depot,
                         in mode 1: arriving, and scrolling on their own
     test_cable_car.py   the depot's cable car, baked into ChipSet 9 out of
-                        `Picture/Gondola` by `patches/manual/`: drawn
+                        `Picture/Gondola`: drawn
                         where the picture says, and above the hero
 
 And the ridge, map 66, and the canopy, 67:

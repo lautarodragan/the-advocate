@@ -297,13 +297,15 @@ directory upwards, or receive it through `--project <directory>`; if they do
 not find it, they stop and say where they searched from.
 
 **How the game is laid out inside is declared by its file**, in `[paths]`,
-relative to it: the dump (`data`), what was decided (`patches`) and the
+relative to it: the dump (`data`) —the game's data and images, with what
+the port edited in them—, what the converter decided (`patches`) and the
 suite's cases (`cases`). What gets built goes in `build/`, beside the
 file, always, the way Cargo's `target/` is, so whoever reads what a build
 left finds it without reading the file; until 2026-11-25 `[paths] build`
-said where. What goes inside —`manual/` and `auto/` in the decided part,
-one directory per cartridge and `advocate.json` in the built part— is the
-shape the tools give it. What only the game's tests read —their
+said where. What goes inside —`auto/` in the decided part, one directory
+per cartridge and `advocate.json` in the built part— is the shape the
+tools give it. Until 2026-12-12 the decided part also held `manual/`,
+what a person changed in the game; it is edited in the dump now. What only the game's tests read —their
 goldens, what they leave to look at— does not go there: they know it by
 their location.
 

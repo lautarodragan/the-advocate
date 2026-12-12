@@ -81,8 +81,7 @@ same shape, and this crate was the first to be written to it:
 
     {"party": [1, 3, 8],
      "maps": [{"id": 4, "width": 40, "height": 30}, ...],
-     "encounter_steps": null,
-     "tree_nodes": []}
+     "encounter_steps": null}
 
 * `party`: the actors that can fight, by RM2k number. Only they gain
   experience, so only they get a slot: the save grows by four bytes per
@@ -91,7 +90,6 @@ same shape, and this crate was the first to be written to it:
 * `encounter_steps`: `null`, or the steps every map gets instead of its
   own. It is for test cartridges: an encounter every hundred steps is what
   a player wants and not what a test does.
-* `tree_nodes`: nodes of `maps.json`, in the dump's shape, over the dump's.
 
 It is `Request` in `src/lib.rs`, and `battle.json` is `Answer` there.
 
