@@ -109,11 +109,14 @@ pub fn run(matches: &ArgMatches) -> Result<(), String> {
             eprintln!("  {}", path.strip_prefix(game).unwrap_or(path).display());
         }
     }
-    for (list, holes) in done.filled {
+    if !done.filled.is_empty() {
         eprintln!(
-            "{list}: {holes} ids the dump skips, written as the editor's blank entries, since \
-             RPG_RT does not open a list with holes; importing the game brings them into the dump"
+            "ids the dump's lists skip, written as the editor's blank entries, since RPG_RT \
+             does not open a list with holes (importing the game brings them into the dump):"
         );
+        for (list, holes) in &done.filled {
+            eprintln!("  {list}: {holes}");
+        }
     }
     if !done.unread.is_empty() {
         eprintln!(
@@ -126,8 +129,9 @@ pub fn run(matches: &ArgMatches) -> Result<(), String> {
     }
     if find(game, "RPG_RT.ini")?.is_none() {
         eprintln!(
-            "note: {} has no RPG_RT.ini, and RPG Maker opens only a whole game: unzip the \
-             game there and export again",
+            "note: {} has no RPG_RT.ini, and RPG Maker opens only a whole game: to open it \
+             there, unzip the game into it, or copy the rest of the game beside what was \
+             written",
             game.display()
         );
     }
