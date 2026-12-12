@@ -8,8 +8,8 @@
 //!
 //! **It writes the two views of the dump, in one run** —Ditto's `unpack`—:
 //! the resolved view into `data/`, what the converter and a game's tests
-//! read, and the exact one into `build/exact/`, the binary's own shape and
-//! the only one that writes back. **And it checks its own round trip**: the
+//! read, and the exact one into `build/exact/`, the binary's own shape.
+//! Either writes back with `export`. **And it checks its own round trip**: the
 //! exact dump packed again has to give back every `.ldb`, `.lmt` and `.lmu`
 //! of the game byte for byte, or it fails saying which. It is what makes
 //! `data/` the game and not an approximate reading of it.
@@ -50,7 +50,7 @@ pub fn command() -> Command {
             Arg::new("exact")
                 .long("exact")
                 .value_name("DIR")
-                .help("where the exact dump goes, the one that writes back. Without this, exact/ in the project's build"),
+                .help("where the exact dump goes, the binary's own shape. Without this, exact/ in the project's build"),
         )
 }
 
