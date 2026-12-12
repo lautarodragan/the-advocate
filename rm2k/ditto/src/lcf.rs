@@ -216,12 +216,13 @@ pub fn enc_ber(v: i32) -> Vec<u8> {
 // Which view is being serialized.
 //
 // **The exact dump** has the binary's own shape: a field holding its default
-// is left out, and an enum travels as the name `enums.csv` gives it. It is
-// the only one `Deserialize` reads back and therefore the only one a binary
-// can be rebuilt from.
+// is left out, and an enum travels as the name `enums.csv` gives it.
 //
 // **The resolved view** is the same document with nothing left to know:
-// every field written and its default already filled in. A reader of it
+// every field written and its default already filled in. `Deserialize`
+// reads both into the same values, and the binary is written from the
+// values —a chunk is omitted when its field holds the default, whatever
+// the JSON said—, so either view packs back to the same bytes. A reader of it
 // needs no schema to know a field's value, which is the whole point —
 // whoever has the format keeps it instead of publishing it. Its enums travel
 // by name, as in the exact dump: the number alone made a page's `trigger` a
@@ -381,12 +382,15 @@ macro_rules! schema_struct {
                 let d = <Self as Default>::default();
                 let all = crate::lcf::resolved();
                 // In the resolved view every field is written, except
-                // `unknown`: that one is the round trip's own —the chunks the
-                // schema does not name— and it says nothing to a reader that
-                // is not going to write the binary back. No field of the
-                // format is called that; `fields.csv` has no such name.
+                // `unknown` when it is empty: that one is the round trip's
+                // own —the chunks the schema does not name— and an empty
+                // list on every struct would say nothing to anybody. When it
+                // holds a chunk it is written, as in the exact dump, so the
+                // resolved view is the whole document and `pack` writes the
+                // same binary from it. No field of the format is called
+                // that; `fields.csv` has no such name.
                 let keep = |name: &str, differs: bool| {
-                    if all { name != "unknown" } else { differs }
+                    if all { name != "unknown" || differs } else { differs }
                 };
                 let n = 0usize
                     $(+ keep(json_name(stringify!($field)), self.$field != d.$field) as usize)*;

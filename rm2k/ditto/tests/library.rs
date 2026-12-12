@@ -8,7 +8,8 @@
 //!
 //! The game is written here, so none of this needs a corpus. It carries what
 //! makes the two views differ: fields at their default and away from it, an
-//! enum by name, and an enum value `enums.csv` does not name.
+//! enum by name, an enum value `enums.csv` does not name, and a chunk the
+//! schema does not name.
 
 use ditto::dump::{read_map, unpack, Dump, View};
 use ditto::file::Document;
@@ -130,6 +131,12 @@ fn map() -> Map {
             pages: vec![page],
             ..Default::default()
         }],
+        // A chunk liblcf does not name: the resolved view has to carry it
+        // too, or the game packed from it would lose it.
+        unknown: vec![ditto::lcf::RawChunk {
+            id: 0x64,
+            bytes: vec![0x00, 0xFF],
+        }],
         ..Default::default()
     }
 }
@@ -182,6 +189,33 @@ fn both_views_read_into_the_same_values() {
         assert_eq!(dump.tree().unwrap(), tree(), "{view:?}: the tree");
         assert_eq!(dump.map(1).unwrap(), map(), "{view:?}: the map");
     }
+}
+
+/// Either view packs back to the game byte for byte: the binary is written
+/// from the values, not from which keys the JSON has, and the resolved view
+/// carries the chunk the schema does not name. It is what lets a project
+/// that edits its resolved view open the game in RPG Maker.
+#[test]
+fn either_view_packs_back_to_the_game() {
+    let tmp = Temp::new("library-pack");
+    let (exact, resolved) = both_views(&tmp);
+    let game = tmp.0.join("game");
+    for (dir, view) in [(&exact, View::Exact), (&resolved, View::Resolved)] {
+        let out = tmp.0.join(format!("packed-{}", view.name()));
+        let written = ditto::dump::pack(dir, &out).unwrap();
+        assert_eq!(written.len(), 3, "{view:?}: {written:?}");
+        for name in ["RPG_RT.ldb", "RPG_RT.lmt", "Map0001.lmu"] {
+            assert!(
+                std::fs::read(out.join(name)).unwrap() == std::fs::read(game.join(name)).unwrap(),
+                "{view:?}: {name} does not come back byte for byte"
+            );
+        }
+    }
+    let json = std::fs::read_to_string(resolved.join("maps").join("Map0001.json")).unwrap();
+    assert!(
+        json.contains("\"unknown\""),
+        "the resolved view lost the chunk"
+    );
 }
 
 /// A game written on a case-insensitive file system can have its files in

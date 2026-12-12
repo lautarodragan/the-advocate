@@ -38,34 +38,39 @@ impl Drop for Temp {
     }
 }
 
-/// Unpacks `game` and packs it back, and compares every file of `game` against
-/// what came out. Returns the ones that differ.
+/// Unpacks `game` and packs it back **from each view**, and compares every
+/// file of `game` against what came out of each. Returns the ones that
+/// differ. The resolved view is packed too because it is what a project edits
+/// and writes back to open its game in RPG Maker: what it cannot carry shows
+/// here.
 fn there_and_back(game: &Path, tmp: &Temp) -> Vec<String> {
     let dump = tmp.join("dump");
-    let back = tmp.join("back");
     let resolved = tmp.join("resolved");
     ditto::dump::unpack(game, &dump, &resolved).expect("unpack");
-    ditto::dump::pack(&dump, &back).expect("pack");
 
     let mut originals = vec![game.join("RPG_RT.ldb"), game.join("RPG_RT.lmt")];
     originals.extend(common::maps(game));
     let mut failed = the_views_disagree(&dump, &resolved);
-    for a in &originals {
-        let name = a.file_name().unwrap().to_string_lossy().to_string();
-        let original = std::fs::read(a).unwrap();
-        match std::fs::read(back.join(&name)) {
-            Err(e) => failed.push(format!("{name}: it was not written back: {e}")),
-            Ok(b) if b == original => {}
-            Ok(b) => failed.push(format!(
-                "{name}: {} bytes came out and it had {}",
-                b.len(),
-                original.len()
-            )),
+    for (view, from) in [("exact", &dump), ("resolved", &resolved)] {
+        let back = tmp.join(&format!("back-{view}"));
+        ditto::dump::pack(from, &back).expect("pack");
+        for a in &originals {
+            let name = a.file_name().unwrap().to_string_lossy().to_string();
+            let original = std::fs::read(a).unwrap();
+            match std::fs::read(back.join(&name)) {
+                Err(e) => failed.push(format!("{view}: {name}: it was not written back: {e}")),
+                Ok(b) if b == original => {}
+                Ok(b) => failed.push(format!(
+                    "{view}: {name}: {} bytes came out and it had {}",
+                    b.len(),
+                    original.len()
+                )),
+            }
         }
     }
     println!(
-        "directory round trip: {} of {}",
-        originals.len() - failed.len(),
+        "directory round trip, from both views: {} failures over {} files",
+        failed.len(),
         originals.len()
     );
     for f in &failed {
@@ -300,20 +305,4 @@ fn the_resolved_view_writes_the_enums_by_name() {
         .position(|a| a["position"].is_string())
         .expect("no animation names its position");
     assert_eq!(here[i]["position"], there[i]["position"]);
-}
-
-/// Packing the resolved view would write every chunk and give a binary no
-/// editor ever wrote — a **valid** one, so nothing downstream would complain.
-/// So it is refused, by what `ditto.json` says it is.
-#[test]
-fn the_resolved_view_cannot_be_written_back() {
-    let Some(dir) = common::dir() else { return };
-    let Some(_) = common::files(&dir) else { return };
-    let tmp = Temp::new("resolved-pack");
-    let (exact, resolved) = both_views(&tmp);
-
-    ditto::dump::pack(&exact, &tmp.join("from-exact")).expect("the exact dump packs");
-    let e = ditto::dump::pack(&resolved, &tmp.join("from-resolved"))
-        .expect_err("the resolved view should not pack");
-    assert!(e.0.contains("resolved"), "{}", e.0);
 }

@@ -8,7 +8,7 @@ it does one thing only: copy somebody else's shape. **It is a library**:
     let bytes = ditto::file::write(&doc)?;         // and back
 
     ditto::dump::unpack(game, exact, resolved)?;   // a whole game, to a tree
-    ditto::dump::pack(exact, game_again)?;         // and back
+    ditto::dump::pack(resolved, game_again)?;      // and back, from either view
     ditto::dump::round_trip(game, exact, again)?;  // and whether it came back
 
     let schema = ditto::describe::to_json();       // the schema, as data
@@ -25,8 +25,9 @@ does not carry and a reader of it needs: see
 The command a person runs is `advocate`, in the-advocate's
 `rm2k-snes/advocate/`: `advocate import` is `unpack` and `round_trip` over a
 game, a directory or a `.zip`, into a project's dump, and `advocate export`
-is `pack`, with the database's lists made contiguous: a dump written by hand
-can skip ids, and RPG_RT does not open a list with holes. Until 2026-11-27 Ditto had a binary of its own, `ditto`, with
+is `pack` from either view into a game's directory, with the database's lists
+made contiguous: a dump written by hand can skip ids, and RPG_RT does not open
+a list with holes. Until 2026-11-27 Ditto had a binary of its own, `ditto`, with
 `read`, `write`, `unpack`, `pack` and `schema`; taro's, that day: `advocate
 import` instead, and Ditto a library.
 
@@ -34,8 +35,7 @@ import` instead, and Ditto a library.
 
 The **exact dump** has the binary's own shape: a field holding its default is
 left out —the format's own rule— and an enum travels as the name `enums.csv`
-gives it. It is compact, it is the one that reads back, and it is the only one
-`pack` accepts. Reading it takes the schema.
+gives it. It is compact, and reading it takes the schema.
 
 The **resolved view** is the same document with nothing left to know: **every
 field written** and its default already filled in; an enum travels by name, as
@@ -43,9 +43,17 @@ in the exact dump. It is bigger, and it takes no schema to read a value: a
 consumer indexes the field and gets it. The names are liblcf's —a page's
 `"parallel"`, a command's `"ShowPicture"`— because a number there is a `4` or an
 `11110` that nobody reads without the tables; a value liblcf does not name is
-`{"Other": n}`. It
-cannot be written back, and `pack` says so by name instead of quietly producing
-a binary with every chunk in it, which would be a valid file nobody ever wrote.
+`{"Other": n}`. The chunks the schema does not name, `unknown`, go in it when a
+struct has any, as in the exact dump.
+
+**`pack` writes the same bytes from either.** Both read into the same values,
+and the binary is written from the values: a chunk is left out when its field
+holds the default, not when the JSON leaves the key out. So the resolved view
+loses nothing of the binary, and a project that edits it —a port's `data/`—
+opens its game in RPG Maker with `advocate export` straight from it. Until
+2026-12-12 `pack` refused the resolved view, on the belief that packing it would
+write every chunk; measured that day over every game of the corpus, each
+resolved view packed gives what its exact dump packs.
 
 **`unpack` writes both or neither**, which is why it takes two output
 directories and not one. They are the same document said in two ways, and what
