@@ -1967,8 +1967,12 @@ owner:
 ; `.msu` does not answer in time, the cache keeps what it had, and the
 ; letters go through the ring. Before `compose`. A8.
 ;
-; The state's page reads two: the map's, its row's letters that are each
-; map's own —`dbg_map_load`, in debug_switches.s—, and after it its own.
+; The state's page reads three: the map's, its row's letters that are each
+; map's own —`dbg_map_load`, in debug_switches.s—, after it its own, and
+; last the build's row's letters its own lacks, `dbg_id_block`: a piece of
+; their own, last in the `.msu`, so that nothing else moves with the id
+; —`row_block` in rm2k-snes-screens' debug_screen.rs—. A seek more than
+; when they went after the state's own, since 2026-12-12.
 .proc block_load
 .a8
 .i16
@@ -1997,6 +2001,10 @@ other:
     rep #$20
 .a16
     ldx #.loword(dbg_state_block) ; the state's page: a piece of its own
+    jsr block_read
+    rep #$20
+.a16
+    ldx #.loword(dbg_id_block)  ; and the id's letters
     bra unit
 game:
     ; Where it is: the page's piece's unit, and the range's in it, in the
@@ -2034,6 +2042,14 @@ listed:
     adc f:DBG_T0
     tax                         ; the block's unit
 unit:
+    jmp block_read
+.endproc
+
+; The block that starts unit X of the `.msu` into the cache, from slot
+; `DBG_B0`: its count, and `block_take` the rest. A16; returns with A8.
+.proc block_read
+.a16
+.i16
     lda #2
     sta f:DBG_RD_LEN
     ldy #.loword(DBG_BN)

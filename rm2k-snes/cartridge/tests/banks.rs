@@ -812,6 +812,46 @@ fn what_goes_only_in_the_msu_and_has_no_msu_says_so() {
     assert!(error.contains(".msu_only"), "{error}");
 }
 
+/// What `.msu_last` marks goes always and after every other piece, though
+/// emitted before them, into the region's tail, which the region's
+/// signature leaves out: a tail of other bytes and size, the debug
+/// screen's letters of another build's id, changes nothing else.
+#[test]
+fn what_goes_last_goes_after_the_rest_and_out_of_the_signature() {
+    let last = |n: usize, value: u8| may_go("id", n, value).replacen(".msu\n", ".msu_last\n", 1);
+    let text =
+        |n, value| rodata() + &only("font", 300, 7) + &last(n, value) + &only("names", 10, 2);
+    let (out, packing, region) = with_msu(&text(4, 1), &[whole(0xC2)], 512).unwrap();
+    assert_eq!((packing.spilled, packing.spilled_bytes), (3, 314));
+    for line in [
+        "font = $3D0001",
+        "names = $3D0003",
+        "MSU_SPILL_TAIL = $0004",
+        "id = $3D0004",
+    ] {
+        assert!(out.lines().any(|l| l == line), "{line}: {out}");
+    }
+    assert!(!out.lines().any(|l| l.trim() == ".msu_last"), "{out}");
+    let region = region.unwrap();
+    assert_eq!(region.len(), 5 * 256);
+    assert_eq!(&region[4 * 256..4 * 256 + 4], &[1; 4]);
+    let (other_out, _, other) = with_msu(&text(300, 9), &[whole(0xC2)], 512).unwrap();
+    let other = other.unwrap();
+    assert_eq!(other.len(), 6 * 256);
+    assert_eq!(other[..4 * 256], region[..4 * 256]);
+    let signature = |out: &str| {
+        out.lines()
+            .skip_while(|l| *l != "msu_spill_signature:")
+            .nth(1)
+            .map(str::to_string)
+    };
+    assert!(signature(&out).is_some(), "{out}");
+    assert_eq!(signature(&other_out), signature(&out));
+    // Without one the tail is the region's end.
+    let (out, _, _) = with_msu(&(rodata() + &only("font", 300, 7)), &[whole(0xC2)], 512).unwrap();
+    assert!(out.lines().any(|l| l == "MSU_SPILL_TAIL = $0003"), "{out}");
+}
+
 #[test]
 fn without_anything_for_the_msu_there_is_no_region() {
     let text = rodata() + ".block 4\nx:\n" + &bytes(4);

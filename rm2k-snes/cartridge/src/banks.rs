@@ -465,6 +465,9 @@ struct Piece {
     msu: bool,
     /// Whether it marked it with `.msu_only`: it goes to the `.msu` always.
     only: bool,
+    /// Whether it marked it with `.msu_last`: it goes always, and into the
+    /// region's tail, after every other piece.
+    last: bool,
     /// Which of the files it comes from: what its `.incbin`s are read
     /// from, if it goes to the `.msu`.
     file: usize,
@@ -482,6 +485,7 @@ impl Piece {
             align: 1,
             msu: false,
             only: false,
+            last: false,
         }
     }
 
@@ -675,6 +679,10 @@ pub struct Spill {
 const REQUIRED: &str = "MSU_REQUIRED";
 const EVERYTHING: &str = "MSU_SPILL_EVERYTHING";
 const SPILL_AT: &str = "MSU_SPILL_AT";
+/// Where the region's tail starts, in units from the region's: what
+/// `.msu_last` marked —see [`pack_with_msu`]—. The region's end if nothing
+/// did.
+pub const SPILL_TAIL: &str = "MSU_SPILL_TAIL";
 
 /// `(name, value)` if `directive` is a constant.
 fn constant(directive: &str) -> Option<(&str, &str)> {
@@ -706,6 +714,16 @@ fn constant(directive: &str) -> Option<(&str, &str)> {
 /// cartridge that does not say `MSU_REQUIRED`, with only those pieces, and
 /// the other marks are still ignored there.
 ///
+/// **A piece marked `.msu_last` goes always too, and last**: after every
+/// other piece, in the region's tail, which the region's signature does not
+/// cover —see [`crate::msu::region_with_tail`]—. It is for what changes with
+/// the build's id and nothing else —the debug screen's letters of the id,
+/// a prefetch the screen does without—, so that two builds of one program
+/// differ only there and `advocate compare` can leave it out: since
+/// 2026-12-12, taro's, in `a-debug-screen-cartridge-moves-with-the-build-s-id`
+/// in the tasks. Anywhere else in the region it would move what follows it,
+/// and with the signature over it the ROM would change with the id too.
+///
 /// **Which ones go**: the fewest that make the rest fit, taking the largest
 /// first. The candidates are sorted from the largest to the smallest, and
 /// the count is the smallest for which the packing succeeds, found by
@@ -717,7 +735,8 @@ fn constant(directive: &str) -> Option<(&str, &str)> {
 /// Each one that goes leaves its label as a constant: bank
 /// [`crate::msu::SPILL_BANK`] and its unit in the region, which is what the
 /// ROM seeks. And the last file gets `MSU_SPILL_BANK`, `MSU_SPILL_AT` —the
-/// region's start, in units— and `MSU_SPILLED`, and one more piece for the
+/// region's start, in units—, `MSU_SPILL_TAIL` —its tail's, in units from
+/// there— and `MSU_SPILLED`, and one more piece for the
 /// ROM, `msu_spill_signature`: the region's, which the runtime compares
 /// before reading from it. All of them even if nothing went: the cartridge
 /// needs the MSU-1 all the same, and the region is there, empty.
@@ -743,9 +762,11 @@ pub fn pack_with_msu(
         // Indices into `pieces` and `labels`.
         let mut piece: Option<usize> = None;
         let mut current_label: Option<usize> = None;
-        // A `.msu` or a `.msu_only` waiting for its `.block`.
+        // A `.msu`, a `.msu_only` or a `.msu_last` waiting for its
+        // `.block`.
         let mut msu_next = false;
         let mut only_next = false;
+        let mut last_next = false;
         for line in text.lines() {
             let directive = code(line);
             match constant(directive) {
@@ -757,7 +778,8 @@ pub fn pack_with_msu(
             if (msu_next || only_next) && !directive.is_empty() && !directive.starts_with(".block ")
             {
                 return Err(format!(
-                    "{name}: a `.msu` or `.msu_only` that is not right before a `.block`: {:?}",
+                    "{name}: a `.msu`, `.msu_only` or `.msu_last` that is not right before a \
+                     `.block`: {:?}",
                     line.trim()
                 ));
             }
@@ -767,6 +789,11 @@ pub fn pack_with_msu(
             }
             if directive == ".msu_only" && current.as_deref() == Some(SEGMENT) {
                 only_next = true;
+                continue;
+            }
+            if directive == ".msu_last" && current.as_deref() == Some(SEGMENT) {
+                only_next = true;
+                last_next = true;
                 continue;
             }
             if directive.starts_with(".segment") {
@@ -797,6 +824,7 @@ pub fn pack_with_msu(
                 pieces[piece.unwrap()].asks = covers;
                 pieces[piece.unwrap()].msu = std::mem::take(&mut msu_next);
                 pieces[piece.unwrap()].only = std::mem::take(&mut only_next);
+                pieces[piece.unwrap()].last = std::mem::take(&mut last_next);
                 continue;
             }
             if directive == ".crossbank" {
@@ -857,6 +885,7 @@ pub fn pack_with_msu(
                     || d.starts_with(".crossbank")
                     || d == ".msu"
                     || d == ".msu_only"
+                    || d == ".msu_last"
             })
             .collect();
         if let Some(first) = leaked.first() {
@@ -950,7 +979,6 @@ pub fn pack_with_msu(
         gone = candidates[..count].iter().chain(&only).copied().collect();
         gone.sort();
 
-        let mut datas = Vec::new();
         let mut constants = vec![
             "; --- what the packing sent to the `.msu`: see `pack_with_msu` in".to_string(),
             "; rm2k-snes-cartridge. Each label is bank MSU_SPILL_BANK and its unit ---".to_string(),
@@ -958,8 +986,14 @@ pub fn pack_with_msu(
             format!("{SPILL_AT} = ${:06X}", start / crate::msu::UNIT),
             format!("MSU_SPILLED = {}", gone.len()),
         ];
+        // The region's order: the pieces' own, and what `.msu_last` marked
+        // after the rest, its tail.
+        let mut placed = gone.clone();
+        placed.sort_by_key(|&k| (pieces[k].last, k));
         let mut unit = 1;
-        for &k in &gone {
+        let mut tail = None;
+        let mut datas = Vec::new();
+        for &k in &placed {
             let (label, data) = piece_bytes(&pieces[k], binaries)
                 .map_err(|e| format!("a piece marked `.msu` that cannot go: {e}"))?;
             if unit > crate::msu::LAST_UNIT {
@@ -969,6 +1003,10 @@ pub fn pack_with_msu(
                     crate::msu::UNIT
                 ));
             }
+            if pieces[k].last && tail.is_none() {
+                tail = Some(datas.len());
+                constants.push(format!("{SPILL_TAIL} = ${unit:04X}"));
+            }
             constants.push(format!(
                 "{label} = ${:06X}",
                 crate::msu::SPILL_BANK << 16 | unit
@@ -977,7 +1015,11 @@ pub fn pack_with_msu(
             spilled_bytes += data.len();
             datas.push(data);
         }
-        let region = crate::msu::region(&datas);
+        if tail.is_none() {
+            constants.push(format!("{SPILL_TAIL} = ${unit:04X}"));
+        }
+        let tail = tail.unwrap_or(datas.len());
+        let region = crate::msu::region_with_tail(&datas[..tail], &datas[tail..]);
         pieces[signature].lines = signature_lines(&region[..crate::msu::SIGNATURE]);
         spill = Some(Spill { region });
         if let Some(last) = kept.last_mut() {

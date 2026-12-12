@@ -748,7 +748,7 @@ def test_the_counts_stay_still_where_nothing_crowds(core):
     in range on it. Here, on the outfitter's map, its pause menu, and the
     debug screen START opens over the map, no line of the OAM goes over
     with line 224 counted, and the counts do not move. The accurate PPU's count is
-    `test_the_state_s_page_reads_the_map_with_three_seeks`'s."""
+    `test_the_state_s_page_reads_its_letters_with_four_seeks`'s."""
     s = on_the_map(core=core)
     menu = s.symbol("SLOT_VRAM") // 0x2000      # `menu_exp_paint`'s OBSEL
     before = counts(s)
@@ -843,12 +843,19 @@ def test_the_state_s_page_says_which_map_the_hero_is_on(core):
                     reason="no bsnes with the display-access audit at %s: "
                     "build it from its source —see `rm2k-snes/harness/cores/`— "
                     "and point AUDIT_CORE at it" % AUDIT)
-def test_the_state_s_page_reads_the_map_with_three_seeks():
-    """Into the state's page, three seeks: where the map's record is, the
-    record —its name, and its letters right after—, and the page's own
-    block. The map's letters are not read one at a time, a seek each,
-    which is what `test_a_step_reads_its_letters_with_one_seek` keeps away
-    from the other pages.
+def test_the_state_s_page_reads_its_letters_with_four_seeks():
+    """Into the state's page, four seeks: where the map's record is, the
+    record —its name, and its letters right after—, the page's own block,
+    and the block of the build id's letters the page's lacks. Neither the
+    map's letters nor the id's are read one at a time, a seek each, which
+    is what `test_a_step_reads_its_letters_with_one_seek` keeps away from
+    the other pages.
+
+    The id's block is the fourth since 2026-12-12: it went after the page's
+    own block's letters, one seek with them, and moved everything after it
+    in the `.msu` with the id —see
+    `a-debug-screen-cartridge-moves-with-the-build-s-id` in the tasks—;
+    now it is a piece of its own, last in the `.msu`.
 
     Until 2026-12-10 this counted a fourth, which it said was the `0` of
     the counts: it was a digit of a count that climbed every frame on this
@@ -873,7 +880,7 @@ def test_the_state_s_page_reads_the_map_with_three_seeks():
         seeks += sum(1 for a in c.msu_accesses()
                      if a.kind == retro.MsuAccess.WRITE and a.reg == 3)
     assert byte(s, "DBG_PAGE") == s.symbol("DBG_PAGES")
-    assert seeks == 3, "into the state's page, %d seeks" % seeks
+    assert seeks == 4, "into the state's page, %d seeks" % seeks
 
 
 # --- which build the ROM is ------------------------------------------------------

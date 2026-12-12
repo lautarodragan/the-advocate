@@ -44,6 +44,10 @@ pub const DIRTY: char = '+';
 pub const SEPARATOR: &str = " / ";
 /// A commit's characters, which the screen writes in two groups of four.
 pub const COMMIT: usize = 8;
+/// The most characters [`BuildId::shown`] writes: each half's and the space
+/// between its groups, and [`SEPARATOR`]. What the debug screen's cache
+/// keeps room for, whatever the id —see `emit/debug_screen.rs`—.
+pub const SHOWN_MAX: usize = 2 * (HALF + 1) + SEPARATOR.len();
 
 /// Where a save's header carries the id of the build that wrote it, from
 /// its slot's start —the runtime's `SRAM_BUILD`—, and the slots: `SRAM_*`
@@ -202,6 +206,9 @@ mod tests {
         // Upper case is not git's, and a ninth digit is not a mark.
         assert_eq!(id("8EFE7300", "v1.2"), "8EFE7300 / v1.2");
         assert_eq!(id("8efe73001", "a"), "8efe 73001 / a");
+        // The longest it gets: what the debug screen keeps room for.
+        assert_eq!(id("8efe73001", "5dabb80b+").len(), SHOWN_MAX);
+        assert!(id("abcdefghi", "jklmnopqr").len() < SHOWN_MAX);
     }
 
     #[test]

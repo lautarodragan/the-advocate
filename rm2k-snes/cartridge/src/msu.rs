@@ -10,11 +10,21 @@
 //!
 //! ```text
 //!     start       8  the region's signature: the first 8 bytes of the
-//!                    sha256 of everything after `start + UNIT`
+//!                    sha256 of everything after `start + UNIT` up to the
+//!                    tail
 //!     ...            zeros up to `start + UNIT`
 //!     start + UNIT   the pieces, each from a multiple of UNIT and padded
 //!                    with zeros to the next one
+//!     tail           the pieces marked `.msu_last`, the same: what
+//!                    changes with the build's id and nothing else
 //! ```
+//!
+//! **The tail is not signed**, since 2026-12-12: what goes there is the
+//! debug screen's letters of the build's id —see `pack_with_msu`—, a
+//! prefetch the screen does without, and a signature over it would change
+//! the ROM with the id. A `.msu` whose tail is another build's of the same
+//! program still passes, and the screen reads the letters it lacks one by
+//! one.
 //!
 //! `start` is where the entries the index describes end, rounded up to the
 //! SD card's sector. The region is **not** in the index, and the `.msu`'s
@@ -92,12 +102,24 @@ pub fn units(length: usize) -> usize {
 
 /// The region with `pieces` in this order, the first from unit 1.
 pub fn region(pieces: &[Vec<u8>]) -> Vec<u8> {
+    region_with_tail(pieces, &[])
+}
+
+/// [`region`] with `tail` after `pieces`, which its signature does not
+/// cover.
+pub fn region_with_tail(pieces: &[Vec<u8>], tail: &[Vec<u8>]) -> Vec<u8> {
     let mut out = vec![0u8; UNIT];
-    for piece in pieces {
+    let add = |out: &mut Vec<u8>, piece: &[u8]| {
         out.extend_from_slice(piece);
         out.resize(out.len().div_ceil(UNIT) * UNIT, 0);
+    };
+    for piece in pieces {
+        add(&mut out, piece);
     }
     let digest = Sha256::digest(&out[UNIT..]);
+    for piece in tail {
+        add(&mut out, piece);
+    }
     out[..SIGNATURE].copy_from_slice(&digest[..SIGNATURE]);
     out
 }
@@ -174,6 +196,18 @@ mod tests {
         assert_eq!(units(0), 1);
         assert_eq!(units(256), 1);
         assert_eq!(units(257), 2);
+    }
+
+    #[test]
+    fn the_signature_leaves_the_tail_out() {
+        let r = region_with_tail(&[vec![1; 3]], &[vec![4; 2], vec![5; 300]]);
+        assert_eq!(r.len(), 5 * UNIT);
+        assert_eq!(r[..SIGNATURE], region(&[vec![1; 3]])[..SIGNATURE]);
+        assert_eq!(&r[2 * UNIT..2 * UNIT + 2], &[4, 4]);
+        assert_eq!(r[3 * UNIT], 5);
+        let other = region_with_tail(&[vec![1; 3]], &[vec![6; 9]]);
+        assert_eq!(other[..SIGNATURE], r[..SIGNATURE]);
+        assert_eq!(other.len(), 3 * UNIT);
     }
 
     #[test]
