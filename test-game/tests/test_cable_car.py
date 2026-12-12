@@ -3,22 +3,23 @@ picture: the depot, map 61.
 
 A port that has a picture which never moves over a map —one shown with
 `ShowPicture` and anchored there— can turn it into tiles of the layer
-above: the project adds a ChipSet whose recipe, `from_image`, scales the
-picture by nearest neighbour as RM2k does, cuts it into 16x16 cells and
-puts them into upper slots, with the colours the drawing declares
-transparent left out —see `chipsets.rs` in rm2k-snes-convert—. Here the
-recipe is the test game's `patches/manual/ChipSet/0009.json`, which bakes
-`Picture/Gondola` at half its size into ChipSet 9, `Depot`, slots 100 on,
-and the depot draws the car with them, its cable across the whole map.
-Those slots have the "above the hero" star.
+above: a ChipSet of its own, with the picture scaled by nearest neighbour
+as RM2k does, cut into 16x16 cells and put into upper slots, the colours
+the drawing brings badly keyed left out. Here it is ChipSet 9, `Depot`,
+`ChipSet/Depot.png` and its record in `src/db/chipsets.json`: the
+Exterior with `Picture/Gondola` at half its size in slots 100 on, and the
+depot draws the car with them, its cable across the whole map. Those
+slots have the "above the hero" star. Until 2026-12-12 the image was
+built on every build from a recipe, `patches/manual/ChipSet/0009.json`,
+by the converter's `chipsets.rs`; it is the one that recipe built.
 
 The guide's "Depot" lands the hero under the car's hull. What is asked is
-what the recipe has to get right on the screen:
+what the ChipSet and the converter have to get right on the screen:
 
 * that the car **is drawn where it goes**: each 8x8 cell of the screen
   that the picture, scaled, covers whole is compared pixel by pixel, at 15
   bits, with the picture itself —a source that goes through neither the
-  recipe, nor the converter, nor the ROM—;
+  ChipSet, nor the converter, nor the ROM—;
 * that the hero shows **underneath**: under the hull none of their own
   colours shows, and four cells to the left, out from under it, they do.
   Without the star the converter would bake the car into the background
@@ -39,11 +40,12 @@ DEPOT = 61
 UNDER = (20, 15)
 BESIDE = (16, 15)
 # Where the drawing's pixel (0, 0) lands on the map and at what scale:
-# the map's cell (17, 12), where the car's first cell is, and the recipe's
-# `offset` and `scale`. Repeated here on purpose: if the recipe or the map
-# moved by accident, this has to say so instead of following them.
+# the map's cell (17, 12), where the car's first cell is, and the offset
+# and scale the ChipSet was drawn with. Repeated here on purpose: if the
+# ChipSet or the map moved by accident, this has to say so instead of
+# following them.
 X0, Y0, SCALE = 17 * 16 + 0, 12 * 16 + 2, 50
-# The colour the drawing brings badly keyed, which the recipe declares
+# The colour the drawing brings badly keyed, which the ChipSet leaves
 # transparent: it is not part of the car.
 STRAY = (255, 8, 248)
 PICTURE = os.path.join(os.path.dirname(__file__), "..", "Picture", "Gondola.png")

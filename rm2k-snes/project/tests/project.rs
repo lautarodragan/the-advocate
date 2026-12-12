@@ -134,8 +134,8 @@ fn the_paths_are_relative_to_the_file() {
     assert_eq!(p.data().unwrap(), PathBuf::from("/games/one/data"));
     assert_eq!(p.build(), PathBuf::from("/games/one/build"));
     assert_eq!(
-        p.manual_patches().unwrap(),
-        PathBuf::from("/games/one/decided/manual")
+        p.auto_patches().unwrap(),
+        PathBuf::from("/games/one/decided/auto")
     );
     assert_eq!(
         p.cases().unwrap(),
@@ -235,10 +235,7 @@ fn resolved_has_the_paths_the_suite_and_every_setting_in_order() {
     let out = rm2k_project::resolved(&project()).unwrap();
     assert_eq!(out["project"]["file"], "/games/one/advocate.toml");
     assert_eq!(out["project"]["build"], "/games/one/build");
-    assert_eq!(
-        out["project"]["manual_patches"],
-        "/games/one/decided/manual"
-    );
+    assert!(out["project"].get("manual_patches").is_none());
     assert_eq!(out["project"]["auto_patches"], "/games/one/decided/auto");
     assert_eq!(out["project"]["cases"], "/games/one/tests/cases");
     assert!(out["suite"]["runtime"]

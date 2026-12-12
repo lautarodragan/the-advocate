@@ -11,7 +11,6 @@ use ditto::schema::{CommonEvent, EventCommand};
 use rm2k_snes_text::refit::{refit_measured, Measure};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-use std::path::PathBuf;
 
 /// `ShowMessage` and `ShowMessage_2`, the box's first line and the rest.
 const SHOW_MESSAGE: i32 = 10110;
@@ -47,19 +46,12 @@ pub struct Reflowed {
     pub to: Vec<Vec<String>>,
 }
 
-/// The boxes that change, in the order they are first found: the dump's maps by file name, then `map_files`
-/// —the project's, which override the dump's: both are read, which only
-/// adds boxes nobody asks for—, then the common events.
-pub fn table(
-    data: &std::path::Path,
-    map_files: &[PathBuf],
-    measure: &Measure,
-    rows: usize,
-) -> Result<Vec<Reflowed>> {
+/// The boxes that change, in the order they are first found: the dump's
+/// maps by file name, then the common events.
+pub fn table(data: &std::path::Path, measure: &Measure, rows: usize) -> Result<Vec<Reflowed>> {
     let dump = Dump::open(data).map_err(answer)?;
     let mut paths = dump.map_files().map_err(answer)?;
     paths.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
-    paths.extend(map_files.iter().cloned());
     let mut found = Vec::new();
     for path in &paths {
         let map = read_map(path).map_err(answer)?;

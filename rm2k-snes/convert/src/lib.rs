@@ -25,7 +25,6 @@
 
 mod animations;
 mod bytecode;
-mod chipsets;
 mod common_pages;
 mod common_pictures;
 mod compiler;
@@ -34,7 +33,6 @@ mod degradations;
 mod emit;
 pub mod fail;
 mod font;
-mod fork;
 mod fullscreen;
 mod game;
 mod images;
@@ -51,6 +49,7 @@ mod scene;
 mod screens;
 mod settings;
 pub mod stage;
+pub mod start;
 mod systems;
 mod text;
 pub mod timings;

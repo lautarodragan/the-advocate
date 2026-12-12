@@ -119,7 +119,7 @@ fn game(dir: &Path) -> (PathBuf, PathBuf) {
 fn convert(dir: &Path, dump: &Path, pictures: &Path, layouts: Value) -> (Vec<String>, usize) {
     let request = dir.join("request.json");
     let body = json!({
-        "map": 7, "map_files": {}, "chipset_files": {}, "names": [],
+        "map": 7, "names": [],
         "test_event": false, "leaders": [1], "pages": [],
         "route_graphics": [], "also_walk": [],
         "timer": null, "rain": false, "picture": null,

@@ -12,7 +12,7 @@
 
 use rm2k_render::{picture, Atlas, Map, Picture};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use wally::background::convert;
 use wally::{layers as stage_layers, request, Bad, Game, LayersRequest};
@@ -149,13 +149,11 @@ fn request(dir: &Path, body: Value) -> PathBuf {
     path
 }
 
-/// What a request file of these tests says: the map, the project's files
-/// over the dump's, the cells baked into it, and the window's colours.
+/// What a request file of these tests says: the map, the cells baked into
+/// it, and the window's colours.
 #[derive(serde::Deserialize)]
 struct Asked {
     map: i32,
-    map_files: BTreeMap<i32, PathBuf>,
-    chipset_files: BTreeMap<i32, PathBuf>,
     baked: Vec<(usize, i16)>,
     window_colors: usize,
 }
@@ -169,8 +167,6 @@ fn layers(dump: &Path, search: &[&Path], request: &Path, out: &Path) -> wally::R
     let game = Game {
         data: dump.to_path_buf(),
         search_dirs: search.iter().map(|d| d.to_path_buf()).collect(),
-        map_files: asked.map_files,
-        chipset_files: asked.chipset_files,
         ..Game::default()
     };
     let request = LayersRequest {
@@ -287,10 +283,7 @@ fn check(out: &Path, want: &wally::background::Converted) {
 fn the_dumps_map_is_drawn_and_converted() {
     let dir = scratch("dump");
     let (dump, pictures) = game(&dir);
-    let req = request(
-        &dir,
-        json!({"map": 7, "map_files": {}, "chipset_files": {}, "baked": [], "window_colors": 13}),
-    );
+    let req = request(&dir, json!({"map": 7, "baked": [], "window_colors": 13}));
     let out = dir.join("out");
     let done = layers(&dump, &[&dir.join("nowhere"), &pictures], &req, &out);
     assert!(done.is_ok(), "{:?}", done.err());
@@ -301,47 +294,12 @@ fn the_dumps_map_is_drawn_and_converted() {
 }
 
 #[test]
-fn the_projects_map_and_chipset_win_over_the_dumps() {
-    let dir = scratch("fork");
-    let (dump, pictures) = game(&dir);
-    // The project's map 7, drawn with a ChipSet only the project has, whose
-    // picture is in a search directory that comes first.
-    let mut changed = lower();
-    changed.reverse();
-    let forked = dir.join("fork").join("Map0007.json");
-    std::fs::create_dir_all(forked.parent().unwrap()).unwrap();
-    map_file(&forked, 53, &changed, &upper());
-    let added = dir.join("fork").join("0053.json");
-    std::fs::write(
-        &added,
-        json!({"chipset": chipset_entry(53, "Other")}).to_string(),
-    )
-    .unwrap();
-    let built = dir.join("built");
-    chipset_picture(&built, "other.png", 11);
-    let req = request(
-        &dir,
-        json!({"map": 7, "map_files": {"7": forked}, "chipset_files": {"53": added},
-               "baked": [], "window_colors": 13}),
-    );
-    let out = dir.join("out");
-    let done = layers(&dump, &[&built, &pictures], &req, &out);
-    assert!(done.is_ok(), "{:?}", done.err());
-    check(
-        &out,
-        &expected(&built.join("ChipSet/other.png"), changed, upper()),
-    );
-    std::fs::remove_dir_all(&dir).unwrap();
-}
-
-#[test]
 fn a_baked_cell_is_painted_into_the_upper_layer() {
     let dir = scratch("baked");
     let (dump, pictures) = game(&dir);
     let req = request(
         &dir,
-        json!({"map": 7, "map_files": {}, "chipset_files": {},
-               "baked": [[3, 10004], [8, 10006]], "window_colors": 13}),
+        json!({"map": 7, "baked": [[3, 10004], [8, 10006]], "window_colors": 13}),
     );
     let out = dir.join("out");
     let done = layers(&dump, &[&pictures], &req, &out);
@@ -361,29 +319,13 @@ fn what_cannot_be_done_and_a_wrong_call_both_say_why() {
     let dir = scratch("errors");
     let (dump, pictures) = game(&dir);
     let out = dir.join("out");
-    let plain =
-        json!({"map": 7, "map_files": {}, "chipset_files": {}, "baked": [], "window_colors": 13});
+    let plain = json!({"map": 7, "baked": [], "window_colors": 13});
 
     // No picture for the ChipSet anywhere.
     let req = request(&dir, plain.clone());
     let done = layers(&dump, &[&dir.join("nowhere")], &req, &out);
     assert!(
         matches!(&done, Err(Bad(m)) if m.contains("chipset of map 7")),
-        "{done:?}"
-    );
-
-    // A ChipSet the project adds that the dump already has.
-    let added = dir.join("0002.json");
-    std::fs::write(
-        &added,
-        json!({"chipset": chipset_entry(2, "tiles")}).to_string(),
-    )
-    .unwrap();
-    let mut both = plain.clone();
-    both["chipset_files"] = json!({"2": added});
-    let done = layers(&dump, &[&pictures], &request(&dir, both), &out);
-    assert!(
-        matches!(&done, Err(Bad(m)) if m.contains("does not replace")),
         "{done:?}"
     );
 

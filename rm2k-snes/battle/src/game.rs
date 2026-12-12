@@ -8,7 +8,7 @@
 
 use crate::fail::{Bad, Result};
 use ditto::dump::Dump;
-use ditto::schema::{Actor, MapInfo};
+use ditto::schema::Actor;
 use rm2k_rules::tree::Tree;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -30,11 +30,5 @@ impl Game {
             actors: actors.into_iter().map(|a| (a.id as i64, a)).collect(),
             tree: Tree::from(&dump.tree().map_err(answer)?),
         })
-    }
-
-    /// A tree node, over the one with its number if there is one. It is how
-    /// a project adds a map the game does not have.
-    pub fn add_node(&mut self, node: MapInfo) {
-        self.tree.insert(node);
     }
 }

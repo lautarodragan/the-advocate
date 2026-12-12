@@ -5,25 +5,24 @@
 //! ChipSets, and the map tree.
 //!
 //! It comes from a Ditto dump, read with Ditto's own reader into the
-//! schema's types: there is no model of the format here. What the project
-//! changed on top of the dump is applied while reading, the way every
-//! stage applies it: its maps and ChipSets (see [`crate::fork`]), and the
-//! names the port gives some graphics —a translucent page's, baked against
-//! its cell; see [`decorate_translucent`]—.
+//! schema's types: there is no model of the format here. What a port
+//! changes in its game it edits in the dump itself; what is applied while
+//! reading, the way every stage applies it, is the names the port gives
+//! some graphics —a translucent page's, baked against its cell; see
+//! [`decorate_translucent`]— and the debug map's start (see
+//! [`crate::start`]).
 //!
 //! Which dump: the game directory's own, if it has one —a `ditto.json`
 //! inside—, which is how another game is read; and the project's
-//! otherwise. The project's patches apply only to the project's dump.
+//! otherwise. The debug map's start applies only to the project's dump.
 
 use crate::fail::{Result, Stop};
-use crate::fork::Forks;
-use ditto::dump::{read_map, Dump};
+use ditto::dump::Dump;
 use ditto::schema;
 use rm2k_project::outln;
 use rm2k_project::windows::WindowBackground;
 use rm2k_project::Project;
 use rm2k_snes_events::game::PictureSizes;
-use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -204,9 +203,6 @@ pub struct GameMap {
     /// runtime, and [`crate::emit::wrap_axes`] for what the console keeps.
     pub scroll_type: i32,
     pub events: Vec<Event>,
-    /// The two tile layers, which only the fork's ChipSet images look at.
-    pub lower_layer: Vec<i16>,
-    pub upper_layer: Vec<i16>,
     /// The cells of the events that share another's row, `(x, y, its id)`:
     /// see [`crate::trim::twins`]. Empty in a map whose events fit.
     pub twins: Vec<(i32, i32, i32)>,
@@ -276,14 +272,11 @@ impl Database {
     }
 }
 
-/// The map tree, with the nodes of the maps the game does not have: what
-/// a map inherits and its encounters are `rm2k-rules`' to say.
+/// The map tree: what a map inherits and its encounters are `rm2k-rules`'
+/// to say.
 #[derive(Debug, Clone, Default)]
 pub struct Tree {
     pub rules: rm2k_rules::tree::Tree,
-    /// The nodes the project added, as its files write them, in order: a
-    /// stage that reads the tree itself gets them in its request.
-    pub added_nodes: Vec<Value>,
 }
 
 impl Tree {
@@ -355,7 +348,6 @@ pub struct Game {
     pub rtp_dir: Option<PathBuf>,
     /// The dump the data is read from.
     pub dump: PathBuf,
-    pub forks: Forks,
     pub db: Database,
     pub tree: Tree,
     pub translucent: Translucent,
@@ -537,56 +529,30 @@ impl Game {
         Ok(())
     }
 
-    /// The game in `game_dir`, with the project's patches over it, for a
-    /// cartridge that boots on map `boot`.
+    /// The game in `game_dir`, for a cartridge that boots on map `boot`.
     pub fn read(game_dir: &Path, project: &Project, boot: i32) -> Result<Game> {
         let dump_path = dump_dir(game_dir, project)?;
         let this_game = dump_path == project.data()?;
         let dump = Dump::open(&dump_path)?;
-        let forks = if this_game {
-            // The maps the game has, by number: a fork replaces one of
-            // those, and a new map is none of them.
-            let mut game_maps = std::collections::BTreeSet::new();
-            for path in dump.map_files()? {
-                let stem = path
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().to_string())
-                    .unwrap_or_default();
-                if let Some(n) = stem.strip_prefix("Map").and_then(|n| n.parse::<i32>().ok()) {
-                    game_maps.insert(n);
-                }
-            }
-            let game_commons = dump
-                .section::<Vec<schema::CommonEvent>>("commonevents")?
-                .iter()
-                .map(|c| c.id)
-                .collect();
-            Forks::read(&project.manual_patches()?, &game_maps, &game_commons)?
+        let starts = if this_game {
+            crate::start::starts(&dump)?
         } else {
-            Forks::default()
+            BTreeMap::new()
         };
-        // The common events the project redid, and the start of the new map
-        // the cartridge boots on if it brings one, go in a dump of their
-        // own, which every stage is handed from here on: see
-        // `fork::with_patches`.
-        let dump_path = crate::fork::with_patches(
+        // The start of the map the cartridge boots on, if it brings one,
+        // goes in a dump of its own, which every stage is handed from here
+        // on: see `start::with_start`.
+        let dump_path = crate::start::with_start(
             &dump_path,
-            &forks,
-            forks.starts.get(&boot),
-            &project.build().join("patches-manual"),
+            starts.get(&boot),
+            &project.build().join("start"),
         )?;
         let dump = Dump::open(&dump_path)?;
         let picture_sizes = crate::pictures::sizes(game_dir);
-        let db = database(&dump, &forks, &picture_sizes)?;
+        let db = database(&dump, &picture_sizes)?;
         let mut tree = Tree::default();
         for node in dump.tree()?.maps {
             tree.rules.insert(node);
-        }
-        for (id, (_json, _tiles, node)) in &forks.new_maps {
-            let parsed: schema::MapInfo = serde_json::from_value(node.clone())
-                .map_err(|e| Stop::new(format!("the node of new map {id}: {e}")))?;
-            tree.rules.insert(parsed);
-            tree.added_nodes.push(node.clone());
         }
         let opaque = project
             .strings(&["graphics", "opaque"])?
@@ -602,7 +568,6 @@ impl Game {
             game_dir: rm2k_project::absolute(game_dir),
             rtp_dir: None,
             dump: dump_path,
-            forks,
             db,
             tree,
             translucent,
@@ -830,10 +795,7 @@ impl Game {
 
     /// Map `id` as the project has it, with every event.
     fn raw_map(&self, id: i32) -> Result<schema::Map> {
-        Ok(match self.forks.map_file(id) {
-            Some(path) => read_map(path)?,
-            None => Dump::open(&self.dump)?.map(id as u32)?,
-        })
+        Ok(Dump::open(&self.dump)?.map(id as u32)?)
     }
 
     /// Map `id`: the project's file if it has one, the dump's otherwise,
@@ -889,8 +851,6 @@ impl Game {
             height: raw.height,
             scroll_type: raw.scroll_type.to_i32(),
             events,
-            lower_layer: raw.lower_layer,
-            upper_layer: raw.upper_layer,
             twins: self.twins.get(&id).cloned().unwrap_or_default(),
         })
     }
@@ -967,7 +927,7 @@ impl Game {
     }
 }
 
-fn database(dump: &Dump, forks: &Forks, pictures: &PictureSizes) -> Result<Database> {
+fn database(dump: &Dump, pictures: &PictureSizes) -> Result<Database> {
     let mut db = Database::default();
     for a in dump.section::<Vec<schema::Actor>>("actors")? {
         db.actors.insert(a.id, a);
@@ -1025,16 +985,6 @@ fn database(dump: &Dump, forks: &Forks, pictures: &PictureSizes) -> Result<Datab
     }
     for c in dump.section::<Vec<schema::Chipset>>("chipsets")? {
         db.chipsets.insert(c.id, c);
-    }
-    for (number, (path, data)) in &forks.chipsets {
-        if db.chipsets.contains_key(number) {
-            crate::stop!(
-                "ChipSet {number} is already in the dump: the project adds, it does not replace"
-            );
-        }
-        let entry: schema::Chipset = serde_json::from_value(data["chipset"].clone())
-            .map_err(|e| Stop::new(format!("{}: {e}", path.display())))?;
-        db.chipsets.insert(*number, entry);
     }
     let system: schema::System = dump.section("system")?;
     db.party = system.party.iter().map(|&a| a as i32).collect();

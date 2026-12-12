@@ -71,14 +71,17 @@ project's build, where `wally` finds it first.
 ## What the project says
 
 The project file —`advocate.toml`, found from the current directory or
-with `--project`— says where the dump and the manual patches are —what
-gets built goes in `build/`, beside it—, and what the game decided: the opaque translucent graphics, the
+with `--project`— says where the dump and the converter's patches are
+—what gets built goes in `build/`, beside it—, and what the game decided:
+the opaque translucent graphics, the
 palette weights, the maps the timer never runs in, the pictures cropped to
 the console's screen instead of scaled, the counters, the sound
 effects, the fallback backdrop, the ROM's title and save signature. A key it
-does not declare is an error, never a default. The manual patches —a map
-redone, a map the game lacks, a ChipSet added— are validated whole on every
-run (`src/fork.rs`), and apply only to the project's own dump.
+does not declare is an error, never a default. What a port changes in its
+game —a map redone, the debug map, a ChipSet added, an image— it edits in
+the dump itself, which is where the converter reads it; the debug map's
+`start` is checked on every run (`src/start.rs`). Until 2026-12-12 those
+edits were manual patches, files the converter put over the dump.
 
 Where the machine keeps the original game, the RTP and the SoundFont comes
 by flags, `--game-dir`, `--rtp-dir` and `--soundfont`, with no default.
@@ -89,6 +92,6 @@ is drawn, to compare the ways on the same tree.
 
 `cargo test` needs no game: the scans run over small maps made inside the
 test, the bytes of the scene and the pictures over drawings made there too,
-and the manual patches over a folder of its own. That every stage gets the
+and the debug map's start over a dump of its own. That every stage gets the
 request it always got is what the game's cartridges say, built byte by byte
 the same as before this was Rust.

@@ -60,8 +60,7 @@ One type for both calls, `request::Asked` in `src/request.rs`: the converter
 builds it as that type and the compiler reads it with serde, so a field
 renamed on one side does not compile on the other. Both calls read these:
 
-    {"map_files": {"11": "path/Map0011.json"},
-     "boxes": [{"from": ["KERSH", "a line too long"], "to": [["KERSH", "a line"], ["KERSH", "too long"]]}],
+    {"boxes": [{"from": ["KERSH", "a line too long"], "to": [["KERSH", "a line"], ["KERSH", "too long"]]}],
      "names": [[1, 7, 1, "Ghost~baked:1:3:4"]],
      "window": {"columns": 39, "lines": 4},
      "maps": [4, 1, 2],
@@ -69,8 +68,6 @@ renamed on one side does not compile on the other. Both calls read these:
      "extra_variables": [1000],
      "test_event_map": 4}
 
-* `map_files`: maps read from another file than the dump's —a project's
-  fork of one of the game's, or one the game does not have—.
 * `dropped_events`, **optional**: the events each map leaves out, as
   `{"161": [125, 126]}` —map number, event ids—, because they do not fit
   in the console's RAM. The map is read without them, so its events are

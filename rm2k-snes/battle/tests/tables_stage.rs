@@ -51,7 +51,7 @@ fn game(dir: &Path, actors: i64) {
 fn request(party: &[i64]) -> Request {
     serde_json::from_value(
         json!({"party": party, "maps": [{"id": 1, "width": 20, "height": 15}],
-               "encounter_steps": null, "tree_nodes": []}),
+               "encounter_steps": null}),
     )
     .unwrap()
 }

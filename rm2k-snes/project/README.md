@@ -36,8 +36,9 @@ expected to be and what it is. TOML keeps booleans and integers apart, so a
 `true` never passes for `1`.
 
 **How the game is laid out inside is declared by its file**, in `[paths]`,
-relative to it: the dump (`data`), what was decided (`patches`) and the
-test cases (`cases`). What gets built goes in `build/`, beside the file,
+relative to it: the dump (`data`) —the game's data and images, with what
+the port edited in them; see `images`—, what the converter decided
+(`patches`) and the test cases (`cases`). What gets built goes in `build/`, beside the file,
 always (`BUILD`): the way Cargo's `target/` is, so whoever reads what a
 build left finds it without reading the file. Until 2026-11-25 `[paths]
 build` said where; a file that still says it is refused.
@@ -66,6 +67,12 @@ unpacks it once into `zip/` in the cache —named by its content, see
 A tool that skips `unpack` and gets a `.zip` gets an error from `game()` and
 `rtp()`. `build/advocate.json` names the directory a build read the game
 from, for whoever reads the game without being a tool.
+
+**And the game's images are the dump's**: `advocate import` copies the
+game's image folders into the dump beside its maps, a port edits them
+there, and `unpack` hands every tool the game with the dump's images in
+place of its own —a directory of the cache's `game/`, named by what it
+holds; see `images`—. The music and the sounds stay the game's.
 
 ## What a cached value depends on: `cache`
 

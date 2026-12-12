@@ -22,8 +22,7 @@ pub type Files = BTreeMap<String, Vec<u8>>;
 /// `tables`: the experience and encounter tables of the game in `data`,
 /// for the cartridge `request` describes —see [`Request`]—.
 pub fn tables(data: &Path, request: &Request) -> Result<Files> {
-    let mut game = Game::from_dump(data)?;
-    request.put_nodes("the request", &mut game)?;
+    let game = Game::from_dump(data)?;
     Ok(Tables::new(&game, request)?.files())
 }
 

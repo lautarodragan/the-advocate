@@ -66,8 +66,7 @@ fn game(name: &str, cartridges: &str) -> PathBuf {
         .join("cartridges")
         .join(name);
     let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(dir.join("data")).unwrap();
-    fs::create_dir_all(dir.join("patches/manual/maps")).unwrap();
+    fs::create_dir_all(dir.join("data/maps")).unwrap();
     fs::create_dir_all(dir.join("cases")).unwrap();
     fs::write(
         dir.join("advocate.toml"),
@@ -86,6 +85,7 @@ fn game(name: &str, cartridges: &str) -> PathBuf {
         (7, 1),
         (20, 1),
         (30, 1),
+        (1000, 1),
     ]
     .iter()
     .map(|(id, kind)| format!("{{\"id\": {id}, \"type\": {kind}}}"))
@@ -101,13 +101,10 @@ fn game(name: &str, cartridges: &str) -> PathBuf {
         format!("{{\"maps\": [{}]}}", nodes.join(", ")),
     )
     .unwrap();
-    fs::write(
-        dir.join("patches/manual/maps/Map1000.json"),
-        r#"{"id": 1000, "tree": {"id": 1000, "type": 1}}"#,
-    )
-    .unwrap();
-    // A fork shares the folder, and is not a new map: it brings no node.
-    fs::write(dir.join("patches/manual/maps/Map0002.json"), r#"{"id": 2}"#).unwrap();
+    // The debug map, which the port added to its dump with its node above;
+    // a map of the game below 1000, edited or not, is not one.
+    fs::write(dir.join("data/maps/Map1000.json"), "{}").unwrap();
+    fs::write(dir.join("data/maps/Map0002.json"), "{}").unwrap();
     for (case, text) in [
         ("nothing", r#"{"event_commands": []}"#),
         ("to-debug", r#"{"event_commands": [{"code": "Teleport"}]}"#),
@@ -159,7 +156,7 @@ fn a_test_map_that_is_a_game_map_goes_once() {
 #[test]
 fn a_game_without_a_debug_map_loads() {
     let dir = game("no-debug-map", RELEASE);
-    fs::remove_dir_all(dir.join("patches/manual/maps")).unwrap();
+    fs::remove_file(dir.join("data/maps/Map1000.json")).unwrap();
     let text = fs::read_to_string(dir.join("advocate.toml")).unwrap();
     fs::write(
         dir.join("advocate.toml"),
@@ -175,6 +172,21 @@ fn a_game_without_a_debug_map_loads() {
         .err()
         .expect("debug_map = true without a debug map");
     assert!(e.contains("debug map"), "{e}");
+}
+
+/// The debug map is a map of the dump from 1000 on, and its node is in the
+/// dump's tree like any other's: one without it is refused, saying where.
+#[test]
+fn a_debug_map_without_its_node_is_refused() {
+    let dir = game("debug-map-without-node", RELEASE);
+    let tree = fs::read_to_string(dir.join("data/maps.json")).unwrap();
+    fs::write(
+        dir.join("data/maps.json"),
+        tree.replace(", {\"id\": 1000, \"type\": 1}", ""),
+    )
+    .unwrap();
+    let e = load(&dir).err().expect("a map without its node");
+    assert!(e.contains("map 1000 has no node"), "{e}");
 }
 
 /// A cartridge with only its start map —a game's first map, alone— passes
@@ -308,8 +320,8 @@ fn without_cases(name: &str) -> PathBuf {
     )
     .unwrap();
     fs::write(
-        dir.join("patches/manual/maps/Map1000.json"),
-        r#"{"id": 1000, "tree": {"id": 1000, "type": 1},
+        dir.join("data/maps/Map1000.json"),
+        r#"{
             "start": {"party_map_id": 1000, "party_x": 13, "party_y": 9}}"#,
     )
     .unwrap();
@@ -370,18 +382,14 @@ fn the_cases_are_all_or_nothing_and_the_debug_map_has_one_way_in() {
     assert!(e.contains("cases of release names cases"), "{e}");
     // A debug map without a `start`, and no page to enter it by.
     fs::write(dir.join("advocate.toml"), &text).unwrap();
-    fs::write(
-        dir.join("patches/manual/maps/Map1000.json"),
-        r#"{"id": 1000, "tree": {"id": 1000, "type": 1}}"#,
-    )
-    .unwrap();
+    fs::write(dir.join("data/maps/Map1000.json"), "{}").unwrap();
     let e = load(&dir).err().unwrap();
     assert!(e.contains("the debug map has no way in"), "{e}");
     // And with cases, a `start` and an entry page both.
     let dir = game("two-ways-in", RELEASE);
     fs::write(
-        dir.join("patches/manual/maps/Map1000.json"),
-        r#"{"id": 1000, "tree": {"id": 1000, "type": 1},
+        dir.join("data/maps/Map1000.json"),
+        r#"{
             "start": {"party_map_id": 1000, "party_x": 13, "party_y": 9}}"#,
     )
     .unwrap();
@@ -549,10 +557,15 @@ fn everything_that_builds_the_rom_is_in_the_fingerprint() {
     // Only this test reads the PATH, through the fingerprint.
     std::env::set_var("PATH", &bin);
     // The original game, with a resource the stages read and what they do
-    // not: a map, which reaches the ROM through the dump, and a save.
+    // not: its images and a map, which reach the ROM through the dump, and
+    // a save.
     let original = dir.join("original");
     fs::create_dir_all(original.join("ChipSet")).unwrap();
+    fs::create_dir_all(original.join("Music")).unwrap();
     fs::write(original.join("ChipSet/Town.png"), "tiles").unwrap();
+    fs::write(original.join("Music/Song.mid"), "song").unwrap();
+    fs::create_dir_all(dir.join("data/ChipSet")).unwrap();
+    fs::write(dir.join("data/ChipSet/Town.png"), "tiles").unwrap();
     fs::write(original.join("Map0001.lmu"), "map").unwrap();
     fs::write(original.join("Save01.lsd"), "save").unwrap();
     let machine = |rtp: &str| {
@@ -577,7 +590,7 @@ fn everything_that_builds_the_rom_is_in_the_fingerprint() {
     // Not a builder of its name on the PATH: the one that runs.
     assert!(!files.contains(&bin.join("rm2k-snes-cartridges")));
     assert!(files.contains(&dir.join("advocate.toml")));
-    assert!(files.contains(&dir.join("patches/manual/maps/Map1000.json")));
+    assert!(files.contains(&dir.join("data/maps/Map1000.json")));
     // And the dump, which `just dump` rewrites when the game changes and
     // which can be edited by hand.
     assert!(files.contains(&dir.join("data/maps.json")));
@@ -586,27 +599,33 @@ fn everything_that_builds_the_rom_is_in_the_fingerprint() {
     let fingerprint = c.fingerprint().unwrap();
     assert_eq!(fingerprint.len(), 16);
     assert_eq!(fingerprint, c.fingerprint().unwrap());
-    // The original game's resources, by content and by name: retouching a
-    // ChipSet left the cartridge "up to date" with the old ROM.
-    fs::write(original.join("ChipSet/Town.png"), "retouched").unwrap();
+    // The dump's images, by content and by name: retouching a ChipSet left
+    // the cartridge "up to date" with the old ROM.
+    fs::write(dir.join("data/ChipSet/Town.png"), "retouched").unwrap();
     let retouched = c.fingerprint().unwrap();
     assert_ne!(retouched, fingerprint);
     fs::rename(
-        original.join("ChipSet/Town.png"),
-        original.join("ChipSet/Village.png"),
+        dir.join("data/ChipSet/Town.png"),
+        dir.join("data/ChipSet/Village.png"),
     )
     .unwrap();
     let renamed = c.fingerprint().unwrap();
     assert_ne!(renamed, retouched);
-    // Not what they do not read: playing the original rewrites its saves.
+    // And the original game's resources the stages still read there.
+    fs::write(original.join("Music/Song.mid"), "another song").unwrap();
+    let sung = c.fingerprint().unwrap();
+    assert_ne!(sung, renamed);
+    // Not what they do not read: playing the original rewrites its saves,
+    // and its images and maps are read from the dump.
     fs::write(original.join("Save01.lsd"), "played").unwrap();
     fs::write(original.join("Map0001.lmu"), "edited").unwrap();
-    assert_eq!(c.fingerprint().unwrap(), renamed);
+    fs::write(original.join("ChipSet/Town.png"), "retouched").unwrap();
+    assert_eq!(c.fingerprint().unwrap(), sung);
     // The RTP, by its path.
     let mut elsewhere =
         Cartridges::load(Project::open(&dir).unwrap(), machine("other-rtp")).unwrap();
     elsewhere.builder = c.builder.clone();
-    assert_ne!(elsewhere.fingerprint().unwrap(), renamed);
+    assert_ne!(elsewhere.fingerprint().unwrap(), sung);
 }
 
 #[test]

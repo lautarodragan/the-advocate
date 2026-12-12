@@ -340,8 +340,6 @@ pub struct Request {
     /// in hex in the JSON.
     #[serde(with = "hex_pairs")]
     pub backdrops: Vec<(Vec<u8>, Vec<u8>)>,
-    /// Map tree nodes in the dump's shape, over the dump's.
-    pub tree_nodes: Vec<Value>,
     /// Whether the samples may travel in the `.msu`: see
     /// `Emit::msu_samples`.
     #[serde(default)]
@@ -392,16 +390,10 @@ pub struct Answer {
 pub fn cartridge(flags: &Flags, request: &Request) -> Result<Answer> {
     let game = flags.place.game()?;
 
-    // The game, from the dump, with the nodes the project added on top.
+    // The game, from the dump.
     let answer = |e: ditto::lcf::Error| Bad::new(e.0);
     let dump = Dump::open(&flags.data).map_err(answer)?;
-    let mut tree = Tree::from(&dump.tree().map_err(answer)?);
-    for node in &request.tree_nodes {
-        tree.insert(
-            serde_json::from_value(node.clone())
-                .map_err(|e| Bad::new(format!("the request: tree_nodes: {e}")))?,
-        );
-    }
+    let tree = Tree::from(&dump.tree().map_err(answer)?);
     let system: System = dump.section("system").map_err(answer)?;
     // Every song the System names —the title's, the battle's, Game Over's,
     // the vehicles'...—, for the MSU-1 numbering. Song names are ASCII: the

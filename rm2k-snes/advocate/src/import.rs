@@ -1,7 +1,10 @@
 //! `advocate import`: an RPG Maker game in its own format —its `.ldb`,
 //! `.lmt` and every `.lmu`— into the project's, the dump in `[paths] data`
-//! the converter reads. Pictures, music and sounds are not imported: the
-//! build reads them from the untouched game.
+//! the converter reads. **And the game's images, into the same dump**,
+//! each of RM2k's image folders as the game spells it —see `images` in
+//! `rm2k-project`—: the build reads them from there and not from the game,
+//! so a port edits a picture in its dump as it edits a map. Music and
+//! sounds are not imported: the build reads them from the untouched game.
 //!
 //! **It writes the two views of the dump, in one run** —Ditto's `unpack`—:
 //! the resolved view into `data/`, what the converter and a game's tests
@@ -19,9 +22,9 @@
 use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgMatches, Command};
-use rm2k_project::archive;
 use rm2k_project::environment::{arguments, Environment};
 use rm2k_project::{absolute, Project};
+use rm2k_project::{archive, images};
 
 /// The machine values it takes: the game, and the cache a `.zip` game is
 /// unpacked into, the same one `build` unpacks it into.
@@ -29,7 +32,7 @@ const MACHINE: &[&str] = &["game_dir", "cache"];
 
 pub fn command() -> Command {
     Command::new("import")
-        .about("Imports the game's .ldb, .lmt and .lmu into the dump in [paths] data, and checks they come back byte for byte")
+        .about("Imports the game's .ldb, .lmt and .lmu into the dump in [paths] data, and checks they come back byte for byte; and its images, beside them")
         .arg(
             Arg::new("project")
                 .long("project")
@@ -75,7 +78,8 @@ pub fn run(matches: &ArgMatches) -> Result<(), String> {
         Some(d) => absolute(d),
         None => project.build().join("exact"),
     };
-    let written = ditto::dump::unpack(&game, &exact, &data).map_err(|e| e.to_string())?;
+    let mut written = ditto::dump::unpack(&game, &exact, &data).map_err(|e| e.to_string())?;
+    written.extend(images::import(&game, &data)?);
     said(&written, &data);
     said(&written, &exact);
     // Beside the exact dump, so that one imported somewhere else to look at

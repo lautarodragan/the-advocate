@@ -1,7 +1,7 @@
 # The test game's assets, and whose they are
 
 Every picture and sound in this folder but the `Picture/`, `Panorama/`, `Backdrop/`, `Title/` and `GameOver/` ones,
-`ChipSet/Winter.png`, `CharSet/Nobody.png`, `CharSet/Shade.png`, `CharSet/Pinwheel.png` and `System/Dusk.png`, which are this project's own, comes from **EasyRPG's RTP**, the free
+`ChipSet/Winter.png`, `ChipSet/Depot.png`, `CharSet/Nobody.png`, `CharSet/Shade.png`, `CharSet/Pinwheel.png` and `System/Dusk.png`, which are this project's own, comes from **EasyRPG's RTP**, the free
 replacement for RPG Maker 2000's run-time package:
 <https://github.com/EasyRPG/RTP>, taken at commit `993d88c`
 (2025-04-05). Its materials are licensed under the [Creative Commons
@@ -16,6 +16,7 @@ this file: the RTP's `COPYING`, unchanged.
 | :- | :- | :- | :- | :- | :- |
 | `ChipSet/Exterior.png` | 2022 | Jason Perry | CC0 | <https://finalbossblues.itch.io/> | none: the RTP's file, byte for byte |
 | `ChipSet/Winter.png` | 2026 | this project, from Jason Perry's `Exterior.png` | CC0 | none | ours: `Exterior.png` with its palette turned to a winter's —each colour's luminance pulled towards a pale blue—, the same indices, made by a script for `tests/test_tileset_swap.py` |
+| `ChipSet/Depot.png` | 2026 | this project, from Jason Perry's `Exterior.png` and our `Picture/Gondola.png` | CC0 | none | ours: `Exterior.png` with the cable car of `Gondola.png` at half its size in upper slots 100 on, its near-magenta left transparent, for the depot and `tests/test_cable_car.py`; built by the converter from a recipe until 2026-12-12 |
 | `Battle/Blow.png` | 2022 | Someoneman | CC0 | <https://github.com/Someoneman> | none: the RTP's file, byte for byte |
 | `CharSet/People1.png` | 2023 | VictorSena | CC BY 4.0 | <https://vashmaker.blogspot.com/p/works.html> | none: the RTP's file, byte for byte |
 | `CharSet/Object1.png` | 2017 | Tom Lemmens; the original chest Blarumyrran | CC BY 4.0; the original chest CC0 | <https://github.com/lemtom> | none: the RTP's file, byte for byte |
@@ -55,7 +56,7 @@ this file: the RTP's `COPYING`, unchanged.
 | `Picture/Haze.png` | 2026 | this project | CC0 | none | ours: 640x240 of a blue-grey mist in 20 colours, two copies of a 320x240 one side by side so that sliding it by one loops with no seam, drawn by a script for `tests/test_veil_in_bg3.py` |
 | `Picture/Sunrise.png` | 2026 | this project | CC0 | none | ours: a 320x240 sunrise, a ramp of warm colours and a sun, 48 colours, drawn by a script for `tests/test_big_pictures.py` |
 | `Picture/Ripple.png` | 2026 | this project | CC0 | none | ours: 320x240 of vertical stripes, a disc and a band, 4 colours, drawn by a script for `tests/test_big_pictures.py` |
-| `Picture/Gondola.png` | 2026 | this project | CC0 | none | ours: a 224x168 cable car under its cable, 11 colours after a magenta key and a few stray pixels of a near-magenta the recipe declares transparent, drawn by a script for the depot's ChipSet, `patches/manual/ChipSet/0009.json`, and `tests/test_cable_car.py` |
+| `Picture/Gondola.png` | 2026 | this project | CC0 | none | ours: a 224x168 cable car under its cable, 11 colours after a magenta key and a few stray pixels of a near-magenta the depot's ChipSet leaves transparent, drawn by a script for the depot's ChipSet and `tests/test_cable_car.py` |
 | `Panorama/Stars.png` | 2026 | this project | CC0 | none | ours: a 320x240 night sky that loops on x —bands of blue, stars, a moon and hills—, 11 colours, drawn by a script for `tests/test_terrace.py` |
 | `Panorama/Dawn.png` | 2026 | this project | CC0 | none | ours: a 320x240 dawn —bands from purple to yellow, a sun, clouds and hills—, 8 colours, drawn by a script for `tests/test_panorama_swap.py` |
 | `Panorama/Quilt.png` | 2026 | this project | CC0 | none | ours: a 640x480 quilt of 8x8 cells in 31 flat colours, no row or column of it repeating within 32 rows or 64 columns, so a strip of it that does not go up shows; too big for the console's 64x32 ring, made by a script for `tests/test_carousel.py` |

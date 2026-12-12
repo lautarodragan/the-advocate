@@ -1,8 +1,8 @@
 # The depot's two tile layers. The map is `Map0061.json`: a field of grass
 # under the night sky, its panorama, `Stars`, scrolling on its own, and a
 # cable car hanging over the edge between them, drawn on the layer above
-# the hero. Its tiles, 10100 on, are ChipSet 9's, which the project's
-# `patches/manual/ChipSet/0009.json` bakes out of `Picture/Gondola`. So
+# the hero. Its tiles, 10100 on, are ChipSet 9's, `ChipSet/Depot.png`,
+# baked out of `Picture/Gondola`. So
 # much of the layer above over the panorama does not flatten, and the
 # panorama goes in mode 1. See `tests/test_depot.py`.
 

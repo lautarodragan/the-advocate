@@ -47,8 +47,7 @@ pub const ANSWER_FILE: &str = "battle.json";
 /// ```json
 /// {"party": [1, 3],
 ///  "maps": [{"id": 4, "width": 40, "height": 30}],
-///  "encounter_steps": null,
-///  "tree_nodes": []}
+///  "encounter_steps": null}
 /// ```
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Request {
@@ -59,40 +58,24 @@ pub struct Request {
     pub maps: Vec<Map>,
     /// If given, every map's `encounter_steps`: see [`Encounters::of`].
     pub encounter_steps: Option<i64>,
-    /// Nodes of the map tree in the dump's shape, which go over the dump's:
-    /// it is how a project that adds maps the game does not have gives them
-    /// their encounters. [`Request::of`] puts them into the game.
-    pub tree_nodes: Vec<Value>,
 }
 
 impl Request {
     /// A request file: see [`Request::of`].
-    pub fn read(path: &Path, game: &mut Game) -> Result<Request> {
+    pub fn read(path: &Path) -> Result<Request> {
         let text = std::fs::read_to_string(path)
             .map_err(|e| Bad::new(format!("{}: {e}", path.display())))?;
         let whose = path.display().to_string();
         let data: Value =
             serde_json::from_str(&text).map_err(|e| Bad::new(format!("{whose}: {e}")))?;
-        Request::of(&data, &whose, game)
+        Request::of(&data, &whose)
     }
 
-    /// A request already parsed, with its tree's nodes put into `game`;
-    /// `whose` is what its complaints start with.
-    pub fn of(data: &Value, whose: &str, game: &mut Game) -> Result<Request> {
-        let request = Request::deserialize(data).map_err(|e| Bad::new(format!("{whose}: {e}")))?;
-        request.put_nodes(whose, game)?;
-        Ok(request)
-    }
-
-    /// Its tree's nodes, into `game`.
-    pub fn put_nodes(&self, whose: &str, game: &mut Game) -> Result<()> {
-        // Nodes of the tree in the dump's shape: Ditto's type reads them.
-        for node in &self.tree_nodes {
-            let node = ditto::schema::MapInfo::deserialize(node)
-                .map_err(|e| Bad::new(format!("{whose}: tree_nodes: {e}")))?;
-            game.add_node(node);
-        }
-        Ok(())
+    /// A request already parsed; `whose` is what its complaints start
+    /// with. Until 2026-12-12 it also brought tree nodes over the dump's,
+    /// `tree_nodes`, for a map a port added: those are in the dump now.
+    pub fn of(data: &Value, whose: &str) -> Result<Request> {
+        Request::deserialize(data).map_err(|e| Bad::new(format!("{whose}: {e}")))
     }
 }
 

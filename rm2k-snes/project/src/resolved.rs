@@ -29,13 +29,12 @@ use crate::{suite, Error, Project};
 /// what it has to— and nothing a single tool asks of one setting: that a
 /// setting fits in the ROM is said by the tool that puts it there.
 pub fn resolved(project: &Project) -> Result<Value, Error> {
-    let paths: [(&str, Option<PathBuf>); 8] = [
+    let paths: [(&str, Option<PathBuf>); 7] = [
         ("directory", Some(project.directory().to_path_buf())),
         ("file", Some(project.file())),
         ("build", Some(project.build())),
         ("data", Some(project.data()?)),
         ("patches", Some(project.patches()?)),
-        ("manual_patches", Some(project.manual_patches()?)),
         ("auto_patches", Some(project.auto_patches()?)),
         // Null in a project without cases: see `Project::cases`.
         ("cases", project.cases()?),

@@ -308,27 +308,11 @@ impl Project {
         self.path("data")
     }
 
-    /// `[paths] patches`: what was decided about the game.
+    /// `[paths] patches`: what the converter decided about the game and is
+    /// versioned. Until 2026-12-12 it held, in `manual/`, what a person
+    /// decided too; that is edited in the dump now, `[paths] data`.
     pub fn patches(&self) -> Result<PathBuf, Error> {
         self.path("patches")
-    }
-
-    /// What was redesigned by hand, inside the patches.
-    pub fn manual_patches(&self) -> Result<PathBuf, Error> {
-        Ok(self.patches()?.join("manual"))
-    }
-
-    /// The maps inside the hand-made patches, forks and new ones: see
-    /// [`crate::own_files::MAPS`].
-    pub fn manual_maps(&self) -> Result<PathBuf, Error> {
-        Ok(self.manual_patches()?.join(crate::own_files::MAPS))
-    }
-
-    /// The port's own files, which replace the game's by name: the RM2k
-    /// folders of the hand-made patches, which are the hand-made patches
-    /// themselves. See [`crate::own_files`].
-    pub fn own_files(&self) -> Result<PathBuf, Error> {
-        self.manual_patches()
     }
 
     /// What the converter decided and is versioned, inside the patches.

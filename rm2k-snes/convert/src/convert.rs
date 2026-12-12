@@ -184,7 +184,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     let settings = Settings { project: &project };
     let mut environment = options.environment.clone();
     // A `.zip` game or RTP, as a directory from here on, and the game with
-    // the port's own files on top: see `unpack`.
+    // the dump's images: see `unpack`.
     environment.unpack(&project)?;
     // The stages' answers, from the disk cache when they were already
     // asked the same thing: see `stage`. `NO_CACHE=1` runs every one.
@@ -193,12 +193,6 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     } else {
         Some(environment.cache(&project)?)
     });
-    if let Some(own) = environment.own_files() {
-        outln!("The port's own files, in front of the game's:");
-        for line in own.lines() {
-            outln!("  {line}");
-        }
-    }
     let order = options.map_order();
     if !(0 <= options.start_index && (options.start_index as usize) < order.len()) {
         crate::stop!(
@@ -265,7 +259,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         );
     }
 
-    let search_dirs = search_dirs(&game, &project, &rtp_dir)?;
+    let search_dirs = search_dirs(&game, &rtp_dir);
 
     // The cartridge's maps, read once.
     let mut every: Vec<GameMap> = Vec::new();
@@ -935,7 +929,6 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             })
             .collect(),
         encounter_steps: options.test_encounters,
-        tree_nodes: game.tree.added_nodes.clone(),
     };
     let written = stage::call(
         BATTLE_TABLES,
@@ -2247,7 +2240,6 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         // The quality backdrops are the emission's bytes: the stage only
         // puts them in their place in the `.msu`.
         backdrops: scenes.quality.clone(),
-        tree_nodes: game.tree.added_nodes.clone(),
         // Whether the samples may travel in the `.msu`, in a cartridge
         // that needs the MSU-1: see `Emit::msu_samples` in the stage.
         msu_samples: msu_data != request::MsuData::Optional,
@@ -2342,19 +2334,12 @@ fn write_slots(
     std::fs::write(&path, text).map_err(|e| crate::fail::io(&path, e))
 }
 
-/// Where the pictures are looked for: the images of the ChipSets the
-/// project adds go first, built now —see `chipsets`—, and then the game's
-/// and the RTP's.
-pub fn search_dirs(
-    game: &Game,
-    project: &Project,
-    rtp_dir: &std::path::Path,
-) -> Result<Vec<PathBuf>> {
-    let mut dirs: Vec<PathBuf> = vec![game.game_dir.clone(), rtp_dir.to_path_buf()];
-    let built = project.build().join("patches-manual");
-    crate::chipsets::build_images(game, &built, &dirs)?;
-    dirs.insert(0, built);
-    Ok(dirs)
+/// Where the pictures are looked for: the game's —its images being the
+/// dump's, see `images` in `rm2k-project`— and then the RTP's. Until
+/// 2026-12-12 the images of the ChipSets a port added went first, built
+/// from their recipes in `patches/manual/`; they are in the dump now.
+pub fn search_dirs(game: &Game, rtp_dir: &std::path::Path) -> Vec<PathBuf> {
+    vec![game.game_dir.clone(), rtp_dir.to_path_buf()]
 }
 
 /// A map's code block: each page's bytecode and, behind it, the commands of

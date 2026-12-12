@@ -28,8 +28,6 @@ use std::path::{Path, PathBuf};
 ///
 /// ```json
 /// {"map": 7,
-///  "map_files": {"11": "/…/Map0011.json"},
-///  "chipset_files": {"53": "/…/0053.json"},
 ///  "baked": [[412, 10005]],
 ///  "window_colors": 13,
 ///  "panorama": {"layouts": [[3, 256, 384, 1, 576], [1, 256, 256, 128, 768]],
@@ -269,8 +267,8 @@ impl PanoramaBudget {
 /// A request for a whole map:
 ///
 /// ```json
-/// {"map": 7, "map_files": {}, "dropped_events": {}, "walls": {},
-///  "chipset_files": {}, "names": [[3, 1, "Ghost~horneado:7:4:5"]],
+/// {"map": 7, "dropped_events": {}, "walls": {},
+///  "names": [[3, 1, "Ghost~horneado:7:4:5"]],
 ///  "test_event": false, "leaders": [10, 1],
 ///  "pages": [{"event": 2, "page": 0, "trigger": 0, "compiles": true,
 ///             "route_targets": [2], "route_graphics": [[2, 0]],
@@ -294,16 +292,12 @@ impl PanoramaBudget {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Asked {
     pub map: i32,
-    /// The project's maps and ChipSets over the dump's: see
-    /// [`Game::map_files`] and [`Game::chipset_files`].
-    pub map_files: BTreeMap<i32, PathBuf>,
     /// [`Game::dropped`], of the request's map alone.
     #[serde(default)]
     pub dropped_events: BTreeMap<i32, BTreeSet<i32>>,
     /// [`Game::walls`], of the request's map alone.
     #[serde(default)]
     pub walls: BTreeMap<i32, Vec<(usize, usize)>>,
-    pub chipset_files: BTreeMap<i32, PathBuf>,
     /// `(event id, page id, name)`: [`MapRequest::names`].
     pub names: Vec<(i32, i32, String)>,
     pub test_event: bool,
@@ -536,8 +530,6 @@ impl Asked {
         Game {
             data: data.to_path_buf(),
             search_dirs: search_dirs.to_vec(),
-            map_files: self.map_files.clone(),
-            chipset_files: self.chipset_files.clone(),
             dropped: self.dropped_events.clone(),
             walls: self.walls.clone(),
             map_pictures: self.map_pictures.clone(),
@@ -652,7 +644,6 @@ mod tests {
     fn a_request_reads_back_as_it_was_written() {
         let asked = Asked {
             map: 7,
-            map_files: BTreeMap::from([(11, PathBuf::from("/maps/Map0011.json"))]),
             dropped_events: BTreeMap::from([(7, BTreeSet::from([6]))]),
             pages: vec![ScannedPage {
                 event: 2,
