@@ -815,8 +815,8 @@ mod named_songs_tests {
                 data: map,
             },
         );
-        let (exact, resolved) = (dir.join("exact"), dir.join("resolved"));
-        ditto::dump::unpack(&game, &exact, &resolved).unwrap();
+        let resolved = dir.join("resolved");
+        ditto::dump::unpack(&game, &resolved).unwrap();
 
         let songs = named_songs(&Dump::open(&resolved).unwrap()).unwrap();
         std::fs::remove_dir_all(&dir).ok();

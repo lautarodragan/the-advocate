@@ -46,7 +46,7 @@ impl Drop for Temp {
 fn there_and_back(game: &Path, tmp: &Temp) -> Vec<String> {
     let dump = tmp.join("dump");
     let resolved = tmp.join("resolved");
-    ditto::dump::unpack(game, &dump, &resolved).expect("unpack");
+    ditto::dump::unpack_views(game, &dump, &resolved).expect("unpack");
 
     let mut originals = vec![game.join("RPG_RT.ldb"), game.join("RPG_RT.lmt")];
     originals.extend(common::maps(game));
@@ -166,7 +166,7 @@ fn the_tiles_are_a_grid_and_editing_it_changes_the_map() {
     std::fs::copy(&first, game.join(&name)).unwrap();
 
     let dump = tmp.join("dump");
-    ditto::dump::unpack(&game, &dump, &tmp.join("resolved")).unwrap();
+    ditto::dump::unpack_views(&game, &dump, &tmp.join("resolved")).unwrap();
 
     let stem = name.trim_end_matches(".lmu").to_string();
     let json = std::fs::read_to_string(dump.join("maps").join(format!("{stem}.json"))).unwrap();
@@ -232,7 +232,7 @@ fn both_views(tmp: &Temp) -> (PathBuf, PathBuf) {
         std::fs::copy(m, game.join(m.file_name().unwrap())).unwrap();
     }
     let (exact, resolved) = (tmp.join("exact"), tmp.join("resolved"));
-    ditto::dump::unpack(&game, &exact, &resolved).unwrap();
+    ditto::dump::unpack_views(&game, &exact, &resolved).unwrap();
     (exact, resolved)
 }
 

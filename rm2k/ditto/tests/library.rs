@@ -11,7 +11,7 @@
 //! enum by name, an enum value `enums.csv` does not name, and a chunk the
 //! schema does not name.
 
-use ditto::dump::{read_map, unpack, Dump, View};
+use ditto::dump::{read_map, unpack, unpack_views, Dump, View};
 use ditto::file::Document;
 use ditto::schema::*;
 use std::path::{Path, PathBuf};
@@ -170,7 +170,7 @@ fn both_views(tmp: &Temp) -> (PathBuf, PathBuf) {
         },
     );
     let (exact, resolved) = (tmp.0.join("exact"), tmp.0.join("resolved"));
-    unpack(&game, &exact, &resolved).unwrap();
+    unpack_views(&game, &exact, &resolved).unwrap();
     (exact, resolved)
 }
 
@@ -286,8 +286,8 @@ fn the_file_names_are_read_in_any_case() {
             data: map(),
         },
     );
-    let (exact, resolved) = (tmp.0.join("exact"), tmp.0.join("resolved"));
-    unpack(&game, &exact, &resolved).unwrap();
+    let resolved = tmp.0.join("resolved");
+    unpack(&game, &resolved).unwrap();
     let dump = Dump::open(&resolved).unwrap();
     assert_eq!(dump.database().unwrap(), database());
     assert_eq!(dump.tree().unwrap(), tree());
@@ -430,33 +430,4 @@ fn the_keys_come_out_in_alphabetical_order() {
             serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
         sorted(&v, &f.display().to_string());
     }
-}
-
-/// `round_trip` passes over a game its exact dump writes back, and over one
-/// it does not says which file, also when one is missing or extra.
-#[test]
-fn round_trip_says_which_file_does_not_come_back() {
-    let tmp = Temp::new("library-round-trip");
-    let (exact, _) = both_views(&tmp);
-    let game = tmp.0.join("game");
-    let again = tmp.0.join("again");
-    ditto::dump::round_trip(&game, &exact, &again).unwrap();
-    assert!(
-        !again.exists(),
-        "it removes what it packed when it is the same"
-    );
-
-    let mut map = std::fs::read(game.join("Map0001.lmu")).unwrap();
-    map.push(0);
-    std::fs::write(game.join("Map0001.lmu"), &map).unwrap();
-    std::fs::write(game.join("Map0002.lmu"), b"").unwrap();
-    let e = ditto::dump::round_trip(&game, &exact, &again)
-        .unwrap_err()
-        .to_string();
-    assert!(e.contains(r#"different ["map0001.lmu"]"#), "{e}");
-    assert!(e.contains(r#"missing ["map0002.lmu"]"#), "{e}");
-    assert!(
-        again.join("Map0001.lmu").is_file(),
-        "it keeps what it packed, to compare"
-    );
 }

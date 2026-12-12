@@ -28,20 +28,21 @@ export SOUNDFONT := env_var_or_default("SOUNDFONT", "")
 # `src/` is on purpose: the converter reads what the RM2k files say, as it
 # does for a port, and a field the export drops is seen.
 #
-# **And `advocate import` checks its own round trip**: the exact dump it
-# leaves in `build/exact/`, exported again, has to give back every `.lmu`,
-# `.ldb` and `.lmt` byte for byte, or it fails. Here it proves Ditto reads
-# what Ditto writes, in CI, where no game of anyone else's can go; that it
-# reads what RPG Maker wrote, each port's `just dump` checks. Until
-# 2026-11-25 it was `tests/test_round_trip.py` —taro's, that day: no test
-# runs a binary of ours—, and until 2026-11-27 this recipe ran `ditto pack`
-# and `ditto unpack` and compared the files itself.
+# **That `src/` comes back byte for byte is a test's, not this recipe's**:
+# `the_test_game_comes_back_through_the_editor`, in `advocate`'s
+# `export.rs`, exports it, imports it and exports it again, calling the
+# library. Until 2026-11-25 it was `tests/test_round_trip.py`, which ran our
+# binaries —taro's, that day: no test runs a binary of ours—; until
+# 2026-11-27 this recipe ran `ditto pack` and `ditto unpack` and compared the
+# files itself; and until 2026-12-12 `advocate import` checked it on every
+# run, from an exact dump it left in `build/exact/`, which nothing else read
+# (taro's, that day: a test, and no exact dump).
 #
 # Makes the RM2k game out of src/ and imports it to build/data/.
 game:
   #!/usr/bin/env sh
   set -eu
-  rm -rf build/game build/exact build/data
+  rm -rf build/game build/data
   mkdir -p build
   advocate export src build/game
   cp src/RPG_RT.ini build/game/
