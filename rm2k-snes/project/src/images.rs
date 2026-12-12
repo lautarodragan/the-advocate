@@ -1,0 +1,256 @@
+//! **The game's images live in the project's dump**, `[paths] data`, beside
+//! its maps and its database: `advocate import` copies them there from the
+//! game —[`import`]—, and the build reads them from there alone —[`game`]—.
+//! A port that changes a picture, a ChipSet or a System changes it in
+//! `data/` and commits it, the same as a map or a common event, and `git
+//! diff` after a fresh import is what the port changed. taro's, on
+//! 2026-12-12: what the game shows is read from `data/` alone, without a
+//! third place to keep in mind.
+//!
+//! **Music and sounds stay in the game**, and the build reads them from
+//! there: no port has changed one, they weigh several times what the
+//! images do —tens of megabytes in a game—, and the MSU-1 tracks have
+//! their own way of replacing a song, `--replacements`.
+//!
+//! **Nobody looks an image up here.** The lookups are three functions in
+//! three crates and a few paths joined by hand —see `game_files` in
+//! `rm2k-snes-cartridge`—, all of them below `--game-dir`. So [`game`]
+//! builds **one directory** that is the game with its image folders taken
+//! from the dump instead, and from
+//! [`crate::environment::Environment::unpack`] on `--game-dir` is that
+//! directory. The game's own image folders are not in it at all: an image
+//! the dump lacks is the RTP's, or missing, as it would be in the game.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use sha2::{Digest, Sha256};
+
+use crate::cache;
+use crate::Error;
+
+/// RM2k's image folders —2000's, and 2003's after them—: what
+/// [`import`] copies into the dump. Not `Music/`, `Sound/` nor `Movie/`:
+/// see the top of this module.
+pub const FOLDERS: &[&str] = &[
+    "Backdrop",
+    "Battle",
+    "CharSet",
+    "ChipSet",
+    "FaceSet",
+    "GameOver",
+    "Monster",
+    "Panorama",
+    "Picture",
+    "System",
+    "Title",
+    "Battle2",
+    "BattleCharSet",
+    "BattleWeapon",
+    "Frame",
+    "System2",
+];
+
+/// The extensions of the files an image folder can hold that RM2k reads:
+/// what [`import`] copies. A `Thumbs.db` Windows left is not the game's.
+/// `.xyz`, RM2k's own format, goes too although the tools do not read it
+/// —taro's, 2026-10-15: a port converts those once to PNG, in its dump—, so
+/// that the dump is the game and the conversion shows in its diff.
+pub const EXTENSIONS: &[&str] = &["png", "bmp", "xyz"];
+
+/// The file inside the directory [`game`] builds that says it is one.
+/// Hidden: the fingerprint and the lookups skip it.
+pub const RECORD: &str = ".rm2k-game.json";
+
+fn io(path: &Path, e: std::io::Error) -> Error {
+    Error(format!("{}: {e}", path.display()))
+}
+
+/// Every entry of `directory` but the hidden ones, sorted by name.
+fn names(directory: &Path) -> Result<Vec<String>, Error> {
+    let mut out: Vec<String> = fs::read_dir(directory)
+        .map_err(|e| io(directory, e))?
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| !n.starts_with('.'))
+        .collect();
+    out.sort();
+    Ok(out)
+}
+
+/// Whether `name` is one of [`FOLDERS`], without regard to case, as RM2k
+/// looks its folders up.
+pub fn is_folder(name: &str) -> bool {
+    FOLDERS.iter().any(|f| f.eq_ignore_ascii_case(name))
+}
+
+fn is_image(file: &str) -> bool {
+    file.rsplit_once('.')
+        .is_some_and(|(_, e)| EXTENSIONS.iter().any(|x| x.eq_ignore_ascii_case(e)))
+}
+
+/// The image folders right below `directory`, as they are spelled there.
+pub fn folders_in(directory: &Path) -> Result<Vec<String>, Error> {
+    Ok(names(directory)?
+        .into_iter()
+        .filter(|n| is_folder(n) && directory.join(n).is_dir())
+        .collect())
+}
+
+/// `(folder, file)` of every image below `directory`'s image folders, with
+/// the spelling they have there.
+fn images_in(directory: &Path) -> Result<Vec<(String, String)>, Error> {
+    let mut out = Vec::new();
+    for folder in folders_in(directory)? {
+        for file in names(&directory.join(&folder))? {
+            if is_image(&file) && directory.join(&folder).join(&file).is_file() {
+                out.push((folder.clone(), file));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// **Copies the game's images into the dump**, `data`: every file of
+/// [`EXTENSIONS`] in each of the game's [`FOLDERS`], with the folder's and
+/// the file's names as the game spells them. Every image folder `data`
+/// already had goes first, whatever its case, as the dump's `maps/` and
+/// `db/` do: a picture left over from another import would otherwise stay
+/// in the game. Returns the files written.
+pub fn import(game: &Path, data: &Path) -> Result<Vec<PathBuf>, Error> {
+    if data.is_dir() {
+        for folder in folders_in(data)? {
+            let path = data.join(folder);
+            fs::remove_dir_all(&path).map_err(|e| io(&path, e))?;
+        }
+    }
+    let mut written = Vec::new();
+    for (folder, file) in images_in(game)? {
+        let into = data.join(&folder);
+        fs::create_dir_all(&into).map_err(|e| io(&into, e))?;
+        let to = into.join(&file);
+        fs::copy(game.join(&folder).join(&file), &to).map_err(|e| io(&to, e))?;
+        written.push(to);
+    }
+    Ok(written)
+}
+
+/// Whether `directory` is one [`game`] built.
+pub fn is_built(directory: &Path) -> bool {
+    directory.join(RECORD).is_file()
+}
+
+/// **The game as the build reads it**, below `into`: built if it is not
+/// there. Everything of `game` but its image folders —its music, its
+/// sounds, its files—, through links, and the image folders of `data`,
+/// copied. `identity` says which game it is —the `.zip`'s hash, or nothing
+/// for a directory, whose listing goes into the name instead—.
+///
+/// **Named by everything it depends on**, as an unpacked `.zip`: the game's
+/// identity and the dump's images, by name and content. So the stages'
+/// cache can key on its name alone —see `version` in rm2k-snes-convert's
+/// `stage.rs`—, and the images are copied and not linked: a link would let
+/// an edit reach a directory named by the old content. Written aside and
+/// renamed, because a game's tests ask for it from several processes at
+/// once.
+///
+/// **A dump without images is refused when the game has them**: it was
+/// imported before `advocate import` brought them, and building from it
+/// would draw every picture from the RTP, or none, without a word.
+pub fn game(game: &Path, identity: &str, data: &Path, into: &Path) -> Result<PathBuf, Error> {
+    let ours = if data.is_dir() {
+        images_in(data)?
+    } else {
+        Vec::new()
+    };
+    if ours.is_empty() && !images_in(game)?.is_empty() {
+        return Err(Error(format!(
+            "{}: the dump has no images and the game has: it was imported before `advocate \
+             import` brought them into it. Import it again —`just dump`— and commit the images",
+            data.display()
+        )));
+    }
+    let mut h = Sha256::new();
+    h.update(format!("game {identity}\n{}\n", game.display()));
+    if identity.is_empty() {
+        for entry in names(game)? {
+            h.update(format!("{entry}\n"));
+            let path = game.join(&entry);
+            if path.is_dir() && !is_folder(&entry) {
+                for file in names(&path)? {
+                    h.update(format!("{entry}/{file}\n"));
+                }
+            }
+        }
+    }
+    for (folder, file) in &ours {
+        let path = data.join(folder).join(file);
+        h.update(format!("image {folder}/{file}\n"));
+        h.update(fs::read(&path).map_err(|e| io(&path, e))?);
+    }
+    let key = cache::hex(&h.finalize());
+    let name = game
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let target = into.join(format!("{name}-{}", &key[..16]));
+    if target.is_dir() {
+        cache::stamp(&target);
+        return Ok(target);
+    }
+    fs::create_dir_all(into).map_err(|e| io(into, e))?;
+    let aside = cache::aside(&target);
+    let _ = fs::remove_dir_all(&aside);
+    let built = build(game, data, &ours, &aside);
+    if let Err(e) = built {
+        let _ = fs::remove_dir_all(&aside);
+        return Err(e);
+    }
+    // Another process may have finished first: then its copy stays, which
+    // is the same one.
+    if fs::rename(&aside, &target).is_err() {
+        let _ = fs::remove_dir_all(&aside);
+        if !target.is_dir() {
+            return Err(Error(format!(
+                "{}: could not build the game with the dump's images",
+                target.display()
+            )));
+        }
+    }
+    Ok(target)
+}
+
+/// A link to `from` at `to`, or a copy where links can not be made.
+fn link(from: &Path, to: &Path) -> Result<(), Error> {
+    #[cfg(unix)]
+    if std::os::unix::fs::symlink(from, to).is_ok() {
+        return Ok(());
+    }
+    if from.is_dir() {
+        fs::create_dir_all(to).map_err(|e| io(to, e))?;
+        for name in names(from)? {
+            link(&from.join(&name), &to.join(&name))?;
+        }
+        return Ok(());
+    }
+    fs::copy(from, to).map(|_| ()).map_err(|e| io(to, e))
+}
+
+fn build(game: &Path, data: &Path, ours: &[(String, String)], aside: &Path) -> Result<(), Error> {
+    fs::create_dir_all(aside).map_err(|e| io(aside, e))?;
+    for entry in names(game)? {
+        let path = game.join(&entry);
+        if path.is_dir() && is_folder(&entry) {
+            continue;
+        }
+        link(&path, &aside.join(&entry))?;
+    }
+    for (folder, file) in ours {
+        let dir = aside.join(folder);
+        fs::create_dir_all(&dir).map_err(|e| io(&dir, e))?;
+        let to = dir.join(file);
+        fs::copy(data.join(folder).join(file), &to).map_err(|e| io(&to, e))?;
+    }
+    let record = aside.join(RECORD);
+    fs::write(&record, "{\"images\": \"the project's dump\"}\n").map_err(|e| io(&record, e))
+}

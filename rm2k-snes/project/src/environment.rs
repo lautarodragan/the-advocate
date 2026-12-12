@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use clap::{Arg, ArgMatches};
 
 use crate::archive;
+use crate::images;
 use crate::own_files::{self, OwnFiles};
 use crate::paths::absolute;
 use crate::{Error, Project};
@@ -178,6 +179,10 @@ impl Environment {
     /// the game or the RTP calls this right after reading its flags, and it
     /// is the only place that knows about the `.zip`: the lookups do not.
     ///
+    /// **Takes the game's images from the project's dump**: the game becomes
+    /// the directory [`images::game`] builds, its music and sounds with the
+    /// dump's images, and the same goes for the tools this one runs.
+    ///
     /// **And puts the port's own files in front of the game's**: if the
     /// RM2k folders of `patches/manual/` have files, the game becomes the directory
     /// [`own_files::merged`] builds —the game with ours on top—, and the
@@ -208,6 +213,24 @@ impl Environment {
             self.own_files = Some(already);
             return Ok(());
         }
+        // The game with the dump's images in place of its own: see
+        // `images`. One that already is one, because whoever ran this tool
+        // built it, is kept as it comes; and so is the game of a project
+        // without a dump, which has nothing to convert.
+        let game = match project.data() {
+            Ok(data) if !images::is_built(&game) => {
+                let identity = self
+                    .archives
+                    .get("game_dir")
+                    .map(|(_, hash)| hash.clone())
+                    .unwrap_or_default();
+                let built =
+                    images::game(&game, &identity, &data, &self.cache(project)?.join("game"))?;
+                self.values.insert("game_dir", built.clone());
+                built
+            }
+            _ => game,
+        };
         // A project without `[paths] patches` has no files of its own.
         let Ok(own) = project.own_files() else {
             return Ok(());
@@ -215,10 +238,10 @@ impl Environment {
         if !own_files::any(&own) {
             return Ok(());
         }
-        let identity = self
-            .archives
-            .get("game_dir")
-            .map(|(_, hash)| hash.clone())
+        // A directory the cache made, named by what it holds.
+        let identity = game
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let rtp = self.values.get("rtp_dir").cloned();
         let merged = own_files::merged(

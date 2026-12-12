@@ -549,10 +549,15 @@ fn everything_that_builds_the_rom_is_in_the_fingerprint() {
     // Only this test reads the PATH, through the fingerprint.
     std::env::set_var("PATH", &bin);
     // The original game, with a resource the stages read and what they do
-    // not: a map, which reaches the ROM through the dump, and a save.
+    // not: its images and a map, which reach the ROM through the dump, and
+    // a save.
     let original = dir.join("original");
     fs::create_dir_all(original.join("ChipSet")).unwrap();
+    fs::create_dir_all(original.join("Music")).unwrap();
     fs::write(original.join("ChipSet/Town.png"), "tiles").unwrap();
+    fs::write(original.join("Music/Song.mid"), "song").unwrap();
+    fs::create_dir_all(dir.join("data/ChipSet")).unwrap();
+    fs::write(dir.join("data/ChipSet/Town.png"), "tiles").unwrap();
     fs::write(original.join("Map0001.lmu"), "map").unwrap();
     fs::write(original.join("Save01.lsd"), "save").unwrap();
     let machine = |rtp: &str| {
@@ -586,27 +591,33 @@ fn everything_that_builds_the_rom_is_in_the_fingerprint() {
     let fingerprint = c.fingerprint().unwrap();
     assert_eq!(fingerprint.len(), 16);
     assert_eq!(fingerprint, c.fingerprint().unwrap());
-    // The original game's resources, by content and by name: retouching a
-    // ChipSet left the cartridge "up to date" with the old ROM.
-    fs::write(original.join("ChipSet/Town.png"), "retouched").unwrap();
+    // The dump's images, by content and by name: retouching a ChipSet left
+    // the cartridge "up to date" with the old ROM.
+    fs::write(dir.join("data/ChipSet/Town.png"), "retouched").unwrap();
     let retouched = c.fingerprint().unwrap();
     assert_ne!(retouched, fingerprint);
     fs::rename(
-        original.join("ChipSet/Town.png"),
-        original.join("ChipSet/Village.png"),
+        dir.join("data/ChipSet/Town.png"),
+        dir.join("data/ChipSet/Village.png"),
     )
     .unwrap();
     let renamed = c.fingerprint().unwrap();
     assert_ne!(renamed, retouched);
-    // Not what they do not read: playing the original rewrites its saves.
+    // And the original game's resources the stages still read there.
+    fs::write(original.join("Music/Song.mid"), "another song").unwrap();
+    let sung = c.fingerprint().unwrap();
+    assert_ne!(sung, renamed);
+    // Not what they do not read: playing the original rewrites its saves,
+    // and its images and maps are read from the dump.
     fs::write(original.join("Save01.lsd"), "played").unwrap();
     fs::write(original.join("Map0001.lmu"), "edited").unwrap();
-    assert_eq!(c.fingerprint().unwrap(), renamed);
+    fs::write(original.join("ChipSet/Town.png"), "retouched").unwrap();
+    assert_eq!(c.fingerprint().unwrap(), sung);
     // The RTP, by its path.
     let mut elsewhere =
         Cartridges::load(Project::open(&dir).unwrap(), machine("other-rtp")).unwrap();
     elsewhere.builder = c.builder.clone();
-    assert_ne!(elsewhere.fingerprint().unwrap(), renamed);
+    assert_ne!(elsewhere.fingerprint().unwrap(), sung);
 }
 
 #[test]

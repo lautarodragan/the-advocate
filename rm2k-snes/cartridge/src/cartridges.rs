@@ -889,13 +889,17 @@ impl Cartridges {
     pub fn fingerprint(&self) -> Result<String, String> {
         let mut h = Sha256::new();
         let game = self.environment.game()?;
+        let data = self.project.data()?;
         let own = self.project.own_files()?;
         for path in self.fingerprint_files(&self.runtime)? {
             // A game's file goes in with its name too: renaming a resource
             // changes which one a lookup finds. And so does one of the
-            // port's own, which replaces the game's by name.
+            // dump's, where the images are, and one of the port's own,
+            // which replaces the game's by name.
             if let Ok(name) = path.strip_prefix(game) {
                 h.update(format!("game {}\n", name.display()));
+            } else if let Ok(name) = path.strip_prefix(&data) {
+                h.update(format!("data {}\n", name.display()));
             } else if let Ok(name) = path.strip_prefix(&own) {
                 h.update(format!("own {}\n", name.display()));
             }

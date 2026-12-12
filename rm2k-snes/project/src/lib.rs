@@ -21,6 +21,9 @@
 //! And [`windows`]: `[windows.background]`, the one setting more than one
 //! stage reads with rules of its own —by System, colour or gradient—.
 //!
+//! And [`images`]: the game's images, which `advocate import` copies into
+//! the project's dump and every tool reads from there.
+//!
 //! And [`log`]: what a conversion says, into its own log and not onto the
 //! process's stdout, so that several can run in one process.
 //!
@@ -30,6 +33,7 @@
 pub mod archive;
 pub mod cache;
 pub mod environment;
+pub mod images;
 pub mod log;
 pub mod own_files;
 mod paths;

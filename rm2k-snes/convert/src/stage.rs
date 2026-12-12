@@ -194,15 +194,16 @@ static VERSIONS: Mutex<BTreeMap<(PathBuf, Reads), String>> = Mutex::new(BTreeMap
 
 /// What goes into a key in place of a path: its content, so two checkouts
 /// with the same dump give the same key. A directory the cache itself made
-/// —a game unpacked from its `.zip`, the game with the port's files on
-/// top— is already named by its content, so its name is enough.
+/// —a game unpacked from its `.zip`, the game with the dump's images, the
+/// game with the port's files on top— is already named by its content, so
+/// its name is enough.
 fn version(path: &Path, reads: Reads, cache_dir: &Path) -> Result<String> {
     let mut versions = VERSIONS.lock().unwrap_or_else(|e| e.into_inner());
     let memo = (path.to_path_buf(), reads);
     if let Some(v) = versions.get(&memo) {
         return Ok(v.clone());
     }
-    let made_by_the_cache = ["zip", "own-files"]
+    let made_by_the_cache = ["zip", "game", "own-files"]
         .iter()
         .find_map(|c| path.strip_prefix(cache_dir.join(c)).ok().map(|r| (c, r)));
     let v = if let Some((category, name)) = made_by_the_cache {
