@@ -91,6 +91,17 @@ fn io(path: &Path, e: std::io::Error) -> Error {
     Error(format!("{}: {e}", path.display()))
 }
 
+/// **`from`'s bytes into `to`, as a new file**: with the mode any new file
+/// gets, the umask's, and not `from`'s, which `fs::copy` would carry. A game
+/// unzipped onto a disk that marks every file executable —a FAT, NTFS or
+/// CIFS mount, some extractors' way with a zip made on Windows— would hand
+/// its 755 to every image of the dump, and git would show a mode change on
+/// each. A file `to` already was keeps its own mode: it is the game's.
+fn copy(from: &Path, to: &Path) -> Result<(), Error> {
+    let bytes = fs::read(from).map_err(|e| io(from, e))?;
+    fs::write(to, bytes).map_err(|e| io(to, e))
+}
+
 /// Every entry of `directory` but the hidden ones, sorted by name.
 fn names(directory: &Path) -> Result<Vec<String>, Error> {
     let mut out: Vec<String> = fs::read_dir(directory)
@@ -154,7 +165,7 @@ pub fn import(game: &Path, data: &Path) -> Result<Vec<PathBuf>, Error> {
         let into = data.join(&folder);
         fs::create_dir_all(&into).map_err(|e| io(&into, e))?;
         let to = into.join(&file);
-        fs::copy(game.join(&folder).join(&file), &to).map_err(|e| io(&to, e))?;
+        copy(&game.join(&folder).join(&file), &to)?;
         written.push(to);
     }
     Ok(written)
@@ -222,7 +233,7 @@ pub fn export(data: &Path, game: &Path) -> Result<Exported, Error> {
         let into = game.join(folder);
         fs::create_dir_all(&into).map_err(|e| io(&into, e))?;
         let to = into.join(file);
-        fs::copy(data.join(folder).join(file), &to).map_err(|e| io(&to, e))?;
+        copy(&data.join(folder).join(file), &to)?;
         done.written.push(to);
     }
     Ok(done)
@@ -326,7 +337,7 @@ fn link(from: &Path, to: &Path) -> Result<(), Error> {
         }
         return Ok(());
     }
-    fs::copy(from, to).map(|_| ()).map_err(|e| io(to, e))
+    copy(from, to)
 }
 
 fn build(game: &Path, data: &Path, ours: &[(String, String)], aside: &Path) -> Result<(), Error> {
@@ -342,7 +353,7 @@ fn build(game: &Path, data: &Path, ours: &[(String, String)], aside: &Path) -> R
         let dir = aside.join(folder);
         fs::create_dir_all(&dir).map_err(|e| io(&dir, e))?;
         let to = dir.join(file);
-        fs::copy(data.join(folder).join(file), &to).map_err(|e| io(&to, e))?;
+        copy(&data.join(folder).join(file), &to)?;
     }
     let record = aside.join(RECORD);
     fs::write(&record, "{\"images\": \"the project's dump\"}\n").map_err(|e| io(&record, e))

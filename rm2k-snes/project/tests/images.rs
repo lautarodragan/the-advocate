@@ -126,6 +126,37 @@ fn export_leaves_the_game_s_images_as_the_dump_has_them() {
     assert_eq!(listing(&again.join("Panorama")), ["Sky.png"]);
 }
 
+/// A game on a disk that marks every file executable —a CIFS or FAT mount,
+/// a zip some extractor unpacked so— does not hand that mode to the dump,
+/// nor the dump to a game: git would see a mode change on every image of a
+/// port. What either side writes is a new file, with the mode any new file
+/// gets.
+#[cfg(unix)]
+#[test]
+fn import_and_export_do_not_copy_the_execute_bit() {
+    use std::os::unix::fs::PermissionsExt;
+    let executable = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o111 != 0;
+    let dir = scratch("modes");
+    let game = game(&dir);
+    let hero = game.join("CharSet/Hero.png");
+    fs::set_permissions(&hero, fs::Permissions::from_mode(0o755)).unwrap();
+    let data = dir.join("data");
+    images::import(&game, &data).unwrap();
+    assert!(!executable(&data.join("CharSet/Hero.png")));
+
+    fs::set_permissions(
+        data.join("CharSet/Hero.png"),
+        fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    let other = dir.join("other");
+    images::export(&data, &other).unwrap();
+    assert!(!executable(&other.join("CharSet/Hero.png")));
+
+    let built = images::game(&game, "", &data, &dir.join("built")).unwrap();
+    assert!(!executable(&built.join("CharSet/Hero.png")));
+}
+
 /// A dump without images —an exact dump, one written by hand— says nothing
 /// about the game's pictures, and leaves them as they are.
 #[test]
