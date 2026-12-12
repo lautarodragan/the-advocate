@@ -530,7 +530,6 @@ name = "rm2k-snes-events"
 version = "0.1.0"
 dependencies = [
  "ditto",
- "rm2k-project",
  "rm2k-rules",
  "rm2k-snes-battle",
  "rm2k-snes-bytecode",
