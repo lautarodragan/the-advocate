@@ -1,6 +1,7 @@
 //! **The game's images live in the project's dump**, `[paths] data`, beside
 //! its maps and its database: `advocate import` copies them there from the
-//! game —[`import`]—, and the build reads them from there alone —[`game`]—.
+//! game —[`import`]—, and the build reads them from there alone —[`game`]—;
+//! `advocate export` writes them back into a game for RPG Maker —[`export`]—.
 //! A port that changes a picture, a ChipSet or a System changes it in
 //! `data/` and commits it, the same as a map or a common event, and `git
 //! diff` after a fresh import is what the port changed. taro's, on
@@ -157,6 +158,74 @@ pub fn import(game: &Path, data: &Path) -> Result<Vec<PathBuf>, Error> {
         written.push(to);
     }
     Ok(written)
+}
+
+/// What [`export`] did to a game's image folders.
+#[derive(Debug, Default)]
+pub struct Exported {
+    /// The dump's images, written into the game.
+    pub written: Vec<PathBuf>,
+    /// The game's images the dump does not have, removed.
+    pub removed: Vec<PathBuf>,
+}
+
+/// **The way back of [`import`]: leaves the game's image folders holding
+/// exactly the dump's images**, so that importing the game again gives the
+/// dump back. Every image of `data` is copied into `game`, folder and file
+/// spelled as the dump spells them —a game folder in another case is
+/// renamed to the dump's—; and every image in `game`'s image folders that
+/// the dump does not have is removed: a `.xyz` the dump converted to a
+/// `.png`, a picture a port took out, the same file in another case. What
+/// is not an image —music, sounds, a `Thumbs.db`— is not touched.
+///
+/// **A dump without images leaves the game's alone**: an exact dump never
+/// carries them, nor does one written by hand, and taking that to mean the
+/// game has no pictures would empty every folder.
+pub fn export(data: &Path, game: &Path) -> Result<Exported, Error> {
+    let ours = images_in(data)?;
+    let mut done = Exported::default();
+    if ours.is_empty() {
+        return Ok(done);
+    }
+    let has = |folder: &str, file: &str| ours.iter().any(|(f, n)| f == folder && n == file);
+    if game.is_dir() {
+        for folder in folders_in(game)? {
+            let spelled = ours
+                .iter()
+                .map(|(f, _)| f)
+                .find(|f| f.eq_ignore_ascii_case(&folder))
+                .cloned();
+            let dir = game.join(&folder);
+            for file in names(&dir)? {
+                let path = dir.join(&file);
+                let kept = spelled.as_ref().is_some_and(|f| has(f, &file));
+                if is_image(&file) && path.is_file() && !kept {
+                    fs::remove_file(&path).map_err(|e| io(&path, e))?;
+                    done.removed.push(path);
+                }
+            }
+            if let Some(spelled) = spelled.filter(|s| *s != folder) {
+                let to = game.join(&spelled);
+                if to.exists() {
+                    return Err(Error(format!(
+                        "{} and {} are the same folder for RPG Maker, and the game has both: \
+                         leave one",
+                        dir.display(),
+                        to.display()
+                    )));
+                }
+                fs::rename(&dir, &to).map_err(|e| io(&dir, e))?;
+            }
+        }
+    }
+    for (folder, file) in &ours {
+        let into = game.join(folder);
+        fs::create_dir_all(&into).map_err(|e| io(&into, e))?;
+        let to = into.join(file);
+        fs::copy(data.join(folder).join(file), &to).map_err(|e| io(&to, e))?;
+        done.written.push(to);
+    }
+    Ok(done)
 }
 
 /// Whether `directory` is one [`game`] built.

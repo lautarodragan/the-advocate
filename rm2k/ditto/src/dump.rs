@@ -8,12 +8,12 @@
 //!
 //! `unpack` writes that tree **twice**, in one run: the *exact* dump, which is
 //! the binary's own shape —a field holding its default left out, an enum by
-//! its name— and which is what `pack` reads back; and the *resolved* view,
-//! which is the same document with every field written and its default
-//! already filled in, its enums by name as in the exact dump. The second one
-//! needs no schema to be read, which is what it is for: a consumer that is not
-//! Ditto gets the data and not the rules. `ditto.json` says which one a
-//! directory is, and `pack` refuses the resolved one.
+//! its name—; and the *resolved* view, which is the same document with every
+//! field written and its default already filled in, its enums by name as in
+//! the exact dump. The second one needs no schema to be read, which is what it
+//! is for: a consumer that is not Ditto gets the data and not the rules.
+//! `ditto.json` says which one a directory is. **`pack` reads either**, and
+//! writes the same bytes from both: see [`pack`].
 //!
 //! ```text
 //! ditto.json            the dump's version and view, and the header of every file
@@ -69,15 +69,14 @@ use std::path::{Path, PathBuf};
 pub const VERSION: u32 = 2;
 
 /// Which of the two views a dump directory holds. It is written into
-/// `ditto.json`, and it is what lets `pack` refuse a resolved dump instead of
-/// writing a binary with every chunk in it.
+/// `ditto.json`, so a reader knows what it is looking at; `pack` reads both
+/// the same way.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum View {
-    /// The binary's own shape: defaults omitted, enums by name. The only one
-    /// `pack` reads.
+    /// The binary's own shape: defaults omitted, enums by name.
     Exact,
     /// Every field written, its default filled in, enums by name. Needs no
-    /// schema to be read, and cannot be written back.
+    /// schema to be read.
     Resolved,
 }
 
@@ -437,6 +436,45 @@ impl Dump {
         json_files(&self.dir.join(MAPS))
     }
 
+    /// **The fields of the dump the schema does not read**, each as `file:
+    /// path` —`maps/Map1000.json: start`, `db/items.json: [3].nickname`—: a
+    /// project's own field in a map, a misspelt one. Ditto reads a dump
+    /// without them, so [`pack`] writes a binary without them, and a game
+    /// imported back from it comes without them. Whoever packs a dump that
+    /// a person edited says so before, so the diff after has an explanation.
+    ///
+    /// Found by reading each file with the schema's types and writing it
+    /// back as the resolved view, which writes every field the schema has:
+    /// what the file has and that does not is what nobody read.
+    pub fn unread(&self) -> Result<Vec<String>> {
+        fn resolved<T: serde::Serialize>(v: &T) -> Result<Value> {
+            Ok(crate::lcf::as_resolved(|| serde_json::to_value(v))?)
+        }
+        let mut out = Vec::new();
+
+        let tree = resolved(&self.tree()?)?;
+        unread_keys(&read_json(&self.dir.join(TREE))?, &tree, TREE, &mut out);
+
+        let database = resolved(&self.database()?)?;
+        for path in json_files(&self.dir.join(DB))? {
+            let name = stem(&path)?;
+            let back = if path.file_name().is_some_and(|n| n == DB_REST) {
+                database.clone()
+            } else {
+                database.get(&name).cloned().unwrap_or(Value::Null)
+            };
+            let at = format!("{DB}/{name}.json");
+            unread_keys(&read_json(&path)?, &back, &at, &mut out);
+        }
+
+        for path in self.map_files()? {
+            let back = resolved(&read_map(&path)?)?;
+            let at = format!("{MAPS}/{}.json", stem(&path)?);
+            unread_keys(&read_json(&path)?, &back, &at, &mut out);
+        }
+        Ok(out)
+    }
+
     /// The header the manifest keeps for a kind of file —`database`, `tree`,
     /// `map`— or `fallback` if it has none.
     fn header(&self, kind: &str, fallback: &str) -> String {
@@ -458,6 +496,36 @@ impl Dump {
             .and_then(Value::as_str)
             .map_or_else(|| self.header("map", "LcfMapUnit"), str::to_string)
     }
+}
+
+/// The keys of `theirs` that `back` does not have, at any depth, each as
+/// `at: path` —`maps/Map0001.json: events[0].nickname`—. For
+/// [`Dump::unread`].
+fn unread_keys(theirs: &Value, back: &Value, at: &str, out: &mut Vec<String>) {
+    fn walk(theirs: &Value, back: &Value, at: &str, path: &str, out: &mut Vec<String>) {
+        match (theirs, back) {
+            (Value::Object(a), Value::Object(b)) => {
+                for (k, v) in a {
+                    let here = if path.is_empty() {
+                        k.clone()
+                    } else {
+                        format!("{path}.{k}")
+                    };
+                    match b.get(k) {
+                        Some(w) => walk(v, w, at, &here, out),
+                        None => out.push(format!("{at}: {here}")),
+                    }
+                }
+            }
+            (Value::Array(a), Value::Array(b)) => {
+                for (i, (v, w)) in a.iter().zip(b).enumerate() {
+                    walk(v, w, at, &format!("{path}[{i}]"), out);
+                }
+            }
+            _ => {}
+        }
+    }
+    walk(theirs, back, at, "", out);
 }
 
 /// `to` as `from`, a symbolic link per entry, except the files of
@@ -496,20 +564,26 @@ pub fn read_map(path: &Path) -> Result<Map> {
 
 /// Builds the binaries back from a dump: `RPG_RT.ldb`, `RPG_RT.lmt` and one
 /// `.lmu` per map, written into `out`.
+///
+/// **From either view, and the same bytes from both.** Both read into the
+/// same values, and the binary is written from the values: a chunk is left
+/// out when its field holds the default —liblcf's rule, `write_chunks`—,
+/// not when the JSON leaves the key out. So a field the resolved view
+/// writes at its default is omitted from the binary as the exact dump would
+/// omit it; and there is no field an editor writes at its default that the
+/// resolved view would lose, because the format does not write one: a game
+/// with such a chunk would not come back byte for byte from its exact dump
+/// either, which `round_trip` checks on every import. The chunks the schema
+/// does not name go into the resolved view too when there are any
+/// (`schema_struct!`), so nothing is lost there either.
+///
+/// Until 2026-12-12 it refused the resolved view, reasoning that packing it
+/// would write every chunk; the writer never worked that way, and that day
+/// every game of the corpus packed from its resolved view gave what its
+/// exact dump gives. It is what lets a project that edits its resolved view
+/// open its game in RPG Maker with the edits.
 pub fn pack(dump: &Path, out: &Path) -> Result<Vec<PathBuf>> {
     let source = Dump::open(dump)?;
-    // The resolved view has every field written, so packing it would write
-    // every chunk and give a binary the editor never wrote. It is refused
-    // rather than left to the person to notice, because what comes out is a
-    // valid file: nothing downstream would complain.
-    if source.view() != View::Exact {
-        return error(format!(
-            "{}: it is the {} view, and only the {} one can be written back",
-            dump.join(MANIFEST).display(),
-            source.view().name(),
-            View::Exact.name()
-        ));
-    }
     std::fs::create_dir_all(out)?;
     let mut written = Vec::new();
 

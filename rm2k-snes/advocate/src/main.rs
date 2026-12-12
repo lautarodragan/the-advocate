@@ -10,7 +10,9 @@
 //!     advocate import --game-dir GAME the game's .ldb, .lmt and .lmu into
 //!                                     the dump in [paths] data, checking
 //!                                     they come back byte for byte
-//!     advocate export EXACT DIR       an exact dump back as RPG Maker's files
+//!     advocate export DUMP GAME       a dump —a port's data/, or an exact
+//!                                     one— back as RPG Maker's files, and
+//!                                     its images, into the game unzipped
 //!     advocate build-id FILE          which build a .sfc, a save or a
 //!                                     savestate comes from
 //!     advocate compare A.sfc B.sfc    the two the same byte for byte but

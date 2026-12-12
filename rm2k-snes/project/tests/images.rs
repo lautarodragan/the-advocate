@@ -72,6 +72,73 @@ fn import_copies_the_image_folders_as_the_game_spells_them() {
     assert_eq!(read(&data.join("CharSet/Hero.png")), "hero");
 }
 
+/// Export is import's way back: the game's image folders end up holding the
+/// dump's images and nothing else, so importing the game again gives the
+/// dump back —a port's converted `.xyz` and a folder in another case
+/// included—, and what is not an image stays.
+#[test]
+fn export_leaves_the_game_s_images_as_the_dump_has_them() {
+    let dir = scratch("export");
+    let game = game(&dir);
+    let data = dir.join("data");
+    images::import(&game, &data).unwrap();
+    // The port's edits: the panorama converted to a PNG, a new picture in
+    // the dump's own spelling of the folder, the hero repainted.
+    fs::remove_file(data.join("Panorama/Sky.XYZ")).unwrap();
+    write(&data.join("Panorama/Sky.png"), "converted");
+    fs::rename(data.join("picture"), data.join("Picture")).unwrap();
+    write(&data.join("Picture/Title.png"), "new");
+    write(&data.join("CharSet/Hero.png"), "repainted");
+
+    let done = images::export(&data, &game).unwrap();
+    assert_eq!(done.written.len(), 4);
+    let removed: Vec<String> = done
+        .removed
+        .iter()
+        .map(|p| p.strip_prefix(&game).unwrap().display().to_string())
+        .collect();
+    assert_eq!(removed, ["Panorama/Sky.XYZ"]);
+    assert_eq!(
+        listing(&game),
+        ["CharSet", "Music", "Panorama", "Picture", "RPG_RT.ldb"]
+    );
+    assert_eq!(
+        listing(&game.join("Picture")),
+        ["Menu.bmp", "Thumbs.db", "Title.png"]
+    );
+    assert_eq!(read(&game.join("CharSet/Hero.png")), "repainted");
+    assert_eq!(read(&game.join("Music/Song.mid")), "song");
+
+    let again = dir.join("again");
+    images::import(&game, &again).unwrap();
+    for (folder, file) in [
+        ("Panorama", "Sky.png"),
+        ("Picture", "Menu.bmp"),
+        ("Picture", "Title.png"),
+        ("CharSet", "Hero.png"),
+    ] {
+        assert_eq!(
+            read(&again.join(folder).join(file)),
+            read(&data.join(folder).join(file))
+        );
+    }
+    assert_eq!(listing(&again), ["CharSet", "Panorama", "Picture"]);
+    assert_eq!(listing(&again.join("Panorama")), ["Sky.png"]);
+}
+
+/// A dump without images —an exact dump, one written by hand— says nothing
+/// about the game's pictures, and leaves them as they are.
+#[test]
+fn export_of_a_dump_without_images_leaves_the_game_s() {
+    let dir = scratch("export-none");
+    let game = game(&dir);
+    let data = dir.join("data");
+    write(&data.join("ditto.json"), "{}");
+    let done = images::export(&data, &game).unwrap();
+    assert!(done.written.is_empty() && done.removed.is_empty());
+    assert_eq!(listing(&game.join("picture")), ["Menu.bmp", "Thumbs.db"]);
+}
+
 #[test]
 fn the_build_reads_the_images_of_the_dump_and_the_rest_of_the_game() {
     let dir = scratch("game");

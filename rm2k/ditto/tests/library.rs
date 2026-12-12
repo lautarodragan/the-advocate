@@ -8,7 +8,8 @@
 //!
 //! The game is written here, so none of this needs a corpus. It carries what
 //! makes the two views differ: fields at their default and away from it, an
-//! enum by name, and an enum value `enums.csv` does not name.
+//! enum by name, an enum value `enums.csv` does not name, and a chunk the
+//! schema does not name.
 
 use ditto::dump::{read_map, unpack, Dump, View};
 use ditto::file::Document;
@@ -130,6 +131,12 @@ fn map() -> Map {
             pages: vec![page],
             ..Default::default()
         }],
+        // A chunk liblcf does not name: the resolved view has to carry it
+        // too, or the game packed from it would lose it.
+        unknown: vec![ditto::lcf::RawChunk {
+            id: 0x64,
+            bytes: vec![0x00, 0xFF],
+        }],
         ..Default::default()
     }
 }
@@ -182,6 +189,69 @@ fn both_views_read_into_the_same_values() {
         assert_eq!(dump.tree().unwrap(), tree(), "{view:?}: the tree");
         assert_eq!(dump.map(1).unwrap(), map(), "{view:?}: the map");
     }
+}
+
+/// Either view packs back to the game byte for byte: the binary is written
+/// from the values, not from which keys the JSON has, and the resolved view
+/// carries the chunk the schema does not name. It is what lets a project
+/// that edits its resolved view open the game in RPG Maker.
+#[test]
+fn either_view_packs_back_to_the_game() {
+    let tmp = Temp::new("library-pack");
+    let (exact, resolved) = both_views(&tmp);
+    let game = tmp.0.join("game");
+    for (dir, view) in [(&exact, View::Exact), (&resolved, View::Resolved)] {
+        let out = tmp.0.join(format!("packed-{}", view.name()));
+        let written = ditto::dump::pack(dir, &out).unwrap();
+        assert_eq!(written.len(), 3, "{view:?}: {written:?}");
+        for name in ["RPG_RT.ldb", "RPG_RT.lmt", "Map0001.lmu"] {
+            assert!(
+                std::fs::read(out.join(name)).unwrap() == std::fs::read(game.join(name)).unwrap(),
+                "{view:?}: {name} does not come back byte for byte"
+            );
+        }
+    }
+    let json = std::fs::read_to_string(resolved.join("maps").join("Map0001.json")).unwrap();
+    assert!(
+        json.contains("\"unknown\""),
+        "the resolved view lost the chunk"
+    );
+}
+
+/// A field the schema does not read —a project's own in a map, a misspelt
+/// one in the database— is named by `unread`, with where it is: the binary
+/// cannot carry it, and a game packed from the dump comes without it.
+#[test]
+fn unread_names_what_the_schema_does_not_read() {
+    let tmp = Temp::new("library-unread");
+    let (exact, resolved) = both_views(&tmp);
+    for dir in [&exact, &resolved] {
+        assert_eq!(
+            Dump::open(dir).unwrap().unread().unwrap(),
+            Vec::<String>::new()
+        );
+    }
+    let edit = |path: PathBuf, f: &dyn Fn(&mut serde_json::Value)| {
+        let mut v: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        f(&mut v);
+        std::fs::write(&path, serde_json::to_vec(&v).unwrap()).unwrap();
+    };
+    edit(resolved.join("maps").join("Map0001.json"), &|m| {
+        m["start"] = serde_json::json!({"party_x": 3});
+        m["events"][0]["nickname"] = serde_json::json!("door");
+    });
+    edit(resolved.join("db").join("actors.json"), &|a| {
+        a[1]["nmae"] = serde_json::json!("typo");
+    });
+    assert_eq!(
+        Dump::open(&resolved).unwrap().unread().unwrap(),
+        [
+            "db/actors.json: [1].nmae",
+            "maps/Map0001.json: events[0].nickname",
+            "maps/Map0001.json: start",
+        ]
+    );
 }
 
 /// A game written on a case-insensitive file system can have its files in
