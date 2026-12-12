@@ -14,13 +14,13 @@
 //! the MSU-1 START does not open the screen: see `debug_screen.s`.
 
 use crate::asm::Inc;
-use crate::build_id::BuildId;
+use crate::build_id::{BuildId, SHOWN_MAX};
 use crate::fail::{Bad, Result};
 use crate::json::by_key;
 use crate::snes::{cgram_bytes, pack_tile, words_le};
 use rm2k_snes_screens::answer::DebugScreen;
 use rm2k_snes_screens::debug_screen::{
-    state_with_row, BUILD_LABEL, MAP_LABEL, SAVE_LABEL, STATE_COUNTS, STATE_SWITCHES,
+    row_block, BUILD_LABEL, MAP_LABEL, SAVE_LABEL, STATE_COUNTS, STATE_SWITCHES,
 };
 
 /// How many bytes the windows' tilemap takes: 32 by 28 words.
@@ -44,17 +44,32 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>, build: &BuildId) -> R
         return Ok(());
     };
     out.push_str("DEBUG_SCREEN = 1\n");
-    // The build's row, which the state's page writes from its block like
-    // the rest of the page: its id's letters, which the screens stage does
-    // not know, go in after the block's own, and the cache holds as many
-    // more —see `state_with_row`—. So the page still reads with one seek.
-    let (state, added) = state_with_row(debug, &format!("{BUILD_LABEL}{}", build.shown()))
-        .map_err(|e| Bad::new(e.to_string()))?;
+    // The build's row, which the state's page writes from blocks like the
+    // rest of the page: its id's letters that the state's block lacks,
+    // which the screens stage does not know, go in a block of their own
+    // —see `row_block`—, the last piece of the `.msu`, which the screen
+    // reads after the state's. **Nothing else may depend on the id**: not
+    // the cache, which keeps room for the most letters any id can show,
+    // nor where anything else lands in the `.msu`, nor its signature,
+    // which leaves the tail out —`.msu_last`, see `pack_with_msu` in
+    // rm2k-snes-cartridge—. So two builds of one program differ only in
+    // the id's bytes and that tail, which `advocate compare` leaves out:
+    // taro's, 2026-12-12. Appended to the state's block, as until then,
+    // the id's letters moved the rest.
+    let shown = build.shown();
+    let (id_block, n) =
+        row_block(debug, &format!("{BUILD_LABEL}{shown}")).map_err(|e| Bad::new(e.to_string()))?;
+    if n > SHOWN_MAX {
+        return Err(Bad::new(format!(
+            "the build id {shown:?} composes {n} letters the debug screen's state block \
+             lacks, and its cache keeps room for {SHOWN_MAX}"
+        )));
+    }
     let mut geometry = debug.geometry.clone();
     let block_max = geometry["DBG_BLOCK_MAX"]
         .as_u64()
         .ok_or_else(|| Bad::new("the debug screen's geometry has no DBG_BLOCK_MAX"))?;
-    geometry["DBG_BLOCK_MAX"] = (block_max + added as u64).into();
+    geometry["DBG_BLOCK_MAX"] = (block_max + SHOWN_MAX as u64).into();
     let geometry = geometry
         .as_object()
         .ok_or_else(|| Bad::new("the debug screen's geometry is not an object"))?;
@@ -93,7 +108,9 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>, build: &BuildId) -> R
         out.push_str(&format!("    .word {}\n", line.join(", ")));
     }
     // And the state's page's block: the letters its names compose.
-    out.msu_only_block("dbg_state_block", &state);
+    out.msu_only_block("dbg_state_block", &debug.state);
+    // And the build's id's, last: see above.
+    out.msu_last_block("dbg_id_block", &id_block);
     // And under them the map the hero is on: each map's name and letters,
     // a piece the page reads when it shows. Its label goes above.
     out.msu_only_block("dbg_maps", &debug.maps);

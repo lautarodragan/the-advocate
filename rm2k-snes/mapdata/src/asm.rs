@@ -55,6 +55,11 @@ impl Inc {
         self.line(&msu_only_block(label.as_ref(), data));
     }
 
+    /// A [`msu_last_block`].
+    pub fn msu_last_block(&mut self, label: impl AsRef<str>, data: &[u8]) {
+        self.line(&msu_last_block(label.as_ref(), data));
+    }
+
     /// A table of bytes on one line, declared with its `.block`: what the
     /// tables the console indexes look like. With nothing in it, one `$FF`,
     /// so the label still has a byte under it.
@@ -212,6 +217,14 @@ pub fn msu_block(label: &str, data: &[u8], msu: bool) -> String {
 /// otherwise: the debug screen's.
 pub fn msu_only_block(label: &str, data: &[u8]) -> String {
     format!(".msu_only\n{}", block(label, data))
+}
+
+/// [`msu_only_block`] for a piece that goes **last** in the `.msu`, in its
+/// region's tail, which the region's signature does not cover: for what
+/// changes with the build's id and nothing else —see `pack_with_msu` in
+/// `rm2k-snes-cartridge`—.
+pub fn msu_last_block(label: &str, data: &[u8]) -> String {
+    format!(".msu_last\n{}", block(label, data))
 }
 
 /// [`block`] aligned to `align` bytes instead of declared whole.

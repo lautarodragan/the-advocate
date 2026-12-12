@@ -489,10 +489,11 @@ none:
 ; Above the map's row, **which build the ROM is**, `Build 8efe 7300 / 5dab b80b`
 ; —the tools' commit and the game's, see build_id.s—, and under it, only
 ; when a save was loaded and another build wrote it, that one's: `Save` and
-; its id. taro asked for it on 2026-12-11. The ROM's letters are in the
-; state's block —the emission adds them, it is the one that knows the id:
-; `state_with_row` in rm2k-snes-screens—, so the page still reads with one
-; seek; a save's can be any, and go through the cache's ring.
+; its id. taro asked for it on 2026-12-11. The ROM's letters that the
+; state's block lacks are in a block of their own, `dbg_id_block`, last in
+; the `.msu` —the emission writes it, it is the one that knows the id:
+; `row_block` in rm2k-snes-screens—, which `block_load` reads after the
+; state's; a save's can be any, and go through the cache's ring.
 ; How each half is written, at `id_letters`.
 DBG_BUILD_ROW = DBG_MAP_ROW - 4
 DBG_SAVE_ROW  = DBG_MAP_ROW - 2
@@ -500,7 +501,7 @@ DBG_SAVE_ROW  = DBG_MAP_ROW - 2
 
 ; From `compose`, A8; clobbers A, X and Y.
 ; The id at `source` as `BuildId::shown` writes it, in mapdata's
-; build_id.rs —the emission puts this row's letter-phases in the state's
+; build_id.rs —the emission puts this row's letter-phases in the id's
 ; block from that, so the two have to agree—: each half that is a commit,
 ; eight hex digits in git's lower case, in two groups of four (taro's,
 ; 2026-12-11), and `BUILD_SEPARATOR` between the halves. The padding is

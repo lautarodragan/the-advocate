@@ -84,8 +84,8 @@ pub const MAP_LABEL: &str = "Map ";
 /// see `build_id.s` in the runtime—, and under that the build that wrote
 /// the loaded save, when it is another: taro's, on 2026-12-11. The labels
 /// go in the state's block; the id's letters, which only the emission
-/// knows, it adds there with [`state_with_row`]. A save's id can be any:
-/// its letters go through the cache's ring.
+/// knows, go in a block of their own, [`row_block`]. A save's id can be
+/// any: its letters go through the cache's ring.
 pub const BUILD_LABEL: &str = "Build ";
 pub const SAVE_LABEL: &str = "Save ";
 
@@ -529,18 +529,24 @@ fn block_keys_of(block: &[u8]) -> Result<Vec<(usize, usize)>> {
         .collect()
 }
 
-/// The state's block of `debug` with the letter-phases of `row` —ASCII,
-/// written from the list's number as `compose` writes its rows— that it
-/// lacks, after its own; and how many it added, which the cache has to
-/// hold on top of what the screen counted. For the build's row, whose id
-/// only the emission knows: see [`BUILD_LABEL`].
-pub fn state_with_row(debug: &crate::answer::DebugScreen, row: &str) -> Result<(Vec<u8>, usize)> {
+/// A block of the letter-phases of `row` —ASCII, written from the list's
+/// number as `compose` writes its rows— that the state's block of `debug`
+/// lacks; and how many it holds. For the build's row, whose id only the
+/// emission knows: see [`BUILD_LABEL`]. **A block of its own**, which the
+/// emission sends last to the `.msu` and the screen reads after the
+/// state's, since 2026-12-12 —taro's, in
+/// `a-debug-screen-cartridge-moves-with-the-build-s-id` in the tasks—:
+/// appended to the state's, as it went before, two ids of different
+/// letters grew that block differently, and with it moved everything after
+/// it in the `.msu` and the screen's cache, so no two builds of one program
+/// compared equal.
+pub fn row_block(debug: &crate::answer::DebugScreen, row: &str) -> Result<(Vec<u8>, usize)> {
     let col = debug.geometry["DBG_NUMBER_COL"]
         .as_u64()
         .ok_or_else(|| Bad::new("the debug screen's geometry has no DBG_NUMBER_COL"))?
         as usize;
     let font = &debug.font;
-    block_with_row(
+    block_of_row(
         &debug.state,
         (&font.advances, &font.reach, &font.prerender),
         col,
@@ -548,9 +554,9 @@ pub fn state_with_row(debug: &crate::answer::DebugScreen, row: &str) -> Result<(
     )
 }
 
-/// [`state_with_row`] of a block and a font's tables: its advances, its
-/// reach and its precomposed glyphs.
-fn block_with_row(
+/// [`row_block`] of a block and a font's tables: its advances, its reach
+/// and its precomposed glyphs.
+fn block_of_row(
     state: &[u8],
     (advances, reach, prerender): (&[u8], &[u8], &[Vec<u8>]),
     col: usize,
@@ -561,14 +567,14 @@ fn block_with_row(
             "the debug screen's row {row:?} is not the console's letters"
         )));
     }
-    let mut keys = block_keys_of(state)?;
-    let had = keys.len();
+    let had = block_keys_of(state)?;
+    let mut keys = Vec::new();
     for key in keys_of(advances, reach, &run_at(col, row.as_bytes())) {
-        if !keys.contains(&key) {
+        if !had.contains(&key) && !keys.contains(&key) {
             keys.push(key);
         }
     }
-    Ok((block_with(prerender, &keys), keys.len() - had))
+    Ok((block_with(prerender, &keys), keys.len()))
 }
 
 /// A piece per page of [`PAGE`]. First **its names**, which
@@ -1057,7 +1063,7 @@ mod tests {
     /// letter its row composes is there. And a name the row cannot hold is
     /// cut where it ends, and one the font does not draw goes plain.
     #[test]
-    fn the_build_s_row_adds_to_the_state_s_block_only_the_letters_it_lacks() {
+    fn the_build_s_row_s_block_holds_only_the_letters_the_state_s_lacks() {
         let font = Font::debug_screen();
         let geometry = Geometry::of(&font);
         let glyphs = Glyphs::of(&font, vec![]).unwrap();
@@ -1069,20 +1075,22 @@ mod tests {
             &glyphs.prerender[..],
         );
         let col = geometry.number_col;
-        // The labels are the screen's own, already in the block.
+        // The labels are the screen's own, already in the state's block.
         for label in [BUILD_LABEL, SAVE_LABEL] {
-            let (block, added) = block_with_row(&state.state, tables, col, label).unwrap();
-            assert_eq!((block, added), (state.state.clone(), 0), "{label}");
+            let (block, n) = block_of_row(&state.state, tables, col, label).unwrap();
+            assert_eq!((block, n), (block_of(&glyphs, &[]), 0), "{label}");
         }
         let row = format!("{BUILD_LABEL}0123 abcd+ / 4567 89ef");
-        let (block, added) = block_with_row(&state.state, tables, col, &row).unwrap();
+        let (block, n) = block_of_row(&state.state, tables, col, &row).unwrap();
         let keys = block_keys_of(&block).unwrap();
         let wanted = run_keys(&glyphs, &run_at(col, row.as_bytes()));
-        assert_eq!(keys[..state.state_keys.len()], state.state_keys[..]);
-        assert_eq!(keys.len(), state.state_keys.len() + added);
-        assert!(added > 0 && wanted.iter().all(|k| keys.contains(k)));
+        assert_eq!(keys.len(), n);
+        assert!(n > 0 && keys.iter().all(|k| !state.state_keys.contains(k)));
+        assert!(wanted
+            .iter()
+            .all(|k| keys.contains(k) || state.state_keys.contains(k)));
         assert_eq!(block, block_of(&glyphs, &keys));
-        assert!(block_with_row(&state.state, tables, col, "Build ñ").is_err());
+        assert!(block_of_row(&state.state, tables, col, "Build ñ").is_err());
     }
 
     #[test]

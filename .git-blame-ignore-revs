@@ -13,10 +13,12 @@
 # commits' ROMs always differ in that id and in the header's checksum. The
 # comparison is then `advocate compare <before>.sfc <after>.sfc`, on each
 # cartridge: byte for byte but for those two, which each ROM's `.dbg` says
-# where they are, and the `.msu` beside it whole. A cartridge with the
-# debug screen also differs when the two ids are written with different
-# letters —`compare.rs` in `rm2k-snes/advocate/` says why—: compare it
-# built with the same `[rom] fixed_build_id` on both sides.
+# where they are, and the `.msu` beside it up to its tail, where the
+# debug screen keeps the id's letters —`compare.rs` in
+# `rm2k-snes/advocate/` says why—. Builds from before 2026-12-12 with the
+# debug screen do not say where that tail is, and differ when the two ids
+# are written with different letters: those compare built with the same
+# `[rom] fixed_build_id` on both sides.
 #
 # A commit that renames *and* fixes something along the way does not go in.
 # If needed, it is split into two commits and only the mechanical one is

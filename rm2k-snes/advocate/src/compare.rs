@@ -17,8 +17,10 @@
 //! * **What is copied is left out in its copies too**: a span in a bank the
 //!   assembler copies —[`MIRRORS`]— is masked in both places, and the
 //!   checksum and its complement in both copies of the header.
-//! * **The `.msu` beside each ROM, if there is one, is compared whole**:
-//!   nothing in it is the id's, but for the debug screen's —below—.
+//! * **The `.msu` beside each ROM, if there is one, is compared up to its
+//!   region's tail**, where its `.dbg` says it starts —`MSU_SPILL_AT` and
+//!   `MSU_SPILL_TAIL`, which the packing emits—: the tail is the one part
+//!   of it that is the id's, the debug screen's letters of the id —below—.
 //!
 //! taro's, 2026-12-11, choosing this over fixing the id for a build: it
 //! compares two ROMs already built —a delivery, an old build kept— and
@@ -28,26 +30,26 @@
 //! the tools through the PATH and never names the-advocate's path; and
 //! because the `.dbg` already has its reader here, `cartridge::dbg`.
 //!
-//! **What it cannot leave out is what the id changes elsewhere**: a
-//! cartridge with the debug screen writes the id's letter-phases into the
-//! screen's state block, in the `.msu`, after the block's own —see
-//! `state_with_row` in rm2k-snes-screens—. Two ids drawn with different
-//! letters grow the block by different sizes, and with it the screen's
-//! cache in WRAM, whose layout the ROM assembles as numbers; everything
-//! after the block in the `.msu` moves, so the addresses the ROM keeps
-//! there change, and so does `msu_spill_signature`, the ROM's signature
-//! of the `.msu`. Measured on 2026-12-11 with the test game's `debug` and
-//! `lint`, across a commit that only touched a comment. Such a pair is
-//! told as different, with a word on why; it compares when both sides are
-//! built with the same `[rom] fixed_build_id`. Every cartridge without the
-//! debug screen compared equal, `.msu` included: nothing else in them
-//! derives from the id.
+//! **What the id changes elsewhere is the debug screen's**: a cartridge
+//! with the screen carries the id's letter-phases its state's block lacks,
+//! in a block of their own —`row_block` in rm2k-snes-screens—. Two ids of
+//! different letters make it of different sizes, so it goes last in the
+//! `.msu`, in the region's tail, which the region's signature does not
+//! cover, and the screen's cache keeps room for the most letters any id
+//! shows: nothing else moves with it. taro's, 2026-12-12, in
+//! `a-debug-screen-cartridge-moves-with-the-build-s-id` in the tasks;
+//! until then the letters went after the state's block's own, moving what
+//! followed it in the `.msu`, the addresses the ROM keeps there, the
+//! `.msu`'s signature and the cache's layout, and such a pair compared
+//! only built with the same `[rom] fixed_build_id` on both sides. A
+//! `.dbg` without `MSU_SPILL_TAIL` is a build from before: its `.msu` is
+//! compared whole, and a debug screen's difference says why it may be.
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use cartridge::assemble::{CHECKSUM, COMPLEMENT};
-use cartridge::banks::MIRRORS;
+use cartridge::banks::{MIRRORS, SPILL_TAIL};
 use cartridge::dbg::{self, number};
 use clap::{Arg, ArgMatches, Command};
 use rm2k_snes_mapdata::build_id::{BuildId, MAGIC, ROM_LABEL};
@@ -60,11 +62,14 @@ const BYTES_SHOWN: usize = 8;
 /// The runtime's equate that says the cartridge carries the debug screen,
 /// whose `.msu` changes with the id's letters: see the module's docs.
 const DEBUG_SCREEN: &str = "DEBUG_SCREEN";
+/// The packing's equate of where the `.msu`'s region starts, in units: see
+/// `pack_with_msu` in rm2k-snes-cartridge.
+const SPILL_AT: &str = "MSU_SPILL_AT";
 
 pub fn command() -> Command {
     Command::new("compare")
         .about("Compares two ROMs byte for byte but for the build's id each carries and the header's checksum, which change with every commit: where the id lands each ROM's .dbg says, the one ld65 leaves beside it. For showing a mechanical change harmless")
-        .arg(Arg::new("a").value_name("A.sfc").required(true).help("a ROM, with its .dbg beside it as A.sfc.dbg, and its .msu as A.msu if it has one, which is compared whole"))
+        .arg(Arg::new("a").value_name("A.sfc").required(true).help("a ROM, with its .dbg beside it as A.sfc.dbg, and its .msu as A.msu if it has one, which is compared up to the tail of its region, the debug screen's letters of the id"))
         .arg(Arg::new("b").value_name("B.sfc").required(true).help("the other, with its own .dbg and .msu"))
 }
 
@@ -97,6 +102,9 @@ struct Side {
     labels: Vec<(usize, String)>,
     /// Whether it carries the debug screen.
     debug_screen: bool,
+    /// Where the `.msu`'s region's tail starts, in the `.msu`, if the
+    /// `.dbg` says: a build from before 2026-12-12 does not.
+    tail: Option<usize>,
     /// The `.msu` beside it, if there is one.
     msu: Option<Vec<u8>>,
 }
@@ -187,13 +195,19 @@ impl Side {
             .map(|(name, v)| (v as usize, name))
             .collect();
         labels.sort();
+        let symbols = dbg::symbols(dbg_text);
+        let tail = match (symbols.get(SPILL_AT), symbols.get(SPILL_TAIL)) {
+            (Some(&at), Some(&tail)) => Some((at + tail) as usize * cartridge::msu::UNIT),
+            _ => None,
+        };
         Ok(Side {
             path: path.to_path_buf(),
             rom,
             id,
             segments: segments.into_iter().map(|(_, s)| s).collect(),
             labels,
-            debug_screen: dbg::symbols(dbg_text).get(DEBUG_SCREEN) == Some(&1),
+            debug_screen: symbols.get(DEBUG_SCREEN) == Some(&1),
+            tail,
             msu: None,
         })
     }
@@ -340,16 +354,18 @@ fn compare(a: &Side, b: &Side) -> Result<Report, String> {
             text.push_str(&format!("  and {} runs more\n", runs.len() - RUNS_TOLD));
         }
     }
-    let (msu, msu_equal) = compare_msu(a.msu.as_deref(), b.msu.as_deref());
+    let tails = a.tail.zip(b.tail);
+    let (msu, msu_equal) = compare_msu(a.msu.as_deref(), b.msu.as_deref(), tails);
     text.push_str(&msu);
     equal &= msu_equal;
-    if !equal && (a.debug_screen || b.debug_screen) && a.build() != b.build() {
+    if !equal && tails.is_none() && (a.debug_screen || b.debug_screen) && a.build() != b.build() {
         text.push_str(
-            "the cartridge carries the debug screen, whose block in the .msu holds the id's \
-             letters: two ids of different letters grow it differently, which moves the \
-             screen's cache in WRAM, what follows the block in the .msu, the addresses the \
-             ROM keeps there and the .msu's signature. Build both sides with the same [rom] \
-             fixed_build_id to compare it\n",
+            "the cartridge carries the debug screen and its .dbg does not say where the \
+             .msu's tail starts: a build from before 2026-12-12, whose screen's block in the \
+             .msu held the id's letters after its own. Two ids of different letters grew it \
+             differently, which moved the screen's cache in WRAM, what follows the block in \
+             the .msu, the addresses the ROM keeps there and the .msu's signature. Build both \
+             sides with the same [rom] fixed_build_id to compare it\n",
         );
     }
     Ok(Report {
@@ -358,27 +374,70 @@ fn compare(a: &Side, b: &Side) -> Result<Report, String> {
     })
 }
 
-/// What the two `.msu` say, and whether they are equal: whole, byte for
-/// byte. Neither is nothing to say.
-fn compare_msu(a: Option<&[u8]>, b: Option<&[u8]>) -> (String, bool) {
-    match (a, b) {
-        (None, None) => (String::new(), true),
-        (Some(_), None) => ("only A has a .msu beside it\n".into(), false),
-        (None, Some(_)) => ("only B has a .msu beside it\n".into(), false),
-        (Some(a), Some(b)) if a == b => ("the .msu equal byte for byte\n".into(), true),
-        (Some(a), Some(b)) => {
-            let first = a.iter().zip(b).position(|(x, y)| x != y);
-            let differ = a.iter().zip(b).filter(|(x, y)| x != y).count();
-            let mut out = format!("the .msu differ: {differ} bytes");
-            if let Some(k) = first {
-                out.push_str(&format!(", the first at ${k:06X}"));
-            }
-            if a.len() != b.len() {
-                out.push_str(&format!("; A's is {} bytes and B's {}", a.len(), b.len()));
-            }
-            (out + "\n", false)
-        }
+/// What the two `.msu` say, and whether they are equal: byte for byte,
+/// up to the tail of their region if both `.dbg` say where it starts
+/// —`tails`, A's and B's—, and whole if not. Neither is nothing to say.
+fn compare_msu(
+    a: Option<&[u8]>,
+    b: Option<&[u8]>,
+    tails: Option<(usize, usize)>,
+) -> (String, bool) {
+    let (a, b) = match (a, b) {
+        (None, None) => return (String::new(), true),
+        (Some(_), None) => return ("only A has a .msu beside it\n".into(), false),
+        (None, Some(_)) => return ("only B has a .msu beside it\n".into(), false),
+        (Some(a), Some(b)) => (a, b),
+    };
+    if a == b {
+        return ("the .msu equal byte for byte\n".into(), true);
     }
+    // Up to the tail, each side's; a tail past the end is a `.msu` of
+    // another build.
+    let (a_cut, b_cut, said) = match tails {
+        Some((ta, tb)) if ta <= a.len() && tb <= b.len() => {
+            if ta != tb {
+                return (
+                    format!(
+                        "the .msu's tail moved, from ${ta:06X} to ${tb:06X}: something before \
+                         it changed\n"
+                    ),
+                    false,
+                );
+            }
+            (
+                &a[..ta],
+                &b[..tb],
+                format!(
+                    " up to its tail at ${ta:06X}, the debug screen's letters of the id, \
+                     which is left out"
+                ),
+            )
+        }
+        Some(_) => {
+            return (
+                "the .msu's tail is past its end: a .msu of another build\n".into(),
+                false,
+            )
+        }
+        None => (a, b, String::new()),
+    };
+    if a_cut == b_cut {
+        return (format!("the .msu equal byte for byte{said}\n"), true);
+    }
+    let first = a_cut.iter().zip(b_cut).position(|(x, y)| x != y);
+    let differ = a_cut.iter().zip(b_cut).filter(|(x, y)| x != y).count();
+    let mut out = format!("the .msu differ{said}: {differ} bytes");
+    if let Some(k) = first {
+        out.push_str(&format!(", the first at ${k:06X}"));
+    }
+    if a_cut.len() != b_cut.len() {
+        out.push_str(&format!(
+            "; A's is {} bytes and B's {}",
+            a_cut.len(),
+            b_cut.len()
+        ));
+    }
+    (out + "\n", false)
 }
 
 #[cfg(test)]
@@ -393,6 +452,17 @@ mod tests {
     /// assembler writes it, and the `.dbg` that says so: the code bank,
     /// `FAR4` and the label, with one more label before it.
     fn build(tools: &str, game: &str, at: usize, poke: Option<(usize, u8)>) -> Side {
+        build_with(tools, game, at, poke, "")
+    }
+
+    /// [`build`] with `more` at the end of its `.dbg`.
+    fn build_with(
+        tools: &str,
+        game: &str,
+        at: usize,
+        poke: Option<(usize, u8)>,
+        more: &str,
+    ) -> Side {
         let mut rom = vec![0u8; ROM_SIZE];
         for (k, b) in rom.iter_mut().enumerate() {
             *b = (k * 7 % 251) as u8;
@@ -417,7 +487,7 @@ mod tests {
              sym\tid=1,name=\"build_boot\",addrsize=absolute,size=40,scope=0,val=0x{:X},seg=34,type=lab\n\
              sym\tid=2,name=\"{ROM_LABEL}\",addrsize=absolute,size={size},scope=0,val=0x{:X},seg=34,type=lab\n\
              sym\tid=3,name=\"BUILD_ROM_ID\",addrsize=absolute,scope=0,val=0x{:X},seg=34,type=equ\n\
-             sym\tid=4,name=\"reset\",addrsize=absolute,scope=0,val=0x8000,seg=0,type=lab\n",
+             sym\tid=4,name=\"reset\",addrsize=absolute,scope=0,val=0x8000,seg=0,type=lab\n{more}",
             0xFF0000 + at + size,
             0xFF0000 + at,
             0xFF0000 + at + MAGIC.len(),
@@ -511,8 +581,76 @@ mod tests {
             .contains("only A has a .msu beside it"));
     }
 
-    /// The debug screen's block moves with the id's letters: a difference
-    /// there is said to be maybe that, and only there.
+    /// Where each side's `.dbg` says the `.msu`'s region starts and its
+    /// tail, in units —the packing's equates—, which in these `.msu` is at
+    /// 2 units and 1 from there: byte $300.
+    const TAIL: &str =
+        "sym\tid=5,name=\"MSU_SPILL_AT\",addrsize=absolute,scope=0,val=0x2,type=equ\n\
+         sym\tid=6,name=\"MSU_SPILL_TAIL\",addrsize=absolute,scope=0,val=0x1,type=equ\n\
+         sym\tid=7,name=\"DEBUG_SCREEN\",addrsize=zeropage,scope=0,val=0x1,type=equ\n";
+
+    /// A `.msu` of `before` bytes of 7 up to the tail, then `tail`.
+    fn msu(before: usize, tail: &[u8]) -> Vec<u8> {
+        let mut out = vec![7u8; before];
+        out.extend(tail);
+        out
+    }
+
+    /// The debug screen's letters of the id go last in the `.msu`, in its
+    /// region's tail, and are its only part that changes with the id: two
+    /// builds of one program whose tails differ —in their bytes and in how
+    /// long they are— compare equal, and a byte before it still shows.
+    #[test]
+    fn the_msu_s_tail_is_left_out() {
+        let mut a = build_with("0123abcd", "456789ef", 0x32F0, None, TAIL);
+        let mut b = build_with("fedcba98", "76543210", 0x32F0, None, TAIL);
+        assert_eq!((a.tail, a.debug_screen), (Some(0x300), true));
+        a.msu = Some(msu(0x300, &[1, 0, 0x20, 0]));
+        b.msu = Some(msu(0x300, &[3, 0, 0x22, 0, 0x24, 0, 0x26, 0]));
+        let report = compare(&a, &b).unwrap();
+        assert!(report.equal, "{}", report.text);
+        assert!(
+            report.text.ends_with(
+                "the .msu equal byte for byte up to its tail at $000300, the debug screen's \
+                 letters of the id, which is left out"
+            ),
+            "{}",
+            report.text
+        );
+        let mut changed = msu(0x300, &[3, 0, 0x22, 0]);
+        changed[0x2FF] = 8;
+        b.msu = Some(changed);
+        let report = compare(&a, &b).unwrap();
+        assert!(!report.equal);
+        assert!(
+            report.text.contains("the .msu differ up to its tail at $000300, the debug screen's letters of the id, which is left out: 1 bytes, the first at $0002FF"),
+            "{}",
+            report.text
+        );
+        assert!(!report.text.contains("fixed_build_id"), "{}", report.text);
+        // A tail somewhere else is something before it that grew.
+        let mut c = build_with(
+            "fedcba98",
+            "76543210",
+            0x32F0,
+            None,
+            &TAIL.replace("val=0x1,", "val=0x2,"),
+        );
+        c.msu = Some(msu(0x400, &[1, 0, 0x20, 0]));
+        let report = compare(&a, &c).unwrap();
+        assert!(!report.equal);
+        assert!(
+            report
+                .text
+                .contains("the .msu's tail moved, from $000300 to $000400"),
+            "{}",
+            report.text
+        );
+    }
+
+    /// A build from before the id's letters went to the tail: its `.msu` is
+    /// compared whole, and a debug screen's difference is said to be maybe
+    /// the id, and only there.
     #[test]
     fn a_debug_screen_s_difference_says_why_it_may_be() {
         let mut a = build("0123abcd", "456789ef", 0x32F0, None);
