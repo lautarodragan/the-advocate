@@ -561,7 +561,11 @@ impl Game {
                 .iter()
                 .map(|c| c.id)
                 .collect();
-            Forks::read(&project.manual_patches()?, &game_maps, &game_commons)?
+            let mut forks = Forks::read(&project.manual_patches()?, &game_maps, &game_commons)?;
+            for (map, start) in crate::fork::starts(&dump)? {
+                forks.starts.insert(map, start);
+            }
+            forks
         } else {
             Forks::default()
         };

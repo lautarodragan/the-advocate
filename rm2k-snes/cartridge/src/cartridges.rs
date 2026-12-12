@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use ditto::dump::Dump;
-use ditto::schema::{MapInfo, TreeMapMapType};
+use ditto::schema::{TreeMap, TreeMapMapType};
 use rm2k_project::environment::Environment;
 use rm2k_project::log::{self, Log};
 use rm2k_project::{cache, suite, Project};
@@ -173,45 +173,40 @@ fn entries(directory: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// The maps the game does not have: `{id: tree node}` of each `MapNNNN.json`
-/// in the patches' `maps/` that brings a `tree` field. A map that does not
-/// exist has no node in the tree either, so each one brings its own; a fork
-/// of one of the game's brings none. That the two are what they say is
-/// checked by the converter, `fork.rs` in `rm2k-snes-convert`, and so is
-/// the `start` a new map may bring, of which this only looks whether it is
-/// there: `(node, whether it brings a start)`.
-fn new_maps(project: &Project) -> Result<BTreeMap<i64, (MapInfo, bool)>, String> {
-    let folder = project.manual_maps()?;
+/// The first number of a map the game does not have: the debug map's. RM2k
+/// numbers maps up to 9999, and no game we know of goes near a thousand.
+/// The same rule as `FIRST_NEW_MAP` in `rm2k-snes-convert`.
+pub const FIRST_NEW_MAP: i64 = 1000;
+
+/// The maps of the dump the game does not have —the port added them, in
+/// `data/`, with their node in its tree—: `{id: whether it brings a
+/// start}`, from [`FIRST_NEW_MAP`] on. A map below it is the game's, edited
+/// or not; one from it on, the debug map. Its `start`, a field of ours in
+/// the map's JSON, is checked by the converter (`game.rs` in
+/// `rm2k-snes-convert`); this only looks whether it is there.
+fn new_maps(dump: &Dump, tree: &TreeMap) -> Result<BTreeMap<i64, bool>, String> {
     let mut found = BTreeMap::new();
-    if !folder.is_dir() {
-        return Ok(found);
-    }
-    for entry in entries(&folder)? {
-        let Some(base) = entry.strip_suffix(".json") else {
-            continue;
-        };
-        let id = base
-            .strip_prefix("Map")
-            .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+    for path in dump.map_files().map_err(|e| e.0)? {
+        let entry = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let id = entry
+            .strip_suffix(".json")
+            .and_then(|b| b.strip_prefix("Map"))
             .and_then(|n| n.parse::<i64>().ok())
-            .ok_or_else(|| format!("{entry}: the name has to be MapNNNN"))?;
-        let data = read_json(&folder.join(&entry))?;
-        if data.get("tree").is_none() {
+            .ok_or_else(|| format!("{entry}: the name has to be MapNNNN.json"))?;
+        if id < FIRST_NEW_MAP {
             continue;
         }
-        let node = data
-            .get("tree")
-            .filter(|n| n.get("id").and_then(Value::as_i64) == Some(id))
-            .ok_or_else(|| {
-                format!(
-                    "{entry}: the id inside, the one in the `tree` node and the one in the \
-                     file name have to be the same"
-                )
-            })?;
-        // A node in the dump's shape: Ditto's type reads it.
-        let node =
-            serde_json::from_value(node.clone()).map_err(|e| format!("{entry}: tree: {e}"))?;
-        found.insert(id, (node, data.get("start").is_some()));
+        if !tree.maps.iter().any(|m| i64::from(m.id) == id) {
+            return Err(format!(
+                "{}: map {id} has no node in the dump's tree, maps.json: its name, its parent \
+                 and its music are there",
+                path.display()
+            ));
+        }
+        found.insert(id, read_json(&path)?.get("start").is_some());
     }
     Ok(found)
 }
@@ -237,18 +232,22 @@ impl Cartridges {
         // The debug map is the only new map: it comes from there and not from
         // the project file so as not to write the number twice. A game that
         // has none has no new maps at all, and then it cannot ask for it.
-        let new = new_maps(p)?;
+        // The tree comes from Ditto's reader, into the schema's types: this
+        // crate keeps no model of the dump.
+        let dump = Dump::open(&p.data()?).map_err(|e| e.0)?;
+        let game_tree = dump.tree().map_err(|e| e.0)?;
+        let new = new_maps(&dump, &game_tree)?;
         let with_debug_map = p.boolean(&["debug", "debug_map"])?;
         if new.len() > 1 || (with_debug_map && new.is_empty()) {
             return Err(format!(
-                "the debug map is the only new map in {}, and there are {}: {:?}",
-                p.manual_maps()?.display(),
+                "the debug map is the only map of {} from {FIRST_NEW_MAP} on, and there are {}: {:?}",
+                p.data()?.join("maps").display(),
                 new.len(),
                 new.keys().collect::<Vec<_>>()
             ));
         }
         let debug_map = new.keys().next().copied();
-        let debug_map_starts = new.values().any(|(_, starts)| *starts);
+        let debug_map_starts = new.values().any(|starts| *starts);
         if let (true, Some(m)) = (with_debug_map, debug_map) {
             added_maps.push(m);
         }
@@ -261,21 +260,13 @@ impl Cartridges {
         // port has that one on and this changes how the hero walks.
         let with_phasing = p.boolean(&["debug", "phasing"])?;
 
-        // The tree comes from Ditto's reader, into the schema's types: this
-        // crate keeps no model of the dump. A new map's node goes over the
-        // game's one with its number, if there is one.
-        let dump = Dump::open(&p.data()?).map_err(|e| e.0)?;
-        let game_tree = dump.tree().map_err(|e| e.0)?;
         let s = &game_tree.start;
         let game_start = (
             i64::from(s.party_map_id),
             i64::from(s.party_x),
             i64::from(s.party_y),
         );
-        let mut tree = Tree::from(&game_tree);
-        for (node, _) in new.into_values() {
-            tree.insert(node);
-        }
+        let tree = Tree::from(&game_tree);
 
         // The cases, all or nothing: with `[paths] cases`, what names them
         // is asked for as it always was; without it, none of it may be

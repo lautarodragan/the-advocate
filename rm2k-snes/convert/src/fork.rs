@@ -287,6 +287,30 @@ fn start_of(entry: &str, map_id: i32, start: &Value) -> Result<Value> {
     Ok(start.clone())
 }
 
+/// `{map: start}` of the dump's maps the game does not have —from
+/// [`FIRST_NEW_MAP`] on, added by the port to its `data/`— that bring a
+/// `start`, checked: see [`start_of`]. The field is ours, not RM2k's: Ditto
+/// reads the map without it.
+pub fn starts(dump: &ditto::dump::Dump) -> Result<BTreeMap<i32, Value>> {
+    let mut found = BTreeMap::new();
+    for path in dump.map_files()? {
+        let entry = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let Some(map_id) = map_number(split(&entry).0) else {
+            continue;
+        };
+        if map_id < FIRST_NEW_MAP {
+            continue;
+        }
+        if let Some(start) = read_json(&path)?.get("start") {
+            found.insert(map_id, start_of(&entry, map_id, start)?);
+        }
+    }
+    Ok(found)
+}
+
 /// The entry of `directory` named `name` without regard to case, as RM2k
 /// looks its folders up.
 fn entry_like(directory: &Path, name: &str) -> Option<PathBuf> {
