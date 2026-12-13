@@ -114,6 +114,7 @@ fn a_character_is_lent_the_palette_it_is_drawn_nearest_with() {
         weights: &Default::default(),
         masks: &Default::default(),
         yielding: &Default::default(),
+        mixed_apart: false,
     };
     let s = drawable_npcs(&ask, npcs).unwrap().split;
     let chest = ("chest".to_string(), 0);
@@ -196,6 +197,7 @@ fn every_event_is_drawn_when_the_palettes_fall_short() {
         weights: &Default::default(),
         masks: &Default::default(),
         yielding: &Default::default(),
+        mixed_apart: false,
     };
     let d = drawable_npcs(&ask, npcs).unwrap();
     let s = &d.split;
@@ -268,6 +270,7 @@ fn split_of(
         weights: &Default::default(),
         masks: &Default::default(),
         yielding: &yielding,
+        mixed_apart: false,
     };
     drawable_npcs(&ask, npcs).unwrap()
 }

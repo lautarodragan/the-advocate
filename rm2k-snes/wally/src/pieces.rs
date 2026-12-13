@@ -39,7 +39,7 @@
 //! goes in front does so by the painted map's grain, 8x8 cells and the edge
 //! tiles there is room for.
 
-use crate::events::{unbaked, Event, BAKED_SUFFIX, LAYER_SAME};
+use crate::events::{translucent_name, unbaked, Event, LAYER_SAME};
 use crate::fail::Result;
 use crate::moves::ScannedPage;
 use crate::sheets::Drawer;
@@ -250,7 +250,7 @@ pub fn select(
         let Some((name, index, pose)) = npc.graphics[0].clone() else {
             continue;
         };
-        let translucent = name.contains(&format!("{BAKED_SUFFIX}:"));
+        let translucent = translucent_name(&name);
         let base = if translucent {
             unbaked(&name).to_string()
         } else {

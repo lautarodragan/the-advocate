@@ -436,7 +436,8 @@ free:
 
 ; From `pic_blend`, in the vblank, when no picture mixes: the color math the
 ; bush asks for —the same as a translucent picture's— and the hero's colours
-; as they are on screen, under a flash or a tint, into its palette; or no
+; as they are on screen, under a flash or a tint, into its palette; or the
+; same math for the translucent events of the map —`mixed_blend`—; or no
 ; color math at all. Entered with `jsl` and with a data bank where the
 ; registers are.
 .proc bush_blend
@@ -446,6 +447,17 @@ free:
     ; $7E, and `test_jumps_between_banks` holds the whole file to it.
     lda f:BUSH_SLOT
     bne mixes
+.ifdef mixed_table
+    ; From a byte the map's load left, and not `mixed_table` itself: this
+    ; runs first in every vblank, and the table's lookup cost what put a
+    ; message's arrow off by fourteen frames on a map that mixes nothing
+    ; (the test game's `test_screen_letters.py`). See `mixed_enter`.
+    lda f:MIXED_MAP
+    beq plain
+    jsr mixed_blend
+    bcs math
+plain:
+.endif
     lda #$30                    ; color math off, as `ppu_reset` leaves it
     sta f:CGWSEL
     lda #0
@@ -488,6 +500,7 @@ source:
     sta f:BBAD0                 ; CGDATA
     lda #$01
     sta f:MDMAEN
+math:
     lda #$02                    ; CGWSEL: add the subscreen, always
     sta f:CGWSEL
     lda #$50                    ; CGADSUB: add, halved, on the objects
@@ -496,3 +509,73 @@ source:
     sta f:TS
     rtl
 .endproc
+
+.ifdef mixed_table
+; **The translucent events the console mixes**: on a map whose
+; `mixed_table` byte is set, the converter left the translucent events that
+; move unbaked, in sprite palettes 4 to 7, and everyone else in 0 to 3
+; —`colour_math` in the converter, `fit_mixed` in Wally—, so the math a
+; translucent picture uses mixes them with the map's two layers at half.
+; C=1 if it goes on. Not while a picture is drawn, whose objects are in 4
+; to 7 too —a translucent one already turned it on, in `pic_blend`, and
+; mixes them as well—: the events are drawn opaque meanwhile. Nor while
+; the battle animation's box is drawn, whose palette may be one of them.
+; Only on a map whose `MIXED_MAP` is set. Clobbers X.
+;
+; RM2k draws them at 160 of 255 over everything behind them; this, at half,
+; over the map's layers only: "Translucent events end up opaque" in the
+; book's divergences.
+.proc mixed_blend
+.a8
+.i16
+    lda f:ANIMB_ACTIVE
+    bne off
+    ldx #$0000
+    bra test
+each:
+    lda f:PIC_IMG, x
+    cmp #PIC_NONE
+    beq next
+    lda f:PIC_TRANS, x
+    cmp #PIC_HIDDEN
+    bcs next                    ; not drawn
+.ifdef BAND_PICTURES
+    lda f:PIC_PAL, x
+    and #PIC_BAND
+    bne next                    ; a band's is no object: band.s
+.endif
+off:
+    clc
+    rts
+next:
+    inx
+test:
+    cpx pic_last
+    bne each
+    sec
+    rts
+.endproc
+
+; The map's `mixed_table` byte, to `MIXED_MAP`: from `pic_clear`, through
+; `picc_clear` in picture_common.s, on every map's load —with `map_current` already the new one— and at reset, where
+; it reads whatever byte the garbage points to and the first load mends
+; it. A8, I16; clobbers X.
+.pushseg
+.segment "FARBSS"
+MIXED_MAP: .res 1
+.popseg
+
+.proc mixed_enter
+.a8
+.i16
+    rep #$20
+.a16
+    lda f:map_current
+    tax
+    sep #$20
+.a8
+    lda f:mixed_table, x
+    sta f:MIXED_MAP
+    rtl
+.endproc
+.endif

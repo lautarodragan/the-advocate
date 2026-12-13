@@ -34,7 +34,7 @@ use wally::sprites::extras::{
     RAIN_COLORS,
 };
 use wally::sprites::npc::map_poses;
-use wally::sprites::split::{drawable_npcs, Ask};
+use wally::sprites::split::{deal_mixed, drawable_npcs, fit_mixed, Ask, MIXED_FIRST};
 
 fn h(n: u64) -> u64 {
     let mut n = (n * 2654435761) & 0xFFFF_FFFF;
@@ -290,6 +290,7 @@ fn every_split_fits_the_console_and_keeps_the_leaders_apart() {
             weights: &weights,
             masks: &Default::default(),
             yielding: &Default::default(),
+            mixed_apart: false,
         };
         let d = drawable_npcs(&ask, npcs).unwrap();
         let s = &d.split;
@@ -452,6 +453,7 @@ fn a_mask_borrows_a_palette_instead_of_taking_one() {
             weights: &Default::default(),
             masks,
             yielding: &Default::default(),
+            mixed_apart: false,
         };
         drawable_npcs(&ask, npcs.clone()).unwrap()
     };
@@ -517,6 +519,7 @@ fn a_join_of_two_palettes_does_not_weigh_the_masks_that_borrow_them() {
         weights: &Default::default(),
         masks: &masks,
         yielding: &Default::default(),
+        mixed_apart: false,
     };
     let mut split = drawable_npcs(&ask, npcs.clone()).unwrap().split;
     let mut joins = 0;
@@ -535,4 +538,98 @@ fn a_join_of_two_palettes_does_not_weigh_the_masks_that_borrow_them() {
         assert!(p < split.palettes.len());
     }
     assert!(joins > 0, "no pair to join: the case shows nothing");
+}
+
+#[test]
+fn the_mixed_graphics_go_apart_into_four_to_seven_and_the_rest_into_zero_to_three() {
+    // Two of the "full" map's characters are translucent ones the console
+    // mixes —`~mixed`, see `Ask::mixed_apart`—: with seven palettes, the
+    // battle animation's box taking the eighth, the split keeps them out of
+    // everyone else's, the opaque side is joined down to four, and the deal
+    // puts it in 0 to 3 and them in 4 to 7.
+    let mut sheets = sheets();
+    sheets.insert("ghost~mixed".to_string(), sheets["ghost"].clone());
+    sheets.insert("savept~mixed".to_string(), sheets["savept"].clone());
+    let flags = flags();
+    let leaders = leaders();
+    let mut events = events("full");
+    for event in &mut events {
+        for page in &mut event.pages {
+            if page.name == "ghost" || page.name == "savept" {
+                page.name.push_str("~mixed");
+            }
+        }
+    }
+    let npcs = collect_npcs(&events, "chip", &flags);
+    let poses = map_poses(
+        &leaders,
+        &npcs,
+        &BTreeSet::new(),
+        &BTreeMap::new(),
+        &[],
+        &BTreeSet::new(),
+    );
+    let cap = 7;
+    let (hero, here, weights, masks, yielding) = (
+        BTreeSet::new(),
+        HashSet::new(),
+        BTreeMap::new(),
+        BTreeSet::new(),
+        BTreeSet::new(),
+    );
+    let ask = |apart: bool| Ask {
+        sheets: &sheets,
+        leaders: &leaders,
+        cap,
+        route_graphics: &[],
+        hero_graphics: &hero,
+        timer_colors: &[],
+        only_here: &here,
+        poses: &poses,
+        weights: &weights,
+        masks: &masks,
+        yielding: &yielding,
+        mixed_apart: apart,
+    };
+    let mixed = |k: &Key| k.0.ends_with("~mixed");
+    let holds = |split: &wally::sprites::split::Split, n: usize| -> Vec<Key> {
+        split
+            .palette_of
+            .iter()
+            .filter(|(k, p)| *p == n && !split.own.contains(*k))
+            .map(|(k, _)| k.clone())
+            .collect()
+    };
+    // Together, as before: some palette holds both.
+    let together = drawable_npcs(&ask(false), npcs.clone()).unwrap().split;
+    let shared = (0..together.palettes.len()).any(|n| {
+        let who = holds(&together, n);
+        who.iter().any(mixed) && who.iter().any(|k| !mixed(k))
+    });
+    assert!(shared, "no palette holds both: the case shows nothing");
+
+    let mut split = drawable_npcs(&ask(true), npcs).unwrap().split;
+    for n in 0..split.palettes.len() {
+        let who = holds(&split, n);
+        assert!(
+            who.iter().all(mixed) || who.iter().all(|k| !mixed(k)),
+            "palette {n} holds {who:?}"
+        );
+    }
+    let joins = fit_mixed(&ask(true), &mut split, cap, &BTreeSet::new())
+        .unwrap()
+        .expect("the opaque side joins down to four");
+    assert!(
+        joins.iter().any(|(_, mixed)| !mixed),
+        "nothing joined: {joins:?}"
+    );
+    deal_mixed(&mut split);
+    assert!(split.palettes.len() <= cap);
+    for (key, n) in split.palette_of.iter() {
+        assert_eq!(mixed(key), n >= MIXED_FIRST, "{key:?} in {n}");
+        assert!(split.palettes[n].len() <= 15);
+    }
+    for &n in &split.leader_owned {
+        assert!(n < MIXED_FIRST);
+    }
 }

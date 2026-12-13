@@ -864,6 +864,10 @@ pub struct Sprite {
     /// Wally.
     #[serde(default)]
     pub cache: Option<Cache>,
+    /// Whether the console mixes some of the characters with the colour
+    /// math, as `wally` answered it: the map's byte of `mixed_table`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mixed: bool,
 }
 
 /// A character's twelve poses, `[CharSet, index, the poses in hex, which

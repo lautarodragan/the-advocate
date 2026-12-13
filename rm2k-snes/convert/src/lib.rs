@@ -25,6 +25,7 @@
 
 mod animations;
 mod bytecode;
+mod colour_math;
 mod common_pages;
 mod common_pictures;
 mod compiler;

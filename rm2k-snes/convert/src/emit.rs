@@ -145,6 +145,7 @@ pub fn sprite(s: &answer::Sprite, tiles: Vec<u8>, banks: Vec<request::Bank>) -> 
         animation: s.animation,
         shared: s.shared.clone(),
         cache: s.cache.clone(),
+        mixed: s.mixed,
     }
 }
 
