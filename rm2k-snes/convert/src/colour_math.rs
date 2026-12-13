@@ -125,11 +125,32 @@ pub fn mixed_events(map: &schema::Map) -> BTreeSet<i32> {
                 .is_some_and(|&tile| tile < STILL_LOWER)
         })
     };
-    translucent
+    let (mixed, still): (Vec<&schema::Event>, Vec<&schema::Event>) = translucent
         .into_iter()
-        .filter(|e| moved.contains(&e.id) || animated_under(e))
-        .map(|e| e.id)
-        .collect()
+        .partition(|e| moved.contains(&e.id) || animated_under(e));
+    // A still one whose every translucent page draws a graphic a mixed one
+    // already draws goes with them: baked, it would be another palette of
+    // 0 to 3 —its floor blended in— for the same drawing that is already in
+    // 4 to 7, and on a map short of palettes that is a join more. Dooms 2's
+    // map 12 shows the same two at (3, 3), still, and at (7, 8), moved.
+    let drawn: BTreeSet<(&str, i32)> = mixed.iter().flat_map(|e| graphics(e)).collect();
+    let mut ids: BTreeSet<i32> = mixed.iter().map(|e| e.id).collect();
+    ids.extend(
+        still
+            .into_iter()
+            .filter(|e| graphics(e).all(|g| drawn.contains(&g)))
+            .map(|e| e.id),
+    );
+    ids
+}
+
+/// The graphics of `event`'s translucent pages: CharSet and index.
+fn graphics(event: &schema::Event) -> impl Iterator<Item = (&str, i32)> {
+    event
+        .pages
+        .iter()
+        .filter(|p| p.translucent && !p.character_name.is_empty())
+        .map(|p| (p.character_name.as_str(), p.character_index))
 }
 
 #[cfg(test)]
@@ -162,6 +183,14 @@ mod tests {
             lower_layer: vec![5000; 16],
             events,
             ..Default::default()
+        }
+    }
+
+    /// A translucent page with a graphic of its own.
+    fn other(name: &str) -> schema::EventPage {
+        schema::EventPage {
+            character_name: name.to_string(),
+            ..page(true)
         }
     }
 
@@ -204,7 +233,7 @@ mod tests {
         let m = map(vec![
             event(1, 0, 0, vec![mover]),
             event(2, 1, 1, vec![page(true)]),
-            event(3, 2, 2, vec![page(true)]),
+            event(3, 2, 2, vec![other("Turns")]),
         ]);
         assert_eq!(mixed_events(&m), BTreeSet::from([2]));
     }
@@ -229,10 +258,25 @@ mod tests {
         let mut m = map(vec![
             event(1, 1, 1, vec![page(true)]),
             event(2, 2, 2, vec![page(true)]),
-            event(3, 3, 3, vec![page(true)]),
+            event(3, 3, 3, vec![other("Still")]),
         ]);
         m.lower_layer[4 + 1] = 3046; // under event 1
         m.lower_layer[4 + 2] = 2000; // above event 2
+        assert_eq!(mixed_events(&m), BTreeSet::from([1, 2]));
+    }
+
+    #[test]
+    fn a_still_one_drawing_only_what_a_mixed_one_draws_goes_with_it() {
+        let mut walks = page(true);
+        walks.move_type = schema::EventPageMoveType::from_i32(1);
+        let mut elsewhere = page(true);
+        elsewhere.character_index = 1;
+        let m = map(vec![
+            event(1, 0, 0, vec![walks]),
+            event(2, 1, 1, vec![page(true)]),
+            event(3, 2, 2, vec![page(true), elsewhere]),
+            event(4, 3, 3, vec![other("Still")]),
+        ]);
         assert_eq!(mixed_events(&m), BTreeSet::from([1, 2]));
     }
 }
