@@ -295,8 +295,8 @@ fn release_carries_every_case_with_its_first_page_first() {
 }
 
 /// The small game without cases —no `[paths] cases`, no `[cases]`, no
-/// cartridge naming any— whose tree starts on map 4, and whose debug map
-/// brings its `start`.
+/// cartridge naming any— whose tree starts on map 4, and whose
+/// `[debug] start` is on the debug map.
 fn without_cases(name: &str) -> PathBuf {
     let dir = game(name, RELEASE);
     let text = fs::read_to_string(dir.join("advocate.toml"))
@@ -306,7 +306,8 @@ fn without_cases(name: &str) -> PathBuf {
             "[cases]\nreal_game = \"nothing\"\ndebug_map_entry = \"to-debug\"\n",
             "",
         )
-        .replace("cases = \"all\"\nexcluded_cases = [\"only-small\"]\n", "");
+        .replace("cases = \"all\"\nexcluded_cases = [\"only-small\"]\n", "")
+        .replace("debug_map = true\n", &format!("debug_map = true\n{START}"));
     fs::write(dir.join("advocate.toml"), text).unwrap();
     fs::remove_dir_all(dir.join("cases")).unwrap();
     let tree = fs::read_to_string(dir.join("data/maps.json")).unwrap();
@@ -319,17 +320,14 @@ fn without_cases(name: &str) -> PathBuf {
         ),
     )
     .unwrap();
-    fs::write(
-        dir.join("data/maps/Map1000.json"),
-        r#"{
-            "start": {"party_map_id": 1000, "party_x": 13, "party_y": 9}}"#,
-    )
-    .unwrap();
     dir
 }
 
-/// A project whose tests play the game needs no cases: and with a debug
-/// map that brings its `start`, the cartridge that starts where the game
+/// Where "New Game" lands while the debug map is in.
+const START: &str = "start = { map = 1000, x = 13, y = 9 }\n";
+
+/// A project whose tests play the game needs no cases: and with a
+/// `[debug] start` on the debug map, the cartridge that starts where the game
 /// does boots on it, with the game's start map among the others.
 #[test]
 fn without_cases_the_debug_map_s_start_is_where_release_boots() {
@@ -381,20 +379,39 @@ fn the_cases_are_all_or_nothing_and_the_debug_map_has_one_way_in() {
     let e = refused(text.replace("maps = \"game\"\n", "maps = \"game\"\ncases = \"all\"\n"));
     assert!(e.contains("cases of release names cases"), "{e}");
     // A debug map without a `start`, and no page to enter it by.
-    fs::write(dir.join("advocate.toml"), &text).unwrap();
-    fs::write(dir.join("data/maps/Map1000.json"), "{}").unwrap();
-    let e = load(&dir).err().unwrap();
+    let e = refused(text.replace(START, ""));
     assert!(e.contains("the debug map has no way in"), "{e}");
+    // A start on a map that is not the debug map.
+    let e = refused(text.replace("map = 1000", "map = 4"));
+    assert!(e.contains("only the debug map, 1000"), "{e}");
+    // Of another shape.
+    let e = refused(text.replace("y = 9", "y = \"9\""));
+    assert!(e.contains("debug.start"), "{e}");
     // And with cases, a `start` and an entry page both.
     let dir = game("two-ways-in", RELEASE);
+    let text = fs::read_to_string(dir.join("advocate.toml")).unwrap();
     fs::write(
-        dir.join("data/maps/Map1000.json"),
-        r#"{
-            "start": {"party_map_id": 1000, "party_x": 13, "party_y": 9}}"#,
+        dir.join("advocate.toml"),
+        text.replace("debug_map = true\n", &format!("debug_map = true\n{START}")),
     )
     .unwrap();
     let e = load(&dir).err().unwrap();
     assert!(e.contains("a second time"), "{e}");
+}
+
+/// `[debug] start` in a game that has no debug map has nowhere to land.
+#[test]
+fn a_start_without_a_debug_map_is_refused() {
+    let dir = game("start-without-debug-map", RELEASE);
+    fs::remove_file(dir.join("data/maps/Map1000.json")).unwrap();
+    let text = fs::read_to_string(dir.join("advocate.toml")).unwrap();
+    fs::write(
+        dir.join("advocate.toml"),
+        text.replace("debug_map = true\n", &format!("debug_map = false\n{START}")),
+    )
+    .unwrap();
+    let e = load(&dir).err().expect("a start without a debug map");
+    assert!(e.contains("has no debug map"), "{e}");
 }
 
 #[test]

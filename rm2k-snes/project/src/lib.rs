@@ -18,6 +18,10 @@
 //! tests' generic harness—, which travel with the tools and not with any
 //! game.
 //!
+//! And [`start`]: `[debug] start`, where "New Game" lands while the debug
+//! map is in the cartridge, which the converter and the cartridges both
+//! read.
+//!
 //! And [`windows`]: `[windows.background]`, the one setting more than one
 //! stage reads with rules of its own —by System, colour or gradient—.
 //!
@@ -38,6 +42,7 @@ pub mod log;
 mod paths;
 mod project;
 mod resolved;
+pub mod start;
 pub mod suite;
 pub mod windows;
 
