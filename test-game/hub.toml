@@ -364,6 +364,12 @@ to = [84, 10, 10, 3]
 [[guide.map]]
 label = "Carousel"
 to = [85, 10, 10, 3]
+# Six characters, the hero and the battle animation's box in the eight
+# sprite palettes, and a red tally light under a dark tint in the free entries
+# of one of theirs: `tests/test_picture_lent.py`.
+[[guide.map]]
+label = "Monitor"
+to = [86, 10, 10, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -471,7 +477,8 @@ cases = ["lock-hero", "lock-hero-route", "lock-hero-talks", "tram-fixed",
 [[tester.group]]
 label = "Pictures"
 cases = ["picture-two", "picture-hue", "picture-variable", "picture-map",
-         "picture-battle", "picture-menu", "postcard", "picture-band"]
+         "picture-battle", "picture-menu", "postcard", "picture-band",
+         "picture-lent"]
 
 # On the greenhouse, map 80: a picture that grows, shown at the size it is
 # seen best at, and one at 300 %.
