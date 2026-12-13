@@ -56,7 +56,10 @@ PICC_ENTRY_COMMON = $80
 PICC_POSE_BYTES = 512
 
 ; Nothing in VRAM and nothing going up: from `pic_clear`, on every map
-; change and on reset.
+; change and on reset. And then whether the new map mixes its translucent
+; events, `mixed_enter` in terrain_steps.s, which belongs to that moment
+; too: it goes on from here and not from `pic_clear` because bank 1, where
+; that one lives, has no room for the call on every cartridge.
 .proc picc_clear
 .a8
 .i16
@@ -65,7 +68,11 @@ PICC_POSE_BYTES = 512
     lda #0
     sta f:PICC_LEFT
     sta f:PICC_LEFT + 1
+.ifdef mixed_table
+    jmp mixed_enter             ; which returns with its `rtl`
+.else
     rtl
+.endif
 .endproc
 
 ; X: the loaded map's entry in `picture_common_maps`. A8.
