@@ -481,3 +481,67 @@ fn a_mask_with_no_row_left_in_the_table_is_painted_above() {
     assert_eq!(room["masks"], json!([0]));
     assert_eq!(room["decorative"], json!([]));
 }
+
+#[test]
+fn a_mask_is_drawn_over_the_chipset_s_tiles_above_the_hero() {
+    // RM2k draws an event above the hero over the ChipSet's tiles that go
+    // above him too. Vampires Dawn's map 91, Asgars Wald, puts its leaf
+    // bunches —tile events above the hero— on its dark canopy, an opaque
+    // upper tile above the hero: flattened, the mask was painted into the
+    // lower layer and the canopy composited over it, and the leaves were
+    // not drawn at all. Here the roof sits on upper tile 5, a red square
+    // above the hero but for its top row: the background has to come out
+    // as with no tile under the roof, which covers the whole cell.
+    let flattened = |on_red: bool| {
+        let dir = scratch(&format!("mask-over-above-{on_red}"));
+        let placed = json!([
+            {"id": 1, "x": 2, "y": 2, "pages": [page("Roof", 0, 2, 0)]},
+        ]);
+        let (dump, pictures) = game(&dir, placed);
+        write(&pictures.join("Panorama/pano.png"), 320, 240, |x, _| {
+            [10, 200, (x % 2 * 40) as u8, 255]
+        });
+        let path = dump.join("maps/Map0007.json");
+        let mut map: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        map["parallax_flag"] = json!(true);
+        map["parallax_name"] = json!("pano");
+        std::fs::write(&path, map.to_string()).unwrap();
+        // Upper tile 5 above the hero, and under the roof.
+        let chipsets = dump.join("db/chipsets.json");
+        let mut chipset: Value =
+            serde_json::from_str(&std::fs::read_to_string(&chipsets).unwrap()).unwrap();
+        chipset[0]["passable_data_upper"][5] = json!(31);
+        std::fs::write(&chipsets, chipset.to_string()).unwrap();
+        if on_red {
+            let lower: Vec<String> = (0..4).map(|_| ["  5000"; 8].concat()).collect();
+            let upper: Vec<String> = (0..4)
+                .map(|y| {
+                    (0..8)
+                        .map(|x| if (x, y) == (2, 2) { " 10005" } else { " 10000" })
+                        .collect()
+                })
+                .collect();
+            std::fs::write(
+                dump.join("maps/Map0007.tiles"),
+                format!(
+                    "# 8x4\n# lower\n{}\n# upper\n{}\n",
+                    lower.join("\n"),
+                    upper.join("\n")
+                ),
+            )
+            .unwrap();
+        }
+        let request = json!({"decorative": true,
+            "panorama": {"layouts": [[3, 256, 384, 1, 576], [1, 512, 384, 64, 256]],
+                         "baked_tiles": 544, "way": "flattened"}});
+        let (map, _, background) = convert(&dir, &dump, &pictures, request);
+        std::fs::remove_dir_all(&dir).unwrap();
+        (map, background)
+    };
+    let (bare, bare_bg) = flattened(false);
+    let (on_red, on_red_bg) = flattened(true);
+    assert_eq!(bare["masks"], json!([0]));
+    assert_eq!(on_red["masks"], json!([0]));
+    assert_eq!(on_red_bg, bare_bg);
+}
