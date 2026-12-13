@@ -810,6 +810,10 @@ workshop:
     test_refresh_with_autostart.py
                         with the Director's autostart running, the Called
                         shows on its switch and the Uncalled does not
+    test_carried_autostart.py
+                        a page carried to the bedchamber, map 90, turns
+                        on the Waker's autostart, which runs when it ends
+                        and asks for Bram's level both ways
     test_party_state.py what a page changes of the party and no pixel
                         shows, each through a saved game: the inventory
                         capped at 99 and at 0, the gold by a variable, its
