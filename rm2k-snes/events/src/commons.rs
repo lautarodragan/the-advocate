@@ -116,6 +116,9 @@ pub fn picture_sets(
             for &t in &p.tinted {
                 out.gather_tinted(t);
             }
+            for &t in &p.translucent {
+                out.gather_translucent(t);
+            }
         }
         out
     };

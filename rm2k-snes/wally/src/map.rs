@@ -26,8 +26,8 @@ use crate::sprites::character::{
     OBJ_PALETTES, OBJ_ROW, SPRITE_POSES,
 };
 use crate::sprites::extras::{
-    first_place, map_animation, picture_of_image, rain_drops, sand_grains, timer_colors,
-    timer_digits, timer_mask, Image, RAIN_COLORS, RAIN_TILES, TIMER_GLYPHS,
+    first_place, lend_pictures, map_animation, picture_of_image, rain_drops, sand_grains,
+    timer_colors, timer_digits, timer_mask, Image, RAIN_COLORS, RAIN_TILES, TIMER_GLYPHS,
 };
 use crate::sprites::npc::{map_poses, pin_walkers, pose_facings, Graphic, Npc, NPC_MAX};
 use crate::sprites::share::{share_slots, Sharer, SHARED_MAX};
@@ -52,6 +52,9 @@ pub struct PictureAsked {
     pub objects: usize,
     pub image: Image,
     pub palettes: usize,
+    /// What lets them go in a character's palette: see
+    /// [`crate::request::PictureLend`].
+    pub lend: Option<crate::request::PictureLend>,
 }
 
 /// What the cartridge decided about a map, and what other domains answered
@@ -1446,6 +1449,9 @@ pub struct Objects {
     pub image: (usize, usize),
     /// Whether the pictures went narrow: see `picture_of_image`.
     pub image_narrow: bool,
+    /// The characters' palette some of the pictures' went into, which of
+    /// them, and the entries they took: see `lend_pictures`.
+    pub picture_lent: Option<(usize, Vec<bool>, u16)>,
     pub animation: Option<(usize, usize, usize)>,
     pub characters: usize,
     /// The still events that take turns in shared slots, if the map needed
@@ -4069,6 +4075,21 @@ fn convert_with(
         })
         .collect();
 
+    // The palettes a flash can reach, which no picture lends: only read
+    // when the pictures may lend one.
+    let lend_closed = if request.picture.as_ref().is_some_and(|p| p.lend.is_some()) {
+        flashed_palettes(
+            &events,
+            &game.common_commands()?,
+            &request.test_commands,
+            &npcs,
+            &request.route_graphics,
+            &bank.palette_of,
+            bank.palettes.len(),
+        )
+    } else {
+        BTreeSet::new()
+    };
     let mut place = bank.place;
     let mut bank_tiles = bank.tiles;
     // The cache's slots go blank after the fixed ones, as many as fit: see
@@ -4091,6 +4112,7 @@ fn convert_with(
                 tiles,
                 bank.palettes.clone(),
                 &split.leader_owned,
+                &lend_closed,
                 extras_cap,
             )
             .is_ok_and(|e| {
@@ -4134,6 +4156,7 @@ fn convert_with(
         sand,
         image,
         image_narrow,
+        picture_lent,
         animation,
         notes: extra_notes,
     } = match extras(
@@ -4143,6 +4166,7 @@ fn convert_with(
         bank_tiles,
         bank.palettes,
         &split.leader_owned,
+        &lend_closed,
         extras_cap,
     ) {
         Ok(e) => e,
@@ -4307,6 +4331,7 @@ fn convert_with(
         turn_block,
         image,
         image_narrow,
+        picture_lent,
         animation,
         characters: characters.len(),
         shared,
@@ -4326,8 +4351,72 @@ struct Extras {
     sand: Option<(usize, usize, usize)>,
     image: (usize, usize),
     image_narrow: bool,
+    /// The characters' palette some of the pictures' went into, which of
+    /// them, and the entries they took: see `lend_pictures`.
+    picture_lent: Option<(usize, Vec<bool>, u16)>,
     animation: Option<(usize, usize, usize)>,
     notes: Vec<Note>,
+}
+
+/// `FlashSprite` and `ShowBattleAnimation`, liblcf's codes: the first
+/// flashes its first parameter, the second its second —the flash is a tint
+/// of the target's palette, `flash_start` in the runtime—.
+const FLASH_SPRITE: i32 = 11320;
+const SHOW_BATTLE_ANIMATION: i32 = 11210;
+
+/// The characters' palettes a `FlashSprite` or a battle animation can
+/// flash, out of `count`, which no picture lends —see `lend_pictures`—: the
+/// palettes of every graphic a flashed event can show, and of every graphic
+/// a route gives if some event is flashed, since a route can give one to
+/// it. Read from the raw commands of the map's pages, its test pages' and
+/// the common events', as the baking reads them. "This event" in a common
+/// event or a test page can be anyone, and then it is all of them. The
+/// hero's is a leader's, which no picture lends anyway.
+fn flashed_palettes(
+    events: &[Event],
+    common: &[(i32, Vec<i32>)],
+    tests: &[(i32, Vec<i32>)],
+    npcs: &[Npc],
+    route_graphics: &[Key],
+    palette_of: &crate::sprites::split::PaletteOf,
+    count: usize,
+) -> BTreeSet<usize> {
+    let target = |code: i32, params: &[i32]| match code {
+        FLASH_SPRITE => params.first().copied(),
+        SHOW_BATTLE_ANIMATION => params.get(1).copied(),
+        _ => None,
+    };
+    let event_of =
+        |who: i32| crate::events::route_target(events, who).and_then(|t| t.checked_sub(1));
+    let mut flashed = BTreeSet::new();
+    for (k, event) in events.iter().enumerate() {
+        for page in &event.pages {
+            for (code, params) in &page.commands {
+                match target(*code, params) {
+                    Some(THIS_EVENT) => {
+                        flashed.insert(k);
+                    }
+                    Some(who) => flashed.extend(event_of(who)),
+                    None => {}
+                }
+            }
+        }
+    }
+    for (code, params) in common.iter().chain(tests) {
+        match target(*code, params) {
+            Some(THIS_EVENT) => return (0..count).collect(),
+            Some(who) => flashed.extend(event_of(who)),
+            None => {}
+        }
+    }
+    let mut out = BTreeSet::new();
+    for npc in npcs.iter().filter(|n| flashed.contains(&n.event)) {
+        out.extend(npc.keys().iter().filter_map(|k| palette_of.get(k)));
+    }
+    if !flashed.is_empty() {
+        out.extend(route_graphics.iter().filter_map(|k| palette_of.get(k)));
+    }
+    out
 }
 
 /// The extras after `tiles`. The timer's digits not fitting stops the
@@ -4340,6 +4429,7 @@ fn extras(
     mut tiles: Vec<u8>,
     mut palettes: Vec<Vec<Color>>,
     leader_owned: &BTreeSet<usize>,
+    lend_closed: &BTreeSet<usize>,
     palette_cap: usize,
 ) -> std::result::Result<Extras, Note> {
     let mut notes = Vec::new();
@@ -4455,6 +4545,7 @@ fn extras(
     // are not drawn —the caller sees `image` at zero and compiles none—.
     let mut image = (0, 0);
     let mut image_narrow = false;
+    let mut picture_lent = None;
     if let Some(asked) = &request.picture {
         let previous = if let Some(base) = own_strip {
             base
@@ -4464,14 +4555,24 @@ fn extras(
             timer_at.map_or(0, |t| t.0)
         };
         let box_palette = usize::from(request.battle_animation);
+        // When the characters leave too few whole palettes, those of the
+        // pictures that may go in one of theirs: see `lend_pictures`.
+        let needed = (palettes.len() + box_palette + asked.palettes).saturating_sub(OBJ_PALETTES);
+        let mut grown = palettes.clone();
+        let lent = asked.lend.as_ref().and_then(|lend| {
+            let mut closed = lend_closed.clone();
+            closed.extend(leader_owned);
+            lend_pictures(lend, &asked.image, &mut grown, &closed, needed)
+        });
+        let own = asked.palettes - lent.as_ref().map_or(0, |_| needed);
         let mut trial = tiles.clone();
-        let placed = if palettes.len() + box_palette + asked.palettes <= OBJ_PALETTES {
+        let placed = if palettes.len() + box_palette + own <= OBJ_PALETTES {
             picture_of_image(
-                &asked.image,
+                lent.as_ref().map_or(&asked.image, |l| &l.image),
                 &mut trial,
                 &palettes,
                 previous,
-                asked.palettes,
+                own,
             )
         } else {
             None
@@ -4481,8 +4582,17 @@ fn extras(
                 image = (at.0, at.1);
                 image_narrow = at.2;
                 tiles = trial;
+                let lent_note = match &lent {
+                    Some(l) => format!(
+                        ", and {needed} in the free entries of the characters' palette {}, \
+                         {} colour(s) the screen's tint leaves alone",
+                        l.palette,
+                        l.mask.count_ones()
+                    ),
+                    None => String::new(),
+                };
                 notes.push(note(format!(
-                    "  map {id}: the pictures {}, {} objects in {} tiles from {}{}, {} palette(s) from the top",
+                    "  map {id}: the pictures {}, {} objects in {} tiles from {}{}, {} palette(s) from the top{lent_note}",
                     quoted(&asked.name),
                     asked.objects,
                     asked.image.tiles,
@@ -4490,6 +4600,10 @@ fn extras(
                     if at.2 { " beside the blocks" } else { "" },
                     at.1
                 )));
+                if let Some(l) = lent {
+                    palettes = grown;
+                    picture_lent = Some((l.palette, l.which, l.mask));
+                }
             }
             None => notes.push(lost(
                 "pictures-not-drawn",
@@ -4527,6 +4641,7 @@ fn extras(
         sand,
         image,
         image_narrow,
+        picture_lent,
         animation,
         notes,
     })
@@ -4630,6 +4745,13 @@ pub fn files(done: &Whole) -> Result<Files> {
             turn_block: o.turn_block,
             image: o.image,
             image_narrow: o.image_narrow,
+            picture_lent: o.picture_lent.clone().map(|(palette, which, mask)| {
+                answer::PictureLent {
+                    palette,
+                    which,
+                    mask,
+                }
+            }),
             animation: o.animation.map(|(count, base, palette)| answer::Animation {
                 count,
                 base,

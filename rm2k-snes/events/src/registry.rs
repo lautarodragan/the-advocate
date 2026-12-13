@@ -390,6 +390,10 @@ pub struct PictureKey {
     pub at: Option<(i32, i32)>,
 }
 
+/// The transparency from which the console draws a picture half
+/// transparent: `PIC_HALF` in the runtime's picture.s.
+pub const HALF_TRANSPARENT: i32 = 25;
+
 /// A picture too big for the sprites, which the cartridge carries as a
 /// background layer —BG1 in mode 1, while it is shown—: its key, its entry
 /// in the cartridge's table of them, and the centre it was drawn at on
@@ -451,6 +455,13 @@ pub struct Pictures {
     /// toning its palette, and another picture sharing it would be toned
     /// too.
     pub tinted: Vec<i32>,
+    /// And the numbers a `ShowPicture` or a `MovePicture` of the map gives a
+    /// transparency of [`HALF_TRANSPARENT`] or more —a fade out too, which
+    /// passes through the half—: the console mixes only the objects of
+    /// sprite palettes 4 to 7, so the caller never puts their pictures in a
+    /// character's palette, which may be under 4. See `share_palettes` in
+    /// rm2k-snes-convert.
+    pub translucent: Vec<i32>,
     /// The small pictures of the cartridge's table of the common events
     /// compiled without a map —see [`CommonPicture`]—: in the registry of a
     /// body, those of its set. Looked up after the map's own.
@@ -512,6 +523,7 @@ impl Pictures {
             zooms: Vec::new(),
             slides: Vec::new(),
             tinted: Vec::new(),
+            translucent: Vec::new(),
             common: Vec::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
@@ -597,6 +609,13 @@ impl Pictures {
     pub fn gather_tinted(&mut self, number: i32) {
         if !self.tinted.contains(&number) {
             self.tinted.push(number);
+        }
+    }
+
+    /// Gathers that `number` goes translucent, once.
+    pub fn gather_translucent(&mut self, number: i32) {
+        if !self.translucent.contains(&number) {
+            self.translucent.push(number);
         }
     }
 

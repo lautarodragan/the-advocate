@@ -381,6 +381,13 @@ pub struct PictureImage {
     /// there, and its palette is a background one. See `picture_tables`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub band: Option<[i64; 2]>,
+    /// Whether its palette is a character's, which some of the pictures'
+    /// went into —`lend_pictures` in Wally—: then `palette_index` is that
+    /// one counted from the top too, and the console writes none of its
+    /// colours when it shows it, which the map's palette already carries.
+    /// See [`Sprite::picture_lent`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lent: bool,
 }
 
 /// `emit`: everything the cartridge carries, from every domain.
@@ -817,6 +824,12 @@ pub struct Sprite {
     /// `wally` answered it: 0 without a timer.
     #[serde(default)]
     pub timer_mask: i64,
+    /// The characters' palette some of the pictures' went into and the
+    /// entries their colours took in it, one bit each, as `wally` answered
+    /// them: the console writes those entries untinted over the screen's
+    /// tint —`pic_lent_raw` in the runtime—. None if no picture lent one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture_lent: Option<(i64, i64)>,
     /// The characters that change pose, `[CharSet, index]`, in the order of
     /// the pose table.
     pub animated: Vec<(String, i64)>,

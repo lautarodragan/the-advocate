@@ -391,7 +391,16 @@ pub struct Picture {
     /// `slots`, one palette each.
     #[serde(default = "one", alias = "slots")]
     pub palettes: usize,
+    /// What lets them lend a character's palette when the characters leave
+    /// too few: each palette's colours, in order from the top; whether it
+    /// may go in a character's; and which of the palettes each of `cells`
+    /// is drawn with. Left out when none may: see [`PictureLend`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lend: Option<PictureLend>,
 }
+
+/// A request's `picture.lend`, the sprites' half's: see [`Picture::lend`].
+pub use crate::sprites::extras::PictureLend;
 
 /// A request's `panorama`: see [`LayersRequest`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -519,6 +528,7 @@ impl Picture {
                 cells,
             },
             palettes: self.palettes,
+            lend: self.lend.clone(),
         })
     }
 }

@@ -414,6 +414,131 @@ pub struct Image {
     pub cells: Vec<(usize, [[u8; 8]; 8])>,
 }
 
+/// What lets a map's pictures lend a character's palette —a request's
+/// `picture.lend`—: each of their palettes' colours, in order from the
+/// top; whether it may go in a character's; and which of them each of the
+/// pictures' cells is drawn with, `usize::MAX` for more than one.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PictureLend {
+    pub colors: Vec<Vec<Color>>,
+    pub lendable: Vec<bool>,
+    pub cell_palettes: Vec<usize>,
+}
+
+/// Some of the pictures' palettes gone into a character's: see
+/// [`lend_pictures`].
+#[derive(Clone, Debug, Default)]
+pub struct Lent {
+    /// The character's palette, from the bottom.
+    pub palette: usize,
+    /// Which of the pictures' palettes went into it, in their order.
+    pub which: Vec<bool>,
+    /// The entries their colours took in it, one bit per entry —bit 1 is
+    /// the entry after the transparent one—: what the console writes
+    /// untinted over the screen's tint —`pic_lent_raw` in the runtime—,
+    /// since RM2k 2000 does not tone a picture with the screen.
+    pub mask: u16,
+    /// The pictures' cells, with the indices of those that went in moved
+    /// to their entries.
+    pub image: Image,
+}
+
+/// **`needed` of the pictures' palettes in one of the characters'**, when
+/// the characters leave the pictures too few whole ones: those that may
+/// —`lendable`, which the caller decided: never a picture toned or drawn
+/// half transparent, whose palette the console would tone or whose objects
+/// it would not mix there—, each in **the entries the character's palette
+/// leaves free**, its colours as they are. Never in an entry a character
+/// uses, even of the same colour: the console writes the picture's entries
+/// untinted over the screen's tint, and the character's would come out
+/// untinted too. Never in `closed` either: the leaders' palettes, whose
+/// colours change with who leads, and those a `FlashSprite` or a battle
+/// animation can flash, which would flash the picture with them.
+///
+/// The first character's palette that takes `needed` of them, the
+/// pictures' palettes with fewest colours tried first; `None` if none
+/// does. Answers the palette, which went in, the entries they took and the
+/// cells moved to them, and adds their colours to `palettes`. A cell drawn
+/// with more than one of the pictures' palettes —`usize::MAX` in
+/// `cell_palettes`— keeps its indices: the caller never marks a palette
+/// with such a cell lendable.
+///
+/// A Blurred Line's "REC" on map 45, one red, found the seven palettes of
+/// its characters and the battle animation's box taken (2026-12-13).
+pub fn lend_pictures(
+    lend: &PictureLend,
+    image: &Image,
+    palettes: &mut [Vec<Color>],
+    closed: &BTreeSet<usize>,
+    needed: usize,
+) -> Option<Lent> {
+    if needed == 0 {
+        return None;
+    }
+    let mut order: Vec<usize> = (0..lend.colors.len())
+        .filter(|&k| lend.lendable.get(k).copied().unwrap_or(false))
+        .collect();
+    order.sort_by_key(|&k| (lend.colors[k].len(), k));
+    for (c, palette) in palettes.iter_mut().enumerate() {
+        if closed.contains(&c) {
+            continue;
+        }
+        let mut free = OBJ_COLORS.saturating_sub(palette.len());
+        let mut picked = Vec::new();
+        for &k in &order {
+            let n = lend.colors[k].len();
+            if picked.len() < needed && n <= free {
+                free -= n;
+                picked.push(k);
+            }
+        }
+        if picked.len() < needed {
+            continue;
+        }
+        picked.sort_unstable();
+        let mut which = vec![false; lend.colors.len()];
+        let mut offset = vec![0u8; lend.colors.len()];
+        let mut mask = 0u16;
+        for &k in &picked {
+            which[k] = true;
+            offset[k] = palette.len() as u8;
+            for &color in &lend.colors[k] {
+                palette.push(color);
+                mask |= 1 << palette.len();
+            }
+        }
+        let cells = image
+            .cells
+            .iter()
+            .zip(
+                lend.cell_palettes
+                    .iter()
+                    .chain(std::iter::repeat(&usize::MAX)),
+            )
+            .map(|(&(number, cell), &k)| {
+                if !which.get(k).copied().unwrap_or(false) {
+                    return (number, cell);
+                }
+                let mut moved = cell;
+                for v in moved.iter_mut().flatten().filter(|v| **v != 0) {
+                    *v += offset[k];
+                }
+                (number, moved)
+            })
+            .collect();
+        return Some(Lent {
+            palette: c,
+            which,
+            mask,
+            image: Image {
+                tiles: image.tiles,
+                cells,
+            },
+        });
+    }
+    None
+}
+
 /// The pictures at the end of the bank, and **the `shared` whole palettes
 /// their colours go in**, from the last one down —the first takes palette
 /// 7—: not added to the list, because a picture's colours are its own and
@@ -873,5 +998,57 @@ mod tests {
         let mut p = palettes(12, 2);
         assert!(sand_grains(&mut tiles, &mut p, &BTreeSet::new(), None, 2).is_none());
         assert_eq!(p.len(), 2);
+    }
+
+    /// A picture's palette goes into the free entries of a character's
+    /// that is not closed, its colours appended even if the palette has
+    /// one of them, and only its cells move to them.
+    #[test]
+    fn a_pictures_palette_goes_in_the_free_entries_of_an_open_character_palette() {
+        let lend = PictureLend {
+            colors: vec![vec![[31, 0, 0], [1, 0, 3]], vec![[0, 31, 0]]],
+            lendable: vec![true, false],
+            cell_palettes: vec![0, 1, usize::MAX],
+        };
+        let cell = |v: u8| {
+            let mut c = [[0u8; 8]; 8];
+            c[0][0] = v;
+            c[0][1] = v.saturating_sub(1);
+            c
+        };
+        let image = Image {
+            tiles: 3,
+            cells: vec![(0, cell(2)), (1, cell(1)), (2, cell(1))],
+        };
+        // Palette 0 is full, 1 is closed —flashed—, 2 has room for two.
+        let mut p = vec![
+            palettes(15, 1).remove(0),
+            palettes(3, 1).remove(0),
+            palettes(13, 1).remove(0),
+        ];
+        p[1][0] = [9, 9, 9];
+        let closed = BTreeSet::from([1]);
+        let lent = lend_pictures(&lend, &image, &mut p, &closed, 1).unwrap();
+        assert_eq!(lent.palette, 2);
+        assert_eq!(lent.which, [true, false]);
+        assert_eq!(p[2].len(), 15);
+        assert_eq!(
+            p[2][13..],
+            [[31, 0, 0], [1, 0, 3]],
+            "appended, though palette 2 has [1, 0, 3]"
+        );
+        assert_eq!(lent.mask, 0b1100_0000_0000_0000, "entries 14 and 15");
+        // Its cell's 2 and 1 are entries 15 and 14; the other palette's
+        // cell and the shared one keep theirs.
+        assert_eq!(lent.image.cells[0].1[0][..2], [15, 14]);
+        assert_eq!(lent.image.cells[1].1[0][..2], [1, 0]);
+        assert_eq!(lent.image.cells[2].1[0][..2], [1, 0]);
+        // With palette 2 closed too, none takes it, and nothing is added.
+        let mut p = vec![palettes(15, 1).remove(0), palettes(13, 1).remove(0)];
+        assert!(lend_pictures(&lend, &image, &mut p, &BTreeSet::from([1]), 1).is_none());
+        assert_eq!(p[1].len(), 13);
+        // Nor two palettes when only one may.
+        let mut p = palettes(3, 2);
+        assert!(lend_pictures(&lend, &image, &mut p, &BTreeSet::new(), 2).is_none());
     }
 }

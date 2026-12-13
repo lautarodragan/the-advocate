@@ -1456,6 +1456,8 @@ pub struct ForMap {
     pub palettes: usize,
     pub table: Vec<Picture>,
     pub images: Vec<PictureImage>,
+    /// What lets their palettes go in a character's: see [`lend_of`].
+    pub lend: Option<wally::request::PictureLend>,
 }
 
 impl ForMap {
@@ -1467,6 +1469,7 @@ impl ForMap {
             tiles: self.tiles as usize,
             cells: self.cells.clone(),
             palettes: self.palettes,
+            lend: self.lend.clone(),
         }
     }
 }
@@ -1527,6 +1530,32 @@ pub fn narrow(images: &mut [PictureImage]) {
             );
             let tile = (object[2] & TILE_BITS) as usize;
             object[2] = wally::sprites::extras::narrow(tile) as i64 | (object[2] & !TILE_BITS);
+        }
+    }
+}
+
+/// The pictures' palettes as Wally left them when some went into a
+/// character's —`lend_pictures` there—: those, that palette counted from the
+/// top, as the console counts a picture's, and `lent`; the rest numbered
+/// again from the top, in their order, past none.
+pub fn lent(images: &mut [PictureImage], lent: &wally::answer::PictureLent) {
+    let own: Vec<i64> = lent
+        .which
+        .iter()
+        .scan(0i64, |next, &went| {
+            let at = *next;
+            *next += i64::from(!went);
+            Some(at)
+        })
+        .collect();
+    for image in images.iter_mut().filter(|i| i.band.is_none()) {
+        let k = image.palette_index as usize;
+        if lent.which.get(k).copied().unwrap_or(false) {
+            image.palette_index =
+                (wally::sprites::character::OBJ_PALETTES - 1 - lent.palette) as i64;
+            image.lent = true;
+        } else if let Some(&at) = own.get(k) {
+            image.palette_index = at;
         }
     }
 }
@@ -1600,6 +1629,75 @@ fn share_palettes(shown: &mut [Shown], tinted: &[i64]) -> Vec<Vec<[u8; 3]>> {
         s.palette = at;
     }
     palettes
+}
+
+/// What lets the pictures' palettes go in a character's when the map's
+/// characters leave them too few —`lend_pictures` in Wally—: each
+/// palette's colours, whether it may, and which palette each tile of
+/// `cells` is drawn with —`usize::MAX` if more than one, or a band—.
+///
+/// **A palette may only if none of its pictures is a number the map tones
+/// or draws half transparent** —`tinted`, `translucent`—: the console tones
+/// a picture by toning its palette, and the characters in it would take
+/// the tone; and it mixes only the objects of sprite palettes 4 to 7, and a
+/// character's may be lower. **Nor if a tile of it is drawn by a picture of
+/// another palette**, or by a band: the tiles are shared, and moving its
+/// indices to the character's entries would move the other's too. None if
+/// none may.
+fn lend_of(
+    shown: &[Shown],
+    cuts: &[Vec<(i64, i64, Piece)>],
+    cell_tiles: &[i64],
+    cells: &[(usize, Vec<u8>)],
+    palettes: &[Vec<[u8; 3]>],
+    tinted: &[i64],
+    translucent: &[i64],
+) -> Option<wally::request::PictureLend> {
+    let mut owners: BTreeMap<i64, BTreeSet<usize>> = BTreeMap::new();
+    let mut lendable = vec![true; palettes.len()];
+    for (s, cut) in shown.iter().zip(cuts) {
+        let owner = match s.band {
+            Some(_) => usize::MAX,
+            None => s.palette,
+        };
+        if owner != usize::MAX && (tinted.contains(&s.number) || translucent.contains(&s.number)) {
+            lendable[owner] = false;
+        }
+        for &(_, _, piece) in cut {
+            let tiles: Vec<i64> = match piece {
+                Piece::Block(b) => {
+                    let start = block_tile(b as i64);
+                    (0..OBJ_SIDE * OBJ_SIDE)
+                        .map(|k| start + (k / OBJ_SIDE) * GRID + k % OBJ_SIDE)
+                        .collect()
+                }
+                Piece::Cell(c) => vec![cell_tiles[c]],
+            };
+            for t in tiles {
+                owners.entry(t).or_default().insert(owner);
+            }
+        }
+    }
+    for set in owners.values().filter(|o| o.len() > 1) {
+        for &k in set.iter().filter(|&&k| k != usize::MAX) {
+            lendable[k] = false;
+        }
+    }
+    if !lendable.contains(&true) {
+        return None;
+    }
+    let cell_palettes = cells
+        .iter()
+        .map(|(tile, _)| match owners.get(&(*tile as i64)) {
+            Some(o) if o.len() == 1 => *o.iter().next().unwrap(),
+            _ => usize::MAX,
+        })
+        .collect();
+    Some(wally::request::PictureLend {
+        colors: palettes.to_vec(),
+        lendable,
+        cell_palettes,
+    })
 }
 
 /// How far apart two colours are: the most any channel differs.
@@ -2110,11 +2208,21 @@ pub fn for_map(
     game_dir: &Path,
     keys: &[Key],
     tinted: &[i64],
+    translucent: &[i64],
     whose: &str,
     cropped: &Cropped,
     bands: Option<&Bands>,
 ) -> Result<Option<ForMap>> {
-    cut_for_map(game_dir, keys, tinted, whose, cropped, bands, true)
+    cut_for_map(
+        game_dir,
+        keys,
+        tinted,
+        translucent,
+        whose,
+        cropped,
+        bands,
+        true,
+    )
 }
 
 /// The pictures of `all` that go as bands of BG2, cut alone as
@@ -2126,6 +2234,7 @@ pub fn bands_alone(
     game_dir: &Path,
     keys: &[Key],
     tinted: &[i64],
+    translucent: &[i64],
     whose: &str,
     cropped: &Cropped,
     bands: Option<&Bands>,
@@ -2146,7 +2255,16 @@ pub fn bands_alone(
         .filter(|k| banded.contains(&k.name.as_str()))
         .cloned()
         .collect();
-    cut_for_map(game_dir, &alone, tinted, whose, cropped, bands, false)
+    cut_for_map(
+        game_dir,
+        &alone,
+        tinted,
+        translucent,
+        whose,
+        cropped,
+        bands,
+        false,
+    )
 }
 
 /// [`for_map`], saying in the log how each picture goes if `log`.
@@ -2154,6 +2272,7 @@ fn cut_for_map(
     game_dir: &Path,
     keys: &[Key],
     tinted: &[i64],
+    translucent: &[i64],
     whose: &str,
     cropped: &Cropped,
     bands: Option<&Bands>,
@@ -2269,6 +2388,15 @@ fn cut_for_map(
         .collect();
     let cell_tiles = bank.cell_tiles();
     let (cells, tiles) = bank.tiles();
+    let lend = lend_of(
+        &shown,
+        &cuts,
+        &cell_tiles,
+        &cells,
+        &palettes,
+        tinted,
+        translucent,
+    );
     let mut images = Vec::new();
     let mut objects = 0;
     for (s, cut) in shown.iter().zip(&cuts) {
@@ -2294,6 +2422,7 @@ fn cut_for_map(
             palette_index: palette as i64,
             behind_map: s.key.behind_map,
             band: s.band,
+            lent: false,
         });
         objects += cut.len();
     }
@@ -2317,6 +2446,7 @@ fn cut_for_map(
         palettes: palettes.len(),
         table,
         images,
+        lend,
     }))
 }
 
@@ -3154,6 +3284,7 @@ mod tests {
             palette_index: 0,
             behind_map: false,
             band: Some([12, 1]),
+            lent: false,
         };
         // The window to 16, the map's colours 40 of them, the layer above
         // from palette 6: palette 4 is free. BG2 at $6000 reaches the
