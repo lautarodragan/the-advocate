@@ -5070,9 +5070,17 @@ fn command(
             // ITEM_MAX. It does not ask for the refresh either:
             // `CommandChangeEquipment` does not ask for it.
             //
-            // The 35 the game runs outside battle all unequip a slot; the 560
-            // that equip belong to the troops. Unequipping everything does
-            // not compile: nobody uses it.
+            // ABL's 35 outside battle all unequip a slot; the 560 that equip
+            // belong to the troops.
+            //
+            // **Slot 5 is everything**: `CommandChangeEquipment` makes it slot
+            // 6 and calls `Game_Actor::RemoveWholeEquipment`, which is
+            // `ChangeEquipment(i, 0)` for the five slots, one after another.
+            // So it is the five OP_EQUIPMENT, fifteen bytes where it is used
+            // and none in the runtime. Vampires Dawn's Grab needs it, map 61:
+            // until 2026-12-13 it did not compile —ABL never asked for it—, so
+            // the scene of the second visit had no code and the hero walked
+            // free in a map with no way out.
             //
             // **Equipping**, operation 0 with the item in `b`, compiles since
             // 2026-09-30, for `Play Radio`: it puts one of four accessories on
@@ -5130,14 +5138,18 @@ fn command(
             if q(2) != 1 {
                 return cannot();
             }
-            if !(0..EQUIPMENT_SLOTS).contains(&q(3)) {
-                return cannot();
-            }
+            let slots = match q(3) {
+                s if (0..EQUIPMENT_SLOTS).contains(&s) => s..s + 1,
+                EQUIPMENT_SLOTS => 0..EQUIPMENT_SLOTS,
+                _ => return cannot(),
+            };
             let actor = target_actor(p)?;
             if actor != 0 && !ctx.game.actors.contains_key(&(actor as i32)) {
                 return cannot();
             }
-            Ok(vec![OP_EQUIPMENT, actor, q(3) as u8])
+            Ok(slots
+                .flat_map(|slot| [OP_EQUIPMENT, actor, slot as u8])
+                .collect())
         }
         // `CommandGameOver`: the Game Over screen and, on pressing, the
         // title. It is the same as losing a battle without a handler —see
@@ -11006,6 +11018,41 @@ mod tests {
             equip(&game, 386).unwrap(),
             [OP_ACTOR, 14, ACT_EQUIP, 0x82, 0x81, OP_DONE]
         );
+        // Unequipping a slot is one OP_EQUIPMENT; slot 5, everything, is the
+        // five —`RemoveWholeEquipment`—, on an actor or on the party. That is
+        // Vampires Dawn's Grab, map 61, and its map 63. Past it, nothing.
+        let unequip =
+            |game: &Game, p: &[i32]| compile_with(game, &[cmd(CHANGE_EQUIPMENT, p, "")]).unwrap();
+        assert_eq!(
+            unequip(&game, &[1, 14, 1, 2, 0]).unwrap(),
+            [OP_EQUIPMENT, 14, 2, OP_DONE]
+        );
+        assert_eq!(
+            unequip(&game, &[1, 14, 1, 5, 0]).unwrap(),
+            [
+                OP_EQUIPMENT,
+                14,
+                0,
+                OP_EQUIPMENT,
+                14,
+                1,
+                OP_EQUIPMENT,
+                14,
+                2,
+                OP_EQUIPMENT,
+                14,
+                3,
+                OP_EQUIPMENT,
+                14,
+                4,
+                OP_DONE
+            ]
+        );
+        assert_eq!(
+            unequip(&game, &[0, 0, 1, 5, 0]).unwrap()[..3],
+            [OP_EQUIPMENT, 0, 0]
+        );
+        assert!(unequip(&game, &[1, 14, 1, 6, 0]).is_none());
         // An enemy: 70 off the first, lethal; 40 SP off the second.
         assert_eq!(
             one(cmd(CHANGE_MONSTER_HP, &[0, 1, 0, 70, 1], "")),
