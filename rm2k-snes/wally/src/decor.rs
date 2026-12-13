@@ -35,9 +35,10 @@
 //!
 //! * **above the hero, opaque, on a map whose layer above shares BG1 with
 //!   the ground** —flattened or veiled—: into the lower layer, as one below
-//!   the hero, and kept an object too, a [`Decoration::mask`] behind BG1
-//!   that hides whoever stands under it to the pixel. The map's stage
-//!   decides it once it knows the way (`map.rs`).
+//!   the hero, and over the layer above's tiles only where they draw, and
+//!   kept an object too, a [`Decoration::mask`] behind BG1 that hides
+//!   whoever stands under it to the pixel. The map's stage decides it once
+//!   it knows the way (`map.rs`).
 //!
 //! Left as they were: one above the hero that animates, since the layer
 //! above has no drawings to animate; and one on the hero's own layer whose
@@ -457,13 +458,15 @@ pub fn compose(layers: &mut Layers, decor: &[Decoration]) {
     }
     // Above the hero, in RM2k's order, after the layer above's tiles: an
     // opaque one over them, a translucent one only where they draw. A mask
-    // is not: it went into the lower layer above, the last of them, since
-    // it sorts after every layer below the hero.
-    for d in decor
-        .iter()
-        .filter(|d| d.layer == LAYER_ABOVE && !d.mask && !d.shade)
-    {
-        paint(&mut layers.upper, d, &d.frames[0], !d.upper);
+    // went into the lower layer above, the last of them, since it sorts
+    // after every layer below the hero; and it goes over the layer above's
+    // tiles too, only where they draw, or the flattening puts them over it:
+    // Vampires Dawn's map 91 lost its leaf bunches, events above the hero
+    // on a canopy of opaque upper tiles above him, which RM2k draws under
+    // the events. Only where they draw, the layer above covers what it
+    // covered, and no cell's priority moves.
+    for d in decor.iter().filter(|d| d.layer == LAYER_ABOVE && !d.shade) {
+        paint(&mut layers.upper, d, &d.frames[0], !d.upper || d.mask);
     }
 }
 
