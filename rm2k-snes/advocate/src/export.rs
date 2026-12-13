@@ -6,8 +6,7 @@
 //! **It takes either view**: a port's `data/` —the resolved view, with the
 //! port's edits—, or an exact dump. Ditto writes the same bytes from both
 //! (see `pack` in `ditto::dump`), so a game with no edits exported from its
-//! `data/` gives back its own files byte for byte, and no `build/exact/` is
-//! needed, which a fresh checkout does not have. It is for two things: a
+//! `data/` gives back its own files byte for byte. It is for two things: a
 //! port's game opened in RPG Maker with the port's edits, edited, and
 //! imported again —taro's, 2026-12-12—; and a game whose source is the
 //! dump, written by hand, like the test game's `src/`, whose RM2k files it
@@ -68,7 +67,7 @@ pub fn command() -> Command {
         .after_long_help(LOOP)
         .arg(
             Arg::new("dump").value_name("DUMP").required(true).help(
-                "the dump: a port's data/, with its edits, or an exact dump such as build/exact/ or one written by hand",
+                "the dump: a port's data/, with its edits, or an exact dump written by hand, such as the test game's src/",
             ),
         )
         .arg(
@@ -437,6 +436,13 @@ mod tests {
     }
 }
 
+/// The test game's source, an exact dump written by hand: the one game the
+/// tools ship with, which their tests can take without a variable.
+#[cfg(test)]
+pub(crate) fn test_game_src() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-game/src")
+}
+
 /// **The loop through the editor**: a dump exported into a game and the
 /// game imported again gives the dump back; and a game exported from its
 /// own dump gives back its own files byte for byte.
@@ -473,12 +479,59 @@ mod through_the_editor {
         }
     }
 
-    /// `advocate import`'s two halves, without the project around them.
+    /// `advocate import`, without the project around it: into `data/`
+    /// below `into`.
     fn import(game: &Path, into: &Path) -> PathBuf {
-        let (exact, data) = (into.join("exact"), into.join("data"));
-        ditto::dump::unpack(game, &exact, &data).unwrap();
-        images::import(game, &data).unwrap();
+        let data = into.join("data");
+        crate::import::import(game, &data).unwrap();
         data
+    }
+
+    /// The RPG Maker files of a game, by their name, with their bytes.
+    fn rpg_maker_files(game: &Path) -> BTreeMap<String, Vec<u8>> {
+        std::fs::read_dir(game)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.is_file() && is_rpg_maker_file(&p.file_name().unwrap().to_string_lossy()))
+            .map(|p| {
+                let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                (name, std::fs::read(&p).unwrap())
+            })
+            .collect()
+    }
+
+    /// **The round trip, on the test game**: its `src/` exported, imported,
+    /// and exported again gives the same RPG Maker files byte for byte; and
+    /// importing those again gives the same `data/`. So the dump `import`
+    /// writes is the game, all of it, and not an approximate reading of it:
+    /// a field Ditto reads wrong or drops shows here, in CI, with no game of
+    /// anyone else's. That Ditto reads what *RPG Maker* wrote is its corpus
+    /// tests' (`DITTO_CORPUS`), and this file's `EXPORT_GAME` ones.
+    ///
+    /// Until 2026-12-12 every `advocate import` checked it on its own game,
+    /// packing the exact dump it left in `build/exact/`; taro's, that day:
+    /// a test, and no exact dump.
+    #[test]
+    fn the_test_game_comes_back_through_the_editor() {
+        let tmp = Temp::new("test-game");
+        let first = tmp.0.join("first");
+        export(&super::test_game_src(), &first).unwrap();
+        let data = import(&first, &tmp.0.join("imported"));
+        let second = tmp.0.join("second");
+        export(&data, &second).unwrap();
+        let (a, b) = (rpg_maker_files(&first), rpg_maker_files(&second));
+        assert!(a.len() > 3, "the test game has maps: {:?}", a.keys());
+        assert_eq!(a.keys().collect::<Vec<_>>(), b.keys().collect::<Vec<_>>());
+        let differ: Vec<&String> = a.keys().filter(|k| a[*k] != b[*k]).collect();
+        assert!(
+            differ.is_empty(),
+            "exported, imported and exported again, these differ: {differ:?}"
+        );
+        let again = import(&second, &tmp.0.join("again"));
+        assert_eq!(
+            disagree(&dump_files(&data), &dump_files(&again)),
+            Vec::<String>::new()
+        );
     }
 
     /// Every file of a dump, by its path inside it, with its bytes, but the

@@ -6,14 +6,17 @@
 //! next to every enemy in the game. So `unpack` lays a game out as a tree, and
 //! `pack` builds the binaries back from that tree.
 //!
-//! `unpack` writes that tree **twice**, in one run: the *exact* dump, which is
-//! the binary's own shape —a field holding its default left out, an enum by
-//! its name—; and the *resolved* view, which is the same document with every
-//! field written and its default already filled in, its enums by name as in
-//! the exact dump. The second one needs no schema to be read, which is what it
-//! is for: a consumer that is not Ditto gets the data and not the rules.
-//! `ditto.json` says which one a directory is. **`pack` reads either**, and
-//! writes the same bytes from both: see [`pack`].
+//! The tree has two views. The *exact* dump is the binary's own shape —a
+//! field holding its default left out, an enum by its name—; the *resolved*
+//! view is the same document with every field written and its default
+//! already filled in, its enums by name as in the exact dump. The second one
+//! needs no schema to be read, which is what it is for: a consumer that is
+//! not Ditto gets the data and not the rules. `ditto.json` says which one a
+//! directory is. **`pack` reads either**, and writes the same bytes from
+//! both: see [`pack`]. **`unpack` writes the resolved view**, what a project
+//! keeps; [`unpack_views`] writes both, for the tests that hold them to
+//! being one document. An exact dump is written by hand —the test game's
+//! source is one—, and read.
 //!
 //! ```text
 //! ditto.json            the dump's version and view, and the header of every file
@@ -102,15 +105,41 @@ const UPPER: &str = "upper_layer";
 // --- unpack ----------------------------------------------------------------
 
 /// Reads a game directory —`RPG_RT.ldb`, `RPG_RT.lmt`, `Map*.lmu`— and lays it
-/// out **twice**: the exact dump under `exact` and the resolved view under
-/// `resolved`.
+/// out as the resolved view under `resolved`.
+///
+/// Until 2026-12-12 it wrote the exact dump beside it, which a project kept
+/// in `build/exact/` to pack its game back from and to check that the game
+/// came back byte for byte. Once [`pack`] wrote the same bytes from the
+/// resolved view nothing read it, and taro's, that day: no exact dump out of
+/// a game, and the round trip a test.
+pub fn unpack(game: &Path, resolved: &Path) -> Result<Vec<PathBuf>> {
+    let game = read_game(game)?;
+    let mut written = crate::lcf::as_resolved(|| write_view(&game, resolved, View::Resolved))?;
+    written.sort();
+    Ok(written)
+}
+
+/// [`unpack`], and the exact dump under `exact` too: what Ditto's tests
+/// hold the two views to —that they read into the same values, and that
+/// each packs back to the game byte for byte—.
 ///
 /// The two come out of one read of the game and one set of values on purpose.
 /// They are the same document said in two ways, and the only thing that makes
 /// comparing them mean anything is that neither can be made without the other:
 /// generated apart, it is a matter of time before one is from one run and the
 /// other from another.
-pub fn unpack(game: &Path, exact: &Path, resolved: &Path) -> Result<Vec<PathBuf>> {
+pub fn unpack_views(game: &Path, exact: &Path, resolved: &Path) -> Result<Vec<PathBuf>> {
+    let game = read_game(game)?;
+    let mut written = write_view(&game, exact, View::Exact)?;
+    written.extend(crate::lcf::as_resolved(|| {
+        write_view(&game, resolved, View::Resolved)
+    })?);
+    written.sort();
+    Ok(written)
+}
+
+/// The game's database, tree and maps, read once.
+fn read_game(game: &Path) -> Result<Game> {
     let ldb = read_doc(&in_any_case(game, "RPG_RT.ldb")?)?;
     let lmt = read_doc(&in_any_case(game, "RPG_RT.lmt")?)?;
 
@@ -136,20 +165,13 @@ pub fn unpack(game: &Path, exact: &Path, resolved: &Path) -> Result<Vec<PathBuf>
         };
         maps.push((stem, header, data));
     }
-    let game = Game {
+    Ok(Game {
         db_header,
         db,
         tree_header,
         tree,
         maps,
-    };
-
-    let mut written = write_view(&game, exact, View::Exact)?;
-    written.extend(crate::lcf::as_resolved(|| {
-        write_view(&game, resolved, View::Resolved)
-    })?);
-    written.sort();
-    Ok(written)
+    })
 }
 
 /// A game in memory, read once and written out once per view.
@@ -573,9 +595,9 @@ pub fn read_map(path: &Path) -> Result<Map> {
 /// omit it; and there is no field an editor writes at its default that the
 /// resolved view would lose, because the format does not write one: a game
 /// with such a chunk would not come back byte for byte from its exact dump
-/// either, which `round_trip` checks on every import. The chunks the schema
-/// does not name go into the resolved view too when there are any
-/// (`schema_struct!`), so nothing is lost there either.
+/// either, which the corpus tests check (`tests/directory_dump.rs`). The
+/// chunks the schema does not name go into the resolved view too when there
+/// are any (`schema_struct!`), so nothing is lost there either.
 ///
 /// Until 2026-12-12 it refused the resolved view, reasoning that packing it
 /// would write every chunk; the writer never worked that way, and that day
@@ -616,68 +638,6 @@ pub fn pack(dump: &Path, out: &Path) -> Result<Vec<PathBuf>> {
 
     written.sort();
     Ok(written)
-}
-
-/// **Whether the exact dump `exact` writes back `game`'s binaries byte for
-/// byte**: packs it into `again` —emptied first, and removed once they
-/// compare equal— and compares every `.ldb`, `.lmt` and `.lmu` of the two by
-/// their name in lowercase: the original's case is its author's, and `pack`
-/// writes its own. A file that differs, or that only one of them has, is the
-/// error, with which.
-///
-/// It is what makes a dump the game and not an approximate reading of it: a
-/// field the schema reads wrong shows here and nowhere else. On an error
-/// `again` stays, to compare by hand.
-pub fn round_trip(game: &Path, exact: &Path, again: &Path) -> Result<()> {
-    if again.exists() {
-        std::fs::remove_dir_all(again)?;
-    }
-    pack(exact, again)?;
-    let files = |dir: &Path| -> Result<std::collections::BTreeMap<String, PathBuf>> {
-        let mut found = std::collections::BTreeMap::new();
-        for ext in ["ldb", "lmt", "lmu"] {
-            for p in by_extension(dir, ext)? {
-                let name = p
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_lowercase())
-                    .unwrap_or_default();
-                found.insert(name, p);
-            }
-        }
-        Ok(found)
-    };
-    let (before, after) = (files(game)?, files(again)?);
-    if before.is_empty() {
-        return error(format!("{}: it has no RPG Maker files", game.display()));
-    }
-    let mut different = Vec::new();
-    for (name, path) in &before {
-        if let Some(other) = after.get(name) {
-            if std::fs::read(path)? != std::fs::read(other)? {
-                different.push(name.as_str());
-            }
-        }
-    }
-    let only = |a: &std::collections::BTreeMap<String, PathBuf>,
-                b: &std::collections::BTreeMap<String, PathBuf>| {
-        a.keys()
-            .filter(|n| !b.contains_key(*n))
-            .cloned()
-            .collect::<Vec<String>>()
-    };
-    let (missing, extra) = (only(&before, &after), only(&after, &before));
-    if different.is_empty() && missing.is_empty() && extra.is_empty() {
-        std::fs::remove_dir_all(again)?;
-        return Ok(());
-    }
-    error(format!(
-        "{} does not come back byte for byte from {} (packed into {}): of {} files, \
-         different {different:?}, missing {missing:?}, extra {extra:?}",
-        game.display(),
-        exact.display(),
-        again.display(),
-        before.len()
-    ))
 }
 
 /// The sections back into one object. `database.json` carries the scalars; a

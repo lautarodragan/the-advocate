@@ -7,24 +7,23 @@ it does one thing only: copy somebody else's shape. **It is a library**:
     let doc = ditto::file::read(&bytes)?;          // one file, to a Document
     let bytes = ditto::file::write(&doc)?;         // and back
 
-    ditto::dump::unpack(game, exact, resolved)?;   // a whole game, to a tree
+    ditto::dump::unpack(game, resolved)?;          // a whole game, to a tree
     ditto::dump::pack(resolved, game_again)?;      // and back, from either view
-    ditto::dump::round_trip(game, exact, again)?;  // and whether it came back
 
     let schema = ditto::describe::to_json();       // the schema, as data
 
 `file` does one file, which serde turns into one JSON. `dump` does a whole
 game as **a tree of files**, which is what one wants in order to keep it in a
 repository; that layout has [its own
-section](#a-game-as-a-directory-and-not-one-big-json). `unpack` writes that tree
-**twice, in one run**, in the two views of [the next
-section](#two-views-of-the-same-document). `describe` is what the exact dump
-does not carry and a reader of it needs: see
+section](#a-game-as-a-directory-and-not-one-big-json). The tree has the two
+views of [the next section](#two-views-of-the-same-document): `unpack` writes
+the resolved one, and `unpack_views` both, in one run. `describe` is what the
+exact dump does not carry and a reader of it needs: see
 [below](#the-schema-is-published-as-data).
 
 The command a person runs is `advocate`, in the-advocate's
-`rm2k-snes/advocate/`: `advocate import` is `unpack` and `round_trip` over a
-game, a directory or a `.zip`, into a project's dump, and `advocate export`
+`rm2k-snes/advocate/`: `advocate import` is `unpack` over a game, a
+directory or a `.zip`, into a project's dump, and `advocate export`
 is `pack` from either view into a game's directory, with the database's lists
 made contiguous: a dump written by hand can skip ids, and RPG_RT does not open
 a list with holes. Until 2026-11-27 Ditto had a binary of its own, `ditto`, with
@@ -55,10 +54,18 @@ opens its game in RPG Maker with `advocate export` straight from it. Until
 write every chunk; measured that day over every game of the corpus, each
 resolved view packed gives what its exact dump packs.
 
-**`unpack` writes both or neither**, which is why it takes two output
-directories and not one. They are the same document said in two ways, and what
-makes comparing them mean anything is that there is no way to have one from one
-run and the other from another.
+**`unpack` writes the resolved view, which is what a project keeps**, and
+packs back. **`unpack_views` writes both or neither**, which is why it takes
+two output directories and not one: it is for the tests that hold the views to
+being one document, and they are the same document said in two ways only if
+there is no way to have one from one run and the other from another. An exact
+dump nobody writes out of a game any more: it is written by hand —the test
+game's source is one— and read. Until 2026-12-12 `unpack` wrote both, and a
+project kept the exact dump in `build/exact/` to check that it packed back to
+the game byte for byte (`round_trip`, on every `advocate import`); once `pack`
+wrote the same bytes from the resolved view, nothing else read it, and taro's,
+that day: no exact dump, and the round trip a test —the test game's in
+`advocate`'s `export.rs`, and `tests/directory_dump.rs` here, over a corpus—.
 
 Both come out of the same `Serialize` impls and the same defaults —`src/lcf.rs`,
 `as_resolved`— for the same reason: two serializers could say different things
