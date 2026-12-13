@@ -533,20 +533,15 @@ impl Game {
     pub fn read(game_dir: &Path, project: &Project, boot: i32) -> Result<Game> {
         let dump_path = dump_dir(game_dir, project)?;
         let this_game = dump_path == project.data()?;
-        let dump = Dump::open(&dump_path)?;
-        let starts = if this_game {
-            crate::start::starts(&dump)?
-        } else {
-            BTreeMap::new()
-        };
-        // The start of the map the cartridge boots on, if it brings one,
-        // goes in a dump of its own, which every stage is handed from here
-        // on: see `start::with_start`.
-        let dump_path = crate::start::with_start(
-            &dump_path,
-            starts.get(&boot),
-            &project.build().join("start"),
-        )?;
+        // `[debug] start`, when the cartridge boots on its map, goes in a
+        // dump of its own, which every stage is handed from here on: see
+        // `start::with_start`. Only over the project's own dump: another
+        // game's has no debug map.
+        let start = project
+            .debug_start()?
+            .filter(|s| this_game && s.map == i64::from(boot));
+        let dump_path =
+            crate::start::with_start(&dump_path, start.as_ref(), &project.build().join("start"))?;
         let dump = Dump::open(&dump_path)?;
         let picture_sizes = crate::pictures::sizes(game_dir);
         let db = database(&dump, &picture_sizes)?;

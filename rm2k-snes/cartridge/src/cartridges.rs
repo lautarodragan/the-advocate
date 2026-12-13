@@ -14,7 +14,7 @@
 //! that changes which maps go in makes the cartridge stale only if the list
 //! travels expanded.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -117,8 +117,8 @@ pub struct Cartridges {
     pub with_debug_map: bool,
     /// None in a game that has no debug map.
     pub debug_map: Option<i64>,
-    /// Whether the debug map brings a `start`, the tree's start position on
-    /// itself: then, with the map in, the cartridges that start where the
+    /// Whether the project has a `[debug] start`, the start position on the
+    /// debug map: then, with the map in, the cartridges that start where the
     /// game does boot on it —see `read_cartridge`— and no page takes the
     /// hero there.
     pub debug_map_starts: bool,
@@ -134,10 +134,10 @@ pub struct Cartridges {
     pub cartridges: Vec<Cartridge>,
     excluded_cases: BTreeSet<String>,
     /// `[cases] real_game`, which a project with cases has: page 0 without
-    /// the debug map, or with one that brings its `start`.
+    /// the debug map, or with a `[debug] start`.
     pub real_game: Option<String>,
-    /// `[cases] debug_map_entry`: page 0 with a debug map that brings no
-    /// `start`, a page that teleports there.
+    /// `[cases] debug_map_entry`: page 0 with a debug map and no
+    /// `[debug] start`, a page that teleports there.
     pub debug_map_entry: Option<String>,
     /// The program that builds: the converter, the bank packing and the
     /// assembler are its code, so the fingerprint hashes it. The running
@@ -179,13 +179,10 @@ fn entries(directory: &Path) -> Result<Vec<String>, String> {
 pub const FIRST_NEW_MAP: i64 = 1000;
 
 /// The maps of the dump the game does not have —the port added them, in
-/// `data/`, with their node in its tree—: `{id: whether it brings a
-/// start}`, from [`FIRST_NEW_MAP`] on. A map below it is the game's, edited
-/// or not; one from it on, the debug map. Its `start`, a field of ours in
-/// the map's JSON, is checked by the converter (`game.rs` in
-/// `rm2k-snes-convert`); this only looks whether it is there.
-fn new_maps(dump: &Dump, tree: &TreeMap) -> Result<BTreeMap<i64, bool>, String> {
-    let mut found = BTreeMap::new();
+/// `data/`, with their node in its tree—, from [`FIRST_NEW_MAP`] on. A map
+/// below it is the game's, edited or not; one from it on, the debug map.
+fn new_maps(dump: &Dump, tree: &TreeMap) -> Result<BTreeSet<i64>, String> {
+    let mut found = BTreeSet::new();
     for path in dump.map_files().map_err(|e| e.0)? {
         let entry = path
             .file_name()
@@ -206,7 +203,7 @@ fn new_maps(dump: &Dump, tree: &TreeMap) -> Result<BTreeMap<i64, bool>, String> 
                 path.display()
             ));
         }
-        found.insert(id, read_json(&path)?.get("start").is_some());
+        found.insert(id);
     }
     Ok(found)
 }
@@ -230,7 +227,8 @@ impl Cartridges {
         let test_maps = p.ints(&["maps", "test"])?;
 
         // The debug map is the only new map: it comes from there and not from
-        // the project file so as not to write the number twice. A game that
+        // the project file so as not to write the number twice (`[debug] start`
+        // names it too, and is checked against it below). A game that
         // has none has no new maps at all, and then it cannot ask for it.
         // The tree comes from Ditto's reader, into the schema's types: this
         // crate keeps no model of the dump.
@@ -243,11 +241,35 @@ impl Cartridges {
                 "the debug map is the only map of the dump in {} from {FIRST_NEW_MAP} on, and there are {}: {:?}",
                 p.data()?.display(),
                 new.len(),
-                new.keys().collect::<Vec<_>>()
+                new
             ));
         }
-        let debug_map = new.keys().next().copied();
-        let debug_map_starts = new.values().any(|starts| *starts);
+        let debug_map = new.first().copied();
+        // Where "New Game" lands while the debug map is in: `[debug] start`,
+        // which only the debug map may be —it is the one map the game has not
+        // got, and the release boots on it—. Its map is written beside the
+        // map's own number on purpose, in RM2k's shape of a start position,
+        // and this keeps the two the same.
+        let debug_start = p.debug_start()?;
+        if let Some(start) = debug_start {
+            if Some(start.map) != debug_map {
+                return Err(match debug_map {
+                    Some(m) => format!(
+                        "{}: [debug] start is on map {}, and only the debug map, {m}, can start \
+                         the game while it is in the cartridge",
+                        p.file().display(),
+                        start.map
+                    ),
+                    None => format!(
+                        "{}: [debug] start, and the game has no debug map: a map of {} from \
+                         {FIRST_NEW_MAP} on",
+                        p.file().display(),
+                        p.data()?.display()
+                    ),
+                });
+            }
+        }
+        let debug_map_starts = debug_start.is_some();
         if let (true, Some(m)) = (with_debug_map, debug_map) {
             added_maps.push(m);
         }
@@ -293,23 +315,23 @@ impl Cartridges {
             }
             (None, None)
         };
-        // How "New Game" reaches the debug map: its own `start`, or a page 0
+        // How "New Game" reaches the debug map: `[debug] start`, or a page 0
         // that teleports there. Both would take it there twice; neither, not
         // at all.
         if with_debug_map {
             match (debug_map_starts, &debug_map_entry) {
                 (true, Some(entry)) => {
                     return Err(format!(
-                        "{}: the debug map brings its `start`, and [cases] debug_map_entry = \
+                        "{}: [debug] start is on the debug map, and [cases] debug_map_entry = \
                          {entry:?} would take the hero there a second time: one of the two",
                         p.file().display()
                     ))
                 }
                 (false, None) => {
                     return Err(format!(
-                        "{}: the debug map has no way in: a `start` in its JSON, the tree's \
-                         start position on itself, or [cases] debug_map_entry, a page that \
-                         teleports there",
+                        "{}: the debug map has no way in: [debug] start = {{ map = M, x = X, \
+                         y = Y }}, where \"New Game\" lands while it is in, or [cases] \
+                         debug_map_entry, a page that teleports there",
                         p.file().display()
                     ))
                 }
@@ -463,7 +485,7 @@ impl Cartridges {
                 WordOrList::List => Some(p.strings(&key("cases"))?),
             }
         };
-        // **The debug map's `start` is the game's start position**, as in
+        // **`[debug] start` is the game's start position**, as in
         // RM2k's editor, where moving the party's start is how one plays
         // from a room of one's own: so a cartridge that starts where the
         // game does, and carries the map, boots on it, and the map it
