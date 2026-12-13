@@ -103,6 +103,9 @@ EXCEPTIONS.add("test-game/src/maps/Map0073.json")
 # And the pageant, map 74, whose throng under the banner wears People3's
 # too.
 EXCEPTIONS.add("test-game/src/maps/Map0074.json")
+# And the monitor, map 86, whose sixth onlooker wears People3's to take a
+# sprite palette of its own.
+EXCEPTIONS.add("test-game/src/maps/Map0086.json")
 
 # Files that are not text, or that are not ours: the pictures, the test
 # game's music and sounds, and the lock.
