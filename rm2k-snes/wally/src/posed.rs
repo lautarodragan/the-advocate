@@ -30,7 +30,7 @@
 //! graphic, and turning toward the hero, which swaps the row's tile for the
 //! turn slot's.
 
-use crate::events::{unbaked, Event, BAKED_SUFFIX, LAYER_BELOW, LAYER_SAME, UPPER_BASE};
+use crate::events::{translucent_name, unbaked, Event, LAYER_BELOW, LAYER_SAME, UPPER_BASE};
 use crate::fail::Result;
 use crate::moves::ScannedPage;
 use crate::pieces::{reached, Commons};
@@ -548,7 +548,7 @@ pub(crate) fn why_not(
         return Ok(Err("a page puts it above the hero"));
     }
     for (_, (name, _, _)) in &drawn {
-        if name.contains(&format!("{BAKED_SUFFIX}:")) {
+        if translucent_name(name) {
             return Ok(Err("it is translucent"));
         }
         let base = unbaked(name);

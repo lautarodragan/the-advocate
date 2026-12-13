@@ -16,6 +16,8 @@ use std::collections::BTreeMap;
 /// the map and the cell after it.
 pub const BAKED_SUFFIX: &str = "~horneado";
 
+pub use crate::sprites::split::{mixed, MIXED_SUFFIX};
+
 /// The first tile id of the upper layer.
 pub const UPPER_BASE: i32 = 10000;
 
@@ -135,12 +137,22 @@ pub fn tile_name(chipset: &str, index: i32) -> String {
     format!("{TILE_PREFIX}{chipset}:{index}")
 }
 
-/// A baked CharSet's name without where it stands: what it draws.
+/// A baked CharSet's name without where it stands, or a mixed one's
+/// without its suffix: what it draws.
 pub fn unbaked(name: &str) -> &str {
-    match name.find(&format!("{BAKED_SUFFIX}:")) {
+    match name
+        .find(&format!("{BAKED_SUFFIX}:"))
+        .or_else(|| name.find(MIXED_SUFFIX))
+    {
         Some(at) => &name[..at],
         None => name,
     }
+}
+
+/// Whether a graphic's name is a translucent page's that the port does not
+/// draw opaque: baked against its cell, or mixed by the console.
+pub fn translucent_name(name: &str) -> bool {
+    name.contains(&format!("{BAKED_SUFFIX}:")) || name.contains(MIXED_SUFFIX)
 }
 
 /// Whether a graphic is a translucent CharSet blended against the cell it

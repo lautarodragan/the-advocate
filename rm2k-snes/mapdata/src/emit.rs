@@ -5130,6 +5130,23 @@ fn timer_and_case(out: &mut Inc, r: &Emit) {
         });
         out.words("pic_lent_table", hex4(lent));
     }
+    // Whether the console mixes some of a map's characters with the colour
+    // math, one byte per map, only in a cartridge where one does: the
+    // runtime turns the math on for them only if this table is there. See
+    // `bush_blend` in terrain_steps.s.
+    if r.maps
+        .iter()
+        .any(|m| m.sprite.as_ref().is_some_and(|s| s.mixed))
+    {
+        out.bytes(
+            "mixed_table",
+            hex2(
+                r.maps
+                    .iter()
+                    .map(|m| i64::from(m.sprite.as_ref().is_some_and(|s| s.mixed))),
+            ),
+        );
+    }
     // And what each map forbids, one byte per map: `map_access_enter`
     // writes it over the permissions when the map is entered.
     out.bytes(

@@ -316,6 +316,10 @@ pub struct Translucent {
 /// The suffixes the port's made-up graphics carry: see `wally`'s
 /// `sheets.rs`, which draws them.
 pub const BAKED_SUFFIX: &str = "~horneado";
+/// The suffix of a translucent CharSet the console mixes with its colour
+/// math: the drawing as it is, counted as another graphic so that it gets
+/// a palette of 4 to 7. See [`crate::colour_math`].
+pub const MIXED_SUFFIX: &str = "~mixed";
 pub const DITHER_SUFFIX: &str = "~trama";
 pub const COPY_SUFFIX: &str = "~aparte";
 pub const TILE_PREFIX: &str = "@tile:";
@@ -335,6 +339,18 @@ pub fn decorate_translucent(t: &Translucent, name: &str, map_id: i32, x: i32, y:
         return format!("{name}{DITHER_SUFFIX}");
     }
     format!("{name}{BAKED_SUFFIX}:{map_id}:{x}:{y}")
+}
+
+/// The name of a translucent page the console mixes —see
+/// [`crate::colour_math`]—, which only those `decorate_translucent` would
+/// bake become: one drawn opaque by the project, or dithered, stays so.
+fn decorate_mixed(t: &Translucent, name: &str, map_id: i32, x: i32, y: i32) -> String {
+    let baked = decorate_translucent(t, name, map_id, x, y);
+    if baked.contains(&format!("{BAKED_SUFFIX}:")) {
+        format!("{name}{MIXED_SUFFIX}")
+    } else {
+        baked
+    }
 }
 
 /// The game, read once.
@@ -797,6 +813,28 @@ impl Game {
     /// with the translucent pages' graphics decorated.
     pub fn map(&self, id: i32) -> Result<GameMap> {
         let raw = self.raw_map(id)?;
+        let map = self.decorated(id, &raw, &crate::colour_math::mixed_events(&raw));
+        // A map with a veil leaves the colour math to it —see veil.s in the
+        // runtime—, and its translucent events baked. Only where the veil is
+        // sure to be drawn, a map without a panorama of its own: with one,
+        // whether the veil goes is Wally's —`veil_fate`—, and most leave it
+        // out. If one draws it, the veil takes the math while it is up and
+        // they are drawn opaque meanwhile.
+        if map.events.iter().any(|e| {
+            e.pages
+                .iter()
+                .any(|p| p.character_name.ends_with(MIXED_SUFFIX))
+        }) && !panorama_of_its_own(&raw)
+            && crate::pictures::veil_for_map(&self.game_dir, &map)?.is_some()
+        {
+            return Ok(self.decorated(id, &raw, &BTreeSet::new()));
+        }
+        Ok(map)
+    }
+
+    /// Map `id` out of its `raw` dump, the translucent pages of the events
+    /// in `mixed` named to be mixed and the rest baked.
+    fn decorated(&self, id: i32, raw: &schema::Map, mixed: &BTreeSet<i32>) -> GameMap {
         let dropped = self.dropped.get(&id);
         let mut events: Vec<&schema::Event> = raw
             .events
@@ -818,7 +856,11 @@ impl Game {
                         .map(|p| {
                             let mut name = p.character_name.clone();
                             if p.translucent && !name.is_empty() {
-                                name = decorate_translucent(&self.translucent, &name, id, e.x, e.y);
+                                name = if mixed.contains(&e.id) {
+                                    decorate_mixed(&self.translucent, &name, id, e.x, e.y)
+                                } else {
+                                    decorate_translucent(&self.translucent, &name, id, e.x, e.y)
+                                };
                             }
                             Page {
                                 id: p.id,
@@ -839,7 +881,7 @@ impl Game {
                 }
             })
             .collect();
-        Ok(GameMap {
+        GameMap {
             id,
             chipset_id: raw.chipset_id,
             width: raw.width,
@@ -847,7 +889,7 @@ impl Game {
             scroll_type: raw.scroll_type.to_i32(),
             events,
             twins: self.twins.get(&id).cloned().unwrap_or_default(),
-        })
+        }
     }
 
     /// The translucent pages of the events the RAM's trim left out of map

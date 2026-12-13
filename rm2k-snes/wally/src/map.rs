@@ -31,7 +31,10 @@ use crate::sprites::extras::{
 };
 use crate::sprites::npc::{map_poses, pin_walkers, pose_facings, Graphic, Npc, NPC_MAX};
 use crate::sprites::share::{share_slots, Sharer, SHARED_MAX};
-use crate::sprites::split::{drawable_npcs, join_two, Ask, TILE_PREFIX};
+use crate::sprites::split::{
+    deal_mixed, drawable_npcs, fit_mixed, join_two, palette_mixed, Ask, Joined, MIXED_FIRST,
+    TILE_PREFIX,
+};
 use crate::stage::Files;
 use crate::substitutions::{substitute, Answer as SubstitutionAnswer, Triple};
 use adeleine::{lab_distance, Color};
@@ -1459,6 +1462,10 @@ pub struct Objects {
     pub shared: Option<SharedObjects>,
     /// The cache of slots, if the map needed one.
     pub cache: Option<CacheObjects>,
+    /// Whether the console mixes some of its characters with the colour
+    /// math: they are in palettes 4 to 7 and nobody opaque is. See
+    /// `fit_mixed` in the split.
+    pub mixed: bool,
 }
 
 /// The cache of slots, as the console reads it: see
@@ -3236,7 +3243,14 @@ fn convert_with(
             .collect()
     };
     let sheets = drawer.sheets().clone();
-    let ask = |cap: usize| Ask {
+    // The translucent graphics the console mixes keep palettes of their
+    // own, in 4 to 7: see `fit_mixed` in the split. Only if the map draws one.
+    let mut apart = npcs0
+        .iter()
+        .flat_map(Npc::keys)
+        .chain(request.route_graphics.iter().cloned())
+        .any(|k| crate::events::mixed(&k));
+    let ask = |cap: usize, apart: bool| Ask {
         sheets: &sheets,
         leaders: &leaders,
         cap,
@@ -3248,6 +3262,7 @@ fn convert_with(
         weights: &request.weights,
         masks: &mask_keys,
         yielding: &yielding,
+        mixed_apart: apart,
     };
     // All eight palettes, or seven in a map that shows battle animations:
     // the box needs a whole one. Unless the timer does not fit with seven.
@@ -3256,7 +3271,8 @@ fn convert_with(
     } else if timer.is_empty() {
         OBJ_PALETTES - 1
     } else {
-        let d = drawable_npcs(&ask(OBJ_PALETTES - 1), npcs0.clone()).map_err(|b| Bad::new(b.0))?;
+        let d = drawable_npcs(&ask(OBJ_PALETTES - 1, apart), npcs0.clone())
+            .map_err(|b| Bad::new(b.0))?;
         notes.extend(d.notes.into_iter().map(note));
         let mut clone = d.split.palettes.clone();
         if first_place(&mut clone, &d.split.leader_owned, &timer, OBJ_PALETTES - 1).is_none() {
@@ -3265,7 +3281,53 @@ fn convert_with(
             OBJ_PALETTES - 1
         }
     };
-    let d = drawable_npcs(&ask(palette_cap), npcs0.clone()).map_err(|b| Bad::new(b.0))?;
+    let mut d =
+        drawable_npcs(&ask(palette_cap, apart), npcs0.clone()).map_err(|b| Bad::new(b.0))?;
+    // The opaque characters into four palettes, and the mixed ones into
+    // what 4 to 7 leave; or, if they do not fit, the split again with
+    // everyone together, and the translucent ones drawn opaque.
+    let baked_keys_of = |npcs: &[Npc]| -> BTreeSet<Key> {
+        npcs.iter()
+            .filter(|n| baked.contains_key(&n.event))
+            .map(|n| (n.charset.clone(), n.index))
+            .collect()
+    };
+    if apart {
+        let keep = baked_keys_of(&d.npcs);
+        match fit_mixed(&ask(palette_cap, true), &mut d.split, palette_cap, &keep)
+            .map_err(|b| Bad::new(b.0))?
+        {
+            Ok(joins) => {
+                for (joined, mixed) in &joins {
+                    notes.push(joined_note(
+                        id,
+                        joined,
+                        if *mixed {
+                            "two sprite palettes of translucent events the colour math mixes share \
+                             one to fit in 4 to 7"
+                        } else {
+                            "two sprite palettes share one to leave 4 to 7 to the translucent \
+                             events the colour math mixes"
+                        },
+                    ));
+                }
+            }
+            Err(why) => {
+                notes.push(lost(
+                    "translucent-drawn-opaque",
+                    vec![],
+                    format!(
+                        "  map {id}: WARNING, its translucent events that move are drawn opaque: \
+                         the colour math wants them in sprite palettes 4 to 7 and everyone else \
+                         in 0 to 3, and {why}"
+                    ),
+                ));
+                apart = false;
+                d = drawable_npcs(&ask(palette_cap, false), npcs0.clone())
+                    .map_err(|b| Bad::new(b.0))?;
+            }
+        }
+    }
     notes.extend(d.notes.iter().cloned().map(note));
     for joined in &d.blended_joins {
         let names = |keys: &[Key]| {
@@ -3292,6 +3354,27 @@ fn convert_with(
     }
     let mut split = d.split;
     let mut npcs = d.npcs;
+    // The mixed ones to 4 to 7, before anything counts the palettes the
+    // characters leave. The joins for the pictures and for the inn's gold
+    // window are not tried on such a map: they would join an opaque pair
+    // that frees nothing above the fourth.
+    let mixing = apart && (0..split.palettes.len()).any(|n| palette_mixed(&split, n));
+    if mixing {
+        deal_mixed(&mut split);
+        let mut names: Vec<String> = split
+            .palette_of
+            .iter()
+            .filter(|(k, _)| crate::events::mixed(k))
+            .map(|(k, n)| format!("{}:{} in {n}", crate::events::unbaked(&k.0), k.1))
+            .collect();
+        names.sort();
+        notes.push(note(format!(
+            "  map {id}: {} translucent graphic(s) mixed by the colour math in sprite palettes 4 \
+             to 7: {}",
+            names.len(),
+            names.join(", ")
+        )));
+    }
     // An inn's gold window wants a sprite palette above everything else's
     // —see `arrow_obj` in rm2k-snes-mapdata—: the characters', the timer's,
     // the rain's and the sand's, the battle animation's box and the
@@ -3318,7 +3401,7 @@ fn convert_with(
     // that loses least becomes one while they leave too few, each pair
     // within `JOIN_FOR_PICTURES_PERCENT`. What the pictures show is lost
     // whole without it, and the pair loses a shade here and there.
-    if pictures > 0 && request.join_for_pictures {
+    if pictures > 0 && request.join_for_pictures && !mixing {
         let baked_keys: BTreeSet<Key> = npcs
             .iter()
             .filter(|n| baked.contains_key(&n.event))
@@ -3329,7 +3412,7 @@ fn convert_with(
         let mut joining = split.clone();
         let mut said = Vec::new();
         while joining.palettes.len() + box_palette + pictures > OBJ_PALETTES {
-            let Some(joined) = join_two(&ask(palette_cap), &mut joining, &baked_keys)
+            let Some(joined) = join_two(&ask(palette_cap, apart), &mut joining, &baked_keys)
                 .map_err(|b| Bad::new(b.0))?
             else {
                 break;
@@ -3364,15 +3447,15 @@ fn convert_with(
             notes.extend(said);
         }
     }
-    if request.gold_window {
+    if request.gold_window && !mixing {
         let baked_keys: BTreeSet<Key> = npcs
             .iter()
             .filter(|n| baked.contains_key(&n.event))
             .map(|n| (n.charset.clone(), n.index))
             .collect();
         while !leaves_room(split.palettes.len()) {
-            let Some(joined) =
-                join_two(&ask(palette_cap), &mut split, &baked_keys).map_err(|b| Bad::new(b.0))?
+            let Some(joined) = join_two(&ask(palette_cap, apart), &mut split, &baked_keys)
+                .map_err(|b| Bad::new(b.0))?
             else {
                 break;
             };
@@ -4114,6 +4197,7 @@ fn convert_with(
                 &split.leader_owned,
                 &lend_closed,
                 extras_cap,
+                mixing,
             )
             .is_ok_and(|e| {
                 fits_in(
@@ -4168,6 +4252,7 @@ fn convert_with(
         &split.leader_owned,
         &lend_closed,
         extras_cap,
+        mixing,
     ) {
         Ok(e) => e,
         Err(stop) => {
@@ -4336,8 +4421,33 @@ fn convert_with(
         characters: characters.len(),
         shared,
         cache,
+        mixed: mixing,
     });
     Ok(done)
+}
+
+/// The note of a join of two palettes, `why` its start.
+fn joined_note(id: i32, joined: &Joined, why: &str) -> Note {
+    let names = |keys: &[Key]| {
+        keys.iter()
+            .map(|k| format!("{}:{}", k.0, k.1))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    lost(
+        "palette-shared",
+        vec![],
+        format!(
+            "  map {id}: {why}: {} with {}, {} colour(s) lost, {} of their {} shown pixels \
+             ({:.2}%) drawn in another colour",
+            names(&joined.kept),
+            names(&joined.joined),
+            joined.colors_lost,
+            joined.moved,
+            joined.total,
+            100.0 * joined.moved as f64 / joined.total.max(1) as f64
+        ),
+    )
 }
 
 /// What goes at the end of the bank, after the slots: the timer's digits,
@@ -4431,8 +4541,20 @@ fn extras(
     leader_owned: &BTreeSet<usize>,
     lend_closed: &BTreeSet<usize>,
     palette_cap: usize,
+    mixing: bool,
 ) -> std::result::Result<Extras, Note> {
     let mut notes = Vec::new();
+    // On a map the colour math mixes, the timer, the rain and the sand stay
+    // out of 4 to 7, which are mixed while it is on, and open no palette,
+    // which would be the next of 4 to 7: they are lent one of 0 to 3 if
+    // none has room. See `fit_mixed`.
+    let mut avoid = leader_owned.clone();
+    let mut small_cap = palette_cap;
+    if mixing {
+        avoid.extend(MIXED_FIRST..palettes.len());
+        small_cap = palettes.len();
+    }
+    let leader_owned = &avoid;
     let mut timer_at = None;
     if let Some(glyphs) = glyphs {
         match timer_digits(
@@ -4440,7 +4562,7 @@ fn extras(
             &mut tiles,
             &mut palettes,
             leader_owned,
-            palette_cap,
+            small_cap,
             request.rain,
         ) {
             Ok(at) => {
@@ -4478,7 +4600,7 @@ fn extras(
     }
     let mut rain = (0, 0);
     if request.rain {
-        match rain_drops(&mut tiles, &mut palettes, leader_owned, timer_at, palette_cap) {
+        match rain_drops(&mut tiles, &mut palettes, leader_owned, timer_at, small_cap) {
             Some(at) => {
                 let palette = &palettes[at.1];
                 let drawn: Vec<String> = RAIN_COLORS
@@ -4521,7 +4643,7 @@ fn extras(
         };
         let above = request.picture.as_ref().map_or(0, |p| p.palettes)
             + usize::from(request.battle_animation);
-        let cap = palette_cap.min(OBJ_PALETTES.saturating_sub(above));
+        let cap = small_cap.min(OBJ_PALETTES.saturating_sub(above));
         match sand_grains(&mut tiles, &mut palettes, leader_owned, after, cap) {
             Some(at) => {
                 if after.is_none_or(|(b, w)| at.0 != b + w) {
@@ -4758,6 +4880,7 @@ pub fn files(done: &Whole) -> Result<Files> {
                 palette,
             }),
             characters: o.characters,
+            mixed: o.mixed,
             shared: o.shared.clone(),
             cache: o.cache.as_ref().map(|c| answer::Cache {
                 events: c.events.clone(),

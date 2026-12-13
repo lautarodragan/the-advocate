@@ -370,6 +370,12 @@ to = [85, 10, 10, 3]
 [[guide.map]]
 label = "Monitor"
 to = [86, 10, 10, 3]
+# The monitor's six characters and a translucent pinwheel that walks from
+# the grass onto another floor and back, mixed by the colour math:
+# `tests/test_ghost_walk.py`.
+[[guide.map]]
+label = "Ghost walk"
+to = [89, 10, 12, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

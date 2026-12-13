@@ -50,7 +50,9 @@
 //! the tile goes above the hero or its passage is the cell's own: only
 //! those are baked.
 
-use crate::events::{tile_name, unbaked, Event, BAKED_SUFFIX, LAYER_BELOW, LAYER_SAME, UPPER_BASE};
+use crate::events::{
+    tile_name, translucent_name, unbaked, Event, LAYER_BELOW, LAYER_SAME, UPPER_BASE,
+};
 use crate::fail::Result;
 use crate::pieces::LAYER_ABOVE;
 use crate::sheets::Drawer;
@@ -245,7 +247,7 @@ pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Ve
         // looks like or where it stands.
         let commands = !page.commands.is_empty();
         if commands
-            && (!page.name.contains(&format!("{BAKED_SUFFIX}:"))
+            && (!translucent_name(&page.name)
                 || page.layer == LAYER_SAME
                 || page.commands.iter().any(|(code, parameters)| {
                     matches!(*code, ERASE_EVENT | CALL_EVENT)
@@ -320,7 +322,9 @@ pub fn select(drawer: &mut Drawer, events: &[Event], wants: &Wants) -> Result<Ve
         if page.name.starts_with(crate::sprites::split::TILE_PREFIX) {
             continue;
         }
-        let translucent = page.name.contains(&format!("{BAKED_SUFFIX}:"));
+        // A mixed one too: painted, it is blended into every drawing of
+        // the layer's animation, which is what the console's math was for.
+        let translucent = translucent_name(&page.name);
         let name = if translucent {
             unbaked(&page.name)
         } else {

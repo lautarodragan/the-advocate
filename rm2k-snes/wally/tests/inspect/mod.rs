@@ -160,6 +160,7 @@ pub fn split_report(game: &Game, request: &MapRequest, palettes: usize) -> Resul
             weights: &request.weights,
             masks: &Default::default(),
             yielding: &Default::default(),
+            mixed_apart: false,
         },
         npcs,
     )

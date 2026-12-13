@@ -9,7 +9,7 @@
 //! dithered sheet of a translucent one, and the copy with a palette of its
 //! own, which is the same drawing.
 
-use crate::events::{unbaked, BAKED_SUFFIX};
+use crate::events::{unbaked, BAKED_SUFFIX, MIXED_SUFFIX};
 use crate::fail::Result;
 use crate::game::Game;
 use crate::layers::{draw, Drawn};
@@ -79,6 +79,9 @@ impl<'a> Drawer<'a> {
             return Ok(done.clone());
         }
         let done = if let Some(base) = name.strip_suffix(COPY_SUFFIX) {
+            self.draw(base)?
+        } else if let Some(base) = name.strip_suffix(MIXED_SUFFIX) {
+            // The console mixes it: the drawing as it is.
             self.draw(base)?
         } else if let Some(base) = name.strip_suffix(DITHER_SUFFIX) {
             self.draw(base)?.map(|mut sheet| {

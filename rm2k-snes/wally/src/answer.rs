@@ -170,6 +170,11 @@ pub struct Sprite {
     pub characters: usize,
     pub shared: Option<crate::map::SharedObjects>,
     pub cache: Option<Cache>,
+    /// Whether the console mixes some of the characters with the colour
+    /// math, in palettes 4 to 7: see `fit_mixed` in `map.rs`. Left out
+    /// when it does not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mixed: bool,
 }
 
 /// [`Sprite::picture_lent`]: the characters' palette, from the bottom;

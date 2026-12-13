@@ -14,6 +14,16 @@ pub const TILE_PREFIX: &str = "@tile:";
 /// The suffix of a translucent CharSet drawn dithered: it weighs what its
 /// drawing weighs.
 pub const DITHER_SUFFIX: &str = "~trama";
+/// The suffix of a translucent CharSet the console mixes with its colour
+/// math —see `colour_math` in rm2k-snes-convert—: the drawing as it is, in
+/// a sprite palette of 4 to 7. See [`Ask::mixed_apart`].
+pub const MIXED_SUFFIX: &str = "~mixed";
+
+/// Whether a graphic is a translucent CharSet the console mixes: it goes in
+/// a sprite palette of 4 to 7, and nobody opaque shares it.
+pub fn mixed(key: &Key) -> bool {
+    key.0.contains(MIXED_SUFFIX)
+}
 
 /// A map from characters to palettes that remembers the order each one was
 /// first given one, which is the order the timer's candidates are looked
@@ -128,6 +138,23 @@ pub struct Ask<'a> {
     /// character, which walks or talks, is not one of them: Dooms 2's map
     /// 1, where the party is chosen among ghosts, lent them before.
     pub yielding: &'a BTreeSet<Key>,
+    /// Whether the graphics the console mixes —[`mixed`]— keep palettes
+    /// apart from everyone else's: they go in 4 to 7, which the colour math
+    /// reaches, and nobody opaque may be in one of those. See
+    /// [`fit_mixed`] and [`deal_mixed`], which bring them there.
+    pub mixed_apart: bool,
+}
+
+/// The first sprite palette the colour math reaches.
+pub const MIXED_FIRST: usize = 4;
+
+/// Whether palette `number` of `split` holds a mixed graphic: see
+/// [`Ask::mixed_apart`]. Not one that only shares the leaders' slot.
+pub fn palette_mixed(split: &Split, number: usize) -> bool {
+    split
+        .palette_of
+        .iter()
+        .any(|(k, n)| n == number && !split.own.contains(k) && mixed(k))
 }
 
 struct Splitter<'a> {
@@ -146,8 +173,11 @@ impl Splitter<'_> {
     fn merges(&self, key: &Key) -> Result<bool> {
         let image = sheet(self.ask.sheets, &key.0)?;
         let (palette, _, _) = character_palette(image, key.1, None, self.ask.poses.get(key))?;
-        Ok(self.split.palettes.iter().any(|existing| {
-            existing.len() + palette.iter().filter(|c| !existing.contains(c)).count() <= OBJ_COLORS
+        let apart = self.ask.mixed_apart;
+        Ok(self.split.palettes.iter().enumerate().any(|(n, existing)| {
+            !(apart && palette_mixed(&self.split, n))
+                && existing.len() + palette.iter().filter(|c| !existing.contains(c)).count()
+                    <= OBJ_COLORS
         }))
     }
 
@@ -172,9 +202,29 @@ impl Splitter<'_> {
         }
         let image = sheet(self.ask.sheets, &key.0)?;
         let (palette, _, _) = character_palette(image, key.1, None, self.ask.poses.get(key))?;
+        // Apart, a mixed graphic only goes with mixed ones, and may open a
+        // palette while 4 to 7 have one; an opaque one goes with opaque
+        // ones, and opens them as it always did: `colour_math` joins them
+        // down to four after the split.
+        let apart = self.ask.mixed_apart;
+        let is_mixed = mixed(key);
+        let classes: Vec<bool> = (0..self.split.palettes.len())
+            .map(|n| palette_mixed(&self.split, n))
+            .collect();
+        let same = |n: usize| !apart || classes[n] == is_mixed;
+        let cap = if apart && is_mixed {
+            self.cap.saturating_sub(MIXED_FIRST)
+        } else {
+            self.cap
+        };
+        let opened = if apart {
+            classes.iter().filter(|&&c| c == is_mixed).count()
+        } else {
+            self.split.palettes.len()
+        };
         let s = &mut self.split;
         for number in 0..s.palettes.len() {
-            if s.leader_owned.contains(&number) && !leader {
+            if (s.leader_owned.contains(&number) && !leader) || !same(number) {
                 continue;
             }
             let mut union = s.palettes[number].clone();
@@ -185,7 +235,7 @@ impl Splitter<'_> {
                 return Ok(true);
             }
         }
-        if force || s.palettes.len() < self.cap {
+        if force || opened < cap {
             if leader {
                 s.leader_owned.insert(s.palettes.len());
             }
@@ -200,7 +250,7 @@ impl Splitter<'_> {
             .palettes
             .iter()
             .enumerate()
-            .any(|(n, p)| !s.leader_owned.contains(&n) && !p.is_empty())
+            .any(|(n, p)| !s.leader_owned.contains(&n) && !p.is_empty() && same(n))
         {
             return Ok(false); // the console overwrites the leaders' with theirs
         }
@@ -232,10 +282,18 @@ impl Splitter<'_> {
             let image = sheet(self.ask.sheets, &key.0)?;
             let (_, _, mapping) = character_palette(image, key.1, None, self.ask.poses.get(&key))?;
             let counts = sprite_colors(image, key.1, self.ask.poses.get(&key));
+            let apart = self.ask.mixed_apart;
+            let is_mixed = mixed(&key);
+            let classes: Vec<bool> = (0..self.split.palettes.len())
+                .map(|n| palette_mixed(&self.split, n))
+                .collect();
             let s = &mut self.split;
             let mut best: Option<(u64, usize)> = None;
             for (number, existing) in s.palettes.iter().enumerate() {
-                if s.leader_owned.contains(&number) || existing.is_empty() {
+                if s.leader_owned.contains(&number)
+                    || existing.is_empty()
+                    || (apart && classes[number] != is_mixed)
+                {
                     continue;
                 }
                 let cost: u64 = counts
@@ -480,9 +538,12 @@ fn split_npcs(ask: &Ask, npcs: Vec<Npc>, yielding_last: bool) -> Result<Drawable
     // The timer before the tiles: it is on screen always, and a tile goes
     // in only while it fits.
     if !ask.timer_colors.is_empty() {
+        let mixed: Vec<bool> = (0..sp.split.palettes.len())
+            .map(|n| ask.mixed_apart && palette_mixed(&sp.split, n))
+            .collect();
         let s = &mut sp.split;
         for number in 0..s.palettes.len() {
-            if s.leader_owned.contains(&number) {
+            if s.leader_owned.contains(&number) || mixed[number] {
                 continue;
             }
             let mut union = s.palettes[number].clone();
@@ -568,7 +629,11 @@ fn split_npcs(ask: &Ask, npcs: Vec<Npc>, yielding_last: bool) -> Result<Drawable
         type Cost = (bool, f64, Key);
         let mut best: Option<(Cost, Key, usize, usize, Vec<Color>)> = None;
         for (key, n) in s.palette_of.iter() {
-            if s.leader_owned.contains(&n) || singles[&n] != 1 || key.0.starts_with(TILE_PREFIX) {
+            if s.leader_owned.contains(&n)
+                || singles[&n] != 1
+                || key.0.starts_with(TILE_PREFIX)
+                || (ask.mixed_apart && mixed(key))
+            {
                 continue;
             }
             let foreign = !ask.only_here.contains(key);
@@ -798,6 +863,101 @@ pub fn join_two(ask: &Ask, split: &mut Split, keep: &BTreeSet<Key>) -> Result<Op
     }))
 }
 
+/// Brings a split done with [`Ask::mixed_apart`] to what the colour math
+/// needs: **the opaque characters in four palettes**, 0 to 3, and the
+/// mixed ones in what is left of 4 to 7 under `cap` —the battle
+/// animation's box takes a whole one, and the console turns the math off
+/// while it draws—. Each time one side has too many, **the pair of its
+/// palettes that loses least becomes one**, as [`join_two`] chooses it,
+/// and the answer says each join, `true` for a pair of mixed ones. A
+/// palette with a character in `keep` —baked into the background— is
+/// never joined. `Err` with why when no pair is left before they fit: the
+/// caller splits again with everyone together.
+///
+/// taro's, on 2026-12-13, after the measurement in
+/// `translucent-events-that-move-are-baked-opaque`: on thirteen of the
+/// eighteen maps the opaque side joins one to three pairs, and the
+/// converter's log says what each one costs.
+pub fn fit_mixed(
+    ask: &Ask,
+    split: &mut Split,
+    cap: usize,
+    keep: &BTreeSet<Key>,
+) -> Result<std::result::Result<Vec<(Joined, bool)>, String>> {
+    let mut joins = Vec::new();
+    loop {
+        let classes: Vec<bool> = (0..split.palettes.len())
+            .map(|n| palette_mixed(split, n))
+            .collect();
+        let mixed = classes.iter().filter(|&&c| c).count();
+        let opaque = classes.len() - mixed;
+        let side = if opaque > MIXED_FIRST {
+            false
+        } else if MIXED_FIRST + mixed > cap {
+            true
+        } else {
+            return Ok(Ok(joins));
+        };
+        // The other side's characters are kept out of the join.
+        let mut kept = keep.clone();
+        kept.extend(
+            split
+                .palette_of
+                .iter()
+                .filter(|(k, _)| crate::sprites::split::mixed(k) != side)
+                .map(|(k, _)| k.clone()),
+        );
+        match join_two(ask, split, &kept)? {
+            Some(joined) => joins.push((joined, side)),
+            None if side => {
+                return Ok(Err(format!(
+                    "they take {mixed} palettes where {} are left",
+                    cap.saturating_sub(MIXED_FIRST)
+                )))
+            }
+            None => {
+                return Ok(Err(format!(
+                    "the opaque characters take {opaque} palettes and no pair of them can join"
+                )))
+            }
+        }
+    }
+}
+
+/// The palettes of a split [`fit_mixed`] brought to size, renumbered: the
+/// opaque ones from 0 in their order, empty ones up to 4 —the timer and
+/// the rain go there before anywhere mixed—, and the mixed ones from 4.
+pub fn deal_mixed(split: &mut Split) {
+    let classes: Vec<bool> = (0..split.palettes.len())
+        .map(|n| palette_mixed(split, n))
+        .collect();
+    let mut to = vec![0; classes.len()];
+    let (mut opaque, mut mixed) = (0, MIXED_FIRST);
+    for (n, &is_mixed) in classes.iter().enumerate() {
+        if is_mixed {
+            to[n] = mixed;
+            mixed += 1;
+        } else {
+            to[n] = opaque;
+            opaque += 1;
+        }
+    }
+    let mut palettes = vec![Vec::new(); mixed];
+    for (n, palette) in std::mem::take(&mut split.palettes).into_iter().enumerate() {
+        palettes[to[n]] = palette;
+    }
+    split.palettes = palettes;
+    let renumbered: Vec<(Key, usize)> = split
+        .palette_of
+        .iter()
+        .map(|(k, n)| (k.clone(), to[n]))
+        .collect();
+    for (k, n) in renumbered {
+        split.palette_of.set(k, n);
+    }
+    split.leader_owned = split.leader_owned.iter().map(|&n| to[n]).collect();
+}
+
 /// Stops if anyone but a leader candidate —or a look only the hero shows—
 /// went into a leader's palette. It is a bug in the split, not a limit of
 /// the map, so there is no loss to declare.
@@ -908,6 +1068,7 @@ mod tests {
             weights: &weights,
             masks: &Default::default(),
             yielding: &Default::default(),
+            mixed_apart: false,
         };
         let c = |k: i32| ("C".to_string(), k);
 
