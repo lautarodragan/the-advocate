@@ -224,6 +224,7 @@ const COND_FACING: i64 = 6;
 /// case 8. Answered when compiling: see [`decision_key`].
 const COND_DECISION_KEY: i64 = 8;
 const COND_ACTOR_IN_PARTY: i64 = 0;
+pub const COND_ACTOR_LEVEL: i64 = 2;
 pub const COND_ACTOR_HP: i64 = 3;
 pub const COND_ACTOR_SKILL: i64 = 4;
 pub const COND_ACTOR_EQUIPMENT: i64 = 5;
@@ -3073,6 +3074,33 @@ fn branch_bytes(ctx: &Ctx, cmd: &Command, map_events: Option<&MapEvents>) -> Ste
         // the actor's places —see `party_states.s` in the runtime—, and the
         // dead one is zero HP. Vampires Dawn asks for its Curse nine times,
         // Zounds for the dead one and its poison in its food's common event.
+        //
+        // The level, since 2026-12-13: `actor->GetLevel() >= p[3]`, the
+        // fourth byte of the actor's `FAR_EXP` slot. An actor with no slot
+        // —one no party has— keeps its starting level forever, so that one
+        // travels too, in the operand's high byte, and the threshold in the
+        // low one: RM2k's levels go up to 99. Vampires Dawn's morning scene
+        // in Valnar's room asks whether he is at 30; without this the whole
+        // page did not compile and the scene never started.
+        if question == COND_ACTOR_LEVEL {
+            if cmd.parameters.len() < 4 {
+                return cannot();
+            }
+            if !(0..=0xFF).contains(&number) {
+                return cannot();
+            }
+            let Some(&start) = ctx.game.actor_levels.get(&(number as i32)) else {
+                return cannot();
+            };
+            let threshold = p(3).unwrap();
+            if !(0..=0xFF).contains(&threshold) {
+                return cannot();
+            }
+            let mut out = vec![OP_IF_ACTOR, question as u8, number as u8];
+            out.extend([threshold as u8, start as u8]);
+            out.extend([0, 0]);
+            return Ok(out);
+        }
         if question == COND_ACTOR_SKILL
             || question == COND_ACTOR_EQUIPMENT
             || question == COND_ACTOR_HP
@@ -10863,6 +10891,28 @@ mod tests {
             branch(&[5, 1, 6, 2, 0, 0]).unwrap(),
             [OP_IF_ACTOR, COND_ACTOR_STATE as u8, 1, 2, 0, 7, 0, OP_DONE]
         );
+    }
+
+    #[test]
+    fn the_level_branch_asks_an_actor_for_at_least_that_level() {
+        // `ConditionalBranch` case 5, sub 2: `GetLevel() >= p[3]`. It is
+        // Vampires Dawn's map 87, event 27: `[5, 1, 2, 30, 0, 0]`. The
+        // threshold in the low byte, the actor's starting level in the high
+        // one, for an actor with no experience slot.
+        let mut game = Game::default();
+        game.actors.insert(1, vec![]);
+        game.actor_levels.insert(1, 4);
+        let branch = |p: &[i32]| {
+            compile_with(&game, &[cmd(COND_BRANCH, p, ""), cmd(COND_END, &[], "")]).unwrap()
+        };
+        assert_eq!(
+            branch(&[5, 1, 2, 30, 0, 0]).unwrap(),
+            [OP_IF_ACTOR, COND_ACTOR_LEVEL as u8, 1, 30, 4, 7, 0, OP_DONE]
+        );
+        // An actor the database does not have, and a level past a byte, do
+        // not compile.
+        assert_eq!(branch(&[5, 2, 2, 30, 0, 0]), None);
+        assert_eq!(branch(&[5, 1, 2, 256, 0, 0]), None);
     }
 
     #[test]

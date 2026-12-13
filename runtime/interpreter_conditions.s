@@ -351,8 +351,8 @@ if_var_continues:
 op_if_wide = page_ends
 .endif
 
-; `ConditionalBranch` case 5 with two operands: "has at least this many HP"
-; —sub 3—, "knows this skill" —sub 4—, "has this item equipped" —sub 5— and
+; `ConditionalBranch` case 5 with two operands: "is at least at this level"
+; —sub 2—, "has at least this many HP" —sub 3—, "knows this skill" —sub 4—, "has this item equipped" —sub 5— and
 ; "holds this condition" —sub 6—.
 ; They go in a separate opcode and not in `OP_IF` because they carry **two**
 ; operands, the actor and the HP, the item or the skill; see OP_IF_ACTOR in
@@ -385,6 +385,8 @@ op_if_wide = page_ends
     beq actor_hp
     cmp #COND_ACTOR_STATE
     beq actor_state
+    cmp #COND_ACTOR_LEVEL
+    beq actor_level
 
     ; --- the equipped equipment ---
     ; easyrpg's five `Get*Id()` compared against the item: it is enough for it
@@ -472,6 +474,42 @@ actor_yes:
     iny
     iny                         ; Y -> the next opcode
     jmp run_code::other
+
+    ; --- the level ---
+    ; `actor->GetLevel() >= p[3]`: the fourth byte of the actor's `FAR_EXP`
+    ; slot against the threshold, which comes in the operand's low byte. An
+    ; actor with no slot —`actor_exp_k` at $FF, one no party has— keeps its
+    ; starting level, which the converter put in the high byte. Vampires
+    ; Dawn's morning scene in Valnar's room asks whether he is at 30.
+    ; Last, past `actor_yes`: anywhere above it, the dispatch's branches to
+    ; the questions below it no longer reach.
+actor_level:
+    rep #$20
+.a16
+    lda temp + 1
+    and #$00FF                  ; the actor, without the threshold that follows
+    tax
+    sep #$20
+.a8
+    lda f:actor_exp_k, x
+    cmp #$FF
+    beq level_fixed
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    asl a                       ; four bytes a slot
+    tax
+    sep #$20
+.a8
+    lda f:FAR_LENGTH + FAR_EXP + EXP_LEVEL, x
+    bra level_compare
+level_fixed:
+    lda temp + 3                ; the starting level
+level_compare:
+    cmp temp + 2
+    bcs actor_yes
+    bra actor_no
 
 .endproc
 

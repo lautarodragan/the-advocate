@@ -242,6 +242,7 @@ COND_ITEM   = {COND_ITEM}
 COND_ACTOR  = {COND_ACTOR}
 ; And the actor questions that carry two operands, with their
 ; own opcode: see OP_IF_ACTOR in the events compiler.
+COND_ACTOR_LEVEL = {COND_ACTOR_LEVEL}
 COND_ACTOR_SKILL = {COND_ACTOR_SKILL}
 COND_ACTOR_EQUIPMENT = {COND_ACTOR_EQUIPMENT}
 COND_ACTOR_HP = {COND_ACTOR_HP}
