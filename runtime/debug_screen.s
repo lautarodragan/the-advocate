@@ -1234,8 +1234,8 @@ list:
 row:
     cmp f:DBG_COUNT
     bcc row_shown
-    ; And under the state's rows, which build this is and the map the hero
-    ; is on.
+    ; And under the state's rows, which build this is, the map the hero is
+    ; on and his cell.
     lda f:DBG_KIND
     cmp #DBG_KIND_OFF
     bne list_done

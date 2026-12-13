@@ -75,11 +75,17 @@ const GAP: usize = 4;
 /// letters the page shows.
 pub const STATE_SWITCHES: [&str; 3] = ["Tint", "Timer", "Weather"];
 pub const STATE_COUNTS: [&str; 2] = ["Range over", "Time over"];
-/// And under them, on the list's last row and out of the cursor's reach,
-/// the map the hero is on: this, its RM2k id in four digits, `: ` and its
-/// name in the map tree —taro's, on 2026-12-09—. The runtime writes the
+/// And under them, on the list's last row but one and out of the cursor's
+/// reach, the map the hero is on: this, its RM2k id in four digits, `: `
+/// and its name in the map tree —taro's, on 2026-12-09—. The runtime writes the
 /// label from the emission's `DBG_MAP_LABEL`. See [`maps`].
 pub const MAP_LABEL: &str = "Map ";
+/// And under it, the list's last row, the cell the hero is on, as RPG
+/// Maker's editor numbers it from 0 and as taro quotes an event's place:
+/// `Hero at (46, 15)` —taro's, on 2026-12-13—. The label goes in the
+/// state's block; the numbers are the runtime's, and their letters go
+/// through the cache's ring, as a variable's value does.
+pub const HERO_LABEL: &str = "Hero at (";
 /// And above it, which build the ROM is —its tools' commit and its game's,
 /// see `build_id.s` in the runtime—, and under that the build that wrote
 /// the loaded save, when it is another: taro's, on 2026-12-11. The labels
@@ -722,6 +728,8 @@ fn pages(
     // And the map's label, the same for every map: its number's digits and
     // its name are each map's own, in [`maps`].
     list.push(run_at(geometry.number_col, MAP_LABEL.as_bytes()));
+    // And the hero's cell's: see [`HERO_LABEL`].
+    list.push(run_at(geometry.number_col, HERO_LABEL.as_bytes()));
     // And the build's and the save's labels: see [`BUILD_LABEL`].
     list.push(run_at(geometry.number_col, BUILD_LABEL.as_bytes()));
     list.push(run_at(geometry.number_col, SAVE_LABEL.as_bytes()));
@@ -1076,7 +1084,7 @@ mod tests {
         );
         let col = geometry.number_col;
         // The labels are the screen's own, already in the state's block.
-        for label in [BUILD_LABEL, SAVE_LABEL] {
+        for label in [BUILD_LABEL, SAVE_LABEL, HERO_LABEL] {
             let (block, n) = block_of_row(&state.state, tables, col, label).unwrap();
             assert_eq!((block, n), (block_of(&glyphs, &[]), 0), "{label}");
         }

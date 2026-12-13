@@ -427,9 +427,9 @@ timer_now_back:
 
 ; --- the map the hero is on -------------------------------------------------
 ;
-; Under the state's rows, on the list's last, out of the cursor's reach:
-; `Map 0054: Outfitter`, the map's RM2k id —`map_rm2k`, as the events see
-; it— and its name in the map tree. taro asked for it on 2026-12-09. The
+; Under the state's rows, on the list's last but one, out of the cursor's
+; reach: `Map 0054: Outfitter`, the map's RM2k id —`map_rm2k`, as the events
+; see it— and its name in the map tree. taro asked for it on 2026-12-09. The
 ; names travel in the `.msu` with the screen's other data, a piece
 ; `dbg_maps` with a record per map of the cartridge: its name, already in
 ; the screen's letters and cut where the row ends, and the letter-phases
@@ -437,8 +437,22 @@ timer_now_back:
 ; rm2k-snes-screens' debug_screen.rs—. The ROM keeps the piece's unit, the
 ; label and this code.
 
-DBG_MAP_ROW = DBG_ROW0 + 2 * (DBG_ROWS - 1)
-.assert DBG_STATE_ROWS < DBG_ROWS - 1, error, "the map's row is not below the state's"
+; And under it, on the list's last row, **the cell the hero is on**: `Hero
+; at (46, 15)`, `tile_x` and `tile_y`, which are RM2k's own —numbered from 0
+; as the editor numbers them, the ones `ControlVars` reads—, so a bug report
+; names the cell as it names an event's. taro asked for it on 2026-12-13.
+; The screen opens with the hero on a cell —`dbg_keys` waits for the step to
+; end—. The label is in the state's block —`HERO_LABEL` in
+; rm2k-snes-screens' debug_screen.rs—; the numbers' letters, which move with
+; the cell, go through the cache's ring, a seek each the cache lacks, as a
+; variable's value does: at most eight, the six digits, the comma and the
+; parenthesis. Not in the block, because a digit is nine of the 512's pixels
+; wide and so lands at every phase: ten digits at eight phases in the block,
+; to spare a few seeks on one page.
+
+DBG_HERO_ROW = DBG_ROW0 + 2 * (DBG_ROWS - 1)
+DBG_MAP_ROW = DBG_HERO_ROW - 2
+.assert DBG_STATE_ROWS < DBG_ROWS - 2, error, "the map's row is not below the state's"
 
 ; The map's record: its name into `DBG_MAP_NAME`, and its block into the
 ; cache from `DBG_B0`, which the state's goes after. If the `.msu` does
@@ -615,8 +629,8 @@ dbg_build_label: .byte DBG_BUILD_LABEL
 dbg_save_label: .byte DBG_SAVE_LABEL
 dbg_build_separator: .byte BUILD_SEPARATOR
 
-; The map's row: the label, the id and the name `dbg_map_load` read. The
-; last of `compose`, A8.
+; The map's row: the label, the id and the name `dbg_map_load` read; and
+; under it the hero's cell. The last of `compose`, A8.
 .proc dbg_map_row
 .a8
 .i16
@@ -654,11 +668,59 @@ name:
     inx
     bra name
 done:
+    lda #DBG_HERO_ROW
+    ldy #DBG_NUMBER_COL
+    jsr at
+    ldx #0
+hero_label:
+    lda f:dbg_hero_label, x
+    jsr letter
+    inx
+    cpx #.strlen(DBG_HERO_LABEL)
+    bcc hero_label
+    rep #$20
+.a16
+    lda tile_x
+    jsr cell
+.a8
+    lda #','
+    jsr letter
+    lda #' '
+    jsr letter
+    rep #$20
+.a16
+    lda tile_y
+    jsr cell
+.a8
+    lda #')'
+    jmp letter
+
+; A16, a cell's coordinate, 0 to 999 —RM2k's maps are at most 500 by 500—,
+; in as many digits as it takes, as the editor writes it: `four_digits`'
+; places from the first one that is not a zero in front. Returns with A8.
+.a16
+cell:
+    sta f:DBG_T1
+    cmp #10
+    bcc ones
+    cmp #100
+    bcc tens
+    ldy #100
+    jsr four_digits::digit
+tens:
+    ldy #10
+    jsr four_digits::digit
+ones:
+    ldy #1
+    jsr four_digits::digit
+    sep #$20
+.a8
     rts
 .endproc
 .assert DBG_MAP_NAME_BYTES < 256, error, "dbg_map_row counts a map's name in a byte"
 
 dbg_map_label: .byte DBG_MAP_LABEL
+dbg_hero_label: .byte DBG_HERO_LABEL
 
 ; Row A's name, a length and its letters: X its offset in `dbg_off_names`.
 ; Clobbers A.

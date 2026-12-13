@@ -20,7 +20,7 @@ use crate::json::by_key;
 use crate::snes::{cgram_bytes, pack_tile, words_le};
 use rm2k_snes_screens::answer::DebugScreen;
 use rm2k_snes_screens::debug_screen::{
-    row_block, BUILD_LABEL, MAP_LABEL, SAVE_LABEL, STATE_COUNTS, STATE_SWITCHES,
+    row_block, BUILD_LABEL, HERO_LABEL, MAP_LABEL, SAVE_LABEL, STATE_COUNTS, STATE_SWITCHES,
 };
 
 /// How many bytes the windows' tilemap takes: 32 by 28 words.
@@ -86,8 +86,10 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>, build: &BuildId) -> R
     for (k, name) in STATE_SWITCHES.iter().chain(&STATE_COUNTS).enumerate() {
         out.push_str(&format!(".define DBG_STATE_NAME_{k} \"{name}\"\n"));
     }
-    // And the label of its last row, the map the hero is on.
+    // And the labels of its last two rows, the map the hero is on and the
+    // cell.
     out.push_str(&format!(".define DBG_MAP_LABEL \"{MAP_LABEL}\"\n"));
+    out.push_str(&format!(".define DBG_HERO_LABEL \"{HERO_LABEL}\"\n"));
     // And of the two above it, the build's and the save's.
     out.push_str(&format!(".define DBG_BUILD_LABEL \"{BUILD_LABEL}\"\n"));
     out.push_str(&format!(".define DBG_SAVE_LABEL \"{SAVE_LABEL}\"\n"));
