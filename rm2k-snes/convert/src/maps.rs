@@ -628,6 +628,9 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     }
     // And the numbers the map tones, which do not share a palette.
     let tinted = &scanned.tinted;
+    // And the ones it draws half transparent, which no character's palette
+    // takes: see `lend_of` in [`pictures`].
+    let translucent = &scanned.translucent;
     let whose = format!("map {map_id}");
     // Which can go as a band of BG2, if they are too wide for the objects:
     // none on a map whose BG2 may be something else than the layer above
@@ -658,6 +661,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         &game.game_dir,
         &keys,
         tinted,
+        translucent,
         &whose,
         &game.cropped,
         bands.as_ref(),
@@ -669,6 +673,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             &game.game_dir,
             &keys,
             tinted,
+            translucent,
             &whose,
             &game.cropped,
             bands.as_ref(),
@@ -685,6 +690,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             &game.game_dir,
             own,
             tinted,
+            translucent,
             &whose,
             &game.cropped,
             bands.as_ref(),
@@ -1449,6 +1455,9 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
             let mut images = f.images.clone();
             if s.image_narrow {
                 pictures::narrow(&mut images);
+            }
+            if let Some(lent) = &s.picture_lent {
+                pictures::lent(&mut images, lent);
             }
             Some((s.image.0 as i64, f.table.clone(), images))
         }

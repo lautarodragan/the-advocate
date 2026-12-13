@@ -156,6 +156,10 @@ pub struct ScanMap {
     pub slides: Vec<(i32, i32)>,
     /// The numbers it tones.
     pub tinted: Vec<i64>,
+    /// The numbers it draws half transparent: see `Pictures::translucent`.
+    /// Left out when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub translucent: Vec<i64>,
     /// How many of `pictures` are its own, before the copies': only on a
     /// map with copies.
     #[serde(default, skip_serializing_if = "Option::is_none")]

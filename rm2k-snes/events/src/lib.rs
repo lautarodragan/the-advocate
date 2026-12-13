@@ -783,6 +783,7 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
             zooms: pictures.zooms.clone(),
             slides: pictures.slides.clone(),
             tinted: pictures.tinted.iter().map(|&n| n.into()).collect(),
+            translucent: pictures.translucent.iter().map(|&n| n.into()).collect(),
             // Only on a map with copies, so the answer of the rest stays
             // the one it was.
             pictures_own: own.filter(|_| request.common_page_maps.contains(&map.id)),

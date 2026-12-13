@@ -764,6 +764,11 @@ no_leader_pal:
     ; colours untinted: see message_layer.s.
     jsl f:layer_text_tint
 .endif
+.ifdef pic_lent_table
+    ; And the pictures' colours in a character's palette, untinted: see
+    ; picture_far.s.
+    jsl f:pic_lent_raw
+.endif
     rts
 .endproc
 

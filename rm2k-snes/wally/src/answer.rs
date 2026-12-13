@@ -161,10 +161,26 @@ pub struct Sprite {
     /// objects' tiles are numbered again with `sprites::extras::narrow`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub image_narrow: bool,
+    /// The characters' palette some of the pictures' palettes went into, if
+    /// the characters left them too few: see
+    /// [`crate::sprites::extras::lend_pictures`]. Left out when none did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture_lent: Option<PictureLent>,
     pub animation: Option<Animation>,
     pub characters: usize,
     pub shared: Option<crate::map::SharedObjects>,
     pub cache: Option<Cache>,
+}
+
+/// [`Sprite::picture_lent`]: the characters' palette, from the bottom;
+/// which of the pictures' palettes, in their order, went into it; and the
+/// entries their colours took, one bit per entry, which the console writes
+/// untinted over the screen's tint.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PictureLent {
+    pub palette: usize,
+    pub which: Vec<bool>,
+    pub mask: u16,
 }
 
 /// A character's twelve poses: its CharSet and index, the file of their

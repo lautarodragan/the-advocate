@@ -126,6 +126,10 @@ pub fn sprite(s: &answer::Sprite, tiles: Vec<u8>, banks: Vec<request::Bank>) -> 
             .timer
             .map(|(tile, palette)| (tile as i64, Some(palette as i64))),
         timer_mask: s.timer_mask.into(),
+        picture_lent: s
+            .picture_lent
+            .as_ref()
+            .map(|l| (l.palette as i64, i64::from(l.mask))),
         animated: s
             .animated
             .iter()

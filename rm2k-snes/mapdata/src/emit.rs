@@ -1351,6 +1351,13 @@ pub const PICTURE_BEHIND: u8 = 0x10;
 /// and 13 its first row and how many: see [`picture_tables`].
 pub const PICTURE_BAND: u8 = 0x20;
 
+/// The bit of an entry's palette byte that says its palette is a
+/// character's, which its colours went into —`lend_pictures` in Wally—:
+/// `PIC_LENT` in the runtime's far_ram.s. Showing it writes no palette:
+/// the map's already carries its colours, and `pic_lent_raw` keeps them out
+/// of the screen's tint. See [`crate::request::PictureImage::lent`].
+pub const PICTURE_LENT: u8 = 0x40;
+
 /// The pictures each map carries, as the console reads them with
 /// `lda f:picture_data, x`: `picture_maps` has a word per map, the offset of
 /// its block in `picture_data`, or 0 if it carries none. A map's block is
@@ -1462,7 +1469,9 @@ pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>,
                     &mut data,
                     image,
                     &mut colors_of,
-                    palette | if image.behind_map { PICTURE_BEHIND } else { 0 },
+                    palette
+                        | if image.behind_map { PICTURE_BEHIND } else { 0 }
+                        | if image.lent { PICTURE_LENT } else { 0 },
                     [base[0], base[1], 0, 0, 0, 0],
                     &whose,
                 )?,
@@ -5103,6 +5112,24 @@ fn timer_and_case(out: &mut Inc, r: &Emit) {
         });
         out.words("sand_table", hex4(grains));
     }
+    // The characters' palette some of a map's pictures went into, four
+    // bytes per map —the entries their colours took, one bit each, and the
+    // palette—, only in a cartridge where one did: the runtime assembles
+    // `pic_lent_raw` only if this table is there. See picture_far.s.
+    if r.maps
+        .iter()
+        .any(|m| m.sprite.as_ref().is_some_and(|s| s.picture_lent.is_some()))
+    {
+        let lent = r.maps.iter().flat_map(|m| {
+            let (palette, mask) = m
+                .sprite
+                .as_ref()
+                .and_then(|s| s.picture_lent)
+                .unwrap_or((0, 0));
+            [mask, palette]
+        });
+        out.words("pic_lent_table", hex4(lent));
+    }
     // And what each map forbids, one byte per map: `map_access_enter`
     // writes it over the permissions when the map is entered.
     out.bytes(
@@ -5137,6 +5164,7 @@ mod tests {
             palette_index,
             behind_map: false,
             band: None,
+            lent: false,
         };
         let set = |name: &str, images| crate::request::CommonSet {
             name: name.into(),

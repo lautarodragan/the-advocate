@@ -636,6 +636,14 @@ negative:
     and #PIC_BAND
     bne none
 .endif
+.ifdef pic_lent_table
+    ; Nor a character's, whose colours this would write over with the
+    ; picture's sixteen: the map's palette already has the picture's in its
+    ; free entries. See `pic_lent_raw`.
+    lda f:PIC_PAL, x
+    and #PIC_LENT
+    bne none
+.endif
     lda f:PIC_IMG, x
     jsr pic_entry
     bcs none
@@ -655,6 +663,88 @@ none:
     plx
     rts
 .endproc
+
+.ifdef pic_lent_table
+.pushseg
+.segment "FAR4"
+; The colours of the pictures that went into the free entries of a
+; character's palette —`lend_pictures` in Wally—, from the map's palettes
+; in ROM into `cgram_shadow`, over what `apply_tint` just left there: RM2k
+; 2000 does not tone a picture with the screen (easyrpg's `ShowParams::
+; flags` leave `affected_by_tint` off but in 2003's 1.12). A Blurred Line's
+; "REC" blinks over a dark tint on map 45. The entries are the pictures'
+; alone, so no character loses its tint; and they are in the shadow, so a
+; `FlashScreen` flashes them, as RM2k flashes a picture. The picture's own
+; tone does not reach them: no picture a page tones goes there. Nothing
+; else writes those entries but the map's load, which uploads them as they
+; are, and a battle or a menu, which put the shadow back.
+;
+; `pic_lent_table`: per map, the entries' mask —bit n, entry n— and the
+; palette, a word each. From `apply_tint_b`, with `jsl`: in `FAR4`, where
+; there is room, while bank 1 has none in the test game's `lint`.
+.proc pic_lent_raw
+.a8
+.i16
+    rep #$20
+.a16
+    lda map_ofs
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a                       ; from 128 bytes per map to four
+    tax
+    lda f:pic_lent_table, x
+    bne has
+    sep #$20
+.a8
+    rtl
+.a16
+has:
+    pha                         ; the entries, a bit each
+    lda f:pic_lent_table + 2, x
+    and #$0007
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a                       ; 32 bytes per palette
+    pha
+    ldx map_ofs
+    clc
+    adc f:map_table + M_PTR_SPRITE_CGRAM, x
+    sta tint_ptr                ; the map's sixteen of that palette: the
+    sep #$20                    ; block fits whole in one bank
+.a8
+    lda f:map_table + M_PTR_SPRITE_CGRAM + 2, x
+    sta tint_ptr + 2
+    rep #$20
+.a16
+    pla
+    clc
+    adc #128 * 2                ; the sprites' half of the shadow
+    tax
+    pla
+    sta tint_count              ; not `temp`, as `upload_timer_pal`
+    ldy #$0000
+each:
+    lsr tint_count
+    bcc next
+    lda [tint_ptr], y
+    sta cgram_shadow, x
+next:
+    inx
+    inx
+    iny
+    iny
+    lda tint_count
+    bne each
+    sep #$20
+.a8
+    rtl
+.endproc
+.popseg
+.endif
 
 ; What a ramp of a slot needs besides its arrays, for the frame it is
 ; walked in: its step and its steps, for `pic_kn`; and, while a move is

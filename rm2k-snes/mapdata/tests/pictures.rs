@@ -29,6 +29,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 palette_index: 0,
                 behind_map: false,
                 band: None,
+                lent: false,
             },
             PictureImage {
                 half: [-1, 4],
@@ -37,6 +38,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 palette_index: 1,
                 behind_map: true,
                 band: None,
+                lent: false,
             },
             // A third that shares the first one's palette.
             PictureImage {
@@ -46,6 +48,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 palette_index: 0,
                 behind_map: false,
                 band: None,
+                lent: false,
             },
         ],
         lent: None,
@@ -108,6 +111,7 @@ fn a_band_that_borrows_the_cache_s_slots_says_how_many_and_whose_tiles() {
             palette_index: 2,
             behind_map: false,
             band: Some([12, 2]),
+            lent: false,
         }],
         lent: Some(request::Lent {
             slots: 2,

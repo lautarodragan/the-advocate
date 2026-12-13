@@ -18,7 +18,8 @@ use crate::losses::{Losses, Origin};
 use crate::messages::{Messages, Window, FACE_TEXT_X};
 use crate::pages::MapEvents;
 use crate::registry::{
-    Backdrop, BigPicture, Graphics, Package, PictureKey, Pictures, Songs, Troops, ROUTE_GFX_MAX,
+    Backdrop, BigPicture, Graphics, Package, PictureKey, Pictures, Songs, Troops, HALF_TRANSPARENT,
+    ROUTE_GFX_MAX,
 };
 use crate::route;
 use rm2k_snes_battle::encounters;
@@ -5775,6 +5776,15 @@ fn command(
                 if cmd.code != ERASE_PICTURE && tone.iter().any(|&v| v != 100) {
                     p.gather_tinted(cmd.parameters[0]);
                 }
+                // And a transparency the console draws half, `p[6]`.
+                if cmd.code != ERASE_PICTURE
+                    && cmd
+                        .parameters
+                        .get(6)
+                        .is_some_and(|&t| t >= HALF_TRANSPARENT)
+                {
+                    p.gather_translucent(cmd.parameters[0]);
+                }
                 return Ok(Vec::new());
             }
             // None is "the map does not carry this picture": it is accepted
@@ -11129,6 +11139,7 @@ mod tests {
             zooms: Vec::new(),
             slides: Vec::new(),
             tinted: Vec::new(),
+            translucent: Vec::new(),
             common: Vec::new(),
             with_map: with_map.to_vec(),
             screen_on_map: screen_on_map.to_vec(),
@@ -11409,6 +11420,7 @@ mod tests {
             zooms: Vec::new(),
             slides: Vec::new(),
             tinted: Vec::new(),
+            translucent: Vec::new(),
             common: Vec::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
@@ -13724,6 +13736,7 @@ mod tests {
             zooms: Vec::new(),
             slides: Vec::new(),
             tinted: Vec::new(),
+            translucent: Vec::new(),
             common: Vec::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),

@@ -1081,6 +1081,10 @@ PIC_MOVES       = $80
 ; characters' priority, not at 3. See `PICTURE_BEHIND` in rm2k-snes-mapdata
 ; and the top of picture_far.s.
 PIC_BEHIND      = $10
+; And its palette is a character's, whose free entries its colours went
+; into: showing it writes no palette, the map's already has them. See
+; `PICTURE_LENT` in rm2k-snes-mapdata and `pic_lent_raw` in picture_far.s.
+PIC_LENT        = $40
 
 ; --- the big picture: the one in the background layer ---------------------------
 ;
