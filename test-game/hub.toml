@@ -532,7 +532,7 @@ cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
 [[tester.group]]
 label = "Party"
 cases = ["inventory", "gold", "sprite-actor-crosses", "equipment-and-skills",
-         "experience-and-level", "level-with-message",
+         "unequip-everything", "experience-and-level", "level-with-message",
          "level-with-message-written", "experience-of-party-with-message",
          "change-hp"]
 

@@ -24,6 +24,11 @@ tester's "Party" on the workshop, map 24, and each through a saved game.
   from there (2279), and takes it off again with 99 Swords carried, which
   stay 99 (2280): `Game_Actor::ChangeEquipment`. Then he learns Ember and
   forgets Spark, and the branch asks (2281, 2282).
+* `unequip-everything` dresses Fen in a Quilted Coat and Wading Boots over
+  his Sword and takes everything off at once, `ChangeEquipment`'s slot 5:
+  `RemoveWholeEquipment`, the five slots one after another, each back to
+  the inventory. Vampires Dawn's Grab, map 61, starts its scene with it,
+  and until 2026-12-13 that page did not compile.
 
 Each is saved with the pause menu once the page is over, the WRAM dirtied
 —snes9x's reset does not clear it, so without that a value would survive
@@ -47,6 +52,7 @@ ITEM_MAX = 99
 GOLD_MAX = 999999
 HERO, FEN = 1, 13
 SWORD = 1
+COAT, BOOTS = 305, 308
 
 
 def item(sess, number):
@@ -131,6 +137,14 @@ def test_equipment_and_skills(core):
     seen = {n: sess.variable(n) for n in range(2278, 2283)}
     assert seen == {2278: 1, 2279: 0, 2280: ITEM_MAX, 2281: 1, 2282: 0}, seen
     assert weapon(sess, FEN) == 0, "Fen still wears the Sword"
+
+
+def test_unequip_everything(core):
+    sess = done(core, "unequip-everything")
+    worn = sess.console.ram(sess.symbol("FAR_EQUIPMENT") + FEN * 10, 10)
+    assert bytes(worn) == bytes(10), f"Fen still wears something: {list(worn)}"
+    assert [item(sess, n) for n in (SWORD, COAT, BOOTS)] == [1, 1, 1], (
+        "what he wore did not go back to the inventory")
 
 
 @pytest.mark.parametrize("case", ("inventory", "gold", "sprite-actor-crosses",
