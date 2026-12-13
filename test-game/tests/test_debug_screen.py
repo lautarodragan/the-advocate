@@ -850,14 +850,25 @@ def the_state_s_page(s):
     to_page(s, s.symbol("DBG_PAGES"))
 
 
+def cell(s):
+    """The cell the hero is on, as the state's page writes it."""
+    return s.word("tile_x"), s.word("tile_y")
+
+
 def test_the_state_s_page_says_which_map_the_hero_is_on(core):
     """The outfitter's id and name, and through the gate the observatory's,
     cut where the row ends; on both cores, against the same goldens. The
-    name the screen read is the `.msu`'s record of the map."""
+    name the screen read is the `.msu`'s record of the map. And under it
+    the hero's cell, as the editor numbers it: at the outfitter's the
+    start, and at the observatory where its gate's `Teleport` puts him,
+    `[53, 10, 8, 1]` in `src/maps/Map0054.json` —taro's, on 2026-12-13: see
+    `tasks/the-debug-screen-shows-the-hero-s-position.md` in
+    the-advocate-work—."""
     s = on_the_map(core=core)
     the_state_s_page(s)
     golden("debug-screen-state-map", s.console.image(), core)
     assert map_record(s) == b"\x09Outfitter" == map_name_read(s, 10)
+    assert cell(s) == (10, 7)
     # Out of the screen, from its ranges.
     run_hardware(s.console, 90, ("b:2",))
     assert not s.byte("menu_open")
@@ -874,6 +885,7 @@ def test_the_state_s_page_says_which_map_the_hero_is_on(core):
         s.console.write_ram(in_the_wram(s.symbol(name)), [0, 0])
     step(s.console, "a")
     golden("debug-screen-state-map-cut", s.console.image(), core)
+    assert cell(s) == (10, 8), "where the observatory's gate leads"
     record = map_record(s)
     assert 20 < record[0] < len(OBSERVATORY_NAME), record
     assert map_name_read(s, len(record)) == record
@@ -889,7 +901,7 @@ def test_the_state_s_page_reads_its_letters_with_four_seeks():
     and the block of the build id's letters the page's lacks. Neither the
     map's letters nor the id's are read one at a time, a seek each, which
     is what `test_a_step_reads_its_letters_with_one_seek` keeps away from
-    the other pages.
+    the other pages. The hero's cell's are, the ones the cache lacks.
 
     The id's block is the fourth since 2026-12-12: it went after the page's
     own block's letters, one seek with them, and moved everything after it
@@ -920,7 +932,11 @@ def test_the_state_s_page_reads_its_letters_with_four_seeks():
         seeks += sum(1 for a in c.msu_accesses()
                      if a.kind == retro.MsuAccess.WRITE and a.reg == 3)
     assert byte(s, "DBG_PAGE") == s.symbol("DBG_PAGES")
-    assert seeks == 4, "into the state's page, %d seeks" % seeks
+    # And three for the hero's cell, `Hero at (10, 7)` —since 2026-12-13—:
+    # its numbers move with the cell, so their letters are in no block and
+    # go through the ring, as a variable's value does; three of them are
+    # not in the cache at the phases this cell puts them.
+    assert seeks == 4 + 3, "into the state's page, %d seeks" % seeks
 
 
 # --- which build the ROM is ------------------------------------------------------
