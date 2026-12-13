@@ -1,0 +1,73 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Waker",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false},
+            "switch_a_id": 1993
+          },
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2050, 2050, 1, 0, 1, 0]},
+            {"code": "ConditionalBranch", "parameters": [5, 3, 2, 7, 0, 1]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2051, 2051, 1, 0, 1, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "ElseBranch"},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2051, 2051, 1, 0, 10, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"},
+            {"code": "ConditionalBranch", "parameters": [5, 3, 2, 8, 0, 1]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2051, 2051, 1, 0, 100, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "ElseBranch"},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2051, 2051, 1, 0, 1000, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"},
+            {"code": "ShowMessage", "string": "Good morning! The page that"},
+            {"code": "ShowMessage_2", "string": "came from the meadow is over."},
+            {"code": "ControlSwitches", "parameters": [0, 1994, 1994, 0]}
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false},
+            "switch_a_id": 1994
+          },
+          "trigger": "action",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Guest",
+      "x": 10,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false},
+            "switch_a_id": 1993
+          },
+          "character_name": "People1",
+          "character_index": 0,
+          "character_direction": "down",
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    }
+  ]
+}

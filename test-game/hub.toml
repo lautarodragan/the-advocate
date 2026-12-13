@@ -376,6 +376,11 @@ to = [86, 10, 10, 3]
 [[guide.map]]
 label = "Ghost walk"
 to = [89, 10, 12, 3]
+# The field where the case `carried-autostart` lands with its page still
+# running: `tests/test_carried_autostart.py`.
+[[guide.map]]
+label = "Bedchamber"
+to = [90, 10, 10, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -533,7 +538,8 @@ cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
          "transition-zoom", "transition-cut", "transition-none",
          "transition-show-cut", "transition-show-none", "direction",
          "screen-erase-and-show", "screen-erased-and-jump", "screen-mosaic",
-         "tint-wait", "tint-wait-speed", "tint-fade", "refresh-with-autostart"]
+         "tint-wait", "tint-wait-speed", "tint-fade", "refresh-with-autostart",
+         "carried-autostart"]
 # What a page changes of the party, on the workshop too.
 [[tester.group]]
 label = "Party"

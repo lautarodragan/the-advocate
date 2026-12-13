@@ -252,6 +252,11 @@ pub struct Game {
     /// Each actor's name in the database: what `\N[n]` shows until some
     /// `ChangeHeroName` changes it; see [`crate::indices::hero_names`].
     pub actor_names: BTreeMap<i32, String>,
+    /// Each actor's starting level, as `SetLevel` clamps it: what
+    /// `ConditionalBranch`'s level question answers for an actor with no
+    /// experience slot, whose level never moves. See `COND_ACTOR_LEVEL` in
+    /// `compile.rs`.
+    pub actor_levels: BTreeMap<i32, i64>,
     pub skills: BTreeSet<i32>,
     /// The items `ChangeEquipment` can equip: by number, its type —1 the
     /// weapon to 5 the accessory, the slot plus one— and who can use it,
@@ -498,6 +503,10 @@ impl Game {
             })
             .collect();
         let actor_names = raw.iter().map(|a| (a.id, a.name.clone())).collect();
+        let actor_levels = raw
+            .iter()
+            .map(|a| (a.id, rm2k_rules::actor::initial_level(a)))
+            .collect();
         let two_weapons = raw.iter().filter(|a| a.two_weapon).map(|a| a.id).collect();
         let raw: Vec<schema::Skill> = dump.section("skills").map_err(answer)?;
         let skills = raw.iter().map(|s| s.id).collect();
@@ -544,6 +553,7 @@ impl Game {
             system_se,
             actors,
             actor_names,
+            actor_levels,
             skills,
             items,
             two_handed,
