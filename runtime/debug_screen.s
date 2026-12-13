@@ -16,9 +16,11 @@
 ; left and right flip pages of ten ranges, round, and after the switches'
 ; pages come the variables', and after them one that is not RPG_RT's: the
 ; switches of the state the game keeps across maps —the tint, the timer and
-; the weather—, see debug_switches.s; A goes into the list, on its first row, and B
-; leaves. In the list up and down go round its rows, A turns a switch on or
-; off, and B goes back to the ranges. The ranges' cursor stays on while the
+; the weather—, see debug_switches.s; L and R, ours too, jump to the first
+; page of a section —the switches', the variables', the state's—, round; A
+; goes into the list, on its first row, and B leaves. In the list up and
+; down go round its rows, A turns a switch on or off, and B goes back to the
+; ranges. The ranges' cursor stays on while the
 ; list has its own, as in RPG_RT.
 ;
 ; **What it does not do like RPG_RT**: a variable is changed with left and
@@ -175,7 +177,9 @@ DBG_ALL_PAGES = DBG_PAGES + 1
 .define DBG_VARS +(TL_STAGE_HI + TL_STAGE_HI_BYTES)
 .define DBG_PAGE_AT +(DBG_VARS + 0)  ; the loaded page's names, a word of bank $7F
 .define DBG_FLIP +(DBG_VARS + 2)     ; a page flip waiting for the text: 0
-                                     ; none, PAD_LEFT or PAD_RIGHT
+                                     ; none, PAD_LEFT or PAD_RIGHT, or
+                                     ; PAD_L or PAD_R, a section's, which
+                                     ; are bits of JOY1L, not of `pad`
 .define DBG_RD_LEN +(DBG_VARS + 4)   ; `dbg_read`: how many bytes
 .define DBG_KEY +(DBG_VARS + 6)      ; `dbg_glyph`: the letter's entry in the
                                      ; index,
@@ -424,6 +428,7 @@ range_moved:
 ranges_no_vertical:
     lda title_edges
     and #(PAD_LEFT | PAD_RIGHT)
+    ora f:DBG_T1                ; and L and R, a section: see `section`
     bne flip
     lda f:DBG_FLIP              ; one that waited for the text
     beq to_wait
@@ -439,6 +444,8 @@ flip:
     lda #0
     sta f:DBG_FLIP
     pla
+    bit #(PAD_L | PAD_R)
+    bne section
     and #PAD_RIGHT
     beq page_left
     lda f:DBG_PAGE
@@ -456,6 +463,45 @@ page_above:
 page_moved:
     sta f:DBG_PAGE
     jsr page_set                ; the same range, if the page has as many
+    jmp changed
+section:
+    ; L and R, a section's first page —taro's, 2026-12-13—: the sections
+    ; start at 0, the switches', at `DBG_SWITCH_PAGES`, the variables', and
+    ; at `DBG_PAGES`, the state's. R goes to the first start past the page,
+    ; round; L to the last one before it, round, so off a section's first
+    ; page it goes back to it. A game without switches or variables has two
+    ; starts that are the same page, and the comparisons skip one. On the
+    ; first range: the section from its top.
+    and #PAD_R
+    beq section_back
+    lda f:DBG_PAGE
+    cmp #DBG_SWITCH_PAGES
+    bcc to_variables
+    cmp #DBG_PAGES
+    bcc to_state
+    lda #0
+    bra section_moved
+section_back:
+    lda f:DBG_PAGE
+    cmp #DBG_SWITCH_PAGES + 1
+    bcs to_variables
+    cmp #1
+    bcs to_switches
+    lda #DBG_PAGES
+    bra section_moved
+to_switches:
+    lda #0
+    bra section_moved
+to_variables:
+    lda #DBG_SWITCH_PAGES
+    bra section_moved
+to_state:
+    lda #DBG_PAGES
+section_moved:
+    sta f:DBG_PAGE
+    lda #0
+    sta f:DBG_RANGE
+    jsr page_set
     jmp changed
 to_wait:
     jmp wait

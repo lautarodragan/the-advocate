@@ -262,6 +262,46 @@ def test_a_variable_moves_by_one_and_by_ten():
     golden("debug-screen-variable-2346", c.image(), SNES9X)
 
 
+def test_l_and_r_jump_to_a_section_s_first_page():
+    """taro, 2026-12-13: in the ranges L and R jump to a section's first
+    page —the switches', the variables', the state's—, round, as left and
+    right flip one page. R goes to the next section's first page, L to the
+    current section's when not on it and else to the previous one's, and
+    either puts the cursor on the first range. In the list L and R stay a
+    variable's ten: `test_a_variable_moves_by_one_and_by_ten`."""
+    s = on_the_map()
+    c = s.console
+    switches = switch_pages(s)
+    state = s.symbol("DBG_PAGES")
+    assert 2 < switches < state - 2, "the test game has several pages of each"
+    step(c, "start")
+    to_page(s, 0)
+
+    def where():
+        return byte(s, "DBG_PAGE"), byte(s, "DBG_RANGE")
+
+    step(c, "r")
+    assert where() == (switches, 0), "R from the switches"
+    step(c, "r")
+    assert where() == (state, 0), "R from the variables"
+    step(c, "r")
+    assert where() == (0, 0), "R from the state's page goes round"
+    step(c, "l")
+    assert where() == (state, 0), "L from the first page goes round"
+    step(c, "l")
+    assert where() == (switches, 0), "L from the state's page"
+    # Off a section's first page, and down two ranges: L goes back to the
+    # section's first page, on its first range.
+    step(c, "right", "right", "down", "down")
+    assert where() == (switches + 2, 2)
+    step(c, "l")
+    assert where() == (switches, 0), "L in the variables, off their first"
+    step(c, "l")
+    assert where() == (0, 0), "L from the variables' first page"
+    step(c, "right", "l")
+    assert where() == (0, 0), "L in the switches, off their first"
+
+
 # How many frames a step takes to show whole, at most, on the suite's
 # snes9x —from its first held frame to the last that changed—: a range
 # step, a page flip and a step in the list. Measured on A Blurred Line on
