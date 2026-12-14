@@ -21,7 +21,7 @@ use crate::snes::{cgram_bytes, pack_tile, words_le};
 use rm2k_snes_screens::answer::DebugScreen;
 use rm2k_snes_screens::debug_screen::{
     row_block, BUILD_LABEL, HERO_LABEL, MAP_LABEL, SAVE_LABEL, STATE_ACTIONS, STATE_COUNTS,
-    STATE_SWITCHES,
+    STATE_LABEL, STATE_SWITCHES,
 };
 
 /// How many bytes the windows' tilemap takes: 32 by 28 words.
@@ -99,6 +99,8 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>, build: &BuildId) -> R
     // And of the two above it, the build's and the save's.
     out.push_str(&format!(".define DBG_BUILD_LABEL \"{BUILD_LABEL}\"\n"));
     out.push_str(&format!(".define DBG_SAVE_LABEL \"{SAVE_LABEL}\"\n"));
+    // And the word the ranges' window shows for it: see [`STATE_LABEL`].
+    out.push_str(&format!(".define DBG_STATE_LABEL \"{STATE_LABEL}\"\n"));
     out.constant("DBG_STATE_SWITCHES", STATE_SWITCHES.len());
     out.constant("DBG_STATE_COUNTS", STATE_COUNTS.len());
     out.constant(

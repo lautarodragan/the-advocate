@@ -80,6 +80,11 @@ pub const STATE_COUNTS: [&str; 2] = ["Range over", "Time over"];
 /// whatever the game allows —taro's, on 2026-12-13, so that a bug report
 /// carries a `.srm` from where the game forbids saving—.
 pub const STATE_ACTIONS: [&str; 1] = ["Save now"];
+/// Its rows carry no number, since 2026-12-13: on the other pages the
+/// number is the switch's or the variable's id, and here it would name
+/// only the row's place —taro's—. So the names go where the others' numbers
+/// do, and the ranges' window reads this word instead of a range.
+pub const STATE_LABEL: &str = "State";
 /// And under them, on the list's last row but one and out of the cursor's
 /// reach, the map the hero is on: this, its RM2k id in four digits, `: `
 /// and its name in the map tree —taro's, on 2026-12-09—. The runtime writes the
@@ -717,7 +722,6 @@ fn pages(
         page(&names, true, p * PAGE + 1, variables.len())?;
     }
     // The state's page: a range of its rows, its counts' values not in it.
-    let rows = STATE_SWITCHES.len() + STATE_COUNTS.len() + STATE_ACTIONS.len();
     let mut list = Vec::new();
     for (k, name) in STATE_SWITCHES
         .iter()
@@ -725,11 +729,7 @@ fn pages(
         .chain(&STATE_ACTIONS)
         .enumerate()
     {
-        list.push(run_at(
-            geometry.number_col,
-            format!("{:04}:", k + 1).as_bytes(),
-        ));
-        list.push(run_at(geometry.name_col, name.as_bytes()));
+        list.push(run_at(geometry.number_col, name.as_bytes()));
         if k < STATE_SWITCHES.len() {
             list.push(run_at(geometry.onoff_col, b"[ON]"));
             list.push(run_at(geometry.onoff_col, b"[OFF]"));
@@ -743,7 +743,7 @@ fn pages(
     // And the build's and the save's labels: see [`BUILD_LABEL`].
     list.push(run_at(geometry.number_col, BUILD_LABEL.as_bytes()));
     list.push(run_at(geometry.number_col, SAVE_LABEL.as_bytes()));
-    let label = run_at(1, format!("D[0001-{rows:04}]").as_bytes());
+    let label = run_at(1, STATE_LABEL.as_bytes());
     let keys = block_keys(glyphs, &list, &[label]);
     built.block_max = built.block_max.max(keys.len());
     built.state = block_of(glyphs, &keys);
