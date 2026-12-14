@@ -1210,8 +1210,16 @@ range_shown:
     lda #'V'
     bra kind
 state_kind:
-    lda #'D'
-    bra kind
+    ; The state's, its only one: a word, not a range —its rows carry no
+    ; number, see `state_row`—.
+    ldx #0
+:   lda f:dbg_state_label, x
+    jsr letter
+    inx
+    cpx #.strlen(DBG_STATE_LABEL)
+    bcc :-
+    pla
+    bra list
 switch_kind:
     lda #'S'
 kind:
@@ -1275,15 +1283,20 @@ row_shown:
     clc
     adc f:DBG_FIRST
     pha
+    sep #$20
+.a8
+    lda f:DBG_KIND
+    cmp #DBG_KIND_OFF
+    bne the_game_s_number
+    jmp state_row               ; its name where the number goes
+the_game_s_number:
+    rep #$20
+.a16
+    lda 1, s
     jsr four_digits
 .a8
     lda #':'
     jsr letter
-    lda f:DBG_KIND
-    cmp #DBG_KIND_OFF
-    bne the_game_s_name
-    jmp state_row
-the_game_s_name:
     ; The name: the page's k-th switch's word, or its k-th variable's first
     ; one, an offset in the page's block —see `pages` in
     ; rm2k-snes-screens—, 0 none.
@@ -1405,11 +1418,10 @@ done:
     rts
 
 state_row:
-    ; A switch of the state's: its name from the ROM, copied, and `[ON]`
-    ; while the game has its way —see debug_switches.s—.
-    lda f:DBG_SROW
-    ldy #DBG_NAME_COL
-    jsr at
+    ; A row of the state's: its name from the ROM, copied, at the number's
+    ; column —it has none, since 2026-12-13: here it would name only the
+    ; row's place—, and for a switch `[ON]` while the game has its way
+    ; —see debug_switches.s—.
     lda 3, s                    ; the row, under the number
     jsr dbg_off_name
     lda f:dbg_off_names, x
@@ -1468,6 +1480,8 @@ an_action:
 .a8
     jmp next
 .endproc
+
+dbg_state_label: .byte DBG_STATE_LABEL
 
 ; --- the VRAM ---------------------------------------------------------------
 

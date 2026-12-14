@@ -27,6 +27,10 @@
 ; —see "Saving from here" below; taro asked for it on 2026-12-13, so that a
 ; bug report carries a `.srm` from where the game forbids saving—.
 ;
+; Its rows carry no number, and its entry on the left reads `State`, not a
+; range: on the game's pages the number is the switch's or the variable's
+; id, and here it would name only the row's place —taro's, on 2026-12-13—.
+;
 ; **Forcing one off keeps what the game wants**, and gives it back when the
 ; switch is turned on again: the game's tint, whether its timer shows and its
 ; weather go to `dbg_kept`, and the live state is the off one. What the

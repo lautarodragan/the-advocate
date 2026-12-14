@@ -935,11 +935,13 @@ def test_the_state_s_page_reads_its_letters_with_four_seeks():
         seeks += sum(1 for a in c.msu_accesses()
                      if a.kind == retro.MsuAccess.WRITE and a.reg == 3)
     assert byte(s, "DBG_PAGE") == s.symbol("DBG_PAGES")
-    # And three for the hero's cell, `Hero at (10, 7)` —since 2026-12-13—:
+    # And five for the hero's cell, `Hero at (10, 7)` —since 2026-12-13—:
     # its numbers move with the cell, so their letters are in no block and
-    # go through the ring, as a variable's value does; three of them are
-    # not in the cache at the phases this cell puts them.
-    assert seeks == 4 + 3, "into the state's page, %d seeks" % seeks
+    # go through the ring, as a variable's value does; five of them are
+    # not in the cache at the phases this cell puts them. Three until the
+    # page's rows lost their numbers, the same day: `0001:` to `0006:` put
+    # digits in its block, two of which this cell's happened to match.
+    assert seeks == 4 + 5, "into the state's page, %d seeks" % seeks
 
 
 # --- which build the ROM is ------------------------------------------------------
