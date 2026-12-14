@@ -452,7 +452,7 @@ cases = ["effect-after-fade"]
 label = "Camp"
 cases = ["game-over", "party-empty", "party-empty-enters", "return-to-title",
          "party-handed-over", "party-full", "joins-by-a-common-event",
-         "joins-by-a-common-event-battle"]
+         "joins-by-a-common-event-battle", "faces-everyone", "faces-saved"]
 
 [[tester.group]]
 label = "Routes"
