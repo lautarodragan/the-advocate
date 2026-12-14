@@ -113,7 +113,8 @@
 TL_ROWS      = 27               ; a line starts on rows 0 to 26: it takes two
 TL_COLS      = 32
 TL_RECORD    = 56               ; a row's record: its length, then its runs
-TL_MAP       = FAR_TEXT_LAYER   ; the BG2 tilemap, 32 by 28 words
+TL_MAP       = FAR_TEXT_LAYER   ; the BG2 tilemap, 32 by 28 words; on the
+                                ; map, the windows' `SW_MAP`: show_window.s
 TL_CUR       = TL_MAP + 32 * 28 * 2
 TL_SHOWN     = TL_CUR + TL_ROWS * TL_RECORD  ; what `TL_MAP` says
 ; The stage, where a row is composed, is **not** in the layer's RAM but in
@@ -433,6 +434,9 @@ records:
     sep #$20
 .a8
     sta tl_on                   ; `wait_vblank` typesets from now on
+.ifdef SHOW_WINDOW_SLOTS
+    jsl f:sw_layer_taken        ; `TL_MAP` is the windows' `SW_MAP` too
+.endif
     plb
     rtl
 .endproc

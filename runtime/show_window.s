@@ -83,10 +83,20 @@
 ; `stamp_window_at` —a map's load, a big picture, a System— and `sw_clear`
 ; in `pic_clear`.
 ;
-; **Its far RAM is mostly `SW_MAP`**, the screen's 28 rows of 32 entries:
-; on Desert Nightmare it left 159 bytes of the segment (2026-11-20). A
-; span is never wider than the screen, so it could hold only the span's
-; rows, if a game needs the room.
+; **`SW_MAP` is the text layer's tilemap**, `TL_MAP`, the screen's 28 rows
+; of 32 entries as the windows' is, since 2026-12-14: on its own it was
+; most of this file's far RAM, and Zounds' first window did not fit
+; (taro's choice, `zounds-has-no-far-ram-for-show-window` in the tasks).
+; Only a screen's text uses the layer, and the windows are composed only
+; on the map, from `sw_tick` and `sw_vblank` in the main loop, which no
+; screen runs. So the two never hold it at once, and each takes it back
+; whole: a screen clears `TL_MAP` in `tl_reset`, which tells the windows
+; their screen is lost —`sw_layer_taken`—, and they compose it again from
+; their records when the map runs; the windows stop the layer's
+; typesetting, `tl_on`, before they write it. What the screens a window
+; can be under do to it is `tests/test_show_window_screens.py`, in the
+; test game. A span is never wider than the screen, so it could hold
+; only the span's rows, if a game needs more room.
 
 .ifdef SHOW_WINDOW_SLOTS
 
@@ -138,10 +148,13 @@ SW_STYLE_PLAIN = 1
 RD_CHANGED = 1
 RD_NOW     = 2
 
+; The screen, composed: the text layer's tilemap —see the top—.
+SW_MAP = far_text_layer
+.assert .loword(SW_MAP) = TL_MAP && SW_ROWS * 32 * 2 <= 32 * 28 * 2, error, "the windows' screen is not inside the text layer's tilemap"
+
 .pushseg
 .segment "FARBSS"
 SW_RECS:     .res SHOW_WINDOW_SLOTS * SW_REC
-SW_MAP:      .res SW_ROWS * 32 * 2 ; the screen, composed
 SW_MASK:     .res 9             ; the objects' mask, as `hdma_sc`
 SW_FRAME:    .res 18            ; the frame's eight entries and the text's first
 SW_MAPDIRTY: .res 1             ; 1: the screen has to be composed again
@@ -291,6 +304,26 @@ rows:
     jsl f:sw_none_shown
     jsl f:sw_all_dirty_l
     plx
+    plp
+    rtl
+.endproc
+
+; From `tl_reset`: a screen took the text layer's tilemap, which is
+; `SW_MAP`, so every window is composed again when the map runs, and what
+; was being read into it or put up from it starts over. What is on the
+; screen stays: a screen that wrote over the windows' tiles brings the map
+; back through `load_window`, and `sw_lost`. Keeps nothing.
+.proc sw_layer_taken
+.a8
+.i16
+    php
+    sep #$20
+.a8
+    lda #0
+    sta f:SW_UPLOAD
+    sta f:SW_READ
+    sta f:SW_PUT
+    jsl f:sw_all_dirty_l
     plp
     rtl
 .endproc
@@ -721,6 +754,9 @@ moved:
 screen:
     lda #0
     sta f:SW_MAPDIRTY
+    ; `SW_MAP` is the text layer's tilemap: what a screen left to typeset
+    ; stops here, or `tl_idle` would put it up over the windows' rows.
+    sta f:tl_on
     lda f:SW_TOP                ; the span on the screen, to tell whether
     sta f:SW_U                  ; it moves
     lda f:SW_BOT
