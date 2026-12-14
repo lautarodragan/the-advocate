@@ -1,0 +1,10 @@
+{
+  "event_commands": [
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 18]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 19]},
+    {"code": "ChangeActorFace", "parameters": [18, 12], "string": "Actor1"},
+    {"code": "OpenSaveMenu"},
+    {"code": "OpenSaveMenu"}
+  ]
+}

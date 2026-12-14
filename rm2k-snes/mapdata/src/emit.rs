@@ -3017,6 +3017,39 @@ impl Rest<'_> {
                 face_labels.iter().map(|e| format!("{prefix}{e}")),
             );
         }
+        // The faces a `ChangeActorFace` gives: the actors it changes, in
+        // the order of their first change —each one's place is its byte of
+        // ACTOR_FACE—, and each face's place in `face_art`, $FF for none,
+        // in the order `OP_ACTOR_FACE` counts them from one. See the
+        // runtime's `actor_faces.s`.
+        let art = &slots.actor_face_art;
+        if art.len() != r.actor_faces.len() {
+            return Err(Bad::new(format!(
+                "the screens drew {} faces ChangeActorFace gives and the request has {}",
+                art.len(),
+                r.actor_faces.len()
+            )));
+        }
+        let mut refaced: Vec<i64> = Vec::new();
+        for (a, _, _) in &r.actor_faces {
+            if !refaced.contains(a) {
+                refaced.push(*a);
+            }
+        }
+        if art.len() > 255 {
+            return Err(Bad::new(format!(
+                "{} faces ChangeActorFace gives, and OP_ACTOR_FACE names them in one byte",
+                art.len()
+            )));
+        }
+        out.constant("FACE_ACTORS_N", refaced.len());
+        if !refaced.is_empty() {
+            out.words("face_actor", refaced.iter().copied());
+            out.bytes(
+                "actor_face_art",
+                art.iter().map(|k| k.map_or(0xFF, |k| k as i64)),
+            );
+        }
         // Where each face slot goes: its first tile in VRAM, in words, and
         // its palette's first CGRAM entry. In ROM rather than computed,
         // like the rows' places.

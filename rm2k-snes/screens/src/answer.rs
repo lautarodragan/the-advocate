@@ -154,6 +154,10 @@ pub struct Slots {
     /// The different faces, which the cartridge uploads to a face slot when
     /// a screen shows them: see `FACE_TILES` in `layout`.
     pub face_art: Vec<crate::slots::Face>,
+    /// Each face a `ChangeActorFace` gives, in the request's order: an
+    /// index into `face_art`, None for none.
+    #[serde(default)]
+    pub actor_face_art: Vec<Option<usize>>,
     /// How many face slots the slot screen has.
     pub slot_faces: usize,
     pub menu: MenuBlocks,

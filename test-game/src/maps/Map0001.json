@@ -1982,12 +1982,15 @@
             {"code": "ShowChoiceEnd", "indent": 7},
             {"code": "END", "indent": 7},
             {"code": "ShowChoiceOption", "indent": 6, "string": "Faces", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 7, "string": "faces-everyone/faces-saved", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 7, "string": "faces-everyone/faces-saved/actor-face-changed", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 7, "string": "faces-everyone", "parameters": [0]},
             {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 266]},
             {"code": "END", "indent": 8},
             {"code": "ShowChoiceOption", "indent": 7, "string": "faces-saved", "parameters": [1]},
             {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 267]},
+            {"code": "END", "indent": 8},
+            {"code": "ShowChoiceOption", "indent": 7, "string": "actor-face-changed", "parameters": [2]},
+            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 268]},
             {"code": "END", "indent": 8},
             {"code": "ShowChoiceOption", "indent": 7, "string": "", "parameters": [4]},
             {"code": "END", "indent": 8},
@@ -4870,6 +4873,17 @@
             {"code": "ChangePartyMembers", "parameters": [1, 0, 18]},
             {"code": "ChangePartyMembers", "parameters": [0, 0, 18]},
             {"code": "ChangePartyMembers", "parameters": [0, 0, 19]},
+            {"code": "OpenSaveMenu"},
+            {"code": "OpenSaveMenu"}
+          ]
+        },
+        {
+          "id": 268,
+          "event_commands": [
+            {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
+            {"code": "ChangePartyMembers", "parameters": [0, 0, 18]},
+            {"code": "ChangePartyMembers", "parameters": [0, 0, 19]},
+            {"code": "ChangeActorFace", "parameters": [18, 12], "string": "Actor1"},
             {"code": "OpenSaveMenu"},
             {"code": "OpenSaveMenu"}
           ]

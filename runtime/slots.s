@@ -434,7 +434,8 @@ other_member:
     cmp temp + 3
     bcs faces_ready
     jsr member_actor
-    jsr face_show
+    jsr actor_face_saved        ; as it was saved: actor_faces.s
+    jsr face_art_show
     cmp #$FF
     beq next                    ; no face, or no slot left for it
     pha                         ; the block, while the destination is built
@@ -575,10 +576,13 @@ empty:
     rts
 .endproc
 
-; The block of the face of the actor in A, in `slot_block_lo/hi/bk`: its
-; slot's, which the face is uploaded to if it is not in one yet. $FF if the
-; actor has none —this ROM does not know it, or it is DummyHero— or every
-; slot of the screen holds another face. Clobbers X.
+; The block of the face the actor in A carries now —`actor_face_now`—, in
+; `slot_block_lo/hi/bk`: its slot's, which the face is uploaded to if it is
+; not in one yet. $FF if the actor has none —this ROM does not know it, it
+; is DummyHero, or a `ChangeActorFace` took it away— or every slot of the
+; screen holds another face. Clobbers X. `face_art_show` is the same with
+; the face's place in `face_art` in A, $FF for none: the slot screen's,
+; which shows the face the save carries —`actor_face_saved`—.
 ;
 ; **Uploading needs the screen off**, which is how every screen opens: the
 ; menu paints its rows once, and the slot screen its four rows before it
@@ -588,15 +592,13 @@ empty:
 .proc face_show
 .a8
 .i16
-    cmp #SLOT_ACTORS_N
-    bcs none
-    rep #$20
-.a16
-    and #$00FF
-    tax
-    sep #$20
+    jsr actor_face_now          ; actor_faces.s
+    ; And on, with the face.
+.endproc
+
+.proc face_art_show
 .a8
-    lda f:actor_face, x
+.i16
     cmp #$FF
     beq none
     inc a

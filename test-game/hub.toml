@@ -555,7 +555,7 @@ cases = ["inventory", "gold", "sprite-actor-crosses", "equipment-and-skills",
 # that no case before it changes its tester event —see `tester_paths`—.
 [[tester.group]]
 label = "Faces"
-cases = ["faces-everyone", "faces-saved"]
+cases = ["faces-everyone", "faces-saved", "actor-face-changed"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same
