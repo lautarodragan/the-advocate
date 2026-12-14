@@ -440,8 +440,14 @@ mod tests {
             Some(Directive::Show(w)) => (w.style, w.cursor),
             other => panic!("{other:?}"),
         };
-        assert_eq!(list("@window 2 0 48 256 176 cursor 39"), (Style::Framed, Some(39)));
-        assert_eq!(list("@window 2 0 48 256 176 plain cursor 7"), (Style::Plain, Some(7)));
+        assert_eq!(
+            list("@window 2 0 48 256 176 cursor 39"),
+            (Style::Framed, Some(39))
+        );
+        assert_eq!(
+            list("@window 2 0 48 256 176 plain cursor 7"),
+            (Style::Plain, Some(7))
+        );
         assert!(directive("@window 2 0 48 256 176 cursor", &[]).is_err());
         assert!(directive("@window 2 0 48 256 176 cursor 0", &[]).is_err());
         assert!(directive("@window 2 0 48 256 176 cursor 7 plain", &[]).is_err());
@@ -469,7 +475,10 @@ mod tests {
         // 23 letters are 138 pixels and two more, 18 cells, as many as a
         // window 160 wide has inside its frame; with the cursor, 20.
         let long = "a".repeat(23);
-        let fits = vec![cmd(COMMENT, "@window 9 0 0 160 48", vec![]), cmd(COMMENT_2, &long, vec![])];
+        let fits = vec![
+            cmd(COMMENT, "@window 9 0 0 160 48", vec![]),
+            cmd(COMMENT_2, &long, vec![]),
+        ];
         let over = vec![
             cmd(COMMENT, "@window 9 0 0 160 48 cursor 3", vec![]),
             cmd(COMMENT_2, &long, vec![]),

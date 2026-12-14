@@ -257,7 +257,9 @@ pub fn window(place: &Place, request: &request::Window) -> Result<Files> {
         text_rows: Some(rows),
         systems,
         pattern: message_window::tiles_a_pattern(&skin)
-            || skins.iter().any(|(_, s)| message_window::tiles_a_pattern(s)),
+            || skins
+                .iter()
+                .any(|(_, s)| message_window::tiles_a_pattern(s)),
     }))
 }
 

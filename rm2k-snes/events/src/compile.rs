@@ -7272,9 +7272,7 @@ fn compile_window(ctx: &mut Ctx, cmd: &Command, extra: &[String]) -> Step<Vec<u8
             // Each line with its own cells, which the runtime packs after the
             // lines before it in the id's tiles: see `windows::Registry`.
             let cells: Vec<usize> = w.lines.iter().map(|l| w.cells(l, &window)).collect();
-            if w.tiles(&window) > tiles
-                || cells.iter().any(|&c| (c * 8) as i64 > w.text_width())
-            {
+            if w.tiles(&window) > tiles || cells.iter().any(|&c| (c * 8) as i64 > w.text_width()) {
                 return Err(Stop::Fatal(Bad::new(format!(
                     "`@window {}`: its text is wider or longer than the game's window {} has room for",
                     w.id, w.id
@@ -7283,10 +7281,7 @@ fn compile_window(ctx: &mut Ctx, cmd: &Command, extra: &[String]) -> Step<Vec<u8
             let lines = with_variables(&with_names(&w.lines, ctx.indices), ctx.indices)?;
             // A list's variable, as a slot: one only this window names has
             // one too, since `command_variables` reads the directive.
-            let cursor = w
-                .cursor
-                .map(|v| ctx.indices.variable_slot(v))
-                .transpose()?;
+            let cursor = w.cursor.map(|v| ctx.indices.variable_slot(v)).transpose()?;
             let messages = ctx.messages.as_deref_mut().expect("asked above");
             let mut out = vec![
                 OP_WINDOW,

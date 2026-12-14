@@ -388,7 +388,10 @@ pub fn convert_with(skin: &Skin, reserved: usize, rows: Option<&TextRows>) -> Re
                 for (x, v) in row.iter_mut().enumerate() {
                     match list_bar[(ty * CELL + y) * side * CELL + tx * CELL + x] {
                         Some(c) => {
-                            *v = index.get(&c).copied().unwrap_or_else(|| nearest(&palette, c))
+                            *v = index
+                                .get(&c)
+                                .copied()
+                                .unwrap_or_else(|| nearest(&palette, c))
                         }
                         None => kept[y][x] = true,
                     }

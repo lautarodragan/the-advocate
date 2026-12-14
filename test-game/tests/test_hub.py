@@ -10,6 +10,7 @@ yet, and the way back from each.
 
 import json
 import os
+import tomllib
 
 import pytest
 
@@ -71,8 +72,14 @@ def test_the_harness_cases_are_only_the_boot_and_the_probe():
 
 
 def test_the_guide_goes_to_every_map():
+    """Every map `release` carries: those under `[maps] below`. A map past
+    it is a cartridge's of its own —the study, map 100— and the guide
+    cannot go where `release` has no map."""
+    with open(os.path.join(GAME, "advocate.toml"), "rb") as file:
+        below = tomllib.load(file)["maps"]["below"]
     with open(os.path.join(GAME, "src", "maps.json")) as file:
-        maps = {m["id"] for m in json.load(file)["maps"] if m.get("type") == "map"}
+        maps = {m["id"] for m in json.load(file)["maps"]
+                if m.get("type") == "map" and m["id"] < below}
     reached = {m["to"][0] for m in hub.load()["guide"]["map"]}
     assert reached == maps - {MEADOW}, (
         "the guide does not go to %s" % sorted(maps - {MEADOW} - reached))
