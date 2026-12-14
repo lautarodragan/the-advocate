@@ -1542,6 +1542,13 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             .iter()
             .map(|(a, n)| (*a as i32, n.clone()))
             .collect(),
+        // And the faces `ChangeActorFace` gives: each in ROM with the
+        // database's.
+        actor_faces: indices
+            .actor_faces
+            .iter()
+            .map(|(a, f, i)| (*a as i32, f.clone(), *i as i32))
+            .collect(),
         // And the debug screen, which shows every variable by its slot.
         debug: options.debug_screen,
         // And the maps, in the table's order —`map_current` is an index in
@@ -2092,6 +2099,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         variables: indices.variables.clone(),
         skill_pairs: indices.skills.clone(),
         names: indices.names.clone(),
+        actor_faces: indices.actor_faces.clone(),
         switch_top: indices.switch_top,
         items: items_all.iter().map(|&i| i.into()).collect(),
         actors: members.iter().map(|&a| a.into()).collect(),

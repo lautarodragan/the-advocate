@@ -546,6 +546,15 @@ bytecode! {
     /// for the variable and $80 for subtracting. See `param_change` in the
     /// runtime's `medicine.s`.
     OP_PARAMETERS = 0x5E (actor: byte, what: byte, amount: word);
+
+    /// `ChangeActorFace`: the actor at `place` among the ones some
+    /// `ChangeActorFace` of the game changes carries face `face` of the
+    /// game's from here on, counted from one; zero would be the database's.
+    /// It lasts, and travels in the save. The menu and the slot screen ask
+    /// `actor_face_now` and `actor_face_saved` which face to show; a
+    /// cartridge where no `ChangeActorFace` does assembles none of it. See
+    /// `change_face` in the runtime's `actor_faces.s`.
+    OP_ACTOR_FACE = 0x5F (place: byte, face: byte);
 }
 
 /// `OP_VEIL`'s kinds: the veil up at its place, moving to it, or down.

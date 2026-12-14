@@ -494,15 +494,14 @@ const IGNORABLE: [i32; 0] = [];
 /// in there and not in this list: the command itself is no longer a whole
 /// debt. Neither is `PlayBGM`, which is done since the songs have a
 /// registry: see its arm.
-pub const ACCEPTED_UNDONE: [i32; 6] = [
+pub const ACCEPTED_UNDONE: [i32; 5] = [
     SHOW_PICTURE,
     MOVE_PICTURE,
     ERASE_PICTURE,
     CHANGE_SYSTEM_BGM,
     CHANGE_HERO_TITLE,
-    // Debt: the actor's face in the database stays as it was; see its arm.
-    // `ChangeFaceGraphic`, the message's face, is done since 2026-10-15.
-    CHANGE_ACTOR_FACE,
+    // `ChangeActorFace` is not here since 2026-12-14: the menu and the slot
+    // screen show the face it gives. See its arm.
     // `ChangeMapTileset` is not here since 2026-11-23: on a map the
     // converter made its variants of it is done, and elsewhere it is a
     // loss of its own, `tileset-not-changed`. See its arm.
@@ -569,6 +568,11 @@ pub struct Indices {
     /// order. Empty in a game that never shows a face in a box, which is
     /// what tells the compiler not to make room for one.
     pub faces: Vec<crate::indices::Face>,
+    /// Every face a `ChangeActorFace` gives an actor, as (actor, FaceSet,
+    /// index), each once: see [`crate::indices::actor_faces`].
+    /// `OP_ACTOR_FACE` names one by its place here, from one, and the
+    /// converter puts them in ROM in the same order.
+    pub actor_faces: Vec<crate::indices::ActorFace>,
     /// The highest switch the game names anywhere: see
     /// [`crate::indices::switch_top`]. The ROM's table holds 0 to it and no
     /// more, so a command, a branch or a condition past it does not
@@ -595,6 +599,7 @@ impl Default for Indices {
             hero_names: BTreeMap::new(),
             renames: Vec::new(),
             faces: Vec::new(),
+            actor_faces: Vec::new(),
             switch_top: SWITCH_TABLE_MAX - 1,
             test_switch: None,
             watched: None,
@@ -626,6 +631,20 @@ impl Indices {
     pub fn renamed_actors(&self) -> Vec<i32> {
         let mut out: Vec<i32> = Vec::new();
         for (a, _) in &self.renames {
+            if !out.contains(a) {
+                out.push(*a);
+            }
+        }
+        out
+    }
+
+    /// The actors some `ChangeActorFace` changes, in the order of their
+    /// first change: each one's place is its byte of far RAM, which says
+    /// which of [`Indices::actor_faces`] it carries. See `actor_face_now` in
+    /// the runtime's `actor_faces.s`.
+    pub fn refaced_actors(&self) -> Vec<i32> {
+        let mut out: Vec<i32> = Vec::new();
+        for (a, _, _) in &self.actor_faces {
             if !out.contains(a) {
                 out.push(*a);
             }
@@ -6137,24 +6156,36 @@ fn command(
             Ok(out)
         }
         // `ChangeActorFace` (10640): [actor, index] and the FaceSet's name,
-        // the actor's face in the database from here on. Debt: the slot
-        // screen and the menu bake each actor's database face into their
-        // bank —see `slots_screen` in `rm2k-snes-screens`— and keep showing
-        // it; the page runs. Frozen World uses it 13 times on 7 pages,
-        // Vampires Dawn 5, Dooms 2 1. See `tasks/changeactorface-is-not-compiled.md`
-        // in the-advocate-work.
+        // the actor's face in the menu and the slot screen from here on
+        // —`CommandChangeActorFace`, easyrpg, which sets the actor's
+        // `face_name` and `face_id`—. OP_ACTOR_FACE: the actor's place among
+        // the ones some `ChangeActorFace` changes and which of the game's
+        // faces it takes, from one —zero is the database's—. The face is a
+        // literal of the command, so the indices already hold it: see
+        // [`crate::indices::actor_faces`]. Until 2026-12-14 it compiled to
+        // nothing, a debt from when the menu baked each actor's face into
+        // its bank: see `tasks/changeactorface-is-not-compiled.md` in
+        // the-advocate-work.
         CHANGE_ACTOR_FACE => {
-            ctx.lose(
-                cmd,
-                "actor-face-not-changed",
-                format!(
-                    "actor {}'s face stays the database's, not {:?} {}",
-                    q(0),
-                    cmd.string,
-                    if n > 1 { q(1) } else { 0 }
-                ),
-            );
-            Ok(vec![])
+            let actor = *p.first().ok_or(Stop::Cannot)?;
+            let index = if n > 1 { q(1) } else { 0 };
+            let place = ctx
+                .indices
+                .refaced_actors()
+                .iter()
+                .position(|&a| a == actor)
+                .ok_or(Stop::Cannot)?;
+            let which = ctx
+                .indices
+                .actor_faces
+                .iter()
+                .position(|(a, f, i)| *a == actor && *f == cmd.string && i64::from(*i) == index)
+                .ok_or(Stop::Cannot)?;
+            Ok(vec![
+                OP_ACTOR_FACE,
+                byte(place as i64)?,
+                byte(which as i64 + 1)?,
+            ])
         }
         CHANGE_MONSTER_CONDITION => {
             // `ChangeMonsterCondition` (13130) —[place, remove, condition]—,
@@ -8347,21 +8378,31 @@ mod tests {
         );
     }
 
-    /// `ChangeActorFace` runs its page and changes nothing: a debt.
+    /// `ChangeActorFace` is the actor's place among the ones whose face
+    /// changes and which of the game's faces it takes, counted from one:
+    /// zero is the database's. Not a debt since 2026-12-14.
     #[test]
-    fn change_actor_face_is_a_debt() {
-        let game = Game::default();
-        let command = cmd(CHANGE_ACTOR_FACE, &[1, 3], "Jack");
-        assert_eq!(
-            compile_with(&game, std::slice::from_ref(&command))
-                .unwrap()
-                .unwrap(),
-            [OP_DONE]
-        );
-        assert_eq!(
-            page_debts(&game, &Indices::default(), &[command], None).unwrap(),
-            [CHANGE_ACTOR_FACE]
-        );
+    fn an_actor_face_is_the_actors_place_and_the_faces() {
+        let indices = Indices {
+            actor_faces: vec![
+                (11, "Faces".to_string(), 3),
+                (4, "Jack".to_string(), 0),
+                (11, "Faces".to_string(), 5),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(indices.refaced_actors(), [11, 4]);
+        let command = cmd(CHANGE_ACTOR_FACE, &[11, 5], "Faces");
+        let code = on_a_map_with(&indices, std::slice::from_ref(&command)).unwrap();
+        assert_eq!(code, [OP_ACTOR_FACE, 0, 3, OP_DONE]);
+        let code = on_a_map_with(&indices, &[cmd(CHANGE_ACTOR_FACE, &[4, 0], "Jack")]).unwrap();
+        assert_eq!(code, [OP_ACTOR_FACE, 1, 2, OP_DONE]);
+        assert!(page_debts(&Game::default(), &indices, &[command], None)
+            .unwrap()
+            .is_empty());
+        // One the indices do not know —it cannot happen with the game's—
+        // stops the page.
+        assert!(on_a_map_with(&indices, &[cmd(CHANGE_ACTOR_FACE, &[4, 1], "Jack")]).is_none());
     }
 
     #[test]

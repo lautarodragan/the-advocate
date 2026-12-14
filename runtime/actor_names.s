@@ -189,6 +189,8 @@ none:
 .endproc
 
 ; No one renamed: at reset, before loading the save, which overwrites it.
+; And no face changed: it ends in `actor_faces_clear`, which reset would
+; otherwise call on its own from bank 0.
 .proc actor_names_clear
 .a8
 .i16
@@ -200,7 +202,7 @@ other:
     dex
     bpl other
 .endif
-    rtl
+    jmp actor_faces_clear
 .endproc
 
 ; --- a name in a message -------------------------------------------------------

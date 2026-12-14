@@ -139,7 +139,8 @@ song, Vivaldi's RV 540, and the RTP's sound effects the database names. And Ada,
 Gil, Hal, Ivy and Jo, ten actors with a face of `Actor1`'s each, whom the
 tester's `faces-everyone` and `faces-saved` add to the party: with Wren and
 Bartholomew, twelve faces, more than the pause menu's bank held when it
-kept one per actor.
+kept one per actor; and `actor-face-changed`, whose `ChangeActorFace` gives Ada
+a face of `Actor1`'s no actor has in the database, and saves.
 Each test names the column its fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a
 map whose folk take sprite palettes past the third; and on its ChipSet

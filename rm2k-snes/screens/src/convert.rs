@@ -60,6 +60,11 @@ pub struct Request {
     /// actors' text, which the menu and the slot screen show when the actor
     /// carries it. See the runtime's `actor_names.s`.
     pub names: Vec<(i32, String)>,
+    /// Every face a `ChangeActorFace` of the game gives, as (actor, FaceSet,
+    /// index), in the order the event compiler counts them: each is in ROM
+    /// with the database's, and the menu and the slot screen show it when
+    /// the actor carries it. See the runtime's `actor_faces.s`.
+    pub actor_faces: Vec<(i32, String, i32)>,
     /// Whether the cartridge carries the debug screen —the project's
     /// `[debug] debug_screen`—: its windows and names, which START opens
     /// from the map. See `debug_screen`.
@@ -727,7 +732,8 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
             lose(&mut says, &mut losses, "names-cut", Some(line));
         }
     }
-    let (faces, face_art) = slots::faces(game, &request.actors)?;
+    let (faces, mut face_art) = slots::faces(game, &request.actors)?;
+    let actor_face_art = slots::actor_faces(game, &mut face_art, &request.actor_faces)?;
     let (mut slots, said) =
         slots_with_room(game, &skin, request, &medicines, &labels, face_art.len())?;
     says.push(said);
@@ -744,6 +750,7 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
     }
     slots.faces = faces;
     slots.face_art = face_art;
+    slots.actor_face_art = actor_face_art;
     for line in names_in_cells(game, request, &medicines)? {
         lose(&mut says, &mut losses, "names-cut", Some(line));
     }
@@ -1122,6 +1129,7 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
             rows: slots.rows.clone(),
             faces: slots.faces.clone(),
             face_art: slots.face_art.clone(),
+            actor_face_art: slots.actor_face_art.clone(),
             slot_faces: slots.slot_faces,
             menu: slots.menu.clone(),
             font_ink: slots.ink.clone(),

@@ -66,6 +66,10 @@ pub struct Indices {
     /// The faces the message window shows, `(FaceSet, index, mirrored)`, in
     /// the order `OP_FACE` counts them.
     pub faces: Vec<(String, i64, bool)>,
+    /// The faces `ChangeActorFace` gives, `(actor, FaceSet, index)`, in the
+    /// order `OP_ACTOR_FACE` counts them.
+    #[serde(default)]
+    pub actor_faces: Vec<(i64, String, i64)>,
     pub associations: Vec<(String, i32)>,
 }
 

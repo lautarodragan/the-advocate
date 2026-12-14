@@ -76,6 +76,7 @@ fn request() -> Request {
         menu_context: Default::default(),
         text_rows: None,
         names: Vec::new(),
+        actor_faces: Vec::new(),
         debug: false,
         maps: Vec::new(),
         slot_text_last: false,

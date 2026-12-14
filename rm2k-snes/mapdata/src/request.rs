@@ -509,6 +509,11 @@ pub struct Emit {
     /// compiler's indices and the runtime's `actor_names.s`.
     #[serde(default)]
     pub names: Vec<(i64, String)>,
+    /// Every face a `ChangeActorFace` gives, as (actor, FaceSet, index), in
+    /// the order `OP_ACTOR_FACE` counts them from one: see `actor_faces` in
+    /// the event compiler's indices and the runtime's `actor_faces.s`.
+    #[serde(default)]
+    pub actor_faces: Vec<(i64, String, i64)>,
     /// The highest switch the game names, which the ROM's table holds:
     /// `SWITCH_BYTES` is this over eight plus one. See `switch_top` in
     /// the event compiler.

@@ -225,6 +225,9 @@ pub struct Menus {
     pub variables: Vec<(i32, usize)>,
     pub before_bodies: BTreeMap<i32, u8>,
     pub names: Vec<(i32, String)>,
+    /// The faces `ChangeActorFace` gives, (actor, FaceSet, index), in the
+    /// order `OP_ACTOR_FACE` counts them.
+    pub actor_faces: Vec<(i32, String, i32)>,
     pub debug: bool,
     /// The cartridge's maps, id and name, in its table's order: only with
     /// `debug`.
@@ -316,6 +319,7 @@ pub fn convert(
         variables: menus.variables,
         before_bodies: menus.before_bodies,
         names: menus.names,
+        actor_faces: menus.actor_faces,
         debug: menus.debug,
         maps: menus.maps,
         slot_text_last: menus.slot_text_last,

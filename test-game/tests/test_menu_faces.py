@@ -22,13 +22,18 @@ slots, and opens the slot screen once more: every face shows.
 Seen red with the tools before the change: the menu drew the four rows
 without faces —the old bank kept Ada's to Dee's—, and the slot screen
 Eli's and Fay's without theirs.
+
+And the face an actor carries, which `ChangeActorFace` changes since
+2026-12-14 —`runtime/actor_faces.s`, the task
+`changeactorface-changes-the-face-the-menu-and-slots-show`—: the menu
+shows it, and the slot screen the one in the save.
 """
 
 import pytest
 
 from rm2k_snes_harness import core_name
 
-from play import (INSIST, TITLE_HEADROOM, cursor_to, forget_saves, open_the_pause_menu,
+from play import (INSIST, TITLE_HEADROOM, cursor_to, forget_saves, load, open_the_pause_menu,
                   playing, screen_opened, tap)
 from screens import compare, press
 
@@ -82,5 +87,34 @@ def test_the_slot_screen_shows_six_faces(core):
         compare(sess, "slots-faces-saved", core, "three saves, six faces")
         tap(sess, "b")
         sess.until_control()
+    finally:
+        forget_saves(sess)
+
+
+def test_a_changed_face_shows_and_is_saved(core):
+    """`actor-face-changed` leaves Ada and Bo in the party, gives Ada face 12 of
+    `Actor1` with `ChangeActorFace` —one no actor has in the database, so
+    the cartridge carries it only for the command— and saves into the first
+    slot: the slot screen shows the new face on the save, the pause menu
+    shows it, and it survives a reset and a load. Seen red with the tools
+    before the change, when `ChangeActorFace` compiled to nothing: Ada kept
+    her database face, 0, everywhere."""
+    if core_name(core) == "bsnes":
+        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
+    sess = playing(core, "actor-face-changed")
+    try:
+        saving_menu(sess)
+        cursor_to(sess, 0, "slot screen")
+        tap(sess, "a")
+        closed(sess)
+        saving_menu(sess)
+        compare(sess, "slots-actor-face-changed", core, "the save with Ada's new face")
+        tap(sess, "b")
+        sess.until_control()
+        open_the_pause_menu(sess)
+        compare(sess, "menu-actor-face-changed", core, "Ada's new face on the menu")
+        load(sess, 0)
+        open_the_pause_menu(sess)
+        compare(sess, "menu-actor-face-changed", core, "and after loading the save")
     finally:
         forget_saves(sess)
