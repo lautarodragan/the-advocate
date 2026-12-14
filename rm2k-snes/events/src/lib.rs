@@ -566,6 +566,9 @@ fn indices_answer(indices: &Indices, associations: &[(String, i32)]) -> answer::
 type Prepared = (Indices, Vec<(String, i32)>, Vec<Map>, Rc<Landings>);
 
 pub(crate) fn prepare(game: &Game, request: &Request) -> Result<Prepared> {
+    // The windows are the cartridge's, before any page asks: see
+    // `Game::windows_over`.
+    game.windows_over(&request.window(), &request.maps)?;
     let every = indices::every_map(game)?;
     let mut extra_variables = request.extra_variables.clone();
     extra_variables.extend(indices::command_variables(&request.test_commands));

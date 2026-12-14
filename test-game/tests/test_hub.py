@@ -73,7 +73,8 @@ def test_the_harness_cases_are_only_the_boot_and_the_probe():
 
 def test_the_guide_goes_to_every_map():
     """Every map `release` carries: those under `[maps] below`. A map past
-    it is a cartridge's of its own —the study, map 100— and the guide
+    it is on no cartridge or on one of its own —the study, map 100, and
+    Elsewhere, map 101, with a window `release` leaves out— and the guide
     cannot go where `release` has no map."""
     with open(os.path.join(GAME, "advocate.toml"), "rb") as file:
         below = tomllib.load(file)["maps"]["below"]

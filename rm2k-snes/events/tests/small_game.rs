@@ -12,7 +12,8 @@
 //! compile; the picture that took the place and one that did not; a
 //! translucent page the project renamed; a page with a condition the ROM
 //! cannot evaluate; an automatic page that compiles to nothing; a teleport
-//! out of the cartridge; the sound effects decided per map; troop pages
+//! out of the cartridge, to a map with the game's only window; the sound
+//! effects decided per map; troop pages
 //! with every trigger, one of them shared by two troops; and two test
 //! pages, on two maps.
 //!
@@ -352,6 +353,25 @@ fn an_event_left_out_with_a_warning_says_so_in_the_answer() {
             "a page's condition names variable 9999, which has no slot".to_string()
         )]
     );
+}
+
+/// The windows are the cartridge's: the small game's only `@window` is on
+/// map 5, which the request does not carry, so its cartridge has none, and
+/// a big picture of its pages is followed by no `OP_WINDOW_COVER`, an
+/// opcode its runtime would not assemble —the converter counts the slots
+/// over the maps it carries—. The test game's `release` once ended every
+/// page at its first big picture that way, for a window on a map it left
+/// out. A cartridge that carries map 5 has it.
+#[test]
+fn a_window_on_a_map_the_cartridge_does_not_carry_is_not_its() {
+    let mut request = Request::from_json(&read("compile.json"), "compile.json").unwrap();
+    let left_out = game(&request);
+    compile(&left_out, &request).unwrap();
+    assert!(left_out.windows.get().unwrap().is_empty());
+    request.maps.push(5);
+    let carried = game(&request);
+    compile(&carried, &request).unwrap();
+    assert_eq!(carried.windows.get().unwrap().slot(4), Some(0));
 }
 
 fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
