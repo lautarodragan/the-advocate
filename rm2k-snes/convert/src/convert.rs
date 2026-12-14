@@ -1604,13 +1604,15 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         })
         .collect();
     outln!(
-        "  slots screen: {}, {} 4bpp tiles ({} B) + {} palettes, {} B of cells; {} actors with a face: {}",
+        "  slots screen: {}, {} 4bpp tiles ({} B) + {} palettes, {} B of cells; {} actors with a face, {} different ({} B, uploaded when shown): {}",
         vram::SLOTS,
         slot_tiles,
         slot_tiles * 32,
         s.palettes.len(),
         s.cell_bytes(),
         faces.len(),
+        s.face_art.len(),
+        s.face_art.len() * (32 + rm2k_snes_screens::layout::FACE_TILES * 32),
         if face_names.is_empty() { "none".to_string() } else { face_names.join(", ") }
     );
     let mut title_screen = None;

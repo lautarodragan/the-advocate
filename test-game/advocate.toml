@@ -258,8 +258,11 @@ excluded_cases = []
 # names switch 1 and variable 1, which nothing uses. `--slot-text-last`
 # puts the slot screen's text last in the menu's bank, which only a bank
 # too full for the text in the order it is drawn does on its own —A Blurred
-# Line's `release`, by its leaders' names—: the runtime's
-# `SLOT_MENU_TILES <> SLOT_TILES` branch, in `menu.s` and `text_layer.s`.
+# Line's `release`, by its leaders' names—. Until 2026-12-14 it forced the
+# runtime's `SLOT_MENU_TILES <> SLOT_TILES` branch, in `menu.s` and
+# `text_layer.s`; since the faces left the bank the menu always starts its
+# names past its own tiles —`tl_strip_menu`— and there is no branch, but
+# the order still moves where they start.
 #
 # The runtime's `.if`s on the game's content rather than on a flag —a
 # parallel common event, a `ChangeSystem`, a box over the layer above…— are

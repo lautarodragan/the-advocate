@@ -1,0 +1,21 @@
+{
+  "event_commands": [
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 18]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 18]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 19]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 19]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 20]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 20]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 21]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 21]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 22]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 22]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 23]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 23]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 24]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 25]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 26]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 27]}
+  ]
+}

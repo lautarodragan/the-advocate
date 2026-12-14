@@ -23,8 +23,7 @@ fn here() -> PathBuf {
 fn bank(order: Order) -> Slots {
     let game = Game::from_dump(&here().join("dump"), &here().join("pictures")).unwrap();
     let skin = game.skin().unwrap();
-    let actors: Vec<i32> = (1..=8).collect();
-    slots_screen_with(&game, &skin, 4, &actors, order, &[]).unwrap()
+    slots_screen_with(&game, &skin, 4, order, &[]).unwrap()
 }
 
 /// The tile each tilemap word points to: its low ten bits.
@@ -36,18 +35,18 @@ fn tiles<'a>(blocks: impl IntoIterator<Item = &'a Vec<u16>>) -> Vec<usize> {
         .collect()
 }
 
-/// What the slot screen shows: its headers and rows, the faces, and the
-/// glyphs it writes the level with.
+/// What the slot screen shows of the bank: its headers and rows, and the
+/// glyphs it writes the level with. The faces are not in it: see
+/// `FACE_TILES` in `layout`.
 fn slot_shows(b: &Slots) -> Vec<usize> {
     let mut shown = tiles(&b.headers);
     shown.extend(tiles(b.rows.iter().flatten()));
-    shown.extend(tiles(b.faces.values()));
     shown.extend(tiles(b.menu.glyphs.values()));
     shown
 }
 
-/// What the menu shows: its commands, the currency, the party row, the
-/// experience term, the faces and the glyphs.
+/// What the menu shows of the bank: its commands, the currency, the party
+/// row, the experience term and the glyphs.
 fn menu_shows(b: &Slots) -> Vec<usize> {
     let mut shown = tiles(b.menu.options.iter().flatten());
     shown.extend(tiles([
@@ -56,7 +55,6 @@ fn menu_shows(b: &Slots) -> Vec<usize> {
         &b.menu.exp_term,
         &b.menu.sp_term,
     ]));
-    shown.extend(tiles(b.faces.values()));
     shown.extend(tiles(b.menu.glyphs.values()));
     shown
 }

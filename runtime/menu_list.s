@@ -365,19 +365,16 @@ known:
     jsl f:slot_rect_upload_far
 
     ; --- the face, in the row's top left corner ---
-    lda 1, s
-    jsr row_vram
+    ; Uploaded to a face slot now, with the screen off: see `face_show`.
     lda 2, s
     jsr actor
-    rep #$20
-.a16
-    and #$00FF
-    tax
-    sep #$20
-.a8
-    lda f:slot_face_block, x
+    jsl f:face_show_far
     cmp #$FF
     beq no_face
+    pha                         ; the block, while Y gets the place
+    lda 2, s                    ; the row, under the block
+    jsr row_vram
+    pla
     rep #$20
 .a16
     and #$00FF

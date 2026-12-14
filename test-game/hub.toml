@@ -550,6 +550,12 @@ cases = ["inventory", "gold", "sprite-actor-crosses", "equipment-and-skills",
          "unequip-everything", "experience-and-level", "level-with-message",
          "level-with-message-written", "experience-of-party-with-message",
          "change-hp"]
+# The party's faces on the pause menu and the slot screen: more actors with
+# a face than the menu's bank held. A group of its own and the last, so
+# that no case before it changes its tester event —see `tester_paths`—.
+[[tester.group]]
+label = "Faces"
+cases = ["faces-everyone", "faces-saved"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same

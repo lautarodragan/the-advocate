@@ -405,9 +405,10 @@ letter:
 ; `slot_name_vram`, like `slot_vram` for the rows: the computation lives
 ; on a single side.
 ;
-; The face is a baked block and the name and the level **are not**: the name
-; is composed —`tl_slot_name`— and the level goes with glyphs, see
-; `slot_text_write`.
+; The face is a face slot's block —`face_show`, which uploads it the first
+; time, with the screen off; moving the cursor finds it there— and the name
+; and the level **are not** blocks: the name is composed —`tl_slot_name`—
+; and the level goes with glyphs, see `slot_text_write`.
 ;
 ; The scratch space, which is tight: `temp` and `temp + 2` belong to the
 ; rectangle, `temp + 3` keeps how many there are, and **`title_edges`
@@ -433,17 +434,9 @@ other_member:
     cmp temp + 3
     bcs faces_ready
     jsr member_actor
-    cmp #SLOT_ACTORS_N
-    bcs next                    ; an actor this ROM does not know
-    rep #$20
-.a16
-    and #$00FF
-    tax
-    sep #$20
-.a8
-    lda f:slot_face_block, x
+    jsr face_show
     cmp #$FF
-    beq next                    ; no face
+    beq next                    ; no face, or no slot left for it
     pha                         ; the block, while the destination is built
     ; The table goes four per slot: the slot times four plus the place.
     lda slot
@@ -540,6 +533,166 @@ member_actor:
     rts
 .endproc
 
+; --- the faces -----------------------------------------------------------------
+;
+; The faces **are not in the bank**: each screen uploads the ones it shows
+; to a face slot of its own when it opens —its tiles, `FACE_TILES` of them,
+; and its palette—, and points the face's cells at it. The pause menu and
+; the actor choice have one slot per party row, the slot screen as many as
+; the converter left room for —`SLOT_FACE_SLOTS`, one per different face
+; up to the palettes—, so no face is left out (taro's, 2026-12-14). Until
+; then the bank held one face per actor that could join, and when they did
+; not fit the converter dropped the last actors': Vampires Dawn's story
+; Valnar, the boy and Alaine. Where the slots are and why is in
+; `FACE_TILES` of `rm2k-snes-screens`.
+;
+; A slot holds a face, not an actor: two actors with the same picture share
+; it.
+
+.pushseg
+.segment "FARBSS"
+; Per slot, the face in it plus one; 0 for an empty one. The slots fill in
+; order, so the first empty one is where the next face goes.
+face_in_slot: .res FACE_SLOTS_MAX
+; How many slots the screen up has: `MENU_FACE_SLOTS` from
+; `slot_bank_upload`, and the slot screen's after it.
+face_slots: .res 1
+.popseg
+
+; The face slots, all empty, and as many as the menu has. With the bank.
+.proc face_slots_reset
+.a8
+.i16
+    ldx #0
+    lda #0
+empty:
+    sta f:face_in_slot, x
+    inx
+    cpx #FACE_SLOTS_MAX
+    bcc empty
+    lda #MENU_FACE_SLOTS
+    sta f:face_slots
+    rts
+.endproc
+
+; The block of the face of the actor in A, in `slot_block_lo/hi/bk`: its
+; slot's, which the face is uploaded to if it is not in one yet. $FF if the
+; actor has none —this ROM does not know it, or it is DummyHero— or every
+; slot of the screen holds another face. Clobbers X.
+;
+; **Uploading needs the screen off**, which is how every screen opens: the
+; menu paints its rows once, and the slot screen its four rows before it
+; turns on. Moving the slot screen's cursor repaints in the vblank, and
+; there every face it shows is in a slot already —the same saves—, so
+; nothing is uploaded; one that found no slot finds none again.
+.proc face_show
+.a8
+.i16
+    cmp #SLOT_ACTORS_N
+    bcs none
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda f:actor_face, x
+    cmp #$FF
+    beq none
+    inc a
+    pha                         ; 1, s: the face plus one, as the slots keep it
+    ldx #0
+find:
+    txa                         ; fewer than 256 slots: the low byte
+    cmp f:face_slots
+    bcs full
+    lda f:face_in_slot, x
+    beq load                    ; the first empty one
+    cmp 1, s
+    beq found
+    inx
+    bra find
+load:
+    lda 1, s
+    sta f:face_in_slot, x
+    jsr face_upload
+found:
+    pla
+    txa
+    clc
+    adc #FACE_SLOT_BLOCK
+    rts
+full:
+    pla
+none:
+    lda #$FF
+    rts
+.endproc
+
+; The face in A, plus one, to slot X: its palette's sixteen entries to the
+; slot's and its tiles to the slot's, by DMA, from its block in
+; `face_art`, which carries both. With the screen off and the data bank at
+; 0. Keeps X.
+.proc face_upload
+.a8
+.i16
+    phx                         ; 1, s: the slot
+    dec a
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda f:face_art_lo, x
+    sta A1T0L
+    lda f:face_art_hi, x
+    sta A1T0L + 1
+    lda f:face_art_bk, x
+    sta A1B0
+    ; The palette, where the slot's goes.
+    plx
+    phx
+    lda f:face_slot_cgram, x
+    sta CGADD
+    ldx #(16 * 2)               ; a palette, sixteen entries
+    stx DAS0L
+    stz DMAP0
+    lda #$22
+    sta BBAD0
+    lda #$01
+    sta MDMAEN
+    ; And the tiles, from where the palette left the source.
+    lda #$80
+    sta VMAIN
+    rep #$20
+.a16
+    lda 1, s
+    asl a                       ; a word per slot
+    tax
+    lda f:face_slot_vram, x
+    sta VMADDL
+    lda #(FACE_TILES * 32)
+    sta DAS0L
+    sep #$20
+.a8
+    lda #$01
+    sta DMAP0
+    lda #$18
+    sta BBAD0
+    lda #$01
+    sta MDMAEN
+    plx
+    rts
+.endproc
+
+; `face_show` for code in another bank —the party panel, in
+; `menu_list.s`—: the same registers in and out, with `jsl`.
+.proc face_show_far
+    jsr face_show
+    rtl
+.endproc
+
 ; The whole screen: uploads it, shows it and runs it until the player picks
 ; or cancels. A carries the mode —0 load, 1 save— and it returns with the
 ; chosen slot, or **$FF if cancelled with B**.
@@ -574,6 +727,8 @@ member_actor:
     stz TM                      ; nothing visible while it is built
 
     jsr slot_bank_upload
+    lda #SLOT_FACE_SLOTS        ; and the slot screen's face slots
+    sta f:face_slots
     jsl f:menu_bar_upload       ; BG1, empty, for the cursor
 
     ; --- the header, according to the mode ---
@@ -821,7 +976,8 @@ move_cursor:
     sta MDMAEN
 
     ; --- the colors ---
-    ; Palette 0 for the text and one per face: SLOT_CGRAM_N entries, in a row.
+    ; Palette 0 for the text and 1 for the disabled commands: SLOT_CGRAM_N
+    ; entries, in a row. The faces' go with them, when shown.
     stz CGADD
     rep #$20
 .a16
@@ -840,9 +996,10 @@ move_cursor:
     lda #$01
     sta MDMAEN
 
-    ; And the names composed over it start from its first free tile.
+    ; And the names composed over it start from its first free tile, and
+    ; the face slots are empty.
     jsl f:tl_strip_reset + FAST
-    rts
+    jmp face_slots_reset
 .endproc
 
 ; BG2 with the slot screen's tilemap, and the screen on.

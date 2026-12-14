@@ -135,7 +135,11 @@ cupboard drawn into the background, and a moneylender lends 15, 5 or 4
 gold and roughs the party up. And the quarry, whose rubble counts two and
 a half times the grass for random encounters, with a Moth to fight. The
 battle plays the database's
-song, Vivaldi's RV 540, and the RTP's sound effects the database names.
+song, Vivaldi's RV 540, and the RTP's sound effects the database names. And Ada, Bo, Cy, Dee, Eli, Fay,
+Gil, Hal, Ivy and Jo, ten actors with a face of `Actor1`'s each, whom the
+tester's `faces-everyone` and `faces-saved` add to the party: with Wren and
+Bartholomew, twelve faces, more than the pause menu's bank held when it
+kept one per actor.
 Each test names the column its fighter stands in.
 And the thicket, whose terrain hides a character's feet in a bush, on a
 map whose folk take sprite palettes past the third; and on its ChipSet
@@ -374,6 +378,10 @@ cannot be done or would take absurdly long, which it says on that line.
                         Rook, whom only common event 80 puts in the
                         party, called from 79 that a case calls: he leads
                         and is drawn, and the battle's band names him
+    test_menu_faces.py  Ada to Jo, ten actors with a face each, more
+                        than the menu's bank held: the menu with the last
+                        four, and the slot screen with three saves and
+                        six different faces
     test_nested_calls.py
                         a chain of six CallEvents —the invisible events at
                         column 18, and common event 1— that returns to each

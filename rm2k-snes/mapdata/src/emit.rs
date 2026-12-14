@@ -702,7 +702,7 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
             VAR_SLOT_MAX + 1
         )));
     }
-    let faces: BTreeMap<i64, &Vec<u16>> = slots.faces.iter().map(|(&k, v)| (k.into(), v)).collect();
+    let faces: BTreeMap<i64, usize> = slots.faces.iter().map(|(&k, &v)| (k.into(), v)).collect();
     let menu_counts = title_menu.map_or((0, 0), |menu| (menu.tiles.len(), menu.texts.len()));
     let mut out = Inc::new(header(r, window, menu_counts, variables_n)?);
 
@@ -2320,7 +2320,7 @@ struct Rest<'a> {
     t: &'a Geometry<'a>,
     bs: &'a Geometry<'a>,
     model: &'a rm2k_snes_battle::model::Model,
-    faces: &'a BTreeMap<i64, &'a Vec<u16>>,
+    faces: &'a BTreeMap<i64, usize>,
 }
 
 impl Rest<'_> {
@@ -2352,12 +2352,21 @@ impl Rest<'_> {
                 slot_blocks.push(name);
             }
         }
-        // Per actor that can join the party, its face.
-        let mut face_block: BTreeMap<i64, usize> = BTreeMap::new();
-        for (actor, cells) in self.faces {
-            let name = format!("slot_face_{actor}");
-            out.block(&name, &cell_words(cells, 1));
-            face_block.insert(*actor, slot_blocks.len());
+        // A block per face slot, its tiles in order and its palette: the
+        // face uploaded there is cut by rows —see `face_show` in `slots.s`
+        // and `FACE_TILES` in rm2k-snes-screens—.
+        let face_slot_block = slot_blocks.len();
+        let face_tiles = t.n("FACE_TILES");
+        let face_slots_max = t.n("FACE_SLOTS_MAX");
+        let slot_tiles_max = t.n("SLOT_TILES_MAX");
+        let slot_first = |k: i64| slot_tiles_max - (k + 1) * face_tiles;
+        let slot_palette = |k: i64| if k < 6 { 2 + k } else { 1 };
+        for k in 0..face_slots_max {
+            let name = format!("face_slot_{k}");
+            let cells: Vec<u16> = (0..face_tiles)
+                .map(|i| (slot_first(k) + i) as u16 | (slot_palette(k) as u16) << 10)
+                .collect();
+            out.block(&name, &cell_words(&cells, 1));
             slot_blocks.push(name);
         }
         // The pause menu's: each command in its two variants, the coin, and
@@ -2916,7 +2925,8 @@ impl Rest<'_> {
         out.words_unplaced("slot_name_vram", name_vram);
         // A renamed actor that never joins has its row too: a message's
         // `\N[n]` and the slot screen look its name up there.
-        let n_actors_slots = face_block
+        let n_actors_slots = self
+            .faces
             .keys()
             .copied()
             .chain(r.actors.iter().copied())
@@ -2925,12 +2935,52 @@ impl Rest<'_> {
             .unwrap_or(-1)
             .max(-1)
             + 1;
-        let face_blocks =
-            (0..n_actors_slots).map(|a| face_block.get(&a).map_or(0xFF, |&b| b as i64));
-        // By actor id: outside bank 0, read with `lda f:slot_face_block, x`,
+        if slots.face_art.len() > 255 {
+            return Err(Bad::new(format!(
+                "{} different faces, and `actor_face` names them in one byte with $FF for none",
+                slots.face_art.len()
+            )));
+        }
+        let actor_faces =
+            (0..n_actors_slots).map(|a| self.faces.get(&a).map_or(0xFF, |&f| f as i64));
+        // By actor id: outside bank 0, read with `lda f:actor_face, x`,
         // because it grows with every actor.
         out.push_str(".segment \"RODATA\"\n");
-        out.bytes("slot_face_block", face_blocks);
+        out.bytes("actor_face", actor_faces);
+        // Each face whole in its block, its palette's sixteen entries and
+        // then its tiles, which `face_show` uploads with one pointer: a
+        // block does not cross a bank.
+        let mut face_labels = Vec::new();
+        for (k, face) in slots.face_art.iter().enumerate() {
+            let name = format!("face_art_{k}");
+            let mut bytes = palettes_cgram(std::slice::from_ref(&face.palette));
+            bytes.extend(packed(&face.tiles, 4));
+            out.block(&name, &bytes);
+            face_labels.push(name);
+        }
+        if face_labels.is_empty() {
+            // The tables need an entry to assemble; nobody reads it.
+            face_labels.push("actor_face".into());
+        }
+        out.push_str(".segment \"RODATA\"\n");
+        for (field, prefix) in [("lo", "<"), ("hi", ">"), ("bk", "^")] {
+            out.bytes(
+                format!("face_art_{field}"),
+                face_labels.iter().map(|e| format!("{prefix}{e}")),
+            );
+        }
+        // Where each face slot goes: its first tile in VRAM, in words, and
+        // its palette's first CGRAM entry. In ROM rather than computed,
+        // like the rows' places.
+        out.words(
+            "face_slot_vram",
+            (0..face_slots_max).map(|k| i64::from(SLOT_VRAM) + slot_first(k) * 16),
+        );
+        out.bytes(
+            "face_slot_cgram",
+            (0..face_slots_max).map(|k| slot_palette(k) * 16),
+        );
+        out.constant("FACE_SLOT_BLOCK", face_slot_block);
         out.push_str(".segment \"TABLES\"\n");
         // The pause menu: its blocks, and where each thing goes, in words.
         let vram_cell = |row: i64, col: i64| i64::from(SLOT_MAP) + row * 32 + col;

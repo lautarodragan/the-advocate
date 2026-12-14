@@ -1,12 +1,13 @@
 //! The bank the slot screen and the pause menu share: the text that does
 //! not depend on the save, drawn once; the loose glyphs the cartridge
-//! writes numbers with; the font precomposed for the bank's text palette,
-//! which the cartridge composes names with; and the faces, each with its
-//! palette.
+//! writes numbers with; and the font precomposed for the bank's text
+//! palette, which the cartridge composes names with. And apart from it, the
+//! faces, each with its palette, which the cartridge uploads to a face slot
+//! when a screen shows them —see `FACE_TILES` in `layout`—.
 //!
 //! It is a single bank and a single set of palettes, because the menu opens
-//! the save screen and both show the faces: every variant is drawn before
-//! deduplicating, so every block indexes the same tiles.
+//! the save screen: every variant is drawn before deduplicating, so every
+//! block indexes the same tiles.
 
 use crate::cells::{self, Bank, Color, Counts, BLACK, CELL, COLS};
 use crate::fail::{Bad, Result};
@@ -15,7 +16,6 @@ use crate::items::ink_colors;
 use crate::layout::*;
 use crate::message_window;
 use crate::texts::{padded, NUMBER_GLYPHS};
-use adeleine::luma_distance;
 use ditto::schema::State;
 use rm2k_render::picture::Picture;
 use rm2k_snes_text::font;
@@ -56,7 +56,7 @@ pub struct MenuBlocks {
 #[derive(Debug, Clone, Default)]
 pub struct Slots {
     pub tiles: Vec<Indices>,
-    /// 0 the text's, 1 the disabled commands', and one per face after.
+    /// 0 the text's, 1 the disabled commands'.
     pub palettes: Vec<Vec<Color>>,
     /// The screen's title, `[loading, saving]`.
     pub headers: Vec<Vec<u16>>,
@@ -64,11 +64,14 @@ pub struct Slots {
     /// with the face, name and level cells blank. The cursor is not in
     /// them: it is the System's, on BG1.
     pub rows: Vec<[Vec<u16>; 3]>,
-    /// The 36 cells of each actor's face, with its palette set.
-    pub faces: BTreeMap<i32, Vec<u16>>,
+    /// Each actor's face, an index into `face_art`: see [`faces`].
+    pub faces: BTreeMap<i32, usize>,
+    pub face_art: Vec<Face>,
+    /// How many face slots the slot screen has: the converter's, by the
+    /// room its text leaves —see `slots_with_room`—. Up to
+    /// `FACE_SLOTS_MAX`; the menu's are `MENU_FACE_SLOTS`.
+    pub slot_faces: usize,
     pub menu: MenuBlocks,
-    /// The actors whose face had to borrow another's palette.
-    pub lent: Vec<i32>,
     /// The colours the font takes in palette 0: what the cartridge's
     /// `tl_strip` composes names with —see `text_layer.s`—.
     pub ink: message_window::FontInk,
@@ -395,50 +398,46 @@ fn face_palette(face: &Picture) -> Result<(Vec<Color>, HashMap<Color, u8>)> {
     Ok((colors, index))
 }
 
-/// Which of the existing palettes a face that did not get its own hangs on
-/// to, and for each colour of the face which index of that palette it goes
-/// to.
-///
-/// The palette missing the fewest colours is chosen —counting distinct
-/// colours, not pixels— and each colour goes to the nearest by luma. The
-/// first two palettes are the text's and are not touched: painting the face
-/// over the text would make it illegible, which is worse than a face with
-/// its tone changed.
-fn lend(
-    colors: &[Color],
-    face_index: &HashMap<Color, u8>,
-    palettes: &[Vec<Color>],
-) -> (usize, HashMap<Color, u8>) {
-    let which = (2..palettes.len())
-        .min_by_key(|&n| {
-            (
-                colors.iter().filter(|c| !palettes[n].contains(c)).count(),
-                n,
-            )
-        })
-        .expect("there are palettes to lend");
-    let dest = &palettes[which];
-    let position = |c: &Color| dest.iter().position(|p| p == c).expect("in the palette");
-    let offset: HashMap<Color, u8> = colors
-        .iter()
-        .map(|c| {
-            let at = if dest.contains(c) {
-                position(c)
-            } else {
-                let nearest = dest
-                    .iter()
-                    .min_by_key(|p| (luma_distance(**p, *c), **p))
-                    .expect("a palette is not empty");
-                position(nearest)
-            };
-            (*c, at as u8)
-        })
-        .collect();
-    let index = face_index
-        .iter()
-        .map(|(c, k)| (*c, offset[&colors[*k as usize]]))
-        .collect();
-    (which, index)
+/// A face as the cartridge uploads it to a face slot: its palette,
+/// transparent first —sixteen entries at most—, and its `FACE_TILES` tiles
+/// by rows, undeduplicated, which the slot's block points to in order.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Face {
+    pub palette: Vec<Color>,
+    pub tiles: Vec<Indices>,
+}
+
+/// The faces of `actors` —an actor without one has no entry—, each its
+/// index in the list of different faces: two actors with the same picture
+/// —Vampires Dawn's two Valnars— share it, and on screen they share a slot.
+pub fn faces(game: &Game, actors: &[i32]) -> Result<(BTreeMap<i32, usize>, Vec<Face>)> {
+    let mut of = BTreeMap::new();
+    let mut art: Vec<Face> = Vec::new();
+    for &actor in actors {
+        let face = match game.face(actor)? {
+            Some(face) => face,
+            None => continue,
+        };
+        let (palette, index) = face_palette(&face)?;
+        let mut layer = cells::layer();
+        layer.put(0, 0, &face);
+        let mut tiles = Vec::with_capacity(FACE_TILES);
+        for row in 0..FACE_CELLS {
+            for col in 0..FACE_CELLS {
+                tiles.push(cells::cut(&layer, col, row, &index)?);
+            }
+        }
+        let face = Face { palette, tiles };
+        let k = match art.iter().position(|f| *f == face) {
+            Some(k) => k,
+            None => {
+                art.push(face);
+                art.len() - 1
+            }
+        };
+        of.insert(actor, k);
+    }
+    Ok((of, art))
 }
 
 impl Slots {
@@ -451,14 +450,13 @@ impl Slots {
 /// The same, with the pause menu's options the custom menus add: their
 /// labels, which go after the five of RM2k as commands 5 and on —see
 /// `custom_menu`—. **It does not check that the bank fits**: the caller
-/// does, with [`Slots::fits`], because the converter leaves faces out
-/// until it does —see `slots_with_room` in `convert`— and needs the bank
-/// that was too big to say by how much.
+/// does, with [`Slots::fits`], trying the orders —see `slots_with_room` in
+/// `convert`—, and needs the bank that was too big to say by how much. Nor
+/// does it draw the faces, which do not depend on the order: see [`faces`].
 pub fn slots_screen_with(
     game: &Game,
     skin: &Skin,
     slots: usize,
-    actors: &[i32],
     order: Order,
     custom: &[String],
 ) -> Result<Slots> {
@@ -593,7 +591,7 @@ pub fn slots_screen_with(
 
     // The disabled commands go in **their own palette**, number 1: system
     // colour 3 is a gradient that, added to the text's, does not fit in a
-    // 4bpp palette. It costs the faces one palette.
+    // 4bpp palette. It costs the menu's faces one palette.
     let mut seen = Counts::default();
     let mut seen_gray = Counts::default();
     for (kind, image) in &layers {
@@ -709,7 +707,7 @@ pub fn slots_screen_with(
     };
     let slot_only = |kind: &Kind| matches!(kind, Kind::Header(_) | Kind::Row(..));
     let both = |kind: &Kind| matches!(kind, Kind::Glyph(_));
-    // `before` goes ahead of the faces, `menu_text` and `after` behind them.
+    // `before` goes ahead of the arrows, `menu_text` and `after` behind them.
     let (before, menu_text, after): (Vec<_>, Vec<_>, Vec<_>) = match order {
         Order::Drawn => (layers.iter().collect(), Vec::new(), Vec::new()),
         Order::MenuFirst => {
@@ -725,9 +723,10 @@ pub fn slots_screen_with(
     for (kind, image) in before {
         place(kind, image, &mut bank, &mut out)?;
     }
-    // The menu's arrows, ahead of the faces: only the menu shows them, and
-    // with any order nobody composes over what comes before the faces.
-    // Unflipped, because they go to the OAM like the glyphs.
+    // The menu's arrows, ahead of the menu's text: only the menu shows
+    // them, and with any order nobody composes over what comes before
+    // them. Unflipped, because they go to the OAM like the glyphs. The
+    // faces came right after them until 2026-12-14.
     let (arrows, arrow_colors) = arrow_layer(skin)?;
     out.menu.arrows = cells::cell_block(
         &arrows,
@@ -742,39 +741,7 @@ pub fn slots_screen_with(
     )?;
     out.menu.arrow_colors = arrow_colors;
 
-    // And the faces, each with its palette, put at the top left of the
-    // first row to cut them into cells with the same function.
-    let mut palettes = vec![palette, gray_palette];
-    for &actor in actors {
-        let face = match game.face(actor)? {
-            Some(face) => face,
-            None => continue,
-        };
-        let (colors, face_index) = face_palette(&face)?;
-        let (which, face_index) = if palettes.len() > FACE_PALETTES_MAX {
-            // No BG2 palette left: **one is lent to it**, and the face shows
-            // with colours that are not its own.
-            out.lent.push(actor);
-            lend(&colors, &face_index, &palettes)
-        } else {
-            palettes.push(colors);
-            (palettes.len() - 1, face_index)
-        };
-        let mut image = cells::layer();
-        image.put(FACE_COL * CELL, SLOT_Y, &face);
-        let cells = cells::cell_block(
-            &image,
-            SLOT_Y / CELL,
-            FACE_CELLS,
-            &mut bank,
-            &face_index,
-            FACE_COL,
-            FACE_CELLS,
-            which as u16,
-            true,
-        )?;
-        out.faces.insert(actor, cells);
-    }
+    let palettes = vec![palette, gray_palette];
     let menu_text_first = bank.len();
     for (kind, image) in menu_text {
         place(kind, image, &mut bank, &mut out)?;
