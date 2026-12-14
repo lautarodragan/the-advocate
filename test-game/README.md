@@ -134,7 +134,7 @@ a half times the grass for random encounters, with a Moth to fight. The
 battle plays the database's
 song, Vivaldi's RV 540, and the RTP's sound effects the database names. And Ada, Bo, Cy, Dee, Eli, Fay,
 Gil, Hal, Ivy and Jo, ten actors with a face of `Actor1`'s each, whom the
-camp's `faces-everyone` and `faces-saved` add to the party: with Wren and
+tester's `faces-everyone` and `faces-saved` add to the party: with Wren and
 Bartholomew, twelve faces, more than the pause menu's bank held when it
 kept one per actor.
 Each test names the column its fighter stands in.
