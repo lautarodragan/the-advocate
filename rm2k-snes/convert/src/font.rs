@@ -135,6 +135,7 @@ impl FontChoice {
             lines: lines as usize,
             advances: Some(self.font.console_advances()),
             letters: Some(letters),
+            background_tiles: None,
         }
     }
 }

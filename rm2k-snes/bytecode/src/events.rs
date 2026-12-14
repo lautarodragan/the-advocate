@@ -505,10 +505,13 @@ bytecode! {
     /// from `tiles` on: an id's tiles are the most one window of that id
     /// takes, so a window shown again
     /// with other text lands on the same tiles. A window up again replaces
-    /// what it showed. See `op_window` in the runtime's `show_window.s`.
+    /// what it showed. `cursor` is the slot of the variable whose value is
+    /// the line the System's cursor is on, counting from 1, in a list, and
+    /// `WINDOW_NO_CURSOR` in a window that is not one. See `op_window` in
+    /// the runtime's `show_window.s`.
     OP_WINDOW = 0x59 (
         slot: byte, x: byte, y: byte, w: byte, h: byte, style: byte,
-        tiles: byte, length: count byte,
+        cursor: word, tiles: byte, length: count byte,
     )
         repeated lines (box: word, cells: byte);
 
@@ -570,6 +573,10 @@ pub const CALL_LEVELS: usize = 8;
 /// them.
 pub const INN_GOLD_WINDOW: u8 = 3;
 pub const INN_AFFORDED: u8 = 4;
+
+/// `OP_WINDOW`'s `cursor` in a window that is not a list: no variable's
+/// slot. The runtime's `SW_NO_CURSOR`, in `show_window.s`.
+pub const WINDOW_NO_CURSOR: u16 = 0xFFFF;
 
 // `run_code` jumps through a table indexed by the opcode.
 const _: () = BYTECODE.check_dispatch();

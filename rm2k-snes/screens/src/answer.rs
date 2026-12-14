@@ -94,6 +94,12 @@ pub struct SystemWindow {
     pub bar: Vec<u8>,
     #[serde(with = "hex")]
     pub bar_bare: Vec<u8>,
+    /// `ShowWindow`'s fill and a list's cursor: see
+    /// `message_window::Window`.
+    #[serde(with = "hex", default)]
+    pub pattern: Vec<u8>,
+    #[serde(with = "hex", default)]
+    pub cursor: Vec<u8>,
 }
 
 /// The gold window `ShowInn` opens: its tiles, its colours, where its right
@@ -415,6 +421,11 @@ pub struct WindowAnswer {
     pub text_rows: Option<Vec<Vec<usize>>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub systems: Vec<SwitchedWindow>,
+    /// Whether one of the Systems, the starting one or another, tiles a
+    /// pattern under `ShowWindow`'s windows: see
+    /// `message_window::tiles_a_pattern`.
+    #[serde(default)]
+    pub pattern: bool,
 }
 
 /// A colour Adeleine merged into another, and how many pixels it had.

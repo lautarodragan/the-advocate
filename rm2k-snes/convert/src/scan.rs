@@ -217,6 +217,23 @@ pub fn window_slots<'a>(
     ids.len()
 }
 
+/// Whether some `ShowWindow` of these pages is a list, `cursor <variable>`:
+/// the cartridge carries the System's cursor for them only then.
+pub fn window_lists<'a>(
+    maps: impl IntoIterator<Item = &'a GameMap>,
+    common_events: &BTreeMap<i32, Vec<Command>>,
+    extra: &[Command],
+) -> bool {
+    use rm2k_snes_events::windows::{directive, Directive};
+    let list = |c: &Command| {
+        c.code == COMMENT
+            && matches!(directive(&c.string, &[]), Ok(Some(Directive::Show(w))) if w.cursor.is_some())
+    };
+    extra.iter().any(list)
+        || common_events.values().flatten().any(list)
+        || maps.into_iter().any(|m| m.all_commands().any(list))
+}
+
 /// The commands of each page that compiles, by its map, with a `CallEvent`
 /// to a common event walked in place —eight deep at most—: what
 /// `timer_reach` and `sandstorm_reach` follow.

@@ -75,7 +75,28 @@ pub struct Window {
     /// `None` in a cartridge whose messages use no text colour but 0. See
     /// [`inks`].
     pub ink: Option<u8>,
+    /// What `ShowWindow`'s windows are filled with, as the cartridge tiles
+    /// it from the screen's corner: the System's 32x32 background cut in
+    /// [`PATTERN_CELLS`] cells, row by row, 4bpp, when the System tiles it
+    /// —`tiled`—; otherwise sixteen copies of the text area's first cell,
+    /// which is what a window over one colour or a stretched System is
+    /// filled with. See `sw_piece` in the runtime's `show_window.s`, and
+    /// [`tiles_a_pattern`].
+    pub pattern: Vec<u8>,
+    /// The System's cursor as a list's line is drawn with it, 16 pixels
+    /// tall: its left end, the two cells its middle repeats and its right
+    /// end, the top row's four and then the bottom row's, 4bpp over
+    /// transparency; and after them, for each, the bits its pixels keep of
+    /// what is under them, a byte per byte of the tile —set where the
+    /// cursor is transparent—. See [`CURSOR_PIECES`] and `sw_cursor` in the
+    /// runtime.
+    pub cursor: Vec<u8>,
 }
+
+/// The cells of `ShowWindow`'s pattern: a 32x32 square, four by four.
+pub const PATTERN_CELLS: usize = 16;
+/// The cursor's pieces: four across, two rows.
+pub const CURSOR_PIECES: usize = 8;
 
 /// A picture cut to the console's colours, pixel by pixel: over black if
 /// `bare` is false —the window's background is opaque—, and with its
@@ -330,6 +351,64 @@ pub fn convert_with(skin: &Skin, reserved: usize, rows: Option<&TextRows>) -> Re
         )));
     }
 
+    // `ShowWindow`'s fill: the pattern's cells from the text area, which
+    // shows every one of them —thirty cells by eight, from wherever the
+    // square starts—, already in the window's colours. The window's own
+    // square is tiled from its corner, so the text area's cell `(tx, ty)`
+    // is the square's cell `(tx % 4, ty % 4)`.
+    let side = 32 / CELL; // the System's square, in cells
+    let tiled = skin.background == rm2k_rules::system::Background::Tiled;
+    let mut pattern = Vec::with_capacity(PATTERN_CELLS * 32);
+    for r in 0..side {
+        for c in 0..side {
+            let (tx, ty) = if tiled {
+                (
+                    WINDOW_TEXT_COL + (c + side - WINDOW_TEXT_COL % side) % side,
+                    WINDOW_TEXT_ROW + (r + side - WINDOW_TEXT_ROW % side) % side,
+                )
+            } else {
+                (WINDOW_TEXT_COL, WINDOW_TEXT_ROW)
+            };
+            pattern.extend(pack_tile(&cell_of(&pixels, tx, ty), 4));
+        }
+    }
+    // The cursor on a line: drawn 32 pixels wide, so its middle shows the
+    // two cells the System's 16-pixel middle repeats, and cut over
+    // transparency with the window's entries —the nearest, for a colour the
+    // window merged—.
+    let list_bar = rm2k_render::system::cursor(&skin.picture, side * CELL, WINDOW_LINE, 0);
+    let list_bar = cut(&list_bar, true);
+    let mut cursor = Vec::with_capacity(CURSOR_PIECES * 64);
+    let mut keep = Vec::with_capacity(CURSOR_PIECES * 32);
+    for ty in 0..WINDOW_LINE / CELL {
+        for tx in 0..side {
+            let mut cell = [[0u8; CELL]; CELL];
+            let mut kept = [[false; CELL]; CELL];
+            for (y, row) in cell.iter_mut().enumerate() {
+                for (x, v) in row.iter_mut().enumerate() {
+                    match list_bar[(ty * CELL + y) * side * CELL + tx * CELL + x] {
+                        Some(c) => {
+                            *v = index.get(&c).copied().unwrap_or_else(|| nearest(&palette, c))
+                        }
+                        None => kept[y][x] = true,
+                    }
+                }
+            }
+            cursor.extend(pack_tile(&cell, 4));
+            // The mask's bytes as the tile's: plane pairs 0-1 then 2-3,
+            // two bytes a row, the leftmost pixel the top bit.
+            let row_bits = |y: usize| -> u8 {
+                (0..CELL).fold(0, |b, x| b | (u8::from(kept[y][x]) << (7 - x)))
+            };
+            for _half in 0..2 {
+                for y in 0..CELL {
+                    keep.extend([row_bits(y), row_bits(y)]);
+                }
+            }
+        }
+    }
+    cursor.extend(keep);
+
     let disabled = ink_colors(skin, INK_DISABLED)
         .iter()
         .map(|c| nearest(&palette, *c))
@@ -352,7 +431,24 @@ pub fn convert_with(skin: &Skin, reserved: usize, rows: Option<&TextRows>) -> Re
         bar,
         bar_bare,
         frame_fused,
+        pattern,
+        cursor,
     })
+}
+
+/// Whether `skin` tiles a pattern under `ShowWindow`'s windows: its
+/// background is tiled, as the database or the `ChangeSystemGraphics` that
+/// switches to it says, and its square is not one colour. A cartridge with
+/// one such System keeps sixteen tiles for the pattern —see `Window`'s
+/// `pattern`—; the others are filled with one, as a stretched System's
+/// gradient is: RPG_RT never draws these windows, and a stretched square
+/// would be a different cell in every window's every row.
+pub fn tiles_a_pattern(skin: &Skin) -> bool {
+    if skin.background != rm2k_rules::system::Background::Tiled {
+        return false;
+    }
+    let square = skin.window_background(32, 32);
+    square.rgba.chunks_exact(4).any(|p| p != &square.rgba[..4])
 }
 
 /// Whether the cell `(tx, ty)` of the window is in the text area, whose

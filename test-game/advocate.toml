@@ -224,6 +224,21 @@ flags = ["--no-title"]
 cases = []
 excluded_cases = []
 
+# The study, map 100, alone: a list of RPG Maker 2000 PLUS's `ShowWindow`
+# —`@window … cursor <variable>`— under a title window, drawn with
+# `Paper`, a System that tiles a pattern under its windows. A cartridge
+# apart because the study is past `below`, so `release` carries no
+# `ShowWindow`. It starts there, where an autostart puts the windows up:
+# `tests/test_show_window_list.py`.
+[cartridges.study]
+start_map = 100
+party = []
+maps = [100]
+test_graphics = []
+flags = ["--no-title"]
+cases = []
+excluded_cases = []
+
 # The debug screen, RM2k's F9, which START opens from the map,
 # `--debug-screen`: a debugging flag a port turns on while it is being
 # debugged and off for a clean delivery, so a cartridge apart and not

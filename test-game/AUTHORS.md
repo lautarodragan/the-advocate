@@ -1,7 +1,7 @@
 # The test game's assets, and whose they are
 
 Every picture and sound in this folder but the `Picture/`, `Panorama/`, `Backdrop/`, `Title/` and `GameOver/` ones,
-`ChipSet/Winter.png`, `ChipSet/Depot.png`, `CharSet/Nobody.png`, `CharSet/Shade.png`, `CharSet/Pinwheel.png` and `System/Dusk.png`, which are this project's own, comes from **EasyRPG's RTP**, the free
+`ChipSet/Winter.png`, `ChipSet/Depot.png`, `CharSet/Nobody.png`, `CharSet/Shade.png`, `CharSet/Pinwheel.png`, `System/Dusk.png` and `System/Paper.png`, which are this project's own, comes from **EasyRPG's RTP**, the free
 replacement for RPG Maker 2000's run-time package:
 <https://github.com/EasyRPG/RTP>, taken at commit `993d88c`
 (2025-04-05). Its materials are licensed under the [Creative Commons
@@ -28,6 +28,7 @@ this file: the RTP's `COPYING`, unchanged.
 | `FaceSet/Actor1.png` | 2024 | Garakuta | CC0 | <http://garakutamaker.blog.fc2.com/> | none: the RTP's file, byte for byte |
 | `System/System.png` | 2011 | andwhyisit | CC BY 4.0, OGA-BY 3.0 | none given | none: the RTP's file, byte for byte |
 | `System/Dusk.png` | 2026 | this project, from andwhyisit's `System.png` | CC BY 4.0, OGA-BY 3.0 | none given | ours: `System.png` with its background one flat plum and its frame, cursor and arrows turned to dusk's pinks —each colour's hue turned, the transparent one kept—, the text's colours and shadow untouched, made by a script for `tests/test_change_system.py` |
+| `System/Paper.png` | 2026 | this project, from andwhyisit's `System.png` | CC BY 4.0, OGA-BY 3.0 | none given | ours: `System.png` with its 32x32 background replaced by a pattern of two tones in a checker and a dot whose place says which of its sixteen cells it is, the rest untouched, made by a script for `tests/test_show_window_list.py` |
 | `Monster/Hornet.png` | 2018 | Orochii Zouveleki | CC BY 4.0 | <https://ragnarokrproject.com/> | none: the RTP's file, byte for byte |
 | `Picture/Night.png` | 2026 | this project | CC0 | none | ours, not the RTP's: a near-black mask with a cone of light, 64 indices, drawn by a script for `tests/test_map_picture.py` |
 | `Picture/Digit1.png` | 2026 | this project | CC0 | none | ours: an 8x10 digit in three colours, drawn by a script for `tests/test_pictures.py` |

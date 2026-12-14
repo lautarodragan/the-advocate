@@ -151,7 +151,10 @@ fn window(w: &request::Window, whose: &str) -> Result<Window> {
         let columns = w
             .columns
             .ok_or_else(|| Bad::new(format!("{whose}: a window with no `width` nor `columns`")))?;
-        return Ok(Window::columns(columns, lines));
+        return Ok(Window {
+            background_tiles: w.background_tiles.unwrap_or(1),
+            ..Window::columns(columns, lines)
+        });
     };
     let given = w
         .advances
@@ -183,6 +186,7 @@ fn window(w: &request::Window, whose: &str) -> Result<Window> {
         advances,
         latin,
         carried: [0; messages::LETTER_SLOTS],
+        background_tiles: w.background_tiles.unwrap_or(1),
     })
 }
 

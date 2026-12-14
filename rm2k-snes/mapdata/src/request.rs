@@ -428,6 +428,15 @@ pub struct Emit {
     /// assembles nothing of them. Absent, none.
     #[serde(default)]
     pub window_slots: usize,
+    /// Whether one of them is a list, with the System's cursor under a
+    /// line: the cartridge carries the cursor's pieces only then.
+    #[serde(default)]
+    pub window_lists: bool,
+    /// Whether a System of the cartridge tiles a pattern under them: each
+    /// System's sixteen cells go in the cartridge, and the windows' text
+    /// leaves them sixteen tiles instead of one.
+    #[serde(default)]
+    pub window_pattern: bool,
     /// The party the game starts with.
     pub party: Vec<i64>,
     /// Who the cartridge is: its header title and its SRAM signature.

@@ -6,7 +6,7 @@
 //! 22410— whose first line is a directive:
 //!
 //! ```text
-//! @window <id> <x> <y> <w> <h> [plain]
+//! @window <id> <x> <y> <w> <h> [plain] [cursor <variable>]
 //! <a line of text>
 //! <another one>
 //! ```
@@ -28,6 +28,14 @@
 //! as a message's. The lines take RM2k's escapes as a message's do: `\c[n]`
 //! the colour, `\V[n]` a variable.
 //!
+//! **`cursor <variable>` makes it a list**: the System's cursor is drawn
+//! under line `n`, counting from 1, while the variable holds `n`, and under
+//! none while it holds anything else; it follows the variable as the
+//! events change it, as RM2k's `Window_Selectable` follows its index. The
+//! game keeps its own loop —a `KeyInputProc` and the variable—, as a menu
+//! made of pictures does. The cursor reaches a cell past each end of the
+//! line's text, so a list's text starts a cell further in.
+//!
 //! What the runtime does with it is `show_window.s`; the decision, in the
 //! book, among RPG Maker 2000 PLUS's.
 
@@ -47,10 +55,13 @@ pub const SCREEN: (i64, i64) = (256, 224);
 pub const LINE: i64 = 16;
 /// The frame's width, and where a framed window's text starts.
 pub const BORDER: i64 = 8;
-/// The text tiles the message window's bank has, and the last of them,
-/// which the runtime keeps for the windows' background.
+/// The text tiles the message window's bank has. The last of them the
+/// runtime keeps for the windows' background: one, or sixteen when a
+/// System of the cartridge tiles a pattern under its windows —see
+/// `background_tiles` in [`crate::messages::Window`]—.
 pub const TEXT_TILES: usize = 240;
-pub const BACKGROUND_TILE: usize = TEXT_TILES - 1;
+/// What a cursor takes past each end of a line's text: a cell.
+pub const CURSOR_MARGIN: usize = 1;
 /// How many lines a window can have: a framed one the screen's height.
 pub const LINES_MAX: usize = ((SCREEN.1 - 2 * BORDER) / LINE) as usize;
 
@@ -77,6 +88,9 @@ pub struct Shown {
     pub w: i64,
     pub h: i64,
     pub style: Style,
+    /// The variable whose value is the line the cursor is on, if it is a
+    /// list.
+    pub cursor: Option<i64>,
     pub lines: Vec<String>,
 }
 
@@ -92,6 +106,21 @@ impl Shown {
     /// How wide its text may be, in pixels.
     pub fn text_width(&self) -> i64 {
         self.w - 2 * self.inset()
+    }
+
+    /// The cells line `line` takes: its text's, and with a cursor a cell
+    /// past each end. None for an empty one: no text and no cursor.
+    pub fn cells(&self, line: &str, window: &Window) -> usize {
+        match line_cells(line, window) {
+            0 => 0,
+            c if self.cursor.is_some() => c + 2 * CURSOR_MARGIN,
+            c => c,
+        }
+    }
+
+    /// The text tiles its lines take: two rows of each line's cells.
+    pub fn tiles(&self, window: &Window) -> usize {
+        self.lines.iter().map(|l| 2 * self.cells(l, window)).sum()
     }
 }
 
@@ -113,18 +142,34 @@ pub fn directive(first: &str, rest: &[String]) -> Result<Option<Directive>> {
             Ok(Some(Directive::Erase(number(words[1])?)))
         }
         Some(SHOW) => {
-            if !(6..=7).contains(&words.len()) {
+            if words.len() < 6 {
                 return Err(bad(
-                    "a window is `@window <id> <x> <y> <w> <h> [plain]`".into()
+                    "a window is `@window <id> <x> <y> <w> <h> [plain] [cursor <variable>]`".into(),
                 ));
             }
-            let style = match words.get(6) {
-                None => Style::Framed,
-                Some(&"plain") => Style::Plain,
-                Some(other) => {
-                    return Err(bad(format!("{other:?} is not a style: `plain` or nothing")))
+            let mut style = Style::Framed;
+            let mut cursor = None;
+            let mut rest_words = words[6..].iter();
+            while let Some(&word) = rest_words.next() {
+                match word {
+                    "plain" if style == Style::Framed && cursor.is_none() => style = Style::Plain,
+                    "cursor" if cursor.is_none() => {
+                        let Some(v) = rest_words.next() else {
+                            return Err(bad("`cursor` goes with a variable's number".into()));
+                        };
+                        let v = number(v)?;
+                        if v < 1 {
+                            return Err(bad(format!("the cursor's variable is {v}")));
+                        }
+                        cursor = Some(v);
+                    }
+                    other => {
+                        return Err(bad(format!(
+                            "{other:?}: after the size go `plain` and `cursor <variable>`, in that order"
+                        )))
+                    }
                 }
-            };
+            }
             let shown = Shown {
                 id: number(words[1])?,
                 x: number(words[2])?,
@@ -132,6 +177,7 @@ pub fn directive(first: &str, rest: &[String]) -> Result<Option<Directive>> {
                 w: number(words[4])?,
                 h: number(words[5])?,
                 style,
+                cursor,
                 lines: rest.to_vec(),
             };
             check(&shown).map_err(bad)?;
@@ -263,7 +309,7 @@ impl Registry {
             for (_, d) in directives(commands)? {
                 if let Directive::Show(w) = d {
                     for line in &w.lines {
-                        let c = line_cells(line, window);
+                        let c = w.cells(line, window);
                         if (c * 8) as i64 > w.text_width() {
                             return Err(Bad::new(format!(
                                 "window {}'s line {line:?} is {} pixels and the window has {}",
@@ -274,7 +320,7 @@ impl Registry {
                         }
                     }
                     let each = most.entry(w.id).or_default();
-                    *each = (*each).max(tiles(&w.lines, window));
+                    *each = (*each).max(w.tiles(window));
                 }
             }
         }
@@ -284,10 +330,11 @@ impl Registry {
             windows.insert(id, (next, tiles));
             next += tiles;
         }
-        if next > BACKGROUND_TILE {
+        let room = TEXT_TILES - window.background_tiles;
+        if next > room {
             return Err(Bad::new(format!(
                 "the game's windows take {next} text tiles together and the message window's bank has \
-                 {BACKGROUND_TILE} for them: {}",
+                 {room} for them: {}",
                 windows
                     .iter()
                     .map(|(id, (_, tiles))| format!("{id} {tiles} tiles"))
@@ -338,12 +385,6 @@ pub fn line_pixels(line: &str, window: &Window) -> usize {
     }
 }
 
-/// The text tiles a window with these lines takes: two rows of each line's
-/// cells.
-pub fn tiles(lines: &[String], window: &Window) -> usize {
-    lines.iter().map(|l| 2 * line_cells(l, window)).sum()
-}
-
 /// The cells a line inks: its pixels, and two more for the last letter's
 /// reach past its advance and its shadow. None for an empty one.
 pub fn line_cells(line: &str, window: &Window) -> usize {
@@ -375,6 +416,7 @@ mod tests {
                 w: 72,
                 h: 96,
                 style: Style::Framed,
+                cursor: None,
                 lines: vec!["Inventory".into(), "Keys".into()],
             }))
         );
@@ -390,6 +432,66 @@ mod tests {
                 ..
             }))
         ));
+    }
+
+    #[test]
+    fn a_list_names_its_cursor_s_variable() {
+        let list = |words: &str| match directive(words, &[]).unwrap() {
+            Some(Directive::Show(w)) => (w.style, w.cursor),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(list("@window 2 0 48 256 176 cursor 39"), (Style::Framed, Some(39)));
+        assert_eq!(list("@window 2 0 48 256 176 plain cursor 7"), (Style::Plain, Some(7)));
+        assert!(directive("@window 2 0 48 256 176 cursor", &[]).is_err());
+        assert!(directive("@window 2 0 48 256 176 cursor 0", &[]).is_err());
+        assert!(directive("@window 2 0 48 256 176 cursor 7 plain", &[]).is_err());
+        assert!(directive("@window 2 0 48 256 176 cursor 7 cursor 8", &[]).is_err());
+    }
+
+    #[test]
+    fn a_list_s_lines_take_a_cell_past_each_end_for_the_cursor() {
+        let window = Window::columns(40, 4); // six pixels a letter
+        let page = |words: &str| {
+            vec![
+                cmd(COMMENT, words, vec![]),
+                cmd(COMMENT_2, "abc", vec![]),
+                cmd(COMMENT_2, "", vec![]),
+            ]
+        };
+        // "abc", three cells; with the cursor five. The empty line, none.
+        let plain = page("@window 9 0 0 160 64");
+        let list = page("@window 9 0 0 160 64 cursor 3");
+        let r = Registry::new([plain.as_slice()], &window).unwrap();
+        assert_eq!(r.windows[&9], (0, 6));
+        let r = Registry::new([list.as_slice()], &window).unwrap();
+        assert_eq!(r.windows[&9], (0, 10));
+        // And they are measured against the window's width with them:
+        // 23 letters are 138 pixels and two more, 18 cells, as many as a
+        // window 160 wide has inside its frame; with the cursor, 20.
+        let long = "a".repeat(23);
+        let fits = vec![cmd(COMMENT, "@window 9 0 0 160 48", vec![]), cmd(COMMENT_2, &long, vec![])];
+        let over = vec![
+            cmd(COMMENT, "@window 9 0 0 160 48 cursor 3", vec![]),
+            cmd(COMMENT_2, &long, vec![]),
+        ];
+        assert!(Registry::new([fits.as_slice()], &window).is_ok());
+        assert!(Registry::new([over.as_slice()], &window).is_err());
+    }
+
+    #[test]
+    fn a_pattern_under_the_windows_leaves_them_fifteen_tiles_fewer() {
+        let line = "a".repeat(30); // 182 pixels, 23 cells: 46 tiles a line
+        let page: Vec<Command> = std::iter::once(cmd(COMMENT, "@window 1 0 0 256 96", vec![]))
+            .chain((0..5).map(|_| cmd(COMMENT_2, &line, vec![])))
+            .collect();
+        // Five lines, 230 tiles: under 239, over 224.
+        let flat = Window::columns(40, 4);
+        let tiled = Window {
+            background_tiles: 16,
+            ..flat
+        };
+        assert!(Registry::new([page.as_slice()], &flat).is_ok());
+        assert!(Registry::new([page.as_slice()], &tiled).is_err());
     }
 
     #[test]

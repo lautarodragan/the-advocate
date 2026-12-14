@@ -580,6 +580,8 @@ pub fn window_answer(
         arrow: window.arrow.clone(),
         bar: window.bar.clone(),
         bar_bare: window.bar_bare.clone(),
+        pattern: window.pattern.clone(),
+        cursor: window.cursor.clone(),
     }
 }
 

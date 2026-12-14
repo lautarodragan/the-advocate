@@ -581,6 +581,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     // The message window's colours, from the System: once, for every map and
     // for the screens and the emission. See `screens::window_colors`.
     let (window_colors, window_answer) = screens::window_colors(&game, &switched)?;
+    compiler.window_background_tiles(window_answer.pattern);
     for other in &window_answer.systems {
         let rows = other.mixed_text_rows.len();
         if rows > 0 {
@@ -2039,6 +2040,17 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             &game.db.common_events,
             &file_commands,
         ),
+        // Whether one is a list, with the System's cursor: the cartridge
+        // carries the cursor's pieces and the code that draws them only
+        // then.
+        window_lists: scan::window_lists(
+            every_refs.iter().copied(),
+            &game.db.common_events,
+            &file_commands,
+        ),
+        // And whether a System tiles a pattern under them: see
+        // `Compiler::window_background_tiles`.
+        window_pattern: window_answer.pattern,
         party: party.iter().map(|&a| a.into()).collect(),
         // What the ROM says about itself, from the `[rom]` of the project
         // file: the header title and the save signature in SRAM.

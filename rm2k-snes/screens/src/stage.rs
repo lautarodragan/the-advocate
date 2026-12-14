@@ -200,6 +200,7 @@ pub fn window(place: &Place, request: &request::Window) -> Result<Files> {
             system: game.system.system_name.clone(),
             text_rows: None,
             systems: Vec::new(),
+            pattern: message_window::tiles_a_pattern(&skin),
         }));
     }
     // Each other System is the same game drawn with it, over its own
@@ -255,6 +256,8 @@ pub fn window(place: &Place, request: &request::Window) -> Result<Files> {
         system: game.system.system_name.clone(),
         text_rows: Some(rows),
         systems,
+        pattern: message_window::tiles_a_pattern(&skin)
+            || skins.iter().any(|(_, s)| message_window::tiles_a_pattern(s)),
     }))
 }
 

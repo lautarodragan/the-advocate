@@ -50,9 +50,31 @@ pub fn battle_branch(code: i32) -> i32 {
 /// another command.
 pub fn command_variables(commands: &[Command]) -> BTreeSet<i32> {
     let mut ids = BTreeSet::new();
+    // Whether the comment lines that follow are a `@window`'s text.
+    let mut window_text = false;
     for cmd in commands {
         let p = &cmd.parameters;
         let code = cmd.code;
+        if code == COMMENT {
+            // A `ShowWindow`'s list variable and its text's `\V[n]`, since
+            // 2026-12-14: until then a variable only a window named had no
+            // slot, and its window did not compile.
+            window_text = false;
+            if let Ok(Some(crate::windows::Directive::Show(w))) =
+                crate::windows::directive(&cmd.string, &[])
+            {
+                window_text = true;
+                ids.extend(w.cursor.and_then(|v| i32::try_from(v).ok()));
+            }
+            continue;
+        }
+        if code == COMMENT_2 {
+            if window_text {
+                ids.extend(text_variables(&cmd.string));
+            }
+            continue;
+        }
+        window_text = false;
         if code == CONTROL_VARS && p.len() >= 7 {
             if p[0] == 0 {
                 ids.insert(p[1]);

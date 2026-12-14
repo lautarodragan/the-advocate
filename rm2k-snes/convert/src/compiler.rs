@@ -147,6 +147,10 @@ pub struct Compiler<'a> {
     pub common_sets: Vec<request::CommonSet>,
 }
 
+/// The tiles of `ShowWindow`'s pattern: a 32x32 square in 8x8 cells. The
+/// runtime's `SW_PATTERN_TILES`.
+pub const WINDOW_PATTERN_TILES: usize = 16;
+
 impl<'a> Compiler<'a> {
     pub fn new(game: &'a Game, settings: &'a Settings<'a>) -> Result<Compiler<'a>> {
         // Every text box of the game the port rebuilds for the console's
@@ -184,6 +188,15 @@ impl<'a> Compiler<'a> {
             common_pictures: Vec::new(),
             common_sets: Vec::new(),
         })
+    }
+
+    /// How many of the message window's text tiles `ShowWindow`'s
+    /// background takes: sixteen when a System of the cartridge tiles a
+    /// pattern under its windows —the screens' window stage says—, and
+    /// one otherwise. The event compiler leaves the windows' text the
+    /// rest. See `Registry` in rm2k-snes-events' `windows`.
+    pub fn window_background_tiles(&mut self, pattern: bool) {
+        self.window.background_tiles = pattern.then_some(WINDOW_PATTERN_TILES);
     }
 
     fn data(&self) -> Vec<OsString> {

@@ -360,6 +360,11 @@ pub struct Window {
     /// The index of each of those in the console's font; 0 for one this
     /// window shows plain, or drops if it is an icon's half.
     pub carried: [u8; LETTER_SLOTS],
+    /// The text tiles the windows of `ShowWindow` leave for their
+    /// background, the last of the bank's: one, or sixteen —a 32x32
+    /// pattern— when a System of the cartridge tiles one under its windows.
+    /// See [`crate::windows::Registry`].
+    pub background_tiles: usize,
 }
 
 impl Window {
@@ -371,6 +376,7 @@ impl Window {
             advances: [WIDTH as u8; CONSOLE_GLYPHS],
             latin: [0; LETTER_SLOTS],
             carried: [0; LETTER_SLOTS],
+            background_tiles: 1,
         }
     }
 

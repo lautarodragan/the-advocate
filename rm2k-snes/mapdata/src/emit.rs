@@ -933,8 +933,11 @@ fn window_section(
     for (k, w) in windows.iter().enumerate() {
         window_pieces(out, r, w, t, &system_suffix(k), one_line)?;
     }
+    if r.window_slots > 0 {
+        show_window_pieces(out, r, windows)?;
+    }
     if windows.len() > 1 {
-        window_systems_table(out, windows.len());
+        window_systems_table(out, windows.len(), r.window_slots > 0);
     }
     let window = &screens.window;
     out.block("font_table", &window.font);
@@ -1263,8 +1266,50 @@ impl Backdrop {
 
 /// How many bytes a System's entry takes in `window_systems`: the ten
 /// 24-bit pointers `window_select` copies to `WINDOW_NOW`, in the order of
-/// `WS_TILES` and the rest in the runtime's `window_system.s`.
+/// `WS_TILES` and the rest in the runtime's `window_system.s`; and an
+/// eleventh, `WS_SHOW_WINDOW`, in a cartridge with `ShowWindow`s.
 pub const WINDOW_SYSTEM_BYTES: usize = 30;
+
+/// The tiles of `ShowWindow`'s pattern —the runtime's `SW_PATTERN_TILES`—,
+/// and the bytes of a list's cursor: its eight pieces and what each keeps
+/// of what is under it, 32 bytes each. See `message_window::Window`.
+const PATTERN_TILES: usize = 16;
+const CURSOR_BYTES: usize = 8 * 64;
+
+/// What each System gives `ShowWindow`'s windows, `window_show{suffix}`:
+/// what fills them —the sixteen cells of its pattern in a cartridge where a
+/// System tiles one, or the one cell `sw_background_up` puts in every
+/// window's background otherwise— and, in a cartridge with a list, the
+/// System's cursor. See show_window.s.
+fn show_window_pieces(out: &mut Inc, r: &Emit, windows: &[SystemWindow]) -> Result<()> {
+    out.line("; ShowWindow's background, in tiles, and whether a window is a list. See");
+    out.line("; show_window.s.");
+    out.constant(
+        "SW_PATTERN_TILES",
+        if r.window_pattern { PATTERN_TILES } else { 1 },
+    );
+    out.constant("SW_LISTS", u8::from(r.window_lists));
+    for (k, w) in windows.iter().enumerate() {
+        if w.pattern.len() != PATTERN_TILES * 32 || w.cursor.len() != CURSOR_BYTES {
+            return Err(Bad::new(format!(
+                "System {k}'s window has {} bytes of pattern and {} of cursor, not {} and {CURSOR_BYTES}",
+                w.pattern.len(),
+                w.cursor.len(),
+                PATTERN_TILES * 32
+            )));
+        }
+        let mut block = if r.window_pattern {
+            w.pattern.clone()
+        } else {
+            w.pattern[..32].to_vec()
+        };
+        if r.window_lists {
+            block.extend(&w.cursor);
+        }
+        out.block(format!("window_show{}", system_suffix(k)), &block);
+    }
+    Ok(())
+}
 
 /// The gold window's tiles: 88x32 in 8x8 objects. `GOLD_OBJ_TILES` in
 /// record.rs, which keeps room for them past a map's sprite bank.
@@ -1272,8 +1317,8 @@ const GOLD_TILES: usize = crate::record::GOLD_OBJ_TILES;
 
 /// The table the runtime finds each System's window in: per System, in the
 /// cartridge's order, a pointer to each of its pieces.
-fn window_systems_table(out: &mut Inc, systems: usize) {
-    let bytes = WINDOW_SYSTEM_BYTES;
+fn window_systems_table(out: &mut Inc, systems: usize, show_window: bool) {
+    let bytes = WINDOW_SYSTEM_BYTES + if show_window { 3 } else { 0 };
     out.line("; The message window of each System, for `window_select`.");
     out.constant("WINDOW_SYSTEM_BYTES", bytes);
     out.declare("window_systems", systems * bytes);
@@ -1292,6 +1337,9 @@ fn window_systems_table(out: &mut Inc, systems: usize) {
             "window_gold",
         ] {
             out.far(&format!("{piece}{suffix}"));
+        }
+        if show_window {
+            out.far(&format!("window_show{suffix}"));
         }
     }
     out.push('\n');

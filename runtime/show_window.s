@@ -54,7 +54,14 @@
 ; so that windows up together always fit; they are where a window goes when
 ; no run is free. The last text tile, 239, is the windows' background, the
 ; first cell of the message window's: a System whose background is a
-; gradient gets it flat.
+; stretched gradient gets it flat. A cartridge with a System that tiles a
+; pattern under its windows keeps the last sixteen for it —`SW_BACKGROUND`—.
+;
+; **A list** —`@window … cursor <variable>`— draws the System's cursor
+; under the line the variable says, and follows it: `sw_cursor_moved`
+; looks at the variable every frame, and a change composes the window's text
+; again, the lit line over the cursor's pieces —`sw_cursor`—, and puts it
+; up as any change of text, on one frame.
 ;
 ; **A line is composed as a message's**: the background into `text_buf`, the
 ; letters through `msg_letter` —pairs, `\c[n]`, `\V[n]`— with
@@ -92,16 +99,36 @@ R_Y     = 3
 R_W     = 4
 R_H     = 5
 R_STYLE = 6                     ; 0 framed, 1 only its background
-R_TILES = 7                     ; its first text tile
-R_N     = 8                     ; lines
-R_LINES = 9                     ; four bytes each: the box, and its cells
+R_CURV  = 7                     ; a list's variable's slot, a word;
+                                ; `SW_NO_CURSOR` in a window that is not one
+R_TILES = 9                     ; its first text tile
+R_N     = 10                    ; lines
+R_LINES = 11                    ; four bytes each: the box, and its cells
 SW_LINES_MAX = 13               ; `LINES_MAX` in windows.rs
 R_USED  = R_LINES + SW_LINES_MAX * 4 ; the tiles its lines take
 R_BASE  = R_USED + 1            ; where they are: its text's first tile
 R_SBASE = R_USED + 2            ; and where the ones on the screen are,
 R_SUSED = R_USED + 3            ; and how many; 0 none
-SW_REC = R_USED + 4
-SW_BACKGROUND = 239             ; `BACKGROUND_TILE` in windows.rs
+R_LIT   = R_USED + 4            ; the line the cursor is on, from 1; 0 none
+SW_REC = R_USED + 5
+SW_NO_CURSOR = $FFFF            ; `WINDOW_NO_CURSOR` in rm2k-snes-bytecode
+; The last text tiles are the windows' background: one, the first cell of
+; the message window's text area, or the sixteen cells of a 32x32 pattern
+; when a System of the cartridge tiles one —`SW_PATTERN_TILES`, from the
+; converter; `background_tiles` in windows.rs—. **A pattern goes from the
+; screen's corner, not each window's**: a narrow `plain` window laid over a
+; big one —a row of a list, say— then shows the same paper under it, with
+; no seam. RPG_RT never draws these windows, so there is no RM2k anchor
+; to keep.
+SW_BACKGROUND = 240 - SW_PATTERN_TILES
+; A list's cursor, in `window_show` after the pattern: its eight pieces
+; —the left end, the two cells its middle repeats, the right end; the top
+; row's and then the bottom row's— and what each keeps of what is under it.
+SW_CURSOR_AT = SW_PATTERN_TILES * 32
+SW_CURSOR_KEEP = SW_CURSOR_AT + 8 * 32
+; A list's text starts a cell in, past the cursor's left end: `CURSOR_MARGIN`
+; in windows.rs, whose cells the converter counts in each line's.
+SW_MARGIN = 8
 SW_ROWS = LINES / 8             ; the screen's cell rows
 SW_PLANE_ROW = 20               ; the first row of the window's tilemap past
                                 ; the message's two planes
@@ -157,6 +184,13 @@ SW_VU:       .res 2             ; middle of the main loop's
 SW_VV:       .res 2
 SW_SC:       .res 2             ; the window's tilemap, a VRAM word: `MSG_SC`'s,
                                 ; which a big picture moves
+SW_PX:       .res 1             ; `sw_prime`'s: the line's first cell's column
+SW_PY:       .res 1             ; and row in the pattern,
+SW_PN:       .res 1             ; its cells,
+SW_PR:       .res 1             ; the row being filled's first cell or piece,
+SW_PC:       .res 1             ; the cell, and
+SW_PK:       .res 1             ; how many are left
+SW_PW:       .res 2             ; and a word
 .popseg
 
 .pushseg
@@ -170,6 +204,9 @@ SW_SC:       .res 2             ; the window's tilemap, a VRAM word: `MSG_SC`'s,
 SW_ROW_LATEST  = VBLANK_WRITES_END - 2
 SW_LINE_LATEST = VBLANK_WRITES_END - 7
 SW_TABLES_LATEST = VBLANK_WRITES_END - 3
+; The background's tiles: one is half a row's bytes; the sixteen of a
+; pattern, 512 bytes, some three lines of DMA more.
+SW_BG_LATEST = SW_ROW_LATEST - SW_PATTERN_TILES / 4
 
 ; X to slot A's record. A8 in and out.
 .proc sw_rec_of
@@ -488,6 +525,8 @@ lines_done:
     jsr sw_mark
 was_down:
     jsr sw_mark_x
+    lda #0
+    sta f:SW_RECS + R_LIT, x    ; a list's cursor, from its variable again
     lda #1
     sta f:SW_RECS + R_UP, x
     sta f:SW_RECS + R_DIRTY, x
@@ -656,6 +695,9 @@ reading:
     sta f:SW_READ
     jmp sw_overlay_and_put
 not_reading:
+.if ::SW_LISTS
+    jsr sw_cursor_moved
+.endif
     jsr sw_compose
     bcs wait                    ; a window's text is still being composed
     lda f:SW_MAPDIRTY
@@ -716,6 +758,78 @@ none_up:
     sta f:SW_HIDE
     rtl
 .endproc
+
+.if ::SW_LISTS
+; Each list up whose variable says another line than the one its cursor is
+; on: the new one noted, and its text composed again and its rows put up,
+; as a window shown with other text —fifteen frames from the variable to
+; the screen for the test game's study, four lines, on both cores,
+; measured on 2026-12-14—. A variable out of the list's lines
+; puts the cursor on none. A8; keeps nothing.
+.proc sw_cursor_moved
+.a8
+.i16
+    lda #0
+    sta f:SW_SLOT
+each:
+    lda f:SW_SLOT
+    jsr sw_rec_of
+    lda f:SW_RECS + R_UP, x
+    beq next
+    rep #$20
+.a16
+    lda f:SW_RECS + R_CURV, x
+    cmp #SW_NO_CURSOR
+    beq next_16
+    asl a                       ; two bytes a variable: `var_read`
+    phx
+    tax
+    lda f:FAR_LENGTH + FAR_VARIABLES, x
+    plx
+    sta f:SW_PW
+    lda f:SW_RECS + R_N, x
+    and #$00FF
+    cmp f:SW_PW
+    bcc none                    ; past the last line, or negative
+    lda f:SW_PW                 ; 0 to the last: 0 is none
+    bra lit
+none:
+    lda #0
+lit:
+    sep #$20
+.a8
+    cmp f:SW_RECS + R_LIT, x
+    beq next
+    sta f:SW_RECS + R_LIT, x
+    lda #1
+    sta f:SW_RECS + R_DIRTY, x
+    sta f:SW_MAPDIRTY
+    lda f:SW_RECS + R_H, x      ; its rows, changed
+    sta f:SW_ROOM
+    lda f:SW_RECS + R_Y, x
+    jsl f:sw_mark_l
+    lda f:SW_CUR                ; being composed: from its first line again
+    cmp f:SW_SLOT
+    bne next
+    lda #$FF
+    sta f:SW_CUR
+    lda #0
+    sta f:SW_PRIMED
+    bra next
+next_16:
+    sep #$20
+.a8
+next:
+    lda f:SW_SLOT
+    inc a
+    sta f:SW_SLOT
+    cmp #SHOW_WINDOW_SLOTS
+    beq done
+    jmp each                    ; too far back for a branch
+done:
+    rts
+.endproc
+.endif
 
 ; The rows this screen takes, `RD_NOW`: the ones a change touched inside the
 ; span, or all of it if the span moved or was not on the screen —its rows
@@ -1379,12 +1493,33 @@ sw_row_bytes:
     lda f:SW_FRAME, x
     plx
     rts
-background:
-    rep #$20
 background_16:
-.a16
-    lda f:SW_FRAME + F_TEXT
+    sep #$20
+background:
+.a8
+.if ::SW_PATTERN_TILES > 1
+    ; The pattern's cell under the screen's cell: its row's four, then its
+    ; column, from the screen's corner —see `SW_BACKGROUND`—.
+    lda f:SW_RECS + R_Y, x
     clc
+    adc temp
+    and #3
+    asl a
+    asl a
+    sta f:SW_V
+    lda f:SW_RECS + R_X, x
+    clc
+    adc temp + 1
+    and #3
+    ora f:SW_V
+.else
+    lda #0
+.endif
+    rep #$20
+.a16
+    and #$00FF
+    clc
+    adc f:SW_FRAME + F_TEXT
     adc #SW_BACKGROUND
     rts
 
@@ -1493,6 +1628,22 @@ has_cells:
     sta f:MSG_EDGE
     sep #$20
 .a8
+.if ::SW_LISTS
+    ; A list's text a cell in, and its edge a cell short: the cursor's ends.
+    jsr list_x
+    bcc not_list
+    rep #$20
+.a16
+    lda #WINDOW_BORDER + SW_MARGIN
+    sta msg_x
+    lda f:MSG_EDGE
+    sec
+    sbc #SW_MARGIN
+    sta f:MSG_EDGE
+    sep #$20
+.a8
+not_list:
+.endif
     stz msg_col
     lda #0
     sta f:FAR_MSG_SECOND        ; no half of a pair, no digit waiting
@@ -1602,6 +1753,24 @@ next_line:
     sta f:SW_LINE
     sec                         ; still composing
     rts
+.if ::SW_LISTS
+; The carry set if slot `SW_CUR` is a list. A8; X on its record.
+list_x:
+.a8
+    lda f:SW_CUR
+    jsr sw_rec_of
+    rep #$20
+.a16
+    lda f:SW_RECS + R_CURV, x
+    cmp #SW_NO_CURSOR           ; the carry clear below it: a list
+    sep #$20
+.a8
+    rol a
+    eor #1
+    ror a
+    rts
+.endif
+
 ; X on line `SW_LINE`'s four bytes of slot `SW_CUR`. A8 in and out.
 line_x:
 .a8
@@ -1761,11 +1930,224 @@ apart:
     rts
 .endproc
 
-; `text_buf` with the window's background under every cell: the first line
-; of the text area's, `prime_line`'s. A8.
+; `text_buf` with the window's background under every cell of line
+; `SW_LINE` of slot `SW_CUR`: the pattern's cells where the line falls on
+; the screen, or the first line of the text area's, `prime_line`'s; and a
+; list's cursor over it on its lit line. A8; keeps nothing.
 .proc sw_prime
 .a8
 .i16
+    lda f:SW_CUR
+    jsr sw_rec_of
+    ; The line's cells, and its first one's place in the pattern: the
+    ; window's corner, one in from a frame, two cell rows a line.
+    rep #$20
+.a16
+    lda f:SW_LINE
+    and #$00FF
+    asl a
+    asl a
+    sta f:SW_PW
+    txa
+    clc
+    adc f:SW_PW
+    tay
+    sep #$20
+.a8
+    tyx
+    lda f:SW_RECS + R_LINES + 3, x
+    sta f:SW_PN
+    lda f:SW_CUR
+    jsr sw_rec_of
+.if ::SW_PATTERN_TILES > 1
+    lda f:SW_RECS + R_STYLE, x
+    eor #SW_STYLE_PLAIN
+    and #1                      ; 1 framed, 0 plain
+    pha
+    clc
+    adc f:SW_RECS + R_X, x
+    and #3
+    sta f:SW_PX
+    pla
+    clc
+    adc f:SW_RECS + R_Y, x
+    clc
+    adc f:SW_LINE
+    clc
+    adc f:SW_LINE
+    and #3
+    sta f:SW_PY
+    ; The pattern, from the System's `window_show`.
+    rep #$20
+.a16
+    win_lo window_show, WS_SHOW
+    sta comp_glyph
+    sep #$20
+.a8
+    win_bank window_show, WS_SHOW
+    sta comp_glyph + 2
+    ldx #0                      ; the top row's cells
+    lda f:SW_PY
+    jsr pattern_row
+    ldx #WINDOW_TEXT_COLS * 32  ; and the bottom row's
+    lda f:SW_PY
+    inc a
+    and #3
+    jsr pattern_row
+.else
+    jsr backdrop
+.endif
+.if ::SW_LISTS
+    ; The cursor, on the lit line of a list.
+    lda f:SW_CUR
+    jsr sw_rec_of
+    rep #$20
+.a16
+    lda f:SW_RECS + R_CURV, x
+    cmp #SW_NO_CURSOR
+    sep #$20
+.a8
+    beq no_cursor
+    lda f:SW_RECS + R_LIT, x
+    dec a                       ; 0, none, never matches
+    cmp f:SW_LINE
+    bne no_cursor
+    jsr sw_cursor
+no_cursor:
+.endif
+    rts
+
+.if ::SW_PATTERN_TILES > 1
+; Pattern row A under `SW_PN` cells of `text_buf` from byte X on, the first
+; at column `SW_PX`. A8.
+pattern_row:
+.a8
+    asl a
+    asl a
+    sta f:SW_PR                 ; the row's first cell
+    lda f:SW_PX
+    sta f:SW_PC
+    lda f:SW_PN
+    sta f:SW_PK
+cell:
+    lda f:SW_PC
+    ora f:SW_PR
+    rep #$20
+.a16
+    and #$00FF
+    xba
+    lsr a
+    lsr a
+    lsr a                       ; 32 bytes a cell
+    tay
+    lda #16
+    sta f:SW_PW
+copy:
+    lda [comp_glyph], y
+    sta f:text_buf, x
+    iny
+    iny
+    inx
+    inx
+    lda f:SW_PW
+    dec a
+    sta f:SW_PW
+    bne copy
+    sep #$20
+.a8
+    lda f:SW_PC
+    inc a
+    and #3
+    sta f:SW_PC
+    lda f:SW_PK
+    dec a
+    sta f:SW_PK
+    bne cell
+    rts
+.endif
+
+.if ::SW_LISTS
+; The System's cursor over the line in `text_buf`, `SW_PN` cells: its left
+; end on the first, its right end on the last, its middle's two cells
+; between; each through what it keeps of what is under it. A8.
+sw_cursor:
+.a8
+    rep #$20
+.a16
+    win_lo window_show, WS_SHOW
+    clc
+    adc #SW_CURSOR_AT
+    sta comp_glyph
+    adc #SW_CURSOR_KEEP - SW_CURSOR_AT
+    sta msg_ptr                 ; free: the line's box is pointed at after this
+    sep #$20
+.a8
+    win_bank window_show, WS_SHOW
+    sta comp_glyph + 2
+    sta msg_ptr + 2
+    ldx #0
+    lda #0                      ; the top row's pieces
+    jsr cursor_row
+    ldx #WINDOW_TEXT_COLS * 32
+    lda #4                      ; and the bottom row's
+cursor_row:
+    sta f:SW_PR
+    lda #0
+    sta f:SW_PC
+piece:
+    lda f:SW_PC
+    beq left
+    inc a
+    cmp f:SW_PN
+    beq right
+    lda f:SW_PC
+    dec a
+    and #1
+    inc a                       ; the middle's first or second
+    bra chosen
+left:
+    lda #0
+    bra chosen
+right:
+    lda #3
+chosen:
+    ora f:SW_PR
+    rep #$20
+.a16
+    and #$00FF
+    xba
+    lsr a
+    lsr a
+    lsr a
+    tay
+    lda #16
+    sta f:SW_PW
+over:
+    lda f:text_buf, x
+    and [msg_ptr], y
+    ora [comp_glyph], y
+    sta f:text_buf, x
+    iny
+    iny
+    inx
+    inx
+    lda f:SW_PW
+    dec a
+    sta f:SW_PW
+    bne over
+    sep #$20
+.a8
+    lda f:SW_PC
+    inc a
+    sta f:SW_PC
+    cmp f:SW_PN
+    bne piece
+    rts
+.endif
+
+; The text area's first line under the whole buffer. A8.
+backdrop:
+.a8
     rep #$20
 .a16
     lda #.loword(text_buf)
@@ -1847,7 +2229,7 @@ no_ink:
     beq no_bg
     jsl f:vblank_line
 .a16
-    cmp #SW_ROW_LATEST + 1
+    cmp #SW_BG_LATEST + 1
     sep #$20
 .a8
     bcs no_bg
@@ -1959,8 +2341,9 @@ off:
     rts
 .endproc
 
-; The windows' background tile: the text area's first cell of its
-; background, to tile `SW_BACKGROUND`. A8.
+; The windows' background tiles from `SW_BACKGROUND` on: the text area's
+; first cell of its background, or the sixteen of a pattern, as the
+; System's `window_show` carries them. A8.
 .proc sw_background_up
 .a8
 .i16
@@ -1970,7 +2353,7 @@ off:
     sta DMAP0
     lda #$18
     sta BBAD0
-    win_bank window_backdrop, WS_BACKDROP
+    win_bank window_show, WS_SHOW
     sta A1B0
     ldx map_ofs
     rep #$20
@@ -1979,9 +2362,9 @@ off:
     clc
     adc #(WINDOW_TEXT_BASE + SW_BACKGROUND) * 16
     sta VMADDL
-    win_lo window_backdrop, WS_BACKDROP
+    win_lo window_show, WS_SHOW
     sta A1T0L
-    lda #32
+    lda #SW_PATTERN_TILES * 32
     sta DAS0L
     sep #$20
 .a8

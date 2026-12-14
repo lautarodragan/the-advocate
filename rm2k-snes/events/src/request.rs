@@ -124,6 +124,11 @@ pub struct Window {
     pub advances: Option<Vec<u8>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub letters: Option<Vec<(char, usize)>>,
+    /// The text tiles `ShowWindow`'s background takes, the last of the
+    /// bank's: 1 if absent, 16 when a System of the cartridge tiles a
+    /// pattern under its windows. See `Registry` in [`crate::windows`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_tiles: Option<usize>,
 }
 
 /// What a custom menu asks of the events: see `Patches::menus`.

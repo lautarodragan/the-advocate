@@ -7271,12 +7271,8 @@ fn compile_window(ctx: &mut Ctx, cmd: &Command, extra: &[String]) -> Step<Vec<u8
             };
             // Each line with its own cells, which the runtime packs after the
             // lines before it in the id's tiles: see `windows::Registry`.
-            let cells: Vec<usize> = w
-                .lines
-                .iter()
-                .map(|l| crate::windows::line_cells(l, &window))
-                .collect();
-            if crate::windows::tiles(&w.lines, &window) > tiles
+            let cells: Vec<usize> = w.lines.iter().map(|l| w.cells(l, &window)).collect();
+            if w.tiles(&window) > tiles
                 || cells.iter().any(|&c| (c * 8) as i64 > w.text_width())
             {
                 return Err(Stop::Fatal(Bad::new(format!(
@@ -7285,6 +7281,12 @@ fn compile_window(ctx: &mut Ctx, cmd: &Command, extra: &[String]) -> Step<Vec<u8
                 ))));
             }
             let lines = with_variables(&with_names(&w.lines, ctx.indices), ctx.indices)?;
+            // A list's variable, as a slot: one only this window names has
+            // one too, since `command_variables` reads the directive.
+            let cursor = w
+                .cursor
+                .map(|v| ctx.indices.variable_slot(v))
+                .transpose()?;
             let messages = ctx.messages.as_deref_mut().expect("asked above");
             let mut out = vec![
                 OP_WINDOW,
@@ -7294,9 +7296,9 @@ fn compile_window(ctx: &mut Ctx, cmd: &Command, extra: &[String]) -> Step<Vec<u8
                 (w.w / 8) as u8,
                 (w.h / 8) as u8,
                 w.style as u8,
-                first as u8,
-                lines.len() as u8,
             ];
+            out.extend(cursor.unwrap_or(WINDOW_NO_CURSOR).to_le_bytes());
+            out.extend([first as u8, lines.len() as u8]);
             for (k, line) in lines.iter().enumerate() {
                 let at = messages.add_waiting(std::slice::from_ref(line))?;
                 out.extend(usize_word(at)?);
@@ -13759,7 +13761,8 @@ mod tests {
         // tiles 0 to 5— and 7 is slot 1, from tile 6: "Keys" and "Maps"
         // four cells each. Each line is a box of its own, in a block that
         // counts by one byte: the header, the length and the letters, with
-        // the colour's two bytes in the first.
+        // the colour's two bytes in the first. Neither is a list: no
+        // cursor's variable, $FFFF.
         assert_eq!(
             code,
             [
@@ -13770,6 +13773,8 @@ mod tests {
                 9,
                 6,
                 0,
+                0xFF,
+                0xFF,
                 6,
                 2,
                 0,
@@ -13785,6 +13790,8 @@ mod tests {
                 8,
                 4,
                 1,
+                0xFF,
+                0xFF,
                 0,
                 1,
                 14,
