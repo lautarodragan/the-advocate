@@ -287,6 +287,18 @@ pub const MENU_MAX_DIGITS: usize = 4;
 /// pixels, and a fifth line of cells does not fit in the row. In sprites it
 /// goes eleven pixels below the SP, at the font's six pixels, and its ink
 /// ends on the row's last line. The tiles are the bank's own glyphs.
+///
+/// **So the row's five lines are not evenly spaced, and on this grid they
+/// cannot be**: the four in cells go every 16 lines —two cells each, the
+/// glyphs `GLYPH_DY` into the first, the same glyphs and slot texts as the
+/// slot screen and the actor choice—, and five at that pitch are 80 lines
+/// of the row's 72. The experience, the one free line, goes as low as the
+/// bar lets it —`MENU_BAR`'s two lines of red and its edge under its ink,
+/// the line before the next row's name—, so it is 11 under the SP and not
+/// 16. Evenly they would go every 14.75 lines, off the cells: taro saw it
+/// on 2026-12-14, and what it would take is the draft
+/// `the-menu-s-rows-cannot-be-evenly-spaced-on-the-cell-grid` in the
+/// tasks repository.
 pub const MENU_EXP_X: usize = MENU_TEXT_X;
 pub const MENU_EXP_Y: usize = 2 + 3 * LINE + 11;
 pub const MENU_EXP_NUM_DX: usize = 12;
@@ -479,18 +491,21 @@ const _: () = assert!(
 /// The bar on a party row, `Window_ActorTarget`'s: from four pixels left of
 /// the text —`48 + 4`, past the face, which it does not cover— to as far
 /// from the right edge as the face is from the left. Over the row's three
-/// lines with **a pixel of red over the text and two under it** —the
-/// cursor's edge is one dark pixel, so the red starts one in—: the name's
-/// ink starts at y = 3 of the row and the HP's ends at y = 44 with its
-/// shadow, so the edges go at y = 1 and y = 47, inside the row's 48.
+/// lines, and **its top on the face's top**: RPG_RT's cursor rectangle is
+/// the row's, `{48 + 4, index * 58, 120, 48}`, the face's height from the
+/// face's line. So the edges go at y = 0 and y = 47, the row's 48: the
+/// name's ink starts at y = 3 of the row, under the edge and two lines of
+/// red, and the HP's ends at y = 44 with its shadow, over two.
 ///
 /// Measured against the captures on 2026-11-01: from y = 2 the red started
-/// on the name's top row of ink, which is the pixel taro saw left out.
+/// on the name's top row of ink, which is the pixel taro saw left out; it
+/// went to y = 1 then, a line under the face's top, which taro saw on
+/// 2026-12-14.
 pub const TARGET_BAR: Rect = (
     TARGET_TEXT_X - 4,
-    1,
+    0,
     WIDTH - TARGET_ACTOR_COL * CELL - (TARGET_TEXT_X - 4),
-    TARGET_ROW_CELLS * CELL - 1,
+    TARGET_ROW_CELLS * CELL,
 );
 /// How many cell rows a bar on a party row of the actor choice reaches:
 /// the row's own.
@@ -498,14 +513,17 @@ pub const BAR_CELL_ROWS: usize = (TARGET_BAR.1 + TARGET_BAR.3).div_ceil(CELL);
 const _: () = assert!(BAR_CELL_ROWS == TARGET_ROW_CELLS);
 /// The bar on the pause menu, where `Scene_Menu` chooses whom to equip
 /// over its own party panel —there are no windows under it, so it is drawn
-/// over nothing—: four pixels left of the text to the screen's edge, and
-/// its rows are nine cells, so it goes from y = 1 to y = 74, a line of red
-/// over the name and two under the experience, whose ink ends at y = 71.
+/// over nothing—: four pixels left of the text to the screen's edge, its
+/// top on the face's, like `TARGET_BAR`, and its rows are nine cells, so it
+/// goes from y = 0 to y = 74: two lines of red over the name and two under
+/// the experience, whose ink ends at y = 71. It reaches three lines into
+/// the next row, which has no bar then and whose name starts at its y = 3.
+/// Until 2026-12-14 it started at y = 1, a line under the face's top.
 pub const MENU_BAR: Rect = (
     MENU_TEXT_X - 4,
-    1,
+    0,
     WIDTH - MENU_TEXT_X,
-    MENU_LIST_ROWS * CELL + 2,
+    MENU_LIST_ROWS * CELL + 3,
 );
 /// The command cursor on the pause menu, on the first command:
 /// `Window_Command`'s, four pixels left of the text and the window's width
