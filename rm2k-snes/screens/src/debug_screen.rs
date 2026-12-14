@@ -69,12 +69,17 @@ const VALUE_TEXT: &str = "-00000";
 /// The gap between a name and what follows it, in the font's pixels.
 const GAP: usize = 4;
 /// The state's page, the screen's last —`debug_switches.s` in the
-/// runtime—: its switches and then its counts, in its rows' order. The
+/// runtime—: its switches, its counts and its actions, in its rows' order. The
 /// runtime writes them from these, which the emission gives it as
 /// `DBG_STATE_NAME_0` on, so the range's block —see [`block`]— has the
 /// letters the page shows.
 pub const STATE_SWITCHES: [&str; 3] = ["Tint", "Timer", "Weather"];
 pub const STATE_COUNTS: [&str; 2] = ["Range over", "Time over"];
+/// And after the counts, rows that do something when A is pressed on them
+/// and show nothing on the right: `Save now`, the slot screen in save mode
+/// whatever the game allows —taro's, on 2026-12-13, so that a bug report
+/// carries a `.srm` from where the game forbids saving—.
+pub const STATE_ACTIONS: [&str; 1] = ["Save now"];
 /// And under them, on the list's last row but one and out of the cursor's
 /// reach, the map the hero is on: this, its RM2k id in four digits, `: `
 /// and its name in the map tree —taro's, on 2026-12-09—. The runtime writes the
@@ -712,9 +717,14 @@ fn pages(
         page(&names, true, p * PAGE + 1, variables.len())?;
     }
     // The state's page: a range of its rows, its counts' values not in it.
-    let rows = STATE_SWITCHES.len() + STATE_COUNTS.len();
+    let rows = STATE_SWITCHES.len() + STATE_COUNTS.len() + STATE_ACTIONS.len();
     let mut list = Vec::new();
-    for (k, name) in STATE_SWITCHES.iter().chain(&STATE_COUNTS).enumerate() {
+    for (k, name) in STATE_SWITCHES
+        .iter()
+        .chain(&STATE_COUNTS)
+        .chain(&STATE_ACTIONS)
+        .enumerate()
+    {
         list.push(run_at(
             geometry.number_col,
             format!("{:04}:", k + 1).as_bytes(),

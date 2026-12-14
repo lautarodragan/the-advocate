@@ -313,6 +313,14 @@ no_start:
     jsl f:oam_hide + FAST
     CALL0 push_oam
     jsl f:debug_screen
+    ; `Save now`: the slot screen, with the screen closed and before the map
+    ; comes back —see "Saving from here" in debug_switches.s—. Its edges
+    ; are consumed below with the screen's.
+    lda f:dbg_off
+    and #DBG_SAVE_NOW
+    beq no_save
+    jsr dbg_save
+no_save:
     lda pad
     sta pad_prev
     lda pad_a
@@ -387,7 +395,8 @@ ranges:
     beq ranges_no_b
     ; Out: the B that closes and the A from before are consumed, as the
     ; pause menu does —and `dbg_keys` again—; and what of the objects the
-    ; windows' colours took.
+    ; windows' colours took. `Save now` leaves this way too.
+leave:
     lda pad
     sta pad_prev
     lda pad_a
@@ -544,7 +553,12 @@ list_no_vertical:
     lda pad_a_prev
     bne to_wait                 ; it was already held: not an edge
     jsr switch_flip
-    bra changed
+    ; `Save now` leaves, and `dbg_keys` opens the slot screen: see
+    ; "Saving from here" in debug_switches.s.
+    lda f:dbg_off
+    and #DBG_SAVE_NOW
+    beq changed
+    jmp leave
 variable:
     ; A variable: left and right by one, L and R by ten.
     rep #$20
@@ -1426,6 +1440,8 @@ name_letter:
 state_off_row:
     jmp off
 a_count:
+    cmp #DBG_SAVE_NOW_ROW
+    bcs an_action
     ; One of the PPU's counts, right-aligned like a variable's value.
     lda f:DBG_SROW
     ldy #DBG_VALUE_COL
@@ -1441,6 +1457,14 @@ a_count:
 .a16
     lda f:dbg_range_over, x
     jsr number_right
+.a8
+    jmp next
+an_action:
+    ; An action, `Save now`: its name, and nothing on the right.
+    rep #$20
+.a16
+    pla                         ; the number
+    sep #$20
 .a8
     jmp next
 .endproc

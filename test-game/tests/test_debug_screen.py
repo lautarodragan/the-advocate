@@ -25,6 +25,8 @@ whatever the game does with the menu —
   on a line, counted on the observatory, map 53, whose ten stargazers in a
   row are more slivers than the PPU fetches, against what its OAM predicts,
   shown in the page and zeroed with A.
+* **Saving from it**: the state's page's `Save now`, where the hourglass,
+  below the start, has forbidden saving, and halfway through its page.
 
 **All in hardware frames**: with the screen open `ticks` does not advance.
 The pauses are long on purpose: after a range step the list's text takes
@@ -54,8 +56,9 @@ import pytest
 from rm2k_snes_harness import ACCURATE, AUDIT, SNES9X, Session, golden, retro
 
 import ppu_objects
-from play import (choose, close_the_boxes, forget_saves, save_through_the_menu,
-                  step as walk, talk, walk_and_talk)
+from play import (TITLE_HEADROOM, choose, close_the_boxes, forget_saves,
+                  save_through_the_menu, step as walk, tap, talk,
+                  walk_and_talk)
 
 CARTRIDGE = "debug"
 OUTFITTER, OBSERVATORY = 54, 53
@@ -1008,5 +1011,111 @@ def test_the_build_s_id_is_in_the_rom_the_wram_the_save_and_the_screen():
         the_state_s_page(s)
         golden("debug-screen-state-another-build-s-save", s.console.image(),
                SNES9X)
+    finally:
+        forget_saves(s)
+
+
+# --- saving from the screen --------------------------------------------------------
+#
+# The state's page's `Save now`: the slot screen in save mode, whatever the
+# game allows, and a page halfway through running saved with the game. taro
+# asked for it on 2026-12-13, so that a bug report carries a `.srm` from
+# where the game forbids saving: see
+# `tasks/the-debug-screen-lets-the-game-save-anywhere.md` in
+# the-advocate-work, and "Saving from here" in the runtime's
+# debug_switches.s. The hourglass, two cells below the start and left,
+# forbids saving, waits five seconds and turns switch 1995 on.
+
+ABOVE_THE_HOURGLASS = (10, 9)
+THE_HOURGLASS_S_SWITCH = 1995
+NO_SAVE = 0x01
+
+
+def to_the_hourglass(s):
+    """Down from the start beside the hourglass, and A on it: its page
+    runs."""
+    walk(s, "down", 2)
+    assert s.cell() == ABOVE_THE_HOURGLASS
+    walk_and_talk(s, "left")
+
+
+def forbidden(s):
+    return bool(s.console.ram(in_the_wram(s.symbol("far_access")), 1)[0]
+                & NO_SAVE)
+
+
+def save_now(s, name):
+    """START, the state's page, A into its list and down to `Save now`; A
+    there leaves the screen for the slot screen, `name` its golden, and
+    slot 0 is picked: the map comes back."""
+    the_state_s_page(s)
+    c = s.console
+    step(c, "a")
+    for _ in range(s.symbol("DBG_SAVE_NOW_ROW")):
+        step(c, "down")
+    assert byte(s, "DBG_ROW") == s.symbol("DBG_SAVE_NOW_ROW")
+    run_hardware(c, 90, ("a:2",))
+    assert s.byte("menu_open"), "no slot screen after Save now"
+    golden(name, c.image(), SNES9X)
+    tap(s, "a")
+    c.run(TITLE_HEADROOM)
+    for _ in range(60):
+        if not s.byte("menu_open"):
+            break
+        c.run(1)
+    assert not s.byte("menu_open"), "the slot screen did not close"
+
+
+def loaded(s):
+    """The console reset: a cartridge without a title loads slot 0 on its
+    own."""
+    s.reset()
+    s.until("the saved game at the outfitter's",
+            lambda: s.map_() == OUTFITTER, 600)
+
+
+def test_save_now_saves_where_the_game_forbids_it():
+    """The hourglass's page over —saving forbidden, the switch on—, `Save
+    now` saves all the same, and the ban stays the game's: still on, on the
+    map and in the save. The slot screen opened from the screen, and the
+    map that comes back, against their goldens. In snes9x alone: bsnes
+    keeps no SRAM from one console to the next."""
+    s = on_the_map()
+    try:
+        to_the_hourglass(s)
+        s.until("the hourglass's page over",
+                lambda: s.switch(THE_HOURGLASS_S_SWITCH) and s.has_control(),
+                600)
+        assert forbidden(s)
+        save_now(s, "debug-screen-save-now-slots")
+        s.until_control()
+        golden("debug-screen-save-now-back", s.console.image(), SNES9X)
+        assert s.cell() == ABOVE_THE_HOURGLASS and forbidden(s)
+        loaded(s)
+        s.until_control()
+        assert s.cell() == ABOVE_THE_HOURGLASS
+        assert s.switch(THE_HOURGLASS_S_SWITCH) and forbidden(s)
+        assert not s.running_a_page()
+    finally:
+        forget_saves(s)
+
+
+def test_save_now_inside_a_page_goes_on_with_it_when_loaded():
+    """START while the hourglass waits: the page is saved with the game, as
+    `OpenSaveMenu` saves its own, and loading it goes on with the command
+    after the `Wait` —whose frames left are not saved—, which turns the
+    switch on."""
+    s = on_the_map()
+    try:
+        to_the_hourglass(s)
+        s.until("the hourglass's wait",
+                lambda: s.word("ev_waiting") > 100, 60)
+        save_now(s, "debug-screen-save-now-slots")
+        assert s.running_a_page() and not s.switch(THE_HOURGLASS_S_SWITCH)
+        loaded(s)
+        s.until("the page going on",
+                lambda: s.switch(THE_HOURGLASS_S_SWITCH), 30)
+        s.until_control()
+        assert s.cell() == ABOVE_THE_HOURGLASS and forbidden(s)
     finally:
         forget_saves(s)
