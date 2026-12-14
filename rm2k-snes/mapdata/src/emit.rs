@@ -2939,7 +2939,10 @@ impl Rest<'_> {
             "face_slot_vram",
             (0..face_slots_max).map(|k| i64::from(SLOT_VRAM) + slot_first(k) * 16),
         );
-        out.bytes("face_slot_cgram", (0..face_slots_max).map(|k| slot_palette(k) * 16));
+        out.bytes(
+            "face_slot_cgram",
+            (0..face_slots_max).map(|k| slot_palette(k) * 16),
+        );
         out.constant("FACE_SLOT_BLOCK", face_slot_block);
         out.push_str(".segment \"TABLES\"\n");
         // The pause menu: its blocks, and where each thing goes, in words.

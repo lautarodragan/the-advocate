@@ -134,8 +134,14 @@ pub const fn face_slot_palette(k: usize) -> usize {
         1
     }
 }
-const _: () = assert!(MENU_FACE_SLOTS <= 6, "the menu's slots would take palette 1, its disabled commands'");
-const _: () = assert!(FACE_SLOTS_MAX <= 7, "BG2 has eight palettes and 0 is the text's");
+const _: () = assert!(
+    MENU_FACE_SLOTS <= 6,
+    "the menu's slots would take palette 1, its disabled commands'"
+);
+const _: () = assert!(
+    FACE_SLOTS_MAX <= 7,
+    "BG2 has eight palettes and 0 is the text's"
+);
 
 // --- what depends on the actor ----------------------------------------------------
 //
