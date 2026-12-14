@@ -1,0 +1,24 @@
+{
+  "chipset_id": 4,
+  "width": 30,
+  "height": 22,
+  "events": [
+    {
+      "id": 1,
+      "name": "Notice",
+      "x": 5,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "event_commands": [
+            {"code": "Comment", "string": "@window 9 0 0 256 32"},
+            {"code": "Comment_2", "string": "ELSEWHERE"},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "Comment", "string": "@window_erase 9"}
+          ]
+        }
+      ]
+    }
+  ]
+}
