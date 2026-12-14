@@ -69,17 +69,22 @@ const VALUE_TEXT: &str = "-00000";
 /// The gap between a name and what follows it, in the font's pixels.
 const GAP: usize = 4;
 /// The state's page, the screen's last —`debug_switches.s` in the
-/// runtime—: its switches, its counts and its actions, in its rows' order. The
-/// runtime writes them from these, which the emission gives it as
+/// runtime—: its switches and its counts, in its rows' order. The runtime
+/// writes them from these, which the emission gives it as
 /// `DBG_STATE_NAME_0` on, so the range's block —see [`block`]— has the
 /// letters the page shows.
 pub const STATE_SWITCHES: [&str; 3] = ["Tint", "Timer", "Weather"];
 pub const STATE_COUNTS: [&str; 2] = ["Range over", "Time over"];
-/// And after the counts, rows that do something when A is pressed on them
-/// and show nothing on the right: `Save now`, the slot screen in save mode
-/// whatever the game allows —taro's, on 2026-12-13, so that a bug report
-/// carries a `.srm` from where the game forbids saving—.
-pub const STATE_ACTIONS: [&str; 1] = ["Save now"];
+/// And its actions, which go in the ranges' window under [`STATE_LABEL`],
+/// one a row: A on one does it at once and leaves the screen, in the
+/// runtime's order —`dbg_action`—. `Save now`, the slot screen in save
+/// mode whatever the game allows —taro's, on 2026-12-13, so that a bug
+/// report carries a `.srm` from where the game forbids saving—; and `Open
+/// menu`, RM2k's pause menu whatever `ChangeMainMenuAccess` says —taro's,
+/// on 2026-12-14, for the games that bring their own menus—. In the list
+/// until 2026-12-14, when the page had no row left for the second. The
+/// emission gives them as `DBG_ACTION_NAME_0` on.
+pub const STATE_ACTIONS: [&str; 2] = ["Save now", "Open menu"];
 /// Its rows carry no number, since 2026-12-13: on the other pages the
 /// number is the switch's or the variable's id, and here it would name
 /// only the row's place —taro's—. So the names go where the others' numbers
@@ -125,7 +130,15 @@ impl Geometry {
         // The cells a text takes from a cell's start: the font's pixels,
         // two to a pixel of the screen.
         let cells = |px: usize| (SCR_TEXT_X + px.div_ceil(WIDE)).div_ceil(CELL);
-        let range_cols = 1 + cells(font.width(RANGE_TEXT)) + 1;
+        // As wide as a range's label, or the state's word or an action if
+        // one were wider.
+        let widest = [RANGE_TEXT, STATE_LABEL]
+            .iter()
+            .chain(&STATE_ACTIONS)
+            .map(|text| font.width(text))
+            .max()
+            .unwrap_or(0);
+        let range_cols = 1 + cells(widest) + 1;
         let number_col = range_cols + 1;
         let name_col = number_col + cells(font.width(NUMBER_TEXT) + font.width(" "));
         // The list's last cell is the one before the frame's.
@@ -723,12 +736,7 @@ fn pages(
     }
     // The state's page: a range of its rows, its counts' values not in it.
     let mut list = Vec::new();
-    for (k, name) in STATE_SWITCHES
-        .iter()
-        .chain(&STATE_COUNTS)
-        .chain(&STATE_ACTIONS)
-        .enumerate()
-    {
+    for (k, name) in STATE_SWITCHES.iter().chain(&STATE_COUNTS).enumerate() {
         list.push(run_at(geometry.number_col, name.as_bytes()));
         if k < STATE_SWITCHES.len() {
             list.push(run_at(geometry.onoff_col, b"[ON]"));
@@ -743,8 +751,12 @@ fn pages(
     // And the build's and the save's labels: see [`BUILD_LABEL`].
     list.push(run_at(geometry.number_col, BUILD_LABEL.as_bytes()));
     list.push(run_at(geometry.number_col, SAVE_LABEL.as_bytes()));
-    let label = run_at(1, STATE_LABEL.as_bytes());
-    let keys = block_keys(glyphs, &list, &[label]);
+    // And the ranges' window: its word and its actions.
+    let labels: Vec<Run> = std::iter::once(&STATE_LABEL)
+        .chain(&STATE_ACTIONS)
+        .map(|label| run_at(1, label.as_bytes()))
+        .collect();
+    let keys = block_keys(glyphs, &list, &labels);
     built.block_max = built.block_max.max(keys.len());
     built.state = block_of(glyphs, &keys);
     built.state_keys = keys;

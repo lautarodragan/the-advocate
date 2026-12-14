@@ -84,13 +84,12 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>, build: &BuildId) -> R
     out.constant("DBG_BORDER_TILES", border_tiles.len());
     out.constant("DBG_BORDER_COLORS", border_colors.len());
     // The state's page's names, which debug_switches.s writes.
-    for (k, name) in STATE_SWITCHES
-        .iter()
-        .chain(&STATE_COUNTS)
-        .chain(&STATE_ACTIONS)
-        .enumerate()
-    {
+    for (k, name) in STATE_SWITCHES.iter().chain(&STATE_COUNTS).enumerate() {
         out.push_str(&format!(".define DBG_STATE_NAME_{k} \"{name}\"\n"));
+    }
+    // And its actions, in the ranges' window under its word.
+    for (k, name) in STATE_ACTIONS.iter().enumerate() {
+        out.push_str(&format!(".define DBG_ACTION_NAME_{k} \"{name}\"\n"));
     }
     // And the labels of its last two rows, the map the hero is on and the
     // cell.
@@ -103,10 +102,8 @@ pub fn section(out: &mut Inc, debug: Option<&DebugScreen>, build: &BuildId) -> R
     out.push_str(&format!(".define DBG_STATE_LABEL \"{STATE_LABEL}\"\n"));
     out.constant("DBG_STATE_SWITCHES", STATE_SWITCHES.len());
     out.constant("DBG_STATE_COUNTS", STATE_COUNTS.len());
-    out.constant(
-        "DBG_STATE_NAMES",
-        STATE_SWITCHES.len() + STATE_COUNTS.len() + STATE_ACTIONS.len(),
-    );
+    out.constant("DBG_STATE_NAMES", STATE_SWITCHES.len() + STATE_COUNTS.len());
+    out.constant("DBG_STATE_ACTIONS", STATE_ACTIONS.len());
     out.push_str(".segment \"RODATA\"\n");
     // A piece per page: its names —their table and their strings—, which
     // the screen loads into WRAM when the page changes, and its ranges'
