@@ -104,6 +104,24 @@
           ]
         }
       ]
+    },
+    {
+      "id": 6,
+      "name": "Hourglass",
+      "x": 9,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "ChangeSaveAccess", "parameters": [0]},
+            {"code": "Wait", "parameters": [50]},
+            {"code": "ControlSwitches", "parameters": [0, 1995, 1995, 0]}
+          ]
+        }
+      ]
     }
   ]
 }

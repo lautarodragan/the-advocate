@@ -22,6 +22,11 @@
 ; zeroed the row —see "The PPU's flags" below; taro asked for it on 2026-11-17, after
 ; the Hover-Tram—.
 ;
+; And after them a row that is an action, `Save now`: A on it leaves the
+; screen and opens the slot screen in save mode, whatever the game allows
+; —see "Saving from here" below; taro asked for it on 2026-12-13, so that a
+; bug report carries a `.srm` from where the game forbids saving—.
+;
 ; **Forcing one off keeps what the game wants**, and gives it back when the
 ; switch is turned on again: the game's tint, whether its timer shows and its
 ; weather go to `dbg_kept`, and the live state is the off one. What the
@@ -63,9 +68,15 @@ DBG_OFF_ROWS    = 3
 ; already zeroes this byte, and the bank it lives in has no four bytes for
 ; one more `sta`: every reader of the switches masks its own bit.
 DBG_WANT        = $80
-; And after them the PPU's two counts, `Range over` and `Time over`: the
-; page's rows.
-DBG_STATE_ROWS  = DBG_OFF_ROWS + 2
+; Nor this: A on `Save now` asked for the slot screen, which `dbg_keys`
+; opens once the screen has closed —see "Saving from here"—. In this byte
+; for the same reason.
+DBG_SAVE_NOW    = $40
+; And after them the PPU's two counts, `Range over` and `Time over`, and
+; the actions: the page's rows.
+DBG_COUNT_ROWS  = 2
+DBG_SAVE_NOW_ROW = DBG_OFF_ROWS + DBG_COUNT_ROWS
+DBG_STATE_ROWS  = DBG_SAVE_NOW_ROW + 1
 
 .pushseg
 .segment "FARBSS"
@@ -334,7 +345,10 @@ done:
 ; Row A of the page, forced off if it was not and given back if it was. The
 ; map takes it when the screen closes: `back_to_map` applies the tint
 ; and its palettes, the timer's included, and the objects are built again.
+; On `Save now`, the request, which the list's A takes as its cue to leave.
 .proc dbg_off_flip
+    cmp #DBG_SAVE_NOW_ROW
+    bcs save_now
     cmp #DBG_OFF_ROWS
     bcc a_switch
     ; A count: zeroed, to count again from here.
@@ -394,6 +408,54 @@ tint_now_back:
     rts
 timer_now_back:
     jsl f:dbg_timer_back
+    rts
+save_now:
+    lda f:dbg_off
+    ora #DBG_SAVE_NOW
+    sta f:dbg_off
+    rts
+.endproc
+
+; --- saving from here --------------------------------------------------------
+;
+; `Save now`: the slot screen in save mode, as `OpenSaveMenu` opens it, from
+; wherever the screen opened —taro's, on 2026-12-13—. Opened from here and
+; not by the game's menu, so it works in a game that brings its own menu,
+; and **without looking at `ChangeSaveAccess`**: the forbidden bit of
+; `FAR_ACCESS` stays as the game left it, and goes into the save as the
+; game's. A on the row leaves the screen as B does and leaves the request,
+; `DBG_SAVE_NOW`; `dbg_keys` serves it once the screen is closed, with the
+; map's mode back, before the map comes back —`big_back_far`—, as
+; `op_save` brings it back after `save_menu`.
+;
+; **A page halfway through running is saved with the game**, as
+; `OpenSaveMenu` saves its own: `save_menu` with Y on `ev_cur`, the command
+; the foreground goes on with on its next tick, and loading it goes on
+; from there —see `fg_resume` in save_game.s—. The screen opens with no box
+; up, so the page is between two commands or in a `Wait`, whose frames
+; left are not saved: the load goes on with the command after it. With no
+; page, `save_menu` from after its copy, so the save says "none" as the
+; pause menu's does. It is easyrpg's debug scene's `Save` —RPG_RT 2000's F9
+; has none—: `Scene_Debug` goes back to the map and pushes `Scene_Save`,
+; which saves the map's interpreter with the rest. What a save taken at a
+; moment the game would never allow leaves is the user's risk, and no guard
+; is spent on it (taro's).
+;
+; From `dbg_keys`, with `pair_ev` at $FF: the main loop's, outside the
+; parallels. Clobbers everything.
+.proc dbg_save
+.a8
+.i16
+    lda f:dbg_off
+    and #<~DBG_SAVE_NOW
+    sta f:dbg_off
+    lda ev_active
+    beq no_page
+    ldy ev_cur
+    jsl f:save_menu             ; in save_game.s
+    rts
+no_page:
+    jsl f:save_menu::the_screen
     rts
 .endproc
 
@@ -756,20 +818,23 @@ dbg_off_bits:
 ; The names, in the screen's letters: an ASCII letter is its own byte —see
 ; `Glyphs::encode` in rm2k-snes-screens—, and the console's glyphs are
 ; always there.
-; The names are the converter's —`STATE_SWITCHES` and `STATE_COUNTS` in
-; rm2k-snes-screens' debug_screen.rs—, which writes the letters they
-; compose into the page's block in the `.msu`: see `block_load`.
-.assert DBG_STATE_SWITCHES = DBG_OFF_ROWS && DBG_STATE_NAMES = DBG_STATE_ROWS, error, "the state's page's rows are not the converter's names"
+; The names are the converter's —`STATE_SWITCHES`, `STATE_COUNTS` and
+; `STATE_ACTIONS` in rm2k-snes-screens' debug_screen.rs—, which writes the
+; letters they compose into the page's block in the `.msu`: see
+; `block_load`.
+.assert DBG_STATE_SWITCHES = DBG_OFF_ROWS && DBG_STATE_COUNTS = DBG_COUNT_ROWS && DBG_STATE_NAMES = DBG_STATE_ROWS, error, "the state's page's rows are not the converter's names"
 dbg_off_names:
 dbg_off_name_tint:    .byte .strlen(DBG_STATE_NAME_0), DBG_STATE_NAME_0
 dbg_off_name_timer:   .byte .strlen(DBG_STATE_NAME_1), DBG_STATE_NAME_1
 dbg_off_name_weather: .byte .strlen(DBG_STATE_NAME_2), DBG_STATE_NAME_2
 dbg_off_name_range:   .byte .strlen(DBG_STATE_NAME_3), DBG_STATE_NAME_3
 dbg_off_name_time:    .byte .strlen(DBG_STATE_NAME_4), DBG_STATE_NAME_4
+dbg_off_name_save:    .byte .strlen(DBG_STATE_NAME_5), DBG_STATE_NAME_5
 dbg_off_name_at:
     .byte dbg_off_name_tint - dbg_off_names, dbg_off_name_timer - dbg_off_names
     .byte dbg_off_name_weather - dbg_off_names
     .byte dbg_off_name_range - dbg_off_names, dbg_off_name_time - dbg_off_names
+    .byte dbg_off_name_save - dbg_off_names
 .assert * - dbg_off_name_at = DBG_STATE_ROWS, error, "a row of the state's page without its name"
 
 .popseg
