@@ -743,12 +743,13 @@ dbg_hero_label: .byte DBG_HERO_LABEL
 
 .popseg
 
-; The page's tables, read with long addresses, in bank 1 and not next to
-; the code that reads them: `FAR3`, where that code was until 2026-12-09,
-; was Zounds' fullest bank, and they are data the screen reaches from
-; anywhere.
+; The page's tables, read with long addresses, in `FAR4` with the code
+; that reads them. In bank 1 from 2026-11-17 until 2026-12-13, when
+; `FAR3`, where that code was until 2026-12-09, was Zounds' fullest bank;
+; bank 1 is every game's, and the test game's `lint` had one byte left
+; there when `Save now` asked for its name.
 .pushseg
-.segment "FAR"
+.segment "FAR4"
 dbg_off_bits:
     .byte DBG_OFF_TINT, DBG_OFF_TIMER, DBG_OFF_WEATHER
 .assert * - dbg_off_bits = DBG_OFF_ROWS, error, "a switch of the state without its bit"
