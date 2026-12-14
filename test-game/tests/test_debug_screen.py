@@ -27,6 +27,9 @@ whatever the game does with the menu —
   shown in the page and zeroed with A.
 * **Saving from it**: the state's page's `Save now`, where the hourglass,
   below the start, has forbidden saving, and halfway through its page.
+* **The pause menu from it**: the state's page's `Open menu`, at the camp
+  whose night watch closed the menu, and halfway through the hourglass's
+  page, where RM2k's B never opens it.
 
 **All in hardware frames**: with the screen open `ticks` does not advance.
 The pauses are long on purpose: after a range step the list's text takes
@@ -1046,16 +1049,28 @@ def forbidden(s):
                 & NO_SAVE)
 
 
-def save_now(s, name):
-    """START, the state's page, A into its list and down to `Save now`; A
-    there leaves the screen for the slot screen, `name` its golden, and
-    slot 0 is picked: the map comes back."""
+# The state's page's actions, in the ranges' window under `State`, in the
+# converter's order —`STATE_ACTIONS` in rm2k-snes-screens—: range 1 on.
+SAVE_NOW, OPEN_MENU_NOW = 1, 2
+# `Open menu`'s request in `dbg_off`, which `dbg_keys` serves once the
+# screen has closed and the map is back.
+DBG_MENU_NOW = 0x20
+
+
+def to_the_action(s, k):
+    """START, the state's page, and down its ranges' window to action
+    `k`."""
     the_state_s_page(s)
+    assert s.symbol("DBG_STATE_ACTIONS") == 2
+    to_range(s, k)
+
+
+def save_now(s, name):
+    """START, the state's page and down to `Save now`; A there leaves the
+    screen for the slot screen, `name` its golden, and slot 0 is picked:
+    the map comes back."""
+    to_the_action(s, SAVE_NOW)
     c = s.console
-    step(c, "a")
-    for _ in range(s.symbol("DBG_SAVE_NOW_ROW")):
-        step(c, "down")
-    assert byte(s, "DBG_ROW") == s.symbol("DBG_SAVE_NOW_ROW")
     run_hardware(c, 90, ("a:2",))
     assert s.byte("menu_open"), "no slot screen after Save now"
     golden(name, c.image(), SNES9X)
@@ -1121,3 +1136,78 @@ def test_save_now_inside_a_page_goes_on_with_it_when_loaded():
         assert s.cell() == ABOVE_THE_HOURGLASS and forbidden(s)
     finally:
         forget_saves(s)
+
+
+# --- the pause menu from the screen ----------------------------------------------
+#
+# The state's page's `Open menu`: RM2k's pause menu, whatever
+# `ChangeMainMenuAccess` says and whether a page runs. taro asked for it on
+# 2026-12-14, to look at the party, the items and the equipment as the engine
+# holds them in games that bring their own menu: see
+# `tasks/the-debug-screen-opens-the-pause-menu.md` in the-advocate-work, and
+# "The actions" in the runtime's debug_switches.s.
+
+def open_menu_now(s):
+    """START, the state's page and down to `Open menu`; A there leaves the
+    screen, the map comes back and the pause menu opens over it."""
+    to_the_action(s, OPEN_MENU_NOW)
+    c = s.console
+    run_hardware(c, 2, ("a:0",))
+    assert byte(s, "dbg_off") & DBG_MENU_NOW, "A on Open menu asked nothing"
+    for _ in range(240):
+        c.run(1)
+        if s.byte("menu_open") and not byte(s, "dbg_off") & DBG_MENU_NOW:
+            break
+    run_hardware(c, 90)
+    assert s.byte("menu_open"), "no pause menu after Open menu"
+
+
+def test_open_menu_opens_the_pause_menu_where_the_game_closes_it(core):
+    """At the camp, whose night watch closes the menu: B no longer opens
+    it, and `Open menu` does —the menu RM2k draws, with the cartridge's
+    party and gold, against its golden—. B closes it, and the camp is back
+    with the menu still closed: the ban stays the game's."""
+    s = on_the_map(core=core)
+    c = s.console
+    s.go_to_map(CAMP, *BELOW_THE_LANDING)
+    s.until("control at the camp",
+            lambda: s.map_() == CAMP and s.has_control(), 600)
+    talk(s, "right")
+    s.until("the night watch's box", s.box_up, 300)
+    s.press("a")
+    choose(s, THE_MENU)
+    s.until_control()
+    access = c.ram(in_the_wram(s.symbol("far_access")), 1)[0]
+    assert access & NO_MENU, "the night watch did not close the menu"
+    run_hardware(c, 60, ("b:2",))
+    assert not s.byte("menu_open"), "B opened the pause menu while closed"
+    cell = s.cell()
+    open_menu_now(s)
+    golden("debug-screen-open-menu", c.image(), core)
+    run_hardware(c, 90, ("b:2",))
+    assert not s.byte("menu_open"), "B did not close the pause menu"
+    s.until_control()
+    assert s.map_() == CAMP and s.cell() == cell
+    # The camp as START leaves it: the menu takes nothing with it.
+    golden("debug-screen-start-back-at-the-camp", c.image(), core)
+    access = c.ram(in_the_wram(s.symbol("far_access")), 1)[0]
+    assert access & NO_MENU, "Open menu opened the menu for the game"
+
+
+def test_open_menu_inside_a_page_and_the_page_goes_on():
+    """START while the hourglass's page waits, where RM2k's B would wait for
+    the page: `Open menu` opens the menu all the same, B closes it, and the
+    page goes on with the command after the `Wait`, which turns its switch
+    on."""
+    s = on_the_map()
+    to_the_hourglass(s)
+    s.until("the hourglass's wait",
+            lambda: s.word("ev_waiting") > 100, 60)
+    open_menu_now(s)
+    assert s.running_a_page() and not s.switch(THE_HOURGLASS_S_SWITCH)
+    run_hardware(s.console, 90, ("b:2",))
+    assert not s.byte("menu_open"), "B did not close the pause menu"
+    s.until("the page going on",
+            lambda: s.switch(THE_HOURGLASS_S_SWITCH), 600)
+    s.until_control()
+    assert s.cell() == ABOVE_THE_HOURGLASS
