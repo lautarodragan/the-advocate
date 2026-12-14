@@ -48,6 +48,7 @@ this file: the RTP's `COPYING`, unchanged.
 | `Picture/Bar.png` | 2026 | this project | CC0 | none | ours: a 320x16 bar in two greens, drawn by a script for `tests/test_pictures.py` |
 | `Picture/Curtain.png` | 2026 | this project | CC0 | none | ours: a 320x240 curtain of one dark plum, drawn by a script for `tests/test_big_fade_on.py` |
 | `Picture/Drape.png` | 2026 | this project | CC0 | none | ours: a 320x240 drape of one teal, drawn by a script for `tests/test_big_under.py` |
+| `Picture/Chart.png` | 2026 | this project | CC0 | none | ours: a 320x240 chart, a flat tan band over parchment noise of eight browns, every 8x8 cell of the noise its own so the console takes between 513 and 768 tiles for it, drawn by a script for `tests/test_small_over_big.py` |
 | `Picture/Caption.png` | 2026 | this project | CC0 | none | ours: a 160x40 amber caption plate with rounded corners and a hole, in a transparent colour, 6 colours, drawn by a script for `tests/test_gallery.py` |
 | `Picture/Banner.png` | 2026 | this project | CC0 | none | ours: a 256x40 banner of block letters, "BAND OF GOLD", in a transparent colour, 3 colours, drawn by a script for `tests/test_band.py` |
 | `Picture/Tally.png` | 2026 | this project | CC0 | none | ours: a 40x16 red tally light and bar, one colour over a transparent one, drawn by a script for `tests/test_picture_lent.py` |

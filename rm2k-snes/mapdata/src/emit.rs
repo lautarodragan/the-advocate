@@ -1803,8 +1803,14 @@ const BIG_KEEPS: u8 = 0x80;
 /// And bit 5: with BIG_KEEPS, the small pictures under its number are drawn
 /// over it too. `BIG_LOWER_SEEN` in `runtime/big_picture.s`.
 const BIG_LOWER_SEEN: u8 = 0x20;
-/// The most tiles such a layer takes: from word $2000 to its tilemap.
+/// And bit 6, with BIG_KEEPS: its tiles go from word $1000 and not $2000,
+/// past the first 256 object tiles, which the map's pictures are moved
+/// down to. `BIG_LOW` in `runtime/big_picture.s`.
+const BIG_LOW: u8 = 0x40;
+/// The most tiles a layer that keeps the sprites takes from word $2000, and
+/// from $1000, up to its tilemap.
 const BIG_KEEP_TILES: usize = 512;
+const BIG_LOW_TILES: usize = 768;
 /// How many columns of the edge the second screen mirrors on each side: the
 /// strongest wave of the editor, 10, moves a line 32 of RM2k's pixels,
 /// which is 25.6 of the console's.
@@ -1921,15 +1927,22 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
     for big in &r.big_pictures {
         let (map, size) = big_tilemap(big.rows, &big.tilemap, big.wider)?;
         raw.push(map.iter().flat_map(|w| w.to_le_bytes()).collect());
-        if big.keeps_objects && (big.tiles.len() / 32 > BIG_KEEP_TILES || big.mode7.is_some()) {
+        let tiles = big.tiles.len() / 32;
+        if big.keeps_objects && (tiles > BIG_LOW_TILES || big.mode7.is_some()) {
             return Err(Bad::new(format!(
-                "a big picture of {} tiles{} keeps the sprites: it takes at most {BIG_KEEP_TILES},                  and no texture",
-                big.tiles.len() / 32,
-                if big.mode7.is_some() { " with a texture" } else { "" }
+                "a big picture of {tiles} tiles{} keeps the sprites: it takes at most \
+                 {BIG_LOW_TILES}, and no texture",
+                if big.mode7.is_some() {
+                    " with a texture"
+                } else {
+                    ""
+                }
             )));
         }
+        let low = big.keeps_objects && tiles > BIG_KEEP_TILES;
         sizes.push(
             size | if big.keeps_objects { BIG_KEEPS } else { 0 }
+                | if low { BIG_LOW } else { 0 }
                 | if big.keeps_objects && big.over_panorama {
                     BIG_LOWER_SEEN
                 } else {

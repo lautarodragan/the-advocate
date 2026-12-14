@@ -1397,15 +1397,16 @@ pub fn number_big(maps: &[&[Big]]) -> (Vec<BigLayer>, Vec<Vec<Picture>>) {
     (layers, tables)
 }
 
-/// The most tiles a layer can take and leave the sprite bank whole: its
-/// tiles then go from VRAM word $2000 to its tilemap at $4000, past the
-/// 512 object tiles the PPU names. `BIG_KEEP_*` in the runtime's
-/// `big_picture.s`.
-pub const BIG_KEEP_TILES: i64 = 512;
+/// The most tiles a layer can take and leave the small pictures up over
+/// it: its tiles then go from VRAM word $1000 to its tilemap at $4000,
+/// past the first 256 object tiles, which the map's pictures are moved down
+/// to when it loads —512 or fewer go from $2000, past all of them—.
+/// `BIG_KEEP_*` and `BIG_LOW*` in the runtime's `big_picture.s`.
+pub const BIG_KEEP_TILES: i64 = 768;
 
 /// The layers that leave the small pictures up over them: the ones whose
-/// tiles leave the sprite bank alone, `keeps_objects` in the layer, which
-/// are all of [`BIG_KEEP_TILES`] or fewer without a mode 7 texture —one
+/// tiles leave room for them, `keeps_objects` in the layer, which are all
+/// of [`BIG_KEEP_TILES`] or fewer without a mode 7 texture —one
 /// with a texture goes in VRAM's upper half, see `big_picture_zoom.s`—. The
 /// runtime draws only the pictures' objects while such a layer is up, not
 /// the characters, which are the map's; and of the pictures, only those of
@@ -1415,7 +1416,8 @@ pub const BIG_KEEP_TILES: i64 = 512;
 /// layer drawn over its map's still panorama —[`still_over`], Zounds' skill
 /// screen— kept them, the one case asked for then; and A Blurred Line's
 /// tutorial lost its cursor under `AG717Tutorial1`, Sunset its menu under
-/// `GrayScreen`.
+/// `GrayScreen`, Desert Nightmare the cursor of its town maps, some 700
+/// tiles each.
 pub fn keep_objects(layers: &mut [BigLayer]) {
     let mut past = Vec::new();
     for layer in layers.iter_mut() {
@@ -3116,8 +3118,9 @@ mod tests {
 
     #[test]
     fn every_layer_that_leaves_the_sprite_bank_alone_keeps_the_small_pictures() {
-        // A Blurred Line's tutorial, 331 tiles and over no panorama; one of
-        // 513, past the bank; and one with a texture, in VRAM's upper half.
+        // A Blurred Line's tutorial, 331 tiles and over no panorama; Desert
+        // Nightmare's town map, 705, from word $1000; one of 769, past even
+        // that; and one with a texture, in VRAM's upper half.
         let layer = |tiles: usize, texture: bool| BigLayer {
             drawn: rm2k_snes_images::request::Layer {
                 top: 0,
@@ -3143,13 +3146,14 @@ mod tests {
         };
         let mut layers = [
             layer(331, false),
+            layer(705, false),
             layer(BIG_KEEP_TILES as usize, false),
             layer(BIG_KEEP_TILES as usize + 1, false),
             layer(1, true),
         ];
         keep_objects(&mut layers);
         let kept: Vec<bool> = layers.iter().map(|l| l.keeps_objects).collect();
-        assert_eq!(kept, [true, true, false, false]);
+        assert_eq!(kept, [true, true, true, false, false]);
     }
 
     #[test]

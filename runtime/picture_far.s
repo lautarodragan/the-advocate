@@ -1504,6 +1504,7 @@ found:
     rts
 .a16
 base:
+    jsl f:pic_moved             ; moved down under a layer: big_picture.s
     pha
     lda f:picture_data + 6, x   ; where its objects are
     pha
@@ -1580,6 +1581,12 @@ object:
     and #$01FF
     clc
     adc 5, s
+    jsl f:pic_fits              ; under a layer, past what was moved?
+    sep #$20                    ; neither touches the carry
+.a8
+    bcs object                  ; not drawn
+    rep #$20
+.a16
     sta obj_tile                ; the ninth bit falls in `obj_attr`
     sep #$20
 .a8

@@ -81,7 +81,8 @@ which it draws or shows plain. And a case that puts six small pictures
 up on the meadow at once and slides two of them, one that fades a
 curtain over the whole screen out without waiting for it, one that puts
 a drape over the curtain and takes it down to show the curtain again, one
-that puts two digits around the curtain, one under it and one over it, and
+that puts two digits around the curtain, one under it and one over it, one
+that puts a digit over a chart of parchment of more than 512 tiles, and
 one that types boxes in the System's colours and at three speeds, and two
 that put a big picture that does not cover the screen over the lookout's
 panorama and over the haze. The database has three

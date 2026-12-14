@@ -66,12 +66,24 @@ BIG_VRAM_MAP    = $4000
 ; selectors and face go over a frame with holes.
 ;
 ; **What a layer leaves of the sprites is `big_keep`'s**, when it is
-; loaded: the map's bank as it was, if no layer was up; nothing, after one
+; loaded: the map's bank as it was, if no layer was up; its pictures moved
+; down, after one with BIG_LOW, and then they are drawn from there until
+; the map comes back, under any layer that keeps them; nothing, after one
 ; that took it —a layer that does not keep the sprites, or one with a
 ; texture, which takes VRAM's lower half—, and then the small pictures are
 ; not drawn over a layer that keeps them either, until the map comes back.
 BIG_KEEPS       = $80
 BIG_KEEP_VRAM   = $2000
+; **One of 513 to 768 tiles keeps them too**, with BIG_LOW as well: its
+; tiles go from word $1000, past the first 256 object tiles, up to the
+; tilemap; and the map's pictures, which may be past those, are moved down
+; to them before —`big_move_pictures`—, over the characters', which are not
+; drawn while it is up. Desert Nightmare's town maps, some 700 tiles each,
+; show their cursor that way.
+BIG_LOW         = $40
+BIG_LOW_VRAM    = $1000
+.assert BIG_LOW_VRAM + 768 * 16 = BIG_VRAM_MAP, error, "768 tiles from BIG_LOW_VRAM reach the tilemap: `BIG_KEEP_TILES` in rm2k-snes-mapdata"
+.assert BIG_LOW_VRAM = 256 * 16, error, "BIG_LOW_VRAM leaves the first 256 sprite tiles alone"
 ; **One drawn over its map's panorama lets the lower ones be seen**, with
 ; BIG_LOWER_SEEN as well: RM2k shows them through its holes, and the
 ; console draws them over it whole. Zounds' skill list, under the frame
@@ -117,7 +129,7 @@ BE_TILES  = 0                   ; long: the tiles, raw
 BE_MAP    = 3                   ; long: the tilemap's
 BE_COLORS = 6                   ; long: the colours, raw
 BE_BYTES  = 9                   ; word: the tiles' bytes
-BE_SIZE   = 11                  ; byte: BG1SC's size bits, and BIG_KEEPS
+BE_SIZE   = 11                  ; byte: BG1SC's size bits, BIG_KEEPS and BIG_LOW
 BE_VOFS   = 12                  ; word: BG1VOFS with the scroll at zero
 BE_HALF_Y = 14                  ; word: half its height, in RM2k's pixels
 BE_CORNER_Y = 16                ; word: its top on the console's screen, as shown
@@ -1185,6 +1197,9 @@ BIG_SPRITES: .res 1
 ; The small pictures of this number or lower are not drawn over the layer:
 ; BIG_NUM, or 0 for one that lets them be seen, BIG_LOWER_SEEN.
 BIG_COVER:   .res 1
+; With BIG_SPRITES_MOVED, the tile the pictures were moved down from: what
+; was there is in object tile 0.
+BIG_SHIFT:   .res 2
 .popseg
 ; `big_slide`'s half width for a layer that does not slide: `BIG_STILL` in
 ; rm2k-snes-mapdata.
@@ -1456,10 +1471,19 @@ sum:
 ; See BIG_KEEPS at the top of this file. In FAR4, entered with `jsl` from
 ; bank 1, for the same reason as the slide.
 
-; BIG_SPRITES: the map's sprite bank, as `load_sprite` left it; or nothing
-; of it, which a layer took.
-BIG_SPRITES_MAP  = 0
-BIG_SPRITES_LOST = $FF
+; BIG_SPRITES: the map's sprite bank, as `load_sprite` left it; its
+; pictures moved down by BIG_SHIFT tiles; or nothing of it, which a layer
+; took.
+BIG_SPRITES_MAP   = 0
+BIG_SPRITES_MOVED = 1
+BIG_SPRITES_LOST  = $FF
+; What `big_move_pictures` moves at a time, through LZ2_BUFFER below the
+; big picture's tilemap, which goes there after: 128 tiles, twice.
+BIG_MOVE_BYTES = $1000
+.assert BIG_MOVE_BYTES * 2 = 256 * 32, error, "big_move_pictures moves the first 256 object tiles' worth"
+; The last object tile a moved 32x32 object can start at and still be in
+; the 256 moved: its fourth row of tiles is 48 past it.
+BIG_MOVED_LAST_BIG = 256 - 48 - 1
 ; The byte of a small picture's entry with its number in RM2k: see
 ; `picture_tables` in rm2k-snes-mapdata.
 PIC_ENTRY_NUMBER = 14
@@ -1499,7 +1523,19 @@ covers:
     lda f:BIG_NUM
 cover:
     sta f:BIG_COVER
+    lda f:big_table + BE_SIZE, x
+    and #BIG_LOW
+    bne low
     lda #>BIG_KEEP_VRAM
+    bra base
+low:
+    lda f:BIG_SPRITES
+    bne moved                   ; already moved, or lost
+    jsr big_move_pictures
+    lda #BIG_SPRITES_MOVED
+    sta f:BIG_SPRITES
+moved:
+    lda #>BIG_LOW_VRAM
 base:
     sta f:BIG_TILES + 1
     lsr a
@@ -1529,6 +1565,178 @@ base:
     lda f:BIG_COVER
     cmp f:picture_data + PIC_ENTRY_NUMBER, x
 done:
+    rtl
+.endproc
+
+; The loaded map's pictures from the first one's tile —or, on a map with
+; none of its own, the common events' sets'—, rounded down to a row of
+; sixteen so that a 32x32 object stays whole, down to object tile 0:
+; 256 tiles, from VRAM to LZ2_BUFFER and back, with the screen off. What
+; comes from past the sprite bank, for a map whose pictures start past tile
+; 256, is nobody's. BIG_SHIFT says by how much; nothing moves for a map
+; whose pictures start in the first row, or that has none. Keeps X and Y.
+; A common set's pictures are drawn from there too, if they fall in the
+; 256: they go after the map's bank.
+.proc big_move_pictures
+.a8
+.i16
+    phx
+    phy
+    rep #$20
+.a16
+    lda map_current
+    asl a
+    tax
+    lda f:picture_maps, x
+    beq commons
+    tax
+    lda f:picture_data, x       ; the first tile they start at
+    bra round
+commons:
+    ; None of its own: the common events' sets' first tile, past its bank
+    ; —picture_common.s—, or 0 without them.
+.if ::PICTURE_SETS
+    lda map_current
+    asl a
+    asl a
+    asl a                       ; PICC_MAP_ENTRY bytes each
+    tax
+    lda f:picture_common_maps + 0, x
+.endif
+round:
+    and #$FFF0
+    sta f:BIG_SHIFT
+    beq done
+    asl a
+    asl a
+    asl a
+    asl a                       ; its VRAM word, sixteen to a tile
+    tax
+    ldy #0
+    jsr chunk
+    jsr chunk
+done:
+    sep #$20
+.a8
+    ply
+    plx
+    rts
+
+; BIG_MOVE_BYTES from VRAM word X to word Y, both on past them. A16.
+chunk:
+    sep #$20
+.a8
+    lda #$80
+    sta VMAIN
+    lda #$81                    ; from the PPU to the RAM, two registers
+    sta DMAP0
+    lda #<VMDATALREAD
+    sta BBAD0
+    stx VMADDL
+    jsr buffer
+    lda #$01
+    sta DMAP0                   ; and back, to the PPU
+    lda #<VMDATAL
+    sta BBAD0
+    sty VMADDL
+    jsr buffer
+    rep #$20
+.a16
+    txa
+    clc
+    adc #BIG_MOVE_BYTES / 2
+    tax
+    tya
+    clc
+    adc #BIG_MOVE_BYTES / 2
+    tay
+    rts
+
+; Channel 0 over LZ2_BUFFER's first BIG_MOVE_BYTES, as DMAP0 and BBAD0 say.
+; A8.
+.a8
+buffer:
+    lda #^LZ2_BUFFER
+    sta A1B0
+    rep #$20
+.a16
+    lda #.loword(LZ2_BUFFER)
+    sta A1T0L
+    lda #BIG_MOVE_BYTES
+    sta DAS0L
+    sep #$20
+.a8
+    lda #$01
+    sta MDMAEN
+    rts
+.endproc
+
+; Whether a layer is up over the small pictures moved down: Z clear if
+; not. A8.
+.proc big_moved_up
+.a8
+.i16
+    lda f:BIG_FLAGS
+    and #BIG_ON
+    beq no
+    lda f:BIG_SPRITES
+    cmp #BIG_SPRITES_MOVED      ; Z set if they are
+    rts
+no:
+    lda #1                      ; Z clear
+    rts
+.endproc
+
+; From `pic_draw`: A16 a small picture's base tile, X its entry; the same
+; base, or moved down by BIG_SHIFT under a layer that moved the pictures.
+; Keeps X and Y.
+.proc pic_moved
+.a16
+.i16
+    pha
+    sep #$20
+.a8
+    jsr big_moved_up
+    rep #$20                    ; which keeps Z
+.a16
+    beq moved
+    pla
+    rtl
+moved:
+    pla
+    sec
+    sbc f:BIG_SHIFT
+    rtl
+.endproc
+
+; From `pic_draw`'s objects: A16 an object's tile, X its tile word —bit 15
+; an 8x8, `PIC_SMALL`—; the carry set if it is not in the 256 moved down,
+; under a layer that moved them: past them, or a 32x32 whose rows would
+; wrap round to the first. Keeps A, X and Y.
+.proc pic_fits
+.a16
+.i16
+    pha
+    sep #$20
+.a8
+    jsr big_moved_up
+    rep #$20                    ; which keeps Z
+.a16
+    bne fits
+    txa
+    bmi small                   ; PIC_SMALL
+    lda 1, s
+    cmp #BIG_MOVED_LAST_BIG + 1
+    pla
+    rtl
+small:
+    lda 1, s
+    cmp #256
+    pla
+    rtl
+fits:
+    pla
+    clc
     rtl
 .endproc
 .popseg
