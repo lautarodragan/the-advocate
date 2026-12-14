@@ -1,0 +1,11 @@
+{
+  "event_commands": [
+    {"code": "ShowPicture", "parameters": [1, 0, 40, 40, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Digit1"},
+    {"code": "ShowPicture", "parameters": [2, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Curtain"},
+    {"code": "ShowPicture", "parameters": [3, 0, 64, 40, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Digit3"},
+    {"code": "Wait", "parameters": [20]},
+    {"code": "ErasePicture", "parameters": [3]},
+    {"code": "ErasePicture", "parameters": [2]},
+    {"code": "ErasePicture", "parameters": [1]}
+  ]
+}

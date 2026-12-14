@@ -30,6 +30,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 behind_map: false,
                 band: None,
                 lent: false,
+                number: 3,
             },
             PictureImage {
                 half: [-1, 4],
@@ -39,6 +40,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 behind_map: true,
                 band: None,
                 lent: false,
+                number: 2,
             },
             // A third that shares the first one's palette.
             PictureImage {
@@ -49,6 +51,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 behind_map: false,
                 band: None,
                 lent: false,
+                number: 1,
             },
         ],
         lent: None,
@@ -77,6 +80,11 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
         "one object, palette 1 from the top, and behind the map's layer above"
     );
     assert_eq!(word(&data, first + 10), 192, "the base, again in the entry");
+    assert_eq!(
+        (data[first + 14], data[second + 14], data[third + 14]),
+        (3, 2, 1),
+        "each one's number, which a big picture up of a higher one covers"
+    );
     // Its objects —dx, dy and the tile word—, and its colours: black first,
     // then its own, sixteen.
     let objects = word(&data, first + 6) as usize;
@@ -112,6 +120,7 @@ fn a_band_that_borrows_the_cache_s_slots_says_how_many_and_whose_tiles() {
             behind_map: false,
             band: Some([12, 2]),
             lent: false,
+            number: 0,
         }],
         lent: Some(request::Lent {
             slots: 2,

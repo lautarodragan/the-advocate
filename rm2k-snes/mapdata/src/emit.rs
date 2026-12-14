@@ -1378,7 +1378,10 @@ pub const PICTURE_LENT: u8 = 0x40;
 ///     word  where its sixteen colours are, entry 0 included: the
 ///           palette's, which the pictures that share it point to once
 ///     word  the first tile again, so drawing needs the entry alone
-///     four bytes of nothing, so an entry is a shift away
+///     two bytes of nothing
+///     byte  its number in RM2k: a big picture up of a higher one covers
+///           it —`pic_covered` in the runtime's big_picture.s—
+///     a byte of nothing, so an entry is a shift away
 /// ```
 ///
 /// A picture shown as a band of BG2 —`PictureImage::band`— has
@@ -1472,7 +1475,7 @@ pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>,
                     palette
                         | if image.behind_map { PICTURE_BEHIND } else { 0 }
                         | if image.lent { PICTURE_LENT } else { 0 },
-                    [base[0], base[1], 0, 0, 0, 0],
+                    [base[0], base[1], 0, 0, number(image)?, 0],
                     &whose,
                 )?,
             };
@@ -1521,6 +1524,15 @@ const LENT_SLOT_TILES: usize = 16;
 /// Where `picture_tables` keys a band's colours, past any sprite palette's
 /// index: a band's are its own.
 const BAND_COLORS_KEY: i64 = 1 << 16;
+
+/// A picture's number in RM2k as its entry's byte 14 carries it: see
+/// [`picture_tables`].
+fn number(image: &crate::request::PictureImage) -> Result<u8> {
+    u8::try_from(image.number)
+        .ok()
+        .filter(|&n| n > 0)
+        .ok_or_else(|| Bad::new(format!("a small picture numbered {}", image.number)))
+}
 
 /// One picture's objects and its palette's colours, added to `data`, and
 /// its entry —see [`picture_tables`]—, whose offsets are indices of `data`.
@@ -1585,7 +1597,7 @@ fn picture_entry(
 /// `picture_data`: as a map's —see [`picture_tables`]—, with the base tile
 /// at 0 and the palette counted from the set's first, since both are each
 /// map's —see [`picture_common_section`]—, the set's index at byte 12 and $80, a
-/// common one, at byte 13.
+/// common one, at byte 13, and its number at byte 14, as a map's.
 /// Answers where the first is, which the console finds as `PICTURE_COMMON`;
 /// 0 without any.
 pub fn common_entries(sets: &[crate::request::CommonSet], data: &mut Vec<u8>) -> Result<usize> {
@@ -1614,7 +1626,7 @@ pub fn common_entries(sets: &[crate::request::CommonSet], data: &mut Vec<u8>) ->
                 image,
                 &mut colors_of,
                 palette,
-                [0, 0, k as u8, 0x80, 0, 0],
+                [0, 0, k as u8, 0x80, number(image)?, 0],
                 &whose,
             )?;
             data[at..at + PICTURE_ENTRY].copy_from_slice(&entry);
@@ -1788,8 +1800,17 @@ const BIG_TALL: u8 = 2;
 /// over it, its tiles past the sprite bank. `BIG_KEEPS` in
 /// `runtime/big_picture.s`.
 const BIG_KEEPS: u8 = 0x80;
-/// The most tiles such a layer takes: from word $2000 to its tilemap.
+/// And bit 5: with BIG_KEEPS, the small pictures under its number are drawn
+/// over it too. `BIG_LOWER_SEEN` in `runtime/big_picture.s`.
+const BIG_LOWER_SEEN: u8 = 0x20;
+/// And bit 6, with BIG_KEEPS: its tiles go from word $1000 and not $2000,
+/// past the first 256 object tiles, which the map's pictures are moved
+/// down to. `BIG_LOW` in `runtime/big_picture.s`.
+const BIG_LOW: u8 = 0x40;
+/// The most tiles a layer that keeps the sprites takes from word $2000, and
+/// from $1000, up to its tilemap.
 const BIG_KEEP_TILES: usize = 512;
+const BIG_LOW_TILES: usize = 768;
 /// How many columns of the edge the second screen mirrors on each side: the
 /// strongest wave of the editor, 10, moves a line 32 of RM2k's pixels,
 /// which is 25.6 of the console's.
@@ -1906,14 +1927,28 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
     for big in &r.big_pictures {
         let (map, size) = big_tilemap(big.rows, &big.tilemap, big.wider)?;
         raw.push(map.iter().flat_map(|w| w.to_le_bytes()).collect());
-        if big.keeps_objects && (big.tiles.len() / 32 > BIG_KEEP_TILES || big.mode7.is_some()) {
+        let tiles = big.tiles.len() / 32;
+        if big.keeps_objects && (tiles > BIG_LOW_TILES || big.mode7.is_some()) {
             return Err(Bad::new(format!(
-                "a big picture of {} tiles{} keeps the sprites: it takes at most {BIG_KEEP_TILES},                  and no texture",
-                big.tiles.len() / 32,
-                if big.mode7.is_some() { " with a texture" } else { "" }
+                "a big picture of {tiles} tiles{} keeps the sprites: it takes at most \
+                 {BIG_LOW_TILES}, and no texture",
+                if big.mode7.is_some() {
+                    " with a texture"
+                } else {
+                    ""
+                }
             )));
         }
-        sizes.push(size | if big.keeps_objects { BIG_KEEPS } else { 0 });
+        let low = big.keeps_objects && tiles > BIG_KEEP_TILES;
+        sizes.push(
+            size | if big.keeps_objects { BIG_KEEPS } else { 0 }
+                | if low { BIG_LOW } else { 0 }
+                | if big.keeps_objects && big.over_panorama {
+                    BIG_LOWER_SEEN
+                } else {
+                    0
+                },
+        );
     }
     let refs: Vec<&[u8]> = raw.iter().map(Vec::as_slice).collect();
     let streams = crate::compress::compress_many(&refs)?;
@@ -2004,7 +2039,9 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
 /// whose tilemap is 32 columns that wrap; one that goes past the screen's
 /// sides, whose right screen carries its edges mirrored for the wave
 /// —[`big_tilemap`]—; one with a texture, which mode 7 places with its
-/// matrix; and one over a map's panorama, which is part of it. In a
+/// matrix; and one over a map's panorama, which is part of it —one that
+/// only keeps the small pictures slides, and they stay where they are, as
+/// in RM2k; until 2026-12-14 the two were the same layers—. In a
 /// separate table and not in the entry because the entry's 32 bytes are
 /// taken, and doubling them is 32 bytes more per picture for four.
 fn big_slide_section(out: &mut Inc, bigs: &[crate::request::BigLayer]) {
@@ -2017,7 +2054,7 @@ fn big_slide_section(out: &mut Inc, bigs: &[crate::request::BigLayer]) {
 
 /// A big picture's entry of `big_slide`: see [`big_slide_section`].
 pub fn big_slide(big: &crate::request::BigLayer) -> (u16, u16) {
-    let still = big.rows > BIG_SCREEN || big.wider || big.mode7.is_some() || big.keeps_objects;
+    let still = big.rows > BIG_SCREEN || big.wider || big.mode7.is_some() || big.over_panorama;
     if still {
         return (0, BIG_STILL);
     }
@@ -5182,6 +5219,7 @@ mod tests {
             behind_map: false,
             band: None,
             lent: false,
+            number: 7,
         };
         let set = |name: &str, images| crate::request::CommonSet {
             name: name.into(),
@@ -5196,9 +5234,9 @@ mod tests {
         assert_eq!(first, 5);
         let entry = |k: usize| &data[first + k * PICTURE_ENTRY..first + (k + 1) * PICTURE_ENTRY];
         assert_eq!(entry(0)[..6], [4, 0, 3, 0, 2, 0]);
-        assert_eq!(entry(0)[10..14], [0, 0, 0, 0x80]);
+        assert_eq!(entry(0)[10..15], [0, 0, 0, 0x80, 7]);
         assert_eq!(entry(1)[5], 1);
-        assert_eq!(entry(1)[10..14], [0, 0, 1, 0x80]);
+        assert_eq!(entry(1)[10..15], [0, 0, 1, 0x80, 7]);
         // The two of set b share their colours.
         assert_eq!(entry(1)[8..10], entry(2)[8..10]);
         // Each one's objects where the entry says.
