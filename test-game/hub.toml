@@ -402,7 +402,9 @@ cases = ["close-on-its-own", "colours", "escapes", "faces",
          "big-fade-on", "big-under", "variable-in-text",
          "variable-in-text-written", "backslash-in-text",
          "backslash-in-text-blank", "choice-with-variable",
-         "choice-with-variable-written", "boxes-in-a-row"]
+         "choice-with-variable-written", "boxes-in-a-row",
+         "small-over-big", "small-over-big-768",
+         "small-over-big-after"]
 
 [[tester.group]]
 label = "Variables"
@@ -539,7 +541,8 @@ cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
          "transition-show-cut", "transition-show-none", "direction",
          "screen-erase-and-show", "screen-erased-and-jump", "screen-mosaic",
          "tint-wait", "tint-wait-speed", "tint-fade", "refresh-with-autostart",
-         "carried-autostart"]
+         "carried-autostart", "tint-then-teleport", "tint-then-teleport-here",
+         "tint-then-erase"]
 # What a page changes of the party, on the workshop too.
 [[tester.group]]
 label = "Party"

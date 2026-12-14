@@ -1455,8 +1455,8 @@ test:
     ; With a big picture up, nothing of the map: `build_oam` walks the rows
     ; from `npc_ofs` and slots the hero in until `hero_drawn`, so both are
     ; left as if it were done. Only one that keeps the sprites shows the
-    ; pictures —see BIG_KEEPS in big_picture.s—, and the characters are the
-    ; map's, which it hides.
+    ; pictures, those of a higher number —see BIG_KEEPS and `pic_covered`
+    ; in big_picture.s—, and the characters are the map's, which it hides.
     lda f:BIG_FLAGS
     lsr a                       ; BIG_ON
     bcc map
@@ -1487,9 +1487,12 @@ PIC_SMALL = $8000
     lda f:PIC_IMG, x
     jsr pic_entry
     bcc found
+gone:
     plx
     rts
 found:
+    jsl f:pic_covered           ; under the big picture up: big_picture.s
+    bcs gone
     rep #$20
 .a16
     lda f:picture_data + 10, x  ; the base tile
@@ -1501,6 +1504,7 @@ found:
     rts
 .a16
 base:
+    jsl f:pic_moved             ; moved down under a layer: big_picture.s
     pha
     lda f:picture_data + 6, x   ; where its objects are
     pha
@@ -1577,6 +1581,12 @@ object:
     and #$01FF
     clc
     adc 5, s
+    jsl f:pic_fits              ; under a layer, past what was moved?
+    sep #$20                    ; neither touches the carry
+.a8
+    bcs object                  ; not drawn
+    rep #$20
+.a16
     sta obj_tile                ; the ninth bit falls in `obj_attr`
     sep #$20
 .a8

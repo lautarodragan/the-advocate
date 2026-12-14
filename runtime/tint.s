@@ -888,6 +888,26 @@ above_done:
 .proc event_tint
 .a8
 .i16
+    ; Not while a fade goes down to black: RM2k's erasing transition fades
+    ; a capture of the screen as it was last drawn —easyrpg's
+    ; `Transition::Init`—, so a tint the page asked for on the fade's own
+    ; frame is not seen until the black, and the fade shows the old
+    ; colours. A Blurred Line's map 45 tints and teleports at once, and its
+    ; sepia jumped to the new tint as it went dark. Going down is a teleport
+    ; whose load is pending —`fade_kind`— or an `EraseScreen` —the screen
+    ; erased while its fade runs—; a `ShowScreen` draws the screen live, so
+    ; its tint goes now. What is held is done in the black: the load tints
+    ; the new map, `load_requested` a jump to the same one, and after an
+    ; erase this, on the first tick that is not frozen, still black.
+    lda fade
+    beq live
+    lda fade_kind
+    bne held
+    lda f:SCREEN_ERASED
+    beq live
+held:
+    rts
+live:
     lda tint_pending
     beq half
     stz tint_pending

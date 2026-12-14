@@ -291,6 +291,8 @@ window_later:
     stz flash_ready             ; whatever was in `pal_buf` no longer
                                 ; belongs to this map; the next frame
                                 ; builds it again if the flash goes on
+    stz tint_pending            ; and a tint held through the fade —see
+    stz tint_half               ; `event_tint`— is this one: done once
     lda f:LOAD_DEFER
     bne tint_later              ; and it too, inside a fade: see `tail_pump`
     jsr apply_tint
@@ -857,6 +859,15 @@ late:
     cmp #FADE_SAME
     bne load
     jsr move_hero_to
+    ; And the tint the page asked for on the jump's tick, which `event_tint`
+    ; held while the screen went down: here, in the black, so the way up
+    ; shows it. A load does it in `enter_map_no_events`.
+    lda tint_pending
+    ora tint_half
+    beq made
+    stz tint_pending
+    stz tint_half
+    jsr apply_tint
     bra made
 load:
     ldx fade_map                ; what the new map allows: see map_access_enter
