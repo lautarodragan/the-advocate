@@ -372,9 +372,7 @@ other:
     stz HDMAEN
     stz TM
     jsr slot_bank_upload
-.if ::SLOT_MENU_TILES <> ::SLOT_TILES   ; `::`: inside a `.proc`, without it it is not constant
-    jsl f:tl_strip_menu + FAST  ; the names over the slot screen's text
-.endif
+    jsl f:tl_strip_menu + FAST  ; the names under the face slots
 
     ; --- the options, each in its variant, on the rows they get ---
     jsl f:menu_rows_build
@@ -643,9 +641,7 @@ redraw:
     stz HDMAEN
     stz TM
     jsr slot_bank_upload
-.if ::SLOT_MENU_TILES <> ::SLOT_TILES   ; `::`: inside a `.proc`, without it it is not constant
-    jsl f:tl_strip_menu + FAST  ; the names over the slot screen's text
-.endif
+    jsl f:tl_strip_menu + FAST  ; the names under the face slots
     jsl f:menu_party_paint      ; the four rows: see menu_list.s
     jsl f:target_upload
     lda #1

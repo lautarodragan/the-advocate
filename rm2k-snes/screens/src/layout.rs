@@ -98,11 +98,44 @@ pub const LEVEL_ROW: usize = 2 * LINE / CELL;
 /// `"%2d"`, which is what RM2k shows.
 pub const LEVEL_DIGITS: usize = 2;
 pub const LEVEL_COL: usize = (SLOT_X + 2 * font::WIDTH) / CELL;
-/// The palettes of BG2 at 4bpp are eight: 0 is the text's, 1 the disabled
-/// commands', and each face carries its own from 2.
-pub const FACE_PALETTES_MAX: usize = 7;
 /// How many tiles fit in the screen's bank: see the VRAM checks.
 pub const SLOT_TILES_MAX: usize = 448;
+/// The faces **are not in the bank**: each screen uploads the ones it shows
+/// when it opens, each to a **face slot** of its own —its tiles and its
+/// palette—, so no face is left out however many actors can join (taro's,
+/// 2026-12-14: until then the bank held one per possible member and the
+/// converter dropped the last actors' when it did not fit, Vampires Dawn's
+/// story characters among them). Slot k's tiles are the `FACE_TILES` right
+/// below slot k - 1's, from the bank's top down —[`face_slot_tile`]—, so
+/// a slot is in the same place on every screen and the names composed
+/// from below stop at the lowest slot a screen has.
+pub const FACE_TILES: usize = FACE_CELLS * FACE_CELLS;
+/// The pause menu's and the actor choice's slots: one per party row.
+pub const MENU_FACE_SLOTS: usize = MENU_PARTY_ROWS;
+/// The most slots a screen can have, which the palettes say: BG2 at 4bpp
+/// has eight, 0 is the text's, and 2 to 7 are a face's each, and so is 1
+/// —the disabled commands'— on the slot screen, which shows none of
+/// those. The menu's four take 2 to 5. See [`face_slot_palette`]. How many
+/// the slot screen gets is the converter's, by the room its text leaves.
+pub const FACE_SLOTS_MAX: usize = 7;
+/// Where the menu's names stop: below its lowest face slot.
+pub const MENU_FACES_FLOOR: usize = face_slot_tile(MENU_FACE_SLOTS - 1);
+
+/// The first tile of face slot `k`.
+pub const fn face_slot_tile(k: usize) -> usize {
+    SLOT_TILES_MAX - (k + 1) * FACE_TILES
+}
+
+/// The BG2 palette of face slot `k`: 2 to 7, then 1.
+pub const fn face_slot_palette(k: usize) -> usize {
+    if k < 6 {
+        2 + k
+    } else {
+        1
+    }
+}
+const _: () = assert!(MENU_FACE_SLOTS <= 6, "the menu's slots would take palette 1, its disabled commands'");
+const _: () = assert!(FACE_SLOTS_MAX <= 7, "BG2 has eight palettes and 0 is the text's");
 
 // --- what depends on the actor ----------------------------------------------------
 //
@@ -1020,8 +1053,11 @@ pub fn publish() -> Value {
         LEVEL_ROW,
         LEVEL_DIGITS,
         LEVEL_COL,
-        FACE_PALETTES_MAX,
         SLOT_TILES_MAX,
+        FACE_TILES,
+        MENU_FACE_SLOTS,
+        FACE_SLOTS_MAX,
+        MENU_FACES_FLOOR,
         GLYPH_COL,
         GLYPH_ROW,
         GLYPH_DX,

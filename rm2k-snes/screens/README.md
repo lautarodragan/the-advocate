@@ -15,9 +15,9 @@ once when the cartridge is built:
 * **the save slots and the pause menu**, which share a tile bank: the text
   that does not depend on the save, the glyphs the cartridge writes numbers
   with, the font precomposed for the bank's text palette, which it composes
-  names with, and each actor's face with its palette —with fewer colours
-  when it has too many, and with another face's palette when there are none
-  left—;
+  names with; and apart from the bank each actor's face with its palette
+  —with fewer colours when it has too many—, which the cartridge uploads
+  to a face slot when a screen shows it;
 * **the text screens' inks** —items, equipment, shop, the battle's text—: a
   palette per colour, all with the same layout, and the font precomposed for
   it;
@@ -66,8 +66,8 @@ the rest from what the build leaves.
               "bg1_banks": [["WINDOW", 4096, 20480]]}}
 
 What the cartridge decided: `slots`, how many save slots; `actors`, who can
-be in the party —their faces go in the bank, and their names have to fit in
-what it leaves free—; `items`, the items it knows, in its order, whose names
+be in the party —their faces go to the cartridge, and their names have to
+fit in what the bank leaves free—; `items`, the items it knows, in its order, whose names
 and descriptions go as text; `title`, whether it has a title screen.
 
 **What other domains answered, as data**: `cgram_reserved`, where the maps'

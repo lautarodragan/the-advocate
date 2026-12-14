@@ -1,8 +1,8 @@
 //! The screens of a small game made to crowd them.
 //!
 //! The game is in `tests/game/`: a dump with eight actors —seven with a
-//! face, one of them with more colours than a palette holds, and two more
-//! faces than palettes—, twelve items of every kind the screens treat
+//! face, one of them with more colours than a palette holds, and as many
+//! faces as the slot screen has palettes—, twelve items of every kind the screens treat
 //! apart, the terms with a greeting that takes two lines and a command with
 //! a leading space, two maps' worth of message boxes; and its System and
 //! FaceSet, made by formula.
@@ -12,8 +12,8 @@
 //! not say. A Blurred Line's suite holds the console's screens —menu,
 //! items, target, slots, equipment, shop, End Game, title— and the message
 //! window against its goldens; what is here is what
-//! that game does not have: names that do not fit, a face with no palette
-//! of its own, a bank that runs out of room, the System and the faces
+//! that game does not have: names that do not fit, a slot screen with a
+//! face slot for every palette, a bank that runs out of room, the System and the faces
 //! found in the RTP, and the windows' geometry.
 
 use rm2k_snes_screens::checks::Vram;
@@ -42,8 +42,9 @@ fn vram() -> Vram {
 }
 
 /// What the conversion says of the small game: how full the menu's bank
-/// is, the two names cut, the shop's pool, and the face drawn with
-/// another's palette.
+/// is and how many face slots each screen gets —seven faces, one per
+/// slot: none is drawn with another's palette since 2026-12-14—, the two
+/// names cut and the shop's pool.
 #[test]
 fn what_a_crowded_game_is_told() {
     let request = Request {
@@ -73,14 +74,14 @@ fn what_a_crowded_game_is_told() {
     assert_eq!(
         answer.says,
         [
-            "  menu bank: 252 tiles of 448; the composed names ask for 90 of the 196 the menu leaves \
-             and 80 of the 196 the slot screen does",
+            "  menu bank: 188 tiles of 448, each screen's text apart; the composed names ask for 90 \
+             of the 188 the menu leaves and 80 of the 92 the slot screen does; face slots: 4 on the \
+             menu and 7 on the slot screen, for 7 different faces",
             "  WARNING, 1 actor names in the menu don't fit in 13 cells (104 px) and are cut: \
              \"Bobby-Longname\" 84 px, shows \"Bobby-Longnam\"",
             "  WARNING, 1 leader names in the slot screen don't fit in 13 cells (104 px) and are cut: \
              \"Bobby-Longname\" 84 px, shows \"Bobby-Longnam\"",
             "  shop text: its lists ask for 127 pairs of tiles at most, of the 191 of the pool",
-            "  faces without a palette of their own, drawn with another's: Gus",
             "  item text: its busiest list asks for 139 pairs of tiles at most, of the 365 the item \
              and equipment screens have —173 below their windows and 192 of the map's—: items 1, \
              2, 3, 4, 6, 7, 8, 9, 11, 12, at 99, with the description of 3",

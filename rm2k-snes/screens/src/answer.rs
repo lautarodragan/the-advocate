@@ -143,8 +143,13 @@ pub struct Slots {
     pub palettes: Vec<Vec<Color>>,
     pub headers: Vec<Vec<u16>>,
     pub rows: Vec<[Vec<u16>; 3]>,
-    /// Each actor's face, by number.
-    pub faces: BTreeMap<i32, Vec<u16>>,
+    /// Each actor's face, by number: an index into `face_art`.
+    pub faces: BTreeMap<i32, usize>,
+    /// The different faces, which the cartridge uploads to a face slot when
+    /// a screen shows them: see `FACE_TILES` in `layout`.
+    pub face_art: Vec<crate::slots::Face>,
+    /// How many face slots the slot screen has.
+    pub slot_faces: usize,
     pub menu: MenuBlocks,
     pub font_ink: FontInk,
     pub states: States,

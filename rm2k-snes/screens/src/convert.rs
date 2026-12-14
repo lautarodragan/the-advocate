@@ -165,10 +165,10 @@ fn state_tiles(game: &Game, text: &str) -> usize {
     }
 }
 
-/// The tiles a bank's names can take, counted from its first even tile
-/// after `tiles` up to its tilemap.
+/// The tiles the menu's names can take, counted from its first even tile
+/// after `tiles` up to its lowest face slot.
 fn free_after(tiles: usize) -> usize {
-    SLOT_TILES_MAX.saturating_sub(tiles.div_ceil(2) * 2)
+    MENU_FACES_FLOOR.saturating_sub(tiles.div_ceil(2) * 2)
 }
 
 /// What the names the menu, the actor choice and the slot screen compose
@@ -232,101 +232,121 @@ fn slot_free(bank: &slots::Slots) -> usize {
     end.saturating_sub(first.div_ceil(2) * 2)
 }
 
-/// Whether the names fit in what `bank` leaves free: the menu's after the
-/// tiles it shows, the slot screen's where the bank says.
-fn strips_fit(asked: (usize, usize, usize), bank: &slots::Slots) -> bool {
-    let (party, medicine, slots) = asked;
-    party + medicine <= free_after(bank.menu_tiles) && slots <= slot_free(bank)
+/// How many face slots the slot screen can have in `bank`, with its
+/// leaders' names asking for `names` tiles, and up to `wanted`: what is
+/// left between the last tile it shows or composes and the bank's top, a
+/// slot per `FACE_TILES`. With each screen's text apart its names go over
+/// the menu's text and what is left starts at the bank's end; otherwise
+/// they go after the bank, and it starts after them.
+fn slot_face_room(bank: &slots::Slots, names: usize, wanted: usize) -> usize {
+    let used = if bank.slot_names.1 < SLOT_TILES_MAX {
+        bank.tiles.len()
+    } else {
+        bank.slot_names.0.div_ceil(2) * 2 + names
+    };
+    (SLOT_TILES_MAX.saturating_sub(used) / FACE_TILES).min(wanted)
 }
 
 /// The slot screen and the menu's bank, in the order that leaves room for
-/// their composed names: as they are drawn; if that does not, with the
-/// slot screen's text last; and if that does not either, with each
-/// screen's text apart, so the slot screen composes over the menu's —see
-/// [`slots::Order`]—. What the error says is what is missing in the last.
+/// their composed names and the slot screen's faces: as they are drawn; if
+/// that does not, with the slot screen's text last; and if that does not
+/// either, with each screen's text apart, so the slot screen composes over
+/// the menu's —see [`slots::Order`]—. What the error says is what is
+/// missing in the last.
 ///
-/// And if it does not fit even so, **faces are left out, one at a time,
-/// the last actor's first**, until it does: the third thing returned is
-/// who lost theirs. An actor without a face shows without one, which is
-/// what the cartridge already draws for RM2k's DummyHero —see
-/// `slot_face_vram` in `slots.s`—, so nothing else changes. Since
-/// 2026-10-16, for Dooms 2's first map, where the character is chosen
-/// among seven candidates and each brings a face: ten faces and the text
-/// gather 481 tiles of 448, and until then the whole cartridge stopped and
-/// the map was left out. The last actors first because RM2k's databases
-/// put the story's characters first and the alternates after, and that is
-/// what the choice there does: 1 to 6 are the ones the story adds, 7 to 11
-/// the candidates.
+/// **No face is left out**, since 2026-12-14 (taro's): the faces are not in
+/// the bank but in face slots each screen uploads when it shows them —see
+/// `FACE_TILES` in `layout`—. The menu's four slots are always there, under
+/// the bank's top, and its names stop below them; the slot screen gets as
+/// many as the room its text and names leave, up to one per different face
+/// and to `FACE_SLOTS_MAX`, which the palettes set: an order that gives it
+/// more is taken over an earlier one. It needs `FACES_MAX` at least, a
+/// save's. Until then the bank held one face per possible member and they
+/// were left out, the last actor's first, when it did not fit: Vampires
+/// Dawn lost its story's Valnar, the boy and Alaine, and Dooms 2 its Junes.
+/// The second thing returned is how many slots the slot screen has.
 fn slots_with_room(
     game: &Game,
     skin: &crate::game::Skin,
     request: &Request,
     medicines: &[(i32, String)],
     custom: &[String],
-) -> Result<(slots::Slots, String, Vec<i32>)> {
+    faces: usize,
+) -> Result<(slots::Slots, String)> {
     let asked = strips_asked(game, request, medicines)?;
     let (party, medicine, slot_names) = asked;
-    // Only the actors with a face: leaving out one without changes nothing.
-    let mut with_faces: Vec<i32> = Vec::new();
-    for &actor in &request.actors {
-        if game.face(actor)?.is_some() {
-            with_faces.push(actor);
-        }
+    let wanted = faces.min(FACE_SLOTS_MAX);
+    let needed = wanted.min(FACES_MAX);
+    let build = |order| slots::slots_screen_with(game, skin, request.slots, order, custom);
+    // How many slots the slot screen gets with `bank`, if the names fit.
+    let room = |bank: &slots::Slots| -> Option<usize> {
+        let menu = party + medicine <= free_after(bank.menu_tiles);
+        let k = slot_face_room(bank, slot_names, wanted);
+        (bank.fits() && menu && slot_names <= slot_free(bank) && k >= needed).then_some(k)
+    };
+    let mut orders = vec![
+        (slots::Order::MenuFirst, ", the slot screen's text last"),
+        (slots::Order::Apart, ", each screen's text apart"),
+    ];
+    if !request.slot_text_last {
+        orders.insert(0, (slots::Order::Drawn, ""));
     }
-    let mut faceless: Vec<i32> = Vec::new();
-    loop {
-        let build =
-            |order| slots::slots_screen_with(game, skin, request.slots, &with_faces, order, custom);
-        let fits = |bank: &slots::Slots| bank.fits() && strips_fit(asked, bank);
-        let mut bank = build(slots::Order::Drawn)?;
-        let mut order = "";
-        if request.slot_text_last || !fits(&bank) {
-            bank = build(slots::Order::MenuFirst)?;
-            order = ", the slot screen's text last";
-        }
-        if !fits(&bank) {
-            bank = build(slots::Order::Apart)?;
-            order = ", each screen's text apart";
-        }
-        let tiles = bank.tiles.len();
-        let menu_free = free_after(bank.menu_tiles);
-        let slot_free = slot_free(&bank);
-        if request.slot_text_last && bank.menu_tiles == bank.tiles.len() {
+    let mut best: Option<(slots::Slots, &str, usize)> = None;
+    let mut last = None;
+    for (order, said) in orders {
+        let bank = build(order)?;
+        if request.slot_text_last
+            && order == slots::Order::MenuFirst
+            && bank.menu_tiles == bank.tiles.len()
+        {
             return Err(Bad::new(
                 "the slot screen's text was asked to go last, and no tile of it was left past \
                  the menu's: the branch the knob is for would not be assembled",
             ));
         }
-        if fits(&bank) {
-            let said = format!(
-                "  menu bank: {tiles} tiles of {SLOT_TILES_MAX}{order}; the composed names ask for \
-                 {} of the {menu_free} the menu leaves and {slot_names} of the {slot_free} the slot \
-                 screen does",
-                party + medicine
-            );
-            return Ok((bank, said, faceless));
-        }
-        match with_faces.pop() {
-            Some(actor) => faceless.push(actor),
-            None => {
-                let without = if faceless.is_empty() {
-                    ""
-                } else {
-                    " and without any face"
-                };
-                return Err(Bad::new(format!(
-                    "the menu's bank has no room for the composed names, even with each screen's \
-                     text apart{without}: the menu shows {} tiles and leaves {menu_free} free up to \
-                     its tilemap, and its names can ask for {}: {party} the party's and {medicine} \
-                     a medicine's; the bank is {tiles} tiles of {SLOT_TILES_MAX}, the slot screen \
-                     leaves {slot_free} of the menu's text for its leaders, and they can ask for \
-                     {slot_names}",
-                    bank.menu_tiles,
-                    party + medicine,
-                )));
+        match room(&bank) {
+            Some(k) if best.as_ref().is_none_or(|(_, _, b)| k > *b) => {
+                let done = k == wanted;
+                best = Some((bank, said, k));
+                if done {
+                    break;
+                }
             }
+            Some(_) => {}
+            None => last = Some(bank),
         }
     }
+    let Some((mut bank, order, k)) = best else {
+        let bank = last.expect("an order was tried");
+        let tiles = bank.tiles.len();
+        let menu_free = free_after(bank.menu_tiles);
+        let slot_free = slot_free(&bank);
+        return Err(Bad::new(format!(
+            "the menu's bank has no room for the composed names and the faces, even with each \
+             screen's text apart: the menu shows {} tiles and leaves {menu_free} free up to its \
+             face slots, and its names can ask for {}: {party} the party's and {medicine} a \
+             medicine's; the bank is {tiles} tiles of {SLOT_TILES_MAX}, the slot screen leaves \
+             {slot_free} of the menu's text for its leaders, who can ask for {slot_names}, and \
+             it needs {needed} face slots of {FACE_TILES} tiles",
+            bank.menu_tiles,
+            party + medicine,
+        )));
+    };
+    // The slot screen's names stop below its lowest slot.
+    if k > 0 {
+        bank.slot_names.1 = bank.slot_names.1.min(face_slot_tile(k - 1));
+    }
+    bank.slot_faces = k;
+    let tiles = bank.tiles.len();
+    let said = format!(
+        "  menu bank: {tiles} tiles of {SLOT_TILES_MAX}{order}; the composed names ask for {} of \
+         the {} the menu leaves and {slot_names} of the {} the slot screen does; face slots: \
+         {MENU_FACE_SLOTS} on the menu and {k} on the slot screen, for {faces} different faces",
+        party + medicine,
+        free_after(bank.menu_tiles),
+        slot_free(&bank),
+    );
+    Ok((bank, said))
 }
 
 /// What a place leaves out of the names it writes in counted cells: for
@@ -707,23 +727,23 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
             lose(&mut says, &mut losses, "names-cut", Some(line));
         }
     }
-    let (slots, said, faceless) = slots_with_room(game, &skin, request, &medicines, &labels)?;
+    let (faces, face_art) = slots::faces(game, &request.actors)?;
+    let (mut slots, said) =
+        slots_with_room(game, &skin, request, &medicines, &labels, face_art.len())?;
     says.push(said);
-    if !faceless.is_empty() {
-        let mut who = faceless.clone();
-        who.sort_unstable();
-        // With the number: Dooms 2 has two Junes and two Wills.
-        let names: Vec<String> = who
-            .iter()
-            .map(|a| Ok(format!("{} ({a})", game.actor_name(*a)?)))
-            .collect::<Result<_>>()?;
+    if face_art.len() > slots.slot_faces {
+        // Only the slot screen: the menu's four rows have a slot each.
         let line = format!(
-            "  WARNING, the slot screen and the menu have no room for every face: the ones of {} are left \
-             out, and in the menu and the saves those actors show without one",
-            names.join(", ")
+            "  WARNING, the slot screen holds {} different faces at once and the game has {}: with \
+             more different ones among the saves' first {FACES_MAX}, the ones past those show \
+             without a face",
+            slots.slot_faces,
+            face_art.len()
         );
-        lose(&mut says, &mut losses, "faces-left-out", Some(line));
+        lose(&mut says, &mut losses, "slot-faces-short", Some(line));
     }
+    slots.faces = faces;
+    slots.face_art = face_art;
     for line in names_in_cells(game, request, &medicines)? {
         lose(&mut says, &mut losses, "names-cut", Some(line));
     }
@@ -740,20 +760,6 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
         lose(&mut says, &mut losses, "text-pool-short", Some(line));
     } else {
         says.push(line);
-    }
-    if !slots.lent.is_empty() {
-        let names: Vec<String> = {
-            let mut lent = slots.lent.clone();
-            lent.sort();
-            lent.iter()
-                .map(|a| game.actor_name(*a))
-                .collect::<Result<_>>()?
-        };
-        let line = format!(
-            "  faces without a palette of their own, drawn with another's: {}",
-            names.join(", ")
-        );
-        lose(&mut says, &mut losses, "palette-lent", Some(line));
     }
     // Each screen with windows is drawn with the System `fit` gives it: the
     // game's, or with its windows redrawn if they do not fit their bank.
@@ -1115,6 +1121,8 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
             headers: slots.headers.clone(),
             rows: slots.rows.clone(),
             faces: slots.faces.clone(),
+            face_art: slots.face_art.clone(),
+            slot_faces: slots.slot_faces,
             menu: slots.menu.clone(),
             font_ink: slots.ink.clone(),
             states: states(&skin, &slots.states)?,

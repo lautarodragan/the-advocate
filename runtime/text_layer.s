@@ -292,14 +292,15 @@ TL_SLOTS     = 8
 ; The menu bank's colours, `tl_paint_slot`'s, in `TL_PRE`: anything but 0.
 TL_SLOT_PRE  = 16
 ; Where the slot screen's strips go: from the first even tile after the
-; bank, up to its tilemap; or, if the converter put each screen's text
-; apart —`Order::Apart` in `rm2k-snes-screens`—, over the menu's text,
-; which the slot screen does not show, up to its own.
+; bank, up to its lowest face slot; or, if the converter put each screen's
+; text apart —`Order::Apart` in `rm2k-snes-screens`—, over the menu's
+; text, which the slot screen does not show, up to its own.
 TL_STRIP_FIRST = (SLOT_NAMES_FIRST + 1) & $FFFE
 ; The menu's and the actor choice's: after the tiles they show, which are
 ; all of them unless the converter put the slot screen's text last to make
 ; room —`Order::MenuFirst` in `rm2k-snes-screens`—. Those screens do not
-; show it, so their names may go over it.
+; show it, so their names may go over it. They stop at `MENU_FACES_FLOOR`,
+; under the face slots: see `face_show`.
 TL_MENU_STRIP_FIRST = (SLOT_MENU_TILES + 1) & $FFFE
 TL_STRIP_LAST  = (SLOT_MAP - SLOT_VRAM) / 16
 
@@ -2777,8 +2778,9 @@ empty:
 ; A name is **a strip**: composed in the stage, from the menu bank's own
 ; precomposed tables —the font for the layout of its text palette, palette
 ; 0—, and uploaded to tiles of its own, which are taken in order from the
-; bank's free ones, after its tiles and up to its tilemap —or over the
-; other screen's text, which this one does not show: see `TL_STRIP_FIRST`—.
+; bank's free ones, after its tiles and up to the screen's face slots —or
+; over the other screen's text, which this one does not show: see
+; `TL_STRIP_FIRST`—.
 ; Those screens upload their bank whole each time they open
 ; —`slot_bank_upload`, which starts the free ones over, and puts back the
 ; text the other one composed over— and write their names then, with the
@@ -2821,10 +2823,10 @@ forget:
 .assert SLOT_NAMES_END <= TL_STRIP_LAST, error, "the slot screen's names reach the bank's tilemap"
 
 ; The free tiles start over for the menu or the actor choice, after the
-; tiles they show: right after `slot_bank_upload`. Only in a cartridge whose
-; bank put the slot screen's text last; in the others it would set what
-; `tl_strip_reset` already did, and it is not assembled.
-.if SLOT_MENU_TILES <> SLOT_TILES
+; tiles they show —over the slot screen's text, if the bank put it last—
+; and up to their lowest face slot: right after `slot_bank_upload`. Until
+; 2026-12-14, when the faces were in the bank, only a cartridge whose bank
+; put the slot screen's text last assembled it.
 .proc tl_strip_menu
 .a8
 .i16
@@ -2833,14 +2835,15 @@ forget:
 .a16
     lda #TL_MENU_STRIP_FIRST
     sta TL_STRIP_NEXT
-    lda #(TL_STRIP_LAST + 1)
+    lda #(MENU_FACES_FLOOR + 1)
     sta TL_STRIP_OVER
     sep #$20
 .a8
     plb
     rtl
 .endproc
-.endif
+.assert TL_MENU_STRIP_FIRST <= MENU_FACES_FLOOR, error, "the menu has no tile for its names"
+.assert MENU_FACES_FLOOR <= TL_STRIP_LAST, error, "the menu's names reach the bank's tilemap"
 
 ; A strip: the text at `msg_ptr`, A letters at most —its padding left
 ; out— and as many as fit in A cells, composed in white from Y, the tilemap
