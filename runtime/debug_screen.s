@@ -136,6 +136,7 @@ DBG_SROW     = dbg_ram + 33     ; the screen row being written
 DBG_KIND_SWITCHES  = 0
 DBG_KIND_VARIABLES = 1
 DBG_KIND_OFF     = 2
+.assert DBG_KIND_OFF > DBG_KIND_SWITCHES && DBG_KIND_OFF > DBG_KIND_VARIABLES, error, "range_set and block_load find the state's page with a cmp and its carry"
 DBG_ALL_PAGES = DBG_PAGES + 1
 
 ; --- what comes from the `.msu` -------------------------------------------------
@@ -332,6 +333,7 @@ no_save:
     plb
     jsl f:screen_unerase        ; Scene_Debug is not the battle: see there
     jsl f:big_back_far + FAST
+    jsr dbg_menu                ; `Open menu`, if A asked for it
 done:
     rtl
 .endproc
@@ -395,7 +397,7 @@ ranges:
     beq ranges_no_b
     ; Out: the B that closes and the A from before are consumed, as the
     ; pause menu does —and `dbg_keys` again—; and what of the objects the
-    ; windows' colours took. `Save now` leaves this way too.
+    ; windows' colours took. The actions leave this way too.
 leave:
     lda pad
     sta pad_prev
@@ -407,6 +409,16 @@ ranges_no_b:
     beq ranges_no_a
     lda pad_a_prev
     bne ranges_no_a             ; it was already held: not an edge
+    ; On the state's page, past its word, an action: it leaves, and
+    ; `dbg_keys` does it —see "The actions" in debug_switches.s—.
+    lda f:DBG_KIND
+    cmp #DBG_KIND_OFF
+    bne into_the_list
+    lda f:DBG_RANGE
+    beq into_the_list
+    jsr dbg_action
+    jmp leave
+into_the_list:
     lda #1
     sta f:DBG_LEVEL
     lda #0
@@ -553,12 +565,7 @@ list_no_vertical:
     lda pad_a_prev
     bne to_wait                 ; it was already held: not an edge
     jsr switch_flip
-    ; `Save now` leaves, and `dbg_keys` opens the slot screen: see
-    ; "Saving from here" in debug_switches.s.
-    lda f:dbg_off
-    and #DBG_SAVE_NOW
-    beq changed
-    jmp leave
+    bra changed
 variable:
     ; A variable: left and right by one, L and R by ten.
     rep #$20
@@ -642,10 +649,11 @@ in_range:
     cmp #DBG_PAGES
     bne the_game_s
     ; The last one, the state's: a range of `DBG_STATE_ROWS`, from 1, and
-    ; no names to load —they are in the ROM—.
+    ; no names to load —they are in the ROM—; and under it in the ranges'
+    ; window its actions, which show the same rows.
     lda #DBG_KIND_OFF
     sta f:DBG_KIND
-    lda #1
+    lda #1 + DBG_STATE_ACTIONS
     sta f:DBG_RANGES
     lda #0
     sta f:DBG_RANGE
@@ -845,7 +853,12 @@ no:
 .proc range_set
 .a8
 .i16
+    lda f:DBG_KIND
+    cmp #DBG_KIND_OFF
+    lda #0                      ; the state's page: its actions show its rows
+    bcs first
     lda f:DBG_RANGE
+first:
     jsr range_first
 .a16
     sta f:DBG_FIRST
@@ -1210,16 +1223,15 @@ range_shown:
     lda #'V'
     bra kind
 state_kind:
-    ; The state's, its only one: a word, not a range —its rows carry no
-    ; number, see `state_row`—.
-    ldx #0
-:   lda f:dbg_state_label, x
-    jsr letter
-    inx
-    cpx #.strlen(DBG_STATE_LABEL)
-    bcc :-
-    pla
-    bra list
+    ; The state's: a word, not a range —its rows carry no number, see
+    ; `state_row`—, and under it its actions —see "The actions" in
+    ; debug_switches.s—. Their names follow the rows' in `dbg_off_names`.
+    lda 1, s
+    clc
+    adc #DBG_STATE_ROWS
+    jsr dbg_off_name
+    jsr name_letters
+    bra range_next
 switch_kind:
     lda #'S'
 kind:
@@ -1246,6 +1258,7 @@ last:
 .a8
     lda #']'
     jsr letter
+range_next:
     pla
     inc a
     cmp #DBG_ROWS
@@ -1424,16 +1437,7 @@ state_row:
     ; —see debug_switches.s—.
     lda 3, s                    ; the row, under the number
     jsr dbg_off_name
-    lda f:dbg_off_names, x
-    sta f:DBG_T1                ; how many letters
-name_letter:
-    inx
-    lda f:dbg_off_names, x
-    jsr letter
-    lda f:DBG_T1
-    dec a
-    sta f:DBG_T1
-    bne name_letter
+    jsr name_letters
     lda 3, s
     cmp #DBG_OFF_ROWS
     bcs a_count
@@ -1452,8 +1456,6 @@ name_letter:
 state_off_row:
     jmp off
 a_count:
-    cmp #DBG_SAVE_NOW_ROW
-    bcs an_action
     ; One of the PPU's counts, right-aligned like a variable's value.
     lda f:DBG_SROW
     ldy #DBG_VALUE_COL
@@ -1471,17 +1473,26 @@ a_count:
     jsr number_right
 .a8
     jmp next
-an_action:
-    ; An action, `Save now`: its name, and nothing on the right.
-    rep #$20
-.a16
-    pla                         ; the number
-    sep #$20
-.a8
-    jmp next
 .endproc
 
-dbg_state_label: .byte DBG_STATE_LABEL
+; The name at X in `dbg_off_names`, its length first —see `dbg_off_name`
+; in debug_switches.s—: its letters, from where `at` left the text.
+; Clobbers A, X and `DBG_T1`.
+.proc name_letters
+.a8
+.i16
+    lda f:dbg_off_names, x
+    sta f:DBG_T1                ; how many letters
+each:
+    inx
+    lda f:dbg_off_names, x
+    jsr letter
+    lda f:DBG_T1
+    dec a
+    sta f:DBG_T1
+    bne each
+    rts
+.endproc
 
 ; --- the VRAM ---------------------------------------------------------------
 
@@ -2060,7 +2071,12 @@ owner:
 .proc block_load
 .a8
 .i16
+    lda f:DBG_KIND
+    cmp #DBG_KIND_OFF
+    lda #0                      ; the state's page: one block for its word
+    bcs keyed                   ; and its actions, read once
     lda f:DBG_RANGE
+keyed:
     xba
     lda f:DBG_PAGE
     rep #$20

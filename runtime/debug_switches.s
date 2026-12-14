@@ -22,10 +22,15 @@
 ; zeroed the row —see "The PPU's flags" below; taro asked for it on 2026-11-17, after
 ; the Hover-Tram—.
 ;
-; And after them a row that is an action, `Save now`: A on it leaves the
-; screen and opens the slot screen in save mode, whatever the game allows
-; —see "Saving from here" below; taro asked for it on 2026-12-13, so that a
-; bug report carries a `.srm` from where the game forbids saving—.
+; And two actions, which are not rows of the list but go in the ranges'
+; window under its word, `State`: A on one leaves the screen and does it
+; —see "The actions" below—. `Save now` opens the slot screen in save mode,
+; whatever the game allows —see "Saving from here"; taro asked for it on
+; 2026-12-13, so that a bug report carries a `.srm` from where the game
+; forbids saving—, and `Open menu` RM2k's pause menu, whatever the game
+; allows —taro asked for it on 2026-12-14, to look at the party, the items
+; and the equipment as the engine holds them in games that bring their own
+; menu—.
 ;
 ; Its rows carry no number, and its entry on the left reads `State`, not a
 ; range: on the game's pages the number is the switch's or the variable's
@@ -72,15 +77,15 @@ DBG_OFF_ROWS    = 3
 ; already zeroes this byte, and the bank it lives in has no four bytes for
 ; one more `sta`: every reader of the switches masks its own bit.
 DBG_WANT        = $80
-; Nor this: A on `Save now` asked for the slot screen, which `dbg_keys`
-; opens once the screen has closed —see "Saving from here"—. In this byte
-; for the same reason.
+; Nor these: A on `Save now` asked for the slot screen and on `Open menu`
+; for the pause menu, which `dbg_keys` opens once the screen has closed
+; —see "The actions"—. In this byte for the same reason.
 DBG_SAVE_NOW    = $40
-; And after them the PPU's two counts, `Range over` and `Time over`, and
-; the actions: the page's rows.
+DBG_MENU_NOW    = $20
+; And after them the PPU's two counts, `Range over` and `Time over`: the
+; page's rows.
 DBG_COUNT_ROWS  = 2
-DBG_SAVE_NOW_ROW = DBG_OFF_ROWS + DBG_COUNT_ROWS
-DBG_STATE_ROWS  = DBG_SAVE_NOW_ROW + 1
+DBG_STATE_ROWS  = DBG_OFF_ROWS + DBG_COUNT_ROWS
 
 .pushseg
 .segment "FARBSS"
@@ -349,10 +354,8 @@ done:
 ; Row A of the page, forced off if it was not and given back if it was. The
 ; map takes it when the screen closes: `back_to_map` applies the tint
 ; and its palettes, the timer's included, and the objects are built again.
-; On `Save now`, the request, which the list's A takes as its cue to leave.
+; On a count, zeroed.
 .proc dbg_off_flip
-    cmp #DBG_SAVE_NOW_ROW
-    bcs save_now
     cmp #DBG_OFF_ROWS
     bcc a_switch
     ; A count: zeroed, to count again from here.
@@ -413,10 +416,64 @@ tint_now_back:
 timer_now_back:
     jsl f:dbg_timer_back
     rts
-save_now:
+.endproc
+
+; --- the actions ----------------------------------------------------------------
+;
+; **Under `State`, in the ranges' window, go the actions**: A on one leaves
+; the screen as B does and leaves its request in `dbg_off`, and `dbg_keys`
+; serves it once the screen has closed. On them the list shows the
+; state's rows as on `State`. They were rows of the list until 2026-12-14,
+; when `Open menu` came and the page, ten rows with the build's, the
+; map's and the hero's, had none left: taro's choice, see
+; `the-debug-screen-opens-the-pause-menu` in the tasks.
+;
+;   Save now    the slot screen in save mode, before the map comes back:
+;               see "Saving from here"
+;   Open menu   RM2k's pause menu, after the map comes back, as B opens
+;               it: `menu_screen` from `dbg_keys`. **Without looking at
+;               `ChangeMainMenuAccess`** —the forbidden bit of `FAR_ACCESS`
+;               stays as the game left it— nor at whether a page is
+;               running, which RM2k's B waits for, so it opens in a game
+;               that closes the menu, or reads B for its own, as The Way
+;               does. The menu is in every cartridge —`menu.s` is the
+;               runtime's, whatever the game does with it—, so this costs
+;               only the request and its call. What a moment the game never
+;               allows leaves —an item used, a member's equipment changed
+;               while a page runs— is the user's risk, and no guard is
+;               spent on it (taro's). It is easyrpg's debug scene's `Open
+;               Menu` —`DoOpenMenu`, `Scene_Menu` in its place, with no map
+;               in between—, which RPG_RT 2000's F9 does not have.
+;
+; From the ranges' A, with A the range: 1 on.
+.proc dbg_action
+.a8
+.i16
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
     lda f:dbg_off
-    ora #DBG_SAVE_NOW
+    ora f:dbg_action_bits - 1, x
     sta f:dbg_off
+    rts
+.endproc
+
+; `Open menu`, if A on it asked: the pause menu, over the map that came
+; back, as B opens it. From `dbg_keys`, the last it does —its branches reach
+; no further—. Clobbers everything.
+.proc dbg_menu
+.a8
+.i16
+    lda f:dbg_off
+    bit #DBG_MENU_NOW
+    beq done
+    eor #DBG_MENU_NOW
+    sta f:dbg_off
+    jsl f:menu_screen
+done:
     rts
 .endproc
 
@@ -428,7 +485,7 @@ save_now:
 ; and **without looking at `ChangeSaveAccess`**: the forbidden bit of
 ; `FAR_ACCESS` stays as the game left it, and goes into the save as the
 ; game's. A on the row leaves the screen as B does and leaves the request,
-; `DBG_SAVE_NOW`; `dbg_keys` serves it once the screen is closed, with the
+; `DBG_SAVE_NOW` —see "The actions"—; `dbg_keys` serves it once the screen is closed, with the
 ; map's mode back, before the map comes back —`big_back_far`—, as
 ; `op_save` brings it back after `save_menu`.
 ;
@@ -827,19 +884,30 @@ dbg_off_bits:
 ; letters they compose into the page's block in the `.msu`: see
 ; `block_load`.
 .assert DBG_STATE_SWITCHES = DBG_OFF_ROWS && DBG_STATE_COUNTS = DBG_COUNT_ROWS && DBG_STATE_NAMES = DBG_STATE_ROWS, error, "the state's page's rows are not the converter's names"
+; And after the rows' names, the ranges' window's: `State` and the actions,
+; `STATE_LABEL` and `STATE_ACTIONS` there —`compose` writes them as range
+; `DBG_STATE_ROWS` on—.
 dbg_off_names:
 dbg_off_name_tint:    .byte .strlen(DBG_STATE_NAME_0), DBG_STATE_NAME_0
 dbg_off_name_timer:   .byte .strlen(DBG_STATE_NAME_1), DBG_STATE_NAME_1
 dbg_off_name_weather: .byte .strlen(DBG_STATE_NAME_2), DBG_STATE_NAME_2
 dbg_off_name_range:   .byte .strlen(DBG_STATE_NAME_3), DBG_STATE_NAME_3
 dbg_off_name_time:    .byte .strlen(DBG_STATE_NAME_4), DBG_STATE_NAME_4
-dbg_off_name_save:    .byte .strlen(DBG_STATE_NAME_5), DBG_STATE_NAME_5
+dbg_off_name_state:   .byte .strlen(DBG_STATE_LABEL), DBG_STATE_LABEL
+dbg_off_name_save:    .byte .strlen(DBG_ACTION_NAME_0), DBG_ACTION_NAME_0
+dbg_off_name_menu:    .byte .strlen(DBG_ACTION_NAME_1), DBG_ACTION_NAME_1
 dbg_off_name_at:
     .byte dbg_off_name_tint - dbg_off_names, dbg_off_name_timer - dbg_off_names
     .byte dbg_off_name_weather - dbg_off_names
     .byte dbg_off_name_range - dbg_off_names, dbg_off_name_time - dbg_off_names
-    .byte dbg_off_name_save - dbg_off_names
 .assert * - dbg_off_name_at = DBG_STATE_ROWS, error, "a row of the state's page without its name"
+    .byte dbg_off_name_state - dbg_off_names
+    .byte dbg_off_name_save - dbg_off_names, dbg_off_name_menu - dbg_off_names
+.assert * - dbg_off_name_at = DBG_STATE_ROWS + 1 + DBG_STATE_ACTIONS, error, "an action of the state's page without its name"
+; Each action's request, in its order: see "The actions".
+dbg_action_bits:
+    .byte DBG_SAVE_NOW, DBG_MENU_NOW
+.assert * - dbg_action_bits = DBG_STATE_ACTIONS, error, "an action of the state's page without its request"
 
 .popseg
 .endif
