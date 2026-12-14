@@ -181,10 +181,37 @@ jobs:
       - name: Upload
         run: gh release upload "$TAG" "$ARCHIVE" "$ARCHIVE.sha256"
 
+  # Published when the Linux archives are there, even if a macOS build
+  # failed or never got a runner: since 2026-12-14 GitHub's macOS queue
+  # has cancelled those builds for hours at a time, and a release without
+  # them is better than none (taro's,
+  # releases-wait-for-macos-runners-that-never-come in the-advocate-work).
+  # `always()` because `needs: build` alone skips this job when any leg of
+  # the matrix did not succeed; the Linux legs are checked by their
+  # archives instead, so a Linux failure still leaves only a draft.
   publish:
     name: Publish the release
-    needs: build
+    needs: [draft, build]
+    if: ${{ always() && needs.draft.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Publish
-        run: gh release edit "$TAG" --draft=false --latest
+        run: |
+          assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
+            if ! grep -qx "the-advocate-$TAG-$target.tar.gz" <<<"$assets"; then
+              echo "::error::no archive for $target: the release stays a draft"
+              exit 1
+            fi
+          done
+          missing=""
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            grep -qx "the-advocate-$TAG-$target.tar.gz" <<<"$assets" || missing="$missing $target"
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::published without:$missing"
+            gh release view "$TAG" --json body --jq .body > notes.md
+            printf '\nThis release has no archive for:%s. GitHub gave those builds no runner, or they failed.\n' "$missing" >> notes.md
+            gh release edit "$TAG" --notes-file notes.md
+          fi
+          gh release edit "$TAG" --draft=false --latest
