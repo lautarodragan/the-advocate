@@ -148,6 +148,11 @@ pub struct Convert {
     pub before_bodies: BTreeMap<i32, u8>,
     #[serde(default)]
     pub names: Vec<(i32, String)>,
+    /// The faces `ChangeActorFace` gives, as (actor, FaceSet, index): left
+    /// out when there are none, so the request of a game without them is
+    /// what it was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actor_faces: Vec<(i32, String, i32)>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub debug: bool,
     /// The cartridge's maps in the order of its table, each its RM2k id
@@ -192,6 +197,7 @@ impl Convert {
             },
             text_rows: self.text_rows.clone(),
             names: self.names.clone(),
+            actor_faces: self.actor_faces.clone(),
             debug: self.debug,
             maps: self.maps.clone(),
             slot_text_last: self.slot_text_last,

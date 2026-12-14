@@ -67,6 +67,9 @@ pub struct Slots {
     /// Each actor's face, an index into `face_art`: see [`faces`].
     pub faces: BTreeMap<i32, usize>,
     pub face_art: Vec<Face>,
+    /// Each face a `ChangeActorFace` gives, an index into `face_art`, None
+    /// for none: see [`actor_faces`].
+    pub actor_face_art: Vec<Option<usize>>,
     /// How many face slots the slot screen has: the converter's, by the
     /// room its text leaves —see `slots_with_room`—. Up to
     /// `FACE_SLOTS_MAX`; the menu's are `MENU_FACE_SLOTS`.
@@ -414,30 +417,52 @@ pub fn faces(game: &Game, actors: &[i32]) -> Result<(BTreeMap<i32, usize>, Vec<F
     let mut of = BTreeMap::new();
     let mut art: Vec<Face> = Vec::new();
     for &actor in actors {
-        let face = match game.face(actor)? {
-            Some(face) => face,
-            None => continue,
-        };
-        let (palette, index) = face_palette(&face)?;
-        let mut layer = cells::layer();
-        layer.put(0, 0, &face);
-        let mut tiles = Vec::with_capacity(FACE_TILES);
-        for row in 0..FACE_CELLS {
-            for col in 0..FACE_CELLS {
-                tiles.push(cells::cut(&layer, col, row, &index)?);
-            }
+        if let Some(k) = face_art(&mut art, game.face(actor)?)? {
+            of.insert(actor, k);
         }
-        let face = Face { palette, tiles };
-        let k = match art.iter().position(|f| *f == face) {
-            Some(k) => k,
-            None => {
-                art.push(face);
-                art.len() - 1
-            }
-        };
-        of.insert(actor, k);
     }
     Ok((of, art))
+}
+
+/// The faces a `ChangeActorFace` gives, `(actor, FaceSet, index)` in the
+/// order the event compiler counts them, added to `art` after the
+/// database's: each its index there, None for an empty FaceSet, which
+/// leaves the actor without a face. A face the database already gives an
+/// actor is not added twice.
+pub fn actor_faces(
+    game: &Game,
+    art: &mut Vec<Face>,
+    changes: &[(i32, String, i32)],
+) -> Result<Vec<Option<usize>>> {
+    changes
+        .iter()
+        .map(|(_, name, index)| face_art(art, game.face_of(name, *index)?))
+        .collect()
+}
+
+/// The place of `face` among `art`'s, added if it is a new one; None for no
+/// face.
+fn face_art(art: &mut Vec<Face>, face: Option<Picture>) -> Result<Option<usize>> {
+    let Some(face) = face else {
+        return Ok(None);
+    };
+    let (palette, index) = face_palette(&face)?;
+    let mut layer = cells::layer();
+    layer.put(0, 0, &face);
+    let mut tiles = Vec::with_capacity(FACE_TILES);
+    for row in 0..FACE_CELLS {
+        for col in 0..FACE_CELLS {
+            tiles.push(cells::cut(&layer, col, row, &index)?);
+        }
+    }
+    let face = Face { palette, tiles };
+    Ok(Some(match art.iter().position(|f| *f == face) {
+        Some(k) => k,
+        None => {
+            art.push(face);
+            art.len() - 1
+        }
+    }))
 }
 
 impl Slots {

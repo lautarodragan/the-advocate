@@ -246,20 +246,26 @@ impl Game {
     /// for in the game's `FaceSet/` and then in the RTP's, in any case.
     pub fn face(&self, number: i32) -> Result<Option<Picture>> {
         let actor = &self.actors[&number];
-        if actor.face_name.is_empty() {
+        self.face_of(&actor.face_name, actor.face_index)
+    }
+
+    /// Face `index` of FaceSet `name`, as [`Game::face`] cuts an actor's:
+    /// None for an empty name. What a `ChangeActorFace` gives.
+    pub fn face_of(&self, name: &str, index: i32) -> Result<Option<Picture>> {
+        if name.is_empty() {
             return Ok(None);
         }
         let mut dirs = vec![self.game_dir.clone()];
         dirs.extend(self.rtp());
-        let path = find_resource(&dirs, "FaceSet", &actor.face_name).ok_or_else(|| {
+        let path = find_resource(&dirs, "FaceSet", name).ok_or_else(|| {
             Bad::new(format!(
                 "FaceSet {:?} is not in {}",
-                actor.face_name,
+                name,
                 self.game_dir.display()
             ))
         })?;
         let faceset = picture::read_rm2k(&path)?;
-        Ok(Some(rm2k_render::face::face(&faceset, actor.face_index)))
+        Ok(Some(rm2k_render::face::face(&faceset, index)))
     }
 
     /// Actor `number`'s CharSet, the database's, or None if it has none or

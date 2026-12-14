@@ -546,6 +546,13 @@ fn indices_answer(indices: &Indices, associations: &[(String, i32)]) -> answer::
             .iter()
             .map(|(f, i, m)| (f.clone(), i64::from(*i), *m))
             .collect(),
+        // The faces `ChangeActorFace` gives, in the order `OP_ACTOR_FACE`
+        // counts them: the converter puts them in ROM from this.
+        actor_faces: indices
+            .actor_faces
+            .iter()
+            .map(|(a, f, i)| (i64::from(*a), f.clone(), i64::from(*i)))
+            .collect(),
         associations: associations.to_vec(),
     }
 }
@@ -592,6 +599,12 @@ pub(crate) fn prepare(game: &Game, request: &Request) -> Result<Prepared> {
     for face in indices::command_faces(&request.test_commands) {
         if !indices.faces.contains(&face) {
             indices.faces.push(face);
+        }
+    }
+    // And the faces the test pages give actors, after the game's.
+    for face in indices::command_actor_faces(&request.test_commands) {
+        if !indices.actor_faces.contains(&face) {
+            indices.actor_faces.push(face);
         }
     }
     let by_id: HashMap<i32, &Map> = every.iter().map(|m| (m.id, m)).collect();

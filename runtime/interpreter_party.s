@@ -66,6 +66,19 @@ gfx_no_leads:
     jmp run_code::other
 .endproc
 
+; `ChangeActorFace`: which of the game's faces an actor carries. The body is
+; `change_face`, outside bank 0, which reads the operands. A cartridge where
+; no `ChangeActorFace` changes a face never emits the opcode, and does not
+; pay these seven bytes of bank 0: it ends the page, as a reserved one.
+.if ::FACE_ACTORS_N > 0
+.proc op_actor_face
+    jsl f:change_face
+    jmp run_code::other
+.endproc
+.else
+op_actor_face = page_ends
+.endif
+
 ; `FullHeal`, and `ChangeHP` when it adds. Only the entry is here: the body is
 ; `heal`, outside bank 0, and it reads its operands and advances the cursor
 ; itself, with Y in hand.

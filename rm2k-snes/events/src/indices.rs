@@ -552,6 +552,58 @@ pub fn command_renames(commands: &[Command]) -> Vec<(i32, String)> {
         .collect()
 }
 
+/// A face an actor can be given: (actor, FaceSet, index in it, 0 to 15).
+pub type ActorFace = (i32, String, i32);
+
+/// Every (actor, face) a `ChangeActorFace` of the game gives, each once, in
+/// the order they are first found, like [`renames`]. A face is a literal in
+/// the command, so the faces an actor can have are all known when building:
+/// the database's and these, which the converter puts in ROM with the
+/// database's. The ROM keeps, per actor some `ChangeActorFace` changes,
+/// which of these it carries —`OP_ACTOR_FACE`—.
+pub fn actor_faces(game: &Game, maps: &[Map]) -> Vec<ActorFace> {
+    let mut out: Vec<ActorFace> = Vec::new();
+    let mut sweep = |commands: &[Command]| {
+        for face in command_actor_faces(commands) {
+            if !out.contains(&face) {
+                out.push(face);
+            }
+        }
+    };
+    for map in maps {
+        for event in &map.events {
+            for page in &event.pages {
+                sweep(&page.commands);
+            }
+        }
+    }
+    for commands in troop_page_commands(game) {
+        sweep(&commands);
+    }
+    for c in game.common_events.values() {
+        sweep(&c.commands);
+    }
+    out
+}
+
+/// The (actor, FaceSet, index) of each `ChangeActorFace` among these
+/// commands, in their order. The parameters are `[actor, index]` and the
+/// FaceSet is the string: `CommandChangeActorFace`, easyrpg.
+pub fn command_actor_faces(commands: &[Command]) -> Vec<ActorFace> {
+    commands
+        .iter()
+        .filter(|c| c.code == CHANGE_ACTOR_FACE)
+        .filter_map(|c| {
+            let p = &c.parameters;
+            Some((
+                *p.first()?,
+                c.string.clone(),
+                p.get(1).copied().unwrap_or(0),
+            ))
+        })
+        .collect()
+}
+
 /// A face the message window can show: its FaceSet, its index in it, 0 to
 /// 15, and whether it is drawn mirrored.
 pub type Face = (String, i32, bool);
@@ -721,6 +773,7 @@ pub fn build(
         hero_names: hero_names(game, maps),
         renames: renames(game, maps),
         faces: faces(game, maps),
+        actor_faces: actor_faces(game, maps),
         switch_top: switch_top(game, maps, extra_switches)?,
         test_switch: None,
         watched: Some(watched(maps)),

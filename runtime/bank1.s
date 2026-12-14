@@ -284,6 +284,12 @@ save_table:
     ; And the System the message window is drawn with, which RM2k saves too.
     .word .loword(WINDOW_SYSTEM), 1
 .endif
+    ; And which face each actor a `ChangeActorFace` changes carries, which
+    ; RM2k saves too: see actor_faces.s. Right before the names, where the
+    ; slot screen finds the saved party's —`SAVE_FACES`—.
+.if ::FACE_ACTORS_N > 0
+    .word .loword(ACTOR_FACE), FACE_ACTORS_N
+.endif
     ; And which name each renamed actor carries, which RM2k saves too: see
     ; actor_names.s. Right before the experience, where the slot screen
     ; finds the saved leader's —`SAVE_NAMES`—.
