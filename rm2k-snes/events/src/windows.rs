@@ -377,7 +377,7 @@ pub fn window_ids<'a>(pages: impl IntoIterator<Item = &'a [Command]>) -> Result<
 /// digit.
 pub fn line_pixels(line: &str, window: &Window) -> usize {
     let line = run_time_as_digits(line);
-    match rm2k_snes_text::refit::escape_tail(&[line.clone()]) {
+    match rm2k_snes_text::refit::escape_tail(std::slice::from_ref(&line)) {
         Ok(t) => t
             .lines
             .first()
