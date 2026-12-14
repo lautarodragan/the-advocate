@@ -206,7 +206,13 @@ pub fn slots() -> Vec<Slot> {
 /// It is a cap and not a measurement: a runtime whose deepest call chain
 /// needs more eats into the BSS, and nothing at link time can tell. Whoever
 /// lowers it has to be measuring how deep the stack really goes.
-pub const STACK: usize = 128;
+///
+/// 136 since 2026-12-14 (taro's): ABL's `test_stack.py` measured 65 bytes
+/// on its item path —the music IRQ with the NMI landing in its prologue, on
+/// top of the main loop—, past its threshold of half of the 128 there were,
+/// and eight more bytes were the cheapest way out. See the tasks
+/// repository's `vampires-dawn-two-faces-are-missing-from-the-menu`.
+pub const STACK: usize = 136;
 
 /// The far RAM the linker hands out: the `FARBSS` segment, where the runtime
 /// declares a variable of bank `$7E` with a `.res` in the file of the
