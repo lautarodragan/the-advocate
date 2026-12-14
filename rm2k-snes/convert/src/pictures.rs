@@ -560,6 +560,8 @@ impl BigLayer {
                 map: t.map,
                 center: [t.center.0, t.center.1],
             }),
+            // Zounds' skill list, under the frame its holes clip it with.
+            over_panorama: self.under.is_some(),
             keeps_objects: self.keeps_objects,
         }
     }
@@ -1401,26 +1403,39 @@ pub fn number_big(maps: &[&[Big]]) -> (Vec<BigLayer>, Vec<Vec<Picture>>) {
 /// `big_picture.s`.
 pub const BIG_KEEP_TILES: i64 = 512;
 
-/// The layers drawn over a map's panorama —[`still_over`]— that leave the
-/// map's small pictures up over them: the ones whose tiles leave the sprite
-/// bank alone, `keeps_objects` in the layer. The runtime draws only the
-/// pictures' objects while such a layer is up, not the characters, which
-/// are the map's. The rest hide the small ones, as every big picture did
-/// until 2026-10-20.
+/// The layers that leave the small pictures up over them: the ones whose
+/// tiles leave the sprite bank alone, `keeps_objects` in the layer, which
+/// are all of [`BIG_KEEP_TILES`] or fewer without a mode 7 texture —one
+/// with a texture goes in VRAM's upper half, see `big_picture_zoom.s`—. The
+/// runtime draws only the pictures' objects while such a layer is up, not
+/// the characters, which are the map's; and of the pictures, only those of
+/// a higher number than the layer's, which RM2k shows over it —`pic_covered`
+/// in the runtime's big_picture.s—. The rest hide the small ones, as every
+/// big picture did until 2026-10-20. From then until 2026-12-14 only a
+/// layer drawn over its map's still panorama —[`still_over`], Zounds' skill
+/// screen— kept them, the one case asked for then; and A Blurred Line's
+/// tutorial lost its cursor under `AG717Tutorial1`, Sunset its menu under
+/// `GrayScreen`.
 pub fn keep_objects(layers: &mut [BigLayer]) {
+    let mut past = Vec::new();
     for layer in layers.iter_mut() {
-        let Some(under) = &layer.under else {
-            continue;
-        };
         let tiles = layer.drawn.tile_count as i64;
+        if layer.drawn.mode7.is_some() {
+            continue;
+        }
         if tiles <= BIG_KEEP_TILES {
             layer.keeps_objects = true;
         } else {
-            outln!(
-                "  a big picture over {} takes {tiles} tiles: past {BIG_KEEP_TILES} it would                  overwrite the sprite bank, and the small pictures are not shown over it",
-                under
-            );
+            past.push(tiles.to_string());
         }
+    }
+    if !past.is_empty() {
+        outln!(
+            "  {} big picture(s) of {} tiles: past {BIG_KEEP_TILES} they would overwrite the \
+             sprite bank, and the small pictures are not shown over them",
+            past.len(),
+            past.join(", ")
+        );
     }
 }
 
@@ -1433,7 +1448,7 @@ pub fn say_big(layers: &[BigLayer]) {
         );
         let kept = layers.iter().filter(|l| l.keeps_objects).count();
         if kept > 0 {
-            outln!("  {kept} of them over a map's panorama, with the small pictures over them");
+            outln!("  {kept} of them with the small pictures over them");
         }
     }
 }
@@ -2423,6 +2438,7 @@ fn cut_for_map(
             behind_map: s.key.behind_map,
             band: s.band,
             lent: false,
+            number: s.number,
         });
         objects += cut.len();
     }
@@ -3099,6 +3115,44 @@ mod tests {
     }
 
     #[test]
+    fn every_layer_that_leaves_the_sprite_bank_alone_keeps_the_small_pictures() {
+        // A Blurred Line's tutorial, 331 tiles and over no panorama; one of
+        // 513, past the bank; and one with a texture, in VRAM's upper half.
+        let layer = |tiles: usize, texture: bool| BigLayer {
+            drawn: rm2k_snes_images::request::Layer {
+                top: 0,
+                rows: 1,
+                columns: 1,
+                wider: false,
+                tile_count: tiles,
+                tiles: vec![0],
+                tilemap: Vec::new(),
+                palettes: Vec::new(),
+                mode7: texture.then(|| rm2k_snes_images::request::LayerTexture {
+                    tile_count: 1,
+                    tiles: vec![0],
+                    map: Vec::new(),
+                    distinct: 1,
+                    center: (160, 120),
+                }),
+            },
+            center: [160, 120],
+            half: [8, 8],
+            under: None,
+            keeps_objects: false,
+        };
+        let mut layers = [
+            layer(331, false),
+            layer(BIG_KEEP_TILES as usize, false),
+            layer(BIG_KEEP_TILES as usize + 1, false),
+            layer(1, true),
+        ];
+        keep_objects(&mut layers);
+        let kept: Vec<bool> = layers.iter().map(|l| l.keeps_objects).collect();
+        assert_eq!(kept, [true, true, false, false]);
+    }
+
+    #[test]
     fn a_big_picture_cut_by_the_sides_is_drawn_where_a_move_leaves_it_whole() {
         // Vampires Dawn's Alaine, 119 wide, shown at x 0 —half off the left
         // edge—, moved to 160 and then out to 320, under number 1.
@@ -3285,6 +3339,7 @@ mod tests {
             behind_map: false,
             band: Some([12, 1]),
             lent: false,
+            number: 1,
         };
         // The window to 16, the map's colours 40 of them, the layer above
         // from palette 6: palette 4 is free. BG2 at $6000 reaches the

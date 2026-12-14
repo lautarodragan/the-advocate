@@ -51,19 +51,32 @@
 
 ; Where the layer lives, in VRAM words.
 BIG_VRAM_MAP    = $4000
-; **A layer drawn over its map's panorama keeps the small pictures over
-; it**: bit 7 of its BG1SC byte. Zounds' skill screen, map 190, frames its
-; list with a picture that has holes, and puts its selectors and a face
-; over them; the converter draws the map's still panorama in the holes
-; —`still_over` and `keep_objects` in rm2k-snes/convert/src/pictures.rs—, so
-; what the layer covers is what RM2k shows there. Its tiles then go from
-; word $2000, past the 512 object tiles OAM names, at most 512 of them up to
-; the tilemap; BG1's base says so; and the sprites stay on, drawing only the
-; pictures —`pic_oam`—, which are uploaded with the map and do not move.
-; The characters are the map's, and stay hidden like it.
+; **A layer that leaves the sprite bank alone keeps the small pictures over
+; it**: bit 7 of its BG1SC byte, for every one of 512 tiles or fewer
+; without a texture —`keep_objects` in rm2k-snes/convert/src/pictures.rs—.
+; Its tiles then go from word $2000, past the 512 object tiles OAM names,
+; at most 512 of them up to the tilemap; BG1's base says so; and the
+; sprites stay on, drawing only the pictures —`pic_oam`—, which are
+; uploaded with the map, and of them only those of a higher number than the
+; layer's, which RM2k draws over it: `pic_covered`. The characters are the
+; map's, and stay hidden like it. A Blurred Line's tutorial puts its cursor
+; over `AG717Tutorial1` that way, and Sunset its menu over `GrayScreen`;
+; until 2026-12-14 only a layer drawn over its map's still panorama kept
+; them —`still_over` in the converter—: Zounds' skill screen, map 190, whose
+; selectors and face go over a frame with holes.
+;
+; **What a layer leaves of the sprites is `big_keep`'s**, when it is
+; loaded: the map's bank as it was, if no layer was up; nothing, after one
+; that took it —a layer that does not keep the sprites, or one with a
+; texture, which takes VRAM's lower half—, and then the small pictures are
+; not drawn over a layer that keeps them either, until the map comes back.
 BIG_KEEPS       = $80
 BIG_KEEP_VRAM   = $2000
-BIG_KEEP_NBA    = BIG_KEEP_VRAM >> 12
+; **One drawn over its map's panorama lets the lower ones be seen**, with
+; BIG_LOWER_SEEN as well: RM2k shows them through its holes, and the
+; console draws them over it whole. Zounds' skill list, under the frame
+; that clips it when it scrolls.
+BIG_LOWER_SEEN  = $20
 .assert BIG_KEEP_VRAM + 512 * 16 = BIG_VRAM_MAP, error, "512 tiles from BIG_KEEP_VRAM reach the tilemap: `BIG_KEEP_TILES` in rm2k-snes-mapdata"
 .assert BIG_KEEP_VRAM >= 512 * 16, error, "BIG_KEEP_VRAM leaves the 512 sprite tiles alone"
 BIG_VRAM_WINDOW = $4800
@@ -337,26 +350,23 @@ still:
     lda f:big_table + BE_M7_BYTES, x
     sep #$20
 .a8
-    beq plain
+    jsl f:big_keep              ; what it leaves of the sprites
+    beq plain                   ; `big_keep` keeps Z
     jmp big_load_hybrid
 plain:
     phx
-    ; The tiles, from the cartridge to word 0, or to BIG_KEEP_VRAM for one
-    ; that keeps the sprites.
+    ; The tiles, from the cartridge to word 0, or past the sprites' for one
+    ; that keeps them: BIG_TILES, which `big_keep` answered.
     rep #$20
 .a16
     lda f:big_table + BE_BYTES, x
     sta DAS0L
     lda f:big_table + BE_TILES, x
     sta A1T0L
-    stz VMADDL
+    lda f:BIG_TILES
+    sta VMADDL
     sep #$20
 .a8
-    lda f:big_table + BE_SIZE, x
-    bpl word_0                  ; BIG_KEEPS is bit 7
-    lda #>BIG_KEEP_VRAM
-    sta VMADDL + 1               ; VMADDH
-word_0:
     lda f:big_table + BE_TILES + 2, x
     sta A1B0
     jsr big_dma_vram
@@ -432,25 +442,17 @@ fill:
 .a8
     lda #$01
     sta MDMAEN
-    ; The registers: mode 1, BG1's tiles from word 0 —or BIG_KEEP_VRAM— and
-    ; BG2's where the map has them, BG1's tilemap at its place and size, and
-    ; the two layers without the sprites —or with them, for one that keeps
-    ; them—.
+    ; The registers: mode 1, BG1's tiles from BIG_TILES and BG2's where the
+    ; map has them, BG1's tilemap at its place and size, and the two layers
+    ; without the sprites —or with them, for one that keeps them—.
     lda #$01
     sta BGMODE
     ldx map_ofs
     lda f:map_table + M_BG12NBA_VALUE, x
     and #$F0
-    plx
-    pha
-    lda f:big_table + BE_SIZE, x
-    bpl bases                   ; BIG_KEEPS is bit 7
-    pla
-    ora #BIG_KEEP_NBA
-    pha
-bases:
-    pla
+    ora f:BIG_NBA               ; BIG_TILES': see `big_keep`
     sta BG12NBA
+    plx
     lda f:big_table + BE_SIZE, x
     and #BIG_WIDE_TALL
     ora #BIG_BG1SC
@@ -1174,6 +1176,15 @@ BIG_X:      .res 2
 BIG_X_FROM: .res 2
 BIG_DX:     .res 2
 BIG_SLOW:   .res 1
+; And `big_keep`'s, in the same place for the same reason: the VRAM word
+; the layer's tiles go from and its nibble of BG12NBA, and what is left of
+; the sprite bank, BIG_SPRITES_*.
+BIG_TILES:   .res 2
+BIG_NBA:     .res 1
+BIG_SPRITES: .res 1
+; The small pictures of this number or lower are not drawn over the layer:
+; BIG_NUM, or 0 for one that lets them be seen, BIG_LOWER_SEEN.
+BIG_COVER:   .res 1
 .popseg
 ; `big_slide`'s half width for a layer that does not slide: `BIG_STILL` in
 ; rm2k-snes-mapdata.
@@ -1437,6 +1448,87 @@ sum:
     sta f:BIG_X
     sep #$20
 .a8
+    rtl
+.endproc
+
+; --- what a big picture leaves of the sprites --------------------------------
+;
+; See BIG_KEEPS at the top of this file. In FAR4, entered with `jsl` from
+; bank 1, for the same reason as the slide.
+
+; BIG_SPRITES: the map's sprite bank, as `load_sprite` left it; or nothing
+; of it, which a layer took.
+BIG_SPRITES_MAP  = 0
+BIG_SPRITES_LOST = $FF
+; The byte of a small picture's entry with its number in RM2k: see
+; `picture_tables` in rm2k-snes-mapdata.
+PIC_ENTRY_NUMBER = 14
+
+; Where the big picture about to be loaded puts its tiles, BIG_TILES and
+; BIG_NBA, and what it leaves of the sprites, BIG_SPRITES. Enters with X on
+; its entry, from `big_load` with the screen off; keeps X, Y and the flags.
+.proc big_keep
+.a8
+.i16
+    php
+    lda f:BIG_FLAGS
+    lsr a
+    bcs up                      ; another layer was up: as it left them
+    lda #BIG_SPRITES_MAP
+    sta f:BIG_SPRITES
+up:
+    rep #$20
+.a16
+    lda f:big_table + BE_M7_BYTES, x
+    sep #$20
+.a8
+    bne lost                    ; a texture takes VRAM's lower half
+    lda f:big_table + BE_SIZE, x
+    bmi keeps                   ; BIG_KEEPS is bit 7
+lost:
+    lda #BIG_SPRITES_LOST
+    sta f:BIG_SPRITES
+    lda #0                      ; from word 0, over them
+    bra base
+keeps:
+    and #BIG_LOWER_SEEN
+    beq covers
+    lda #0                      ; none of them covered
+    bra cover
+covers:
+    lda f:BIG_NUM
+cover:
+    sta f:BIG_COVER
+    lda #>BIG_KEEP_VRAM
+base:
+    sta f:BIG_TILES + 1
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta f:BIG_NBA
+    lda #0
+    sta f:BIG_TILES
+    plp
+    rtl
+.endproc
+
+; From `pic_draw`, X on a small picture's entry: the carry set if it is not
+; drawn, under the big picture up —one of a higher number, which RM2k draws
+; over it, but for BIG_LOWER_SEEN—, or with its tiles taken by a layer: see
+; BIG_KEEPS. A8.
+.proc pic_covered
+.a8
+.i16
+    lda f:BIG_FLAGS
+    lsr a
+    bcc done                    ; no big picture: drawn
+    lda f:BIG_SPRITES
+    cmp #BIG_SPRITES_LOST
+    beq done                    ; the carry is set
+    lda f:BIG_COVER
+    cmp f:picture_data + PIC_ENTRY_NUMBER, x
+done:
     rtl
 .endproc
 .popseg

@@ -388,6 +388,11 @@ pub struct PictureImage {
     /// See [`Sprite::picture_lent`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub lent: bool,
+    /// Its number in RM2k, 1 to 50: a big picture up of a higher one covers
+    /// it, which the console asks when it draws it —`pic_covered` in the
+    /// runtime's big_picture.s—. Absent, 0, under every big one.
+    #[serde(default)]
+    pub number: i64,
 }
 
 /// `emit`: everything the cartridge carries, from every domain.
@@ -574,6 +579,12 @@ pub struct BigLayer {
     /// the sprite bank. See `keep_objects` in rm2k-snes-convert.
     #[serde(default)]
     pub keeps_objects: bool,
+    /// Whether it was drawn over its map's panorama —`still_over` in
+    /// rm2k-snes-convert—: then the small pictures under its number are
+    /// drawn over it too, which RM2k shows through its holes, and it does
+    /// not slide, the panorama being part of it.
+    #[serde(default)]
+    pub over_panorama: bool,
 }
 
 /// A big picture as a mode 7 texture, as `rm2k-snes-images`'

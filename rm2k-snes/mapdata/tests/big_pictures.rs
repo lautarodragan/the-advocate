@@ -120,6 +120,7 @@ fn a_layer_with_the_same_tiles_tilemap_and_colours_shares_them() {
             center: [128, 112],
         }),
         keeps_objects: false,
+        over_panorama: false,
     };
     let bigs = [
         layer(1, 0, true),
@@ -151,6 +152,7 @@ fn a_layer_slides_from_its_left_edge_unless_it_cannot() {
         palettes: vec![],
         mode7: None,
         keeps_objects: false,
+        over_panorama: false,
     };
     assert_eq!(
         big_slide(&alaine()),
@@ -163,6 +165,13 @@ fn a_layer_slides_from_its_left_edge_unless_it_cannot() {
         ..alaine()
     };
     assert_eq!(big_slide(&left), (-32i16 as u16, 59));
+    // One that keeps the small pictures slides all the same: they do not
+    // go with it, as in RM2k.
+    let keeping = BigLayer {
+        keeps_objects: true,
+        ..alaine()
+    };
+    assert_eq!(big_slide(&keeping), (80, 59));
     for still in [
         BigLayer {
             rows: 35,
@@ -174,6 +183,7 @@ fn a_layer_slides_from_its_left_edge_unless_it_cannot() {
         },
         BigLayer {
             keeps_objects: true,
+            over_panorama: true,
             ..alaine()
         },
         BigLayer {
