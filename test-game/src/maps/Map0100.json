@@ -22,6 +22,16 @@
               ]
             },
             {
+              "code": "ChangeItems",
+              "parameters": [
+                0,
+                0,
+                290,
+                0,
+                1
+              ]
+            },
+            {
               "code": "ControlVars",
               "parameters": [
                 0,
@@ -73,7 +83,7 @@
                 2121,
                 1,
                 1,
-                0,
+                1,
                 1
               ]
             },
@@ -237,6 +247,44 @@
               "code": "EndBranch"
             },
             {
+              "code": "ConditionalBranch",
+              "parameters": [
+                1,
+                2121,
+                0,
+                5,
+                0,
+                0
+              ]
+            },
+            {
+              "code": "ControlVars",
+              "indent": 1,
+              "parameters": [
+                0,
+                2123,
+                2123,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "JumpToLabel",
+              "indent": 1,
+              "parameters": [
+                2
+              ]
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBranch"
+            },
+            {
               "code": "JumpToLabel",
               "parameters": [
                 1
@@ -259,6 +307,33 @@
             "variable_id": 2123,
             "variable_value": 1
           }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Stationer",
+      "x": 10,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {
+              "code": "OpenShop",
+              "parameters": [
+                0,
+                0,
+                0,
+                0,
+                290
+              ]
+            }
+          ]
         }
       ]
     }
