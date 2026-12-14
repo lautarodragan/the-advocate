@@ -275,9 +275,9 @@ pub struct Game {
     /// way Ditto tells them apart—. The one command whose parameters are
     /// laid out by engine is `KeyInputProc`: see its arm in `compile.rs`.
     pub is_2003: bool,
-    /// The game's `ShowWindow`s, each id's slot and tiles: see
-    /// [`crate::windows`]. Built the first time a page asks, over every
-    /// page of the game.
+    /// The cartridge's `ShowWindow`s, each id's slot and tiles: see
+    /// [`Game::windows`] and [`Game::windows_over`]. Built once, the first
+    /// time a page or the stage's entry asks.
     pub windows: std::sync::OnceLock<crate::windows::Registry>,
 }
 
@@ -564,18 +564,55 @@ impl Game {
         })
     }
 
-    /// The game's windows, measured with `window`'s font: every `@window`
-    /// of its common events and its maps. See [`crate::windows::Registry`].
+    /// The windows of the cartridge being compiled, measured with
+    /// `window`'s font: every `@window` of the common events and of the maps
+    /// [`Game::windows_over`] was given —the request's, which the stage's
+    /// entries give it before any page compiles—, or of every map of the
+    /// game if nothing gave it any: a test that builds its `Game` by hand.
+    /// See [`crate::windows::Registry`].
     pub fn windows(&self, window: &crate::messages::Window) -> Result<&crate::windows::Registry> {
         if let Some(r) = self.windows.get() {
             return Ok(r);
         }
+        let r = self.gather_windows(window, &self.map_ids)?;
+        Ok(self.windows.get_or_init(|| r))
+    }
+
+    /// The windows are those of `maps` from here on, if no page has asked
+    /// for them yet.
+    ///
+    /// **The cartridge's maps, not the game's**, because the runtime's slots
+    /// are the cartridge's: the converter counts them over the maps it
+    /// carries —`scan::window_slots` in rm2k-snes-convert—, and with none
+    /// it does not assemble `show_window.s`, whose opcodes then end the
+    /// page. Over every map of the game, a window on a map `release` left
+    /// out —the test game's study— put an `OP_WINDOW_COVER` after each big
+    /// picture of `release`, and every page that showed one ended there
+    /// with the picture up. So a map's bytecode depends on which windows
+    /// its cartridge carries, as its boxes do on the cartridge's ink; for a
+    /// port, whose `release` carries every map, it is the same. Set once for
+    /// every page, troops' and common events' too, whose contexts know no
+    /// maps: two numberings in one cartridge would put a window in another's
+    /// slot.
+    pub fn windows_over(&self, window: &crate::messages::Window, maps: &[i32]) -> Result<()> {
+        if self.windows.get().is_none() {
+            let r = self.gather_windows(window, maps)?;
+            let _ = self.windows.set(r);
+        }
+        Ok(())
+    }
+
+    fn gather_windows(
+        &self,
+        window: &crate::messages::Window,
+        maps: &[i32],
+    ) -> Result<crate::windows::Registry> {
         let mut pages: Vec<Vec<Command>> = self
             .common_events
             .values()
             .map(|c| c.commands.clone())
             .collect();
-        for &id in &self.map_ids {
+        for &id in maps {
             let map = self.map(id)?;
             for e in map.events {
                 for p in e.pages {
@@ -583,8 +620,7 @@ impl Game {
                 }
             }
         }
-        let r = crate::windows::Registry::new(pages.iter().map(|p| p.as_slice()), window)?;
-        Ok(self.windows.get_or_init(|| r))
+        crate::windows::Registry::new(pages.iter().map(|p| p.as_slice()), window)
     }
 
     /// Every System a `ChangeSystemGraphics` of the game names, once each,
