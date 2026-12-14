@@ -26,8 +26,14 @@ where they were moved down to: a move gone wrong draws the hero's tiles
 there instead, which the golden would show. That a picture past tile 256
 is drawn too is seen on Desert Nightmare's town map, whose cursor is.
 
+`small-over-big-after` shows `Parchment` —the same noise over the whole
+screen, more than 768 tiles, a layer that takes the sprites' tiles— as
+picture 1 and then the chart in its place, with the 2: the chart's layer
+uploads the map's sprite bank again before moving its pictures down.
+
 Seen red with the tools before each change: no digit over the curtain,
-and then none over the chart.
+then none over the chart, and then none over the chart after the
+parchment.
 """
 
 from rm2k_snes_harness import golden
@@ -86,5 +92,23 @@ def test_a_small_picture_is_seen_over_a_big_one_of_768_tiles(core):
     assert sess.word("BIG_TILES") == LOW_VRAM, (
         "the chart's tiles do not go from word $1000: it is not a layer of "
         "513 to 768 tiles")
+    golden("small-over-big-768", sess.image(), core)
+    sess.until("the case over", sess.has_control, 600)
+
+
+def test_a_small_picture_is_seen_over_a_big_one_after_one_that_hid_it(core):
+    sess = playing(core, "small-over-big-after")
+    big_up(sess)
+    assert sess.word("BIG_TILES") == 0, (
+        "the parchment's tiles do not go from word 0: it is not a layer "
+        "of more than 768 tiles, and takes no sprites")
+    sess.until("the chart up in its place",
+               lambda: sess.word("BIG_TILES") == LOW_VRAM, STEP)
+    for _ in range(SETTLE):
+        sess.advance()
+    assert len(colours(sess, DIGIT2)) > 1, (
+        "picture 2, a digit, is not seen over picture 1, the chart, after "
+        "the parchment took the sprites' tiles")
+    # The same screen as the chart shown alone.
     golden("small-over-big-768", sess.image(), core)
     sess.until("the case over", sess.has_control, 600)

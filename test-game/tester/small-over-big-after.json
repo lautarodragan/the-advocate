@@ -1,0 +1,11 @@
+{
+  "event_commands": [
+    {"code": "ShowPicture", "parameters": [1, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Parchment"},
+    {"code": "Wait", "parameters": [10]},
+    {"code": "ShowPicture", "parameters": [1, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Chart"},
+    {"code": "ShowPicture", "parameters": [2, 0, 52, 40, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Digit2"},
+    {"code": "Wait", "parameters": [20]},
+    {"code": "ErasePicture", "parameters": [2]},
+    {"code": "ErasePicture", "parameters": [1]}
+  ]
+}

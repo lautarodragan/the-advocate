@@ -1473,7 +1473,8 @@ sum:
 
 ; BIG_SPRITES: the map's sprite bank, as `load_sprite` left it; its
 ; pictures moved down by BIG_SHIFT tiles; or nothing of it, which a layer
-; took.
+; took —then the next one that keeps them uploads the bank again,
+; `big_reload_sprites`—.
 BIG_SPRITES_MAP   = 0
 BIG_SPRITES_MOVED = 1
 BIG_SPRITES_LOST  = $FF
@@ -1515,6 +1516,14 @@ lost:
     lda #0                      ; from word 0, over them
     bra base
 keeps:
+    lda f:BIG_SPRITES
+    cmp #BIG_SPRITES_LOST
+    bne whole
+    jsr big_reload_sprites      ; another layer took them
+    lda #BIG_SPRITES_MAP
+    sta f:BIG_SPRITES
+whole:
+    lda f:big_table + BE_SIZE, x
     and #BIG_LOWER_SEEN
     beq covers
     lda #0                      ; none of them covered
@@ -1530,7 +1539,7 @@ cover:
     bra base
 low:
     lda f:BIG_SPRITES
-    bne moved                   ; already moved, or lost
+    bne moved                   ; already moved
     jsr big_move_pictures
     lda #BIG_SPRITES_MOVED
     sta f:BIG_SPRITES
@@ -1577,6 +1586,57 @@ done:
 ; whose pictures start in the first row, or that has none. Keeps X and Y.
 ; A common set's pictures are drawn from there too, if they fall in the
 ; 256: they go after the map's bank.
+; The map's sprite bank again, from the cartridge, after a layer that took
+; it and before one that keeps it: what `load_sprite` uploads, with the
+; screen off as there. Desert Nightmare's menu puts its town maps up over
+; its burning face, a layer of more than 768 tiles. Who the characters'
+; slots and the cache say is in VRAM goes on being wrong, as under any
+; layer: nobody is drawn, and `big_back_far` loads it all when the map
+; comes back. The common events' set goes up again too, which `picc_base`
+; does not draw until it is all up, and it goes up only out of the layer:
+; `vram_drain` does not run under it. Keeps X and Y.
+.proc big_reload_sprites
+.a8
+.i16
+    phx
+    phy
+    lda #$80
+    sta VMAIN
+    ldx map_ofs
+    rep #$20
+.a16
+    lda f:map_table + M_VRAM_SPRITE, x
+    sta VMADDL
+    sep #$20
+.a8
+    ldy #M_PTR_SPRITE_TILES
+    jsl f:lz2_field + FAST
+    ldx map_ofs
+    rep #$20
+.a16
+    lda f:map_table + M_SPRITE_TILES, x
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a                       ; 32 bytes per 4-bit tile
+    sta DAS0L
+    sep #$20
+.a8
+    beq none                    ; the `asl`'s Z: see `load_sprite`
+    lda #$01
+    sta DMAP0
+    lda #$18
+    sta BBAD0
+    lda #$01
+    sta MDMAEN
+none:
+    jsl f:picc_reload
+    ply
+    plx
+    rts
+.endproc
+
 .proc big_move_pictures
 .a8
 .i16
