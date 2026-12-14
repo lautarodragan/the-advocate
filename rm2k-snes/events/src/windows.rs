@@ -376,13 +376,48 @@ pub fn window_ids<'a>(pages: impl IntoIterator<Item = &'a [Command]>) -> Result<
 /// taken as the boxes take them: a colour draws nothing, a variable is a
 /// digit.
 pub fn line_pixels(line: &str, window: &Window) -> usize {
-    match rm2k_snes_text::refit::escape_tail(&[line.to_string()]) {
+    let line = run_time_as_digits(line);
+    match rm2k_snes_text::refit::escape_tail(&[line.clone()]) {
         Ok(t) => t
             .lines
             .first()
             .map_or(0, |l| l.chars().map(|c| window.advance(c)).sum()),
         Err(_) => line.chars().map(|c| window.advance(c)).sum(),
     }
+}
+
+/// `line` with each `\V[n]` and `\N[n]` —what only the running game
+/// knows— as a `0`, which is what [`Window::advance`] counts them as once
+/// the compiler has made them marks. `escape_tail` drops them, and until
+/// 2026-12-14 a window's line was measured that way, a digit short per
+/// variable: Zounds' notebook cut "Tienes \V[31]\V[32] Notas en el
+/// Cuaderno" two letters before its end.
+fn run_time_as_digits(line: &str) -> String {
+    let chars: Vec<char> = line.chars().collect();
+    let mut out = String::with_capacity(line.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '\\' {
+            match (chars.get(i + 1), chars.get(i + 2)) {
+                (Some('V' | 'v' | 'N' | 'n'), Some('[')) => {
+                    if let Some(end) = chars[i + 3..].iter().position(|&c| c == ']') {
+                        out.push('0');
+                        i += 3 + end + 1;
+                        continue;
+                    }
+                }
+                (Some('\\'), _) => {
+                    out.push_str("\\\\");
+                    i += 2;
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
 }
 
 /// The cells a line inks: its pixels, and two more for the last letter's
@@ -452,6 +487,17 @@ mod tests {
         assert!(directive("@window 2 0 48 256 176 cursor 0", &[]).is_err());
         assert!(directive("@window 2 0 48 256 176 cursor 7 plain", &[]).is_err());
         assert!(directive("@window 2 0 48 256 176 cursor 7 cursor 8", &[]).is_err());
+    }
+
+    #[test]
+    fn a_variable_or_a_name_in_a_line_takes_a_digit() {
+        let window = Window::columns(40, 4); // six pixels a letter
+        let digit = line_pixels("a0b", &window);
+        for line in ["a\\V[31]b", "a\\v[2]b", "a\\N[1]b", "a\\n[0]b"] {
+            assert_eq!(line_pixels(line, &window), digit, "{line}");
+        }
+        // An escaped backslash is a letter, and what follows it is text.
+        assert!(line_pixels("\\\\V[3]", &window) > line_pixels("\\\\0", &window));
     }
 
     #[test]
