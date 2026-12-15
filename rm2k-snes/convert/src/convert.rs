@@ -728,14 +728,26 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     }
     clock.next("the maps' pictures and battles");
     let mut infos: Vec<MapInfo> = Vec::new();
+    // Every map that stops here is said, not only the first, as Wally's:
+    // see `maps::every_map_that_stops`.
+    let mut stops: Vec<Result<()>> = Vec::new();
     for (k, (p, written)) in prepared.into_iter().zip(answers).enumerate() {
         let id = p.map.id;
-        let mut info = maps::map_info(&game, p, written).map_err(|e| e.in_map(id))?;
+        let mut info = match maps::map_info(&game, p, written) {
+            Ok(info) => info,
+            Err(e) => {
+                stops.push(Err(e.in_map(id)));
+                continue;
+            }
+        };
         if let Some(d) = drawn.remove(&k) {
             let events = info.events_drawn.clone();
             info.variants = variants::take(&game, &mut info, &events, d);
         }
         infos.push(info);
+    }
+    if !stops.is_empty() {
+        maps::every_map_that_stops(stops)?;
     }
     // A map whose grid does not fit in WRAM either way —see `cell_bytes` in
     // rm2k-snes-mapdata— keeps it in the cartridge —`Map::grid_in_rom`
