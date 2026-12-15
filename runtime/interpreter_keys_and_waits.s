@@ -8,9 +8,10 @@
 ; each one with Y on its first operand, and each one goes back to the loop
 ; with `jmp run_code::other` or cuts the frame short with `rts`.
 
-; `KeyInputProc`: which button the player pressed, stored in a variable. See
-; OP_KEY in events.py, which is where the reason lives for why the waiting
-; form is emitted twice.
+; `KeyInputProc`: which button the player pressed, stored in a variable. The
+; waiting form is emitted twice, and the first one eats the edge that closed
+; the message before it: see the `KeyInputProc` arm of rm2k-snes-events'
+; `compile.rs`, which is where the reason lives.
 ;
 ; The one that **waits** and finds nothing rewinds its own cursor to this same
 ; opcode and hands control back: the next frame runs it again. That is what

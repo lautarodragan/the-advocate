@@ -2,8 +2,10 @@
 //! taken from easyrpg-player where it says, and the console's caps.
 //!
 //! This is the only place they are written. They lived in the converter's
-//! `events.py` until 2026-10-01, where the long comment of most still is,
-//! next to its name; the emission hands them to the runtime as equates of
+//! `events.py` until 2026-10-01; the long why of each is here, or next to
+//! the code that compiles what uses it, in rm2k-snes-events —`VAR_REFRESH`,
+//! `VAR_CHARACTER`, the `ChangeItems` arm—, or in the runtime that draws it
+//! —the rain, `rain.s`—. The emission hands them to the runtime as equates of
 //! the `.inc`, and a game's tests read them back by name from the
 //! cartridge's `.sym` —the ones the runtime does not name, from
 //! `for_readers` in `emit.rs`—. Until 2026-11-25 the tests asked this
@@ -129,6 +131,22 @@ pub const ROUTE_WAIT_FRAMES: u32 = 20;
 pub const JUMP_STEP: u32 = 256;
 /// The teleport's fade: the ticks from the jump to the first live one, as
 /// the RPG_RT shows them; the ramp, each way; and the master brightness.
+///
+/// RM2k fades to black and back on **every** teleport, whether it changes
+/// map or not —easyrpg's `Scene_Map::UpdateStage2` sends the
+/// `TeleportParams` with `erase_screen = true`—, with the transitions the
+/// database says, `TransitionFadeOut` and `TransitionFadeIn` by default, 35
+/// frames each by `Transition::GetDefaultFrames`, the game frozen. The ROM
+/// counts what the RPG_RT **shows** instead, measured on 2026-09-29
+/// against the 2015 one on a cutscene of A Blurred Line's map 16: the
+/// teleport's own frame is already the first darker one, and the last of
+/// the fade is the 68th counting it. With 70 each round of that cutscene
+/// lasted a tick more than the original.
+///
+/// The ramp is 24 ticks each way and the rest plain black: INIDISP's
+/// master brightness has sixteen steps, so a longer ramp only repeats
+/// them. The black is where the map is loaded, by DMA, unseen, and not on
+/// the clock, since the fade counts loop turns and not frames.
 pub const FADE_TOTAL: u32 = 68;
 pub const FADE_RAMP: u32 = 24;
 pub const BRIGHTNESS_MAX: u32 = 15;

@@ -35,7 +35,7 @@ pub const SAND_COLORS: [Color; 4] = [[31, 31, 4], [31, 22, 4], [31, 4, 4], [31, 
 pub const ANIMATION_TILES: usize = 64;
 
 /// A row of blocks: what the arithmetic of 32x32 objects needs whole.
-const BLOCK_ROW: usize = 64;
+pub const BLOCK_ROW: usize = 64;
 
 fn rounded_to_row(tiles: usize) -> usize {
     tiles.div_ceil(BLOCK_ROW) * BLOCK_ROW
@@ -555,15 +555,27 @@ pub fn lend_pictures(
 /// each block of that row: Desert Nightmare's warehouse, map 28, kept
 /// 7 slots of 11 for 10 events in view with its pictures' 9 tiles in a
 /// row, and keeps 10 with them beside three blocks (2026-12-04).
+///
+/// **First, at the second row of blocks**, when `first`: the rows the
+/// caller kept for them before the characters past the first row —see
+/// `slot_block` in the characters—, already in `tiles`.
 pub fn picture_of_image(
     image: &Image,
     tiles: &mut Vec<u8>,
     palettes: &[Vec<Color>],
     previous_base: usize,
     shared: usize,
+    first: bool,
 ) -> Option<(usize, usize, bool)> {
     if palettes.len() + shared > OBJ_PALETTES {
         return None;
+    }
+    if first {
+        grow(tiles, BLOCK_ROW + image.tiles);
+        for (number, cell) in &image.cells {
+            put(tiles, BLOCK_ROW + number, cell);
+        }
+        return Some((BLOCK_ROW, shared, false));
     }
     if previous_base == 0 && image.tiles <= NARROW_TILES {
         if let Some(base) = beside_blocks(tiles.len() / 32, NARROW_COLUMNS) {
@@ -889,7 +901,7 @@ mod tests {
         let eleven = 128 + 8 + 3 * 16 + 4;
         let mut tiles = vec![0; 32 * eleven];
         assert_eq!(
-            picture_of_image(&nine, &mut tiles, &p, 0, 1),
+            picture_of_image(&nine, &mut tiles, &p, 0, 1, false),
             Some((128 + 12, 1, true))
         );
         assert_eq!(tiles.len(), 32 * eleven);
@@ -903,13 +915,13 @@ mod tests {
         // Twelve blocks: the row is whole.
         let mut tiles = vec![0; 32 * 192];
         assert_eq!(
-            picture_of_image(&nine, &mut tiles, &p, 0, 1),
+            picture_of_image(&nine, &mut tiles, &p, 0, 1, false),
             Some((192, 1, false))
         );
         // After the drops, or with a block of their own: a row of their own.
         let mut tiles = vec![0; 32 * eleven];
         assert_eq!(
-            picture_of_image(&nine, &mut tiles, &p, 128 + 12, 1),
+            picture_of_image(&nine, &mut tiles, &p, 128 + 12, 1, false),
             Some((192, 1, false))
         );
         let with_a_block = Image {
@@ -918,9 +930,34 @@ mod tests {
         };
         let mut tiles = vec![0; 32 * eleven];
         assert_eq!(
-            picture_of_image(&with_a_block, &mut tiles, &p, 0, 1),
+            picture_of_image(&with_a_block, &mut tiles, &p, 0, 1, false),
             Some((192, 1, false))
         );
+    }
+
+    /// First, they go at the second row of blocks whatever the bank holds
+    /// —the caller kept it for them— and never narrow; the bank grows only
+    /// if it ended before them.
+    #[test]
+    fn first_the_pictures_go_at_the_second_row() {
+        let cell = |v: u8| [[v; 8]; 8];
+        let nine = Image {
+            tiles: 9,
+            cells: (0..9).map(|n| (n, cell(n as u8 + 1))).collect(),
+        };
+        let p = palettes(4, 2);
+        let mut tiles = vec![0; 32 * 320];
+        assert_eq!(
+            picture_of_image(&nine, &mut tiles, &p, 0, 1, true),
+            Some((64, 1, false))
+        );
+        assert_eq!(tiles.len(), 32 * 320);
+        let mut want = vec![0; 32];
+        put(&mut want, 0, &cell(9));
+        assert_eq!(tiles[32 * (64 + 8)..32 * (64 + 9)], want[..]);
+        let mut tiles = vec![0; 32 * 16];
+        picture_of_image(&nine, &mut tiles, &p, 0, 1, true);
+        assert_eq!(tiles.len(), 32 * (64 + 9));
     }
 
     /// The drops in the free columns of the last row: the bank does not

@@ -381,6 +381,12 @@ to = [89, 10, 12, 3]
 [[guide.map]]
 label = "Bedchamber"
 to = [90, 10, 10, 3]
+# Ten characters under a layer above "+above" holds, and a banner fading
+# in on arrival as Vampires Dawn's Tranak's title, a band of BG2: it goes
+# first in the sprite bank, where BG2 reaches it. `tests/test_gate.py`.
+[[guide.map]]
+label = "Gate"
+to = [110, 10, 12, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

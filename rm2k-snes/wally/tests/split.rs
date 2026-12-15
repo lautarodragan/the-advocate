@@ -356,7 +356,7 @@ fn every_split_fits_the_console_and_keeps_the_leaders_apart() {
                 characters.push(key);
             }
         }
-        let bank = build_characters(&sheets, &characters, &slots, s).unwrap();
+        let bank = build_characters(&sheets, &characters, &slots, s, 0).unwrap();
         assert_eq!(bank.place.len(), slots.len(), "{name}: a slot per pose");
         let mut animated = vec![first.clone()];
         animated.extend(
@@ -394,7 +394,7 @@ fn every_split_fits_the_console_and_keeps_the_leaders_apart() {
         } else {
             timer_at.map_or(0, |t| t.0)
         };
-        let image = picture_of_image(&picture_cells(), &mut tiles, &palettes, previous, 1)
+        let image = picture_of_image(&picture_cells(), &mut tiles, &palettes, previous, 1, false)
             .map_or((0, 0), |(base, shared, _)| (base, shared));
         let animation = map_animation(&mut tiles, &palettes, image.1).unwrap_or((0, 0));
         for (what, at) in [("timer", timer_at), ("rain", Some(rain))] {

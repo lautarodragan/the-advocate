@@ -1120,7 +1120,8 @@ impl Cartridges {
         let cartridge = self.cartridge(name)?;
         std::fs::create_dir_all(dest).map_err(|e| format!("{}: {e}", dest.display()))?;
         let log_file = dest.join("converter.log");
-        // The converter's flags, as its binary takes them.
+        // The converter's flags, as `rm2k_snes_convert::convert` takes them:
+        // the command line its binary took until 2026-11-25.
         let mut argv: Vec<String> = vec!["--project".into(), text(self.project.directory())];
         argv.extend(
             self.environment
@@ -1169,7 +1170,7 @@ impl Cartridges {
                 timings = measured;
                 None
             }
-            // As the binary said it: last, on its stderr.
+            // As its binary said it until 2026-11-25: last, on its stderr.
             Ok(Err(stop)) => {
                 said.during(|| rm2k_project::errln!("{}", stop.message));
                 Some(format!("{name}: the converter failed; everything is in"))

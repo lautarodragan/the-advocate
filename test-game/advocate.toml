@@ -27,7 +27,9 @@ fixed_build_id = ["0123abcd+", "456789ef"]
 [maps]
 below = 91
 excluded = []
-added = []
+# The gate, past `below` because the maps up to it are handed out: every
+# cartridge of the game carries it.
+added = [110]
 test = []
 
 # The tools demand a cartridge called `release` with every case: here only

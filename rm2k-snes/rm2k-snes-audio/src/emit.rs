@@ -614,7 +614,7 @@ pub fn musicdata(music: &Music, emit: &Emit, versions: Option<&Versions>) -> Res
     write!(
         out,
         "; How many songs the cartridge carries and which one plays from boot.\n\
-         ; The indices are those of `Songs` in events.py, that is, the ones\n\
+         ; The indices are those of `Songs` in rm2k-snes-events, the ones\n\
          ; the PlayBGM bytecode already has emitted.\n\
          ; $FF in SONG_BOOT means 'the ROM boots silent': the song of the\n\
          ; map it boots in does not exist, so an event has to turn it on.\n\
