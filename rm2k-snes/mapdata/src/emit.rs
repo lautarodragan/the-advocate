@@ -2383,6 +2383,49 @@ fn full_screens_section(out: &mut Inc, r: &Emit) -> Result<()> {
     Ok(())
 }
 
+/// Where the custom menus go in [`menu_order`].
+pub const MENU_ORDER_CUSTOM: i64 = 0xFE;
+/// What ends [`menu_order`].
+pub const MENU_ORDER_END: i64 = 0xFF;
+
+/// The pause menu's column, as `menu_rows_build` in `custom_menu.s` walks
+/// it: the console's commands —`n` gives the layout's `MENU_ITEMS` and
+/// siblings—, [`MENU_ORDER_CUSTOM`] where the custom menus go, and
+/// [`MENU_ORDER_END`].
+///
+/// RPG Maker 2000's column is fixed: Item, Skill, Equipment, Save, Quit.
+/// RPG Maker 2003's is the game's `System.menu_commands`, with Quit always
+/// after them, as easyrpg's `Scene_Menu::CreateCommandWindow` builds it.
+/// Of its commands the console has the first four; Status (5), Row (6),
+/// Order (7) and Wait (8) have no screen here and are left out. The custom
+/// menus, the console's own, go before Save, or before Quit with no Save.
+pub fn menu_order(commands: Option<&[i16]>, n: impl Fn(&str) -> i64) -> Vec<i64> {
+    let (items, skill, equipment, save, end) = (
+        n("MENU_ITEMS"),
+        n("MENU_SKILL"),
+        n("MENU_EQUIPMENT"),
+        n("MENU_SAVE"),
+        n("MENU_END"),
+    );
+    let mut order: Vec<i64> = match commands {
+        None => vec![items, skill, equipment, save],
+        Some(commands) => commands
+            .iter()
+            .filter_map(|&c| match c {
+                1 => Some(items),
+                2 => Some(skill),
+                3 => Some(equipment),
+                4 => Some(save),
+                _ => None,
+            })
+            .collect(),
+    };
+    let at = order.iter().position(|&c| c == save).unwrap_or(order.len());
+    order.insert(at, MENU_ORDER_CUSTOM);
+    order.extend([end, MENU_ORDER_END]);
+    order
+}
+
 /// What goes after the full screens: the slots screen, the menus and the
 /// text screens, the equipment, the battle, the troops and the scene, and
 /// the tables of bank 0.
@@ -3168,6 +3211,12 @@ impl Rest<'_> {
         let target = &screens.target;
         let compact = &target.compact;
         let bg1_cell = |row: i64, col: i64| t.n("TARGET_MAP") + row * 32 + col;
+        // The commands of the column, in order, as `menu_rows_build` walks
+        // them: RPG Maker 2003's are the game's.
+        out.bytes(
+            "menu_cmd_order",
+            menu_order(db.menu_commands.as_deref(), |n| t.n(n)),
+        );
         let cmd_at = compact.menu_cmd_at;
         out.words(
             "menu_cursor_vram",
@@ -5348,6 +5397,46 @@ fn timer_and_case(out: &mut Inc, r: &Emit) {
     if let Some(switch) = r.test_switch {
         out.line("");
         out.constant("TEST_SWITCH", switch);
+    }
+}
+
+#[cfg(test)]
+mod menu_order_tests {
+    use super::*;
+
+    fn n(name: &str) -> i64 {
+        [
+            "MENU_ITEMS",
+            "MENU_SKILL",
+            "MENU_EQUIPMENT",
+            "MENU_SAVE",
+            "MENU_END",
+        ]
+        .iter()
+        .position(|&m| m == name)
+        .unwrap() as i64
+    }
+
+    const C: i64 = MENU_ORDER_CUSTOM;
+    const E: i64 = MENU_ORDER_END;
+
+    #[test]
+    fn rpg_maker_2000_s_column_is_fixed() {
+        assert_eq!(menu_order(None, n), [0, 1, 2, C, 3, 4, E]);
+    }
+
+    #[test]
+    fn rpg_maker_2003_s_column_is_the_game_s() {
+        // LISA: The First's, Item alone; Quit always after.
+        assert_eq!(menu_order(Some(&[1]), n), [0, C, 4, E]);
+        // Zounds': Item, Skill, Equipment, Status, Wait, Save. Status and
+        // Wait have no screen here.
+        assert_eq!(
+            menu_order(Some(&[1, 2, 3, 5, 8, 4]), n),
+            [0, 1, 2, C, 3, 4, E]
+        );
+        // In the game's order.
+        assert_eq!(menu_order(Some(&[4, 3, 1]), n), [C, 3, 2, 0, 4, E]);
     }
 }
 
