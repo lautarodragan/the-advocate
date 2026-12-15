@@ -11,6 +11,12 @@
 local_tools := justfile_directory() / ".." / ".local-tools"
 export PATH := if path_exists(local_tools / "bin") == "true" { local_tools / "bin" + ":" + env_var("PATH") } else { env_var("PATH") }
 
+# Every recipe gets its arguments as `$1`, `$2`… too, so the ones that hand
+# them on write `"$@"` and each one arrives whole. A setting and not the
+# `[positional-arguments]` attribute: the attribute is newer than the `just`
+# CI's Ubuntu packages.
+set positional-arguments
+
 # The SoundFont the converter makes the music with. It belongs to the
 # machine, so it comes in a variable, like `SOUNDFONT` for the audio tests,
 # and there is no default. Its samples end up in the cartridge, so for the
@@ -76,9 +82,28 @@ build *args: game
 # `rm2k-snes/harness/` at the root—, and build nothing: this recipe builds
 # first.
 #
+# **What it is given narrows the run, and each argument reaches pytest
+# whole**: `tests` goes only when no argument names a file or a folder
+# —one that exists, or a test id's `path::name`—, because pytest collects
+# every path it gets, and `pytest tests tests/test_x.py` ran the whole
+# suite with the file on top. And `"$@"`, not `{{args}}`, which just joins
+# with spaces and no quotes: `-k "a or b"` reached pytest as three words.
+# `tests/test_test_game_justfile.py`, at the root, guards both.
+#
+#     just test                                  every case
+#     just test tests/test_timer.py -k "a or b"  some of one file
+#
 # Builds the cartridges and runs the game's tests.
 test *args: build
-  pytest tests {{args}}
+  #!/usr/bin/env sh
+  set -eu
+  for arg in "$@"; do
+    case "$arg" in
+      -*) ;;
+      *) if [ -e "${arg%%::*}" ]; then exec pytest "$@"; fi ;;
+    esac
+  done
+  exec pytest tests "$@"
 
 # **Goombario over every cartridge**, for the root's `just lint`: the traps
 # that assemble fine and are wrong —a conditional branch on a flag a `pl*`
