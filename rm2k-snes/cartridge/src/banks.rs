@@ -219,9 +219,9 @@ pub const STACK: usize = 136;
 /// subsystem that owns it, instead of writing its address by hand, and the
 /// `SWITCHES` one, the RM2k switches' table, sized by the game —a bit per
 /// switch up to the highest the game names, `SWITCH_BYTES`; the event
-/// compiler's `SWITCH_TABLE_MAX` caps it at 2048—. Two variables that land
-/// here cannot overlap, and when they no longer fit the link fails, the same
-/// as with the `BSS`.
+/// compiler's `SWITCH_TABLE_MAX` caps it at RM2k's 5000—. Two variables
+/// that land here cannot overlap, and when they no longer fit the link
+/// fails, the same as with the `BSS`.
 ///
 /// **It is the whole of `$7E2000`–`$7E7FFF`**: below is bank 0's low RAM,
 /// which the console mirrors there, and above is the map's grid. Until
