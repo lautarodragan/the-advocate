@@ -2585,6 +2585,10 @@ found:
     and #(FLAG_AUTO | FLAG_ERASED) ; keeps the autostart one, and the erased one
     sta ev_flags, x
     dec waiting_n
+    ; And whether the action button queued it, for the page's
+    ; `ConditionalBranch` 8: see `op_if_decision_key`.
+    lda f:ev_by_key, x
+    sta f:page_by_key
     phx
     jsr page_from_pick
     bne with_page
@@ -2662,6 +2666,12 @@ no:
 .i16
     cpx #EV_MAX
     bcs no
+    ; Whether the action button is the one asking, noted every time, even
+    ; for an event already waiting: "RPG_RT always resets this everytime
+    ; this function is called, whether successful or not", says
+    ; `ScheduleForegroundExecution`. Only `try_action` sets `marking_by_key`.
+    lda f:marking_by_key
+    sta f:ev_by_key, x
     lda ev_flags, x
     and #FLAG_WAIT
     bne no                      ; it already was: not counted again
@@ -2672,6 +2682,19 @@ no:
 no:
     rts
 .endproc
+
+.pushseg
+.segment "FARBSS"
+; Per event, whether the last `mark_waiting` came from the action button:
+; easyrpg's `triggered_by_decision_key` of `SaveMapEvent`. Written before
+; anything reads it: only a marked event starts.
+ev_by_key: .res EV_MAX
+; Nonzero while `try_action` queues: what `mark_waiting` notes.
+marking_by_key: .res 1
+; The running foreground page's: whether its event was queued by the
+; button. `ConditionalBranch` 8 on a touch page reads it.
+page_by_key: .res 1
+.popseg
 
 
 ; --- which page each event's row was set up from ------------------------------

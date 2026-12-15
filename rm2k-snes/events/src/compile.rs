@@ -752,11 +752,24 @@ pub struct Ctx<'a> {
     /// route's graphic is numbered against: see `compile_route`.
     pub jump: Option<Option<i32>>,
     /// What `ConditionalBranch` 8, "started by the decision key", answers
-    /// in the commands being compiled, or None where it depends on how they
-    /// were started and the ROM cannot tell: see [`decision_key`]. Whoever
+    /// in the commands being compiled: see [`decision_key`]. Whoever
     /// builds the context for a map's page sets it from the trigger; a
     /// body pasted for a `CallEvent` answers no, whatever its caller does.
-    pub decision_key: Option<bool>,
+    pub decision_key: DecisionKey,
+}
+
+/// What `ConditionalBranch` 8 answers where a page is compiled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecisionKey {
+    /// Always yes: the branch above runs and the `else` is skipped.
+    Yes,
+    /// Always no: a jump to the `else` or the `end`.
+    No,
+    /// It depends on how the page was started, and the ROM keeps it:
+    /// `OP_IF_DECISION_KEY`.
+    Asked,
+    /// Nobody can tell, and the branch does not compile.
+    Unknown,
 }
 
 /// What `ConditionalBranch` 8 answers on a map's page with `trigger`. RPG_RT
@@ -764,17 +777,17 @@ pub struct Ctx<'a> {
 /// `triggered_by_decision_key`—, and for most triggers that is fixed: an
 /// action page only starts by the key (`CheckActionEvent`), and an automatic
 /// or parallel one never does. A touch or collision page starts either way,
-/// by the key in front of it or by walking into it, and the ROM does not
-/// keep which, so there it is None and the branch does not compile. A common
+/// by the key in front of it or by walking into it, and the ROM keeps which
+/// for the page it starts: see `mark_waiting` in the runtime. A common
 /// event is always no, which its builders set: it runs as parallel,
 /// automatic or called, and a called frame is pushed with no key. A troop
 /// page is yes in RPG_RT —the battle pushes it as an action—, but its
-/// calls are pasted flat and would answer yes too, so it stays None.
-pub fn decision_key(trigger: i32) -> Option<bool> {
+/// calls are pasted flat and would answer yes too, so it stays unknown.
+pub fn decision_key(trigger: i32) -> DecisionKey {
     match trigger {
-        TRIGGER_ACTION => Some(true),
-        TRIGGER_AUTOSTART | TRIGGER_PARALLEL => Some(false),
-        _ => None,
+        TRIGGER_ACTION => DecisionKey::Yes,
+        TRIGGER_AUTOSTART | TRIGGER_PARALLEL => DecisionKey::No,
+        _ => DecisionKey::Asked,
     }
 }
 
@@ -1759,20 +1772,26 @@ fn page(
             }
             piece = vec![];
         } else if cmd.code == COND_BRANCH && cmd.p(0) == Some(COND_DECISION_KEY) {
-            // "Started by the decision key" is known when compiling —see
-            // [`decision_key`]—, so it costs the ROM nothing: a yes runs
-            // the branch above and skips the `else`, a no is a jump to the
-            // `else` or the `end`. Zounds' jail guards ask it on their
-            // parallel pages, where it is always no.
+            // "Started by the decision key" is known when compiling for
+            // most pages —see [`decision_key`]—, and then it costs the ROM
+            // nothing: a yes runs the branch above and skips the `else`, a
+            // no is a jump to the `else` or the `end`. Zounds' jail guards
+            // ask it on their parallel pages, where it is always no. On a
+            // touch or collision page the ROM answers: Alter Aila asks it
+            // on hundreds of them.
             match ctx.decision_key {
-                None => return cannot(),
-                Some(true) => {
+                DecisionKey::Unknown => return cannot(),
+                DecisionKey::Yes => {
                     stack.push(Open::Nowhere);
                     piece = vec![];
                 }
-                Some(false) => {
+                DecisionKey::No => {
                     stack.push(Open::End(pieces.len()));
                     piece = vec![OP_GOTO, 0, 0];
+                }
+                DecisionKey::Asked => {
+                    stack.push(Open::End(pieces.len()));
+                    piece = vec![OP_IF_DECISION_KEY, 0, 0];
                 }
             }
         } else if cmd.code == COND_BRANCH {
@@ -2335,7 +2354,7 @@ fn compile_call(
         }
     });
     // A called frame carries no decision key: see [`decision_key`].
-    let key = ctx.decision_key.replace(false);
+    let key = std::mem::replace(&mut ctx.decision_key, DecisionKey::No);
     let pasted = compile_page(ctx, &body, context, length, depth + 1);
     ctx.decision_key = key;
     ctx.losses.leave();
@@ -2406,7 +2425,7 @@ fn shares<'a>(
     ctx.commons = Some(shared);
     ctx.shared = None;
     // A common event's body answers no to the decision key, called or not.
-    let key = ctx.decision_key.replace(false);
+    let key = std::mem::replace(&mut ctx.decision_key, DecisionKey::No);
     let with_map = compile_page(ctx, &commands, here, 0, 0);
     // And as the cartridge's is compiled: no map's events, graphics or
     // pictures, and no package, which is where an effect's sample per map
@@ -8127,7 +8146,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         compile_page(&mut ctx, commands, None, 0, 0).unwrap()
     }
@@ -8377,7 +8396,7 @@ mod tests {
                 face: None,
                 landings: None,
                 jump: None,
-                decision_key: None,
+                decision_key: DecisionKey::Unknown,
             };
             compile_page(&mut ctx, commands, None, 0, 0)
                 .unwrap()
@@ -8430,7 +8449,7 @@ mod tests {
                 face: None,
                 landings: None,
                 jump: None,
-                decision_key: None,
+                decision_key: DecisionKey::Unknown,
             };
             let code = compile_page(&mut ctx, commands, None, 0, 0)
                 .unwrap()
@@ -8587,7 +8606,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         compile_page(&mut ctx, commands, None, 0, 0)
     }
@@ -8699,7 +8718,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let me = MapEvents::new(map, None);
         compile_page(&mut ctx, commands, Some(me), 0, 0).unwrap()
@@ -8754,7 +8773,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let map = crate::game::Map {
             id: 5,
@@ -8922,7 +8941,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let map = crate::game::Map {
             id: 5,
@@ -8962,7 +8981,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let map = watching(5, 123);
         let me = MapEvents::new(&map, None).for_event(1);
@@ -9361,7 +9380,7 @@ mod tests {
                 face: None,
                 landings: None,
                 jump: None,
-                decision_key: None,
+                decision_key: DecisionKey::Unknown,
             };
             compile_page(&mut ctx, commands, None, 0, 0)
                 .unwrap()
@@ -10099,7 +10118,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let me = MapEvents::new(&map, None);
         let code = compile_page(&mut ctx, &page, Some(me), 0, 0)
@@ -10282,7 +10301,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let page = [
             cmd(CHANGE_SYSTEM_BGM, &[0, 0, 70, 100, 50], "talisn"),
@@ -10337,7 +10356,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let troop_page = [cmd(PLAY_BGM, &[0, 100, 100, 50], "radio")];
         let code = compile_page(&mut ctx, &troop_page, None, 0, 0).unwrap();
@@ -10440,7 +10459,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let code = compile_page(&mut ctx, &[cmd(SHOW_INN, &[0, 0, 0], "")], None, 0, 0)
             .unwrap()
@@ -10734,7 +10753,7 @@ mod tests {
             face: None,
             landings: Some(&landings),
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let me = MapEvents::new(&grid, None);
         let code = compile_page(&mut ctx, &commands, Some(me.for_event(1)), 0, 0)
@@ -11431,7 +11450,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         compile_page(&mut ctx, commands, None, 0, 0)
             .unwrap()
@@ -11459,7 +11478,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         match judged_page(&mut ctx, commands, None, 0, 0) {
             Ok(_) => None,
@@ -11493,12 +11512,12 @@ mod tests {
 
     /// `commands` alone, with nothing around them: the bytes or None.
     fn bare(commands: &[Command]) -> Option<Vec<u8>> {
-        keyed(None, commands)
+        keyed(DecisionKey::Unknown, commands)
     }
 
     /// [`bare`], with what `ConditionalBranch` 8 answers: see
     /// [`Ctx::decision_key`].
-    fn keyed(decision_key: Option<bool>, commands: &[Command]) -> Option<Vec<u8>> {
+    fn keyed(decision_key: DecisionKey, commands: &[Command]) -> Option<Vec<u8>> {
         let game = Game::default();
         let sound = SoundSettings::default();
         let indices = Indices::default();
@@ -11696,7 +11715,7 @@ mod tests {
     }
 
     #[test]
-    fn started_by_the_decision_key_is_answered_when_compiling() {
+    fn started_by_the_decision_key_is_answered_when_compiling_or_asked() {
         // Zounds' jail guards, a parallel page: `if started by the key
         // { switch } else { switch }`. A no jumps to the else; a yes emits
         // nothing and skips it; not knowing does not compile.
@@ -11717,21 +11736,29 @@ mod tests {
         yes.extend([OP_GOTO, (one.len() + 3 + two.len()) as u8, 0]);
         yes.extend(&two);
         yes.push(OP_DONE);
-        assert_eq!(keyed(Some(true), &page), Some(yes));
+        assert_eq!(keyed(DecisionKey::Yes, &page), Some(yes));
         let mut no = vec![OP_GOTO, (3 + one.len() + 3) as u8, 0];
         no.extend(&one);
         no.extend([OP_GOTO, (3 + one.len() + 3 + two.len()) as u8, 0]);
         no.extend(&two);
         no.push(OP_DONE);
-        assert_eq!(keyed(Some(false), &page), Some(no));
-        assert_eq!(keyed(None, &page), None);
+        assert_eq!(keyed(DecisionKey::No, &page), Some(no));
+        assert_eq!(keyed(DecisionKey::Unknown, &page), None);
+        // A touch page asks the ROM: the same as a no, with the question
+        // where the jump was.
+        let mut asked = vec![OP_IF_DECISION_KEY, (3 + one.len() + 3) as u8, 0];
+        asked.extend(&one);
+        asked.extend([OP_GOTO, (3 + one.len() + 3 + two.len()) as u8, 0]);
+        asked.extend(&two);
+        asked.push(OP_DONE);
+        assert_eq!(keyed(DecisionKey::Asked, &page), Some(asked));
         // The triggers: action yes, automatic and parallel no, touch and
-        // collision not known.
-        assert_eq!(decision_key(TRIGGER_ACTION), Some(true));
-        assert_eq!(decision_key(TRIGGER_PARALLEL), Some(false));
-        assert_eq!(decision_key(TRIGGER_AUTOSTART), Some(false));
-        assert_eq!(decision_key(TRIGGER_TOUCH_HERO), None);
-        assert_eq!(decision_key(TRIGGER_COLLISION), None);
+        // collision asked.
+        assert_eq!(decision_key(TRIGGER_ACTION), DecisionKey::Yes);
+        assert_eq!(decision_key(TRIGGER_PARALLEL), DecisionKey::No);
+        assert_eq!(decision_key(TRIGGER_AUTOSTART), DecisionKey::No);
+        assert_eq!(decision_key(TRIGGER_TOUCH_HERO), DecisionKey::Asked);
+        assert_eq!(decision_key(TRIGGER_COLLISION), DecisionKey::Asked);
     }
 
     /// `commands` compiled for a map that carries `big` as a background
@@ -11779,7 +11806,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         compile_page(&mut ctx, commands, None, 0, 0)
             .unwrap()
@@ -12140,7 +12167,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let commands = [
             moving(20, (160, 120), 0, 0, 20, true),
@@ -13741,7 +13768,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let map = Map {
             id: 5,
@@ -13879,7 +13906,7 @@ mod tests {
                 face: None,
                 landings: None,
                 jump: None,
-                decision_key: None,
+                decision_key: DecisionKey::Unknown,
             };
             compile_page(&mut ctx, commands, Some(me), 0, 0)
                 .unwrap()
@@ -13953,7 +13980,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let me = MapEvents::new(map, None);
         let pages = crate::pages::map_pages(&mut ctx, map, &me).unwrap();
@@ -14208,7 +14235,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let page = [note, cmd(ERASE_PICTURE, &[17], ""), face];
         let code = compile_page(&mut ctx, &page, None, 0, 0).unwrap().unwrap();

@@ -573,6 +573,14 @@ bytecode! {
     /// number once for each set that shows it. See `picc_erase_set` in the
     /// runtime's `picture_common.s`.
     OP_PICTURE_ERASE_SET = 0x60 (slot: byte, set: byte);
+
+    /// `ConditionalBranch` 8, "started by the decision key", on a page that
+    /// can start either way —a touch or a collision page—: the cursor goes
+    /// to `destination` unless the event was queued by the action button.
+    /// Only the bottom frame answers yes: a called one is pushed with no key
+    /// in RPG_RT. The other triggers are answered when compiling. See
+    /// `op_if_decision_key` in the runtime's `interpreter_conditions.s`.
+    OP_IF_DECISION_KEY = 0x61 (destination: word);
 }
 
 /// `OP_VEIL`'s kinds: the veil up at its place, moving to it, or down.

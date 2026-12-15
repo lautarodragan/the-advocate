@@ -33,7 +33,8 @@
 use crate::answer::Hex;
 use crate::codes::*;
 use crate::compile::{
-    compile_page, Ctx, Indices, SoundSettings, COND_ACTOR, COND_ACTOR_EQUIPMENT, COND_SWITCH,
+    compile_page, Ctx, DecisionKey, Indices, SoundSettings, COND_ACTOR, COND_ACTOR_EQUIPMENT,
+    COND_SWITCH,
 };
 use crate::fail::{Bad, Result};
 use crate::game::{Command, Game};
@@ -401,7 +402,7 @@ fn body_of(
         face: None,
         landings: s.landings,
         jump: None,
-        decision_key: Some(false),
+        decision_key: DecisionKey::No,
     };
     ctx.losses.enter(Origin::Common(number));
     let code = compile_page(&mut ctx, commands, None, 0, 0);
@@ -720,7 +721,7 @@ pub fn parallel_commons(
                 // index: Vampires Dawn's wolf and bat give the hero one.
                 landings: associations.as_ref(),
                 jump: None,
-                decision_key: Some(false),
+                decision_key: DecisionKey::No,
             };
             ctx.losses.enter(Origin::Common(number));
             let code = compile_page(&mut ctx, &c.commands, None, 0, 0);

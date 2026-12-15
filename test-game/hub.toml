@@ -387,6 +387,11 @@ to = [90, 10, 10, 3]
 [[guide.map]]
 label = "Gate"
 to = [110, 10, 12, 1]
+# Below a touch page that asks whether the decision key started it: a bump
+# says no and the key yes. `tests/test_decision_key.py`.
+[[guide.map]]
+label = "Keys"
+to = [131, 5, 6, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -434,7 +439,8 @@ cases = ["garden", "showcase", "empty-map", "lantern", "big-narrow-map",
          "counter-away", "counter-in", "camera-fast",
          "camera-fast-x", "vault", "vault-allowed-saved",
          "forbidden-and-teleported", "forbidden-and-teleported-same",
-         "parallels", "big-over-a-panorama", "big-over-a-veil"]
+         "parallels", "big-over-a-panorama", "big-over-a-veil", "keys",
+         "keys-call", "keys-mat"]
 
 [[tester.group]]
 label = "Hero and keys"

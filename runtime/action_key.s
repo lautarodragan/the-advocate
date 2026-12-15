@@ -493,6 +493,12 @@ no:
     ; `Game_Map::Update`'s order and not this one. The order here only
     ; decides whose turn toward the hero survives, since there is one at a
     ; time: the last one marked —see `turn_toward_hero.s`—.
+    ;
+    ; And every page queued from here is the decision key's, the touch ones
+    ; in front too: `CheckActionEvent` passes `true` to all three, and
+    ; `ConditionalBranch` 8 asks it. See `mark_waiting`.
+    lda #1
+    sta f:marking_by_key
     jsr try_bump
     lda #1
     sta own_action
@@ -535,6 +541,8 @@ counters:
 off_counter:
     pla                         ; the count, dropped: nothing looks at it
 asked:
+    lda #0
+    sta f:marking_by_key
     ; Whether any queued: the caller only presses here with nobody waiting
     ; —it looked at `waiting_n` first, in `events_tick`—, so the count says
     ; it, without keeping every answer.
