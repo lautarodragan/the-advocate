@@ -1737,20 +1737,26 @@ fn lent_more(
 /// bank with the one without them: see [`no_bigger`].
 fn slots_with_pictures(game: &Game, request: &MapRequest) -> Result<Option<Whole>> {
     let drawn = |w: &Whole| w.objects.as_ref().is_some_and(|o| o.image.0 != 0);
+    let sharing = |w: &Whole| {
+        w.objects.as_ref().is_some_and(|o| o.shared.is_some())
+            && drawn(w)
+            && fits(w, &layouts_for(&w.layers.converted, request))
+    };
     let shared = convert_with(game, request, Mode::Share, None)?;
-    if shared.objects.as_ref().is_some_and(|o| o.shared.is_some())
-        && drawn(&shared)
-        && fits(&shared, &layouts_for(&shared.layers.converted, request))
-    {
-        return Ok(Some(shared));
+    if sharing(&shared) {
+        let done = first_if_unreached(game, request, shared, Mode::Share, sharing)?;
+        return Ok(Some(done));
     }
+    let caching = |w: &Whole| {
+        w.objects.as_ref().is_some_and(|o| o.cache.is_some())
+            && drawn(w)
+            && fits(w, &layouts_for(&w.layers.converted, request))
+            && waiting(w) == 0
+    };
     let cached = convert_with(game, request, Mode::Cache, None)?;
-    if cached.objects.as_ref().is_some_and(|o| o.cache.is_some())
-        && drawn(&cached)
-        && fits(&cached, &layouts_for(&cached.layers.converted, request))
-        && waiting(&cached) == 0
-    {
-        return Ok(Some(cached));
+    if caching(&cached) {
+        let done = first_if_unreached(game, request, cached, Mode::Cache, caching)?;
+        return Ok(Some(done));
     }
     Ok(None)
 }
@@ -1883,7 +1889,10 @@ fn convert_fitting_as_asked(game: &Game, request: &MapRequest) -> Result<Whole> 
     }
     let plain = convert_with(game, request, Mode::Plain, None)?;
     if request.layouts.is_empty() || fits(&plain, &layouts_for(&plain.layers.converted, request)) {
-        return first_if_unreached(game, request, plain);
+        let fitting = |w: &Whole| {
+            request.layouts.is_empty() || fits(w, &layouts_for(&w.layers.converted, request))
+        };
+        return first_if_unreached(game, request, plain, Mode::Plain, fitting);
     }
     let looks = plain.moves.looks;
     // A map that fits no layout **with its pictures** is converted again
@@ -2197,20 +2206,28 @@ fn bands_reached(done: &Whole, end: usize, request: &MapRequest) -> bool {
     end <= BAND_REACH || fits(done, &layouts)
 }
 
-/// `done`, the map with its pictures, or **the same with them first in
-/// the sprite bank** —see [`MapRequest::pictures_first`]— if some are
-/// bands that end past BG2's reach in `done` and first they do not: the
-/// rows of blocks after the hero's go to them, where BG2 reaches them, and
-/// the characters past the first row go after. Only then, so a map whose
-/// bands BG2 already reaches keeps its bank as it was; and only if first
-/// fits a layout and loses nothing `done` did not.
+/// `done`, the map with its pictures converted in `mode`, or **the same
+/// with them first in the sprite bank** —see [`MapRequest::pictures_first`]—
+/// if some are bands that end past BG2's reach in `done` and first they do
+/// not: the rows of blocks after the hero's go to them, where BG2 reaches
+/// them, and the characters past the first row go after. Only then, so a
+/// map whose bands BG2 already reaches keeps its bank as it was; and only
+/// if first is still what the caller took `done` for —`taken`: it fits a
+/// layout, and its slots are shared, or cached with nobody waiting— and
+/// loses nothing `done` did not.
 ///
 /// Vampires Dawn's Tranak, map 126: its title alone went in at tile 192,
 /// 110 tiles, in "+above", whose BG2 reaches the bank's first 256, and the
 /// conversion stopped it in `band_words`; first, it goes in at 64 (taro's
 /// 1, 2026-12-15, in the task
 /// `tranak-shannar-and-the-ice-forest-titles-are-still-not-shown`).
-fn first_if_unreached(game: &Game, request: &MapRequest, done: Whole) -> Result<Whole> {
+fn first_if_unreached(
+    game: &Game,
+    request: &MapRequest,
+    done: Whole,
+    mode: Mode,
+    taken: impl Fn(&Whole) -> bool,
+) -> Result<Whole> {
     let Some(asked) = request.picture.as_ref().filter(|p| p.bands) else {
         return Ok(done);
     };
@@ -2227,14 +2244,10 @@ fn first_if_unreached(game: &Game, request: &MapRequest, done: Whole) -> Result<
         pictures_first: true,
         ..request.clone()
     };
-    let first = convert_with(game, &first_request, Mode::Plain, None)?;
+    let first = convert_with(game, &first_request, mode, None)?;
     let kinds =
         |w: &Whole| -> BTreeSet<&'static str> { w.notes.iter().filter_map(|n| n.loss).collect() };
-    if reached(&first)
-        && (request.layouts.is_empty()
-            || fits(&first, &layouts_for(&first.layers.converted, request)))
-        && kinds(&first).is_subset(&kinds(&done))
-    {
+    if reached(&first) && taken(&first) && kinds(&first).is_subset(&kinds(&done)) {
         return Ok(first);
     }
     Ok(done)
