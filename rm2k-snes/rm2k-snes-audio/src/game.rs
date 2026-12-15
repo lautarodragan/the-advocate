@@ -69,14 +69,20 @@ pub fn find_resource(
     None
 }
 
-/// What a song can be: a MIDI, or a WAV the SPC700 does not play but an
-/// MSU-1 track can come from. In this order the SPC700 asks for it: the
-/// MIDI first, the one thing it can play.
-const TRACK_EXTENSIONS: [&str; 2] = [".mid", ".wav"];
+/// What a song can be: a MIDI, or a WAV or an MP3 the SPC700 does not
+/// play but an MSU-1 track can come from. In this order the SPC700 asks
+/// for it: the MIDI first, the one thing it can play.
+///
+/// The MP3 is RPG Maker 2000 VALUE!'s, whose RPG_RT plays one from
+/// `Music/` as it plays a WAV —Ib's songs are MP3s—; EasyRPG looks for it
+/// last, after the WAV and the MIDI (`MUSIC_TYPES` in its `filefinder.h`).
+/// Desert Nightmare's MP3s are not these: they are outside `Music/`, behind
+/// a `.link.wav`, see `followed_link` in tracks.rs.
+const TRACK_EXTENSIONS: [&str; 3] = [".mid", ".wav", ".mp3"];
 
 /// And in this one the MSU-1 does: the game's own recording first, over
 /// rendering a MIDI of the same song.
-const RECORDING_FIRST: [&str; 2] = [".wav", ".mid"];
+const RECORDING_FIRST: [&str; 3] = [".wav", ".mp3", ".mid"];
 
 impl Game {
     fn dirs(&self) -> Vec<&Path> {
@@ -372,6 +378,46 @@ mod tests {
         .map(|(n, k)| (n.to_string(), k))
         .collect();
         assert_eq!(tracks.unwrap(), expected);
+    }
+
+    /// A song that is an MP3 in `Music/` —RPG Maker 2000 VALUE! plays
+    /// them, and Ib's songs are all but one—: it is a song, with a track
+    /// number like a WAV's, and its MSU-1 track comes from it. A MIDI under
+    /// the same name is still what the SPC700 plays, and the recording
+    /// still wins for the track.
+    #[test]
+    fn an_mp3_in_music_is_a_song_with_its_track() {
+        let root = std::env::temp_dir().join(format!("mp3-{}", std::process::id()));
+        let music = root.join("game").join("Music");
+        std::fs::create_dir_all(&music).unwrap();
+        for n in ["title.mp3", "Clock.MP3", "Clock.mid", "Town.mid"] {
+            std::fs::write(music.join(n), b"").unwrap();
+        }
+        let game = Game {
+            game_dir: root.join("game"),
+            rtp_dir: None,
+            project: Project::from_text(&root, "").unwrap(),
+        };
+        let file =
+            |p: Option<PathBuf>| p.map(|p| p.file_name().unwrap().to_string_lossy().into_owned());
+        let midi = ["title", "Clock", "Town"].map(|n| file(game.song_path(n)));
+        let track = ["title", "Clock", "Town"].map(|n| file(game.track_source(n)));
+        let numbers = game.track_numbers(&[], &[]).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        let some = |s: &str| Some(s.to_string());
+        assert_eq!(
+            midi,
+            [some("title.mp3"), some("Clock.mid"), some("Town.mid")]
+        );
+        assert_eq!(
+            track,
+            [some("title.mp3"), some("Clock.MP3"), some("Town.mid")]
+        );
+        let expected: BTreeMap<String, u8> = [("clock", 1), ("title", 2), ("town", 3)]
+            .into_iter()
+            .map(|(n, k)| (n.to_string(), k))
+            .collect();
+        assert_eq!(numbers, expected);
     }
 
     /// A song with both a MIDI and a WAV under its name: the SPC700 plays

@@ -17,9 +17,10 @@
 //! The audio comes from rendering the MIDI with `fluidsynth` and **the same
 //! SoundFont the samples come from**: the idea is not to change the
 //! arrangement but to stop synthesizing it with eight voices and trimmed
-//! samples. A song that in the game is a WAV —the SPC700 does not play it—
-//! gets a track anyway, decoded with `ffmpeg` like a replacement; and one
-//! that is both, a WAV and a MIDI for the SPC700, gets the WAV's.
+//! samples. A song that in the game is a WAV or an MP3 —the SPC700 plays
+//! neither— gets a track anyway, decoded with `ffmpeg` like a replacement;
+//! and one that is both, a recording and a MIDI for the SPC700, gets the
+//! recording's.
 //!
 //! **Only the tracks of the cartridge's songs are built**: the ones listed
 //! in the `music.json` next to the ROM, with each song's number. A
