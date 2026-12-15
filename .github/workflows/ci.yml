@@ -230,7 +230,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/cores
-          key: cores-${{ runner.os }}-${{ env.SNES9X_COMMIT }}-${{ env.BSNES_COMMIT }}-${{ hashFiles('rm2k-snes/harness/cores/bsnes-wram.patch', 'rm2k-snes/harness/cores/bsnes-frame-skip.patch', 'rm2k-snes/harness/cores/bsnes-display-audit.patch', 'rm2k-snes/harness/cores/bsnes-msu-log.patch') }}
+          key: cores-${{ runner.os }}-${{ env.SNES9X_COMMIT }}-${{ env.BSNES_COMMIT }}-${{ hashFiles('rm2k-snes/harness/cores/bsnes-wram.patch', 'rm2k-snes/harness/cores/bsnes-frame-skip.patch', 'rm2k-snes/harness/cores/bsnes-audio-queue.patch', 'rm2k-snes/harness/cores/bsnes-display-audit.patch', 'rm2k-snes/harness/cores/bsnes-msu-log.patch') }}
 
       - name: Build the libretro cores
         if: steps.cores.outputs.cache-hit != 'true'
@@ -249,6 +249,7 @@ jobs:
           # The frame skip goes only in the plain core: the audited one runs
           # the accurate PPU, which draws every frame whatever it is told.
           git -C bsnes apply "$GITHUB_WORKSPACE/rm2k-snes/harness/cores/bsnes-frame-skip.patch"
+          git -C bsnes apply "$GITHUB_WORKSPACE/rm2k-snes/harness/cores/bsnes-audio-queue.patch"
           make -C bsnes -j"$(nproc)"
           cp bsnes/bsnes_libretro.so ~/cores/
           git -C bsnes checkout -q -- .
@@ -259,6 +260,7 @@ jobs:
           # patches, in the same order, as A Blurred Line's `just audit-core`.
           git -C bsnes apply "$GITHUB_WORKSPACE/rm2k-snes/harness/cores/bsnes-display-audit.patch"
           git -C bsnes apply "$GITHUB_WORKSPACE/rm2k-snes/harness/cores/bsnes-msu-log.patch"
+          git -C bsnes apply "$GITHUB_WORKSPACE/rm2k-snes/harness/cores/bsnes-audio-queue.patch"
           # From clean: bsnes's makefile does not see the headers and files
           # the patches change under its unity objects, so an incremental
           # build links the MSU-1 log's reader without its definition.
