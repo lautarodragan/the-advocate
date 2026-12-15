@@ -61,7 +61,8 @@
 ; under the line the variable says, and follows it: `sw_cursor_moved`
 ; looks at the variable every frame, and a change composes the window's text
 ; again, the lit line over the cursor's pieces —`sw_cursor`—, and puts it
-; up as any change of text, on one frame.
+; up as any change of text, on one frame; or, with its text on the screen,
+; only the lit line and the one it left, each straight to its tiles.
 ;
 ; **A line is composed as a message's**: the background into `text_buf`, the
 ; letters through `msg_letter` —pairs, `\c[n]`, `\V[n]`— with
@@ -165,6 +166,9 @@ SW_PLANES:   .res 1             ; 1: the message's planes were written over
 SW_CUR:      .res 1             ; the slot being composed, $FF none
 SW_LINE:     .res 1             ; and its line
 SW_PRIMED:   .res 1             ; 1: the line has its background and length
+SW_FAST:     .res 1             ; 1: `SW_CUR` composes only `SW_ONLY`'s lines
+SW_ONLY:     .res 2             ; a bit a line, from line 0 in bit 0
+SW_FIRST:    .res 1             ; the one before them, the lit; $FF none
 SW_UPLOAD:   .res 1             ; 1: the line goes up in the next vblank
 SW_UPTILE:   .res 2             ; its first tile, and its cells
 SW_UPCELLS:  .res 2
@@ -800,8 +804,9 @@ none_up:
 ; on: the new one noted, and its text composed again and its rows put up,
 ; as a window shown with other text —fifteen frames from the variable to
 ; the screen for the test game's study, four lines, on both cores,
-; measured on 2026-12-14—. A variable out of the list's lines
-; puts the cursor on none. A8; keeps nothing.
+; measured on 2026-12-14—; or, when the screen already shows its text,
+; only its two lines, in place: `sw_cursor_fast`. A variable out of the
+; list's lines puts the cursor on none. A8; keeps nothing.
 .proc sw_cursor_moved
 .a8
 .i16
@@ -836,6 +841,8 @@ lit:
 .a8
     cmp f:SW_RECS + R_LIT, x
     beq next
+    jsl f:sw_cursor_fast        ; its two lines, in place?
+    bcs next
     sta f:SW_RECS + R_LIT, x
     lda #1
     sta f:SW_RECS + R_DIRTY, x
@@ -865,6 +872,169 @@ next:
 done:
     rts
 .endproc
+.endif
+
+.if ::SW_LISTS
+.pushseg
+.segment "FAR4"                 ; FAR3 is nearly full on Zounds'
+; A list's cursor moved, and the screen shows its text in the tiles it was
+; composed to, with nothing else under way: only the line the cursor goes
+; to, first, and the one it left, without it, composed again straight into
+; those tiles, a line a vblank. The rows on the screen do not change, so
+; nothing is read or put up. The whole text, as before, took the notebook
+; of Zounds' common event 41 thirteen frames from the press to the cursor
+; on its new line, six of them with the cursor on none: its five lines
+; went up one by one in place —it has no free run of tiles, `sw_place`—,
+; and the read and put after them (2026-12-15, taro's report in the task
+; zounds-the-notebook-window-flickers-clashes-with-messages-and-leaves-its-cursor).
+; Now the new line shows first: for the frames the old one takes, both
+; have the cursor.
+;
+; It moved again while those two were composed: the lines still to do, the
+; one under way —its tiles are the old ones still— and the new two.
+;
+; The cursor's new line, from 1, in A; the slot `SW_SLOT`, its record at
+; X. The carry set if it took it, and noted it in `R_LIT`; clear, and A and
+; X as they came, for the whole text. A8.
+.proc sw_cursor_fast
+.a8
+.i16
+    pha
+    lda f:SW_CUR
+    cmp f:SW_SLOT
+    bne idle
+    lda f:SW_FAST
+    beq whole                   ; its whole text under way
+    lda f:SW_PRIMED
+    beq lines
+    lda f:SW_LINE               ; the one under way, again
+    jsr mark
+    lda #0
+    sta f:SW_PRIMED
+    bra lines
+idle:
+    cmp #$FF
+    bne whole                   ; another window's text under way
+    lda f:SW_MAPDIRTY
+    bne whole                   ; a screen to put up
+    lda f:SW_RECS + R_DIRTY, x
+    bne whole
+    lda f:SW_RECS + R_SUSED, x
+    beq whole                   ; none of its text on the screen
+    lda f:SW_RECS + R_BASE, x
+    cmp f:SW_RECS + R_SBASE, x
+    bne whole                   ; not the screen's tiles
+    lda f:SW_SLOT
+    sta f:SW_CUR
+    lda #1
+    sta f:SW_FAST
+    lda #0
+    sta f:SW_PRIMED
+    sta f:SW_ONLY
+    sta f:SW_ONLY + 1
+lines:
+    lda f:SW_RECS + R_LIT, x    ; the one it leaves, without the cursor
+    beq none_left
+    dec a
+    jsr mark
+none_left:
+    pla
+    sta f:SW_RECS + R_LIT, x
+    dec a                       ; 0, none, is $FF: no first
+    sta f:SW_FIRST
+    sec
+    rtl
+whole:
+    pla
+    clc
+    rtl
+
+; Line A in `SW_ONLY`. A8; keeps X.
+mark:
+    phx
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    tax
+    lda f:line_bits, x
+    ora f:SW_ONLY
+    sta f:SW_ONLY
+    sep #$20
+.a8
+    plx
+    rts
+.endproc
+
+; `sw_compose`'s, with `SW_CUR` on: 0 if it composes its whole text; 1 and
+; the line in `SW_LINE` if `sw_cursor_fast` left lines to do, the lit one
+; first; 2 when they are done, and `SW_CUR` none. A8; keeps nothing.
+.proc sw_only_line
+.a8
+.i16
+    lda f:SW_FAST
+    beq whole
+    lda f:SW_PRIMED
+    bne one                     ; a line under way
+    lda f:SW_FIRST
+    cmp #$FF
+    beq lowest
+    pha
+    lda #$FF
+    sta f:SW_FIRST
+    pla
+    bra take
+lowest:
+    rep #$20
+.a16
+    lda f:SW_ONLY
+    beq done
+    ldx #0
+find:
+    lsr a
+    bcs found
+    inx
+    bra find
+found:
+    txa
+    sep #$20
+.a8
+take:
+    sta f:SW_LINE
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    tax
+    lda f:line_bits, x
+    eor #$FFFF
+    and f:SW_ONLY
+    sta f:SW_ONLY
+    sep #$20
+.a8
+one:
+    lda #1
+    rtl
+done:
+    sep #$20
+.a8
+    lda #0
+    sta f:SW_FAST
+    lda #$FF
+    sta f:SW_CUR
+    lda #2
+    rtl
+whole:
+    lda #0
+    rtl
+.endproc
+
+line_bits:
+    .repeat SW_LINES_MAX, i
+    .word 1 << i
+    .endrepeat
+.assert SW_LINES_MAX <= 16, error, "a list's lines do not fit in `SW_ONLY`"
+.popseg
 .endif
 
 ; The rows this screen takes, `RD_NOW`: the ones a change touched inside the
@@ -1612,10 +1782,21 @@ found:
     sta f:SW_RECS + R_DIRTY, x
     sta f:SW_LINE
     sta f:SW_PRIMED
+.if ::SW_LISTS
+    sta f:SW_FAST               ; whole
+.endif
     lda f:SW_V
     sta f:SW_CUR
     jsr sw_place
 going:
+.if ::SW_LISTS
+    jsl f:sw_only_line          ; a list's cursor moved: its two lines
+    beq whole
+    dec a
+    beq a_line
+    jmp top                     ; done
+whole:
+.endif
     lda f:SW_CUR
     jsr sw_rec_of
     lda f:SW_LINE
