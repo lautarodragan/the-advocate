@@ -25,7 +25,8 @@
 
 ; `ChangeSpriteAssociation`: the actor and the index of the graphic in the
 ; map's table, the same one that move command 34 of a route resolves. See
-; OP_ACTOR_SPRITE in events.py.
+; OP_ACTOR_SPRITE in the `ChangeSpriteAssociation` arm of rm2k-snes-events'
+; `compile.rs`.
 ;
 ; The `ResetGraphic()` that RM2k does to the `Game_Player` is the `jsr
 ; pick_hero_graphic` down here, and it only runs if the one that changed is

@@ -102,8 +102,8 @@ FAR_ITEMS      = .loword(far_items)
 ; with an amount below zero; adding them does not. It travels in the save
 ; and is cleared with the inventory.
 FAR_ITEM_USAGE = .loword(far_item_usage)
-; And the random state: a sixteen-bit xorshift, the same as `random_next` in
-; events.py, seeded on reset. It goes here and not in the direct page
+; And the random state: a sixteen-bit xorshift, `random_next` in
+; variables.s, seeded on reset. It goes here and not in the direct page
 ; because the direct page ended up at 258 of 256 when that was tried;
 ; randomness is asked for rarely and the port does not notice.
 FAR_RANDOM     = .loword(far_random)
@@ -263,8 +263,8 @@ FAR_TEXT_LAYER = .loword(far_text_layer)
 FAR_TEXT_LAYER_END = .loword(far_text_layer_end)
 
 ; And which skills each actor knows, since 2026-09-21: one bit per (actor,
-; skill) pair, with the slot the converter gave each pair —see
-; `SKILL_SLOT` in events.py—. It starts with what the LDB says for the
+; skill) pair, with the slot the converter gave each pair —see `skills` in
+; rm2k-snes-events' `indices.rs`—. It starts with what the LDB says for the
 ; initial level, which `initial_skills_set` copies on reset, `ChangeSkills`
 ; sets and clears it, and it travels in the save. How many bytes it takes is
 ; said by `SKILL_BYTES`, and the converter stops if they go past 256. It

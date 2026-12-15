@@ -419,8 +419,7 @@ fn triggerable(trigger: i32) -> bool {
 ///
 /// The animation types with a fixed direction are the `fixed_*` of
 /// `rpg::EventPage::AnimType`, plus `spin`, which turns on its own and does
-/// not obey either. The whole rule is also next to `TURN` in the
-/// converter's events.py, which the converter's side cites.
+/// not obey either.
 ///
 /// **A page without commands does not turn**: `ScheduleForegroundExecution`
 /// returns on an empty list before `SetFacing`. Until 2026-10-16 it did

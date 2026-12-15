@@ -152,7 +152,7 @@ ROUTE_GFX_MAX = {route_gfx_max}
 ; `OP_MESSAGE` names: the lines in the low three bits, the
 ; auto-close of `\\^` in bit 3 and how many `\\|` pauses it carries in
 ; the high nibble. And how long each pause lasts, which is 61 frames
-; and not 60: see PAUSE_FRAMES in events.py.
+; and not 60: see PAUSE_FRAMES in rm2k-snes-mapdata's engine.rs.
 HEADER_LINES        = ${HEADER_LINES:02X}
 HEADER_AUTOCLOSE = ${HEADER_AUTO_CLOSE:02X}
 PAUSE_FRAMES        = {PAUSE_FRAMES}
@@ -160,7 +160,7 @@ PAUSE_FRAMES        = {PAUSE_FRAMES}
 ; variable: whether the write asks for the page refresh. The
 ; converter resolves it by looking at which variables this map's
 ; page conditions look at; VAR_SLOT is the highest slot. See
-; VAR_REFRESH in events.py: without this half of
+; VAR_REFRESH in rm2k-snes-events' compile.rs: without this half of
 ; Lashe City ran at 30 frames.
 VAR_REFRESH = ${VAR_REFRESH:02X}
 VAR_SLOT     = ${VAR_SLOT_MAX:04X}
@@ -168,7 +168,7 @@ ANIM_ENTRY = {ANIM_ENTRY_BYTES}
 ANIM_SOUND   = {ANIM_SOUND}
 ANIM_FLASH = {ANIM_SCREEN_FLASH}
 ; The flags of `KeyInputProc`, which go in the flags byte of
-; OP_KEY. See `op_key` in rom/src/interpreter_keys_and_waits.s.
+; OP_KEY. See `op_key` in runtime/interpreter_keys_and_waits.s.
 KEY_WAIT       = ${KEY_WAIT:02X}
 KEY_DIRS       = ${KEY_DIRS:02X}
 KEY_DECISION = ${KEY_DECISION:02X}
@@ -190,7 +190,7 @@ KEY_VALUE_DOWN       = {key_value_down}
 ; `picture_maps`.
 PICTURE_OBJ_STRIDE = {OBJ_SIDE}
 PICTURE_ROW_STRIDE = {picture_row_stride}
-; The rain: see OP_WEATHER in events.py.
+; The rain: see runtime/rain.s, which has the why.
 RAIN_DROPS_MAX = {rain_drops_max}
 RAIN_DROPS_0 = {rain_drops_0}
 RAIN_DROPS_1 = {rain_drops_1}
@@ -202,13 +202,14 @@ WEATHER_RAIN  = {WEATHER_RAIN}
 ; And the sandstorm's type: see sandstorm.s.
 WEATHER_SAND  = {WEATHER_SAND}
 ; The inventory: one byte per item of the LDB and RM2k's cap. See
-; OP_ITEM in events.py.
+; the `ChangeItems` arm of rm2k-snes-events' compile.rs.
 ITEMS_N       = {ITEMS_N}
 ITEM_MAX      = {ITEM_MAX}
 ; The variables: how many slots this ROM carries —at least one,
 ; because a zero length would close the save table—, the ControlVars
 ; operand classes the ROM distinguishes, the sum, and the random
-; seed. See 'RM2k's variables' in events.py.
+; seed. See `variables` in rm2k-snes-events' indices.rs, and the
+; `ControlVars` arm of its compile.rs.
 VARIABLES_N   = {variables_n}
 VAR_ADD       = {VAR_ADD}
 VAR_VARIABLE  = {VAR_VARIABLE}
@@ -216,21 +217,21 @@ VAR_RANDOM    = {VAR_RANDOM}
 VAR_OTHER     = {VAR_OTHER}
 ; Class 6, a character's coordinates: the target goes like that of
 ; OP_ROUTE —0 the hero, the event's index plus one— and the other
-; operand says which coordinate. See VAR_CHARACTER in events.py.
+; operand says which coordinate. See VAR_CHARACTER in
+; rm2k-snes-events' compile.rs.
 VAR_CHARACTER = {VAR_CHARACTER}
 CHARACTER_X   = {CHARACTER_X}
 CHARACTER_Y   = {CHARACTER_Y}
 ; Class 5, an actor's HP, SP or their maximums: `a` is the actor and
-; `b` which. See VAR_ACTOR in events.py.
+; `b` which. See VAR_ACTOR in rm2k-snes-events' compile.rs.
 VAR_ACTOR     = {VAR_ACTOR}
-; The high bits of each OP_CELL_TEST write. See CELL_Y in
-; events.py.
+; The high bits of each OP_CELL_TEST write: y instead of x, and
+; the refresh. See `op_cell_test` in runtime/interpreter_cells.s.
 CELL_Y        = ${CELL_Y:04X}
 CELL_REFRESH = ${CELL_REFRESH:04X}
 RANDOM_SEED   = ${RANDOM_SEED:04X}
 ; And the one for the encounters' randomness, which is a different
-; one on purpose: walking doesn't advance the map's randomness. See
-; ENC_SEED in events.py.
+; one on purpose: walking doesn't advance the map's randomness.
 ENC_SEED      = ${ENC_SEED:04X}
 TIMER_SET_VAR = {TIMER_SET_VAR}
 TIMER_SLOT    = ${TIMER_SLOT:04X}
@@ -281,8 +282,9 @@ TRIGGER_TOUCHES_HERO = {TRIGGER_TOUCH_HERO}
 ; The event's touch: the hero touching it, or it walking into him.
 TRIGGER_COLLISION  = {TRIGGER_COLLISION}
 TRIGGER_PARALLEL   = {TRIGGER_PARALLEL}
-; How many frames a one-cell step lasts. It comes from events.py and
-; not from a computation in the ROM.
+; How many frames a one-cell step lasts, sixteen pixels at two a
+; frame: FRAMES_PER_CELL in rm2k-snes-mapdata's engine.rs, and
+; not a computation in the ROM.
 FRAMES_PER_CELL = {FRAMES_PER_CELL}
 ; A route's highest frequency, which is where commands 30 and 31
 ; cap. The lowest is capped by the ROM at 1, like RM2k; what
@@ -302,15 +304,15 @@ TINT_NEUTRAL = {NEUTRAL_TINT}
 ; The teleport fade: the ticks from the jump's, which already
 ; darkens, to the first live one, and of those the ramp is 24 going
 ; down and 24 going up. The map is loaded on tick {FADE_RAMP}, in the black.
-; These numbers and the table below come from the fade constants of
-; tools/port/events.py.
+; These numbers and the table below are the fade's in
+; rm2k-snes-mapdata's engine.rs: `FADE_TOTAL` says why 68.
 FADE_TOTAL      = {FADE_TOTAL}
 FADE_RAMP       = {FADE_RAMP}
 FADE_LOAD       = {FADE_RAMP}
 BRIGHTNESS_MAX  = {BRIGHTNESS_MAX}
 ; The teleport transitions the ROM does with the mosaic and with
-; the cut; any other is the fade. See `ChangeScreenTransitions` in
-; tools/port/events.py.
+; the cut; any other is the fade. See the `ChangeScreenTransitions`
+; arm of rm2k-snes-events' compile.rs.
 TRANSITION_MOSAIC = {TRANSITION_MOSAIC}
 TRANSITION_CUTOFF  = {TRANSITION_CUT}
 ; The Y'CbCr luminance weights, which are the ones RM2k saturates
