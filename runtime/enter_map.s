@@ -630,8 +630,10 @@ LOAD_DEFER: .res 1
 ; the decompressor, so nothing reads one moved without the other: the
 ; animations' clock, `ticks` minus `frozen_ticks`, stays where it was.
 ;
-; Only between the decompressor's commands —`LZ2_BODY` with `polls`—, which
-; is most of a load; and only when the fade goes on black after the load:
+; Only between the decompressor's commands —`LZ2_BODY` with `polls`, and
+; `LZ2_BODY_MSU`'s for the streams in the `.msu`— and between the blocks of
+; the samples of the song the map turns on —`load_poll_if`—, which is most
+; of a load; and only when the fade goes on black after the load:
 ; not with the cut, nor with the screen erased by an event, which end the
 ; fade on the load's tick and have no black ticks to give. **It leaves the
 ; last black tick to the loop**, which on it does whatever the tail and the
@@ -791,6 +793,21 @@ frozen_done:
     lda f:LOAD_COUNTS
     inc a
     sta f:LOAD_COUNTS
+out:
+    rtl
+.endproc
+
+; `load_poll` from a loop of the load that is not the decompressor's —the
+; song's samples, which `song_ensure` uploads whole, a block at a time—:
+; only while the load polls and a vblank went by. Keeps X and Y; clobbers A.
+.proc load_poll_if
+.a8
+    lda f:LOAD_POLL
+    beq out
+    lda f:boot_frames
+    cmp f:LOAD_FRAME
+    beq out
+    jsl f:load_poll
 out:
     rtl
 .endproc

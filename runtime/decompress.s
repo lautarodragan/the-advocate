@@ -326,12 +326,7 @@ sought:
     pha                         ; 1,s: the command's length, minus one
     sep #$20
 .a8
-    lda f:LZ2_BANK
-    cmp #^GRID_HIGH
-    bne in_7e
-    jmp lz2_msu_7f
-in_7e:
-    jmp lz2_msu_7e
+    jml lz2_msu_dispatch        ; which body: out of bank 1, see there
 .endproc
 
 ; Seeks the `.msu` to unit X of the region and waits for the port to have
@@ -421,10 +416,17 @@ in_rom:
 
 ; `LZ2_BODY` reading the stream from `MSU_DATA`. Same frame, same exit; X is
 ; free inside, and it leaves with X at $FFFF.
-.macro LZ2_BODY_MSU exit
+.macro LZ2_BODY_MSU exit, polls
 cmd:
     sep #$20
 .a8
+.ifnblank polls
+    lda f:boot_frames           ; as `LZ2_BODY`'s
+    cmp f:LOAD_FRAME
+    beq same_frame
+    jsl f:load_poll
+same_frame:
+.endif
     lda f:MSU_DATA
     cmp #$E0
     bcs length
@@ -563,6 +565,43 @@ ready:
 .proc lz2_msu_7f
     LZ2_BODY_MSU ^GRID_HIGH
 .endproc
+
+; Which of the four bodies a stream from the `.msu` goes to: by its bank,
+; and polling while a load inside a fade counts its frames as black ticks
+; —`LOAD_POLL`, see `load_poll` in enter_map.s—, as `lz2_decompress` sends
+; the ROM's. Here and not in `lz2_msu` so that bank 1, the tightest of the
+; cartridge that needs the MSU-1, pays four bytes for the choice instead of
+; fourteen; the frame is the same, and so is the exit.
+.pushseg
+.segment "FAR4"
+.proc lz2_msu_dispatch
+.a8
+.i16
+    lda f:LOAD_POLL
+    bne polled
+    lda f:LZ2_BANK
+    cmp #^GRID_HIGH
+    bne in_7e
+    jml lz2_msu_7f
+in_7e:
+    jml lz2_msu_7e
+polled:
+    lda f:LZ2_BANK
+    cmp #^GRID_HIGH
+    bne polled_7e
+    jmp lz2_msu_poll_7f
+polled_7e:
+    jmp lz2_msu_poll_7e
+.endproc
+
+.proc lz2_msu_poll_7e
+    LZ2_BODY_MSU ^GRID, polls
+.endproc
+
+.proc lz2_msu_poll_7f
+    LZ2_BODY_MSU ^GRID_HIGH, polls
+.endproc
+.popseg
 .endif
 
 ; X and A of the stream that field Y of the map record points to: its address
