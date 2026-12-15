@@ -2546,6 +2546,29 @@ mod tests {
         assert!(source.contains("call_stack: .res CALL_LEVELS * CALL_ENTRY"));
     }
 
+    /// A jump's carried tail, the same: the compiler gives no tail longer
+    /// than the buffer the runtime declares for it, `TAIL_BUF`.
+    #[test]
+    fn the_carried_tail_s_cap_is_the_runtime_s() {
+        let path = rm2k_project::suite::runtime().join("decompress.s");
+        let source = std::fs::read_to_string(&path).unwrap();
+        let line = source
+            .lines()
+            .find(|l| l.starts_with("TAIL_MAX "))
+            .unwrap_or_else(|| panic!("{} no longer says TAIL_MAX", path.display()));
+        assert_eq!(
+            line.split('=')
+                .nth(1)
+                .unwrap()
+                .split(';')
+                .next()
+                .unwrap()
+                .trim(),
+            rm2k_snes_bytecode::events::TAIL_MAX.to_string()
+        );
+        assert!(source.contains("TAIL_BUF:     .res TAIL_MAX"));
+    }
+
     #[test]
     fn identical_pages_and_routes_are_stored_once() {
         let mut pages = vec![

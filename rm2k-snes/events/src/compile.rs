@@ -1262,8 +1262,11 @@ pub fn judged_page(
     let done = page(ctx, commands, map_events, base, depth, &mut at);
     ctx.jump = jump;
     match done {
-        Ok(code) => {
+        Ok(mut code) => {
             whole_instructions(&code).map_err(|bad| (Stop::Fatal(bad), None))?;
+            if depth == 0 {
+                teleport_tails(&mut code);
+            }
             Ok(code)
         }
         Err(Stop::Cannot) => {
@@ -4464,6 +4467,75 @@ fn whole_instructions(code: &[u8]) -> Result<()> {
     }
 }
 
+/// What a `Teleport`'s tail may hold: the opcodes that read nothing of the
+/// page but their own operands and go on to the next instruction —no
+/// destination, nothing that keeps a place in the page but its cursor and a
+/// move route's own commands—. Those are what the load can carry alone,
+/// copied where the whole bytecode would have been decompressed: the
+/// runtime's `code_carry_before`. Anything else after a jump —a branch, a
+/// choice, a battle with its handlers— leaves the tail at 0 and the whole
+/// bytecode carried, as before. A list and not a rule over the operands'
+/// names, so that a new opcode is carried whole until someone looks at it.
+const TAIL_STRAIGHT: &[u8] = &[
+    OP_SWITCH,
+    OP_VAR,
+    OP_DELAY,
+    OP_TINT,
+    OP_FLASH,
+    OP_FLASH_SCREEN,
+    OP_SHAKE,
+    OP_ROUTE,
+    OP_WAIT_ROUTES,
+    OP_PLACE,
+    OP_MESSAGE,
+    OP_MESSAGE_OPTIONS,
+    OP_FACE,
+    OP_BGM,
+    OP_FADE_BGM,
+    OP_SOUND,
+    OP_PICTURE,
+    OP_PICTURE_MOVE,
+    OP_PICTURE_ERASE,
+    OP_TRANSITION,
+    OP_ERASE_SCREEN,
+    OP_SHOW_SCREEN,
+    OP_PANORAMA,
+    OP_WEATHER,
+    OP_HERO_VISIBLE,
+    OP_CALL,
+];
+
+/// Each `Teleport`'s `tail` in a finished page: how many bytes follow it up
+/// to and with the page's `OP_DONE`, when they are only [`TAIL_STRAIGHT`]
+/// instructions and no more than [`TAIL_MAX`]; 0 otherwise. Over the whole
+/// page, once nothing in it moves any more: Desert Nightmare's doors are
+/// `EraseScreen`, `Wait`, `Teleport`, `ShowScreen`, and the load carried the
+/// whole bytecode of the map left for that `ShowScreen`.
+fn teleport_tails(code: &mut [u8]) {
+    let jumps: Vec<usize> = instructions(code)
+        .filter(|&at| code[at] == OP_TELEPORT || code[at] == OP_TELEPORT_FACING)
+        .collect();
+    for at in jumps {
+        let after = at + instruction_size(code, at);
+        code[after - 1] = straight_tail(code, after);
+    }
+}
+
+/// The tail that starts at `from`: see [`teleport_tails`].
+fn straight_tail(code: &[u8], from: usize) -> u8 {
+    let mut at = from;
+    while at < code.len() && at - from < TAIL_MAX {
+        if code[at] == OP_DONE {
+            return (at + 1 - from) as u8;
+        }
+        if !TAIL_STRAIGHT.contains(&code[at]) {
+            return 0;
+        }
+        at += instruction_size(code, at);
+    }
+    0
+}
+
 /// The offset of each instruction of already compiled code.
 pub fn instructions(code: &[u8]) -> impl Iterator<Item = usize> + '_ {
     let mut at = 0;
@@ -6373,6 +6445,8 @@ fn command(
             out.extend(usize_word(dest)?);
             out.extend(word(q(1))?);
             out.extend(word(q(2))?);
+            // The tail, once the page is whole: see `teleport_tails`.
+            out.push(0);
             Ok(out)
         }
         // The hero's location into three variables, and the jump to whatever
@@ -8886,6 +8960,37 @@ mod tests {
     }
 
     #[test]
+    fn a_jump_s_tail_is_the_straight_run_that_ends_its_page() {
+        // Desert Nightmare's door: what follows the jump is a `ShowScreen`
+        // and the page's end, three bytes the load carries alone.
+        let jump = cmd(TELEPORT, &[7, 1, 2], "");
+        let door = [
+            cmd(ERASE_SCREEN, &[0], ""),
+            cmd(WAIT, &[2], ""),
+            jump.clone(),
+            cmd(SHOW_SCREEN, &[0], ""),
+        ];
+        let code = on_a_map(&door).unwrap();
+        let at = instructions(&code)
+            .find(|&i| code[i] == OP_TELEPORT)
+            .unwrap();
+        assert_eq!(code[at + 7], 3);
+        assert_eq!(&code[at + 8..], [OP_SHOW_SCREEN, TRANSITION_FADE, OP_DONE]);
+        // Something that is not on the list after it —here another jump—:
+        // 0, and the whole bytecode is carried; the second has its own.
+        let code = on_a_map(&[jump.clone(), jump.clone()]).unwrap();
+        assert_eq!((code[7], code[15]), (0, 1));
+        // And a run longer than the buffer: 0 too. Thirteen switches are
+        // 52 bytes.
+        let on = cmd(CONTROL_SWITCHES, &[0, 11, 11, 0], "");
+        let mut long = vec![jump.clone()];
+        long.extend(std::iter::repeat(on.clone()).take(13));
+        assert_eq!(on_a_map(&long).unwrap()[7], 0);
+        long.truncate(12);
+        assert_eq!(on_a_map(&long).unwrap()[7], 45);
+    }
+
+    #[test]
     fn erasing_the_event_after_a_jump_is_nothing() {
         // After the jump "this event" is 0 —`OnMapChange`— and
         // `CommandEraseEvent` does nothing; before it, it would erase, which
@@ -8894,7 +8999,7 @@ mod tests {
         let jump = cmd(TELEPORT, &[7, 1, 2], "");
         assert_eq!(
             on_a_map(&[jump.clone(), erase.clone()]).unwrap(),
-            [OP_TELEPORT, 1, 0, 1, 0, 2, 0, OP_DONE]
+            [OP_TELEPORT, 1, 0, 1, 0, 2, 0, 1, OP_DONE]
         );
         // Before it, and as an event's own, it is no longer nothing: see the
         // next test.
@@ -8910,7 +9015,7 @@ mod tests {
             let jump = cmd(TELEPORT, &[183, 4, 37, rm2k], "");
             assert_eq!(
                 on_a_map(&[jump]).unwrap(),
-                [OP_TELEPORT_FACING, direction, 1, 0, 4, 0, 37, 0, OP_DONE],
+                [OP_TELEPORT_FACING, direction, 1, 0, 4, 0, 37, 0, 1, OP_DONE],
                 "facing {rm2k}"
             );
         }
@@ -8921,7 +9026,7 @@ mod tests {
         for parameters in [&[183, 4, 37, 0][..], &[183, 4, 37], &[183, 4, 37, 5]] {
             assert_eq!(
                 on_a_map(&[cmd(TELEPORT, parameters, "")]).unwrap(),
-                [OP_TELEPORT, 1, 0, 4, 0, 37, 0, OP_DONE],
+                [OP_TELEPORT, 1, 0, 4, 0, 37, 0, 1, OP_DONE],
                 "{parameters:?}"
             );
         }
@@ -10011,7 +10116,10 @@ mod tests {
             &mut Songs::default(),
             &|_| Some(300),
         );
-        assert_eq!(code.unwrap(), [OP_TELEPORT, 44, 1, 12, 0, 34, 0, OP_DONE]);
+        assert_eq!(
+            code.unwrap(),
+            [OP_TELEPORT, 44, 1, 12, 0, 34, 0, 1, OP_DONE]
+        );
     }
 
     #[test]
@@ -13712,7 +13820,21 @@ mod tests {
                 me.clone(),
                 &[cmd(TELEPORT, &[7, 1, 2], ""), call_page(2, 1)]
             ),
-            [OP_TELEPORT, 1, 0, 1, 0, 2, 0, OP_SWITCH, 9, 0, 1, OP_DONE]
+            [
+                OP_TELEPORT,
+                1,
+                0,
+                1,
+                0,
+                2,
+                0,
+                5,
+                OP_SWITCH,
+                9,
+                0,
+                1,
+                OP_DONE
+            ]
         );
         // A page the map does not have, or an event left out of the table:
         // as before, nothing and pasted.

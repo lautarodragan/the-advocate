@@ -905,6 +905,7 @@ route_done:
     beq none
     jsr ends_after_jump
     bcs none
+    jsl f:tail_take             ; a short tail is carried alone: see there
     rep #$20
 .a16
     lda code_ptr
@@ -1101,6 +1102,8 @@ done:
 .proc code_carry_after
 .a8
 .i16
+    jsl f:tail_put              ; only the tail was carried: see there
+    bcs none
     rep #$20
 .a16
     lda f:CARRY_MAP
@@ -1126,6 +1129,156 @@ none:
 .a8
     rtl
 .endproc
+
+; --- a short tail, carried alone --------------------------------------------
+;
+; Most pages that go on after a jump go on for a few bytes: Desert
+; Nightmare's doors are `EraseScreen`, a sound, `Wait`, `Teleport`,
+; `ShowScreen`, and Vampires Dawn's turn a few switches on after theirs.
+; Carrying them as above decompressed the whole bytecode of the map left,
+; inside the load and with the screen erased, to run that `ShowScreen`.
+; The compiler knows which bytes follow
+; each `Teleport` up to the page's end when they are a straight run, no
+; branch nor anything else that reads the page beyond its own operands, and
+; gives their length in the jump's last operand —`teleport_tails` in
+; rm2k-snes-events—. `op_teleport` notes it, with the page and the cursor
+; it is for —`teleport_tail`—; `code_carry_before`, with the old map still
+; loaded, copies those bytes to `TAIL_BUF` if the foreground page is still
+; there —`tail_take`—; and `code_carry_after` puts them where they would
+; have been decompressed —`tail_put`—, so the page goes on with the same
+; pointer and cursor as when it was carried whole.
+;
+; `CARRY_MAP` still says the map left, and `CODE_CARRY` holds only those
+; bytes of its bytecode: whatever decompresses it again —`back_to_map`
+; after the menu, the shop, the slots or a battle, and `fg_resume` when a
+; save made by that page is loaded— writes the whole stream, the same bytes
+; in the same places. Only at the bottom of the call stack, as
+; `ends_after_jump`: a page inside a call returns to its caller, which may
+; be anywhere in the bytecode.
+.pushseg
+.segment "FARBSS"
+TAIL_MAX = 48                   ; the compiler's, `TAIL_MAX` in rm2k-snes-bytecode
+TAIL_PTR:     .res 3            ; the page the last `Teleport` was on
+TAIL_CUR:     .res 2            ; the cursor after it
+TAIL_LEN:     .res 1            ; and its tail, or 0
+TAIL_PENDING: .res 1            ; the bytes `TAIL_BUF` holds for this load, or 0
+TAIL_BUF:     .res TAIL_MAX
+.popseg
+
+.pushseg
+.segment "FAR4"
+; From `op_teleport`, with Y at the jump's tail: it is noted with the page
+; and the cursor after it, which is where Y is left. Any page's jump goes
+; through here —a parallel's too—, so `tail_take` checks the foreground is
+; still where the note says before trusting it. A8, I16; keeps X.
+.proc teleport_tail
+.a8
+.i16
+    lda [code_ptr], y
+    iny
+    sta f:TAIL_LEN
+    rep #$20
+.a16
+    tya
+    sta f:TAIL_CUR
+    lda code_ptr
+    sta f:TAIL_PTR
+    sep #$20
+.a8
+    lda code_ptr + 2
+    sta f:TAIL_PTR + 2
+    rtl
+.endproc
+
+; From `code_carry_before`, with the old map still loaded and the
+; foreground page about to be carried: if its cursor is right after the
+; jump `teleport_tail` noted, at the bottom of the call stack and in the
+; map's WRAM, its tail goes to `TAIL_BUF` and `TAIL_PENDING` says how long
+; it is. The note is used once. A8, I16; clobbers X and Y.
+.proc tail_take
+.a8
+.i16
+    lda #0
+    sta f:TAIL_PENDING
+    lda f:TAIL_LEN
+    beq out
+    lda f:call_depth
+    bne out
+    lda code_ptr + 2
+    cmp #^GRID_HIGH
+    bne out                     ; in the cartridge: it does not move
+    cmp f:TAIL_PTR + 2
+    bne out
+    rep #$20
+.a16
+    lda code_ptr
+    cmp f:TAIL_PTR
+    bne out_16
+    lda ev_cur
+    cmp f:TAIL_CUR
+    bne out_16
+    tay
+    sep #$20
+.a8
+    ldx #0
+copy:
+    lda [code_ptr], y
+    sta f:TAIL_BUF, x
+    iny
+    inx
+    txa
+    cmp f:TAIL_LEN
+    bne copy
+    sta f:TAIL_PENDING
+    bra out
+out_16:
+    sep #$20
+.a8
+out:
+    lda #0
+    sta f:TAIL_LEN
+    rtl
+.endproc
+.assert TAIL_MAX < 256, error, "tail_take counts the tail in a byte"
+
+; From `code_carry_after`: with carry set if this load carried only a tail,
+; now put where `code_carry_before` moved the page —`code_ptr` plus the
+; cursor—, and with carry clear if the whole bytecode has to be
+; decompressed as before. A carry that ended in none, `CARRY_MAP` at
+; $FFFF, drops it. A8, I16; clobbers X and Y.
+.proc tail_put
+.a8
+.i16
+    lda f:TAIL_PENDING
+    beq whole
+    rep #$20
+.a16
+    lda f:CARRY_MAP
+    cmp #$FFFF
+    sep #$20
+.a8
+    beq whole
+    ldy ev_cur
+    ldx #0
+copy:
+    lda f:TAIL_BUF, x
+    sta [code_ptr], y
+    iny
+    inx
+    txa
+    cmp f:TAIL_PENDING
+    bne copy
+    lda #0
+    sta f:TAIL_PENDING
+    sec
+    rtl
+whole:
+    lda #0
+    sta f:TAIL_PENDING
+    clc
+    rtl
+.endproc
+.popseg
 
 ; Each block's caps come from the reservation in far_ram.s and the converter
 ; enforces them when compressing: if either side moves on its own, the build
