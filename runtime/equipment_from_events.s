@@ -91,6 +91,11 @@ ready:
     rts
 .endproc
 
+; The three skill routines live in `FAR4`, as `param_change`: bank 1 is
+; short, and they are entered with `jsl` from the interpreter and its
+; conditions and touch nothing of this bank.
+.pushseg
+.segment "FAR4"
 ; `ChangeSkills`: the slot of the (actor, skill) pair and whether it is
 ; learned. It is setting or clearing its bit in `FAR_SKILL`: `LearnSkill` does
 ; nothing if it was already known and `UnlearnSkill` nothing if it was not,
@@ -161,6 +166,7 @@ put:
 .a8
     rts
 .endproc
+.popseg
 
 ; The skill bits set to what the LDB says each actor knows at their initial
 ; level: the converter's `skill_initial` table copied into `FAR_SKILL`. It runs at
