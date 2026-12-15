@@ -300,7 +300,13 @@ continues_off:
     ora #FLAG_AUTO
     sta ev_flags, x
     inc auto_n
-    jsr mark_waiting            ; still autostart: the mark comes back
+    ; And no mark here: the one it had stays —`FLAG_WAIT` was kept above—,
+    ; and one it did not have comes from `wait_autostart`, on the next
+    ; frame's events, which is `Game_Event::CheckEventAutostart`:
+    ; `RefreshPage` schedules nothing. Marking it here started a page made
+    ; active by another's last command **in that page's frame**, before a
+    ; parallel common event of the next could turn it off again: the test
+    ; game's vespers, map 147. Until 2026-12-15 it did.
     bra no_auto
 no_wins_one_auto:
     ; The winner is not autostart, so the event **stops** waiting. It is
@@ -579,22 +585,26 @@ no_pages:
 .a8
 .i16
     ; The pending refresh, before everything: it is when `Game_Map::Update`
-    ; looks at `GetNeedRefresh`. The variables' first: see `var_settle`.
-    jsl f:var_settle
-    lda refresh
-    ora refresh_frame           ; or one from inside the command loop, which
-    beq no_refresh              ; did the short pass and left this one owed
-    stz refresh
-    stz refresh_frame
-    jsr page_routes             ; which also rebuilds each event's `FLAG_AUTO`:
-                                ; the active page changed
-.ifdef posed_groups
-    jsl f:group_refresh         ; and the groups whose leader's page came or
-.endif                          ; went: posed.s
-no_refresh:
+    ; looks at `GetNeedRefresh`.
+    jsr refresh_owed
     ; The parallel common events, which in `Game_Map::Update` go before the
     ; map's events —`UpdateCommonEvents`, then `UpdateMapEvents`—.
     jsl f:compar_tick + FAST
+.if ::COMPAR_N <> 0
+    ; And what they wrote, refreshed before the map's events look at their
+    ; pages: each interpreter's `Update` ends with `if
+    ; (Game_Map::GetNeedRefresh()) Game_Map::Refresh();`, a parallel common
+    ; event's too. Until 2026-12-15 it waited for the next frame, and an
+    ; autostart page whose switch a parallel common event had just turned off
+    ; was still marked below and ran: the test game's vespers, map 147.
+    ; Only on a frame one of them ran —`compar_saved`, which `compar_tick`
+    ; clears and the first that runs sets—, so the frames where none did pay
+    ; a load and a branch.
+    lda f:compar_saved
+    beq no_common
+    jsr refresh_owed
+no_common:
+.endif
     ; `Game_Event::CheckEventAutostart`, which hangs off
     ; `Game_Event::UpdateNextMovementAction` —`game_event.cpp:409`— and that is
     ; why it runs in here: every event with an active autostart page is left
@@ -615,6 +625,26 @@ no_auto:
     ; text box open and with another page in progress, which is exactly what
     ; it exists for.
     jmp parallel_tick
+.endproc
+
+; The refresh owed, if any: `Game_Map::Refresh` when `GetNeedRefresh`. The
+; variables' first: see `var_settle`. Twice a frame from `map_events`.
+.proc refresh_owed
+.a8
+.i16
+    jsl f:var_settle
+    lda refresh
+    ora refresh_frame           ; or one from inside the command loop, which
+    beq no_refresh              ; did the short pass and left this one owed
+    stz refresh
+    stz refresh_frame
+    jsr page_routes             ; which also rebuilds each event's `FLAG_AUTO`:
+                                ; the active page changed
+.ifdef posed_groups
+    jsl f:group_refresh         ; and the groups whose leader's page came or
+.endif                          ; went: posed.s
+no_refresh:
+    rts
 .endproc
 
 ; One frame of the foreground interpreter, from the main loop:
