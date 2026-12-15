@@ -292,11 +292,7 @@ fn split_map(map: &Map) -> Result<(Value, Option<String>)> {
 }
 
 /// The two layers as one number per tile, `width` per line: a `.tiles`.
-///
-/// Public so that whoever makes a map's layers some other way —from a text
-/// sketch, say— writes them in the very shape `pack` reads back, instead of
-/// with a second writer of the format.
-pub fn grid(w: usize, h: usize, lower: &[i16], upper: &[i16]) -> String {
+fn grid(w: usize, h: usize, lower: &[i16], upper: &[i16]) -> String {
     let mut s = format!(
         "# {w}x{h}, {} tiles per layer\n\
          # The two tile layers, in reading order: one id per tile, {w} per line.\n\
