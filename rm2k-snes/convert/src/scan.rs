@@ -356,15 +356,28 @@ fn weather_reach(
 /// page of a map the timer reaches starts with it running. A `CallEvent` to
 /// a common event walks its commands in place.
 ///
-/// It is an approximation, and **it can only fail by leaving a map without
-/// digits**, which then do not show: which page runs depends on switches
-/// nobody knows here. That is what `never` is for: the maps the game says
-/// the timer never runs in although a page takes it there —`[graphics]
-/// timer_never_runs_in`, each with its reason—. And `stays`, the maps it
-/// does run in but the walk does not carry it out of —`[graphics]
-/// timer_stays_in`—: their pages start with it stopped. A hub of the story
-/// needs it, because the walk follows every cutscene that leaves it, and
-/// from ABL's Paradise (108) that is the rest of the game.
+/// It is an approximation, and **it fails both ways**, because which page
+/// runs with the timer running depends on switches nobody knows here: by
+/// **too many maps**, following a `Teleport` that never happens while it
+/// runs, and by **too few**, taking a stop inside a branch that is not
+/// taken as if it always ran. A map left without digits does not show
+/// them; one with them for nothing costs a sprite palette. That is what
+/// `never` is for: the maps the game says the timer never runs in although
+/// a page takes it there —`[graphics] timer_never_runs_in`, each with its
+/// reason—. And `stays`, the maps it does run in but the walk does not
+/// carry it out of —`[graphics] timer_stays_in`—: their pages start with it
+/// stopped. A hub of the story needs it, because the walk follows every
+/// cutscene that leaves it, and from ABL's Paradise (108) that is the rest
+/// of the game.
+///
+/// **Looking at the pages' switches does not mend it** —measured over ABL
+/// on 2026-12-15, the task `the-timer-s-reach-does-not-look-at-switches` in
+/// the-advocate-work—: a page whose condition names a switch nothing turns
+/// on while the timer runs, skipped, still let it reach both 66 and 108 by
+/// other doors, and lost most of the maps it does run in, whose pages look
+/// at switches the story turned on long before it started. What a switch
+/// says is a question about the order of things in time, which a walk
+/// without time cannot answer.
 ///
 /// **And the maps with a counter**, which draws a variable with the same
 /// digits: a page that calls one of `counters` asks for them whether the
