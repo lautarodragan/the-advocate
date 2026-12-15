@@ -1088,10 +1088,40 @@ pub fn run_requests(
         }
     });
     took.extend(timed.into_iter().map(|t| t.into_inner().unwrap()));
-    results
-        .into_iter()
-        .map(|r| r.into_inner().unwrap().unwrap())
-        .collect()
+    every_map_that_stops(
+        results
+            .into_iter()
+            .map(|r| r.into_inner().unwrap().unwrap())
+            .collect(),
+    )
+}
+
+/// The answers, or a stop that names **every** map that stopped, each in a
+/// line of its own and the first as the stop's first line: all of them were
+/// converted, so saying only the first left a game with many such maps a
+/// build per map to find them —Unterwegs in Düsterburg's, at five minutes
+/// a build—. The ones that went through are already in the cache.
+pub fn every_map_that_stops<T>(results: Vec<Result<T>>) -> Result<Vec<T>> {
+    let mut answers = Vec::new();
+    let mut stops: Vec<String> = Vec::new();
+    for r in results {
+        match r {
+            Ok(a) => answers.push(a),
+            // A map's ChipSet variants are requests of their own, and stop
+            // with the map's own words: said once.
+            Err(e) if stops.contains(&e.message) => {}
+            Err(e) => stops.push(e.message),
+        }
+    }
+    match stops.len() {
+        0 => Ok(answers),
+        1 => Err(Stop::new(stops.remove(0))),
+        n => Err(Stop::new(format!(
+            "{}\n{n} maps stop in all; the others:\n{}",
+            stops[0],
+            stops[1..].join("\n")
+        ))),
+    }
 }
 
 /// A page as the converter keeps it: the compiler's record, with what it
@@ -2218,6 +2248,29 @@ pub fn write_adeleine(dir: &Path, maps: &[MapInfo]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two maps that stop are both named, the first in the stop's first
+    /// line; one alone says only itself, and none hands back the answers.
+    #[test]
+    fn every_map_that_stops_is_named() {
+        let stop = |m: &str| Err(Stop::new(m));
+        let both = every_map_that_stops(vec![
+            Ok(1),
+            stop("map 200: wally: too many tiles"),
+            Ok(3),
+            stop("map 216: wally: too many tiles"),
+            stop("map 216: wally: too many tiles"),
+        ])
+        .unwrap_err()
+        .message;
+        assert_eq!(
+            both,
+            "map 200: wally: too many tiles\n2 maps stop in all; the others:\nmap 216: wally: too many tiles"
+        );
+        let one = every_map_that_stops(vec![Ok(1), stop("map 200: x")]).unwrap_err();
+        assert_eq!(one.message, "map 200: x");
+        assert_eq!(every_map_that_stops(vec![Ok(1), Ok(2)]).unwrap(), vec![1, 2]);
+    }
 
     /// A page with pattern 2, mid-step, facing down, of each animation
     /// type: RM2k draws it on that pattern only with a fixed graphic (4)
