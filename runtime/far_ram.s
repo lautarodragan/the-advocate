@@ -673,11 +673,12 @@ BAF_HAS   = $04             ; the slot is taken
 ; other: see `ba_show_hidden`.
 BAF_HIDDEN = $08
 
-; The three results and the commands, in the order of the battle's model.
+; The three results and the commands, in the order of `VICTORY`… and
+; `COMMAND_*` in `rm2k-snes-battle`'s `screen.rs`.
 BA_VICTORY = 0
 BA_ESCAPE_R = 1
 BA_DEFEAT   = 2
-; And the fourth, which the model does not have: a troop page's
+; And the fourth, which `screen.rs` does not have: a troop page's
 ; `TerminateBattle`, EasyRPG's `BattleResult::Abort`. It is the index of
 ; `OP_BATTLE`'s fourth destination, past the handlers.
 BA_ABORT_R  = 3
@@ -688,7 +689,7 @@ BA_ITEM     = 3
 BA_SKILL = 4
 ; No action, since 2026-10-12: one a condition does not let act, or whose
 ; action a condition took away —`Game_BattleAlgorithm::None`—. Nobody gives
-; it as a command; see `battle_states.s`. It is the model's `COMMAND_NONE`.
+; it as a command; see `battle_states.s`.
 BA_NONE     = 5
 ; The screen modes. **The order
 ; matters**: more than one place asks `cmp #BA_M_MESSAGE / bcs` to say
@@ -748,15 +749,15 @@ BA_PARAM_MAX = 999
 BA_SKILL_TYPE_SWITCH = 3
 ; The five scopes of `rpg::Skill::Scope`, which is what `skill_scope` carries.
 ; Only `enemy` and `ally` ask for a target when chosen; for the other three
-; the scope decides it: see `skill_targets` in `rm2k-snes-battle`.
+; the scope decides it, as `Skill::vExecute` walks them.
 BA_SCOPE_ENEMY      = 0
 BA_SCOPE_ENEMIES = 1
 BA_SCOPE_ONE        = 2
 BA_SCOPE_ALLY       = 3
 BA_SCOPE_PARTY      = 4
 ; An enemy action that is not a skill: the basic attack, in `eacc_skill`, and
-; what `ba_enemy_action` answers when it has none left. See `enemy_action`
-; in `rm2k-snes-battle`.
+; what `ba_enemy_action` answers when it has none left. See
+; `actions_of_enemy` in `rm2k-snes-battle`.
 BA_EACC_ATTACK = $FF
 BA_EACC_NOTHING = $FE
 BA_EACC_NO_EFFECTIVE = $80      ; the `eacc_weight` bit

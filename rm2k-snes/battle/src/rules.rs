@@ -7,10 +7,7 @@
 //! is cut is declared where it is cut**: an enemy action the battle does not
 //! do drops out of the list instead of being done wrong.
 
-use crate::db::{
-    self, Db, ITEM_MEDICINE, ITEM_SPECIAL, ITEM_WEAPON, SCOPE_ALLY, SCOPE_ENEMY, SKILL_NORMAL,
-    SKILL_SWITCH,
-};
+use crate::db::{self, Db, ITEM_MEDICINE, ITEM_SPECIAL, SKILL_NORMAL, SKILL_SWITCH};
 use crate::fail::{Bad, Result};
 use ditto::schema::{Actor, Item, Skill};
 use rm2k_rules::actor;
@@ -19,7 +16,7 @@ use rm2k_rules::actor;
 /// it knows— are RM2k's and not this battle's: they live in `rm2k-rules`,
 /// and the ones the other stages reach through this crate are re-exported.
 pub use rm2k_rules::actor::{
-    initial_equipment, learned_skills, level_learned, level_of, points, EQUIPMENT_SLOTS, PARAM_MAX,
+    initial_equipment, learned_skills, level_learned, level_of, points, EQUIPMENT_SLOTS,
 };
 
 /// How many actions an enemy can carry: the console weighs them in a list
@@ -37,20 +34,6 @@ const ACTION_KIND_SKILL: i32 = 1;
 const ACTION_BASIC_ATTACK: i32 = 0;
 const ACTION_CONDITION_ALWAYS: i32 = 0;
 
-/// Division rounding toward minus infinity: `i64::div_floor` is not
-/// stable yet. RM2k's formulas are C++ and truncate, and on every value
-/// they meet here the two agree but one, where the floor is wanted —see
-/// `hit_rate_by_agility`—; where truncating matters —a negative effect
-/// halved— the caller truncates and says so.
-pub fn floor_div(a: i64, b: i64) -> i64 {
-    let q = a / b;
-    if (a % b != 0) && ((a < 0) != (b < 0)) {
-        q - 1
-    } else {
-        q
-    }
-}
-
 /// A curve of the actor at `level` —without it, the starting one—, by its
 /// name: [`actor::curve_at`], and no if there is no such curve or no such
 /// level in it.
@@ -60,29 +43,6 @@ pub fn param_of(actor: &Actor, which: &str, level: Option<i64>) -> Result<i64> {
     let level = level.unwrap_or_else(|| level_of(actor));
     actor::curve_at(values, level)
         .ok_or_else(|| Bad::new(format!("there is no level {level} in a curve")))
-}
-
-/// Attack, defense, spirit and agility: the level's plus what the
-/// equipment adds, clamped ([`actor::with_equipment`]). Without `level`,
-/// the starting one; an item the database lacks is a no.
-pub fn equipped_params(
-    db: &Db,
-    actor: i32,
-    equipment: &[i32],
-    level: Option<i64>,
-) -> Result<[i64; 4]> {
-    let a = db.actor(actor)?;
-    let mut base = [0; 4];
-    for (b, which) in base.iter_mut().zip(actor::EQUIPPED) {
-        *b = param_of(a, which, level)?;
-    }
-    let mut items = Vec::new();
-    for &item in equipment {
-        if item != 0 {
-            items.push(db.item(item)?);
-        }
-    }
-    Ok(actor::with_equipment(base, items))
 }
 
 /// Whether this battle knows how to offer this skill: of type `normal` or
@@ -135,14 +95,6 @@ pub fn weapons_allow(db: &Db, skill: &Skill, equipment: &[i32]) -> Result<bool> 
     Ok(rm2k_rules::skill::weapons_allow(skill, &attributes, &held))
 }
 
-/// Whether choosing it asks for whom: only the single-target ones
-/// —`enemy` and `ally`— and not a switch one, which
-/// `Scene_Battle::AssignSkill` records on the one using it.
-pub fn needs_target(skill: &Skill) -> bool {
-    skill.r#type.to_i32() != SKILL_SWITCH
-        && matches!(skill.scope.to_i32(), SCOPE_ENEMY | SCOPE_ALLY)
-}
-
 /// `EnemyAi::IsSkillEffectiveOn` for a living target without states: one
 /// that targets enemies always is; one that targets its own side, only if
 /// it touches HP, SP or one of the four parameters, or shifts the rank of
@@ -159,18 +111,6 @@ pub fn skill_works_alone(skill: &Skill) -> bool {
         || skill.affect_spirit
         || skill.affect_agility
         || (skill.affect_attr_defence && skill.attribute_effects.iter().any(|&a| a))
-}
-
-/// The skills this actor knows that the battle can offer, in the order the
-/// menu puts them: `LearnSkill` sorts by number.
-pub fn skills_of(db: &Db, actor: i32, level: Option<i64>) -> Result<Vec<i32>> {
-    let mut out = Vec::new();
-    for s in learned_skills(db.actor(actor)?, level) {
-        if skill_usable(db.skill(s)?) {
-            out.push(s);
-        }
-    }
-    Ok(out)
 }
 
 /// What the actor's skill command is called: `Game_Actor::GetSkillName`,
@@ -235,22 +175,6 @@ pub fn command_names(db: &Db, actor: i32) -> Result<[String; 5]> {
     Ok(names)
 }
 
-/// What attacking costs with this equipment: `CalculateWeaponSpCost`, the
-/// weapon's `sp_cost` —only the first slot, and never the armor's, even
-/// if it carries one—.
-pub fn weapon_sp_of(db: &Db, equipment: &[i32]) -> Result<i64> {
-    let Some(&weapon) = equipment.first() else {
-        return Ok(0);
-    };
-    if weapon == 0 {
-        return Ok(0);
-    }
-    Ok(match db.items.get(&weapon) {
-        Some(item) if item.r#type.to_i32() == ITEM_WEAPON => item.sp_cost as i64,
-        _ => 0,
-    })
-}
-
 /// The critical hit chance the battle rolls against, as a whole
 /// percentage: `GetCriticalHitChance` times a hundred and truncated, which
 /// is what `Algo::CalcCriticalHitChance` does. `own` is the battler's
@@ -276,28 +200,6 @@ pub fn critical_percent(own: Option<i32>, bonus: i32) -> i64 {
 /// `critical_hit`.
 pub fn actor_critical_own(actor: &Actor) -> Option<i32> {
     actor.critical_hit.then_some(actor.critical_hit_chance)
-}
-
-/// What the weapons add to an actor's critical hit: the highest
-/// `critical_hit` of the weapons it has equipped —`ForEachEquipment` with
-/// weapons and without armor, in `Game_Actor::GetCriticalHitChance`—. Only
-/// the first two slots can hold one, and the second only with
-/// `two_weapon`.
-pub fn weapon_critical_bonus(db: &Db, equipment: &[i32]) -> i32 {
-    equipment
-        .iter()
-        .filter_map(|id| db.items.get(id))
-        .filter(|item| item.r#type.to_i32() == ITEM_WEAPON)
-        .map(|item| item.critical_hit)
-        .fold(0, i32::max)
-}
-
-/// An actor's critical hit with this equipment: see [`critical_percent`].
-pub fn actor_critical(db: &Db, actor: i32, equipment: &[i32]) -> Result<i64> {
-    Ok(critical_percent(
-        actor_critical_own(db.actor(actor)?),
-        weapon_critical_bonus(db, equipment),
-    ))
 }
 
 /// Whether the item removes the dead state: the first of its `state_set`.
@@ -327,27 +229,16 @@ pub fn item_usable_in_battle(item: &Item) -> bool {
         && (revives(item) || !item.ko_only)
 }
 
-/// Whether a medicine takes effect on its target, given whether it is
-/// standing: the two exits of `Item::vExecute` with no effect —a `ko_only`
-/// one on one standing— and `Game_Battler::UseItem`'s —one that does not
-/// revive on a fallen one—. The `actor_set` is [`item_usable_by`].
-pub fn medicine_applies(item: &Item, standing: bool) -> bool {
-    if standing {
-        !item.ko_only
-    } else {
-        revives(item)
-    }
-}
-
 /// The skill a special item casts in battle, if this battle offers it:
 /// `Game_Party::IsItemUsable` of a `special` item in battle, which asks
 /// `Algo::IsSkillUsable` of its skill —a `normal` one always, a `switch`
 /// one with `occasion_battle`, `teleport` and `escape` never—; RM2k3's
 /// `subskill` is not here, like everywhere else in this battle. It costs no
 /// SP —`Skill::vStart` spends the item instead—, so the cost does not
-/// matter. Whether the actor giving the command can use it is
-/// [`item_usable_by`], and that RPG_RT also asks for some actor of the party
-/// who can act and use it is that same actor, who is giving the command.
+/// matter. Whether the actor giving the command can use it is the item's
+/// `actor_set` —`Game_Actor::IsItemUsable`—, which the console looks at, and
+/// that RPG_RT also asks for some actor of the party who can act and use it
+/// is that same actor, who is giving the command.
 pub fn item_skill_in_battle(db: &Db, item: &Item) -> Option<i32> {
     if item.r#type.to_i32() != ITEM_SPECIAL {
         return None;
@@ -373,17 +264,6 @@ pub fn item_skill_on_the_map(db: &Db, item: &Item) -> Option<i32> {
 /// `actor_set` lets use it, which the console looks at.
 pub fn item_in_battle(db: &Db, item: &Item) -> bool {
     item_usable_in_battle(item) || item_skill_in_battle(db, item).is_some()
-}
-
-/// `Game_Actor::IsItemUsable`: whether actor `actor` of the database can
-/// use the item, by its `actor_set`. A set shorter than the actor's number
-/// says yes: the editor does not write the actors past the last one it
-/// unchecked.
-pub fn item_usable_by(item: &Item, actor: i64) -> bool {
-    usize::try_from(actor - 1)
-        .ok()
-        .and_then(|k| item.actor_set.get(k).copied())
-        .unwrap_or(true)
 }
 
 /// One action of an enemy's list: its rating, the skill or `None` for
@@ -466,7 +346,7 @@ pub fn troop_exp(db: &Db, troop: i32) -> Result<i64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{critical_percent, floor_div};
+    use super::critical_percent;
 
     /// The numbers are easyrpg's, worked out apart in single precision:
     /// the ones that are not the integers they look like are the point.
@@ -485,13 +365,5 @@ mod tests {
         assert_eq!(critical_percent(None, 12), 11, "0.12 is a hair under too");
         assert_eq!(critical_percent(Some(10), 25), 34);
         assert_eq!(critical_percent(Some(30), 10), 13);
-    }
-
-    #[test]
-    fn floor_div_rounds_down() {
-        assert_eq!(floor_div(7, 2), 3);
-        assert_eq!(floor_div(-7, 2), -4);
-        assert_eq!(floor_div(7, -2), -4);
-        assert_eq!(floor_div(-8, 2), -4);
     }
 }

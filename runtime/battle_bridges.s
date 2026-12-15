@@ -10,9 +10,9 @@
 ; that applies.
 ;
 ; The rules —damage, hit, critical, variance, turn order, escape— come from
-; easyrpg-player and are written twice: here and in `rm2k-snes-battle`,
-; which is what lets `abl/tests/rpgmaker/test_battle.py`, in the-advocate-ports, predict the exact
-; number each HP will have. The screen is text, on black.
+; easyrpg-player, and each routine says from which function; a game's tests
+; hold them to RM2k's rules, written in their harness. The screen is text,
+; on black.
 ;
 ; **The battle code does not live in bank 0**: it is about two kilobytes and
 ; bank 0 had three hundred bytes left. It lives in `FAR2` —see the header of

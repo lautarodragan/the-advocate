@@ -267,8 +267,8 @@ fn for_readers(t: &Geometry, bs: &Geometry) -> String {
         ("BA_MSG_ROW1", bs.n("BA_MSG_ROW1")),
         ("BA_PAGE_MSG_ROW0", bs.n("BA_PAGE_MSG_ROW0")),
         ("BA_PAGE_MSG_COL", bs.n("BA_PAGE_MSG_COL")),
-        // The battle model's commands and outcomes, as its requests and
-        // answers carry them: see `simulate.rs` in rm2k-snes-battle.
+        // The battle's commands and outcomes, as the console numbers them:
+        // see `screen.rs` in rm2k-snes-battle.
         ("COMMAND_ATTACK", bs.n("COMMAND_ATTACK")),
         ("COMMAND_DEFEND", bs.n("COMMAND_DEFEND")),
         ("COMMAND_ITEM", bs.n("COMMAND_ITEM")),

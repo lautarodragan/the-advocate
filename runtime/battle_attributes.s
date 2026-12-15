@@ -3,9 +3,8 @@
 ; --- the attributes ---------------------------------------------------------
 ;
 ; What a weakness or a resistance does to a hit: easyrpg's
-; `ApplyAttributeMultiplier`, RM2k 2000's path, and the model's
-; `attributes::apply` in `rm2k-snes-battle`, which is where each rule is
-; explained. In short: of the attributes the hit carries, the best rate of the
+; `ApplyAttributeMultiplier`, RM2k 2000's path —in `attribute.cpp`—: of the
+; attributes the hit carries, the best rate of the
 ; target's rank among the physical ones and the best among the magical ones;
 ; the effect goes through each kind there is, physical first —
 ; `magical * (physical * effect / 100) / 100`—. A normal attack carries its
@@ -515,8 +514,8 @@ done:
 .endproc
 
 ; `affect_attr_defence` on `BA_MTGT`, after the four parameters, as
-; `Skill::vExecute` and the model's `skill_on` in `rm2k-snes-battle`, which
-; is where the rule is explained: for each attribute of skill `BA_MSKILL`,
+; `Skill::vExecute`, with `CanShiftAttributeRate` and `ShiftAttributeRate`:
+; for each attribute of skill `BA_MSKILL`,
 ; in database order, if the target's shift can still move —a step weaker on
 ; one it targets as an enemy, a step more resistant on an ally, never past
 ; one step—, a roll against the hit rate in `BA_S0`, and the step if it comes

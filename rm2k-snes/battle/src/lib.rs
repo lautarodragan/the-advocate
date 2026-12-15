@@ -1,9 +1,10 @@
 //! An RPG Maker 2000 game's battle, as a Super Nintendo cartridge carries
 //! it: experience and level per actor, and each map's random encounters,
-//! as tables; the battle's model —which skills, actions and items it
+//! as tables; and the battle's model —which skills, actions and items it
 //! offers, what a troop gives— and its text screen, as data the rest of
-//! the conversion writes; and the battle itself, played turn by turn with
-//! the console's randomness, for whoever compares a console against it.
+//! the conversion writes. The battle itself is played only by the console:
+//! until 2026-12-15 this crate also played it in Rust, `simulate.rs`, which
+//! went once only its own tests played it.
 //!
 //! It reads the game from a Ditto dump —see [`game`] and [`db`]— and what
 //! the cartridge decided from a request. The tables come out as two pieces
@@ -17,13 +18,11 @@ pub mod db;
 pub mod encounters;
 pub mod experience;
 pub mod fail;
-pub mod field;
 pub mod fit;
 pub mod game;
 pub mod model;
 pub mod rules;
 pub mod screen;
-pub mod simulate;
 pub mod stage;
 pub mod states;
 
