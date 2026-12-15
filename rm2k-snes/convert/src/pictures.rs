@@ -1487,6 +1487,7 @@ impl ForMap {
             cells: self.cells.clone(),
             palettes: self.palettes,
             lend: self.lend.clone(),
+            bands: self.images.iter().any(|i| i.band.is_some()),
         }
     }
 }

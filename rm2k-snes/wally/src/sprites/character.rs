@@ -205,6 +205,18 @@ pub fn block_tile(block: usize) -> usize {
     (block / 4) * 64 + (block % 4) * 4
 }
 
+/// The block the bank's `k`-th slot goes in when `rows` rows of blocks
+/// after the first are kept for the pictures —`MapRequest::pictures_first`
+/// in the crate's `map`—: the first row's four as always, the hero's block 0
+/// among them, and the rest past the rows kept. With none kept, `k`.
+pub fn slot_block(k: usize, rows: usize) -> usize {
+    if k < 4 {
+        k
+    } else {
+        k + 4 * rows
+    }
+}
+
 /// The nearest colour of `palette` to `color`, the first one on a tie.
 ///
 /// Nearest as it looks, in CIE Lab, and not by the luma distance the merges
@@ -225,6 +237,15 @@ pub fn nearest(palette: &[Color], color: Color) -> Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The first row's four blocks stay; the rest go past the rows kept.
+    #[test]
+    fn the_slots_past_the_first_row_go_after_the_rows_kept() {
+        let blocks: Vec<usize> = (0..7).map(|k| slot_block(k, 2)).collect();
+        assert_eq!(blocks, [0, 1, 2, 3, 12, 13, 14]);
+        assert_eq!(block_tile(slot_block(4, 2)), 192);
+        assert!((0..40).all(|k| slot_block(k, 0) == k));
+    }
 
     /// A sheet whose character 0 draws `colors` colours in blocks.
     fn sheet(colors: u8) -> Picture {

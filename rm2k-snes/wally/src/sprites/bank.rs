@@ -2,7 +2,8 @@
 //! poses the cartridge carries for each character that changes pose.
 
 use crate::sprites::character::{
-    block_tile, character_palette, nearest, pose_tiles, sheet, Key, Sheets, OBJ_ROW, SPRITE_POSES,
+    block_tile, character_palette, nearest, pose_tiles, sheet, slot_block, Key, Sheets, OBJ_ROW,
+    SPRITE_POSES,
 };
 use crate::sprites::fail::{Bad, Result};
 use crate::sprites::split::{PaletteOf, Split};
@@ -58,7 +59,9 @@ pub struct Bank {
 
 /// The bank that goes to VRAM: one pose per slot. `characters` are the
 /// characters that need a palette, in the order they are handed out;
-/// `slots` get a block of sixteen tiles each, in that order.
+/// `slots` get a block of sixteen tiles each, in that order, past the
+/// `kept` rows of blocks the pictures go in when they go first —see
+/// [`slot_block`]—.
 ///
 /// **Palettes are not decided here**: they come in `split`. Here only each
 /// colour's index inside its own is built; a colour that is not in the
@@ -69,6 +72,7 @@ pub fn build_characters(
     characters: &[Key],
     slots: &[SlotPose],
     split: &Split,
+    kept: usize,
 ) -> Result<Bank> {
     let mut colors: Colors = HashMap::new();
     for key in characters {
@@ -110,7 +114,8 @@ pub fn build_characters(
 
     let mut tiles: Vec<u8> = Vec::new();
     let mut place = Vec::with_capacity(slots.len());
-    for (block, s) in slots.iter().enumerate() {
+    for (k, s) in slots.iter().enumerate() {
+        let block = slot_block(k, kept);
         let key = (s.charset.clone(), s.index);
         let (lookup, mapping) = &colors[&key];
         let palette = split
