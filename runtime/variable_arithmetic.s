@@ -13,6 +13,12 @@
 VAR_MULTIPLY = 3
 VAR_DIVIDE   = 4
 
+; In FAR4, not with its neighbours: bank 1 is the tightest of the test
+; game's `lint` cartridge, which did not link with it there; every caller
+; reaches it with a `jsl`, and its tables with long reads, so the bank is
+; anyone's.
+.segment "FAR4"
+
 ; A16: an RM2k variable's number. Returns its slot in A16 and the carry
 ; clear, or the carry set if no page of the game names it and so it has
 ; none —then A is whatever—. A binary search of `var_numbers`, the numbers
@@ -70,6 +76,8 @@ none:
     sec
     rtl
 .endproc
+
+.segment "FAR"
 
 ; A16: what the variable had; `temp + 2`: the operand; `temp + 1`: the
 ; operation, VAR_MULTIPLY, VAR_DIVIDE or the modulo, with VAR_REFRESH on top.
