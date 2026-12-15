@@ -1428,6 +1428,7 @@ low:
 .proc pic_oam
 .a8
 .i16
+    jsl f:pic_under
     ldx #$0000
     bra test
 each:
@@ -1471,6 +1472,101 @@ test:
 map:
     rtl
 .endproc
+
+; **Under a message without its window**, a game's own box: in RPG_RT
+; the message window is above every picture, and a transparent message
+; (`MessageOptions`' first field) writes its letters over a picture drawn
+; as its box. Here the pictures are objects of priority 3, in front of the
+; letters, which are BG2 priority 1; a window with its background masks
+; the objects on its lines, but one without it does not —what is under it
+; shows—, so the box covered the letters: Zounds' notebook, a note's
+; description over `Zounds_Dialogue_4` (2026-12-15, the task
+; zounds-the-notebook-window-flickers-clashes-with-messages-and-leaves-its-cursor).
+; So while one is up, the objects of a picture that fall on its lines go
+; under the letters: priority 1 in mode 3, behind BG2 priority 1 and in
+; front of the map's BG1 priority 0; and 2 in mode 1, where BG2 priority 1
+; is in front of it and the map's priority 0 behind it. An object is on the
+; lines if any of its 32 rows could be: one on the window's edge goes under
+; the map's layer above on its rows off it.
+;
+; `PIC_UNDER`: $80 while such a window is up, which `pic_draw` puts in the
+; attributes it keeps on the stack —bit 7, the vertical flip, which no
+; picture uses— so that each object asks only then; `PIC_UNDER_PRI`, the
+; priority; and `PIC_UNDER_Y`, the first line an object may start on to
+; touch the window. A8.
+PIC_UNDER_ROWS = TEXT_WINDOW_ROWS * 8 + 31
+.pushseg
+.segment "FARBSS"
+PIC_UNDER:     .res 1
+PIC_UNDER_PRI: .res 1
+PIC_UNDER_Y:   .res 2
+.popseg
+.pushseg
+.segment "FAR4"                 ; FAR is full on the test game's `lint`
+.proc pic_under
+.a8
+.i16
+    lda #0
+    sta f:PIC_UNDER
+    lda msg_open
+    beq done
+    lda f:MSG_PLACE
+    bit #MSG_BARE
+    beq done
+    and #MSG_WHERE
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    asl a                       ; four bytes a position: `place_rows`
+    tax
+    lda f:place_rows, x         ; the window's first line
+    and #$00FF
+    sec
+    sbc #31
+    sta f:PIC_UNDER_Y
+    sep #$20
+.a8
+    lda f:BIG_FLAGS
+    lsr a                       ; BIG_ON: a big picture is mode 1 too
+    bcs mode_1
+    lda f:PANO_WAS1
+    beq mode_3
+mode_1:
+    lda #$20                    ; mode 1
+    bra mode
+mode_3:
+    lda #$10
+mode:
+    sta f:PIC_UNDER_PRI
+    lda #$80
+    sta f:PIC_UNDER
+done:
+    rtl
+.endproc
+
+; The attributes in A, with `PIC_UNDER`'s bit, for the object at `obj_y`:
+; on the window's lines, under its letters; off them, as ever. A8.
+.proc pic_under_object
+.a8
+    and #$7F
+    pha
+    rep #$20
+.a16
+    lda obj_y
+    sec
+    sbc f:PIC_UNDER_Y
+    cmp #PIC_UNDER_ROWS
+    sep #$20
+.a8
+    pla
+    bcs off
+    and #$CF
+    ora f:PIC_UNDER_PRI
+off:
+    rtl
+.endproc
+.popseg
 
 ; In an object's tile word, the bit that makes it an 8x8 object: see
 ; `picture_tables` in rm2k-snes-mapdata, and `SMALL_BIT` in the converter's
@@ -1550,6 +1646,7 @@ still:
     eor #$07
     asl a
     eor #$30
+    ora f:PIC_UNDER             ; a message without its window up
     pha
     ; The stack: 1 the attributes, 2 how many are left, 3 the objects, 5
     ; the base, 7 the slot.
@@ -1591,6 +1688,8 @@ object:
     sep #$20
 .a8
     lda 1, s
+    bmi under                   ; `pic_under`
+attr:
     ora obj_attr
     sta obj_attr
     rep #$20
@@ -1608,6 +1707,9 @@ size:
     sta obj_big
     jsl f:emit_object_far + FAST
     bra object
+under:
+    jsl f:pic_under_object
+    bra attr
 done:
     pla
     pla
