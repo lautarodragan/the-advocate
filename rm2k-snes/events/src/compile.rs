@@ -1172,8 +1172,8 @@ fn loop_waits(commands: &[Command], start: usize) -> bool {
 
 /// Whether the loop that starts at `start` has a way out in its body: a
 /// `BreakLoop` that lands past its `EndLoop` —one inside an inner loop ends
-/// only that one, see [`break_target`]—, or a `JumpToLabel` to a label
-/// outside it. A loop like that compiles without
+/// only that one, see [`break_target`]—, a `JumpToLabel` to a label
+/// outside it, or an `EndEventProcessing`. A loop like that compiles without
 /// waiting: it is Zounds' counting ones, which take items or add up levels
 /// a few dozen times and break, all in one frame, as RPG_RT does them. One
 /// that breaks only on a condition that is never met still hangs the
@@ -1193,6 +1193,7 @@ fn loop_ends(commands: &[Command], start: usize) -> bool {
         let c = &commands[k];
         match c.code {
             BREAK_LOOP => break_target(commands, k).is_some_and(|t| t > end),
+            END_EVENT_PROCESSING => true,
             JUMP_TO_LABEL => label(c.parameters.first().copied().unwrap_or(0))
                 .is_some_and(|t| t < start || t > end),
             _ => false,
@@ -1828,6 +1829,15 @@ fn page(
                 return cannot();
             };
             forward.push((pieces.len(), t));
+            piece = vec![OP_GOTO, 0, 0];
+        } else if cmd.code == END_EVENT_PROCESSING {
+            // RM2k's ends the frame it runs in and no other —easyrpg's
+            // `Game_Interpreter::EndEventProcessing` moves that frame's index
+            // past its last command—: a jump past this frame's last command,
+            // where a page has its `OP_DONE` and a body pasted in place of a
+            // `CallEvent` goes on with its caller. Not an `OP_DONE` here,
+            // which in a pasted body would end the caller's page too.
+            forward.push((pieces.len(), commands.len()));
             piece = vec![OP_GOTO, 0, 0];
         } else if cmd.code == JUMP_TO_LABEL {
             // OP_GOTO to where the label was emitted, or nothing if the page
@@ -11557,6 +11567,72 @@ mod tests {
             .windows(3)
             .position(|x| x[0] == OP_GOTO && x[1] as usize == at && x[2] == 0);
         assert!(goto.is_some(), "no jump lands past the EndLoop: {code:?}");
+    }
+
+    #[test]
+    fn end_event_processing_lands_past_the_last_command() {
+        // Ib's dolls, map 67: a parallel page whose only command is
+        // `EndEventProcessing`, which stands over the pages below it doing
+        // nothing. And common event 5, Ib's rose: `if ... {
+        // EndEventProcessing }` and the rest of the page, which it skips.
+        let on = |s: i32, indent| Command::new(CONTROL_SWITCHES, indent, "", vec![0, s, s, 0]);
+        let alone = bare(&[Command::new(END_EVENT_PROCESSING, 0, "", vec![])]).unwrap();
+        assert_eq!(alone, [OP_GOTO, 3, 0, OP_DONE]);
+        let code = bare(&[
+            Command::new(COND_BRANCH, 0, "", vec![0, 1, 0, 0, 0, 0]),
+            Command::new(END_EVENT_PROCESSING, 1, "", vec![]),
+            Command::new(COND_END, 0, "", vec![]),
+            on(7, 0),
+        ])
+        .unwrap();
+        assert_eq!(code.last(), Some(&OP_DONE));
+        let end = code.len() - 1;
+        let goto = code
+            .windows(3)
+            .position(|x| x[0] == OP_GOTO && x[1] as usize == end && x[2] == 0);
+        assert!(goto.is_some(), "no jump lands on the OP_DONE: {code:?}");
+        // A loop it can leave by is a loop that ends.
+        assert!(bare(&[
+            Command::new(LOOP, 0, "", vec![]),
+            on(1, 1),
+            Command::new(COND_BRANCH, 1, "", vec![0, 1, 0, 0, 0, 0]),
+            Command::new(END_EVENT_PROCESSING, 2, "", vec![]),
+            Command::new(COND_END, 1, "", vec![]),
+            Command::new(END_LOOP, 0, "", vec![]),
+        ])
+        .is_some());
+    }
+
+    #[test]
+    fn end_event_processing_in_a_called_common_event_ends_only_its_frame() {
+        // RM2k's `EndEventProcessing` ends the frame it runs in —easyrpg's
+        // `Game_Interpreter::EndEventProcessing` moves that frame's index
+        // past its last command—, so the caller goes on after the call.
+        let mut game = Game::default();
+        let on = |s: i32| Command::new(CONTROL_SWITCHES, 0, "", vec![0, s, s, 0]);
+        game.common_events.insert(
+            9,
+            CommonEvent {
+                trigger: 5,
+                switch_flag: false,
+                switch_id: 1,
+                commands: vec![Command::new(END_EVENT_PROCESSING, 0, "", vec![]), on(2)],
+            },
+        );
+        let code = compile_with(&game, &[cmd(CALL_EVENT, &[0, 9, 0], ""), on(7)])
+            .unwrap()
+            .unwrap();
+        let seven = bare(&[on(7)]).unwrap();
+        let seven = &seven[..seven.len() - 1];
+        let two = bare(&[on(2)]).unwrap();
+        let two = &two[..two.len() - 1];
+        // The jump, the callee's switch it skips, the caller's switch it
+        // lands on, and the page's end.
+        let mut expected = vec![OP_GOTO, (3 + two.len()) as u8, 0];
+        expected.extend(two);
+        expected.extend(seven);
+        expected.push(OP_DONE);
+        assert_eq!(code, expected);
     }
 
     #[test]
