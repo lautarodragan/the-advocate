@@ -1,0 +1,150 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Bird",
+      "x": 8,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "collision",
+          "layer": "above",
+          "character_name": "People1",
+          "character_index": 2,
+          "move_type": "custom",
+          "move_frequency": 8,
+          "move_speed": 4,
+          "move_route": {
+            "move_commands": [
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              }
+            ],
+            "repeat": false,
+            "skippable": false
+          },
+          "event_commands": [
+            {
+              "code": "ControlVars",
+              "parameters": [
+                0,
+                2213,
+                2213,
+                1,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                2027,
+                2027,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2027
+          },
+          "layer": "above",
+          "character_name": "People1",
+          "character_index": 2
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Rug",
+      "x": 5,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "collision",
+          "layer": "below",
+          "event_commands": [
+            {
+              "code": "ControlVars",
+              "parameters": [
+                0,
+                2214,
+                2214,
+                1,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "ConditionalBranch",
+              "parameters": [
+                1,
+                2214,
+                0,
+                3,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                2028,
+                2028,
+                0
+              ],
+              "indent": 1
+            },
+            {
+              "code": "END",
+              "indent": 1
+            },
+            {
+              "code": "EndBranch"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2028
+          },
+          "layer": "below"
+        }
+      ]
+    }
+  ]
+}

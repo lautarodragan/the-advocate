@@ -312,5 +312,26 @@
       {"code": "ChangePartyMembers", "parameters": [0, 0, 17]},
       {"code": "ChangePartyMembers", "parameters": [1, 0, 1]}
     ]
+  },
+  {
+    "id": 146,
+    "name": "Tally",
+    "trigger": "parallel",
+    "switch_flag": true,
+    "switch_id": 2023,
+    "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2212, 2212, 1, 0, 1, 0]},
+      {"code": "ControlSwitches", "parameters": [0, 2024, 2024, 0]}
+    ]
+  },
+  {
+    "id": 147,
+    "name": "Snuffer",
+    "trigger": "parallel",
+    "switch_flag": true,
+    "switch_id": 2026,
+    "event_commands": [
+      {"code": "ControlSwitches", "parameters": [0, 2026, 2026, 1]}
+    ]
   }
 ]
