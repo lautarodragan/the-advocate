@@ -588,6 +588,12 @@ bytecode! {
     /// holds the target's number, and then the rest of an `OP_VAR`'s
     /// operands. See `op_var_at` in the runtime.
     OP_VAR_AT = 0x63 (pointer: word, operation: byte, kind: byte, a: word, b: word);
+
+    /// `StoreEventID`: the RM2k id of the event at a cell into `slot`, with
+    /// `mode` and the cell as `OP_TERRAIN`'s, and the map's events' ids by
+    /// index. See `op_event_at` in the runtime.
+    OP_EVENT_AT = 0x64 (mode: byte, x: word, y: word, slot: word, length: count byte)
+        repeated ids (id: word);
 }
 
 /// `OP_VEIL`'s kinds: the veil up at its place, moving to it, or down.

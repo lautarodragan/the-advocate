@@ -2165,12 +2165,12 @@ fn note_constant(cmd: &Command, constants: &mut HashMap<i64, i64>) {
         }
     } else if matches!(
         cmd.code,
-        MEMORIZE_LOCATION | KEY_INPUT_PROC | STORE_TERRAIN_ID
+        MEMORIZE_LOCATION | KEY_INPUT_PROC | STORE_TERRAIN_ID | STORE_EVENT_ID
     ) && !p.is_empty()
     {
         let written: &[i32] = match cmd.code {
             MEMORIZE_LOCATION => &p[..p.len().min(3)],
-            STORE_TERRAIN_ID => &p[p.len().min(3)..p.len().min(4)],
+            STORE_TERRAIN_ID | STORE_EVENT_ID => &p[p.len().min(3)..p.len().min(4)],
             _ => &p[..1],
         };
         for &number in written {
@@ -7206,6 +7206,54 @@ fn command(
             out.extend(dest.to_le_bytes());
             Ok(out)
         }
+        STORE_EVENT_ID => {
+            // The id of the event at a cell into a variable:
+            // `CommandStoreEventID`, `[mode, x, y, variable]` with the cell
+            // as `StoreTerrainID`'s, by `ValueOrVariable`. `Game_Map::
+            // GetEventAt` looks from the last event of the map to the first,
+            // erased or not, and 0 is nobody. The ROM knows its events by
+            // their index, so the map's ids go in the opcode, a word each by
+            // index: the console walks `ev_pos_buf` the same way and puts the
+            // id of the one it finds. Ib's pushed statues and dolls are
+            // asked about so, and the doors of five puzzles open on the
+            // answer. Until 2026-12-15 it did not compile.
+            //
+            // The events past the console's RAM —a map's twins, see
+            // `twin_table`— are not looked at. Without a map, a common
+            // event's shared body, or on one the compiler does not know, it
+            // does not compile.
+            if n < 4 || !(q(0) == 0 || q(0) == 1) {
+                return cannot();
+            }
+            let Some(ids) = map_events.and_then(MapEvents::ids) else {
+                return cannot();
+            };
+            let Ok(count) = u8::try_from(ids.len()) else {
+                return cannot();
+            };
+            let dest = ctx.indices.variable_slot(q(3))?;
+            let (x, y) = if q(0) != 0 {
+                (
+                    ctx.indices.variable_slot(q(1))? as i64,
+                    ctx.indices.variable_slot(q(2))? as i64,
+                )
+            } else {
+                if !((0..=0xFFFF).contains(&q(1)) && (0..=0xFFFF).contains(&q(2))) {
+                    return cannot();
+                }
+                (q(1), q(2))
+            };
+            let mode = q(0) | refresh(q(3), map_events, ctx.indices);
+            let mut out = vec![OP_EVENT_AT, byte(mode)?];
+            out.extend(word(x)?);
+            out.extend(word(y)?);
+            out.extend(dest.to_le_bytes());
+            out.push(count);
+            for id in ids {
+                out.extend(word(id as i64)?);
+            }
+            Ok(out)
+        }
         SHOW_HIDDEN_MONSTER => {
             // `ShowHiddenMonster`, which only exists in battle: the troop
             // member in that place —from 0, in troop order— stops being
@@ -11065,6 +11113,82 @@ mod tests {
             Some(vec![OP_VAR, 5, 0, 0x80, 7, 2, 0, 0, 0, OP_DONE])
         );
         assert_eq!(one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 7, 3, 0], "")), None);
+    }
+
+    #[test]
+    fn store_event_id_carries_the_map_s_ids_by_index() {
+        // Ib's map 20, event 11: the id of the event at (12, 8) into
+        // variable 36. The console knows its events by index, so the map's
+        // ids come along, 3 and 9 here. By variables, the slots; without a
+        // map, nothing to name.
+        let map = map_of(5, vec![(3, vec![]), (9, vec![])]);
+        let indices = Indices {
+            variables: BTreeMap::from([(36, 4), (40, 6), (41, 7)]),
+            ..Default::default()
+        };
+        let here = MapEvents::new(&map, None);
+        let game = Game::default();
+        let code = on_this_map(
+            &game,
+            &indices,
+            &map,
+            &[cmd(STORE_EVENT_ID, &[0, 12, 8, 36], "")],
+        );
+        assert_eq!(
+            code,
+            Some(vec![
+                OP_EVENT_AT,
+                0,
+                12,
+                0,
+                8,
+                0,
+                4,
+                0,
+                2,
+                3,
+                0,
+                9,
+                0,
+                OP_DONE
+            ])
+        );
+        let code = on_this_map(
+            &game,
+            &indices,
+            &map,
+            &[cmd(STORE_EVENT_ID, &[1, 40, 41, 36], "")],
+        );
+        assert_eq!(
+            code,
+            Some(vec![
+                OP_EVENT_AT,
+                1,
+                6,
+                0,
+                7,
+                0,
+                4,
+                0,
+                2,
+                3,
+                0,
+                9,
+                0,
+                OP_DONE
+            ])
+        );
+        assert!(here.ids().is_some());
+        assert_eq!(
+            here.after_jump(Some(8)).ids(),
+            None,
+            "a map the compiler does not know"
+        );
+        assert_eq!(
+            compile_with(&game, &[cmd(STORE_EVENT_ID, &[0, 12, 8, 48], "")]).unwrap(),
+            None,
+            "without a map"
+        );
     }
 
     #[test]

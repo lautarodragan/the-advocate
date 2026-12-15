@@ -99,7 +99,7 @@ pub fn command_variables(commands: &[Command]) -> BTreeSet<i32> {
             ids.insert(p[2]);
         } else if code == CHANGE_EVENT_LOCATION && p.len() >= 4 && p[1] == 1 {
             ids.extend([p[2], p[3]]);
-        } else if code == STORE_TERRAIN_ID && p.len() >= 4 {
+        } else if matches!(code, STORE_TERRAIN_ID | STORE_EVENT_ID) && p.len() >= 4 {
             if p[0] == 1 {
                 ids.extend([p[1], p[2]]);
             }

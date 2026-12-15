@@ -63,6 +63,9 @@ struct Shared {
     /// with the same graphic would flash together: see `FlashSprite` in
     /// `compile_command`.
     graphic: HashMap<i32, (String, i32)>,
+    /// Whether it is a map's: the default is the events of a map the
+    /// compiler does not know —see `MapEvents::after_jump`—.
+    known: bool,
 }
 
 /// The map's events, pointed at the page being compiled.
@@ -199,6 +202,7 @@ impl Shared {
             indices,
             pages,
             graphic,
+            known: true,
         }
     }
 }
@@ -363,6 +367,19 @@ impl MapEvents {
             out.map_id = to.unwrap_or(0);
         }
         out
+    }
+
+    /// Each event's RM2k id, by its index in the ROM's table; None on a map
+    /// the compiler does not know.
+    pub fn ids(&self) -> Option<Vec<i32>> {
+        if !self.shared.known {
+            return None;
+        }
+        let mut ids = vec![0; self.shared.indices.len()];
+        for (&id, &k) in &self.shared.indices {
+            ids[k] = id;
+        }
+        Some(ids)
     }
 
     pub fn pages(&self, event: i32) -> Option<&Vec<Vec<Command>>> {

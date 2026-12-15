@@ -269,6 +269,19 @@ def test_a_variable_another_one_points_to(core):
     assert read == [2180, 41, 41, 5], "the variables gave %s" % read
 
 
+def test_the_id_of_the_event_at_a_cell(core):
+    """`StoreEventID`, the id of the event at a cell into a variable
+    —`CommandStoreEventID`—, after the case's jump to the workshop: the
+    Still, event 2, at (16, 12); the Mover, event 1, at (24, 9); nobody, 0,
+    at (3, 3); and by variables, 27 and 10, the Twin, event 5. The console
+    knows its events by index, and the ids come in the opcode. Ib asks so
+    whether a pushed statue stands on its switch, and until 2026-12-15 it
+    did not compile."""
+    sess = ran(core, "store-event-id")
+    read = [sess.variable(v) for v in (2171, 2172, 2173, 2176)]
+    assert read == [2, 1, 0, 5], "the ids read were %s" % read
+
+
 def test_an_event_named_after_a_jump_is_the_destination_s(core):
     """A page that jumps to another map and goes on there names that map's
     events by their ids **there**, as RM2k looks each one up on the map it
