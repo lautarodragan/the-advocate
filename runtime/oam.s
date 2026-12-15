@@ -27,6 +27,7 @@ no_cache:
     stz hero_drawn
     lda #0
     sta f:BUSH_SLOT             ; no bush unless `place_hero` draws one
+    jsr oam_step_of_frame       ; whether every object goes a step up
     rep #$20
 .a16
     stz high_ptr
@@ -121,13 +122,12 @@ an_object:
     clc
     adc #32
     cmp #(256 + 32)
-    sep #$20
-.a8
-    bcs hidden                  ; `sep` does not touch the carry
-    jsr place_npc
+    bcs next16
+    jsr place_npc               ; with A at sixteen bits and X on its row
 hidden:
     rep #$20
 .a16
+next16:
     lda npc_ofs
     clc
     adc #NPC_STRIDE
@@ -831,13 +831,11 @@ no:
 
 ; --- an NPC ----------------------------------------------------------------
 .proc place_npc
-.a8
+.a16
 .i16
     ; The X was already set —and discarded if not visible— by the loop in
-    ; `build_oam`: see there. The other half of the discard is left, the Y.
-    ldx npc_ofs
-    rep #$20
-.a16
+    ; `build_oam`, which comes in with A at sixteen bits and X on the row:
+    ; see there. The other half of the discard is left, the Y.
     lda npc_buf + 2, x
     sec
     sbc camera_y
@@ -850,19 +848,14 @@ no:
     sec
     sbc #SPRITE_OFF_Y
     sta obj_y
-    ; And the jump's arc, if it is jumping. It goes separately and in eight
-    ; bits because byte 11 of the row is the last of the slot: reading it two
-    ; at a time would take the first one of the next along.
-    sep #$20
-.a8
-    stz temp + 1
+    ; And the jump's arc, if it is jumping: +11, a byte, taken with the
+    ; +12 above it and that one masked off. `obj_y + ~arc + 1` is the
+    ; subtraction.
     lda npc_buf + 11, x
-    sta temp
-    rep #$20
-.a16
-    lda obj_y
+    and #$00FF
+    eor #$FFFF
     sec
-    sbc temp
+    adc obj_y
     sta obj_y
     ; The other half of the discard, with the jump already added: the same
     ; cut at 224 as `emit_object`, for the same reason.
@@ -903,13 +896,16 @@ waits:
     bcc draw
     rts
 own:
-    lda npc_buf + 6, x
-    sta obj_tile
-    lda npc_buf + 7, x
-    sta obj_attr
+    rep #$20
+.a16
+    lda npc_buf + 6, x          ; the tile and, above it, the attributes
+    sta obj_tile                ; and `obj_attr`, the byte after
+    sep #$20
+.a8
 draw:
-    jsr emit_object
-    rts
+    ; Both halves of the discard are done: `emit_object`'s are not asked
+    ; again.
+    jmp emit_object_checked
 .a16
 outside:
     sep #$20
@@ -1089,7 +1085,7 @@ same_pose:
     sep #$20
 .a8
     bcs outside
-
+checked:                        ; `place_npc` comes in here: it discarded both
     rep #$20
 .a16
     lda oam_slot
@@ -1106,43 +1102,17 @@ has_room:
     asl a
     asl a
     tax                         ; four bytes per object
+    lda obj_tile                ; the tile and the attributes, both at once:
+    sta oam + 2, x              ; `obj_attr` is the byte after `obj_tile`
     sep #$20
 .a8
     lda obj_x
     sta oam, x
     lda obj_y
     sta oam + 1, x
-    lda obj_tile
-    sta oam + 2, x
-    lda obj_attr
-    sta oam + 3, x
-    ; In mode 1 —a map whose panorama is BG3— the map's layers are a step
-    ; above where mode 3 puts them, and so are the objects: see pano.s.
-.ifdef paint_table
-    lda f:PAINT_ON              ; and a painted map, which is mode 1 too
-    bne one_step
-.endif
-.ifdef shade_maps
-    lda f:SHADE_ON              ; and a map with shades: see shade.s
-    bne shade_step
-.endif
-    lda f:PANO_ON
-    cmp #1
-.ifdef veil_bg3_maps
-    ; And a panorama under a veil in BG3, which is mode 1 too.
-    beq one_step_veil
-    lda f:VEIL_BG3
+    ; In mode 1 the objects go a step up: see `oam_step_of_frame`.
+    lda f:oam_step
     beq same_priority
-one_step_veil:
-.else
-    bne same_priority
-.endif
-.ifdef paint_table
-one_step:
-.endif
-.ifdef shade_maps
-shade_step:
-.endif
     lda oam + 3, x
     and #$30
     cmp #$30
@@ -1166,27 +1136,63 @@ same_priority:
 outside:
     rts
 .endproc
+; `emit_object` past its two discards, for `place_npc`, which made both.
+emit_object_checked = emit_object::checked
 
-; Puts two bits on top of the accumulator and shifts it. After four objects
-; the byte ends up built in the order the console expects.
+; Whether this frame's objects go a step up, into `oam_step`, for
+; `emit_object`. In mode 1 —a map whose panorama is BG3— the map's layers are
+; a step above where mode 3 puts them, and so are the objects: see pano.s.
+; Asked once a frame and not on every object, which read up to four far
+; flags each: thirty objects on ABL's map 11 paid for it every frame.
+.proc oam_step_of_frame
+.a8
+.i16
+.ifdef paint_table
+    lda f:PAINT_ON              ; and a painted map, which is mode 1 too
+    bne step
+.endif
+.ifdef shade_maps
+    lda f:SHADE_ON              ; and a map with shades: see shade.s
+    bne step
+.endif
+    lda f:PANO_ON
+    cmp #1
+.ifdef veil_bg3_maps
+    ; And a panorama under a veil in BG3, which is mode 1 too.
+    beq step
+    lda f:VEIL_BG3
+    beq no_step
+.else
+    bne no_step
+.endif
+step:
+    lda #1
+    sta f:oam_step
+    rts
+no_step:
+    lda #0
+    sta f:oam_step
+    rts
+.endproc
+
+.pushseg
+.segment "FARBSS"
+oam_step: .res 1                ; nonzero: the objects go a step up
+.popseg
+
+; Puts A's two low bits on top of `high_acc` and shifts it. After four
+; objects the byte ends up built in the order the console expects.
 .proc push_high
 .a8
 .i16
-    pha
-    lda high_acc
+    ; Each `ror` puts the carry in bit 7 and moves the rest one down: X's ninth
+    ; goes in first and ends in bit 6, the size after it in bit 7, and what
+    ; was gathered before goes two bits down. Until 2026-12-15 it was an
+    ; `asl` six times and an `ora`, twice the cycles, on every object.
     lsr a
+    ror high_acc
     lsr a
-    sta high_acc
-    pla
-    asl a
-    asl a
-    asl a
-    asl a
-    asl a
-    asl a
-    ora high_acc
-    sta high_acc
-
+    ror high_acc
     lda oam_slot
     and #$03
     cmp #$03
