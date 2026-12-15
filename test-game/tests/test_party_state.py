@@ -29,6 +29,12 @@ tester's "Party" on the workshop, map 24, and each through a saved game.
   `RemoveWholeEquipment`, the five slots one after another, each back to
   the inventory. Vampires Dawn's Grab, map 61, starts its scene with it,
   and until 2026-12-13 that page did not compile.
+* `shield-over-two-hands` gives Wren, actor 11, the two-handed Boar Spear
+  and then the Pot Lid: the lid goes on and the spear back to the bag
+  (2201 to 2203), the end of `Game_Actor::ChangeEquipment`. Then the
+  one-handed Hunting Knife, the lid off and on again: the knife stays
+  (2204 to 2206). Until 2026-12-15 a shield equipped by a page did not
+  compile, because what it does depends on what the actor holds.
 
 Each is saved with the pause menu once the page is over, the WRAM dirtied
 —snes9x's reset does not clear it, so without that a value would survive
@@ -52,6 +58,7 @@ ITEM_MAX = 99
 GOLD_MAX = 999999
 HERO, FEN = 1, 13
 SWORD = 1
+KNIFE, LID = 281, 283
 COAT, BOOTS = 305, 308
 
 
@@ -137,6 +144,13 @@ def test_equipment_and_skills(core):
     seen = {n: sess.variable(n) for n in range(2278, 2283)}
     assert seen == {2278: 1, 2279: 0, 2280: ITEM_MAX, 2281: 1, 2282: 0}, seen
     assert weapon(sess, FEN) == 0, "Fen still wears the Sword"
+
+
+def test_a_shield_takes_a_two_handed_weapon_off(core):
+    sess = done(core, "shield-over-two-hands")
+    seen = {n: sess.variable(n) for n in range(2201, 2207)}
+    assert seen == {2201: 0, 2202: LID, 2203: 1,
+                    2204: KNIFE, 2205: LID, 2206: 0}, seen
 
 
 def test_unequip_everything(core):
