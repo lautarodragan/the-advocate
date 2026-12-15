@@ -86,30 +86,12 @@ still:
 
 ; The NPC table row of the event in A, in Y, or $FFFF if it has none. Every
 ; row carries its event index, and the indices are unique, so at most one
-; matches. An event without a graphic has no row and returns $FFFF.
+; matches. An event without a graphic has no row and returns $FFFF. The
+; search is `event_npc_far`'s, in far_npcs.s.
 .proc event_npc
 .a8
 .i16
-    sta temp
-    ldy #$0000
-seek:
-    cpy npc_total
-    beq none
-    lda npc_buf + 8, y
-    cmp temp
-    beq ready
-    rep #$20
-.a16
-    tya
-    clc
-    adc #NPC_STRIDE
-    tay
-    sep #$20
-.a8
-    bra seek
-none:
-    ldy #$FFFF
-ready:
+    jsl f:event_npc_far
     rts
 .endproc
 
@@ -177,7 +159,10 @@ seek:
 .a8
     lda #0
     sta npc_buf + 11, y         ; no jump: nothing to lift
-    jmp fit_npc                 ; and the row, to wherever it belongs now
+    ; And the row, to wherever it belongs now: not at once, but with the
+    ; others planted before anyone looks at the order. See `npc_late_mark`.
+    jsl f:npc_late_mark
+    rts
 
 with_slot:
     lda #0

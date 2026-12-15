@@ -316,10 +316,15 @@ still_row:
 .endproc
 
 ; Puts row `npc_row` where it belongs now, with the table already sorted:
-; see `fit_far`, in bank 1.
+; see `fit_far`, in bank 1. Rows planted out of their place go first, and
+; this one with them: see `npc_settle_row`.
 .proc fit_npc
 .a8
 .i16
+    lda f:npc_late_n
+    beq sorted
+    jsl f:npc_settle_row
+sorted:
     jsl f:fit_far + FAST            ; see MEMSEL
     rts
 .endproc

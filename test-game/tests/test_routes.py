@@ -220,6 +220,41 @@ def test_place(core, name, ticks):
         golden("%s-%d" % (name, tick), sess.image(), core)
 
 
+def npc_table(sess):
+    """The ROM's table of drawn events, a row each: (key, x, event)."""
+    size = sess.word("npc_total")
+    raw = sess.console.ram(sess.symbol("npc_buf"), size)
+    return [(raw[i + 4] | raw[i + 5] << 8, raw[i] | raw[i + 1] << 8, raw[i + 8])
+            for i in range(0, size, 16)]
+
+
+def test_place_crowd(core):
+    """`place-crowd`: six events planted in one frame, three times over.
+
+    The page plants them without a route, so the ROM moves each one's row
+    and leaves it waiting, and puts all of them in their place at once
+    before drawing —`npc_settle`, in the tools—: the rows cross each other
+    up and down the table, two land on the same row of cells, and the last
+    round stacks them in a column where each one covers the one above and
+    its neighbours, so a row out of its order draws wrong.
+
+    Every tick it also reads the table: sorted as RM2k draws —greater key,
+    then greater X, then greater id— and each event in it once. A row lost
+    or written twice by the sort shows there before it shows in a golden.
+    """
+    sess = arrived(core, "place-crowd")
+    for tick in range(1, 91):
+        at(sess, tick)
+        rows = npc_table(sess)
+        assert rows == sorted(rows, reverse=True), \
+            "tick %d: the table is out of order: %s" % (tick, rows)
+        events = [row[2] for row in rows]
+        assert len(set(events)) == len(events), \
+            "tick %d: an event twice in the table: %s" % (tick, events)
+        if tick in (10, 45, 80):
+            golden("place-crowd-%d" % tick, sess.image(), core)
+
+
 def test_stop_routes(core):
     """`stop-routes`: `HaltAllMovement`, every route abandoned at once.
 

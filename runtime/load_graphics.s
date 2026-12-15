@@ -796,6 +796,8 @@ copy:
     iny
     bra copy
 ready:
+    lda #0
+    sta f:npc_late_n            ; no row of the map before waits to be sorted
     jsl f:pass_look             ; see `pass_has`
     rts
 .endproc

@@ -12,6 +12,11 @@
 .proc build_oam
 .a8
 .i16
+    ; The rows planted out of their place, into it: see `npc_settle`.
+    lda f:npc_late_n
+    beq settled
+    jsl f:npc_settle
+settled:
     ; Everything hidden before starting. Hiding only the tail at the end
     ; leaves the objects this frame did not use with the previous one's data,
     ; and all it takes is the camera moving for the count to change and one of

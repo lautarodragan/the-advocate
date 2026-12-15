@@ -443,3 +443,580 @@ store:
 ready:
     rtl
 .endproc
+
+; ===========================================================================
+; Rows planted out of their place, sorted at once
+; ===========================================================================
+;
+; `ChangeEventLocation` on an event with a graphic and no move route slot
+; moves its row by hand —`plant_event`— and used to put it in its place at
+; once with `fit_far`, which shifts every row in between. A page that sends
+; many events away paid that once per event: on ABL's map 11 the page of
+; `Light4` that a stone breaks sends its cone's ten events and itself to
+; (54,82) with eleven `ChangeEventLocation`s, each past thirty or forty rows,
+; and the tick took 708 of the frame's 262 lines, 432 of them in `fit_far`.
+; See tasks/change-event-location-shifts-the-npc-table-per-event.md.
+;
+; So the planted row only waits —`npc_late_mark`—, and they are all put in
+; place together —`npc_settle`— before anyone looks at the order: the OAM,
+; at the start of `build_oam`, and the next `fit_npc`, which assumes every
+; other row is in its place. The position goes to the row at once, as
+; before: whoever reads where a row is —a picture or a battle animation on
+; an event— reads the same. The order is RM2k's, the one `fit_far` keeps:
+; greater key, then greater X, then greater id, and since ids are unique
+; there is a single sorted table, so the rows end exactly where one
+; `fit_far` per event left them.
+;
+; Settling moves each row once at most, and only the rows that end
+; somewhere else: the waiting ones are copied out, sorted, and each one's
+; place among the rest is found in one pass down the table; then the runs
+; of rows between those places slide, each run with one `mvn` or `mvp`, and
+; the waiting ones are copied into the gaps. In the cones' case that is the
+; twenty-odd rows between (54,82) and the cones, once.
+;
+; **It lives in `npc_buf` itself**, behind the map's rows: the table has
+; room for `NPC_MAX` rows and no map fills it, and far RAM has no room for
+; this in Vampires Dawn. Its last `LATE_WORK` bytes hold the lists below,
+; and the waiting rows are copied right behind the map's last one. A map
+; whose rows leave no room for both fits each row at once, as before.
+LATE_MAX  = 16                  ; past that many waiting, they are settled
+LATE_CAP  = NPC_MAX * NPC_STRIDE
+LATE_WORK = 4 * LATE_MAX * 2    ; the four lists, a word per waiting row
+late_w    = npc_buf + LATE_CAP - LATE_WORK  ; each one's offset, ascending
+late_ord  = late_w + LATE_MAX * 2   ; while settling: its copy, in table order
+late_q    = late_ord + LATE_MAX * 2 ; the row it goes before, or the end
+late_f    = late_q + LATE_MAX * 2   ; and where it ends up
+; A table up to here can still have every waiting row behind it, and one
+; more —`npc_settle_row`'s—.
+LATE_ROOM = LATE_CAP - LATE_WORK - (LATE_MAX + 1) * NPC_STRIDE
+
+.pushseg
+.segment "FARBSS"
+npc_late_n:    .res 1           ; how many rows wait, times two
+; While settling: the order's fields of the copy being placed,
+npc_late_key:  .res 2
+npc_late_px:   .res 2
+npc_late_id:   .res 2
+; and the pass that finds each copy's place: the row it is at, the next
+; waiting row and the bytes of rows that stay passed.
+npc_late_x:    .res 2
+npc_late_wi:   .res 2
+npc_late_c:    .res 2
+.popseg
+
+.pushseg
+.segment "FAR4"
+
+; Row `npc_row`, just planted, waits to be put in its place; with
+; `LATE_MAX` waiting they are settled now. Keeps nothing but `npc_row`.
+.proc npc_late_mark
+.a8
+.i16
+    rep #$20
+.a16
+    lda npc_total
+    cmp #(LATE_ROOM + 1)
+    bcc room
+    sep #$20                    ; no room behind the table: into its place
+.a8                             ; now, as before
+    jml f:fit_far + FAST
+.a16
+room:
+    lda f:npc_late_n
+    and #$00FF
+    tax
+seen:
+    dex
+    dex
+    bmi add
+    lda late_w, x
+    cmp npc_row
+    bne seen
+    sep #$20                    ; it was already waiting: once is enough
+.a8
+    rtl
+.a16
+add:
+    lda f:npc_late_n
+    and #$00FF
+    tax
+    lda npc_row
+    sta late_w, x
+    sep #$20
+.a8
+    inx
+    inx
+    txa
+    sta f:npc_late_n
+    ; At `LATE_MAX` they are settled; `npc_settle_row` may add one more.
+    cmp #(LATE_MAX * 2)
+    bcs settle
+    rtl
+settle:
+    jmp npc_settle
+.endproc
+
+; For `fit_npc` with rows waiting: row `npc_row` was just rewritten and is
+; out of its place too, so it is settled with them, and `npc_row` is left
+; where it ended up —`fit_far` then finds it already there—. There is room
+; for it: `npc_late_mark` never leaves `LATE_MAX` waiting.
+.proc npc_settle_row
+.a8
+.i16
+    ldx npc_row
+    lda npc_buf + 8, x
+    pha
+    jsl f:npc_late_mark
+    jsl f:npc_settle
+    pla
+    jsl f:event_npc_far
+    sty npc_row
+    rtl
+.endproc
+
+; Every waiting row, into its place. Clobbers A, X, Y, `temp` and `cmp_a`.
+;
+; Its own variables are the scratch of the rows' sort, `fit_far`'s and
+; `refresh_npc`'s, which never run inside it: `npc_px` is how many wait, in
+; bytes; `npc_py` the displacement of the run being moved, and the order's
+; id in `cmp_a`.
+.proc npc_settle
+.a8
+.i16
+    lda f:npc_late_n
+    bne some
+    rtl
+some:
+    rep #$20
+.a16
+    and #$00FF
+    sta npc_px
+    ; The waiting offsets, smallest first: an insertion sort of sixteen at
+    ; most. They are distinct, `npc_late_mark` sees to that.
+    ldy #2
+by_offset:
+    cpy npc_px
+    bcs copied_out
+    tyx
+    lda late_w, x
+    sta temp
+shift:
+    cpx #0
+    beq put
+    lda late_w - 2, x
+    cmp temp
+    bcc put
+    sta late_w, x
+    dex
+    dex
+    bra shift
+put:
+    lda temp
+    sta late_w, x
+    iny
+    iny
+    bra by_offset
+copied_out:
+    ; Each waiting row copied behind the table, its copy's offset into
+    ; `late_ord`.
+    ldx #0
+copy_out:
+    txa
+    asl a
+    asl a
+    asl a                       ; two bytes per entry, sixteen per row
+    clc
+    adc npc_total
+    sta late_ord, x
+    tay
+    phx
+    lda late_w, x
+    tax
+    .repeat ::NPC_STRIDE / 2, k
+    lda npc_buf + k * 2, x
+    sta npc_buf + k * 2, y
+    .endrepeat
+    plx
+    inx
+    inx
+    cpx npc_px
+    bcc copy_out
+    ; The copies in table order: an insertion sort of `late_ord`, the first
+    ; one the first drawn.
+    ldy #2
+by_order:
+    cpy npc_px
+    bcs ordered
+    lda late_ord, y
+    pha                         ; the one being placed
+    tax
+    jsr late_as_v               ; its fields, to compare
+    tyx
+shift_order:
+    cpx #0
+    beq put_order
+    phy
+    ldy late_ord - 2, x
+    jsr v_before_row            ; C: it goes before the one ahead of it
+    ply                         ; `ply` leaves C alone
+    bcc put_order
+    lda late_ord - 2, x
+    sta late_ord, x
+    dex
+    dex
+    bra shift_order
+put_order:
+    pla
+    sta late_ord, x
+    iny
+    iny
+    bra by_order
+ordered:
+    ; Where each one goes: one pass down the table, skipping the waiting
+    ; rows, until the row the copy goes before —`late_q`, or the end—. The
+    ; next copy goes after this one, so it starts looking there. `late_f` is
+    ; where it ends up: the rows that stay above it, and the copies before
+    ; it. Y is the copy.
+    lda #0
+    sta f:npc_late_x            ; the table
+    sta f:npc_late_wi           ; the next waiting one
+    sta f:npc_late_c            ; the rows that stay, passed
+    ldy #0
+each_copy:
+    phy
+    lda late_ord, y
+    tax
+    jsr late_as_v
+    ply
+seek:
+    lda f:npc_late_x
+    cmp npc_total
+    bcs here                    ; the end
+    tax
+    phx
+    lda f:npc_late_wi
+    tax
+    cmp npc_px
+    lda late_w, x               ; `lda` leaves C alone
+    plx
+    bcs no_waiting              ; no waiting one left
+    cmp f:npc_late_x
+    bne no_waiting
+    lda f:npc_late_wi           ; a waiting row: it is not one that stays
+    inc a
+    inc a
+    sta f:npc_late_wi
+    bra next_row
+no_waiting:
+    phy
+    txy
+    jsr v_before_row
+    ply
+    bcs here
+    lda f:npc_late_c
+    clc
+    adc #NPC_STRIDE
+    sta f:npc_late_c
+next_row:
+    lda f:npc_late_x
+    clc
+    adc #NPC_STRIDE
+    sta f:npc_late_x
+    bra seek
+here:
+    lda f:npc_late_x
+    sta late_q, y
+    tya
+    asl a
+    asl a
+    asl a                       ; the copies before it, sixteen bytes each
+    clc
+    adc f:npc_late_c
+    sta late_f, y
+    iny
+    iny
+    cpy npc_px
+    bcc each_copy
+    ; The runs that go up, top first: the displacement of a row is sixteen
+    ; bytes for each copy that goes before it, less sixteen for each waiting
+    ; row that was above it. `npc_py` is it, `temp` where the run starts,
+    ; X walks the waiting rows and Y the copies.
+    stz npc_py
+    stz temp
+    ldx #0
+    ldy #0
+up_event:
+    jsr late_next_up            ; C: the next is a copy's place, A where
+    bcs up_copy
+    cpx npc_px
+    bcs up_done                 ; neither is left
+    lda late_w, x
+    jsr slide_up                ; the run before the waiting row
+    lda late_w, x
+    clc
+    adc #NPC_STRIDE
+    sta temp                    ; the next run starts after it
+    lda npc_py
+    sec
+    sbc #NPC_STRIDE
+    sta npc_py
+    inx
+    inx
+    bra up_event
+up_copy:
+    jsr slide_up                ; the run before the row it goes before
+    lda late_q, y
+    sta temp
+    lda npc_py
+    clc
+    adc #NPC_STRIDE
+    sta npc_py
+    iny
+    iny
+    bra up_event
+up_done:
+    ; And the runs that go down, bottom first, the same way backwards.
+    stz npc_py
+    lda npc_total
+    sta temp                    ; where the run ends
+    ldx npc_px
+    txy
+down_event:
+    jsr late_next_down          ; C: the next is a copy's place
+    bcs down_copy
+    cpx #0
+    beq down_done
+    dex
+    dex
+    lda late_w, x
+    clc
+    adc #NPC_STRIDE
+    jsr slide_down              ; the run after the waiting row
+    lda late_w, x
+    sta temp
+    lda npc_py
+    clc
+    adc #NPC_STRIDE
+    sta npc_py
+    bra down_event
+down_copy:
+    dey
+    dey
+    lda late_q, y
+    jsr slide_down              ; the run from the row it goes before
+    lda late_q, y
+    sta temp
+    lda npc_py
+    sec
+    sbc #NPC_STRIDE
+    sta npc_py
+    bra down_event
+down_done:
+    ; The copies, into the gaps.
+    ldy #0
+copy_in:
+    phy
+    lda late_ord, y
+    tax
+    lda late_f, y
+    tay
+    .repeat ::NPC_STRIDE / 2, k
+    lda npc_buf + k * 2, x
+    sta npc_buf + k * 2, y
+    .endrepeat
+    ply
+    iny
+    iny
+    cpy npc_px
+    bcc copy_in
+    sep #$20
+.a8
+    lda #0
+    sta f:npc_late_n
+    rtl
+
+; Which comes first going down the table, the next waiting row —X— or the
+; next copy's place —Y—: C set if the copy's, with its place in A. A copy
+; goes before the row at its place, so on the same offset it is first; a
+; waiting row and a place are never the same row.
+.a16
+late_next_up:
+    cpy npc_px
+    bcs no_copy_up
+    lda late_q, y
+    cpx npc_px
+    bcs copy_first              ; no waiting one left: the copy's
+    cmp late_w, x
+    bcc copy_first
+    beq copy_first
+    clc
+    rts
+no_copy_up:
+    clc
+    rts
+copy_first:
+    sec
+    rts
+
+; The same going up the table: the previous waiting row —X less two— or the
+; previous copy's place —Y less two—. Of a place and a waiting row on the way
+; up, the greater offset comes first; places past the last row are the end.
+late_next_down:
+    cpy #0
+    beq no_copy_down
+    lda late_q - 2, y
+    cpx #0
+    beq copy_first
+    cmp late_w - 2, x
+    bcs copy_first
+    clc
+    rts
+no_copy_down:
+    clc
+    rts
+
+; The run from `temp` to A, up by `npc_py` if that is negative. Keeps X and
+; Y.
+slide_up:
+    sta cmp_a                   ; where it ends
+    lda npc_py
+    bpl slid_up                 ; it does not go up
+    lda cmp_a
+    sec
+    sbc temp
+    beq slid_up                 ; empty
+    phx
+    phy
+    phb
+    dec a
+    pha
+    lda temp
+    clc
+    adc #.loword(npc_buf)
+    tax                         ; from
+    clc
+    adc npc_py
+    tay                         ; to
+    pla
+    mvn #^FAR_LENGTH, #^FAR_LENGTH
+    plb
+    ply
+    plx
+slid_up:
+    rts
+
+; The run from A to `temp`, down by `npc_py` if that is positive. Keeps X
+; and Y.
+slide_down:
+    sta cmp_a                   ; where it starts
+    lda npc_py
+    beq slid_down
+    bmi slid_down               ; it does not go down
+    lda temp
+    sec
+    sbc cmp_a
+    beq slid_down               ; empty
+    phx
+    phy
+    phb
+    dec a
+    pha
+    lda temp
+    clc
+    adc #.loword(npc_buf) - 1
+    tax                         ; the last byte
+    clc
+    adc npc_py
+    tay                         ; and where it goes
+    pla
+    mvp #^FAR_LENGTH, #^FAR_LENGTH
+    plb
+    ply
+    plx
+slid_down:
+    rts
+
+; The fields the order looks at, of the row at X, to `npc_late_key`,
+; `npc_late_px` and `npc_late_id`. Keeps X and Y.
+late_as_v:
+    lda npc_buf + 4, x
+    sta f:npc_late_key
+    lda npc_buf + 0, x
+    sta f:npc_late_px
+    lda npc_buf + 8, x
+    and #$00FF
+    sta f:npc_late_id
+    rts
+
+; C=1 if the row `late_as_v` took goes before the row at Y: a greater key,
+; or the same and a greater X, or both the same and a greater id
+; —`fit_far`'s order—. Keeps X and Y.
+v_before_row:
+    lda f:npc_late_key
+    cmp npc_buf + 4, y
+    bne decided
+    lda f:npc_late_px
+    cmp npc_buf + 0, y
+    bne decided
+    lda npc_buf + 8, y
+    and #$00FF
+    eor #$FFFF
+    sec
+    adc f:npc_late_id           ; its id less the row's, never zero: C
+decided:
+    rts
+.endproc
+
+; The row of the event in A, at eight bits, in Y, or $FFFF if it has none:
+; `event_npc`, which every `ChangeEventLocation` of an event with no slot
+; asks. It compares eight rows a pass, against one and a sixteen-bit step
+; each: on ABL's map 11 the eleven events the broken `Light4` sends away
+; took 160 lines to find. A pass may read past the table's end —its rows
+; are stale, or another variable— and a match there is no row. Keeps X;
+; leaves the event in `temp`, as `event_npc` always did.
+.proc event_npc_far
+.a8
+.i16
+    sta temp
+    ldy #$0000
+group:
+    cpy npc_total
+    bcs none
+    .repeat 8, k
+    cmp npc_buf + 8 + k * NPC_STRIDE, y
+    beq .ident(.sprintf("at%d", k))
+    .endrepeat
+    rep #$21
+.a16
+    tya
+    adc #(8 * NPC_STRIDE)
+    tay
+    sep #$20
+.a8
+    lda temp
+    bra group
+at0:
+    rtl                         ; below `npc_total`: the pass started there
+    .repeat 7, k
+.ident(.sprintf("at%d", k + 1)):
+    rep #$21
+.a16
+    tya
+    adc #((k + 1) * NPC_STRIDE)
+    bra found
+.a8
+    .endrepeat
+.a16
+found:
+    tay
+    sep #$20
+.a8
+    cpy npc_total
+    bcs none
+    rtl
+none:
+    ldy #$FFFF
+    rtl
+.endproc
+.assert .loword(npc_buf) + (NPC_MAX + 8) * NPC_STRIDE < $2100, error, "event_npc_far reads up to eight rows past the table: they must not reach the PPU's registers"
+.popseg
