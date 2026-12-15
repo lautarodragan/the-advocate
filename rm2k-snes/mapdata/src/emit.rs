@@ -4378,8 +4378,13 @@ impl Rest<'_> {
         );
         // --- the battle: each actor's max HP and SP at its level.
         out.push_str(".segment \"RODATA\"\n");
+        // `GetBaseMaxHp` clamps to 1 and up: an actor whose database
+        // entry has no HP curve starts with 1, as `level_param` gives it.
         let hp: Vec<i64> = (0..n_actors)
-            .map(|a| Ok(param(a, "maxhp")? & 0xFFFF))
+            .map(|a| match actor(a) {
+                Some(_) => Ok(param(a, "maxhp")?.max(1) & 0xFFFF),
+                None => Ok(0),
+            })
             .collect::<Result<_>>()?;
         out.words("actor_hpmax", hp);
         let sp: Vec<i64> = (0..n_actors)

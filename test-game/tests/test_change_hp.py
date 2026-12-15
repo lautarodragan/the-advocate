@@ -33,9 +33,10 @@ it was `test_heal.py`'s `heal-add` and `heal-subtract`.
 
 import battle
 import rules
-from play import playing
+from play import boot, playing
 
 HERO, KAEL, MIRA, TOBB = 1, 7, 8, 9
+FEN, NOBODY = 13, 14
 
 
 def test_change_hp_sp_and_full_heal_are_rm2ks(core):
@@ -55,3 +56,14 @@ def test_change_hp_sp_and_full_heal_are_rm2ks(core):
         "FullHeal of the party healed Kael, who is not in it: %d"
         % battle.hp(sess, KAEL))
     assert battle.hp(sess, MIRA) == 1
+
+
+def test_an_actor_without_curves_starts_with_one_hp(core):
+    """Fen and Nobody, actors 13 and 14, have no parameter curves: RM2k's
+    `GetBaseMaxHp` clamps the missing value to 1, and `Game_Actor` starts
+    them full, so with 1 HP. Until 2026-12-15 the reset copied a 0 from
+    `actor_hpmax`, where `FullHeal` and the battle already said 1."""
+    sess = boot(core)
+    seen = {a: battle.hp(sess, a) for a in (FEN, NOBODY)}
+    assert seen == {a: rules.maxima(a)[0] for a in (FEN, NOBODY)} == {
+        FEN: 1, NOBODY: 1}, seen
