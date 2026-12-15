@@ -769,47 +769,8 @@ out:
     rtl
 .endproc
 
-; A vblank went by while the load decompresses: one of the fade's black
-; ticks, if there are any left after leaving the last one to the loop. See
-; `LOAD_POLL`. From `LZ2_BODY`'s `polls`, between two commands: A8, and it
-; keeps X, Y and the data bank —the stream's—, which is why everything is
-; read with `f:`.
-LOAD_LAST_COUNTED = FADE_TOTAL - FADE_RAMP - 2 ; the loop's next tick is the last black one
-.proc load_poll
-.a8
-    lda f:boot_frames
-    sta f:LOAD_FRAME
-    lda f:fade_kind
-    beq out                     ; no load in progress: nothing to count
-    lda f:ticks                 ; the low byte is enough, as in `fade_tick`
-    sec
-    sbc f:fade_base
-    cmp #LOAD_LAST_COUNTED
-    bcs out
-    lda f:ticks
-    inc a
-    sta f:ticks
-    bne ticks_done
-    lda f:ticks + 1
-    inc a
-    sta f:ticks + 1
-ticks_done:
-    lda f:frozen_ticks
-    inc a
-    sta f:frozen_ticks
-    bne frozen_done
-    lda f:frozen_ticks + 1
-    inc a
-    sta f:frozen_ticks + 1
-frozen_done:
-    lda f:boot_frames
-    sta f:LOAD_COUNTED_AT
-    lda f:LOAD_COUNTS
-    inc a
-    sta f:LOAD_COUNTS
-out:
-    rtl
-.endproc
+; `load_poll`, which counts them, lives in decompress.s, beside the bodies
+; that call it: see there why.
 
 ; `load_poll` from a loop of the load that is not the decompressor's —the
 ; song's samples, which `song_ensure` uploads whole, a block at a time—:

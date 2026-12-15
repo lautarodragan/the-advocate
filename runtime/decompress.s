@@ -268,6 +268,53 @@ in_7e:
 .proc lz2_poll_7f
     LZ2_BODY ^GRID_HIGH, polls
 .endproc
+
+; A vblank went by while the load decompresses: one of the fade's black
+; ticks, if there are any left after leaving the last one to the loop. See
+; `LOAD_POLL` in enter_map.s. **Here, after the bodies, and not at the start
+; of the bank**: the line of a `LZ2_BODY ..., polls` names this routine, and
+; the bodies' `lda a:0, x` on the same line has an operand of 0; ABL's
+; `test_jumps_between_banks.py` takes an instruction for the symbol its line
+; names closest to its operand, and with this at the start of `FAR4` it
+; took that read for a call here in the wrong bank. From `LZ2_BODY`'s `polls`, between two commands: A8, and it
+; keeps X, Y and the data bank —the stream's—, which is why everything is
+; read with `f:`.
+LOAD_LAST_COUNTED = FADE_TOTAL - FADE_RAMP - 2 ; the loop's next tick is the last black one
+.proc load_poll
+.a8
+    lda f:boot_frames
+    sta f:LOAD_FRAME
+    lda f:fade_kind
+    beq out                     ; no load in progress: nothing to count
+    lda f:ticks                 ; the low byte is enough, as in `fade_tick`
+    sec
+    sbc f:fade_base
+    cmp #LOAD_LAST_COUNTED
+    bcs out
+    lda f:ticks
+    inc a
+    sta f:ticks
+    bne ticks_done
+    lda f:ticks + 1
+    inc a
+    sta f:ticks + 1
+ticks_done:
+    lda f:frozen_ticks
+    inc a
+    sta f:frozen_ticks
+    bne frozen_done
+    lda f:frozen_ticks + 1
+    inc a
+    sta f:frozen_ticks + 1
+frozen_done:
+    lda f:boot_frames
+    sta f:LOAD_COUNTED_AT
+    lda f:LOAD_COUNTS
+    inc a
+    sta f:LOAD_COUNTS
+out:
+    rtl
+.endproc
 .popseg
 
 ; --- a stream that travels in the `.msu` ---------------------------------------
