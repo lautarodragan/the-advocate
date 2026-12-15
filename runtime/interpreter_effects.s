@@ -76,8 +76,9 @@ op_picture_erase_set = page_ends
 .endproc
 
 ; `OP_ANIMATION`: the RM2k animation number, what it is drawn on, how many
-; entries, and the entries, which stay in the bytecode. See OP_ANIMATION in
-; events.py and `battle_anim_tick`. The new one replaces whatever was running,
+; entries, and the entries, which stay in the bytecode. See
+; `compile_animation` in rm2k-snes-events' `compile.rs` and
+; `battle_anim_tick`. The new one replaces whatever was running,
 ; and it costs no tick.
 ;
 ; The first two bytes are for the **drawing**, which runs on its own and lasts

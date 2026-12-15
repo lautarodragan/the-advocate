@@ -7,7 +7,8 @@
 ; its arrow's tiles as objects.
 ; What does **not** change is the font's composed tables: the converter
 ; gives the text the same palette entries in every System —see `text_rows`
-; in `rm2k-snes-screens window`—, so a System is a palette and a few tiles,
+; in rm2k-snes-screens' `message_window.rs`—, so a System is a palette and a
+; few tiles,
 ; and the eight tables, some 116 KB, are carried once.
 ;
 ; **Only the message window follows the change.** The menus, the slot

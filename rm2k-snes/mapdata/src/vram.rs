@@ -5,8 +5,8 @@
 //! The input is how many tiles each layer spends; the output, which layout
 //! the map gets. The console chooses nothing: the layout travels in the
 //! `.inc`. It is the converter's contract with the runtime, and the maps,
-//! the screens and the emission read it from here: `rm2k-snes-mapdata vram`
-//! publishes it.
+//! the screens and the emission read it from here, as a library. Until
+//! 2026-11-25 `rm2k-snes-mapdata vram` published it too.
 
 use crate::fail::{Bad, Result};
 use crate::snes::BYTES_PER_TILE;

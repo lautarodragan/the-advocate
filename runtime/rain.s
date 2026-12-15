@@ -3,8 +3,26 @@
 ; --- the rain -------------------------------------------------------------------
 ;
 ; `Game_Screen::UpdateRain` and `Weather::DrawRain`, with RM2k's rule applied
-; to the 256x224 screen: see OP_WEATHER in events.py, which has the why. The
-; state lives in far RAM: the weather's type and strength, how many drops
+; to the 256x224 screen: each drop lives twelve frames —`RAIN_LIFE`—, goes
+; down four pixels and one to the left a frame, and an off one is born with a
+; ten percent chance at a random place. **The drops are scaled to the
+; surface**: RM2k has 20, 60 and 100 at 320x240, and here they are 15, 45 and
+; 75, the same density —`RAIN_DROPS` in rm2k-snes-mapdata's `engine.rs`—.
+; The ten percent is `RAIN_BORN` in 256, 10.2%: with `% 100` the divider was
+; paid on every off drop of every frame. RM2k's randomness cannot be
+; reproduced, so the rain has its own.
+;
+; Each drop is a 4x16 streak with the slope of RM2k's 6x24, two 8x8 objects
+; —see `rain_oam`—, and not translucent: three opaque greys by the life it
+; has left, which is where RM2k fades it, `RAIN_COLORS` in wally's
+; `sprites/extras.rs`. **The rain is stuck to the map**, as in RM2k, where
+; the drops' surface is the screen's size, wraps at the edges and is pasted
+; shifted by the pan; until 2026-09-11 it was stuck to the screen, and taro
+; saw it while walking. Of the 256 lines of the surface 224 are seen, so the
+; density on screen is the same and some drops are born where nobody sees
+; them.
+;
+; The state lives in far RAM: the weather's type and strength, how many drops
 ; there are and the rain's randomness —its own xorshift, seeded every time
 ; the weather changes— in `FAR_WEATHER`, and three bytes per drop —x, y and its
 ; life— in `FAR_RAIN`. The x and the y are on the 256x256 surface stuck to

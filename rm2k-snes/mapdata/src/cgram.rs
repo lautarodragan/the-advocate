@@ -12,8 +12,9 @@ use crate::snes::Color;
 /// anybody remembering it: RM2k tones the map and not the window.
 ///
 /// `window_colors` is the game's, not the engine's: it comes out of the
-/// System —its window, its arrow, its cursor and its text—, and
-/// `rm2k-snes-screens window` counts it. Until 2026-10-04 it was a constant
+/// System —its window, its arrow, its cursor and its text—, and the
+/// screens' window stage counts it, which the converter asks in
+/// `screens::window_colors`. Until 2026-10-04 it was a constant
 /// here and one more in `wally`, eight and then thirteen, which is what
 /// ABL's System takes.
 pub fn cgram_reserved(window_colors: u32) -> u32 {

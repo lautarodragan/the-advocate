@@ -1351,7 +1351,8 @@ fn window_systems_table(out: &mut Inc, systems: usize, show_window: bool) {
 /// cartridge— and a smaller frame is padded with blank tiles up to it. The
 /// font's composed tables are the starting System's for all of them, so
 /// each has to give the text the same entries: the screens stage laid them
-/// out that way —see `text_rows` in `rm2k-snes-screens window`—, and this
+/// out that way —see `text_rows` in rm2k-snes-screens' `message_window.rs`—,
+/// and this
 /// checks it. With one System, its window as it came.
 fn normalized_windows(window: &SystemWindow, others: &[OtherSystem]) -> Result<Vec<SystemWindow>> {
     if others.is_empty() {

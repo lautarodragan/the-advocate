@@ -5,7 +5,7 @@
 //! happens —the event compiler's arms, Wally's notes, the ChipSet
 //! animation's fit, the converter's own decisions— and this only gathers
 //! and sorts them. A page left out whole is not here: that is the culprits
-//! report, `rm2k-snes-events culprits`. Nor are the colours the converter
+//! report, `culprits.json` beside the ROM. Nor are the colours the converter
 //! merged, which are the patches' (`rm2k-snes-patches`).
 //!
 //! Each entry says where, as precisely as whoever lost it knows: a map's
@@ -135,7 +135,7 @@ impl Degradations {
         let counts = self.counts();
         let answer = json!({
             "about": "What this cartridge does with less than RM2k, each where it is. Pages left out whole \
-                      are not here: see `rm2k-snes-events culprits`.",
+                      are not here: see `culprits.json`, beside the ROM.",
             "counts": counts,
             "losses": self.sorted(),
             "commons": self.commons,

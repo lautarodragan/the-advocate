@@ -432,7 +432,7 @@ actor_eq_other:
     ; `Game_Actor::IsSkillLearned`: the bit of the (actor, skill) pair in
     ; `FAR_SKILL`. The converter already put the pair's slot where the other
     ; questions carry the item, so `temp + 2` brings it and the actor is not
-    ; needed. See `SKILL_SLOT` in events.py.
+    ; needed. See `skills` in rm2k-snes-events' `indices.rs`.
 actor_skill:
     jsl f:skill_known
     bne actor_yes

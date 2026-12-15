@@ -4854,8 +4854,8 @@ fn command(
             // story; with it, it starts, without rain.
             //
             // **Since 2026-09-11 the rain is drawn**: see OP_WEATHER, which
-            // carries the type and the power, and the rain's model next to
-            // `WEATHER_RAIN` in the converter's events.py. Snow and fog are
+            // carries the type and the power, and the rain's model at the top
+            // of the runtime's `rain.s`. Snow and fog are
             // still not drawn, and they turn the rain off.
             //
             // **And since 2026-11-02 the sandstorm**, type 4: an overlay in
