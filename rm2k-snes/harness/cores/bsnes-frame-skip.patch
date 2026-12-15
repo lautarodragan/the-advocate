@@ -1,0 +1,51 @@
+From 290fe00a9998cfa7d1f7109d1a7588704d18c1b3 Mon Sep 17 00:00:00 2001
+From: taro <taro@taro.codes>
+Date: Tue, 15 Dec 2026 05:30:30 -0300
+Subject: [PATCH] libretro: skip drawing the frames the frontend will not show
+
+RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE lets a frontend say, frame by
+frame, that it will not look at the video: a frontend running ahead, or
+one that drives the core faster than real time and only inspects some
+frames. Other SNES cores (snes9x) ask it and skip their rendering; bsnes's
+libretro target never asks, so it draws every frame, and drawing is about
+two fifths of a frame of the fast PPU.
+
+bsnes already knows how not to draw a frame: Interface::setFrameSkip,
+the frame skip of its own frontend's fast forward, which keeps emulating
+the frame whole and leaves out the fast PPU's line rendering and the
+video callback. This asks the question at the top of retro_run and sets
+the frame skip to 1 for a frame nobody will look at, 0 otherwise, so the
+counter it keeps never decides on its own. A frontend that does not
+answer the call gets every frame drawn, as before; the accurate PPU does
+not look at the frame skip, and keeps drawing every frame.
+
+What the fast PPU only keeps on drawn frames -- the mosaic counter, and the
+sprites' range and time over flags of $213E -- is what bsnes's own frame
+skip already leaves out.
+---
+ bsnes/target-libretro/libretro.cpp | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/bsnes/target-libretro/libretro.cpp b/bsnes/target-libretro/libretro.cpp
+index d78103d..ca78ddc 100644
+--- a/bsnes/target-libretro/libretro.cpp
++++ b/bsnes/target-libretro/libretro.cpp
+@@ -824,6 +824,15 @@ void retro_run()
+ 		program->updateVideoPalette();
+ 	}
+ 
++	// Whether the frontend is going to look at this frame: a frame it does
++	// not want is emulated whole and not drawn, which is what the frame skip
++	// of bsnes's own frontend does. A frontend that does not answer gets every
++	// frame drawn, as before.
++	int av_enable = 0;
++	bool skip = environ_cb(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &av_enable)
++		&& !(av_enable & 1);
++	emulator->setFrameSkip(skip ? 1 : 0);
++
+ 	bool is_fast_forwarding = false;
+ 	environ_cb(RETRO_ENVIRONMENT_GET_FASTFORWARDING, &is_fast_forwarding);
+ 	if (is_fast_forwarding || run_ahead_frames == 0)
+-- 
+2.55.0
+

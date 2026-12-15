@@ -10,9 +10,11 @@ to the WRAM halfway, goes four ways —drawing every frame or only the
 looked-at ones, from a fresh load or from the kept power-on— and the four
 have to agree byte for byte.
 
-snes9x, because it is the core that skips: bsnes draws every frame and
-starts each console with different garbage, on purpose, so it has nothing
-to compare here.
+On snes9x the four ways; on bsnes, which skips since
+`bsnes-frame-skip.patch` (2026-12-15), the two first, with `bsnes_entropy`
+off so that two consoles start the same —the suites run it with garbage,
+on purpose— and without its audio, which differs from run to run in one
+process even drawing every frame. bsnes keeps no power-on.
 
 What it does not cover: a savestate **in the middle** of a play. snes9x's
 round trip —serialize and unserialize right away— is not exact: four bytes
@@ -26,12 +28,14 @@ import hashlib
 
 import pytest
 
-from rm2k_snes_harness import SNES9X, cartridge, require
+from rm2k_snes_harness import BSNES, SNES9X, cartridge, core_name, require
 from rm2k_snes_harness import retro
 
 FRAMES = 1500
 LOOKED_AT = {1, 2, 40, 41, 233, 400, 401, 777, 1000, 1499, 1500}
 WRITE_AT = 900
+# bsnes with the WRAM at power-on the same every time.
+BSNES_THE_SAME = {"bsnes_entropy": "None"}
 
 
 def _buttons(n):
@@ -46,14 +50,14 @@ def _buttons(n):
     return ()
 
 
-def _play(every_frame, fresh):
+def _play(every_frame, fresh, core=SNES9X, options=None):
     """The play, drawing every frame or only the looked-at ones —in runs
     of several frames where the buttons do not change—, and what it
     leaves: the hashes of the looked-at screens, of the WRAM and of the
     audio, and how many frames it counted."""
     if fresh:
         retro._power_on.clear()
-    console = retro.Console(cartridge().rom, SNES9X)
+    console = retro.Console(cartridge().rom, core, options)
     screens = {}
     n = 0
     while n < FRAMES:
@@ -109,3 +113,33 @@ def test_a_frame_run_without_drawing_is_not_shown(reference):
         console.image()
     console.run(3)
     console.image()
+
+
+@pytest.fixture(scope="module")
+def bsnes_reference():
+    """bsnes drawing every frame, from the same WRAM as any other."""
+    require(BSNES)
+    return _play(True, True, BSNES, BSNES_THE_SAME)
+
+
+def test_bsnes_skipping_leaves_the_same_console(bsnes_reference):
+    screens, wram, _audio, frames = _play(False, True, BSNES, BSNES_THE_SAME)
+    assert frames == bsnes_reference[3]
+    assert screens == bsnes_reference[0], "a looked-at screen changed"
+    assert wram == bsnes_reference[1], "the WRAM went another way"
+
+
+@pytest.mark.parametrize("core", [SNES9X, BSNES], ids=["snes9x", "bsnes"])
+def test_a_frame_nobody_looks_at_is_not_drawn(core):
+    """The core does skip: a bsnes built without `bsnes-frame-skip.patch`
+    draws every frame anyway, and the suites pay for it without any test
+    going red but this one."""
+    console = retro.Console(cartridge().rom, require(core))
+    console.run(5)
+    drawn = console.frames_drawn
+    console.run(20, draw=False)
+    assert console.frames_drawn == drawn, (
+        "%s drew %d of 20 frames it was told nobody would look at"
+        % (core_name(core), console.frames_drawn - drawn))
+    console.run(1)
+    assert console.frames_drawn == drawn + 1

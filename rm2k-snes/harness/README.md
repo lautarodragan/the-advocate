@@ -64,11 +64,25 @@ The patch exposes only `RETRO_MEMORY_SYSTEM_RAM` and leaves the rest as it
 is: bsnes's comment on that function is about the SRAM, which is not touched,
 and that is why it is defensible upstream. Its commit message says the rest.
 
-Building it takes `gcc` and `make`, and nothing else:
+`cores/bsnes-frame-skip.patch` goes on top of it in the same core: bsnes's
+libretro target never asks the frontend whether it will look at a frame
+—`RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE`—, so it drew every frame of the
+suites, and drawing is some two fifths of a frame of its fast PPU. With
+the patch it asks at the top of `retro_run` and sets bsnes's own frame
+skip, the one its frontend's fast forward uses, so `Console.run(draw=False)`
+saves in bsnes what it saves in snes9x (`SKIPS_DRAWING` in `retro.py`).
+`test-game/tests/test_retro.py` holds that the looked-at screens and the
+WRAM come out the same either way. A bsnes without it still works: it
+draws every frame.
+
+Building it takes `gcc` and `make`, and nothing else, at the commit the CI
+workflow pins, `BSNES_COMMIT`, which the patches apply to:
 
     git clone https://github.com/libretro/bsnes-libretro
     cd bsnes-libretro
+    git checkout <BSNES_COMMIT>
     git am < .../rm2k-snes/harness/cores/bsnes-wram.patch
+    git am < .../rm2k-snes/harness/cores/bsnes-frame-skip.patch
     make -j$(nproc)
     cp bsnes_libretro.so /usr/lib/libretro/
 
@@ -90,7 +104,8 @@ PPU does not count.
 
 **It is a core of its own, not the one above.** `just audit-core`, in
 A Blurred Line's `abl/` in the ports, fetches bsnes-libretro at the commit its `bsnes_pin` names,
-applies both patches, builds it and installs it in `AUDIT_CORE`, which
+applies the WRAM's and this one —not the frame skip, which its accurate PPU
+would not look at—, builds it and installs it in `AUDIT_CORE`, which
 `machine.just` sets: the plain `bsnes_libretro.so` stays as it is, because
 every suite running loads it. Run it again when a patch or the pin
 changes, or on a new machine; without the core, the tests that use it
