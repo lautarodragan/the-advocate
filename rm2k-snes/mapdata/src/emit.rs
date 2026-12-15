@@ -1448,6 +1448,7 @@ pub const PICTURE_LENT: u8 = 0x40;
 pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>, Vec<Vec<u8>>)> {
     let mut lent_blobs: Vec<Vec<u8>> = Vec::new();
     let mut data = vec![0u8];
+    let mut shared = HashMap::new();
     let mut starts = Vec::with_capacity(maps.len());
     for map in maps {
         let Some(p) = &map.pictures else {
@@ -1510,6 +1511,7 @@ pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>,
                     own.palette_index = BAND_COLORS_KEY + i as i64;
                     picture_entry(
                         &mut data,
+                        &mut shared,
                         &own,
                         &mut colors_of,
                         palette | PICTURE_BAND,
@@ -1519,6 +1521,7 @@ pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>,
                 }
                 None => picture_entry(
                     &mut data,
+                    &mut shared,
                     image,
                     &mut colors_of,
                     palette
@@ -1589,30 +1592,38 @@ fn number(image: &crate::request::PictureImage) -> Result<u8> {
 /// pictures that share a palette point to it once. The palette byte and
 /// the entry's last four bytes are each caller's: a map's picture and a
 /// common one say different things there.
+///
+/// **And the same bytes go once for the whole table**: `shared` says where
+/// each run of objects and each sixteen colours already are, whichever map
+/// wrote them, since the console only reads them through the entry's two
+/// offsets. A game that shows the same message frame on every map —Alter
+/// Aila's, 2026-12-15— wrote it once per map, and the table passed its 64
+/// KB at map 173 of 302.
 fn picture_entry(
     data: &mut Vec<u8>,
+    shared: &mut HashMap<Vec<u8>, usize>,
     image: &crate::request::PictureImage,
     colors_of: &mut BTreeMap<i64, usize>,
     palette: u8,
     tail: [u8; 6],
     whose: &dyn Fn(String) -> Bad,
 ) -> Result<[u8; PICTURE_ENTRY]> {
-    let objects_at = data.len();
+    let mut objects = Vec::with_capacity(4 * image.objects.len());
     for &[dx, dy, tile] in &image.objects {
         let byte = |v: i64| u8::try_from(v).map_err(|_| whose(format!("an object at {v}")));
-        data.push(byte(dx)?);
-        data.push(byte(dy)?);
-        data.extend(
+        objects.push(byte(dx)?);
+        objects.push(byte(dy)?);
+        objects.extend(
             u16::try_from(tile)
                 .map_err(|_| whose(format!("an object's tile {tile}")))?
                 .to_le_bytes(),
         );
     }
+    let objects_at = put_once(data, shared, objects);
     let colors_at = match colors_of.get(&image.palette_index) {
         Some(&at) => at,
         None => {
-            let at = data.len();
-            data.extend(palette16(&image.palette));
+            let at = put_once(data, shared, palette16(&image.palette));
             colors_of.insert(image.palette_index, at);
             at
         }
@@ -1642,6 +1653,18 @@ fn picture_entry(
     Ok(entry)
 }
 
+/// Where `bytes` are in `data`: where an earlier call put the same ones, or
+/// at its end, now. See [`picture_entry`].
+fn put_once(data: &mut Vec<u8>, shared: &mut HashMap<Vec<u8>, usize>, bytes: Vec<u8>) -> usize {
+    if let Some(&at) = shared.get(&bytes) {
+        return at;
+    }
+    let at = data.len();
+    data.extend(&bytes);
+    shared.insert(bytes, at);
+    at
+}
+
 /// The common events' small pictures' entries, after the maps' in
 /// `picture_data`: as a map's —see [`picture_tables`]—, with the base tile
 /// at 0 and the palette counted from the set's first, since both are each
@@ -1662,6 +1685,7 @@ pub fn common_entries(sets: &[crate::request::CommonSet], data: &mut Vec<u8>) ->
     let entries = data.len();
     data.resize(entries + count * PICTURE_ENTRY, 0);
     let mut at = entries;
+    let mut shared = HashMap::new();
     for (k, set) in sets.iter().enumerate() {
         let whose = |what: String| Bad::new(format!("{}: {what}", set.name));
         let mut colors_of = BTreeMap::new();
@@ -1672,6 +1696,7 @@ pub fn common_entries(sets: &[crate::request::CommonSet], data: &mut Vec<u8>) ->
                 .ok_or_else(|| whose(format!("palette {}", image.palette_index)))?;
             let entry = picture_entry(
                 data,
+                &mut shared,
                 image,
                 &mut colors_of,
                 palette,
