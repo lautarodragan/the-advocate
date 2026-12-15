@@ -72,15 +72,17 @@ def test_the_harness_cases_are_only_the_boot_and_the_probe():
 
 
 def test_the_guide_goes_to_every_map():
-    """Every map `release` carries: those under `[maps] below`. A map past
-    it is on no cartridge or on one of its own —the study, map 100, and
-    Elsewhere, map 101, with a window `release` leaves out— and the guide
-    cannot go where `release` has no map."""
+    """Every map `release` carries: those under `[maps] below`, and those
+    of `added` —the gate, map 110—. A map past it and not added is on no
+    cartridge or on one of its own —the study, map 100, and Elsewhere, map
+    101, with a window `release` leaves out— and the guide cannot go where
+    `release` has no map."""
     with open(os.path.join(GAME, "advocate.toml"), "rb") as file:
-        below = tomllib.load(file)["maps"]["below"]
+        rule = tomllib.load(file)["maps"]
     with open(os.path.join(GAME, "src", "maps.json")) as file:
         maps = {m["id"] for m in json.load(file)["maps"]
-                if m.get("type") == "map" and m["id"] < below}
+                if m.get("type") == "map"
+                and (m["id"] < rule["below"] or m["id"] in rule["added"])}
     reached = {m["to"][0] for m in hub.load()["guide"]["map"]}
     assert reached == maps - {MEADOW}, (
         "the guide does not go to %s" % sorted(maps - {MEADOW} - reached))

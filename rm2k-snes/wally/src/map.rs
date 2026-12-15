@@ -22,12 +22,13 @@ use crate::sheets::Drawer;
 use crate::sprites::bank::{build_characters, pose_bank, Slot, SlotPose};
 use crate::sprites::cache::{peak, Wants, BLOCKS, CACHE_MAX, STILLS_MAX};
 use crate::sprites::character::{
-    all_poses, block_tile, character_palette, nearest, sprite_colors, Key, INITIAL_POSE,
-    OBJ_PALETTES, OBJ_ROW, SPRITE_POSES,
+    all_poses, block_tile, character_palette, nearest, slot_block, sprite_colors, Key,
+    INITIAL_POSE, OBJ_PALETTES, OBJ_ROW, SPRITE_POSES,
 };
 use crate::sprites::extras::{
     first_place, lend_pictures, map_animation, picture_of_image, rain_drops, sand_grains,
-    timer_colors, timer_digits, timer_mask, Image, RAIN_COLORS, RAIN_TILES, TIMER_GLYPHS,
+    timer_colors, timer_digits, timer_mask, Image, BLOCK_ROW, RAIN_COLORS, RAIN_TILES,
+    TIMER_GLYPHS,
 };
 use crate::sprites::npc::{map_poses, pin_walkers, pose_facings, Graphic, Npc, NPC_MAX};
 use crate::sprites::share::{share_slots, Sharer, SHARED_MAX};
@@ -58,6 +59,9 @@ pub struct PictureAsked {
     /// What lets them go in a character's palette: see
     /// [`crate::request::PictureLend`].
     pub lend: Option<crate::request::PictureLend>,
+    /// Whether some of them go as a band of BG2: see
+    /// [`crate::request::Picture::bands`].
+    pub bands: bool,
 }
 
 /// What the cartridge decided about a map, and what other domains answered
@@ -157,6 +161,12 @@ pub struct MapRequest {
     /// characters' palettes become one while the map's own pictures have
     /// none left. See [`convert_fitting`].
     pub join_for_pictures: bool,
+    /// Set by the conversion itself, never by the caller: the pictures go
+    /// first in the sprite bank, in the rows of blocks right after the
+    /// first —whose block 0 is the hero's—, and the characters after them.
+    /// For a band BG2 only reaches in the bank's first tiles: see
+    /// [`bands_reached`] and [`convert_fitting_as_asked`].
+    pub pictures_first: bool,
     /// Whether the events that are only a drawing are painted into the
     /// background: see [`crate::decor`]. A project's choice, off unless it
     /// says so.
@@ -1727,20 +1737,26 @@ fn lent_more(
 /// bank with the one without them: see [`no_bigger`].
 fn slots_with_pictures(game: &Game, request: &MapRequest) -> Result<Option<Whole>> {
     let drawn = |w: &Whole| w.objects.as_ref().is_some_and(|o| o.image.0 != 0);
+    let sharing = |w: &Whole| {
+        w.objects.as_ref().is_some_and(|o| o.shared.is_some())
+            && drawn(w)
+            && fits(w, &layouts_for(&w.layers.converted, request))
+    };
     let shared = convert_with(game, request, Mode::Share, None)?;
-    if shared.objects.as_ref().is_some_and(|o| o.shared.is_some())
-        && drawn(&shared)
-        && fits(&shared, &layouts_for(&shared.layers.converted, request))
-    {
-        return Ok(Some(shared));
+    if sharing(&shared) {
+        let done = first_if_unreached(game, request, shared, Mode::Share, sharing)?;
+        return Ok(Some(done));
     }
+    let caching = |w: &Whole| {
+        w.objects.as_ref().is_some_and(|o| o.cache.is_some())
+            && drawn(w)
+            && fits(w, &layouts_for(&w.layers.converted, request))
+            && waiting(w) == 0
+    };
     let cached = convert_with(game, request, Mode::Cache, None)?;
-    if cached.objects.as_ref().is_some_and(|o| o.cache.is_some())
-        && drawn(&cached)
-        && fits(&cached, &layouts_for(&cached.layers.converted, request))
-        && waiting(&cached) == 0
-    {
-        return Ok(Some(cached));
+    if caching(&cached) {
+        let done = first_if_unreached(game, request, cached, Mode::Cache, caching)?;
+        return Ok(Some(done));
     }
     Ok(None)
 }
@@ -1873,7 +1889,10 @@ fn convert_fitting_as_asked(game: &Game, request: &MapRequest) -> Result<Whole> 
     }
     let plain = convert_with(game, request, Mode::Plain, None)?;
     if request.layouts.is_empty() || fits(&plain, &layouts_for(&plain.layers.converted, request)) {
-        return Ok(plain);
+        let fitting = |w: &Whole| {
+            request.layouts.is_empty() || fits(w, &layouts_for(&w.layers.converted, request))
+        };
+        return first_if_unreached(game, request, plain, Mode::Plain, fitting);
     }
     let looks = plain.moves.looks;
     // A map that fits no layout **with its pictures** is converted again
@@ -2185,6 +2204,53 @@ fn bands_reached(done: &Whole, end: usize, request: &MapRequest) -> bool {
         .filter(|l| l.2 <= ABOVE_SHARED)
         .collect();
     end <= BAND_REACH || fits(done, &layouts)
+}
+
+/// `done`, the map with its pictures converted in `mode`, or **the same
+/// with them first in the sprite bank** —see [`MapRequest::pictures_first`]—
+/// if some are bands that end past BG2's reach in `done` and first they do
+/// not: the rows of blocks after the hero's go to them, where BG2 reaches
+/// them, and the characters past the first row go after. Only then, so a
+/// map whose bands BG2 already reaches keeps its bank as it was; and only
+/// if first is still what the caller took `done` for —`taken`: it fits a
+/// layout, and its slots are shared, or cached with nobody waiting— and
+/// loses nothing `done` did not.
+///
+/// Vampires Dawn's Tranak, map 126: its title alone went in at tile 192,
+/// 110 tiles, in "+above", whose BG2 reaches the bank's first 256, and the
+/// conversion stopped it in `band_words`; first, it goes in at 64 (taro's
+/// 1, 2026-12-15, in the task
+/// `tranak-shannar-and-the-ice-forest-titles-are-still-not-shown`).
+fn first_if_unreached(
+    game: &Game,
+    request: &MapRequest,
+    done: Whole,
+    mode: Mode,
+    taken: impl Fn(&Whole) -> bool,
+) -> Result<Whole> {
+    let Some(asked) = request.picture.as_ref().filter(|p| p.bands) else {
+        return Ok(done);
+    };
+    let reached = |w: &Whole| {
+        w.objects.as_ref().is_some_and(|o| {
+            o.image.0 != 0 && bands_reached(w, o.image.0 + asked.image.tiles, request)
+        })
+    };
+    let drawn = done.objects.as_ref().is_some_and(|o| o.image.0 != 0);
+    if request.pictures_first || !drawn || reached(&done) {
+        return Ok(done);
+    }
+    let first_request = MapRequest {
+        pictures_first: true,
+        ..request.clone()
+    };
+    let first = convert_with(game, &first_request, mode, None)?;
+    let kinds =
+        |w: &Whole| -> BTreeSet<&'static str> { w.notes.iter().filter_map(|n| n.loss).collect() };
+    if reached(&first) && taken(&first) && kinds(&first).is_subset(&kinds(&done)) {
+        return Ok(first);
+    }
+    Ok(done)
 }
 
 /// The tiles the layer above has in every layout but "+above", which BG2
@@ -4106,7 +4172,13 @@ fn convert_with(
         }
     }
 
-    let bank = match build_characters(&sheets, &characters, &slots, &split) {
+    // The rows of blocks the pictures go in when they go first: see
+    // `MapRequest::pictures_first`.
+    let kept = match &request.picture {
+        Some(p) if request.pictures_first => p.image.tiles.div_ceil(BLOCK_ROW),
+        _ => 0,
+    };
+    let bank = match build_characters(&sheets, &characters, &slots, &split, kept) {
         Ok(b) => b,
         Err(b) => {
             done.notes.push(Note {
@@ -4175,6 +4247,11 @@ fn convert_with(
     };
     let mut place = bank.place;
     let mut bank_tiles = bank.tiles;
+    // The rows kept are the bank's even with no character past the first
+    // row: what goes after the slots goes after them.
+    if kept > 0 && bank_tiles.len() < (1 + kept) * BLOCK_ROW * 32 {
+        bank_tiles.resize((1 + kept) * BLOCK_ROW * 32, 0);
+    }
     // The cache's slots go blank after the fixed ones, as many as fit: see
     // `cache_slots`.
     let mut cache = None;
@@ -4187,7 +4264,7 @@ fn convert_with(
         );
         let fit = |slots: usize| -> bool {
             let mut tiles = bank_tiles.clone();
-            grow_blocks(&mut tiles, fixed + slots);
+            grow_blocks(&mut tiles, fixed + slots, kept);
             extras(
                 id,
                 request,
@@ -4210,11 +4287,11 @@ fn convert_with(
         };
         let most = asked
             .wanted
-            .min(BLOCKS.saturating_sub(fixed))
+            .min(BLOCKS.saturating_sub(fixed + 4 * kept))
             .min(CACHE_MAX);
         if let Some(slots) = (1..=most).rev().find(|&n| fit(n)) {
-            grow_blocks(&mut bank_tiles, fixed + slots);
-            place.extend((0..slots).map(|k| (Slot::Cache(k), fixed + k, 0)));
+            grow_blocks(&mut bank_tiles, fixed + slots, kept);
+            place.extend((0..slots).map(|k| (Slot::Cache(k), slot_block(fixed + k, kept), 0)));
             done.notes.push(note(format!(
                 "  map {id}: {} events take a slot of a cache of {slots} when they come into view, \
                  {} still poses among them; by where they start, up to {} are on screen at once",
@@ -4695,6 +4772,7 @@ fn extras(
                 &palettes,
                 previous,
                 own,
+                request.pictures_first,
             )
         } else {
             None
@@ -4719,7 +4797,13 @@ fn extras(
                     asked.objects,
                     asked.image.tiles,
                     at.0,
-                    if at.2 { " beside the blocks" } else { "" },
+                    if at.2 {
+                        " beside the blocks"
+                    } else if request.pictures_first {
+                        ", first in the bank, before the characters past its first row"
+                    } else {
+                        ""
+                    },
                     at.1
                 )));
                 if let Some(l) = lent {
@@ -4769,12 +4853,13 @@ fn extras(
     })
 }
 
-/// `tiles` long enough to hold `blocks` blocks of 32x32, the new ones blank.
-fn grow_blocks(tiles: &mut Vec<u8>, blocks: usize) {
+/// `tiles` long enough to hold `blocks` blocks of 32x32, the new ones
+/// blank, past the `kept` rows of the pictures: see [`slot_block`].
+fn grow_blocks(tiles: &mut Vec<u8>, blocks: usize, kept: usize) {
     if blocks == 0 {
         return;
     }
-    let needed = (block_tile(blocks - 1) + 3 * OBJ_ROW + 4) * 32;
+    let needed = (block_tile(slot_block(blocks - 1, kept)) + 3 * OBJ_ROW + 4) * 32;
     if tiles.len() < needed {
         tiles.resize(needed, 0);
     }

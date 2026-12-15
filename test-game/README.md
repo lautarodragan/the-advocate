@@ -226,7 +226,11 @@ the fair's grass with ten wanderers far east and three that flee from the
 hero by the west end: more walkers by a movement type than the console
 walks at once. And the throng, the same grass with a doorkeeper by the
 top hedge and forty onlookers below him, every one a still pose of its
-own: more characters on one screen than the map's sprite slots.
+own: more characters on one screen than the map's sprite slots. And the
+gate, map 110, past `below` and in `added`: the showcase's upper tiles
+over the meadow's grass, ten guards and a banner faded in on arrival as a
+band of BG2, which the "+above" layout reaches only first in the sprite
+bank.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -1102,6 +1106,12 @@ And the throng, map 73:
                         doorkeeper, a cell from the hero, is drawn and the
                         furthest onlookers wait; standing still, nobody
                         changes hands; and a golden
+
+And the gate, map 110:
+
+    test_gate.py        a banner as a band of BG2 in "+above", first in
+                        the sprite bank where BG2 reaches it: the band up,
+                        every guard drawn, and a golden
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

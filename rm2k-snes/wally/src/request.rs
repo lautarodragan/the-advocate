@@ -396,6 +396,11 @@ pub struct Picture {
     /// is drawn with. Left out when none may: see [`PictureLend`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lend: Option<PictureLend>,
+    /// Whether some of them go as a band of BG2, whose cells BG2 reaches
+    /// only in the bank's first tiles in some layouts: see
+    /// `bands_reached` in [`crate::map`]. Left out when none does.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub bands: bool,
 }
 
 /// A request's `picture.lend`, the sprites' half's: see [`Picture::lend`].
@@ -528,6 +533,7 @@ impl Picture {
             },
             palettes: self.palettes,
             lend: self.lend.clone(),
+            bands: self.bands,
         })
     }
 }
@@ -606,6 +612,7 @@ impl Asked {
             fuse_tiles: None,
             no_masks: false,
             join_for_pictures: false,
+            pictures_first: false,
             decorative: self.decorative,
             test_commands: self.test_commands.clone(),
             reach: self.reach.clone(),
