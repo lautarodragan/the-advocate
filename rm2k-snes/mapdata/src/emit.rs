@@ -805,6 +805,21 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
     // bare `lda table, x`.
     out.push_str(".segment \"RODATA\"\n");
     out.push_str(&per_map.maps);
+    // Each variable's RM2k number, in order, and its slot beside it: what
+    // `var_slot_of` searches for a `ControlVars` that names its variable by
+    // another one's value. Not the wide variables' high words, which go
+    // after every other slot as negative numbers.
+    let numbers: BTreeMap<i64, i64> = r
+        .variables
+        .iter()
+        .copied()
+        .filter(|&(v, _)| v >= 0)
+        .collect();
+    out.line("");
+    out.line("; Each variable's RM2k number, in order, and its slot: see `var_slot_of`.");
+    out.constant("VAR_NUMBERS_N", numbers.len());
+    out.words("var_numbers", numbers.keys());
+    out.words("var_number_slots", numbers.values());
 
     let mut notes = per_map.notes.clone();
     window_section(&mut out, r, &windows, &t, screens)?;

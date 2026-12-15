@@ -104,6 +104,7 @@ const SWITCH_TOGGLE: i64 = 2;
 // `CommandControlVariables`, easyrpg's `DecodeTargetEvaluationMode`).
 const VAR_ONE: i64 = 0;
 const VAR_RANGE: i64 = 1;
+const VAR_POINTER: i64 = 2;
 const VAR_SET: i64 = 0;
 const VAR_ADD: i64 = 1;
 const VAR_DIVIDE: i64 = 4;
@@ -114,6 +115,9 @@ const VAR_MODULO: i64 = 5;
 // the signed word; until 2026-10-14 it had to be narrower than 256.
 pub const VAR_CONSTANT: i64 = 0;
 pub const VAR_VARIABLE: i64 = 1;
+/// And the variable whose number another one holds, `V[V[a]]`: its operand
+/// is the slot of the one that holds it, as `VAR_VARIABLE`'s.
+const VAR_POINTED: i64 = 2;
 const VAR_RANDOM: i64 = 3;
 // And kind 4, an item: `a` the item and `b` which count, those of
 // `ControlVariables::Item`: 0 how many the party carries, 1 how many its
@@ -2144,7 +2148,10 @@ fn recalled_destination(
 fn note_constant(cmd: &Command, constants: &mut HashMap<i64, i64>) {
     let p = &cmd.parameters;
     let v = |i: usize| p[i] as i64;
-    if cmd.code == CONTROL_VARS && p.len() >= 6 {
+    if cmd.code == CONTROL_VARS && p.len() >= 6 && v(0) == VAR_POINTER {
+        // Any of them may be the one written.
+        constants.clear();
+    } else if cmd.code == CONTROL_VARS && p.len() >= 6 {
         let (first, last) = if v(0) == 0 {
             (v(1), v(1))
         } else {
@@ -4586,6 +4593,20 @@ fn refresh(number: i64, map_events: Option<&MapEvents>, indices: &Indices) -> i6
     }
 }
 
+/// [`refresh`] for a write whose variable is not known until it runs: one
+/// into `V[V[n]]`. It asks if any variable is looked at.
+fn refresh_any(map_events: Option<&MapEvents>, indices: &Indices) -> i64 {
+    let none = match map_events.and_then(|m| m.watched.as_ref()) {
+        Some(w) => w.is_empty(),
+        None => indices.watched.as_ref().is_some_and(|w| w.is_empty()),
+    };
+    if none {
+        0
+    } else {
+        VAR_REFRESH
+    }
+}
+
 /// The target byte of a route, a flash, a placement: 0 the hero, and an
 /// event its index plus one. Without the map there is no way to translate
 /// the id, and a vehicle or an event that does not exist does not compile.
@@ -6763,8 +6784,16 @@ fn command(
                 return cannot();
             }
             let q = |i: usize| -> i64 { p.get(i).map_or(0, |&v| v as i64) };
+            // `V[V[n]]`, `[2, n, ...]`: OP_VAR_AT with `n`'s slot, and the
+            // console turns the number it holds into a slot —`var_slot_of`—,
+            // since 2026-12-15. A number no page of the game names has no
+            // slot, and the write is lost where RM2k would keep it: the
+            // variables a game reaches so are almost always named somewhere
+            // else too. The Longing Ribbon keeps its battles' bookkeeping in
+            // blocks of variables with the pointer in variable 13.
+            let pointed = q(0) == VAR_POINTER;
             let (first, last) = match q(0) {
-                VAR_ONE => (q(1), q(1)),
+                VAR_ONE | VAR_POINTER => (q(1), q(1)),
                 VAR_RANGE => (q(1), q(2)),
                 _ => return cannot(),
             };
@@ -6778,13 +6807,19 @@ fn command(
                     "variables {first} to {last} are not in consecutive slots"
                 ))));
             }
-            let refresh = (first..=last)
-                .map(|v| refresh(v, map_events, ctx.indices))
-                .max()
-                .unwrap_or(0);
-            // An OP_VAR's operands, as OP_VAR or as a range's.
+            let refresh = if pointed {
+                refresh_any(map_events, ctx.indices)
+            } else {
+                (first..=last)
+                    .map(|v| refresh(v, map_events, ctx.indices))
+                    .max()
+                    .unwrap_or(0)
+            };
+            // An OP_VAR's operands, as OP_VAR, OP_VAR_AT or a range's.
             let emit = |operands: Vec<u8>| -> Vec<u8> {
-                if first == last {
+                if pointed {
+                    [vec![OP_VAR_AT], operands].concat()
+                } else if first == last {
                     [vec![OP_VAR], operands].concat()
                 } else {
                     let [lo, hi] = last_slot.to_le_bytes();
@@ -6852,7 +6887,10 @@ fn command(
                     return cannot();
                 }
                 b = 0;
-            } else if operand_kind == VAR_VARIABLE {
+            } else if operand_kind == VAR_VARIABLE || operand_kind == VAR_POINTED {
+                // `V[a]`, or `V[V[a]]`: `a`'s slot either way, and the
+                // console looks the second up —`var_slot_of`—, 0 if no page
+                // names it.
                 a = ctx.indices.variable_slot(a)? as i64;
                 b = 0;
             } else if operand_kind == VAR_RANDOM {
@@ -11027,6 +11065,43 @@ mod tests {
             Some(vec![OP_VAR, 5, 0, 0x80, 7, 2, 0, 0, 0, OP_DONE])
         );
         assert_eq!(one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 7, 3, 0], "")), None);
+    }
+
+    #[test]
+    fn a_variable_another_one_points_to_is_written_and_read() {
+        // The Longing Ribbon's monsters: `V[V[13]] = this event's X`, and
+        // its battle's `V[n] = V[V[13]]`. Variable 48 is slot 5 and 13 slot
+        // 2. The write into `V[V[n]]` is OP_VAR_AT with `n`'s slot; the read
+        // is class 2 with `a`'s, as a variable's. Until 2026-12-15 neither
+        // compiled.
+        let indices = Indices {
+            variables: BTreeMap::from([(13, 2), (48, 5)]),
+            ..Default::default()
+        };
+        let one = |c: Command| on_a_map_with(&indices, &[c]);
+        assert_eq!(
+            one(cmd(CONTROL_VARS, &[2, 13, 0, 0, 0, 7, 0], "")),
+            Some(vec![OP_VAR_AT, 2, 0, 0, 0, 7, 0, 0, 0, OP_DONE])
+        );
+        assert_eq!(
+            one(cmd(CONTROL_VARS, &[0, 48, 48, 1, 2, 13, 0], "")),
+            Some(vec![OP_VAR, 5, 0, 1, 2, 2, 0, 0, 0, OP_DONE])
+        );
+        assert_eq!(
+            one(cmd(CONTROL_VARS, &[2, 13, 0, 0, 6, 10001, 1], "")),
+            Some(vec![OP_VAR_AT, 2, 0, 0, 6, 0, 0, 1, 0, OP_DONE]),
+            "the hero's x into it"
+        );
+        // A pointer with no slot does not compile, and the sweep gives both
+        // numbers of either form one.
+        assert_eq!(one(cmd(CONTROL_VARS, &[2, 14, 0, 0, 0, 7, 0], "")), None);
+        assert_eq!(
+            crate::indices::command_variables(&[
+                cmd(CONTROL_VARS, &[2, 13, 0, 0, 0, 7, 0], ""),
+                cmd(CONTROL_VARS, &[0, 48, 48, 1, 2, 14, 0], ""),
+            ]),
+            BTreeSet::from([13, 14, 48])
+        );
     }
 
     #[test]

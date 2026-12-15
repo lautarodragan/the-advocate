@@ -257,6 +257,18 @@ def test_ranges_of_switches_and_variables(core):
     assert read == [21, 28, 42, 35], "the variables gave %s" % read
 
 
+def test_a_variable_another_one_points_to(core):
+    """`ControlVars` into `V[V[n]]` and from it —the target `[2, n]` and
+    the operand class 2—, which the console resolves turning the number in
+    `n` into its slot (`var_slot_of`): 2177 holds 2179, so 2179 is set to
+    41 and 2178 reads it back; then 2177 counts up to 2180, which gets 5
+    added. The Longing Ribbon keeps its battles' bookkeeping so, with
+    variable 13 as the pointer, and until 2026-12-15 none of it compiled."""
+    sess = ran(core, "variables-pointed")
+    read = [sess.variable(v) for v in range(2177, 2181)]
+    assert read == [2180, 41, 41, 5], "the variables gave %s" % read
+
+
 def test_an_event_named_after_a_jump_is_the_destination_s(core):
     """A page that jumps to another map and goes on there names that map's
     events by their ids **there**, as RM2k looks each one up on the map it

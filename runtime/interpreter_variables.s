@@ -27,6 +27,9 @@ CHARACTER_SCREEN_X = 4
 ; `var_item_count`.
 VAR_SUBTRACT = 2
 VAR_ITEM = 4
+; And class 2, the variable whose number another one holds: `a` is the
+; slot of the one that holds it. VAR_POINTED in the event compiler.
+VAR_POINTED = 2
 ; And "other"'s party size, `ControlVariables::Other`'s 2: OTHER_PARTY_SIZE in
 ; the event compiler. Its 0 is the gold and 1 the timer.
 OTHER_PARTY_SIZE = 2
@@ -81,6 +84,35 @@ done:
     jmp run_code::other
 .endproc
 
+; `ControlVars` into the variable whose number another one holds —RM2k's
+; `[2, n, ...]`, `V[V[n]]`—: the slot of the one that holds the number (a
+; word), and then an OP_VAR's operation, operand class, a and b. The number
+; is turned into its slot by `var_slot_of`, and one no page of the game
+; names has no slot: the write is lost, where RM2k would keep it. The Longing
+; Ribbon's battles keep their bookkeeping in blocks of variables so, with a
+; pointer in variable 13. Until 2026-12-15 it did not compile.
+.proc op_var_at
+.a8
+.i16
+    rep #$20
+.a16
+    lda [code_ptr], y           ; the slot of the one that holds the number
+    jsr var_read
+.a16
+    jsl f:var_slot_of
+    bcs nowhere
+    jsr var_one                 ; Y on the operands, as if the slot were there
+    jmp run_code::other
+nowhere:
+    tya
+    clc
+    adc #8                      ; past the operands
+    tay
+    sep #$20
+.a8
+    jmp run_code::other
+.endproc
+
 .pushseg
 .segment "FARBSS"
 ; The slot `op_var_range` is on, and its last one.
@@ -112,6 +144,8 @@ var_range_last: .res 2
 :
     cmp #VAR_VARIABLE
     beq variable_var
+    cmp #VAR_POINTED
+    beq pointed_var
     cmp #VAR_RANDOM
     bne :+
     jmp var_random
@@ -139,10 +173,23 @@ var_range_last: .res 2
     sep #$20
 .a8
     bra var_apply
+pointed_var:
+    ; `V[V[a]]`: the number in `a`'s variable, turned into its slot. One no
+    ; page names has no slot, and reads 0: see `var_slot_of`.
+    rep #$20
+.a16
+    lda [code_ptr], y           ; the slot of the one that holds the number
+    jsr var_read
+.a16
+    jsl f:var_slot_of           ; outside bank 0: see variable_arithmetic.s
+    bcc read_it
+    lda #0
+    bra operand16
 variable_var:
     rep #$20
 .a16
     lda [code_ptr], y           ; the slot it comes from
+read_it:
     jsr var_read
 .a16
 operand16:

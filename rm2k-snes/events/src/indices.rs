@@ -76,12 +76,14 @@ pub fn command_variables(commands: &[Command]) -> BTreeSet<i32> {
         }
         window_text = false;
         if code == CONTROL_VARS && p.len() >= 6 {
-            if p[0] == 0 {
+            // One, or the one that holds the number of `V[V[n]]`.
+            if p[0] == 0 || p[0] == 2 {
                 ids.insert(p[1]);
             } else if p[0] == 1 {
                 ids.extend(p[1]..=p[2]);
             }
-            if p[4] as i64 == VAR_VARIABLE {
+            // `V[a]` and the `a` of `V[V[a]]`.
+            if p[4] as i64 == VAR_VARIABLE || p[4] == 2 {
                 ids.insert(p[5]);
             }
         } else if code == COND_BRANCH && p.len() >= 5 && p[0] as i64 == COND_VARIABLE {

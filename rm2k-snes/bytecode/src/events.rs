@@ -583,6 +583,11 @@ bytecode! {
     /// operands with the first one's. The range's slots are consecutive.
     /// See `op_var_range` in the runtime.
     OP_VAR_RANGE = 0x62 (last: word, slot: word, operation: byte, kind: byte, a: word, b: word);
+
+    /// `ControlVars` into `V[V[n]]`: `pointer` the slot of the variable that
+    /// holds the target's number, and then the rest of an `OP_VAR`'s
+    /// operands. See `op_var_at` in the runtime.
+    OP_VAR_AT = 0x63 (pointer: word, operation: byte, kind: byte, a: word, b: word);
 }
 
 /// `OP_VEIL`'s kinds: the veil up at its place, moving to it, or down.
