@@ -1,6 +1,6 @@
 //! A corpus Ditto builds for itself.
 //!
-//! The other tests need somebody's game in `DITTO_CORPUS` and skip without it.
+//! The other tests need somebody's game in `DITTO_CORPUS` and fail without it.
 //! These need nothing: the file under test is written here, byte by byte or
 //! field by field, so a fresh clone measures something real.
 //!

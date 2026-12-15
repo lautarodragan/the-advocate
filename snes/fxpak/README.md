@@ -24,9 +24,10 @@ take `$` or `0x` for hex, decimal otherwise.
 `cargo test` needs nothing: the protocol tests build their blocks from the
 source, and `tests/pty.rs` runs the client against a fake FX Pak on a
 pseudo-terminal that answers —and hangs— as the firmware does. The test in
-`tests/hardware.rs` runs against a real one when `FXPAK_DEVICE` names its
-port, and is skipped otherwise; it boots and resets nothing, and writes one
-file under `/advocate/tmp/fxpak-test/`.
+`tests/hardware.rs` runs against a real one, and is ignored unless asked
+for, `FXPAK_DEVICE=<its port> cargo test -- --ignored`, which fails without
+the variable; it boots and resets nothing, and writes one file under
+`/advocate/tmp/fxpak-test/`.
 
 ## Where the protocol comes from
 

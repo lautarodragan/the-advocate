@@ -28,14 +28,14 @@ are always the same checkout's. The test game, which lives beside it, puts
 it on its path in its `pytest.ini`.
 """
 
-from .cores import ACCURATE, AUDIT, BSNES, SNES9X, core_name
+from .cores import ACCURATE, AUDIT, BSNES, SNES9X, core_name, require
 from .game import RELEASE, Cartridge, Game, cartridge, current, listing, use
 from .golden import golden
 from .session import (FRAMES_PER_TICK, MESSAGE_SHOWN, SCREEN_HEADROOM, WRAM,
                       Session)
 
 __all__ = [
-    "ACCURATE", "AUDIT", "BSNES", "SNES9X", "core_name",
+    "ACCURATE", "AUDIT", "BSNES", "SNES9X", "core_name", "require",
     "RELEASE", "Cartridge", "Game", "cartridge", "current", "listing", "use",
     "golden",
     "FRAMES_PER_TICK", "MESSAGE_SHOWN", "SCREEN_HEADROOM", "WRAM", "Session",

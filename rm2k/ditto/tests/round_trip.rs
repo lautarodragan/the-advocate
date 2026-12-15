@@ -74,17 +74,15 @@ fn batch(files: &[PathBuf]) {
 
 #[test]
 fn the_database_and_the_tree_come_back_equal() {
-    let Some(dir) = common::dir() else { return };
-    let Some(files) = common::files(&dir) else {
-        return;
-    };
+    let dir = common::dir();
+    let files = common::files(&dir);
     batch(&files[..2]);
 }
 
 #[test]
 fn a_sample_of_maps_comes_back_equal() {
-    let Some(dir) = common::dir() else { return };
-    let Some(_) = common::files(&dir) else { return };
+    let dir = common::dir();
+    common::files(&dir);
     let all = common::maps(&dir);
     if std::env::var("DITTO_ALL").is_ok() {
         batch(&all);
@@ -101,10 +99,8 @@ fn a_sample_of_maps_comes_back_equal() {
 #[test]
 #[ignore = "the long batch: `cargo test --release -- --ignored --nocapture`"]
 fn the_whole_game_comes_back_equal() {
-    let Some(dir) = common::dir() else { return };
-    let Some(files) = common::files(&dir) else {
-        return;
-    };
+    let dir = common::dir();
+    let files = common::files(&dir);
     batch(&files);
 }
 
@@ -151,10 +147,8 @@ fn a_missing_field_holds_the_format_default() {
 /// it.
 #[test]
 fn no_chunk_goes_unnamed() {
-    let Some(dir) = common::dir() else { return };
-    let Some(files) = common::files(&dir) else {
-        return;
-    };
+    let dir = common::dir();
+    let files = common::files(&dir);
     for a in files[..2]
         .iter()
         .cloned()

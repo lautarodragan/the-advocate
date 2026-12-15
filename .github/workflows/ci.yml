@@ -46,6 +46,10 @@ env:
   # that exposes the WRAM the harness reads the tick from.
   SNES9X_COMMIT: 890b5d445538fe790aa3add3d5702c80f551e0ae
   BSNES_COMMIT: 260f5234410d0899f8446882c63d17f891b686e0
+  # SuperFamiconv, Adeleine's referee for packing palettes and not part of
+  # the toolchain: the commit of its tag v0.12.0-beta4, the one the book's
+  # "Third-party code the tools are built with" audited.
+  SUPERFAMICONV_COMMIT: 3713795b89894bcbb081fd8d58442d3d250f886b
 
 jobs:
   # Apart from the tests, so that a formatting slip does not hide whether
@@ -96,11 +100,78 @@ jobs:
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/venv/bin/pip" install -r requirements.txt
 
-      # Without SOUNDFONT the two tests that read one skip: they check the
-      # envelopes of the SoundFont the original game was composed with,
-      # which is not free.
+      # Goombario's tests assemble toy programs with ca65 and ld65, and fail
+      # without them: the same cc65, and the same cache, as the test game's.
+      - name: Cache cc65
+        id: cc65
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/cc65/bin
+          key: cc65-${{ runner.os }}-${{ env.CC65_COMMIT }}
+
+      - name: Build cc65
+        if: steps.cc65.outputs.cache-hit != 'true'
+        run: |
+          git init -q ~/cc65
+          cd ~/cc65
+          git fetch -q --depth 1 https://github.com/cc65/cc65.git "$CC65_COMMIT"
+          git checkout -q FETCH_HEAD
+          make -j"$(nproc)" bin
+
+      - name: cc65 on the PATH
+        run: |
+          echo "$HOME/cc65/bin" >> "$GITHUB_PATH"
+          "$HOME/cc65/bin/ca65" --version
+
+      # Adeleine's `tests/superfamiconv.rs` holds `try_pack` against it, and
+      # fails without it. Its own warnings are not ours to deny, so it builds
+      # without the workflow's RUSTFLAGS.
+      - name: Cache SuperFamiconv
+        id: superfamiconv
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/superfamiconv/bin
+          key: superfamiconv-${{ runner.os }}-${{ env.SUPERFAMICONV_COMMIT }}
+
+      - name: Build SuperFamiconv
+        if: steps.superfamiconv.outputs.cache-hit != 'true'
+        env:
+          RUSTFLAGS: ""
+        run: cargo install --locked --git https://github.com/Optiroc/SuperFamiconv --rev "$SUPERFAMICONV_COMMIT" --root ~/superfamiconv
+
+      - name: SuperFamiconv on the PATH
+        run: |
+          echo "$HOME/superfamiconv/bin" >> "$GITHUB_PATH"
+          "$HOME/superfamiconv/bin/superfamiconv" --version
+
+      # A test whose dependency is missing fails (taro's, 2026-12-05), so
+      # the ones CI cannot be given are left out here, by name:
+      #
+      # * Ditto's corpus tests read an RPG Maker 2000 game, `DITTO_CORPUS`:
+      #   the games are somebody else's, and a game Ditto wrote itself would
+      #   only prove that it agrees with itself —`tests/synthetic.rs`
+      #   already does that—.
+      # * `rm2k-snes-audio`'s `tests/soundfont.rs` checks the envelopes of
+      #   the SoundFont the games were composed with, Microsoft's GS
+      #   Wavetable Synth, which is not free.
+      #
+      # `--exact`, so that each name leaves out that test and no other. The
+      # two that read the whole game are `#[ignore]`d already, for their
+      # time, and are not run here anyway.
       - name: Rust tests
-        run: just rust-test
+        run: >-
+          just rust-test -- --exact
+          --skip a_small_game_comes_back_equal
+          --skip the_tiles_are_a_grid_and_editing_it_changes_the_map
+          --skip the_resolved_view_writes_every_field
+          --skip the_game_s_resolved_view_writes_the_enums_by_name
+          --skip a_hand_written_default_is_lost
+          --skip the_editor_omits_the_defaults
+          --skip the_database_and_the_tree_come_back_equal
+          --skip a_sample_of_maps_comes_back_equal
+          --skip no_chunk_goes_unnamed
+          --skip the_synth_bass_releases_as_the_soundfont_says
+          --skip the_piano_decays_differently_per_key_until_silent
 
       - name: Python tests
         run: just test
@@ -159,7 +230,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/cores
-          key: cores-${{ runner.os }}-${{ env.SNES9X_COMMIT }}-${{ env.BSNES_COMMIT }}-${{ hashFiles('rm2k-snes/harness/cores/bsnes-wram.patch', 'rm2k-snes/harness/cores/bsnes-display-audit.patch', 'rm2k-snes/harness/cores/bsnes-msu-log.patch') }}
+          key: cores-${{ runner.os }}-${{ env.SNES9X_COMMIT }}-${{ env.BSNES_COMMIT }}-${{ hashFiles('rm2k-snes/harness/cores/bsnes-wram.patch', 'rm2k-snes/harness/cores/bsnes-frame-skip.patch', 'rm2k-snes/harness/cores/bsnes-display-audit.patch', 'rm2k-snes/harness/cores/bsnes-msu-log.patch') }}
 
       - name: Build the libretro cores
         if: steps.cores.outputs.cache-hit != 'true'
@@ -175,8 +246,13 @@ jobs:
           git -C bsnes fetch -q --depth 1 https://github.com/libretro/bsnes-libretro.git "$BSNES_COMMIT"
           git -C bsnes checkout -q FETCH_HEAD
           git -C bsnes apply "$GITHUB_WORKSPACE/rm2k-snes/harness/cores/bsnes-wram.patch"
+          # The frame skip goes only in the plain core: the audited one runs
+          # the accurate PPU, which draws every frame whatever it is told.
+          git -C bsnes apply "$GITHUB_WORKSPACE/rm2k-snes/harness/cores/bsnes-frame-skip.patch"
           make -C bsnes -j"$(nproc)"
           cp bsnes/bsnes_libretro.so ~/cores/
+          git -C bsnes checkout -q -- .
+          git -C bsnes apply "$GITHUB_WORKSPACE/rm2k-snes/harness/cores/bsnes-wram.patch"
           # And bsnes with the display-access audit and the MSU-1 log too, a
           # core of its own: `test_terrace.py` counts what its accurate PPU
           # refuses, and `test_debug_screen.py` the MSU-1's seeks. The same
@@ -206,8 +282,10 @@ jobs:
           CARGO_ROOT="$HOME/advocate" just install
 
       # Makes the game, builds its cartridges and runs its tests. A core
-      # missing would skip its half: `s` lists skips, and `fE` the failures
-      # and errors, which a `-r` without them leaves out of the summary.
+      # missing fails the tests that run on it, saying where it was looked
+      # for. `s` lists the skips —what a core cannot do, bsnes's VRAM or
+      # its SRAM, not a dependency—, and `fE` the failures and errors, which
+      # a `-r` without them leaves out of the summary.
       - name: Test game
         run: just test-game -rfEs
 

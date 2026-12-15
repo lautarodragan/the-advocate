@@ -1,20 +1,26 @@
 //! The envelopes of a real SoundFont, the one in `SOUNDFONT`: what these
 //! enforce is precisely that the numbers come from there. Without the
-//! variable they are skipped with a message, the way Ditto's tests skip
-//! without their corpus.
+//! variable they fail, saying what to give them: a test that passed without
+//! its SoundFont would look, in the summary, the same as one that read it
+//! (taro's, 2026-12-05). CI has no such SoundFont —the one the games were
+//! composed with is not free— and leaves them out by name.
 
 use rm2k_snes_audio::bank::Samples;
 use rm2k_snes_audio::samples::SoundFontSamples;
 use rm2k_snes_audio::sdsp;
 
-fn samples() -> Option<Samples> {
+fn samples() -> Samples {
     let Ok(path) = std::env::var("SOUNDFONT") else {
-        eprintln!("skipped: a real SoundFont is needed, SOUNDFONT=<the .sf2>");
-        return None;
+        panic!(
+            "SOUNDFONT is not set: these tests read the envelopes of the SoundFont \
+             the games were composed with, Microsoft's GS Wavetable Synth. \
+             SOUNDFONT=<that .sf2> cargo test; without it, leave them out by name \
+             (`--skip`), as CI does."
+        )
     };
-    Some(Samples {
+    Samples {
         font: SoundFontSamples::open(path.as_ref()).unwrap(),
-    })
+    }
 }
 
 /// The General MIDI synth bass (38) of the SoundFont the game was composed
@@ -23,7 +29,7 @@ fn samples() -> Option<Samples> {
 /// because the fastest exponential does not reach zero in less than 25 ms.
 #[test]
 fn the_synth_bass_releases_as_the_soundfont_says() {
-    let Some(s) = samples() else { return };
+    let s = samples();
     let (_, _, gain) = s.envelope(38, 36).unwrap();
     assert_eq!(gain & 0xE0, sdsp::GAIN_LINEAR_DECREASE, "GAIN ${gain:02X}");
     let seconds = (64 * sdsp::PERIOD[(gain & 0x1F) as usize]) as f64 / sdsp::SAMPLE_RATE as f64;
@@ -36,7 +42,7 @@ fn the_synth_bass_releases_as_the_soundfont_says() {
 /// rate changes between a low C and a high one: a higher rate is faster.
 #[test]
 fn the_piano_decays_differently_per_key_until_silent() {
-    let Some(s) = samples() else { return };
+    let s = samples();
     let (_, low, _) = s.envelope(0, 36).unwrap();
     let (_, high, _) = s.envelope(0, 84).unwrap();
     assert_eq!(

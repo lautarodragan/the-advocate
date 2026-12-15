@@ -76,8 +76,9 @@ test-game *args:
 # Every Rust project's tests at once, the whole workspace, in the debug
 # profile: the release one is `lto` and a single codegen unit, and compiling
 # every test binary that way costs more than the tests save. The ones that
-# need a game or a SoundFont are skipped the same way as in `crate-test`,
-# unless `DITTO_CORPUS` or `SOUNDFONT` are set.
+# need a game or a SoundFont fail the same way as in `crate-test` unless
+# `DITTO_CORPUS` and `SOUNDFONT` are set; CI's workflow passes the names of
+# the ones it cannot give after `--`, to `--skip`.
 #
 # Every Rust project's tests, the whole workspace.
 rust-test *args:
@@ -117,7 +118,10 @@ lint: lint-rust lint-runtime
 # whatever follows the name goes to `cargo test`. What each one's tests need
 # is in its README or its `lib.rs`: none needs a game, and the ones that
 # can use one —Ditto's corpus, a real SoundFont for `rm2k-snes-audio`— get
-# it in `DITTO_CORPUS` and `SOUNDFONT`, and skip without it.
+# it in `DITTO_CORPUS` and `SOUNDFONT`, and fail without it, saying so —a
+# test that passed without what it reads looks, in the summary, like one
+# that read it (taro's, 2026-12-05)—. Goombario's need `ca65` and `ld65` on
+# the PATH, and Adeleine's `superfamiconv`, the same way.
 #
 # In the debug profile, like `rust-test`: the three whose recipes used to
 # run in release —`lz2`, `rm2k-render`, `rm2k-snes-audio`— take a second or

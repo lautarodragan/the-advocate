@@ -166,19 +166,39 @@ def item(sess, number):
                             1)[0]
 
 
+# The way back, for a walk that meets a wall.
+BACK = {"up": "down", "down": "up", "left": "right", "right": "left"}
+# Frames without the hero changing cell that say it walks against a wall:
+# a step is 16 frames at its speed, so two steps and some more.
+BLOCKED = 40
+
+
 def walk_into_a_battle(sess, direction, cap):
     """Holds `direction` a frame at a time until the battle opens, and
     answers how many cells the hero walked: the battle is asked for on the
     step's first frame and opens after the transition, and meanwhile the
-    hero walks no further even if the button is still held."""
-    start = sess.cell()
+    hero walks no further even if the button is still held.
+
+    **Against a wall it turns back**, and goes on counting: on which step
+    the battle comes is the encounters' generator's roll, which RM2k does
+    not fix, so a test that walks until one comes cannot know how far it
+    will walk. Before, a battle that came later than the room in front of
+    the hero would have made the test red with nothing wrong."""
+    cell, walked, still = sess.cell(), 0, 0
     for frame in range(cap):
         if in_battle(sess):
             sess.console.hold()
-            x, y = sess.cell()
-            return abs(x - start[0]) + abs(y - start[1])
+            return walked
         sess.console.hold(direction)
         sess.console.run(1)
+        now = sess.cell()
+        if now != cell:
+            walked += abs(now[0] - cell[0]) + abs(now[1] - cell[1])
+            cell, still = now, 0
+        else:
+            still += 1
+            if still == BLOCKED:
+                direction, still = BACK[direction], 0
     sess.console.hold()
     raise AssertionError("no battle came in %d frames walking %s"
                          % (cap, direction))
