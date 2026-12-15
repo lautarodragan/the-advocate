@@ -29,6 +29,32 @@ AUDIT = os.environ.get("AUDIT_CORE",
 ACCURATE = {"bsnes_ppu_fast": "OFF"}
 
 
+# How each core is got, for the failure of a test that does not find it.
+_HOW = {
+    "SNES9X_CORE": "snes9x's libretro core, `make -C libretro` in "
+                   "https://github.com/libretro/snes9x",
+    "BSNES_CORE": "bsnes-libretro with `cores/bsnes-wram.patch`: see "
+                  "`README.md` beside this package",
+    "AUDIT_CORE": "bsnes-libretro with `cores/bsnes-wram.patch`, "
+                  "`bsnes-display-audit.patch` and `bsnes-msu-log.patch`: "
+                  "see `README.md` beside this package",
+}
+
+
+def require(core):
+    """`core`, or the test fails saying where it was looked for and how it is
+    got. A missing core is not a skip (taro's, 2026-12-05): a test that
+    did not run would look, in the summary, the same as one that passed
+    unless someone read the skips."""
+    if not os.path.exists(core):
+        import pytest
+        var = {SNES9X: "SNES9X_CORE", BSNES: "BSNES_CORE",
+               AUDIT: "AUDIT_CORE"}.get(core)
+        how = (" (%s); %s points at another" % (_HOW[var], var)) if var else ""
+        pytest.fail("no libretro core at %s%s" % (core, how), pytrace=False)
+    return core
+
+
 def core_name(core):
     """`snes9x`, `bsnes`… out of a core's path."""
     return os.path.basename(core).split("_")[0]

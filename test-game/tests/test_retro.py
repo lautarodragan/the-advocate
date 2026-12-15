@@ -23,11 +23,10 @@ taken before the first frame, where it is exact.
 """
 
 import hashlib
-import os
 
 import pytest
 
-from rm2k_snes_harness import SNES9X, cartridge
+from rm2k_snes_harness import SNES9X, cartridge, require
 from rm2k_snes_harness import retro
 
 FRAMES = 1500
@@ -84,8 +83,7 @@ def _play(every_frame, fresh):
 def reference():
     """Every frame drawn, from a fresh load: what the driver did before
     either shortcut."""
-    if not os.path.exists(SNES9X):
-        pytest.skip("no libretro core at %s" % SNES9X)
+    require(SNES9X)
     return _play(every_frame=True, fresh=True)
 
 

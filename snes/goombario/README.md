@@ -11,7 +11,8 @@ with a register width other than the one the source declares.
 
 `cargo build --release`, or `cargo test`. `goombario --help` prints the
 usage. There are no dependencies. The tests assemble toy programs, so they
-need `ca65` and `ld65` on the PATH; without them they are skipped, saying so.
+need `ca65` and `ld65` on the PATH; without them they fail, saying where
+cc65 is built from.
 
 ## What it reads
 

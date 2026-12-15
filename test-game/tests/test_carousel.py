@@ -34,7 +34,7 @@ the same teleport.
   pose waits for good. On snes9x and bsnes;
 * on bsnes's accurate PPU with the display-access audit: no VRAM, CGRAM
   or OAM access lands while the screen is drawn. Without that core it
-  skips, saying how to get it;
+  fails, saying how to get it;
 * and what it looks like, the spinners facing up or down, with the queue
   empty.
 
@@ -51,11 +51,7 @@ only the emulators'; a window's line in the same vblank, which
 whose map strips would go up beside the panorama's.
 """
 
-import os
-
-import pytest
-
-from rm2k_snes_harness import ACCURATE, AUDIT, Session, golden
+from rm2k_snes_harness import ACCURATE, AUDIT, Session, golden, require
 
 CAROUSEL = 85
 PROBE = "test-vblank"
@@ -91,12 +87,8 @@ def test_the_map_s_uploads_end_inside_the_vblank(core):
                        "frame %d: a pose waits for good" % stuck[0])
 
 
-@pytest.mark.skipif(not os.path.exists(AUDIT),
-                    reason="no bsnes with the display-access audit at %s: "
-                    "build it as the CI workflow does —bsnes at its pin with "
-                    "both patches of rm2k-snes/harness/cores/— and point AUDIT_CORE "
-                    "at it" % AUDIT)
 def test_nothing_reaches_the_screen_while_it_is_drawn():
+    require(AUDIT)
     sess = Session(AUDIT, case="carousel", on=PROBE, options=ACCURATE)
     arrive(sess)
     sess.console.watch_the_display()

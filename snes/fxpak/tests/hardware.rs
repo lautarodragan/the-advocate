@@ -1,5 +1,8 @@
-//! Against a real FX Pak, only when `FXPAK_DEVICE` names its port —like
-//! Ditto's corpus in `DITTO_CORPUS`—; skipped otherwise.
+//! Against a real FX Pak, which `FXPAK_DEVICE` names: `cargo test --test
+//! hardware -- --ignored`. It is ignored by default, and the summary says so,
+//! because an FX Pak is a console switched on with somebody's cartridge in it,
+//! not something a machine can be given the way a SoundFont or a corpus is;
+//! asked for without `FXPAK_DEVICE`, it fails saying so.
 //!
 //! It boots nothing and resets nothing: someone may be playing. It reads
 //! INFO, the memory, `/advocate`, and writes one small file under
@@ -13,10 +16,10 @@ use fxpak::protocol::Kind;
 use fxpak::sdpath::SdPath;
 
 #[test]
+#[ignore = "needs an FX Pak: FXPAK_DEVICE=<its serial port> cargo test -- --ignored"]
 fn a_real_fx_pak_answers_and_keeps_a_file() {
     let Some(dev) = std::env::var_os("FXPAK_DEVICE").filter(|v| !v.is_empty()) else {
-        eprintln!("skipped: FXPAK_DEVICE does not name an FX Pak's serial port");
-        return;
+        panic!("FXPAK_DEVICE does not name an FX Pak's serial port: FXPAK_DEVICE=<the port>");
     };
     let mut c = Client::open(&PathBuf::from(dev)).unwrap();
     let info = c.info().unwrap();

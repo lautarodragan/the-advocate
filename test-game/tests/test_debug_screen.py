@@ -54,9 +54,7 @@ import json
 import os
 import shutil
 
-import pytest
-
-from rm2k_snes_harness import ACCURATE, AUDIT, SNES9X, Session, golden, retro
+from rm2k_snes_harness import ACCURATE, AUDIT, SNES9X, Session, golden, require, retro
 
 import ppu_objects
 from play import (TITLE_HEADROOM, choose, close_the_boxes, forget_saves,
@@ -107,8 +105,7 @@ def byte(s, name):
 def on_the_map(msu=True, rom=None, core=SNES9X, options=None):
     """The cartridge at the outfitter's, with the MSU-1 and the build's
     `.msu` —or the ROM at `rom`, with whatever `.msu` is next to it—."""
-    if not os.path.exists(core):
-        pytest.skip("no libretro core at %s" % core)
+    require(core)
     s = Session(core, on=CARTRIDGE, msu=msu, rom=rom, options=options)
     assert "debug_screen" in s.cartridge.symbols, (
         "the debug cartridge has no debug screen: --debug-screen")
@@ -354,10 +351,6 @@ def test_a_step_shows_whole_in_what_it_measured():
             % (kind, frames, STEP_FRAMES[kind], seen))
 
 
-@pytest.mark.skipif(not os.path.exists(AUDIT),
-                    reason="no bsnes with the display-access audit at %s: "
-                    "build it from its source —see `rm2k-snes/harness/cores/`— "
-                    "and point AUDIT_CORE at it" % AUDIT)
 def test_a_step_reads_its_letters_with_one_seek():
     """The screen's font is only in the `.msu`, and its cache read each
     letter it did not hold with a seek of its own: 30 to 80 a step. A seek
@@ -368,6 +361,7 @@ def test_a_step_reads_its_letters_with_one_seek():
     —`block_load` in the runtime's debug_screen.s—: a range step seeks
     once, and a page flip twice, its names and its range's letters.
     Counted on the audited bsnes, which logs the MSU-1's accesses."""
+    require(AUDIT)
     s = on_the_map(core=AUDIT, options=ACCURATE)
     c = s.console
     step(c, "start")
@@ -897,10 +891,6 @@ def test_the_state_s_page_says_which_map_the_hero_is_on(core):
     assert map_name_read(s, len(record)) == record
 
 
-@pytest.mark.skipif(not os.path.exists(AUDIT),
-                    reason="no bsnes with the display-access audit at %s: "
-                    "build it from its source —see `rm2k-snes/harness/cores/`— "
-                    "and point AUDIT_CORE at it" % AUDIT)
 def test_the_state_s_page_reads_its_letters_with_four_seeks():
     """Into the state's page, four seeks: where the map's record is, the
     record —its name, and its letters right after—, the page's own block,
@@ -921,6 +911,7 @@ def test_the_state_s_page_reads_its_letters_with_four_seeks():
     objects —`test_the_counts_stay_still_where_nothing_crowds`—. The `0`
     asks none: it is in the cache already. A count of 7, written in its
     place, asks one on the frame the counts are written."""
+    require(AUDIT)
     s = on_the_map(core=AUDIT, options=ACCURATE)
     c = s.console
     step(c, "start")

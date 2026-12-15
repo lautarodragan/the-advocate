@@ -10,7 +10,7 @@ import os
 
 import pytest
 
-from rm2k_snes_harness import BSNES, SNES9X, Game, use
+from rm2k_snes_harness import BSNES, SNES9X, Game, require, use
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(TESTS)
@@ -27,6 +27,4 @@ def core(request):
     """snes9x, which the goldens are taken with, and bsnes, which starts
     with WRAM full of garbage: a red only in bsnes is memory nobody
     initialised."""
-    if not os.path.exists(request.param):
-        pytest.skip("no libretro core at %s" % request.param)
-    return request.param
+    return require(request.param)

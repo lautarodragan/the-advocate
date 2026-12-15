@@ -18,7 +18,7 @@ import sys
 
 import pytest
 
-from rm2k_snes_harness import BSNES, SNES9X, cartridge
+from rm2k_snes_harness import BSNES, SNES9X, cartridge, require
 from rm2k_snes_harness import retro
 
 HARNESS = os.path.dirname(os.path.dirname(os.path.abspath(retro.__file__)))
@@ -43,8 +43,7 @@ def test_asking_the_sample_rate_after_some_frames_does_not_crash_bsnes():
     `retro.py`. Where the buffer is after `k` frames moves about a sixth
     of its length per frame, so twelve consoles go through every place at
     least once; before the fix, the sixth and the twelfth crashed."""
-    if not os.path.exists(BSNES):
-        pytest.skip("no libretro core at %s" % BSNES)
+    require(BSNES)
     crashed = []
     for k in range(1, 13):
         done = subprocess.run(
@@ -74,8 +73,7 @@ def test_a_bsnes_console_does_not_start_with_the_previous_one_s_save(
     load, it went beside the next ROM, which loaded it: every bsnes console
     started with the SRAM of the one before. Unloaded with the previous
     console's environment, it goes beside the previous ROM."""
-    if not os.path.exists(BSNES):
-        pytest.skip("no libretro core at %s" % BSNES)
+    require(BSNES)
     first, second = _copy(tmp_path, "first"), _copy(tmp_path, "second")
     retro.Console(first, BSNES, msu=True).run(2)
     retro.Console(second, BSNES, msu=True)

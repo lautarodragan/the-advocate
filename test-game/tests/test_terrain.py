@@ -66,10 +66,9 @@ def terrain_at(of_the_game, cell):
 
 @pytest.fixture(scope="module", params=["snes9x", "bsnes"])
 def sequence(request):
-    from rm2k_snes_harness import BSNES, SNES9X
+    from rm2k_snes_harness import BSNES, SNES9X, require
     core = SNES9X if request.param == "snes9x" else BSNES
-    if not os.path.exists(core):
-        pytest.skip("no libretro core at %s" % core)
+    require(core)
     sess = playing(core, "terrain")
     sess.until_control()
     return sess

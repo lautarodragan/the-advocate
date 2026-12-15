@@ -93,8 +93,8 @@ A Blurred Line's `abl/` in the ports, fetches bsnes-libretro at the commit its `
 applies both patches, builds it and installs it in `AUDIT_CORE`, which
 `machine.just` sets: the plain `bsnes_libretro.so` stays as it is, because
 every suite running loads it. Run it again when a patch or the pin
-changes, or on a new machine; without the core, the test skips saying
-so. The CI workflow, `.github/workflows/ci.yml`, builds it the same way
+changes, or on a new machine; without the core, the tests that use it
+fail saying so —`require` in `cores.py`—. The CI workflow, `.github/workflows/ci.yml`, builds it the same way
 for the test game.
 
 A patch that no longer applies after moving the pin is redone on the new
