@@ -1034,7 +1034,9 @@ fn compile_pass(
     let parallel_switches: BTreeSet<i32> = game
         .common_events
         .values()
-        .filter(|c| (c.trigger == COMMON_PARALLEL || c.trigger == TRIGGER_AUTOSTART) && c.switch_flag)
+        .filter(|c| {
+            (c.trigger == COMMON_PARALLEL || c.trigger == TRIGGER_AUTOSTART) && c.switch_flag
+        })
         .map(|c| c.switch_id)
         .collect();
     let mut switches_on: Vec<BTreeSet<i32>> = vec![BTreeSet::new(); maps.len()];

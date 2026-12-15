@@ -127,7 +127,10 @@ fn a_game_over_song_goes_apart_in_the_screens_package() {
     c.songs.game_over_songs = vec![jack];
     let plan = cartridge::plan(&c).unwrap();
     let packages = plan.job["packages"].as_array().unwrap();
-    let screen = packages.iter().position(|p| p["name"] == "gameover").unwrap();
+    let screen = packages
+        .iter()
+        .position(|p| p["name"] == "gameover")
+        .unwrap();
     assert_eq!(packages[screen]["separate"], serde_json::json!([jack]));
     assert_eq!(packages[screen]["songs"].as_array().unwrap().len(), 1);
     assert_eq!(plan.separate[screen], [jack]);

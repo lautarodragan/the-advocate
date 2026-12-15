@@ -1056,14 +1056,31 @@ mod tests {
         let mut map = Map {
             id: 5,
             events: vec![
-                event(1, vec![with(TRIGGER_ACTION, vec![call(2, 1)]), with(TRIGGER_AUTOSTART, vec![])]),
-                event(2, vec![with(TRIGGER_ACTION, vec![]), with(TRIGGER_COLLISION, vec![])]),
-                event(3, vec![with(TRIGGER_PARALLEL, vec![]), with(TRIGGER_TOUCH_HERO, vec![])]),
+                event(
+                    1,
+                    vec![
+                        with(TRIGGER_ACTION, vec![call(2, 1)]),
+                        with(TRIGGER_AUTOSTART, vec![]),
+                    ],
+                ),
+                event(
+                    2,
+                    vec![
+                        with(TRIGGER_ACTION, vec![]),
+                        with(TRIGGER_COLLISION, vec![]),
+                    ],
+                ),
+                event(
+                    3,
+                    vec![
+                        with(TRIGGER_PARALLEL, vec![]),
+                        with(TRIGGER_TOUCH_HERO, vec![]),
+                    ],
+                ),
             ],
         };
         let mut game = crate::game::Game::default();
-        let faceless: BTreeSet<(i32, i32)> =
-            faceless_pages(&game, &map).into_iter().collect();
+        let faceless: BTreeSet<(i32, i32)> = faceless_pages(&game, &map).into_iter().collect();
         assert_eq!(faceless, BTreeSet::from([(1, 1), (1, 2), (2, 2), (3, 2)]));
         // "This event" from a page is that page's event.
         map.events[2].pages[1].commands = vec![call(10005, 2)];

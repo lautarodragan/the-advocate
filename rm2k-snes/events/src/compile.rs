@@ -8489,9 +8489,7 @@ mod tests {
                 events: Vec::new(),
             };
             let me = faceless.then(|| MapEvents::new(&map, None).starting_faceless(true));
-            let code = compile_page(&mut ctx, commands, me, 0, 0)
-                .unwrap()
-                .unwrap();
+            let code = compile_page(&mut ctx, commands, me, 0, 0).unwrap().unwrap();
             // The lines of each box opened, from its header's low bits.
             let mut out = Vec::new();
             let mut i = 0;

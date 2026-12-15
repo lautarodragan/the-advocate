@@ -978,7 +978,11 @@ mod tests {
         let button = Command::new(PLAY_SOUND, 0, "Button", vec![100, 100, 50]);
         game.common_events.insert(
             6,
-            common(COMMON_AUTOSTART, Some(12), vec![beep, c(CALL_EVENT, 0, vec![0, 7, 0])]),
+            common(
+                COMMON_AUTOSTART,
+                Some(12),
+                vec![beep, c(CALL_EVENT, 0, vec![0, 7, 0])],
+            ),
         );
         game.common_events.insert(7, common(5, None, vec![button]));
         let (indices, sound) = (Indices::default(), SoundSettings::default());

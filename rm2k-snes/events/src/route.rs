@@ -488,17 +488,25 @@ pub fn families(pages: &[Page]) -> Vec<u8> {
         if !walks(page) || shared.contains(&page.route.as_slice()) {
             continue;
         }
-        if pages[k + 1..].iter().any(|q| walks(q) && q.route == page.route) {
+        if pages[k + 1..]
+            .iter()
+            .any(|q| walks(q) && q.route == page.route)
+        {
             shared.push(&page.route);
         }
     }
     pages
         .iter()
-        .map(|p| match shared.iter().position(|r| walks(p) && *r == p.route.as_slice()) {
-            // A byte of the page table: past 255 families the rest start
-            // over, as before.
-            Some(k) if k < 255 => k as u8 + 1,
-            _ => 0,
+        .map(|p| {
+            match shared
+                .iter()
+                .position(|r| walks(p) && *r == p.route.as_slice())
+            {
+                // A byte of the page table: past 255 families the rest start
+                // over, as before.
+                Some(k) if k < 255 => k as u8 + 1,
+                _ => 0,
+            }
         })
         .collect()
 }
