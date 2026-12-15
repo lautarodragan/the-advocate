@@ -241,10 +241,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     // The events that do not fit in the console's RAM, before anything
     // reads a map: from here on every stage numbers them without those.
     let test_event_map = (!cases.is_empty()).then(|| order[start_index]);
-    let events_max = options
-        .test_events_max
-        .unwrap_or(rm2k_snes_mapdata::record::EV_MAX);
-    game.trim(&order, &file_commands, test_event_map, events_max)?;
+    game.trim(&order, &file_commands, test_event_map)?;
     // What the cartridge does with less than RM2k, gathered from whoever
     // loses it and written next to the ROM: see [`crate::degradations`].
     let mut degradations = Degradations::default();
@@ -322,13 +319,8 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             .iter()
             .map(|c| c.common_event),
     );
-    let mut common_pages = crate::common_pages::CommonPages::decide(
-        &game,
-        &not_copied,
-        &order,
-        test_event_map,
-        events_max,
-    )?;
+    let mut common_pages =
+        crate::common_pages::CommonPages::decide(&game, &not_copied, &order, test_event_map)?;
     compiler.common_pages = common_pages.request();
     // `culprits.json`, beside the `.inc`: it asks the same thing of the
     // same dump.
@@ -353,13 +345,8 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             join(&drawing_nothing, ", ")
         );
         not_copied.extend(drawing_nothing);
-        common_pages = crate::common_pages::CommonPages::decide(
-            &game,
-            &not_copied,
-            &order,
-            test_event_map,
-            events_max,
-        )?;
+        common_pages =
+            crate::common_pages::CommonPages::decide(&game, &not_copied, &order, test_event_map)?;
         compiler.common_pages = common_pages.request();
         scan_answer = compiler.scan(&order, &file_commands, &extra, test_event_map, &case_pairs)?;
     }
@@ -922,7 +909,6 @@ pub fn run(options: Options) -> Result<timings::Timings> {
                 height: m.map.height.into(),
             })
             .collect(),
-        encounter_steps: options.test_encounters,
     };
     let written = stage::call(
         BATTLE_TABLES,
@@ -2092,7 +2078,6 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         switch_top: indices.switch_top,
         items: items_all.iter().map(|&i| i.into()).collect(),
         actors: members.iter().map(|&a| a.into()).collect(),
-        text_padding: options.text_padding as usize,
         case_slot,
         // The switch the test pages turn on, which the cartridge says to the
         // harnesses.

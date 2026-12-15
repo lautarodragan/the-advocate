@@ -7,7 +7,7 @@
 //! with an actor the game does not have and one twice; and a party with
 //! nobody. For the encounters: maps with their own troops, with areas, with
 //! both, with steps 0 and 1, a map the tree does not have, an area without
-//! troops, an area inside an area, and the steps a test cartridge forces.
+//! troops, and an area inside an area.
 //!
 //! **The path it guards**: those edges. A game's build makes these tables
 //! for its own actors and maps, and A Blurred Line's suite checks the
@@ -120,7 +120,7 @@ fn write(path: &Path, value: &Value) {
 }
 
 /// The game and its request, written as a caller would, and read back.
-fn tables(name: &str, party: &[i64], steps: Option<i64>) -> Tables {
+fn tables(name: &str, party: &[i64]) -> Tables {
     let dir = scratch(name);
     let dump = dir.join("dump");
     write(
@@ -140,7 +140,7 @@ fn tables(name: &str, party: &[i64], steps: Option<i64>) -> Tables {
         .collect();
     write(
         &dir.join("request.json"),
-        &json!({"party": party, "maps": maps, "encounter_steps": steps}),
+        &json!({"party": party, "maps": maps}),
     );
     let game = Game::from_dump(&dump).unwrap();
     let request = Request::read(&dir.join("request.json")).unwrap();
@@ -151,7 +151,7 @@ fn tables(name: &str, party: &[i64], steps: Option<i64>) -> Tables {
 
 #[test]
 fn each_actor_gets_one_slot_in_order_and_one_the_game_lacks_none() {
-    let t = tables("party", &PARTY, None);
+    let t = tables("party", &PARTY);
     assert_eq!(
         t.slots,
         [1, 2, 3, 3, 5, 7, 8, 12].map(Some).to_vec(),
@@ -161,28 +161,17 @@ fn each_actor_gets_one_slot_in_order_and_one_the_game_lacks_none() {
 
 #[test]
 fn a_party_of_nobody_still_has_one_slot() {
-    let t = tables("nobody", &[], None);
+    let t = tables("nobody", &[]);
     assert_eq!(t.slots, vec![None]);
 }
 
 #[test]
 fn each_map_gets_its_record_and_each_zone_its_troops() {
-    let t = tables("game", &PARTY, None);
+    let t = tables("game", &PARTY);
     let e = &t.encounters;
     assert_eq!(e.per_map, [0, 1, NO_RECORD, 2, NO_RECORD, 3, NO_RECORD, 4]);
     assert_eq!(e.troops, [9, 9, 8, 2, 3, 3, 1, 4, 5, 6, 1, 11]);
     assert_eq!((e.bases.len(), e.zones.len()), (5, 7));
-}
-
-#[test]
-fn the_steps_a_test_cartridge_forces_turn_a_map_on() {
-    // Map 3 has troops and steps 0, which is off; forced to 3, it gets a
-    // record.
-    let t = tables("test", &PARTY, Some(3));
-    let e = &t.encounters;
-    assert_eq!(e.per_map, [0, 1, NO_RECORD, 2, 3, 4, NO_RECORD, 5]);
-    assert_eq!(e.troops, [9, 9, 8, 2, 3, 3, 1, 4, 5, 6, 2, 1, 11]);
-    assert_eq!((e.bases.len(), e.zones.len()), (6, 8));
 }
 
 /// A game of `n` maps with two troops each: more records, zones and troops
@@ -208,7 +197,7 @@ fn big(n: i64) -> Tables {
         .collect();
     write(
         &dir.join("request.json"),
-        &json!({"party": [1], "maps": maps, "encounter_steps": null}),
+        &json!({"party": [1], "maps": maps}),
     );
     let game = Game::from_dump(&dump).unwrap();
     let request = Request::read(&dir.join("request.json")).unwrap();

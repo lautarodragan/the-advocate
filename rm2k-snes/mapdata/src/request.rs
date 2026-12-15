@@ -529,8 +529,6 @@ pub struct Emit {
     /// The items and actors the cartridge knows.
     pub items: Vec<i64>,
     pub actors: Vec<i64>,
-    /// Dead texts after the items', for a test.
-    pub text_padding: usize,
     /// Where the harness writes the case number, if there is more than one.
     pub case_slot: Option<i64>,
     /// The switch the test pages turn on, in a cartridge that carries them:

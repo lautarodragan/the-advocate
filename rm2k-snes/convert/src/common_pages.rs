@@ -59,8 +59,8 @@ impl CommonPages {
     /// replaces and the counters, whose bodies are not their commands—, and
     /// only those whose switch something can turn on; and the maps of
     /// `order` that can turn one of those switches on, with room for one more
-    /// event than they keep, `events_max` —one less on `test_event_map`,
-    /// whose first event is the test pages'—.
+    /// event than they keep, `EV_MAX` —one less on `test_event_map`, whose
+    /// first event is the test pages'—.
     ///
     /// **What can turn a switch on** is a `ControlSwitches` that turns it on
     /// or flips it —or that picks it by a variable— in a map's pages, in the
@@ -75,8 +75,8 @@ impl CommonPages {
         left_out: &BTreeSet<i32>,
         order: &[i32],
         test_event_map: Option<i32>,
-        events_max: usize,
     ) -> crate::fail::Result<CommonPages> {
+        use rm2k_snes_mapdata::record::EV_MAX;
         let candidates: BTreeMap<i32, i32> = game
             .db
             .autostart_commons
@@ -139,7 +139,7 @@ impl CommonPages {
             let here = turned(&mut map.all_commands());
             if !here.is_empty() || !everywhere.is_empty() {
                 on_some.extend(here);
-                let room = events_max - usize::from(Some(id) == test_event_map);
+                let room = EV_MAX - usize::from(Some(id) == test_event_map);
                 if map.events.len() < room {
                     maps.insert(id);
                 }

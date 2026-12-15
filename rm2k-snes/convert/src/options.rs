@@ -66,16 +66,6 @@ fn command() -> clap::Command {
          to --output",
     ))
     .arg(
-        Arg::new("text_padding")
-            .long("text-padding")
-            .value_parser(value_parser!(i64))
-            .default_value("0")
-            .help(
-                "dead texts after the item ones, so that the battle's indices go past 255 \
-                 without building a twenty-nine-map cartridge. It doesn't change a pixel",
-            ),
-    )
-    .arg(
         Arg::new("no_title")
             .long("no-title")
             .action(ArgAction::SetTrue)
@@ -207,27 +197,6 @@ fn command() -> clap::Command {
             ),
     )
     .arg(
-        Arg::new("test_encounters")
-            .long("test-encounters")
-            .value_name("STEPS")
-            .value_parser(value_parser!(i64))
-            .help(
-                "every how many steps there is a random encounter, for every map of the \
-                 cartridge; 0 turns them off. Without this the game tree's value applies",
-            ),
-    )
-    .arg(
-        Arg::new("test_events_max")
-            .long("test-events-max")
-            .value_name("EVENTS")
-            .value_parser(value_parser!(usize))
-            .help(
-                "how many events a map keeps, as if the console's RAM held that many: what a \
-                 test lowers to reach the twins and the events left out with the maps of a \
-                 game that fits. Only the converter's choice moves; the RAM is the same",
-            ),
-    )
-    .arg(
         Arg::new("party")
             .long("party")
             .value_name("ACTOR")
@@ -274,7 +243,6 @@ pub struct Options {
     pub environment: environment::Environment,
     pub output: Option<PathBuf>,
     pub msu: Option<PathBuf>,
-    pub text_padding: i64,
     pub no_title: bool,
     pub title_4bpp: bool,
     pub msu_everything: bool,
@@ -291,8 +259,6 @@ pub struct Options {
     /// `--system`, a cartridge's `system` key: see [`crate::game::Game::system`].
     pub system: Option<String>,
     pub test_graphic: Option<Vec<(String, i32)>>,
-    pub test_encounters: Option<i64>,
-    pub test_events_max: Option<usize>,
     pub party: Option<Vec<i32>>,
     pub maps: Vec<i32>,
     pub start_index: i64,
@@ -367,7 +333,6 @@ pub fn parse(argv: Vec<String>) -> Result<Options> {
         environment: environment::Environment::from_matches(&matches, MACHINE),
         output: matches.get_one::<String>("output").map(PathBuf::from),
         msu: matches.get_one::<String>("msu").map(PathBuf::from),
-        text_padding: *matches.get_one::<i64>("text_padding").unwrap(),
         no_title: matches.get_flag("no_title"),
         title_4bpp: matches.get_flag("title_4bpp"),
         msu_everything: matches.get_flag("msu_everything"),
@@ -391,8 +356,6 @@ pub fn parse(argv: Vec<String>) -> Result<Options> {
         no_timer: matches.get_flag("no_timer"),
         system: matches.get_one::<String>("system").cloned(),
         test_graphic,
-        test_encounters: matches.get_one::<i64>("test_encounters").copied(),
-        test_events_max: matches.get_one::<usize>("test_events_max").copied(),
         party: matches
             .get_many::<i32>("party")
             .map(|v| v.copied().collect()),

@@ -2734,12 +2734,6 @@ impl Rest<'_> {
                 texts.add(text);
             }
         }
-        // Dead texts after the item ones and before the others, so the
-        // battle's indices go past 255 in a small cartridge: an item's name is
-        // named by `3k`, so they cannot go in front of the items.
-        for _ in 0..r.text_padding {
-            texts.offsets.push((0, 0));
-        }
         let param_text: Vec<i64> = textos.params.iter().map(|t| texts.add(t)).collect();
         let slot_text: Vec<i64> = textos.equipment.iter().map(|t| texts.add(t)).collect();
         let mut actor_text: HashMap<i64, i64> = HashMap::new();

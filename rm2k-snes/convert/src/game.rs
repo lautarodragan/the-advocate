@@ -621,15 +621,14 @@ impl Game {
     /// the requests carry them —[`Game::dropped`]—. The map where the
     /// test page runs, `test_event_map`, keeps one place for its event.
     /// `test_commands` are the test pages', which can name events too.
-    /// `events_max` is how many the RAM holds: `EV_MAX`, unless a test
-    /// asks for fewer.
+    /// How many the RAM holds is `EV_MAX`.
     pub fn trim(
         &mut self,
         maps: &[i32],
         test_commands: &[Command],
         test_event_map: Option<i32>,
-        events_max: usize,
     ) -> Result<()> {
+        use rm2k_snes_mapdata::record::EV_MAX;
         let common: Vec<&Command> = self
             .db
             .common_events
@@ -639,7 +638,7 @@ impl Game {
             .collect();
         for &id in maps {
             let raw = self.raw_map(id)?;
-            let cap = events_max - usize::from(test_event_map == Some(id));
+            let cap = EV_MAX - usize::from(test_event_map == Some(id));
             if raw.events.len() <= cap {
                 continue;
             }

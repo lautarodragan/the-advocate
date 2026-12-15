@@ -46,8 +46,7 @@ pub const ANSWER_FILE: &str = "battle.json";
 ///
 /// ```json
 /// {"party": [1, 3],
-///  "maps": [{"id": 4, "width": 40, "height": 30}],
-///  "encounter_steps": null}
+///  "maps": [{"id": 4, "width": 40, "height": 30}]}
 /// ```
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Request {
@@ -56,8 +55,6 @@ pub struct Request {
     pub party: Vec<i64>,
     /// The cartridge's maps, in its order, with their size in cells.
     pub maps: Vec<Map>,
-    /// If given, every map's `encounter_steps`: see [`Encounters::of`].
-    pub encounter_steps: Option<i64>,
 }
 
 impl Request {
@@ -119,7 +116,7 @@ impl Tables {
         Ok(Tables {
             experience: experience::tables(game, &request.party)?,
             slots: experience::slots(game, &request.party),
-            encounters: Encounters::of(game, &request.maps, request.encounter_steps)?,
+            encounters: Encounters::of(game, &request.maps)?,
         })
     }
 

@@ -131,10 +131,8 @@ pub struct Encounters {
 }
 
 impl Encounters {
-    /// Those of `maps`. `steps`, if given, replaces every map's
-    /// `encounter_steps`: it is for test cartridges, where an encounter
-    /// every hundred steps is not what a test wants.
-    pub fn of(game: &Game, maps: &[Map], steps: Option<i64>) -> Result<Encounters> {
+    /// Those of `maps`.
+    pub fn of(game: &Game, maps: &[Map]) -> Result<Encounters> {
         let mut e = Encounters::default();
         for map in maps {
             // In the game this was measured against no map has troops of
@@ -144,7 +142,7 @@ impl Encounters {
             let theirs = game
                 .tree
                 .encounter_zones(map.id as i32, map.width, map.height);
-            let steps = steps.unwrap_or_else(|| game.tree.encounter_steps(map.id as i32) as i64);
+            let steps = game.tree.encounter_steps(map.id as i32) as i64;
             if theirs.is_empty() || base(steps) == 0 {
                 e.per_map.push(NONE);
                 continue;

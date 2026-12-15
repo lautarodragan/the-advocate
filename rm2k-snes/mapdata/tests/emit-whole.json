@@ -14386,7 +14386,6 @@
   "speed_keys": false,
   "start": 1,
   "switch_top": 1023,
-  "text_padding": 2,
   "title": {
     "colors": 21,
     "first_color": 1,
