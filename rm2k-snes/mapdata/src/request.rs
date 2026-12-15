@@ -414,8 +414,8 @@ pub struct Emit {
     #[serde(default)]
     pub vblank_probe: bool,
     /// Whether some `Teleport` of the cartridge asks for a facing, RPG Maker
-    /// 2003's: then the runtime assembles `OP_TELEPORT_FACING`. Absent in a
-    /// request from before 2026-11-03: none.
+    /// 2003's: then the runtime assembles `OP_TELEPORT_FACING`. Absent,
+    /// none.
     #[serde(default)]
     pub teleport_facing: bool,
     /// Whether some `MessageOptions` of the cartridge takes the window's
@@ -464,8 +464,7 @@ pub struct Emit {
     /// The faces the message window shows, in the order `OP_FACE` counts
     /// them: as `rm2k-snes-screens`' `stage::faces` drew each, with a face
     /// the converter could not draw already replaced by what it shows
-    /// instead.
-    /// Absent in a request from before 2026-10-15: none.
+    /// instead. Absent, none.
     #[serde(default)]
     pub faces: Vec<MessageFace>,
     /// The title's picture and the Game Over's, each one stream.

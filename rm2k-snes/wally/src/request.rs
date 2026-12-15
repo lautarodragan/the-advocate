@@ -387,9 +387,8 @@ pub struct Picture {
     pub objects: usize,
     pub tiles: usize,
     pub cells: Vec<(usize, Vec<u8>)>,
-    /// One if it does not say; a request from before 2026-10-16 said
-    /// `slots`, one palette each.
-    #[serde(default = "one", alias = "slots")]
+    /// One if it does not say.
+    #[serde(default = "one")]
     pub palettes: usize,
     /// What lets them lend a character's palette when the characters leave
     /// too few: each palette's colours, in order from the top; whether it
