@@ -1064,9 +1064,10 @@ pub fn reduction_capped(
     Ok((drawn.brought, drawn.merges))
 }
 
-/// A colour-memory word: 0BBB BBGG GGGR RRRR.
-pub fn cgram_word(c: Color) -> u16 {
-    (c[2] as u16) << 10 | (c[1] as u16) << 5 | c[0] as u16
+/// A colour-memory word: 0BBB BBGG GGGR RRRR. Voodoo's, for a colour as an
+/// array.
+pub fn cgram_word([red, green, blue]: Color) -> u16 {
+    voodoo::cgram_word((red, green, blue))
 }
 
 /// The console's glyphs, and after them `letters`: the Latin-1 the message
