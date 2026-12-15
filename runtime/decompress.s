@@ -83,6 +83,10 @@ in_rom:
     pha                         ; 1,s: the command's length, minus one
     sep #$20
 .a8
+    lda f:LOAD_POLL
+    beq not_polled
+    jml lz2_polled              ; a load inside a fade: see `load_poll`
+not_polled:
     lda f:LZ2_BANK
     cmp #^GRID_HIGH
     bne in_7e
@@ -94,10 +98,23 @@ in_7e:
 ; The body, for output in bank `exit`. It is entered from
 ; `lz2_decompress` with the stream's bank set and the length and base on the
 ; stack, and it returns from right there.
-.macro LZ2_BODY exit
+;
+; With `polls`, it asks between two commands whether a vblank went by since
+; the last time, and if so `load_poll` counts it as one of the fade's black
+; ticks: see there. A copy of its own, and not a test in this one, so that
+; every other decompression —the battle's, the menus', a load outside a
+; fade— keeps the cycles it had.
+.macro LZ2_BODY exit, polls
 cmd:
     sep #$20
 .a8
+.ifnblank polls
+    lda f:boot_frames
+    cmp f:LOAD_FRAME
+    beq same_frame
+    jsl f:load_poll             ; keeps X, Y and the data bank
+same_frame:
+.endif
     lda a:0, x
     cmp #$E0
     bcs length
@@ -227,6 +244,79 @@ ready:
     LZ2_BODY ^GRID_HIGH
 .endproc
 
+; The same two bodies, polling: what `lz2_decompress` sends to while a
+; load inside a fade counts its frames as black ticks —`LOAD_POLL`, see
+; `load_poll` in enter_map.s—. Out of bank 1, which has no room for two more
+; bodies; the frame `lz2_decompress` built is the same, and so is the exit.
+.pushseg
+.segment "FAR4"
+.proc lz2_polled
+.a8
+.i16
+    lda f:LZ2_BANK
+    cmp #^GRID_HIGH
+    bne in_7e
+    jmp lz2_poll_7f
+in_7e:
+    jmp lz2_poll_7e
+.endproc
+
+.proc lz2_poll_7e
+    LZ2_BODY ^GRID, polls
+.endproc
+
+.proc lz2_poll_7f
+    LZ2_BODY ^GRID_HIGH, polls
+.endproc
+
+; A vblank went by while the load decompresses: one of the fade's black
+; ticks, if there are any left after leaving the last one to the loop. See
+; `LOAD_POLL` in enter_map.s. **Here, after the bodies, and not at the start
+; of the bank**: the line of a `LZ2_BODY ..., polls` names this routine, and
+; the bodies' `lda a:0, x` on the same line has an operand of 0; ABL's
+; `test_jumps_between_banks.py` takes an instruction for the symbol its line
+; names closest to its operand, and with this at the start of `FAR4` it
+; took that read for a call here in the wrong bank. From `LZ2_BODY`'s `polls`, between two commands: A8, and it
+; keeps X, Y and the data bank —the stream's—, which is why everything is
+; read with `f:`.
+LOAD_LAST_COUNTED = FADE_TOTAL - FADE_RAMP - 2 ; the loop's next tick is the last black one
+.proc load_poll
+.a8
+    lda f:boot_frames
+    sta f:LOAD_FRAME
+    lda f:fade_kind
+    beq out                     ; no load in progress: nothing to count
+    lda f:ticks                 ; the low byte is enough, as in `fade_tick`
+    sec
+    sbc f:fade_base
+    cmp #LOAD_LAST_COUNTED
+    bcs out
+    lda f:ticks
+    inc a
+    sta f:ticks
+    bne ticks_done
+    lda f:ticks + 1
+    inc a
+    sta f:ticks + 1
+ticks_done:
+    lda f:frozen_ticks
+    inc a
+    sta f:frozen_ticks
+    bne frozen_done
+    lda f:frozen_ticks + 1
+    inc a
+    sta f:frozen_ticks + 1
+frozen_done:
+    lda f:boot_frames
+    sta f:LOAD_COUNTED_AT
+    lda f:LOAD_COUNTS
+    inc a
+    sta f:LOAD_COUNTS
+out:
+    rtl
+.endproc
+.popseg
+
 ; --- a stream that travels in the `.msu` ---------------------------------------
 ;
 ; A cartridge whose ROM does not reach carries in the `.msu` the streams the
@@ -283,12 +373,7 @@ sought:
     pha                         ; 1,s: the command's length, minus one
     sep #$20
 .a8
-    lda f:LZ2_BANK
-    cmp #^GRID_HIGH
-    bne in_7e
-    jmp lz2_msu_7f
-in_7e:
-    jmp lz2_msu_7e
+    jml lz2_msu_dispatch        ; which body: out of bank 1, see there
 .endproc
 
 ; Seeks the `.msu` to unit X of the region and waits for the port to have
@@ -378,10 +463,17 @@ in_rom:
 
 ; `LZ2_BODY` reading the stream from `MSU_DATA`. Same frame, same exit; X is
 ; free inside, and it leaves with X at $FFFF.
-.macro LZ2_BODY_MSU exit
+.macro LZ2_BODY_MSU exit, polls
 cmd:
     sep #$20
 .a8
+.ifnblank polls
+    lda f:boot_frames           ; as `LZ2_BODY`'s
+    cmp f:LOAD_FRAME
+    beq same_frame
+    jsl f:load_poll
+same_frame:
+.endif
     lda f:MSU_DATA
     cmp #$E0
     bcs length
@@ -520,6 +612,43 @@ ready:
 .proc lz2_msu_7f
     LZ2_BODY_MSU ^GRID_HIGH
 .endproc
+
+; Which of the four bodies a stream from the `.msu` goes to: by its bank,
+; and polling while a load inside a fade counts its frames as black ticks
+; —`LOAD_POLL`, see `load_poll` in enter_map.s—, as `lz2_decompress` sends
+; the ROM's. Here and not in `lz2_msu` so that bank 1, the tightest of the
+; cartridge that needs the MSU-1, pays four bytes for the choice instead of
+; fourteen; the frame is the same, and so is the exit.
+.pushseg
+.segment "FAR4"
+.proc lz2_msu_dispatch
+.a8
+.i16
+    lda f:LOAD_POLL
+    bne polled
+    lda f:LZ2_BANK
+    cmp #^GRID_HIGH
+    bne in_7e
+    jml lz2_msu_7f
+in_7e:
+    jml lz2_msu_7e
+polled:
+    lda f:LZ2_BANK
+    cmp #^GRID_HIGH
+    bne polled_7e
+    jmp lz2_msu_poll_7f
+polled_7e:
+    jmp lz2_msu_poll_7e
+.endproc
+
+.proc lz2_msu_poll_7e
+    LZ2_BODY_MSU ^GRID, polls
+.endproc
+
+.proc lz2_msu_poll_7f
+    LZ2_BODY_MSU ^GRID_HIGH, polls
+.endproc
+.popseg
 .endif
 
 ; X and A of the stream that field Y of the map record points to: its address
@@ -823,6 +952,7 @@ route_done:
     beq none
     jsr ends_after_jump
     bcs none
+    jsl f:tail_take             ; a short tail is carried alone: see there
     rep #$20
 .a16
     lda code_ptr
@@ -1019,6 +1149,8 @@ done:
 .proc code_carry_after
 .a8
 .i16
+    jsl f:tail_put              ; only the tail was carried: see there
+    bcs none
     rep #$20
 .a16
     lda f:CARRY_MAP
@@ -1044,6 +1176,156 @@ none:
 .a8
     rtl
 .endproc
+
+; --- a short tail, carried alone --------------------------------------------
+;
+; Most pages that go on after a jump go on for a few bytes: Desert
+; Nightmare's doors are `EraseScreen`, a sound, `Wait`, `Teleport`,
+; `ShowScreen`, and Vampires Dawn's turn a few switches on after theirs.
+; Carrying them as above decompressed the whole bytecode of the map left,
+; inside the load and with the screen erased, to run that `ShowScreen`.
+; The compiler knows which bytes follow
+; each `Teleport` up to the page's end when they are a straight run, no
+; branch nor anything else that reads the page beyond its own operands, and
+; gives their length in the jump's last operand —`teleport_tails` in
+; rm2k-snes-events—. `op_teleport` notes it, with the page and the cursor
+; it is for —`teleport_tail`—; `code_carry_before`, with the old map still
+; loaded, copies those bytes to `TAIL_BUF` if the foreground page is still
+; there —`tail_take`—; and `code_carry_after` puts them where they would
+; have been decompressed —`tail_put`—, so the page goes on with the same
+; pointer and cursor as when it was carried whole.
+;
+; `CARRY_MAP` still says the map left, and `CODE_CARRY` holds only those
+; bytes of its bytecode: whatever decompresses it again —`back_to_map`
+; after the menu, the shop, the slots or a battle, and `fg_resume` when a
+; save made by that page is loaded— writes the whole stream, the same bytes
+; in the same places. Only at the bottom of the call stack, as
+; `ends_after_jump`: a page inside a call returns to its caller, which may
+; be anywhere in the bytecode.
+.pushseg
+.segment "FARBSS"
+TAIL_MAX = 48                   ; the compiler's, `TAIL_MAX` in rm2k-snes-bytecode
+TAIL_PTR:     .res 3            ; the page the last `Teleport` was on
+TAIL_CUR:     .res 2            ; the cursor after it
+TAIL_LEN:     .res 1            ; and its tail, or 0
+TAIL_PENDING: .res 1            ; the bytes `TAIL_BUF` holds for this load, or 0
+TAIL_BUF:     .res TAIL_MAX
+.popseg
+
+.pushseg
+.segment "FAR4"
+; From `op_teleport`, with Y at the jump's tail: it is noted with the page
+; and the cursor after it, which is where Y is left. Any page's jump goes
+; through here —a parallel's too—, so `tail_take` checks the foreground is
+; still where the note says before trusting it. A8, I16; keeps X.
+.proc teleport_tail
+.a8
+.i16
+    lda [code_ptr], y
+    iny
+    sta f:TAIL_LEN
+    rep #$20
+.a16
+    tya
+    sta f:TAIL_CUR
+    lda code_ptr
+    sta f:TAIL_PTR
+    sep #$20
+.a8
+    lda code_ptr + 2
+    sta f:TAIL_PTR + 2
+    rtl
+.endproc
+
+; From `code_carry_before`, with the old map still loaded and the
+; foreground page about to be carried: if its cursor is right after the
+; jump `teleport_tail` noted, at the bottom of the call stack and in the
+; map's WRAM, its tail goes to `TAIL_BUF` and `TAIL_PENDING` says how long
+; it is. The note is used once. A8, I16; clobbers X and Y.
+.proc tail_take
+.a8
+.i16
+    lda #0
+    sta f:TAIL_PENDING
+    lda f:TAIL_LEN
+    beq out
+    lda f:call_depth
+    bne out
+    lda code_ptr + 2
+    cmp #^GRID_HIGH
+    bne out                     ; in the cartridge: it does not move
+    cmp f:TAIL_PTR + 2
+    bne out
+    rep #$20
+.a16
+    lda code_ptr
+    cmp f:TAIL_PTR
+    bne out_16
+    lda ev_cur
+    cmp f:TAIL_CUR
+    bne out_16
+    tay
+    sep #$20
+.a8
+    ldx #0
+copy:
+    lda [code_ptr], y
+    sta f:TAIL_BUF, x
+    iny
+    inx
+    txa
+    cmp f:TAIL_LEN
+    bne copy
+    sta f:TAIL_PENDING
+    bra out
+out_16:
+    sep #$20
+.a8
+out:
+    lda #0
+    sta f:TAIL_LEN
+    rtl
+.endproc
+.assert TAIL_MAX < 256, error, "tail_take counts the tail in a byte"
+
+; From `code_carry_after`: with carry set if this load carried only a tail,
+; now put where `code_carry_before` moved the page —`code_ptr` plus the
+; cursor—, and with carry clear if the whole bytecode has to be
+; decompressed as before. A carry that ended in none, `CARRY_MAP` at
+; $FFFF, drops it. A8, I16; clobbers X and Y.
+.proc tail_put
+.a8
+.i16
+    lda f:TAIL_PENDING
+    beq whole
+    rep #$20
+.a16
+    lda f:CARRY_MAP
+    cmp #$FFFF
+    sep #$20
+.a8
+    beq whole
+    ldy ev_cur
+    ldx #0
+copy:
+    lda f:TAIL_BUF, x
+    sta [code_ptr], y
+    iny
+    inx
+    txa
+    cmp f:TAIL_PENDING
+    bne copy
+    lda #0
+    sta f:TAIL_PENDING
+    sec
+    rtl
+whole:
+    lda #0
+    sta f:TAIL_PENDING
+    clc
+    rtl
+.endproc
+.popseg
 
 ; Each block's caps come from the reservation in far_ram.s and the converter
 ; enforces them when compressing: if either side moves on its own, the build

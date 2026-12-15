@@ -20,7 +20,14 @@ bytecode! {
 
     OP_SWITCH = 0x01 (id: word, value: byte);
 
-    OP_TELEPORT = 0x02 (map: word, x: word, y: word);
+    /// `tail` is how many bytes the page has after the jump when they are
+    /// a short straight run that ends it —a `ShowScreen` and the page's
+    /// end are three—, or 0: the load copies those few bytes alone instead
+    /// of decompressing the whole bytecode of the map being left to go on
+    /// with them. The compiler works it out over the finished page: see
+    /// `teleport_tails` in rm2k-snes-events, and `code_carry_before` in the
+    /// runtime's `decompress.s`.
+    OP_TELEPORT = 0x02 (map: word, x: word, y: word, tail: byte);
 
     OP_DELAY = 0x03 (frames: word);
 
@@ -466,7 +473,7 @@ bytecode! {
     /// opcode ends the page there, and only its entry in the dispatch is
     /// left—. See `op_teleport_facing` in the runtime's
     /// `interpreter_teleport.s`.
-    OP_TELEPORT_FACING = 0x56 (direction: byte, map: word, x: word, y: word);
+    OP_TELEPORT_FACING = 0x56 (direction: byte, map: word, x: word, y: word, tail: byte);
 
     /// A `ShowMessage` and the `ShowChoice` after it in one box, as RPG_RT
     /// does when the options fit under the message's lines: the question's
@@ -582,6 +589,13 @@ pub const VEIL_UNSEEN: u8 = 0x80;
 /// `rm2k-snes-convert` keeps the two the same; the compiler reports, in the
 /// degradations, every chain of calls it can see is deeper.
 pub const CALL_LEVELS: usize = 8;
+
+/// The longest `tail` an `OP_TELEPORT` may give: how many bytes after a
+/// jump the load carries alone, in a buffer of far RAM. It is the runtime's
+/// `TAIL_MAX` in `decompress.s`, where the buffer is declared, and a test in
+/// `rm2k-snes-convert` keeps the two the same. A longer tail is 0, and the
+/// load decompresses the whole bytecode of the map left, as before.
+pub const TAIL_MAX: usize = 48;
 
 /// `OP_INN`'s two phases before an inn's greeting: the gold window with the
 /// boxes that follow and the choice's "Yes" greyed, and the grey taken off.

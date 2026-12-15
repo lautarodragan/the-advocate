@@ -33,6 +33,7 @@ facing:
 .a8
     iny                         ; the two bytes of the Y, which were read
     iny                         ; without advancing the cursor
+    jsl f:teleport_tail         ; and the tail, noted: see decompress.s
 jump:
     lda #1
     sta jump_has
