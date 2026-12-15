@@ -459,7 +459,48 @@ pub fn own(page: &Page, indices: &Indices) -> Option<OwnRoute> {
         pattern: spin.then_some(page.character_pattern),
         // The same for the one that walks by a type.
         by_type,
+        // Its event's pages are what says it: see [`families`].
+        family: 0,
     })
+}
+
+/// Which pages of an event walk the same route by RPG_RT's measure: for
+/// each page, a number its own route shares with the other pages of the
+/// event whose routes have the same commands, from 1, or 0 for one no
+/// other page shares —or no route of its own—.
+///
+/// It is `Game_Event::RefreshPage`'s `CompareMoveRouteCommandCodes` in
+/// easyrpg-player: on a page change the route's place goes back to the
+/// first command **unless** the old page's route and the new one's have
+/// the same length and the same command codes, the parameters not
+/// compared —a switch's number, a sound—, and then the event goes on
+/// from where it was. The comment there says RPG_RT does it. Only the
+/// pages that walk a route of their own, `MoveType_custom`, are numbered:
+/// the others' commands are not walked, and the console gives them none.
+/// The same codes compile to the same bytes but for the operands, since
+/// [`own`] drops or keeps each command by its code, so the place in one
+/// is the place in the other. See `route_keep_note` in the runtime's
+/// `event_pages.s`.
+pub fn families(pages: &[Page]) -> Vec<u8> {
+    let walks = |p: &Page| p.move_type == MOVE_CUSTOM && !p.route.is_empty();
+    let mut shared: Vec<&[i32]> = Vec::new();
+    for (k, page) in pages.iter().enumerate() {
+        if !walks(page) || shared.contains(&page.route.as_slice()) {
+            continue;
+        }
+        if pages[k + 1..].iter().any(|q| walks(q) && q.route == page.route) {
+            shared.push(&page.route);
+        }
+    }
+    pages
+        .iter()
+        .map(|p| match shared.iter().position(|r| walks(p) && *r == p.route.as_slice()) {
+            // A byte of the page table: past 255 families the rest start
+            // over, as before.
+            Some(k) if k < 255 => k as u8 + 1,
+            _ => 0,
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -487,6 +528,28 @@ mod tests {
             )
         );
         assert!(decode(&[34, 5, 65]).is_err());
+    }
+
+    /// ABL's map 37, event 18: two pages that walk ten steps left and back
+    /// with the same codes are one family, whatever their parameters; a
+    /// third with a step more is another, and one that walks by a type,
+    /// whose commands are not walked, none.
+    #[test]
+    fn pages_with_the_same_route_codes_are_one_family() {
+        let walk = vec![3, 3, 3, 1, 1, 1];
+        let mut switched = spinning(MOVE_CUSTOM, vec![3, 32, 1]);
+        switched.route_switches = vec![161];
+        let mut other_switch = spinning(MOVE_CUSTOM, vec![3, 32, 1]);
+        other_switch.route_switches = vec![225];
+        let pages = [
+            spinning(MOVE_CUSTOM, walk.clone()),
+            spinning(MOVE_CUSTOM, walk.clone()),
+            spinning(MOVE_CUSTOM, [walk.clone(), vec![3]].concat()),
+            spinning(MOVE_RANDOM, walk.clone()),
+            switched,
+            other_switch,
+        ];
+        assert_eq!(families(&pages), [1, 1, 0, 0, 2, 2]);
     }
 
     fn spinning(move_type: i32, route: Vec<i32>) -> Page {

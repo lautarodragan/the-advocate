@@ -501,6 +501,7 @@ same_page:
     jmp next                    ; the same page as before: it goes on where it was
 :
     jsr page_pose_into_slot     ; while +20 still names the old page
+    jsl f:route_keep_note       ; and whether its route's place carries over
     bra load
 fresh:
     lda rp_ev
@@ -520,6 +521,7 @@ load:
     jsr turn_per_route          ; with a route, the route decides where it faces
     plx
     jsr load_page_into_slot
+    jsl f:route_keep_apply      ; the place `route_keep_note` kept, if any
     jmp next
 no_route:
     cpx #$FFFF
@@ -2829,6 +2831,98 @@ each:
 .a8
     rtl
 .endproc
+.popseg
+
+; `Game_Event::RefreshPage`'s `CompareMoveRouteCommandCodes`: a page change
+; keeps the route's place —`original_move_route_index`— when the old page's
+; route and the new one's have the same length and the same command codes,
+; and starts it over otherwise; easyrpg-player's comment says RPG_RT does it.
+; The converter compares the codes —`families` in rm2k-snes-events— and
+; gives the pages of one event that share them the same number at their +2,
+; 0 for one no other page shares. Until 2026-12-15 every page change started
+; the route over: ABL's map 37, event 18, whose two pages walk ten steps
+; left and back with the same codes, started the walk over when switch 225
+; came on halfway through.
+;
+; Called for slot X with the old page still at its +20 and the new one at
+; `page_ofs`, before `load_page_into_slot`, which starts the route over;
+; `route_keep_apply`, after it, puts the place back. Only when the page's
+; own route is the one walking: under a forced one the ROM does not keep the
+; page's place —`resume_page` starts it over—, so there is none to carry.
+; The wait before the next command goes with it, as RPG_RT keeps its stop
+; count. Keeps X; Y is lost.
+.pushseg
+.segment "FAR4"
+.proc route_keep_note
+.a8
+.i16
+    lda #0
+    sta f:KEEP_ON
+    lda f:route_ev + 18, x
+    and #$01
+    beq ready                   ; a forced route walks: nothing to keep
+    rep #$20
+.a16
+    lda f:route_ev + 20, x
+    cmp #$FFFF
+    beq ready16                 ; it walked no page's route
+    inc a
+    inc a
+    tay
+    sep #$20
+.a8
+    lda [page_ptr], y           ; the old page's family,
+    beq ready                   ; 0: shared with no other page
+    sta f:KEEP_INDEX
+    rep #$20
+.a16
+    lda page_ofs
+    inc a
+    inc a
+    tay
+    sep #$20
+.a8
+    lda [page_ptr], y           ; and the new one's
+    cmp f:KEEP_INDEX
+    bne ready
+    lda f:route_ev + 5, x
+    sta f:KEEP_INDEX
+    lda f:route_ev + 9, x
+    sta f:KEEP_WAIT
+    lda #1
+    sta f:KEEP_ON
+ready:
+    rtl
+ready16:
+.a16
+    sep #$20
+.a8
+    rtl
+.endproc
+
+; Slot X just loaded its new page's route from the start: the place
+; `route_keep_note` kept goes back, and is forgotten. Keeps X.
+.proc route_keep_apply
+.a8
+.i16
+    lda f:KEEP_ON
+    beq ready
+    lda f:KEEP_INDEX
+    sta f:route_ev + 5, x
+    lda f:KEEP_WAIT
+    sta f:route_ev + 9, x
+    lda #0
+    sta f:KEEP_ON
+ready:
+    rtl
+.endproc
+.popseg
+
+.pushseg
+.segment "FARBSS"
+KEEP_ON:    .res 1              ; `route_keep_note` kept a place,
+KEEP_INDEX: .res 1              ; this one,
+KEEP_WAIT:  .res 1              ; with this wait before its next command
 .popseg
 
 ; --- the pure parallels -------------------------------------------------------

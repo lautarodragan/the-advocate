@@ -490,6 +490,7 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
         if skipped.contains(&event.id) {
             continue;
         }
+        let families = route::families(&event.pages);
         for (page_number, page) in event.pages.iter().enumerate() {
             ctx.losses.enter(place(event, Some(page.id)));
             page_losses(ctx, page);
@@ -578,7 +579,10 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
                 route_graphics: code.as_deref().map(route_graphics).unwrap_or_default(),
                 route_turns: code.as_deref().map(route_turns).unwrap_or_default(),
                 code: code.map(answer::Hex),
-                own_route: route::own(page, ctx.indices),
+                own_route: route::own(page, ctx.indices).map(|own| answer::OwnRoute {
+                    family: families[page_number],
+                    ..own
+                }),
                 turns: turns(page),
                 pure: page.trigger == TRIGGER_PARALLEL && crate::commons::pure_page(&page.commands),
             });
