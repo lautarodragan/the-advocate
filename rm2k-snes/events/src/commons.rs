@@ -178,6 +178,11 @@ pub struct Shared {
     /// number and the index of its body without messages —see
     /// [`before_commands`]—, after every other body.
     pub menu_before: Vec<(i32, u8)>,
+    /// The effects each automatic one asks for, its own and those of the
+    /// bodies it calls, as `(switch, names)`, for the caller to note in the
+    /// packages of the maps where it can run, as a parallel one's: see
+    /// [`parallel_commons`] and [`turned_on`].
+    pub sounds: Vec<(i32, Vec<String>)>,
 }
 
 impl Shared {
@@ -519,8 +524,12 @@ pub fn plan(
 /// The shared bodies, compiled with the cartridge's registries after every
 /// page. Songs and effects are numbered but noted in no package
 /// —`songs.current` is None—: a page that calls one noted its effects in
-/// its map's package when it chose to call it, and an automatic one's play
-/// only where the map's package already carries them.
+/// its map's package when it chose to call it. An automatic one's, and
+/// those of the bodies it calls, come back in [`Shared::sounds`], for the
+/// packages of the maps where its switch can be on: until 2026-12-15 they
+/// played only where the map's package already carried them, and Desert
+/// Nightmare's menus, `Menü 1 aktiv` to `Menü 3 aktiv`, moved their cursor
+/// in silence on a map whose pages play no `Beep_3`.
 pub fn compile(
     s: &Setting,
     plan: &Plan,
@@ -530,13 +539,39 @@ pub fn compile(
     losses: &mut Losses,
 ) -> Result<Shared> {
     let mut shared = Shared::default();
+    let mut asked: BTreeMap<i32, Vec<String>> = BTreeMap::new();
     for &n in plan.index.keys() {
-        let Some(code) = body(s, n, &plan.index, messages, songs, troops, losses)? else {
+        songs.loose = Some(Vec::new());
+        let code = body(s, n, &plan.index, messages, songs, troops, losses)?;
+        asked.insert(n, songs.loose.take().unwrap_or_default());
+        let Some(code) = code else {
             return Err(Bad::new(format!(
                 "common event {n} compiled on its own and not with the cartridge's registries"
             )));
         };
         shared.bodies.push((n, code));
+    }
+    for &(root, switch) in &plan.roots {
+        if !plan.index.contains_key(&root) {
+            continue;
+        }
+        let mut names: Vec<String> = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![root];
+        while let Some(n) = pending.pop() {
+            if !plan.index.contains_key(&n) || !seen.insert(n) {
+                continue;
+            }
+            for name in asked.get(&n).into_iter().flatten() {
+                if !names.contains(name) {
+                    names.push(name.clone());
+                }
+            }
+            pending.extend(calls_of(s.game, n));
+        }
+        if !names.is_empty() {
+            shared.sounds.push((switch, names));
+        }
     }
     shared.autostart = plan
         .roots
@@ -926,6 +961,53 @@ mod tests {
         .unwrap();
         assert_eq!(bodies.len(), 1);
         assert_eq!(sounds, [(94, vec!["Rain1".to_string()])]);
+        assert!(songs.per_package.is_empty());
+        assert!(songs.loose.is_none());
+    }
+
+    /// An automatic common event's effects, and those of the bodies it
+    /// calls, come back with its switch, as a parallel one's: Desert
+    /// Nightmare's `Menü 1 aktiv`, on its switch, beeps its cursor and
+    /// calls a body that plays `Button`. Until 2026-12-15 they went into
+    /// no package.
+    #[test]
+    fn an_automatic_common_event_gives_back_its_effects_and_its_callees() {
+        use crate::messages::{Messages, Window};
+        let mut game = Game::default();
+        let beep = Command::new(PLAY_SOUND, 0, "Beep_3", vec![100, 100, 50]);
+        let button = Command::new(PLAY_SOUND, 0, "Button", vec![100, 100, 50]);
+        game.common_events.insert(
+            6,
+            common(COMMON_AUTOSTART, Some(12), vec![beep, c(CALL_EVENT, 0, vec![0, 7, 0])]),
+        );
+        game.common_events.insert(7, common(5, None, vec![button]));
+        let (indices, sound) = (Indices::default(), SoundSettings::default());
+        let setting = Setting {
+            game: &game,
+            indices: &indices,
+            sound: &sound,
+            map_index: &|_| None,
+            pictures: &Pictures::default(),
+            sets: &BTreeMap::new(),
+            landings: None,
+        };
+        let messages = Messages::new(1, Window::columns(39, 4));
+        let mut songs = Songs::default();
+        let plan = plan(&setting, BTreeSet::new(), &messages, &songs).unwrap();
+        let shared = compile(
+            &setting,
+            &plan,
+            &mut messages.clone(),
+            &mut songs,
+            &mut Troops::default(),
+            &mut Losses::default(),
+        )
+        .unwrap();
+        assert_eq!(shared.bodies.len(), 2);
+        assert_eq!(
+            shared.sounds,
+            [(12, vec!["Beep_3".to_string(), "Button".to_string()])]
+        );
         assert!(songs.per_package.is_empty());
         assert!(songs.loose.is_none());
     }

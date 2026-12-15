@@ -1028,13 +1028,13 @@ fn compile_pass(
         .collect();
     let plan = commons::plan(&setting, from_pages, &messages, &songs)?;
     let callers = callers(game, &maps);
-    // Which parallel common events' switches each map can turn on, and
-    // which any map can: their effects go in those maps' packages, after
-    // compiling them. See [`commons::turned_on`].
+    // Which parallel and automatic common events' switches each map can
+    // turn on, and which any map can: their effects go in those maps'
+    // packages, after compiling them. See [`commons::turned_on`].
     let parallel_switches: BTreeSet<i32> = game
         .common_events
         .values()
-        .filter(|c| c.trigger == COMMON_PARALLEL && c.switch_flag)
+        .filter(|c| (c.trigger == COMMON_PARALLEL || c.trigger == TRIGGER_AUTOSTART) && c.switch_flag)
         .map(|c| c.switch_id)
         .collect();
     let mut switches_on: Vec<BTreeSet<i32>> = vec![BTreeSet::new(); maps.len()];
@@ -1238,7 +1238,7 @@ fn compile_pass(
         &mut troops,
         &mut losses,
     )?;
-    for (switch, names) in &parallel_sounds {
+    for (switch, names) in parallel_sounds.iter().chain(&commons.sounds) {
         for (k, on) in switches_on.iter().enumerate() {
             if *switch == 0 || switches_anywhere.contains(switch) || on.contains(switch) {
                 songs.note_sounds(Package::Map(k), names);
