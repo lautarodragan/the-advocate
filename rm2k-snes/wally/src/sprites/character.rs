@@ -130,7 +130,17 @@ pub fn character_palette(
     poses: Option<&BTreeSet<i32>>,
 ) -> Result<CharacterPalette> {
     let cap = cap.unwrap_or(OBJ_COLORS);
-    let counts = sprite_colors(image, index, poses);
+    let mut counts = sprite_colors(image, index, poses);
+    // Poses that are all blank leave no survivor for the other poses'
+    // colours to go to, and the pose bank draws all twelve: then they are
+    // counted all. The Longing Ribbon's invisible switches face a blank row
+    // of a sheet whose other rows draw.
+    let poses = if counts.is_empty() && poses.is_some() {
+        counts = sprite_colors(image, index, None);
+        None
+    } else {
+        poses
+    };
     let mut mapping: HashMap<Color, Color> = if counts.len() <= cap {
         counts.iter().map(|&(c, _)| (c, c)).collect()
     } else {
@@ -283,6 +293,28 @@ mod tests {
         let (_, _, mapping) = character_palette(&image, 0, Some(4), Some(&one)).unwrap();
         for (c, _) in sprite_colors(&image, 0, None) {
             assert!(mapping.contains_key(&c));
+        }
+    }
+
+    /// The Longing Ribbon's invisible switches: an event that faces down on
+    /// a sheet whose character draws only its up and right rows. Its poses
+    /// are all blank, and the pose bank draws the twelve anyway.
+    #[test]
+    fn a_character_whose_poses_are_blank_still_draws_the_others() {
+        let mut image = Picture::transparent(288, 256);
+        for y in 0..SPRITE_H {
+            for x in 0..SPRITE_W {
+                let at = (y * 288 + x) * 4;
+                let k = (x % 3) as u8;
+                image.rgba[at..at + 4].copy_from_slice(&[k * 40, 200, 30, 255]);
+            }
+        }
+        let blank = BTreeSet::from([INITIAL_POSE]);
+        let (palette, lookup, mapping) =
+            character_palette(&image, 0, None, Some(&blank)).unwrap();
+        assert_eq!(palette.len(), 3);
+        for pose in 0..SPRITE_POSES {
+            pose_tiles(&image, 0, pose, &lookup, &mapping).unwrap();
         }
     }
 
