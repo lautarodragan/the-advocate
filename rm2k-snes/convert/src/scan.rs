@@ -94,12 +94,15 @@ impl<'a> Commands<'a> {
     }
 }
 
-/// Whether some page of these maps or of the test pages sets rain: then
-/// every map of the ROM carries the drops, because the weather persists
-/// across map changes. Not the common events'.
+/// Whether some page of these maps, of the common events or of the test
+/// pages sets rain: then the cartridge carries the drops —which maps, says
+/// [`rain_reach`]—. The common events too since 2026-12-15, as
+/// [`has_sandstorm`] and `rain_reach` already looked at them: a game whose
+/// only rain a common event sets built without the drops, and its rain was
+/// not drawn.
 pub fn has_rain(commands: Commands) -> bool {
     commands
-        .pages()
+        .all()
         .any(|c| c.code == WEATHER_EFFECTS && c.parameters.first() == Some(&WEATHER_RAIN))
 }
 
@@ -1399,6 +1402,17 @@ mod tests {
             rain_reach(&refs, &scan, &common, &[]).unwrap(),
             BTreeSet::from([1, 2, 3, 4])
         );
+    }
+
+    /// Rain a common event alone sets: the cartridge carries the drops, as
+    /// for a sandstorm.
+    #[test]
+    fn rain_only_a_common_event_sets_is_rain() {
+        let none = BTreeMap::new();
+        let dry = map(1, vec![vec![cmd(WEATHER_EFFECTS, &[WEATHER_SAND, 2])]]);
+        assert!(!has_rain(sweep(&[&dry], &none, &[])));
+        let common = BTreeMap::from([(7, vec![cmd(WEATHER_EFFECTS, &[WEATHER_RAIN, 1])])]);
+        assert!(has_rain(sweep(&[&dry], &common, &[])));
     }
 
     #[test]
