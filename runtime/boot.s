@@ -214,6 +214,7 @@ counted:
 .a8
     lda #$81
     sta NMITIMEN                ; and the NMI, which counts the boot frames
+    jsl f:load_clear            ; no load polling, no tail: see enter_map.s
 
     jsl f:pano_clear            ; before `ppu_init`, which asks it
     CALL0 ppu_init

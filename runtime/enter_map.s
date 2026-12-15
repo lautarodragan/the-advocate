@@ -732,6 +732,20 @@ nothing:
 
 .pushseg
 .segment "FAR4"
+; At boot, before anything is decompressed: far RAM starts with garbage on
+; the console —bsnes does it too, snes9x does not—, and `lz2_decompress`
+; reads `LOAD_POLL` on every stream, a load's or not, and `code_carry_after`
+; reads `TAIL_PENDING` on every load. A8.
+.proc load_clear
+.a8
+    lda #0
+    sta f:LOAD_POLL
+    sta f:LOAD_COUNTS
+    sta f:TAIL_LEN
+    sta f:TAIL_PENDING
+    rtl
+.endproc
+
 ; The fade's state for the load about to start, from `map_access_enter`:
 ; whether it defers —`LOAD_DEFER`—, the tail from its first step, and
 ; whether its frames are counted as black ticks —`LOAD_POLL`—. Keeps X.
