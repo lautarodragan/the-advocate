@@ -82,9 +82,9 @@ step_dy_table:
 ; single one and goes through X saving the slot, four bytes against the
 ; table's twelve.
 ; How far a step advances per frame by speed, 1 to 6, out of 256 per cell,
-; and how far the jump: PASO_POR_VELOCIDAD in events.py and
-; `jump_speed[move_speed - 1]` in RM2k. 4 is the hero's: 32 per frame, two
-; pixels.
+; and how far the jump: the `1 << (1 + GetMoveSpeed())` of RM2k's
+; `Game_Character::UpdateMovement`, and `jump_speed[move_speed - 1]`. 4 is
+; the hero's: 32 per frame, two pixels.
 step_per_speed:
     .word 4, 8, 16, 32, 64, 128
 
@@ -169,7 +169,9 @@ pass_enter:
 ; The two components of each diagonal, indexed by the direction minus four:
 ; first the vertical and then the horizontal. From here come the two L shapes
 ; that `cell_allowed_diag` tests and the two poses `face_diagonal` compares.
-; They are RUTA_DIAGONALES in events.py.
+; They are RM2k's route moves 4 to 7, `move_upright`, `move_downright`,
+; `move_downleft` and `move_upleft`: see `known` in rm2k-snes-events'
+; `route.rs`.
 diag_vert:
     .byte DIR_UP, DIR_DOWN, DIR_DOWN, DIR_UP
 diag_horiz:

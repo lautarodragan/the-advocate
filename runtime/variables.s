@@ -45,13 +45,14 @@
 ; `Game_Map::SetNeedRefreshForVarChange`, which does not flag on just any
 ; write either: it asks `map_cache` whether any page condition on the map
 ; looks at that variable. Here that question was answered by the converter;
-; see VAR_REFRESH in events.py.
+; see `VAR_REFRESH` in rm2k-snes-events' `compile.rs`.
 ;
 ; And it is not flagged on the spot: the write is noted —`var_note`— and the
 ; refresh is decided where it is looked at, by `var_settle`.
 ;
 ; Until 2026-09-27 the bit came in the slot, and that capped the variables at
-; 128: see VAR_RANURA_MAX in events.py. Until 2026-12-07 it came in B, with
+; 128: see `VAR_REFRESH` in rm2k-snes-events' `compile.rs`, and its
+; `VAR_SLOT_MAX` for the slot's size today. Until 2026-12-07 it came in B, with
 ; the slot a byte in A; a word slot leaves B no room, so it is the carry.
 .proc var_write
 .a16
@@ -320,8 +321,9 @@ less:
 .endproc
 
 ; The xorshift step: x ^= x << 7; x ^= x >> 9; x ^= x << 8. Returns with the
-; new value in a 16-bit A, and M at sixteen. It is `random_next` from
-; events.py, instruction by instruction. Uses `temp + 2` as scratch: its
+; new value in a 16-bit A, and M at sixteen. The same step is
+; `next_random` in rm2k-snes-battle's `simulate.rs`. Uses `temp + 2` as
+; scratch: its
 ; caller —`op_var`— has not loaded it yet.
 .proc random_next
 .a8
