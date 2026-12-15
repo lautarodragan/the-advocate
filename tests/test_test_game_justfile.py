@@ -1,0 +1,79 @@
+"""The recipes that run pytest hand it what they were given: the root's
+`just test` and `just test-game`, and the test game's `just test`.
+
+just interpolates a variadic parameter joining its arguments with spaces and
+no quotes, so `{{args}}` split `-k "a or b"` into three words, and pytest
+answered "file or directory not found: or". And the test game's recipe
+always passed `tests`, so a file given to it was collected on top of the
+whole suite: `just test-game tests/test_x.py` ran every case. These run
+each recipe without its dependencies —`--no-deps`: nothing is built—
+against a `pytest`, and a `just`, of their own on the PATH, which write
+down the arguments they received.
+"""
+
+import json
+import os
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _fake(tmp_path, name):
+    """A `name` first on the PATH that writes its arguments to a file, and
+    that file."""
+    received = tmp_path / f"{name}.json"
+    fake = tmp_path / "bin" / name
+    fake.parent.mkdir(exist_ok=True)
+    fake.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        f"json.dump(sys.argv[1:], open({str(received)!r}, 'w'))\n")
+    fake.chmod(0o755)
+    return received
+
+
+def _just(tmp_path, *args, cwd=ROOT):
+    """The real `just`, by its path, with the fakes first on the PATH."""
+    just = subprocess.run(["sh", "-c", "command -v just"], capture_output=True,
+                          text=True, check=True).stdout.strip()
+    env = dict(os.environ,
+               PATH=f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
+    subprocess.run([just, "--no-deps", *args], cwd=cwd, env=env, check=True,
+                   capture_output=True)
+
+
+def test_a_file_narrows_the_test_game_s_run(tmp_path):
+    received = _fake(tmp_path, "pytest")
+    args = ["tests/test_retro.py", "-k", "bsnes or snes9x"]
+    _just(tmp_path, "test", *args, cwd=os.path.join(ROOT, "test-game"))
+    assert json.loads(received.read_text()) == args
+
+
+def test_a_test_id_narrows_the_test_game_s_run(tmp_path):
+    received = _fake(tmp_path, "pytest")
+    args = ["tests/test_retro.py::test_a_frame_nobody_looks_at_is_not_drawn[bsnes]"]
+    _just(tmp_path, "test", *args, cwd=os.path.join(ROOT, "test-game"))
+    assert json.loads(received.read_text()) == args
+
+
+def test_without_a_path_the_test_game_runs_every_case(tmp_path):
+    received = _fake(tmp_path, "pytest")
+    args = ["-rfEs", "-k", "timer and not battle"]
+    _just(tmp_path, "test", *args, cwd=os.path.join(ROOT, "test-game"))
+    assert json.loads(received.read_text()) == ["tests", *args]
+
+
+def test_the_root_hands_the_test_game_each_argument_whole(tmp_path):
+    received = _fake(tmp_path, "just")
+    args = ["tests/test_retro.py", "-k", "bsnes or snes9x"]
+    _just(tmp_path, "test-game", *args)
+    assert json.loads(received.read_text()) == [
+        "-f", "test-game/justfile", "test", *args]
+
+
+def test_the_root_s_test_hands_pytest_each_argument_whole(tmp_path):
+    received = _fake(tmp_path, "pytest")
+    args = ["tests/test_layers.py", "-k", "layers or names"]
+    _just(tmp_path, "test", *args)
+    assert json.loads(received.read_text()) == args
