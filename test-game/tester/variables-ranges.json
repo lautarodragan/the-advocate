@@ -1,0 +1,10 @@
+{
+  "event_commands": [
+    {"code": "ControlSwitches", "parameters": [1, 1941, 1950, 0]},
+    {"code": "ControlSwitches", "parameters": [1, 1943, 1945, 1]},
+    {"code": "ControlVars", "parameters": [1, 2173, 2176, 0, 0, 7, 0]},
+    {"code": "ControlVars", "parameters": [1, 2174, 2175, 1, 1, 2173, 0]},
+    {"code": "ControlVars", "parameters": [1, 2173, 2176, 1, 1, 2174, 0]},
+    {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+  ]
+}

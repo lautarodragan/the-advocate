@@ -99,6 +99,11 @@ const SWITCH_TOGGLE: i64 = 2;
 // easyrpg's `VarMult`, `VarDiv` and `VarMod` do —see `var_arith` in
 // runtime/variable_arithmetic.s—. The compiler only tells set apart and checks
 // the range; the ROM tells the rest apart, with its own constants.
+// Which variables it writes, `[0]`: one, a range, or the one another
+// variable's value names (liblcf, ControlVariables::Target... in
+// `CommandControlVariables`, easyrpg's `DecodeTargetEvaluationMode`).
+const VAR_ONE: i64 = 0;
+const VAR_RANGE: i64 = 1;
 const VAR_SET: i64 = 0;
 const VAR_ADD: i64 = 1;
 const VAR_DIVIDE: i64 = 4;
@@ -6405,9 +6410,18 @@ fn command(
                 // takes.
                 return cannot();
             }
-            let (first, last) = (q(1), q(2));
-            if last < first || last - first >= MAX_RANGE {
-                return cannot();
+            // A range is one OP_SWITCH_RANGE however long, since
+            // 2026-12-15: until then one OP_SWITCH per switch, up to
+            // MAX_RANGE, and Ib's "Inherited Reset", which turns 1 to 465
+            // off, was left out. A reversed one is nothing: RM2k's
+            // `SetRange` loops over none.
+            let (first, last) = if q(0) == SWITCH_SINGLE {
+                (q(1), q(1))
+            } else {
+                (q(1), q(2))
+            };
+            if last < first {
+                return Ok(vec![]);
             }
             // Until 2026-10-15 this was not checked, and a switch past the
             // ROM's 1024 wrote past the table: see `Indices::switch_top`.
@@ -6415,13 +6429,17 @@ fn command(
                 return cannot();
             }
             let value = if q(3) == SWITCH_ON { 1 } else { 0 };
-            let mut out = Vec::new();
-            for number in first..=last {
-                out.push(OP_SWITCH);
-                out.extend(word(number)?);
-                out.push(value);
-            }
-            Ok(out)
+            Ok(if first == last {
+                [vec![OP_SWITCH], word(first)?.to_vec(), vec![value]].concat()
+            } else {
+                [
+                    vec![OP_SWITCH_RANGE],
+                    word(first)?.to_vec(),
+                    word(last)?.to_vec(),
+                    vec![value],
+                ]
+                .concat()
+            })
         }
         TELEPORT => {
             // OP_TELEPORT: map (word), x (word), y (word). The map used to go
@@ -6719,8 +6737,16 @@ fn command(
             // b (word)
             //
             // `[how it is chosen, from, to, operation, operand kind, a, b]`.
-            // One variable at a time and nothing else: ranges and indirect are
-            // used by no page of the game.
+            // One variable, or a range of them, since 2026-12-15: Ib's
+            // "Inherited Reset" puts 1 to 91 at zero. A range is
+            // OP_VAR_RANGE: the last slot and then OP_VAR's operands with
+            // the first one's, and the console works the operand out again
+            // for each variable, as `Game_Variables::WriteRange` does —a
+            // random number per variable, and a variable in the range read
+            // anew past itself—. The range's slots are consecutive: every
+            // variable in it has one, in order, see `variables` in
+            // [`crate::indices`]. A reversed range is nothing, as RM2k's
+            // loop runs over none.
             //
             // **Six parameters are enough for an operand that reads one**:
             // RM2k's editor writes seven always, but easyrpg's
@@ -6737,11 +6763,34 @@ fn command(
                 return cannot();
             }
             let q = |i: usize| -> i64 { p.get(i).map_or(0, |&v| v as i64) };
-            if q(0) != 0 {
-                return cannot();
+            let (first, last) = match q(0) {
+                VAR_ONE => (q(1), q(1)),
+                VAR_RANGE => (q(1), q(2)),
+                _ => return cannot(),
+            };
+            if last < first {
+                return Ok(vec![]);
             }
-            let slot = ctx.indices.variable_slot(q(1))?;
-            let refresh = refresh(q(1), map_events, ctx.indices);
+            let slot = ctx.indices.variable_slot(first)?;
+            let last_slot = ctx.indices.variable_slot(last)?;
+            if usize::from(last_slot) - usize::from(slot) != (last - first) as usize {
+                return Err(Stop::Fatal(Bad::new(format!(
+                    "variables {first} to {last} are not in consecutive slots"
+                ))));
+            }
+            let refresh = (first..=last)
+                .map(|v| refresh(v, map_events, ctx.indices))
+                .max()
+                .unwrap_or(0);
+            // An OP_VAR's operands, as OP_VAR or as a range's.
+            let emit = |operands: Vec<u8>| -> Vec<u8> {
+                if first == last {
+                    [vec![OP_VAR], operands].concat()
+                } else {
+                    let [lo, hi] = last_slot.to_le_bytes();
+                    [vec![OP_VAR_RANGE, lo, hi], operands].concat()
+                }
+            };
             if !(VAR_SET..=VAR_MODULO).contains(&q(3)) {
                 return cannot();
             }
@@ -6892,8 +6941,7 @@ fn command(
                     // An event's map is RPG_RT 2000's 0, whichever event:
                     // see VAR_CHARACTER. The ROM is spared the class.
                     let [lo, hi] = slot.to_le_bytes();
-                    return Ok(vec![
-                        OP_VAR,
+                    return Ok(emit(vec![
                         lo,
                         hi,
                         byte(operation | refresh)?,
@@ -6902,7 +6950,7 @@ fn command(
                         0,
                         0,
                         0,
-                    ]);
+                    ]));
                 }
                 // Not checked as a byte: it goes as a word.
                 a = if a == ROUTE_HERO {
@@ -6920,8 +6968,7 @@ fn command(
                 return cannot();
             }
             let [lo, hi] = slot.to_le_bytes();
-            Ok(vec![
-                OP_VAR,
+            Ok(emit(vec![
                 lo,
                 hi,
                 byte(operation | refresh)?,
@@ -6932,7 +6979,7 @@ fn command(
                 // Masked, not checked: a random's `b` can be negative, and
                 // every class has already bounded its own.
                 ((b >> 8) & 0xFF) as u8,
-            ])
+            ]))
         }
         TIMER_OPERATION => {
             // The timer. The whole operation is done —set, start and stop— and
@@ -10980,6 +11027,54 @@ mod tests {
             Some(vec![OP_VAR, 5, 0, 0x80, 7, 2, 0, 0, 0, OP_DONE])
         );
         assert_eq!(one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 7, 3, 0], "")), None);
+    }
+
+    #[test]
+    fn a_range_is_one_opcode_however_long() {
+        // Ib's "Inherited Reset": switches 1 to 465 off, variables 1 to 91
+        // to zero. A range of switches past 64 and any range of variables
+        // did not compile until 2026-12-15.
+        let indices = Indices {
+            variables: (1..=100).map(|v| (v, v as usize + 9)).collect(),
+            ..Default::default()
+        };
+        let one = |c: Command| on_a_map_with(&indices, &[c]);
+        assert_eq!(
+            one(cmd(CONTROL_SWITCHES, &[1, 1, 465, 1], "")),
+            Some(vec![OP_SWITCH_RANGE, 1, 0, 0xD1, 1, 0, OP_DONE])
+        );
+        assert_eq!(
+            one(cmd(CONTROL_SWITCHES, &[1, 7, 7, 0], "")),
+            Some(vec![OP_SWITCH, 7, 0, 1, OP_DONE]),
+            "a range of one is one switch"
+        );
+        assert_eq!(
+            one(cmd(CONTROL_SWITCHES, &[0, 7, 9, 0], "")),
+            Some(vec![OP_SWITCH, 7, 0, 1, OP_DONE]),
+            "a single one is its first number, as easyrpg reads it"
+        );
+        assert_eq!(
+            one(cmd(CONTROL_SWITCHES, &[1, 9, 7, 0], "")),
+            Some(vec![OP_DONE]),
+            "a reversed range is nothing"
+        );
+        // Variables 1 to 91, slots 10 to 100: the last slot, then OP_VAR's
+        // operands with the first's. The refresh is asked for if any of
+        // them is looked at, and on a map that looks at none, not.
+        assert_eq!(
+            one(cmd(CONTROL_VARS, &[1, 1, 91, 0, 0, 0, 0], "")),
+            Some(vec![OP_VAR_RANGE, 100, 0, 10, 0, 0, 0, 0, 0, 0, 0, OP_DONE])
+        );
+        assert_eq!(
+            one(cmd(CONTROL_VARS, &[1, 93, 93, 0, 0, 0, 0], "")),
+            one(cmd(CONTROL_VARS, &[0, 93, 93, 0, 0, 0, 0], "")),
+        );
+        assert_eq!(
+            one(cmd(CONTROL_VARS, &[1, 9, 7, 0, 0, 0, 0], "")),
+            Some(vec![OP_DONE])
+        );
+        // A variable past the ones with a slot does not compile.
+        assert_eq!(one(cmd(CONTROL_VARS, &[1, 90, 101, 0, 0, 0, 0], "")), None);
     }
 
     #[test]

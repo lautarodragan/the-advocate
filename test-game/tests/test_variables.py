@@ -239,6 +239,24 @@ def test_an_event_placed_by_variables(core):
         "the Still is at %s" % (sess.event(still),))
 
 
+def test_ranges_of_switches_and_variables(core):
+    """`ControlSwitches` and `ControlVars` over a range, each one opcode
+    however long —`op_switch_range` and `op_var_range`—: switches 1941 to
+    1950 on and 1943 to 1945 off again; variables 2173 to 2176 set to 7,
+    2174 and 2175 added 2173's, and then the four added 2174's, which RM2k
+    reads anew for each variable —`Game_Variables::WriteRangeVariable`—, so
+    the ones past it add what it became. Ib's "Inherited Reset" turns
+    switches 1 to 465 off and variables 1 to 91 to zero, and until
+    2026-12-15 a range of variables did not compile, nor one of more than 64
+    switches."""
+    sess = ran(core, "variables-ranges")
+    on = [n for n in range(1941, 1951) if sess.switch(n)]
+    assert on == [1941, 1942, 1946, 1947, 1948, 1949, 1950], (
+        "the switches on were %s" % on)
+    read = [sess.variable(v) for v in range(2173, 2177)]
+    assert read == [21, 28, 42, 35], "the variables gave %s" % read
+
+
 def test_an_event_named_after_a_jump_is_the_destination_s(core):
     """A page that jumps to another map and goes on there names that map's
     events by their ids **there**, as RM2k looks each one up on the map it

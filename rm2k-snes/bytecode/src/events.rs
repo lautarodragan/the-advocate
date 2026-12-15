@@ -573,6 +573,16 @@ bytecode! {
     /// number once for each set that shows it. See `picc_erase_set` in the
     /// runtime's `picture_common.s`.
     OP_PICTURE_ERASE_SET = 0x60 (slot: byte, set: byte);
+
+    /// `ControlSwitches` over a range, `first` to `last`, on (1) or off (0):
+    /// one opcode however many, where there was an `OP_SWITCH` per switch.
+    /// See `op_switch_range` in the runtime.
+    OP_SWITCH_RANGE = 0x61 (first: word, last: word, value: byte);
+
+    /// `ControlVars` over a range: the last slot, and then an `OP_VAR`'s
+    /// operands with the first one's. The range's slots are consecutive.
+    /// See `op_var_range` in the runtime.
+    OP_VAR_RANGE = 0x62 (last: word, slot: word, operation: byte, kind: byte, a: word, b: word);
 }
 
 /// `OP_VEIL`'s kinds: the veil up at its place, moving to it, or down.

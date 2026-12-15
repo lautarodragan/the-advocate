@@ -35,7 +35,64 @@ OTHER_PARTY_SIZE = 2
 .i16
     rep #$20
 .a16
-    lda [code_ptr], y
+    lda [code_ptr], y           ; the slot
+    jsr var_one
+    jmp run_code::other
+.endproc
+
+; `ControlVars` over a range of variables —`[1, from, to, ...]`—: the slot
+; of the last one (a word), and then an OP_VAR's operands, whose slot is the
+; first one's. The slots of a range are consecutive: a range names every
+; variable in it, and `variables` in the event compiler's indices numbers
+; them in order. The operand is worked out again for each one, as
+; `Game_Variables::SetRange` and its siblings do with a random number
+; —`SetRangeRandom` draws one per variable— and with a variable, which may be
+; in the range.
+;
+; Until 2026-12-15 a range did not compile: Ib's "Inherited Reset" puts
+; variables 1 to 91 and 93 to 100 at zero.
+.proc op_var_range
+.a8
+.i16
+    rep #$20
+.a16
+    lda [code_ptr], y           ; the last slot
+    sta f:var_range_last
+    iny
+    iny                         ; on the OP_VAR's operands
+    lda [code_ptr], y           ; the first slot
+next:
+    sta f:var_range_at
+    phy
+    jsr var_one                 ; comes back with M at eight
+    rep #$20
+.a16
+    lda f:var_range_at
+    cmp f:var_range_last
+    bcs done
+    inc a
+    ply                         ; back on the slot, for the next one
+    bra next
+done:
+    pla                         ; the cursor where the operands started:
+                                ; `var_one` left Y past them
+    sep #$20
+.a8
+    jmp run_code::other
+.endproc
+
+.pushseg
+.segment "FARBSS"
+; The slot `op_var_range` is on, and its last one.
+var_range_at:   .res 2
+var_range_last: .res 2
+.popseg
+
+; One `ControlVars` on the slot in A16, with Y on the slot's word of an
+; OP_VAR's operands: comes back with M at eight and Y past them.
+.proc var_one
+.a16
+.i16
     pha                         ; the slot: 3,s once the cursor is pushed
     sep #$20
 .a8
@@ -197,7 +254,7 @@ var_sets:
     iny
     iny
     iny
-    jmp run_code::other
+    rts
 
 var_random:
     ; Out of line, after the handler's end: with the long division in it,
@@ -365,5 +422,49 @@ var_character_ready:
     ply
     jmp run_code::other         ; `bra` does not reach: the loop is far away
 
+.endproc
+
+; `ControlSwitches` over a range: the first switch and the last (words) and
+; whether they go on or off. One `OP_SWITCH` per switch until 2026-12-15, up
+; to 64, and past that the page was left out: Ib's "Inherited Reset" turns
+; switches 1 to 465 and 473 to 720 off. `Game_Switches::SetRange`.
+.proc op_switch_range
+.a8
+.i16
+    rep #$20
+.a16
+    lda [code_ptr], y           ; the first
+    sta temp
+    iny
+    iny
+    lda [code_ptr], y           ; the last
+    sta f:var_range_last
+    iny
+    iny
+    sep #$20
+.a8
+    lda [code_ptr], y           ; on or off
+    iny
+    phy
+    pha
+next:
+    lda 1,s
+    jsr set_switch              ; clobbers X and Y, and leaves `temp`
+    rep #$20
+.a16
+    lda temp
+    cmp f:var_range_last
+    bcs done
+    inc a
+    sta temp
+    sep #$20
+.a8
+    bra next
+done:
+    sep #$20
+.a8
+    pla
+    ply
+    jmp run_code::other
 .endproc
 
