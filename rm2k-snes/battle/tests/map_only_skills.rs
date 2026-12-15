@@ -8,8 +8,6 @@
 use ditto::schema::SkillType;
 use rm2k_snes_battle::db::Db;
 use rm2k_snes_battle::rules::{skill_usable, usable_in_battle};
-use rm2k_snes_battle::simulate::{Battle, Combatant, Command, BATTLE_SEED, COMMAND_SKILL};
-use std::collections::BTreeMap;
 use std::path::Path;
 
 /// Skill 9 targets one enemy; skill 2 is a switch one; skill 7 a teleport.
@@ -55,38 +53,4 @@ fn a_teleport_skill_is_never_usable_in_battle() {
     let s = db.skill(TELEPORT).unwrap();
     assert_eq!(s.r#type, SkillType::Teleport);
     assert!(!usable_in_battle(s));
-}
-
-#[test]
-fn the_battle_refuses_an_order_for_one() {
-    let mut db = db();
-    db.skills.get_mut(&SWITCH).unwrap().occasion_battle = false;
-    let fight = |db: &Db| {
-        let mut actor = Combatant::actor(db, 1, None, None).unwrap();
-        actor.sp = actor.sp_max;
-        let enemy = Combatant::enemy(db, 1, 0, false).unwrap();
-        let mut battle = Battle::new(
-            vec![actor],
-            vec![enemy],
-            BATTLE_SEED,
-            Vec::new(),
-            BTreeMap::new(),
-        );
-        battle.start(db).unwrap();
-        battle.play_turn(
-            db,
-            &[Command {
-                command: COMMAND_SKILL,
-                what: SWITCH as i64,
-                target: 0,
-            }],
-        )
-    };
-    let refused = fight(&db).unwrap_err();
-    assert!(
-        format!("{refused:?}").contains("not usable in battle"),
-        "{refused:?}"
-    );
-    db.skills.get_mut(&SWITCH).unwrap().occasion_battle = true;
-    fight(&db).unwrap();
 }

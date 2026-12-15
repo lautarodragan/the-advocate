@@ -142,7 +142,7 @@ pub const BA_COMMAND_UNDONE: [i64; 0] = [];
 /// Normal  HP 49/ 49  SP 49`—. The bar marks who is giving commands, or
 /// whom an item goes to. The state is the database's `normal_status`, or
 /// the dead state's name for a fallen one: the actors have no other states
-/// in battle —only enemies get them, see `Held` in `simulate`—.
+/// in battle —only enemies get them—.
 ///
 /// The HP and SP are **one run each**, from their cell: the term, the
 /// number in three places and, in the HP, the slash and the maximum. That
@@ -449,7 +449,34 @@ pub fn check_victory(
     Ok(())
 }
 
-/// The geometry, by the names the caller emits it with.
+/// The seed of the battle's randomness, a sixteen-bit xorshift —the one
+/// the console already uses for `ControlVars`, not RPG_RT's, which nobody
+/// can reproduce— with its own seed, so a battle does not advance the
+/// map's: a random `ControlVars` gives the same with or without a battle
+/// in between. Its value means nothing: it only has to be nonzero —the
+/// xorshift gets stuck at zero—.
+pub const BATTLE_SEED: i64 = 0x2B1D;
+
+/// The three outcomes, in the order the console's bytecode carries their
+/// destinations.
+pub const VICTORY: i64 = 0;
+pub const ESCAPE: i64 = 1;
+pub const DEFEAT: i64 = 2;
+
+/// The commands an actor can be given: attack asks for a target, defend
+/// and escape do not. Escaping is **the party's**, as in RM2k, whoever
+/// chooses it, resolved the moment it is chosen. Until 2026-10-04 it was
+/// each actor's, and the one who chose it took a place in the execution
+/// order with `COMMAND_ESCAPE`. Item and skill come after, so as not to
+/// renumber.
+pub const COMMAND_ATTACK: i64 = 0;
+pub const COMMAND_DEFEND: i64 = 1;
+pub const COMMAND_ESCAPE: i64 = 2;
+pub const COMMAND_ITEM: i64 = 3;
+pub const COMMAND_SKILL: i64 = 4;
+
+/// The geometry, by the names the caller emits it with, and the battle's
+/// constants the console reads as equates.
 pub fn layout() -> Value {
     let mut out = Map::new();
     for (name, value) in [
@@ -513,28 +540,16 @@ pub fn layout() -> Value {
         json!(BA_COMMAND_UNDONE.to_vec()),
     );
     out.insert("BA_VICTORY_TERM_MAX".into(), json!(BA_VICTORY_TERM_MAX));
-    out.insert("BATTLE_SEED".into(), json!(crate::simulate::BATTLE_SEED));
+    out.insert("BATTLE_SEED".into(), json!(BATTLE_SEED));
     out.insert("ACTIONS_MAX".into(), json!(crate::rules::ACTIONS_MAX));
-    out.insert(
-        "COMMAND_ATTACK".into(),
-        json!(crate::simulate::COMMAND_ATTACK),
-    );
-    out.insert(
-        "COMMAND_DEFEND".into(),
-        json!(crate::simulate::COMMAND_DEFEND),
-    );
-    out.insert(
-        "COMMAND_ESCAPE".into(),
-        json!(crate::simulate::COMMAND_ESCAPE),
-    );
-    out.insert("COMMAND_ITEM".into(), json!(crate::simulate::COMMAND_ITEM));
-    out.insert(
-        "COMMAND_SKILL".into(),
-        json!(crate::simulate::COMMAND_SKILL),
-    );
-    out.insert("VICTORY".into(), json!(crate::simulate::VICTORY));
-    out.insert("ESCAPE".into(), json!(crate::simulate::ESCAPE));
-    out.insert("DEFEAT".into(), json!(crate::simulate::DEFEAT));
+    out.insert("COMMAND_ATTACK".into(), json!(COMMAND_ATTACK));
+    out.insert("COMMAND_DEFEND".into(), json!(COMMAND_DEFEND));
+    out.insert("COMMAND_ESCAPE".into(), json!(COMMAND_ESCAPE));
+    out.insert("COMMAND_ITEM".into(), json!(COMMAND_ITEM));
+    out.insert("COMMAND_SKILL".into(), json!(COMMAND_SKILL));
+    out.insert("VICTORY".into(), json!(VICTORY));
+    out.insert("ESCAPE".into(), json!(ESCAPE));
+    out.insert("DEFEAT".into(), json!(DEFEAT));
     Value::Object(out)
 }
 
