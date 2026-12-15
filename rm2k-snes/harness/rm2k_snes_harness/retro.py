@@ -509,8 +509,10 @@ class Console:
         # more than 1600 values already in the buffer, the index never
         # equals it again: it writes past the buffer's end, over
         # `Emulator::platform`, and the next sample segfaults in
-        # `Emulator::Audio::process`. The index is not reset by a load,
-        # and the length stays lowered for the whole process, so asking
+        # `Emulator::Audio::process`. The index is not reset by a load
+        # —only by an unload, and only with `cores/bsnes-audio-queue.patch`,
+        # which a core built elsewhere may lack—, and the length stays
+        # lowered for the whole process, so asking
         # at every load keeps the first one before any frame. Until
         # 2026-12-05 only `sample_rate` asked, and the first test in a
         # process to want it on bsnes —the test game's
