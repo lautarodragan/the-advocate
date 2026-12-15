@@ -745,6 +745,19 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
     out.line("; Whether Select walks the hero through everything: see `phasing.s`.");
     out.constant("DEBUG_PHASING", u8::from(r.phasing));
     out.line("");
+    // RM2k's event touch from another layer, which the runtime looks for on
+    // every idle frame: only in a cartridge with some page that can fire it,
+    // so one with none pays neither the bytes nor the frames.
+    out.line(
+        "; Whether some page is the event's touch on a layer other than the hero's: see `collision_here` in action_key.s.",
+    );
+    let elsewhere = r.maps.iter().flat_map(|m| &m.pages).any(|p| {
+        p.has_code
+            && p.trigger == i64::from(crate::engine::TRIGGER_COLLISION)
+            && p.layer != crate::objects::LAYER_SAME
+    });
+    out.constant("COLLISION_ELSEWHERE", u8::from(elsewhere));
+    out.line("");
     // Only in a cartridge where some `Teleport` asks for a facing: one where
     // none does —every RM2k game's— gets the same `.inc` as before there was
     // one, and its runtime only the opcode's entry in the dispatch. See

@@ -793,6 +793,13 @@ no_message:
     lda #JUMPS_MAX
     sta jumps_left
 
+.if ::COLLISION_ELSEWHERE
+    ; An event's touch from another layer, on the hero's cell: see
+    ; `collision_here`.
+    jsl f:collision_here
+    bne has_waiting
+.endif
+
     ; The queue is empty, so the edge on A is for talking. In RM2k it is the
     ; same button that closes a message and that confirms, and the order
     ; matters: with a message open the player is not updated —above, it exits
