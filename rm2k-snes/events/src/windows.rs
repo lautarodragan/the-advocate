@@ -358,20 +358,6 @@ impl Registry {
     }
 }
 
-/// The ids of every `@window` in these pages, lowest first: the slots the
-/// runtime keeps. The converter asks it to size them.
-pub fn window_ids<'a>(pages: impl IntoIterator<Item = &'a [Command]>) -> Result<Vec<i64>> {
-    let mut ids = std::collections::BTreeSet::new();
-    for commands in pages {
-        for (_, d) in directives(commands)? {
-            if let Directive::Show(w) = d {
-                ids.insert(w.id);
-            }
-        }
-    }
-    Ok(ids.into_iter().collect())
-}
-
 /// How many pixels a line of text takes in `window`'s font, the escapes
 /// taken as the boxes take them: a colour draws nothing, a variable is a
 /// digit.
