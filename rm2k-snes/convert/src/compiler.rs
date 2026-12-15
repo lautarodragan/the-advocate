@@ -543,5 +543,6 @@ pub fn songs(answer: &rm2k_snes_events::answer::Songs) -> rm2k_snes_audio::cartr
         exits: by_package(&answer.exits, Clone::clone),
         jumps: by_package(&answer.jumps, Clone::clone),
         troop_songs: answer.troop_songs.clone(),
+        game_over_songs: answer.game_over_songs.clone(),
     }
 }

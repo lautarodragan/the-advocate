@@ -6016,9 +6016,12 @@ fn command(
         // —see `battle_songs` in rm2k-snes-audio's cartridge.rs—. The
         // database's own two stay in the package as they were.
         //
-        // The other slots are still accepted without being done: a vehicle
-        // this port does not have, and the Game Over screen keeps the
-        // database's song.
+        // The Game Over's, slot 6, the same since 2026-12-15, as the ROM's
+        // third slot: `game_over_audio` in runtime/bgm_level.s plays it, and
+        // uploads it if it is not the database's. Dooms 2 gives it another
+        // song once. The inn's and the vehicles' are still accepted without
+        // being done: no game changes the inn's, and the ports have no
+        // vehicles.
         //
         // `ChangeHeroTitle` (10620): an actor's "title", which in RM2k is the
         // text the status screen shows under the name. Eight occurrences in
@@ -6040,6 +6043,24 @@ fn command(
         // nothing else happened.
         CHANGE_SYSTEM_BGM => {
             let slot = cmd.p(0);
+            // The Game Over's, slot 6, is the ROM's third: its song goes in no
+            // map's package but apart in the screen's, which uploads it.
+            if let (Some(6), Some(songs)) = (slot, ctx.songs.as_deref_mut()) {
+                let index = if AUDIO_OFF.contains(&cmd.string.as_str()) {
+                    0xFF
+                } else {
+                    let previous = songs.current.take();
+                    let i = songs.index(&cmd.string);
+                    songs.current = previous;
+                    if !songs.game_over_songs.contains(&i) {
+                        songs.game_over_songs.push(i);
+                    }
+                    i
+                };
+                let mut out = vec![OP_SYSTEM_BGM, 2, (index & 0xFF) as u8];
+                out.extend(music_level(cmd).bytes());
+                return Ok(out);
+            }
             if let (Some(k @ (0 | 1)), Some(songs)) = (slot, ctx.songs.as_deref_mut()) {
                 let index = if AUDIO_OFF.contains(&cmd.string.as_str()) {
                     0xFF
@@ -10356,6 +10377,28 @@ mod tests {
         let (code, losses) = losses_on_a_map(&game, &inn);
         assert_eq!(code, Some(vec![OP_DONE]));
         assert_eq!(losses[0].kind, "system-bgm-not-changed");
+    }
+
+    /// The Game Over's, slot 6, is the ROM's slot 2, and its song goes in
+    /// no package but in `game_over_songs`: Dooms 2's "Everlasting battle
+    /// with Jack".
+    #[test]
+    fn change_system_bgm_of_the_game_over_is_the_third_slot() {
+        let mut songs = Songs {
+            current: Some(Package::Map(0)),
+            ..Songs::default()
+        };
+        let page = [
+            cmd(CHANGE_SYSTEM_BGM, &[6, 0, 100, 100, 50], "Jack"),
+            cmd(CHANGE_SYSTEM_BGM, &[6, 0, 100, 100, 50], "(OFF)"),
+        ];
+        let code = with_songs(&page, &mut songs, &|_| None);
+        let mut expected = vec![OP_SYSTEM_BGM, 2, 0, 128, 128, 0, 1, 0, 0];
+        expected.extend([OP_SYSTEM_BGM, 2, 0xFF, 128, 128, 0, 1, 0, 0, OP_DONE]);
+        assert_eq!(code, Some(expected));
+        assert_eq!(songs.game_over_songs, [0]);
+        assert_eq!(songs.current, Some(Package::Map(0)));
+        assert!(songs.per_package.iter().all(|(_, w)| w.songs.is_empty()));
     }
 
     /// A troop page's `PlayBGM` plays its song, which goes into the battle's

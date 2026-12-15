@@ -110,6 +110,11 @@ pub struct Songs {
     /// to it, and the cartridge's plan puts them apart so they do not lower
     /// its rate.
     pub troop_songs: Vec<usize>,
+    /// The songs a `ChangeSystemBGM` gives the Game Over screen, which go
+    /// apart in its package: the screen uploads the one it plays, as the
+    /// battle does a `ChangeSystemBGM`'s. See `game_over_audio` in
+    /// runtime/bgm_level.s.
+    pub game_over_songs: Vec<usize>,
 }
 
 impl Songs {
@@ -204,6 +209,7 @@ impl Songs {
             exits: self.exits.clone(),
             jumps: self.jumps.clone(),
             troop_songs: self.troop_songs.clone(),
+            game_over_songs: self.game_over_songs.clone(),
         }
     }
 }

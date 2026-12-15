@@ -248,6 +248,9 @@ pub struct Songs {
     /// The songs a troop page's `PlayBGM` starts.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub troop_songs: Vec<usize>,
+    /// The songs a `ChangeSystemBGM` gives the Game Over screen.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub game_over_songs: Vec<usize>,
 }
 
 /// What the battle plays, as indices into [`Songs`]: its two songs —$FF

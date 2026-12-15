@@ -115,6 +115,29 @@ fn a_troop_song_goes_apart_in_the_battle_package() {
     assert_eq!(plan.separate[pelea], [radio]);
 }
 
+/// A song a `ChangeSystemBGM` gives the Game Over screen goes apart in the
+/// screen's package, which keeps the database's song as its own; the
+/// database's own —the fixture's `GO`—, given again, is not repeated.
+/// Until 2026-12-15 the screen always played the database's.
+#[test]
+fn a_game_over_song_goes_apart_in_the_screens_package() {
+    let mut c = cartridge("full");
+    let jack = c.songs.names.len();
+    c.songs.names.push("Jack".into());
+    c.songs.game_over_songs = vec![jack];
+    let plan = cartridge::plan(&c).unwrap();
+    let packages = plan.job["packages"].as_array().unwrap();
+    let screen = packages.iter().position(|p| p["name"] == "gameover").unwrap();
+    assert_eq!(packages[screen]["separate"], serde_json::json!([jack]));
+    assert_eq!(packages[screen]["songs"].as_array().unwrap().len(), 1);
+    assert_eq!(plan.separate[screen], [jack]);
+    let own = packages[screen]["songs"][0].as_u64().unwrap() as usize;
+    c.songs.game_over_songs = vec![own, jack];
+    let plan = cartridge::plan(&c).unwrap();
+    let packages = plan.job["packages"].as_array().unwrap();
+    assert_eq!(packages[screen]["separate"], serde_json::json!([jack]));
+}
+
 /// A map that plays its own song at a level other than the song as written
 /// puts every map's level in the job, the six bytes of `Level`, and the rest
 /// as written; and a title's song at another level, its own. The Python never did this —until 2026-10-19 a map's own song

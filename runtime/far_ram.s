@@ -998,7 +998,8 @@ FADE_BEFORE = FADE_N + $02            ; word
 ; song at the level it was saved with. Reset gives them a value: see
 ; `bgm_level_reset`. And the fade-in a start asks for is two bytes apart,
 ; `BGM_ASK_FADE`, in bgm_level.s.
-; The bytes of each of the battle's and the victory's songs in `SYS_SONGS`
+; The bytes of each of the battle's, the victory's and the Game Over's songs
+; in `SYS_SONGS`
 ; —bgm_level.s—: the song, then its four bytes of level and two of fade-in.
 SYS_SONG_BYTES = 7
 BGM_ASK           = MSU_BASE + $16        ; 4 bytes

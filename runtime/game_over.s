@@ -156,11 +156,9 @@ black:
     ; The song, first: its package —the song alone, see PACKAGE_GAME_OVER in
     ; rm2k-snes-audio— is uploaded with the screen black, and so it plays from
     ; the first frame of the fade, as in RM2k. With an MSU-1 track the package
-    ; uploads nothing and the track plays.
-    ldx #PACKAGE_GAME_OVER
-    jsl f:ba_t_audio
-    lda #SONG_GAME_OVER
-    jsl f:ba_t_bgm
+    ; uploads nothing and the track plays. Which song, `ChangeSystemBGM` may
+    ; have changed: see `game_over_audio` in bgm_level.s.
+    jsl f:game_over_audio
     ldx #(SCREEN_GAME_OVER * SCREEN_ROW)
     jsl f:screen_decompress
     jsl f:screen_upload         ; the same row: `screen_decompress` does
