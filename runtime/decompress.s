@@ -83,6 +83,10 @@ in_rom:
     pha                         ; 1,s: the command's length, minus one
     sep #$20
 .a8
+    lda f:LOAD_POLL
+    beq not_polled
+    jml lz2_polled              ; a load inside a fade: see `load_poll`
+not_polled:
     lda f:LZ2_BANK
     cmp #^GRID_HIGH
     bne in_7e
@@ -94,10 +98,23 @@ in_7e:
 ; The body, for output in bank `exit`. It is entered from
 ; `lz2_decompress` with the stream's bank set and the length and base on the
 ; stack, and it returns from right there.
-.macro LZ2_BODY exit
+;
+; With `polls`, it asks between two commands whether a vblank went by since
+; the last time, and if so `load_poll` counts it as one of the fade's black
+; ticks: see there. A copy of its own, and not a test in this one, so that
+; every other decompression —the battle's, the menus', a load outside a
+; fade— keeps the cycles it had.
+.macro LZ2_BODY exit, polls
 cmd:
     sep #$20
 .a8
+.ifnblank polls
+    lda f:boot_frames
+    cmp f:LOAD_FRAME
+    beq same_frame
+    jsl f:load_poll             ; keeps X, Y and the data bank
+same_frame:
+.endif
     lda a:0, x
     cmp #$E0
     bcs length
@@ -226,6 +243,32 @@ ready:
 .proc lz2_body_7f
     LZ2_BODY ^GRID_HIGH
 .endproc
+
+; The same two bodies, polling: what `lz2_decompress` sends to while a
+; load inside a fade counts its frames as black ticks —`LOAD_POLL`, see
+; `load_poll` in enter_map.s—. Out of bank 1, which has no room for two more
+; bodies; the frame `lz2_decompress` built is the same, and so is the exit.
+.pushseg
+.segment "FAR4"
+.proc lz2_polled
+.a8
+.i16
+    lda f:LZ2_BANK
+    cmp #^GRID_HIGH
+    bne in_7e
+    jmp lz2_poll_7f
+in_7e:
+    jmp lz2_poll_7e
+.endproc
+
+.proc lz2_poll_7e
+    LZ2_BODY ^GRID, polls
+.endproc
+
+.proc lz2_poll_7f
+    LZ2_BODY ^GRID_HIGH, polls
+.endproc
+.popseg
 
 ; --- a stream that travels in the `.msu` ---------------------------------------
 ;

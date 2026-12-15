@@ -605,6 +605,53 @@ MAP_SONG: .res 1
 LOAD_DEFER: .res 1
 .popseg
 
+; --- the load's frames, counted as the fade's black ticks -------------------
+;
+; The load runs in a single tick of the fade, `FADE_LOAD`, and that tick
+; lasts as many frames as the load takes, most of it decompressing the grid
+; and the tiles. The fade's black that follows is RM2k's number of ticks,
+; RM2k's, and a tick is a loop iteration: so every frame of the load was
+; black **added** to RM2k's. Now, while the load decompresses, each vblank
+; that goes by is one of those black ticks: `ticks` and `frozen_ticks` go
+; up as a frozen iteration's would, and the fade, which counts ticks, has
+; that many fewer black ticks left after the load. A door between
+; neighbours goes back to RM2k's black; a load longer than the black still
+; stretches it, by what does not fit.
+;
+; It is what a decompressor that stops at the end of a tick and goes on in
+; the next would give, without stopping it: a black frozen tick does
+; nothing the load needs —the screen is already black and in forced
+; blanking, the world does not run, and the package's uploads and the
+; tail, `tail_pump`, wait for the load to end anyway—, so the load does not
+; have to give the loop its turn. What those counted ticks skip is
+; `flush_video` —nothing to show: the screen is black—, the pad, which a
+; frozen tick does not read, and `anim_tick`, whose clock a frozen tick
+; does not move. Both counters go up together and between two commands of
+; the decompressor, so nothing reads one moved without the other: the
+; animations' clock, `ticks` minus `frozen_ticks`, stays where it was.
+;
+; Only between the decompressor's commands —`LZ2_BODY` with `polls`—, which
+; is most of a load; and only when the fade goes on black after the load:
+; not with the cut, nor with the screen erased by an event, which end the
+; fade on the load's tick and have no black ticks to give. **It leaves the
+; last black tick to the loop**, which on it does whatever the tail and the
+; package still have waiting: see `package_settle`.
+;
+; **One tick per frame, as the harness counts them**: the harness reads
+; `ticks` once a frame and counts a tick when it moved, so two in one frame
+; would be one tick for it and the clocks of the two sides would part. A
+; tick counted here goes in the frame's first command, and the loop's own,
+; at the end of the load's iteration, would land in the same frame as the
+; last one counted: so the load's end waits for the next vblank if a tick
+; was counted in this frame —`load_poll_end`—, at most one frame.
+.pushseg
+.segment "FARBSS"
+LOAD_POLL:       .res 1         ; 1 while the load's decompressions poll
+LOAD_FRAME:      .res 1         ; `boot_frames` the last time they did
+LOAD_COUNTS:     .res 1         ; how many black ticks the load counted
+LOAD_COUNTED_AT: .res 1         ; and `boot_frames` when it counted the last
+.popseg
+
 ; What the map being entered does to the music, which is easyrpg's
 ; `Game_Map::PlayBgm`: its song, if it has one —`map_song`, which already
 ; resolved the tree's inheritance—. Returns with A holding the song to turn on
@@ -668,10 +715,7 @@ nothing:
 .a8
 .i16
     pha
-    lda f:fade                  ; a load inside a fade defers: see `LOAD_DEFER`
-    sta f:LOAD_DEFER
-    lda #0
-    sta f:LOAD_TAIL             ; and the tail starts from its first step
+    jsl f:load_defer            ; a load inside a fade defers: see `LOAD_DEFER`
     lda f:FAR_LENGTH + FAR_ACCESS
     and #<~ACCESS_MAP
     ora f:map_access, x
@@ -682,6 +726,95 @@ nothing:
     rtl
 .endproc
 
+.popseg
+
+.pushseg
+.segment "FAR4"
+; The fade's state for the load about to start, from `map_access_enter`:
+; whether it defers —`LOAD_DEFER`—, the tail from its first step, and
+; whether its frames are counted as black ticks —`LOAD_POLL`—. Keeps X.
+.proc load_defer
+.a8
+.i16
+    lda #0
+    sta f:LOAD_TAIL             ; and the tail starts from its first step
+    sta f:LOAD_POLL
+    sta f:LOAD_COUNTS
+    lda f:fade
+    sta f:LOAD_DEFER
+    beq out
+    jsl f:fade_after_load + FAST ; carry: the fade ends on the load's tick,
+    bcs out                     ; with no black after it
+    lda f:boot_frames
+    sta f:LOAD_FRAME            ; the load's own frame is the loop's tick
+    lda #1
+    sta f:LOAD_POLL
+out:
+    rtl
+.endproc
+
+; A vblank went by while the load decompresses: one of the fade's black
+; ticks, if there are any left after leaving the last one to the loop. See
+; `LOAD_POLL`. From `LZ2_BODY`'s `polls`, between two commands: A8, and it
+; keeps X, Y and the data bank —the stream's—, which is why everything is
+; read with `f:`.
+LOAD_LAST_COUNTED = FADE_TOTAL - FADE_RAMP - 2 ; the loop's next tick is the last black one
+.proc load_poll
+.a8
+    lda f:boot_frames
+    sta f:LOAD_FRAME
+    lda f:fade_kind
+    beq out                     ; no load in progress: nothing to count
+    lda f:ticks                 ; the low byte is enough, as in `fade_tick`
+    sec
+    sbc f:fade_base
+    cmp #LOAD_LAST_COUNTED
+    bcs out
+    lda f:ticks
+    inc a
+    sta f:ticks
+    bne ticks_done
+    lda f:ticks + 1
+    inc a
+    sta f:ticks + 1
+ticks_done:
+    lda f:frozen_ticks
+    inc a
+    sta f:frozen_ticks
+    bne frozen_done
+    lda f:frozen_ticks + 1
+    inc a
+    sta f:frozen_ticks + 1
+frozen_done:
+    lda f:boot_frames
+    sta f:LOAD_COUNTED_AT
+    lda f:LOAD_COUNTS
+    inc a
+    sta f:LOAD_COUNTS
+out:
+    rtl
+.endproc
+
+; The load ended: no more polling, and if a tick was counted in this
+; frame, the loop's own waits for the next one. From `package_pump_l` and
+; `package_finish_l`, the first thing after the load. A8, I16; keeps X and
+; Y.
+.proc load_poll_end
+.a8
+.i16
+    lda #0
+    sta f:LOAD_POLL
+    lda f:LOAD_COUNTS
+    beq out
+    lda #0
+    sta f:LOAD_COUNTS
+    lda f:LOAD_COUNTED_AT
+wait:
+    cmp f:boot_frames
+    beq wait                    ; the NMI moves it: see `nmi_boot`
+out:
+    rtl
+.endproc
 .popseg
 
 .pushseg

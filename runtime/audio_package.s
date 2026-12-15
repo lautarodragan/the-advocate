@@ -1122,6 +1122,8 @@ complete:
 .a8
 .i16
     pha
+    jsl f:load_poll_end         ; the load's counted ticks: see `LOAD_POLL`
+    lda 1, s
     cmp #(FADE_TOTAL - FADE_RAMP - 1)
     beq last_black
     sec
@@ -1142,6 +1144,7 @@ last_black:
 .a8
 .i16
     pha
+    jsl f:load_poll_end         ; the load's counted ticks: see `LOAD_POLL`
     clc
     jsr tail_pump
     lda #0
