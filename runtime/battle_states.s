@@ -2,9 +2,8 @@
 
 ; --- the conditions in battle ---------------------------------------------------
 ;
-; RM2k's states, `Game_Battler`'s, with what the battle does with them —and the
-; model too, `Held` in `rm2k-snes-battle`'s `simulate.rs`, which rolls in the
-; same order: that order is the contract—. An enemy gets them from a troop
+; RM2k's states, `Game_Battler`'s, with what the battle does with them, rolled
+; in easyrpg's order. An enemy gets them from a troop
 ; page's `ChangeMonsterCondition` (OP_MONSTER_STATE); an actor brings its own
 ; from the map —see party_states.s, and `ba_st_actor_in` below— and a page's
 ; `ChangeCondition` gives it more; and since 2026-11-01 a skill gives and
@@ -1177,8 +1176,7 @@ unchanged:
 ; --- what a skill gives ---------------------------------------------------------
 ;
 ; `Skill::vExecute`'s conditions, after the parameters and before the
-; attributes, from `ba_skill_one` —the model's `skill_states` in
-; `rm2k-snes-battle`, which rolls the same in the same order—. For each
+; attributes, from `ba_skill_one`, rolled in `vExecute`'s order. For each
 ; condition of the skill's `state_effects`, in order, on `BA_MTGT`:
 ;
 ; * against enemies, one it already holds says so —`message_already`— and
