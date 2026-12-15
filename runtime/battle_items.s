@@ -292,7 +292,7 @@ bit_ready:
 .proc ba_item_casting
 .a8
 .i16
-    lda BA_COMMAND
+    jsr ba_command_kind
     cmp #BA_COMMAND_USE
     bne no
     lda BA_ITEM_SEL

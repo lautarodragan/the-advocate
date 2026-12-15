@@ -2961,15 +2961,18 @@ impl Rest<'_> {
         // new one, after every other for the same reason as the result
         // terms'.
         let mut command_text = HashMap::new();
+        let mut command_kind = HashMap::new();
         for &a in &r.actors {
             let mut row = Vec::new();
-            for (slot, name) in by_number(&mtexts.commands, a, "actor")?.iter().enumerate() {
+            let kinds = by_number(&mtexts.command_kinds, a, "actor")?;
+            for (&kind, name) in kinds.iter().zip(by_number(&mtexts.commands, a, "actor")?) {
                 let name = plain(&shown, name);
-                // The skill command is the one `skill_commands` gave this
-                // actor, its own text since before the other four.
+                // A 2000 game's skill command is the one `skill_commands`
+                // gave this actor, its own text since before the other
+                // four; a 2003 game's rows each say their own.
                 let own = skill_command_text
                     .get(&a)
-                    .filter(|_| BA_COMMAND_TERMS[slot] == "skill");
+                    .filter(|_| !db.is_2003 && BA_COMMAND_TERMS[kind as usize] == "skill");
                 let k = match own.or_else(|| command_texts.get(&name)) {
                     Some(&k) => k,
                     None => {
@@ -2981,6 +2984,7 @@ impl Rest<'_> {
                 row.push(k);
             }
             command_text.insert(a, row);
+            command_kind.insert(a, kinds.clone());
         }
         let item_texts = if texts.data.is_empty() {
             vec![0]
@@ -3494,6 +3498,7 @@ impl Rest<'_> {
                 skill_msg1_text,
                 skill_msg2_text,
                 command_text,
+                command_kind,
                 state_affected_text,
                 state_recovery_text,
                 state_actor_text,
@@ -3532,8 +3537,10 @@ struct ItemTexts<'a> {
     whole_skill_text: HashMap<i64, i64>,
     skill_msg1_text: HashMap<i64, i64>,
     skill_msg2_text: HashMap<i64, i64>,
-    /// Per actor, its commands' texts, in `BA_COMMANDS`' order.
+    /// Per actor, its command window's rows, top to bottom: their texts,
+    /// and what each does as an index of `BA_COMMANDS`.
     command_text: HashMap<i64, Vec<i64>>,
+    command_kind: HashMap<i64, Vec<i64>>,
     state_affected_text: Vec<i64>,
     state_recovery_text: Vec<i64>,
     state_actor_text: Vec<i64>,
@@ -4686,15 +4693,49 @@ impl Rest<'_> {
                 rom_skills.len()
             )));
         }
-        // Five words per actor, its commands' texts —`ba_commands` in the
-        // runtime's battle_skills.s—; `$FFFF` for an actor the cartridge
-        // does not carry.
+        // Five words per actor, the texts of its command window's rows
+        // —`ba_commands` in the runtime's battle_skills.s—; `$FFFF` for a
+        // row it does not have and for an actor the cartridge does not
+        // carry.
+        let rows = BA_COMMAND_TERMS.len();
         out.words(
             "actor_command_txt",
-            hex4((0..n_actors).flat_map(|a| match x.command_text.get(&a) {
-                Some(row) => row.clone(),
-                None => vec![0xFFFF; BA_COMMAND_TERMS.len()],
+            hex4((0..n_actors).flat_map(|a| {
+                let mut row = x.command_text.get(&a).cloned().unwrap_or_default();
+                row.resize(rows, 0xFFFF);
+                row
             })),
+        );
+        // And what each row does, eight bytes per actor so the index is
+        // shifts —`ba_kind_of`—, $FF past its last; and how many rows it
+        // has, in a battle that can be escaped from and in one that cannot.
+        // In the second **a 2000 game leaves the escape out**, which is the
+        // last of its five, and a 2003 one shows it in grey, as
+        // `SetBattleCommandsDisable` does: `ba_commands`.
+        let kinds_of = |a: i64| x.command_kind.get(&a).cloned().unwrap_or_default();
+        out.bytes(
+            "actor_command_kind",
+            (0..n_actors).flat_map(|a| {
+                let mut row = kinds_of(a);
+                row.resize(8, 0xFF);
+                row
+            }),
+        );
+        out.bytes(
+            "actor_command_n",
+            (0..n_actors).map(|a| kinds_of(a).len() as i64),
+        );
+        let escape = BA_COMMAND_TERMS
+            .iter()
+            .position(|&t| t == "escape")
+            .unwrap_or(0) as i64;
+        out.bytes(
+            "actor_command_n_stuck",
+            (0..n_actors).map(|a| {
+                let kinds = kinds_of(a);
+                let hidden = !db.is_2003 && kinds.last() == Some(&escape);
+                kinds.len() as i64 - i64::from(hidden)
+            }),
         );
         // The troops some battle asks for, by their RM2k number, and their
         // members.

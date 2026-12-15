@@ -117,10 +117,12 @@ pub struct Texts {
     pub escape: String,
     pub revived: String,
     pub dead: String,
-    /// Each actor's skill command, and all its commands: see
-    /// `rules::command_names`.
+    /// Each actor's skill command —`rules::command_names`—, and the rows of
+    /// its command window, top to bottom: their texts and what each does,
+    /// `rules::actor_commands`.
     pub skill_commands: BTreeMap<i32, String>,
     pub commands: BTreeMap<i32, Vec<String>>,
+    pub command_kinds: BTreeMap<i32, Vec<i64>>,
     pub enemies: BTreeMap<i32, String>,
     pub skills: BTreeMap<i32, SkillText>,
 }
@@ -449,10 +451,16 @@ pub fn model(db: &Db, request: &ModelRequest) -> Result<Model> {
     // skill one alone until 2026-10-20, which is why it has its own entry.
     let mut skill_commands = BTreeMap::new();
     let mut actor_commands = BTreeMap::new();
+    let mut command_kinds = BTreeMap::new();
     for &a in &actors {
         let names = rules::command_names(db, a)?.map(|n| screen::command_text(&n));
         skill_commands.insert(a, names[screen::BA_COMMAND_SKILL as usize].clone());
-        actor_commands.insert(a, names.to_vec());
+        let rows = rules::actor_commands(db, a)?;
+        actor_commands.insert(
+            a,
+            rows.iter().map(|(_, n)| screen::command_text(n)).collect(),
+        );
+        command_kinds.insert(a, rows.iter().map(|&(k, _)| k).collect());
     }
     Ok(Model {
         layout: screen::layout(),
@@ -474,6 +482,7 @@ pub fn model(db: &Db, request: &ModelRequest) -> Result<Model> {
             dead: screen::dead_text(db)?,
             skill_commands,
             commands: actor_commands,
+            command_kinds,
             enemies: enemy_names,
             skills: skill_texts,
         },

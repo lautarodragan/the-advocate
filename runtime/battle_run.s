@@ -184,7 +184,7 @@ o_no_up:
 o_no_down:
     jsr ba_edge_a
     beq wait5
-    lda BA_COMMAND
+    jsr ba_command_kind         ; the row's command: the actor's own list
     cmp #BA_COMMAND_ATTACK
     bne o_no_attacks
     jsr ba_enemy_alive
@@ -236,7 +236,13 @@ o_knows_some:
     jmp recompose
 o_no_skill:
     cmp #BA_COMMAND_ESCAPE
-    beq o_flees
+    beq o_escape
+    jmp wait
+o_escape:
+    ; In gray where the battle cannot be escaped from: only a 2003 game
+    ; shows it there —`ba_commands_n`—.
+    lda BA_CAN_FLEE
+    bne o_flees
     jmp wait
 o_flees:
     ; Escaping is the party's, as in RM2k, whoever chooses it: see
@@ -292,7 +298,7 @@ b_check_a:
     ; The target mode is shared by attacking and by a skill that targets the
     ; enemies, chosen from the skills or cast by a special item; which of
     ; them it is says `BA_COMMAND`, which is still set.
-    lda BA_COMMAND
+    jsr ba_command_kind
     cmp #BA_COMMAND_ATTACK
     beq b_attacks
     jsr ba_record_skill
@@ -407,7 +413,7 @@ a_no_down:
     and #PAD_B
     beq a_check_a
     ; B goes back to the list it came from: the item list or the skill list.
-    lda BA_COMMAND
+    jsr ba_command_kind
     cmp #BA_COMMAND_SKILL
     bne a_back_to_items
     lda #BA_M_SKILL
@@ -420,7 +426,7 @@ a_back_to_items:
 a_check_a:
     jsr ba_edge_a
     beq wait4
-    lda BA_COMMAND
+    jsr ba_command_kind
     cmp #BA_COMMAND_SKILL
     beq a_is_skill
     jsr ba_item_casting
@@ -742,7 +748,7 @@ nothing_act:
 ; good for, who may be a fallen one.
 ba_target_act_serves:
     pha
-    lda BA_COMMAND
+    jsr ba_command_kind
     cmp #BA_COMMAND_SKILL
     beq serves_skill
     jsr ba_item_casting
