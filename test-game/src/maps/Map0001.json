@@ -1982,7 +1982,7 @@
             {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 266]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 10, "string": "change-hp/party-medicine/shield-over-two-hands", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 10, "string": "change-hp/party-medicine/shield-over-two-hands/level-relearned", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 10, "string": "change-hp", "parameters": [0]},
             {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 267]},
             {"code": "END", "indent": 11},
@@ -1991,6 +1991,9 @@
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "shield-over-two-hands", "parameters": [2]},
             {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 269]},
+            {"code": "END", "indent": 11},
+            {"code": "ShowChoiceOption", "indent": 10, "string": "level-relearned", "parameters": [3]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 270]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "", "parameters": [4]},
             {"code": "END", "indent": 11},
@@ -2011,13 +2014,13 @@
             {"code": "ShowChoiceOption", "indent": 6, "string": "Faces", "parameters": [3]},
             {"code": "ShowChoice", "indent": 7, "string": "faces-everyone/faces-saved/actor-face-changed", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 7, "string": "faces-everyone", "parameters": [0]},
-            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 270]},
-            {"code": "END", "indent": 8},
-            {"code": "ShowChoiceOption", "indent": 7, "string": "faces-saved", "parameters": [1]},
             {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 271]},
             {"code": "END", "indent": 8},
-            {"code": "ShowChoiceOption", "indent": 7, "string": "actor-face-changed", "parameters": [2]},
+            {"code": "ShowChoiceOption", "indent": 7, "string": "faces-saved", "parameters": [1]},
             {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 272]},
+            {"code": "END", "indent": 8},
+            {"code": "ShowChoiceOption", "indent": 7, "string": "actor-face-changed", "parameters": [2]},
+            {"code": "CallEvent", "indent": 8, "parameters": [1, 13, 273]},
             {"code": "END", "indent": 8},
             {"code": "ShowChoiceOption", "indent": 7, "string": "", "parameters": [4]},
             {"code": "END", "indent": 8},
@@ -4918,6 +4921,25 @@
           "id": 270,
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
+            {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
+            {"code": "ChangePartyMembers", "parameters": [1, 0, 3]},
+            {"code": "ChangePartyMembers", "parameters": [1, 0, 4]},
+            {"code": "ChangePartyMembers", "parameters": [1, 0, 5]},
+            {"code": "ChangePartyMembers", "parameters": [1, 0, 6]},
+            {"code": "ChangePartyMembers", "parameters": [1, 0, 10]},
+            {"code": "ChangePartyMembers", "parameters": [0, 0, 7]},
+            {"code": "ChangePartyMembers", "parameters": [0, 0, 8]},
+            {"code": "ChangePartyMembers", "parameters": [0, 0, 9]},
+            {"code": "ChangeSkills", "parameters": [1, 7, 1, 0, 9]},
+            {"code": "ChangeExp", "parameters": [1, 7, 1, 0, 999999, 0]},
+            {"code": "ChangeLevel", "parameters": [1, 7, 0, 0, 2, 1]},
+            {"code": "ControlVars", "parameters": [0, 2311, 2311, 0, 0, 9, 0]}
+          ]
+        },
+        {
+          "id": 271,
+          "event_commands": [
+            {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [0, 0, 18]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 18]},
             {"code": "ChangePartyMembers", "parameters": [0, 0, 19]},
@@ -4937,7 +4959,7 @@
           ]
         },
         {
-          "id": 271,
+          "id": 272,
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [0, 0, 18]},
@@ -4960,7 +4982,7 @@
           ]
         },
         {
-          "id": 272,
+          "id": 273,
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [0, 0, 18]},

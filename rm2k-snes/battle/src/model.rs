@@ -74,8 +74,7 @@ pub struct Model {
     /// do, `(rating, skill or none for the attack, effective)`.
     pub enemies: Vec<i32>,
     pub actions: BTreeMap<i32, Vec<(i64, Option<i32>, bool)>>,
-    /// Every skill the battle can see cast, and those leveling up teaches
-    /// past the starting level.
+    /// Every skill the battle can see cast, and those leveling up teaches.
     pub skills: Vec<i32>,
     pub taught: Vec<i32>,
     /// The level each skill pair of the request is learned at.
@@ -230,13 +229,22 @@ pub fn model(db: &Db, request: &ModelRequest) -> Result<Model> {
         item_map_skill.push(h.unwrap_or(0));
     }
     let skills: Vec<i32> = skills.into_iter().collect();
-    // The ones leveling up teaches past the starting level —`SetLevel`'s,
-    // clamped to the actor's range—, whose whole name the victory says.
-    let mut taught = BTreeSet::new();
+    // The ones leveling up teaches —`SetLevel`'s, clamped to the actor's
+    // range—, whose whole name the level-up line says. Not only past the
+    // starting level, which is all a victory reaches: `ChangeLevel` and
+    // `ChangeExp` can take an actor below it and back up, and a skill
+    // forgotten on the way is learned and named again. Only level 1 is
+    // never reached going up. The victory checks its line only with the
+    // ones it can say, past the starting level.
+    let (mut taught, mut taught_in_victory) = (BTreeSet::new(), BTreeSet::new());
     for &(a, h) in &pairs {
         if let (true, Some(actor)) = (actors.contains(&a), db.actors.get(&a)) {
-            if rules::level_learned(actor, h) > rm2k_rules::actor::initial_level(actor) {
+            let level = rules::level_learned(actor, h);
+            if level > 1 {
                 taught.insert(h);
+            }
+            if level > rm2k_rules::actor::initial_level(actor) {
+                taught_in_victory.insert(h);
             }
         }
     }
@@ -417,7 +425,7 @@ pub fn model(db: &Db, request: &ModelRequest) -> Result<Model> {
         .map(|a| a.name.clone())
         .collect();
     let mut taught_names = Vec::new();
-    for &h in &taught {
+    for &h in &taught_in_victory {
         taught_names.push(db.skill(h)?.name.clone());
     }
     screen::check_victory(
