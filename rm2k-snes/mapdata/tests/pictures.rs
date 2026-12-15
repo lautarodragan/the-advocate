@@ -147,3 +147,47 @@ fn a_band_that_borrows_the_cache_s_slots_says_how_many_and_whose_tiles() {
     let t17 = pose + 2 + 32;
     assert_eq!(&lent[0][t17..t17 + 2], &[0x00, 0xFF]);
 }
+
+/// The same picture on two maps —a game's message frame, shown on every
+/// one— has its objects and its colours in the table once: the second
+/// map's entry points where the first one's does, and the table grows by
+/// that map's header and entry alone.
+#[test]
+fn the_same_picture_on_two_maps_is_in_the_table_once() {
+    let mut maps = maps().maps;
+    assert!(maps.len() >= 2);
+    let frame = || MapPictures {
+        base: 64,
+        images: vec![PictureImage {
+            half: [160, 40],
+            objects: vec![[0, 0, 0], [32, 0, 4], [64, 0, 8]],
+            palette: vec![[31, 31, 31], [0, 0, 12]],
+            palette_index: 0,
+            behind_map: false,
+            band: None,
+            lent: false,
+            number: 45,
+        }],
+        lent: None,
+    };
+    maps[0].pictures = Some(frame());
+    maps[1].pictures = Some(frame());
+    let (starts, data, _) = picture_tables(&maps).unwrap();
+    let (first, second) = (word(&starts, 0) as usize + 3, word(&starts, 2) as usize + 3);
+    assert_ne!(first, second, "each map has its own entry");
+    assert_eq!(
+        word(&data, second + 6),
+        word(&data, first + 6),
+        "the objects are the first map's"
+    );
+    assert_eq!(
+        word(&data, second + 8),
+        word(&data, first + 8),
+        "and so are the colours"
+    );
+    assert_eq!(
+        data.len(),
+        second + PICTURE_ENTRY,
+        "nothing written after the second map's entry"
+    );
+}
