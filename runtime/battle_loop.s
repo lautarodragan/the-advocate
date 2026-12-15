@@ -2,19 +2,18 @@
 
 ; --- the battle loop -------------------------------------------------------
 
-; The average agility of one side: A8 at 0 the party and at 1 the troop. If
-; nobody is left alive everyone counts. The result goes in `BA_T1`, capped at
-; `BA_AGI_CAP`: through memory and not the accumulator, for the same reason
-; as `ba_param`.
+; The average agility of one side: A8 at 0 the party and at 1 the troop. The
+; result goes in `BA_T1`, capped at `BA_AGI_CAP`: through memory and not the
+; accumulator, for the same reason as `ba_param`.
+;
+; Every battler of the side counts, the fallen and the hidden too:
+; `Game_Party_Base::GetAverageAgility` sums `GetBattlers`, which skips nobody
+; (`GetActiveBattlers` is the one that skips the dead), so a party that
+; starts the battle with an actor at 0 HP averages that actor in.
 .proc ba_average
 .a8
 .i16
     sta BA_S6
-    ; Two passes: the first counts only the living and, if there were none,
-    ; the second counts everyone.
-    lda #1
-    sta BA_S5                   ; only the living?
-tick:
     rep #$20
 .a16
     lda #0
@@ -40,14 +39,7 @@ from_party:
 sum:
     lda BA_S0
     cmp BA_S3
-    bcs added
-    lda BA_S5
-    beq count
-    lda BA_S0
-    jsr ba_alive
-    beq next
-count:
-    lda BA_S0
+    bcs divide_it
     jsr ba_x
     rep #$20
 .a16
@@ -58,16 +50,8 @@ count:
     sep #$20
 .a8
     inc BA_S4
-next:
     inc BA_S0
     bra sum
-added:
-    lda BA_S4
-    bne divide_it
-    lda BA_S5
-    beq divide_it               ; neither living nor dead: there is nobody
-    stz BA_S5
-    bra tick
 divide_it:
     rep #$20
 .a16
