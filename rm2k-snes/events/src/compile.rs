@@ -1957,7 +1957,7 @@ fn page(
                 match &map_events {
                     Some(me) if to == Some(me.map_id) => {}
                     Some(me) => {
-                        map_events = Some(me.after_jump());
+                        map_events = Some(me.after_jump(to));
                         ctx.jump = Some(to);
                     }
                     None => ctx.jump = Some(to),
@@ -1972,7 +1972,7 @@ fn page(
                 match &map_events {
                     Some(me) if dest == Some(me.map_id as i64) => {}
                     Some(me) => {
-                        map_events = Some(me.after_jump());
+                        map_events = Some(me.after_jump(to));
                         ctx.jump = Some(to);
                     }
                     None => ctx.jump = Some(to),
@@ -13891,6 +13891,20 @@ mod tests {
         );
         let pasted = [OP_SWITCH, 9, 0, 1, OP_DONE];
         assert_eq!(compile(me.pasting(), &[call_page(2, 1)]), pasted);
+        // After the jump the callee is the destination's event 2, which RM2k
+        // looks up on the map it is on: map 7's, pasted.
+        let there = map_of(
+            7,
+            vec![(
+                2,
+                vec![page_with(
+                    0,
+                    vec![cmd(CONTROL_SWITCHES, &[0, 11, 11, 0], "")],
+                )],
+            )],
+        );
+        let atlas = std::rc::Rc::new(crate::pages::Atlas::new([&map, &there]));
+        let me = me.with_atlas(atlas);
         assert_eq!(
             compile(
                 me.clone(),
@@ -13906,7 +13920,7 @@ mod tests {
                 0,
                 5,
                 OP_SWITCH,
-                9,
+                11,
                 0,
                 1,
                 OP_DONE
@@ -13921,6 +13935,94 @@ mod tests {
         // page with no code: the two of the first compilation, and none of
         // the pasted ones.
         assert_eq!(me.page_calls.borrow().len(), 2);
+    }
+
+    #[test]
+    fn an_event_named_after_a_jump_is_the_destination_s() {
+        // RM2k looks an event up by id on the map it is on
+        // —`Game_Interpreter::GetCharacter`—, so after the `Teleport` to map
+        // 7 the route goes to map 7's event 9, its second: target 2. Map 5
+        // has no event 9, and until 2026-12-15 the page did not compile; with
+        // an event 9 of its own, first in its table, it moved that one. A
+        // parallel page goes on on its own map until the load ends it, so
+        // there event 9 is still map 5's. "This event" is nobody after the
+        // jump, and a map the compiler does not know has nobody either.
+        let here = map_of(5, vec![(9, vec![page_with(0, vec![])])]);
+        let there = map_of(
+            7,
+            vec![
+                (3, vec![page_with(0, vec![])]),
+                (9, vec![page_with(0, vec![])]),
+            ],
+        );
+        let game = Game::default();
+        let indices = Indices::default();
+        let atlas = std::rc::Rc::new(crate::pages::Atlas::new([&here, &there]));
+        let me = MapEvents::new(&here, None).with_atlas(atlas).for_event(9);
+        let compile = |me: MapEvents, commands: &[Command]| {
+            use crate::messages::{Messages, Window};
+            let (sound, mut songs) = (SoundSettings::default(), Songs::default());
+            songs.current = Some(Package::Map(0));
+            let mut messages = Messages::new(1, Window::columns(39, 4));
+            let mut ctx = Ctx {
+                game: &game,
+                indices: &indices,
+                sound: &sound,
+                map_index: &|m| [5, 7, 8].contains(&m).then_some(1),
+                messages: Some(&mut messages),
+                songs: Some(&mut songs),
+                graphics: None,
+                pictures: None,
+                troops: None,
+                commons: None,
+                shared: None,
+                losses: Losses::default(),
+                face: None,
+                landings: None,
+                jump: None,
+                decision_key: None,
+            };
+            compile_page(&mut ctx, commands, Some(me), 0, 0).unwrap()
+        };
+        let targets = |code: Option<Vec<u8>>| -> Option<Vec<u8>> {
+            let code = code?;
+            Some(
+                instructions(&code)
+                    .filter(|&at| code[at] == OP_ROUTE)
+                    .map(|at| code[at + 1])
+                    .collect(),
+            )
+        };
+        let route = |who: i32| cmd(MOVE_EVENT, &[who, 8, 0, 0, 2], "");
+        let jump = |to: i32| cmd(TELEPORT, &[to, 1, 2], "");
+        assert_eq!(targets(compile(me.clone(), &[route(9)])), Some(vec![1]));
+        assert_eq!(
+            targets(compile(me.clone(), &[jump(7), route(9)])),
+            Some(vec![2])
+        );
+        assert_eq!(
+            targets(compile(me.pasting(), &[jump(7), route(9)])),
+            Some(vec![1]),
+            "a parallel page's goes on here"
+        );
+        assert_eq!(
+            targets(compile(me.clone(), &[jump(7), route(9), jump(5), route(9)])),
+            Some(vec![2, 1]),
+            "and back"
+        );
+        assert_eq!(
+            targets(compile(
+                me.clone(),
+                &[jump(7), route(ROUTE_THIS_EVENT as i32)]
+            )),
+            None,
+            "this event is nobody there"
+        );
+        assert_eq!(
+            targets(compile(me.clone(), &[jump(8), route(9)])),
+            None,
+            "map 8 is not known"
+        );
     }
 
     /// The pages of `map` as `map_pages` emits them, and what it noted lost.

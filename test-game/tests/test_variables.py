@@ -212,9 +212,8 @@ def test_a_character_s_cell_on_the_map(core):
     cell and not the one the map brings. It is what A Blurred Line's maps
     49, 52 and 54 read to follow the Lashe City car. The case puts 2210 at 1
     and goes there; the workshop's Director, event 4, has the page that
-    asks for it, as a map's cutscene does: a page that jumped to another
-    map still names its events by the ids of its own —`MapEvents::after_jump`
-    in the event compiler—, so the case cannot name the Mover itself.
+    asks for it, as a map's cutscene does. `ids-after-a-jump` names the
+    Mover from the case itself, after the jump.
 
     Seen red in A Blurred Line, where these were `var-hero-x` and
     `var-event-and`: with `var_character_hero` reading the y for the x, and
@@ -236,5 +235,27 @@ def test_an_event_placed_by_variables(core):
     sess = ran(core, "variables-place")
     # The ROM numbers a map's events from zero, in the order of their ids.
     still = 1
+    assert sess.event(still) == (18, 17), (
+        "the Still is at %s" % (sess.event(still),))
+
+
+def test_an_event_named_after_a_jump_is_the_destination_s(core):
+    """A page that jumps to another map and goes on there names that map's
+    events by their ids **there**, as RM2k looks each one up on the map it
+    is on —`Game_Interpreter::GetCharacter` asks `Game_Map::GetEvent`—: the
+    case, a page of the meadow, jumps to the workshop, walks its event 1,
+    the Mover, four cells down from (24, 9) and reads his cell into 2171
+    and 2172, and calls page 2 of its event 4, the Director's, which places
+    the Still at (18, 17) and ends the case. The meadow's event 1 is the
+    Elder and its event 4 a chain with one page: until 2026-12-15 the
+    compiler named them against the meadow's table, the Still walked
+    instead and the call did nothing. The Longing Ribbon's start calls each
+    scene's event so after a jump, and stayed in the black."""
+    sess = ran(core, "ids-after-a-jump")
+    read = [sess.variable(v) for v in (2171, 2172)]
+    assert read == [24, 13], "the Mover after his route gave %s" % read
+    mover, still = 0, 1
+    assert sess.event(mover) == (24, 13), (
+        "the Mover is at %s" % (sess.event(mover),))
     assert sess.event(still) == (18, 17), (
         "the Still is at %s" % (sess.event(still),))

@@ -108,6 +108,7 @@ impl Landings {
             ..Default::default()
         };
         let mut calls = Calls::default();
+        let by_id: BTreeMap<i32, &Map> = maps.iter().map(|m| (m.id, m)).collect();
         for map in maps {
             for event in &map.events {
                 for page in &event.pages {
@@ -117,6 +118,7 @@ impl Landings {
                             &page.commands,
                             None,
                             &in_cartridge,
+                            &by_id,
                             &mut calls,
                             0,
                         );
@@ -131,6 +133,7 @@ impl Landings {
                     &common.commands,
                     None,
                     &in_cartridge,
+                    &by_id,
                     &mut calls,
                     0,
                 );
@@ -177,6 +180,7 @@ impl Landings {
         commands: &[Command],
         mut there: Option<i32>,
         in_cartridge: &impl Fn(i64) -> bool,
+        by_id: &BTreeMap<i32, &Map>,
         calls: &mut Calls,
         depth: usize,
     ) {
@@ -205,7 +209,10 @@ impl Landings {
             }
             if cmd.code == CALL_EVENT && p.len() >= 3 && p[0] == 1 && depth < CALL_MAX {
                 let Some(to) = there else { continue };
-                let called = map
+                // The event with that id **there**, as RM2k looks it up on
+                // the map it is on: see `MapEvents::after_jump`.
+                let called = by_id
+                    .get(&to)
                     .and_then(|m| m.events.iter().find(|e| e.id == p[1]))
                     .and_then(|e| e.pages.get((p[2] as usize).wrapping_sub(1)));
                 if let Some(page) = called {
@@ -214,6 +221,7 @@ impl Landings {
                         &page.commands,
                         Some(to),
                         in_cartridge,
+                        by_id,
                         calls,
                         depth + 1,
                     );
@@ -455,6 +463,8 @@ mod tests {
 
     #[test]
     fn a_page_called_after_the_jump_is_walked_with_it() {
+        // The called page is the destination's event 1, which RM2k looks up
+        // on the map it is on, and not the page's own map's event 1.
         let mut m = map(
             3,
             vec![page(
@@ -464,9 +474,14 @@ mod tests {
         );
         m.events[0]
             .pages
-            .push(page(0, vec![graphic(10001, "F", 1)]));
-        let l = gather(&[m], &BTreeMap::new(), &[]);
+            .push(page(0, vec![graphic(10001, "Wrong", 1)]));
+        let there = map(
+            1,
+            vec![page(0, vec![]), page(0, vec![graphic(10001, "F", 1)])],
+        );
+        let l = gather(&[m, there], &BTreeMap::new(), &[]);
         assert_eq!(l.index(1, "F", 1), Some(0));
+        assert_eq!(l.index(1, "Wrong", 1), None);
     }
 
     #[test]

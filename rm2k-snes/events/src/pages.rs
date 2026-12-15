@@ -47,7 +47,7 @@ impl Substitutions {
 }
 
 /// What is the same for every page of a map.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 struct Shared {
     /// RM2k's event id to its index in the ROM's table. **They are not the
     /// same**: many maps have gaps in the numbering.
@@ -140,6 +140,10 @@ pub struct MapEvents {
     /// it over its grid —see `Request::tilesets`—; empty if it has none.
     /// The converter sets it, as it does the panoramas.
     pub tilesets: Rc<Vec<i32>>,
+    /// The other maps of the cartridge, for a page that jumps to one: see
+    /// [`MapEvents::after_jump`]. Empty unless the caller gives it, and then
+    /// an event named after a jump is nobody.
+    pub atlas: Rc<Atlas>,
 }
 
 /// A `CallEvent` to a page of the map, compiled as `OP_CALL_PAGE`: the
@@ -169,8 +173,8 @@ fn page_table(map: &Map, left_out: &HashSet<i32>) -> HashMap<(i32, i32), u16> {
     table
 }
 
-impl MapEvents {
-    pub fn new(map: &Map, substitutions: Option<Rc<Substitutions>>) -> MapEvents {
+impl Shared {
+    fn of(map: &Map) -> Shared {
         let indices = map
             .events
             .iter()
@@ -182,7 +186,6 @@ impl MapEvents {
             .iter()
             .map(|e| (e.id, e.pages.iter().map(|p| p.commands.clone()).collect()))
             .collect();
-        let table = Rc::new(page_table(map, &HashSet::new()));
         let graphic = map
             .events
             .iter()
@@ -192,6 +195,34 @@ impl MapEvents {
                     .then(|| (e.id, (p.character_name.clone(), p.character_index)))
             })
             .collect();
+        Shared {
+            indices,
+            pages,
+            graphic,
+        }
+    }
+}
+
+/// Every map of the cartridge's [`Shared`], by id: what a page that jumped
+/// to another map names its events against. See [`MapEvents::after_jump`].
+#[derive(Debug, Default)]
+pub struct Atlas(HashMap<i32, Rc<Shared>>);
+
+impl Atlas {
+    /// The maps as the console loads them: with the events a test adds, so
+    /// an id is the index the destination's own pages number it at.
+    pub fn new<'m>(maps: impl IntoIterator<Item = &'m Map>) -> Atlas {
+        Atlas(
+            maps.into_iter()
+                .map(|m| (m.id, Rc::new(Shared::of(m))))
+                .collect(),
+        )
+    }
+}
+
+impl MapEvents {
+    pub fn new(map: &Map, substitutions: Option<Rc<Substitutions>>) -> MapEvents {
+        let table = Rc::new(page_table(map, &HashSet::new()));
         let watched = map
             .events
             .iter()
@@ -199,11 +230,8 @@ impl MapEvents {
             .filter_map(|p| p.condition.variable.map(|(v, _, _)| v))
             .collect();
         MapEvents {
-            shared: Rc::new(Shared {
-                indices,
-                pages,
-                graphic,
-            }),
+            shared: Rc::new(Shared::of(map)),
+            atlas: Rc::new(Atlas::default()),
             owner: None,
             watched: Some(Rc::new(watched)),
             map_id: map.id,
@@ -226,6 +254,11 @@ impl MapEvents {
     /// The same, carrying `tilesets`: see [`MapEvents::tilesets`].
     pub fn with_tilesets(self, tilesets: Rc<Vec<i32>>) -> MapEvents {
         MapEvents { tilesets, ..self }
+    }
+
+    /// The same, carrying `atlas`: see [`MapEvents::atlas`].
+    pub fn with_atlas(self, atlas: Rc<Atlas>) -> MapEvents {
+        MapEvents { atlas, ..self }
     }
 
     /// The same, with the page table as the ROM gets it: without the events
@@ -289,27 +322,47 @@ impl MapEvents {
         }
     }
 
-    /// The same, for what the page does **after jumping to another map**: it
-    /// keeps running there, and which variables the pages there look at
-    /// cannot be known from here, so every write asks for a refresh. And the
-    /// blocks there are not these: a substitution after the jump would talk
-    /// about the new map's tiles and the translation is the old one's.
+    /// The same, for what the page does **after jumping to another map**,
+    /// `to`, or to one the compiler cannot know when None: it keeps running
+    /// there, and which variables the pages there look at cannot be known
+    /// from here, so every write asks for a refresh. And the blocks there
+    /// are not these: a substitution after the jump would talk about the new
+    /// map's tiles and the translation is the old one's.
     ///
-    /// The rest does not change, and not because it is right: an event named
-    /// by id after the jump is translated against this map and not against
-    /// the destination. No page of the game that compiles today does it.
+    /// **An event named by id is the destination's**: RM2k looks every one
+    /// up on the map it is on —`Game_Interpreter::GetCharacter` asks
+    /// `Game_Map::GetEvent`—, so a `CallEvent`, a `MoveEvent` or a
+    /// `ControlVars` of an event's cell after the jump names the event with
+    /// that id **there**, at the index the destination's table gives it.
+    /// Until 2026-12-15 they were translated against the page's own map: The
+    /// Longing Ribbon's start, which jumps and calls each scene's event on
+    /// the other side, called nothing or the wrong one and went round in
+    /// the black. On a map the compiler does not know —a jump whose
+    /// destination is not a constant, or a caller that gave no `atlas`— no
+    /// id names anybody. And "this event" is nobody either:
+    /// `Game_Interpreter_Map::OnMapChange` puts 0 in every frame's event id.
     ///
     /// A **parallel** page does not keep running there: it goes on in the
     /// same frame, on this map, until it waits or ends, and the new map's
     /// load ends it —`op_teleport` in the runtime—. For it the event ids are
     /// right as they are, and the rest of this is only cautious.
-    pub fn after_jump(&self) -> MapEvents {
-        MapEvents {
+    pub fn after_jump(&self, to: Option<i32>) -> MapEvents {
+        let mut out = MapEvents {
             watched: None,
             substitutions: None,
             jumped: true,
             ..self.clone()
+        };
+        if self.stack {
+            out.shared = to
+                .and_then(|m| self.atlas.0.get(&m).cloned())
+                .unwrap_or_default();
+            out.owner = None;
+            // No map is numbered 0 in RM2k: from a map not known, a jump to
+            // any one is a jump.
+            out.map_id = to.unwrap_or(0);
         }
+        out
     }
 
     pub fn pages(&self, event: i32) -> Option<&Vec<Vec<Command>>> {
