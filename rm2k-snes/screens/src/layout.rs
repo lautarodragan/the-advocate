@@ -38,8 +38,9 @@ use serde_json::{json, Map, Value};
 // The row is **48 pixels, six cells**, which is the size of a FaceSet face:
 // `Window_SaveFile::Refresh` in easyrpg draws, per file, the file name, the
 // leader's, the level and the hit points, and the faces of up to four of the
-// party. Here there are three lines of text on the left and up to three faces
-// on the right: the fourth does not fit in 256 pixels. Four rows of 48 plus
+// party. Here there are three lines of text on the left —the file, the
+// leader's name, and the level and the hit points— and up to three faces on
+// the right: the fourth does not fit in 256 pixels. Four rows of 48 plus
 // the header end at line 216 of the 224.
 /// Where the first row starts, in pixels.
 pub const SLOT_Y: usize = 24;
@@ -98,6 +99,15 @@ pub const LEVEL_ROW: usize = 2 * LINE / CELL;
 /// `"%2d"`, which is what RM2k shows.
 pub const LEVEL_DIGITS: usize = 2;
 pub const LEVEL_COL: usize = (SLOT_X + 2 * font::WIDTH) / CELL;
+/// And the leader's hit points on the same line, as `Window_SaveFile::
+/// Refresh` writes them: the `hp_short` term 46 pixels into the window's
+/// contents —which start four left of the text, so 42 right of it—, in
+/// system colour 1 and baked like the level's, and the number `"%3d"`
+/// after it, one glyph per cell from the first whole cell past the term.
+pub const HP_X: usize = SLOT_X + 42;
+pub const HP_DIGITS: usize = 3;
+pub const HP_COL: usize = (HP_X + 2 * font::WIDTH).div_ceil(CELL);
+const _: () = assert!(HP_COL + HP_DIGITS <= FACE_COL);
 /// How many tiles fit in the screen's bank: see the VRAM checks.
 pub const SLOT_TILES_MAX: usize = 448;
 /// The faces **are not in the bank**: each screen uploads the ones it shows
@@ -1077,6 +1087,9 @@ pub fn publish() -> Value {
         LEVEL_ROW,
         LEVEL_DIGITS,
         LEVEL_COL,
+        HP_X,
+        HP_DIGITS,
+        HP_COL,
         SLOT_TILES_MAX,
         FACE_TILES,
         MENU_FACE_SLOTS,
