@@ -1,0 +1,12 @@
+{
+  "event_commands": [
+    {"code": "ShowPicture", "parameters": [1, 0, 160, 200, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Panel"},
+    {"code": "Wait", "parameters": [5]},
+    {"code": "MessageOptions", "parameters": [1, 2, 0, 0]},
+    {"code": "ShowMessage", "string": "MMMMMMMMMMMMMMMMMMMMMMMM"},
+    {"code": "ShowMessage_2", "string": "MMMMMMMMMMMMMMMMMMMMMMMM"},
+    {"code": "ShowMessage_2", "string": "MMMMMMMMMMMMMMMMMMMMMMMM"},
+    {"code": "MessageOptions", "parameters": [0, 2, 1, 0]},
+    {"code": "ErasePicture", "parameters": [1]}
+  ]
+}

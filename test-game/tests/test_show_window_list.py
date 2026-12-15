@@ -124,20 +124,33 @@ def test_a_list_follows_its_variable_over_a_pattern(core):
     sess.until("the variable on the second line",
                lambda: sess.variable(CURSOR) == 2, 300)
     # Its two lines only, straight to their tiles —`sw_cursor_fast`—: the
-    # cursor on the new one after a line's composing and its vblank, and
-    # nothing of the screen put up again. From a one-frame press, on both
-    # cores, the whole text again, read and put, took 15 frames to the
-    # cursor on its new line; this, 2, one of them with both lines lit
-    # (2026-12-15).
+    # cursor on the new one after its two lines' composing and their
+    # vblank, and nothing of the screen put up again. From a one-frame
+    # press, on both cores, the whole text again, read and put, took 15
+    # frames to the cursor on its new line; this, 2 (2026-12-15).
+    #
+    # And the two lines go up in the same vblank: no frame shows the cursor
+    # on both, or on none. The new line first had both lit for the frames
+    # the old one took, which taro saw in Zounds' notebook (2026-12-15).
     for frame in range(CURSOR_FRAMES + 1):
         assert not sess.byte("SW_MAPDIRTY") and not sess.byte("SW_READ"), (
             "the cursor's move composed the screen again, frame %d" % frame)
-        if lit(sess.image().convert("RGB"), 1, pattern):
+        image = sess.image().convert("RGB")
+        on = [lit(image, line, pattern) for line in (0, 1)]
+        assert on != [True, True], "both lines lit, frame %d" % frame
+        assert on != [False, False], "no line lit, frame %d" % frame
+        if on[1]:
             break
         sess.run(1)
     else:
         raise AssertionError("the cursor is not on the second line %d frames"
                              " after the variable" % CURSOR_FRAMES)
+    for frame in range(30):
+        image = sess.image().convert("RGB")
+        assert [lit(image, line, pattern) for line in (0, 1)] == [False, True], (
+            "the cursor is not on the second line alone, frame %d after"
+            % frame)
+        sess.run(1)
     windows_up(sess)
     image = sess.image().convert("RGB")
     assert_the_pattern_goes_from_the_screen(image)

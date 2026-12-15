@@ -151,7 +151,15 @@ RD_NOW     = 2
 
 ; The screen, composed: the text layer's tilemap —see the top—.
 SW_MAP = far_text_layer
+; And a list's line composed and held for the vblank of its cursor's other
+; one —`sw_line_done`—, its two rows as in `text_buf`: in the text layer's
+; RAM past its tilemap, which only a screen uses, as `SW_MAP`. A screen
+; that takes the layer stops what was going up, `sw_layer_taken`, and the
+; windows are composed again from scratch, which drops what was held. Its
+; own `.res` did not fit in Zounds' far RAM (2026-12-15).
+SW_HOLD = $7E0000 | TL_CUR
 .assert .loword(SW_MAP) = TL_MAP && SW_ROWS * 32 * 2 <= 32 * 28 * 2, error, "the windows' screen is not inside the text layer's tilemap"
+.assert TL_CUR + TEXT_BUF_BYTES <= FAR_TEXT_LAYER_END && ^far_text_layer = $7E, error, "the held line is not inside the text layer's RAM"
 
 .pushseg
 .segment "FARBSS"
@@ -169,6 +177,12 @@ SW_PRIMED:   .res 1             ; 1: the line has its background and length
 SW_FAST:     .res 1             ; 1: `SW_CUR` composes only `SW_ONLY`'s lines
 SW_ONLY:     .res 2             ; a bit a line, from line 0 in bit 0
 SW_FIRST:    .res 1             ; the one before them, the lit; $FF none
+SW_TARGET:   .res 1             ; the line the cursor goes to, from 1; 0 none
+SW_SCRLIT:   .res 1             ; and the one the screen shows it on
+SW_HELD:     .res 1             ; 1: `SW_HOLD` waits for the next line's vblank
+SW_HWAIT:    .res 1             ; the vblanks it waited for room for both
+SW_HTILE:    .res 2             ; its first tile, and its cells
+SW_HCELLS:   .res 2
 SW_UPLOAD:   .res 1             ; 1: the line goes up in the next vblank
 SW_UPTILE:   .res 2             ; its first tile, and its cells
 SW_UPCELLS:  .res 2
@@ -879,19 +893,23 @@ done:
 .segment "FAR4"                 ; FAR3 is nearly full on Zounds'
 ; A list's cursor moved, and the screen shows its text in the tiles it was
 ; composed to, with nothing else under way: only the line the cursor goes
-; to, first, and the one it left, without it, composed again straight into
-; those tiles, a line a vblank. The rows on the screen do not change, so
-; nothing is read or put up. The whole text, as before, took the notebook
-; of Zounds' common event 41 thirteen frames from the press to the cursor
-; on its new line, six of them with the cursor on none: its five lines
-; went up one by one in place —it has no free run of tiles, `sw_place`—,
-; and the read and put after them (2026-12-15, taro's report in the task
+; to and the one it left, composed again straight into those tiles. The
+; rows on the screen do not change, so nothing is read or put up. The whole
+; text, as before, took the notebook of Zounds' common event 41 thirteen
+; frames from the press to the cursor on its new line, six of them with the
+; cursor on none: its five lines went up one by one in place —it has no
+; free run of tiles, `sw_place`—, and the read and put after them
+; (2026-12-15, taro's report in the task
 ; zounds-the-notebook-window-flickers-clashes-with-messages-and-leaves-its-cursor).
-; Now the new line shows first: for the frames the old one takes, both
-; have the cursor.
 ;
-; It moved again while those two were composed: the lines still to do, the
-; one under way —its tiles are the old ones still— and the new two.
+; **The two lines go up in the same vblank**: the first composed waits in
+; `SW_HOLD` for the second —`sw_line_done`—, so no frame shows the cursor
+; on both or on none. Each in a vblank of its own, the new one first, the
+; cursor was on both for the frames the old one took, which taro saw.
+;
+; It moved again before they went up: the two again, from the line the
+; screen shows it on, `SW_SCRLIT`, to the new one; what was composed or
+; held is dropped. Back to the screen's own line, nothing is composed.
 ;
 ; The cursor's new line, from 1, in A; the slot `SW_SLOT`, its record at
 ; X. The carry set if it took it, and noted it in `R_LIT`; clear, and A and
@@ -905,13 +923,7 @@ done:
     bne idle
     lda f:SW_FAST
     beq whole                   ; its whole text under way
-    lda f:SW_PRIMED
-    beq lines
-    lda f:SW_LINE               ; the one under way, again
-    jsr mark
-    lda #0
-    sta f:SW_PRIMED
-    bra lines
+    bra lines                   ; its two lines under way: again
 idle:
     cmp #$FF
     bne whole                   ; another window's text under way
@@ -924,23 +936,34 @@ idle:
     lda f:SW_RECS + R_BASE, x
     cmp f:SW_RECS + R_SBASE, x
     bne whole                   ; not the screen's tiles
+    lda f:SW_RECS + R_LIT, x
+    sta f:SW_SCRLIT
     lda f:SW_SLOT
     sta f:SW_CUR
     lda #1
     sta f:SW_FAST
+lines:
     lda #0
     sta f:SW_PRIMED
+    sta f:SW_HELD
     sta f:SW_ONLY
     sta f:SW_ONLY + 1
-lines:
-    lda f:SW_RECS + R_LIT, x    ; the one it leaves, without the cursor
-    beq none_left
-    dec a
-    jsr mark
-none_left:
     pla
     sta f:SW_RECS + R_LIT, x
+    sta f:SW_TARGET
+    cmp f:SW_SCRLIT
+    beq back                    ; the screen's own: nothing to compose
     dec a                       ; 0, none, is $FF: no first
+    sta f:SW_FIRST
+    lda f:SW_SCRLIT             ; the one it leaves, without the cursor
+    beq done
+    dec a
+    jsr mark
+done:
+    sec
+    rtl
+back:
+    lda #$FF
     sta f:SW_FIRST
     sec
     rtl
@@ -1028,6 +1051,72 @@ whole:
     lda #0
     rtl
 .endproc
+
+; A line composed into `text_buf`, its tile and cells in `SW_UPTILE` and
+; `SW_UPCELLS`, from `sw_compose`: up in the next vblank, as every line of a
+; whole text; but of a cursor's two lines the first waits in `SW_HOLD` and
+; goes up with the second —`sw_line_up`—, and the second notes the line the
+; screen will show the cursor on. A8; keeps X and Y.
+.proc sw_line_done
+.a8
+.i16
+    lda f:SW_FAST
+    beq up
+    rep #$20
+.a16
+    lda f:SW_ONLY
+    sep #$20
+.a8
+    bne hold                    ; the other line still to do
+    lda f:SW_TARGET
+    sta f:SW_SCRLIT
+    lda f:SW_UPCELLS
+    ora f:SW_HELD
+    beq none                    ; an empty line, and none held
+up:
+    lda #1
+    sta f:SW_UPLOAD
+none:
+    rtl
+hold:
+    lda f:SW_UPCELLS
+    beq none                    ; nothing of it to show
+    phx
+    phy
+    phb
+    rep #$20
+.a16
+    lda f:SW_UPTILE
+    sta f:SW_HTILE
+    lda f:SW_UPCELLS
+    sta f:SW_HCELLS
+    xba
+    lsr a
+    lsr a
+    lsr a                       ; times 32 bytes, a row
+    pha
+    dec a                       ; `mvn` copies A + 1
+    ldx #.loword(text_buf)
+    ldy #.loword(SW_HOLD)
+    mvn #^TEXT_BUF_FAR, #^SW_HOLD
+    pla
+    dec a
+    ldx #.loword(text_buf) + WINDOW_TEXT_COLS * 32
+    ldy #.loword(SW_HOLD) + WINDOW_TEXT_COLS * 32
+    mvn #^TEXT_BUF_FAR, #^SW_HOLD
+    sep #$20
+.a8
+    plb
+    ply
+    plx
+    lda #1
+    sta f:SW_HELD
+    lda #0
+    sta f:SW_HWAIT
+    rtl
+.endproc
+; `text_buf` is in bank 0's low RAM, which is $7E's first 8 KB.
+TEXT_BUF_FAR = $7E0000 | .loword(text_buf)
 
 line_bits:
     .repeat SW_LINES_MAX, i
@@ -1784,6 +1873,7 @@ found:
     sta f:SW_PRIMED
 .if ::SW_LISTS
     sta f:SW_FAST               ; whole
+    sta f:SW_HELD
 .endif
     lda f:SW_V
     sta f:SW_CUR
@@ -1809,6 +1899,12 @@ a_line:
     jsr line_x
     lda f:SW_RECS + 3, x
     bne has_cells
+.if ::SW_LISTS
+    lda f:SW_FAST
+    beq empty
+    jmp line_end                ; the pass's held line may wait for it
+empty:
+.endif
     jmp next_line               ; an empty line: nothing to sw_compose
 has_cells:
     lda f:SW_PRIMED
@@ -1960,8 +2056,12 @@ before:
 this_one:
     lda f:SW_RECS, x
     sta f:SW_UPCELLS
+.if ::SW_LISTS
+    jsl f:sw_line_done          ; up, or held for the cursor's other line
+.else
     lda #1
     sta f:SW_UPLOAD
+.endif
 next_line:
     lda #0
     sta f:SW_PRIMED
@@ -2414,13 +2514,35 @@ sw_colour_zero:
 free:
     lda f:SW_UPLOAD
     beq no_line
+.if ::SW_LISTS
+    lda f:SW_HELD
+    beq one_line
+    jsl f:sw_pair_fits
+    bcs line_up
+    lda f:SW_HWAIT
+    cmp #SW_PAIR_TRIES
+    bcc no_line
+    ; No room for both in so many vblanks: the held one alone, and the
+    ; other in a vblank of its own after it.
     jsl f:vblank_line
 .a16
     cmp #SW_LINE_LATEST + 1
     sep #$20
 .a8
     bcs no_line
-    jsr sw_line_up
+    jsl f:sw_held_up
+    VBLANK_WROTE 8
+    bra no_line
+one_line:
+.endif
+    jsl f:vblank_line
+.a16
+    cmp #SW_LINE_LATEST + 1
+    sep #$20
+.a8
+    bcs no_line
+line_up:
+    jsl f:sw_line_up
     VBLANK_WROTE 8
 no_line:
 .if ::TEXT_INK_ENTRY > 0
@@ -2498,25 +2620,82 @@ off:
     rtl
 .endproc
 
+.pushseg
+.segment "FAR4"                 ; FAR2 is full on the test game's study
 ; The composed line's two rows of cells to their tiles: the top row's
-; `SW_UPCELLS` tiles from `SW_UPTILE`, and the bottom row's right after.
-; A8.
+; `SW_UPCELLS` tiles from `SW_UPTILE`, and the bottom row's right after;
+; and the line held for it before it, if one is. From the vblank. A8.
 .proc sw_line_up
 .a8
 .i16
     lda #0
     sta f:SW_UPLOAD
+.if ::SW_LISTS
+    lda f:SW_HELD
+    beq not_held
+    jsr held                    ; the cursor's other line, first
+    lda f:SW_UPCELLS
+    beq done                    ; an empty line: only the held one
+not_held:
+.endif
+    jsr setup
+    stz A1B0                    ; `text_buf` lives in bank 0
+    rep #$20
+.a16
+    lda f:SW_UPCELLS
+    sta f:SW_VU
+    lda #.loword(text_buf)
+    sta f:SW_VV
+    lda f:SW_UPTILE
+    jsr rows_up
+    sep #$20
+.a8
+done:
+    rtl
+
+.if ::SW_LISTS
+; The line held in `SW_HOLD` alone: `sw_vblank`, when both never fit.
+held_alone:
+    jsr held
+    rtl
+
+; The line held in `SW_HOLD`: `sw_line_done`. A8.
+held:
+.a8
+    lda #0
+    sta f:SW_HELD
+    jsr setup
+    lda #^SW_HOLD
+    sta A1B0
+    rep #$20
+.a16
+    lda f:SW_HCELLS
+    sta f:SW_VU
+    lda #.loword(SW_HOLD)
+    sta f:SW_VV
+    lda f:SW_HTILE
+    jsr rows_up
+    sep #$20
+.a8
+    rts
+.endif
+
+setup:
+.a8
     lda #$80
     sta VMAIN
     lda #$01
     sta DMAP0
     lda #$18
     sta BBAD0
-    stz A1B0                    ; `text_buf` lives in bank 0
-    ldx map_ofs
-    rep #$20
+    rts
+
+; A line's two rows to their tiles: its first tile in A, its cells in
+; `SW_VU`, the top row's bytes from `SW_VV` in A1B0's bank and the bottom's
+; a text row further. A16 in and out.
+rows_up:
 .a16
-    lda f:SW_UPTILE
+    ldx map_ofs
     clc
     adc #WINDOW_TEXT_BASE
     asl a
@@ -2527,9 +2706,9 @@ off:
     adc f:map_table + M_VRAM_WINDOW, x
     sta f:SW_VT
     sta VMADDL
-    lda #.loword(text_buf)
+    lda f:SW_VV
     sta A1T0L
-    lda f:SW_UPCELLS
+    lda f:SW_VU
     xba
     lsr a
     lsr a
@@ -2547,7 +2726,9 @@ off:
     clc
     adc f:SW_VT
     sta VMADDL
-    lda #.loword(text_buf) + WINDOW_TEXT_COLS * 32
+    lda f:SW_VV
+    clc
+    adc #WINDOW_TEXT_COLS * 32
     sta A1T0L
     lda f:SW_VU
     sta DAS0L
@@ -2555,8 +2736,61 @@ off:
 .a8
     lda #$01
     sta MDMAEN
+    rep #$20
+.a16
     rts
 .endproc
+
+.if ::SW_LISTS
+sw_held_up = sw_line_up::held_alone
+
+; The carry set if the held line and the one in `text_buf` fit in what is
+; left of this vblank: 64 bytes a cell at eight cycles a byte is 3/8 of a
+; line, and two lines more for the four DMAs' setup —two lines of 28 cells,
+; 23—. Each vblank without room counts in `SW_HWAIT`: after
+; `SW_PAIR_TRIES`, the held one goes alone, and the cursor shows on both
+; lines for a frame rather than stay where it was. A8; keeps nothing.
+SW_PAIR_TRIES = 4
+.proc sw_pair_fits
+.a8
+.i16
+    rep #$20
+.a16
+    lda f:SW_HCELLS
+    clc
+    adc f:SW_UPCELLS
+    sta f:SW_VT
+    asl a
+    adc f:SW_VT                 ; times 3
+    lsr a
+    lsr a
+    lsr a                       ; over 8
+    eor #$FFFF
+    sec
+    adc #VBLANK_WRITES_END - 2  ; the last line both may start on
+    sta f:SW_VT
+    sep #$20
+.a8
+    jsl f:vblank_line
+.a16
+    cmp f:SW_VT
+    beq fits
+    bcc fits
+    sep #$20
+.a8
+    lda f:SW_HWAIT
+    inc a
+    sta f:SW_HWAIT
+    clc
+    rtl
+fits:
+    sep #$20
+.a8
+    sec
+    rtl
+.endproc
+.endif
+.popseg
 
 ; The windows' background tiles from `SW_BACKGROUND` on: the text area's
 ; first cell of its background, or the sixteen of a pattern, as the
