@@ -4103,7 +4103,8 @@ impl Rest<'_> {
             "item_heal_sp",
             per_item(&|i| i64::from(i.recover_sp).min(0xFFFF))?,
         );
-        // The `MED_*` bits of the runtime. A material is only what it is
+        // The `MED_*` bits of the runtime —`entire_party` is `MED_PARTY`, which
+        // only the menu reads—. A material is only what it is
         // —the editor keeps the fields of the type it had before, and RM2k
         // reads none of them for one—.
         out.bytes(
@@ -4118,6 +4119,7 @@ impl Rest<'_> {
                     } else {
                         0
                     }
+                    | if i.entire_party { 4 } else { 0 }
             })?,
         );
         // How many uses spend one of the item, `uses`, which the runtime
