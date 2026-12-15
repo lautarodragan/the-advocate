@@ -447,12 +447,13 @@ pub struct Emit {
     /// they compose, and the geometry they were drawn with.
     pub screens: rm2k_snes_screens::answer::Answer,
     /// The colour-memory entries the message window takes, as
-    /// `rm2k-snes-screens window` counted them from the System: each map's
-    /// background starts after them. See [`crate::cgram::cgram_reserved`].
+    /// rm2k-snes-screens' `stage::window` counted them from the System:
+    /// each map's background starts after them. See
+    /// [`crate::cgram::cgram_reserved`].
     pub window_colors: u32,
     /// The message window of every other System the cartridge switches to,
-    /// in its order, as `rm2k-snes-screens window` answered each in its
-    /// `systems`. Empty in a cartridge that does not switch.
+    /// in its order, as rm2k-snes-screens' `stage::window` answered each
+    /// in its `systems`. Empty in a cartridge that does not switch.
     #[serde(default)]
     pub window_systems: Vec<rm2k_snes_screens::answer::OtherSystem>,
     /// The text block of every `ShowMessage`, as the event compiler left it.
@@ -506,7 +507,7 @@ pub struct Emit {
     /// call—, as the compiler answered them, if any.
     #[serde(default)]
     pub commons: Option<Commons>,
-    /// What `rm2k-snes-battle model` answered.
+    /// What rm2k-snes-battle's `stage::model` answered.
     pub battle_model: rm2k_snes_battle::model::Model,
     /// The compiler's indices: each variable's slot, and each (actor,
     /// skill) pair's bit.
