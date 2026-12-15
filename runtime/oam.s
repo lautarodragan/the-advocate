@@ -1130,16 +1130,24 @@ has_room:
     sta oam + 3, x
 same_priority:
 
-    ; Its two bits in the small table: X's ninth and the size.
+    ; Its two bits in the small table: X's ninth and the size. It is
+    ; `push_high`, written out here: this runs for every object.
     lda obj_x + 1
     and #$01
     ora obj_big                 ; 32x32 the characters, 8x8 the digits
-    jsr push_high
-    rep #$20
-.a16
+    lsr a
+    ror high_acc
+    lsr a
+    ror high_acc
+    lda oam_slot
+    and #$03
+    cmp #$03
+    bne not_full                ; the byte is not complete yet
+    jsr store_high
+not_full:
+    ; At eight bits: it stops at 128, and `build_oam` left its high byte
+    ; at zero.
     inc oam_slot
-    sep #$20
-.a8
 outside:
     rts
 .endproc
