@@ -5030,19 +5030,12 @@ impl Rest<'_> {
         // `troop_id`.
         crate::scene::scenes_asm(out, &r.scene, used, r.rom.msu != MsuData::Optional)?;
         out.push_str(".segment \"TABLES\"\n");
-        // Two products that have to fit in sixteen bits: the healing's
-        // `recover_hp_rate * hp_max`, and the hit's `(100 - hit) * agility`.
-        for a in 0..n_actors {
-            let hp = match db.actors.get(&(a as i32)) {
-                Some(actor) => rules::param_of(actor, "maxhp", None).map_err(bad)?,
-                None => 0,
-            };
-            if hp * 100 > 0xFFFF {
-                return Err(Bad::new(format!(
-                    "actor {a} has {hp} HP and the ROM's healing computation is sized for 655"
-                )));
-            }
-        }
+        // A product that has to fit in sixteen bits: the hit's `(100 - hit) *
+        // agility`. The healing's `recover_hp_rate * hp_max` was the other
+        // until both of the ROM's ways to count it stopped overflowing
+        // —`per_hundred` in medicine.s builds it in 24 bits, `ba_rate_of` in
+        // battle_items.s in two halves since 2026-10-04—, so an actor past
+        // 655 HP no longer stops the build.
         for &e in rom_enemies {
             if hit(enemy(e)?) < 70 {
                 return Err(Bad::new(format!(
