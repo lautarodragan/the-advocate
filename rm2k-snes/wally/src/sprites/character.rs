@@ -310,8 +310,7 @@ mod tests {
             }
         }
         let blank = BTreeSet::from([INITIAL_POSE]);
-        let (palette, lookup, mapping) =
-            character_palette(&image, 0, None, Some(&blank)).unwrap();
+        let (palette, lookup, mapping) = character_palette(&image, 0, None, Some(&blank)).unwrap();
         assert_eq!(palette.len(), 3);
         for pose in 0..SPRITE_POSES {
             pose_tiles(&image, 0, pose, &lookup, &mapping).unwrap();

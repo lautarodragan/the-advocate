@@ -78,6 +78,17 @@ fn answer(e: ditto::lcf::Error) -> Bad {
     Bad::new(e.0)
 }
 
+/// How long the inventory is for a database whose items are `ids`: one byte
+/// per RM2k number, `FAR_ITEMS` in far RAM indexed by it, from 0 —which no
+/// item has— to the last item. So every item of the game has its byte, as
+/// in RPG_RT, whose `Game_Party` holds any item of the database. The one
+/// place both the event compiler and the cartridge's tables ask: they have
+/// to agree. Until 2026-12-15 it was 451 for every game, A Blurred Line's
+/// 450 items, and Frozen World's last 50 were left out without a word.
+pub fn inventory_len(ids: impl IntoIterator<Item = i32>) -> usize {
+    ids.into_iter().max().map_or(0, |last| last.max(0) as usize) + 1
+}
+
 fn by_id<T, F: Fn(&T) -> i32>(list: Vec<T>, id: F) -> BTreeMap<i32, T> {
     list.into_iter().map(|x| (id(&x), x)).collect()
 }
@@ -144,6 +155,11 @@ impl Db {
             .ok_or_else(|| Bad::new(format!("there is no skill {id} in the database")))
     }
 
+    /// The inventory's length: see [`inventory_len`].
+    pub fn items_n(&self) -> usize {
+        inventory_len(self.items.keys().copied())
+    }
+
     pub fn item(&self, id: i32) -> Result<&Item> {
         self.items
             .get(&id)
@@ -177,4 +193,19 @@ impl Db {
 /// `Algo::SkillTargetsEnemies`.
 pub fn targets_enemies(skill: &Skill) -> bool {
     matches!(skill.scope.to_i32(), SCOPE_ENEMY | SCOPE_ENEMIES)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_inventory_holds_every_item_of_the_database() {
+        // 0 is not an item and still has its byte: the inventory is indexed
+        // by the RM2k number. Frozen World's 500 items take 501 bytes,
+        // past the 451 every game had until 2026-12-15.
+        assert_eq!(inventory_len([]), 1);
+        assert_eq!(inventory_len([1, 2, 3]), 4);
+        assert_eq!(inventory_len([7, 500, 3]), 501);
+    }
 }

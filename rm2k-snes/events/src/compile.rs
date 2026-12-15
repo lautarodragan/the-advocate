@@ -47,11 +47,6 @@ const MAX_RANGE: i64 = 64;
 /// is the game's: [`Indices::switch_top`]. RM2k's editor goes up to 5000,
 /// and the most a game seen so far names is 1643, Vampires Dawn's.
 pub const SWITCH_TABLE_MAX: i32 = 256 * 8;
-/// The inventory: one byte per item of the database in far RAM, `FAR_ITEMS`,
-/// indexed by the RM2k number. It was measured against the game this was
-/// built with —its 450 items plus 0, which is not used—: an assumption of
-/// the engine. See the `ChangeItems` arm.
-pub const ITEMS_N: i64 = 451;
 /// The equipment slots of an actor: weapon, shield, armor, helmet and
 /// accessory.
 const EQUIPMENT_SLOTS: i64 = rm2k_rules::actor::EQUIPMENT_SLOTS as i64;
@@ -3067,7 +3062,7 @@ fn branch_bytes(ctx: &Ctx, cmd: &Command, map_events: Option<&MapEvents>) -> Ste
         // ROM already answers by reading `FAR_ITEMS`. Equipment does not
         // count, as in `conditions_ok`: `GetEquippedItemCount` asks for
         // equipment, which there is none.
-        if !(0..ITEMS_N).contains(&number) {
+        if !(0..ctx.game.items_n).contains(&number) {
             return cannot();
         }
     } else if kind == COND_ACTOR {
@@ -5054,7 +5049,7 @@ fn command(
             let sells: Vec<i64> = p[4..]
                 .iter()
                 .map(|&i| i as i64)
-                .filter(|&i| 0 < i && i < ITEMS_N)
+                .filter(|&i| 0 < i && i < ctx.game.items_n)
                 .collect();
             if sells.len() > 255 || !(0..=2).contains(&q(0)) || !(0..=2).contains(&q(1)) {
                 return cannot();
@@ -5324,7 +5319,7 @@ fn command(
                     && actor != 0
                     && !ctx.game.two_weapons.contains(&(actor as i32));
                 if !(weapon || (EQUIP_ARMOR..=EQUIP_ACCESSORY).contains(&kind))
-                    || !(1..ITEMS_N).contains(&q(4))
+                    || !(1..ctx.game.items_n).contains(&q(4))
                 {
                     return cannot();
                 }
@@ -5757,7 +5752,7 @@ fn command(
                 let item = if q(1) != 0 {
                     how |= ITEM_BY_VARIABLE;
                     i64::from(ctx.indices.variable_slot(q(2))?)
-                } else if (1..ITEMS_N).contains(&q(2)) {
+                } else if (1..ctx.game.items_n).contains(&q(2)) {
                     q(2)
                 } else {
                     return cannot();
@@ -5775,7 +5770,7 @@ fn command(
                 out.extend(word(amount)?);
                 return Ok(out);
             }
-            if !(1..ITEMS_N).contains(&q(2)) {
+            if !(1..ctx.game.items_n).contains(&q(2)) {
                 return cannot();
             }
             let delta = if q(0) != 0 { -q(4) } else { q(4) };
@@ -6867,11 +6862,11 @@ fn command(
             } else if operand_kind == VAR_ITEM {
                 // The party's count of an item, by its RM2k number, which is
                 // what indexes `FAR_ITEMS`. The inventory only carries 1 to
-                // ITEMS_N - 1, as `ChangeItems` only compiles those; the
+                // the last item, as `ChangeItems` only compiles those; the
                 // equipment is words, so any number fits, and 0 counts the
                 // empty slots, an RPG_RT quirk easyrpg keeps
                 // (`Game_Actor::GetItemCount`).
-                let held = 1..ITEMS_N;
+                let held = 1..ctx.game.items_n;
                 let equipped = 0..=0x1FFF;
                 if !(b == 0 && held.contains(&a)
                     || b == ITEM_COUNT_EQUIPPED && equipped.contains(&a))
@@ -8873,6 +8868,15 @@ mod tests {
 
     /// A command compiled with less, whose loss the tests below place: the
     /// inn's song, which `ChangeSystemBGM` does not change.
+    /// A game whose items go up to 500, Frozen World's: `Game::default()`
+    /// has none, and so no inventory.
+    fn with_items() -> Game {
+        Game {
+            items_n: 501,
+            ..Game::default()
+        }
+    }
+
     fn inn_song() -> Command {
         cmd(CHANGE_SYSTEM_BGM, &[2, 0, 100, 100, 50], "Inn")
     }
@@ -10034,7 +10038,7 @@ mod tests {
     fn a_shop_with_both_branches_goes_on_by_whether_it_had_a_deal() {
         // `OP_IF_TRADED` to the `NoTransaction`'s body, the `Transaction`'s
         // body, its jump to the end, the other body, and the end.
-        let game = Game::default();
+        let game = with_items();
         let code = compile_with(&game, &shop_page(true, true))
             .unwrap()
             .unwrap();
@@ -10055,7 +10059,7 @@ mod tests {
 
     #[test]
     fn a_shop_with_only_the_bought_branch_skips_it_with_no_deal() {
-        let game = Game::default();
+        let game = with_items();
         let code = compile_with(&game, &shop_page(true, false))
             .unwrap()
             .unwrap();
@@ -10073,7 +10077,7 @@ mod tests {
     #[test]
     fn a_shop_with_only_the_did_not_buy_branch_skips_it_with_a_deal() {
         // A deal falls into the jump to the end; no deal jumps over it.
-        let game = Game::default();
+        let game = with_items();
         let code = compile_with(&game, &shop_page(false, true))
             .unwrap()
             .unwrap();
@@ -10095,7 +10099,7 @@ mod tests {
     fn a_shop_with_empty_branches_is_the_shop_alone() {
         // What Zounds' cafeteria has below `NoTransaction`: nothing. The
         // empty `Transaction` still jumps, to where the end already is.
-        let game = Game::default();
+        let game = with_items();
         let page = [
             cmd(OPEN_SHOP, &[1, 0, 1, 0, 14, 16], ""),
             Command::new(SHOP_TRANSACTION, 0, "", vec![]),
@@ -10116,7 +10120,7 @@ mod tests {
 
     #[test]
     fn a_shop_without_branches_is_unchanged_and_stray_branches_do_not_compile() {
-        let game = Game::default();
+        let game = with_items();
         let code = compile_with(&game, &[cmd(OPEN_SHOP, &[0, 2, 0, 0, 14], "")])
             .unwrap()
             .unwrap();
@@ -10146,7 +10150,7 @@ mod tests {
     fn a_shop_inside_a_shops_branch_closes_its_own_block() {
         // The inner `EndShop` closes the inner shop; the outer
         // `NoTransaction` is the outer one's.
-        let game = Game::default();
+        let game = with_items();
         let page = [
             cmd(OPEN_SHOP, &[1, 0, 1, 0, 14], ""),
             Command::new(SHOP_TRANSACTION, 0, "", vec![]),
@@ -11260,7 +11264,7 @@ mod tests {
     fn what_the_characters_systems_do_to_the_party() {
         // The forms the troop pages use, each as the ROM reads it: see
         // `actor_change`, `actor_stat` and `ba_enemy_change`.
-        let mut game = Game::default();
+        let mut game = with_items();
         game.actors.insert(14, vec![]);
         let one = |c: Command| compile_with(&game, &[c]).unwrap().unwrap();
         // 999 off actor 14, lethal.
@@ -12821,7 +12825,7 @@ mod tests {
     fn change_items_by_a_variable_is_op_item_var() {
         // The Book of Three's essences: item 130, as many as variable 48
         // says —slot 5—. Vampires Dawn's: the item in the variable too.
-        let game = Game::default();
+        let game = with_items();
         let one = |c: Command| compile_with(&game, &[c]).unwrap();
         assert_eq!(
             one(cmd(CHANGE_ITEMS, &[0, 0, 130, 1, 48], "")),
@@ -12855,7 +12859,7 @@ mod tests {
         // does not compile.
         assert_eq!(one(cmd(CHANGE_ITEMS, &[0, 1, 49, 0, 1], "")), None);
         assert_eq!(
-            one(cmd(CHANGE_ITEMS, &[0, 0, ITEMS_N as i32, 1, 48], "")),
+            one(cmd(CHANGE_ITEMS, &[0, 0, game.items_n as i32, 1, 48], "")),
             None
         );
         // The constant one is still OP_ITEM.
@@ -13084,7 +13088,7 @@ mod tests {
     fn an_item_count_compiles() {
         // The Book of Three's Denner's Tails, item 126, and Eilonwy's
         // Essences; and the equipped count, which counts empty slots for 0.
-        let game = Game::default();
+        let game = with_items();
         let one = |c: Command| compile_with(&game, &[c]).unwrap();
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 4, 126, 0], "")),
@@ -13097,7 +13101,11 @@ mod tests {
         // Held: only what the inventory carries; and no third count.
         assert_eq!(one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 4, 0, 0], "")), None);
         assert_eq!(
-            one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 4, ITEMS_N as i32, 0], "")),
+            one(cmd(
+                CONTROL_VARS,
+                &[0, 48, 48, 0, 4, game.items_n as i32, 0],
+                ""
+            )),
             None
         );
         assert_eq!(one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 4, 1, 2], "")), None);
