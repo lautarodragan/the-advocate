@@ -985,8 +985,56 @@ own:
 unshared:
     jsr share_off
 tables:
-    ; Whether the window's tables carry it: `band_run` says so in
-    ; `BAND_MSG` as they are built.
+    jsr band_msg_due
+done:
+    ply
+    plx
+    plp
+    rtl
+.endproc
+
+; From `flush_video`, first thing with a window up, before the window's
+; own steps: a band that is leaving taken off —palette 0 the window's
+; again, channel 5 given back— and the tables built again if the band came
+; or went since they were. `band_with_window` does both after its step,
+; for a band that comes or goes in it; but it runs after the arrow and the
+; box's typing, and a vblank that every frame reaches it past its end
+; never builds the tables, and writes the colours where the PPU does not
+; take them: the band erased with a box up stayed on the screen, its ink
+; on the box's text, for good —the storm with its vblank filled to line 260, on
+; bsnes (2026-12-15, task
+; `the-storm-s-banner-stays-on-screen-after-it-is-erased-at-stall-260-on-bsnes`
+; in the tasks repository)—. Asked here, it is where a window's opening
+; asks for its own. Keeps X and Y.
+.proc band_msg_tables
+.a8
+.i16
+    php
+    phx
+    phy
+    sep #$20
+.a8
+    lda f:BAND_PHASE
+    cmp #BP_HIDE
+    bne due
+    jsr band_hide
+    lda #BP_IDLE
+    sta f:BAND_PHASE
+    jsr share_off
+due:
+    jsr band_msg_due
+    ply
+    plx
+    plp
+    rtl
+.endproc
+
+; Whether the window's tables carry the band —`band_run` says so in
+; `BAND_MSG` as they are built— and, if that is not what is up, built
+; again: only while the vblank lasts, or the next one does it. A8.
+.proc band_msg_due
+.a8
+.i16
     lda f:BAND_KIND
     beq want
     lda #1
@@ -997,10 +1045,7 @@ want:
     bpl done                    ; past the vblank: next one
     jsl f:msg_hdma_build
 done:
-    ply
-    plx
-    plp
-    rtl
+    rts
 .endproc
 
 ; The vblank's step: a row read, a row put, or the band off. A8.

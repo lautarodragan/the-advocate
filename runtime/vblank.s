@@ -358,6 +358,9 @@ no_finished:
 
     lda msg_open
     beq no_window
+.ifdef BAND_PICTURES
+    jsl f:band_msg_tables       ; a band that came or went: band.s
+.endif
     jsl msg_arrow               ; the arrow of a message waiting for a key
     jsr ceiling_off             ; the window's writes are done
     ; The camera, which every stretch of the map points at; the window's
