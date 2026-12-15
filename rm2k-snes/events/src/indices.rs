@@ -10,7 +10,7 @@
 use crate::codes::*;
 use crate::compile::{
     sixteen_bits_hold, Indices, COND_ACTOR, COND_ACTOR_SKILL, COND_SWITCH, COND_VARIABLE,
-    SWITCH_TABLE_MAX, VAR_SLOT_MAX, VAR_VARIABLE,
+    SWITCH_TABLE_MAX, VAR_CONSTANT, VAR_SET, VAR_SLOT_MAX, VAR_VARIABLE,
 };
 use crate::fail::{Bad, Result};
 use crate::game::{Command, CommonEvent, Game, Map};
@@ -303,9 +303,11 @@ pub fn variables(game: &Game, maps: &[Map], extra: &BTreeSet<i32>) -> BTreeMap<i
 ///
 /// * a `ConditionalBranch` compares it with a constant sixteen bits do not
 ///   hold —see [`sixteen_bits_hold`]—, and
-/// * nothing in the game does anything with it but `InputNumber` and
-///   `ConditionalBranch`es against a constant: no `ControlVars`, no text,
-///   no page condition, no troop page, nothing `extra` names.
+/// * nothing in the game does anything with it but `InputNumber`,
+///   `ConditionalBranch`es against a constant and `ControlVars` that set it
+///   to a constant the word holds, alone or in a range —the compiler sets
+///   the high word with it, see `wide_sets`—: no other `ControlVars`, no
+///   text, no page condition, no troop page, nothing `extra` names.
 ///
 /// One that fails the second stays sixteen bits, and its branch past them
 /// does not compile, as before: the other opcodes would read only its low
@@ -334,6 +336,17 @@ pub fn wide(
                 wanted.insert(p[1]);
             }
             if against_constant || (cmd.code == INPUT_NUMBER && p.len() >= 2) {
+                continue;
+            }
+            // A set to a constant the word holds, one variable or a range:
+            // the compiler writes the high word too —`wide_sets`—.
+            let small_set = cmd.code == CONTROL_VARS
+                && p.len() >= 7
+                && matches!(p[0], 0 | 1)
+                && p[3] as i64 == VAR_SET
+                && p[4] as i64 == VAR_CONSTANT
+                && (-0x8000..=0x7FFF).contains(&p[5]);
+            if small_set {
                 continue;
             }
             other.extend(command_variables(std::slice::from_ref(cmd)));
@@ -876,8 +889,51 @@ mod tests {
     /// Desert Nightmare's two safes: a number into a variable and a branch
     /// that asks for more than sixteen bits. The variable is wide, and its
     /// high word takes the slot after every other; one that something
-    /// else touches —a `ControlVars`, a `\V`, a page condition, `extra`—
-    /// stays narrow, and so does one whose constants all fit.
+    /// else touches —a `ControlVars` that adds, a `\V`, a page condition,
+    /// `extra`— stays narrow, and so does one whose constants all fit.
+    /// Ib's clock lock: variable 68 takes a five-digit number and is
+    /// compared with 72391, and the only other thing that names it is
+    /// "Inherited Reset", which sets variables 1 to 91 to 0. A set to a
+    /// constant the word holds writes both words —see `wide_sets` in the
+    /// compiler—, so it does not make the variable narrow; an add, or a set
+    /// past the word, still does.
+    #[test]
+    fn a_set_to_a_small_constant_leaves_a_variable_wide() {
+        let number = |v: i32| Command::new(INPUT_NUMBER, 0, "", vec![5, v]);
+        let asks = |v: i32| {
+            Command::new(
+                COND_BRANCH,
+                0,
+                "",
+                vec![COND_VARIABLE as i32, v, 0, 72391, 0, 1],
+            )
+        };
+        let set = |from: i32, to: i32, op: i32, value: i32| {
+            Command::new(CONTROL_VARS, 0, "", vec![1, from, to, op, 0, value, 0])
+        };
+        let page = vec![
+            number(68),
+            asks(68),
+            set(1, 91, 0, 0),
+            number(120),
+            asks(120),
+            Command::new(CONTROL_VARS, 0, "", vec![0, 120, 120, 0, 0, -5, 0]),
+            number(121),
+            asks(121),
+            set(121, 121, 1, 1),
+            number(122),
+            asks(122),
+            set(122, 122, 0, 70000),
+        ];
+        let map = on_a_map(vec![switches_page(None, page)]);
+        let game = Game::default();
+        let maps = [map];
+        let slots = variables(&game, &maps, &BTreeSet::new());
+        let next = slots.values().max().unwrap() + 1;
+        let wide = wide(&game, &maps, &[], &BTreeSet::new(), &slots);
+        assert_eq!(wide, BTreeMap::from([(68, next), (120, next + 1)]));
+    }
+
     #[test]
     fn a_variable_is_wide_when_only_a_number_and_branches_touch_it() {
         let number = |v: i32| Command::new(INPUT_NUMBER, 0, "", vec![5, v]);
@@ -905,7 +961,7 @@ mod tests {
             asks(143, 35421),
             number(5),
             asks(5, 99999),
-            control_var(5),
+            Command::new(CONTROL_VARS, 0, "", vec![0, 5, 5, 1, 0, 1, 0]),
             number(6),
             asks(6, 99999),
             Command::new(SHOW_MESSAGE, 0, "\\V[6]", vec![]),

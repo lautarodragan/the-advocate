@@ -99,7 +99,7 @@ const SWITCH_TOGGLE: i64 = 2;
 // easyrpg's `VarMult`, `VarDiv` and `VarMod` do —see `var_arith` in
 // runtime/variable_arithmetic.s—. The compiler only tells set apart and checks
 // the range; the ROM tells the rest apart, with its own constants.
-const VAR_SET: i64 = 0;
+pub const VAR_SET: i64 = 0;
 const VAR_ADD: i64 = 1;
 const VAR_DIVIDE: i64 = 4;
 const VAR_MODULO: i64 = 5;
@@ -4834,7 +4834,49 @@ pub fn compile_command(
             }
         }
     }
-    command(ctx, cmd, extra, map_events)
+    let mut out = command(ctx, cmd, extra, map_events)?;
+    out.extend(wide_sets(ctx, cmd)?);
+    Ok(out)
+}
+
+/// The high words a `ControlVars` that sets a constant leaves on the wide
+/// variables it sets, one `OP_VAR` each: the word the constant's sign
+/// gives. The low word is the variable's own slot, which the command sets
+/// as any other. It is what lets a wide variable be reset with the rest
+/// —Ib's "Inherited Reset" sets variables 1 to 91 to 0, and 68 is its
+/// clock lock—: see `wide` in the indices, which counts only a set to a
+/// constant the word holds as one of these. Nothing for any other command.
+fn wide_sets(ctx: &Ctx, cmd: &Command) -> Step<Vec<u8>> {
+    let p = &cmd.parameters;
+    let mut out = vec![];
+    if cmd.code != CONTROL_VARS || p.len() < 7 || ctx.indices.wide.is_empty() {
+        return Ok(out);
+    }
+    let (from, to) = match p[0] {
+        0 => (p[1], p[1]),
+        1 => (p[1], p[2]),
+        _ => return Ok(out),
+    };
+    if p[3] as i64 != VAR_SET || p[4] as i64 != VAR_CONSTANT {
+        return Ok(out);
+    }
+    let high: i16 = if p[5] < 0 { -1 } else { 0 };
+    let [a_lo, a_hi] = high.to_le_bytes();
+    for (_, &slot) in ctx.indices.wide.range(from.min(to)..=from.max(to)) {
+        let [lo, hi] = usize_word(slot)?;
+        out.extend([
+            OP_VAR,
+            lo,
+            hi,
+            VAR_SET as u8,
+            VAR_CONSTANT as u8,
+            a_lo,
+            a_hi,
+            0,
+            0,
+        ]);
+    }
+    Ok(out)
 }
 
 /// [`compile_command`], but for the window an `ErasePicture` takes down.
@@ -9754,6 +9796,38 @@ mod tests {
             wide: BTreeMap::from([(207, 9)]),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_set_to_a_constant_writes_a_wide_variables_high_word() {
+        // Ib's "Inherited Reset" sets a range with the wide one in it to 0:
+        // the low word is the variable's own `OP_VAR`, and after it the
+        // high word to the constant's sign. Here one variable, -5.
+        let code = on_a_map_with(
+            &with_a_wide_safe(),
+            &[cmd(CONTROL_VARS, &[0, 207, 207, 0, 0, -5, 0], "")],
+        )
+        .unwrap();
+        let high = [
+            OP_VAR,
+            9,
+            0,
+            VAR_SET as u8,
+            VAR_CONSTANT as u8,
+            0xFF,
+            0xFF,
+            0,
+            0,
+        ];
+        assert_eq!(code[code.len() - 1 - high.len()..code.len() - 1], high);
+        assert_eq!(code[..3], [OP_VAR, 3, 0]);
+        // An add leaves the high word alone: such a variable is never wide.
+        let add = on_a_map_with(
+            &with_a_wide_safe(),
+            &[cmd(CONTROL_VARS, &[0, 207, 207, 1, 0, 1, 0], "")],
+        )
+        .unwrap();
+        assert_eq!(add.len(), high.len() + 1);
     }
 
     #[test]

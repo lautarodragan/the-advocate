@@ -27,9 +27,9 @@ fixed_build_id = ["0123abcd+", "456789ef"]
 [maps]
 below = 91
 excluded = []
-# The gate and the keys, past `below` because the maps up to it are handed
-# out: every cartridge of the game carries them.
-added = [110, 131]
+# The gate, the keys and the lock, past `below` because the maps up to it
+# are handed out: every cartridge of the game carries them.
+added = [110, 131, 132]
 test = []
 
 # The tools demand a cartridge called `release` with every case: here only
