@@ -7727,20 +7727,18 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
     // somebody in RM2k, and the ROM has none.
     let who = p[0] as i64;
     let vehicle = (ROUTE_HERO + 1..ROUTE_THIS_EVENT).contains(&who);
-    if !vehicle && who != ROUTE_HERO {
-        if map_events.is_some_and(|m| m.route_target(who).is_none()) {
-            let whom = if who == ROUTE_THIS_EVENT {
-                "this event".to_string()
-            } else {
-                format!("event {who}")
-            };
-            ctx.lose(
-                cmd,
-                "move-skipped",
-                format!("{whom} is not on the map, and its route is skipped, as RM2k does"),
-            );
-            return Ok(vec![]);
-        }
+    if !vehicle && who != ROUTE_HERO && map_events.is_some_and(|m| m.route_target(who).is_none()) {
+        let whom = if who == ROUTE_THIS_EVENT {
+            "this event".to_string()
+        } else {
+            format!("event {who}")
+        };
+        ctx.lose(
+            cmd,
+            "move-skipped",
+            format!("{whom} is not on the map, and its route is skipped, as RM2k does"),
+        );
+        return Ok(vec![]);
     }
     let target = target_of(who, map_events)?;
     if !(route::FREQUENCY_MIN..=route::FREQUENCY).contains(&p[1]) {
