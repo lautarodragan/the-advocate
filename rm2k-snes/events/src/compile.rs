@@ -3852,6 +3852,22 @@ pub fn compile_picture(
         if let Some(&n) = big {
             out.extend([OP_PICTURE_ERASE, big_slot(n)]);
         }
+        // And in a common event's body, the other sets' under that number,
+        // each only if it is the one up: a body that shows nothing of a set
+        // erases what that set showed —Zounds' notebook, whose 39 erases
+        // the selector and the notes 41 and 42 show—. Until 2026-12-15 such
+        // an erase was compiled to nothing.
+        let mut others: Vec<(u8, usize)> = Vec::new();
+        for c in &pictures.other_sets {
+            if p.first() == Some(&c.key.number) && !others.contains(&(c.slot, c.set)) {
+                others.push((c.slot, c.set));
+            }
+        }
+        for (slot, set) in others {
+            let set = u8::try_from(set)
+                .map_err(|_| Stop::Fatal(Bad::new(format!("common picture set {set}"))))?;
+            out.extend([OP_PICTURE_ERASE_SET, slot, set]);
+        }
         return Ok((!out.is_empty()).then_some(out));
     }
     // A `MovePicture` of a number the body's set of common pictures shows
@@ -11276,6 +11292,7 @@ mod tests {
             tinted: Vec::new(),
             translucent: Vec::new(),
             common: Vec::new(),
+            other_sets: Vec::new(),
             with_map: with_map.to_vec(),
             screen_on_map: screen_on_map.to_vec(),
             veil,
@@ -11557,6 +11574,7 @@ mod tests {
             tinted: Vec::new(),
             translucent: Vec::new(),
             common: Vec::new(),
+            other_sets: Vec::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
             veil: None,
@@ -13347,6 +13365,95 @@ mod tests {
         assert!(!blind.bodies[0].1.contains(&OP_PICTURE));
     }
 
+    /// Zounds' notebook, cut down: 29, automatic on switch 78, calls 41,
+    /// which shows the notes —number 31— and the selector —15—; 40,
+    /// automatic on switch 101, calls 42, which shows the selector again
+    /// where the cursor goes, and on B calls 39, which erases 15 and 31 and
+    /// shows nothing. 29's and 40's bodies are two sets, and 39 is in none.
+    /// Its erases take down the selector and the notes whichever set showed
+    /// them, each only if that set's is the one up. Until 2026-12-15 they
+    /// were compiled to nothing, and the selector stayed on the map after
+    /// the notebook closed —taro's report,
+    /// `zounds-the-notebook-window-flickers-clashes-with-messages-and-leaves-its-cursor`—.
+    #[test]
+    fn a_body_that_shows_nothing_erases_the_numbers_every_set_shows() {
+        let picture = |n: i32, name: &str| {
+            cmd(
+                SHOW_PICTURE,
+                &[n, 0, 160, 70, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0, 0, 0],
+                name,
+            )
+        };
+        let (notes, selector) = (
+            picture(31, "Zounds_Notes_Rocas"),
+            picture(15, "Zounds_Notes_Selector"),
+        );
+        let again = cmd(
+            SHOW_PICTURE,
+            &[15, 0, 160, 92, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0, 0, 0],
+            "Zounds_Notes_Selector",
+        );
+        let mut game = Game::default();
+        game.common_events
+            .insert(29, common(3, Some(78), vec![call(41)]));
+        game.common_events
+            .insert(41, common(5, None, vec![notes.clone(), selector.clone()]));
+        game.common_events
+            .insert(40, common(3, Some(101), vec![call(42), call(39)]));
+        game.common_events
+            .insert(42, common(5, None, vec![again.clone()]));
+        game.common_events.insert(
+            39,
+            common(
+                5,
+                None,
+                vec![cmd(ERASE_PICTURE, &[15], ""), cmd(ERASE_PICTURE, &[31], "")],
+            ),
+        );
+        let entry = |c: &Command, image: u8, slot: u8, set: usize| crate::registry::CommonPicture {
+            key: picture_key(c).unwrap(),
+            image,
+            slot,
+            set,
+        };
+        let pictures = Pictures {
+            common: vec![
+                entry(&notes, 0x80, 15, 0),
+                entry(&selector, 0x81, 14, 0),
+                entry(&again, 0x82, 15, 1),
+            ],
+            ..Pictures::default()
+        };
+        let sets = BTreeMap::from([
+            ((false, 29), 0),
+            ((false, 41), 0),
+            ((false, 40), 1),
+            ((false, 42), 1),
+        ]);
+        let s = shared_with_sets(&game, &pictures, &sets);
+        let erases = &s.bodies.iter().find(|(n, _)| *n == 39).unwrap().1;
+        assert_eq!(
+            erases,
+            &[
+                &[OP_PICTURE_ERASE_SET, 14, 0, OP_PICTURE_ERASE_SET, 15, 1][..],
+                &[OP_PICTURE_ERASE_SET, 15, 0],
+                &[OP_RETURN],
+            ]
+            .concat()
+        );
+        // And 42, in a set, erases its own as before and the other set's
+        // under the same number by its set.
+        let mut own = game.clone();
+        own.common_events
+            .get_mut(&42)
+            .unwrap()
+            .commands
+            .push(cmd(ERASE_PICTURE, &[15], ""));
+        let s = shared_with_sets(&own, &pictures, &sets);
+        let body = &s.bodies.iter().find(|(n, _)| *n == 42).unwrap().1;
+        assert!(body.ends_with(&[OP_PICTURE_ERASE, 15, OP_PICTURE_ERASE_SET, 14, 0, OP_RETURN]));
+    }
+
     #[test]
     fn a_common_event_a_custom_menu_replaces_opens_it_and_turns_off() {
         // 4, automatic on switch 30, is replaced by menu 1: its body is the
@@ -13878,6 +13985,7 @@ mod tests {
             tinted: Vec::new(),
             translucent: Vec::new(),
             common: Vec::new(),
+            other_sets: Vec::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
             veil: None,

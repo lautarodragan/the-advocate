@@ -211,6 +211,64 @@ next:
     rts
 .endproc
 
+.if ::PICTURE_SETS > 0
+; `OP_PICTURE_ERASE_SET`: the slot at `[code_ptr], y` taken down if it shows
+; a common picture of the set after it; Y past both. **A picture's number is
+; the whole game's in RM2k**, and a set's slots are its own —the converter
+; counts them from the top for each set—, so a body that erases a number
+; names it once for each set that shows it, and only the one up goes: the
+; slot may hold another set's picture, or the map's own. Zounds' notebook
+; erases its selector and notes from common event 39, which shows nothing
+; and is called by 40, whose set is not 41's, which showed them: until
+; 2026-12-15 those erases were compiled to nothing, and the selector stayed
+; on the map after the notebook closed. In FAR4, where every cartridge has
+; room: FAR3 has little left on Zounds'. A8.
+.pushseg
+.segment "FAR4"
+.proc picc_erase_set
+.a8
+.i16
+    lda [code_ptr], y           ; the slot
+    iny
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda f:PIC_IMG, x
+    cmp #PIC_NONE
+    beq other
+    cmp #$80
+    bcc other                   ; the map's own
+    phx                         ; its entry: `picc_entry_x`, in FAR3
+    rep #$20
+.a16
+    and #$007F
+    asl a
+    asl a
+    asl a
+    asl a                       ; PICTURE_ENTRY bytes each
+    clc
+    adc #PICTURE_COMMON
+    tax
+    sep #$20
+.a8
+    lda f:picture_data + PICC_ENTRY_SET, x
+    plx
+    cmp [code_ptr], y           ; the set
+    bne other
+    lda #PIC_NONE
+    sta f:PIC_IMG, x
+    lda #0
+    sta f:PIC_R_STEPS, x        ; and its ramp, as `pic_erase`
+other:
+    iny
+    rtl
+.endproc
+.popseg
+.endif
+
 ; PICC_SET's tiles, from its first, to go up to the loaded map's place for
 ; them.
 .proc picc_start

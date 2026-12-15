@@ -558,6 +558,14 @@ bytecode! {
     /// cartridge where no `ChangeActorFace` does assembles none of it. See
     /// `change_face` in the runtime's `actor_faces.s`.
     OP_ACTOR_FACE = 0x5F (place: byte, face: byte);
+
+    /// `ErasePicture` of a common event's small picture: `slot` taken down
+    /// if what it shows is a picture of common set `set`, and left alone if
+    /// it is the map's own or another set's. A number is the whole game's
+    /// in RM2k, and each set counts its slots of its own, so a body names a
+    /// number once for each set that shows it. See `picc_erase_set` in the
+    /// runtime's `picture_common.s`.
+    OP_PICTURE_ERASE_SET = 0x60 (slot: byte, set: byte);
 }
 
 /// `OP_VEIL`'s kinds: the veil up at its place, moving to it, or down.

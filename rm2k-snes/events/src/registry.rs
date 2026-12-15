@@ -466,6 +466,10 @@ pub struct Pictures {
     /// compiled without a map —see [`CommonPicture`]—: in the registry of a
     /// body, those of its set. Looked up after the map's own.
     pub common: Vec<CommonPicture>,
+    /// And in a body's, the other sets' —see [`Pictures::of_set`]—: what an
+    /// `ErasePicture` of a number some other set shows takes down too, if
+    /// that set's is the one up. A number is the whole game's in RM2k.
+    pub other_sets: Vec<CommonPicture>,
     /// The pictures of `table`, by their image, that go with the map though
     /// their `ShowPicture` says the screen: each one the part of a drawing
     /// whose rest the map carries —see `map_pictures` in
@@ -525,6 +529,7 @@ impl Pictures {
             tinted: Vec::new(),
             translucent: Vec::new(),
             common: Vec::new(),
+            other_sets: Vec::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
             veil: None,
@@ -532,15 +537,17 @@ impl Pictures {
     }
 
     /// The registry a body of `set` is compiled with: the same but for the
-    /// common pictures, which are only that set's —none without a set—.
+    /// common pictures, which are only that set's —none without a set—;
+    /// the other sets' go to `other_sets`, for its erases.
     pub fn of_set(&self, set: Option<usize>) -> Pictures {
+        let (common, other_sets) = self
+            .common
+            .iter()
+            .cloned()
+            .partition(|c| Some(c.set) == set);
         Pictures {
-            common: self
-                .common
-                .iter()
-                .filter(|c| Some(c.set) == set)
-                .cloned()
-                .collect(),
+            common,
+            other_sets,
             // The veil is the map's, and a body runs on any map.
             veil: None,
             ..self.clone()
