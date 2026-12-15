@@ -1329,7 +1329,8 @@ word:
 ; that die in the same turn are erased one after the other.
 ;
 ; RM2k makes it disappear with a fade; here it goes all at once, in the
-; frames it takes to upload.
+; frames it takes to upload: the book's divergence "A dead enemy goes at
+; once, without fading out".
 .proc scene_tick
 .a8
 .i16
