@@ -38,7 +38,7 @@ fn used_days_ago(path: &Path, days: u32) {
 /// half written goes whatever its age; and the lock and the sweep's own
 /// date are not entries. A hard link a build keeps frees no bytes.
 #[test]
-fn a_sweep_takes_what_nobody_used_in_two_weeks() {
+fn a_sweep_takes_what_nobody_used_in_four_days() {
     let dir = scratch("sweep");
     assert!(cache::store(&dir, "stages", "old", b"12345"));
     assert!(cache::store(&dir, "stages", "recent", b"x"));
