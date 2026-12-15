@@ -7644,13 +7644,6 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
         // Commands 30 and 31 would take it down to 1.
         return cannot();
     }
-    if p[2] != 0 {
-        ctx.lose(
-            cmd,
-            "route-repeat-dropped",
-            "the forced route runs once instead of repeating",
-        );
-    }
     let mut path: Vec<i64> = Vec::new();
     // Whether the cursor is between a `begin_jump` and its `end_jump`. Inside
     // a jump the commands are not run: `BeginMoveRouteJump` only **adds up**
@@ -7901,7 +7894,12 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
         // for in `ProceedWithMovement`.
         return Ok(vec![]);
     }
-    let mut out = vec![OP_ROUTE, target, p[1] as u8, path.len() as u8];
+    // "Repeat" rides in the frequency's top bit: the ROM walks the route lap
+    // after lap and `ProceedWithMovement` waits for the first, as RPG_RT's
+    // `move_route_finished`. Until 2026-12-15 it was dropped and the route
+    // ran once.
+    let frequency = p[1] as u8 | if p[2] != 0 { ROUTE_REPEATS } else { 0 };
+    let mut out = vec![OP_ROUTE, target, frequency, path.len() as u8];
     for v in path {
         out.push(byte(v)?);
     }
@@ -8880,10 +8878,26 @@ mod tests {
     }
 
     #[test]
+    fn a_repeating_route_says_so_in_its_frequency() {
+        let route = |repeat: i32| {
+            losses_on_a_map(
+                &Game::default(),
+                &[cmd(MOVE_EVENT, &[ROUTE_HERO as i32, 6, repeat, 0, 1], "")],
+            )
+        };
+        let (once, losses) = route(0);
+        assert_eq!(once.unwrap()[..4], [OP_ROUTE, 0, 6, 1]);
+        assert!(losses.is_empty());
+        let (repeats, losses) = route(1);
+        assert_eq!(repeats.unwrap()[..4], [OP_ROUTE, 0, 6 | ROUTE_REPEATS, 1]);
+        assert!(losses.is_empty(), "{losses:?}");
+    }
+
+    #[test]
     fn what_is_compiled_with_less_is_noted_where_it_is() {
         let route = cmd(
             MOVE_EVENT,
-            &[ROUTE_HERO as i32, route::FREQUENCY, 1, 0, 0],
+            &[ROUTE_HERO as i32, route::FREQUENCY, 0, 0, 40],
             "",
         );
         let (code, losses) = losses_on_a_map(&Game::default(), &[inn_song(), route]);
@@ -8894,7 +8908,7 @@ mod tests {
             kinds,
             [
                 ("system-bgm-not-changed", Some(0)),
-                ("route-repeat-dropped", Some(1))
+                ("route-transparency-all-or-nothing", Some(1))
             ]
         );
         let json = losses[0].to_json();

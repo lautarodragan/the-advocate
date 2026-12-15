@@ -1,0 +1,135 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Pacer",
+      "x": 4,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Director",
+      "x": 10,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                1,
+                8,
+                1,
+                0,
+                1,
+                1,
+                3,
+                3
+              ]
+            },
+            {
+              "code": "ProceedWithMovement"
+            },
+            {
+              "code": "ControlVars",
+              "parameters": [
+                0,
+                2187,
+                2187,
+                0,
+                0,
+                1,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Walker",
+      "x": 14,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                10001,
+                8,
+                1,
+                0,
+                2,
+                0
+              ]
+            },
+            {
+              "code": "ProceedWithMovement"
+            },
+            {
+              "code": "ControlVars",
+              "parameters": [
+                0,
+                2188,
+                2188,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                30
+              ]
+            },
+            {
+              "code": "HaltAllMovement"
+            },
+            {
+              "code": "ProceedWithMovement"
+            },
+            {
+              "code": "ControlVars",
+              "parameters": [
+                0,
+                2189,
+                2189,
+                0,
+                0,
+                1,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

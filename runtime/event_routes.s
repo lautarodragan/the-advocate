@@ -109,6 +109,15 @@ reused:
     and #$FE                    ; the forced one overrides the page's, if there was one
     ora #$04                    ; and what is blocked is skipped
     sta route_ev + 18, x
+    lda route_ev + 12, x        ; and whether it repeats, with no lap walked
+    and #<~(ROUTE_EV_REPEATS | ROUTE_EV_LAPPED)
+    sta route_ev + 12, x
+    lda f:route_repeat_op
+    beq once
+    lda route_ev + 12, x
+    ora #ROUTE_EV_REPEATS
+    sta route_ev + 12, x
+once:
     ; The pointer to the first command: the code's plus however far Y had gone.
     ; The sum does not carry anything into the bank byte because the map's code
     ; block fits whole in one —the converter's bank layout guarantees it,
@@ -325,10 +334,12 @@ no_negative:
     lda route_ev + 5, x
     cmp route_ev + 4, x
     bcc with_commands
-    lda route_ev + 18, x        ; no commands: only the repeating page one
-    and #$03                    ; keeps waiting
+    lda route_ev + 18, x        ; no commands: only a repeating one keeps
+    and #$03                    ; waiting, the page's
     cmp #$03
-    bne still_moving
+    beq with_commands
+    jsr forced_repeats          ; or a forced one
+    beq still_moving
 with_commands:
     jsl f:walk_after_step + FAST ; `after_step`, or a random walker's own
     sta route_ev + 9, x
@@ -392,10 +403,24 @@ other_command:
     ; same frame, and only once per frame —`UpdateMoveRoute`'s `current_index ==
     ; start_index`—; and a forced one that ends on an event with its own move route
     ; gives it back its own, from the start.
+    ;
+    ; A forced one that repeats goes back to the start the same way, and its
+    ; first lap is walked: `SetMoveRouteFinished(true)`, which is all
+    ; `ProceedWithMovement` waits for. Reloaded once this frame, it waits for
+    ; the next one, and is not given back to its page.
     lda route_ev + 18, x
     and #$23
     cmp #$03
-    bne no_repeats
+    beq repeats
+    jsr forced_repeats
+    beq no_repeats
+    lda route_ev + 18, x
+    and #$20
+    bne frozen                  ; already reloaded this frame
+    lda route_ev + 12, x
+    ora #ROUTE_EV_LAPPED
+    sta route_ev + 12, x
+repeats:
     stz route_ev + 5, x
     lda route_ev + 18, x
     ora #$20
@@ -871,6 +896,23 @@ no_blocked:
     beq ready
     jsl f:walk_stepped + FAST
 ready:
+    rts
+.endproc
+
+; Whether the slot X points to walks a forced route that repeats: A nonzero,
+; with Z, if it does. A page's own route that took the slot back does not,
+; whatever its flags kept.
+.proc forced_repeats
+.a8
+.i16
+    lda route_ev + 18, x
+    and #$01
+    bne no                      ; the page's own
+    lda route_ev + 12, x
+    and #ROUTE_EV_REPEATS
+    rts
+no:
+    lda #0
     rts
 .endproc
 

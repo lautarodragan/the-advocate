@@ -35,6 +35,10 @@ bytecode! {
 
     OP_PARTY = 0x05 (operation: byte, actor: byte);
 
+    /// A forced `MoveEvent`: whom, the frequency —with [`ROUTE_REPEATS`] in
+    /// its top bit when the route repeats— and the commands. See
+    /// `compile_route` in the event compiler and `op_route` in the
+    /// runtime's `interpreter_movement.s`.
     OP_ROUTE = 0x06 (target: byte, frequency: byte, length: count byte)
         repeated commands (order: byte);
 
@@ -582,6 +586,11 @@ bytecode! {
     /// `op_if_decision_key` in the runtime's `interpreter_conditions.s`.
     OP_IF_DECISION_KEY = 0x61 (destination: word);
 }
+
+/// Or'ed into `OP_ROUTE`'s frequency: the route repeats, lap after lap,
+/// until another one or a `HaltAllMovement` replaces it. The runtime's
+/// `ROUTE_OP_REPEATS`. The frequency goes up to 8, so the bit is free.
+pub const ROUTE_REPEATS: u8 = 0x80;
 
 /// `OP_VEIL`'s kinds: the veil up at its place, moving to it, or down.
 pub const VEIL_SHOW: u8 = 0;
