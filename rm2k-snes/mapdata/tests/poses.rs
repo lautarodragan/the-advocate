@@ -2,7 +2,7 @@
 //! show, and the build stops when a row could ask for one it left out.
 
 use rm2k_snes_mapdata::record::{self, poses, requested, stand_in, NpcRow};
-use rm2k_snes_mapdata::request::{self, Bank, Map, Maps};
+use rm2k_snes_mapdata::request::{self, Map, Maps};
 use std::collections::BTreeSet;
 use std::path::Path;
 use wally::answer::Cache;
@@ -18,12 +18,7 @@ fn showing(map: &mut Map, charset: &str, shows: &[i64]) {
     let sprite = map.sprite.as_mut().unwrap();
     for bank in &mut sprite.banks {
         if bank.charset() == charset {
-            *bank = Bank::Shows(
-                bank.charset().to_string(),
-                bank.index(),
-                bank.poses().to_vec(),
-                Some(shows.to_vec()),
-            );
+            bank.3 = shows.to_vec();
         }
     }
 }

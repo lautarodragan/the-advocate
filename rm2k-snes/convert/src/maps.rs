@@ -1993,11 +1993,11 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         // those, joined over the maps.
         let shows = shows.iter().map(|&p| i64::from(p)).collect();
         let data = file(&written, poses)?.clone();
-        banks.push(request::Bank::Shows(
+        banks.push(request::Bank(
             charset.clone(),
             i64::from(*index),
             data,
-            Some(shows),
+            shows,
         ));
     }
     let mut sprite = crate::emit::sprite(s, sprite_tiles, banks);

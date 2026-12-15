@@ -896,45 +896,32 @@ pub struct Sprite {
 }
 
 /// A character's twelve poses, `[CharSet, index, the poses in hex, which
-/// of them the map can show]`. Without the fourth, or null, all twelve.
+/// of them the map can show]`.
 #[derive(Serialize, Deserialize, Clone, Debug)]
-#[serde(untagged)]
-pub enum Bank {
-    Shows(
-        String,
-        i64,
-        #[serde(with = "hex")] Vec<u8>,
-        Option<Vec<i64>>,
-    ),
-    All(String, i64, #[serde(with = "hex")] Vec<u8>),
-}
+pub struct Bank(
+    pub String,
+    pub i64,
+    #[serde(with = "hex")] pub Vec<u8>,
+    pub Vec<i64>,
+);
 
 impl Bank {
     pub fn charset(&self) -> &str {
-        match self {
-            Bank::Shows(c, ..) | Bank::All(c, ..) => c,
-        }
+        &self.0
     }
 
     pub fn index(&self) -> i64 {
-        match self {
-            Bank::Shows(_, i, ..) | Bank::All(_, i, _) => *i,
-        }
+        self.1
     }
 
     /// Its twelve poses' tiles.
     pub fn poses(&self) -> &[u8] {
-        match self {
-            Bank::Shows(_, _, h, _) | Bank::All(_, _, h) => h,
-        }
+        &self.2
     }
 
     /// Which of the twelve poses the map can show.
     pub fn shows(&self) -> std::collections::BTreeSet<usize> {
-        match self {
-            Bank::Shows(_, _, _, Some(p)) => p.iter().map(|&p| p as usize).collect(),
-            _ => (0..12).collect(),
-        }
+        self.3.iter().map(|&p| p as usize).collect()
     }
 }
 
