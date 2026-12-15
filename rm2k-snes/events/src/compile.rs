@@ -7718,7 +7718,31 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
     if p.len() < 4 {
         return cannot();
     }
-    let target = target_of(p[0] as i64, map_events)?;
+    // An event the map does not have is nobody, and the command is skipped:
+    // `CommandMoveEvent` asks `GetCharacter`, which gives null and a
+    // warning, and goes on. Vampires Dawn moves events 18 on map 58 and 26,
+    // 43 and 44 on map 224, which those maps do not have, and until
+    // 2026-12-15 the page was left out for it. "This event" after a jump to
+    // another map is nobody too. A vehicle still does not compile: it is
+    // somebody in RM2k, and the ROM has none.
+    let who = p[0] as i64;
+    let vehicle = (ROUTE_HERO + 1..ROUTE_THIS_EVENT).contains(&who);
+    if !vehicle && who != ROUTE_HERO {
+        if map_events.is_some_and(|m| m.route_target(who).is_none()) {
+            let whom = if who == ROUTE_THIS_EVENT {
+                "this event".to_string()
+            } else {
+                format!("event {who}")
+            };
+            ctx.lose(
+                cmd,
+                "move-skipped",
+                format!("{whom} is not on the map, and its route is skipped, as RM2k does"),
+            );
+            return Ok(vec![]);
+        }
+    }
+    let target = target_of(who, map_events)?;
     if !(route::FREQUENCY_MIN..=route::FREQUENCY).contains(&p[1]) {
         // 1 does not fit in the ROM's wait byte.
         return cannot();
@@ -11116,6 +11140,25 @@ mod tests {
     }
 
     #[test]
+    fn a_move_event_on_an_event_the_map_does_not_have_is_skipped() {
+        // Vampires Dawn's map 58, event 17: a `MoveEvent` on event 18, which
+        // the map does not have. RM2k's `GetCharacter` gives null and the
+        // command does nothing; the rest of the page goes on. A vehicle is
+        // somebody, and still does not compile.
+        let game = Game::default();
+        let route = |who: i32| cmd(MOVE_EVENT, &[who, 8, 0, 0, 2], "");
+        let on = cmd(CONTROL_SWITCHES, &[0, 7, 7, 0], "");
+        let (code, losses) = losses_on_a_map(&game, &[route(18), on.clone()]);
+        assert_eq!(code, Some(vec![OP_SWITCH, 7, 0, 1, OP_DONE]));
+        assert!(
+            losses.iter().any(|l| l.kind == "move-skipped"),
+            "{losses:?}"
+        );
+        let (code, _) = losses_on_a_map(&game, &[route(10002), on]);
+        assert_eq!(code, None, "a vehicle");
+    }
+
+    #[test]
     fn store_event_id_carries_the_map_s_ids_by_index() {
         // Ib's map 20, event 11: the id of the event at (12, 8) into
         // variable 36. The console knows its events by index, so the map's
@@ -14353,12 +14396,12 @@ mod tests {
                 me.clone(),
                 &[jump(7), route(ROUTE_THIS_EVENT as i32)]
             )),
-            None,
-            "this event is nobody there"
+            Some(vec![]),
+            "this event is nobody there, and its route is skipped"
         );
         assert_eq!(
             targets(compile(me.clone(), &[jump(8), route(9)])),
-            None,
+            Some(vec![]),
             "map 8 is not known"
         );
     }
