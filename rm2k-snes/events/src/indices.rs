@@ -75,7 +75,7 @@ pub fn command_variables(commands: &[Command]) -> BTreeSet<i32> {
             continue;
         }
         window_text = false;
-        if code == CONTROL_VARS && p.len() >= 7 {
+        if code == CONTROL_VARS && p.len() >= 6 {
             if p[0] == 0 {
                 ids.insert(p[1]);
             } else if p[0] == 1 {

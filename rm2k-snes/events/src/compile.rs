@@ -2139,7 +2139,7 @@ fn recalled_destination(
 fn note_constant(cmd: &Command, constants: &mut HashMap<i64, i64>) {
     let p = &cmd.parameters;
     let v = |i: usize| p[i] as i64;
-    if cmd.code == CONTROL_VARS && p.len() >= 7 {
+    if cmd.code == CONTROL_VARS && p.len() >= 6 {
         let (first, last) = if v(0) == 0 {
             (v(1), v(1))
         } else {
@@ -6721,9 +6721,22 @@ fn command(
             // `[how it is chosen, from, to, operation, operand kind, a, b]`.
             // One variable at a time and nothing else: ranges and indirect are
             // used by no page of the game.
-            if n < 7 {
+            //
+            // **Six parameters are enough for an operand that reads one**:
+            // RM2k's editor writes seven always, but easyrpg's
+            // `CommandControlVariables` reads `parameters[6]` only for the
+            // operands that have a second number —random, item, actor,
+            // character—, so a constant, a variable or "other" with six runs
+            // there, and a dump written by hand or by another tool has them.
+            // Until 2026-12-15 the page was left out for it.
+            let reads_b = matches!(
+                p.get(4).map(|&k| k as i64),
+                Some(VAR_RANDOM | VAR_ITEM | VAR_ACTOR | VAR_CHARACTER)
+            );
+            if n < 6 || (n < 7 && reads_b) {
                 return cannot();
             }
+            let q = |i: usize| -> i64 { p.get(i).map_or(0, |&v| v as i64) };
             if q(0) != 0 {
                 return cannot();
             }
@@ -10967,6 +10980,37 @@ mod tests {
             Some(vec![OP_VAR, 5, 0, 0x80, 7, 2, 0, 0, 0, OP_DONE])
         );
         assert_eq!(one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 7, 3, 0], "")), None);
+    }
+
+    #[test]
+    fn a_control_vars_with_six_parameters_compiles_if_its_operand_reads_one() {
+        // easyrpg's `CommandControlVariables` reads `parameters[6]` only for
+        // a random number, an item, an actor and a character: a constant, a
+        // variable or "other" with six runs as with seven. The test game's
+        // troop 11 had two, and both pages were left out.
+        let game = Game::default();
+        let one = |c: Command| compile_with(&game, &[c]).unwrap();
+        for operand in [[0, 3], [1, 48], [7, 2]] {
+            let six = [0, 48, 48, 0, operand[0], operand[1]];
+            let seven = [0, 48, 48, 0, operand[0], operand[1], 0];
+            assert!(one(cmd(CONTROL_VARS, &seven, "")).is_some());
+            assert_eq!(
+                one(cmd(CONTROL_VARS, &six, "")),
+                one(cmd(CONTROL_VARS, &seven, "")),
+                "{six:?}"
+            );
+        }
+        for operand in [[3, 1], [4, 1], [5, 1], [6, 10001]] {
+            let six = [0, 48, 48, 0, operand[0], operand[1]];
+            assert_eq!(one(cmd(CONTROL_VARS, &six, "")), None, "{six:?}");
+        }
+        assert_eq!(one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 0], "")), None);
+        // And the sweep gives its variable a slot.
+        let six = cmd(CONTROL_VARS, &[0, 48, 48, 0, 1, 49], "");
+        assert_eq!(
+            crate::indices::command_variables(&[six]),
+            BTreeSet::from([48, 49])
+        );
     }
 
     #[test]

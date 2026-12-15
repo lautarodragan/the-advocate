@@ -22,6 +22,11 @@ of the three does not add up. And the hum, met all the time, runs once a
 turn and not again within it, which A Blurred Line's version checked by
 turning a switch on by hand.
 
+The first page's `ControlVars` carries **six** parameters, not the seven
+RM2k's editor writes: a constant reads only the sixth, as easyrpg's
+`CommandControlVariables` does, and a dump written by hand or by another
+tool has them. Until 2026-12-15 the compiler left the page out for it.
+
 It was A Blurred Line's, with Talan's Detect Aura and Absorb Aura against
 its troop 121, until 2026-11-30.
 """
