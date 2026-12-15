@@ -10,10 +10,12 @@ use rm2k_snes_battle::db::Db;
 use rm2k_snes_battle::rules::{skill_usable, usable_in_battle};
 use std::path::Path;
 
-/// Skill 9 targets one enemy; skill 2 is a switch one; skill 7 a teleport.
+/// Skill 9 targets one enemy; skill 2 is a switch one; skill 7 a teleport,
+/// and skill 12 an escape.
 const NORMAL: i32 = 9;
 const SWITCH: i32 = 2;
 const TELEPORT: i32 = 7;
+const ESCAPE: i32 = 12;
 
 fn db() -> Db {
     Db::from_dump(
@@ -48,9 +50,15 @@ fn a_normal_skill_is_usable_whatever_its_occasion_flags_say() {
 }
 
 #[test]
-fn a_teleport_skill_is_never_usable_in_battle() {
+fn a_teleport_or_escape_skill_is_listed_and_never_usable_in_battle() {
+    // RM2k 2000's `Window_Skill::CheckInclude` takes every skill the actor
+    // knows in battle, and `Algo::IsSkillUsable` says no to both types
+    // there: Zounds' Teleport is in its party's battle list, grey.
     let db = db();
-    let s = db.skill(TELEPORT).unwrap();
-    assert_eq!(s.r#type, SkillType::Teleport);
-    assert!(!usable_in_battle(s));
+    for (skill, kind) in [(TELEPORT, SkillType::Teleport), (ESCAPE, SkillType::Escape)] {
+        let s = db.skill(skill).unwrap();
+        assert_eq!(s.r#type, kind);
+        assert!(skill_usable(s), "skill {skill} has to be in the list, grey");
+        assert!(!usable_in_battle(s));
+    }
 }

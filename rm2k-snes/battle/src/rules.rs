@@ -7,7 +7,9 @@
 //! is cut is declared where it is cut**: an enemy action the battle does not
 //! do drops out of the list instead of being done wrong.
 
-use crate::db::{self, Db, ITEM_MEDICINE, ITEM_SPECIAL, SKILL_NORMAL, SKILL_SWITCH};
+use crate::db::{
+    self, Db, ITEM_MEDICINE, ITEM_SPECIAL, SKILL_ESCAPE, SKILL_NORMAL, SKILL_SWITCH, SKILL_TELEPORT,
+};
 use crate::fail::{Bad, Result};
 use ditto::schema::{Actor, Item, Skill};
 use rm2k_rules::actor;
@@ -45,13 +47,17 @@ pub fn param_of(actor: &Actor, which: &str, level: Option<i64>) -> Result<i64> {
         .ok_or_else(|| Bad::new(format!("there is no level {level} in a curve")))
 }
 
-/// Whether this battle knows how to offer this skill: of type `normal` or
-/// `switch` —`teleport` and `escape` do not exist here, and `subskill` is
-/// RM2k3's—, and with a cost of two digits, which is what the list writes.
-/// All five scopes are in. Offering it is not letting it be chosen: see
-/// [`usable_in_battle`].
+/// Whether this battle knows how to offer this skill: of any of RM2k 2000's
+/// four types —`subskill` is RM2k3's, listed under a command of its own—,
+/// and with a cost of two digits, which is what the list writes. All five
+/// scopes are in. RM2k 2000's `Window_Skill::CheckInclude` takes every skill
+/// the actor knows in battle, so a `teleport` or `escape` one is there too,
+/// grey: offering it is not letting it be chosen, see [`usable_in_battle`].
 pub fn skill_usable(skill: &Skill) -> bool {
-    matches!(skill.r#type.to_i32(), SKILL_NORMAL | SKILL_SWITCH) && skill.sp_cost <= 99
+    matches!(
+        skill.r#type.to_i32(),
+        SKILL_NORMAL | SKILL_TELEPORT | SKILL_ESCAPE | SKILL_SWITCH
+    ) && skill.sp_cost <= 99
 }
 
 /// Whether the battle lets it be chosen at all, whoever uses it and with

@@ -30,6 +30,8 @@ pub const ITEM_SPECIAL: i32 = 9;
 
 /// `lcf::rpg::Skill::Type`.
 pub const SKILL_NORMAL: i32 = 0;
+pub const SKILL_TELEPORT: i32 = 1;
+pub const SKILL_ESCAPE: i32 = 2;
 pub const SKILL_SWITCH: i32 = 3;
 
 /// `lcf::rpg::Skill::Scope`. `Algo::SkillTargetsEnemies` is "enemy or
