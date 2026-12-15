@@ -267,13 +267,15 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         every.push(game.map(*id)?);
     }
     let every_refs: Vec<&GameMap> = every.iter().collect();
+    // Every command of the cartridge, which the sweeps of `scan` look at.
+    let everything = scan::Commands {
+        maps: &every_refs,
+        common_events: &game.db.common_events,
+        extra: &file_commands,
+    };
     // Whether the message window keeps an entry for a box's ink, before
     // anything asks the screens for its colours.
-    game.text_ink = scan::types_a_colour(
-        every_refs.iter().copied(),
-        &game.db.common_events,
-        &file_commands,
-    );
+    game.text_ink = scan::types_a_colour(everything);
 
     // **The indices go before anything that compiles a page**: without the
     // variables' slots no `ControlVars` compiled in that pass, and the
@@ -440,12 +442,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             }
         }
     }
-    let others_dressed = scan::others_dressed(
-        every_refs.iter().copied(),
-        &game.db.common_events,
-        &file_commands,
-        &leaders,
-    );
+    let others_dressed = scan::others_dressed(everything, &leaders);
     // Which maps carry the timer digits, which cost a sprite palette: the
     // ones the timer can be running in. With `--no-timer`, only the maps
     // where a case that touches it runs. A map without digits doesn't draw
@@ -491,7 +488,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         join(&timer_maps, " ")
     );
     // If some map sets rain, all of them carry the drops.
-    let with_rain = scan::has_rain(every_refs.iter().copied(), &file_commands);
+    let with_rain = scan::has_rain(everything);
     // And where it can rain, which is fewer: what a drop drawn with a colour
     // not its own costs a map is weighed only there.
     let rain_maps: BTreeSet<i32> = if with_rain {
@@ -514,13 +511,9 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     }
     // And the sandstorm's grains, where it can blow. A common event or a
     // test page that starts one can run on any map: then all of them.
-    let sand_maps: Option<BTreeSet<i32>> = if !scan::has_sandstorm(
-        every_refs.iter().copied(),
-        &game.db.common_events,
-        &file_commands,
-    ) {
+    let sand_maps: Option<BTreeSet<i32>> = if !scan::has_sandstorm(everything) {
         None
-    } else if scan::has_sandstorm([], &game.db.common_events, &file_commands) {
+    } else if scan::has_sandstorm(everything.without_maps()) {
         Some(order.iter().copied().collect())
     } else {
         Some(scan::sandstorm_reach(
@@ -2027,34 +2020,18 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         vblank_probe: options.vblank_probe,
         // Whether some `Teleport` asks for a facing, which the runtime
         // assembles only then: see `scan::teleports_with_a_facing`.
-        teleport_facing: scan::teleports_with_a_facing(
-            every_refs.iter().copied(),
-            &game.db.common_events,
-            &file_commands,
-        ),
+        teleport_facing: scan::teleports_with_a_facing(everything),
         // Whether some `MessageOptions` takes the window's background away,
         // which bakes the maps' layers above for it: see
         // `scan::transparent_messages`.
-        transparent_messages: scan::transparent_messages(
-            every_refs.iter().copied(),
-            &game.db.common_events,
-            &file_commands,
-        ),
+        transparent_messages: scan::transparent_messages(everything),
         // How many windows the game's `ShowWindow`s name, which the runtime
         // keeps a slot for each: see `scan::window_slots`.
-        window_slots: scan::window_slots(
-            every_refs.iter().copied(),
-            &game.db.common_events,
-            &file_commands,
-        ),
+        window_slots: scan::window_slots(everything),
         // Whether one is a list, with the System's cursor: the cartridge
         // carries the cursor's pieces and the code that draws them only
         // then.
-        window_lists: scan::window_lists(
-            every_refs.iter().copied(),
-            &game.db.common_events,
-            &file_commands,
-        ),
+        window_lists: scan::window_lists(everything),
         // And whether a System tiles a pattern under them: see
         // `Compiler::window_background_tiles`.
         window_pattern: window_answer.pattern,

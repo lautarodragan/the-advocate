@@ -65,35 +65,58 @@ fn party_change(cmd: &Command) -> Option<(i32, i32)> {
         .then(|| (p[0], p[2]))
 }
 
-/// Whether some page of these maps sets rain: then every map of the ROM
-/// carries the drops, because the weather persists across map changes.
-/// `extra` are the commands of the test pages.
-pub fn has_rain<'a>(maps: impl IntoIterator<Item = &'a GameMap>, extra: &[Command]) -> bool {
-    let rains =
-        |c: &Command| c.code == WEATHER_EFFECTS && c.parameters.first() == Some(&WEATHER_RAIN);
-    extra.iter().any(rains) || maps.into_iter().any(|m| m.all_commands().any(rains))
+/// The commands the sweeps below look at: the pages of the cartridge's
+/// maps, the common events' and `extra`, the test pages'. Over every page,
+/// whether it compiles or not.
+#[derive(Clone, Copy)]
+pub struct Commands<'a> {
+    pub maps: &'a [&'a GameMap],
+    pub common_events: &'a BTreeMap<i32, Vec<Command>>,
+    pub extra: &'a [Command],
 }
 
-/// The graphics a `ChangeSpriteAssociation` of these maps, of the common
-/// events or of `extra` gives, but only to actors that are not in
-/// `leaders`: the hero can never show them, since the console draws the
-/// leader's. Every map's graphics table carries them all the same —see
-/// `associations` in rm2k-snes-events—, so this is what tells them apart:
-/// a map whose leaders have no graphic keeps the hero's block of the
-/// sprite bank only for the graphics he can take (`hero_takes` in Wally's
-/// request). Over every page, whether it compiles or not, as
-/// `associations` does.
-pub fn others_dressed<'a>(
-    maps: impl IntoIterator<Item = &'a GameMap>,
-    common_events: &BTreeMap<i32, Vec<Command>>,
-    extra: &[Command],
-    leaders: &[i32],
-) -> BTreeSet<(String, i64)> {
+impl<'a> Commands<'a> {
+    /// The test pages' and the maps', without the common events.
+    fn pages(self) -> impl Iterator<Item = &'a Command> {
+        self.extra
+            .iter()
+            .chain(self.maps.iter().copied().flat_map(GameMap::all_commands))
+    }
+
+    /// Every one of them.
+    fn all(self) -> impl Iterator<Item = &'a Command> {
+        self.pages().chain(self.common_events.values().flatten())
+    }
+
+    /// The same without the maps' pages: what can run on any map.
+    pub fn without_maps(self) -> Commands<'a> {
+        Commands { maps: &[], ..self }
+    }
+}
+
+/// Whether some page of these maps or of the test pages sets rain: then
+/// every map of the ROM carries the drops, because the weather persists
+/// across map changes. Not the common events'.
+pub fn has_rain(commands: Commands) -> bool {
+    commands
+        .pages()
+        .any(|c| c.code == WEATHER_EFFECTS && c.parameters.first() == Some(&WEATHER_RAIN))
+}
+
+/// The graphics a `ChangeSpriteAssociation` of these commands gives, but
+/// only to actors that are not in `leaders`: the hero can never show them,
+/// since the console draws the leader's. Every map's graphics table carries
+/// them all the same —see `associations` in rm2k-snes-events—, so this is
+/// what tells them apart: a map whose leaders have no graphic keeps the
+/// hero's block of the sprite bank only for the graphics he can take
+/// (`hero_takes` in Wally's request). Over every page, whether it compiles
+/// or not, as `associations` does.
+pub fn others_dressed(commands: Commands, leaders: &[i32]) -> BTreeSet<(String, i64)> {
     let mut others = BTreeSet::new();
     let mut leads = BTreeSet::new();
-    let mut note = |c: &Command| {
+    for c in commands.all() {
         if c.code != CHANGE_SPRITE_ASSOCIATION || c.parameters.len() < 2 {
-            return;
+            continue;
         }
         let pair = (c.string.clone(), c.parameters[1] as i64);
         if leaders.contains(&c.parameters[0]) {
@@ -101,81 +124,54 @@ pub fn others_dressed<'a>(
         } else {
             others.insert(pair);
         }
-    };
-    extra.iter().for_each(&mut note);
-    common_events.values().flatten().for_each(&mut note);
-    for map in maps {
-        map.all_commands().for_each(&mut note);
     }
     others.retain(|pair| !leads.contains(pair));
     others
 }
 
-/// Whether some page of these maps, of the common events or of `extra`
-/// starts a sandstorm: then every map carries its grains, as with the
-/// rain, and the runtime assembles the sandstorm —see `sandstorm.s`—.
-pub fn has_sandstorm<'a>(
-    maps: impl IntoIterator<Item = &'a GameMap>,
-    common_events: &BTreeMap<i32, Vec<Command>>,
-    extra: &[Command],
-) -> bool {
-    let storms =
-        |c: &Command| c.code == WEATHER_EFFECTS && c.parameters.first() == Some(&WEATHER_SAND);
-    extra.iter().any(storms)
-        || common_events.values().flatten().any(storms)
-        || maps.into_iter().any(|m| m.all_commands().any(storms))
+/// Whether some page of these commands starts a sandstorm: then every map
+/// carries its grains, as with the rain, and the runtime assembles the
+/// sandstorm —see `sandstorm.s`—.
+pub fn has_sandstorm(commands: Commands) -> bool {
+    commands
+        .all()
+        .any(|c| c.code == WEATHER_EFFECTS && c.parameters.first() == Some(&WEATHER_SAND))
 }
 
-/// Whether some `Teleport` of these maps, of the common events or of `extra`
-/// asks for a facing —RPG Maker 2003's fourth parameter—: then the runtime
-/// assembles `OP_TELEPORT_FACING`, which without it ends the page. The
-/// question is the compiler's own, so the two cannot disagree: see
-/// `teleport_facing` in rm2k-snes-events. Over every page, whether it
-/// compiles or not: one more than needed only costs the runtime its bytes.
-pub fn teleports_with_a_facing<'a>(
-    maps: impl IntoIterator<Item = &'a GameMap>,
-    common_events: &BTreeMap<i32, Vec<Command>>,
-    extra: &[Command],
-) -> bool {
+/// Whether some `Teleport` of these commands asks for a facing —RPG Maker
+/// 2003's fourth parameter—: then the runtime assembles
+/// `OP_TELEPORT_FACING`, which without it ends the page. The question is
+/// the compiler's own, so the two cannot disagree: see `teleport_facing` in
+/// rm2k-snes-events. Over every page, whether it compiles or not: one more
+/// than needed only costs the runtime its bytes.
+pub fn teleports_with_a_facing(commands: Commands) -> bool {
     use rm2k_snes_events::compile::teleport_facing;
-    let faces = |c: &Command| c.code == TELEPORT && teleport_facing(&c.parameters).is_some();
-    extra.iter().any(faces)
-        || common_events.values().flatten().any(faces)
-        || maps.into_iter().any(|m| m.all_commands().any(faces))
+    commands
+        .all()
+        .any(|c| c.code == TELEPORT && teleport_facing(&c.parameters).is_some())
 }
 
-/// Whether some `MessageOptions` of these maps, of the common events or of
-/// `extra` takes the window's background away —its first parameter at
-/// 1—: then the emission bakes every map with a layer above for a message
-/// over it, see `layer_text` in rm2k-snes-mapdata. Over every page,
-/// whether it compiles or not, as the others here.
-pub fn transparent_messages<'a>(
-    maps: impl IntoIterator<Item = &'a GameMap>,
-    common_events: &BTreeMap<i32, Vec<Command>>,
-    extra: &[Command],
-) -> bool {
-    let bare = |c: &Command| c.code == MESSAGE_OPTIONS && c.parameters.first() == Some(&1);
-    extra.iter().any(bare)
-        || common_events.values().flatten().any(bare)
-        || maps.into_iter().any(|m| m.all_commands().any(bare))
+/// Whether some `MessageOptions` of these commands takes the window's
+/// background away —its first parameter at 1—: then the emission bakes
+/// every map with a layer above for a message over it, see `layer_text` in
+/// rm2k-snes-mapdata.
+pub fn transparent_messages(commands: Commands) -> bool {
+    commands
+        .all()
+        .any(|c| c.code == MESSAGE_OPTIONS && c.parameters.first() == Some(&1))
 }
 
-/// Whether some message box of the cartridge's maps, its common events or
-/// `extra` types a text colour other than 0, `\c[n]`: then the message
-/// window keeps an entry for the box's ink —see `inks` in
-/// rm2k-snes-screens' `message_window.rs`—, which a cartridge without one
-/// leaves to the maps. Line by line, as written: a colour is a colour in
-/// whichever box the reflow puts it.
-pub fn types_a_colour<'a>(
-    maps: impl IntoIterator<Item = &'a GameMap>,
-    common_events: &BTreeMap<i32, Vec<Command>>,
-    extra: &[Command],
-) -> bool {
+/// Whether some message box of these commands types a text colour other
+/// than 0, `\c[n]`: then the message window keeps an entry for the box's
+/// ink —see `inks` in rm2k-snes-screens' `message_window.rs`—, which a
+/// cartridge without one leaves to the maps. Line by line, as written: a
+/// colour is a colour in whichever box the reflow puts it.
+pub fn types_a_colour(commands: Commands) -> bool {
     use rm2k_snes_text::refit::{control_of, escape_tail, Control};
     // A comment's lines too: a `ShowWindow`'s text is composed with the
     // boxes' ink —see rm2k-snes-events' `windows`—, and a comment that is
     // not one only costs the window an entry.
-    let coloured = |c: &Command| {
+    commands.all().any(|c| {
         matches!(c.code, SHOW_MESSAGE | SHOW_MESSAGE_2 | COMMENT_2)
             && escape_tail(std::slice::from_ref(&c.string)).is_ok_and(|t| {
                 t.lines
@@ -183,55 +179,34 @@ pub fn types_a_colour<'a>(
                     .flat_map(|l| l.chars())
                     .any(|ch| matches!(control_of(ch), Some(Control::Colour(n)) if n > 0))
             })
-    };
-    extra.iter().any(coloured)
-        || common_events.values().flatten().any(coloured)
-        || maps.into_iter().any(|m| m.all_commands().any(coloured))
+    })
 }
 
-/// How many window ids the `ShowWindow`s of these maps, of the common
-/// events and of `extra` name —RPG Maker 2000 PLUS's, a comment that starts
-/// with `@window`, see rm2k-snes-events' `windows`—: the slots the runtime
-/// keeps, and none assembles `show_window.s`. Over every page, whether it
-/// compiles or not, as the others here; a directive written wrong is the
-/// compiler's to stop on.
-pub fn window_slots<'a>(
-    maps: impl IntoIterator<Item = &'a GameMap>,
-    common_events: &BTreeMap<i32, Vec<Command>>,
-    extra: &[Command],
-) -> usize {
+/// How many window ids the `ShowWindow`s of these commands name —RPG Maker
+/// 2000 PLUS's, a comment that starts with `@window`, see
+/// rm2k-snes-events' `windows`—: the slots the runtime keeps, and none
+/// assembles `show_window.s`. A directive written wrong is the compiler's
+/// to stop on.
+pub fn window_slots(commands: Commands) -> usize {
     use rm2k_snes_events::windows::{directive, Directive};
     let mut ids = BTreeSet::new();
-    let mut note = |c: &Command| {
-        if c.code == COMMENT {
-            if let Ok(Some(Directive::Show(w))) = directive(&c.string, &[]) {
-                ids.insert(w.id);
-            }
+    for c in commands.all().filter(|c| c.code == COMMENT) {
+        if let Ok(Some(Directive::Show(w))) = directive(&c.string, &[]) {
+            ids.insert(w.id);
         }
-    };
-    extra.iter().for_each(&mut note);
-    common_events.values().flatten().for_each(&mut note);
-    for m in maps {
-        m.all_commands().for_each(&mut note);
     }
     ids.len()
 }
 
-/// Whether some `ShowWindow` of these pages is a list, `cursor <variable>`:
-/// the cartridge carries the System's cursor for them only then.
-pub fn window_lists<'a>(
-    maps: impl IntoIterator<Item = &'a GameMap>,
-    common_events: &BTreeMap<i32, Vec<Command>>,
-    extra: &[Command],
-) -> bool {
+/// Whether some `ShowWindow` of these commands is a list, `cursor
+/// <variable>`: the cartridge carries the System's cursor for them only
+/// then.
+pub fn window_lists(commands: Commands) -> bool {
     use rm2k_snes_events::windows::{directive, Directive};
-    let list = |c: &Command| {
+    commands.all().any(|c| {
         c.code == COMMENT
             && matches!(directive(&c.string, &[]), Ok(Some(Directive::Show(w))) if w.cursor.is_some())
-    };
-    extra.iter().any(list)
-        || common_events.values().flatten().any(list)
-        || maps.into_iter().any(|m| m.all_commands().any(list))
+    })
 }
 
 /// The commands of each page that compiles, by its map, with a `CallEvent`
@@ -895,6 +870,19 @@ mod tests {
         }
     }
 
+    /// What the sweeps look at: these maps, common events and test pages.
+    fn sweep<'a>(
+        maps: &'a [&'a GameMap],
+        common_events: &'a BTreeMap<i32, Vec<Command>>,
+        extra: &'a [Command],
+    ) -> Commands<'a> {
+        Commands {
+            maps,
+            common_events,
+            extra,
+        }
+    }
+
     fn page(commands: Vec<Command>) -> Page {
         Page {
             id: 1,
@@ -1334,11 +1322,13 @@ mod tests {
                 cmd(CHANGE_EQUIPMENT, &[1, 1, 1, 4]),
             ]],
         );
-        assert!(!has_rain([&one], &[]));
-        assert!(has_rain(
-            [&one],
+        let none = BTreeMap::new();
+        assert!(!has_rain(sweep(&[&one], &none, &[])));
+        assert!(has_rain(sweep(
+            &[&one],
+            &none,
             &[cmd(WEATHER_EFFECTS, &[WEATHER_RAIN, 2])]
-        ));
+        )));
         // 451 is past the inventory, which goes up to `ITEMS_N`; and 5 is
         // not in the database —RM2k shows nothing for it—, like the weapon
         // an actor starts with in a game that deleted it.
@@ -1415,16 +1405,20 @@ mod tests {
     fn a_sandstorm_is_swept_over_the_maps_the_common_events_and_the_test_pages() {
         let none = BTreeMap::new();
         let rain = map(1, vec![vec![cmd(WEATHER_EFFECTS, &[WEATHER_RAIN, 2])]]);
-        assert!(!has_sandstorm([&rain], &none, &[]));
+        assert!(!has_sandstorm(sweep(&[&rain], &none, &[])));
         let storm = map(2, vec![vec![cmd(WEATHER_EFFECTS, &[WEATHER_SAND, 2])]]);
-        assert!(has_sandstorm([&rain, &storm], &none, &[]));
+        assert!(has_sandstorm(sweep(&[&rain, &storm], &none, &[])));
+        assert!(!has_sandstorm(
+            sweep(&[&rain, &storm], &none, &[]).without_maps()
+        ));
         let common = BTreeMap::from([(7, vec![cmd(WEATHER_EFFECTS, &[WEATHER_SAND, 0])])]);
-        assert!(has_sandstorm([&rain], &common, &[]));
-        assert!(has_sandstorm(
-            [&rain],
+        assert!(has_sandstorm(sweep(&[&rain], &common, &[])));
+        assert!(has_sandstorm(sweep(&[&rain], &common, &[]).without_maps()));
+        assert!(has_sandstorm(sweep(
+            &[&rain],
             &none,
             &[cmd(WEATHER_EFFECTS, &[WEATHER_SAND, 1])]
-        ));
+        )));
     }
 
     #[test]
@@ -1437,13 +1431,13 @@ mod tests {
         let field = map(1, vec![vec![dress(1, "Mask", 0), dress(2, "Coat", 3)]]);
         let common = BTreeMap::from([(4, vec![dress(3, "Mask", 0), dress(3, "Cape", 1)])]);
         // Actor 1 leads: the mask is his, whoever else wears it too.
-        let others = others_dressed([&field], &common, &[], &[1]);
+        let others = others_dressed(sweep(&[&field], &common, &[]), &[1]);
         assert_eq!(
             others,
             BTreeSet::from([("Cape".to_string(), 1), ("Coat".to_string(), 3)])
         );
         // A test page dressing actor 2, who leads there too.
-        let others = others_dressed([&field], &none, &[dress(2, "Coat", 3)], &[1, 2]);
+        let others = others_dressed(sweep(&[&field], &none, &[dress(2, "Coat", 3)]), &[1, 2]);
         assert!(others.is_empty(), "{others:?}");
     }
 
