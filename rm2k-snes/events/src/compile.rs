@@ -8984,7 +8984,7 @@ mod tests {
         // 52 bytes.
         let on = cmd(CONTROL_SWITCHES, &[0, 11, 11, 0], "");
         let mut long = vec![jump.clone()];
-        long.extend(std::iter::repeat(on.clone()).take(13));
+        long.extend(std::iter::repeat_n(on.clone(), 13));
         assert_eq!(on_a_map(&long).unwrap()[7], 0);
         long.truncate(12);
         assert_eq!(on_a_map(&long).unwrap()[7], 45);
