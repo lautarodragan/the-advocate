@@ -1249,10 +1249,14 @@ pub fn judged_page(
     // texts: it does not run, so it loses nothing.
     let lost = ctx.losses.mark();
     // A page starts not knowing which face the last one left: see
-    // `Ctx::face`. A body pasted into it —depth above zero— goes on with the
-    // page's.
+    // `Ctx::face`; or knowing it has none, one the player or an autostart
+    // starts and nothing calls —see `MapEvents::faceless`—. A body pasted
+    // into it —depth above zero— goes on with the page's.
     if depth == 0 {
-        ctx.face = None;
+        ctx.face = map_events
+            .as_ref()
+            .is_some_and(|m| m.faceless)
+            .then_some(false);
     }
     // And whether it already jumped to another map, the same: a page starts
     // where it is, a body pasted into it goes on from the caller's, and what
@@ -8459,7 +8463,7 @@ mod tests {
             ..Default::default()
         };
         let none = Indices::default();
-        let lines_of = |indices: &Indices, commands: &[Command]| -> Vec<u8> {
+        let lines_of = |indices: &Indices, commands: &[Command], faceless: bool| -> Vec<u8> {
             let sound = SoundSettings::default();
             let mut messages = Messages::new(1, Window::columns(39, 4));
             let mut ctx = Ctx {
@@ -8480,7 +8484,12 @@ mod tests {
                 jump: None,
                 decision_key: None,
             };
-            let code = compile_page(&mut ctx, commands, None, 0, 0)
+            let map = crate::game::Map {
+                id: 5,
+                events: Vec::new(),
+            };
+            let me = faceless.then(|| MapEvents::new(&map, None).starting_faceless(true));
+            let code = compile_page(&mut ctx, commands, me, 0, 0)
                 .unwrap()
                 .unwrap();
             // The lines of each box opened, from its header's low bits.
@@ -8501,23 +8510,36 @@ mod tests {
         };
         let long = "a".repeat(30); // 180 px: one line whole, two with a face
         let box_ = cmd(SHOW_MESSAGE, &[], &long);
-        assert_eq!(lines_of(&none, std::slice::from_ref(&box_)), [1]);
+        assert_eq!(lines_of(&none, std::slice::from_ref(&box_), false), [1]);
         assert_eq!(
-            lines_of(&faces, std::slice::from_ref(&box_)),
+            lines_of(&faces, std::slice::from_ref(&box_), false),
             [2],
             "the page does not say, and the game shows faces"
         );
+        // But a page the player or an autostart starts, which nothing calls,
+        // starts with no face on the console: the whole line, as RPG_RT.
+        assert_eq!(lines_of(&faces, std::slice::from_ref(&box_), true), [1]);
         assert_eq!(
             lines_of(
                 &faces,
-                &[cmd(CHANGE_FACE_GRAPHIC, &[0, 0, 0], "Jack"), box_.clone()]
+                &[cmd(CHANGE_FACE_GRAPHIC, &[0, 0, 0], "Jack"), box_.clone()],
+                true
             ),
             [2]
         );
         assert_eq!(
             lines_of(
                 &faces,
-                &[cmd(CHANGE_FACE_GRAPHIC, &[0, 0, 0], ""), box_.clone()]
+                &[cmd(CHANGE_FACE_GRAPHIC, &[0, 0, 0], "Jack"), box_.clone()],
+                false
+            ),
+            [2]
+        );
+        assert_eq!(
+            lines_of(
+                &faces,
+                &[cmd(CHANGE_FACE_GRAPHIC, &[0, 0, 0], ""), box_.clone()],
+                false
             ),
             [1]
         );
