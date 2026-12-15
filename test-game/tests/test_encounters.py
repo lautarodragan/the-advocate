@@ -8,8 +8,10 @@ is the step's chance. The console precomputes the two numbers that come out
 of the steps —the step's chance in 1/65536, `ENC_BASE`, and at which
 accumulated count each row is crossed, `ENC_THR`—, so that a step is a
 shift and a comparison: see `encounter_steps` in `runtime/encounters.s`.
-Its randomness is its own, seeded with `ENC_SEED`, so the step a battle
-comes on is the same every run.
+Its randomness is its own, seeded with `ENC_SEED`: on which step a battle
+comes is its roll, which no test here expects —RM2k says only that it can
+come, and a new generator must not turn them red with nothing wrong—. How
+often, over many seeds, is `test_encounter_rates.py`'s.
 
 The places, all reached from the guide:
 
@@ -44,9 +46,11 @@ from play import go_home, go_to, playing, choose, boot
 STRIP = 38
 # The steps of the arena and of the strip, in `src/maps.json`.
 ARENA_STEPS = 8
-# On which step of the field the battle comes, walking up from the guide's
-# landing: frozen with the golden, as the seed makes it the same every run.
-ENCOUNTER_STEP = 8
+# On which step RM2k's table makes the field's battle certain, whatever the
+# roll: each step of a terrain of rate 100 adds 100 to the count, and at 1280
+# —the row of 160, times the arena's 8 steps— the chance of 1/8 is multiplied
+# by 8. The field is 19 rows tall above the guide's landing.
+CERTAIN_BY = 13
 # Generous: a step is 16 frames at the hero's speed, and the transition into
 # the battle takes some 170 more.
 CAP = 1200
@@ -90,17 +94,20 @@ def test_on_the_strip_the_first_step_is_a_battle(core):
         "on the first" % steps)
 
 
-def test_the_field_brings_a_battle_on_its_step(core):
-    """The field's battle, on the step the seed gives, and its screen: the
-    Wasps over the arena's backdrop, which the map's node names."""
+def test_the_field_brings_a_battle(core):
+    """The field's battle, on whichever step the roll gives it, and its
+    screen: the Wasps over the arena's backdrop, which the map's node
+    names. Until 2026-12-15 it had to come on step 8, the one our generator
+    gave when the golden was frozen; the screen does not depend on the
+    step."""
     sess = boot(core)
     go_to(sess, "Arena field")
     sess.until("control in the field", sess.has_control, 600)
     assert sess.map_() == ARENA
     steps = walk_into_a_battle(sess, "up", CAP)
-    assert steps == ENCOUNTER_STEP, (
-        "the field's battle came on step %d, and it came on %d when its "
-        "golden was frozen" % (steps, ENCOUNTER_STEP))
+    assert 1 <= steps <= CERTAIN_BY, (
+        "the field's battle came on step %d, and RM2k's table makes it "
+        "certain by step %d" % (steps, CERTAIN_BY))
     until_mode(sess, "COMMAND")
     sess.console.run(30)
     golden("encounter", sess.image(), core)
