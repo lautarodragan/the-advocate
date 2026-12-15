@@ -6975,9 +6975,9 @@ fn command(
         CHANGE_EVENT_LOCATION => {
             // Placing an event on a cell. It is `CommandChangeEventLocation`:
             // `MoveTo`, which sets the cell and leaves the step at zero, and
-            // nothing else —only RM2k3 touches the direction, and the game is
-            // RM2k—. The opening cutscene uses it six times to bring Core,
-            // Manta and the droid into the scene.
+            // nothing else but RM2k3's facing, below. ABL's opening cutscene
+            // uses it six times to bring Core, Manta and the droid into the
+            // scene.
             //
             // OP_PLACE: target (byte, as in OP_ROUTE: the event's index plus
             // one), x (word), y (word). Places the event on the cell and cuts
@@ -7035,6 +7035,33 @@ fn command(
             let mut out = vec![OP_PLACE, target];
             out.extend(word(q(2))?);
             out.extend(word(q(3))?);
+            // RPG Maker 2003's fifth parameter, the facing: 0 keeps it, 1 to
+            // 4 are up, right, down and left. `CommandChangeEventLocation`
+            // applies it only with the cell constant, as here, after
+            // `MoveTo`: `SetDirection` and `UpdateFacing`, which turn the
+            // event as a route's `face_*` does —a spinning one and one whose
+            // facing a route locked do not turn—. Until 2026-12-15 it was
+            // dropped, as RM2k has no such parameter: Zounds places four
+            // events facing a way, on its maps 13, 99, 144 and 160.
+            //
+            // It goes as a forced route of that one `face_*`, at frequency
+            // 8, which turns the event with no wait: the route machine is
+            // what turns an event, a still one too, and it costs the ROM
+            // nothing new. What differs from RPG_RT: the turn shows when
+            // the routes next run, the frame after, and the forced route
+            // takes the event's place —it ends one the event was walking,
+            // and its own route starts over after it, as after any
+            // `MoveEvent`—. None of Zounds' four walks a route.
+            let facing = p.get(4).copied().unwrap_or(0);
+            if (1..=4).contains(&facing) {
+                out.extend([
+                    OP_ROUTE,
+                    target,
+                    route::FREQUENCY as u8,
+                    1,
+                    (ROUTE_FACE_UP - 1 + facing) as u8,
+                ]);
+            }
             Ok(out)
         }
         TILE_SUBSTITUTION => {
@@ -9037,6 +9064,31 @@ mod tests {
             assert_eq!(
                 on_a_map(&[cmd(TELEPORT, parameters, "")]).unwrap(),
                 [OP_TELEPORT, 1, 0, 4, 0, 37, 0, 1, OP_DONE],
+                "{parameters:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn change_event_location_s_facing_turns_the_event_with_a_route() {
+        // RPG Maker 2003's fifth parameter, 1 to 4 up, right, down, left:
+        // after the place, a forced route of the one `face_*` at frequency
+        // 8, on the same event. Zounds' map 13 places its event 20 facing
+        // left.
+        for (rm2k, face) in [(1, 12), (2, 13), (3, 14), (4, 15)] {
+            let place = cmd(CHANGE_EVENT_LOCATION, &[10005, 0, 3, 4, rm2k], "");
+            assert_eq!(
+                as_the_only_event(&[place]).unwrap(),
+                [OP_PLACE, 1, 3, 0, 4, 0, OP_ROUTE, 1, 8, 1, face, OP_DONE],
+                "facing {rm2k}"
+            );
+        }
+        // 0 keeps it, and so does an RM2k one, which has no fifth: the bytes
+        // they always were.
+        for parameters in [&[10005, 0, 3, 4][..], &[10005, 0, 3, 4, 0]] {
+            assert_eq!(
+                as_the_only_event(&[cmd(CHANGE_EVENT_LOCATION, parameters, "")]).unwrap(),
+                [OP_PLACE, 1, 3, 0, 4, 0, OP_DONE],
                 "{parameters:?}"
             );
         }
