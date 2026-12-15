@@ -18,7 +18,8 @@ What is looked at:
   windows' seam too, at row 32.
 * **The cursor follows the variable**: the System's cursor is under the
   first line after the windows come up, and under the second after a
-  press down; the line it left is the pattern again.
+  press down, within `CURSOR_FRAMES` of the variable and with nothing of
+  the screen composed again; the line it left is the pattern again.
 * **Cancel takes the windows down**: the map's room is back, and the
   message window is the starting System's.
 
@@ -43,6 +44,8 @@ LINES = 4
 # The pattern's dot in screen cell (c, r): at (2c, 2r) of the cell, c and r
 # taken mod 4 —`System/Paper.png`—.
 PERIOD = 32
+# From the variable to the cursor on its new line, at most.
+CURSOR_FRAMES = 4
 
 
 def windows_up(sess, limit=600):
@@ -120,6 +123,21 @@ def test_a_list_follows_its_variable_over_a_pattern(core):
     sess.press("down")
     sess.until("the variable on the second line",
                lambda: sess.variable(CURSOR) == 2, 300)
+    # Its two lines only, straight to their tiles —`sw_cursor_fast`—: the
+    # cursor on the new one after a line's composing and its vblank, and
+    # nothing of the screen put up again. From a one-frame press, on both
+    # cores, the whole text again, read and put, took 15 frames to the
+    # cursor on its new line; this, 2, one of them with both lines lit
+    # (2026-12-15).
+    for frame in range(CURSOR_FRAMES + 1):
+        assert not sess.byte("SW_MAPDIRTY") and not sess.byte("SW_READ"), (
+            "the cursor's move composed the screen again, frame %d" % frame)
+        if lit(sess.image().convert("RGB"), 1, pattern):
+            break
+        sess.run(1)
+    else:
+        raise AssertionError("the cursor is not on the second line %d frames"
+                             " after the variable" % CURSOR_FRAMES)
     windows_up(sess)
     image = sess.image().convert("RGB")
     assert_the_pattern_goes_from_the_screen(image)

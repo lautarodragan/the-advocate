@@ -27,6 +27,18 @@
     jmp run_code::other
 .endproc
 
+; And a common picture's, by its set: `picc_erase_set` in picture_common.s.
+; A cartridge without common pictures never emits it, and does not pay
+; these seven bytes of bank 0: it ends the page, as a reserved one.
+.if ::PICTURE_SETS > 0
+.proc op_picture_erase_set
+    jsl f:picc_erase_set
+    jmp run_code::other
+.endproc
+.else
+op_picture_erase_set = page_ends
+.endif
+
 ; And the big one's two, in the background layer: see big_picture.s.
 ; `OP_PICTURE_ERASE` takes it down too, with its slot.
 .proc op_big_show
