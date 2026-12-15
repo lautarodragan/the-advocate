@@ -257,9 +257,8 @@ out:
 ; **The effect is the battle's**: `ba_skill_effect` and `ba_variance` over
 ; combatant 0's record, which only needs the user's attack and spirit
 ; —`eq_parameter`, as the battle reads them—, and the battle's randomness,
-; seeded as a battle seeds it if nothing has drawn from it yet. So
-; `field-skill` of `rm2k-snes-battle` gives the exact number, critical's
-; roll —always no— included. A fallen actor is one at 0 HP, and the other
+; seeded as a battle seeds it if nothing has drawn from it yet, with the
+; critical's roll —always no— before the variance, as in battle. A fallen actor is one at 0 HP, and the other
 ; conditions it cures go with `act_st_cure`, since 2026-11-01.
 .proc sk_heal_use
 .a8

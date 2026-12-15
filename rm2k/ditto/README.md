@@ -128,8 +128,10 @@ the tests that measure the round trip take one from the environment:
     DITTO_CORPUS=/path/to/a/game cargo test
 
 That directory is the one holding `RPG_RT.ldb`, `RPG_RT.lmt` and the `Map*.lmu`
-files. Without it, those tests **skip with a message** instead of failing: a
-missing corpus is not a defect of the code under test. The tests that need no
+files. Without it, those tests **fail, saying what is missing and how to give
+it**: one that passed without a game would look, in the summary, the same as
+one that read a whole game. Where there is no game to give, they are left
+out by name with `--skip`, as CI's workflow does. The tests that need no
 game —the defaults of the generated schema, for one— always run. `DITTO_ALL=1`
 makes the sample test cover every map.
 

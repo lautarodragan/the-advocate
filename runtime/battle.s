@@ -70,8 +70,8 @@ no_enters:
 .endproc
 
 ; A16 = n; returns with A16 = a number from 0 to n, inclusive. It is easyrpg's
-; `Rand::GetRandomNumber(0, n)` with our randomness: see `Rng::up_to` in
-; `rm2k-snes-battle`.
+; `Rand::GetRandomNumber(0, n)` with our randomness: `x mod (n + 1)` of the
+; next xorshift step.
 .proc ba_until
 .a16
 .i16
@@ -320,7 +320,7 @@ nothing:
 ; them in floating point and they do not add up to the integers they look
 ; like, so this does not add: it looks the result up in `crit_table`, at the
 ; actor's row and its best weapon's column. See `critical_percent` in
-; `rm2k-snes-battle`, which writes the table and is the model's too.
+; `rm2k-snes-battle`, which writes the table.
 ; Clobbers X, `BA_T0` and `BA_T1`.
 .proc ba_crit_of
 .a8
@@ -768,9 +768,9 @@ troop_list:
 ;
 ; easyrpg's `Normal::vExecute`: **three rolls in this order** —hit, critical
 ; and variance— and the critical one is rolled even if the chance is zero.
-; That order is the contract with `rm2k-snes-battle`: changing it on one
-; side throws the other side's randomness out of step and it does not show
-; until a hit comes out different.
+; That order is RM2k's: changing it throws the battle's randomness out of
+; step with what each roll is for, and it does not show until a hit comes
+; out different.
 ;
 ; The source in `BA_MWHO` and the target in `BA_MTGT`. Leaves the damage in
 ; `BA_MDMG`, with $FFFF if the hit missed, and lowers the target's HP.
@@ -874,8 +874,8 @@ agi_has:
     lda BA_S2
     asl a
     sta temp + 2                ; the divisor: twice the agility
-    ; Rounding up, which is what easyrpg's truncation on `100 - x` does:
-    ; see `hit_rate_by_agility` in `rm2k-snes-battle`.
+    ; Rounding up, which is what easyrpg's truncation on `100 - x` does
+    ; (`Algo::CalcNormalAttackToHit`).
     lda BA_S3
     clc
     adc temp + 2
@@ -1040,8 +1040,7 @@ killed:
 
 ; The enemies' actions: `CreateEnemyActions`. Each living one chooses what to
 ; do —`ba_enemy_action`— and then against whom, which is the order of
-; `MakeAttack` and `MakeSkillAction` and the contract with `enemy_actions`
-; in `rm2k-snes-battle`:
+; `MakeAttack` and `MakeSkillAction` in easyrpg's `enemyai.cpp`:
 ;
 ; * attacking, or a skill with `enemy` scope: a random living actor, **one
 ;   roll**;
@@ -1051,8 +1050,7 @@ killed:
 ;
 ; It goes before the execution order, which is how `SelectNextActor` calls
 ; it. If no living actor is left it stops and the remaining enemies are left
-; without an action, which is the model's `break`: without that the two sides
-; would roll a different number of times.
+; without an action: with nobody to aim at, they roll nothing.
 .proc ba_enemy_actions
 .a8
 .i16
@@ -1199,8 +1197,8 @@ ready:
     rts
 .endproc
 
-; What enemy A8 does: `enemy_action` in `rm2k-snes-battle`, which is
-; `SelectEnemyAiActionRpgRtCompat` with its list of `eacc_*`. Answers in A8
+; What enemy A8 does: easyrpg's `SelectEnemyAiActionRpgRtCompat`, with
+; the list of `eacc_*` —`actions_of_enemy` in `rm2k-snes-battle`—. Answers in A8
 ; the skill's `k`, `BA_EACC_ATTACK` or `BA_EACC_NOTHING`.
 ;
 ; 1. The possible ones are the attack and the skills its SP can pay for.

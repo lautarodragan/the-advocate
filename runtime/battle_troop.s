@@ -280,7 +280,7 @@ no_enemy:
     ; party**: `Game_Actors::GetActor` answers for anyone, but the HP of one
     ; who is not fighting live in `FAR_HP` without its maximum at hand, and
     ; the game's two pages that check this are Talan's in the Lazer Teeth
-    ; battle, where he is. `rm2k-snes-battle`'s `TroopPage` does the same.
+    ; battle, where he is.
     lda BA_COND + BA_COND_AMIN
     sta BA_PCT_MIN
     lda BA_COND + BA_COND_AMAX

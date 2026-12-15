@@ -87,9 +87,8 @@ have layers of their own, one folder each:
                  ceiling while it compiles it. The MSU-1 tracks, which
                  `advocate build` asks it for, are not a stage
       battle/    `rm2k-snes-battle`: the battle's tables —experience and
-                 level per actor, each map's random encounters—, its model
-                 and text screen, and the battle played turn by turn, which
-                 the model is built on; the converter calls it as a stage,
+                 level per actor, each map's random encounters—, and its
+                 model and text screen; the converter calls it as a stage,
                  and its README says what shape a stage has
       events/    `rm2k-snes-events`: the event compiler —a game's event
                  pages to the bytecode the ROM runs—; the converter calls

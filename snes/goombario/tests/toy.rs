@@ -1,5 +1,8 @@
 //! Each check, on toy programs assembled and linked here with `ca65` and
-//! `ld65`. Without them on the PATH these tests are skipped, saying so.
+//! `ld65`. Without them on the PATH these tests fail, saying what is missing
+//! and where it is built from: a test that passed without assembling anything
+//! would look, in the summary, the same as one that checked (taro's,
+//! 2026-12-05).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -24,8 +27,15 @@ SEGMENTS {
 
 const HEADER: &str = ".p816\n.smart\n.segment \"CODE\"\n.a8\n.i16\n";
 
-fn tool(name: &str) -> bool {
-    Command::new(name).arg("--version").output().is_ok()
+/// Fails, saying how to get it, when `name` is not on the PATH.
+fn tool(name: &str) {
+    if Command::new(name).arg("--version").output().is_err() {
+        panic!(
+            "{name} is not on the PATH: these tests assemble and link toy programs \
+             with cc65's ca65 and ld65. Build them from https://github.com/cc65/cc65 \
+             (`make bin`; CI's workflow pins the commit) and put its `bin/` on the PATH."
+        );
+    }
 }
 
 fn scratch(name: &str) -> PathBuf {
@@ -35,19 +45,16 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
-/// Assembles and links `source`, and lints it. None if `ca65` or `ld65` is
-/// missing.
-fn lint(name: &str, source: &str) -> Option<Vec<Report>> {
-    lint_annotated(name, source).map(|(reports, _, _)| reports)
+/// Assembles and links `source`, and lints it.
+fn lint(name: &str, source: &str) -> Vec<Report> {
+    lint_annotated(name, source).0
 }
 
 /// The same, and the annotations in the source with the ones that are
 /// wrong.
-fn lint_annotated(name: &str, source: &str) -> Option<(Vec<Report>, Vec<Annotation>, Vec<String>)> {
-    if !tool("ca65") || !tool("ld65") {
-        eprintln!("skipped: ca65 and ld65 are not on the PATH");
-        return None;
-    }
+fn lint_annotated(name: &str, source: &str) -> (Vec<Report>, Vec<Annotation>, Vec<String>) {
+    tool("ca65");
+    tool("ld65");
     let dir = scratch(name);
     // `main` is where the reset vector points: the walks start from it.
     let vectors = ".segment \"VECTORS\"\n.res 28\n.addr main\n.res 2\n";
@@ -85,7 +92,7 @@ fn lint_annotated(name: &str, source: &str) -> Option<(Vec<Report>, Vec<Annotati
     let (reports, _) = goombario::lint(&program, &dir);
     let (annotations, wrong) = goombario::annotations(&program, &dir, |_| true);
     let _ = std::fs::remove_dir_all(&dir);
-    Some((reports, annotations, wrong))
+    (reports, annotations, wrong)
 }
 
 fn found(reports: &[Report], check: Check) -> Vec<(String, String)> {
@@ -104,7 +111,7 @@ fn pair(routine: &str, text: &str) -> (String, String) {
 
 #[test]
 fn a_branch_on_what_a_pull_left() {
-    let Some(r) = lint(
+    let r = lint(
         "pull",
         r#"
 .proc main
@@ -151,9 +158,7 @@ done:
 :   rts
 .endproc
 "#,
-    ) else {
-        return;
-    };
+    );
     assert_eq!(
         found(&r, Check::PullBranch),
         vec![
@@ -165,7 +170,7 @@ done:
 
 #[test]
 fn a_routine_comes_back_the_way_it_was_entered() {
-    let Some(r) = lint(
+    let r = lint(
         "calls",
         r#"
 .proc main
@@ -202,9 +207,7 @@ fn a_routine_comes_back_the_way_it_was_entered() {
     rts
 .endproc
 "#,
-    ) else {
-        return;
-    };
+    );
     assert_eq!(
         found(&r, Check::CallReturn),
         vec![pair("far_with_rts", "rts"), pair("near_with_rtl", "rtl")]
@@ -213,7 +216,7 @@ fn a_routine_comes_back_the_way_it_was_entered() {
 
 #[test]
 fn what_a_routine_pushes_it_pulls() {
-    let Some(r) = lint(
+    let r = lint(
         "stack",
         r#"
 .proc main
@@ -278,9 +281,7 @@ each:
     rts
 .endproc
 "#,
-    ) else {
-        return;
-    };
+    );
     assert_eq!(
         found(&r, Check::Stack),
         vec![
@@ -293,7 +294,7 @@ each:
 
 #[test]
 fn widths_against_what_the_source_declares() {
-    let Some(r) = lint(
+    let r = lint(
         "widths",
         r#"
 .proc main
@@ -335,9 +336,7 @@ fn widths_against_what_the_source_declares() {
     rts
 .endproc
 "#,
-    ) else {
-        return;
-    };
+    );
     assert_eq!(
         found(&r, Check::Width),
         vec![pair("main", "jsr wants_wide"), pair("main", "lda #1")]
@@ -346,7 +345,7 @@ fn widths_against_what_the_source_declares() {
 
 #[test]
 fn widths_inside_a_macro_follow_its_body() {
-    let Some(r) = lint(
+    let r = lint(
         "macro",
         r#"
 .macro WIDEN
@@ -362,9 +361,7 @@ fn widths_inside_a_macro_follow_its_body() {
     stp
 .endproc
 "#,
-    ) else {
-        return;
-    };
+    );
     assert!(r.is_empty(), "{:?}", r);
 }
 
@@ -375,7 +372,7 @@ fn widths_inside_a_macro_follow_its_body() {
 /// branch's `.a8` (2026-11-20).
 #[test]
 fn widths_follow_the_branch_of_an_if_that_is_assembled() {
-    let Some(r) = lint(
+    let r = lint(
         "if-else",
         r#"
 SKIPPED = 0
@@ -401,9 +398,7 @@ TAKEN = 1
     stp
 .endproc
 "#,
-    ) else {
-        return;
-    };
+    );
     assert!(r.is_empty(), "{:?}", r);
 }
 
@@ -434,11 +429,7 @@ const ANNOTATED: &str = r#"
 .endproc
 "#;
 
-fn annotated(
-    name: &str,
-    one: &str,
-    two: &str,
-) -> Option<(Vec<Report>, Vec<Annotation>, Vec<String>)> {
+fn annotated(name: &str, one: &str, two: &str) -> (Vec<Report>, Vec<Annotation>, Vec<String>) {
     lint_annotated(
         name,
         &ANNOTATED
@@ -449,13 +440,11 @@ fn annotated(
 
 #[test]
 fn an_annotation_allows_its_line_or_the_next_with_code() {
-    let Some((r, list, wrong)) = annotated(
+    let (r, list, wrong) = annotated(
         "allow",
         "; goombario: pull-branch: the pulled value is the one it means",
         "; goombario: pull-branch: the same, from above",
-    ) else {
-        return;
-    };
+    );
     assert_eq!(found(&r, Check::PullBranch).len(), 2, "{:?}", r);
     assert!(wrong.is_empty(), "{:?}", wrong);
     let (left, unused) = goombario::apply_exceptions(r, &list);
@@ -465,13 +454,11 @@ fn an_annotation_allows_its_line_or_the_next_with_code() {
 
 #[test]
 fn an_annotation_without_its_why_is_wrong_and_allows_nothing() {
-    let Some((r, list, wrong)) = annotated(
+    let (r, list, wrong) = annotated(
         "allow-why",
         "; goombario: pull-branch:",
         "; goombario: pull-branch",
-    ) else {
-        return;
-    };
+    );
     assert_eq!(wrong.len(), 2, "{:?}", wrong);
     assert!(list.is_empty(), "{:?}", list);
     let (left, _) = goombario::apply_exceptions(r, &list);
@@ -480,13 +467,11 @@ fn an_annotation_without_its_why_is_wrong_and_allows_nothing() {
 
 #[test]
 fn an_annotation_for_another_check_allows_nothing_and_is_said() {
-    let Some((r, list, wrong)) = annotated(
+    let (r, list, wrong) = annotated(
         "allow-other",
         "; goombario: stack: not this check",
         "; nothing",
-    ) else {
-        return;
-    };
+    );
     assert!(wrong.is_empty(), "{:?}", wrong);
     let (left, unused) = goombario::apply_exceptions(r, &list);
     assert_eq!(
@@ -500,15 +485,13 @@ fn an_annotation_for_another_check_allows_nothing_and_is_said() {
 #[test]
 fn an_annotation_that_allows_nothing_is_said() {
     // On `nop`, which nothing flags.
-    let Some((r, list, wrong)) = lint_annotated(
+    let (r, list, wrong) = lint_annotated(
         "allow-stale",
         &ANNOTATED
             .replace("    nop\n:   rts\n.endproc\n.proc two", "    nop                 ; goombario: pull-branch: stale\n:   rts\n.endproc\n.proc two")
             .replace("ANNOTATION_ONE", "; goombario: pull-branch: why")
             .replace("ANNOTATION_TWO", "; goombario: pull-branch: why"),
-    ) else {
-        return;
-    };
+    );
     assert!(wrong.is_empty(), "{:?}", wrong);
     let (left, unused) = goombario::apply_exceptions(r, &list);
     assert!(left.is_empty(), "{:?}", left);
@@ -520,7 +503,7 @@ fn an_annotation_that_allows_nothing_is_said() {
 fn data_without_a_type_in_the_debug_file_is_not_code() {
     // `.res` and `.dword` get no type in the debug file. Read as code, three
     // zeros are a `brk` and a half, and the `.dword` a `jsl` to `wrong`.
-    let Some(r) = lint(
+    let r = lint(
         "data",
         r#"
 .proc main
@@ -534,9 +517,7 @@ fn data_without_a_type_in_the_debug_file_is_not_code() {
     rts
 .endproc
 "#,
-    ) else {
-        return;
-    };
+    );
     assert!(r.is_empty(), "{:?}", r);
 }
 
@@ -559,7 +540,7 @@ fn a_return_address_pushed_by_the_routine_is_a_jump() {
     // here— and jumping. Neither return is `far`'s, and the walk goes on
     // after `back`: the `lda #1` there is assembled for A8 and `near`
     // leaves A16, which only a walk that came back would see.
-    let Some(r) = lint(
+    let r = lint(
         "pushed-return",
         r#"
 .proc main
@@ -600,9 +581,7 @@ back:
     rtl
 .endproc
 "#,
-    ) else {
-        return;
-    };
+    );
     assert_eq!(found(&r, Check::CallReturn), vec![]);
     assert_eq!(found(&r, Check::Stack), vec![pair("leaves_one", "rtl")]);
     assert_eq!(found(&r, Check::Width), vec![pair("far", "lda #1")]);
@@ -616,7 +595,7 @@ fn a_routine_that_drops_its_return_address_returns_from_its_caller() {
     // caller entered with `jsl`, or with a byte of its own still pushed, is
     // wrong, and the finding goes on its call; and two bytes off a `jsl` are
     // not its return address.
-    let Some(r) = lint(
+    let r = lint(
         "drop",
         r#"
 .proc main
@@ -686,9 +665,7 @@ mine:
     jml near_rts
 .endproc
 "#,
-    ) else {
-        return;
-    };
+    );
     assert_eq!(
         found(&r, Check::CallReturn),
         vec![pair("entered_long", "jsl hook")]
@@ -704,7 +681,7 @@ fn an_annotation_on_a_line_this_program_does_not_assemble_is_not_judged() {
     // A program that assembles a routine only in some builds: where it does
     // not, its annotations have no finding to allow, and are not stale for
     // that. One on a line that never assembles anything still is.
-    let Some((r, list, wrong)) = lint_annotated(
+    let (r, list, wrong) = lint_annotated(
         "allow-unassembled",
         r#"
 .proc main
@@ -722,9 +699,7 @@ fn an_annotation_on_a_line_this_program_does_not_assemble_is_not_judged() {
     ; goombario: pull-branch: on a directive, which is never code
 .a8
 "#,
-    ) else {
-        return;
-    };
+    );
     assert!(r.is_empty(), "{:?}", r);
     assert!(wrong.is_empty(), "{:?}", wrong);
     let (_, unused) = goombario::apply_exceptions(r, &list);

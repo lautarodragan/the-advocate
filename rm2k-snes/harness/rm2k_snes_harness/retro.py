@@ -85,10 +85,17 @@ PIXEL_FORMATS = {0: "0RGB1555", 1: "XRGB8888", 2: "RGB565"}
 POWER_ON_STATES = {"Snes9x"}
 
 # The cores that are told not to draw the frames nobody is going to look
-# at: see `Console.run`. Only the measured one; another core that asks
+# at: see `Console.run`. Only the measured ones; another core that asks
 # `ENV_GET_AUDIO_VIDEO_ENABLE` —mesen-s, Mesen2— is told to draw every
 # frame until somebody measures that skipping changes nothing in it.
-SKIPS_DRAWING = {"Snes9x"}
+#
+# bsnes asks only with `cores/bsnes-frame-skip.patch`, beside this package:
+# drawing is some two fifths of a frame of its fast PPU. Its accurate PPU
+# —the audited core's `ACCURATE`— draws every frame whatever it is told, and
+# a bsnes without the patch never asks, so both keep drawing. What its fast
+# PPU keeps only on drawn frames —the mosaic counter, and the sprites' range
+# and time over flags of `$213E`— no game of ours reads.
+SKIPS_DRAWING = {"Snes9x", "bsnes"}
 
 
 # The lines the project compares. Each core returns the height it wants
@@ -286,6 +293,9 @@ class Console:
         # Frames run, counted by `run` and not by the video callback, which
         # a frame run without drawing does not call.
         self.frame_count = 0
+        # And the frames the core drew: what tells a core that skips from
+        # one that was told to and drew anyway.
+        self.frames_drawn = 0
         self.held = set()
         self.audio = bytearray()
         # Whether the frame that starts is drawn, and whether the last one
@@ -559,12 +569,15 @@ class Console:
         return False
 
     def _on_video(self, data, w, h, pitch):
-        # snes9x's is not copied here: almost no frame is read, and copying
-        # every one was 2% of a suite. It draws into `GFX.Screen`, which
-        # stays as it is until the next frame drawn, so `frame` copies it
+        # snes9x's and bsnes's are not copied here: almost no frame is read,
+        # and copying every one was 2% of a suite. snes9x draws into
+        # `GFX.Screen` and bsnes's libretro target into its `videoOut`, which
+        # stay as they are until the next frame drawn, so `frame` copies it
         # then. The rest are copied now, because nobody measured where they
         # leave it. A repeated frame arrives with data set to NULL, and the
         # previous one holds.
+        if data:
+            self.frames_drawn += 1
         if data and self._skips:
             self._shown = (data, w, h, pitch)
         elif data:
@@ -615,8 +628,9 @@ class Console:
         frontend say, frame by frame, whether to draw
         —`ENV_GET_AUDIO_VIDEO_ENABLE`—, and what a frame does to the console
         does not depend on whether it is drawn: `test_retro.py` holds it, and
-        the goldens too. A core that does not ask —bsnes— draws every frame,
-        as always, and then `draw` changes nothing.
+        the goldens too; bsnes asks too, with `bsnes-frame-skip.patch`. A
+        core that does not ask draws every frame, as always, and then `draw`
+        changes nothing.
 
         `draw=False` is for whoever knows nobody is going to look at these
         frames —a clock that is still not on the tick it was asked for—;

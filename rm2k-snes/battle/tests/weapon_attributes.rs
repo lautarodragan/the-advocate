@@ -4,9 +4,7 @@
 //! carries them: each test gives the weapon and the skill what it needs.
 
 use rm2k_snes_battle::db::Db;
-use rm2k_snes_battle::rules::{weapon_attributes_asked, weapons_allow};
-use rm2k_snes_battle::simulate::{Battle, Combatant, Command, BATTLE_SEED, COMMAND_SKILL};
-use std::collections::BTreeMap;
+use rm2k_snes_battle::rules::{initial_equipment, weapon_attributes_asked, weapons_allow};
 use std::path::Path;
 
 const SWORD: usize = 0;
@@ -32,7 +30,7 @@ fn set(of: &[usize]) -> Vec<bool> {
 }
 
 fn equipment(db: &Db) -> Vec<i32> {
-    let e = Combatant::actor(db, 1, None, None).unwrap().equipment;
+    let e = initial_equipment(db.actor(1).unwrap());
     assert_eq!(e[0], WEAPON, "the test game's actor 1 holds item 7");
     e
 }
@@ -66,35 +64,4 @@ fn a_flame_skill_and_a_barrier_ask_for_nothing() {
     s.attribute_effects = set(&[SWORD]);
     s.affect_attr_defence = true;
     assert!(weapons_allow(&db, db.skill(SKILL).unwrap(), &e).unwrap());
-}
-
-#[test]
-fn the_battle_refuses_an_order_for_a_grey_one() {
-    let mut db = db();
-    db.skills.get_mut(&SKILL).unwrap().attribute_effects = set(&[SWORD]);
-    let fight = |db: &Db| {
-        let mut actor = Combatant::actor(db, 1, None, None).unwrap();
-        actor.sp = actor.sp_max;
-        let enemy = Combatant::enemy(db, 1, 0, false).unwrap();
-        let mut battle = Battle::new(
-            vec![actor],
-            vec![enemy],
-            BATTLE_SEED,
-            Vec::new(),
-            BTreeMap::new(),
-        );
-        battle.start(db).unwrap();
-        battle.play_turn(
-            db,
-            &[Command {
-                command: COMMAND_SKILL,
-                what: SKILL as i64,
-                target: 0,
-            }],
-        )
-    };
-    let refused = fight(&db).unwrap_err();
-    assert!(format!("{refused:?}").contains("weapons"), "{refused:?}");
-    db.items.get_mut(&WEAPON).unwrap().attribute_set = set(&[SWORD]);
-    fight(&db).unwrap();
 }

@@ -794,8 +794,8 @@ nothing:
 ; whoever chooses it chooses it for everybody: the commands the ones before
 ; it gave are forgotten, and an item one of them chose —which is spent on
 ; choosing it— goes back to the inventory. The message goes first, as in
-; RM2k: see `ba_start_turn`. `rm2k-snes-battle` plays it as a turn with no
-; commands, so that only the enemies go into the execution order, as here.
+; RM2k: see `ba_start_turn`. It is a turn with no commands, so that only the
+; enemies go into the execution order, as in RM2k.
 .proc ba_flee_failed
 .a8
 .i16

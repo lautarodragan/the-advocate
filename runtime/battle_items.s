@@ -6,8 +6,7 @@
 ; medicines that recover HP, since 2026-09-26 the ones that revive a fallen
 ; actor, and since 2026-10-04 the ones that recover SP. What goes in the list
 ; and how much it heals is not decided here but in `rm2k-snes-battle`, by
-; `item_usable_in_battle` and `item_effect`, which is the model the battle
-; tests use to predict the exact HP and SP; the converter emits the result in
+; `item_usable_in_battle`, and the item's database; the converter emits it in
 ; `item_battle`, `item_heal_rate`, `item_heal_hp`, `item_heal_sp_rate`,
 ; `item_heal_sp` and `item_medicine`, which is the same one `medicine_use`
 ; uses.
@@ -415,7 +414,7 @@ if:
 ; coming, the item is spent anyway and does whatever `vExecute` does with it
 ; as it is now.
 ;
-; It is `item_effect` of `rm2k-snes-battle`, branch by branch:
+; It is easyrpg's `Item::vExecute`, branch by branch:
 ;
 ; * standing and `ko_only`: nothing, `SetIsSuccess` with no effect;
 ; * standing: the heal from `ba_item_heal` and the SP from `ba_item_sp`;

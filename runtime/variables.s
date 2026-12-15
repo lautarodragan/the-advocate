@@ -321,9 +321,8 @@ less:
 .endproc
 
 ; The xorshift step: x ^= x << 7; x ^= x >> 9; x ^= x << 8. Returns with the
-; new value in a 16-bit A, and M at sixteen. The same step is
-; `next_random` in rm2k-snes-battle's `simulate.rs`. Uses `temp + 2` as
-; scratch: its
+; new value in a 16-bit A, and M at sixteen. The battle draws from the same
+; step, with its own seed, `BATTLE_SEED`. Uses `temp + 2` as scratch: its
 ; caller —`op_var`— has not loaded it yet.
 .proc random_next
 .a8

@@ -3,8 +3,7 @@
 ; --- executing a skill ----------------------------------------------------
 ;
 ; `Game_BattleAlgorithm::Skill::vStart` and `vExecute`. **The order in which
-; it consumes randomness is the contract with `use_skill` in
-; `rm2k-snes-battle`**: a switch skill finishes before any roll;
+; it consumes randomness is RM2k's**: a switch skill finishes before any roll;
 ; then comes the critical, which is always rolled even if the chance is zero;
 ; then the variance; and then one roll against the hit rate for each thing the
 ; skill affects, in the order HP, SP, attack, defense, spirit and agility.
@@ -719,8 +718,8 @@ no_sp:
     ; "!IsPositive() && !IsSuccess() && (affect_hp || affect_sp)": one that
     ; targets enemies and did nothing to the HP or the SP it touches has
     ; failed, and `vExecute` returns: neither the parameters nor the
-    ; attribute ranks are rolled or applied —as `skill_rolls` in
-    ; rm2k-snes-battle's simulate.rs—, and the failure's line is written.
+    ; attribute ranks are rolled or applied, and the failure's line is
+    ; written.
     lda BA_S3
     and #$43
     cmp #$41
@@ -840,7 +839,6 @@ succeeded:
 ; `ProcessBattleActionParamEffects`—, or the failure's when it did nothing.
 ; `ba_skill_one` leaves them here while it executes, and `ba_execute` shows
 ; them one message each, after the using one: see `result` in `ba_message`.
-; The model says the same lines, `results` in rm2k-snes-battle's answer.
 ;
 ; One entry per line: whom, what —`BA_RES_*`— and the number. A target gets
 ; six at most, the HP and the SP and the four parameters.
@@ -904,10 +902,10 @@ full:
 ;
 ; `Game_BattleAlgorithm::Skill` with what this port knows how to do. What each
 ; actor knows at the start, how much it costs and how much it does **is not
-; decided here**: it comes from `skills_of`, the skill's `sp_cost` and
-; `skill_effect` in `rm2k-snes-battle`, which is the model with which
-; `abl/tests/rpgmaker/test_battle.py`, in the-advocate-ports, predicts the exact number, and the
-; converter emits it in `skill_pair_*` and `skill_*`. What it knows **now** is
+; decided here**: it comes from the actor's learning table, the skill's
+; `sp_cost` and its power, rates and variance, which the converter emits in
+; `skill_pair_*` and `skill_*`; `ba_skill_effect` is `Algo::CalcSkillEffect`
+; on them. What it knows **now** is
 ; `FAR_SKILL`, which `ChangeSkills` changes.
 
 ; A8 = the LDB actor number of combatant `BA_ACTOR`. It is what indexes

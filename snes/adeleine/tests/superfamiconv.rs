@@ -10,8 +10,10 @@
 //! reason—.
 //!
 //! SuperFamiconv is <https://github.com/Optiroc/SuperFamiconv>, a separate
-//! program and not a dependency: without `superfamiconv` on the PATH these
-//! tests are skipped with a message. Its answer is checked before it is
+//! program and not a dependency of Adeleine's: without `superfamiconv` on the
+//! PATH these tests fail, saying where it is built from —a test that passed
+//! without its referee would look, in the summary, the same as one that
+//! compared (taro's, 2026-12-05)—. Its answer is checked before it is
 //! believed: every palette has to start with colour zero and hold exactly
 //! the picture's colours, so a referee that dropped or merged one would be
 //! caught here and not counted as a win.
@@ -200,11 +202,19 @@ fn hex(c: Color) -> String {
     format!("{:02x}{:02x}{:02x}", widen(c[0]), widen(c[1]), widen(c[2]))
 }
 
-fn on_path(name: &str) -> bool {
-    Command::new(name)
+/// Fails, saying how to get it, when SuperFamiconv is not on the PATH.
+fn referee_on_path() {
+    let found = Command::new("superfamiconv")
         .arg("--version")
         .output()
-        .is_ok_and(|o| o.status.success())
+        .is_ok_and(|o| o.status.success());
+    assert!(
+        found,
+        "superfamiconv is not on the PATH: these tests hold try_pack against it. \
+         It is built from https://github.com/Optiroc/SuperFamiconv at the tag \
+         CI's workflow pins, `cargo install --locked --git \
+         https://github.com/Optiroc/SuperFamiconv --tag <that tag>`."
+    );
 }
 
 fn scratch(name: &str) -> PathBuf {
@@ -339,10 +349,7 @@ fn seeds() -> u64 {
 
 #[test]
 fn superfamiconv_never_packs_tighter_than_try_pack() {
-    if !on_path("superfamiconv") {
-        eprintln!("skipped: superfamiconv is not on the PATH");
-        return;
-    }
+    referee_on_path();
     let dir = scratch("tighter");
     let known: BTreeMap<u64, &str> = KNOWN
         .iter()
@@ -378,10 +385,7 @@ fn superfamiconv_never_packs_tighter_than_try_pack() {
 /// depth would show up as a packing difference.
 #[test]
 fn superfamiconv_sees_the_same_fifteen_bit_colours() {
-    if !on_path("superfamiconv") {
-        eprintln!("skipped: superfamiconv is not on the PATH");
-        return;
-    }
+    referee_on_path();
     let dir = scratch("depth");
     let zero = [0, 0, 0];
     let tiles = (1..32u8)
@@ -404,10 +408,7 @@ fn superfamiconv_sees_the_same_fifteen_bit_colours() {
 #[test]
 #[ignore]
 fn distribution() {
-    if !on_path("superfamiconv") {
-        eprintln!("skipped: superfamiconv is not on the PATH");
-        return;
-    }
+    referee_on_path();
     let dir = scratch("distribution");
     let mut table: BTreeMap<(usize, usize), u64> = BTreeMap::new();
     let (mut ties, mut adeleine_wins, mut referee_wins) = (0, 0, 0);

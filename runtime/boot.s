@@ -299,6 +299,8 @@ party_ready:
     stz route_n                 ; no forced move route pending
     stz route_i
     stz route_wait
+    lda #0
+    sta f:npc_late_n            ; nor rows waiting to be sorted: far_npcs.s
     lda #8
     sta route_freq              ; the usual one, until an OP_ROUTE says otherwise
     ; And the rest of what a route leaves on. RAM starts with garbage —snes9x

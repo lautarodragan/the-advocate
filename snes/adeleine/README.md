@@ -109,6 +109,6 @@ fewer palettes. That includes fitting a picture `try_pack` answers none
 for. Without `-Q` SuperFamiconv keeps every colour, so the result with
 fewer palettes is better, and the test checks that claim before using the
 answer. Seeds where SuperFamiconv already wins are listed in `KNOWN`, grouped
-by reason. Without `superfamiconv` on the PATH the test is skipped, which is
-how it runs in CI. `cargo test --test superfamiconv -- --ignored --nocapture`
+by reason. Without `superfamiconv` on the PATH the test fails, saying where
+it is built from; CI builds it at the tag its workflow pins. `cargo test --test superfamiconv -- --ignored --nocapture`
 prints how many palettes each packer needs over `ADELEINE_ORACLE_SEEDS` seeds.

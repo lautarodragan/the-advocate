@@ -9,7 +9,8 @@ shows small numbers. This leaves it measured instead of reasoned:
 cartridge's `enemy_hp` in every battle.
 
 On the arena's field, whose steps bring the Wasps, with the arena's team,
-which beats them: two battles walking up and back down.
+which beats them: two battles walking up and back down —turning at the
+fence, if the roll asks for more steps than there is room—.
 
 A Blurred Line's `test_menu_battle_hp_drawing.py`, in the ports, until
 2026-11-30, on its `test-special` cartridge's map with `--test-encounters`.

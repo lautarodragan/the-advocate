@@ -73,11 +73,7 @@ full **after** the window's writes —this only fills it before them— and
 how the black lines look.
 """
 
-import os
-
-import pytest
-
-from rm2k_snes_harness import ACCURATE, AUDIT, MESSAGE_SHOWN, Session, golden
+from rm2k_snes_harness import ACCURATE, AUDIT, MESSAGE_SHOWN, Session, golden, require
 
 GROVE = 43
 BOXES = 6
@@ -198,12 +194,8 @@ def test_a_box_with_the_vblank_full_goes_up_past_the_ceiling(core):
     stalled(Session(core, case="grove", on=PROBE))
 
 
-@pytest.mark.skipif(not os.path.exists(AUDIT),
-                    reason="no bsnes with the display-access audit at %s: "
-                    "build it as the CI workflow does —bsnes at its pin with "
-                    "both patches of rm2k-snes/harness/cores/— and point AUDIT_CORE "
-                    "at it" % AUDIT)
 def test_the_forced_blank_lands_every_write():
+    require(AUDIT)
     sess = Session(AUDIT, case="grove", on=PROBE, options=ACCURATE)
     sess.console.watch_the_display()
     stalled(sess)

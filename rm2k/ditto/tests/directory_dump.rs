@@ -110,8 +110,8 @@ fn the_views_disagree(exact: &Path, resolved: &Path) -> Vec<String> {
 /// the whole corpus.
 #[test]
 fn a_small_game_comes_back_equal() {
-    let Some(dir) = common::dir() else { return };
-    let Some(_) = common::files(&dir) else { return };
+    let dir = common::dir();
+    common::files(&dir);
     let tmp = Temp::new("small");
     let game = tmp.join("game");
     std::fs::create_dir_all(&game).unwrap();
@@ -134,8 +134,8 @@ fn a_small_game_comes_back_equal() {
 #[test]
 #[ignore = "the long batch: `cargo test --release -- --ignored --nocapture`"]
 fn the_whole_game_comes_back_equal_through_the_tree() {
-    let Some(dir) = common::dir() else { return };
-    let Some(_) = common::files(&dir) else { return };
+    let dir = common::dir();
+    common::files(&dir);
     let tmp = Temp::new("whole");
     let failed = there_and_back(&dir, &tmp);
     assert!(
@@ -150,11 +150,9 @@ fn the_whole_game_comes_back_equal_through_the_tree() {
 /// cheaper as one big JSON.
 #[test]
 fn the_tiles_are_a_grid_and_editing_it_changes_the_map() {
-    let Some(dir) = common::dir() else { return };
-    let Some(_) = common::files(&dir) else { return };
-    let Some(first) = common::maps(&dir).into_iter().next() else {
-        return;
-    };
+    let dir = common::dir();
+    common::files(&dir);
+    let first = common::game_maps(&dir).remove(0);
 
     let tmp = Temp::new("tiles");
     let game = tmp.join("game");
@@ -222,7 +220,7 @@ fn the_tiles_are_a_grid_and_editing_it_changes_the_map() {
 
 /// A small game unpacked into its two views: `(exact, resolved)`.
 fn both_views(tmp: &Temp) -> (PathBuf, PathBuf) {
-    let dir = common::dir().expect("a corpus");
+    let dir = common::dir();
     let game = tmp.join("game");
     std::fs::create_dir_all(&game).unwrap();
     for f in ["RPG_RT.ldb", "RPG_RT.lmt"] {
@@ -244,8 +242,8 @@ fn read_json(p: &Path) -> serde_json::Value {
 /// whoever reads it never has to know what an absent one would have held.
 #[test]
 fn the_resolved_view_writes_every_field() {
-    let Some(dir) = common::dir() else { return };
-    let Some(_) = common::files(&dir) else { return };
+    let dir = common::dir();
+    common::files(&dir);
     let tmp = Temp::new("resolved-fields");
     let (exact, resolved) = both_views(&tmp);
 
@@ -287,9 +285,9 @@ fn the_resolved_view_writes_every_field() {
 /// And the other half: an enum is written as the exact dump writes it, by the
 /// name `enums.csv` gives it, which is what saves the reader the table.
 #[test]
-fn the_resolved_view_writes_the_enums_by_name() {
-    let Some(dir) = common::dir() else { return };
-    let Some(_) = common::files(&dir) else { return };
+fn the_game_s_resolved_view_writes_the_enums_by_name() {
+    let dir = common::dir();
+    common::files(&dir);
     let tmp = Temp::new("resolved-enums");
     let (exact, resolved) = both_views(&tmp);
 

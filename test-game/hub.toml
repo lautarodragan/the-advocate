@@ -474,7 +474,7 @@ label = "Walkers"
 cases = ["npc", "npc-slow", "npc-faces", "npc-faces-side", "npc-freq",
          "jump-npc", "npc-diagonal", "npc-diagonal-turns", "npc-toward-hero",
          "place", "place-still", "graphic", "invisible", "graphic-hero",
-         "hero-invisible", "graphic-hero-own", "sprite-actor"]
+         "hero-invisible", "graphic-hero-own", "sprite-actor", "place-crowd"]
 
 [[tester.group]]
 label = "Turns"

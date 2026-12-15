@@ -56,20 +56,17 @@ const FIELD: u32 = 0x33;
 /// If it is ever covered, this is the test to turn around.
 #[test]
 fn a_hand_written_default_is_lost() {
-    let Some(dir) = common::dir() else { return };
-    let maps = common::maps(&dir);
-    if maps.is_empty() {
-        println!("SKIPPED: {dir:?} has no .lmu files.");
-        return;
-    }
+    let dir = common::dir();
+    let maps = common::game_maps(&dir);
     // Any map that does not already carry the field will do for the measurement.
     let Some((map, head, chunks)) = maps.iter().find_map(|p| {
         let d = std::fs::read(p).ok()?;
         let (head, chunks) = split(&d);
         (!chunks.iter().any(|c| c.0 == FIELD)).then_some((p.clone(), head, chunks))
     }) else {
-        println!("SKIPPED: every map in {dir:?} already carries chunk {FIELD:#04x}.");
-        return;
+        common::missing(&format!(
+            "every map in {dir:?} already carries chunk {FIELD:#04x}: this corpus cannot measure it"
+        ))
     };
     let original = std::fs::read(&map).unwrap();
 
@@ -109,12 +106,8 @@ fn a_hand_written_default_is_lost() {
 /// rule as Ditto.
 #[test]
 fn the_editor_omits_the_defaults() {
-    let Some(dir) = common::dir() else { return };
-    let maps: Vec<PathBuf> = common::maps(&dir);
-    if maps.is_empty() {
-        println!("SKIPPED: {dir:?} has no .lmu files.");
-        return;
-    }
+    let dir = common::dir();
+    let maps: Vec<PathBuf> = common::game_maps(&dir);
 
     // How many top-level chunks a `Map` can write, per `fields.csv`.
     let possible_per_map = 33usize;

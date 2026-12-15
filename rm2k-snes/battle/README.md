@@ -22,14 +22,16 @@ writes into its tables:
   console writes the battle on, and the texts it writes there —the
   commands, the victory's lines, the names—, already cut to what fits.
 
-And `simulate.rs` **plays a battle**, turn by turn, with the same rules
-and the same randomness as the console, and this crate's tests play it. A
-game's tests asked it too, through a binary, until 2026-11-27, when they
+The battle itself is played only by the console. Until 2026-12-15
+`simulate.rs` played it here too, turn by turn, with the same rules and
+the same randomness, and `field.rs` a healing skill from the pause menu:
+a game's tests asked them through a binary until 2026-11-27, when they
 moved to RM2k's rules written in the harness —see the task
 [`battle-tests-without-simulate`](https://github.com/lautarodragan/the-advocate-work/blob/main/tasks/battle-tests-without-simulate.md)—;
 the JSON questions that binary answered —`simulate`, `lines`,
-`experience`, `field-skill`— went on 2026-11-29, when only the crate's
-tests still asked them.
+`experience`, `field-skill`— went on 2026-11-29, and the two files on
+2026-12-15, when only the crate's tests still played them —see
+[`the-battle-model-is-played-only-by-its-tests`](https://github.com/lautarodragan/the-advocate-work/blob/main/tasks/the-battle-model-is-played-only-by-its-tests.md)—.
 
 The battle's pictures —the backdrops, the battlers, the animations— are
 still made by the converter that calls this.
@@ -73,9 +75,8 @@ same shape, and this crate was the first to be written to it:
   is wrong. The converter stops with the message, after the stage's name.
 * **Its tests need no game**: a small one is built inside the test, made
   to touch the tables' edges (`tests/tables.rs`). The model's game is
-  bigger and lives in `tests/game/`, with four hundred battles and
-  twenty-six models asked of it and which of them must be refused
-  (`tests/model.rs`).
+  bigger and lives in `tests/game/`, with twenty-six models asked of it
+  and which of them must be refused (`tests/model.rs`).
 
 ## The request of `tables`
 
@@ -173,11 +174,14 @@ hold is its `GetEncountersAt`: both in `rm2k-rules`. The encounter odds are its
 of two, so `1 / steps` in 1/65536 is shifted instead of multiplied. The
 source says which function each one is.
 
-The model's formulas —damage, hit, critical, variance, turn order, escape,
-what an enemy chooses— are easyrpg-player's too, and `simulate.rs` says
-which function each is. What is not RM2k's is on purpose and declared
-there: the randomness is a sixteen-bit xorshift with the battle's own seed,
-the divisions are integer, and states, attributes and rows do not exist.
+The model's rules —which skills the battle offers, what an enemy can
+do, which items go in its list— are easyrpg-player's too, and
+`src/rules.rs` says which function each is; the formulas the battle
+computes with —damage, hit, critical, variance, turn order, escape— are
+the console's, in the runtime, which says the same of each. What is not
+RM2k's is on purpose and declared there: the randomness is a sixteen-bit
+xorshift with the battle's own seed —`BATTLE_SEED`, in `src/screen.rs`—,
+and the divisions are integer.
 
 The encounters count **the terrain's rate**, since 2026-11-01: RM2k adds
 the `encounter_rate` of the terrain the hero steps onto each step, and the

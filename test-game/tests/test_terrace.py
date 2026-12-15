@@ -44,7 +44,7 @@ both halves of the scene.
   chance, see `upload_line`—, so it is counted, not failed;
 * on bsnes's accurate PPU with the display-access audit, `release`: no
   VRAM, CGRAM or OAM access lands while the screen is drawn, over the
-  whole scene. Without that core it skips, saying how to get it;
+  whole scene. Without that core it fails, saying how to get it;
 * and what it looks like: the first box whole, and the third, with a
   walker on its lines; and the same two in the rain, with drops over the
   letters.
@@ -85,11 +85,7 @@ the emulators'; a map with the layer above for the text, which a
 flattened map has not; and a camera that moves while a box is up.
 """
 
-import os
-
-import pytest
-
-from rm2k_snes_harness import ACCURATE, AUDIT, MESSAGE_SHOWN, Session, golden
+from rm2k_snes_harness import ACCURATE, AUDIT, MESSAGE_SHOWN, Session, golden, require
 
 from play import boot, go_to
 
@@ -202,12 +198,8 @@ def test_each_line_goes_up_inside_the_vblank(core):
         "of the vblank to spare" % (max(late), VBLANK_LAST - MARGIN, MARGIN))
 
 
-@pytest.mark.skipif(not os.path.exists(AUDIT),
-                    reason="no bsnes with the display-access audit at %s: "
-                    "build it as the CI workflow does —bsnes at its pin with "
-                    "both patches of rm2k-snes/harness/cores/— and point AUDIT_CORE "
-                    "at it" % AUDIT)
 def test_nothing_reaches_the_screen_while_it_is_drawn():
+    require(AUDIT)
     sess = boot(AUDIT, options=ACCURATE)
     sess.console.watch_the_display()
     go_to(sess, "Terrace")
