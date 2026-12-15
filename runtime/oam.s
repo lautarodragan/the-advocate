@@ -57,9 +57,11 @@ no_arrow:
                                 ; `Priority_PictureOld`'s 120
 
 walk:
-    ; Each row, with X on it. `place_hero` and `place_npc` clobber X, so it is
-    ; reloaded from `npc_ofs` on every pass.
+    ; Each row, with X on it. `place_hero`, `place_npc` and `posed_row`
+    ; clobber X, so it is left in `npc_ofs` before them and reloaded from
+    ; there; a row that is not drawn steps X on its own.
     ldx npc_ofs
+walk_x:
     cpx npc_total
     beq last
 
@@ -74,6 +76,7 @@ walk:
     sep #$20
 .a8
     bcc touches_npc
+    stx npc_ofs
     jsr place_hero
     bra walk
 
@@ -85,7 +88,9 @@ touches_npc:
     and #$30
     cmp #$30
     bne an_object
+    stx npc_ofs
     jsl f:posed_row
+    ldx npc_ofs
     bra hidden
 an_object:
 .endif
@@ -123,18 +128,20 @@ an_object:
     adc #32
     cmp #(256 + 32)
     bcs next16
+    stx npc_ofs
     jsr place_npc               ; with A at sixteen bits and X on its row
+    ldx npc_ofs
 hidden:
     rep #$20
 .a16
-next16:
-    lda npc_ofs
-    clc
-    adc #NPC_STRIDE
-    sta npc_ofs
+    sec
+next16:                         ; with the carry set: the `adc` adds one more
+    txa
+    adc #(NPC_STRIDE - 1)
+    tax
     sep #$20
 .a8
-    bra walk
+    bra walk_x
 
 last:
     lda hero_drawn
