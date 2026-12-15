@@ -1,0 +1,123 @@
+# One platform's archive of the tools, built, smoke-tested and uploaded to
+# the draft or release named by `tag`. Called by `release.yml`, for Linux,
+# and by `release-macos.yml`, for macOS: the same steps for both, so the
+# two archives never drift apart. What each step is for is said in
+# `release.yml`'s header and on the steps themselves.
+
+name: Build the tools
+
+on:
+  workflow_call:
+    inputs:
+      target: {type: string, required: true}
+      runner: {type: string, required: true}
+      cross: {type: boolean, default: false}
+      sha: {type: string, required: true}
+      tag: {type: string, required: true}
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  # The same toolchain as CI's, for the same reasons: see `ci.yml`.
+  RUST_TOOLCHAIN: 1.96.0
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  SHA: ${{ inputs.sha }}
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  build:
+    name: Build ${{ inputs.target }}
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target ${{ inputs.target }}
+          rustup default "$RUST_TOOLCHAIN"
+          rustc --version
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          key: ${{ inputs.target }}
+
+      # Every binary of the workspace but xtask's, which generates Ditto's
+      # schema and is not a tool: what `just install` installs.
+      - name: Build
+        run: cargo build --release --locked --workspace --exclude xtask --bins --target ${{ inputs.target }}
+
+      - name: Package
+        run: |
+          mkdir -p dist/the-advocate/bin
+          for bin in $(cargo metadata --no-deps --format-version 1 \
+              | jq -r '.packages[] | select(.name != "xtask") | .targets[] | select(.kind | index("bin")) | .name'); do
+            cp "target/${{ inputs.target }}/release/$bin" dist/the-advocate/bin/
+          done
+          cp -R runtime README.md dist/the-advocate/
+          # The commit the archive is, the tools' half of every build's id:
+          # with no `.git` beside its runtime, `advocate` reads it here. See
+          # `build_id.rs` in rm2k-snes-cartridge.
+          git rev-parse HEAD | cut -c1-8 > dist/the-advocate/COMMIT
+          # The licence, and what the LGPL asks of the binaries for the
+          # snes_spc they carry, `spc-dsp`'s: its text, and a notice that
+          # they contain it and where its source is. See that crate's
+          # README.
+          cp LICENSE snes/spc-dsp/NOTICE dist/the-advocate/
+          cp snes/spc-dsp/vendor/snes_spc/license.txt dist/the-advocate/LICENSE.snes_spc
+          mkdir -p dist/the-advocate/lib/advocate
+          cp -R rm2k-snes/harness dist/the-advocate/lib/advocate/harness
+          ls dist/the-advocate/bin
+          archive="the-advocate-$TAG-${{ inputs.target }}.tar.gz"
+          tar -czf "dist/$archive" -C dist the-advocate
+          (cd dist && shasum -a 256 "$archive" > "$archive.sha256")
+          echo "ARCHIVE=dist/$archive" >> "$GITHUB_ENV"
+
+      # What a downloaded archive does: the checkout the binaries were
+      # compiled from is not there —its runtime is moved away—, and they
+      # find the runtime and the harness of the archive. `advocate build`
+      # says where it found them in the file it leaves, `build/advocate.json`,
+      # also when the build fails; and it fails here, on purpose: the
+      # runners have no cc65, so `ca65` and `ld65` are stand-ins that fail,
+      # and there is no SoundFont. The test game's dump is made as `just
+      # game` makes it, in `test-game/justfile`, with the archive's
+      # `advocate export` and `import`: the runners have no `just` either.
+      # Until 2026-11-25 this asked `rm2k-snes-project`, and until
+      # 2026-11-27 it ran `rm2k-sketch` and `ditto`.
+      - name: Smoke test
+        if: ${{ !inputs.cross }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/unpacked" "$RUNNER_TEMP/stand-ins" "$RUNNER_TEMP/empty"
+          tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP/unpacked"
+          bin="$RUNNER_TEMP/unpacked/the-advocate/bin"
+          for tool in ca65 ld65; do
+            printf '#!/bin/sh\nexit 1\n' > "$RUNNER_TEMP/stand-ins/$tool"
+            chmod +x "$RUNNER_TEMP/stand-ins/$tool"
+          done
+          (
+            cd test-game
+            mkdir -p build
+            "$bin/advocate" export src build/game
+            "$bin/advocate" import --game-dir build/game
+          )
+          mv runtime/main.s "$RUNNER_TEMP/main.s.away"
+          PATH="$RUNNER_TEMP/stand-ins:$PATH" "$bin/advocate" build --project test-game \
+            --game-dir "$RUNNER_TEMP/empty" --rtp-dir "$RUNNER_TEMP/empty" \
+            --soundfont "$RUNNER_TEMP/empty/none.sf2" --without-tracks || true
+          mv "$RUNNER_TEMP/main.s.away" runtime/main.s
+          got="$(jq -r .suite.runtime test-game/build/advocate.json)"
+          harness="$(jq -r .suite.harness test-game/build/advocate.json)"
+          want="$(cd "$RUNNER_TEMP/unpacked/the-advocate/runtime" && pwd -P)"
+          echo "runtime: $got"
+          [ "$got" = "$want" ]
+          want="$(cd "$RUNNER_TEMP/unpacked/the-advocate/lib/advocate/harness" && pwd -P)"
+          echo "harness: $harness"
+          [ "$harness" = "$want" ]
+
+      - name: Upload
+        run: gh release upload "$TAG" "$ARCHIVE" "$ARCHIVE.sha256"
+

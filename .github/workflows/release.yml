@@ -14,6 +14,8 @@
 # and what the LGPL asks for the snes_spc code the binaries carry:
 # `NOTICE` and `LICENSE.snes_spc`.
 #
+# macOS comes after, from `release-macos.yml`, and a release may lack it.
+#
 # It follows CI instead of running beside it, so that a red commit is never
 # released. The release is a draft until every platform has uploaded its
 # archive: a build that fails leaves a draft, not a release with holes.
@@ -35,9 +37,6 @@ permissions:
   contents: write
 
 env:
-  CARGO_TERM_COLOR: always
-  # The same toolchain as CI's, for the same reasons: see `ci.yml`.
-  RUST_TOOLCHAIN: 1.96.0
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
   SHA: ${{ github.event.workflow_run.head_sha }}
@@ -60,6 +59,8 @@ jobs:
             echo "Built from $SHA: $subject"
             echo
             echo "Unpack it and put \`the-advocate/bin\` on the PATH. The tools still need \`ca65\` and \`ld65\` (cc65), \`python\` and a libretro core: see the README."
+            echo
+            echo "The macOS archives come a little later, from another workflow, and only when GitHub gives it runners: a release may have none."
             echo
             echo "On macOS the binaries are not signed: \`xattr -dr com.apple.quarantine the-advocate\` after unpacking."
           } > notes.md
@@ -84,134 +85,23 @@ jobs:
             runner: ubuntu-22.04
           - target: aarch64-unknown-linux-gnu
             runner: ubuntu-22.04-arm
-          - target: aarch64-apple-darwin
-            runner: macos-15
-          # Cross-compiled on the ARM runner, so it is not smoke-tested.
-          - target: x86_64-apple-darwin
-            runner: macos-15
-            cross: true
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ env.SHA }}
+    uses: ./.github/workflows/build-tools.yml
+    with:
+      target: ${{ matrix.target }}
+      runner: ${{ matrix.runner }}
+      sha: ${{ github.event.workflow_run.head_sha }}
+      tag: build-${{ github.event.workflow_run.run_number }}
 
-      - name: Rust toolchain
-        run: |
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target ${{ matrix.target }}
-          rustup default "$RUST_TOOLCHAIN"
-          rustc --version
-
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        with:
-          key: ${{ matrix.target }}
-
-      # Every binary of the workspace but xtask's, which generates Ditto's
-      # schema and is not a tool: what `just install` installs.
-      - name: Build
-        run: cargo build --release --locked --workspace --exclude xtask --bins --target ${{ matrix.target }}
-
-      - name: Package
-        run: |
-          mkdir -p dist/the-advocate/bin
-          for bin in $(cargo metadata --no-deps --format-version 1 \
-              | jq -r '.packages[] | select(.name != "xtask") | .targets[] | select(.kind | index("bin")) | .name'); do
-            cp "target/${{ matrix.target }}/release/$bin" dist/the-advocate/bin/
-          done
-          cp -R runtime README.md dist/the-advocate/
-          # The commit the archive is, the tools' half of every build's id:
-          # with no `.git` beside its runtime, `advocate` reads it here. See
-          # `build_id.rs` in rm2k-snes-cartridge.
-          git rev-parse HEAD | cut -c1-8 > dist/the-advocate/COMMIT
-          # The licence, and what the LGPL asks of the binaries for the
-          # snes_spc they carry, `spc-dsp`'s: its text, and a notice that
-          # they contain it and where its source is. See that crate's
-          # README.
-          cp LICENSE snes/spc-dsp/NOTICE dist/the-advocate/
-          cp snes/spc-dsp/vendor/snes_spc/license.txt dist/the-advocate/LICENSE.snes_spc
-          mkdir -p dist/the-advocate/lib/advocate
-          cp -R rm2k-snes/harness dist/the-advocate/lib/advocate/harness
-          ls dist/the-advocate/bin
-          archive="the-advocate-$TAG-${{ matrix.target }}.tar.gz"
-          tar -czf "dist/$archive" -C dist the-advocate
-          (cd dist && shasum -a 256 "$archive" > "$archive.sha256")
-          echo "ARCHIVE=dist/$archive" >> "$GITHUB_ENV"
-
-      # What a downloaded archive does: the checkout the binaries were
-      # compiled from is not there —its runtime is moved away—, and they
-      # find the runtime and the harness of the archive. `advocate build`
-      # says where it found them in the file it leaves, `build/advocate.json`,
-      # also when the build fails; and it fails here, on purpose: the
-      # runners have no cc65, so `ca65` and `ld65` are stand-ins that fail,
-      # and there is no SoundFont. The test game's dump is made as `just
-      # game` makes it, in `test-game/justfile`, with the archive's
-      # `advocate export` and `import`: the runners have no `just` either.
-      # Until 2026-11-25 this asked `rm2k-snes-project`, and until
-      # 2026-11-27 it ran `rm2k-sketch` and `ditto`.
-      - name: Smoke test
-        if: ${{ !matrix.cross }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/unpacked" "$RUNNER_TEMP/stand-ins" "$RUNNER_TEMP/empty"
-          tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP/unpacked"
-          bin="$RUNNER_TEMP/unpacked/the-advocate/bin"
-          for tool in ca65 ld65; do
-            printf '#!/bin/sh\nexit 1\n' > "$RUNNER_TEMP/stand-ins/$tool"
-            chmod +x "$RUNNER_TEMP/stand-ins/$tool"
-          done
-          (
-            cd test-game
-            mkdir -p build
-            "$bin/advocate" export src build/game
-            "$bin/advocate" import --game-dir build/game
-          )
-          mv runtime/main.s "$RUNNER_TEMP/main.s.away"
-          PATH="$RUNNER_TEMP/stand-ins:$PATH" "$bin/advocate" build --project test-game \
-            --game-dir "$RUNNER_TEMP/empty" --rtp-dir "$RUNNER_TEMP/empty" \
-            --soundfont "$RUNNER_TEMP/empty/none.sf2" --without-tracks || true
-          mv "$RUNNER_TEMP/main.s.away" runtime/main.s
-          got="$(jq -r .suite.runtime test-game/build/advocate.json)"
-          harness="$(jq -r .suite.harness test-game/build/advocate.json)"
-          want="$(cd "$RUNNER_TEMP/unpacked/the-advocate/runtime" && pwd -P)"
-          echo "runtime: $got"
-          [ "$got" = "$want" ]
-          want="$(cd "$RUNNER_TEMP/unpacked/the-advocate/lib/advocate/harness" && pwd -P)"
-          echo "harness: $harness"
-          [ "$harness" = "$want" ]
-
-      - name: Upload
-        run: gh release upload "$TAG" "$ARCHIVE" "$ARCHIVE.sha256"
-
-  # Published when the Linux archives are there, even if a macOS build
-  # failed or never got a runner: since 2026-12-14 GitHub's macOS queue
-  # has cancelled those builds for hours at a time, and a release without
-  # them is better than none (taro's,
-  # releases-wait-for-macos-runners-that-never-come in the-advocate-work).
-  # `always()` because `needs: build` alone skips this job when any leg of
-  # the matrix did not succeed; the Linux legs are checked by their
-  # archives instead, so a Linux failure still leaves only a draft.
+  # Published as soon as the Linux archives are up. macOS is not here since
+  # 2026-12-14: GitHub's macOS queue cancelled those builds for hours at a
+  # time, which left every release a draft and every run red, so taro made
+  # them optional —releases-wait-for-macos-runners-that-never-come in
+  # the-advocate-work—. `release-macos.yml` adds them to this release
+  # afterwards, when GitHub gives it runners.
   publish:
     name: Publish the release
-    needs: [draft, build]
-    if: ${{ always() && needs.draft.result == 'success' }}
+    needs: build
     runs-on: ubuntu-24.04
     steps:
       - name: Publish
-        run: |
-          assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
-          for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
-            if ! grep -qx "the-advocate-$TAG-$target.tar.gz" <<<"$assets"; then
-              echo "::error::no archive for $target: the release stays a draft"
-              exit 1
-            fi
-          done
-          missing=""
-          for target in aarch64-apple-darwin x86_64-apple-darwin; do
-            grep -qx "the-advocate-$TAG-$target.tar.gz" <<<"$assets" || missing="$missing $target"
-          done
-          if [ -n "$missing" ]; then
-            echo "::warning::published without:$missing"
-            gh release view "$TAG" --json body --jq .body > notes.md
-            printf '\nThis release has no archive for:%s. GitHub gave those builds no runner, or they failed.\n' "$missing" >> notes.md
-            gh release edit "$TAG" --notes-file notes.md
-          fi
-          gh release edit "$TAG" --draft=false --latest
+        run: gh release edit "$TAG" --draft=false --latest

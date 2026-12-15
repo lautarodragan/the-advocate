@@ -1,0 +1,60 @@
+# The macOS archives of a release, added after `release.yml` publishes it.
+# They are optional (taro's, 2026-12-14,
+# releases-wait-for-macos-runners-that-never-come in the-advocate-work):
+# GitHub's macOS queue cancelled these builds for hours at a time, and in
+# `release.yml` that left every release a draft. Here a build that gets no
+# runner leaves a release without macOS, and blocks nothing. The watch of
+# the-advocate-work does not wake Hornero for this workflow's runs.
+
+name: Release macOS
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  find:
+    name: Find the release
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      # `release.yml`'s run says its commit, not the tag, which carries
+      # CI's run number: the release is found by the commit it targets.
+      - id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          tag="$(gh api "repos/${{ github.repository }}/releases?per_page=30" \
+            --jq "[.[] | select(.target_commitish == \"$SHA\")][0].tag_name")"
+          [ -n "$tag" ] && [ "$tag" != null ]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: find
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-15
+            cross: false
+          # Cross-compiled on the ARM runner, so it is not smoke-tested.
+          - target: x86_64-apple-darwin
+            runner: macos-15
+            cross: true
+    uses: ./.github/workflows/build-tools.yml
+    with:
+      target: ${{ matrix.target }}
+      runner: ${{ matrix.runner }}
+      cross: ${{ matrix.cross }}
+      sha: ${{ github.event.workflow_run.head_sha }}
+      tag: ${{ needs.find.outputs.tag }}
