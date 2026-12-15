@@ -41,14 +41,20 @@ def jumping(core, case):
 
 def ramp(core, case):
     """From the jump: the ticks the brightness takes to reach zero, the tick
-    the map is loaded, and the ticks from the load to the fade's end with
-    full brightness."""
+    the map's load starts, and the ticks from the load to the fade's end with
+    full brightness.
+
+    The load's start and not its end: a load inside a fade that goes on black
+    after it counts each frame it takes as one of those black ticks —see
+    `LOAD_POLL` in the runtime's `enter_map.s`—, so the tick `fade_kind` is
+    cleared on is later by as many frames as the load took. `map_current`
+    changes as the load starts."""
     sess = jumping(core, case)
     black = loaded = None
     for _ in range(200):
         if black is None and sess.byte("brightness") == 0:
             black = sess.tick
-        if loaded is None and not sess.byte("fade_kind"):
+        if loaded is None and sess.map_() == WORKSHOP:
             loaded = sess.tick
         if loaded is not None and not sess.byte("fade") \
                 and sess.byte("brightness") == 15:
