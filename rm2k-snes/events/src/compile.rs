@@ -4610,6 +4610,24 @@ fn refresh_any(map_events: Option<&MapEvents>, indices: &Indices) -> i64 {
 /// The target byte of a route, a flash, a placement: 0 the hero, and an
 /// event its index plus one. Without the map there is no way to translate
 /// the id, and a vehicle or an event that does not exist does not compile.
+/// Who a command names, if the map does not have it: the event's name for
+/// the log, "this event" or "event n". RM2k's `GetCharacter` gives null for
+/// it, and the commands that ask go on without doing anything. The hero and
+/// the vehicles are always somebody: a vehicle does not compile, since the
+/// ROM has none, but RM2k has it. Without the map's events nobody is known
+/// to be missing.
+fn nobody(who: i64, map_events: Option<&MapEvents>) -> Option<String> {
+    let vehicle = (ROUTE_HERO + 1..ROUTE_THIS_EVENT).contains(&who);
+    if vehicle || who == ROUTE_HERO || map_events.is_none_or(|m| m.route_target(who).is_some()) {
+        return None;
+    }
+    Some(if who == ROUTE_THIS_EVENT {
+        "this event".to_string()
+    } else {
+        format!("event {who}")
+    })
+}
+
 fn target_of(who: i64, map_events: Option<&MapEvents>) -> Step<u8> {
     if who == ROUTE_HERO {
         return Ok(0);
@@ -6687,6 +6705,19 @@ fn command(
             // What is left is a declared divergence from RM2k, which flashes
             // the image of a single sprite, and it is in
             // `divergences/a-flash-on-someone-elses-palette.md` in the book.
+            // An event the map does not have is nobody, and the flash is
+            // skipped, its wait too: `CommandFlashSprite` flashes and waits
+            // only `if (event != NULL)`. Vampires Dawn flashes "this event"
+            // after a jump to another map —map 253's event 11 and its
+            // copies—, which since 2026-12-15 is nobody there.
+            if let Some(whom) = nobody(q(0), map_events) {
+                ctx.lose(
+                    cmd,
+                    "flash-skipped",
+                    format!("{whom} is not on the map, and its flash is skipped, as RM2k does"),
+                );
+                return Ok(vec![]);
+            }
             let target = target_of(q(0), map_events)?;
             if p[1..5].iter().any(|&v| !(0..=31).contains(&v)) {
                 return cannot();
@@ -7726,13 +7757,7 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
     // another map is nobody too. A vehicle still does not compile: it is
     // somebody in RM2k, and the ROM has none.
     let who = p[0] as i64;
-    let vehicle = (ROUTE_HERO + 1..ROUTE_THIS_EVENT).contains(&who);
-    if !vehicle && who != ROUTE_HERO && map_events.is_some_and(|m| m.route_target(who).is_none()) {
-        let whom = if who == ROUTE_THIS_EVENT {
-            "this event".to_string()
-        } else {
-            format!("event {who}")
-        };
+    if let Some(whom) = nobody(who, map_events) {
         ctx.lose(
             cmd,
             "move-skipped",
@@ -11153,6 +11178,25 @@ mod tests {
             "{losses:?}"
         );
         let (code, _) = losses_on_a_map(&game, &[route(10002), on]);
+        assert_eq!(code, None, "a vehicle");
+    }
+
+    #[test]
+    fn a_flash_on_an_event_the_map_does_not_have_is_skipped() {
+        // Vampires Dawn's map 253, event 11: a `FlashSprite` that waits, on
+        // "this event" after a jump to another map. `CommandFlashSprite`
+        // flashes and waits only if `GetCharacter` finds somebody, so
+        // neither the flash nor its delay is left.
+        let game = Game::default();
+        let flash = |who: i32| cmd(FLASH_SPRITE, &[who, 31, 0, 0, 31, 10, 1], "");
+        let on = cmd(CONTROL_SWITCHES, &[0, 7, 7, 0], "");
+        let (code, losses) = losses_on_a_map(&game, &[flash(18), on.clone()]);
+        assert_eq!(code, Some(vec![OP_SWITCH, 7, 0, 1, OP_DONE]));
+        assert!(
+            losses.iter().any(|l| l.kind == "flash-skipped"),
+            "{losses:?}"
+        );
+        let (code, _) = losses_on_a_map(&game, &[flash(10002), on]);
         assert_eq!(code, None, "a vehicle");
     }
 
