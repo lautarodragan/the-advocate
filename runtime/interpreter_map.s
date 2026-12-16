@@ -288,6 +288,107 @@ terrain_set:
 
 .endproc
 
+; `StoreEventID`: the RM2k id of the event at a cell into a variable, or 0
+; if none stands there: `CommandStoreEventID`. The operands are
+; `op_terrain`'s —the mode, with VAR_REFRESH on top, the cell or the two
+; slots that hold it, and the slot it goes to— and then how many events the
+; map has and their ids by index, which the compiler writes: the console
+; knows its events by index only. `Game_Map::GetEventAt` looks from the last
+; event to the first, erased or not, and so does this, over `ev_pos_buf`:
+; the twins past the console's RAM are not looked at —see `twin_table`—.
+; Ib's pushed statues are asked about so.
+.proc op_event_at
+.a8
+.i16
+    lda [code_ptr], y           ; the mode
+    iny
+    sta temp
+    rep #$20
+.a16
+    lda [code_ptr], y
+    sta cell_x
+    iny
+    iny
+    lda [code_ptr], y
+    sta cell_y
+    iny
+    iny
+    lda [code_ptr], y           ; the slot it goes to: on the stack, under
+    iny                         ; the cursor
+    iny
+    pha
+    phy                         ; on how many ids follow
+    sep #$20
+.a8
+    lda temp
+    and #<~VAR_REFRESH
+    beq look
+    ; By variable: the two slots are read now, `ValueOrVariable`.
+    rep #$20
+.a16
+    lda cell_x
+    jsr var_read
+    sta cell_x
+    lda cell_y
+    jsr var_read
+    sta cell_y
+look:
+    rep #$20
+.a16
+    stz temp + 2                ; nobody: 0
+    lda ev_total
+    asl a
+    asl a                       ; times EV_STRIDE
+.assert EV_STRIDE = 4, error, "op_event_at multiplies by four by hand"
+    tax
+    bra next
+other:
+    lda ev_pos_buf + 0, x
+    cmp cell_x
+    bne next
+    lda ev_pos_buf + 2, x
+    cmp cell_y
+    beq found
+next:
+    dex
+    dex
+    dex
+    dex                         ; EV_STRIDE
+    bpl other
+    bra done
+found:
+    ; Its id is the index's word after the count: the cursor plus one plus
+    ; the index times two, which is X halved.
+    txa
+    lsr a
+    sec                         ; the count's byte
+    adc 1,s                     ; the cursor
+    tay
+    lda [code_ptr], y
+    sta temp + 2
+done:
+    ; Past the ids: the cursor plus one plus two per event.
+    ply
+    lda [code_ptr], y
+    and #$00FF
+    asl a
+    sta cell_x                  ; read already: free
+    tya
+    sec                         ; the count's byte
+    adc cell_x
+    tay
+    sep #$20
+.a8
+    lda temp                    ; the mode, which carries the refresh bit,
+    asl a                       ; into the carry
+    rep #$20
+.a16
+    pla                         ; the slot
+    jsr var_write               ; with its refresh, if the mode asks for it
+.a8
+    jmp run_code::other
+.endproc
+
 ; `ChangeEncounterSteps`: only the entry point. The body is `encounter_steps`,
 ; outside bank 0, which reads its operands and advances the cursor itself.
 .proc op_encounter_steps

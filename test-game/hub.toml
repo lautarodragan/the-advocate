@@ -434,14 +434,16 @@ label = "Variables"
 cases = ["variables", "variables-arithmetic", "variables-branch-no",
          "variables-item-count", "variables-past-the-word",
          "variables-random-wide", "variables-saved", "actor-stats",
-         "variables-place", "variables-cells", "variables-past-the-byte"]
+         "variables-place", "variables-cells", "variables-past-the-byte",
+         "variables-ranges", "variables-pointed", "store-event-id"]
 
 [[tester.group]]
 label = "Events"
 cases = ["branch", "branch-switched", "branch-skipped", "labels",
          "nested-calls", "switches-past-1023", "parallel-teleport",
          "tileset", "missing-teleport", "teleport-mid-step",
-         "saving-by-commons", "saved-mid-page", "saved-after-a-teleport"]
+         "saving-by-commons", "saved-mid-page", "saved-after-a-teleport",
+         "ids-after-a-jump"]
 
 [[tester.group]]
 label = "Maps"

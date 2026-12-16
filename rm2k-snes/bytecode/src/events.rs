@@ -580,6 +580,27 @@ bytecode! {
     /// depends on what the actor holds, which only the ROM knows. See
     /// `equipment_hands` in the runtime's `equipment_from_events.s`.
     OP_EQUIP_HANDS = 0x61 (actor: byte, item: word);
+
+    /// `ControlSwitches` over a range, `first` to `last`, on (1) or off (0):
+    /// one opcode however many, where there was an `OP_SWITCH` per switch.
+    /// See `op_switch_range` in the runtime.
+    OP_SWITCH_RANGE = 0x62 (first: word, last: word, value: byte);
+
+    /// `ControlVars` over a range: the last slot, and then an `OP_VAR`'s
+    /// operands with the first one's. The range's slots are consecutive.
+    /// See `op_var_range` in the runtime.
+    OP_VAR_RANGE = 0x63 (last: word, slot: word, operation: byte, kind: byte, a: word, b: word);
+
+    /// `ControlVars` into `V[V[n]]`: `pointer` the slot of the variable that
+    /// holds the target's number, and then the rest of an `OP_VAR`'s
+    /// operands. See `op_var_at` in the runtime.
+    OP_VAR_AT = 0x64 (pointer: word, operation: byte, kind: byte, a: word, b: word);
+
+    /// `StoreEventID`: the RM2k id of the event at a cell into `slot`, with
+    /// `mode` and the cell as `OP_TERRAIN`'s, and the map's events' ids by
+    /// index. See `op_event_at` in the runtime.
+    OP_EVENT_AT = 0x65 (mode: byte, x: word, y: word, slot: word, length: count byte)
+        repeated ids (id: word);
 }
 
 /// `OP_VEIL`'s kinds: the veil up at its place, moving to it, or down.

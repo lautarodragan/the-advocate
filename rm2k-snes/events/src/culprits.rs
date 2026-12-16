@@ -218,7 +218,7 @@ pub fn judge_game(game: &Game, request: &Request, every_map: bool) -> Result<Vec
     if every_map {
         request.maps = game.map_ids.clone();
     }
-    let (indices, _, maps, landings) = crate::prepare(game, &request)?;
+    let (indices, _, maps, landings, atlas) = crate::prepare(game, &request)?;
     let order: HashMap<i64, usize> = request
         .maps
         .iter()
@@ -244,6 +244,7 @@ pub fn judge_game(game: &Game, request: &Request, every_map: bool) -> Result<Vec
         });
         let tilesets = Rc::new(request.tilesets.get(&map.id).cloned().unwrap_or_default());
         let me = MapEvents::new(map, subs)
+            .with_atlas(atlas.clone())
             .with_tilesets(tilesets)
             .numbered(map, &indices);
         for event in &map.events {
