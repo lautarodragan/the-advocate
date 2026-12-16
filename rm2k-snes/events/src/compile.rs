@@ -160,6 +160,19 @@ const ACTOR_STAT_ACCESSORY: i64 = 14;
 // one—. The rest —saves, battles, wins, defeats, escapes, MIDI ticks— the
 // ROM does not count.
 const VAR_OTHER: i64 = 7;
+// And kind 8, an enemy's datum: `a` its place in the troop, from 0 as
+// `Game_EnemyParty::GetEnemy` counts —after the troop is fitted, see
+// `fit` in rm2k-snes-battle—, and `b` which, `ControlVariables::Enemy`'s:
+// 0 the HP, 1 the SP, 2 and 3 their maximums, 4 to 7 attack, defense,
+// spirit and agility, the effective ones. 8, the id, is the Maniac patch's.
+// The ROM reads them from the battle's combatants —`enemy_stat` in
+// runtime/battle_events.s—, and with no enemy at that place answers 0, as
+// easyrpg does for a bad index.
+pub const VAR_ENEMY: i64 = 8;
+const ENEMY_STAT_AGILITY: i64 = 7;
+/// How many enemies a battle holds: the places `VAR_ENEMY` and
+/// `COND_BATTLE_TARGET` can name.
+const BATTLE_ENEMIES_MAX: i64 = rm2k_snes_battle::db::ENEMIES_MAX as i64;
 const OTHER_GOLD: i64 = 0;
 const OTHER_TIMER: i64 = 1;
 const OTHER_PARTY_SIZE: i64 = 2;
@@ -223,6 +236,17 @@ const COND_FACING: i64 = 6;
 /// Whether the page was started by the decision key: `CommandConditionalBranch`
 /// case 8. Answered when compiling: see [`decision_key`].
 const COND_DECISION_KEY: i64 = 8;
+/// A troop page's `ConditionalBranch_B` 4 and 5, which `as_map_command` in
+/// [`crate::troops`] gives these kinds, past every map branch's: whether the
+/// enemy at a place is the one the action being done targets alone, and
+/// whether the actor doing it chose a command. RPG Maker 2003's
+/// —`IsRPG2k3Commands` in easyrpg's `CommandConditionalBranchBattle`—: in a
+/// 2000 game both are always no. The console keeps the action's actor, its
+/// command and its lone target from when an actor acts until the battle
+/// ends —`ba_acting` in the runtime—, as easyrpg's `Scene_Battle_Rpg2k3`
+/// sets them before each action of the party and an enemy's leaves them.
+pub const COND_BATTLE_TARGET: i64 = 0x40;
+pub const COND_BATTLE_COMMAND: i64 = 0x41;
 const COND_ACTOR_IN_PARTY: i64 = 0;
 pub const COND_ACTOR_LEVEL: i64 = 2;
 pub const COND_ACTOR_HP: i64 = 3;
@@ -3028,6 +3052,33 @@ fn branch_bytes(ctx: &Ctx, cmd: &Command, map_events: Option<&MapEvents>) -> Ste
             direction as u8,
         ];
         out.extend([0, 0]);
+        return Ok(out);
+    }
+    if kind == COND_BATTLE_TARGET || kind == COND_BATTLE_COMMAND {
+        // RPG Maker 2003's: in a 2000 game the answer is always no, a jump
+        // to the `else` or the `end`.
+        if !ctx.game.is_2003 {
+            return Ok(vec![OP_GOTO, 0, 0]);
+        }
+        // The enemy's place, or the actor in the low byte and the command's
+        // id in the high one. No polarity: the branch below is the `else`.
+        // A command's id starts at 1: the console's 0 is "none yet", as
+        // easyrpg's -1 is.
+        let operand = if kind == COND_BATTLE_TARGET {
+            if !(0..BATTLE_ENEMIES_MAX).contains(&number) {
+                return cannot();
+            }
+            number
+        } else {
+            let command = p(2).unwrap();
+            if !(1..=0xFF).contains(&number) || !(1..=0xFF).contains(&command) {
+                return cannot();
+            }
+            number | command << 8
+        };
+        let mut out = vec![OP_IF, kind as u8];
+        out.extend(word(operand)?);
+        out.extend([0, 0, 0]);
         return Ok(out);
     }
     if kind == COND_SWITCH {
@@ -6859,6 +6910,10 @@ fn command(
                         ),
                     );
                 }
+            } else if operand_kind == VAR_ENEMY {
+                if !(0..BATTLE_ENEMIES_MAX).contains(&a) || !(0..=ENEMY_STAT_AGILITY).contains(&b) {
+                    return cannot();
+                }
             } else if operand_kind == VAR_CHARACTER {
                 // A character's cell. `a` becomes the same target byte
                 // OP_ROUTE carries —0 the hero, the event's index plus one—
@@ -8329,6 +8384,68 @@ mod tests {
             compile_with(&game, &[cmd(CONTROL_VARS, &[0, 48, 48, 0, 5, 13, 0], "")])
                 .unwrap()
                 .is_none()
+        );
+    }
+
+    /// `ControlVariables::Enemy`: the eight places of a battle and its
+    /// eight data —HP, SP, their maximums, attack, defense, spirit,
+    /// agility—; a ninth place, or the Maniac patch's id, no. Alter Aila
+    /// reads every enemy's numbers into variables in its troop pages.
+    #[test]
+    fn control_vars_from_an_enemy_takes_every_stat() {
+        let game = Game::default();
+        for a in 0..8 {
+            for b in 0..=7 {
+                assert_eq!(
+                    compile_with(&game, &[cmd(CONTROL_VARS, &[0, 48, 48, 0, 8, a, b], "")])
+                        .unwrap()
+                        .unwrap(),
+                    [OP_VAR, 5, 0, 0x80, 8, a as u8, 0, b as u8, 0, OP_DONE],
+                    "enemy {a}, stat {b}"
+                );
+            }
+        }
+        for (a, b) in [(8, 0), (0, 8), (-1, 0)] {
+            assert!(
+                compile_with(&game, &[cmd(CONTROL_VARS, &[0, 48, 48, 0, 8, a, b], "")])
+                    .unwrap()
+                    .is_none(),
+                "enemy {a}, stat {b}"
+            );
+        }
+    }
+
+    /// A troop page's `ConditionalBranch_B` 4 and 5, through
+    /// `as_map_command`: in a 2003 game an `OP_IF` of their own kinds, the
+    /// enemy's place or the actor and the command; in a 2000 one, where
+    /// easyrpg answers no, a jump to the `else`.
+    #[test]
+    fn the_battle_branches_on_the_action_compile() {
+        let branch = |params: &[i32]| crate::troops::as_map_command(&cmd(13310, params, ""));
+        let page = |params: &[i32]| vec![branch(params), cmd(COND_END, &[], "")];
+        let mut game = Game::default();
+        game.is_2003 = true;
+        assert_eq!(
+            compile_with(&game, &page(&[4, 3, 0, 0, 0, 0]))
+                .unwrap()
+                .unwrap(),
+            [OP_IF, COND_BATTLE_TARGET as u8, 3, 0, 0, 7, 0, OP_DONE]
+        );
+        assert_eq!(
+            compile_with(&game, &page(&[5, 2, 7, 0, 0, 0]))
+                .unwrap()
+                .unwrap(),
+            [OP_IF, COND_BATTLE_COMMAND as u8, 2, 7, 0, 7, 0, OP_DONE]
+        );
+        assert!(compile_with(&game, &page(&[4, 8, 0, 0, 0, 0]))
+            .unwrap()
+            .is_none());
+        game.is_2003 = false;
+        assert_eq!(
+            compile_with(&game, &page(&[4, 3, 0, 0, 0, 0]))
+                .unwrap()
+                .unwrap(),
+            [OP_GOTO, 3, 0, OP_DONE]
         );
     }
 

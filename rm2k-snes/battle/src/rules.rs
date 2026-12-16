@@ -181,6 +181,33 @@ pub fn command_names(db: &Db, actor: i32) -> Result<[String; 5]> {
     Ok(names)
 }
 
+/// The ids of the battle commands that do what each of the console's
+/// commands does, in [`crate::screen::BA_COMMANDS`]' order, as
+/// [`command_names`] finds them in a 2003 game: the actor's own first, then
+/// the database's; 0 where there is none, and all 0 in a 2000 game. What a
+/// troop page's "the actor uses command N" compares —`GetLastBattleAction`,
+/// which `Scene_Battle` sets to the chosen command's `ID`—.
+pub fn command_ids(db: &Db, actor: i32) -> Result<[i32; 5]> {
+    let mut ids = [0; 5];
+    if !db.is_2003 {
+        return Ok(ids);
+    }
+    let own = &db.actor(actor)?.battle_commands;
+    let first_of = |ty: i32, ids: &mut dyn Iterator<Item = i32>| {
+        ids.filter_map(|id| db.battle_commands.get(&id).map(|c| (id, c)))
+            .find(|(_, c)| c.r#type.to_i32() == ty && !c.name.trim().is_empty())
+            .map(|(id, _)| id)
+    };
+    for (id, &ty) in ids.iter_mut().zip(&COMMAND_TYPES) {
+        if let Some(found) = first_of(ty, &mut own.iter().copied())
+            .or_else(|| first_of(ty, &mut db.battle_commands.keys().copied()))
+        {
+            *id = found;
+        }
+    }
+    Ok(ids)
+}
+
 /// The critical hit chance the battle rolls against, as a whole
 /// percentage: `GetCriticalHitChance` times a hundred and truncated, which
 /// is what `Algo::CalcCriticalHitChance` does. `own` is the battler's

@@ -4645,6 +4645,50 @@ impl Rest<'_> {
                 None => vec![0xFFFF; BA_COMMAND_TERMS.len()],
             })),
         );
+        // And their commands' battle command ids, five bytes per actor, as
+        // `command_ids` in rm2k-snes-battle finds them; 0 in a 2000 game:
+        // what a troop page's "the actor uses command N" compares —see
+        // `ba_acting_set` in the runtime's battle_events.s—. **By the
+        // action's number**, `COMMAND_ATTACK` to `COMMAND_SKILL`, which is
+        // what the battle records an actor chose, and not in the menu's
+        // order, `BA_COMMANDS`: `by_action` is each one's place there.
+        use rm2k_snes_battle::screen::{
+            BA_COMMANDS, COMMAND_ATTACK, COMMAND_DEFEND, COMMAND_ESCAPE, COMMAND_ITEM,
+            COMMAND_SKILL,
+        };
+        let by_action: Vec<usize> = [
+            (COMMAND_ATTACK, "attack"),
+            (COMMAND_DEFEND, "defend"),
+            (COMMAND_ESCAPE, "escape"),
+            (COMMAND_ITEM, "use"),
+            (COMMAND_SKILL, "skill"),
+        ]
+        .iter()
+        .enumerate()
+        .map(|(i, &(action, name))| {
+            assert_eq!(action, i as i64, "the actions are numbered from 0");
+            BA_COMMANDS
+                .iter()
+                .position(|c| *c == name)
+                .expect("a command of the menu")
+        })
+        .collect();
+        let mut command_ids = Vec::new();
+        for a in 0..n_actors {
+            let ids = match db.actors.get(&(a as i32)) {
+                Some(_) => rules::command_ids(db, a as i32).map_err(bad)?,
+                None => [0; 5],
+            };
+            for id in by_action.iter().map(|&place| ids[place]) {
+                if !(0..=0xFF).contains(&id) {
+                    return Err(Bad::new(format!(
+                        "actor {a}'s battle command {id} does not fit in `actor_command_id`'s byte"
+                    )));
+                }
+                command_ids.push(i64::from(id));
+            }
+        }
+        out.bytes("actor_command_id", command_ids);
         // The troops some battle asks for, by their RM2k number, and their
         // members.
         let used: Vec<i64> = r

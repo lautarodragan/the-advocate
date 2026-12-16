@@ -1,0 +1,18 @@
+{
+  "event_commands": [
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 3]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 4]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 5]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 6]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 10]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 7]},
+    {"code": "EnemyEncounter", "string": "", "parameters": [0, 26, 0, 0, 1, 0]},
+    {"code": "VictoryHandler", "string": "", "parameters": []},
+    {"code": "END", "indent": 1, "parameters": []},
+    {"code": "DefeatHandler", "string": "", "parameters": []},
+    {"code": "END", "indent": 1, "parameters": []},
+    {"code": "EndBattle", "string": "", "parameters": []}
+  ]
+}

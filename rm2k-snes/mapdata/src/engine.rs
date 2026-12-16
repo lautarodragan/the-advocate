@@ -68,6 +68,8 @@ pub const VAR_CHARACTER: u32 = 6;
 pub const CHARACTER_X: u32 = 1;
 pub const CHARACTER_Y: u32 = 2;
 pub const VAR_ACTOR: u32 = 5;
+/// Class 8, an enemy's datum: `VAR_ENEMY` in rm2k-snes-events.
+pub const VAR_ENEMY: u32 = 8;
 /// The top bits of each `OP_CELL_TEST` write: y instead of x, and the
 /// refresh.
 pub const CELL_Y: u32 = 0x4000;
@@ -101,6 +103,10 @@ pub const COND_ACTOR_SKILL: u32 = 4;
 pub const COND_ACTOR_EQUIPMENT: u32 = 5;
 pub const COND_ACTOR_HP: u32 = 3;
 pub const COND_ACTOR_STATE: u32 = 6;
+/// A troop page's questions about the action being done, with kinds of
+/// their own: `COND_BATTLE_TARGET` in rm2k-snes-events.
+pub const COND_BATTLE_TARGET: u32 = 0x40;
+pub const COND_BATTLE_COMMAND: u32 = 0x41;
 /// `MaxGoldValue()`.
 pub const GOLD_MAX: u32 = 999_999;
 /// `PanScreen`'s four operations —its `p[0]`—, and the timer's two.

@@ -571,6 +571,7 @@ action:
     sta BA_S1                   ; the command
     lda .loword(ba_st_tgt)
     sta BA_MTGT                 ; and the target
+    jsl f:ba_acting_set         ; what a troop page asks: battle_events.s
     lda BA_S1
     cmp #BA_NONE
     bne acts

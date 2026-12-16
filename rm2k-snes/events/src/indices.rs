@@ -29,9 +29,11 @@ const SKILL_SLOTS_MAX: usize = 256 * 8;
 /// distinct bodies, measured on 2026-09-21— and those have the operands in
 /// the same place as the map's: `[kind, number, polarity or value kind,
 /// value, comparison, else]`. So they are translated to the map's code and
-/// compile to OP_IF and OP_IF_VAR without a new opcode. The other four
-/// —whether an actor or an enemy can act, whom it targets, which command it
-/// gave— ask for battle state and do not compile.
+/// compile to OP_IF and OP_IF_VAR without a new opcode. Since 2026-12-15
+/// so do RPG Maker 2003's two about the action being done —whom it targets
+/// alone and which command the actor chose—, with kinds of their own: see
+/// `as_map_command` in [`crate::troops`]. Whether an actor or an enemy can
+/// act does not compile.
 pub fn battle_branch(code: i32) -> i32 {
     match code {
         BATTLE_COND_BRANCH => COND_BRANCH,
@@ -209,10 +211,7 @@ fn troop_page_commands(game: &Game) -> Vec<Vec<Command>> {
         .map(|page| {
             page.commands
                 .iter()
-                .map(|c| Command {
-                    code: battle_branch(c.code),
-                    ..c.clone()
-                })
+                .map(crate::troops::as_map_command)
                 .collect()
         })
         .collect()
