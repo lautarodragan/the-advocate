@@ -1982,11 +1982,14 @@
             {"code": "CallEvent", "indent": 22, "parameters": [1, 13, 270]},
             {"code": "END", "indent": 22},
             {"code": "ShowChoiceOption", "indent": 21, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 22, "string": "tint-then-teleport-here/tint-then-erase", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 22, "string": "tint-then-teleport-here/tint-then-erase/tint-again", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 22, "string": "tint-then-teleport-here", "parameters": [0]},
             {"code": "CallEvent", "indent": 23, "parameters": [1, 13, 271]},
             {"code": "END", "indent": 23},
             {"code": "ShowChoiceOption", "indent": 22, "string": "tint-then-erase", "parameters": [1]},
+            {"code": "CallEvent", "indent": 23, "parameters": [1, 13, 272]},
+            {"code": "END", "indent": 23},
+            {"code": "ShowChoiceOption", "indent": 22, "string": "tint-again", "parameters": [2]},
             {"code": "CallEvent", "indent": 23, "parameters": [1, 13, 272]},
             {"code": "END", "indent": 23},
             {"code": "ShowChoiceOption", "indent": 22, "string": "", "parameters": [4]},
@@ -4945,6 +4948,17 @@
             {"code": "EraseScreen", "parameters": [0]},
             {"code": "Wait", "parameters": [10]},
             {"code": "ShowScreen", "parameters": [0]}
+          ]
+        },
+        {
+          "id": 273,
+          "event_commands": [
+            {"code": "Teleport", "parameters": [24, 20, 15]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "Label", "parameters": [1]},
+            {"code": "TintScreen", "parameters": [60, 60, 130, 120, 0, 0]},
+            {"code": "Wait", "parameters": [0]},
+            {"code": "JumpToLabel", "parameters": [1]}
           ]
         },
         {

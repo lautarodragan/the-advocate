@@ -41,3 +41,24 @@ def test_the_lightning_whitens_the_screen_and_goes(core):
     sess.until("the page over", sess.has_control, 300)
     sess.run(5)
     assert same(sess.image(), before), "after the flash the screen is not the map"
+
+
+def test_a_tint_asked_for_again_every_tick_costs_nothing(core):
+    """Case `tint-again`: the workshop tinted at once, and then the same
+    tint asked for again on every tick, a `Wait` of 0.0 between them, as
+    LISA: The First's map 1 does with a parallel page that is only that
+    `TintScreen`. RM2k sets the same tint and nothing changes; here each
+    one rebuilt every palette, and the room ran at several frames a tick.
+    See tasks/a-tint-asked-for-again-every-frame-costs-three-frames.md."""
+    sess = arrived(core, "tint-again")
+    before = sess.image()
+    # Past the half second the page waits, and the first tint, which is the
+    # one that changes the screen and costs its frames.
+    until_tick(sess, 45)
+    tinted = sess.image()
+    assert not same(tinted, before), "the screen was not tinted"
+    frames = sess.console.frame_count
+    sess.run(60)
+    took = sess.console.frame_count - frames
+    assert took == 60, "60 ticks of the same tint took %d frames" % took
+    assert same(sess.image(), tinted), "the tint changed while asked again"
