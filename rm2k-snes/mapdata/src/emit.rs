@@ -745,6 +745,19 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
     out.line("; Whether Select walks the hero through everything: see `phasing.s`.");
     out.constant("DEBUG_PHASING", u8::from(r.phasing));
     out.line("");
+    // RM2k's event touch from another layer, which the runtime looks for on
+    // every idle frame: only in a cartridge with some page that can fire it,
+    // so one with none pays neither the bytes nor the frames.
+    out.line(
+        "; Whether some page is the event's touch on a layer other than the hero's: see `collision_here` in action_key.s.",
+    );
+    let elsewhere = r.maps.iter().flat_map(|m| &m.pages).any(|p| {
+        p.has_code
+            && p.trigger == i64::from(crate::engine::TRIGGER_COLLISION)
+            && p.layer != crate::objects::LAYER_SAME
+    });
+    out.constant("COLLISION_ELSEWHERE", u8::from(elsewhere));
+    out.line("");
     // Only in a cartridge where some `Teleport` asks for a facing: one where
     // none does —every RM2k game's— gets the same `.inc` as before there was
     // one, and its runtime only the opcode's entry in the dispatch. See
@@ -805,6 +818,21 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
     // bare `lda table, x`.
     out.push_str(".segment \"RODATA\"\n");
     out.push_str(&per_map.maps);
+    // Each variable's RM2k number, in order, and its slot beside it: what
+    // `var_slot_of` searches for a `ControlVars` that names its variable by
+    // another one's value. Not the wide variables' high words, which go
+    // after every other slot as negative numbers.
+    let numbers: BTreeMap<i64, i64> = r
+        .variables
+        .iter()
+        .copied()
+        .filter(|&(v, _)| v >= 0)
+        .collect();
+    out.line("");
+    out.line("; Each variable's RM2k number, in order, and its slot: see `var_slot_of`.");
+    out.constant("VAR_NUMBERS_N", numbers.len());
+    out.words("var_numbers", numbers.keys());
+    out.words("var_number_slots", numbers.values());
 
     let mut notes = per_map.notes.clone();
     window_section(&mut out, r, &windows, &t, screens)?;

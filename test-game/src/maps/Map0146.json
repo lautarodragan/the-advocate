@@ -1,0 +1,239 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Keeper",
+      "x": 4,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "move_type": "custom",
+          "move_frequency": 8,
+          "move_speed": 4,
+          "layer": "same",
+          "move_route": {
+            "move_commands": [
+              {
+                "command_id": "move_down"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_up"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              }
+            ]
+          }
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2021
+          },
+          "character_name": "People1",
+          "character_index": 3,
+          "move_type": "custom",
+          "move_frequency": 8,
+          "move_speed": 4,
+          "layer": "same",
+          "move_route": {
+            "move_commands": [
+              {
+                "command_id": "move_down"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_up"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Starter",
+      "x": 4,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "move_type": "custom",
+          "move_frequency": 8,
+          "move_speed": 4,
+          "layer": "same",
+          "move_route": {
+            "move_commands": [
+              {
+                "command_id": "move_down"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_up"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              }
+            ]
+          }
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2021
+          },
+          "character_name": "People1",
+          "character_index": 3,
+          "move_type": "custom",
+          "move_frequency": 8,
+          "move_speed": 4,
+          "layer": "same",
+          "move_route": {
+            "move_commands": [
+              {
+                "command_id": "move_down"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_right"
+              },
+              {
+                "command_id": "move_up"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "move_left"
+              },
+              {
+                "command_id": "face_right"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Bell",
+      "x": 15,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "event_commands": [
+            {
+              "code": "Wait",
+              "parameters": [
+                5
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                2021,
+                2021,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2021
+          }
+        }
+      ]
+    }
+  ]
+}

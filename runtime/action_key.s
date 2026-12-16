@@ -651,3 +651,121 @@ look:
     rts
 .endproc
 
+; The event's touch from another layer, on every frame the player has
+; control: each event on the hero's cell whose active page is
+; `Trigger_collision` on a layer other than his fires, if it is standing
+; still. It is two checks of RM2k's that come to the same thing here:
+; `Game_Event::CheckEventCollision`, which an event that stands on the
+; hero's cell runs on each frame of its update —a bird of Zounds'
+; Kuak-Man, map 178, flying above, that reaches the hero— and the
+; `CheckEventTriggerHere({collision})` of
+; `Game_Player::UpdateNextMovementAction` —the hero standing on one, which
+; fires it again once its page ends—. Both ask for no page running and the
+; hero without a forced route, as here, and the event's for the event
+; standing still: one whose step brought it onto the hero fires when it
+; ends, not when `ev_pos_buf` moves at its start. The hero's own step onto
+; one fires at its end already, `try_touch`, so a hero in a step does not
+; look.
+;
+; From the idle path of `events_tick`, only in a cartridge where some page
+; is that —`COLLISION_ELSEWHERE`, from the converter—: it walks every row
+; on every idle frame. The twins are not looked at: they never walk onto
+; anyone. Returns A nonzero, with Z, if it queued one. Until 2026-12-15 it
+; was not here: the task `the-event-s-touch-from-another-layer` in
+; the-advocate-work.
+.pushseg
+.segment "FAR4"
+.proc collision_here
+.a8
+.i16
+    lda step_left
+    bne none
+    lda f:route_jump
+    bne none
+    lda route_wait
+    bne none
+    lda route_i
+    cmp route_n
+    bcc none                    ; a forced route of the hero's: nothing
+    lda #0
+    sta f:cell_queued
+    rep #$20
+.a16
+    lda f:ev_total
+    asl a
+    asl a                       ; times EV_STRIDE
+.assert EV_STRIDE = 4, error, "the arithmetic above multiplies by four by hand"
+    tax
+    bra next
+look:
+    lda f:ev_pos_buf, x
+    cmp tile_x
+    bne next
+    lda f:ev_pos_buf + 2, x
+    cmp tile_y
+    bne next
+    phx
+    txa
+    lsr a
+    lsr a                       ; the index: EV_MAX is 128
+    sta f:ev_sought
+    sep #$20
+.a8
+    jsr standing
+    bne moving
+    lda #TRIGGER_COLLISION
+    sta f:trigger_sought
+    lda #1
+    sta own_action              ; the hero's own cell: the other layers
+    CALL0 queue_by_action
+    ora f:cell_queued
+    sta f:cell_queued
+    lda #TRIGGER_ACTION
+    sta f:trigger_sought        ; left as the action button expects it
+moving:
+    rep #$20
+.a16
+    plx
+next:
+    dex
+    dex
+    dex
+    dex                         ; EV_STRIDE
+    bpl look
+    sep #$20
+.a8
+    lda f:cell_queued
+    rtl
+none:
+    lda #0
+    rtl
+.endproc
+
+; Whether the event in `ev_sought` is between two steps: Z set if its move
+; route slot, if it has one, has no step nor jump left. Clobbers X.
+.proc standing
+.a8
+.i16
+    ldx #0
+seek:
+    lda f:route_ev, x
+    cmp f:ev_sought
+    bne other
+    lda f:route_ev + 7, x       ; what the step has left
+    ora f:route_ev + 13, x      ; and the jump
+    rts
+other:
+    rep #$20
+.a16
+    txa
+    clc
+    adc #ROUTE_EV_STRIDE
+    tax
+    cmp #ROUTE_EV_MAX * ROUTE_EV_STRIDE
+    sep #$20
+.a8
+    bcc seek
+    lda #0                      ; no slot: it never walks
+    rts
+.endproc
+.popseg

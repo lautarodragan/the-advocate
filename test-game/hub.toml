@@ -387,6 +387,23 @@ to = [90, 10, 10, 3]
 [[guide.map]]
 label = "Gate"
 to = [110, 10, 12, 1]
+# The relay, map 146: two walkers whose page a bell changes halfway
+# through their walk, one with the same route's codes and one without.
+# `tests/test_route_kept.py`.
+[[guide.map]]
+label = "Relay"
+to = [146, 10, 12, 3]
+# The vespers, map 147: two parallel common events, 146 and 147, write
+# what its autostart pages ask for. `tests/test_parallel_common_refresh.py`.
+[[guide.map]]
+label = "Vespers"
+to = [147, 10, 12, 3]
+# The aviary, map 149: a bird above and a rug below, each the event's
+# touch, meet the hero where he arrives.
+# `tests/test_touch_from_another_layer.py`.
+[[guide.map]]
+label = "Aviary"
+to = [149, 5, 8, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -417,14 +434,16 @@ label = "Variables"
 cases = ["variables", "variables-arithmetic", "variables-branch-no",
          "variables-item-count", "variables-past-the-word",
          "variables-random-wide", "variables-saved", "actor-stats",
-         "variables-place", "variables-cells", "variables-past-the-byte"]
+         "variables-place", "variables-cells", "variables-past-the-byte",
+         "variables-ranges", "variables-pointed", "store-event-id"]
 
 [[tester.group]]
 label = "Events"
 cases = ["branch", "branch-switched", "branch-skipped", "labels",
          "nested-calls", "switches-past-1023", "parallel-teleport",
          "tileset", "missing-teleport", "teleport-mid-step",
-         "saving-by-commons", "saved-mid-page", "saved-after-a-teleport"]
+         "saving-by-commons", "saved-mid-page", "saved-after-a-teleport",
+         "ids-after-a-jump"]
 
 [[tester.group]]
 label = "Maps"
@@ -458,7 +477,7 @@ cases = ["effect-after-fade"]
 
 [[tester.group]]
 label = "Camp"
-cases = ["game-over", "party-empty", "party-empty-enters", "return-to-title",
+cases = ["game-over", "game-over-song", "party-empty", "party-empty-enters", "return-to-title",
          "party-handed-over", "party-full", "joins-by-a-common-event",
          "joins-by-a-common-event-battle"]
 

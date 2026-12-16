@@ -212,9 +212,8 @@ def test_a_character_s_cell_on_the_map(core):
     cell and not the one the map brings. It is what A Blurred Line's maps
     49, 52 and 54 read to follow the Lashe City car. The case puts 2210 at 1
     and goes there; the workshop's Director, event 4, has the page that
-    asks for it, as a map's cutscene does: a page that jumped to another
-    map still names its events by the ids of its own —`MapEvents::after_jump`
-    in the event compiler—, so the case cannot name the Mover itself.
+    asks for it, as a map's cutscene does. `ids-after-a-jump` names the
+    Mover from the case itself, after the jump.
 
     Seen red in A Blurred Line, where these were `var-hero-x` and
     `var-event-and`: with `var_character_hero` reading the y for the x, and
@@ -236,5 +235,70 @@ def test_an_event_placed_by_variables(core):
     sess = ran(core, "variables-place")
     # The ROM numbers a map's events from zero, in the order of their ids.
     still = 1
+    assert sess.event(still) == (18, 17), (
+        "the Still is at %s" % (sess.event(still),))
+
+
+def test_ranges_of_switches_and_variables(core):
+    """`ControlSwitches` and `ControlVars` over a range, each one opcode
+    however long —`op_switch_range` and `op_var_range`—: switches 1941 to
+    1950 on and 1943 to 1945 off again; variables 2173 to 2176 set to 7,
+    2174 and 2175 added 2173's, and then the four added 2174's, which RM2k
+    reads anew for each variable —`Game_Variables::WriteRangeVariable`—, so
+    the ones past it add what it became. Ib's "Inherited Reset" turns
+    switches 1 to 465 off and variables 1 to 91 to zero, and until
+    2026-12-15 a range of variables did not compile, nor one of more than 64
+    switches."""
+    sess = ran(core, "variables-ranges")
+    on = [n for n in range(1941, 1951) if sess.switch(n)]
+    assert on == [1941, 1942, 1946, 1947, 1948, 1949, 1950], (
+        "the switches on were %s" % on)
+    read = [sess.variable(v) for v in range(2173, 2177)]
+    assert read == [21, 28, 42, 35], "the variables gave %s" % read
+
+
+def test_a_variable_another_one_points_to(core):
+    """`ControlVars` into `V[V[n]]` and from it —the target `[2, n]` and
+    the operand class 2—, which the console resolves turning the number in
+    `n` into its slot (`var_slot_of`): 2177 holds 2179, so 2179 is set to
+    41 and 2178 reads it back; then 2177 counts up to 2180, which gets 5
+    added. The Longing Ribbon keeps its battles' bookkeeping so, with
+    variable 13 as the pointer, and until 2026-12-15 none of it compiled."""
+    sess = ran(core, "variables-pointed")
+    read = [sess.variable(v) for v in range(2177, 2181)]
+    assert read == [2180, 41, 41, 5], "the variables gave %s" % read
+
+
+def test_the_id_of_the_event_at_a_cell(core):
+    """`StoreEventID`, the id of the event at a cell into a variable
+    —`CommandStoreEventID`—, after the case's jump to the workshop: the
+    Still, event 2, at (16, 12); the Mover, event 1, at (24, 9); nobody, 0,
+    at (3, 3); and by variables, 27 and 10, the Twin, event 5. The console
+    knows its events by index, and the ids come in the opcode. Ib asks so
+    whether a pushed statue stands on its switch, and until 2026-12-15 it
+    did not compile."""
+    sess = ran(core, "store-event-id")
+    read = [sess.variable(v) for v in (2171, 2172, 2173, 2176)]
+    assert read == [2, 1, 0, 5], "the ids read were %s" % read
+
+
+def test_an_event_named_after_a_jump_is_the_destination_s(core):
+    """A page that jumps to another map and goes on there names that map's
+    events by their ids **there**, as RM2k looks each one up on the map it
+    is on —`Game_Interpreter::GetCharacter` asks `Game_Map::GetEvent`—: the
+    case, a page of the meadow, jumps to the workshop, walks its event 1,
+    the Mover, four cells down from (24, 9) and reads his cell into 2171
+    and 2172, and calls page 2 of its event 4, the Director's, which places
+    the Still at (18, 17) and ends the case. The meadow's event 1 is the
+    Elder and its event 4 a chain with one page: until 2026-12-15 the
+    compiler named them against the meadow's table, the Still walked
+    instead and the call did nothing. The Longing Ribbon's start calls each
+    scene's event so after a jump, and stayed in the black."""
+    sess = ran(core, "ids-after-a-jump")
+    read = [sess.variable(v) for v in (2171, 2172)]
+    assert read == [24, 13], "the Mover after his route gave %s" % read
+    mover, still = 0, 1
+    assert sess.event(mover) == (24, 13), (
+        "the Mover is at %s" % (sess.event(mover),))
     assert sess.event(still) == (18, 17), (
         "the Still is at %s" % (sess.event(still),))

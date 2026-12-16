@@ -167,3 +167,36 @@ def test_returning_to_the_title_skips_the_game_over(core):
     assert not seen, "ReturntoTitleScreen went through the Game Over screen"
     sess.console.run(FADES + TITLE_HEADROOM)
     golden("game-over-title", sess.image(), core)
+
+
+# --- the song a `ChangeSystemBGM` gives the screen ---------------------------
+#
+# RM2k's slot 6 of `ChangeSystemBGM` is the Game Over's song, which
+# `Scene_Gameover` plays at the level the command gave. The ROM keeps it as
+# the third of `SYS_SONGS`, and the screen uploads it alone, apart in its
+# package: `game_over_audio` in runtime/bgm_level.s. The tester's
+# `game-over-song`, in "Camp": `Estro4-2` at volume 70, then `GameOver`; the
+# database names no Game Over song, so before the change the screen is
+# silent. Seen red with the tools before the change. Dooms 2 does it once,
+# "Everlasting battle with Jack".
+
+import audio  # noqa: E402
+
+GIVEN = "Estro4-2"
+
+
+def test_the_song_a_change_system_bgm_gave_it(core):
+    sess = playing(core, "game-over-song")
+    # The screen ticks nothing: frames, as the picture's test counts them.
+    for _ in range(FADES):
+        sess.console.run(1)
+        if sess.byte("GO_WAIT"):
+            break
+    assert sess.byte("GO_WAIT"), "the Game Over screen is not waiting for a button"
+    song = audio.song_index(sess, GIVEN)
+    assert audio.playing(sess) == song, (
+        "the screen does not play the song it was given")
+    assert set(audio.song_samples(sess, song)) <= audio.samples_in_aram(sess), (
+        "the song plays without its samples in ARAM")
+    # Volume 70: (70/100)² × 128, rounded; the tempo as written.
+    assert audio.level(sess) == (63, 63, 256)

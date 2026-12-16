@@ -44,6 +44,7 @@ pub const RECALL_TO_LOCATION: i32 = 10830;
 pub const CHANGE_EVENT_LOCATION: i32 = 10860;
 pub const TRADE_EVENT_LOCATIONS: i32 = 10870;
 pub const STORE_TERRAIN_ID: i32 = 10910;
+pub const STORE_EVENT_ID: i32 = 10920;
 pub const ERASE_SCREEN: i32 = 11010;
 pub const SHOW_SCREEN: i32 = 11020;
 pub const TINT_SCREEN: i32 = 11030;
@@ -225,6 +226,7 @@ mod tests {
             (CHANGE_EVENT_LOCATION, C::ChangeEventLocation),
             (TRADE_EVENT_LOCATIONS, C::TradeEventLocations),
             (STORE_TERRAIN_ID, C::StoreTerrainID),
+            (STORE_EVENT_ID, C::StoreEventID),
             (ERASE_SCREEN, C::EraseScreen),
             (SHOW_SCREEN, C::ShowScreen),
             (TINT_SCREEN, C::TintScreen),

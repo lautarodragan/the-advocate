@@ -226,11 +226,11 @@ save_table:
     ; save_game.s. Before the songs, so the tests that count back from the
     ; end to them do not move.
     .word FG_ACTIVE, FG_SAVED_BYTES
-    ; The battle's and the victory's songs a `ChangeSystemBGM` gave, and the
-    ; level the song plays at, which RM2k saves too: see bgm_level.s. Before
-    ; the song and not after it, where the tests count from the end of the
-    ; save to find the song.
-    .word .loword(SYS_SONGS), 2 * SYS_SONG_BYTES
+    ; The battle's, the victory's and the Game Over's songs a
+    ; `ChangeSystemBGM` gave, and the level the song plays at, which RM2k
+    ; saves too: see bgm_level.s. Before the song and not after it, where the
+    ; tests count from the end of the save to find the song.
+    .word .loword(SYS_SONGS), 3 * SYS_SONG_BYTES
     .word .loword(BGM_NOW), 4
     ; Which song is playing and whether it is muted. An event's `PlayBGM`
     ; turns it on, so it is world state like a switch: without this a loaded

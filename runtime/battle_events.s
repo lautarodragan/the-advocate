@@ -48,7 +48,7 @@ BA_ACTING_TARGET  = 2
     rts
 .endproc
 
-; `ControlVars` with an enemy's datum, class 8, for `op_var`: Y on its `a`
+; `ControlVars` with an enemy's datum, class 8, for `var_one`: Y on its `a`
 ; —the place in the troop, from 0— with `b` —which one— after it, with
 ; `ControlVariables::Enemy`'s numbers: 0 the HP, 1 the SP, 2 and 3 their
 ; maximums, 4 to 7 the effective attack, defense, spirit and agility. The
@@ -56,7 +56,7 @@ BA_ACTING_TARGET  = 2
 ; `GetEnemy` counts them—; and after the battle, the last one's, as
 ; easyrpg's enemy party stays. With no enemy at that place, 0. Returns the
 ; value in A16 **with the accumulator at sixteen bits**, and Y as it came,
-; like `actor_stat`. Clobbers X and `temp + 2`, which `op_var` writes after.
+; like `actor_stat`. Clobbers X and `temp + 2`, which `var_one` writes after.
 .proc enemy_stat
 .a8
 .i16
