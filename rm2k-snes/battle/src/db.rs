@@ -95,6 +95,12 @@ impl Db {
         let mut enemies: Vec<Enemy> = dump.section("enemies").map_err(answer)?;
         for e in &mut enemies {
             e.actions.sort_by_key(|a| a.id);
+            // Cut to what the console keeps: see `widths`.
+            crate::widths::fit_enemy(e);
+        }
+        let mut items: Vec<Item> = dump.section("items").map_err(answer)?;
+        for i in &mut items {
+            crate::widths::fit_item(i);
         }
         let troops: Vec<Troop> = if with_troops {
             let mut troops: Vec<Troop> = dump.section("troops").map_err(answer)?;
@@ -117,7 +123,7 @@ impl Db {
         Ok(Db {
             actors: by_id(actors, |a| a.id),
             skills: by_id(dump.section("skills").map_err(answer)?, |s: &Skill| s.id),
-            items: by_id(dump.section("items").map_err(answer)?, |i: &Item| i.id),
+            items: by_id(items, |i| i.id),
             enemies: by_id(enemies, |e| e.id),
             troops: by_id(troops, |t| t.id),
             states: by_id(dump.section("states").map_err(answer)?, |s: &State| s.id),

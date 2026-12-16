@@ -383,10 +383,9 @@ execute:
     lda BA_TROOP_K
     asl a
     tax
-    lda f:troop_exp, x
     ldy #0                      ; the experience: see `ba_no_hidden`
     jsr ba_no_hidden
-    sta BA_T1
+    sta BA_T1                   ; and its high byte in `ba_nh_hi`
     sep #$20
 .a8
     stz BA_S0
@@ -405,13 +404,59 @@ other:
 .a8
     beq next                    ; dead: `Exists()` leaves it out
     lda BA_ONE + BA_NUMBER, x
-    jsl f:exp_add
+    jsl f:ba_exp_give
 next:
     inc BA_S0
     bra other
 ready:
     rts
 .endproc
+
+; `exp_add` for actor A8 with twenty-four bits: `BA_T1` and the high byte in
+; `ba_nh_hi` —see `ba_no_hidden`—. `exp_add` adds a word, and lives in a bank
+; with no room for a third byte, so the low word goes first and then 32,768
+; twice per unit of the high byte. It comes out the same: `ChangeExp` caps
+; and levels up after each, and a level gained in between teaches what it
+; teaches either way. Clobbers what `exp_add` does and `ba_exp_left`;
+; `BA_T1` stays. In `FAR4`, with `jsl`: `FAR2` is tight.
+.pushseg
+.segment "FAR4"
+.proc ba_exp_give
+.a8
+.i16
+    pha                         ; the actor
+    jsl f:exp_add
+    rep #$20
+.a16
+    lda BA_T1
+    pha                         ; the low word, put back at the end
+    lda .loword(ba_nh_hi)
+    asl a
+    sta .loword(ba_exp_left)
+    lda #$8000
+    sta BA_T1
+more:
+    rep #$20
+.a16
+    lda .loword(ba_exp_left)
+    beq done
+    dec a
+    sta .loword(ba_exp_left)
+    sep #$20
+.a8
+    lda 3, s                    ; the actor, under the low word
+    jsl f:exp_add
+    bra more
+.a16
+done:
+    pla
+    sta BA_T1
+    sep #$20
+.a8
+    pla                         ; the actor: dropped
+    rtl
+.endproc
+.popseg
 
 ; The end of the turn: either the battle is over, or commands are asked for
 ; again.

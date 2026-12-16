@@ -36,5 +36,6 @@
     {"code": "ControlVars", "parameters": [0, 2198, 2198, 0, 8, 1, 7]},
     {"code": "ControlVars", "parameters": [0, 2199, 2199, 0, 0, 77, 0]},
     {"code": "ControlVars", "parameters": [0, 2199, 2199, 0, 8, 5, 0]}
-  ]}]}
+  ]}]},
+  {"id": 27, "name": "Bounty", "members": [{"id": 1, "enemy_id": 19, "x": 160, "y": 100}, {"id": 2, "enemy_id": 20, "x": 240, "y": 96, "invisible": true}]}
 ]

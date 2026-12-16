@@ -32,7 +32,7 @@ experience and the enemies' HP written to RAM, until 2026-11-30.
 from battle import (Fight, check_turns, fight, level_lines, pages,
                     says_pages, talk, to_the_annex, until_it_happens,
                     until_the_battle, victory_lines, item)
-from play import boot
+from play import boot, playing
 from rm2k_snes_harness import engine
 import experience
 import rules
@@ -191,3 +191,59 @@ def test_the_item_that_comes_out_does_not_pass_the_cap(core):
     drops = half_the_loot(sess, f)
     assert drops
     assert item(sess, DRAUGHT) == sess.symbol("ITEM_MAX")
+
+
+# --- past sixteen bits ------------------------------------------------------------
+
+BOUNTY = 27
+
+
+def test_a_bounty_past_sixteen_bits_is_given_and_told_whole(core):
+    """The case `big-bounty`, Kael alone against the Bounty: an Ingot of 1
+    HP that gives 300,000 experience and 125,000 gold, and a Colossus
+    hidden all along, with 200,000 and 70,000 that it does not give
+    —`GetExp` and `GetMoney` add up the dead—. The troop's sums need 24
+    bits, and taking the hidden one's out borrows across the word. Kael's
+    experience is RM2k's `ChangeExp` with all of it, capped as it caps; the
+    gold all goes in, and the first page tells both numbers whole. Until
+    2026-12-15 the converter refused a troop past 65,535."""
+    ingot, colossus = rules.troop_enemies(BOUNTY)
+    members = rules.section("troops")[BOUNTY]["members"]
+    assert [m.get("invisible", False) for m in members] == [False, True]
+    earned, money = ingot["exp"], ingot["gold"]
+    assert earned > 0xFFFF and money > 0xFFFF
+    assert colossus["exp"] & 0xFFFF > earned & 0xFFFF, \
+        "the case wants the hidden one's low word to borrow"
+    sess = playing(core, "big-bounty")
+    until_the_battle(sess)
+    f = Fight(sess)
+    f.wait("COMMAND")
+    hidden = sess.symbol("BA_PARTY_MAX") + 1
+    assert f.word(f.s["BA_ONE"] + hidden * f.s["BA_BYTES"]
+                  + f.s["BA_HPMAX"]) == 0xFFFF, \
+        "the Colossus' 99,999 HP, cut to a word"
+    from battle import exp_and_level
+    exp, level = exp_and_level(sess, KAEL)
+    gold_before = gold(sess)
+    after = experience.add_exp(experience.actor(KAEL), level, exp, earned)
+    win_until_the_end(sess, f, 1)
+    seen = pages(sess, f)
+    says_pages(seen[:1], [victory_lines(earned, money)], whole=False)
+    assert exp_and_level(sess, KAEL) == (after[1], after[0])
+    assert gold(sess) == min(gold_before + money, 999_999)
+
+
+def test_the_colossus_hp_are_cut_and_the_build_says_it():
+    """An enemy's HP are a word on the console: the Colossus' 99,999 come in
+    as 65,535, and `degradations.json` says so, naming it —and its
+    experience and gold, which fit, not—."""
+    import json
+    import os
+    from rm2k_snes_harness import cartridge
+    colossus = rules.troop_enemies(BOUNTY)[1]
+    assert colossus["max_hp"] == 99_999
+    with open(os.path.join(cartridge().directory, "degradations.json")) as file:
+        lost = [loss["text"] for loss in json.load(file)["losses"]
+                if loss["kind"] == "numbers-cut"]
+    assert lost == ['enemy %d "Colossus" cut to what the console keeps: '
+                    'HP 99999 to 65535' % colossus["id"]], lost

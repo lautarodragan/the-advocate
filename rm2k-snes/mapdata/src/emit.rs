@@ -829,6 +829,9 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
     skills_screen::section(&mut out, screens)?;
     out.push_str(&per_map.tables);
     timer_and_case(&mut out, r);
+    if let Some(what) = out.out_of_width() {
+        return Err(Bad::new(format!("{what}: it does not fit")));
+    }
     Ok(Emitted {
         text: out.into_text(),
         notes,
@@ -4741,14 +4744,19 @@ impl Rest<'_> {
                 .iter()
                 .map(|t| if field == "exp" { t.exp } else { t.gold })
                 .collect();
+            // Twenty-four bits, the low word and the high byte in a word
+            // table of its own —indexed like the first—: `ba_no_hidden`
+            // in the runtime. An enemy gives at most an eighth of them
+            // —`rm2k_snes_battle::widths`—, so a troop's sum fits.
             for (n, v) in used.iter().zip(&values) {
-                if *v > 0xFFFF {
+                if *v > 0xFF_FFFF {
                     return Err(Bad::new(format!(
-                        "troop {n} gives {v} {what} and the ROM adds it in sixteen bits"
+                        "troop {n} gives {v} {what} and the ROM adds it in twenty-four bits"
                     )));
                 }
             }
-            out.words(format!("troop_{field}"), values);
+            out.words(format!("troop_{field}"), values.iter().map(|v| v & 0xFFFF));
+            out.words(format!("troop_{field}_hi"), values.iter().map(|v| v >> 16));
         }
         out.words("troop_init", starts);
         // Which members start hidden, one bit per place.
@@ -5042,8 +5050,12 @@ impl Rest<'_> {
             })?,
         );
         out.words("enemy_txt", rom_enemies.iter().map(|e| x.enemy_text[e]));
-        out.words("enemy_exp", per_enemy(&|e| e.exp.into())?);
-        out.words("enemy_gold", per_enemy(&|e| e.gold.into())?);
+        // Twenty-four bits as the troop's, which `ba_no_hidden` takes them
+        // from.
+        out.words("enemy_exp", per_enemy(&|e| (e.exp & 0xFFFF).into())?);
+        out.words("enemy_exp_hi", per_enemy(&|e| (e.exp >> 16).into())?);
+        out.words("enemy_gold", per_enemy(&|e| (e.gold & 0xFFFF).into())?);
+        out.words("enemy_gold_hi", per_enemy(&|e| (e.gold >> 16).into())?);
         let known: BTreeSet<i64> = r.items.iter().copied().collect();
         for &e in rom_enemies {
             let drop = i64::from(enemy(e)?.drop_id);

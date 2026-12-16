@@ -25,6 +25,7 @@ pub mod rules;
 pub mod screen;
 pub mod stage;
 pub mod states;
+pub mod widths;
 
 pub use encounters::{Encounters, Map};
 pub use fail::{Bad, Result};
