@@ -573,6 +573,13 @@ bytecode! {
     /// number once for each set that shows it. See `picc_erase_set` in the
     /// runtime's `picture_common.s`.
     OP_PICTURE_ERASE_SET = 0x60 (slot: byte, set: byte);
+
+    /// `ChangeEquipment` that puts a shield on an actor with one weapon, or
+    /// a weapon on an actor with two: `item` is `ACT_EQUIP`'s, the item with
+    /// its slot on top, and what RM2k's two-handed business does with it
+    /// depends on what the actor holds, which only the ROM knows. See
+    /// `equipment_hands` in the runtime's `equipment_from_events.s`.
+    OP_EQUIP_HANDS = 0x61 (actor: byte, item: word);
 }
 
 /// `OP_VEIL`'s kinds: the veil up at its place, moving to it, or down.

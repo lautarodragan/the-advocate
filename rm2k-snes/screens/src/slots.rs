@@ -518,9 +518,21 @@ pub fn slots_screen_with(
                 // "Savegame corrupted". In the text's colour and not in its
                 // knockout one, which would add a gradient to palette 0.
                 2 => write(&mut image, SLOT_X, y + 2 + LINE, DAMAGED, 0),
-                // The level term goes in the row: it is the same for
-                // everyone, and a slot without a save does not show it.
-                _ => level_term(game, skin, &mut image, SLOT_X, y + 2 + 2 * LINE)?,
+                // The level and HP terms go in the row: they are the same
+                // for everyone, and a slot without a save does not show
+                // them.
+                _ => {
+                    level_term(game, skin, &mut image, SLOT_X, y + 2 + 2 * LINE)?;
+                    let hp: String = game.term("hp_short")?.chars().take(2).collect();
+                    skin.draw_line(
+                        &mut image,
+                        HP_X as i64,
+                        (y + 2 + 2 * LINE) as i64,
+                        &padded(&hp, 2),
+                        1,
+                        &game.font,
+                    );
+                }
             }
             layers.push((Kind::Row(number, state), image));
         }

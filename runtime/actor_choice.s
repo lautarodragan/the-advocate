@@ -338,8 +338,8 @@ bar_ofs:
 ; move —`Window_ActorTarget`'s `SetIndex(-100)` and `SetIndex(-actor - 1)`—.
 
 ; The skill's scope, in A: `skill_scope` of `sk_used`, or $FF for a
-; medicine. A special item that casts a skill —`item_map_skill`— has its
-; skill's, except on oneself, which goes as on an ally: RPG_RT leaves the
+; medicine —`BA_SCOPE_PARTY` for one on the whole party—. A special item
+; that casts a skill —`item_map_skill`— has its skill's, except on oneself, which goes as on an ally: RPG_RT leaves the
 ; bar free for an item, `Scene_ActorTarget::Start`, and casts it on the one
 ; chosen. Clobbers X.
 .proc target_scope
@@ -361,7 +361,18 @@ medicine:
     ldx item_sel
     lda f:item_map_skill, x
     cmp #$FF
-    beq none                    ; $FF, as it came
+    bne casts
+    ; A medicine: on the whole party with `entire_party`, its bar over
+    ; everyone —`Scene_ActorTarget::Start`'s `SetIndex(-100)`—, and $FF
+    ; otherwise, as it came.
+    ; Bank 1 is short: the bit is the scope's number.
+.assert MED_PARTY = BA_SCOPE_PARTY, error, "target_scope returns the MED_PARTY bit as the scope"
+    lda f:item_medicine, x
+    and #MED_PARTY
+    bne none
+    dec a                       ; $FF, as it came
+    rts
+casts:
     jsr scope
     cmp #BA_SCOPE_ONE
     bne none

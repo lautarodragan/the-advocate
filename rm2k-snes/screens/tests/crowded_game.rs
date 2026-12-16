@@ -75,7 +75,7 @@ fn what_a_crowded_game_is_told() {
     assert_eq!(
         answer.says,
         [
-            "  menu bank: 188 tiles of 448, each screen's text apart; the composed names ask for 90 \
+            "  menu bank: 192 tiles of 448, each screen's text apart; the composed names ask for 90 \
              of the 188 the menu leaves and 80 of the 92 the slot screen does; face slots: 4 on the \
              menu and 7 on the slot screen, for 7 different faces",
             "  WARNING, 1 actor names in the menu don't fit in 13 cells (104 px) and are cut: \
