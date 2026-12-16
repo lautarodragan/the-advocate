@@ -41,12 +41,17 @@ const TIMER_EXTRA_FRAMES: i64 = 59;
 /// An absurd range of switches is not unrolled: better not to run the page
 /// than to emit thousands of opcodes for one line.
 const MAX_RANGE: i64 = 64;
-/// How many switches the ROM's table can hold at most: it lives in the 256
-/// bytes of far RAM the cartridge's `SWITCHRAM` area gives it —see
-/// `rm2k-snes/cartridge/src/banks.rs`—, a bit each. How many it does hold
-/// is the game's: [`Indices::switch_top`]. RM2k's editor goes up to 5000,
-/// and the most a game seen so far names is 1643, Vampires Dawn's.
-pub const SWITCH_TABLE_MAX: i32 = 256 * 8;
+/// How many switches the ROM's table can hold at most: every switch RM2k's
+/// editor makes, 1 to 5000 —and 0, which none is—, a bit each in the
+/// `SWITCHES` segment of far RAM: see `rm2k-snes/cartridge/src/banks.rs`.
+/// How many it does hold is the game's: [`Indices::switch_top`].
+///
+/// Until 2026-12-15 it was 2048, the 256 bytes a byte reaches —the parallel
+/// common events' table carried the byte their switch is in in one, see
+/// `compar_table` in rm2k-snes-mapdata—, when the most a game had named was
+/// 1643, Vampires Dawn's. Unterwegs in Düsterburg reads 2,503 switches, up
+/// to 4002.
+pub const SWITCH_TABLE_MAX: i32 = 5001;
 /// The equipment slots of an actor: weapon, shield, armor, helmet and
 /// accessory.
 const EQUIPMENT_SLOTS: i64 = rm2k_rules::actor::EQUIPMENT_SLOTS as i64;

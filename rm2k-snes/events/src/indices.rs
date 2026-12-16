@@ -1161,13 +1161,16 @@ mod tests {
         assert_eq!(top(&game, &[], &[]), 1450);
     }
 
-    /// Past the 256 bytes the cartridge gives the table the converter stops,
-    /// instead of reading and writing whatever RAM follows it.
+    /// Every switch RM2k's editor makes fits, up to 5000; past it the
+    /// converter stops, instead of reading and writing whatever RAM follows
+    /// the table.
     #[test]
     fn a_game_past_the_table_is_refused() {
         let mut game = Game::default();
+        game.database_switches.insert(4002);
+        assert_eq!(switch_top(&game, &[], &BTreeSet::new()).unwrap(), 4002);
         game.database_switches.insert(SWITCH_TABLE_MAX - 1);
-        assert_eq!(switch_top(&game, &[], &BTreeSet::new()).unwrap(), 2047);
+        assert_eq!(switch_top(&game, &[], &BTreeSet::new()).unwrap(), 5000);
         game.database_switches.insert(SWITCH_TABLE_MAX);
         assert!(switch_top(&game, &[], &BTreeSet::new()).is_err());
     }

@@ -554,17 +554,17 @@ fn crc32(data: &[u8]) -> u32 {
 }
 
 /// How many bytes the ROM's switch table takes, a bit per switch from 0 to
-/// `top`, the highest the game names. It lives in the cartridge's `SWITCHRAM`,
-/// 256 bytes of far RAM, and a game past it is refused before this: see
-/// `switch_top` in the event compiler.
+/// `top`, the highest the game names. It lives in the cartridge's `SWITCHES`
+/// segment of far RAM, and a game past RM2k's 5000 is refused before this:
+/// see `switch_top` in the event compiler. Until 2026-12-15 it stopped at
+/// 256 bytes, which is what `compar_table`'s byte reached.
 pub fn switch_bytes(top: i64) -> Result<i64> {
-    let bytes = top.max(0) / 8 + 1;
-    if bytes > 256 {
+    if top > 5000 {
         return Err(Bad::new(format!(
-            "switch {top} does not fit the ROM's switch table, 256 bytes"
+            "switch {top} is past RM2k's last, 5000, where the ROM's switch table ends"
         )));
     }
-    Ok(bytes)
+    Ok(top.max(0) / 8 + 1)
 }
 
 /// Which build the ROM is, and where a reader finds it: see
@@ -4563,24 +4563,21 @@ impl Rest<'_> {
         // The parallel common events, in the order of their numbers, which
         // is the order RM2k runs them in: see `compar_tick` in
         // `common_events.s`. One entry of `COMPAR_ENTRY` bytes each: the
-        // switch's byte and its mask —$00 for one without a switch, which
-        // runs always—, whether it is pure, and where its body starts.
+        // byte of the table the switch is in, a word, and its mask —$00 for
+        // one without a switch, which runs always—, whether it is pure, and
+        // where its body starts. The switch's byte was a byte until
+        // 2026-12-15, which held every game to 2048 switches.
         let parallel = &r.parallel_common;
         out.constant("COMPAR_N", parallel.len());
-        out.declare("compar_table", 6 * parallel.len().max(1));
+        out.declare("compar_table", 7 * parallel.len().max(1));
         if parallel.is_empty() {
-            out.push_str("    .byte 0, 0, 0, 0, 0, 0\n");
+            out.push_str("    .byte 0, 0, 0, 0, 0, 0, 0\n");
         }
         for (switch, n, pure, _) in parallel {
             let byte = switch >> 3;
-            if byte > 255 {
-                return Err(Bad::new(format!(
-                    "parallel common event {n}: switch {switch} does not fit the table's byte"
-                )));
-            }
             let mask = if *switch == 0 { 0 } else { 1 << (switch & 7) };
             out.push_str(&format!(
-                "    .byte {byte}, ${mask:02X}, {}\n",
+                "    .word {byte}\n    .byte ${mask:02X}, {}\n",
                 u8::from(*pure)
             ));
             out.far(&format!("common_parallel_{n}"));
@@ -5239,19 +5236,12 @@ impl Rest<'_> {
         // `troop_id`.
         crate::scene::scenes_asm(out, &r.scene, used, r.rom.msu != MsuData::Optional)?;
         out.push_str(".segment \"TABLES\"\n");
-        // Two products that have to fit in sixteen bits: the healing's
-        // `recover_hp_rate * hp_max`, and the hit's `(100 - hit) * agility`.
-        for a in 0..n_actors {
-            let hp = match db.actors.get(&(a as i32)) {
-                Some(actor) => rules::param_of(actor, "maxhp", None).map_err(bad)?,
-                None => 0,
-            };
-            if hp * 100 > 0xFFFF {
-                return Err(Bad::new(format!(
-                    "actor {a} has {hp} HP and the ROM's healing computation is sized for 655"
-                )));
-            }
-        }
+        // A product that has to fit in sixteen bits: the hit's `(100 - hit) *
+        // agility`. The healing's `recover_hp_rate * hp_max` was the other
+        // until both of the ROM's ways to count it stopped overflowing
+        // —`per_hundred` in medicine.s builds it in 24 bits, `ba_rate_of` in
+        // battle_items.s in two halves since 2026-10-04—, so an actor past
+        // 655 HP no longer stops the build.
         for &e in rom_enemies {
             if hit(enemy(e)?) < 70 {
                 return Err(Bad::new(format!(
@@ -5635,14 +5625,17 @@ mod tests {
     }
 
     /// The switch table is the game's: ABL names up to 1008, Vampires Dawn
-    /// up to 1643; and 2047 is the last its 256 bytes hold.
+    /// up to 1643, Unterwegs in Düsterburg up to 4002; and 5000, the last
+    /// RM2k's editor makes, is the last it holds.
     #[test]
     fn the_switch_table_is_the_games() {
         assert_eq!(switch_bytes(0).unwrap(), 1);
         assert_eq!(switch_bytes(1008).unwrap(), 127);
         assert_eq!(switch_bytes(1643).unwrap(), 206);
         assert_eq!(switch_bytes(2047).unwrap(), 256);
-        assert!(switch_bytes(2048).is_err());
+        assert_eq!(switch_bytes(4002).unwrap(), 501);
+        assert_eq!(switch_bytes(5000).unwrap(), 626);
+        assert!(switch_bytes(5001).is_err());
     }
 
     /// Every term the battle and the skills screen name is one of the

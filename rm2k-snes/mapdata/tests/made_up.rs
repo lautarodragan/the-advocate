@@ -143,6 +143,22 @@ fn a_troop_page_that_asks_for_a_variable_carries_its_tables() {
     assert!(text.contains(".block 2\ntpage_sw_b:\n    .word 0\n"));
 }
 
+/// Unterwegs in Düsterburg's parallel common events hang on switches past
+/// the 2048th —3798 the last—: the byte of the table their switch is in
+/// goes in a word, which a byte held to 255 until 2026-12-15.
+#[test]
+fn a_parallel_common_event_s_switch_past_2047_has_its_byte() {
+    let mut request = emit_request("whole");
+    request.switch_top = 3798;
+    request.parallel_common[0].0 = 3798;
+    let text = rm2k_snes_mapdata::emit::emit(&request, &db()).unwrap().text;
+    let table = text.split("compar_table:\n").nth(1).unwrap();
+    assert!(
+        table.starts_with("    .word 474\n    .byte $40, 1\n"),
+        "{table}"
+    );
+}
+
 /// The request of `emit-whole.json`, with the maps of `maps.json`, and troop
 /// `copied` repeated —in the database, the model and the scene— under each
 /// number of `numbers`.
