@@ -104,6 +104,12 @@ const SWITCH_TOGGLE: i64 = 2;
 // easyrpg's `VarMult`, `VarDiv` and `VarMod` do —see `var_arith` in
 // runtime/variable_arithmetic.s—. The compiler only tells set apart and checks
 // the range; the ROM tells the rest apart, with its own constants.
+// Which variables it writes, `[0]`: one, a range, or the one another
+// variable's value names (liblcf, ControlVariables::Target... in
+// `CommandControlVariables`, easyrpg's `DecodeTargetEvaluationMode`).
+const VAR_ONE: i64 = 0;
+const VAR_RANGE: i64 = 1;
+const VAR_POINTER: i64 = 2;
 const VAR_SET: i64 = 0;
 const VAR_ADD: i64 = 1;
 const VAR_DIVIDE: i64 = 4;
@@ -114,6 +120,9 @@ const VAR_MODULO: i64 = 5;
 // the signed word; until 2026-10-14 it had to be narrower than 256.
 pub const VAR_CONSTANT: i64 = 0;
 pub const VAR_VARIABLE: i64 = 1;
+/// And the variable whose number another one holds, `V[V[a]]`: its operand
+/// is the slot of the one that holds it, as `VAR_VARIABLE`'s.
+const VAR_POINTED: i64 = 2;
 const VAR_RANDOM: i64 = 3;
 // And kind 4, an item: `a` the item and `b` which count, those of
 // `ControlVariables::Item`: 0 how many the party carries, 1 how many its
@@ -1254,10 +1263,14 @@ pub fn judged_page(
     // texts: it does not run, so it loses nothing.
     let lost = ctx.losses.mark();
     // A page starts not knowing which face the last one left: see
-    // `Ctx::face`. A body pasted into it —depth above zero— goes on with the
-    // page's.
+    // `Ctx::face`; or knowing it has none, one the player or an autostart
+    // starts and nothing calls —see `MapEvents::faceless`—. A body pasted
+    // into it —depth above zero— goes on with the page's.
     if depth == 0 {
-        ctx.face = None;
+        ctx.face = map_events
+            .as_ref()
+            .is_some_and(|m| m.faceless)
+            .then_some(false);
     }
     // And whether it already jumped to another map, the same: a page starts
     // where it is, a body pasted into it goes on from the caller's, and what
@@ -1962,7 +1975,7 @@ fn page(
                 match &map_events {
                     Some(me) if to == Some(me.map_id) => {}
                     Some(me) => {
-                        map_events = Some(me.after_jump());
+                        map_events = Some(me.after_jump(to));
                         ctx.jump = Some(to);
                     }
                     None => ctx.jump = Some(to),
@@ -1977,7 +1990,7 @@ fn page(
                 match &map_events {
                     Some(me) if dest == Some(me.map_id as i64) => {}
                     Some(me) => {
-                        map_events = Some(me.after_jump());
+                        map_events = Some(me.after_jump(to));
                         ctx.jump = Some(to);
                     }
                     None => ctx.jump = Some(to),
@@ -2144,7 +2157,10 @@ fn recalled_destination(
 fn note_constant(cmd: &Command, constants: &mut HashMap<i64, i64>) {
     let p = &cmd.parameters;
     let v = |i: usize| p[i] as i64;
-    if cmd.code == CONTROL_VARS && p.len() >= 7 {
+    if cmd.code == CONTROL_VARS && p.len() >= 6 && v(0) == VAR_POINTER {
+        // Any of them may be the one written.
+        constants.clear();
+    } else if cmd.code == CONTROL_VARS && p.len() >= 6 {
         let (first, last) = if v(0) == 0 {
             (v(1), v(1))
         } else {
@@ -2158,12 +2174,12 @@ fn note_constant(cmd: &Command, constants: &mut HashMap<i64, i64>) {
         }
     } else if matches!(
         cmd.code,
-        MEMORIZE_LOCATION | KEY_INPUT_PROC | STORE_TERRAIN_ID
+        MEMORIZE_LOCATION | KEY_INPUT_PROC | STORE_TERRAIN_ID | STORE_EVENT_ID
     ) && !p.is_empty()
     {
         let written: &[i32] = match cmd.code {
             MEMORIZE_LOCATION => &p[..p.len().min(3)],
-            STORE_TERRAIN_ID => &p[p.len().min(3)..p.len().min(4)],
+            STORE_TERRAIN_ID | STORE_EVENT_ID => &p[p.len().min(3)..p.len().min(4)],
             _ => &p[..1],
         };
         for &number in written {
@@ -3583,9 +3599,10 @@ const ACT_STATE: u8 = 0x08;
 const ACT_TAKE: u8 = 0x10;
 /// With `ACT_EQUIP`, OP_ACTOR's amount is the item with its slot on top.
 const EQUIP_SLOT_SHIFT: i64 = 13;
-/// The item types that equip, which are their slot plus one: the weapon, and
-/// armor to accessory, which have none of the weapon's business.
+/// The item types that equip, which are their slot plus one: the weapon, the
+/// shield, and armor to accessory, which have none of the weapon's business.
 const EQUIP_WEAPON: i64 = 1;
+const EQUIP_SHIELD: i64 = 2;
 const EQUIP_ARMOR: i64 = 3;
 const EQUIP_ACCESSORY: i64 = 5;
 /// The shield's slot, the second, for OP_EQUIPMENT.
@@ -4586,9 +4603,41 @@ fn refresh(number: i64, map_events: Option<&MapEvents>, indices: &Indices) -> i6
     }
 }
 
+/// [`refresh`] for a write whose variable is not known until it runs: one
+/// into `V[V[n]]`. It asks if any variable is looked at.
+fn refresh_any(map_events: Option<&MapEvents>, indices: &Indices) -> i64 {
+    let none = match map_events.and_then(|m| m.watched.as_ref()) {
+        Some(w) => w.is_empty(),
+        None => indices.watched.as_ref().is_some_and(|w| w.is_empty()),
+    };
+    if none {
+        0
+    } else {
+        VAR_REFRESH
+    }
+}
+
 /// The target byte of a route, a flash, a placement: 0 the hero, and an
 /// event its index plus one. Without the map there is no way to translate
 /// the id, and a vehicle or an event that does not exist does not compile.
+/// Who a command names, if the map does not have it: the event's name for
+/// the log, "this event" or "event n". RM2k's `GetCharacter` gives null for
+/// it, and the commands that ask go on without doing anything. The hero and
+/// the vehicles are always somebody: a vehicle does not compile, since the
+/// ROM has none, but RM2k has it. Without the map's events nobody is known
+/// to be missing.
+fn nobody(who: i64, map_events: Option<&MapEvents>) -> Option<String> {
+    let vehicle = (ROUTE_HERO + 1..ROUTE_THIS_EVENT).contains(&who);
+    if vehicle || who == ROUTE_HERO || map_events.is_none_or(|m| m.route_target(who).is_some()) {
+        return None;
+    }
+    Some(if who == ROUTE_THIS_EVENT {
+        "this event".to_string()
+    } else {
+        format!("event {who}")
+    })
+}
+
 fn target_of(who: i64, map_events: Option<&MapEvents>) -> Step<u8> {
     if who == ROUTE_HERO {
         return Ok(0);
@@ -5250,8 +5299,13 @@ fn command(
             // hold a shield, so the business is only "a two-handed weapon
             // takes the shield off", and whether the weapon is two-handed is
             // known here. That is a second command, OP_EQUIPMENT on the shield,
-            // which is the `ChangeEquipment(Shield, 0)` RM2k does. The shield,
-            // and any weapon on an actor with two, still do not compile.
+            // which is the `ChangeEquipment(Shield, 0)` RM2k does. **The
+            // shield, and a weapon on an actor with two**, compile since
+            // 2026-12-15 to OP_EQUIP_HANDS, which does that business in the
+            // ROM —a weapon to the second hand when it fits there, and the
+            // other hand emptied when a two-handed weapon is in either—; a
+            // shield on an actor with two weapons is skipped, as
+            // `CommandChangeEquipment` does.
             if n < 4 {
                 return cannot();
             }
@@ -5264,13 +5318,21 @@ fn command(
                     return cannot();
                 };
                 let kind = *kind as i64;
-                let weapon = kind == EQUIP_WEAPON
-                    && actor != 0
-                    && !ctx.game.two_weapons.contains(&(actor as i32));
-                if !(weapon || (EQUIP_ARMOR..=EQUIP_ACCESSORY).contains(&kind))
+                let two_weapons = ctx.game.two_weapons.contains(&(actor as i32));
+                let weapon = kind == EQUIP_WEAPON && actor != 0 && !two_weapons;
+                // The shield, and a weapon on an actor with two: the hands
+                // are settled at run time, `OP_EQUIP_HANDS`.
+                let hands =
+                    actor != 0 && ((kind == EQUIP_WEAPON && two_weapons) || kind == EQUIP_SHIELD);
+                if !(weapon || hands || (EQUIP_ARMOR..=EQUIP_ACCESSORY).contains(&kind))
                     || !(1..ITEMS_N).contains(&q(4))
                 {
                     return cannot();
+                }
+                // A shield on an actor with two weapons: `CommandChangeEquipment`
+                // skips it, `continue`.
+                if kind == EQUIP_SHIELD && two_weapons {
+                    return Ok(vec![]);
                 }
                 // An `actor_set` shorter than the actor's number says yes:
                 // RPG_RT does not store the trailing ones, and `IsItemUsable`
@@ -5279,6 +5341,11 @@ fn command(
                     return Ok(vec![]);
                 }
                 let slot = kind - 1;
+                if hands {
+                    let mut out = vec![OP_EQUIP_HANDS, actor];
+                    out.extend(word(q(4) | slot << EQUIP_SLOT_SHIFT)?);
+                    return Ok(out);
+                }
                 let mut out = vec![OP_ACTOR, actor, ACT_EQUIP];
                 out.extend(word(q(4) | slot << EQUIP_SLOT_SHIFT)?);
                 if weapon && ctx.game.two_handed.contains(&(q(4) as i32)) {
@@ -6021,9 +6088,12 @@ fn command(
         // —see `battle_songs` in rm2k-snes-audio's cartridge.rs—. The
         // database's own two stay in the package as they were.
         //
-        // The other slots are still accepted without being done: a vehicle
-        // this port does not have, and the Game Over screen keeps the
-        // database's song.
+        // The Game Over's, slot 6, the same since 2026-12-15, as the ROM's
+        // third slot: `game_over_audio` in runtime/bgm_level.s plays it, and
+        // uploads it if it is not the database's. Dooms 2 gives it another
+        // song once. The inn's and the vehicles' are still accepted without
+        // being done: no game changes the inn's, and the ports have no
+        // vehicles.
         //
         // `ChangeHeroTitle` (10620): an actor's "title", which in RM2k is the
         // text the status screen shows under the name. Eight occurrences in
@@ -6045,6 +6115,24 @@ fn command(
         // nothing else happened.
         CHANGE_SYSTEM_BGM => {
             let slot = cmd.p(0);
+            // The Game Over's, slot 6, is the ROM's third: its song goes in no
+            // map's package but apart in the screen's, which uploads it.
+            if let (Some(6), Some(songs)) = (slot, ctx.songs.as_deref_mut()) {
+                let index = if AUDIO_OFF.contains(&cmd.string.as_str()) {
+                    0xFF
+                } else {
+                    let previous = songs.current.take();
+                    let i = songs.index(&cmd.string);
+                    songs.current = previous;
+                    if !songs.game_over_songs.contains(&i) {
+                        songs.game_over_songs.push(i);
+                    }
+                    i
+                };
+                let mut out = vec![OP_SYSTEM_BGM, 2, (index & 0xFF) as u8];
+                out.extend(music_level(cmd).bytes());
+                return Ok(out);
+            }
             if let (Some(k @ (0 | 1)), Some(songs)) = (slot, ctx.songs.as_deref_mut()) {
                 let index = if AUDIO_OFF.contains(&cmd.string.as_str()) {
                     0xFF
@@ -6410,9 +6498,18 @@ fn command(
                 // takes.
                 return cannot();
             }
-            let (first, last) = (q(1), q(2));
-            if last < first || last - first >= MAX_RANGE {
-                return cannot();
+            // A range is one OP_SWITCH_RANGE however long, since
+            // 2026-12-15: until then one OP_SWITCH per switch, up to
+            // MAX_RANGE, and Ib's "Inherited Reset", which turns 1 to 465
+            // off, was left out. A reversed one is nothing: RM2k's
+            // `SetRange` loops over none.
+            let (first, last) = if q(0) == SWITCH_SINGLE {
+                (q(1), q(1))
+            } else {
+                (q(1), q(2))
+            };
+            if last < first {
+                return Ok(vec![]);
             }
             // Until 2026-10-15 this was not checked, and a switch past the
             // ROM's 1024 wrote past the table: see `Indices::switch_top`.
@@ -6420,13 +6517,17 @@ fn command(
                 return cannot();
             }
             let value = if q(3) == SWITCH_ON { 1 } else { 0 };
-            let mut out = Vec::new();
-            for number in first..=last {
-                out.push(OP_SWITCH);
-                out.extend(word(number)?);
-                out.push(value);
-            }
-            Ok(out)
+            Ok(if first == last {
+                [vec![OP_SWITCH], word(first)?.to_vec(), vec![value]].concat()
+            } else {
+                [
+                    vec![OP_SWITCH_RANGE],
+                    word(first)?.to_vec(),
+                    word(last)?.to_vec(),
+                    vec![value],
+                ]
+                .concat()
+            })
         }
         TELEPORT => {
             // OP_TELEPORT: map (word), x (word), y (word). The map used to go
@@ -6653,6 +6754,19 @@ fn command(
             // What is left is a declared divergence from RM2k, which flashes
             // the image of a single sprite, and it is in
             // `divergences/a-flash-on-someone-elses-palette.md` in the book.
+            // An event the map does not have is nobody, and the flash is
+            // skipped, its wait too: `CommandFlashSprite` flashes and waits
+            // only `if (event != NULL)`. Vampires Dawn flashes "this event"
+            // after a jump to another map —map 253's event 11 and its
+            // copies—, which since 2026-12-15 is nobody there.
+            if let Some(whom) = nobody(q(0), map_events) {
+                ctx.lose(
+                    cmd,
+                    "flash-skipped",
+                    format!("{whom} is not on the map, and its flash is skipped, as RM2k does"),
+                );
+                return Ok(vec![]);
+            }
             let target = target_of(q(0), map_events)?;
             if p[1..5].iter().any(|&v| !(0..=31).contains(&v)) {
                 return cannot();
@@ -6724,16 +6838,74 @@ fn command(
             // b (word)
             //
             // `[how it is chosen, from, to, operation, operand kind, a, b]`.
-            // One variable at a time and nothing else: ranges and indirect are
-            // used by no page of the game.
-            if n < 7 {
+            // One variable, or a range of them, since 2026-12-15: Ib's
+            // "Inherited Reset" puts 1 to 91 at zero. A range is
+            // OP_VAR_RANGE: the last slot and then OP_VAR's operands with
+            // the first one's, and the console works the operand out again
+            // for each variable, as `Game_Variables::WriteRange` does —a
+            // random number per variable, and a variable in the range read
+            // anew past itself—. The range's slots are consecutive: every
+            // variable in it has one, in order, see `variables` in
+            // [`crate::indices`]. A reversed range is nothing, as RM2k's
+            // loop runs over none.
+            //
+            // **Six parameters are enough for an operand that reads one**:
+            // RM2k's editor writes seven always, but easyrpg's
+            // `CommandControlVariables` reads `parameters[6]` only for the
+            // operands that have a second number —random, item, actor,
+            // character—, so a constant, a variable or "other" with six runs
+            // there, and a dump written by hand or by another tool has them.
+            // Until 2026-12-15 the page was left out for it.
+            let reads_b = matches!(
+                p.get(4).map(|&k| k as i64),
+                Some(VAR_RANDOM | VAR_ITEM | VAR_ACTOR | VAR_CHARACTER)
+            );
+            if n < 6 || (n < 7 && reads_b) {
                 return cannot();
             }
-            if q(0) != 0 {
-                return cannot();
+            let q = |i: usize| -> i64 { p.get(i).map_or(0, |&v| v as i64) };
+            // `V[V[n]]`, `[2, n, ...]`: OP_VAR_AT with `n`'s slot, and the
+            // console turns the number it holds into a slot —`var_slot_of`—,
+            // since 2026-12-15. A number no page of the game names has no
+            // slot, and the write is lost where RM2k would keep it: the
+            // variables a game reaches so are almost always named somewhere
+            // else too. The Longing Ribbon keeps its battles' bookkeeping in
+            // blocks of variables with the pointer in variable 13.
+            let pointed = q(0) == VAR_POINTER;
+            let (first, last) = match q(0) {
+                VAR_ONE | VAR_POINTER => (q(1), q(1)),
+                VAR_RANGE => (q(1), q(2)),
+                _ => return cannot(),
+            };
+            if last < first {
+                return Ok(vec![]);
             }
-            let slot = ctx.indices.variable_slot(q(1))?;
-            let refresh = refresh(q(1), map_events, ctx.indices);
+            let slot = ctx.indices.variable_slot(first)?;
+            let last_slot = ctx.indices.variable_slot(last)?;
+            if usize::from(last_slot) - usize::from(slot) != (last - first) as usize {
+                return Err(Stop::Fatal(Bad::new(format!(
+                    "variables {first} to {last} are not in consecutive slots"
+                ))));
+            }
+            let refresh = if pointed {
+                refresh_any(map_events, ctx.indices)
+            } else {
+                (first..=last)
+                    .map(|v| refresh(v, map_events, ctx.indices))
+                    .max()
+                    .unwrap_or(0)
+            };
+            // An OP_VAR's operands, as OP_VAR, OP_VAR_AT or a range's.
+            let emit = |operands: Vec<u8>| -> Vec<u8> {
+                if pointed {
+                    [vec![OP_VAR_AT], operands].concat()
+                } else if first == last {
+                    [vec![OP_VAR], operands].concat()
+                } else {
+                    let [lo, hi] = last_slot.to_le_bytes();
+                    [vec![OP_VAR_RANGE, lo, hi], operands].concat()
+                }
+            };
             if !(VAR_SET..=VAR_MODULO).contains(&q(3)) {
                 return cannot();
             }
@@ -6795,7 +6967,10 @@ fn command(
                     return cannot();
                 }
                 b = 0;
-            } else if operand_kind == VAR_VARIABLE {
+            } else if operand_kind == VAR_VARIABLE || operand_kind == VAR_POINTED {
+                // `V[a]`, or `V[V[a]]`: `a`'s slot either way, and the
+                // console looks the second up —`var_slot_of`—, 0 if no page
+                // names it.
                 a = ctx.indices.variable_slot(a)? as i64;
                 b = 0;
             } else if operand_kind == VAR_RANDOM {
@@ -6884,8 +7059,7 @@ fn command(
                     // An event's map is RPG_RT 2000's 0, whichever event:
                     // see VAR_CHARACTER. The ROM is spared the class.
                     let [lo, hi] = slot.to_le_bytes();
-                    return Ok(vec![
-                        OP_VAR,
+                    return Ok(emit(vec![
                         lo,
                         hi,
                         byte(operation | refresh)?,
@@ -6894,7 +7068,7 @@ fn command(
                         0,
                         0,
                         0,
-                    ]);
+                    ]));
                 }
                 // Not checked as a byte: it goes as a word.
                 a = if a == ROUTE_HERO {
@@ -6912,8 +7086,7 @@ fn command(
                 return cannot();
             }
             let [lo, hi] = slot.to_le_bytes();
-            Ok(vec![
-                OP_VAR,
+            Ok(emit(vec![
                 lo,
                 hi,
                 byte(operation | refresh)?,
@@ -6924,7 +7097,7 @@ fn command(
                 // Masked, not checked: a random's `b` can be negative, and
                 // every class has already bounded its own.
                 ((b >> 8) & 0xFF) as u8,
-            ])
+            ]))
         }
         TIMER_OPERATION => {
             // The timer. The whole operation is done —set, start and stop— and
@@ -6980,9 +7153,9 @@ fn command(
         CHANGE_EVENT_LOCATION => {
             // Placing an event on a cell. It is `CommandChangeEventLocation`:
             // `MoveTo`, which sets the cell and leaves the step at zero, and
-            // nothing else —only RM2k3 touches the direction, and the game is
-            // RM2k—. The opening cutscene uses it six times to bring Core,
-            // Manta and the droid into the scene.
+            // nothing else but RM2k3's facing, below. ABL's opening cutscene
+            // uses it six times to bring Core, Manta and the droid into the
+            // scene.
             //
             // OP_PLACE: target (byte, as in OP_ROUTE: the event's index plus
             // one), x (word), y (word). Places the event on the cell and cuts
@@ -7040,6 +7213,33 @@ fn command(
             let mut out = vec![OP_PLACE, target];
             out.extend(word(q(2))?);
             out.extend(word(q(3))?);
+            // RPG Maker 2003's fifth parameter, the facing: 0 keeps it, 1 to
+            // 4 are up, right, down and left. `CommandChangeEventLocation`
+            // applies it only with the cell constant, as here, after
+            // `MoveTo`: `SetDirection` and `UpdateFacing`, which turn the
+            // event as a route's `face_*` does —a spinning one and one whose
+            // facing a route locked do not turn—. Until 2026-12-15 it was
+            // dropped, as RM2k has no such parameter: Zounds places four
+            // events facing a way, on its maps 13, 99, 144 and 160.
+            //
+            // It goes as a forced route of that one `face_*`, at frequency
+            // 8, which turns the event with no wait: the route machine is
+            // what turns an event, a still one too, and it costs the ROM
+            // nothing new. What differs from RPG_RT: the turn shows when
+            // the routes next run, the frame after, and the forced route
+            // takes the event's place —it ends one the event was walking,
+            // and its own route starts over after it, as after any
+            // `MoveEvent`—. None of Zounds' four walks a route.
+            let facing = p.get(4).copied().unwrap_or(0);
+            if (1..=4).contains(&facing) {
+                out.extend([
+                    OP_ROUTE,
+                    target,
+                    route::FREQUENCY as u8,
+                    1,
+                    (ROUTE_FACE_UP - 1 + facing) as u8,
+                ]);
+            }
             Ok(out)
         }
         TILE_SUBSTITUTION => {
@@ -7111,6 +7311,54 @@ fn command(
             out.extend(word(x)?);
             out.extend(word(y)?);
             out.extend(dest.to_le_bytes());
+            Ok(out)
+        }
+        STORE_EVENT_ID => {
+            // The id of the event at a cell into a variable:
+            // `CommandStoreEventID`, `[mode, x, y, variable]` with the cell
+            // as `StoreTerrainID`'s, by `ValueOrVariable`. `Game_Map::
+            // GetEventAt` looks from the last event of the map to the first,
+            // erased or not, and 0 is nobody. The ROM knows its events by
+            // their index, so the map's ids go in the opcode, a word each by
+            // index: the console walks `ev_pos_buf` the same way and puts the
+            // id of the one it finds. Ib's pushed statues and dolls are
+            // asked about so, and the doors of five puzzles open on the
+            // answer. Until 2026-12-15 it did not compile.
+            //
+            // The events past the console's RAM —a map's twins, see
+            // `twin_table`— are not looked at. Without a map, a common
+            // event's shared body, or on one the compiler does not know, it
+            // does not compile.
+            if n < 4 || !(q(0) == 0 || q(0) == 1) {
+                return cannot();
+            }
+            let Some(ids) = map_events.and_then(MapEvents::ids) else {
+                return cannot();
+            };
+            let Ok(count) = u8::try_from(ids.len()) else {
+                return cannot();
+            };
+            let dest = ctx.indices.variable_slot(q(3))?;
+            let (x, y) = if q(0) != 0 {
+                (
+                    ctx.indices.variable_slot(q(1))? as i64,
+                    ctx.indices.variable_slot(q(2))? as i64,
+                )
+            } else {
+                if !((0..=0xFFFF).contains(&q(1)) && (0..=0xFFFF).contains(&q(2))) {
+                    return cannot();
+                }
+                (q(1), q(2))
+            };
+            let mode = q(0) | refresh(q(3), map_events, ctx.indices);
+            let mut out = vec![OP_EVENT_AT, byte(mode)?];
+            out.extend(word(x)?);
+            out.extend(word(y)?);
+            out.extend(dest.to_le_bytes());
+            out.push(count);
+            for id in ids {
+                out.extend(word(id as i64)?);
+            }
             Ok(out)
         }
         SHOW_HIDDEN_MONSTER => {
@@ -7577,7 +7825,23 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
     if p.len() < 4 {
         return cannot();
     }
-    let target = target_of(p[0] as i64, map_events)?;
+    // An event the map does not have is nobody, and the command is skipped:
+    // `CommandMoveEvent` asks `GetCharacter`, which gives null and a
+    // warning, and goes on. Vampires Dawn moves events 18 on map 58 and 26,
+    // 43 and 44 on map 224, which those maps do not have, and until
+    // 2026-12-15 the page was left out for it. "This event" after a jump to
+    // another map is nobody too. A vehicle still does not compile: it is
+    // somebody in RM2k, and the ROM has none.
+    let who = p[0] as i64;
+    if let Some(whom) = nobody(who, map_events) {
+        ctx.lose(
+            cmd,
+            "move-skipped",
+            format!("{whom} is not on the map, and its route is skipped, as RM2k does"),
+        );
+        return Ok(vec![]);
+    }
+    let target = target_of(who, map_events)?;
     if !(route::FREQUENCY_MIN..=route::FREQUENCY).contains(&p[1]) {
         // 1 does not fit in the ROM's wait byte.
         return cannot();
@@ -8416,7 +8680,7 @@ mod tests {
             ..Default::default()
         };
         let none = Indices::default();
-        let lines_of = |indices: &Indices, commands: &[Command]| -> Vec<u8> {
+        let lines_of = |indices: &Indices, commands: &[Command], faceless: bool| -> Vec<u8> {
             let sound = SoundSettings::default();
             let mut messages = Messages::new(1, Window::columns(39, 4));
             let mut ctx = Ctx {
@@ -8437,9 +8701,12 @@ mod tests {
                 jump: None,
                 decision_key: None,
             };
-            let code = compile_page(&mut ctx, commands, None, 0, 0)
-                .unwrap()
-                .unwrap();
+            let map = crate::game::Map {
+                id: 5,
+                events: Vec::new(),
+            };
+            let me = faceless.then(|| MapEvents::new(&map, None).starting_faceless(true));
+            let code = compile_page(&mut ctx, commands, me, 0, 0).unwrap().unwrap();
             // The lines of each box opened, from its header's low bits.
             let mut out = Vec::new();
             let mut i = 0;
@@ -8458,23 +8725,36 @@ mod tests {
         };
         let long = "a".repeat(30); // 180 px: one line whole, two with a face
         let box_ = cmd(SHOW_MESSAGE, &[], &long);
-        assert_eq!(lines_of(&none, std::slice::from_ref(&box_)), [1]);
+        assert_eq!(lines_of(&none, std::slice::from_ref(&box_), false), [1]);
         assert_eq!(
-            lines_of(&faces, std::slice::from_ref(&box_)),
+            lines_of(&faces, std::slice::from_ref(&box_), false),
             [2],
             "the page does not say, and the game shows faces"
         );
+        // But a page the player or an autostart starts, which nothing calls,
+        // starts with no face on the console: the whole line, as RPG_RT.
+        assert_eq!(lines_of(&faces, std::slice::from_ref(&box_), true), [1]);
         assert_eq!(
             lines_of(
                 &faces,
-                &[cmd(CHANGE_FACE_GRAPHIC, &[0, 0, 0], "Jack"), box_.clone()]
+                &[cmd(CHANGE_FACE_GRAPHIC, &[0, 0, 0], "Jack"), box_.clone()],
+                true
             ),
             [2]
         );
         assert_eq!(
             lines_of(
                 &faces,
-                &[cmd(CHANGE_FACE_GRAPHIC, &[0, 0, 0], ""), box_.clone()]
+                &[cmd(CHANGE_FACE_GRAPHIC, &[0, 0, 0], "Jack"), box_.clone()],
+                false
+            ),
+            [2]
+        );
+        assert_eq!(
+            lines_of(
+                &faces,
+                &[cmd(CHANGE_FACE_GRAPHIC, &[0, 0, 0], ""), box_.clone()],
+                false
             ),
             [1]
         );
@@ -9042,6 +9322,31 @@ mod tests {
             assert_eq!(
                 on_a_map(&[cmd(TELEPORT, parameters, "")]).unwrap(),
                 [OP_TELEPORT, 1, 0, 4, 0, 37, 0, 1, OP_DONE],
+                "{parameters:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn change_event_location_s_facing_turns_the_event_with_a_route() {
+        // RPG Maker 2003's fifth parameter, 1 to 4 up, right, down, left:
+        // after the place, a forced route of the one `face_*` at frequency
+        // 8, on the same event. Zounds' map 13 places its event 20 facing
+        // left.
+        for (rm2k, face) in [(1, 12), (2, 13), (3, 14), (4, 15)] {
+            let place = cmd(CHANGE_EVENT_LOCATION, &[10005, 0, 3, 4, rm2k], "");
+            assert_eq!(
+                as_the_only_event(&[place]).unwrap(),
+                [OP_PLACE, 1, 3, 0, 4, 0, OP_ROUTE, 1, 8, 1, face, OP_DONE],
+                "facing {rm2k}"
+            );
+        }
+        // 0 keeps it, and so does an RM2k one, which has no fifth: the bytes
+        // they always were.
+        for parameters in [&[10005, 0, 3, 4][..], &[10005, 0, 3, 4, 0]] {
+            assert_eq!(
+                as_the_only_event(&[cmd(CHANGE_EVENT_LOCATION, parameters, "")]).unwrap(),
+                [OP_PLACE, 1, 3, 0, 4, 0, OP_DONE],
                 "{parameters:?}"
             );
         }
@@ -10311,6 +10616,28 @@ mod tests {
         assert_eq!(losses[0].kind, "system-bgm-not-changed");
     }
 
+    /// The Game Over's, slot 6, is the ROM's slot 2, and its song goes in
+    /// no package but in `game_over_songs`: Dooms 2's "Everlasting battle
+    /// with Jack".
+    #[test]
+    fn change_system_bgm_of_the_game_over_is_the_third_slot() {
+        let mut songs = Songs {
+            current: Some(Package::Map(0)),
+            ..Songs::default()
+        };
+        let page = [
+            cmd(CHANGE_SYSTEM_BGM, &[6, 0, 100, 100, 50], "Jack"),
+            cmd(CHANGE_SYSTEM_BGM, &[6, 0, 100, 100, 50], "(OFF)"),
+        ];
+        let code = with_songs(&page, &mut songs, &|_| None);
+        let mut expected = vec![OP_SYSTEM_BGM, 2, 0, 128, 128, 0, 1, 0, 0];
+        expected.extend([OP_SYSTEM_BGM, 2, 0xFF, 128, 128, 0, 1, 0, 0, OP_DONE]);
+        assert_eq!(code, Some(expected));
+        assert_eq!(songs.game_over_songs, [0]);
+        assert_eq!(songs.current, Some(Package::Map(0)));
+        assert!(songs.per_package.iter().all(|(_, w)| w.songs.is_empty()));
+    }
+
     /// A troop page's `PlayBGM` plays its song, which goes into the battle's
     /// package and also into `troop_songs`, for the plan to put apart; a
     /// map's goes only into its map's package.
@@ -10975,6 +11302,236 @@ mod tests {
     }
 
     #[test]
+    fn a_move_event_on_an_event_the_map_does_not_have_is_skipped() {
+        // Vampires Dawn's map 58, event 17: a `MoveEvent` on event 18, which
+        // the map does not have. RM2k's `GetCharacter` gives null and the
+        // command does nothing; the rest of the page goes on. A vehicle is
+        // somebody, and still does not compile.
+        let game = Game::default();
+        let route = |who: i32| cmd(MOVE_EVENT, &[who, 8, 0, 0, 2], "");
+        let on = cmd(CONTROL_SWITCHES, &[0, 7, 7, 0], "");
+        let (code, losses) = losses_on_a_map(&game, &[route(18), on.clone()]);
+        assert_eq!(code, Some(vec![OP_SWITCH, 7, 0, 1, OP_DONE]));
+        assert!(
+            losses.iter().any(|l| l.kind == "move-skipped"),
+            "{losses:?}"
+        );
+        let (code, _) = losses_on_a_map(&game, &[route(10002), on]);
+        assert_eq!(code, None, "a vehicle");
+    }
+
+    #[test]
+    fn a_flash_on_an_event_the_map_does_not_have_is_skipped() {
+        // Vampires Dawn's map 253, event 11: a `FlashSprite` that waits, on
+        // "this event" after a jump to another map. `CommandFlashSprite`
+        // flashes and waits only if `GetCharacter` finds somebody, so
+        // neither the flash nor its delay is left.
+        let game = Game::default();
+        let flash = |who: i32| cmd(FLASH_SPRITE, &[who, 31, 0, 0, 31, 10, 1], "");
+        let on = cmd(CONTROL_SWITCHES, &[0, 7, 7, 0], "");
+        let (code, losses) = losses_on_a_map(&game, &[flash(18), on.clone()]);
+        assert_eq!(code, Some(vec![OP_SWITCH, 7, 0, 1, OP_DONE]));
+        assert!(
+            losses.iter().any(|l| l.kind == "flash-skipped"),
+            "{losses:?}"
+        );
+        let (code, _) = losses_on_a_map(&game, &[flash(10002), on]);
+        assert_eq!(code, None, "a vehicle");
+    }
+
+    #[test]
+    fn store_event_id_carries_the_map_s_ids_by_index() {
+        // Ib's map 20, event 11: the id of the event at (12, 8) into
+        // variable 36. The console knows its events by index, so the map's
+        // ids come along, 3 and 9 here. By variables, the slots; without a
+        // map, nothing to name.
+        let map = map_of(5, vec![(3, vec![]), (9, vec![])]);
+        let indices = Indices {
+            variables: BTreeMap::from([(36, 4), (40, 6), (41, 7)]),
+            ..Default::default()
+        };
+        let here = MapEvents::new(&map, None);
+        let game = Game::default();
+        let code = on_this_map(
+            &game,
+            &indices,
+            &map,
+            &[cmd(STORE_EVENT_ID, &[0, 12, 8, 36], "")],
+        );
+        assert_eq!(
+            code,
+            Some(vec![
+                OP_EVENT_AT,
+                0,
+                12,
+                0,
+                8,
+                0,
+                4,
+                0,
+                2,
+                3,
+                0,
+                9,
+                0,
+                OP_DONE
+            ])
+        );
+        let code = on_this_map(
+            &game,
+            &indices,
+            &map,
+            &[cmd(STORE_EVENT_ID, &[1, 40, 41, 36], "")],
+        );
+        assert_eq!(
+            code,
+            Some(vec![
+                OP_EVENT_AT,
+                1,
+                6,
+                0,
+                7,
+                0,
+                4,
+                0,
+                2,
+                3,
+                0,
+                9,
+                0,
+                OP_DONE
+            ])
+        );
+        assert!(here.ids().is_some());
+        assert_eq!(
+            here.after_jump(Some(8)).ids(),
+            None,
+            "a map the compiler does not know"
+        );
+        assert_eq!(
+            compile_with(&game, &[cmd(STORE_EVENT_ID, &[0, 12, 8, 48], "")]).unwrap(),
+            None,
+            "without a map"
+        );
+    }
+
+    #[test]
+    fn a_variable_another_one_points_to_is_written_and_read() {
+        // The Longing Ribbon's monsters: `V[V[13]] = this event's X`, and
+        // its battle's `V[n] = V[V[13]]`. Variable 48 is slot 5 and 13 slot
+        // 2. The write into `V[V[n]]` is OP_VAR_AT with `n`'s slot; the read
+        // is class 2 with `a`'s, as a variable's. Until 2026-12-15 neither
+        // compiled.
+        let indices = Indices {
+            variables: BTreeMap::from([(13, 2), (48, 5)]),
+            ..Default::default()
+        };
+        let one = |c: Command| on_a_map_with(&indices, &[c]);
+        assert_eq!(
+            one(cmd(CONTROL_VARS, &[2, 13, 0, 0, 0, 7, 0], "")),
+            Some(vec![OP_VAR_AT, 2, 0, 0, 0, 7, 0, 0, 0, OP_DONE])
+        );
+        assert_eq!(
+            one(cmd(CONTROL_VARS, &[0, 48, 48, 1, 2, 13, 0], "")),
+            Some(vec![OP_VAR, 5, 0, 1, 2, 2, 0, 0, 0, OP_DONE])
+        );
+        assert_eq!(
+            one(cmd(CONTROL_VARS, &[2, 13, 0, 0, 6, 10001, 1], "")),
+            Some(vec![OP_VAR_AT, 2, 0, 0, 6, 0, 0, 1, 0, OP_DONE]),
+            "the hero's x into it"
+        );
+        // A pointer with no slot does not compile, and the sweep gives both
+        // numbers of either form one.
+        assert_eq!(one(cmd(CONTROL_VARS, &[2, 14, 0, 0, 0, 7, 0], "")), None);
+        assert_eq!(
+            crate::indices::command_variables(&[
+                cmd(CONTROL_VARS, &[2, 13, 0, 0, 0, 7, 0], ""),
+                cmd(CONTROL_VARS, &[0, 48, 48, 1, 2, 14, 0], ""),
+            ]),
+            BTreeSet::from([13, 14, 48])
+        );
+    }
+
+    #[test]
+    fn a_range_is_one_opcode_however_long() {
+        // Ib's "Inherited Reset": switches 1 to 465 off, variables 1 to 91
+        // to zero. A range of switches past 64 and any range of variables
+        // did not compile until 2026-12-15.
+        let indices = Indices {
+            variables: (1..=100).map(|v| (v, v as usize + 9)).collect(),
+            ..Default::default()
+        };
+        let one = |c: Command| on_a_map_with(&indices, &[c]);
+        assert_eq!(
+            one(cmd(CONTROL_SWITCHES, &[1, 1, 465, 1], "")),
+            Some(vec![OP_SWITCH_RANGE, 1, 0, 0xD1, 1, 0, OP_DONE])
+        );
+        assert_eq!(
+            one(cmd(CONTROL_SWITCHES, &[1, 7, 7, 0], "")),
+            Some(vec![OP_SWITCH, 7, 0, 1, OP_DONE]),
+            "a range of one is one switch"
+        );
+        assert_eq!(
+            one(cmd(CONTROL_SWITCHES, &[0, 7, 9, 0], "")),
+            Some(vec![OP_SWITCH, 7, 0, 1, OP_DONE]),
+            "a single one is its first number, as easyrpg reads it"
+        );
+        assert_eq!(
+            one(cmd(CONTROL_SWITCHES, &[1, 9, 7, 0], "")),
+            Some(vec![OP_DONE]),
+            "a reversed range is nothing"
+        );
+        // Variables 1 to 91, slots 10 to 100: the last slot, then OP_VAR's
+        // operands with the first's. The refresh is asked for if any of
+        // them is looked at, and on a map that looks at none, not.
+        assert_eq!(
+            one(cmd(CONTROL_VARS, &[1, 1, 91, 0, 0, 0, 0], "")),
+            Some(vec![OP_VAR_RANGE, 100, 0, 10, 0, 0, 0, 0, 0, 0, 0, OP_DONE])
+        );
+        assert_eq!(
+            one(cmd(CONTROL_VARS, &[1, 93, 93, 0, 0, 0, 0], "")),
+            one(cmd(CONTROL_VARS, &[0, 93, 93, 0, 0, 0, 0], "")),
+        );
+        assert_eq!(
+            one(cmd(CONTROL_VARS, &[1, 9, 7, 0, 0, 0, 0], "")),
+            Some(vec![OP_DONE])
+        );
+        // A variable past the ones with a slot does not compile.
+        assert_eq!(one(cmd(CONTROL_VARS, &[1, 90, 101, 0, 0, 0, 0], "")), None);
+    }
+
+    #[test]
+    fn a_control_vars_with_six_parameters_compiles_if_its_operand_reads_one() {
+        // easyrpg's `CommandControlVariables` reads `parameters[6]` only for
+        // a random number, an item, an actor and a character: a constant, a
+        // variable or "other" with six runs as with seven. The test game's
+        // troop 11 had two, and both pages were left out.
+        let game = Game::default();
+        let one = |c: Command| compile_with(&game, &[c]).unwrap();
+        for operand in [[0, 3], [1, 48], [7, 2]] {
+            let six = [0, 48, 48, 0, operand[0], operand[1]];
+            let seven = [0, 48, 48, 0, operand[0], operand[1], 0];
+            assert!(one(cmd(CONTROL_VARS, &seven, "")).is_some());
+            assert_eq!(
+                one(cmd(CONTROL_VARS, &six, "")),
+                one(cmd(CONTROL_VARS, &seven, "")),
+                "{six:?}"
+            );
+        }
+        for operand in [[3, 1], [4, 1], [5, 1], [6, 10001]] {
+            let six = [0, 48, 48, 0, operand[0], operand[1]];
+            assert_eq!(one(cmd(CONTROL_VARS, &six, "")), None, "{six:?}");
+        }
+        assert_eq!(one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 0], "")), None);
+        // And the sweep gives its variable a slot.
+        let six = cmd(CONTROL_VARS, &[0, 48, 48, 0, 1, 49], "");
+        assert_eq!(
+            crate::indices::command_variables(&[six]),
+            BTreeSet::from([48, 49])
+        );
+    }
+
+    #[test]
     fn a_slot_past_a_byte_is_a_word_everywhere() {
         // Vampires Dawn's 461st variable, slot 460: what its summons write
         // the party's size into and branch on. Until 2026-12-07 the slot
@@ -11241,12 +11798,23 @@ mod tests {
                 OP_DONE
             ]
         );
-        game.two_weapons.insert(14);
-        assert!(equip(&game, 200).is_none());
-        game.two_weapons.clear();
-        // A shield does not compile; one the actor cannot use does nothing.
+        // On an actor with two weapons the hands are the ROM's,
+        // OP_EQUIP_HANDS; a shield there is skipped, as
+        // `CommandChangeEquipment` does.
         game.items.insert(201, (2, vec![true; 25]));
-        assert!(equip(&game, 201).is_none());
+        game.two_weapons.insert(14);
+        assert_eq!(
+            equip(&game, 200).unwrap(),
+            [OP_EQUIP_HANDS, 14, 200, 0, OP_DONE]
+        );
+        assert_eq!(equip(&game, 201).unwrap(), [OP_DONE]);
+        game.two_weapons.clear();
+        // A shield goes to the second hand, and the ROM takes a two-handed
+        // weapon off; one the actor cannot use does nothing.
+        assert_eq!(
+            equip(&game, 201).unwrap(),
+            [OP_EQUIP_HANDS, 14, 201, 0x20, OP_DONE]
+        );
         game.items.insert(386, (5, vec![false; 25]));
         assert_eq!(equip(&game, 386).unwrap(), [OP_DONE]);
         // Past the end of its `actor_set`, the actor can use it.
@@ -13896,6 +14464,20 @@ mod tests {
         );
         let pasted = [OP_SWITCH, 9, 0, 1, OP_DONE];
         assert_eq!(compile(me.pasting(), &[call_page(2, 1)]), pasted);
+        // After the jump the callee is the destination's event 2, which RM2k
+        // looks up on the map it is on: map 7's, pasted.
+        let there = map_of(
+            7,
+            vec![(
+                2,
+                vec![page_with(
+                    0,
+                    vec![cmd(CONTROL_SWITCHES, &[0, 11, 11, 0], "")],
+                )],
+            )],
+        );
+        let atlas = std::rc::Rc::new(crate::pages::Atlas::new([&map, &there]));
+        let me = me.with_atlas(atlas);
         assert_eq!(
             compile(
                 me.clone(),
@@ -13911,7 +14493,7 @@ mod tests {
                 0,
                 5,
                 OP_SWITCH,
-                9,
+                11,
                 0,
                 1,
                 OP_DONE
@@ -13926,6 +14508,94 @@ mod tests {
         // page with no code: the two of the first compilation, and none of
         // the pasted ones.
         assert_eq!(me.page_calls.borrow().len(), 2);
+    }
+
+    #[test]
+    fn an_event_named_after_a_jump_is_the_destination_s() {
+        // RM2k looks an event up by id on the map it is on
+        // —`Game_Interpreter::GetCharacter`—, so after the `Teleport` to map
+        // 7 the route goes to map 7's event 9, its second: target 2. Map 5
+        // has no event 9, and until 2026-12-15 the page did not compile; with
+        // an event 9 of its own, first in its table, it moved that one. A
+        // parallel page goes on on its own map until the load ends it, so
+        // there event 9 is still map 5's. "This event" is nobody after the
+        // jump, and a map the compiler does not know has nobody either.
+        let here = map_of(5, vec![(9, vec![page_with(0, vec![])])]);
+        let there = map_of(
+            7,
+            vec![
+                (3, vec![page_with(0, vec![])]),
+                (9, vec![page_with(0, vec![])]),
+            ],
+        );
+        let game = Game::default();
+        let indices = Indices::default();
+        let atlas = std::rc::Rc::new(crate::pages::Atlas::new([&here, &there]));
+        let me = MapEvents::new(&here, None).with_atlas(atlas).for_event(9);
+        let compile = |me: MapEvents, commands: &[Command]| {
+            use crate::messages::{Messages, Window};
+            let (sound, mut songs) = (SoundSettings::default(), Songs::default());
+            songs.current = Some(Package::Map(0));
+            let mut messages = Messages::new(1, Window::columns(39, 4));
+            let mut ctx = Ctx {
+                game: &game,
+                indices: &indices,
+                sound: &sound,
+                map_index: &|m| [5, 7, 8].contains(&m).then_some(1),
+                messages: Some(&mut messages),
+                songs: Some(&mut songs),
+                graphics: None,
+                pictures: None,
+                troops: None,
+                commons: None,
+                shared: None,
+                losses: Losses::default(),
+                face: None,
+                landings: None,
+                jump: None,
+                decision_key: None,
+            };
+            compile_page(&mut ctx, commands, Some(me), 0, 0).unwrap()
+        };
+        let targets = |code: Option<Vec<u8>>| -> Option<Vec<u8>> {
+            let code = code?;
+            Some(
+                instructions(&code)
+                    .filter(|&at| code[at] == OP_ROUTE)
+                    .map(|at| code[at + 1])
+                    .collect(),
+            )
+        };
+        let route = |who: i32| cmd(MOVE_EVENT, &[who, 8, 0, 0, 2], "");
+        let jump = |to: i32| cmd(TELEPORT, &[to, 1, 2], "");
+        assert_eq!(targets(compile(me.clone(), &[route(9)])), Some(vec![1]));
+        assert_eq!(
+            targets(compile(me.clone(), &[jump(7), route(9)])),
+            Some(vec![2])
+        );
+        assert_eq!(
+            targets(compile(me.pasting(), &[jump(7), route(9)])),
+            Some(vec![1]),
+            "a parallel page's goes on here"
+        );
+        assert_eq!(
+            targets(compile(me.clone(), &[jump(7), route(9), jump(5), route(9)])),
+            Some(vec![2, 1]),
+            "and back"
+        );
+        assert_eq!(
+            targets(compile(
+                me.clone(),
+                &[jump(7), route(ROUTE_THIS_EVENT as i32)]
+            )),
+            Some(vec![]),
+            "this event is nobody there, and its route is skipped"
+        );
+        assert_eq!(
+            targets(compile(me.clone(), &[jump(8), route(9)])),
+            Some(vec![]),
+            "map 8 is not known"
+        );
     }
 
     /// The pages of `map` as `map_pages` emits them, and what it noted lost.

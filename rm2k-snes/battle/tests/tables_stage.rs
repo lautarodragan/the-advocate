@@ -40,6 +40,7 @@ fn game(dir: &Path, actors: i64) {
         &json!({"ditto": 2, "view": "resolved"}),
     );
     write(&dir.join("dump/db/actors.json"), &Value::Array(actors));
+    write(&dir.join("dump/db/system.json"), &json!({}));
     write(
         &dir.join("dump/maps.json"),
         &json!({"maps": [{"id": 1, "type": 1, "parent_map": 0, "encounter_steps": 30,

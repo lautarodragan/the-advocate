@@ -23,6 +23,7 @@ pub fn page_record(page: &PageRecord) -> Result<request::Page> {
         frequency: own.frequency.into(),
         speed: own.speed.into(),
         orders: own.commands.len(),
+        family: own.family.into(),
     });
     Ok(request::Page {
         event: page.event,

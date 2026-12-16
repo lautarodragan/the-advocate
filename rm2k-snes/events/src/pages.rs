@@ -47,7 +47,7 @@ impl Substitutions {
 }
 
 /// What is the same for every page of a map.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 struct Shared {
     /// RM2k's event id to its index in the ROM's table. **They are not the
     /// same**: many maps have gaps in the numbering.
@@ -63,6 +63,9 @@ struct Shared {
     /// with the same graphic would flash together: see `FlashSprite` in
     /// `compile_command`.
     graphic: HashMap<i32, (String, i32)>,
+    /// Whether it is a map's: the default is the events of a map the
+    /// compiler does not know —see `MapEvents::after_jump`—.
+    known: bool,
 }
 
 /// The map's events, pointed at the page being compiled.
@@ -140,6 +143,16 @@ pub struct MapEvents {
     /// it over its grid —see `Request::tilesets`—; empty if it has none.
     /// The converter sets it, as it does the panoramas.
     pub tilesets: Rc<Vec<i32>>,
+    /// Whether the page being compiled starts with no face: one the player
+    /// starts —talking, touching— or an autostart, which nothing calls. The
+    /// console clears the face when a foreground page starts, as RPG_RT
+    /// does, so its boxes before its first `ChangeFaceGraphic` are laid out
+    /// for the whole line. See [`faceless_pages`] and `judged_page`.
+    pub faceless: bool,
+    /// The other maps of the cartridge, for a page that jumps to one: see
+    /// [`MapEvents::after_jump`]. Empty unless the caller gives it, and then
+    /// an event named after a jump is nobody.
+    pub atlas: Rc<Atlas>,
 }
 
 /// A `CallEvent` to a page of the map, compiled as `OP_CALL_PAGE`: the
@@ -149,6 +162,69 @@ pub struct PageCall {
     pub path: Vec<(Origin, Option<usize>)>,
     pub event: i32,
     pub page: i32,
+}
+
+/// The pages of `map` that start with no face, by `(event id, page number
+/// from 1)`: those the player starts —talking, touching, the event's
+/// touch— and the autostart ones, which no `CallEvent` of the map's pages
+/// or of a common event may call. The console clears the face when a
+/// foreground page starts and when it ends, as RPG_RT does
+/// —`OnFinishStackFrame`, see `face_forget` in the runtime—, so their boxes
+/// before a `ChangeFaceGraphic` of their own show no face, and are laid out
+/// for the whole line: `Ctx::box_faced`. A called page runs inside its
+/// caller and inherits its face, so it keeps the guess that it has one; a
+/// call whose target this cannot tell —by variables, or "this event" in a
+/// common event, which is whoever called it— leaves every page with it.
+/// Until 2026-12-15 every page did: Zounds', Desert Nightmare's, Dooms 2's
+/// and Vampires Dawn's boxes of such pages wrapped at 168 pixels, next to
+/// no face, where RPG_RT fills 240.
+pub fn faceless_pages(game: &crate::game::Game, map: &Map) -> HashSet<(i32, i32)> {
+    let mut called: HashSet<(i32, i32)> = HashSet::new();
+    // A call to a page of this map: `Some` with the event and the page, or
+    // `None` if it could be any.
+    let target = |c: &Command, me: Option<i32>| -> Option<Option<(i32, i32)>> {
+        if c.code != CALL_EVENT || c.p(0) == Some(0) {
+            return None;
+        }
+        let (Some(1), Some(event), Some(page)) = (c.p(0), c.p(1), c.p(2)) else {
+            return Some(None);
+        };
+        let event = if event == ROUTE_THIS_EVENT {
+            me
+        } else {
+            Some(event as i32)
+        };
+        Some(event.map(|e| (e, page as i32)))
+    };
+    let lists = map
+        .events
+        .iter()
+        .flat_map(|e| e.pages.iter().map(move |p| (Some(e.id), &p.commands)))
+        .chain(game.common_events.values().map(|c| (None, &c.commands)));
+    for (me, commands) in lists {
+        for c in commands {
+            match target(c, me) {
+                None => {}
+                Some(Some(page)) => {
+                    called.insert(page);
+                }
+                Some(None) => return HashSet::new(),
+            }
+        }
+    }
+    map.events
+        .iter()
+        .flat_map(|e| {
+            e.pages.iter().enumerate().filter_map(move |(k, p)| {
+                matches!(
+                    p.trigger,
+                    TRIGGER_ACTION | TRIGGER_TOUCH_HERO | TRIGGER_COLLISION | TRIGGER_AUTOSTART
+                )
+                .then_some((e.id, k as i32 + 1))
+            })
+        })
+        .filter(|page| !called.contains(page))
+        .collect()
 }
 
 /// Each page's index in the ROM's page table, by `(event id, page number
@@ -169,8 +245,8 @@ fn page_table(map: &Map, left_out: &HashSet<i32>) -> HashMap<(i32, i32), u16> {
     table
 }
 
-impl MapEvents {
-    pub fn new(map: &Map, substitutions: Option<Rc<Substitutions>>) -> MapEvents {
+impl Shared {
+    fn of(map: &Map) -> Shared {
         let indices = map
             .events
             .iter()
@@ -182,7 +258,6 @@ impl MapEvents {
             .iter()
             .map(|e| (e.id, e.pages.iter().map(|p| p.commands.clone()).collect()))
             .collect();
-        let table = Rc::new(page_table(map, &HashSet::new()));
         let graphic = map
             .events
             .iter()
@@ -192,6 +267,35 @@ impl MapEvents {
                     .then(|| (e.id, (p.character_name.clone(), p.character_index)))
             })
             .collect();
+        Shared {
+            indices,
+            pages,
+            graphic,
+            known: true,
+        }
+    }
+}
+
+/// Every map of the cartridge's [`Shared`], by id: what a page that jumped
+/// to another map names its events against. See [`MapEvents::after_jump`].
+#[derive(Debug, Default)]
+pub struct Atlas(HashMap<i32, Rc<Shared>>);
+
+impl Atlas {
+    /// The maps as the console loads them: with the events a test adds, so
+    /// an id is the index the destination's own pages number it at.
+    pub fn new<'m>(maps: impl IntoIterator<Item = &'m Map>) -> Atlas {
+        Atlas(
+            maps.into_iter()
+                .map(|m| (m.id, Rc::new(Shared::of(m))))
+                .collect(),
+        )
+    }
+}
+
+impl MapEvents {
+    pub fn new(map: &Map, substitutions: Option<Rc<Substitutions>>) -> MapEvents {
+        let table = Rc::new(page_table(map, &HashSet::new()));
         let watched = map
             .events
             .iter()
@@ -199,11 +303,8 @@ impl MapEvents {
             .filter_map(|p| p.condition.variable.map(|(v, _, _)| v))
             .collect();
         MapEvents {
-            shared: Rc::new(Shared {
-                indices,
-                pages,
-                graphic,
-            }),
+            shared: Rc::new(Shared::of(map)),
+            atlas: Rc::new(Atlas::default()),
             owner: None,
             watched: Some(Rc::new(watched)),
             map_id: map.id,
@@ -215,6 +316,7 @@ impl MapEvents {
             page_calls: Rc::new(RefCell::new(Vec::new())),
             panoramas: Rc::new(Vec::new()),
             tilesets: Rc::new(Vec::new()),
+            faceless: false,
         }
     }
 
@@ -226,6 +328,11 @@ impl MapEvents {
     /// The same, carrying `tilesets`: see [`MapEvents::tilesets`].
     pub fn with_tilesets(self, tilesets: Rc<Vec<i32>>) -> MapEvents {
         MapEvents { tilesets, ..self }
+    }
+
+    /// The same, carrying `atlas`: see [`MapEvents::atlas`].
+    pub fn with_atlas(self, atlas: Rc<Atlas>) -> MapEvents {
+        MapEvents { atlas, ..self }
     }
 
     /// The same, with the page table as the ROM gets it: without the events
@@ -277,8 +384,15 @@ impl MapEvents {
         MapEvents {
             owner: Some(event),
             in_common: false,
+            faceless: false,
             ..self.clone()
         }
+    }
+
+    /// The same, for a page that starts with no face: see
+    /// [`MapEvents::faceless`].
+    pub fn starting_faceless(self, faceless: bool) -> MapEvents {
+        MapEvents { faceless, ..self }
     }
 
     /// The same, for a common event's commands pasted in: see `in_common`.
@@ -289,27 +403,60 @@ impl MapEvents {
         }
     }
 
-    /// The same, for what the page does **after jumping to another map**: it
-    /// keeps running there, and which variables the pages there look at
-    /// cannot be known from here, so every write asks for a refresh. And the
-    /// blocks there are not these: a substitution after the jump would talk
-    /// about the new map's tiles and the translation is the old one's.
+    /// The same, for what the page does **after jumping to another map**,
+    /// `to`, or to one the compiler cannot know when None: it keeps running
+    /// there, and which variables the pages there look at cannot be known
+    /// from here, so every write asks for a refresh. And the blocks there
+    /// are not these: a substitution after the jump would talk about the new
+    /// map's tiles and the translation is the old one's.
     ///
-    /// The rest does not change, and not because it is right: an event named
-    /// by id after the jump is translated against this map and not against
-    /// the destination. No page of the game that compiles today does it.
+    /// **An event named by id is the destination's**: RM2k looks every one
+    /// up on the map it is on —`Game_Interpreter::GetCharacter` asks
+    /// `Game_Map::GetEvent`—, so a `CallEvent`, a `MoveEvent` or a
+    /// `ControlVars` of an event's cell after the jump names the event with
+    /// that id **there**, at the index the destination's table gives it.
+    /// Until 2026-12-15 they were translated against the page's own map: The
+    /// Longing Ribbon's start, which jumps and calls each scene's event on
+    /// the other side, called nothing or the wrong one and went round in
+    /// the black. On a map the compiler does not know —a jump whose
+    /// destination is not a constant, or a caller that gave no `atlas`— no
+    /// id names anybody. And "this event" is nobody either:
+    /// `Game_Interpreter_Map::OnMapChange` puts 0 in every frame's event id.
     ///
     /// A **parallel** page does not keep running there: it goes on in the
     /// same frame, on this map, until it waits or ends, and the new map's
     /// load ends it —`op_teleport` in the runtime—. For it the event ids are
     /// right as they are, and the rest of this is only cautious.
-    pub fn after_jump(&self) -> MapEvents {
-        MapEvents {
+    pub fn after_jump(&self, to: Option<i32>) -> MapEvents {
+        let mut out = MapEvents {
             watched: None,
             substitutions: None,
             jumped: true,
             ..self.clone()
+        };
+        if self.stack {
+            out.shared = to
+                .and_then(|m| self.atlas.0.get(&m).cloned())
+                .unwrap_or_default();
+            out.owner = None;
+            // No map is numbered 0 in RM2k: from a map not known, a jump to
+            // any one is a jump.
+            out.map_id = to.unwrap_or(0);
         }
+        out
+    }
+
+    /// Each event's RM2k id, by its index in the ROM's table; None on a map
+    /// the compiler does not know.
+    pub fn ids(&self) -> Option<Vec<i32>> {
+        if !self.shared.known {
+            return None;
+        }
+        let mut ids = vec![0; self.shared.indices.len()];
+        for (&id, &k) in &self.shared.indices {
+            ids[k] = id;
+        }
+        Some(ids)
     }
 
     pub fn pages(&self, event: i32) -> Option<&Vec<Vec<Command>>> {
@@ -484,12 +631,14 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
         }
     }
     let map_events = map_events.without(map, &skipped);
+    let faceless = faceless_pages(ctx.game, map);
     // Which pages compiled, for the chains of calls below.
     let mut compiled: HashSet<(i32, i32)> = HashSet::new();
     for (number, event) in map.events.iter().enumerate() {
         if skipped.contains(&event.id) {
             continue;
         }
+        let families = route::families(&event.pages);
         for (page_number, page) in event.pages.iter().enumerate() {
             ctx.losses.enter(place(event, Some(page.id)));
             page_losses(ctx, page);
@@ -518,7 +667,9 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
                 // stack, the foreground's. See `shared` in `Ctx` and
                 // `MapEvents::stack`.
                 let shared = ctx.shared;
-                let mut me = map_events.for_event(event.id);
+                let mut me = map_events
+                    .for_event(event.id)
+                    .starting_faceless(faceless.contains(&(event.id, page_number as i32 + 1)));
                 if page.trigger == TRIGGER_PARALLEL {
                     ctx.shared = None;
                     me = me.pasting();
@@ -578,7 +729,10 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
                 route_graphics: code.as_deref().map(route_graphics).unwrap_or_default(),
                 route_turns: code.as_deref().map(route_turns).unwrap_or_default(),
                 code: code.map(answer::Hex),
-                own_route: route::own(page, ctx.indices),
+                own_route: route::own(page, ctx.indices).map(|own| answer::OwnRoute {
+                    family: families[page_number],
+                    ..own
+                }),
                 turns: turns(page),
                 pure: page.trigger == TRIGGER_PARALLEL && crate::commons::pure_page(&page.commands),
             });
@@ -950,6 +1104,68 @@ mod tests {
             translucent: false,
             overlap_forbidden: false,
         }
+    }
+
+    /// Which pages start with no face: talking, touching and autostart, not
+    /// a parallel one nor one a page calls; and none when a call's target
+    /// cannot be told.
+    #[test]
+    fn the_pages_the_player_starts_and_nothing_calls_start_faceless() {
+        let with = |trigger: i32, commands: Vec<Command>| Page {
+            trigger,
+            ..page(commands)
+        };
+        let call = |event: i32, page: i32| Command::new(CALL_EVENT, 0, "", vec![1, event, page]);
+        let event = |id: i32, pages: Vec<Page>| crate::game::Event {
+            id,
+            x: 0,
+            y: 0,
+            pages,
+            starting: None,
+        };
+        let mut map = Map {
+            id: 5,
+            events: vec![
+                event(
+                    1,
+                    vec![
+                        with(TRIGGER_ACTION, vec![call(2, 1)]),
+                        with(TRIGGER_AUTOSTART, vec![]),
+                    ],
+                ),
+                event(
+                    2,
+                    vec![
+                        with(TRIGGER_ACTION, vec![]),
+                        with(TRIGGER_COLLISION, vec![]),
+                    ],
+                ),
+                event(
+                    3,
+                    vec![
+                        with(TRIGGER_PARALLEL, vec![]),
+                        with(TRIGGER_TOUCH_HERO, vec![]),
+                    ],
+                ),
+            ],
+        };
+        let mut game = crate::game::Game::default();
+        let faceless: BTreeSet<(i32, i32)> = faceless_pages(&game, &map).into_iter().collect();
+        assert_eq!(faceless, BTreeSet::from([(1, 1), (1, 2), (2, 2), (3, 2)]));
+        // "This event" from a page is that page's event.
+        map.events[2].pages[1].commands = vec![call(10005, 2)];
+        assert!(!faceless_pages(&game, &map).contains(&(3, 2)));
+        // A call by variables could be to any page.
+        game.common_events.insert(
+            4,
+            crate::game::CommonEvent {
+                trigger: 5,
+                switch_flag: false,
+                switch_id: 1,
+                commands: vec![Command::new(CALL_EVENT, 0, "", vec![2, 1, 2])],
+            },
+        );
+        assert!(faceless_pages(&game, &map).is_empty());
     }
 
     #[test]

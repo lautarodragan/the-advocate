@@ -50,11 +50,12 @@
 ; `bgm_fade_in_start`.
 BGM_ASK_FADE: .res 2
 BGM_FADE_IN:  .res 2
-; The songs `ChangeSystemBGM` gives the battle (first) and the victory, each
-; the song —$FF silence— and the six bytes of its level: `SYS_SONG_BYTES`
-; each, see far_ram.s. A new game starts with the database's, and they
-; travel in the save, as RM2k's `Game_System` keeps them.
-SYS_SONGS: .res 2 * 7
+; The songs `ChangeSystemBGM` gives the battle (first), the victory and the
+; Game Over, each the song —$FF silence— and the six bytes of its level:
+; `SYS_SONG_BYTES` each, see far_ram.s. A new game starts with the
+; database's, and they travel in the save, as RM2k's `Game_System` keeps
+; them.
+SYS_SONGS: .res 3 * 7
 .popseg
 
 ; Reset: the song as written, nothing owed, nothing memorized, and the
@@ -88,12 +89,21 @@ SYS_SONGS: .res 2 * 7
     sta f:SYS_SONGS + SYS_SONG_BYTES + 3
     lda #BA_SONG_END_FADE
     sta f:SYS_SONGS + SYS_SONG_BYTES + 5
+    ; The Game Over's as written, as the screen always played it.
+    lda #$8080
+    sta f:SYS_SONGS + 2 * SYS_SONG_BYTES + 1
+    lda #$0100
+    sta f:SYS_SONGS + 2 * SYS_SONG_BYTES + 3
+    lda #0
+    sta f:SYS_SONGS + 2 * SYS_SONG_BYTES + 5
     sep #$20
 .a8
     lda #BA_SONG
     sta f:SYS_SONGS
     lda #BA_SONG_END
     sta f:SYS_SONGS + SYS_SONG_BYTES
+    lda #SONG_GAME_OVER
+    sta f:SYS_SONGS + 2 * SYS_SONG_BYTES
     lda #0
     sta f:GAIN_DIRTY
     plp
@@ -279,6 +289,33 @@ ready:
     rtl
 .endproc
 
+; The Game Over screen's song, from `game_over_black` with the screen black:
+; the one the last `ChangeSystemBGM` gave it —the database's until then—,
+; at its level. Its package is uploaded first, and a song that is not the
+; database's goes up in it **alone**, as a separate one —see
+; `extra_separate`; the converter puts every such song apart in the
+; screen's package—, the way the battle uploads a `ChangeSystemBGM`'s. Until
+; 2026-12-15 the screen played the database's always: the task
+; `change-system-bgm-of-the-game-over-is-ignored` in the-advocate-work.
+; In `FAR4` and whole here, so bank 1, where the screen lives, only has the
+; `jsl`.
+.pushseg
+.segment "FAR4"
+.proc game_over_audio
+.a8
+.i16
+    ldx #(2 * SYS_SONG_BYTES)
+    jsl f:system_song
+    jsl f:game_over_extra_l
+    ldx #PACKAGE_GAME_OVER
+    jsl f:ba_t_audio
+    jsl f:battle_extra_clear
+    ldx #(2 * SYS_SONG_BYTES)
+    jsl f:system_song           ; the level again: the package may move it
+    jml f:ba_t_play             ; its `rtl` returns to whoever called this one
+.endproc
+.popseg
+
 ; And out of it: the map's song comes back at the level it had. Keeps A.
 .proc bgm_level_battle_out
 .a8
@@ -361,22 +398,26 @@ nothing:
     rtl
 .endproc
 
-; `OP_SYSTEM_BGM`: `ChangeSystemBGM` of the battle or the victory. Y on the
-; slot; the song and its six bytes go to the slot's entry of `SYS_SONGS`,
-; and Y is left after them. Nothing plays now: the next battle reads them.
+; `OP_SYSTEM_BGM`: `ChangeSystemBGM` of the battle, the victory or the Game
+; Over. Y on the slot; the song and its six bytes go to the slot's entry of
+; `SYS_SONGS`, and Y is left after them. Nothing plays now: the next battle
+; or Game Over reads them.
 .proc system_bgm_set
 .a8
 .i16
-    lda [code_ptr], y           ; the slot: 0 the battle, 1 the victory
-    iny
-    cmp #0                      ; `iny` left Z of Y, not of the slot
-    beq into
-    lda #SYS_SONG_BYTES
-into:
+    lda [code_ptr], y           ; the slot: 0 the battle, 1 the victory,
+    iny                         ; 2 the Game Over
     rep #$20
 .a16
     and #$00FF
+    pha
+    asl a
+    asl a
+    asl a
+    sec
+    sbc 1, s                    ; seven times the slot: `SYS_SONG_BYTES`
     tax
+    pla
     sep #$20
 .a8
     lda #SYS_SONG_BYTES

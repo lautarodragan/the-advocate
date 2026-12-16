@@ -1,8 +1,9 @@
 //! The tables the cartridge carries the actors' experience and level in.
 //!
 //! The console does no floating point: RM2k's curve —`rm2k_rules::actor`,
-//! which is easyrpg's `Game_Actor`— is computed here and travels as a table
-//! per level.
+//! which is easyrpg's `Game_Actor`, with RPG Maker 2003's formula and class
+//! in a 2003 game: see [`Game::curve`]— is computed here and travels as a
+//! table per level.
 
 use crate::asm;
 use crate::fail::{Bad, Result};
@@ -73,7 +74,9 @@ pub fn tables(game: &Game, party: &[i64]) -> Result<String> {
     let (mut rows, mut params) = (Vec::new(), Vec::new());
     for a in &slots {
         let actor = a.map(|a| &game.actors[&a]);
-        let mut curve = actor.map(exp_list).unwrap_or_else(|| vec![0]);
+        let mut curve = actor
+            .map(|a| exp_list(&game.curve(a)))
+            .unwrap_or_else(|| vec![0]);
         curve.resize(levels, 0);
         let index = match curves.iter().position(|c| *c == curve) {
             Some(index) => index,
@@ -83,7 +86,7 @@ pub fn tables(game: &Game, party: &[i64]) -> Result<String> {
             }
         };
         curve_of.push((4 * levels * index) as i64);
-        let exp = actor.map(initial_exp).unwrap_or(0);
+        let exp = actor.map(|a| initial_exp(a, &game.curve(a))).unwrap_or(0);
         initial.extend([
             exp & 0xFF,
             (exp >> 8) & 0xFF,

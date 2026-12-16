@@ -13,6 +13,72 @@
 VAR_MULTIPLY = 3
 VAR_DIVIDE   = 4
 
+; In FAR4, not with its neighbours: bank 1 is the tightest of the test
+; game's `lint` cartridge, which did not link with it there; every caller
+; reaches it with a `jsl`, and its tables with long reads, so the bank is
+; anyone's.
+.segment "FAR4"
+
+; A16: an RM2k variable's number. Returns its slot in A16 and the carry
+; clear, or the carry set if no page of the game names it and so it has
+; none —then A is whatever—. A binary search of `var_numbers`, the numbers
+; with a slot in order, which the converter writes, `VAR_NUMBERS_N` of them,
+; with each one's slot at the same place of `var_number_slots`. What a
+; `ControlVars` that names its variable by another one's value asks:
+; `op_var_at` and `VAR_POINTED`.
+; Leaves X, Y and `temp` as they were.
+.proc var_slot_of
+.a16
+.i16
+    phx
+    pha                         ; the number: 5,s once lo and hi are pushed
+    lda #VAR_NUMBERS_N
+    pha                         ; hi, past the last candidate: 3,s
+    lda #0
+    pha                         ; lo, the first: 1,s
+next:
+    lda 1,s
+    cmp 3,s
+    bcs none                    ; lo >= hi: not there
+    clc
+    adc 3,s
+    lsr a                       ; the middle: lo + hi fits in the word
+    asl a                       ; two bytes per entry
+    tax
+    lda f:var_numbers, x
+    cmp 5,s
+    beq found
+    bcs below                   ; that number is past it
+    txa
+    lsr a
+    inc a
+    sta 1,s                     ; lo = the middle + 1
+    bra next
+below:
+    txa
+    lsr a
+    sta 3,s                     ; hi = the middle
+    bra next
+found:
+    lda f:var_number_slots, x
+    sta 5,s                     ; the slot, where the number was
+    pla
+    pla
+    pla
+    plx
+    clc
+    rtl
+none:
+    pla
+    pla
+    pla
+    plx
+    sec
+    rtl
+.endproc
+
+.segment "FAR"
+
 ; A16: what the variable had; `temp + 2`: the operand; `temp + 1`: the
 ; operation, VAR_MULTIPLY, VAR_DIVIDE or the modulo, with VAR_REFRESH on top.
 ; Leaves the result in `temp + 2` and returns with A8. Clobbers X.

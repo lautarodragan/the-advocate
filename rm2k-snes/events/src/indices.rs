@@ -75,13 +75,15 @@ pub fn command_variables(commands: &[Command]) -> BTreeSet<i32> {
             continue;
         }
         window_text = false;
-        if code == CONTROL_VARS && p.len() >= 7 {
-            if p[0] == 0 {
+        if code == CONTROL_VARS && p.len() >= 6 {
+            // One, or the one that holds the number of `V[V[n]]`.
+            if p[0] == 0 || p[0] == 2 {
                 ids.insert(p[1]);
             } else if p[0] == 1 {
                 ids.extend(p[1]..=p[2]);
             }
-            if p[4] as i64 == VAR_VARIABLE {
+            // `V[a]` and the `a` of `V[V[a]]`.
+            if p[4] as i64 == VAR_VARIABLE || p[4] == 2 {
                 ids.insert(p[5]);
             }
         } else if code == COND_BRANCH && p.len() >= 5 && p[0] as i64 == COND_VARIABLE {
@@ -97,7 +99,7 @@ pub fn command_variables(commands: &[Command]) -> BTreeSet<i32> {
             ids.insert(p[2]);
         } else if code == CHANGE_EVENT_LOCATION && p.len() >= 4 && p[1] == 1 {
             ids.extend([p[2], p[3]]);
-        } else if code == STORE_TERRAIN_ID && p.len() >= 4 {
+        } else if matches!(code, STORE_TERRAIN_ID | STORE_EVENT_ID) && p.len() >= 4 {
             if p[0] == 1 {
                 ids.extend([p[1], p[2]]);
             }

@@ -51,7 +51,7 @@ use crate::game::{Command, Event, Map, Patches};
 use crate::landings::Landings;
 use crate::losses::{Losses, Origin};
 use crate::messages::{Messages, Window};
-use crate::pages::{map_pages, MapEvents, SubstitutionTable, Substitutions};
+use crate::pages::{map_pages, Atlas, MapEvents, SubstitutionTable, Substitutions};
 use crate::registry::{BigPicture, Graphics, Package, Pictures, Songs, Troops};
 use crate::troops::TroopPages;
 use serde::Deserialize;
@@ -561,9 +561,17 @@ fn indices_answer(indices: &Indices, associations: &[(String, i32)]) -> answer::
     }
 }
 
-/// The indices, the graphics actors can be given, the cartridge's maps, and
-/// the graphics its pages give after jumping to each of them.
-type Prepared = (Indices, Vec<(String, i32)>, Vec<Map>, Rc<Landings>);
+/// The indices, the graphics actors can be given, the cartridge's maps, the
+/// graphics its pages give after jumping to each of them, and each map's
+/// events as the console loads them, which a page that jumped there names:
+/// see `MapEvents::after_jump`.
+type Prepared = (
+    Indices,
+    Vec<(String, i32)>,
+    Vec<Map>,
+    Rc<Landings>,
+    Rc<Atlas>,
+);
 
 pub(crate) fn prepare(game: &Game, request: &Request) -> Result<Prepared> {
     // The windows are the cartridge's, before any page asks: see
@@ -638,13 +646,18 @@ pub(crate) fn prepare(game: &Game, request: &Request) -> Result<Prepared> {
         &everywhere,
         |m| request.maps.iter().any(|&id| id as i64 == m),
     );
-    Ok((indices, associations, maps, Rc::new(landings)))
+    let loaded: Vec<Map> = maps
+        .iter()
+        .map(|m| with_test_event(m.clone(), request, game))
+        .collect();
+    let atlas = Rc::new(Atlas::new(&loaded));
+    Ok((indices, associations, maps, Rc::new(landings), atlas))
 }
 
 /// The first call: the indices, which pages of each map compile, and each
 /// map's pages compiled without songs, pictures or troops.
 pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
-    let (indices, associations, maps, landings) = prepare(game, request)?;
+    let (indices, associations, maps, landings, atlas) = prepare(game, request)?;
     let order: HashMap<i64, usize> = request
         .maps
         .iter()
@@ -659,7 +672,9 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
         // block, songs and graphics of its own. Every page, whatever
         // triggers it: it is what the party's scan asks, and what a test
         // asks about one page of the game.
-        let me = MapEvents::new(map, None).numbered(map, &indices);
+        let me = MapEvents::new(map, None)
+            .with_atlas(atlas.clone())
+            .numbered(map, &indices);
         let mut compiled = Vec::new();
         for (e, event) in map.events.iter().enumerate() {
             for (p, page) in event.pages.iter().enumerate() {
@@ -698,7 +713,9 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
         // The pages as the map has them, with a text block of its own and
         // without songs: who walks and which graphics a route changes to.
         let map = with_test_event(map.clone(), request, game);
-        let me = MapEvents::new(&map, None).numbered(&map, &indices);
+        let me = MapEvents::new(&map, None)
+            .with_atlas(atlas.clone())
+            .numbered(&map, &indices);
         // Measured, not capped: a map with more than 64 KB of text —the test
         // game's library— is a map the cartridge carries, in a block of up
         // to 512 KB.
@@ -956,7 +973,7 @@ fn compile_pass(
     request: &Request,
     mut messages: Messages,
 ) -> Result<(answer::Compiled, Messages)> {
-    let (indices, associations, maps, landings) = prepare(game, request)?;
+    let (indices, associations, maps, landings, atlas) = prepare(game, request)?;
     let order: HashMap<i64, usize> = request
         .maps
         .iter()
@@ -1028,13 +1045,15 @@ fn compile_pass(
         .collect();
     let plan = commons::plan(&setting, from_pages, &messages, &songs)?;
     let callers = callers(game, &maps);
-    // Which parallel common events' switches each map can turn on, and
-    // which any map can: their effects go in those maps' packages, after
-    // compiling them. See [`commons::turned_on`].
+    // Which parallel and automatic common events' switches each map can
+    // turn on, and which any map can: their effects go in those maps'
+    // packages, after compiling them. See [`commons::turned_on`].
     let parallel_switches: BTreeSet<i32> = game
         .common_events
         .values()
-        .filter(|c| c.trigger == COMMON_PARALLEL && c.switch_flag)
+        .filter(|c| {
+            (c.trigger == COMMON_PARALLEL || c.trigger == TRIGGER_AUTOSTART) && c.switch_flag
+        })
         .map(|c| c.switch_id)
         .collect();
     let mut switches_on: Vec<BTreeSet<i32>> = vec![BTreeSet::new(); maps.len()];
@@ -1069,6 +1088,7 @@ fn compile_pass(
         let panoramas = Rc::new(request.panoramas.get(&map.id).cloned().unwrap_or_default());
         let tilesets = Rc::new(request.tilesets.get(&map.id).cloned().unwrap_or_default());
         let me = MapEvents::new(&map, Some(subs.clone()))
+            .with_atlas(atlas.clone())
             .with_panoramas(panoramas.clone())
             .with_tilesets(tilesets.clone());
         // The scan's table, when the converter passes it: see
@@ -1142,6 +1162,7 @@ fn compile_pass(
                 case,
                 Some(
                     MapEvents::new(&map, Some(subs.clone()))
+                        .with_atlas(atlas.clone())
                         .with_panoramas(panoramas.clone())
                         .with_tilesets(tilesets.clone())
                         .numbered(&map, &indices)
@@ -1238,7 +1259,7 @@ fn compile_pass(
         &mut troops,
         &mut losses,
     )?;
-    for (switch, names) in &parallel_sounds {
+    for (switch, names) in parallel_sounds.iter().chain(&commons.sounds) {
         for (k, on) in switches_on.iter().enumerate() {
             if *switch == 0 || switches_anywhere.contains(switch) || on.contains(switch) {
                 songs.note_sounds(Package::Map(k), names);

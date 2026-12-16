@@ -164,6 +164,20 @@ def test_scrolling_the_list_changes_only_the_text(core):
         "frame by frame, the list scrolled up like this: %s" % seen)
 
 
+def test_the_bar_moves_with_its_text(core):
+    """Down twice from the first item: every frame is the screen before or
+    the one after, the bar on the next row only with that item's
+    description. Until 2026-12-15 the bar moved in the vblank after the
+    press and the text arrived some frames later: Calandria measured it in
+    A Blurred Line, the bar on the second row over the first item's
+    description. The equipment's screen and the shop's had the same."""
+    sess = enter(stocked(core))
+    first = transition(sess, "down", core=core)
+    second = transition(sess, "down", after="items-2", core=core)
+    assert whole(first) and whole(second), (
+        "frame by frame, down and down again: %s and %s" % (first, second))
+
+
 def band(image, top, height):
     """Rows `top` to `top + height` of `image`, as bytes."""
     return image.crop((0, top, image.width, top + height)).tobytes()

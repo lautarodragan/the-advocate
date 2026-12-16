@@ -403,6 +403,8 @@ BA_SYNC_I     = BA_TURN + $1A
 MED_ACTOR:    .res 1            ; the actor, by LDB number
 MED_FLAGS:    .res 1            ; the item's `item_medicine` bits
 MED_USED:     .res 1            ; whether it worked: easyrpg's `was_used`
+MED_ANY:      .res 1            ; on the whole party: whether it worked on anyone
+MED_KEEP:     .res 1            ; nonzero: `medicine_one` spends nothing
 MED_REVIVED:  .res 2            ; word: 1 if it revived it, the `revived`
 MED_HP_MAX:   .res 2            ; word: the max HP for its level
 MED_SP_MAX:   .res 2            ; word: and the SP
@@ -415,6 +417,7 @@ MED_R:        .res 2            ; word: the remainder
 ; them by number; the battle, which reads them since 2026-09-26, by name.
 MED_KO_ONLY   = $01             ; only on a fallen one
 MED_RAISES    = $02             ; removes the dead state: revives the fallen one
+MED_PARTY     = $04             ; `entire_party`: on everyone, from the menu
 MED_MATERIAL  = $08             ; a material: it raises parameters, see `FAR_GROWTH`
 
 ; --- what the materials added: its state in far RAM ---------------------------
@@ -998,7 +1001,8 @@ FADE_BEFORE = FADE_N + $02            ; word
 ; song at the level it was saved with. Reset gives them a value: see
 ; `bgm_level_reset`. And the fade-in a start asks for is two bytes apart,
 ; `BGM_ASK_FADE`, in bgm_level.s.
-; The bytes of each of the battle's and the victory's songs in `SYS_SONGS`
+; The bytes of each of the battle's, the victory's and the Game Over's songs
+; in `SYS_SONGS`
 ; —bgm_level.s—: the song, then its four bytes of level and two of fade-in.
 SYS_SONG_BYTES = 7
 BGM_ASK           = MSU_BASE + $16        ; 4 bytes

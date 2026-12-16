@@ -33,12 +33,14 @@ ACCURATE = {"bsnes_ppu_fast": "OFF"}
 _HOW = {
     "SNES9X_CORE": "snes9x's libretro core, `make -C libretro` in "
                    "https://github.com/libretro/snes9x",
-    "BSNES_CORE": "bsnes-libretro with `cores/bsnes-wram.patch` and "
-                  "`cores/bsnes-frame-skip.patch`: see `README.md` beside "
+    "BSNES_CORE": "bsnes-libretro with `cores/bsnes-wram.patch`, "
+                  "`cores/bsnes-frame-skip.patch` and "
+                  "`cores/bsnes-audio-queue.patch`: see `README.md` beside "
                   "this package",
     "AUDIT_CORE": "bsnes-libretro with `cores/bsnes-wram.patch`, "
-                  "`bsnes-display-audit.patch` and `bsnes-msu-log.patch`: "
-                  "see `README.md` beside this package",
+                  "`bsnes-display-audit.patch`, `bsnes-msu-log.patch` and "
+                  "`bsnes-audio-queue.patch`: see `README.md` beside this "
+                  "package",
 }
 
 

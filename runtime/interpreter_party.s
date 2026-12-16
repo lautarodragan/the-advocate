@@ -114,6 +114,12 @@ op_actor_face = page_ends
 
 .endproc
 
+.proc op_equip_hands
+    jsl f:equipment_hands
+    jmp run_code::other
+
+.endproc
+
 .proc op_skill
     jsl f:skill_change
     jmp run_code::other

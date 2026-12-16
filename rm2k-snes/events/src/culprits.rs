@@ -25,7 +25,9 @@
 //!   compiled: a call to another is a call, not the other's body;
 //! * a troop's, with the battle's list of commands —see `TROOP_COMMANDS`—
 //!   and its window: every command outside the list is a culprit, and a
-//!   trigger the ROM cannot look at too.
+//!   trigger the ROM cannot look at too. A page that looks at nothing is
+//!   not chased: RM2k never runs it —see [`troops::never_runs`]—, and the
+//!   report counts it apart.
 //!
 //! A command is counted by its **family**: an `else` or the end of a block
 //! by its opener, a choice's option by the choice, a battle's handlers by the
@@ -58,6 +60,12 @@ pub struct Chase {
     pub culprits: Vec<(usize, Command)>,
     /// The page's trigger is one the ROM cannot look at: only troop pages.
     pub trigger: bool,
+    /// The page looks at nothing, so RM2k never runs it: only troop pages,
+    /// and nothing else is looked at. Neither compiled nor refused: until
+    /// 2026-12-15 it was counted under `trigger`, and a game whose troops
+    /// have only their default page read as one whose troop script does
+    /// not compile.
+    pub never_runs: bool,
     /// It stopped at the page as a whole —a block left open, a jump out of
     /// its body— or at a culprit already taken out: what is left cannot be
     /// pinned on a command.
@@ -73,7 +81,11 @@ type Judgement = std::result::Result<(), (Stop, Culprit)>;
 
 impl Chase {
     pub fn compiles(&self) -> bool {
-        self.culprits.is_empty() && !self.trigger && !self.whole && self.fatal.is_none()
+        self.culprits.is_empty()
+            && !self.trigger
+            && !self.never_runs
+            && !self.whole
+            && self.fatal.is_none()
     }
 
     /// The families of its culprits.
@@ -206,7 +218,7 @@ pub fn judge_game(game: &Game, request: &Request, every_map: bool) -> Result<Vec
     if every_map {
         request.maps = game.map_ids.clone();
     }
-    let (indices, _, maps, landings) = crate::prepare(game, &request)?;
+    let (indices, _, maps, landings, atlas) = crate::prepare(game, &request)?;
     let order: HashMap<i64, usize> = request
         .maps
         .iter()
@@ -232,6 +244,7 @@ pub fn judge_game(game: &Game, request: &Request, every_map: bool) -> Result<Vec
         });
         let tilesets = Rc::new(request.tilesets.get(&map.id).cloned().unwrap_or_default());
         let me = MapEvents::new(map, subs)
+            .with_atlas(atlas.clone())
             .with_tilesets(tilesets)
             .numbered(map, &indices);
         for event in &map.events {
@@ -406,6 +419,12 @@ fn chase_troop_page(
     window: Window,
     page: &TroopPage,
 ) -> Result<Chase> {
+    if troops::never_runs(page) {
+        return Ok(Chase {
+            never_runs: true,
+            ..Chase::default()
+        });
+    }
     let mut found = Chase::default();
     {
         let ctx = Ctx {
@@ -506,9 +525,11 @@ fn chase_troop_page(
 ///   the maps' table.
 ///
 /// Sorted by `alone`, then by `with_others`. And `totals` per kind: pages,
-/// how many compile, how many have a trigger the ROM cannot look at, and how
-/// many end at the page as a whole; and `skipped_calls`, each of those calls
-/// with the callee's culprits.
+/// how many compile, how many have a trigger the ROM cannot look at, how
+/// many end at the page as a whole, and how many RM2k never runs —a troop
+/// page that looks at nothing, which is neither counted in `commands` nor
+/// listed in `pages`—; and `skipped_calls`, each of those calls with the
+/// callee's culprits.
 pub fn report(judged: &[Judged]) -> Value {
     #[derive(Default)]
     struct Row {
@@ -520,11 +541,17 @@ pub fn report(judged: &[Judged]) -> Value {
         skipped: usize,
     }
     let mut rows: BTreeMap<&str, BTreeMap<i32, Row>> = BTreeMap::new();
-    let mut totals: BTreeMap<&str, [usize; 5]> = BTreeMap::new();
+    let mut totals: BTreeMap<&str, [usize; 6]> = BTreeMap::new();
     let mut pages = Vec::new();
     let mut skipped_calls = Vec::new();
     for j in judged {
         let kind = j.place.kind();
+        if j.chase.never_runs {
+            let t = totals.entry(kind).or_default();
+            t[0] += 1;
+            t[5] += 1;
+            continue;
+        }
         let table = rows.entry(kind).or_default();
         let mut used = BTreeSet::new();
         for cmd in &j.commands {
@@ -609,10 +636,10 @@ pub fn report(judged: &[Judged]) -> Value {
         .collect();
     let totals: serde_json::Map<String, Value> = totals
         .into_iter()
-        .map(|(kind, [all, compile, trigger, whole, fatal])| {
+        .map(|(kind, [all, compile, trigger, whole, fatal, never_run])| {
             (
                 kind.to_string(),
-                json!({"pages": all, "compile": compile, "bad_trigger": trigger, "whole": whole, "fatal": fatal}),
+                json!({"pages": all, "compile": compile, "bad_trigger": trigger, "whole": whole, "fatal": fatal, "never_run": never_run}),
             )
         })
         .collect();

@@ -260,10 +260,19 @@ fits:
     rts
 .endproc
 
-; The cursor on its row, if the list has any.
+; The screen row the bar is drawn on, $FF none: the bar follows the cursor
+; only when the text has caught up with it, `items_bar_follow`.
+.pushseg
+.segment "FARBSS"
+items_bar_drawn: .res 1
+.popseg
+
+; The cursor on its row, if the list has any, with the screen off.
 .proc items_bar_on
 .a8
 .i16
+    lda #$FF
+    sta f:items_bar_drawn
     lda pick_n
     beq none
     lda #1
@@ -271,6 +280,38 @@ fits:
     lda title_sel
     sec
     sbc pick_sel
+    sta f:items_bar_drawn
+    jsl f:items_bar
+none:
+    rts
+.endproc
+
+; In the vblank: the bar from the row it is drawn on to the cursor's, if
+; they differ. Only once the text shows the cursor's item —`tl_settled`, see
+; the loop—: until 2026-12-15 the bar moved in the vblank after the press
+; and the description and the list arrived some frames later, the
+; equipment's and the shop's old trouble.
+.proc items_bar_follow
+.a8
+.i16
+    lda pick_n
+    beq none
+    lda title_sel
+    sec
+    sbc pick_sel
+    cmp f:items_bar_drawn
+    beq none                    ; where it is: the list scrolled under it
+    pha
+    lda f:items_bar_drawn
+    cmp #$FF
+    beq painted_off
+    stz temp + 3
+    jsl f:items_bar             ; the bar off
+painted_off:
+    lda #1
+    sta temp + 3
+    pla
+    sta f:items_bar_drawn
     jsl f:items_bar
 none:
     rts
@@ -309,9 +350,19 @@ none:
 wait:
     CALL0 wait_vblank
     CALL0 read_pad                ; the pad before the DMA: see the equipment screen
-    ; `scr_upload`, with the tilemap after the tiles: see `tl_map_after`.
+    ; The bar goes where the cursor is in the vblank the text's tilemap goes
+    ; up in, or once the text has nothing left to change —`tl_settled`,
+    ; asked before `tl_vblank`, which empties what it looks at—, and before
+    ; the text's uploads, the longest DMA of the frame. So `scr_upload`'s
+    ; order, the tilemap before the tiles, and not `tl_map_after`'s: a
+    ; tilemap that went up after `tl_settled` said no would show the text a
+    ; frame before its bar.
+    jsl f:tl_settled + FAST
+    bcc bar_waits
+    jsr items_bar_follow
+bar_waits:
+    jsl f:tl_map + FAST
     jsl f:tl_vblank + FAST
-    jsl f:tl_map_after
     jsl f:tl_work + FAST
     lda pad
     eor pad_prev
@@ -409,18 +460,10 @@ from_switch:
     lda #1
     rts
 
-; The cursor to the place given in A, and the view following it. The bar moves
-; now, inside this vblank —when the list scrolls it stays on the same row—,
-; and the text is recomposed for the next vblank's upload: the screen stays
-; on.
+; The cursor to the place given in A, and the view following it. The text is
+; recomposed for the next vblanks' uploads, and the bar follows it when it is
+; up —`items_bar_follow`—: the screen stays on.
 move:
-    pha
-    stz temp + 3
-    lda title_sel
-    sec
-    sbc pick_sel
-    jsl f:items_bar             ; the bar off
-    pla
     sta title_sel
     cmp pick_sel
     bcs not_above
@@ -436,7 +479,6 @@ not_above:
     sbc #(ITEM_ROWS - 1)
     sta pick_sel                ; it scrolls down
 moved:
-    jsr items_bar_on
     jmp items_compose
 .endproc
 

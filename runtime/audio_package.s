@@ -2306,12 +2306,23 @@ ready:
 .i16
     cmp #BA_SONG
     beq ready
+extra_other:
     cmp #SONG_TOTAL
     bcs ready                   ; $FF, or one the cartridge does not carry
     jsr song_per_msu
     bcs ready
     sta f:PKG_EXTRA
 ready:
+    rtl
+.endproc
+
+; The same for the Game Over screen's song, against the database's: see
+; `game_over_audio` in bgm_level.s. Keeps A.
+.proc game_over_extra_l
+.a8
+.i16
+    cmp #SONG_GAME_OVER
+    bne battle_extra_l::extra_other
     rtl
 .endproc
 

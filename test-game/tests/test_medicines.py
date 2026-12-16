@@ -31,7 +31,7 @@ before a save, with the ROM's save reset by hand.
 from battle import exp_and_level, hp, sp
 from play import (BIG_FINISH, SMALL_TRICK, TITLE_HEADROOM, CAMP_LANDING,
                   close_the_boxes, forget_saves, load, open_the_pause_menu,
-                  save_at_the_camp, step, talk, the_whole_camp)
+                  playing, save_at_the_camp, step, talk, the_whole_camp)
 import pytest
 from rm2k_snes_harness import core_name
 import rules
@@ -45,6 +45,8 @@ HARDTACK, WINE, DRAUGHT, FEATHER, PILL = 269, 270, 271, 272, 273
 TONIC = 291
 DRAUGHT_SKILL = 57
 STILL, STILL_SKILL = 304, 71
+STEW = 309
+LAST_ITEM = STEW
 
 
 def count(sess, number):
@@ -52,7 +54,7 @@ def count(sess, number):
 
 
 def carried(sess):
-    return [n for n in range(1, STILL + 1) if count(sess, n)]
+    return [n for n in range(1, LAST_ITEM + 1) if count(sess, n)]
 
 
 def fighter(sess, actor):
@@ -475,3 +477,28 @@ def test_the_choice_with_the_hardtack_on_the_second(core):
     sess = choice_for(the_whole_camp(core, SMALL_TRICK), HARDTACK)
     press(sess, "down")
     compare(sess, "choice-hardtack", core, "the choice, the bar on Bartholomew")
+
+
+# --- a medicine on the whole party -----------------------------------------------
+
+KAEL, MIRA, TOBB = 7, 8, 9
+
+
+def test_a_stew_heals_the_whole_party_and_is_spent_once(core):
+    """The Camp Stew, `entire_party`, with Kael and Mira 25 HP down and
+    Tobb whole: the bar is over everyone —`Scene_ActorTarget::Start`'s
+    `SetIndex(-100)`— and A heals both, through `Game_Party::UseItem` with
+    no target, which spends one for the whole party."""
+    sess = playing(core, "party-medicine")
+    sess.until("the page over", lambda: sess.switch(1401), 600)
+    tops = {a: rules.maxima(a)[0] for a in (KAEL, MIRA, TOBB)}
+    before = {a: hp(sess, a) for a in (KAEL, MIRA, TOBB)}
+    assert before == {KAEL: tops[KAEL] - 25, MIRA: tops[MIRA] - 25,
+                      TOBB: tops[TOBB]}, (before, tops)
+    choice_for(sess, STEW)
+    compare(sess, "stew-choice", core, "the bar over the whole party")
+    press(sess, "a", 20)
+    after = {a: hp(sess, a) for a in (KAEL, MIRA, TOBB)}
+    assert after == {a: min(tops[a], before[a] + 20) for a in after}, after
+    assert count(sess, STEW) == 1, "one stew for the whole party"
+    compare(sess, "stew-choice-healed", core, "every row's HP after the stew")

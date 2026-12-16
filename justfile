@@ -19,6 +19,12 @@ cargo_root := env_var_or_default("CARGO_ROOT", "/usr/local")
 local_tools := justfile_directory() / ".local-tools"
 export PATH := if path_exists(local_tools / "bin") == "true" { local_tools / "bin" + ":" + env_var("PATH") } else { env_var("PATH") }
 
+# Every recipe gets its arguments as `$1`, `$2`… too, so the ones that hand
+# them on write `"$@"` and each one arrives whole. A setting and not the
+# `[positional-arguments]` attribute: the attribute is newer than the `just`
+# CI's Ubuntu packages.
+set positional-arguments
+
 # The Rust projects, in the order they are installed. `ditto`, `project`,
 # `rules`, `gunter`, `adeleine`, `voodoo`, `lz2`, `spc-dsp`, `rm2k-render`,
 # `bytecode` and `text` are libraries, and they go into the binaries that use
@@ -61,7 +67,7 @@ rust_layers := "snes rm2k rm2k-snes"
 #
 # The tools' Python tests, the ones that look at this tree.
 test *args:
-  pytest {{args}}
+  pytest "$@"
 
 # The test game's: it makes the game out of its text, builds its cartridge
 # with the installed tools and runs it in an emulator. Not inside `test`,
@@ -71,7 +77,7 @@ test *args:
 #
 # The test game: build it and run its tests in an emulator.
 test-game *args:
-  just -f test-game/justfile test {{args}}
+  just -f test-game/justfile test "$@"
 
 # Every Rust project's tests at once, the whole workspace, in the debug
 # profile: the release one is `lto` and a single codegen unit, and compiling
