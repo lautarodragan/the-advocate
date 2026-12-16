@@ -2832,7 +2832,9 @@ impl Rest<'_> {
         })?;
         // An item's description whole, for the battle's help window, which
         // has one line: the item screens split it in two, `3k + 1` and `3k +
-        // 2`. Only the items the battle offers; the others point to text 0.
+        // 2`. Every item's: the battle lists every one held, grey the ones it
+        // cannot use; until 2026-12-15 only the ones it could, and the others
+        // pointed to text 0.
         let item_battle = &model.item_battle;
         let item_list = &textos.items;
         if item_battle.len() != item_list.len() {
@@ -2841,17 +2843,13 @@ impl Rest<'_> {
             ));
         }
         let mut item_desc_battle = Vec::new();
-        for (item, &battle) in item_list.iter().zip(item_battle) {
-            if battle {
-                let whole: Vec<&str> = item.texts[1..]
-                    .iter()
-                    .map(String::as_str)
-                    .filter(|l| !l.is_empty())
-                    .collect();
-                item_desc_battle.push(texts.add(&whole.join(" ")));
-            } else {
-                item_desc_battle.push(0);
-            }
+        for item in item_list {
+            let whole: Vec<&str> = item.texts[1..]
+                .iter()
+                .map(String::as_str)
+                .filter(|l| !l.is_empty())
+                .collect();
+            item_desc_battle.push(texts.add(&whole.join(" ")));
         }
         let skill = |h: i64| {
             db.skill(h as i32)

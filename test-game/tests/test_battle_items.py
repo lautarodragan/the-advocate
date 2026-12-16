@@ -11,7 +11,7 @@ expected is exact, from `rules.py`; the turns around it keep RM2k's books
 Each battle is the arena's Sentry, with what a fighter gives first:
 
     the Nurse      the team twenty HP short, three Potions and the Gate
-                   Key, which the battle's list leaves out
+                   Key, which the battle's list carries grey
     the Medic      Mira fallen, and two Elixirs
     the Alchemist  an Ether and a Spring Water, Kael at 10 SP, Mira at none
     the Herbalist  a Miracle Drop, Kael at 50 HP and 20 SP
@@ -57,9 +57,9 @@ def at(core, x):
     return sess, f
 
 
-def use(fight, place, target):
-    """The actor asking for commands uses item `place` of the list on actor
-    `target`, counting from the first of the party."""
+def use(fight, number, target):
+    """The actor asking for commands uses item `number` on actor `target`,
+    counting from the first of the party."""
     fight.wait("COMMAND")
     for _ in range(5):
         fight.play_frames("up")
@@ -67,6 +67,7 @@ def use(fight, place, target):
         fight.play_frames("down")
     fight.play_frames()
     fight.wait("ITEM")
+    place = fight.item_place(number)
     for _ in range(place):
         fight.play_frames("right")
     assert fight.byte("BA_ITEM_SEL") == place
@@ -90,22 +91,32 @@ def open_the_list(fight):
 
 # --- the list and the potion ---------------------------------------------
 
-def test_the_item_list_is_the_usable_one(core):
-    """The list the ROM builds going through the inventory, against the same
-    rule in Python: the Potion, and not the Gate Key. If the ROM offered an
-    item that does not heal, the player could spend it for nothing."""
+def to_the_item(fight, number):
+    """The list's cursor, from the first, to item `number`."""
+    for _ in range(fight.item_place(number)):
+        fight.play_frames("right")
+
+
+def test_the_item_list_is_every_held_one(core):
+    """`Window_Item` in battle: `CheckInclude` takes every item the party
+    holds, and `CheckEnable` greys out what `Game_Party::IsItemUsable`
+    rejects. The list the ROM builds going through the inventory, against
+    the same rule in Python: the Potion white, the Gate Key and the Way Home
+    grey. A on the Gate Key leaves the list open: if the ROM let an item
+    that does not heal be chosen, the player could spend it for nothing.
+    Until 2026-12-15 the list left the grey ones out."""
     sess, fight = at(core, NURSE)
     open_the_list(fight)
     assert fight.mode() == "ITEM", "A on `Use Item` opens the list"
-    expected = rules.items_usable_in_battle(sorted(rules.section("items")))
-    present = [n for n in expected if item(sess, n)]
-    assert present == [POTION], present
-    assert item(sess, KEY), (
-        "the case set no unusable item: offering everything and offering "
-        "what is right would give the same")
-    assert fight.byte("BA_ITEM_N") == len(present), (
-        "the ROM offers %d items and the usable ones present are %d: %s"
-        % (fight.byte("BA_ITEM_N"), len(present), present))
+    held = [n for n in sorted(rules.section("items")) if item(sess, n)]
+    assert KEY in held, "the case set no unusable item: the grey shows nothing"
+    expected = [(n, not rules.item_usable_in_battle(n)) for n in held]
+    assert fight.items_listed() == expected, fight.items_listed()
+    assert fight.items_usable() == [POTION]
+    to_the_item(fight, KEY)
+    fight.play_frames()
+    assert fight.mode() == "ITEM", "A chose the grey Gate Key"
+    assert item(sess, KEY), "the Gate Key was spent"
 
 
 def test_using_a_potion_heals_what_rm2k_says(core):
@@ -116,7 +127,8 @@ def test_using_a_potion_heals_what_rm2k_says(core):
     before = fight.hps()
     potions = item(sess, POTION)
     open_the_list(fight)
-    fight.play_frames()               # chooses the first
+    to_the_item(fight, POTION)
+    fight.play_frames()
     assert fight.mode() == "ACTOR"
     fight.play_frames()               # on the first actor
     assert item(sess, POTION) == potions - 1, (
@@ -151,7 +163,8 @@ def test_the_elixir_revives_the_fallen_in_battle(core):
     hps = fight.hps()
     open_the_list(fight)
     assert fight.mode() == "ITEM"
-    assert fight.byte("BA_ITEM_N") == 1
+    assert fight.items_usable() == [ELIXIR]
+    to_the_item(fight, ELIXIR)
     fight.play_frames()
     assert fight.mode() == "ACTOR", (
         "A on the elixir has to ask on whom, with a fallen one in the party")
@@ -238,8 +251,7 @@ def test_the_list_offers_the_sp_medicines(core):
     sess, fight = at(core, ALCHEMIST)
     open_the_list(fight)
     assert fight.mode() == "ITEM", "A on `Use Item` did not open the list"
-    assert fight.byte("BA_ITEM_N") == 2, (
-        "the list offers %d items and they are two" % fight.byte("BA_ITEM_N"))
+    assert fight.items_usable() == [ETHER, WATER], fight.items_listed()
 
 
 def test_the_sp_medicines_restore_what_rm2k_says(core):
@@ -248,9 +260,9 @@ def test_the_sp_medicines_restore_what_rm2k_says(core):
     sess, fight = at(core, ALCHEMIST)
     hps = fight.hps()
     assert [fight.combatant_sp(k) for k in (0, 1)] == [10, 0]
-    use(fight, 0, 0)
+    use(fight, ETHER, 0)
     assert item(sess, ETHER) == 0, "the ether is spent on choosing it"
-    use(fight, 0, 1)
+    use(fight, WATER, 1)
     assert item(sess, WATER) == 0
     fight.give_command(("attack", 0))
     turn = fight.messages(hps).check()
@@ -287,7 +299,7 @@ def test_the_miracle_drop_says_hp_then_sp(core):
     kael = rules.actor(KAEL)
     assert (fight.combatant_hp(0), fight.combatant_sp(0)) == (50, 20)
     hps = fight.hps()
-    use(fight, 0, 0)
+    use(fight, MIRACLE, 0)
     fight.give_command(("defend",))
     fight.give_command(("defend",))
     terms = rules.terms()
@@ -331,6 +343,7 @@ def test_the_oil_is_no_use_to_the_team(core):
     sess, fight = at(core, MECHANIC)
     open_the_list(fight)
     assert fight.mode() == "ITEM"
+    to_the_item(fight, OIL)
     fight.play_frames()
     assert fight.mode() == "ITEM", (
         "A on the oil asked on whom, and it is no use to anyone in the party")

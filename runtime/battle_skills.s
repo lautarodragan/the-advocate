@@ -1542,8 +1542,13 @@ column_zero:
     sta BA_S5                   ; the column's offset
     sep #$20
 .a8
+    ; The ink of the whole row: grey if it cannot be used here, as
+    ; `Window_Item::DrawItem` draws what `CheckEnable` says no to.
+    lda BA_S3
+    jsr ba_item_grey
+    sta BA_S2
     ; the name, by reference like the skills'
-    stz temp + 1
+    sta temp + 1
     rep #$20
 .a16
     lda BA_S5
@@ -1579,7 +1584,8 @@ column_zero:
     jsr ba_go
     sep #$20
 .a8
-    stz temp + 1
+    lda BA_S2
+    sta temp + 1
     lda #$3A                    ; the colon
     jsl f:ba_t_glyph
     rep #$20
@@ -1604,7 +1610,8 @@ column_zero:
 .a8
     lda #2
     sta comp_dup + 2
-    stz temp + 1
+    lda BA_S2
+    sta temp + 1
     jsl f:ba_t_number
     inc BA_S3
     jmp row

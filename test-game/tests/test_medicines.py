@@ -36,7 +36,7 @@ import pytest
 from rm2k_snes_harness import core_name
 import rules
 from screens import compare, press, settle
-from test_battle_special_items import item_id, open_the_items
+from test_battle_special_items import open_the_items
 from test_skills_weapons import into_the_nest
 
 WREN, BARTHOLOMEW, OSSIE, PIM = 11, 12, 15, 16
@@ -399,17 +399,17 @@ def test_the_raised_agility_is_the_battles(core):
 
 def test_the_battle_list_offers_no_materials(core):
     """`Game_Party::IsItemUsable` with the battle open: a material, no. In
-    the nest's battle Wren's list is what she may use of what the party
-    carries, and the two pills are not in it."""
+    the nest's battle Wren's list carries what the party holds, and the two
+    pills are in it grey."""
     sess = the_whole_camp(core)
     assert count(sess, PILL) == 2
     assert rules.items_usable_in_battle([PILL]) == []
     fight = into_the_nest(sess)
     open_the_items(fight)
-    listed = [item_id(sess, fight.word(fight.s["BA_ITEM_LIST"] + 2 * n))
-              for n in range(fight.byte("BA_ITEM_N"))]
+    listed = fight.items_usable()
     assert listed, "Wren's list is empty, and the camp carries medicines"
     assert PILL not in listed, listed
+    assert (PILL, True) in fight.items_listed(), "the pills are there, grey"
     assert set(listed) <= set(rules.items_usable_in_battle(carried(sess))), listed
 
 

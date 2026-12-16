@@ -232,6 +232,14 @@ def play_frames(sess, button, headroom=4):
     return sess
 
 
+def item_id(sess, k):
+    """The RM2k number of the cartridge's item `k`, from `item_id`."""
+    with open(sess.cartridge.rom, "rb") as file:
+        rom = file.read()
+    at = in_the_rom(Symbols(sess)["item_id"]) + 2 * k
+    return rom[at] | (rom[at + 1] << 8)
+
+
 def in_the_wram(address):
     """A long address in bank $7E or $7F, as `retro.Console.ram` asks for
     it."""
@@ -291,6 +299,30 @@ class Fight:
 
     def combatant_hp(self, k):
         return self.word(self.s["BA_ONE"] + k * self.s["BA_BYTES"])
+
+    # The item list: every item the party holds, in number order, the ones
+    # the battle cannot use grey —RM2k's `Window_Item` in battle,
+    # `CheckInclude` and `CheckEnable`—. Each word of `BA_ITEM_LIST` is the
+    # item's `k` in the cartridge's tables, with bit 15 set if it is grey.
+
+    def items_listed(self):
+        """The list as `(RM2k number, grey)`, in its order."""
+        out = []
+        for n in range(self.byte("BA_ITEM_N")):
+            word = self.word(self.s["BA_ITEM_LIST"] + 2 * n)
+            out.append((item_id(self.sess, word & 0x7FFF), bool(word & 0x8000)))
+        return out
+
+    def items_usable(self):
+        """The RM2k numbers of the list's white items, in its order."""
+        return [n for n, grey in self.items_listed() if not grey]
+
+    def item_place(self, number):
+        """Item `number`'s place in the list."""
+        numbers = [n for n, _ in self.items_listed()]
+        assert number in numbers, "item %d is not in the list: %r" % (
+            number, numbers)
+        return numbers.index(number)
 
     def combatant_sp(self, k):
         return self.word(self.s["BA_ONE"] + k * self.s["BA_BYTES"]

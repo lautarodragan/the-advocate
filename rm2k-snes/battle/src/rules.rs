@@ -213,12 +213,12 @@ pub fn revives(item: &Item) -> bool {
     item.state_set.first() == Some(&true)
 }
 
-/// Whether a medicine goes in the battle's list: `Game_Party::IsItemUsable`
+/// Whether the battle lets a medicine be used: `Game_Party::IsItemUsable`
 /// in battle —a medicine not marked "only outside battle"— cut down to the
 /// ones that heal HP or SP or remove a condition other than death; and of
-/// the `ko_only` ones, the ones that revive. RM2k lists the rest too: one
-/// that does nothing, and one that only revives with no HP, which here
-/// stays out as it always did.
+/// the `ko_only` ones, the ones that revive. RM2k lets the rest be used
+/// too: one that does nothing, and one that only revives with no HP, which
+/// here are grey in the list as they always were left out of it.
 ///
 /// Until 2026-10-04 it was the ones that heal HP: it was written on
 /// 2026-09-12, when the SP were not state yet, and stayed when the skills
@@ -263,11 +263,13 @@ pub fn item_skill_on_the_map(db: &Db, item: &Item) -> Option<i32> {
     rm2k_rules::skill::item_casts_on_the_map(item, skill, &states).then_some(item.skill_id)
 }
 
-/// Whether the item goes in the battle's list: a medicine
+/// Whether the battle lets the item be used: a medicine
 /// ([`item_usable_in_battle`]) or a special item whose skill the battle
 /// casts ([`item_skill_in_battle`]). What the converter emits as
-/// `item_battle`; a special one goes only in the list of an actor its
-/// `actor_set` lets use it, which the console looks at.
+/// `item_battle`; a special one only by an actor its `actor_set` lets use
+/// it, which the console looks at. The list carries every item held all the
+/// same, and greys the rest: RM2k's `Window_Item::CheckInclude` takes every
+/// one in battle too, and `CheckEnable` greys what `IsItemUsable` rejects.
 pub fn item_in_battle(db: &Db, item: &Item) -> bool {
     item_usable_in_battle(item) || item_skill_in_battle(db, item).is_some()
 }
