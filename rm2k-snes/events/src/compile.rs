@@ -8442,8 +8442,10 @@ mod tests {
     fn the_battle_branches_on_the_action_compile() {
         let branch = |params: &[i32]| crate::troops::as_map_command(&cmd(13310, params, ""));
         let page = |params: &[i32]| vec![branch(params), cmd(COND_END, &[], "")];
-        let mut game = Game::default();
-        game.is_2003 = true;
+        let mut game = Game {
+            is_2003: true,
+            ..Game::default()
+        };
         assert_eq!(
             compile_with(&game, &page(&[4, 3, 0, 0, 0, 0]))
                 .unwrap()
