@@ -300,13 +300,7 @@ continues_off:
     ora #FLAG_AUTO
     sta ev_flags, x
     inc auto_n
-    ; And no mark here: the one it had stays —`FLAG_WAIT` was kept above—,
-    ; and one it did not have comes from `wait_autostart`, on the next
-    ; frame's events, which is `Game_Event::CheckEventAutostart`:
-    ; `RefreshPage` schedules nothing. Marking it here started a page made
-    ; active by another's last command **in that page's frame**, before a
-    ; parallel common event of the next could turn it off again: the test
-    ; game's vespers, map 147. Until 2026-12-15 it did.
+    jsr mark_waiting            ; still autostart: the mark comes back
     bra no_auto
 no_wins_one_auto:
     ; The winner is not autostart, so the event **stops** waiting. It is
@@ -595,8 +589,8 @@ no_pages:
     ; pages: each interpreter's `Update` ends with `if
     ; (Game_Map::GetNeedRefresh()) Game_Map::Refresh();`, a parallel common
     ; event's too. Until 2026-12-15 it waited for the next frame, and an
-    ; autostart page whose switch a parallel common event had just turned off
-    ; was still marked below and ran: the test game's vespers, map 147.
+    ; autostart page a parallel common event had just activated started a
+    ; frame late: the test game's vespers, map 147, its Echo.
     ; Only on a frame one of them ran —`compar_saved`, which `compar_tick`
     ; clears and the first that runs sets—, so the frames where none did pay
     ; a load and a branch.
