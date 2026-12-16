@@ -25,11 +25,21 @@
 ; and the hero's, which does, is copied when the map changes —see
 ; `code_carry_before`—. The hero's was copied to RAM, with a 32-byte cap,
 ; until 2026-09-27: see `hero_route`.
+;
+; The frequency's byte carries in bit 7 whether the route repeats
+; —`MoveRoute::repeat`—: it walks lap after lap until another route or a
+; `HaltAllMovement` replaces it, and `ProceedWithMovement` waits only for
+; its first lap, which is when `Game_Character` sets `move_route_finished`.
+; See `hero_wrap` for the hero and `ev_route_frame` for an event.
 .proc op_route
     lda [code_ptr], y           ; on whom
     sta route_target
     iny
-    lda [code_ptr], y           ; at what frequency
+    lda [code_ptr], y           ; at what frequency, and whether it repeats
+    and #ROUTE_OP_REPEATS
+    sta f:route_repeat_op
+    lda [code_ptr], y
+    and #<~ROUTE_OP_REPEATS
     sta route_freq_op
     iny
     lda [code_ptr], y           ; how many commands it carries
@@ -51,6 +61,10 @@
     stz route_wait
     lda route_freq_op
     sta route_freq
+    lda f:route_repeat_op
+    sta f:hero_repeat
+    lda #0
+    sta f:hero_lap
     ; The pointer, like an event's in `route_for_event`: the addition carries
     ; nothing into the bank byte because the code block fits whole in one.
     rep #$20
@@ -83,6 +97,29 @@ skip_route:
     jmp run_code::other
 
 .endproc
+
+; Bit 7 of `OP_ROUTE`'s frequency: the route repeats. The compiler's
+; `ROUTE_REPEATS`, in rm2k-snes-bytecode.
+ROUTE_OP_REPEATS = $80
+; An event's repeating forced route, in its slot's +12 flags —see
+; `route_ev` in low_ram.s—, and whether it already walked a lap, which is
+; what `any_routes` asks of it.
+ROUTE_EV_REPEATS = $10
+ROUTE_EV_LAPPED = $20
+
+.pushseg
+.segment "FARBSS"
+; `OP_ROUTE`'s repeat bit, for `route_for_event`.
+route_repeat_op: .res 1
+; The hero's: whether its forced route repeats, and how far its first lap
+; went —0 not done, 1 its commands wrapped round while the last still
+; walks, 2 done—. See `hero_wrap`.
+hero_repeat: .res 1
+hero_lap: .res 1
+; Whether `step_route` already went round this frame: once, as
+; `UpdateMoveRoute`'s `current_index == start_index`.
+hero_wrapped: .res 1
+.popseg
 
 ; Plants an event on a cell: ChangeEventLocation. It is `MoveTo`, and nothing
 ; but `MoveTo`: the cell changes right away and the step or jump in progress
@@ -305,6 +342,8 @@ op_wait_routes_next:
     stz route_n
     stz route_i
     stz route_wait
+    lda #0
+    sta f:hero_repeat           ; and a repeating one stops repeating
     phy                         ; Y is the bytecode cursor
     ldx #$0000
 stop_other:
@@ -314,6 +353,9 @@ stop_other:
     lda route_ev + 18, x
     and #$01
     bne stop_next               ; the page's one is not forced
+    lda route_ev + 12, x
+    and #<~(ROUTE_EV_REPEATS | ROUTE_EV_LAPPED)
+    sta route_ev + 12, x
     lda route_ev + 27, x        ; does it have its own route to go back to?
     beq stop_no_page
     jsr resume_page

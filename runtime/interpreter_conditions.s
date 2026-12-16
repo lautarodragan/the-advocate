@@ -533,3 +533,21 @@ level_compare:
 
 .endproc
 
+; `ConditionalBranch` 8 on a touch or collision page: on with the next
+; opcode if the page was queued by the action button, else to the
+; destination. It is easyrpg's `frame.triggered_by_decision_key`, which
+; `Game_Interpreter::Push` sets only for the frame `Game_Map::Update` pushes
+; for an event `WasStartedByDecisionKey`: a called frame has no key, so
+; past the bottom of the call stack it is no. `start_waiting` notes the
+; event's key in `page_by_key`; see `mark_waiting`.
+.proc op_if_decision_key
+    lda f:call_depth
+    bne no
+    lda f:page_by_key
+    beq no
+    iny
+    iny
+    jmp run_code::other
+no:
+    jmp op_goto
+.endproc

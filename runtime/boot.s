@@ -296,8 +296,13 @@ party_ready:
     ; on 2026-09-16 by removing these two lines: of five runs, four red.
     stz ev_active
     CALL0 clear_waits
+    lda #0                      ; nobody pressed the button: see `mark_waiting`
+    sta f:marking_by_key
+    sta f:page_by_key
     stz route_n                 ; no forced move route pending
     stz route_i
+    lda #0
+    sta f:hero_repeat           ; nor one that repeats
     stz route_wait
     lda #0
     sta f:npc_late_n            ; nor rows waiting to be sorted: far_npcs.s

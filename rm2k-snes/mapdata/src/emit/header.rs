@@ -16,6 +16,7 @@ pub(super) fn header(
     window: &SystemWindow,
     menu_counts: (usize, usize),
     variables_n: usize,
+    items_n: usize,
 ) -> Result<String> {
     let t = Geometry(&r.screens.layout);
     let slots = &r.screens.slots;
@@ -203,9 +204,9 @@ RAIN_SEED = ${RAIN_SEED:04X}
 WEATHER_RAIN  = {WEATHER_RAIN}
 ; And the sandstorm's type: see sandstorm.s.
 WEATHER_SAND  = {WEATHER_SAND}
-; The inventory: one byte per item of the LDB and RM2k's cap. See
-; the `ChangeItems` arm of rm2k-snes-events' compile.rs.
-ITEMS_N       = {ITEMS_N}
+; The inventory: one byte per item of the database, 0 to the last. See
+; `inventory_len` in rm2k-snes-battle's db.rs.
+ITEMS_N       = {items_n}
 ITEM_MAX      = {ITEM_MAX}
 ; The variables: how many slots this ROM carries —at least one,
 ; because a zero length would close the save table—, the ControlVars

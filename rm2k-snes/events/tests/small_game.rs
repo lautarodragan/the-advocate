@@ -312,6 +312,46 @@ fn a_map_with_more_than_64_kb_of_text_scans() {
     assert!(answer.map(2).is_some());
 }
 
+/// A new map's own switches and variables are swept with the game's: the
+/// project's debug map lives in its dump, from map 1000 on, so it is one
+/// more map of `Game::from_dump`, and a switch past the game's highest or a
+/// variable only it names has its room. Until 2026-12-12 the new maps came
+/// from the project's patches and were compiled but not swept, and A
+/// Blurred Line's debug map lost an event to switch 1022: see
+/// tasks/a-new-map-s-own-switches-and-variables-are-not-swept.md in
+/// the-advocate-work. The small game, copied, with a map 1000 —map 5's
+/// first event, turning switch 1500 on and setting variable 4321—.
+#[test]
+fn a_new_maps_own_switch_and_variable_are_swept() {
+    let dump = std::env::temp_dir().join(format!("small-game-new-map-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dump);
+    copy_dir(&here().join("game"), &dump);
+    let maps = dump.join("maps");
+    let mut map: Value =
+        serde_json::from_str(&std::fs::read_to_string(maps.join("Map0005.json")).unwrap()).unwrap();
+    map["events"].as_array_mut().unwrap().truncate(1);
+    map["events"][0]["pages"][0]["event_commands"] = serde_json::json!([
+        {"code": 10210, "indent": 0, "string": "", "parameters": [0, 1500, 1500, 0]},
+        {"code": 10220, "indent": 0, "string": "", "parameters": [0, 4321, 4321, 0, 0, 7, 0]},
+    ]);
+    std::fs::write(
+        maps.join("Map1000.json"),
+        serde_json::to_string(&map).unwrap(),
+    )
+    .unwrap();
+    let mut request = Request::from_json(&read("scan.json"), "scan.json").unwrap();
+    request.extra_switches.clear();
+    let game = Game::from_dump(&dump, request.patches.clone()).unwrap();
+    let answer = scan(&game, &request);
+    std::fs::remove_dir_all(&dump).unwrap();
+    let indices = answer.unwrap().indices;
+    assert_eq!(indices.switch_top, 1500);
+    assert!(
+        indices.variables.iter().any(|(v, _)| *v == 4321),
+        "variable 4321 has no slot"
+    );
+}
+
 /// An event left out whole that the log warns about travels in the
 /// compilation's answer, `left_out` of its map, for the converter to say
 /// beside the map's other warnings: printed while compiling, as it was

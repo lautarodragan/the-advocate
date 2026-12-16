@@ -44,7 +44,7 @@ pub use game::Game;
 
 use crate::codes::*;
 use crate::compile::{
-    compile_page, encounter_backdrop, encounter_troop, Ctx, Indices, SoundSettings,
+    compile_page, encounter_backdrop, encounter_troop, Ctx, DecisionKey, Indices, SoundSettings,
 };
 use crate::fail::Stop;
 use crate::game::{Command, Event, Map, Patches};
@@ -737,7 +737,7 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
             face: None,
             landings: Some(&*landings),
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let pages = map_pages(&mut ctx, &map, &me)?;
         // And the pictures the map can show, gathered apart: its pages' first
@@ -771,7 +771,7 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
             .cases
             .iter()
             .filter(|(run_map, _)| *run_map == map.id)
-            .map(|(_, case)| (0, None, case));
+            .map(|(_, case)| (0, DecisionKey::Unknown, case));
         let mut own = None;
         let copies = pages_of(true).map(Some);
         for event in pages_of(false)
@@ -858,7 +858,7 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
             face: None,
             landings: Some(&*landings),
             jump: None,
-            decision_key: Some(false),
+            decision_key: DecisionKey::No,
         };
         let compiles = compile_page(&mut ctx, &game.common_events[&n].commands, None, 0, 0)?;
         if compiles.is_some() && !pictures.table.is_empty() {
@@ -895,7 +895,7 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
             face: None,
             landings: Some(&*landings),
             jump: None,
-            decision_key: Some(false),
+            decision_key: DecisionKey::No,
         };
         let compiles = compile_page(&mut ctx, &game.common_events[&n].commands, None, 0, 0)?;
         Ok(compiles.map(|_| pictures))
@@ -1119,7 +1119,7 @@ fn compile_pass(
                 face: None,
                 landings: Some(&*landings),
                 jump: None,
-                decision_key: None,
+                decision_key: DecisionKey::Unknown,
             };
             let pages = map_pages(&mut ctx, &map, &me);
             losses = ctx.losses;
@@ -1155,7 +1155,7 @@ fn compile_pass(
                 face: None,
                 landings: Some(&*landings),
                 jump: None,
-                decision_key: None,
+                decision_key: DecisionKey::Unknown,
             };
             let code = compile_page(
                 &mut ctx,
@@ -1202,7 +1202,7 @@ fn compile_pass(
                     face: None,
                     landings: Some(&*landings),
                     jump: None,
-                    decision_key: Some(false),
+                    decision_key: DecisionKey::No,
                 };
                 if compile_page(&mut ctx, &page.commands, None, 0, 0)?.is_none() {
                     continue;
@@ -1282,7 +1282,7 @@ fn compile_pass(
         face: None,
         landings: None,
         jump: None,
-        decision_key: None,
+        decision_key: DecisionKey::Unknown,
     };
     let battle_audio = if troops.ids.is_empty() {
         None

@@ -271,6 +271,15 @@ exit_game:
     stp
 the_chosen:
     sta slot
+    ; No `irq_music` from here until the title's song is silenced, below,
+    ; where the `cli` is: `load_game` leaves the save's `song_current`,
+    ; level and `music_off` under the title's stream, and an IRQ that
+    ; landed between the two ran that stream with them and jumped into the
+    ; WRAM. Whether one lands there is timing —the slot's checksum takes
+    ; as long as the save is long—, so it went unseen until a shorter save:
+    ; the test game, with an inventory of 310, hung loading on the
+    ; bandstand, `test_the_level_travels_in_the_saved_game`.
+    sei
     jsl f:load_game
     beq leave                   ; the slot was empty or the checksum does not
                                 ; match: the slot screen no longer lets either
@@ -329,6 +338,7 @@ title_load_map:
     ldx #SE_KOF
     CALL0 dsp_music               ; as below: without touching the sound effect voices
     plp
+    cli                         ; the `sei` of `the_chosen`: the title's song is off
     rep #$20
 .a16
     lda 2, s                    ; the map index, behind music_off

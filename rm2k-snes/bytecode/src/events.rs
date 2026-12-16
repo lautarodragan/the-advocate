@@ -35,6 +35,10 @@ bytecode! {
 
     OP_PARTY = 0x05 (operation: byte, actor: byte);
 
+    /// A forced `MoveEvent`: whom, the frequency —with [`ROUTE_REPEATS`] in
+    /// its top bit when the route repeats— and the commands. See
+    /// `compile_route` in the event compiler and `op_route` in the
+    /// runtime's `interpreter_movement.s`.
     OP_ROUTE = 0x06 (target: byte, frequency: byte, length: count byte)
         repeated commands (order: byte);
 
@@ -601,7 +605,20 @@ bytecode! {
     /// index. See `op_event_at` in the runtime.
     OP_EVENT_AT = 0x65 (mode: byte, x: word, y: word, slot: word, length: count byte)
         repeated ids (id: word);
+
+    /// `ConditionalBranch` 8, "started by the decision key", on a page that
+    /// can start either way —a touch or a collision page—: the cursor goes
+    /// to `destination` unless the event was queued by the action button.
+    /// Only the bottom frame answers yes: a called one is pushed with no key
+    /// in RPG_RT. The other triggers are answered when compiling. See
+    /// `op_if_decision_key` in the runtime's `interpreter_conditions.s`.
+    OP_IF_DECISION_KEY = 0x66 (destination: word);
 }
+
+/// Or'ed into `OP_ROUTE`'s frequency: the route repeats, lap after lap,
+/// until another one or a `HaltAllMovement` replaces it. The runtime's
+/// `ROUTE_OP_REPEATS`. The frequency goes up to 8, so the bit is free.
+pub const ROUTE_REPEATS: u8 = 0x80;
 
 /// `OP_VEIL`'s kinds: the veil up at its place, moving to it, or down.
 pub const VEIL_SHOW: u8 = 0;

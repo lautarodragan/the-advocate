@@ -47,11 +47,6 @@ const MAX_RANGE: i64 = 64;
 /// is the game's: [`Indices::switch_top`]. RM2k's editor goes up to 5000,
 /// and the most a game seen so far names is 1643, Vampires Dawn's.
 pub const SWITCH_TABLE_MAX: i32 = 256 * 8;
-/// The inventory: one byte per item of the database in far RAM, `FAR_ITEMS`,
-/// indexed by the RM2k number. It was measured against the game this was
-/// built with —its 450 items plus 0, which is not used—: an assumption of
-/// the engine. See the `ChangeItems` arm.
-pub const ITEMS_N: i64 = 451;
 /// The equipment slots of an actor: weapon, shield, armor, helmet and
 /// accessory.
 const EQUIPMENT_SLOTS: i64 = rm2k_rules::actor::EQUIPMENT_SLOTS as i64;
@@ -105,7 +100,7 @@ const SWITCH_TOGGLE: i64 = 2;
 const VAR_ONE: i64 = 0;
 const VAR_RANGE: i64 = 1;
 const VAR_POINTER: i64 = 2;
-const VAR_SET: i64 = 0;
+pub const VAR_SET: i64 = 0;
 const VAR_ADD: i64 = 1;
 const VAR_DIVIDE: i64 = 4;
 const VAR_MODULO: i64 = 5;
@@ -785,11 +780,24 @@ pub struct Ctx<'a> {
     /// route's graphic is numbered against: see `compile_route`.
     pub jump: Option<Option<i32>>,
     /// What `ConditionalBranch` 8, "started by the decision key", answers
-    /// in the commands being compiled, or None where it depends on how they
-    /// were started and the ROM cannot tell: see [`decision_key`]. Whoever
+    /// in the commands being compiled: see [`decision_key`]. Whoever
     /// builds the context for a map's page sets it from the trigger; a
     /// body pasted for a `CallEvent` answers no, whatever its caller does.
-    pub decision_key: Option<bool>,
+    pub decision_key: DecisionKey,
+}
+
+/// What `ConditionalBranch` 8 answers where a page is compiled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecisionKey {
+    /// Always yes: the branch above runs and the `else` is skipped.
+    Yes,
+    /// Always no: a jump to the `else` or the `end`.
+    No,
+    /// It depends on how the page was started, and the ROM keeps it:
+    /// `OP_IF_DECISION_KEY`.
+    Asked,
+    /// Nobody can tell, and the branch does not compile.
+    Unknown,
 }
 
 /// What `ConditionalBranch` 8 answers on a map's page with `trigger`. RPG_RT
@@ -797,17 +805,17 @@ pub struct Ctx<'a> {
 /// `triggered_by_decision_key`—, and for most triggers that is fixed: an
 /// action page only starts by the key (`CheckActionEvent`), and an automatic
 /// or parallel one never does. A touch or collision page starts either way,
-/// by the key in front of it or by walking into it, and the ROM does not
-/// keep which, so there it is None and the branch does not compile. A common
+/// by the key in front of it or by walking into it, and the ROM keeps which
+/// for the page it starts: see `mark_waiting` in the runtime. A common
 /// event is always no, which its builders set: it runs as parallel,
 /// automatic or called, and a called frame is pushed with no key. A troop
 /// page is yes in RPG_RT —the battle pushes it as an action—, but its
-/// calls are pasted flat and would answer yes too, so it stays None.
-pub fn decision_key(trigger: i32) -> Option<bool> {
+/// calls are pasted flat and would answer yes too, so it stays unknown.
+pub fn decision_key(trigger: i32) -> DecisionKey {
     match trigger {
-        TRIGGER_ACTION => Some(true),
-        TRIGGER_AUTOSTART | TRIGGER_PARALLEL => Some(false),
-        _ => None,
+        TRIGGER_ACTION => DecisionKey::Yes,
+        TRIGGER_AUTOSTART | TRIGGER_PARALLEL => DecisionKey::No,
+        _ => DecisionKey::Asked,
     }
 }
 
@@ -1796,20 +1804,26 @@ fn page(
             }
             piece = vec![];
         } else if cmd.code == COND_BRANCH && cmd.p(0) == Some(COND_DECISION_KEY) {
-            // "Started by the decision key" is known when compiling —see
-            // [`decision_key`]—, so it costs the ROM nothing: a yes runs
-            // the branch above and skips the `else`, a no is a jump to the
-            // `else` or the `end`. Zounds' jail guards ask it on their
-            // parallel pages, where it is always no.
+            // "Started by the decision key" is known when compiling for
+            // most pages —see [`decision_key`]—, and then it costs the ROM
+            // nothing: a yes runs the branch above and skips the `else`, a
+            // no is a jump to the `else` or the `end`. Zounds' jail guards
+            // ask it on their parallel pages, where it is always no. On a
+            // touch or collision page the ROM answers: Alter Aila asks it
+            // on hundreds of them.
             match ctx.decision_key {
-                None => return cannot(),
-                Some(true) => {
+                DecisionKey::Unknown => return cannot(),
+                DecisionKey::Yes => {
                     stack.push(Open::Nowhere);
                     piece = vec![];
                 }
-                Some(false) => {
+                DecisionKey::No => {
                     stack.push(Open::End(pieces.len()));
                     piece = vec![OP_GOTO, 0, 0];
+                }
+                DecisionKey::Asked => {
+                    stack.push(Open::End(pieces.len()));
+                    piece = vec![OP_IF_DECISION_KEY, 0, 0];
                 }
             }
         } else if cmd.code == COND_BRANCH {
@@ -2375,7 +2389,7 @@ fn compile_call(
         }
     });
     // A called frame carries no decision key: see [`decision_key`].
-    let key = ctx.decision_key.replace(false);
+    let key = std::mem::replace(&mut ctx.decision_key, DecisionKey::No);
     let pasted = compile_page(ctx, &body, context, length, depth + 1);
     ctx.decision_key = key;
     ctx.losses.leave();
@@ -2446,7 +2460,7 @@ fn shares<'a>(
     ctx.commons = Some(shared);
     ctx.shared = None;
     // A common event's body answers no to the decision key, called or not.
-    let key = ctx.decision_key.replace(false);
+    let key = std::mem::replace(&mut ctx.decision_key, DecisionKey::No);
     let with_map = compile_page(ctx, &commands, here, 0, 0);
     // And as the cartridge's is compiled: no map's events, graphics or
     // pictures, and no package, which is where an effect's sample per map
@@ -3115,7 +3129,7 @@ fn branch_bytes(ctx: &Ctx, cmd: &Command, map_events: Option<&MapEvents>) -> Ste
         // ROM already answers by reading `FAR_ITEMS`. Equipment does not
         // count, as in `conditions_ok`: `GetEquippedItemCount` asks for
         // equipment, which there is none.
-        if !(0..ITEMS_N).contains(&number) {
+        if !(0..ctx.game.items_n).contains(&number) {
             return cannot();
         }
     } else if kind == COND_ACTOR {
@@ -4915,7 +4929,49 @@ pub fn compile_command(
             }
         }
     }
-    command(ctx, cmd, extra, map_events)
+    let mut out = command(ctx, cmd, extra, map_events)?;
+    out.extend(wide_sets(ctx, cmd)?);
+    Ok(out)
+}
+
+/// The high words a `ControlVars` that sets a constant leaves on the wide
+/// variables it sets, one `OP_VAR` each: the word the constant's sign
+/// gives. The low word is the variable's own slot, which the command sets
+/// as any other. It is what lets a wide variable be reset with the rest
+/// —Ib's "Inherited Reset" sets variables 1 to 91 to 0, and 68 is its
+/// clock lock—: see `wide` in the indices, which counts only a set to a
+/// constant the word holds as one of these. Nothing for any other command.
+fn wide_sets(ctx: &Ctx, cmd: &Command) -> Step<Vec<u8>> {
+    let p = &cmd.parameters;
+    let mut out = vec![];
+    if cmd.code != CONTROL_VARS || p.len() < 7 || ctx.indices.wide.is_empty() {
+        return Ok(out);
+    }
+    let (from, to) = match p[0] {
+        0 => (p[1], p[1]),
+        1 => (p[1], p[2]),
+        _ => return Ok(out),
+    };
+    if p[3] as i64 != VAR_SET || p[4] as i64 != VAR_CONSTANT {
+        return Ok(out);
+    }
+    let high: i16 = if p[5] < 0 { -1 } else { 0 };
+    let [a_lo, a_hi] = high.to_le_bytes();
+    for (_, &slot) in ctx.indices.wide.range(from.min(to)..=from.max(to)) {
+        let [lo, hi] = usize_word(slot)?;
+        out.extend([
+            OP_VAR,
+            lo,
+            hi,
+            VAR_SET as u8,
+            VAR_CONSTANT as u8,
+            a_lo,
+            a_hi,
+            0,
+            0,
+        ]);
+    }
+    Ok(out)
 }
 
 /// [`compile_command`], but for the window an `ErasePicture` takes down.
@@ -5093,7 +5149,7 @@ fn command(
             let sells: Vec<i64> = p[4..]
                 .iter()
                 .map(|&i| i as i64)
-                .filter(|&i| 0 < i && i < ITEMS_N)
+                .filter(|&i| 0 < i && i < ctx.game.items_n)
                 .collect();
             if sells.len() > 255 || !(0..=2).contains(&q(0)) || !(0..=2).contains(&q(1)) {
                 return cannot();
@@ -5371,7 +5427,7 @@ fn command(
                 let hands =
                     actor != 0 && ((kind == EQUIP_WEAPON && two_weapons) || kind == EQUIP_SHIELD);
                 if !(weapon || hands || (EQUIP_ARMOR..=EQUIP_ACCESSORY).contains(&kind))
-                    || !(1..ITEMS_N).contains(&q(4))
+                    || !(1..ctx.game.items_n).contains(&q(4))
                 {
                     return cannot();
                 }
@@ -5814,7 +5870,7 @@ fn command(
                 let item = if q(1) != 0 {
                     how |= ITEM_BY_VARIABLE;
                     i64::from(ctx.indices.variable_slot(q(2))?)
-                } else if (1..ITEMS_N).contains(&q(2)) {
+                } else if (1..ctx.game.items_n).contains(&q(2)) {
                     q(2)
                 } else {
                     return cannot();
@@ -5832,7 +5888,7 @@ fn command(
                 out.extend(word(amount)?);
                 return Ok(out);
             }
-            if !(1..ITEMS_N).contains(&q(2)) {
+            if !(1..ctx.game.items_n).contains(&q(2)) {
                 return cannot();
             }
             let delta = if q(0) != 0 { -q(4) } else { q(4) };
@@ -7032,11 +7088,11 @@ fn command(
             } else if operand_kind == VAR_ITEM {
                 // The party's count of an item, by its RM2k number, which is
                 // what indexes `FAR_ITEMS`. The inventory only carries 1 to
-                // ITEMS_N - 1, as `ChangeItems` only compiles those; the
+                // the last item, as `ChangeItems` only compiles those; the
                 // equipment is words, so any number fits, and 0 counts the
                 // empty slots, an RPG_RT quirk easyrpg keeps
                 // (`Game_Actor::GetItemCount`).
-                let held = 1..ITEMS_N;
+                let held = 1..ctx.game.items_n;
                 let equipped = 0..=0x1FFF;
                 if !(b == 0 && held.contains(&a)
                     || b == ITEM_COUNT_EQUIPPED && equipped.contains(&a))
@@ -7902,13 +7958,6 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
         // Commands 30 and 31 would take it down to 1.
         return cannot();
     }
-    if p[2] != 0 {
-        ctx.lose(
-            cmd,
-            "route-repeat-dropped",
-            "the forced route runs once instead of repeating",
-        );
-    }
     let mut path: Vec<i64> = Vec::new();
     // Whether the cursor is between a `begin_jump` and its `end_jump`. Inside
     // a jump the commands are not run: `BeginMoveRouteJump` only **adds up**
@@ -8159,7 +8208,12 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
         // for in `ProceedWithMovement`.
         return Ok(vec![]);
     }
-    let mut out = vec![OP_ROUTE, target, p[1] as u8, path.len() as u8];
+    // "Repeat" rides in the frequency's top bit: the ROM walks the route lap
+    // after lap and `ProceedWithMovement` waits for the first, as RPG_RT's
+    // `move_route_finished`. Until 2026-12-15 it was dropped and the route
+    // ran once.
+    let frequency = p[1] as u8 | if p[2] != 0 { ROUTE_REPEATS } else { 0 };
+    let mut out = vec![OP_ROUTE, target, frequency, path.len() as u8];
     for v in path {
         out.push(byte(v)?);
     }
@@ -8446,7 +8500,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         compile_page(&mut ctx, commands, None, 0, 0).unwrap()
     }
@@ -8760,7 +8814,7 @@ mod tests {
                 face: None,
                 landings: None,
                 jump: None,
-                decision_key: None,
+                decision_key: DecisionKey::Unknown,
             };
             compile_page(&mut ctx, commands, None, 0, 0)
                 .unwrap()
@@ -8813,7 +8867,7 @@ mod tests {
                 face: None,
                 landings: None,
                 jump: None,
-                decision_key: None,
+                decision_key: DecisionKey::Unknown,
             };
             let map = crate::game::Map {
                 id: 5,
@@ -8986,7 +9040,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         compile_page(&mut ctx, commands, None, 0, 0)
     }
@@ -9098,7 +9152,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let me = MapEvents::new(map, None);
         compile_page(&mut ctx, commands, Some(me), 0, 0).unwrap()
@@ -9153,7 +9207,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let map = crate::game::Map {
             id: 5,
@@ -9213,15 +9267,40 @@ mod tests {
 
     /// A command compiled with less, whose loss the tests below place: the
     /// inn's song, which `ChangeSystemBGM` does not change.
+    /// A game whose items go up to 500, Frozen World's: `Game::default()`
+    /// has none, and so no inventory.
+    fn with_items() -> Game {
+        Game {
+            items_n: 501,
+            ..Game::default()
+        }
+    }
+
     fn inn_song() -> Command {
         cmd(CHANGE_SYSTEM_BGM, &[2, 0, 100, 100, 50], "Inn")
+    }
+
+    #[test]
+    fn a_repeating_route_says_so_in_its_frequency() {
+        let route = |repeat: i32| {
+            losses_on_a_map(
+                &Game::default(),
+                &[cmd(MOVE_EVENT, &[ROUTE_HERO as i32, 6, repeat, 0, 1], "")],
+            )
+        };
+        let (once, losses) = route(0);
+        assert_eq!(once.unwrap()[..4], [OP_ROUTE, 0, 6, 1]);
+        assert!(losses.is_empty());
+        let (repeats, losses) = route(1);
+        assert_eq!(repeats.unwrap()[..4], [OP_ROUTE, 0, 6 | ROUTE_REPEATS, 1]);
+        assert!(losses.is_empty(), "{losses:?}");
     }
 
     #[test]
     fn what_is_compiled_with_less_is_noted_where_it_is() {
         let route = cmd(
             MOVE_EVENT,
-            &[ROUTE_HERO as i32, route::FREQUENCY, 1, 0, 0],
+            &[ROUTE_HERO as i32, route::FREQUENCY, 0, 0, 40],
             "",
         );
         let (code, losses) = losses_on_a_map(&Game::default(), &[inn_song(), route]);
@@ -9232,7 +9311,7 @@ mod tests {
             kinds,
             [
                 ("system-bgm-not-changed", Some(0)),
-                ("route-repeat-dropped", Some(1))
+                ("route-transparency-all-or-nothing", Some(1))
             ]
         );
         let json = losses[0].to_json();
@@ -9321,7 +9400,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let map = crate::game::Map {
             id: 5,
@@ -9361,7 +9440,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let map = watching(5, 123);
         let me = MapEvents::new(&map, None).for_event(1);
@@ -9785,7 +9864,7 @@ mod tests {
                 face: None,
                 landings: None,
                 jump: None,
-                decision_key: None,
+                decision_key: DecisionKey::Unknown,
             };
             compile_page(&mut ctx, commands, None, 0, 0)
                 .unwrap()
@@ -10162,6 +10241,38 @@ mod tests {
     }
 
     #[test]
+    fn a_set_to_a_constant_writes_a_wide_variables_high_word() {
+        // Ib's "Inherited Reset" sets a range with the wide one in it to 0:
+        // the low word is the variable's own `OP_VAR`, and after it the
+        // high word to the constant's sign. Here one variable, -5.
+        let code = on_a_map_with(
+            &with_a_wide_safe(),
+            &[cmd(CONTROL_VARS, &[0, 207, 207, 0, 0, -5, 0], "")],
+        )
+        .unwrap();
+        let high = [
+            OP_VAR,
+            9,
+            0,
+            VAR_SET as u8,
+            VAR_CONSTANT as u8,
+            0xFF,
+            0xFF,
+            0,
+            0,
+        ];
+        assert_eq!(code[code.len() - 1 - high.len()..code.len() - 1], high);
+        assert_eq!(code[..3], [OP_VAR, 3, 0]);
+        // An add leaves the high word alone: such a variable is never wide.
+        let add = on_a_map_with(
+            &with_a_wide_safe(),
+            &[cmd(CONTROL_VARS, &[0, 207, 207, 1, 0, 1, 0], "")],
+        )
+        .unwrap();
+        assert_eq!(add.len(), high.len() + 1);
+    }
+
+    #[test]
     fn a_wide_variable_takes_the_number_whole_and_compares_it_wide() {
         // Desert Nightmare's safe again: five digits into 207, and the
         // branch asks for 71456, which sixteen bits do not hold.
@@ -10351,7 +10462,7 @@ mod tests {
     fn a_shop_with_both_branches_goes_on_by_whether_it_had_a_deal() {
         // `OP_IF_TRADED` to the `NoTransaction`'s body, the `Transaction`'s
         // body, its jump to the end, the other body, and the end.
-        let game = Game::default();
+        let game = with_items();
         let code = compile_with(&game, &shop_page(true, true))
             .unwrap()
             .unwrap();
@@ -10372,7 +10483,7 @@ mod tests {
 
     #[test]
     fn a_shop_with_only_the_bought_branch_skips_it_with_no_deal() {
-        let game = Game::default();
+        let game = with_items();
         let code = compile_with(&game, &shop_page(true, false))
             .unwrap()
             .unwrap();
@@ -10390,7 +10501,7 @@ mod tests {
     #[test]
     fn a_shop_with_only_the_did_not_buy_branch_skips_it_with_a_deal() {
         // A deal falls into the jump to the end; no deal jumps over it.
-        let game = Game::default();
+        let game = with_items();
         let code = compile_with(&game, &shop_page(false, true))
             .unwrap()
             .unwrap();
@@ -10412,7 +10523,7 @@ mod tests {
     fn a_shop_with_empty_branches_is_the_shop_alone() {
         // What Zounds' cafeteria has below `NoTransaction`: nothing. The
         // empty `Transaction` still jumps, to where the end already is.
-        let game = Game::default();
+        let game = with_items();
         let page = [
             cmd(OPEN_SHOP, &[1, 0, 1, 0, 14, 16], ""),
             Command::new(SHOP_TRANSACTION, 0, "", vec![]),
@@ -10433,7 +10544,7 @@ mod tests {
 
     #[test]
     fn a_shop_without_branches_is_unchanged_and_stray_branches_do_not_compile() {
-        let game = Game::default();
+        let game = with_items();
         let code = compile_with(&game, &[cmd(OPEN_SHOP, &[0, 2, 0, 0, 14], "")])
             .unwrap()
             .unwrap();
@@ -10463,7 +10574,7 @@ mod tests {
     fn a_shop_inside_a_shops_branch_closes_its_own_block() {
         // The inner `EndShop` closes the inner shop; the outer
         // `NoTransaction` is the outer one's.
-        let game = Game::default();
+        let game = with_items();
         let page = [
             cmd(OPEN_SHOP, &[1, 0, 1, 0, 14], ""),
             Command::new(SHOP_TRANSACTION, 0, "", vec![]),
@@ -10523,7 +10634,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let me = MapEvents::new(&map, None);
         let code = compile_page(&mut ctx, &page, Some(me), 0, 0)
@@ -10706,7 +10817,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let page = [
             cmd(CHANGE_SYSTEM_BGM, &[0, 0, 70, 100, 50], "talisn"),
@@ -10783,7 +10894,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let troop_page = [cmd(PLAY_BGM, &[0, 100, 100, 50], "radio")];
         let code = compile_page(&mut ctx, &troop_page, None, 0, 0).unwrap();
@@ -10886,7 +10997,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let code = compile_page(&mut ctx, &[cmd(SHOW_INN, &[0, 0, 0], "")], None, 0, 0)
             .unwrap()
@@ -11180,7 +11291,7 @@ mod tests {
             face: None,
             landings: Some(&landings),
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let me = MapEvents::new(&grid, None);
         let code = compile_page(&mut ctx, &commands, Some(me.for_event(1)), 0, 0)
@@ -11829,7 +11940,7 @@ mod tests {
     fn what_the_characters_systems_do_to_the_party() {
         // The forms the troop pages use, each as the ROM reads it: see
         // `actor_change`, `actor_stat` and `ba_enemy_change`.
-        let mut game = Game::default();
+        let mut game = with_items();
         game.actors.insert(14, vec![]);
         let one = |c: Command| compile_with(&game, &[c]).unwrap().unwrap();
         // 999 off actor 14, lethal.
@@ -12118,7 +12229,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         compile_page(&mut ctx, commands, None, 0, 0)
             .unwrap()
@@ -12146,7 +12257,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         match judged_page(&mut ctx, commands, None, 0, 0) {
             Ok(_) => None,
@@ -12180,12 +12291,12 @@ mod tests {
 
     /// `commands` alone, with nothing around them: the bytes or None.
     fn bare(commands: &[Command]) -> Option<Vec<u8>> {
-        keyed(None, commands)
+        keyed(DecisionKey::Unknown, commands)
     }
 
     /// [`bare`], with what `ConditionalBranch` 8 answers: see
     /// [`Ctx::decision_key`].
-    fn keyed(decision_key: Option<bool>, commands: &[Command]) -> Option<Vec<u8>> {
+    fn keyed(decision_key: DecisionKey, commands: &[Command]) -> Option<Vec<u8>> {
         let game = Game::default();
         let sound = SoundSettings::default();
         let indices = Indices::default();
@@ -12383,7 +12494,7 @@ mod tests {
     }
 
     #[test]
-    fn started_by_the_decision_key_is_answered_when_compiling() {
+    fn started_by_the_decision_key_is_answered_when_compiling_or_asked() {
         // Zounds' jail guards, a parallel page: `if started by the key
         // { switch } else { switch }`. A no jumps to the else; a yes emits
         // nothing and skips it; not knowing does not compile.
@@ -12404,21 +12515,29 @@ mod tests {
         yes.extend([OP_GOTO, (one.len() + 3 + two.len()) as u8, 0]);
         yes.extend(&two);
         yes.push(OP_DONE);
-        assert_eq!(keyed(Some(true), &page), Some(yes));
+        assert_eq!(keyed(DecisionKey::Yes, &page), Some(yes));
         let mut no = vec![OP_GOTO, (3 + one.len() + 3) as u8, 0];
         no.extend(&one);
         no.extend([OP_GOTO, (3 + one.len() + 3 + two.len()) as u8, 0]);
         no.extend(&two);
         no.push(OP_DONE);
-        assert_eq!(keyed(Some(false), &page), Some(no));
-        assert_eq!(keyed(None, &page), None);
+        assert_eq!(keyed(DecisionKey::No, &page), Some(no));
+        assert_eq!(keyed(DecisionKey::Unknown, &page), None);
+        // A touch page asks the ROM: the same as a no, with the question
+        // where the jump was.
+        let mut asked = vec![OP_IF_DECISION_KEY, (3 + one.len() + 3) as u8, 0];
+        asked.extend(&one);
+        asked.extend([OP_GOTO, (3 + one.len() + 3 + two.len()) as u8, 0]);
+        asked.extend(&two);
+        asked.push(OP_DONE);
+        assert_eq!(keyed(DecisionKey::Asked, &page), Some(asked));
         // The triggers: action yes, automatic and parallel no, touch and
-        // collision not known.
-        assert_eq!(decision_key(TRIGGER_ACTION), Some(true));
-        assert_eq!(decision_key(TRIGGER_PARALLEL), Some(false));
-        assert_eq!(decision_key(TRIGGER_AUTOSTART), Some(false));
-        assert_eq!(decision_key(TRIGGER_TOUCH_HERO), None);
-        assert_eq!(decision_key(TRIGGER_COLLISION), None);
+        // collision asked.
+        assert_eq!(decision_key(TRIGGER_ACTION), DecisionKey::Yes);
+        assert_eq!(decision_key(TRIGGER_PARALLEL), DecisionKey::No);
+        assert_eq!(decision_key(TRIGGER_AUTOSTART), DecisionKey::No);
+        assert_eq!(decision_key(TRIGGER_TOUCH_HERO), DecisionKey::Asked);
+        assert_eq!(decision_key(TRIGGER_COLLISION), DecisionKey::Asked);
     }
 
     /// `commands` compiled for a map that carries `big` as a background
@@ -12466,7 +12585,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         compile_page(&mut ctx, commands, None, 0, 0)
             .unwrap()
@@ -12827,7 +12946,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let commands = [
             moving(20, (160, 120), 0, 0, 20, true),
@@ -13393,7 +13512,7 @@ mod tests {
     fn change_items_by_a_variable_is_op_item_var() {
         // The Book of Three's essences: item 130, as many as variable 48
         // says —slot 5—. Vampires Dawn's: the item in the variable too.
-        let game = Game::default();
+        let game = with_items();
         let one = |c: Command| compile_with(&game, &[c]).unwrap();
         assert_eq!(
             one(cmd(CHANGE_ITEMS, &[0, 0, 130, 1, 48], "")),
@@ -13427,7 +13546,7 @@ mod tests {
         // does not compile.
         assert_eq!(one(cmd(CHANGE_ITEMS, &[0, 1, 49, 0, 1], "")), None);
         assert_eq!(
-            one(cmd(CHANGE_ITEMS, &[0, 0, ITEMS_N as i32, 1, 48], "")),
+            one(cmd(CHANGE_ITEMS, &[0, 0, game.items_n as i32, 1, 48], "")),
             None
         );
         // The constant one is still OP_ITEM.
@@ -13656,7 +13775,7 @@ mod tests {
     fn an_item_count_compiles() {
         // The Book of Three's Denner's Tails, item 126, and Eilonwy's
         // Essences; and the equipped count, which counts empty slots for 0.
-        let game = Game::default();
+        let game = with_items();
         let one = |c: Command| compile_with(&game, &[c]).unwrap();
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 4, 126, 0], "")),
@@ -13669,7 +13788,11 @@ mod tests {
         // Held: only what the inventory carries; and no third count.
         assert_eq!(one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 4, 0, 0], "")), None);
         assert_eq!(
-            one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 4, ITEMS_N as i32, 0], "")),
+            one(cmd(
+                CONTROL_VARS,
+                &[0, 48, 48, 0, 4, game.items_n as i32, 0],
+                ""
+            )),
             None
         );
         assert_eq!(one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 4, 1, 2], "")), None);
@@ -14428,7 +14551,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let map = Map {
             id: 5,
@@ -14566,7 +14689,7 @@ mod tests {
                 face: None,
                 landings: None,
                 jump: None,
-                decision_key: None,
+                decision_key: DecisionKey::Unknown,
             };
             compile_page(&mut ctx, commands, Some(me), 0, 0)
                 .unwrap()
@@ -14667,7 +14790,7 @@ mod tests {
                 face: None,
                 landings: None,
                 jump: None,
-                decision_key: None,
+                decision_key: DecisionKey::Unknown,
             };
             compile_page(&mut ctx, commands, Some(me), 0, 0).unwrap()
         };
@@ -14742,7 +14865,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let me = MapEvents::new(map, None);
         let pages = crate::pages::map_pages(&mut ctx, map, &me).unwrap();
@@ -14997,7 +15120,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let page = [note, cmd(ERASE_PICTURE, &[17], ""), face];
         let code = compile_page(&mut ctx, &page, None, 0, 0).unwrap().unwrap();

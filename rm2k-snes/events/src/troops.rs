@@ -13,7 +13,7 @@
 
 use crate::answer::Hex;
 use crate::codes::*;
-use crate::compile::{compile_page, Ctx, ACCEPTED_UNDONE, CALL_MAX};
+use crate::compile::{compile_page, Ctx, DecisionKey, ACCEPTED_UNDONE, CALL_MAX};
 use crate::fail::Result;
 use crate::game::{Command, Game, TroopPage};
 use crate::indices::battle_branch;
@@ -611,7 +611,7 @@ impl TroopPages {
                         face: None,
                         landings: None,
                         jump: None,
-                        decision_key: None,
+                        decision_key: DecisionKey::Unknown,
                     };
                     let mark = inner.losses.mark();
                     inner.losses.enter(Origin::Troop {
@@ -764,7 +764,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let mut condition = ditto::schema::TroopPageCondition::default();
         condition.flags.turn = true;
@@ -928,7 +928,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let mut condition = ditto::schema::TroopPageCondition::default();
         condition.flags.switch_a = true;
@@ -981,7 +981,7 @@ mod tests {
             face: None,
             landings: None,
             jump: None,
-            decision_key: None,
+            decision_key: DecisionKey::Unknown,
         };
         let mut condition = ditto::schema::TroopPageCondition::default();
         condition.flags.turn = true;

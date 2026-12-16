@@ -54,9 +54,6 @@ pub const RAIN_SEED: u32 = 0x1D2B;
 /// runtime's `sandstorm.s`, which assembles only in a cartridge that
 /// carries it.
 pub const WEATHER_SAND: u32 = 4;
-/// One byte per item of the database and RM2k's cap. Measured against A
-/// Blurred Line: its database has 450 items, plus 0.
-pub const ITEMS_N: usize = 451;
 pub const ITEM_MAX: u32 = 99;
 /// The `ControlVars` operand classes the console tells apart.
 pub const VAR_ADD: u32 = 1;

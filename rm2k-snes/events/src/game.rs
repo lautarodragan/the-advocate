@@ -262,6 +262,10 @@ pub struct Game {
     /// weapon to 5 the accessory, the slot plus one— and who can use it,
     /// `actor_set` by actor number minus one.
     pub items: BTreeMap<i32, (i32, Vec<bool>)>,
+    /// The inventory's length, as the cartridge's `ITEMS_N`: a byte per RM2k
+    /// number up to the database's last item, from `inventory_len` in
+    /// rm2k-snes-battle. An item past it does not compile.
+    pub items_n: i64,
     /// The two-handed weapons and the actors with two weapons: what
     /// `ChangeEquipment` needs to know whether equipping a weapon is the
     /// plain case. See it in `compile.rs`.
@@ -523,6 +527,7 @@ impl Game {
             .iter()
             .map(|i| (i.id, (i.r#type.to_i32(), i.actor_set.clone())))
             .collect();
+        let items_n = rm2k_snes_battle::db::inventory_len(raw.iter().map(|i| i.id)) as i64;
         let two_handed = raw.iter().filter(|i| i.two_handed).map(|i| i.id).collect();
         database_switches.extend(
             raw.iter()
@@ -556,6 +561,7 @@ impl Game {
             actor_levels,
             skills,
             items,
+            items_n,
             two_handed,
             two_weapons,
             database_switches,

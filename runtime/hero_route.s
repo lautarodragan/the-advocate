@@ -37,6 +37,30 @@
 ; in a row. It is the same trap that had already cut twice in the chain of
 ; `cmp` that was `run_code`'s dispatch before the table, and it is fixed
 ; the same way.
+; The hero's forced route ran out of commands: if it repeats, and it did
+; not go round yet this frame, `route_i` back to the first command and A
+; nonzero, with Z; otherwise A zero. The first lap is then done, which
+; `any_routes` asks: `Game_Character::UpdateMoveRoute` sets
+; `move_route_finished` and goes on from the start when `repeat`, and
+; returns once it is back where it started on the frame.
+.proc hero_wrap
+.a8
+.i16
+    lda f:hero_repeat
+    beq no
+    lda f:hero_wrapped
+    bne no
+    inc a
+    sta f:hero_wrapped
+    inc a
+    sta f:hero_lap              ; 2: done
+    stz route_i                 ; `stz` leaves the flags of the `inc`
+    rts
+no:
+    lda #0
+    rts
+.endproc
+
 .proc step_route
 .a8
 .i16
@@ -50,12 +74,22 @@
     dec route_wait
     rts
 no_wait:
+    lda #0
+    sta f:hero_wrapped
 other_command:
     lda route_i
     cmp route_n
     bcc has_command
+    jsr hero_wrap               ; a repeating one goes round, once a frame
+    bne other_command
     jmp ready                   ; the move route is over; `bcs` no longer reaches
 has_command:
+    ; A command read after the commands went round: the first lap is done.
+    lda f:hero_lap
+    beq first_lap
+    lda #2
+    sta f:hero_lap
+first_lap:
     jsr hero_command
 
     cmp #23                     ; wait: this one and the ROUTE_WAIT - 1 after it,
@@ -310,6 +344,21 @@ started:
     ; the move route started it: `any_routes` needs this to know the last
     ; step of a move route still counts.
 ready:
+    ; A repeating route whose last command was read goes round now and not
+    ; when the next one is wanted: with `route_i` at `route_n` the pad, the
+    ; doors and the action button would take the hero back for a frame,
+    ; and in RM2k a repeating route keeps him until another replaces it.
+    lda route_i
+    cmp route_n
+    bcc ready_now
+    lda f:hero_repeat
+    beq ready_now
+    stz route_i
+    lda f:hero_lap
+    bne ready_now
+    inc a
+    sta f:hero_lap              ; round, and the last command still running
+ready_now:
     rts
 speed:
     ; `increase_movement_speed` and `decrease_movement_speed`, capped at 6 and
@@ -389,6 +438,15 @@ no_cross:
 .proc any_routes
 .a8
 .i16
+    ; A repeating route that walked its first lap is finished for this
+    ; wait, though it goes on walking: `IsAnyMovePending` asks
+    ; `!IsMoveRouteFinished()`.
+    lda f:hero_lap
+    cmp #2
+    bne hero_waits
+    lda f:hero_repeat
+    bne from_events
+hero_waits:
     lda route_wait
     bne if                      ; the hero is in the middle of a `wait`
     lda route_jump
@@ -410,6 +468,10 @@ other:
     lda route_ev + 18, x
     and #$01
     bne next                    ; the page's own move route is not waited for
+    lda route_ev + 12, x
+    and #(ROUTE_EV_REPEATS | ROUTE_EV_LAPPED)
+    cmp #(ROUTE_EV_REPEATS | ROUTE_EV_LAPPED)
+    beq next                    ; nor a repeating one past its first lap
     lda route_ev + 7, x         ; a step in progress
     bne if
     lda route_ev + 9, x         ; or a wait

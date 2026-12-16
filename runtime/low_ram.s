@@ -318,7 +318,9 @@ ev_pos_buf: .res EV_MAX * EV_STRIDE
 ;                  turned it yet: then the direction its page carries holds
 ;   +9  wait       the frames left in a `wait`
 ;   +12 flags      bit 0 goes through walls, bit 1 animation stopped, bit 2
-;                  its page's graphic is fixed: see `fixed_graphic_into_slot`
+;                  its page's graphic is fixed: see `fixed_graphic_into_slot`;
+;                  bit 4 its forced route repeats and bit 5 it walked a lap,
+;                  `ROUTE_EV_REPEATS` and `ROUTE_EV_LAPPED`
 ;   +13 jump       what is left of the current jump, 0 if there is none
 ;   +14 jump_dx   and where it started from, in cells and signed
 ;   +15 jump_dy

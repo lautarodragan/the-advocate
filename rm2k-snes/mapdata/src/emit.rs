@@ -606,6 +606,7 @@ fn save_signature(
     experience: &[Option<i64>],
     n_actors: i64,
     switch_bytes: i64,
+    items_n: usize,
 ) -> u32 {
     // A struct and not `json!`: its fields go in this order whether or not
     // serde_json preserves the order of an object's keys, which depends on
@@ -626,7 +627,7 @@ fn save_signature(
     let shape = Shape {
         checksum: "crc16",
         variables,
-        items: ITEMS_N,
+        items: items_n,
         switches: switch_bytes,
         actors: n_actors,
         skills: pairs,
@@ -704,7 +705,7 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
     }
     let faces: BTreeMap<i64, usize> = slots.faces.iter().map(|(&k, &v)| (k.into(), v)).collect();
     let menu_counts = title_menu.map_or((0, 0), |menu| (menu.tiles.len(), menu.texts.len()));
-    let mut out = Inc::new(header(r, window, menu_counts, variables_n)?);
+    let mut out = Inc::new(header(r, window, menu_counts, variables_n, db.items_n())?);
 
     out.push_str(&for_readers(&t, &bs));
 
@@ -3965,7 +3966,7 @@ impl Rest<'_> {
         out.push_str(".segment \"RODATA\"\n");
         out.words(
             "item_k",
-            (0..ITEMS_N as i64).map(|n| k_of.get(&n).map_or(0xFFFF, |&k| k as i64)),
+            (0..db.items_n() as i64).map(|n| k_of.get(&n).map_or(0xFFFF, |&k| k as i64)),
         );
         out.words("item_id", items.iter());
         // Whether it goes in white and does something on the map, whether
@@ -4692,6 +4693,7 @@ impl Rest<'_> {
                     &r.battle_tables.slots,
                     n_actors,
                     switch_bytes(r.switch_top)?,
+                    db.items_n(),
                 ),
             ),
         );
