@@ -131,6 +131,7 @@ fn tables(name: &str, party: &[i64]) -> Tables {
         &dump.join("db").join("actors.json"),
         &Value::Array(ACTORS.iter().map(actor).collect()),
     );
+    write(&dump.join("db").join("system.json"), &json!({}));
     let mut nodes = tree();
     nodes.push(node(20, 1, 0, 40, &[11], NONE));
     write(&dump.join("maps.json"), &json!({"maps": nodes}));
@@ -188,6 +189,7 @@ fn big(n: i64) -> Tables {
         &dump.join("db").join("actors.json"),
         &Value::Array(ACTORS.iter().map(actor).collect()),
     );
+    write(&dump.join("db").join("system.json"), &json!({}));
     let nodes: Vec<Value> = std::iter::once(node(0, 0, 0, 25, &[], NONE))
         .chain((1..=n).map(|i| node(i, 1, 0, 25, &[i, 1000 + i], NONE)))
         .collect();

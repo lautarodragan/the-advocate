@@ -31,6 +31,28 @@ fn culprits_writes_its_report() {
     );
 }
 
+/// The small game's troop 1 has a page that looks at nothing —the default
+/// page every troop carries— and one on the fatigue, which the ROM cannot
+/// look at: RM2k never runs the first, so only the second is a refusal.
+/// Until 2026-12-15 both were `bad_trigger`, and The Frozen World's 80
+/// default pages read as a troop script that does not compile.
+#[test]
+fn a_troop_page_that_looks_at_nothing_never_runs_and_is_not_refused() {
+    let request = scan();
+    let game = Game::from_dump(&here().join("game"), request.patches.clone()).unwrap();
+    let report = culprits::report(&culprits::judge_game(&game, &request, false).unwrap());
+    let troops = &report["totals"]["troops"];
+    assert_eq!(troops["never_run"], 1, "{troops}");
+    assert_eq!(troops["bad_trigger"], 1, "{troops}");
+    let listed = report["pages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["bad_trigger"] == true)
+        .count();
+    assert_eq!(listed, 1, "{}", report["pages"]);
+}
+
 #[test]
 fn a_dump_that_is_not_one_is_a_no() {
     let request = scan();

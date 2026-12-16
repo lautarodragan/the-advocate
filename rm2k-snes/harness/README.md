@@ -75,6 +75,15 @@ saves in bsnes what it saves in snes9x (`SKIPS_DRAWING` in `retro.py`).
 WRAM come out the same either way. A bsnes without it still works: it
 draws every frame.
 
+`cores/bsnes-audio-queue.patch` goes on top of both, and in the audited
+core below too: bsnes's libretro target queues its samples in a static
+buffer and hands them over every 800 stereo frames, and nothing emptied
+it between games, so a console's first batch carried up to 799 frames of
+the previous console's last samples —what ran before in the process
+shifted what a test heard—. With the patch, unloading a game empties
+it, and `retro.Console` unloads the previous console's before loading.
+`test-game/tests/test_retro.py` holds it.
+
 Building it takes `gcc` and `make`, and nothing else, at the commit the CI
 workflow pins, `BSNES_COMMIT`, which the patches apply to:
 
@@ -83,6 +92,7 @@ workflow pins, `BSNES_COMMIT`, which the patches apply to:
     git checkout <BSNES_COMMIT>
     git am < .../rm2k-snes/harness/cores/bsnes-wram.patch
     git am < .../rm2k-snes/harness/cores/bsnes-frame-skip.patch
+    git am < .../rm2k-snes/harness/cores/bsnes-audio-queue.patch
     make -j$(nproc)
     cp bsnes_libretro.so /usr/lib/libretro/
 
@@ -104,8 +114,8 @@ PPU does not count.
 
 **It is a core of its own, not the one above.** `just audit-core`, in
 A Blurred Line's `abl/` in the ports, fetches bsnes-libretro at the commit its `bsnes_pin` names,
-applies the WRAM's and this one —not the frame skip, which its accurate PPU
-would not look at—, builds it and installs it in `AUDIT_CORE`, which
+applies the WRAM's, this one, the MSU-1 log's and the audio queue's —not
+the frame skip, which its accurate PPU would not look at—, builds it and installs it in `AUDIT_CORE`, which
 `machine.just` sets: the plain `bsnes_libretro.so` stays as it is, because
 every suite running loads it. Run it again when a patch or the pin
 changes, or on a new machine; without the core, the tests that use it

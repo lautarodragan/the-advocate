@@ -74,8 +74,7 @@ pub struct Model {
     /// do, `(rating, skill or none for the attack, effective)`.
     pub enemies: Vec<i32>,
     pub actions: BTreeMap<i32, Vec<(i64, Option<i32>, bool)>>,
-    /// Every skill the battle can see cast, and those leveling up teaches
-    /// past the starting level.
+    /// Every skill the battle can see cast, and those leveling up teaches.
     pub skills: Vec<i32>,
     pub taught: Vec<i32>,
     /// The level each skill pair of the request is learned at.
@@ -118,10 +117,12 @@ pub struct Texts {
     pub escape: String,
     pub revived: String,
     pub dead: String,
-    /// Each actor's skill command, and all its commands: see
-    /// `rules::command_names`.
+    /// Each actor's skill command —`rules::command_names`—, and the rows of
+    /// its command window, top to bottom: their texts and what each does,
+    /// `rules::actor_commands`.
     pub skill_commands: BTreeMap<i32, String>,
     pub commands: BTreeMap<i32, Vec<String>>,
+    pub command_kinds: BTreeMap<i32, Vec<i64>>,
     pub enemies: BTreeMap<i32, String>,
     pub skills: BTreeMap<i32, SkillText>,
 }
@@ -229,13 +230,22 @@ pub fn model(db: &Db, request: &ModelRequest) -> Result<Model> {
         item_map_skill.push(h.unwrap_or(0));
     }
     let skills: Vec<i32> = skills.into_iter().collect();
-    // The ones leveling up teaches past the starting level —`SetLevel`'s,
-    // clamped to the actor's range—, whose whole name the victory says.
-    let mut taught = BTreeSet::new();
+    // The ones leveling up teaches —`SetLevel`'s, clamped to the actor's
+    // range—, whose whole name the level-up line says. Not only past the
+    // starting level, which is all a victory reaches: `ChangeLevel` and
+    // `ChangeExp` can take an actor below it and back up, and a skill
+    // forgotten on the way is learned and named again. Only level 1 is
+    // never reached going up. The victory checks its line only with the
+    // ones it can say, past the starting level.
+    let (mut taught, mut taught_in_victory) = (BTreeSet::new(), BTreeSet::new());
     for &(a, h) in &pairs {
         if let (true, Some(actor)) = (actors.contains(&a), db.actors.get(&a)) {
-            if rules::level_learned(actor, h) > rm2k_rules::actor::initial_level(actor) {
+            let level = rules::level_learned(actor, h);
+            if level > 1 {
                 taught.insert(h);
+            }
+            if level > rm2k_rules::actor::initial_level(actor) {
+                taught_in_victory.insert(h);
             }
         }
     }
@@ -416,7 +426,7 @@ pub fn model(db: &Db, request: &ModelRequest) -> Result<Model> {
         .map(|a| a.name.clone())
         .collect();
     let mut taught_names = Vec::new();
-    for &h in &taught {
+    for &h in &taught_in_victory {
         taught_names.push(db.skill(h)?.name.clone());
     }
     screen::check_victory(
@@ -450,10 +460,16 @@ pub fn model(db: &Db, request: &ModelRequest) -> Result<Model> {
     // skill one alone until 2026-10-20, which is why it has its own entry.
     let mut skill_commands = BTreeMap::new();
     let mut actor_commands = BTreeMap::new();
+    let mut command_kinds = BTreeMap::new();
     for &a in &actors {
         let names = rules::command_names(db, a)?.map(|n| screen::command_text(&n));
         skill_commands.insert(a, names[screen::BA_COMMAND_SKILL as usize].clone());
-        actor_commands.insert(a, names.to_vec());
+        let rows = rules::actor_commands(db, a)?;
+        actor_commands.insert(
+            a,
+            rows.iter().map(|(_, n)| screen::command_text(n)).collect(),
+        );
+        command_kinds.insert(a, rows.iter().map(|&(k, _)| k).collect());
     }
     Ok(Model {
         layout: screen::layout(),
@@ -475,6 +491,7 @@ pub fn model(db: &Db, request: &ModelRequest) -> Result<Model> {
             dead: screen::dead_text(db)?,
             skill_commands,
             commands: actor_commands,
+            command_kinds,
             enemies: enemy_names,
             skills: skill_texts,
         },

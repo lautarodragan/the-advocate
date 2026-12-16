@@ -69,6 +69,11 @@ pub struct Db {
     /// [`crate::rules::command_names`]. Empty in a 2000 game, whose
     /// database has none.
     pub battle_commands: BTreeMap<i32, BattleCommand>,
+    /// RPG Maker 2003's pause menu: its commands, in order —`System.
+    /// menu_commands`, 1 Item, 2 Skill, 3 Equipment, 4 Save, 5 Status, 6
+    /// Row, 7 Order, 8 Wait—, with Quit always after them. `None` in a 2000
+    /// game, whose menu is fixed.
+    pub menu_commands: Option<Vec<i16>>,
     /// The terrains, by id. Not the battle's: the map's step reads their
     /// `damage`, and the emission writes it next to the items' tables —see
     /// `terrain_damage` in the mapdata stage's `emit.rs`—. The battle takes
@@ -112,7 +117,9 @@ impl Db {
         } else {
             Vec::new()
         };
-        let is_2003 = dump.section::<System>("system").map_err(answer)?.ldb_id == 2003;
+        let system = dump.section::<System>("system").map_err(answer)?;
+        let is_2003 = system.ldb_id == 2003;
+        let menu_commands = is_2003.then_some(system.menu_commands);
         let battle_commands = if is_2003 {
             dump.section::<BattleCommands>("battlecommands")
                 .map_err(answer)?
@@ -134,6 +141,7 @@ impl Db {
             terms: dump.section("terms").map_err(answer)?,
             is_2003,
             battle_commands: by_id(battle_commands, |c: &BattleCommand| c.id),
+            menu_commands,
             terrains: by_id(dump.section("terrains").map_err(answer)?, |t: &Terrain| {
                 t.id
             }),

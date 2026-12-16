@@ -555,7 +555,8 @@ label = "Party"
 cases = ["inventory", "gold", "sprite-actor-crosses", "equipment-and-skills",
          "unequip-everything", "experience-and-level", "level-with-message",
          "level-with-message-written", "experience-of-party-with-message",
-         "change-hp"]
+         "change-hp", "party-medicine", "shield-over-two-hands",
+         "level-relearned"]
 # The party's faces on the pause menu and the slot screen: more actors with
 # a face than the menu's bank held. A group of its own and the last, so
 # that no case before it changes its tester event —see `tester_paths`—.

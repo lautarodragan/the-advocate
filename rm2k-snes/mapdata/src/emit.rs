@@ -2386,6 +2386,49 @@ fn full_screens_section(out: &mut Inc, r: &Emit) -> Result<()> {
     Ok(())
 }
 
+/// Where the custom menus go in [`menu_order`].
+pub const MENU_ORDER_CUSTOM: i64 = 0xFE;
+/// What ends [`menu_order`].
+pub const MENU_ORDER_END: i64 = 0xFF;
+
+/// The pause menu's column, as `menu_rows_build` in `custom_menu.s` walks
+/// it: the console's commands —`n` gives the layout's `MENU_ITEMS` and
+/// siblings—, [`MENU_ORDER_CUSTOM`] where the custom menus go, and
+/// [`MENU_ORDER_END`].
+///
+/// RPG Maker 2000's column is fixed: Item, Skill, Equipment, Save, Quit.
+/// RPG Maker 2003's is the game's `System.menu_commands`, with Quit always
+/// after them, as easyrpg's `Scene_Menu::CreateCommandWindow` builds it.
+/// Of its commands the console has the first four; Status (5), Row (6),
+/// Order (7) and Wait (8) have no screen here and are left out. The custom
+/// menus, the console's own, go before Save, or before Quit with no Save.
+pub fn menu_order(commands: Option<&[i16]>, n: impl Fn(&str) -> i64) -> Vec<i64> {
+    let (items, skill, equipment, save, end) = (
+        n("MENU_ITEMS"),
+        n("MENU_SKILL"),
+        n("MENU_EQUIPMENT"),
+        n("MENU_SAVE"),
+        n("MENU_END"),
+    );
+    let mut order: Vec<i64> = match commands {
+        None => vec![items, skill, equipment, save],
+        Some(commands) => commands
+            .iter()
+            .filter_map(|&c| match c {
+                1 => Some(items),
+                2 => Some(skill),
+                3 => Some(equipment),
+                4 => Some(save),
+                _ => None,
+            })
+            .collect(),
+    };
+    let at = order.iter().position(|&c| c == save).unwrap_or(order.len());
+    order.insert(at, MENU_ORDER_CUSTOM);
+    order.extend([end, MENU_ORDER_END]);
+    order
+}
+
 /// What goes after the full screens: the slots screen, the menus and the
 /// text screens, the equipment, the battle, the troops and the scene, and
 /// the tables of bank 0.
@@ -2919,15 +2962,18 @@ impl Rest<'_> {
         // new one, after every other for the same reason as the result
         // terms'.
         let mut command_text = HashMap::new();
+        let mut command_kind = HashMap::new();
         for &a in &r.actors {
             let mut row = Vec::new();
-            for (slot, name) in by_number(&mtexts.commands, a, "actor")?.iter().enumerate() {
+            let kinds = by_number(&mtexts.command_kinds, a, "actor")?;
+            for (&kind, name) in kinds.iter().zip(by_number(&mtexts.commands, a, "actor")?) {
                 let name = plain(&shown, name);
-                // The skill command is the one `skill_commands` gave this
-                // actor, its own text since before the other four.
+                // A 2000 game's skill command is the one `skill_commands`
+                // gave this actor, its own text since before the other
+                // four; a 2003 game's rows each say their own.
                 let own = skill_command_text
                     .get(&a)
-                    .filter(|_| BA_COMMAND_TERMS[slot] == "skill");
+                    .filter(|_| !db.is_2003 && BA_COMMAND_TERMS[kind as usize] == "skill");
                 let k = match own.or_else(|| command_texts.get(&name)) {
                     Some(&k) => k,
                     None => {
@@ -2939,6 +2985,7 @@ impl Rest<'_> {
                 row.push(k);
             }
             command_text.insert(a, row);
+            command_kind.insert(a, kinds.clone());
         }
         let item_texts = if texts.data.is_empty() {
             vec![0]
@@ -3169,6 +3216,12 @@ impl Rest<'_> {
         let target = &screens.target;
         let compact = &target.compact;
         let bg1_cell = |row: i64, col: i64| t.n("TARGET_MAP") + row * 32 + col;
+        // The commands of the column, in order, as `menu_rows_build` walks
+        // them: RPG Maker 2003's are the game's.
+        out.bytes(
+            "menu_cmd_order",
+            menu_order(db.menu_commands.as_deref(), |n| t.n(n)),
+        );
         let cmd_at = compact.menu_cmd_at;
         out.words(
             "menu_cursor_vram",
@@ -3446,6 +3499,7 @@ impl Rest<'_> {
                 skill_msg1_text,
                 skill_msg2_text,
                 command_text,
+                command_kind,
                 state_affected_text,
                 state_recovery_text,
                 state_actor_text,
@@ -3484,8 +3538,10 @@ struct ItemTexts<'a> {
     whole_skill_text: HashMap<i64, i64>,
     skill_msg1_text: HashMap<i64, i64>,
     skill_msg2_text: HashMap<i64, i64>,
-    /// Per actor, its commands' texts, in `BA_COMMANDS`' order.
+    /// Per actor, its command window's rows, top to bottom: their texts,
+    /// and what each does as an index of `BA_COMMANDS`.
     command_text: HashMap<i64, Vec<i64>>,
+    command_kind: HashMap<i64, Vec<i64>>,
     state_affected_text: Vec<i64>,
     state_recovery_text: Vec<i64>,
     state_actor_text: Vec<i64>,
@@ -4048,7 +4104,8 @@ impl Rest<'_> {
             "item_heal_sp",
             per_item(&|i| i64::from(i.recover_sp).min(0xFFFF))?,
         );
-        // The `MED_*` bits of the runtime. A material is only what it is
+        // The `MED_*` bits of the runtime —`entire_party` is `MED_PARTY`, which
+        // only the menu reads—. A material is only what it is
         // —the editor keeps the fields of the type it had before, and RM2k
         // reads none of them for one—.
         out.bytes(
@@ -4063,6 +4120,7 @@ impl Rest<'_> {
                     } else {
                         0
                     }
+                    | if i.entire_party { 4 } else { 0 }
             })?,
         );
         // How many uses spend one of the item, `uses`, which the runtime
@@ -4321,8 +4379,13 @@ impl Rest<'_> {
         );
         // --- the battle: each actor's max HP and SP at its level.
         out.push_str(".segment \"RODATA\"\n");
+        // `GetBaseMaxHp` clamps to 1 and up: an actor whose database
+        // entry has no HP curve starts with 1, as `level_param` gives it.
         let hp: Vec<i64> = (0..n_actors)
-            .map(|a| Ok(param(a, "maxhp")? & 0xFFFF))
+            .map(|a| match actor(a) {
+                Some(_) => Ok(param(a, "maxhp")?.max(1) & 0xFFFF),
+                None => Ok(0),
+            })
             .collect::<Result<_>>()?;
         out.words("actor_hpmax", hp);
         let sp: Vec<i64> = (0..n_actors)
@@ -4638,14 +4701,17 @@ impl Rest<'_> {
                 rom_skills.len()
             )));
         }
-        // Five words per actor, its commands' texts —`ba_commands` in the
-        // runtime's battle_skills.s—; `$FFFF` for an actor the cartridge
-        // does not carry.
+        // Five words per actor, the texts of its command window's rows
+        // —`ba_commands` in the runtime's battle_skills.s—; `$FFFF` for a
+        // row it does not have and for an actor the cartridge does not
+        // carry.
+        let rows = BA_COMMAND_TERMS.len();
         out.words(
             "actor_command_txt",
-            hex4((0..n_actors).flat_map(|a| match x.command_text.get(&a) {
-                Some(row) => row.clone(),
-                None => vec![0xFFFF; BA_COMMAND_TERMS.len()],
+            hex4((0..n_actors).flat_map(|a| {
+                let mut row = x.command_text.get(&a).cloned().unwrap_or_default();
+                row.resize(rows, 0xFFFF);
+                row
             })),
         );
         // And their commands' battle command ids, five bytes per actor, as
@@ -4692,6 +4758,37 @@ impl Rest<'_> {
             }
         }
         out.bytes("actor_command_id", command_ids);
+        // And what each row does, eight bytes per actor so the index is
+        // shifts —`ba_kind_of`—, $FF past its last; and how many rows it
+        // has, in a battle that can be escaped from and in one that cannot.
+        // In the second **a 2000 game leaves the escape out**, which is the
+        // last of its five, and a 2003 one shows it in grey, as
+        // `SetBattleCommandsDisable` does: `ba_commands`.
+        let kinds_of = |a: i64| x.command_kind.get(&a).cloned().unwrap_or_default();
+        out.bytes(
+            "actor_command_kind",
+            (0..n_actors).flat_map(|a| {
+                let mut row = kinds_of(a);
+                row.resize(8, 0xFF);
+                row
+            }),
+        );
+        out.bytes(
+            "actor_command_n",
+            (0..n_actors).map(|a| kinds_of(a).len() as i64),
+        );
+        let escape = BA_COMMAND_TERMS
+            .iter()
+            .position(|&t| t == "escape")
+            .unwrap_or(0) as i64;
+        out.bytes(
+            "actor_command_n_stuck",
+            (0..n_actors).map(|a| {
+                let kinds = kinds_of(a);
+                let hidden = !db.is_2003 && kinds.last() == Some(&escape);
+                kinds.len() as i64 - i64::from(hidden)
+            }),
+        );
         // The troops some battle asks for, by their RM2k number, and their
         // members.
         let used: Vec<i64> = r
@@ -5402,6 +5499,46 @@ fn timer_and_case(out: &mut Inc, r: &Emit) {
     if let Some(switch) = r.test_switch {
         out.line("");
         out.constant("TEST_SWITCH", switch);
+    }
+}
+
+#[cfg(test)]
+mod menu_order_tests {
+    use super::*;
+
+    fn n(name: &str) -> i64 {
+        [
+            "MENU_ITEMS",
+            "MENU_SKILL",
+            "MENU_EQUIPMENT",
+            "MENU_SAVE",
+            "MENU_END",
+        ]
+        .iter()
+        .position(|&m| m == name)
+        .unwrap() as i64
+    }
+
+    const C: i64 = MENU_ORDER_CUSTOM;
+    const E: i64 = MENU_ORDER_END;
+
+    #[test]
+    fn rpg_maker_2000_s_column_is_fixed() {
+        assert_eq!(menu_order(None, n), [0, 1, 2, C, 3, 4, E]);
+    }
+
+    #[test]
+    fn rpg_maker_2003_s_column_is_the_game_s() {
+        // LISA: The First's, Item alone; Quit always after.
+        assert_eq!(menu_order(Some(&[1]), n), [0, C, 4, E]);
+        // Zounds': Item, Skill, Equipment, Status, Wait, Save. Status and
+        // Wait have no screen here.
+        assert_eq!(
+            menu_order(Some(&[1, 2, 3, 5, 8, 4]), n),
+            [0, 1, 2, C, 3, 4, E]
+        );
+        // In the game's order.
+        assert_eq!(menu_order(Some(&[4, 3, 1]), n), [C, 3, 2, 0, 4, E]);
     }
 }
 

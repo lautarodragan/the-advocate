@@ -11,6 +11,7 @@ use crate::db::{
     self, Db, ITEM_MEDICINE, ITEM_SPECIAL, SKILL_ESCAPE, SKILL_NORMAL, SKILL_SWITCH, SKILL_TELEPORT,
 };
 use crate::fail::{Bad, Result};
+use crate::screen;
 use ditto::schema::{Actor, Item, Skill};
 use rm2k_rules::actor;
 
@@ -150,9 +151,9 @@ const COMMAND_TYPES: [i32; 5] = [0, 1, 3, 4, 5];
 /// does the same —by `type`—: Kazar's item one is "Tirar-Usar" and Unamë's
 /// "Objeto". One the actor's list lacks takes the database's first of that
 /// type —Zounds' actors escape with a special command, 9, and the escape
-/// is 5, "Escapar"—, and one the database lacks too, the 2000 rule. **The
-/// order and the presence are still the console's**: see "A 2003 game's
-/// battle commands" in the book's divergences.
+/// is 5, "Escapar"—, and one the database lacks too, the 2000 rule. The
+/// window's rows are [`actor_commands`]: in a 2003 game these names are
+/// what the skill list's title and the party line's widths go by.
 pub fn command_names(db: &Db, actor: i32) -> Result<[String; 5]> {
     let t = &db.terms;
     let mut names = [
@@ -181,28 +182,84 @@ pub fn command_names(db: &Db, actor: i32) -> Result<[String; 5]> {
     Ok(names)
 }
 
-/// The ids of the battle commands that do what each of the console's
-/// commands does, in [`crate::screen::BA_COMMANDS`]' order, as
-/// [`command_names`] finds them in a 2003 game: the actor's own first, then
-/// the database's; 0 where there is none, and all 0 in a 2000 game. What a
-/// troop page's "the actor uses command N" compares —`GetLastBattleAction`,
-/// which `Scene_Battle` sets to the chosen command's `ID`—.
+/// What the console's battle does for each `lcf::rpg::BattleCommand::Type`
+/// of a 2003 game, as one of [`crate::screen::BA_COMMANDS`]: attack, skill,
+/// subskill, defense, item, escape and special. **Two stand in**: a
+/// subskill command, which RM2k3 limits to the skills of its set, opens the
+/// whole skill list —no game ported carries one—, and a special one, which
+/// does nothing by itself and only runs the troop pages that look for it
+/// (`command_actor`), escapes as the console's escape does —Zounds' escape
+/// is one, and the console runs no such pages yet: see
+/// `troop-pages-on-an-actor-s-command-never-run` in the tasks—.
+const KIND_OF_TYPE: [i64; 7] = [
+    screen::BA_COMMAND_ATTACK,
+    screen::BA_COMMAND_SKILL,
+    screen::BA_COMMAND_SKILL,
+    screen::BA_COMMAND_DEFEND,
+    screen::BA_COMMAND_USE,
+    screen::BA_COMMAND_ESCAPE,
+    screen::BA_COMMAND_ESCAPE,
+];
+
+/// The rows of the actor's command window, top to bottom: what each does
+/// —one of [`crate::screen::BA_COMMANDS`]— and what it is called,
+/// untrimmed.
+///
+/// A 2000 game's are always the console's five, named by
+/// [`command_names`]. **A 2003 game's are the actor's own list**, in its
+/// order and with only what it carries —easyrpg's
+/// `Game_Actor::GetBattleCommands`, which leaves out the row command, `0`,
+/// and the empty slots, `-1`—, each named by its `name`: Zounds' Unamë uses
+/// items before defending, and Bandurion cannot escape. At most
+/// [`crate::screen::BA_BAND_LINES`], what the window holds.
+pub fn actor_commands(db: &Db, actor: i32) -> Result<Vec<(i64, String)>> {
+    if !db.is_2003 {
+        let names = command_names(db, actor)?;
+        return Ok((0..).zip(names).collect());
+    }
+    Ok(db
+        .actor(actor)?
+        .battle_commands
+        .iter()
+        .filter(|&&id| id > 0)
+        .filter_map(|id| db.battle_commands.get(id))
+        .filter_map(|c| {
+            let ty = usize::try_from(c.r#type.to_i32()).ok()?;
+            Some((*KIND_OF_TYPE.get(ty)?, c.name.clone()))
+        })
+        .take(screen::BA_BAND_LINES as usize)
+        .collect())
+}
+
+/// The id of the battle command each of the console's commands stands
+/// for, in [`crate::screen::BA_COMMANDS`]' order, as [`actor_commands`]
+/// gives the actor's rows in a 2003 game: the first of its own commands of
+/// that kind, 0 where it has none, and all 0 in a 2000 game. What a troop
+/// page's "the actor uses command N" compares —`GetLastBattleAction`, which
+/// `Scene_Battle` sets to the chosen command's `ID`—. Two rows of one kind
+/// —a skill and a subskill command— answer the first one's id.
 pub fn command_ids(db: &Db, actor: i32) -> Result<[i32; 5]> {
     let mut ids = [0; 5];
     if !db.is_2003 {
         return Ok(ids);
     }
-    let own = &db.actor(actor)?.battle_commands;
-    let first_of = |ty: i32, ids: &mut dyn Iterator<Item = i32>| {
-        ids.filter_map(|id| db.battle_commands.get(&id).map(|c| (id, c)))
-            .find(|(_, c)| c.r#type.to_i32() == ty && !c.name.trim().is_empty())
-            .map(|(id, _)| id)
-    };
-    for (id, &ty) in ids.iter_mut().zip(&COMMAND_TYPES) {
-        if let Some(found) = first_of(ty, &mut own.iter().copied())
-            .or_else(|| first_of(ty, &mut db.battle_commands.keys().copied()))
-        {
-            *id = found;
+    for &id in db
+        .actor(actor)?
+        .battle_commands
+        .iter()
+        .filter(|&&id| id > 0)
+    {
+        let Some(c) = db.battle_commands.get(&id) else {
+            continue;
+        };
+        let Some(&kind) = usize::try_from(c.r#type.to_i32())
+            .ok()
+            .and_then(|ty| KIND_OF_TYPE.get(ty))
+        else {
+            continue;
+        };
+        if ids[kind as usize] == 0 {
+            ids[kind as usize] = id;
         }
     }
     Ok(ids)

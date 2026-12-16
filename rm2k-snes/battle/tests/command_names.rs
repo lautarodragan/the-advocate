@@ -8,7 +8,7 @@
 
 use ditto::schema::{BattleCommand, BattleCommandType};
 use rm2k_snes_battle::db::Db;
-use rm2k_snes_battle::rules::command_names;
+use rm2k_snes_battle::rules::{actor_commands, command_names};
 use std::path::Path;
 
 fn db() -> Db {
@@ -96,4 +96,41 @@ fn what_the_database_lacks_is_the_2000_term() {
     let mut db = zounds_like();
     db.battle_commands.retain(|_, c| c.r#type.to_i32() != 5);
     assert_eq!(command_names(&db, 1).unwrap()[4], "   Run away now");
+}
+
+#[test]
+fn a_2000_actor_s_window_is_the_console_s_five() {
+    let db = db();
+    let rows = actor_commands(&db, 1).unwrap();
+    assert_eq!(
+        rows.iter().map(|r| r.0).collect::<Vec<_>>(),
+        [0, 1, 2, 3, 4]
+    );
+    assert_eq!(rows[1].1, "Arts1");
+}
+
+#[test]
+fn a_2003_actor_s_window_is_its_own_list_in_its_order() {
+    let mut db = zounds_like();
+    // Bandurion: no escape.
+    db.actors.get_mut(&3).unwrap().battle_commands = vec![1, 2, 4, 3, 0, -1, -1];
+    let rows = |a| actor_commands(&db, a).unwrap();
+    // Unamë uses items before defending, and the row command, `0`, is
+    // not shown; the special escape escapes.
+    assert_eq!(
+        rows(1),
+        [
+            (0, "Atacar"),
+            (1, "Técnica"),
+            (3, "Objeto"),
+            (2, "Defender"),
+            (4, "Escapar")
+        ]
+        .map(|(k, n)| (k, n.to_string()))
+    );
+    assert_eq!(rows(2)[2], (3, "Tirar-Usar".to_string()));
+    assert_eq!(
+        rows(3).iter().map(|r| r.0).collect::<Vec<_>>(),
+        [0, 1, 3, 2]
+    );
 }

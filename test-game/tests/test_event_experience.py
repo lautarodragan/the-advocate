@@ -22,6 +22,11 @@ looked at:
   says the level and Firestorm, learned at 9. `level-with-message-written`
   says the same two lines with a `ShowMessage`: both windows have to be the
   same image.
+* `level-relearned`: Kael, who starts at 5, forgets Weaken —which his
+  table teaches at 3—, drops to level 1 and goes up two levels with the
+  message, which names Weaken again: `LearnLevelSkills`. Until 2026-12-15
+  the line said " learned!" with no name, because the cartridge carried
+  only the names a victory can say, past the starting level.
 * `experience-of-party-with-message`: three levels off the party, and 200
   experience with the message: one page per actor that levels up, which is
   RM2k's `PushPageEnd`.
@@ -38,6 +43,7 @@ import experience
 import rules
 
 KAEL, MIRA, TOBB = 7, 8, 9
+WEAKEN = 9
 WENT_ON = 2311
 
 
@@ -215,6 +221,18 @@ def test_the_level_up_message_says_the_level_and_what_was_learned(core):
     assert pages(sess) == by_fours(expected["lines"])
     assert exp_and_level(sess, MIRA) == (expected["exp"], expected["level"])
     assert skills(sess, MIRA) == expected["skills"]
+
+
+def test_a_skill_learned_again_below_the_start_is_named(core):
+    start = at_start(KAEL)
+    forgot = dict(start, skills=[h for h in start["skills"] if h != WEAKEN])
+    expected = change(KAEL, change(KAEL, forgot, exp_by=-999999), levels_by=2)
+    assert expected["level"] == 3 and len(expected["lines"]) == 2, (
+        "the case counts on Kael learning Weaken again at 3, and RM2k says %s"
+        % expected["lines"])
+    sess = playing(core, "level-relearned")
+    assert pages(sess) == by_fours(expected["lines"])
+    assert skills(sess, KAEL) == expected["skills"]
 
 
 def window(sess):

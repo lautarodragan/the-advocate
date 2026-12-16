@@ -103,6 +103,8 @@ pub(super) fn header(
     let slot_level_digits = t.n("LEVEL_DIGITS");
     let slot_level_ofs =
         (t.n("LEVEL_ROW") - t.n("NAME_ROW")) * 32 + t.n("LEVEL_COL") - t.n("NAME_COL");
+    let slot_hp_digits = t.n("HP_DIGITS");
+    let slot_hp_ofs = t.n("HP_COL") - t.n("LEVEL_COL");
     let glyph_digit_0 = (i64::from(b'0') - t.n("ITEM_FIRST_CHAR")) * 4;
     let slot_actors_n = slots
         .faces
@@ -531,6 +533,10 @@ SLOT_TEXT_MAX       = {slot_text_max}
 SLOT_LEVEL_DIGITS = {slot_level_digits}
 ; How many cells from the name the first digit of the level falls.
 SLOT_LEVEL_OFS      = {slot_level_ofs}
+; And the leader's HP, on the level's line: how many cells after the
+; level's first digit its first one falls, and how many.
+SLOT_HP_OFS         = {slot_hp_ofs}
+SLOT_HP_DIGITS      = {slot_hp_digits}
 ; And where digit 0 starts inside `slot_glyph_cells`, which is
 ; indexed by character: it is where the gold and the HP get their
 ; digits from.

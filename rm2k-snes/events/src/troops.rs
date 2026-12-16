@@ -192,6 +192,27 @@ impl Trigger {
     }
 }
 
+/// Whether RM2k never runs the page because it looks at nothing: none of its
+/// condition's flags is set, RPG Maker 2003's included.
+/// `Game_Interpreter_Battle::AreConditionsMet`, in easyrpg-player, returns
+/// false at once for such a page —"Pages without trigger are never run"—.
+/// It is the default page every troop carries, and it is not a trigger the
+/// ROM cannot look at: [`trigger`] gives None for both, and the culprits
+/// report tells them apart with this.
+pub(crate) fn never_runs(page: &TroopPage) -> bool {
+    let f = &page.condition.flags;
+    !(f.switch_a
+        || f.switch_b
+        || f.variable
+        || f.turn
+        || f.turn_enemy
+        || f.turn_actor
+        || f.fatigue
+        || f.enemy_hp
+        || f.actor_hp
+        || f.command_actor)
+}
+
 /// A troop page's `Trigger`, or None if it looks at something the ROM does
 /// not know how to look at, or at nothing —then it never runs—.
 ///

@@ -1230,18 +1230,53 @@ bars_set:
     jmp ba_party
 .endproc
 
-; How many commands this battle has: the five, or four without Escape in
-; one that cannot be escaped from —see `BA_CAN_FLEE`—. In A8.
-.assert BA_COMMAND_ESCAPE = BA_COMMANDS_N - 1, error, "Escape is the last command: ba_commands_n leaves it out by counting one less"
+; How many rows the command window of the actor giving commands has: its
+; `actor_command_n`, or in a battle that cannot be escaped from —see
+; `BA_CAN_FLEE`— its `actor_command_n_stuck`, which in a 2000 game leaves the
+; escape out. In A8; clobbers X.
 .proc ba_commands_n
 .a8
 .i16
+    jsr ba_actor_ldb
+    jsr ba_ax
     lda BA_CAN_FLEE
     beq without
-    lda #BA_COMMANDS_N
+    lda f:actor_command_n, x
     rts
 without:
-    lda #(BA_COMMANDS_N - 1)
+    lda f:actor_command_n_stuck, x
+    rts
+.endproc
+
+; What the command on row `BA_COMMAND` of the window does —`BA_COMMAND_*`—,
+; and `ba_kind_of` of the row in A: since 2026-12-15 **the window is the
+; actor's own list**, so a row is not a command; a 2000 game's are always
+; the five in `BA_COMMANDS`' order. `actor_command_kind`, eight per actor.
+; A8; keeps X and Y.
+.proc ba_command_kind
+.a8
+.i16
+    lda BA_COMMAND
+.endproc
+.proc ba_kind_of
+.a8
+.i16
+    phx
+    pha                         ; the row, under eight
+    jsr ba_actor_ldb
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    asl a
+    asl a
+    sep #$20
+.a8
+    ora 1, s                    ; the row: the actor times eight has none
+    tax                         ; all sixteen bits, with a 16-bit X
+    pla
+    lda f:actor_command_kind, x
+    plx
     rts
 .endproc
 
@@ -1271,12 +1306,24 @@ has_command:
     cmp #BA_M_COMMAND
     bne in_gray
     lda BA_S0
+    jsr ba_kind_of
     jsr ba_ax
     lda f:ba_command_gray, x
     bne in_gray
+    ; An escape in a battle that cannot be escaped from, which only a 2003
+    ; game shows —see `ba_commands_n`—, in gray as `SetBattleCommandsDisable`
+    ; leaves it.
+    lda BA_S0
+    jsr ba_kind_of
+    cmp #BA_COMMAND_ESCAPE
+    bne not_stuck
+    lda BA_CAN_FLEE
+    beq in_gray
+not_stuck:
     ; And the skill command of an actor who knows none —Talan, who is level
     ; 1— also goes in gray, like the pause menu with what leads nowhere.
     lda BA_S0
+    jsr ba_kind_of
     cmp #BA_COMMAND_SKILL
     bne no_gray_command
     jsr ba_skill_list           ; what it knows now: see `FAR_SKILL`
@@ -1300,12 +1347,13 @@ sets_variant:
     lda #BA_COMMAND_CELLS
     sta comp_dup + 3
     ; **Each actor's commands are its own**, five words per actor in
-    ; `actor_command_txt`, by actor number: the second says the `skill_name`
-    ; of the actor giving commands —"AgentTrain", "Telepathy", "Slicing"—,
-    ; which is `Game_Actor::GetSkillName`, and a 2003 game names all five
-    ; from each actor's battle commands —Zounds' Kazar uses items with
-    ; "Tirar-Usar"—: see `command_names` in rm2k-snes-battle's rules. Until
-    ; 2026-10-20 the other four came from a fixed table.
+    ; `actor_command_txt`, by actor number and row: a 2000 game's skill one
+    ; says the `skill_name` of the actor giving commands —"AgentTrain",
+    ; "Telepathy", "Slicing"—, which is `Game_Actor::GetSkillName`, and a
+    ; 2003 game's rows are each actor's battle commands, in its list's
+    ; order —Zounds' Kazar uses items with "Tirar-Usar"—: see
+    ; `actor_commands` in rm2k-snes-battle's rules and `ba_command_kind`.
+    ; Until 2026-10-20 the other four came from a fixed table.
     ;
     ; **Two bytes wide**, like `enemy_txt`: a text index does not fit in
     ; one. With the 29 maps of `abl` the battle texts start at 273, so the

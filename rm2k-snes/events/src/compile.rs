@@ -3629,9 +3629,10 @@ const ACT_STATE: u8 = 0x08;
 const ACT_TAKE: u8 = 0x10;
 /// With `ACT_EQUIP`, OP_ACTOR's amount is the item with its slot on top.
 const EQUIP_SLOT_SHIFT: i64 = 13;
-/// The item types that equip, which are their slot plus one: the weapon, and
-/// armor to accessory, which have none of the weapon's business.
+/// The item types that equip, which are their slot plus one: the weapon, the
+/// shield, and armor to accessory, which have none of the weapon's business.
 const EQUIP_WEAPON: i64 = 1;
+const EQUIP_SHIELD: i64 = 2;
 const EQUIP_ARMOR: i64 = 3;
 const EQUIP_ACCESSORY: i64 = 5;
 /// The shield's slot, the second, for OP_EQUIPMENT.
@@ -5296,8 +5297,13 @@ fn command(
             // hold a shield, so the business is only "a two-handed weapon
             // takes the shield off", and whether the weapon is two-handed is
             // known here. That is a second command, OP_EQUIPMENT on the shield,
-            // which is the `ChangeEquipment(Shield, 0)` RM2k does. The shield,
-            // and any weapon on an actor with two, still do not compile.
+            // which is the `ChangeEquipment(Shield, 0)` RM2k does. **The
+            // shield, and a weapon on an actor with two**, compile since
+            // 2026-12-15 to OP_EQUIP_HANDS, which does that business in the
+            // ROM —a weapon to the second hand when it fits there, and the
+            // other hand emptied when a two-handed weapon is in either—; a
+            // shield on an actor with two weapons is skipped, as
+            // `CommandChangeEquipment` does.
             if n < 4 {
                 return cannot();
             }
@@ -5310,13 +5316,21 @@ fn command(
                     return cannot();
                 };
                 let kind = *kind as i64;
-                let weapon = kind == EQUIP_WEAPON
-                    && actor != 0
-                    && !ctx.game.two_weapons.contains(&(actor as i32));
-                if !(weapon || (EQUIP_ARMOR..=EQUIP_ACCESSORY).contains(&kind))
+                let two_weapons = ctx.game.two_weapons.contains(&(actor as i32));
+                let weapon = kind == EQUIP_WEAPON && actor != 0 && !two_weapons;
+                // The shield, and a weapon on an actor with two: the hands
+                // are settled at run time, `OP_EQUIP_HANDS`.
+                let hands =
+                    actor != 0 && ((kind == EQUIP_WEAPON && two_weapons) || kind == EQUIP_SHIELD);
+                if !(weapon || hands || (EQUIP_ARMOR..=EQUIP_ACCESSORY).contains(&kind))
                     || !(1..ITEMS_N).contains(&q(4))
                 {
                     return cannot();
+                }
+                // A shield on an actor with two weapons: `CommandChangeEquipment`
+                // skips it, `continue`.
+                if kind == EQUIP_SHIELD && two_weapons {
+                    return Ok(vec![]);
                 }
                 // An `actor_set` shorter than the actor's number says yes:
                 // RPG_RT does not store the trailing ones, and `IsItemUsable`
@@ -5325,6 +5339,11 @@ fn command(
                     return Ok(vec![]);
                 }
                 let slot = kind - 1;
+                if hands {
+                    let mut out = vec![OP_EQUIP_HANDS, actor];
+                    out.extend(word(q(4) | slot << EQUIP_SLOT_SHIFT)?);
+                    return Ok(out);
+                }
                 let mut out = vec![OP_ACTOR, actor, ACT_EQUIP];
                 out.extend(word(q(4) | slot << EQUIP_SLOT_SHIFT)?);
                 if weapon && ctx.game.two_handed.contains(&(q(4) as i32)) {
@@ -11353,12 +11372,23 @@ mod tests {
                 OP_DONE
             ]
         );
-        game.two_weapons.insert(14);
-        assert!(equip(&game, 200).is_none());
-        game.two_weapons.clear();
-        // A shield does not compile; one the actor cannot use does nothing.
+        // On an actor with two weapons the hands are the ROM's,
+        // OP_EQUIP_HANDS; a shield there is skipped, as
+        // `CommandChangeEquipment` does.
         game.items.insert(201, (2, vec![true; 25]));
-        assert!(equip(&game, 201).is_none());
+        game.two_weapons.insert(14);
+        assert_eq!(
+            equip(&game, 200).unwrap(),
+            [OP_EQUIP_HANDS, 14, 200, 0, OP_DONE]
+        );
+        assert_eq!(equip(&game, 201).unwrap(), [OP_DONE]);
+        game.two_weapons.clear();
+        // A shield goes to the second hand, and the ROM takes a two-handed
+        // weapon off; one the actor cannot use does nothing.
+        assert_eq!(
+            equip(&game, 201).unwrap(),
+            [OP_EQUIP_HANDS, 14, 201, 0x20, OP_DONE]
+        );
         game.items.insert(386, (5, vec![false; 25]));
         assert_eq!(equip(&game, 386).unwrap(), [OP_DONE]);
         // Past the end of its `actor_set`, the actor can use it.
