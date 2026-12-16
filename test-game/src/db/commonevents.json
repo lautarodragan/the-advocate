@@ -333,5 +333,17 @@
     "event_commands": [
       {"code": "ControlSwitches", "parameters": [0, 2026, 2026, 1]}
     ]
+  },
+  {
+    "id": 171,
+    "name": "Leave Question",
+    "trigger": "parallel",
+    "switch_flag": true,
+    "switch_id": 2077,
+    "event_commands": [
+      {"code": "KeyInputProc", "parameters": [88, 1, 0, 0, 1]},
+      {"code": "ShowMessage", "string": "Leave the game?"},
+      {"code": "ControlSwitches", "parameters": [0, 2077, 2077, 1]}
+    ]
   }
 ]
