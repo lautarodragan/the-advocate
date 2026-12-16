@@ -65,6 +65,16 @@ tint_half: .res 1
 ; once, and so it is when the debug screen has it forced off: the game's
 ; goes to `dbg_kept` settled, and there is nothing on screen to fade.
 .proc tint_from_code
+    ; Whether a fade is under way, before this one replaces it: `at_once`
+    ; asks, and it waits on the stack until then.
+    rep #$20
+.a16
+    lda tint_fade_left
+    sep #$20
+.a8
+    ora tint_fade_left + 1
+    ora tint_half
+    pha
     ldx #0
 operands:
     lda [code_ptr], y
@@ -103,9 +113,28 @@ operands:
     sta tint_fade_from + 2
     lda tint_s
     sta tint_fade_from + 3
+    pla                         ; whether one was under way: this one goes on
     rtl
 
 at_once:
+    ; **A tint to the values already in place costs nothing**: RM2k sets the
+    ; same target, and nothing is seen. LISA: The First's map 1 asks for the
+    ; same one on every frame from a parallel page, and rebuilding every
+    ; palette for it took three frames a tick (tasks/a-tint-asked-for-
+    ; again-every-frame-costs-three-frames.md). So the live tint goes on the
+    ; stack, and is compared after `dbg_tint_given`, which may leave the
+    ; screen neutral: forced off, what counts is what is shown. With a fade
+    ; under way it is requested all the same: its palettes may be a half
+    ; behind the values, and the whole build catches them up. A request
+    ; already pending —a load, a panorama, the sandstorm— is not taken back.
+    lda tint_s
+    pha
+    lda tint_b
+    pha
+    lda tint_g
+    pha
+    lda tint_r
+    pha
     stz tint_fade_left
     stz tint_fade_left + 1
     lda tint_fade_to
@@ -122,8 +151,29 @@ at_once:
     ; The tint is not applied here: it is requested, and `event_tint`, after
     ; the interpreter, builds it into the shadow that `flush_video` uploads
     ; in the next vblank. See `op_tint`.
+    lda tint_r
+    cmp 1, s
+    bne changed
+    lda tint_g
+    cmp 2, s
+    bne changed
+    lda tint_b
+    cmp 3, s
+    bne changed
+    lda tint_s
+    cmp 4, s
+    bne changed
+    lda 5, s                    ; a fade under way
+    beq same
+changed:
     lda #1
     sta tint_pending
+same:
+    pla                         ; the live tint, and the fade's flag
+    pla
+    pla
+    pla
+    pla
     rtl
 .endproc
 
