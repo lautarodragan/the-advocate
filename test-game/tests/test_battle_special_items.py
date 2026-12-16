@@ -22,7 +22,7 @@ written to RAM, until 2026-11-30.
 """
 
 from battle import (Fight, Symbols, Turn, check_attacks, fight, fighters_of,
-                    item)
+                    held, item, item_id)
 from play import boot
 import rules
 
@@ -32,7 +32,6 @@ TINKER = 7
 SENTRY_TROOP = 4
 DRAUGHT, FIREBOMB = 15, 16
 # Their places in the list, which goes in item-number order.
-DRAUGHT_PLACE, FIREBOMB_PLACE = 0, 1
 
 
 def skill_of(number):
@@ -116,7 +115,7 @@ def test_a_firebomb_hits_as_its_skill_and_spends_no_sp(core):
     sp = f.combatant_sp(0)
     before = item(sess, FIREBOMB)
     hps = f.hps()
-    f.give_command(("item", FIREBOMB_PLACE, 0))
+    f.give_command(("item", held(FIREBOMB), 0))
     assert item(sess, FIREBOMB) == before - 1, (
         "the item is spent on choosing it, as a medicine")
     f.give_command(("defend",))
@@ -146,7 +145,7 @@ def test_a_draught_heals_an_ally_as_its_skill(core):
     assert f.combatant_hp(1) == 1, "the Tinker leaves Mira at 1 HP"
     sp = f.combatant_sp(0)
     hps = f.hps()
-    f.give_command(("item", DRAUGHT_PLACE, 1))
+    f.give_command(("item", held(DRAUGHT), 1))
     assert item(sess, DRAUGHT) == 0
     f.give_command(("defend",))
     f.give_command(("defend",))

@@ -260,6 +260,11 @@ def in_the_rom(address):
     return 0x400000 + ((bank << 16) | offset)
 
 
+class held(int):
+    """An item by its RM2k number, for `Fight.give_command`: its place is
+    looked up in the battle's list when it opens."""
+
+
 class Fight:
     """The console's battle, driven by hardware frames.
 
@@ -386,7 +391,9 @@ class Fight:
         place in the item list, for a special item that casts its skill
         —its target is the skill's— or a medicine —an actor's place—; the
         cursor on whom starts on the first it can stop on, and `target`
-        counts downs from there.
+        counts downs from there. `k` may be `held(number)`, the item by its
+        RM2k number, whose place is read from the list once it opens: the
+        list carries every held item, the grey ones too.
         """
         self.wait("COMMAND", limit)
         which = what[0]
@@ -408,9 +415,12 @@ class Fight:
             return self
         if which in ("skill", "item"):
             self.wait(which.upper(), limit)
-            for _ in range(what[1]):
+            place = what[1]
+            if isinstance(place, held):
+                place = self.item_place(place)
+            for _ in range(place):
                 self.play_frames("right")
-            assert self.byte("BA_%s_SEL" % which.upper()) == what[1]
+            assert self.byte("BA_%s_SEL" % which.upper()) == place
             self.play_frames()
             if len(what) == 2:
                 # A switch one asks for no target: `Scene_Battle::AssignSkill`

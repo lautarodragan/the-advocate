@@ -223,6 +223,7 @@ def test_the_second_elixir_on_the_same_fallen_does_nothing(core):
         for _ in range(5):
             fight.play_frames("up")
         open_the_list(fight)
+        to_the_item(fight, ELIXIR)
         fight.play_frames()
         assert fight.mode() == "ACTOR"
         assert fight.byte("BA_ITEM_TGT") == 1, (

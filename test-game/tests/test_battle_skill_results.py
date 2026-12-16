@@ -30,7 +30,7 @@ of its cartridge patched so a skill lowered the agility, until 2026-11-30.
 
 from rm2k_snes_harness import golden
 
-from battle import Fight, Symbols, fight, until_it_happens, wrap
+from battle import Fight, Symbols, fight, held, until_it_happens, wrap
 from play import boot
 import rules
 
@@ -166,7 +166,7 @@ def test_fire_bolt_says_its_damage(core):
 
 def test_a_firebomb_says_its_damage_under_the_items_line(core):
     sess, f = at(core, TINKER)
-    f.give_command(("item", 1, 0))
+    f.give_command(("item", held(FIREBOMB), 0))
     f.give_command(("defend",))
     f.give_command(("defend",))
     seen = through_the_turn(sess, f)
@@ -182,7 +182,7 @@ def test_a_draught_says_what_it_recovered_under_the_items_line(core):
     """Kael's Mending Draught on Mira, at 1 HP: the item's line, and what
     it recovered under it, inside Mend's range."""
     sess, f = at(core, TINKER)
-    f.give_command(("item", 0, 1))
+    f.give_command(("item", held(DRAUGHT), 1))
     f.give_command(("defend",))
     f.give_command(("defend",))
     seen = through_the_turn(sess, f)
