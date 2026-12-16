@@ -233,7 +233,14 @@ ready:
     and pad
     and #PAD_B
     beq ready
+    ; A box still being composed is a message too: RPG_RT's `IsMessageActive`
+    ; is already true for a pending one, and `msg_open` comes on only when
+    ; it is whole. It is the parallel that took this same B —it runs before
+    ; the hero, in `map_events`— and answered with a box: LISA's "Exit
+    ; Game?". With `msg_open` alone the menu opened over it, and the box came
+    ; when the menu closed. See the test game's `test_key_cancel_parallel.py`.
     lda msg_open
+    ora msg_state
     bne ready
     lda ev_active
     bne ready
