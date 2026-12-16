@@ -27,7 +27,8 @@
 //! and nothing a page or a route can change: what keeps one still event
 //! from being drawn into its cell keeps it out of a group too —see
 //! [`crate::posed`]—, and so does a route that turns it, a translucent page
-//! or a command of its own that erases it or calls what may. Its commands
+//! or a page that can erase it: an `EraseEvent` of its own or one a call
+//! reaches —[`may_erase`]—. Its commands
 //! may run: a touch page of the trail's stays a touch page. The ones the
 //! console's RAM leaves out are painted with their group, which is all they
 //! were. A group needs one member drawn past its cell —one that fits it is
@@ -44,6 +45,7 @@
 
 use crate::events::{Event, LAYER_BELOW, LAYER_SAME};
 use crate::fail::Result;
+use crate::pieces::{reached, Commons};
 use crate::posed::{Cell, Wants};
 use crate::sheets::Drawer;
 use crate::sprites::npc::Npc;
@@ -53,10 +55,9 @@ use rm2k_rules::chipset::TILE;
 use rm2k_rules::reach::Stander;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// `EraseEvent` and `CallEvent`: a member whose page erases it, or calls
-/// what may, can go away without the others.
+/// `EraseEvent`: a member whose page erases it can go away without the
+/// others.
 const ERASE_EVENT: i32 = 12320;
-const CALL_EVENT: i32 = 12330;
 
 /// The fewest members a group takes: see [`select`].
 pub const MIN_MEMBERS: usize = 2;
@@ -173,14 +174,27 @@ fn fits(m: &Member) -> bool {
 /// A candidate: its page's condition, as the dump has it, and itself.
 type Candidate = (String, Member);
 
+/// Whether running event `e`'s page can erase it: an `EraseEvent` of its
+/// own, or one in what a call among its commands reaches —a common event,
+/// another page, and theirs, [`reached`]—, or a call by a variable, which
+/// reaches what nobody can say. The same rule `posed`'s `always_there` asks
+/// of an event drawn alone since 2026-12-04; until 2026-12-15 any call kept
+/// an event out of a group, as if every call could erase it.
+fn may_erase(events: &[Event], e: usize, commons: &Commons) -> bool {
+    reached(events, e, commons)
+        .is_none_or(|commands| commands.iter().any(|(code, _)| *code == ERASE_EVENT))
+}
+
 /// What `event` draws as a member, or why it is not one. `condition` is
 /// its page's condition, every field of it, as text; `None` for a page
-/// that asks for nothing.
+/// that asks for nothing. `erases`, whether its page can erase it:
+/// [`may_erase`].
 fn candidate(
     drawer: &mut Drawer,
     event: &Event,
     npc: &Npc,
     condition: Option<String>,
+    erases: bool,
 ) -> Result<std::result::Result<(String, Picture, i32), &'static str>> {
     let [page] = event.pages.as_slice() else {
         return Ok(Err("it has more than one page"));
@@ -197,12 +211,8 @@ fn candidate(
     if !matches!(page.layer, LAYER_BELOW | LAYER_SAME) {
         return Ok(Err("a page puts it above the hero"));
     }
-    if page
-        .commands
-        .iter()
-        .any(|(code, _)| matches!(*code, ERASE_EVENT | CALL_EVENT))
-    {
-        return Ok(Err("its page erases it or calls what may"));
+    if erases {
+        return Ok(Err("its page can erase it"));
     }
     let Some(Some((name, index, pose))) = npc.graphics.first() else {
         return Ok(Err("its page draws nothing"));
@@ -272,7 +282,8 @@ pub fn select(
         if routed {
             continue;
         }
-        match candidate(drawer, event, npc, Some(condition.clone()))? {
+        let erases = may_erase(events, e, wants.commons);
+        match candidate(drawer, event, npc, Some(condition.clone()), erases)? {
             Err(_) => {}
             Ok((condition, frame, layer)) => candidates.push((
                 condition,
@@ -305,7 +316,9 @@ pub fn select(
             continue;
         }
         if let Ok((condition, frame, layer)) =
-            candidate(drawer, event, npc, Some(condition.clone()))?
+            // Its page has no commands —the `continue` above—: nothing
+            // erases it.
+            candidate(drawer, event, npc, Some(condition.clone()), false)?
         {
             candidates.push((
                 condition,
@@ -471,6 +484,44 @@ pub fn placed(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A member whose page calls the message box's common event can still
+    /// be one; one whose call reaches an `EraseEvent`, or calls by a
+    /// variable, which may reach anything, cannot, nor one that erases
+    /// itself. Until 2026-12-15 any call kept it out.
+    #[test]
+    fn a_call_keeps_a_member_out_only_if_what_it_reaches_erases() {
+        const CALL: i32 = 12330;
+        let commons: Commons = BTreeMap::from([
+            (2, vec![(10110, vec![0])]),
+            (4, vec![(ERASE_EVENT, vec![])]),
+        ]);
+        let with = |commands: Vec<(i32, Vec<i32>)>| {
+            [Event {
+                id: 1,
+                x: 0,
+                y: 0,
+                pages: vec![crate::events::Page {
+                    name: "Town".into(),
+                    index: 0,
+                    pose: 1,
+                    layer: LAYER_BELOW,
+                    speed: 3,
+                    animation: 0,
+                    move_type: 0,
+                    own_route: false,
+                    translucent: false,
+                    conditions: Vec::new(),
+                    commands,
+                }],
+            }]
+        };
+        assert!(!may_erase(&with(vec![(CALL, vec![0, 2, 0])]), 0, &commons));
+        assert!(may_erase(&with(vec![(CALL, vec![0, 4, 0])]), 0, &commons));
+        assert!(may_erase(&with(vec![(CALL, vec![2, 7, 0])]), 0, &commons));
+        assert!(may_erase(&with(vec![(ERASE_EVENT, vec![])]), 0, &commons));
+        assert!(!may_erase(&with(vec![]), 0, &commons));
+    }
 
     /// A 24x32 frame with `opaque` pixels.
     fn frame(opaque: &[(usize, usize)]) -> Picture {
