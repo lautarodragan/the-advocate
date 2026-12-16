@@ -735,7 +735,8 @@ nothing:
 ; At boot, before anything is decompressed: far RAM starts with garbage on
 ; the console —bsnes does it too, snes9x does not—, and `lz2_decompress`
 ; reads `LOAD_POLL` on every stream, a load's or not, and `code_carry_after`
-; reads `TAIL_PENDING` on every load. A8.
+; reads `TAIL_PENDING` on every load. And `KEEP_ON`, which every route a
+; refresh loads asks: see `route_keep_apply` in event_pages.s. A8.
 .proc load_clear
 .a8
     lda #0
@@ -743,6 +744,7 @@ nothing:
     sta f:LOAD_COUNTS
     sta f:TAIL_LEN
     sta f:TAIL_PENDING
+    sta f:KEEP_ON
     rtl
 .endproc
 

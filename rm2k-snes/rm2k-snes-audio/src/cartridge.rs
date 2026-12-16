@@ -110,6 +110,10 @@ pub struct Songs {
     /// they go apart. A request without them has none.
     #[serde(default)]
     pub troop_songs: Vec<usize>,
+    /// The songs a `ChangeSystemBGM` gives the Game Over screen: apart in
+    /// its package. A request without them has none.
+    #[serde(default)]
+    pub game_over_songs: Vec<usize>,
 }
 
 impl Songs {
@@ -346,11 +350,26 @@ pub fn plan(c: &Cartridge) -> Result<Plan> {
     // would rebuild the whole map package behind it, which is one more
     // second of black. For the allocation it is a one-song package, which
     // doesn't lower anyone's rate: its samples fit alone in the ARAM.
+    //
+    // The songs a `ChangeSystemBGM` gives the screen instead go **apart**
+    // in it, as the troop songs in the battle's: the screen uploads the one
+    // it plays alone —see `game_over_audio` in runtime/bgm_level.s—.
+    let game_over_apart: Vec<usize> = s
+        .game_over_songs
+        .iter()
+        .copied()
+        .filter(|&t| t != game_over_song)
+        .collect();
     let mut game_over_package = 0xFFFF;
-    if game_over_song != NONE {
+    if game_over_song != NONE || !game_over_apart.is_empty() {
         game_over_package = packages.len();
-        packages.push((vec![game_over_song], Vec::new(), Vec::new()));
-        separate_ones.push(Vec::new());
+        let owned = if game_over_song != NONE {
+            vec![game_over_song]
+        } else {
+            Vec::new()
+        };
+        packages.push((owned, Vec::new(), Vec::new()));
+        separate_ones.push(game_over_apart);
         package_names.push("gameover".into());
     }
     let mut job_packages: Vec<Value> = packages

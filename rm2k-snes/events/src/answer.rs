@@ -47,6 +47,10 @@ fn is_false(b: &bool) -> bool {
     !b
 }
 
+fn is_zero(n: &u8) -> bool {
+    *n == 0
+}
+
 /// The indices both calls answer, the same in both.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Indices {
@@ -119,6 +123,12 @@ pub struct OwnRoute {
     /// Only on the one that walks by a type.
     #[serde(default, skip_serializing_if = "is_false")]
     pub by_type: bool,
+    /// Which of its event's routes it is, by RM2k's codes: pages of one
+    /// event whose routes have the same codes share a number, from 1, and
+    /// a route no other page of the event shares has 0. See
+    /// [`crate::route::families`].
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub family: u8,
 }
 
 /// The first call's answer: see [`crate::scan`].
@@ -238,6 +248,9 @@ pub struct Songs {
     /// The songs a troop page's `PlayBGM` starts.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub troop_songs: Vec<usize>,
+    /// The songs a `ChangeSystemBGM` gives the Game Over screen.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub game_over_songs: Vec<usize>,
 }
 
 /// What the battle plays, as indices into [`Songs`]: its two songs —$FF

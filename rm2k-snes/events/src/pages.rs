@@ -140,6 +140,12 @@ pub struct MapEvents {
     /// it over its grid —see `Request::tilesets`—; empty if it has none.
     /// The converter sets it, as it does the panoramas.
     pub tilesets: Rc<Vec<i32>>,
+    /// Whether the page being compiled starts with no face: one the player
+    /// starts —talking, touching— or an autostart, which nothing calls. The
+    /// console clears the face when a foreground page starts, as RPG_RT
+    /// does, so its boxes before its first `ChangeFaceGraphic` are laid out
+    /// for the whole line. See [`faceless_pages`] and `judged_page`.
+    pub faceless: bool,
 }
 
 /// A `CallEvent` to a page of the map, compiled as `OP_CALL_PAGE`: the
@@ -149,6 +155,69 @@ pub struct PageCall {
     pub path: Vec<(Origin, Option<usize>)>,
     pub event: i32,
     pub page: i32,
+}
+
+/// The pages of `map` that start with no face, by `(event id, page number
+/// from 1)`: those the player starts —talking, touching, the event's
+/// touch— and the autostart ones, which no `CallEvent` of the map's pages
+/// or of a common event may call. The console clears the face when a
+/// foreground page starts and when it ends, as RPG_RT does
+/// —`OnFinishStackFrame`, see `face_forget` in the runtime—, so their boxes
+/// before a `ChangeFaceGraphic` of their own show no face, and are laid out
+/// for the whole line: `Ctx::box_faced`. A called page runs inside its
+/// caller and inherits its face, so it keeps the guess that it has one; a
+/// call whose target this cannot tell —by variables, or "this event" in a
+/// common event, which is whoever called it— leaves every page with it.
+/// Until 2026-12-15 every page did: Zounds', Desert Nightmare's, Dooms 2's
+/// and Vampires Dawn's boxes of such pages wrapped at 168 pixels, next to
+/// no face, where RPG_RT fills 240.
+pub fn faceless_pages(game: &crate::game::Game, map: &Map) -> HashSet<(i32, i32)> {
+    let mut called: HashSet<(i32, i32)> = HashSet::new();
+    // A call to a page of this map: `Some` with the event and the page, or
+    // `None` if it could be any.
+    let target = |c: &Command, me: Option<i32>| -> Option<Option<(i32, i32)>> {
+        if c.code != CALL_EVENT || c.p(0) == Some(0) {
+            return None;
+        }
+        let (Some(1), Some(event), Some(page)) = (c.p(0), c.p(1), c.p(2)) else {
+            return Some(None);
+        };
+        let event = if event == ROUTE_THIS_EVENT {
+            me
+        } else {
+            Some(event as i32)
+        };
+        Some(event.map(|e| (e, page as i32)))
+    };
+    let lists = map
+        .events
+        .iter()
+        .flat_map(|e| e.pages.iter().map(move |p| (Some(e.id), &p.commands)))
+        .chain(game.common_events.values().map(|c| (None, &c.commands)));
+    for (me, commands) in lists {
+        for c in commands {
+            match target(c, me) {
+                None => {}
+                Some(Some(page)) => {
+                    called.insert(page);
+                }
+                Some(None) => return HashSet::new(),
+            }
+        }
+    }
+    map.events
+        .iter()
+        .flat_map(|e| {
+            e.pages.iter().enumerate().filter_map(move |(k, p)| {
+                matches!(
+                    p.trigger,
+                    TRIGGER_ACTION | TRIGGER_TOUCH_HERO | TRIGGER_COLLISION | TRIGGER_AUTOSTART
+                )
+                .then_some((e.id, k as i32 + 1))
+            })
+        })
+        .filter(|page| !called.contains(page))
+        .collect()
 }
 
 /// Each page's index in the ROM's page table, by `(event id, page number
@@ -215,6 +284,7 @@ impl MapEvents {
             page_calls: Rc::new(RefCell::new(Vec::new())),
             panoramas: Rc::new(Vec::new()),
             tilesets: Rc::new(Vec::new()),
+            faceless: false,
         }
     }
 
@@ -277,8 +347,15 @@ impl MapEvents {
         MapEvents {
             owner: Some(event),
             in_common: false,
+            faceless: false,
             ..self.clone()
         }
+    }
+
+    /// The same, for a page that starts with no face: see
+    /// [`MapEvents::faceless`].
+    pub fn starting_faceless(self, faceless: bool) -> MapEvents {
+        MapEvents { faceless, ..self }
     }
 
     /// The same, for a common event's commands pasted in: see `in_common`.
@@ -484,12 +561,14 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
         }
     }
     let map_events = map_events.without(map, &skipped);
+    let faceless = faceless_pages(ctx.game, map);
     // Which pages compiled, for the chains of calls below.
     let mut compiled: HashSet<(i32, i32)> = HashSet::new();
     for (number, event) in map.events.iter().enumerate() {
         if skipped.contains(&event.id) {
             continue;
         }
+        let families = route::families(&event.pages);
         for (page_number, page) in event.pages.iter().enumerate() {
             ctx.losses.enter(place(event, Some(page.id)));
             page_losses(ctx, page);
@@ -518,7 +597,9 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
                 // stack, the foreground's. See `shared` in `Ctx` and
                 // `MapEvents::stack`.
                 let shared = ctx.shared;
-                let mut me = map_events.for_event(event.id);
+                let mut me = map_events
+                    .for_event(event.id)
+                    .starting_faceless(faceless.contains(&(event.id, page_number as i32 + 1)));
                 if page.trigger == TRIGGER_PARALLEL {
                     ctx.shared = None;
                     me = me.pasting();
@@ -578,7 +659,10 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
                 route_graphics: code.as_deref().map(route_graphics).unwrap_or_default(),
                 route_turns: code.as_deref().map(route_turns).unwrap_or_default(),
                 code: code.map(answer::Hex),
-                own_route: route::own(page, ctx.indices),
+                own_route: route::own(page, ctx.indices).map(|own| answer::OwnRoute {
+                    family: families[page_number],
+                    ..own
+                }),
                 turns: turns(page),
                 pure: page.trigger == TRIGGER_PARALLEL && crate::commons::pure_page(&page.commands),
             });
@@ -950,6 +1034,68 @@ mod tests {
             translucent: false,
             overlap_forbidden: false,
         }
+    }
+
+    /// Which pages start with no face: talking, touching and autostart, not
+    /// a parallel one nor one a page calls; and none when a call's target
+    /// cannot be told.
+    #[test]
+    fn the_pages_the_player_starts_and_nothing_calls_start_faceless() {
+        let with = |trigger: i32, commands: Vec<Command>| Page {
+            trigger,
+            ..page(commands)
+        };
+        let call = |event: i32, page: i32| Command::new(CALL_EVENT, 0, "", vec![1, event, page]);
+        let event = |id: i32, pages: Vec<Page>| crate::game::Event {
+            id,
+            x: 0,
+            y: 0,
+            pages,
+            starting: None,
+        };
+        let mut map = Map {
+            id: 5,
+            events: vec![
+                event(
+                    1,
+                    vec![
+                        with(TRIGGER_ACTION, vec![call(2, 1)]),
+                        with(TRIGGER_AUTOSTART, vec![]),
+                    ],
+                ),
+                event(
+                    2,
+                    vec![
+                        with(TRIGGER_ACTION, vec![]),
+                        with(TRIGGER_COLLISION, vec![]),
+                    ],
+                ),
+                event(
+                    3,
+                    vec![
+                        with(TRIGGER_PARALLEL, vec![]),
+                        with(TRIGGER_TOUCH_HERO, vec![]),
+                    ],
+                ),
+            ],
+        };
+        let mut game = crate::game::Game::default();
+        let faceless: BTreeSet<(i32, i32)> = faceless_pages(&game, &map).into_iter().collect();
+        assert_eq!(faceless, BTreeSet::from([(1, 1), (1, 2), (2, 2), (3, 2)]));
+        // "This event" from a page is that page's event.
+        map.events[2].pages[1].commands = vec![call(10005, 2)];
+        assert!(!faceless_pages(&game, &map).contains(&(3, 2)));
+        // A call by variables could be to any page.
+        game.common_events.insert(
+            4,
+            crate::game::CommonEvent {
+                trigger: 5,
+                switch_flag: false,
+                switch_id: 1,
+                commands: vec![Command::new(CALL_EVENT, 0, "", vec![2, 1, 2])],
+            },
+        );
+        assert!(faceless_pages(&game, &map).is_empty());
     }
 
     #[test]

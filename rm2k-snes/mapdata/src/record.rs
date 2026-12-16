@@ -1841,15 +1841,17 @@ pub fn page_table_with(map: &PageMap, number: usize, dest: &dyn Fn(usize) -> Str
             "    .word {:<4} ; +0  the event it belongs to",
             page.event
         ));
-        // Only its low byte, on purpose: the console never reads +2 —it is
-        // here for whoever reads the `.inc`— and the test event carries one
-        // page per case, which went past 255 on 2026-10-01 and stopped
-        // assembling with a `Range error`. Widening it would cost a byte of
-        // every page for a number nobody reads. What does bound the pages is
-        // `MAX_PAGES`.
+        // Which of its event's routes its own one is, by RM2k's codes —see
+        // `families` in rm2k-snes-events—: a page change between two pages
+        // of one family goes on where the route was, `route_keep_note` in
+        // the runtime's `event_pages.s`. 0 for a route no other page of the
+        // event shares, or none. Until 2026-12-15 it was the page's number,
+        // its low byte, which the console never read: the comment names it
+        // now.
         out.line(&format!(
-            "    .byte {:<4} ; +2  its page number",
-            page.page & 0xFF
+            "    .byte {:<4} ; +2  its route's family; it is page {} of its event",
+            page.own_route.as_ref().map_or(0, |own| own.family),
+            page.page
         ));
         // Bit 7: a parallel page that runs only when what it reads changes
         // —`pure_page` in the events compiler—; the console masks it off
@@ -3037,6 +3039,7 @@ mod tests {
                 frequency: 3,
                 speed: 4,
                 orders: 1,
+                family: 0,
             }),
             ..Page::default()
         }];

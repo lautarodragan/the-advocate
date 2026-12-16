@@ -1041,6 +1041,11 @@ pub struct OwnRoute {
     pub speed: i64,
     /// How many commands it has.
     pub orders: usize,
+    /// Which of its event's routes it is: pages of one event with the same
+    /// RM2k codes share it, from 1, and one no other page shares has 0. It
+    /// goes at the page's +2; see `families` in rm2k-snes-events.
+    #[serde(default)]
+    pub family: i64,
 }
 
 fn eight_bits() -> i64 {

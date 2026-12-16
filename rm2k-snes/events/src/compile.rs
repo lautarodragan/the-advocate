@@ -1249,10 +1249,14 @@ pub fn judged_page(
     // texts: it does not run, so it loses nothing.
     let lost = ctx.losses.mark();
     // A page starts not knowing which face the last one left: see
-    // `Ctx::face`. A body pasted into it —depth above zero— goes on with the
-    // page's.
+    // `Ctx::face`; or knowing it has none, one the player or an autostart
+    // starts and nothing calls —see `MapEvents::faceless`—. A body pasted
+    // into it —depth above zero— goes on with the page's.
     if depth == 0 {
-        ctx.face = None;
+        ctx.face = map_events
+            .as_ref()
+            .is_some_and(|m| m.faceless)
+            .then_some(false);
     }
     // And whether it already jumped to another map, the same: a page starts
     // where it is, a body pasted into it goes on from the caller's, and what
@@ -6035,9 +6039,12 @@ fn command(
         // —see `battle_songs` in rm2k-snes-audio's cartridge.rs—. The
         // database's own two stay in the package as they were.
         //
-        // The other slots are still accepted without being done: a vehicle
-        // this port does not have, and the Game Over screen keeps the
-        // database's song.
+        // The Game Over's, slot 6, the same since 2026-12-15, as the ROM's
+        // third slot: `game_over_audio` in runtime/bgm_level.s plays it, and
+        // uploads it if it is not the database's. Dooms 2 gives it another
+        // song once. The inn's and the vehicles' are still accepted without
+        // being done: no game changes the inn's, and the ports have no
+        // vehicles.
         //
         // `ChangeHeroTitle` (10620): an actor's "title", which in RM2k is the
         // text the status screen shows under the name. Eight occurrences in
@@ -6059,6 +6066,24 @@ fn command(
         // nothing else happened.
         CHANGE_SYSTEM_BGM => {
             let slot = cmd.p(0);
+            // The Game Over's, slot 6, is the ROM's third: its song goes in no
+            // map's package but apart in the screen's, which uploads it.
+            if let (Some(6), Some(songs)) = (slot, ctx.songs.as_deref_mut()) {
+                let index = if AUDIO_OFF.contains(&cmd.string.as_str()) {
+                    0xFF
+                } else {
+                    let previous = songs.current.take();
+                    let i = songs.index(&cmd.string);
+                    songs.current = previous;
+                    if !songs.game_over_songs.contains(&i) {
+                        songs.game_over_songs.push(i);
+                    }
+                    i
+                };
+                let mut out = vec![OP_SYSTEM_BGM, 2, (index & 0xFF) as u8];
+                out.extend(music_level(cmd).bytes());
+                return Ok(out);
+            }
             if let (Some(k @ (0 | 1)), Some(songs)) = (slot, ctx.songs.as_deref_mut()) {
                 let index = if AUDIO_OFF.contains(&cmd.string.as_str()) {
                     0xFF
@@ -6994,9 +7019,9 @@ fn command(
         CHANGE_EVENT_LOCATION => {
             // Placing an event on a cell. It is `CommandChangeEventLocation`:
             // `MoveTo`, which sets the cell and leaves the step at zero, and
-            // nothing else —only RM2k3 touches the direction, and the game is
-            // RM2k—. The opening cutscene uses it six times to bring Core,
-            // Manta and the droid into the scene.
+            // nothing else but RM2k3's facing, below. ABL's opening cutscene
+            // uses it six times to bring Core, Manta and the droid into the
+            // scene.
             //
             // OP_PLACE: target (byte, as in OP_ROUTE: the event's index plus
             // one), x (word), y (word). Places the event on the cell and cuts
@@ -7054,6 +7079,33 @@ fn command(
             let mut out = vec![OP_PLACE, target];
             out.extend(word(q(2))?);
             out.extend(word(q(3))?);
+            // RPG Maker 2003's fifth parameter, the facing: 0 keeps it, 1 to
+            // 4 are up, right, down and left. `CommandChangeEventLocation`
+            // applies it only with the cell constant, as here, after
+            // `MoveTo`: `SetDirection` and `UpdateFacing`, which turn the
+            // event as a route's `face_*` does —a spinning one and one whose
+            // facing a route locked do not turn—. Until 2026-12-15 it was
+            // dropped, as RM2k has no such parameter: Zounds places four
+            // events facing a way, on its maps 13, 99, 144 and 160.
+            //
+            // It goes as a forced route of that one `face_*`, at frequency
+            // 8, which turns the event with no wait: the route machine is
+            // what turns an event, a still one too, and it costs the ROM
+            // nothing new. What differs from RPG_RT: the turn shows when
+            // the routes next run, the frame after, and the forced route
+            // takes the event's place —it ends one the event was walking,
+            // and its own route starts over after it, as after any
+            // `MoveEvent`—. None of Zounds' four walks a route.
+            let facing = p.get(4).copied().unwrap_or(0);
+            if (1..=4).contains(&facing) {
+                out.extend([
+                    OP_ROUTE,
+                    target,
+                    route::FREQUENCY as u8,
+                    1,
+                    (ROUTE_FACE_UP - 1 + facing) as u8,
+                ]);
+            }
             Ok(out)
         }
         TILE_SUBSTITUTION => {
@@ -8430,7 +8482,7 @@ mod tests {
             ..Default::default()
         };
         let none = Indices::default();
-        let lines_of = |indices: &Indices, commands: &[Command]| -> Vec<u8> {
+        let lines_of = |indices: &Indices, commands: &[Command], faceless: bool| -> Vec<u8> {
             let sound = SoundSettings::default();
             let mut messages = Messages::new(1, Window::columns(39, 4));
             let mut ctx = Ctx {
@@ -8451,9 +8503,12 @@ mod tests {
                 jump: None,
                 decision_key: None,
             };
-            let code = compile_page(&mut ctx, commands, None, 0, 0)
-                .unwrap()
-                .unwrap();
+            let map = crate::game::Map {
+                id: 5,
+                events: Vec::new(),
+            };
+            let me = faceless.then(|| MapEvents::new(&map, None).starting_faceless(true));
+            let code = compile_page(&mut ctx, commands, me, 0, 0).unwrap().unwrap();
             // The lines of each box opened, from its header's low bits.
             let mut out = Vec::new();
             let mut i = 0;
@@ -8472,23 +8527,36 @@ mod tests {
         };
         let long = "a".repeat(30); // 180 px: one line whole, two with a face
         let box_ = cmd(SHOW_MESSAGE, &[], &long);
-        assert_eq!(lines_of(&none, std::slice::from_ref(&box_)), [1]);
+        assert_eq!(lines_of(&none, std::slice::from_ref(&box_), false), [1]);
         assert_eq!(
-            lines_of(&faces, std::slice::from_ref(&box_)),
+            lines_of(&faces, std::slice::from_ref(&box_), false),
             [2],
             "the page does not say, and the game shows faces"
         );
+        // But a page the player or an autostart starts, which nothing calls,
+        // starts with no face on the console: the whole line, as RPG_RT.
+        assert_eq!(lines_of(&faces, std::slice::from_ref(&box_), true), [1]);
         assert_eq!(
             lines_of(
                 &faces,
-                &[cmd(CHANGE_FACE_GRAPHIC, &[0, 0, 0], "Jack"), box_.clone()]
+                &[cmd(CHANGE_FACE_GRAPHIC, &[0, 0, 0], "Jack"), box_.clone()],
+                true
             ),
             [2]
         );
         assert_eq!(
             lines_of(
                 &faces,
-                &[cmd(CHANGE_FACE_GRAPHIC, &[0, 0, 0], ""), box_.clone()]
+                &[cmd(CHANGE_FACE_GRAPHIC, &[0, 0, 0], "Jack"), box_.clone()],
+                false
+            ),
+            [2]
+        );
+        assert_eq!(
+            lines_of(
+                &faces,
+                &[cmd(CHANGE_FACE_GRAPHIC, &[0, 0, 0], ""), box_.clone()],
+                false
             ),
             [1]
         );
@@ -9056,6 +9124,31 @@ mod tests {
             assert_eq!(
                 on_a_map(&[cmd(TELEPORT, parameters, "")]).unwrap(),
                 [OP_TELEPORT, 1, 0, 4, 0, 37, 0, 1, OP_DONE],
+                "{parameters:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn change_event_location_s_facing_turns_the_event_with_a_route() {
+        // RPG Maker 2003's fifth parameter, 1 to 4 up, right, down, left:
+        // after the place, a forced route of the one `face_*` at frequency
+        // 8, on the same event. Zounds' map 13 places its event 20 facing
+        // left.
+        for (rm2k, face) in [(1, 12), (2, 13), (3, 14), (4, 15)] {
+            let place = cmd(CHANGE_EVENT_LOCATION, &[10005, 0, 3, 4, rm2k], "");
+            assert_eq!(
+                as_the_only_event(&[place]).unwrap(),
+                [OP_PLACE, 1, 3, 0, 4, 0, OP_ROUTE, 1, 8, 1, face, OP_DONE],
+                "facing {rm2k}"
+            );
+        }
+        // 0 keeps it, and so does an RM2k one, which has no fifth: the bytes
+        // they always were.
+        for parameters in [&[10005, 0, 3, 4][..], &[10005, 0, 3, 4, 0]] {
+            assert_eq!(
+                as_the_only_event(&[cmd(CHANGE_EVENT_LOCATION, parameters, "")]).unwrap(),
+                [OP_PLACE, 1, 3, 0, 4, 0, OP_DONE],
                 "{parameters:?}"
             );
         }
@@ -10323,6 +10416,28 @@ mod tests {
         let (code, losses) = losses_on_a_map(&game, &inn);
         assert_eq!(code, Some(vec![OP_DONE]));
         assert_eq!(losses[0].kind, "system-bgm-not-changed");
+    }
+
+    /// The Game Over's, slot 6, is the ROM's slot 2, and its song goes in
+    /// no package but in `game_over_songs`: Dooms 2's "Everlasting battle
+    /// with Jack".
+    #[test]
+    fn change_system_bgm_of_the_game_over_is_the_third_slot() {
+        let mut songs = Songs {
+            current: Some(Package::Map(0)),
+            ..Songs::default()
+        };
+        let page = [
+            cmd(CHANGE_SYSTEM_BGM, &[6, 0, 100, 100, 50], "Jack"),
+            cmd(CHANGE_SYSTEM_BGM, &[6, 0, 100, 100, 50], "(OFF)"),
+        ];
+        let code = with_songs(&page, &mut songs, &|_| None);
+        let mut expected = vec![OP_SYSTEM_BGM, 2, 0, 128, 128, 0, 1, 0, 0];
+        expected.extend([OP_SYSTEM_BGM, 2, 0xFF, 128, 128, 0, 1, 0, 0, OP_DONE]);
+        assert_eq!(code, Some(expected));
+        assert_eq!(songs.game_over_songs, [0]);
+        assert_eq!(songs.current, Some(Package::Map(0)));
+        assert!(songs.per_package.iter().all(|(_, w)| w.songs.is_empty()));
     }
 
     /// A troop page's `PlayBGM` plays its song, which goes into the battle's
