@@ -13,8 +13,12 @@ have to agree byte for byte.
 On snes9x the four ways; on bsnes, which skips since
 `bsnes-frame-skip.patch` (2026-12-15), the two first, with `bsnes_entropy`
 off so that two consoles start the same —the suites run it with garbage,
-on purpose— and without its audio, which differs from run to run in one
-process even drawing every frame. bsnes keeps no power-on.
+on purpose—. bsnes keeps no power-on.
+
+And that a bsnes console's audio is its own: until
+`bsnes-audio-queue.patch` (2026-12-15) the first batch a console handed
+over carried the previous console's last samples, so its audio differed
+from run to run in one process, and this file left it out.
 
 What it does not cover: a savestate **in the middle** of a play. snes9x's
 round trip —serialize and unserialize right away— is not exact: four bytes
@@ -123,10 +127,41 @@ def bsnes_reference():
 
 
 def test_bsnes_skipping_leaves_the_same_console(bsnes_reference):
-    screens, wram, _audio, frames = _play(False, True, BSNES, BSNES_THE_SAME)
+    screens, wram, audio, frames = _play(False, True, BSNES, BSNES_THE_SAME)
     assert frames == bsnes_reference[3]
     assert screens == bsnes_reference[0], "a looked-at screen changed"
     assert wram == bsnes_reference[1], "the WRAM went another way"
+    assert audio == bsnes_reference[2], "the audio went another way"
+
+
+def test_a_bsnes_console_hears_only_its_own_audio():
+    """bsnes's libretro target queues its samples in a static buffer and
+    hands them over when it fills, every 800 stereo frames —`audio_queue`
+    in `target-libretro/libretro.cpp`—, and a frame makes some 799 of them
+    at 48 kHz. Nothing emptied the buffer between games, so a console's
+    first batch carried up to 799 frames of the previous console's last
+    samples: what ran before in the process shifted what a test heard.
+    `bsnes-audio-queue.patch` empties it when a game is unloaded, which
+    `retro.Console` does before the next one loads.
+
+    So a console's first frame hands over nothing yet, whatever the console
+    before it stopped at. Without the patch, the next console's first
+    frame hands a whole batch unless the previous console left fewer than
+    two stereo frames queued, so of the four the chance that all are empty
+    is negligible. Its sound is not looked at: the test game's first
+    seconds are silence, and what the leftover changes is how much of it
+    there is."""
+    require(BSNES)
+    heard = {}
+    for before in (1, 2, 3, 7):
+        retro.Console(cartridge().rom, BSNES, BSNES_THE_SAME).run(before)
+        console = retro.Console(cartridge().rom, BSNES, BSNES_THE_SAME)
+        console.run(1)
+        heard[before] = len(console.audio)
+    assert heard == {before: 0 for before in heard}, (
+        "bytes of audio a console's first frame handed over, after one that "
+        "ran so many frames: the previous console's samples, from a bsnes "
+        "built without `bsnes-audio-queue.patch`?")
 
 
 @pytest.mark.parametrize("core", [SNES9X, BSNES], ids=["snes9x", "bsnes"])

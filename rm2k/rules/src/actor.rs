@@ -8,7 +8,7 @@
 //! `f64` and C++'s `(int)` truncation is `as i64`, so there is no
 //! approximation to declare.
 
-use ditto::schema::{Actor, Item};
+use ditto::schema::{Actor, Class, Item};
 use std::collections::BTreeMap;
 
 /// RM2k's `MaxExpValue()`.
@@ -38,49 +38,108 @@ pub fn initial_level(actor: &Actor) -> i64 {
     (actor.initial_level as i64).clamp(1, max_level(actor))
 }
 
-/// `Game_Actor::CalculateExp` with RM2k's curve: the **accumulated**
-/// experience it takes to go from `level` to the next.
+/// Which of `Game_Actor::CalculateExp`'s two formulas a game levels by:
+/// RPG Maker 2000's or RPG Maker 2003's, by the database's engine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Formula {
+    Rm2000,
+    Rm2003,
+}
+
+/// What `Game_Actor::CalculateExp` reads: the formula, and the base, the
+/// inflation and the correction —**the class's** when the save's
+/// `class_id` names one, which only RPG Maker 2003's `ChangeClass` does,
+/// the actor's otherwise—, with the actor's [`max_level`], which the list
+/// and `GetNextExp` stop at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Curve {
+    pub formula: Formula,
+    pub base: i32,
+    pub inflation: i32,
+    pub correction: i32,
+    pub max_level: i64,
+}
+
+impl Curve {
+    /// The curve `CalculateExp` takes for `actor`: from `class` when the
+    /// actor was changed to one that exists, from the actor otherwise, as
+    /// easyrpg does; an RPG Maker 2000 database has no classes.
+    pub fn of(actor: &Actor, class: Option<&Class>, formula: Formula) -> Curve {
+        let (base, inflation, correction) = match class {
+            Some(c) => (c.exp_base, c.exp_inflation, c.exp_correction),
+            None => (actor.exp_base, actor.exp_inflation, actor.exp_correction),
+        };
+        Curve {
+            formula,
+            base,
+            inflation,
+            correction,
+            max_level: max_level(actor),
+        }
+    }
+
+    /// RPG Maker 2000's curve of `actor`, with its own numbers.
+    pub fn rm2000(actor: &Actor) -> Curve {
+        Curve::of(actor, None, Formula::Rm2000)
+    }
+}
+
+/// `Game_Actor::CalculateExp`: the **accumulated** experience it takes to
+/// go from `level` to the next.
 ///
-/// The loop runs from the level downward, and the inflation is recomputed
-/// with a fixed `level + 1` —the argument's, not the loop's—: that is what
-/// easyrpg does, and not a typo here.
-pub fn exp_for(actor: &Actor, level: i64) -> i64 {
-    let mut base = actor.exp_base as f64;
-    let mut inflation = 1.5 + actor.exp_inflation as f64 * 0.01;
-    let correction = actor.exp_correction as f64;
+/// RPG Maker 2000's loop runs from the level downward, and the inflation
+/// is recomputed with a fixed `level + 1` —the argument's, not the
+/// loop's—: that is what easyrpg does, and not a typo here. RPG Maker
+/// 2003's is a plain sum, `base + i * inflation + correction` for each
+/// level `i` up to it, in integers.
+pub fn exp_for(curve: &Curve, level: i64) -> i64 {
     let mut result: i64 = 0;
-    for _ in 0..level.max(0) {
-        result = result.saturating_add((correction + base) as i64);
-        base *= inflation;
-        inflation = ((level + 1) as f64 * 0.002 + 0.8) * (inflation - 1.0) + 1.0;
+    match curve.formula {
+        Formula::Rm2000 => {
+            let mut base = curve.base as f64;
+            let mut inflation = 1.5 + curve.inflation as f64 * 0.01;
+            let correction = curve.correction as f64;
+            for _ in 0..level.max(0) {
+                result = result.saturating_add((correction + base) as i64);
+                base *= inflation;
+                inflation = ((level + 1) as f64 * 0.002 + 0.8) * (inflation - 1.0) + 1.0;
+            }
+        }
+        Formula::Rm2003 => {
+            for i in 1..=level.max(0) {
+                result = result.saturating_add(
+                    curve.base as i64 + i * curve.inflation as i64 + curve.correction as i64,
+                );
+            }
+        }
     }
     result.min(EXP_MAX)
 }
 
 /// `Game_Actor::MakeExpList`: `list[n]` is what it takes to go from `n` to
-/// `n + 1`, and `list[0]` is zero. Its length is [`max_level`].
-pub fn exp_list(actor: &Actor) -> Vec<i64> {
+/// `n + 1`, and `list[0]` is zero. Its length is the curve's max level.
+pub fn exp_list(curve: &Curve) -> Vec<i64> {
     std::iter::once(0)
-        .chain((1..max_level(actor)).map(|n| exp_for(actor, n)))
+        .chain((1..curve.max_level).map(|n| exp_for(curve, n)))
         .collect()
 }
 
 /// `Game_Actor::GetNextExp(level)`: -1 at the cap.
-pub fn next_exp(actor: &Actor, level: i64) -> i64 {
-    if level >= max_level(actor) || level <= -1 {
+pub fn next_exp(curve: &Curve, level: i64) -> i64 {
+    if level >= curve.max_level || level <= -1 {
         -1
     } else if level == 0 {
         0
     } else {
-        exp_for(actor, level)
+        exp_for(curve, level)
     }
 }
 
 /// The experience it starts with: the `Game_Actor` constructor sets the
 /// level to 0 and calls `ChangeLevel(initial_level)`, which leaves it at
 /// `GetBaseExp()`, that is `GetNextExp(level - 1)`.
-pub fn initial_exp(actor: &Actor) -> i64 {
-    next_exp(actor, initial_level(actor) - 1).max(0)
+pub fn initial_exp(actor: &Actor, curve: &Curve) -> i64 {
+    next_exp(curve, initial_level(actor) - 1).max(0)
 }
 
 /// `Game_Actor::ChangeExp(exp + amount)` for an amount that does not take
@@ -90,24 +149,24 @@ pub fn initial_exp(actor: &Actor) -> i64 {
 /// easyrpg's loop goes up while `GetNextExp(level)` is not -1 and does not
 /// pass the new experience; at the cap it keeps going until its turns run
 /// out, and `SetLevel` caps the level anyway.
-pub fn add_exp(actor: &Actor, mut level: i64, exp: i64, amount: i64) -> (i64, i64) {
+pub fn add_exp(curve: &Curve, mut level: i64, exp: i64, amount: i64) -> (i64, i64) {
     let new_exp = (exp + amount).clamp(0, EXP_MAX);
     if new_exp > exp {
-        for _ in level + 1..=max_level(actor) {
-            let next = next_exp(actor, level);
+        for _ in level + 1..=curve.max_level {
+            let next = next_exp(curve, level);
             if next != -1 && next > new_exp {
                 break;
             }
             level += 1;
         }
     }
-    (level.min(max_level(actor)), new_exp)
+    (level.min(curve.max_level), new_exp)
 }
 
 /// `Game_Actor::GetBaseExp()` at `level`: what it takes to have reached it,
 /// `GetNextExp(level - 1)`.
-pub fn base_exp(actor: &Actor, level: i64) -> i64 {
-    next_exp(actor, level - 1).max(0)
+pub fn base_exp(curve: &Curve, level: i64) -> i64 {
+    next_exp(curve, level - 1).max(0)
 }
 
 /// Where an actor stands: its level, its experience and the skills it
@@ -130,7 +189,7 @@ impl Standing {
     /// Returns the skills it learned and did not know, in the order of its
     /// table: that is `LearnLevelSkills`' order, and the level-up message
     /// names them in it, because `LearnSkill` only announces a new one.
-    pub fn change_level(&mut self, actor: &Actor, level: i64) -> Vec<i32> {
+    pub fn change_level(&mut self, actor: &Actor, curve: &Curve, level: i64) -> Vec<i32> {
         let old = self.level;
         self.level = level.clamp(1, max_level(actor));
         let mut learned = Vec::new();
@@ -147,9 +206,9 @@ impl Standing {
                 }
             }
             self.skills.sort_unstable();
-            self.exp = self.exp.max(base_exp(actor, self.level));
-        } else if self.level < old && self.exp >= next_exp(actor, self.level) {
-            self.exp = base_exp(actor, self.level);
+            self.exp = self.exp.max(base_exp(curve, self.level));
+        } else if self.level < old && self.exp >= next_exp(curve, self.level) {
+            self.exp = base_exp(curve, self.level);
         }
         learned
     }
@@ -158,12 +217,12 @@ impl Standing {
     /// [`EXP_MAX`], and the level that goes with it —up while the next
     /// level's is reached, down while the current one's is not—, through
     /// [`Standing::change_level`]. Returns what that one learned.
-    pub fn change_exp(&mut self, actor: &Actor, exp: i64) -> Vec<i32> {
+    pub fn change_exp(&mut self, actor: &Actor, curve: &Curve, exp: i64) -> Vec<i32> {
         let new_exp = exp.clamp(0, EXP_MAX);
         let mut level = self.level;
         if new_exp > self.exp {
             for _ in self.level + 1..=max_level(actor) {
-                let next = next_exp(actor, level);
+                let next = next_exp(curve, level);
                 if next != -1 && next > new_exp {
                     break;
                 }
@@ -171,7 +230,7 @@ impl Standing {
             }
         } else if new_exp < self.exp {
             for i in (2..=self.level).rev() {
-                if new_exp >= next_exp(actor, i - 1) {
+                if new_exp >= next_exp(curve, i - 1) {
                     break;
                 }
                 level -= 1;
@@ -179,7 +238,7 @@ impl Standing {
         }
         self.exp = new_exp;
         if level != self.level {
-            self.change_level(actor, level)
+            self.change_level(actor, curve, level)
         } else {
             Vec::new()
         }
@@ -364,6 +423,44 @@ mod tests {
         assert_eq!(inventory[&3], 1);
     }
 
+    #[test]
+    fn rpg_maker_2003_sums_its_curve_and_takes_the_class_s_numbers() {
+        // LISA: The First's Girl, whose actor and class 1 both say a base
+        // of 1, an inflation of 677 and a correction of 40: RPG_RT's menu
+        // asks 718 for level 2.
+        let girl = Actor {
+            initial_level: 1,
+            final_level: 50,
+            exp_base: 1,
+            exp_inflation: 677,
+            exp_correction: 40,
+            class_id: 1,
+            ..Default::default()
+        };
+        let class = Class {
+            id: 1,
+            exp_base: 1,
+            exp_inflation: 677,
+            exp_correction: 40,
+            ..Default::default()
+        };
+        let curve = Curve::of(&girl, Some(&class), Formula::Rm2003);
+        assert_eq!(next_exp(&curve, 1), 718);
+        assert_eq!(next_exp(&curve, 2), 718 + 1 + 2 * 677 + 40);
+        assert_eq!(initial_exp(&girl, &curve), 0);
+        // The class's numbers, not the actor's, when they differ.
+        let other = Class {
+            exp_base: 10,
+            exp_inflation: 0,
+            exp_correction: 0,
+            ..class
+        };
+        let curve = Curve::of(&girl, Some(&other), Formula::Rm2003);
+        assert_eq!(exp_list(&curve)[..4], [0, 10, 20, 30]);
+        // And RM2000's formula is still RM2000's.
+        assert_eq!(next_exp(&Curve::rm2000(&girl), 1), 41);
+    }
+
     fn learner() -> Actor {
         let row = |level: i32, skill_id: i32| ditto::schema::Learning {
             level,
@@ -383,55 +480,58 @@ mod tests {
     #[test]
     fn changing_the_level_learns_on_the_way_up_and_forgets_nothing_down() {
         let a = learner();
+        let c = Curve::rm2000(&a);
         let mut s = Standing {
             level: 1,
             exp: 0,
             skills: vec![1, 5],
         };
-        assert_eq!(s.change_level(&a, 4), vec![7]);
-        assert_eq!((s.level, s.exp), (4, base_exp(&a, 4)));
+        assert_eq!(s.change_level(&a, &c, 4), vec![7]);
+        assert_eq!((s.level, s.exp), (4, base_exp(&c, 4)));
         assert_eq!(s.skills, vec![1, 5, 7]);
-        assert_eq!(s.change_level(&a, 99), vec![9]);
+        assert_eq!(s.change_level(&a, &c, 99), vec![9]);
         assert_eq!(s.level, 10);
-        assert_eq!(s.change_level(&a, 2), Vec::<i32>::new());
-        assert_eq!((s.level, s.exp), (2, base_exp(&a, 2)));
+        assert_eq!(s.change_level(&a, &c, 2), Vec::<i32>::new());
+        assert_eq!((s.level, s.exp), (2, base_exp(&c, 2)));
         assert_eq!(s.skills, vec![1, 5, 7, 9]);
-        s.change_level(&a, -3);
+        s.change_level(&a, &c, -3);
         assert_eq!((s.level, s.exp), (1, 0));
     }
 
     #[test]
     fn changing_the_experience_moves_the_level_both_ways() {
         let a = learner();
+        let c = Curve::rm2000(&a);
         let mut s = Standing {
             level: 1,
             exp: 0,
             skills: vec![1],
         };
-        let enough = next_exp(&a, 3);
-        assert_eq!(s.change_exp(&a, enough), vec![7, 5]);
+        let enough = next_exp(&c, 3);
+        assert_eq!(s.change_exp(&a, &c, enough), vec![7, 5]);
         assert_eq!((s.level, s.exp), (4, enough));
-        let below = next_exp(&a, 2) - 1;
-        assert_eq!(s.change_exp(&a, below), Vec::<i32>::new());
+        let below = next_exp(&c, 2) - 1;
+        assert_eq!(s.change_exp(&a, &c, below), Vec::<i32>::new());
         assert_eq!((s.level, s.exp), (2, below));
-        s.change_exp(&a, 5_000_000);
+        s.change_exp(&a, &c, 5_000_000);
         assert_eq!((s.level, s.exp), (10, EXP_MAX));
-        s.change_exp(&a, -1);
+        s.change_exp(&a, &c, -1);
         assert_eq!((s.level, s.exp), (1, 0));
     }
 
     #[test]
     fn adding_experience_agrees_with_add_exp() {
         let a = learner();
+        let c = Curve::rm2000(&a);
         for amount in [0, 1, 50, 300, 4000] {
-            let start = base_exp(&a, 2);
+            let start = base_exp(&c, 2);
             let mut s = Standing {
                 level: 2,
                 exp: start,
                 skills: vec![],
             };
-            s.change_exp(&a, start + amount);
-            assert_eq!((s.level, s.exp), add_exp(&a, 2, start, amount));
+            s.change_exp(&a, &c, start + amount);
+            assert_eq!((s.level, s.exp), add_exp(&c, 2, start, amount));
         }
     }
 

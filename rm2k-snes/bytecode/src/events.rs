@@ -578,13 +578,20 @@ bytecode! {
     /// runtime's `picture_common.s`.
     OP_PICTURE_ERASE_SET = 0x60 (slot: byte, set: byte);
 
+    /// `ChangeEquipment` that puts a shield on an actor with one weapon, or
+    /// a weapon on an actor with two: `item` is `ACT_EQUIP`'s, the item with
+    /// its slot on top, and what RM2k's two-handed business does with it
+    /// depends on what the actor holds, which only the ROM knows. See
+    /// `equipment_hands` in the runtime's `equipment_from_events.s`.
+    OP_EQUIP_HANDS = 0x61 (actor: byte, item: word);
+
     /// `ConditionalBranch` 8, "started by the decision key", on a page that
     /// can start either way —a touch or a collision page—: the cursor goes
     /// to `destination` unless the event was queued by the action button.
     /// Only the bottom frame answers yes: a called one is pushed with no key
     /// in RPG_RT. The other triggers are answered when compiling. See
     /// `op_if_decision_key` in the runtime's `interpreter_conditions.s`.
-    OP_IF_DECISION_KEY = 0x61 (destination: word);
+    OP_IF_DECISION_KEY = 0x62 (destination: word);
 }
 
 /// Or'ed into `OP_ROUTE`'s frequency: the route repeats, lap after lap,

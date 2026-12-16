@@ -159,22 +159,37 @@ CM_CALL_BYTES = CALL_LEVELS * CALL_ENTRY + 1
 
 ; --- the pause menu's column ------------------------------------------------
 ;
-; The custom menus' options go between Equipment and Save, each only while
-; its condition holds: `title_sel` is a row, and which command it shows is
-; `CM_ROW_CMD`. RPG Maker's five are commands 0 to 4, and menu k is
-; command `MENU_OPTIONS + k`.
+; The custom menus' options go before Save —between Equipment and Save in
+; RPG Maker 2000's column—, each only while its condition holds:
+; `title_sel` is a row, and which command it shows is `CM_ROW_CMD`. RPG
+; Maker's five are commands 0 to 4, and menu k is command
+; `MENU_OPTIONS + k`.
 
 ; The rows, into `CM_ROW_CMD` and `CM_ROWS`. From `menu_upload`.
+;
+; The commands come in order from `menu_cmd_order`, which the converter
+; writes —RPG Maker 2000's five, or a 2003 game's own list—, with
+; `MENU_ORDER_CUSTOM` where the custom menus go and `MENU_ORDER_END` after
+; the last.
+MENU_ORDER_CUSTOM = $FE
+MENU_ORDER_END    = $FF
 .proc menu_rows_build
 .a8
 .i16
     ldy #0                      ; the row
-    lda #0
-three:
+    ldx #0                      ; where in the order
+next:
+    lda f:menu_cmd_order, x
+    inx
+    cmp #MENU_ORDER_END
+    beq done
+    phx                         ; `put` and the custom menus' walk take X
+    cmp #MENU_ORDER_CUSTOM
+    beq custom_all
     jsr put
-    inc a
-    cmp #MENU_SAVE
-    bcc three
+    plx
+    bra next
+custom_all:
 .if ::CM_MENUS > 0
     lda #0
 custom:
@@ -193,10 +208,9 @@ hidden:
     cmp #CM_MENUS
     bcc custom
 .endif
-    lda #MENU_SAVE
-    jsr put
-    lda #MENU_END
-    jsr put
+    plx
+    bra next
+done:
     tya
     sta f:CM_ROWS
     rtl

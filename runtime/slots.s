@@ -393,6 +393,100 @@ letter:
     rtl
 .endproc
 
+; The HP actor A had **in the saved game in slot `slot`**, as "%3d"
+; —`SLOT_HP_DIGITS`— in `EXP_TEXT`, read from its SRAM like
+; `text_level_saved` reads the level: `Window_SaveFile::Refresh` writes the
+; leader's `hero_hp`. Leaves `msg_ptr` pointing at it and Y as it was;
+; clobbers A and X. In `FAR4`, entered with `jsl`: bank 1, where
+; `text_level_saved` lives, is short, and so is this one.
+.assert SLOT_HP_DIGITS = 3, error, "slot_hp_text writes three digits"
+.pushseg
+.segment "FAR4"
+.proc slot_hp_text
+.a8
+.i16
+    phy
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    tax                         ; the actor times two
+    sep #$20
+.a8
+    phb
+    lda slot
+    clc
+    adc #SRAM_BANK
+    pha
+    plb
+    rep #$20
+.a16
+    lda SRAM_DATA + SAVE_HP, x  ; the data bank is the slot's: absolute
+    plb
+    cmp #1000
+    bcc fits
+    lda #999                    ; RM2k's cap; a 2003 game's 9999 shows 999
+fits:
+    ldx #0
+    ldy #100
+    jsr digit
+    ldy #10
+    jsr digit
+    ora #'0'                    ; the units, always
+    sep #$20
+.a8
+    sta f:EXP_TEXT + 2
+    rep #$20
+.a16
+    lda #.loword(EXP_TEXT)
+    sta msg_ptr
+    sep #$20
+.a8
+    lda #^EXP_TEXT
+    sta msg_ptr + 2
+    ply
+    rtl
+
+; A16 divided by Y, its digit at `EXP_TEXT + X` —a space if it is a leading
+; zero— and X on to the next; returns the remainder in A16.
+.a16
+digit:
+    phy
+    ldy #0
+count:
+    cmp 1, s
+    bcc counted
+    sbc 1, s                    ; C comes from the comparison
+    iny
+    bra count
+counted:
+    sta 1, s                    ; the remainder, in the divisor's place
+    tya
+    bne figure
+    cpx #0
+    beq blank                   ; no hundreds
+    lda f:EXP_TEXT - 1, x       ; no tens: a space only after a space
+    and #$00FF
+    cmp #' '
+    beq blank
+    lda #0
+figure:
+    ora #'0'
+    bra put
+blank:
+    lda #' '
+put:
+    sep #$20
+.a8
+    sta f:EXP_TEXT, x
+    rep #$20
+.a16
+    inx
+    pla                         ; the remainder
+    rts
+.endproc
+.popseg
+
 ; The party of the save in the slot held in `slot`: the faces of the first
 ; SLOT_FACES_MAX, and the name of the first one. It is what
 ; `Window_SaveFile::Refresh` draws per file, minus the hit points, which this
@@ -507,8 +601,22 @@ faces_ready:
     sep #$20
 .a8
     pla
+    pha
     jsl f:text_level_saved      ; the one from the slot's save, not the current one
     lda #SLOT_LEVEL_DIGITS
+    jsr slot_text_write
+    ; And its HP, further along the level's line: the saved ones too.
+    rep #$20
+.a16
+    tya
+    clc
+    adc #SLOT_HP_OFS
+    tay
+    sep #$20
+.a8
+    pla
+    jsl f:slot_hp_text
+    lda #SLOT_HP_DIGITS
     jsr slot_text_write
 ready:
     rts

@@ -453,6 +453,14 @@
           "Run away n"
         ]
       },
+      "command_kinds": {
+        "1": [0, 1, 2, 3, 4],
+        "2": [0, 1, 2, 3, 4],
+        "3": [0, 1, 2, 3, 4],
+        "4": [0, 1, 2, 3, 4],
+        "5": [0, 1, 2, 3, 4],
+        "6": [0, 1, 2, 3, 4]
+      },
       "dead": "State 1",
       "defend": "Guard",
       "enemies": {
@@ -6017,6 +6025,9 @@
         ]
       ],
       "LEVEL_COL": 8,
+      "HP_X": 50,
+      "HP_DIGITS": 3,
+      "HP_COL": 8,
       "LEVEL_DIGITS": 2,
       "LEVEL_ROW": 4,
       "LINE": 16,

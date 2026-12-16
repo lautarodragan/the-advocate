@@ -25,6 +25,11 @@ FAR_GROWTH: .res EXP_K * GROWTH_BYTES
 ; 0 if not, and Z to match. It is entered with `jsl`, with any data bank: it
 ; sets $7E and restores it. It clobbers X, Y and `temp`.
 ;
+; A medicine on the whole party —`entire_party`, `MED_PARTY`— is used on
+; every member and spent once if it was of use to any:
+; `Game_Party::UseItem` with no target, which `Scene_ActorTarget` calls
+; with its bar over everyone. The actor in A is then not looked at.
+;
 ; **A fallen actor is an actor with zero HP**, and not as a shortcut:
 ; easyrpg's `IsDead` (`game_battler.h:995`) looks at the HP and not at the
 ; state, "RPG_RT compatibility requires checking the death state and not hp".
@@ -32,7 +37,70 @@ FAR_GROWTH: .res EXP_K * GROWTH_BYTES
 ; in `state_set` go with `act_st_cure`, since 2026-11-01, when the party
 ; started holding them: `was_used` only if the actor held one, so an
 ; Antidote on one who is not poisoned is not spent, as in RPG_RT.
+; In `FAR4`, as `param_change`: bank 1 is short.
+.pushseg
+.segment "FAR4"
 .proc medicine_use
+.a8
+.i16
+    pha
+    rep #$20
+.a16
+    lda f:item_sel              ; any data bank: it is in bank 0's RAM
+    tax
+    sep #$20
+.a8
+    lda f:item_medicine, x
+    and #MED_PARTY
+    bne on_everyone
+    lda #0
+    sta f:MED_KEEP
+    pla
+    jml f:medicine_one
+on_everyone:
+    pla
+    lda #1
+    sta f:MED_KEEP
+    lda #0
+    sta f:MED_ANY
+each:
+    pha                         ; the place in the party
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda party, x
+    jsl f:medicine_one
+    ora f:MED_ANY
+    sta f:MED_ANY
+    pla
+    inc a
+    cmp party_n
+    bcc each
+    lda #0
+    sta f:MED_KEEP
+    lda f:MED_ANY
+    beq none
+    rep #$20
+.a16
+    lda f:item_sel              ; any data bank: it is in bank 0's RAM
+    tax
+    sep #$20
+.a8
+    jsl f:item_spend            ; `ConsumeItemUse`, once
+    lda #1
+none:
+    sta f:MED_USED
+    cmp #0                      ; the flags of the answer
+    rtl
+.endproc
+.popseg
+
+; `medicine_use` on actor A alone: spent if it was of use, unless
+; `MED_KEEP`.
+.proc medicine_one
 .a8
 .i16
     phb
@@ -243,6 +311,8 @@ consume:
 .a8
     lda .loword(MED_USED)
     beq ready
+    lda .loword(MED_KEEP)
+    bne ready                   ; the whole party's: `medicine_use` spends it
     jsr k_in_x
     jsl item_spend
     bra ready

@@ -548,8 +548,7 @@ no_equipment:
     beq items_return
     jmp close
 items_return:
-    stz title_sel
-    jmp build
+    jmp back_to_row             ; a 2003 game's Item need not be the first
 no_items:
     cmp #MENU_END
     bne save
