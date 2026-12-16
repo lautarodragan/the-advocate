@@ -970,8 +970,11 @@ no_b:
     lda pad_a_prev
     bne wait                    ; it was already held: not an edge
     ; Skills asks for someone who can act —`Scene_Menu`, `CanAct()`—: one
-    ; at 0 HP is refused and the bar stays, where RM2k plays its buzzer.
-    ; Outside battle this port keeps no states, so fallen is all it can be.
+    ; at 0 HP, or holding a condition whose restriction is "does nothing", is
+    ; refused and the bar stays, where RM2k plays its buzzer. The same
+    ; question the items screen's special items ask, `ic_can_act`; until
+    ; 2026-12-15 this one read only the HP, from before the party held
+    ; conditions on the map.
     lda f:CM_MENU_CMD
     cmp #MENU_SKILL
     bne chosen
@@ -980,14 +983,11 @@ no_b:
     lda title_sel
     and #$00FF
     tax
-    lda party, x
-    and #$00FF
-    asl a
-    tax
-    lda f:FAR_LENGTH + FAR_HP, x
     sep #$20
 .a8
-    beq wait                    ; `sep` leaves Z as the `lda` of the HP left it
+    lda party, x
+    jsr ic_can_act
+    beq wait
 chosen:
     lda title_sel
     rtl

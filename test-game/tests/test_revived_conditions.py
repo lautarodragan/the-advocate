@@ -21,6 +21,7 @@ checks were seen red before the fix: Ivo fallen still held [2], and raised
 still held [2].
 """
 
+from battle import Fight
 from play import playing
 
 IVO, UNA = 0, 1                 # their places in the battle, as in the party
@@ -95,11 +96,13 @@ def test_a_fallen_actor_holds_nothing_and_gets_up_clean(core):
     assert places(sess, IVO) == [], (
         "fallen, Ivo still holds %r: death purges what is ten below it"
         % places(sess, IVO))
-    # Una, the only one standing: the Phoenix —the first of her items—
-    # on Ivo, the first row.
+    # Una, the only one standing: the Phoenix —the first of her items she
+    # can use— on Ivo, the first row.
     command(sess, "USE")
     until_mode(sess, "ITEM")
     assert sess.byte("BA_ITEM_SEL") == 0
+    for _ in range(Fight(sess).item_place(PHOENIX)):
+        sess.choose("right")
     sess.choose("a")
     until_mode(sess, "ACTOR")
     sess.choose("a")

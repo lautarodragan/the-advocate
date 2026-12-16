@@ -36,6 +36,13 @@
     bne :+
     jmp if_item                 ; the body is past the gold: `beq` does not reach
 :
+    ; A troop page's question about the action being done, RPG Maker 2003's:
+    ; the kinds past every map branch's. See battle_events.s.
+    cmp #COND_BATTLE_TARGET
+    bcc :+
+    jsl f:ba_acting_is
+    jmp if_polarity
+:
 
     ; --- the switch ---
     rep #$20

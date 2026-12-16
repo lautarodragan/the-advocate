@@ -1039,6 +1039,24 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             degradations.troop(*n as i64, "troop-members-left-out", &cut.text());
         }
     }
+    // An enemy of a troop the cartridge carries, or an item, with a number
+    // past what the console keeps: cut, see `rm2k_snes_battle::widths`.
+    let fought: BTreeSet<i32> = troops
+        .ids
+        .iter()
+        .filter_map(|n| game.db.troops.get(n))
+        .flat_map(|t| t.members.iter().copied())
+        .collect();
+    for (enemy, line) in &game.db.enemy_cuts {
+        if fought.contains(enemy) {
+            outln!("{line}");
+            degradations.cartridge("numbers-cut", line);
+        }
+    }
+    for line in &game.db.item_cuts {
+        outln!("{line}");
+        degradations.cartridge("numbers-cut", line);
+    }
     if let Some(commons) = &compiled.commons {
         let bodies = &commons.bodies;
         outln!(

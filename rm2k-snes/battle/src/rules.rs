@@ -7,7 +7,9 @@
 //! is cut is declared where it is cut**: an enemy action the battle does not
 //! do drops out of the list instead of being done wrong.
 
-use crate::db::{self, Db, ITEM_MEDICINE, ITEM_SPECIAL, SKILL_NORMAL, SKILL_SWITCH};
+use crate::db::{
+    self, Db, ITEM_MEDICINE, ITEM_SPECIAL, SKILL_ESCAPE, SKILL_NORMAL, SKILL_SWITCH, SKILL_TELEPORT,
+};
 use crate::fail::{Bad, Result};
 use crate::screen;
 use ditto::schema::{Actor, Item, Skill};
@@ -46,13 +48,17 @@ pub fn param_of(actor: &Actor, which: &str, level: Option<i64>) -> Result<i64> {
         .ok_or_else(|| Bad::new(format!("there is no level {level} in a curve")))
 }
 
-/// Whether this battle knows how to offer this skill: of type `normal` or
-/// `switch` —`teleport` and `escape` do not exist here, and `subskill` is
-/// RM2k3's—, and with a cost of two digits, which is what the list writes.
-/// All five scopes are in. Offering it is not letting it be chosen: see
-/// [`usable_in_battle`].
+/// Whether this battle knows how to offer this skill: of any of RM2k 2000's
+/// four types —`subskill` is RM2k3's, listed under a command of its own—,
+/// and with a cost of two digits, which is what the list writes. All five
+/// scopes are in. RM2k 2000's `Window_Skill::CheckInclude` takes every skill
+/// the actor knows in battle, so a `teleport` or `escape` one is there too,
+/// grey: offering it is not letting it be chosen, see [`usable_in_battle`].
 pub fn skill_usable(skill: &Skill) -> bool {
-    matches!(skill.r#type.to_i32(), SKILL_NORMAL | SKILL_SWITCH) && skill.sp_cost <= 99
+    matches!(
+        skill.r#type.to_i32(),
+        SKILL_NORMAL | SKILL_TELEPORT | SKILL_ESCAPE | SKILL_SWITCH
+    ) && skill.sp_cost <= 99
 }
 
 /// Whether the battle lets it be chosen at all, whoever uses it and with
@@ -225,6 +231,40 @@ pub fn actor_commands(db: &Db, actor: i32) -> Result<Vec<(i64, String)>> {
         .collect())
 }
 
+/// The id of the battle command each of the console's commands stands
+/// for, in [`crate::screen::BA_COMMANDS`]' order, as [`actor_commands`]
+/// gives the actor's rows in a 2003 game: the first of its own commands of
+/// that kind, 0 where it has none, and all 0 in a 2000 game. What a troop
+/// page's "the actor uses command N" compares —`GetLastBattleAction`, which
+/// `Scene_Battle` sets to the chosen command's `ID`—. Two rows of one kind
+/// —a skill and a subskill command— answer the first one's id.
+pub fn command_ids(db: &Db, actor: i32) -> Result<[i32; 5]> {
+    let mut ids = [0; 5];
+    if !db.is_2003 {
+        return Ok(ids);
+    }
+    for &id in db
+        .actor(actor)?
+        .battle_commands
+        .iter()
+        .filter(|&&id| id > 0)
+    {
+        let Some(c) = db.battle_commands.get(&id) else {
+            continue;
+        };
+        let Some(&kind) = usize::try_from(c.r#type.to_i32())
+            .ok()
+            .and_then(|ty| KIND_OF_TYPE.get(ty))
+        else {
+            continue;
+        };
+        if ids[kind as usize] == 0 {
+            ids[kind as usize] = id;
+        }
+    }
+    Ok(ids)
+}
+
 /// The critical hit chance the battle rolls against, as a whole
 /// percentage: `GetCriticalHitChance` times a hundred and truncated, which
 /// is what `Algo::CalcCriticalHitChance` does. `own` is the battler's
@@ -257,12 +297,12 @@ pub fn revives(item: &Item) -> bool {
     item.state_set.first() == Some(&true)
 }
 
-/// Whether a medicine goes in the battle's list: `Game_Party::IsItemUsable`
+/// Whether the battle lets a medicine be used: `Game_Party::IsItemUsable`
 /// in battle —a medicine not marked "only outside battle"— cut down to the
 /// ones that heal HP or SP or remove a condition other than death; and of
-/// the `ko_only` ones, the ones that revive. RM2k lists the rest too: one
-/// that does nothing, and one that only revives with no HP, which here
-/// stays out as it always did.
+/// the `ko_only` ones, the ones that revive. RM2k lets the rest be used
+/// too: one that does nothing, and one that only revives with no HP, which
+/// here are grey in the list as they always were left out of it.
 ///
 /// Until 2026-10-04 it was the ones that heal HP: it was written on
 /// 2026-09-12, when the SP were not state yet, and stayed when the skills
@@ -307,11 +347,13 @@ pub fn item_skill_on_the_map(db: &Db, item: &Item) -> Option<i32> {
     rm2k_rules::skill::item_casts_on_the_map(item, skill, &states).then_some(item.skill_id)
 }
 
-/// Whether the item goes in the battle's list: a medicine
+/// Whether the battle lets the item be used: a medicine
 /// ([`item_usable_in_battle`]) or a special item whose skill the battle
 /// casts ([`item_skill_in_battle`]). What the converter emits as
-/// `item_battle`; a special one goes only in the list of an actor its
-/// `actor_set` lets use it, which the console looks at.
+/// `item_battle`; a special one only by an actor its `actor_set` lets use
+/// it, which the console looks at. The list carries every item held all the
+/// same, and greys the rest: RM2k's `Window_Item::CheckInclude` takes every
+/// one in battle too, and `CheckEnable` greys what `IsItemUsable` rejects.
 pub fn item_in_battle(db: &Db, item: &Item) -> bool {
     item_usable_in_battle(item) || item_skill_in_battle(db, item).is_some()
 }

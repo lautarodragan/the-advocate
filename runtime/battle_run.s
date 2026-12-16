@@ -206,8 +206,9 @@ o_no_attacks:
 o_no_defends:
     cmp #BA_COMMAND_USE
     bne o_no_uses
-    ; `Use Item`: the list of what can be used. Empty, nothing happens, which
-    ; is what the pause menu does with a command that leads nowhere.
+    ; `Use Item`: the list of what the party holds, grey what cannot be used
+    ; —`ba_items_list`—. Empty, nothing happens, which is what the pause menu
+    ; does with a command that leads nowhere.
     jsr ba_items_list
     lda BA_ITEM_N
     beq wait5
@@ -328,8 +329,9 @@ i_no_left:
     lda BA_ITEM_SEL
     inc a
     cmp BA_ITEM_N
-    bcs wait4
-    sta BA_ITEM_SEL
+    bcc :+
+    jmp wait4                   ; out of a branch's reach since the grey check
+:   sta BA_ITEM_SEL
     bra i_moved
 i_no_right:
     lda title_edges
@@ -364,6 +366,11 @@ i_no_down:
 i_check_a:
     jsr ba_edge_a
     beq wait4
+    ; A grey one is not chosen —`Scene_Battle` buzzes on what `CheckEnable`
+    ; said no to—: the list stays, as a skill that cannot be paid for does.
+    lda BA_ITEM_SEL
+    jsr ba_item_grey
+    bne wait4
     ; A special item casts its skill: from here on it is the skill's path,
     ; its target by its scope, as `Scene_Battle::AssignSkill` with the item.
     ; What tells the two apart later is `ba_item_casting`.

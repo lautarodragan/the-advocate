@@ -246,6 +246,10 @@ pub struct Database {
     pub troops: BTreeMap<i32, Troop>,
     /// What each troop with too many members lost to fit, by troop.
     pub troop_cuts: BTreeMap<i32, rm2k_snes_battle::fit::Cut>,
+    /// The enemies and items whose numbers the console keeps narrower, by
+    /// enemy and in order: see `rm2k_snes_battle::widths`.
+    pub enemy_cuts: BTreeMap<i32, String>,
+    pub item_cuts: Vec<String>,
     /// Each terrain's battle backdrop, "" for none.
     pub terrain_backdrops: BTreeMap<i32, String>,
     /// The common events' commands, by number.
@@ -968,10 +972,16 @@ fn database(dump: &Dump, pictures: &PictureSizes) -> Result<Database> {
     for a in dump.section::<Vec<schema::Actor>>("actors")? {
         db.actors.insert(a.id, a);
     }
-    for i in dump.section::<Vec<schema::Item>>("items")? {
+    for mut i in dump.section::<Vec<schema::Item>>("items")? {
+        if let Some(line) = rm2k_snes_battle::widths::fit_item(&mut i) {
+            db.item_cuts.push(line);
+        }
         db.items.insert(i.id, i);
     }
-    for e in dump.section::<Vec<schema::Enemy>>("enemies")? {
+    for mut e in dump.section::<Vec<schema::Enemy>>("enemies")? {
+        if let Some(line) = rm2k_snes_battle::widths::fit_enemy(&mut e) {
+            db.enemy_cuts.insert(e.id, line);
+        }
         db.enemies.insert(e.id, e);
     }
     for mut t in dump.section::<Vec<schema::Troop>>("troops")? {

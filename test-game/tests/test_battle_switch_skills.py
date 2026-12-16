@@ -11,8 +11,14 @@ at the SP and the weapons, and a map's switch skill came out white, and
 chosen, turned its switch on.
 
 The arena's Herald teaches Kael Recall, a switch skill for the map, and
-Rally, one for battle, and calls the Sentry. The golden is Kael's list,
-with Recall grey next to a white Rally.
+Rally, one for battle, and Homeward and Bolt Hole, a teleport and an
+escape skill, and calls the Sentry. The golden is Kael's list, with Recall,
+Homeward and Bolt Hole grey next to a white Rally.
+
+A teleport or escape skill is never usable in battle —`Algo::IsSkillUsable`
+says no to both types there—, and RM2k 2000 lists it all the same, grey;
+until 2026-12-15 the battle left both out of the list, and Zounds' Teleport
+was not in its party's.
 
 It was A Blurred Line's `test_battle_map_only_skills.py`, on Emily's Change
 Tape and Play Radio and a test page, until 2026-11-30.
@@ -26,12 +32,15 @@ import rules
 
 HERALD = 29
 RECALL, RALLY = 23, 24
+HOMEWARD, BOLT_HOLE = 72, 73
 
 
 def test_the_database_is_what_it_says():
     skills = rules.section("skills")
     for s in (RECALL, RALLY):
         assert skills[s]["type"] == "switch"
+    assert skills[HOMEWARD]["type"] == "teleport"
+    assert skills[BOLT_HOLE]["type"] == "escape"
     assert not skills[RECALL]["occasion_battle"]
     assert skills[RALLY]["occasion_battle"]
 
@@ -67,6 +76,10 @@ def test_recall_is_grey_and_a_does_not_choose_it(core):
     assert colour_of(names, RALLY) == white
     golden("battle-map-only-skills", sess.image(), core)
     assert colour_of(names, RECALL) == grey
+    for skill in (HOMEWARD, BOLT_HOLE):
+        assert colour_of(names, skill) == grey, (
+            "%s is listed grey, as RM2k 2000 lists it"
+            % rules.section("skills")[skill]["name"])
     place = place_of(list(names), RECALL)
     for _ in range(place // 2):
         f.play_frames("down")

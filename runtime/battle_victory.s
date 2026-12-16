@@ -72,26 +72,47 @@ recorded:
     lda BA_TROOP_K
     asl a
     tax
-    lda f:troop_gold, x
     ldy #2                      ; the gold: see `ba_no_hidden`
     jsr ba_no_hidden
     sta comp_or01
+    lda .loword(ba_nh_hi)
     sep #$20
 .a8
-    stz comp_or01 + 2
+    sta comp_or01 + 2           ; twenty-four bits, as `gold_add` takes them
     jsl f:gold_add
 ready:
     rts
 .endproc
 
-; The troop's total in A16 minus that of the enemies still hidden: a victory
+; The troop's total minus that of the enemies still hidden: a victory
 ; with one that never appeared —the Rat King falling before calling its rats—
 ; does not give its experience or its gold, because `GetExp` and `GetMoney`
-; add up **the dead** and a hidden one did not die. Y = 0 the experience, 2
-; the gold. Returns with A16. Clobbers `BA_T0`, `BA_T2`, X and Y.
+; add up **the dead** and a hidden one did not die. X = the troop's place
+; times two, as the word tables are indexed; Y = 0 the experience, 2 the
+; gold. **Twenty-four bits** since 2026-12-15, when Alter Aila's late troops
+; gave up to 300,000 experience: the low word in A16, with A16, and the high
+; byte in the word `ba_nh_hi`; each table has its `_hi` beside it, a word
+; per entry so that one index reads both. Clobbers `BA_T0`, `BA_T2`, X and
+; Y.
+.pushseg
+.segment "FARBSS"
+ba_nh_hi:       .res 2
+ba_exp_left:    .res 2          ; `ba_exp_give`'s halves of 65,536 to go
+.popseg
 .proc ba_no_hidden
 .a16
 .i16
+    cpy #0
+    bne gold
+    lda f:troop_exp_hi, x
+    sta .loword(ba_nh_hi)
+    lda f:troop_exp, x
+    bra total
+gold:
+    lda f:troop_gold_hi, x
+    sta .loword(ba_nh_hi)
+    lda f:troop_gold, x
+total:
     sta BA_T2
     sep #$20
 .a8
@@ -119,13 +140,19 @@ other:
     lda BA_T2
     sec
     sbc f:enemy_exp, x
+    sta BA_T2
+    lda .loword(ba_nh_hi)
+    sbc f:enemy_exp_hi, x       ; the borrow, from the word above
     bra subtracted
 is_gold:
     lda BA_T2
     sec
     sbc f:enemy_gold, x
-subtracted:
     sta BA_T2
+    lda .loword(ba_nh_hi)
+    sbc f:enemy_gold_hi, x
+subtracted:
+    sta .loword(ba_nh_hi)
     sep #$20
 .a8
 next:
@@ -382,9 +409,9 @@ with_troop:
     asl a
     sta BA_S1                   ; the troop's place in the word-sized tables
     tax
-    lda f:troop_exp, x
     ldy #0                      ; without those that stayed hidden
     jsr ba_no_hidden
+    ora .loword(ba_nh_hi)       ; zero in all twenty-four bits
     sep #$20                    ; `sep` does not touch Z
 .a8
     beq no_exp
@@ -393,22 +420,21 @@ with_troop:
     rep #$20
 .a16
     ldx BA_S1
-    lda f:troop_exp, x
     ldy #0
     jsr ba_no_hidden
-    sta BA_T0
+    sta BA_T0                   ; and the high byte stays in `ba_nh_hi`
     sep #$20
 .a8
-    jsr ba_vic_number
+    jsl f:ba_vic_number
     ldx #BA_TXT_EXP_RECEIVED
     jsr ba_finished
 no_exp:
     rep #$20
 .a16
     ldx BA_S1
-    lda f:troop_gold, x
     ldy #2
     jsr ba_no_hidden
+    ora .loword(ba_nh_hi)
     sep #$20
 .a8
     beq no_gold
@@ -421,13 +447,12 @@ no_exp:
     rep #$20
 .a16
     ldx BA_S1
-    lda f:troop_gold, x
     ldy #2
     jsr ba_no_hidden
     sta BA_T0
     sep #$20
 .a8
-    jsr ba_vic_number
+    jsl f:ba_vic_number
     ldx #BA_TXT_CURRENCY
     jsr ba_finished
     ldx #BA_TXT_GOLD_B
@@ -487,9 +512,10 @@ from_actor:
 .a16
     and #$00FF
     sta BA_T0
+    stz .loword(ba_nh_hi)       ; a level has no high byte
     sep #$20
 .a8
-    jsr ba_vic_number
+    jsl f:ba_vic_number
     ldx #BA_TXT_LEVEL_UP
     jsr ba_finished
     bra skills
@@ -644,26 +670,38 @@ up:
     rts
 .endproc
 
-; `BA_T0` without leading spaces, up to five digits: a troop's experience does
-; not fit in `scr_number`'s three. Clobbers A, X, Y and `BA_T0`.
+; `BA_T0` and the high byte in `ba_nh_hi` without leading spaces, up to eight
+; digits —twenty-four bits since 2026-12-15, see `ba_no_hidden`—: a troop's
+; experience does not fit in `scr_number`'s three. Not in `BA_T1`, which is
+; where the page's line is being written —`ba_vic_text_line`—. Clobbers A,
+; X, Y, `BA_T0`, `BA_T2` and `ba_nh_hi`. In `FAR4`, with `jsl`, since it
+; grew: `FAR2` has a cartridge of the test game with little room left.
+.pushseg
+.segment "FAR4"
 .proc ba_vic_number
 .a8
 .i16
     stz BA_T2                   ; whether a digit has been written already
-    ldx #0                      ; which power of ten
+    ldx #0                      ; which power of ten, four bytes each
 power:
     ldy #0                      ; the digit
+remain:
     rep #$20
 .a16
-remain:
     lda BA_T0
-    cmp f:powers, x             ; with `f:`: the data bank is $7E
-    bcc digit
-    sbc f:powers, x             ; C comes from the comparison
+    sec
+    sbc f:powers, x             ; with `f:`: the data bank is $7E
+    pha                         ; the low word, if it fits
+    lda .loword(ba_nh_hi)
+    sbc f:powers + 2, x
+    bcc digit                   ; a borrow: the power does not fit
+    sta .loword(ba_nh_hi)
+    pla
     sta BA_T0
     iny
     bra remain
 digit:
+    pla                         ; what did not fit: dropped
     sep #$20
 .a8
     tya
@@ -679,13 +717,17 @@ digit:
 zero_ahead:
     inx
     inx
-    cpx #8
+    inx
+    inx
+    cpx #POWERS_N * 4
     bcc power
     lda BA_T0                   ; the units, always
     clc
     adc #$30
     jsl f:ba_t_glyph
-    rts
+    rtl
 powers:
-    .word 10000, 1000, 100, 10
+    .dword 10000000, 1000000, 100000, 10000, 1000, 100, 10
+POWERS_N = 7
 .endproc
+.popseg

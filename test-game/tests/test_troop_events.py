@@ -32,7 +32,7 @@ from battle import (Fight, Symbols, Turn, check_attacks, exp_and_level,
                     fighters_of, in_the_rom, in_the_wram, lines,
                     message_on_screen, pages, says, says_pages, talk,
                     to_the_arena, until_the_battle, victory_lines)
-from play import boot, choose
+from play import boot, choose, playing
 from rm2k_snes_harness import engine
 import rules
 
@@ -383,3 +383,31 @@ def test_the_taunt_comes_back_every_three_turns(core):
     assert [t for t in came_out if came_out[t]] == [1, 4], came_out
     for t in (1, 4):
         says(came_out[t], what_it_says(first), LINES)
+
+
+# --- the Gauge --------------------------------------------------------------------
+
+GAUGE = 26
+# The variables its turn-0 page writes: the Imp's eight numbers, and one
+# set to 77 and then read from a place with no enemy.
+FIRST_READ, NOBODY_READ = 2191, 2199
+
+
+def test_a_troop_page_reads_an_enemy_s_numbers(core):
+    """`ControlVariables::Enemy`: the case `enemy-numbers` fights the Gauge,
+    a Wasp and an Imp, whose turn-0 page reads the Imp's —place 1— HP, SP,
+    their maximums, attack, defense, spirit and agility into 2191 to 2198,
+    which have to be the database's, the battle having touched nothing yet;
+    and 2199, set to 77 first, from place 5, where there is no enemy: 0, as
+    easyrpg answers a bad index. Until 2026-12-15 the page did not
+    compile."""
+    imp = rules.troop_enemies(GAUGE)[1]
+    expected = [imp.hp_max, imp.sp_max, imp.hp_max, imp.sp_max,
+                imp.attack, imp.defense, imp.spirit, imp.agility]
+    assert len(set(expected)) > 4, "the Imp's numbers have to tell them apart"
+    sess = playing(core, "enemy-numbers")
+    until_the_battle(sess)
+    Fight(sess).wait("COMMAND")
+    read = [sess.variable(FIRST_READ + k) for k in range(8)]
+    assert read == expected, (read, expected)
+    assert sess.variable(NOBODY_READ) == 0

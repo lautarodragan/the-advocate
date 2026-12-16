@@ -22,7 +22,7 @@ written to RAM, until 2026-11-30.
 """
 
 from battle import (Fight, Symbols, Turn, check_attacks, fight, fighters_of,
-                    in_the_rom, item)
+                    held, item, item_id)
 from play import boot
 import rules
 
@@ -32,15 +32,6 @@ TINKER = 7
 SENTRY_TROOP = 4
 DRAUGHT, FIREBOMB = 15, 16
 # Their places in the list, which goes in item-number order.
-DRAUGHT_PLACE, FIREBOMB_PLACE = 0, 1
-
-
-def item_id(sess, k):
-    """The RM2k number of the cartridge's item `k`, from `item_id`."""
-    with open(sess.cartridge.rom, "rb") as file:
-        rom = file.read()
-    at = in_the_rom(Symbols(sess)["item_id"]) + 2 * k
-    return rom[at] | (rom[at + 1] << 8)
 
 
 def skill_of(number):
@@ -99,20 +90,20 @@ def fighters(sess):
 
 
 def test_each_actor_sees_the_ones_it_can_use(core):
-    """Kael's list has both; Tobb's, only the Firebomb: the Draught's
-    `actor_set` leaves him out."""
+    """Kael can use both; Tobb, only the Firebomb: the Draught's
+    `actor_set` leaves him out, and his list carries it grey, as RM2k's
+    `Window_Item::CheckEnable` asks `IsItemUsable` with the actor giving the
+    command."""
     sess, f = at_the_tinker(core)
     open_the_items(f)
-    listed = [item_id(sess, f.word(f.s["BA_ITEM_LIST"] + 2 * n))
-              for n in range(f.byte("BA_ITEM_N"))]
-    assert listed == [DRAUGHT, FIREBOMB], listed
+    assert f.items_usable() == [DRAUGHT, FIREBOMB], f.items_listed()
     f.play_frames("b")
     f.wait("COMMAND")
     f.give_command(("defend",))     # Kael
     f.give_command(("defend",))     # Mira
     open_the_items(f)
-    assert f.byte("BA_ITEM_N") == 1
-    assert item_id(sess, f.word(f.s["BA_ITEM_LIST"])) == FIREBOMB
+    assert f.items_usable() == [FIREBOMB], f.items_listed()
+    assert (DRAUGHT, True) in f.items_listed(), "Tobb's list carries it grey"
 
 
 def test_a_firebomb_hits_as_its_skill_and_spends_no_sp(core):
@@ -124,7 +115,7 @@ def test_a_firebomb_hits_as_its_skill_and_spends_no_sp(core):
     sp = f.combatant_sp(0)
     before = item(sess, FIREBOMB)
     hps = f.hps()
-    f.give_command(("item", FIREBOMB_PLACE, 0))
+    f.give_command(("item", held(FIREBOMB), 0))
     assert item(sess, FIREBOMB) == before - 1, (
         "the item is spent on choosing it, as a medicine")
     f.give_command(("defend",))
@@ -154,7 +145,7 @@ def test_a_draught_heals_an_ally_as_its_skill(core):
     assert f.combatant_hp(1) == 1, "the Tinker leaves Mira at 1 HP"
     sp = f.combatant_sp(0)
     hps = f.hps()
-    f.give_command(("item", DRAUGHT_PLACE, 1))
+    f.give_command(("item", held(DRAUGHT), 1))
     assert item(sess, DRAUGHT) == 0
     f.give_command(("defend",))
     f.give_command(("defend",))

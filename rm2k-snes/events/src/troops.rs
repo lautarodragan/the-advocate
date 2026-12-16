@@ -365,11 +365,19 @@ fn commands(raw: &[Command]) -> Option<Vec<Command>> {
 }
 
 /// Whether a command can be in a troop page: see `TROOP_COMMANDS`. The
-/// battle's branch only with the two questions the map's has, a switch and
-/// a variable; `ForceFlee` only for the party; a call only to a common
-/// event, which [`expand_calls`] pastes before this is asked.
+/// battle's branch with the two questions the map's has, a switch and a
+/// variable, and since 2026-12-15 RPG Maker 2003's two about the action
+/// being done —whom it targets and which command it is, see
+/// [`as_map_command`]—; not whether an actor or an enemy can act. `ForceFlee`
+/// only for the party; a call only to a common event, which
+/// [`expand_calls`] pastes before this is asked.
 pub(crate) fn runs_in_battle(cmd: &Command) -> bool {
-    if cmd.code == BATTLE_COND_BRANCH && !matches!(cmd.parameters.first(), Some(0) | Some(1)) {
+    if cmd.code == BATTLE_COND_BRANCH
+        && !matches!(
+            cmd.parameters.first(),
+            Some(&(0 | 1 | BATTLE_BRANCH_TARGETED | BATTLE_BRANCH_COMMAND))
+        )
+    {
         return false;
     }
     if cmd.code == FORCE_FLEE && cmd.parameters.first() != Some(&0) {
@@ -470,12 +478,35 @@ pub(crate) fn expand_calls(
     (out, skipped)
 }
 
+/// `ConditionalBranch_B`'s questions past the map's: 4, whether the enemy
+/// at a place is the one the action being done targets alone, and 5,
+/// whether the actor doing it chose a command —easyrpg's
+/// `CommandConditionalBranchBattle`—.
+pub const BATTLE_BRANCH_TARGETED: i32 = 4;
+pub const BATTLE_BRANCH_COMMAND: i32 = 5;
+
 /// A troop page's command as the map's: the battle's branch is the map's.
+/// Its two questions about the action being done, which the map's branch
+/// does not ask, take kinds no map branch has —[`COND_BATTLE_TARGET`] and
+/// [`COND_BATTLE_COMMAND`]—: the map's 4 and 5 are the item and the actor.
+///
+/// [`COND_BATTLE_TARGET`]: crate::compile::COND_BATTLE_TARGET
+/// [`COND_BATTLE_COMMAND`]: crate::compile::COND_BATTLE_COMMAND
 pub(crate) fn as_map_command(cmd: &Command) -> Command {
-    Command {
+    let mut out = Command {
         code: battle_branch(cmd.code),
         ..cmd.clone()
+    };
+    if cmd.code == BATTLE_COND_BRANCH {
+        if let Some(kind) = out.parameters.first_mut() {
+            *kind = match *kind {
+                BATTLE_BRANCH_TARGETED => crate::compile::COND_BATTLE_TARGET as i32,
+                BATTLE_BRANCH_COMMAND => crate::compile::COND_BATTLE_COMMAND as i32,
+                k => k,
+            };
+        }
     }
+    out
 }
 
 /// A page that got in: its trigger, where its code is, and which of the

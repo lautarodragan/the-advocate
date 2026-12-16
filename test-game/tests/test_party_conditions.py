@@ -25,12 +25,15 @@ database's condition 7.
 """
 
 import rules
-from battle import Fight, until_the_battle
-from play import playing
+from battle import Fight, in_the_wram, until_the_battle
+from play import TITLE_HEADROOM, cursor_to, open_the_pause_menu, playing
+from screens import press
 
 KAEL, MIRA = 7, 8
-POISON, BLIND = 2, 7
+POISON, BLIND, STONE = 2, 7, 8
 YES, NO = 1, 2
+# The pause menu's Skill.
+SKILL = 1
 
 
 def test_the_database_has_what_the_case_assumes():
@@ -87,3 +90,31 @@ def test_conditions_on_the_map_and_across_a_battle(core):
                     2305: NO}, seen
     assert places(sess, MIRA) == []
     assert places(sess, KAEL) == []
+
+
+def whose_list(sess):
+    """The LDB actor whose skill list the pause menu last opened."""
+    return sess.console.ram(in_the_wram(sess.symbol("sk_actor")), 1)[0]
+
+
+def test_skill_is_refused_to_one_who_cannot_act(core):
+    """`Scene_Menu` lets Skill be chosen only for someone who can act,
+    `Game_Battler::CanAct`: standing, and holding no condition whose
+    restriction is "does nothing". The case `party-turned-to-stone` makes
+    the party Kael and Mira and gives Kael Stone, which does nothing and
+    persists: A on him does nothing and the bar stays; down to Mira, her
+    list. Until 2026-12-15 the menu asked only for the HP, and opened his."""
+    stone = rules.section("states")[STONE]
+    assert stone["restriction"] == "do_nothing" and stone["type"] == "persists"
+    sess = playing(core, "party-turned-to-stone")
+    sess.until("the case over", lambda: sess.switch(1401), 300)
+    assert places(sess, KAEL) == [STONE]
+    open_the_pause_menu(sess)
+    cursor_to(sess, SKILL, "pause menu")
+    press(sess, "a", TITLE_HEADROOM)
+    press(sess, "a", TITLE_HEADROOM)
+    assert sess.byte("menu_open")
+    assert whose_list(sess) != KAEL, "Skill opened the list of one turned to stone"
+    press(sess, "down")
+    press(sess, "a", TITLE_HEADROOM)
+    assert whose_list(sess) == MIRA, "down to Mira, her list"

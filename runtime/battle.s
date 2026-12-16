@@ -551,6 +551,7 @@ other_slot:
     bcc other_slot
     stz BA_NACTORS
     stz BA_KID
+    jsl f:ba_acting_reset       ; no action yet: see battle_events.s
 
     ; --- the party ---
     lda #0

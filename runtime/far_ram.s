@@ -533,7 +533,11 @@ BA_MHEAL     = FAR_BATTLE + 582    ; word: how much it healed
 ; in a battle —the battle cannot be entered from the menu or a shop—, and the
 ; two words went into the 64 bytes it left.
 BA_ITEM_LIST = FAR_ITEM_LIST       ; the list, one `k` per word
-BA_ITEM_MAX = 64
+; As many as the items screen's, but one: the cursor moves by two in eight
+; bits, and from 253 to 255 it still sees it went past the last. 64 until
+; 2026-12-15, when the list began to carry every item held, not only the
+; ones the battle can use.
+BA_ITEM_MAX = ITEM_LIST_MAX - 1
 .assert BA_ITEM_MAX <= ITEM_LIST_MAX, error, "the battle's item list overflows the items screen's"
 BA_MITEM     = FAR_BATTLE + 592    ; word: the `k` of the current message's item
 BA_ACC_ITEM  = FAR_BATTLE + 594    ; the `k` each actor chose, one per word

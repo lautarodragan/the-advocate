@@ -349,6 +349,10 @@ party_ready:
     lda #$FF
     sta msg_owner
     sta pair_ev
+    ; And how many enemies the last battle had: a page can read an enemy's
+    ; numbers before any battle, and has to find none —`enemy_stat`—.
+    lda #0
+    sta f:BAT_LENGTH + BA_KID
     ; And its escape queue, for the same reason: a pause with garbage would
     ; stop the page just like `msg_open`. Today they are not read without
     ; `msg_start` having written them, but that holds only as long as the

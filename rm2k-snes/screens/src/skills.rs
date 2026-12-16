@@ -257,8 +257,9 @@ fn capped_pair((now, max): (i64, i64)) -> String {
 }
 
 /// The most pairs a page can ask of the text layer: the widest
-/// description of the database's skills that a list can show —normal or
-/// switch, costing up to 99, `skill_usable` in `rm2k-snes-battle`—, the
+/// description of the database's skills that a list can show —any of RM2k
+/// 2000's four types, costing up to 99, `skill_usable` in
+/// `rm2k-snes-battle`—, the
 /// status line with actor `actor`, and the sixteen widest names, all white.
 /// A bound over the whole database, which no actor's page reaches: the
 /// converter warns against [`SK_TEXT_PAIRS`] with it.
@@ -266,7 +267,7 @@ pub fn worst_page_pairs(game: &Game, actor: i32) -> Result<usize> {
     let listable: Vec<i32> = game
         .skills
         .values()
-        .filter(|s| matches!(s.r#type.to_i32(), 0 | 3) && s.sp_cost <= 99)
+        .filter(|s| matches!(s.r#type.to_i32(), 0..=3) && s.sp_cost <= 99)
         .map(|s| s.id)
         .collect();
     if listable.is_empty() {

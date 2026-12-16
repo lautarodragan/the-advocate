@@ -46,8 +46,14 @@ const CHANGE_MONSTER_CONDITION: i32 = 13130;
 const SHOW_HIDDEN_MONSTER: i32 = 13150;
 const SHOW_BATTLE_ANIMATION_B: i32 = 13260;
 const BATTLE_COND_BRANCH: i32 = 13310;
-/// `ConditionalBranch_B`'s kind that asks whether an enemy can act.
+const CONTROL_VARS: i32 = 10220;
+/// `ConditionalBranch_B`'s kinds that name an enemy: whether it can act,
+/// and whether it is the current target.
 const BRANCH_ENEMY_CAN_ACT: i32 = 3;
+const BRANCH_ENEMY_TARGETED: i32 = 4;
+/// `ControlVars`' operand kind that reads an enemy's parameter, its place in
+/// `parameters[5]`: `ControlVariables::Enemy`.
+const VAR_ENEMY: i32 = 8;
 /// The death, which is always state 1 in RM2k.
 const DEATH: i32 = 1;
 
@@ -164,16 +170,33 @@ fn kind(troop: &Troop, p: usize) -> u8 {
     }
 }
 
-/// Whether a page condition or a battle branch asks about place `p`.
+/// Whether a page condition, a battle branch or a variable read asks about
+/// place `p`.
 fn asked_about(troop: &Troop, p: usize) -> bool {
     troop.pages.iter().any(|page| {
         (page.condition.flags.enemy_hp && page.condition.enemy_id == p as i32)
-            || page.event_commands.iter().any(|c| {
-                c.code.to_i32() == BATTLE_COND_BRANCH
-                    && c.parameters.first() == Some(&BRANCH_ENEMY_CAN_ACT)
-                    && c.parameters.get(1) == Some(&(p as i32))
-            })
+            || page
+                .event_commands
+                .iter()
+                .any(|c| asked(c).is_some_and(|at| c.parameters[at] == p as i32))
     })
+}
+
+/// Where a command that asks about an enemy without acting on it names it:
+/// the index of its place among the parameters.
+fn asked(c: &EventCommand) -> Option<usize> {
+    let code = c.code.to_i32();
+    let first = c.parameters.first().copied();
+    if code == BATTLE_COND_BRANCH
+        && matches!(first, Some(BRANCH_ENEMY_CAN_ACT | BRANCH_ENEMY_TARGETED))
+        && c.parameters.len() > 1
+    {
+        return Some(1);
+    }
+    if code == CONTROL_VARS && c.parameters.get(4) == Some(&VAR_ENEMY) && c.parameters.len() > 5 {
+        return Some(5);
+    }
+    None
 }
 
 /// The member a command acts on, if it is one of those that name one.
@@ -228,10 +251,8 @@ fn rewrite(c: &mut EventCommand, kept: &impl Fn(usize) -> Option<usize>) {
                 };
             }
         }
-    } else if code == BATTLE_COND_BRANCH && c.parameters.first() == Some(&BRANCH_ENEMY_CAN_ACT) {
-        if let Some(target) = c.parameters.get_mut(1) {
-            *target = place(*target, kept);
-        }
+    } else if let Some(at) = asked(c) {
+        c.parameters[at] = place(c.parameters[at], kept);
     }
 }
 

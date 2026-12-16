@@ -166,6 +166,13 @@ var_range_last: .res 2
     bra operand16
 .a8
 :
+    cmp #VAR_ENEMY
+    bne :+
+    jsl f:enemy_stat            ; outside bank 0: see battle_events.s
+.a16
+    bra operand16
+.a8
+:
     rep #$20
 .a16
     lda [code_ptr], y           ; a constant

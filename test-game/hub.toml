@@ -469,7 +469,7 @@ cases = ["screen-letters", "screen-letters-shop", "screen-letters-battle"]
 [[tester.group]]
 label = "Battle"
 cases = ["revived-conditions", "encounter-steps-nowhere", "lost-and-healed",
-         "party-conditions", "medicine-conditions", "medicine-battle"]
+         "party-conditions", "medicine-conditions", "medicine-battle", "party-turned-to-stone", "enemy-numbers", "big-bounty"]
 
 [[tester.group]]
 label = "Music"

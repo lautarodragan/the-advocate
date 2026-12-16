@@ -2,19 +2,18 @@
 
 ; --- the battle loop -------------------------------------------------------
 
-; The average agility of one side: A8 at 0 the party and at 1 the troop. If
-; nobody is left alive everyone counts. The result goes in `BA_T1`, capped at
-; `BA_AGI_CAP`: through memory and not the accumulator, for the same reason
-; as `ba_param`.
+; The average agility of one side: A8 at 0 the party and at 1 the troop. The
+; result goes in `BA_T1`, capped at `BA_AGI_CAP`: through memory and not the
+; accumulator, for the same reason as `ba_param`.
+;
+; Every battler of the side counts, the fallen and the hidden too:
+; `Game_Party_Base::GetAverageAgility` sums `GetBattlers`, which skips nobody
+; (`GetActiveBattlers` is the one that skips the dead), so a party that
+; starts the battle with an actor at 0 HP averages that actor in.
 .proc ba_average
 .a8
 .i16
     sta BA_S6
-    ; Two passes: the first counts only the living and, if there were none,
-    ; the second counts everyone.
-    lda #1
-    sta BA_S5                   ; only the living?
-tick:
     rep #$20
 .a16
     lda #0
@@ -40,14 +39,7 @@ from_party:
 sum:
     lda BA_S0
     cmp BA_S3
-    bcs added
-    lda BA_S5
-    beq count
-    lda BA_S0
-    jsr ba_alive
-    beq next
-count:
-    lda BA_S0
+    bcs divide_it
     jsr ba_x
     rep #$20
 .a16
@@ -58,16 +50,8 @@ count:
     sep #$20
 .a8
     inc BA_S4
-next:
     inc BA_S0
     bra sum
-added:
-    lda BA_S4
-    bne divide_it
-    lda BA_S5
-    beq divide_it               ; neither living nor dead: there is nobody
-    stz BA_S5
-    bra tick
 divide_it:
     rep #$20
 .a16
@@ -399,10 +383,9 @@ execute:
     lda BA_TROOP_K
     asl a
     tax
-    lda f:troop_exp, x
     ldy #0                      ; the experience: see `ba_no_hidden`
     jsr ba_no_hidden
-    sta BA_T1
+    sta BA_T1                   ; and its high byte in `ba_nh_hi`
     sep #$20
 .a8
     stz BA_S0
@@ -421,13 +404,59 @@ other:
 .a8
     beq next                    ; dead: `Exists()` leaves it out
     lda BA_ONE + BA_NUMBER, x
-    jsl f:exp_add
+    jsl f:ba_exp_give
 next:
     inc BA_S0
     bra other
 ready:
     rts
 .endproc
+
+; `exp_add` for actor A8 with twenty-four bits: `BA_T1` and the high byte in
+; `ba_nh_hi` —see `ba_no_hidden`—. `exp_add` adds a word, and lives in a bank
+; with no room for a third byte, so the low word goes first and then 32,768
+; twice per unit of the high byte. It comes out the same: `ChangeExp` caps
+; and levels up after each, and a level gained in between teaches what it
+; teaches either way. Clobbers what `exp_add` does and `ba_exp_left`;
+; `BA_T1` stays. In `FAR4`, with `jsl`: `FAR2` is tight.
+.pushseg
+.segment "FAR4"
+.proc ba_exp_give
+.a8
+.i16
+    pha                         ; the actor
+    jsl f:exp_add
+    rep #$20
+.a16
+    lda BA_T1
+    pha                         ; the low word, put back at the end
+    lda .loword(ba_nh_hi)
+    asl a
+    sta .loword(ba_exp_left)
+    lda #$8000
+    sta BA_T1
+more:
+    rep #$20
+.a16
+    lda .loword(ba_exp_left)
+    beq done
+    dec a
+    sta .loword(ba_exp_left)
+    sep #$20
+.a8
+    lda 3, s                    ; the actor, under the low word
+    jsl f:exp_add
+    bra more
+.a16
+done:
+    pla
+    sta BA_T1
+    sep #$20
+.a8
+    pla                         ; the actor: dropped
+    rtl
+.endproc
+.popseg
 
 ; The end of the turn: either the battle is over, or commands are asked for
 ; again.
@@ -587,6 +616,7 @@ action:
     sta BA_S1                   ; the command
     lda .loword(ba_st_tgt)
     sta BA_MTGT                 ; and the target
+    jsl f:ba_acting_set         ; what a troop page asks: battle_events.s
     lda BA_S1
     cmp #BA_NONE
     bne acts

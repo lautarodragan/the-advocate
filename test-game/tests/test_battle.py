@@ -25,8 +25,8 @@ about the battle's audio, the items and the saved HP is still there.
 """
 
 from battle import (Fight, check_attacks, check_turns, fight, fighters_of,
-                    hp, in_battle, play_frames, skill_id, sp, to_the_arena,
-                    until_it_happens)
+                    hp, in_battle, in_the_wram, play_frames, skill_id, sp,
+                    talk, to_the_arena, until_it_happens, until_the_battle)
 from rm2k_snes_harness import engine
 from play import boot
 import rules
@@ -104,6 +104,36 @@ def test_the_escape_chance_is_rm2ks(core):
     sess, fight = at_the_sentry(core)
     fight.wait("COMMAND")
     assert fight.byte("BA_ESCAPE") == rules.escape_chance(party(), [sentry()])
+
+
+def test_a_fallen_actor_counts_in_the_escape_chance(core):
+    """`Game_Party_Base::GetAverageAgility` sums `GetBattlers`, which is every
+    actor of the party, the fallen too —`GetActiveBattlers` is the one that
+    skips them—, so a battle that starts with an actor at 0 HP averages its
+    agility in. The fallen one is written in far RAM before talking to the
+    Sentry, as a lost battle or a page leaves it; the one taken is the first
+    whose agility moves the chance, so that leaving it out shows. Until
+    2026-12-15 the console averaged only the living."""
+    living = None
+    for fallen in PARTY:
+        others = [rules.actor(a) for a in PARTY if a != fallen]
+        if (rules.escape_chance(others, [sentry()])
+                != rules.escape_chance(party(), [sentry()])):
+            living = others
+            break
+    assert living, "no actor of the team moves the chance: the case shows nothing"
+    sess = to_the_arena(boot(core))
+    sess.console.write_ram(
+        in_the_wram(sess.symbol("FAR_HP")) + 2 * fallen, [0, 0])
+    talk(sess, SENTRY)
+    until_the_battle(sess)
+    fight = Fight(sess)
+    fight.wait("COMMAND")
+    assert fight.combatant_hp(PARTY.index(fallen)) == 0, (
+        "actor %d had to start the battle fallen" % fallen)
+    assert fight.byte("BA_ESCAPE") == rules.escape_chance(party(), [sentry()]), (
+        "the chance has to average the fallen actor in; %d is the living's"
+        % rules.escape_chance(living, [sentry()]))
 
 
 def test_the_whole_battle_keeps_rm2ks_books(core):

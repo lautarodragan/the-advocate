@@ -227,6 +227,9 @@ CHARACTER_Y   = {CHARACTER_Y}
 ; Class 5, an actor's HP, SP or their maximums: `a` is the actor and
 ; `b` which. See VAR_ACTOR in rm2k-snes-events' compile.rs.
 VAR_ACTOR     = {VAR_ACTOR}
+; Class 8, an enemy's: `a` its place in the troop and `b` which. See
+; VAR_ENEMY in rm2k-snes-events' compile.rs.
+VAR_ENEMY     = {VAR_ENEMY}
 ; The high bits of each OP_CELL_TEST write: y instead of x, and
 ; the refresh. See `op_cell_test` in runtime/interpreter_cells.s.
 CELL_Y        = ${CELL_Y:04X}
@@ -248,6 +251,10 @@ COND_TIMER  = {COND_TIMER}
 COND_GOLD   = {COND_GOLD}
 COND_ITEM   = {COND_ITEM}
 COND_ACTOR  = {COND_ACTOR}
+; And a troop page's two about the action being done: see
+; COND_BATTLE_TARGET in rm2k-snes-events' compile.rs.
+COND_BATTLE_TARGET  = ${COND_BATTLE_TARGET:02X}
+COND_BATTLE_COMMAND = ${COND_BATTLE_COMMAND:02X}
 ; And the actor questions that carry two operands, with their
 ; own opcode: see OP_IF_ACTOR in the events compiler.
 COND_ACTOR_LEVEL = {COND_ACTOR_LEVEL}

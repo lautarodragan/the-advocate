@@ -79,8 +79,9 @@ pub struct Model {
     pub taught: Vec<i32>,
     /// The level each skill pair of the request is learned at.
     pub pair_levels: Vec<i64>,
-    /// Per item of the request: whether the battle offers it, and the
-    /// skill it casts there and on the map, 0 none.
+    /// Per item of the request: whether the battle lets it be used —its
+    /// list carries every item held, and the others grey—, and the skill it
+    /// casts there and on the map, 0 none.
     pub item_battle: Vec<bool>,
     pub item_skill: Vec<i32>,
     pub item_map_skill: Vec<i32>,
@@ -278,11 +279,11 @@ pub fn model(db: &Db, request: &ModelRequest) -> Result<Model> {
         None => (None, None),
         Some(font) => {
             let font = font.clone();
+            // Every item: the list carries every one held, grey the ones it
+            // cannot use (`ba_items_list` in the runtime).
             let mut usable = Vec::new();
-            for (&i, &battle) in items.iter().zip(&item_battle) {
-                if battle {
-                    usable.push(db.item(i)?.name.clone());
-                }
+            for &i in &items {
+                usable.push(db.item(i)?.name.clone());
             }
             let mut commands = Vec::new();
             let mut known: BTreeMap<i32, BTreeSet<i32>> = BTreeMap::new();

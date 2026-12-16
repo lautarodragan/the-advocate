@@ -32,9 +32,19 @@
 ba_item_cast: .res BA_PARTY_MAX
 .popseg
 
-; The list of what can be used: one `k` per word in `BA_ITEM_LIST` and how
-; many in `BA_ITEM_N`. It walks the items the ROM knows in the converter's
-; order, which is RM2k's number order, like `Game_Party`.
+; The list: one `k` per word in `BA_ITEM_LIST` and how many in `BA_ITEM_N`. It
+; walks the items the ROM knows in the converter's order, which is RM2k's
+; number order, like `Game_Party`.
+;
+; **Every item the party holds goes in it**, and the ones it cannot use there
+; grey: RM2k's `Window_Item::CheckInclude` takes every held item in battle
+; too, and `CheckEnable` greys out what `Game_Party::IsItemUsable` rejects
+; —here `item_battle`, the battle stage's rule, and for a special item the
+; `actor_set` of the actor giving the command—. A grey one has bit 15 of its
+; word set, `BA_ITEM_GREY`: a `k` never reaches it —the converter indexes
+; `item_up` with `12k` in sixteen bits—. Until 2026-12-15 the list left the
+; grey ones out, and a key item or a piece of equipment was not in it.
+BA_ITEM_GREY = $8000
 .proc ba_items_list
 .a8
 .i16
@@ -45,21 +55,6 @@ other:
     ldx BA_S0
     cpx #ITEMS_ROM
     bcs ready
-    lda f:item_battle, x
-    beq next
-    ; A special item, only for an actor its `actor_set` lets use it:
-    ; `Window_Item` asks `Game_Party::IsItemUsable` with the actor giving the
-    ; command. RM2k greys it out; here, like everything this list leaves out,
-    ; it does not show.
-    lda f:item_skill, x
-    cmp #$FF
-    beq listed
-    jsr ba_actor_ldb            ; clobbers X
-    ldx BA_S0
-    jsr ba_item_actor_can
-    beq next
-    ldx BA_S0
-listed:
     rep #$20
 .a16
     txa
@@ -71,6 +66,26 @@ listed:
 .a8
     lda FAR_ITEMS, x            ; how many there are in the inventory
     beq next
+    ; Whether it can be used: white unless something below says grey.
+    stz BA_S4
+    stz BA_S4 + 1
+    ldx BA_S0
+    lda f:item_battle, x
+    beq grey
+    ; A special item, only by an actor its `actor_set` lets use it:
+    ; `Window_Item` asks `Game_Party::IsItemUsable` with the actor giving the
+    ; command.
+    lda f:item_skill, x
+    cmp #$FF
+    beq listed
+    jsr ba_actor_ldb            ; clobbers X
+    ldx BA_S0
+    jsr ba_item_actor_can
+    bne listed
+grey:
+    lda #>BA_ITEM_GREY
+    sta BA_S4 + 1
+listed:
     lda BA_ITEM_N
     rep #$20
 .a16
@@ -78,6 +93,7 @@ listed:
     asl a
     tax
     lda BA_S0
+    ora BA_S4
     sta BA_ITEM_LIST, x
     sep #$20
 .a8
@@ -96,7 +112,7 @@ ready:
     rts
 .endproc
 
-; The `k` at place A of the list, in X. Only A and X.
+; The `k` at place A of the list, in X, without its grey bit. Only A and X.
 .proc ba_item_from_list
 .a8
 .i16
@@ -106,9 +122,32 @@ ready:
     asl a
     tax
     lda BA_ITEM_LIST, x
+    and #.loword(~BA_ITEM_GREY)
     tax
     sep #$20
 .a8
+    rts
+.endproc
+
+; Whether the item at place A of the list is grey: A8 1 if so and 0 if it
+; can be used, Z to match, which is what A on it asks and the ink the window
+; draws it in. Only A and X.
+.proc ba_item_grey
+.a8
+.i16
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    tax
+    lda BA_ITEM_LIST, x
+    sep #$20
+.a8
+    xba                         ; the high byte, which carries the grey bit
+    and #>BA_ITEM_GREY
+    beq white
+    lda #1
+white:
     rts
 .endproc
 

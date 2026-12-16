@@ -857,6 +857,9 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
     skills_screen::section(&mut out, screens)?;
     out.push_str(&per_map.tables);
     timer_and_case(&mut out, r);
+    if let Some(what) = out.out_of_width() {
+        return Err(Bad::new(format!("{what}: it does not fit")));
+    }
     Ok(Emitted {
         text: out.into_text(),
         notes,
@@ -2903,7 +2906,9 @@ impl Rest<'_> {
         })?;
         // An item's description whole, for the battle's help window, which
         // has one line: the item screens split it in two, `3k + 1` and `3k +
-        // 2`. Only the items the battle offers; the others point to text 0.
+        // 2`. Every item's: the battle lists every one held, grey the ones it
+        // cannot use; until 2026-12-15 only the ones it could, and the others
+        // pointed to text 0.
         let item_battle = &model.item_battle;
         let item_list = &textos.items;
         if item_battle.len() != item_list.len() {
@@ -2912,17 +2917,13 @@ impl Rest<'_> {
             ));
         }
         let mut item_desc_battle = Vec::new();
-        for (item, &battle) in item_list.iter().zip(item_battle) {
-            if battle {
-                let whole: Vec<&str> = item.texts[1..]
-                    .iter()
-                    .map(String::as_str)
-                    .filter(|l| !l.is_empty())
-                    .collect();
-                item_desc_battle.push(texts.add(&whole.join(" ")));
-            } else {
-                item_desc_battle.push(0);
-            }
+        for item in item_list {
+            let whole: Vec<&str> = item.texts[1..]
+                .iter()
+                .map(String::as_str)
+                .filter(|l| !l.is_empty())
+                .collect();
+            item_desc_battle.push(texts.add(&whole.join(" ")));
         }
         let skill = |h: i64| {
             db.skill(h as i32)
@@ -4741,6 +4742,50 @@ impl Rest<'_> {
                 row
             })),
         );
+        // And their commands' battle command ids, five bytes per actor, as
+        // `command_ids` in rm2k-snes-battle finds them; 0 in a 2000 game:
+        // what a troop page's "the actor uses command N" compares —see
+        // `ba_acting_set` in the runtime's battle_events.s—. **By the
+        // action's number**, `COMMAND_ATTACK` to `COMMAND_SKILL`, which is
+        // what the battle records an actor chose, and not in the menu's
+        // order, `BA_COMMANDS`: `by_action` is each one's place there.
+        use rm2k_snes_battle::screen::{
+            BA_COMMANDS, COMMAND_ATTACK, COMMAND_DEFEND, COMMAND_ESCAPE, COMMAND_ITEM,
+            COMMAND_SKILL,
+        };
+        let by_action: Vec<usize> = [
+            (COMMAND_ATTACK, "attack"),
+            (COMMAND_DEFEND, "defend"),
+            (COMMAND_ESCAPE, "escape"),
+            (COMMAND_ITEM, "use"),
+            (COMMAND_SKILL, "skill"),
+        ]
+        .iter()
+        .enumerate()
+        .map(|(i, &(action, name))| {
+            assert_eq!(action, i as i64, "the actions are numbered from 0");
+            BA_COMMANDS
+                .iter()
+                .position(|c| *c == name)
+                .expect("a command of the menu")
+        })
+        .collect();
+        let mut command_ids = Vec::new();
+        for a in 0..n_actors {
+            let ids = match db.actors.get(&(a as i32)) {
+                Some(_) => rules::command_ids(db, a as i32).map_err(bad)?,
+                None => [0; 5],
+            };
+            for id in by_action.iter().map(|&place| ids[place]) {
+                if !(0..=0xFF).contains(&id) {
+                    return Err(Bad::new(format!(
+                        "actor {a}'s battle command {id} does not fit in `actor_command_id`'s byte"
+                    )));
+                }
+                command_ids.push(i64::from(id));
+            }
+        }
+        out.bytes("actor_command_id", command_ids);
         // And what each row does, eight bytes per actor so the index is
         // shifts —`ba_kind_of`—, $FF past its last; and how many rows it
         // has, in a battle that can be escaped from and in one that cannot.
@@ -4824,14 +4869,19 @@ impl Rest<'_> {
                 .iter()
                 .map(|t| if field == "exp" { t.exp } else { t.gold })
                 .collect();
+            // Twenty-four bits, the low word and the high byte in a word
+            // table of its own —indexed like the first—: `ba_no_hidden`
+            // in the runtime. An enemy gives at most an eighth of them
+            // —`rm2k_snes_battle::widths`—, so a troop's sum fits.
             for (n, v) in used.iter().zip(&values) {
-                if *v > 0xFFFF {
+                if *v > 0xFF_FFFF {
                     return Err(Bad::new(format!(
-                        "troop {n} gives {v} {what} and the ROM adds it in sixteen bits"
+                        "troop {n} gives {v} {what} and the ROM adds it in twenty-four bits"
                     )));
                 }
             }
-            out.words(format!("troop_{field}"), values);
+            out.words(format!("troop_{field}"), values.iter().map(|v| v & 0xFFFF));
+            out.words(format!("troop_{field}_hi"), values.iter().map(|v| v >> 16));
         }
         out.words("troop_init", starts);
         // Which members start hidden, one bit per place.
@@ -5125,8 +5175,12 @@ impl Rest<'_> {
             })?,
         );
         out.words("enemy_txt", rom_enemies.iter().map(|e| x.enemy_text[e]));
-        out.words("enemy_exp", per_enemy(&|e| e.exp.into())?);
-        out.words("enemy_gold", per_enemy(&|e| e.gold.into())?);
+        // Twenty-four bits as the troop's, which `ba_no_hidden` takes them
+        // from.
+        out.words("enemy_exp", per_enemy(&|e| (e.exp & 0xFFFF).into())?);
+        out.words("enemy_exp_hi", per_enemy(&|e| (e.exp >> 16).into())?);
+        out.words("enemy_gold", per_enemy(&|e| (e.gold & 0xFFFF).into())?);
+        out.words("enemy_gold_hi", per_enemy(&|e| (e.gold >> 16).into())?);
         let known: BTreeSet<i64> = r.items.iter().copied().collect();
         for &e in rom_enemies {
             let drop = i64::from(enemy(e)?.drop_id);

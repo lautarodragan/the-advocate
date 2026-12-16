@@ -75,7 +75,11 @@ impl Game {
     pub fn from_dump(data: &Path, game_dir: &Path) -> Result<Game> {
         let dump = Dump::open(data).map_err(answer)?;
         let actors: Vec<Actor> = dump.section("actors").map_err(answer)?;
-        let items: Vec<Item> = dump.section("items").map_err(answer)?;
+        let mut items: Vec<Item> = dump.section("items").map_err(answer)?;
+        for i in &mut items {
+            // The price the ROM keeps: see `widths` in rm2k-snes-battle.
+            rm2k_snes_battle::widths::fit_item(i);
+        }
         let system: System = dump.section("system").map_err(answer)?;
         let skills: Vec<Skill> = dump.section("skills").map_err(answer)?;
         let states: Vec<State> = dump.section("states").map_err(answer)?;

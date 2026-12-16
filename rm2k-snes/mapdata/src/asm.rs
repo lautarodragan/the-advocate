@@ -9,12 +9,27 @@ use std::fmt::{Display, UpperHex, Write};
 #[derive(Default)]
 pub struct Inc {
     text: String,
+    /// The first number a table was given that its directive cannot hold:
+    /// see [`Inc::out_of_width`].
+    out_of_width: Option<String>,
 }
 
 impl Inc {
     /// An `.inc` that starts with `text`.
     pub fn new(text: String) -> Inc {
-        Inc { text }
+        Inc {
+            text,
+            out_of_width: None,
+        }
+    }
+
+    /// The first number a table was given past its width, named by the
+    /// table and its place: the emission refuses it there instead of
+    /// leaving `ca65` a range error on a line of the `.inc`, which names
+    /// nothing. Zounds' debug enemy reached the assembler that way with
+    /// its 99,999 HP.
+    pub fn out_of_width(&self) -> Option<&str> {
+        self.out_of_width.as_deref()
     }
 
     pub fn into_text(self) -> String {
@@ -147,6 +162,20 @@ impl Inc {
         declare: bool,
     ) {
         let values: Vec<String> = values.into_iter().map(|v| v.to_string()).collect();
+        if self.out_of_width.is_none() {
+            let bits = 8 * width as u32;
+            let fits = |n: i64| -(1i64 << (bits - 1)) <= n && n < (1i64 << bits);
+            if let Some((k, n)) = values
+                .iter()
+                .enumerate()
+                .filter_map(|(k, v)| number(v).map(|n| (k, n)))
+                .find(|&(_, n)| !fits(n))
+            {
+                self.out_of_width = Some(format!(
+                    "`{label}` is a table of {bits}-bit numbers and its place {k} is {n}"
+                ));
+            }
+        }
         if declare {
             let _ = writeln!(self.text, ".block {}", width * values.len().max(1));
         }
@@ -156,6 +185,15 @@ impl Inc {
             values.join(", ")
         };
         let _ = writeln!(self.text, "{label}:\n    {directive} {joined}");
+    }
+}
+
+/// A table's value as a number, when it is one —decimal, or `$` and
+/// hexadecimal—, and not a label or an expression.
+fn number(value: &str) -> Option<i64> {
+    match value.strip_prefix('$') {
+        Some(hex) => i64::from_str_radix(hex, 16).ok(),
+        None => value.parse().ok(),
     }
 }
 
@@ -324,6 +362,26 @@ pub fn numeric_bytes(text: &str) -> std::result::Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A number past its table's width is caught with the table's name and
+    /// the place, and labels and expressions are not looked at; the first
+    /// one is the one said.
+    #[test]
+    fn a_number_past_its_table_is_named() {
+        let mut inc = Inc::new(String::new());
+        inc.words("fits", [0, 65535, -32768]);
+        inc.bytes("labels", ["$FF", "<label", "label + 300"]);
+        assert_eq!(inc.out_of_width(), None);
+        inc.words("enemy_hp", [250, 99999]);
+        inc.bytes("late", [256]);
+        assert_eq!(
+            inc.out_of_width(),
+            Some("`enemy_hp` is a table of 16-bit numbers and its place 1 is 99999")
+        );
+        let mut inc = Inc::new(String::new());
+        inc.bytes("b", ["$100"]);
+        assert!(inc.out_of_width().is_some());
+    }
 
     #[test]
     fn numeric_lines_assemble_and_a_symbol_is_refused() {
