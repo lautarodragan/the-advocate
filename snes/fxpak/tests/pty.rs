@@ -97,17 +97,20 @@ impl Drop for Fake {
 }
 
 fn openpt() -> (OwnedFd, PathBuf) {
-    // SAFETY: POSIX calls on the fd they return; ptsname's buffer is copied
-    // at once.
+    // **`ptsname_r`, not `ptsname`**: the tests run in parallel threads, and
+    // `ptsname` returns one static buffer for the whole process, which
+    // another thread can overwrite before this one copies it; two fakes then
+    // share a slave. See `every_thread_names_its_own_pty`.
+    let mut buf = [0 as libc::c_char; 64];
+    // SAFETY: POSIX calls on the fd they return; `ptsname_r` writes a
+    // NUL-ended name into `buf`, of the length it is given.
     unsafe {
         let fd = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
         assert!(fd >= 0);
         assert_eq!(libc::grantpt(fd), 0);
         assert_eq!(libc::unlockpt(fd), 0);
-        let name = CStr::from_ptr(libc::ptsname(fd))
-            .to_str()
-            .unwrap()
-            .to_string();
+        assert_eq!(libc::ptsname_r(fd, buf.as_mut_ptr(), buf.len()), 0);
+        let name = CStr::from_ptr(buf.as_ptr()).to_str().unwrap().to_string();
         (OwnedFd::from_raw_fd(fd), PathBuf::from(name))
     }
 }
@@ -425,6 +428,41 @@ fn client(f: &Fake) -> Client {
         write_idle: Duration::from_secs(2),
     };
     c
+}
+
+/// The pty's number from the kernel, `TIOCGPTN`: what `openpt`'s name has
+/// to say, asked without going through `ptsname`.
+fn pty_number(fd: &OwnedFd) -> u32 {
+    let mut n: libc::c_uint = 0;
+    // SAFETY: TIOCGPTN fills one unsigned int.
+    assert_eq!(
+        unsafe { libc::ioctl(fd.as_raw_fd(), libc::TIOCGPTN, &mut n) },
+        0
+    );
+    n
+}
+
+/// Each fake names its own pty, whatever the other tests' threads are doing
+/// at the same time. `libc::ptsname` writes into one static buffer for the
+/// whole process, so a thread could copy another thread's name, and two
+/// fakes ended up on the same slave: the second client found the first
+/// one's lock and answered "another fxpak is using the port" —several
+/// tests at once, all naming the same pty, under a loaded machine—.
+#[test]
+fn every_thread_names_its_own_pty() {
+    let threads: Vec<_> = (0..16)
+        .map(|_| {
+            std::thread::spawn(|| {
+                for _ in 0..2000 {
+                    let (fd, name) = openpt();
+                    assert_eq!(name, PathBuf::from(format!("/dev/pts/{}", pty_number(&fd))));
+                }
+            })
+        })
+        .collect();
+    for t in threads {
+        t.join().unwrap();
+    }
 }
 
 fn p(s: &str) -> SdPath {

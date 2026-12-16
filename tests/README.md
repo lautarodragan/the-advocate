@@ -49,4 +49,7 @@ has to exist: `test_index.py` enforces it.
   `test-game/` has its line in `test-game/AUTHORS.md` —author, license,
   link, changes— and that every line there is a file. The test game's own
   tests run its cartridge, so they are not here: `just test-game`
+* `test_test_game_justfile.py`: that the root's `test` and `test-game` and
+  the test game's `test` hand pytest each argument whole, and that a path
+  given to the test game's narrows its run instead of adding to `tests/`
 * `test_index.py`: that this list is up to date
