@@ -6,13 +6,14 @@ no quotes, so `{{args}}` split `-k "a or b"` into three words, and pytest
 answered "file or directory not found: or". And the test game's recipe
 always passed `tests`, so a file given to it was collected on top of the
 whole suite: `just test-game tests/test_x.py` ran every case. These run
-each recipe without its dependencies —`--no-deps`: nothing is built—
-against a `pytest`, and a `just`, of their own on the PATH, which write
-down the arguments they received.
+each recipe without its dependencies —nothing is built— against a `pytest`,
+and a `just`, of their own on the PATH, which write down the arguments they
+received.
 """
 
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -34,13 +35,23 @@ def _fake(tmp_path, name):
 
 
 def _just(tmp_path, *args, cwd=ROOT):
-    """The real `just`, by its path, with the fakes first on the PATH."""
+    """The real `just`, by its path, with the fakes first on the PATH, on a
+    copy of `cwd`'s justfile whose recipes have no dependencies, run in
+    `cwd`. Not `just --no-deps`: CI's Ubuntu packages a `just` older than
+    that flag (1.21)."""
     just = subprocess.run(["sh", "-c", "command -v just"], capture_output=True,
                           text=True, check=True).stdout.strip()
+    with open(os.path.join(cwd, "justfile")) as f:
+        text = f.read()
+    # A recipe's line is `name args: deps`; an assignment's `:=` is left be.
+    text = re.sub(r"^(\S[^:=\n]*):(?!=).*$", r"\1:", text, flags=re.M)
+    justfile = tmp_path / "justfile"
+    justfile.write_text(text)
     env = dict(os.environ,
                PATH=f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
-    subprocess.run([just, "--no-deps", *args], cwd=cwd, env=env, check=True,
-                   capture_output=True)
+    subprocess.run([just, "--justfile", str(justfile),
+                    "--working-directory", cwd, *args],
+                   cwd=cwd, env=env, check=True, capture_output=True)
 
 
 def test_a_file_narrows_the_test_game_s_run(tmp_path):
