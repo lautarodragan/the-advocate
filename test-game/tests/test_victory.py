@@ -201,7 +201,7 @@ BOUNTY = 27
 def test_a_bounty_past_sixteen_bits_is_given_and_told_whole(core):
     """The case `big-bounty`, Kael alone against the Bounty: an Ingot of 1
     HP that gives 300,000 experience and 125,000 gold, and a Colossus
-    hidden all along, with 200,000 and 70,000 that it does not give
+    hidden all along, with 250,000 and 70,000 that it does not give
     —`GetExp` and `GetMoney` add up the dead—. The troop's sums need 24
     bits, and taking the hidden one's out borrows across the word. Kael's
     experience is RM2k's `ChangeExp` with all of it, capped as it caps; the
@@ -210,9 +210,9 @@ def test_a_bounty_past_sixteen_bits_is_given_and_told_whole(core):
     ingot, colossus = rules.troop_enemies(BOUNTY)
     members = rules.section("troops")[BOUNTY]["members"]
     assert [m.get("invisible", False) for m in members] == [False, True]
-    earned, money = ingot["exp"], ingot["gold"]
+    earned, money = ingot.exp, ingot.gold
     assert earned > 0xFFFF and money > 0xFFFF
-    assert colossus["exp"] & 0xFFFF > earned & 0xFFFF, \
+    assert (earned + colossus.exp) & 0xFFFF < colossus.exp & 0xFFFF, \
         "the case wants the hidden one's low word to borrow"
     sess = playing(core, "big-bounty")
     until_the_battle(sess)
@@ -241,9 +241,9 @@ def test_the_colossus_hp_are_cut_and_the_build_says_it():
     import os
     from rm2k_snes_harness import cartridge
     colossus = rules.troop_enemies(BOUNTY)[1]
-    assert colossus["max_hp"] == 99_999
+    assert colossus.hp_max == 99_999
     with open(os.path.join(cartridge().directory, "degradations.json")) as file:
         lost = [loss["text"] for loss in json.load(file)["losses"]
                 if loss["kind"] == "numbers-cut"]
     assert lost == ['enemy %d "Colossus" cut to what the console keeps: '
-                    'HP 99999 to 65535' % colossus["id"]], lost
+                    'HP 99999 to 65535' % colossus.number], lost

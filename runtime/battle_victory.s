@@ -422,9 +422,7 @@ with_troop:
     ldx BA_S1
     ldy #0
     jsr ba_no_hidden
-    sta BA_T0
-    lda .loword(ba_nh_hi)
-    sta BA_T1                   ; the high byte: see `ba_vic_number`
+    sta BA_T0                   ; and the high byte stays in `ba_nh_hi`
     sep #$20
 .a8
     jsl f:ba_vic_number
@@ -452,8 +450,6 @@ no_exp:
     ldy #2
     jsr ba_no_hidden
     sta BA_T0
-    lda .loword(ba_nh_hi)
-    sta BA_T1
     sep #$20
 .a8
     jsl f:ba_vic_number
@@ -516,7 +512,7 @@ from_actor:
 .a16
     and #$00FF
     sta BA_T0
-    stz BA_T1
+    stz .loword(ba_nh_hi)       ; a level has no high byte
     sep #$20
 .a8
     jsl f:ba_vic_number
@@ -674,11 +670,12 @@ up:
     rts
 .endproc
 
-; `BA_T0` and the high byte in `BA_T1` without leading spaces, up to eight
+; `BA_T0` and the high byte in `ba_nh_hi` without leading spaces, up to eight
 ; digits —twenty-four bits since 2026-12-15, see `ba_no_hidden`—: a troop's
-; experience does not fit in `scr_number`'s three. Clobbers A, X, Y,
-; `BA_T0` and `BA_T1`. In `FAR4`, with `jsl`, since it grew: `FAR2` has a
-; cartridge of the test game with 214 bytes left.
+; experience does not fit in `scr_number`'s three. Not in `BA_T1`, which is
+; where the page's line is being written —`ba_vic_text_line`—. Clobbers A,
+; X, Y, `BA_T0`, `BA_T2` and `ba_nh_hi`. In `FAR4`, with `jsl`, since it
+; grew: `FAR2` has a cartridge of the test game with little room left.
 .pushseg
 .segment "FAR4"
 .proc ba_vic_number
@@ -695,10 +692,10 @@ remain:
     sec
     sbc f:powers, x             ; with `f:`: the data bank is $7E
     pha                         ; the low word, if it fits
-    lda BA_T1
+    lda .loword(ba_nh_hi)
     sbc f:powers + 2, x
     bcc digit                   ; a borrow: the power does not fit
-    sta BA_T1
+    sta .loword(ba_nh_hi)
     pla
     sta BA_T0
     iny

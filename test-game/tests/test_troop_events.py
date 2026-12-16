@@ -402,8 +402,8 @@ def test_a_troop_page_reads_an_enemy_s_numbers(core):
     easyrpg answers a bad index. Until 2026-12-15 the page did not
     compile."""
     imp = rules.troop_enemies(GAUGE)[1]
-    expected = [imp["max_hp"], imp["max_sp"], imp["max_hp"], imp["max_sp"],
-                imp["attack"], imp["defense"], imp["spirit"], imp["agility"]]
+    expected = [imp.hp_max, imp.sp_max, imp.hp_max, imp.sp_max,
+                imp.attack, imp.defense, imp.spirit, imp.agility]
     assert len(set(expected)) > 4, "the Imp's numbers have to tell them apart"
     sess = playing(core, "enemy-numbers")
     until_the_battle(sess)
