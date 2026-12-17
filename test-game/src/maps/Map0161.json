@@ -1,0 +1,53 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Draught",
+      "x": 3,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2064
+          },
+          "trigger": "parallel",
+          "event_commands": [
+            {
+              "code": "ControlVars",
+              "parameters": [
+                0,
+                2262,
+                2262,
+                1,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "Teleport",
+              "parameters": [
+                162,
+                10,
+                12,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

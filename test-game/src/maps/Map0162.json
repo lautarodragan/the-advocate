@@ -1,0 +1,148 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Stagehand",
+      "x": 3,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2064
+          },
+          "trigger": "parallel",
+          "event_commands": [
+            {
+              "code": "EraseScreen",
+              "parameters": [
+                0
+              ]
+            },
+            {
+              "code": "ControlVars",
+              "parameters": [
+                0,
+                2263,
+                2263,
+                1,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                2062,
+                2062,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2062
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Registrar",
+      "x": 5,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2064
+          },
+          "trigger": "parallel",
+          "event_commands": [
+            {
+              "code": "ControlVars",
+              "parameters": [
+                0,
+                2264,
+                2264,
+                1,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "OpenSaveMenu"
+            },
+            {
+              "code": "ControlVars",
+              "parameters": [
+                0,
+                2264,
+                2264,
+                1,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                2063,
+                2063,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2063
+          }
+        }
+      ]
+    }
+  ]
+}

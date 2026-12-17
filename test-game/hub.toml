@@ -419,6 +419,27 @@ to = [147, 10, 12, 3]
 [[guide.map]]
 label = "Aviary"
 to = [149, 5, 8, 3]
+# The overture, map 160: a song of its own, and a parallel page that on its
+# first run plays another and changes what is seen. Its stairs turn on
+# switch 2064 and lead to the vestibule, 161, whose parallel page then
+# teleports at once to the foyer, 162, where one erases the screen and one
+# opens the save screen; from the guide nothing happens on either.
+# `tests/test_pass_in_the_black.py`.
+[[guide.map]]
+label = "Overture"
+to = [160, 10, 13, 1]
+[[guide.map]]
+label = "Vestibule"
+to = [161, 10, 12, 3]
+[[guide.map]]
+label = "Foyer"
+to = [162, 10, 12, 3]
+# The compline, map 163: two autostart pages waiting on the same frame, and
+# the first one's switch refreshes the pages before the second starts.
+# `tests/test_parallel_common_refresh.py`.
+[[guide.map]]
+label = "Compline"
+to = [163, 10, 12, 3]
 # The parley: choices and a number asked by parallels, which the tester's
 # cases turn on one by one. `tests/test_parallel_choice.py`.
 [[guide.map]]

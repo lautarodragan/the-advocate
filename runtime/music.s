@@ -61,7 +61,8 @@ no_gain:
     ; The sound effects wrap around the music, and run even when it is silent:
     ; see "sound effects" in `sound_effects.s`.
     jsr se_before
-    lda music_off
+    lda f:SONG_HELD             ; a map's song, until its events have run in
+    ora music_off               ; the black: see `song_hold`
     bne ready
     jsr music_tempo
     lda is_pal

@@ -226,7 +226,12 @@ trees the hero walks under, which the project puts over mode 1: the trees
 in BG2, over the hero to the pixel, and the mist in BG3. And the flight,
 the fair's grass with ten wanderers far east and three that flee from the
 hero by the west end: more walkers by a movement type than the console
-walks at once. And the throng, the same grass with a doorkeeper by the
+walks at once. And the overture, the vestibule and the
+foyer, for what a map's events do once in the black before it shows: a
+song over the map's, a tint, a picture and a tile; a teleport at once, so
+the vestibule is never seen; and an erased screen and a save screen that
+wait for the foyer to show. And the compline, where two autostart pages wait
+for their turn on the same frame. And the throng, the same grass with a doorkeeper by the
 top hedge and forty onlookers below him, every one a still pose of its
 own: more characters on one screen than the map's sprite slots. And the
 gate, map 110, past `below` and in `added`: the showcase's upper tiles
