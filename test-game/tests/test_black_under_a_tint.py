@@ -25,7 +25,7 @@ draws it as a rectangle over the finished screen.
 
 import pytest
 
-from rm2k_snes_harness import golden
+from rm2k_snes_harness import core_name, golden
 
 from play import open_the_pause_menu, playing
 from test_tint_fade_saturated import shadow, toned
@@ -146,7 +146,9 @@ def test_the_black_under_a_veil_stays_black(core):
            zip(NOTHING, before, fifteen(now, NOTHING)) if a != b]
     assert not off, "tinted at once, %d pixels of the haze moved: %s" % (
         len(off), off[:4])
-    golden("black-under-a-veil", now, core)
+    # Each core its own golden, as any veil's: see `test_veil_in_bg3.py`.
+    suffix = "" if core_name(core) == "snes9x" else "-" + core_name(core)
+    golden("black-under-a-veil" + suffix, now, core)
     through_the_fade(sess)
     stage(sess, 4)
     assert fifteen(sess.image(), NOTHING) == before, "the fade reached it"

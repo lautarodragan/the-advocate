@@ -358,11 +358,10 @@ pub fn convert_with(
     let budget = bg_budget(first, reserved);
     let others: Vec<&Grid> = variants.iter().flat_map(|(_, gs)| gs).collect();
     let colors_before = counts(&[&base]).len();
-    // RM2k's clear colour in an entry of its own: see [`Clear`].
-    let clear = match panorama {
-        None => Clear::of(layers, budget),
-        Some(_) => Clear::Nowhere,
-    };
+    // RM2k's clear colour in an entry of its own: see [`Clear`]. Under a
+    // veil too, whose map is drawn over it; over a panorama of the map's own
+    // there is none, since what shows there is the panorama.
+    let clear = Clear::of(layers, budget);
     let (palette, base, others, merges) = match &clear {
         Clear::Apart(base, others) => {
             let others: Vec<&Grid> = others.iter().collect();
