@@ -636,6 +636,10 @@ facing_abs: .res 2
 
 ; 1 while no song is playing. It goes in the BSS and not in the direct page
 ; —where the rest of the music state lives— because it no longer fits there.
+; **Only `music_start_done` puts it at zero**, with interrupts off and next to
+; the pointer it speaks of: with it at zero `irq_music` reads the stream
+; `music` points at, and a stream that ended left that one past its end. The
+; root's `tests/test_music_off.py` guards it.
 music_off: .res 1
 ; Which song is playing, in two bytes with the high one at zero because it is
 ; used as an index into the three pointer tables and X is sixteen-bit.

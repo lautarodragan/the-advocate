@@ -662,7 +662,7 @@ init_ready:
 .i16
     ; A loaded save brings its own song —the one the event's `PlayBGM` turned
     ; on— and `load_game` already left it in `song_current` and
-    ; `music_off`. Without this the save would start with the song of the
+    ; `saved_music_off`. Without this the save would start with the song of the
     ; ROM's starting map, which is the opening's and not the one of the place
     ; where the player saved.
     ;
@@ -671,7 +671,7 @@ init_ready:
     lda slot
     cmp #$FF
     beq from_map                ; no slot loaded: the map's song
-    lda music_off
+    lda saved_music_off
     bne muted                   ; saved at a moment without music
     jsl f:bgm_level_saved
     lda song_current

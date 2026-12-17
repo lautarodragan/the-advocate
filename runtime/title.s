@@ -272,13 +272,13 @@ exit_game:
 the_chosen:
     sta slot
     ; No `irq_music` from here until the title's song is silenced, below,
-    ; where the `cli` is: `load_game` leaves the save's `song_current`,
-    ; level and `music_off` under the title's stream, and an IRQ that
-    ; landed between the two ran that stream with them and jumped into the
-    ; WRAM. Whether one lands there is timing —the slot's checksum takes
-    ; as long as the save is long—, so it went unseen until a shorter save:
-    ; the test game, with an inventory of 310, hung loading on the
-    ; bandstand, `test_the_level_travels_in_the_saved_game`.
+    ; where the `cli` is: `load_game` leaves the save's `song_current` and
+    ; level under the title's stream, and an IRQ that landed between the two
+    ; ran that stream with them and jumped into the WRAM. Whether one lands
+    ; there is timing —the slot's checksum takes as long as the save is
+    ; long—, so it went unseen until a shorter save: the test game, with an
+    ; inventory of 310, hung loading on the bandstand,
+    ; `test_the_level_travels_in_the_saved_game`.
     sei
     jsl f:load_game
     beq leave                   ; the slot was empty or the checksum does not
@@ -326,10 +326,11 @@ title_load_map:
     ; title's package had uploaded stayed fixed where they were, splitting the
     ; ARAM: the map's package did not fit, and the map's `PlayBGM` uploaded
     ; it all again —loading into map 1 took twice as long—.
-    ; `music_off` is restored right before `music_boot`, which reads it:
-    ; it is the save's.
-    lda music_off
-    pha
+    ; It stays off until `music_boot` starts another stream: whether the
+    ; save had music comes in `saved_music_off`. Until 2026-12-17 it came in
+    ; `music_off`, and giving it back here, before the save's song had its
+    ; stream, let an `irq_music` read the title's past its end: the load hung,
+    ; `test_irq_while_loading.py` in the test game.
     php
     sei                         ; the SPC700 serves one at a time: see `irq_music`
     lda #1
@@ -341,13 +342,11 @@ title_load_map:
     cli                         ; the `sei` of `the_chosen`: the title's song is off
     rep #$20
 .a16
-    lda 2, s                    ; the map index, behind music_off
+    lda 1, s                    ; the map index
     CALL0 enter_map
     sep #$20
 .a8
-    pla                         ; the save's music_off
     plx                         ; the index, no longer needed
-    sta music_off
     CALL0 clear_oam
 
     ; The music. Without this the title song keeps playing inside the game,
