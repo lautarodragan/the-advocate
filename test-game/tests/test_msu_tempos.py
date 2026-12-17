@@ -239,10 +239,7 @@ def test_after_a_night_at_the_inn_the_song_starts_at_the_tempo_it_had(
 
 
 def test_a_loaded_game_starts_the_song_at_the_tempo_it_had(tmp_path, core):
-    """Saved while the track at 130 played, with 60 asked for. In snes9x
-    alone: see `forget_saves`."""
-    if core_name(core) != "snes9x":
-        pytest.skip("bsnes does not let the SRAM be emptied for the next test")
+    """Saved while the track at 130 played, with 60 asked for."""
     sess = slowed_down(tmp_path, core)
     sess.advance("up")
     sess.advance()
@@ -250,7 +247,10 @@ def test_a_loaded_game_starts_the_song_at_the_tempo_it_had(tmp_path, core):
     sess.reset()
     pass_title(sess, CONTINUE, 0)
     assert starts(sess) == 60
-    forget_saves(sess)
+    # bsnes does not let the SRAM be written, nor needs it: each of its
+    # consoles has a directory of its own for it.
+    if core_name(core) == "snes9x":
+        forget_saves(sess)
 
 
 def test_the_builds_tracks_are_the_song_at_their_tempos():
