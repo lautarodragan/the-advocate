@@ -32,8 +32,15 @@ impl Picture {
     }
 
     /// A fully transparent picture: transparent black, all four bytes zero.
+    /// Asked of the allocator as zeros, not filled with them: on a big one
+    /// the pages nothing draws on never take memory, and the layer above the
+    /// hero of a whole map is mostly those.
     pub fn transparent(width: usize, height: usize) -> Self {
-        Self::filled(width, height, [0; 4])
+        Picture {
+            width,
+            height,
+            rgba: vec![0; width * height * 4],
+        }
     }
 
     /// The pixel at `(x, y)`. **Outside the picture it is transparent
