@@ -15,7 +15,7 @@ $FF, and starting it always stopped the track. And the tester's cases, in
 "Music", on the meadow with a song on, Kael in the party:
 
     battle-without-a-song      the battle's and the victory's at (OFF)
-    victory-without-a-song     only the victory's
+    victory-without-a-song     only the victory's; the battle's, another
     battle-with-the-maps-song  the map plays the battle's: it never stops
     game-over-without-a-song   the Game Over's at (OFF), and `GameOver`
 
@@ -37,7 +37,10 @@ from msu_card import card, far
 from play import boot, playing
 
 SENTRY, RUNNER, MOURNER, REAPER = 18, 22, 6, 8
-MAPS, BATTLES = "Estro4-2", "Rv540-1"
+# The database's battle song, and the meadow's cases' too: the meadow has no
+# room for a second one without taking rate from every sample of both, which
+# `test_music_package.py` needs heavy.
+THEME, THE_PIPERS = "Rv540-1", "Estro5-1"
 # Below this a peak is the DSP's rounding, not a song.
 AUDIBLE = 1000
 # How long the map and its song are given to come back: the package's upload.
@@ -110,7 +113,7 @@ def in_the_arena(tmp_path, core, msu, fighter):
 def test_a_battle_won_leaves_the_silent_map_silent(tmp_path, core, msu):
     sess = in_the_arena(tmp_path, core, msu, SENTRY)
     f = in_the_battle(sess)
-    plays(sess, BATTLES, msu, "the battle")
+    plays(sess, THEME, msu, "the battle")
     f.play_out()
     f.close()
     sess.console.run(BACK)
@@ -121,7 +124,7 @@ def test_a_battle_won_leaves_the_silent_map_silent(tmp_path, core, msu):
 def test_a_battle_fled_from_leaves_the_silent_map_silent(tmp_path, core, msu):
     sess = in_the_arena(tmp_path, core, msu, RUNNER)
     f = in_the_battle(sess)
-    plays(sess, BATTLES, msu, "the battle")
+    plays(sess, THEME, msu, "the battle")
     # Poked: fleeing is a roll.
     sess.console.write_ram(f.s["BA_ESCAPE"], [100])
     for _ in range(f.command("ESCAPE")):
@@ -148,25 +151,25 @@ def test_a_battle_without_a_song_is_silent_and_gives_the_maps_back(
         tmp_path, core, msu):
     sess = playing(core, "battle-without-a-song", **options(tmp_path, msu))
     f = in_the_battle(sess)
-    assert f.byte("BA_SONG_PREV") == audio.song_index(sess, MAPS)
+    assert f.byte("BA_SONG_PREV") == audio.song_index(sess, THEME)
     is_silent(sess, "the battle")
     f.play_out()
     assert f.byte("BA_RESULT") == engine.VICTORY
     is_silent(sess, "the victory")
     f.close()
-    plays(sess, MAPS, msu, "back on the meadow")
+    plays(sess, THEME, msu, "back on the meadow")
 
 
 @with_and_without
 def test_a_victory_without_a_song_silences_the_battles(tmp_path, core, msu):
     sess = playing(core, "victory-without-a-song", **options(tmp_path, msu))
     f = in_the_battle(sess)
-    plays(sess, BATTLES, msu, "the battle")
+    plays(sess, THE_PIPERS, msu, "the battle")
     f.play_out()
     assert f.byte("BA_RESULT") == engine.VICTORY
     is_silent(sess, "the victory")
     f.close()
-    plays(sess, MAPS, msu, "back on the meadow")
+    plays(sess, THEME, msu, "back on the meadow")
 
 
 # --- the battle whose song is the map's --------------------------------------
@@ -194,7 +197,7 @@ def test_a_track_that_is_the_battles_too_never_stops(tmp_path, core):
     sess.console.run(BACK)
     assert not stopped, (
         "the track was off in %d frames: it started over" % len(stopped))
-    assert song(sess) == audio.song_index(sess, BATTLES)
+    assert song(sess) == audio.song_index(sess, THEME)
     assert peak(sess) >= AUDIBLE, "the track is not heard"
 
 
@@ -215,6 +218,6 @@ def test_the_game_over_of_a_battle_is_silent(tmp_path, core, msu):
 @with_and_without
 def test_the_game_over_of_a_page_silences_the_maps(tmp_path, core, msu):
     sess = playing(core, "game-over-without-a-song", **options(tmp_path, msu))
-    index = audio.song_index(sess, MAPS)
+    index = audio.song_index(sess, THEME)
     sess.until("the song", lambda: song(sess) == index, 600)
     the_game_over_is_silent(sess)
