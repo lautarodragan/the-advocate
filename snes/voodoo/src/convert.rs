@@ -14,7 +14,7 @@
 
 use crate::color::{cgram_word, Rgb15};
 use crate::fail::{Bad, Result};
-use crate::grid::{cut_cells, Cell, Grid, Picture, CELL};
+use crate::grid::{cut_cells, Cell, Grid, Picture, CELL, ENTRIES};
 use crate::pack::{entry, flips, pack_tile, Indices};
 use std::collections::{BTreeSet, HashMap};
 
@@ -160,11 +160,12 @@ pub fn convert(
     let everything: Vec<&Picture> = std::iter::once(picture)
         .chain(animations.iter().flatten().copied())
         .collect();
-    let colors = shared_colors(&everything, options.bpp)?;
-    let mut drawn = drawn_entries(&base, options.bpp);
-    for grid in groups.iter().flatten() {
-        drawn.extend(drawn_entries(grid, options.bpp));
-    }
+    let entries: Vec<BTreeSet<u8>> = std::iter::once(&base)
+        .chain(groups.iter().flatten())
+        .map(|grid| drawn_entries(grid, options.bpp))
+        .collect();
+    let colors = shared_colors(&everything, &entries)?;
+    let drawn: BTreeSet<u8> = entries.into_iter().flatten().collect();
 
     let laid_out = lay_out(&base, &groups, options)?;
 
@@ -194,12 +195,13 @@ pub fn convert(
 /// The copies are allowed to differ only where nobody draws: an entry some
 /// picture draws with has to hold the same colour in every picture that draws
 /// with it, or the pictures cannot be shown together. Where nobody draws, the
-/// first picture's copy is kept.
-fn shared_colors(pictures: &[&Picture], bpp: usize) -> Result<Vec<Option<Rgb15>>> {
+/// first picture's copy is kept. `drawn` is what each one draws with: its
+/// [`drawn_entries`].
+fn shared_colors(pictures: &[&Picture], drawn: &[BTreeSet<u8>]) -> Result<Vec<Option<Rgb15>>> {
     let mut colors = pictures[0].colors.clone();
     let mut owner: Vec<Option<usize>> = vec![None; colors.len()];
-    for (p, picture) in pictures.iter().enumerate() {
-        for entry in drawn_entries(&cut_cells(picture), bpp) {
+    for (p, (picture, entries)) in pictures.iter().zip(drawn).enumerate() {
+        for &entry in entries {
             let e = entry as usize;
             let Some(color) = picture.colors[e] else {
                 return Err(Bad::answer(format!(
@@ -239,12 +241,17 @@ fn which(index: usize) -> String {
 }
 
 /// The entries some pixel draws with.
+///
+/// Marked in a table and not collected from the pixels: `BTreeSet` gathers
+/// and sorts all it is given before building, which here is every pixel of
+/// the picture.
 fn drawn_entries(grid: &Grid, bpp: usize) -> BTreeSet<u8> {
-    grid.cells()
-        .flatten()
-        .flatten()
-        .copied()
-        .filter(|&i| !transparent(i, bpp))
+    let mut drawn = [false; ENTRIES];
+    for &i in grid.cells().flatten().flatten() {
+        drawn[i as usize] = true;
+    }
+    (0..=u8::MAX)
+        .filter(|&i| drawn[i as usize] && !transparent(i, bpp))
         .collect()
 }
 
