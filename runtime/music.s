@@ -222,12 +222,14 @@ other:
     jsr msu_start
     beq no_track
     ; With a track, the SPC700 goes silent: the stream does not run and the
-    ; voices release.
+    ; voices release. With interrupts off from the song on: an IRQ between it
+    ; and `music_off` ran the previous stream with this one's index, which
+    ; `sound_page` and the loop at its end read.
     pla
-    sta song_current
-    stz song_current + 1
     php
     sei
+    sta song_current
+    stz song_current + 1
     lda #1
     sta music_off
     jsl f:bgm_fade_in_start     ; the track's, if it asked for one
