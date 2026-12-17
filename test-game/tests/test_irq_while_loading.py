@@ -26,7 +26,7 @@ from msu_card import card, far
 from play import CONTINUE, MEADOW, forget_saves, go_to, pass_title
 from test_bandstand import AT_80, BANDSTAND, OWN
 
-FIRST, LAST = "title_loop::the_chosen", "title_loop::ready_music"
+THE_LOAD = ("title_loop::the_chosen", "title_loop::ready_music")
 # The calls of that stretch that had the gap, and the one where the map's
 # load leaves it.
 IN_THE_GAP = ("enter_map", "clear_oam", "music_boot")
@@ -49,9 +49,9 @@ def save_at_the_ledger(sess):
 @pytest.mark.parametrize("msu", (False, True), ids=("spc700", "msu1"))
 def test_an_irq_at_any_call_of_the_load(tmp_path, core, msu):
     if msu:
-        forced = Forced(card(tmp_path / "card"), FIRST, LAST)
+        forced = Forced(card(tmp_path / "card"), THE_LOAD)
     else:
-        forced = forced_copy(tmp_path / "copy", FIRST, LAST)
+        forced = forced_copy(tmp_path / "copy", THE_LOAD)
     sess = Session(core, rom=forced.rom, msu=msu)
     assert bool(far(sess, "MSU_HAS")[0]) == msu
     forced.arm(sess)

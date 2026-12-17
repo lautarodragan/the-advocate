@@ -71,7 +71,9 @@ terrain each. And the parley, the clearing's field, where what asks is a
 parallel: a Surveyor's page and four common events that the tester's cases
 turn on, over a Walker the foreground runs. The islet, seven rows of
 grass in the middle of the ChipSet's empty tile, where RM2k shows its clear
-colour, and the reverie, the same under a veil that slides in and stays. And the crossing, four cells
+colour, and the reverie, the same under a veil that slides in and stays. And the
+interlude, the bandstand's ground again, whose conductor asks for a song
+while another one fades. And the crossing, four cells
 with two events standing on each, where every one whose trigger matches
 fires. And the counters, the clearing's field with bars of one, two, three
 and four counter tiles and a keeper behind each, whom the action key
@@ -628,6 +630,10 @@ which only that game had:
                         "Continue" with the music's IRQ forced at each call
                         of the way into the game —`forced_irq.py`—, with
                         the MSU-1 and without
+    test_irq_over_a_fade.py
+                        a song asked for while another fades, on the
+                        interlude, map 210, with the IRQ forced as it
+                        starts and the MSU-1: it plays at its own volume
     test_save_slots.py  a torn slot, and a save from another build, on the
                         slot screens
     test_repeat.py      a held arrow in the pause menu, 23 frames and then
