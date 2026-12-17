@@ -17,6 +17,7 @@ use crate::sdsp;
 use crate::song::{self, Parsed};
 use crate::spc700;
 use crate::stream::{self, Sound, Write};
+use crate::tempos;
 use crate::voices::{self, Allotted, Instruments, SampleInfo};
 use rm2k_project::outln;
 use rm2k_snes_bytecode::music::OP_END;
@@ -63,6 +64,9 @@ pub struct Job {
     /// And every song the game's events and maps name: see
     /// [`crate::game::Game::track_numbers`].
     pub named_songs: Vec<String>,
+    /// At which tempos the game asks for each song: what its MSU-1 tracks
+    /// are built at. See [`tempos`].
+    pub song_tempos: tempos::Asks,
     /// Up to where the ARAM holds samples. Only the tests change it.
     pub aram_end: i64,
     /// Per package, whether its first song plays on entering —the map's own,
@@ -83,8 +87,11 @@ pub struct Built {
     /// None for a song without a MIDI.
     pub headroom: Option<f64>,
     pub seconds: f64,
-    /// The MSU-1 track, if it has something to come from.
+    /// The MSU-1 track, if it has something to come from: the song's number,
+    /// which is its track nearest to tempo 100.
     pub track: Option<u8>,
+    /// And every one of its tracks, by tempo, that one among them.
+    pub tracks: Vec<tempos::Track>,
     /// What fraction of its notes has its sample, and what fraction of the
     /// note-time is lost for lack of voices —and would be lost with any rule—.
     pub notes_sound: Option<f64>,
@@ -596,7 +603,15 @@ pub fn build_per_key(job: &Job, game: &Game, samples: &Samples) -> Result<Music>
         &paid,
     )?;
 
-    let tracks = game.track_numbers(&job.system_songs, &job.named_songs)?;
+    let numbers = game.track_numbers(&job.system_songs, &job.named_songs)?;
+    let tracks = tempos::tracks(&numbers, &job.song_tempos);
+    let tracks_of = |name: &str| -> (Option<u8>, Vec<tempos::Track>) {
+        let name = name.to_lowercase();
+        (
+            numbers.get(&name).copied(),
+            tracks.get(&name).cloned().unwrap_or_default(),
+        )
+    };
     let envelopes = RefCell::new(HashMap::new());
     let init = stream::init_writes();
     // What song `i` makes with `headroom`: its frames of writes, and with
@@ -636,7 +651,7 @@ pub fn build_per_key(job: &Job, game: &Game, samples: &Samples) -> Result<Music>
         })
     };
     let build_song = |i: usize, name: &String, parsed: Parsed, headroom: f64| -> Result<Built> {
-        let track = tracks.get(&name.to_lowercase()).copied();
+        let (track, tracks) = tracks_of(name);
         let mut allocation = Vec::new();
         let frames = frames_of(i, name, &parsed, headroom, Some(&mut allocation))?;
         let reference = stream::writes(&frames, parsed.length, &init);
@@ -671,6 +686,7 @@ pub fn build_per_key(job: &Job, game: &Game, samples: &Samples) -> Result<Music>
             headroom: Some(headroom),
             seconds: parsed.length as f64 / TICKS_PER_SECOND as f64,
             track,
+            tracks,
             notes_sound: Some(sounding as f64 / total.max(1) as f64),
             lost: Some(voices::lost_time(&allocation, &parsed.notes)),
             writes: reference,
@@ -741,6 +757,7 @@ pub fn build_per_key(job: &Job, game: &Game, samples: &Samples) -> Result<Music>
     let mut songs = Vec::new();
     for (i, (name, parsed)) in names.iter().zip(parsed).enumerate() {
         let Some(parsed) = parsed else {
+            let (track, tracks) = tracks_of(name);
             songs.push(Built {
                 name: name.clone(),
                 stream: vec![OP_END],
@@ -748,11 +765,8 @@ pub fn build_per_key(job: &Job, game: &Game, samples: &Samples) -> Result<Music>
                 writes: Vec::new(),
                 headroom: None,
                 seconds: 0.0,
-                track: if name.is_empty() {
-                    None
-                } else {
-                    tracks.get(&name.to_lowercase()).copied()
-                },
+                track,
+                tracks,
                 notes_sound: None,
                 lost: None,
                 allocation: Vec::new(),

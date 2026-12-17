@@ -10,6 +10,8 @@
 //!                       ceiling: for the tests
 //!   system_songs        the songs the database's `System` names
 //!   named_songs         every song the game's events and maps name
+//!   song_tempos         {song: [tempo]}, what the game asks for each at, for
+//!                       its MSU-1 tracks
 //!   emit                {packages, boot, title, title_level, game_over,
 //!                       map_song, map_level, sounds, start,
 //!                       decompress_frames, msu_samples}: what goes into
@@ -108,6 +110,12 @@ pub fn parse(v: &Value, aram_end: i64) -> Result<(Job, Option<Emit>)> {
         cache: None,
         system_songs: strings(v.get("system_songs"), "system songs")?,
         named_songs: strings(v.get("named_songs"), "named songs")?,
+        song_tempos: match v.get("song_tempos") {
+            None => Default::default(),
+            Some(asks) => {
+                serde_json::from_value(asks.clone()).map_err(|_| bad_job("song_tempos"))?
+            }
+        },
         aram_end,
         enters: Vec::new(),
     };

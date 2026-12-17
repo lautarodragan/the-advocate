@@ -13,6 +13,7 @@ use crate::compile::Music;
 use crate::fail::{Bad, Result};
 use crate::msu::Effects;
 use crate::msu_data;
+use crate::tempos::Asks;
 use crate::versions::Versions;
 use rm2k_snes_bytecode::level::Level;
 use serde::de::Error as _;
@@ -172,6 +173,8 @@ pub struct Cartridge {
     pub system_songs: Vec<String>,
     /// And every song the game's events and maps name, for the same.
     pub named_songs: Vec<String>,
+    /// At which tempos the game asks for each song: see [`crate::tempos`].
+    pub song_tempos: Asks,
     /// How many frames decompressing the boot map takes.
     pub decompress_frames: f64,
     /// Whether the samples may travel in the `.msu`: in a cartridge that
@@ -455,6 +458,9 @@ pub fn plan(c: &Cartridge) -> Result<Plan> {
     // Only when there are some: a job without them is the one it always was.
     if !c.named_songs.is_empty() {
         job.insert("named_songs".into(), json!(c.named_songs));
+    }
+    if !c.song_tempos.is_empty() {
+        job.insert("song_tempos".into(), json!(c.song_tempos));
     }
     job.insert("emit".into(), Value::Object(emit));
     Ok(Plan {

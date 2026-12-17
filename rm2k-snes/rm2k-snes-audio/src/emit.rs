@@ -9,6 +9,7 @@ use crate::samples::BLOCK_BYTES;
 use crate::sdsp;
 use crate::spc700::DRIVER_ADDR;
 use crate::stream::{self, SAMPLES_ADDR};
+use crate::tempos;
 use crate::versions::Versions;
 use crate::voices::{SE_VOICE, SE_VOICE2};
 use rm2k_snes_bytecode::level::Level;
@@ -312,6 +313,20 @@ pub fn musicdata(music: &Music, emit: &Emit, versions: Option<&Versions>) -> Res
         bytes_list(tracks)
     )
     .unwrap();
+    // And, for a song with a track at several tempos, which one each tempo
+    // gets: the song, the first step that is no longer the row's, and the
+    // track, which is a word because it can go past the byte. See
+    // `tempos::rows`, and `msu_track_pick` in the runtime's bgm_level.s.
+    let mut rows = Vec::new();
+    for (i, song) in songs.iter().enumerate().filter(|(_, t)| t.tracks.len() > 1) {
+        for (limit, number) in tempos::rows(&song.tracks) {
+            rows.push(i as u8);
+            rows.extend(limit.to_le_bytes());
+            rows.extend(number.to_le_bytes());
+        }
+    }
+    rows.push(0xFF);
+    write!(far_songs, "\n{}", block("song_msu_tempos", &rows, true)).unwrap();
     // And each map's own song. Outside bank 0: it is read once per teleport.
     let per_map = if emit.map_song.is_empty() {
         vec![0xFF]
@@ -720,8 +735,16 @@ pub fn musicdata(music: &Music, emit: &Emit, versions: Option<&Versions>) -> Res
     Ok(out)
 }
 
+/// A song's tracks, as `music.json` and `audio.json` say them.
+pub fn tracks_json(song: &Built) -> serde_json::Value {
+    song.tracks
+        .iter()
+        .map(|t| serde_json::json!({"tempo": t.tempo, "track": t.number}))
+        .collect()
+}
+
 /// `music.json`: what the MSU-1 tracks need from each song —how long it
-/// lasts, its track—. Until 2026-11-28 it also carried the fingerprint of
+/// lasts, its track, and all of them with the tempo of each—. Until 2026-11-28 it also carried the fingerprint of
 /// each song's mix, which the versioned table of volume ceilings was
 /// checked against.
 pub fn songs_json(songs: &[Built]) -> serde_json::Value {
@@ -730,6 +753,7 @@ pub fn songs_json(songs: &[Built]) -> serde_json::Value {
             "name": t.name,
             "length": t.length(),
             "track": t.track,
+            "tracks": tracks_json(t),
         })).collect::<Vec<_>>()
     })
 }
