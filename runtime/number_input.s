@@ -533,10 +533,10 @@ kept:
     rts
 of_the_map:
 .endif
-    ; A map event's, if the page that asked is still the one it runs: with
-    ; another, or none, RM2k cleared its interpreter —`Game_Event::
-    ; RefreshPage`— and the answer is nobody's: if that page comes back it
-    ; starts over.
+    ; A map event's, if the page that asked is still the one it runs. With
+    ; another, or none, the answer is nobody's: RM2k clears the interpreter
+    ; when the page goes, or when it comes back —`Game_Event::RefreshPage`—,
+    ; and the page starts over.
     rep #$20
 .a16
     and #$00FF
