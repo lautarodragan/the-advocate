@@ -347,12 +347,8 @@ title_load_map:
 .a8
     pla                         ; the save's music_off
     plx                         ; the index, no longer needed
-    pha
-    CALL0 clear_oam
-    CALL0 build_oam_settled
-    CALL0 flush_video
-    pla
     sta music_off
+    CALL0 clear_oam
 
     ; The music. Without this the title song keeps playing inside the game,
     ; which is what taro saw on 2026-09-10: `Fantasia_Of_The_Wind` in the
@@ -377,6 +373,14 @@ title_load_map:
     CALL0 dsp_music
     plp
 ready_music:
+    ; The map's events, once, before it shows and over its song: see
+    ; `black_pass`, which asks the brightness whether the screen is off, as
+    ; it is. It leaves the OAM built.
+    stz brightness
+    CALL0 arrival_pass
+    lda #BRIGHTNESS_MAX
+    sta brightness
+    CALL0 flush_video
     lda #$0F
     sta INIDISP
     rtl

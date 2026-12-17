@@ -349,6 +349,8 @@ still:
 .proc big_load
 .a8
 .i16
+    jsl f:tail_now              ; in the pass before a map shows, its window
+                                ; first: see `black_pass`
     lda #$80
     sta INIDISP                 ; what follows writes VRAM by DMA
     jsr big_m7_leave            ; what one with a texture took, back

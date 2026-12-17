@@ -39,7 +39,9 @@ loop:
     jsr read_pad
     jsr flush_video             ; the previous frame's, still in vblank
     ; A teleport's fade freezes the whole game while it lasts, like RM2k: the
-    ; only thing that keeps running is the music. See `fade_tick`.
+    ; only thing that keeps running is the music, but for the one run of the
+    ; new map's events in the black, at the end of its load. See `fade_tick`
+    ; and `black_pass`.
     jsr fade_tick
     bne frozen
     ; From here down the frame follows the order of `Game_Map::Update`
@@ -598,6 +600,13 @@ screen_decided:
     ora #>TITLE_TILES           ; heard, not the map's: see `screen_decided`
     bne music_waits
     CALL0 music_boot
+    ; And the map's events, once, as on every way into a map: see
+    ; `black_pass`. With no title the screen is already on —see above—, and
+    ; what it changes goes up as on any tick. From the title, `title_screen`
+    ; does it before showing the map.
+    CALL0 arrival_pass
+    lda #BRIGHTNESS_MAX         ; a `Teleport` in it loaded its map in the black
+    sta brightness
 music_waits:
 
     ; The title image, decompressed to WRAM **before** the wait, which is

@@ -503,7 +503,8 @@ tint_later:
 ; nothing. Here it is the same by default: the main loop skips the
 ; interpreter, the hero, the events, the timer and everything that moves
 ; anything. What keeps running is the music, which in RM2k does not stop
-; either.
+; either; and the map's events run once in the black, right after the load:
+; see `black_pass`.
 .proc fade_tick
 .a8
 .i16
@@ -742,6 +743,7 @@ nothing:
     lda #0
     sta f:LOAD_POLL
     sta f:LOAD_COUNTS
+    sta f:BLACK_PASS            ; which the interpreter asks: see `black_pass`
     sta f:TAIL_LEN
     sta f:TAIL_PENDING
     sta f:KEEP_ON
@@ -807,6 +809,124 @@ wait:
     cmp f:boot_frames
     beq wait                    ; the NMI moves it: see `nmi_boot`
 out:
+    rtl
+.endproc
+
+; --- the pass in the black ---------------------------------------------------
+;
+; **Every way into a map runs `UpdateMapEvents` once before the map shows**:
+; easyrpg's `Scene_Map::PreUpdate`, which is `Game_Map::Update` with
+; `is_preupdate` —the owed refresh, the common events, the map's events with
+; their parallel pages, their steps and the autostart marks, and it returns
+; before the hero, the message, the timer, the screen's effects and the
+; foreground—. So what a parallel page does on its first run —a song over
+; the map's, a tint, a picture, a tile— is there when the map first shows.
+; Until 2026-12-16 it ran on the first tick after the fade: Vampires Dawn's
+; map 172 played its own song for 37 frames before its event's.
+;
+; It runs after a teleport's load, a jump inside the same map —
+; `FinishPendingTeleport2` does not ask whether the map changed—, a new game
+; and a loaded save —`Start2`—; **not** on the way back from a battle, a
+; shop or a menu, whose `Continue` does not call it. After the map's song
+; is asked for, as `PerformTeleport` and `Start` do, so the event's wins.
+;
+; It is one run more and not the first tick's moved: easyrpg's frame after
+; the transition runs `Player::Update` whole, right after the continuation.
+;
+; **What it does not do as any other tick**, by `BLACK_PASS`:
+;
+; * a `Teleport` asked for in it is taken here, with no fade: the next map is
+;   loaded in the same black and has its own pass —`load_requested` loops on
+;   the carry—. Up to the chain's budget, `jumps_left`; past it the jump
+;   stays pending for the first tick, whose `events_handle_jump` knows what
+;   to do with no budget;
+; * an `EraseScreen` does nothing —"EraseScreen commands performed during
+;   pre-update don't stick"—, and a `ShowScreen` over an erased screen gives
+;   the fade under way its transition: see teleport_transition.s;
+; * what opens a scene —a battle, a shop, the save screen, a menu, the Game
+;   Over, the inn's night— waits on its command for the first tick, as RM2k
+;   calls the scene "when transition is done": `scene_waits`;
+; * a big picture needs the window built before it goes over it: `tail_now`.
+;
+; Returns with the carry set if there is another map to load, or the hero to
+; move, with `fade_kind` saying which, as `events_tick` would leave them.
+.pushseg
+.segment "FARBSS"
+BLACK_PASS: .res 1              ; 1 while it runs
+.popseg
+.proc black_pass
+.a8
+.i16
+    lda #1
+    sta f:BLACK_PASS
+    CALL0 map_events
+    jsl f:load_poll_if          ; a frame gone by is one of the black's too
+    CALL0 move_events           ; not `animate_still`: its clock is stopped
+    jsl f:load_poll_if
+    lda #0
+    sta f:BLACK_PASS
+    lda f:jump_has
+    beq stays
+    lda f:jumps_left
+    beq stays                   ; no budget: the first tick's
+    dec a
+    sta f:jumps_left
+    lda #0
+    sta f:jump_has
+    rep #$20
+.a16
+    lda f:jump_x
+    sta f:entry_x
+    lda f:jump_y
+    sta f:entry_y
+    lda f:jump_map
+    sta f:fade_map
+    cmp f:map_current
+    sep #$20
+.a8
+    beq same                    ; `sep` does not touch Z
+    lda #FADE_JUMP
+    bra other
+same:
+    lda #FADE_SAME
+other:
+    sta f:fade_kind
+    sec
+    rtl
+stays:
+    ; The tint and the tiles it changed. With the load's tail still to come
+    ; there is nothing to do: it builds the window from the grid and tints
+    ; with what there is then. Else —a jump inside the same map, the title's
+    ; load, or a big picture, which did the tail— now, with the screen off.
+    lda f:LOAD_DEFER
+    beq at_once
+    lda f:LOAD_TAIL
+    cmp #4
+    bcs at_once
+    lda #0
+    sta f:SUB_WANT
+    bra tinted
+at_once:
+    lda f:SUB_WANT
+    beq no_tiles
+    lda f:BIG_FLAGS
+    lsr a                       ; BIG_ON: the map is not on screen, and
+    bcs no_tiles                ; `sub_bulk` waits for it
+    lda f:brightness
+    bne no_tiles                ; a boot with no title: on, and `sub_bulk`'s
+    lda #0
+    sta f:SUB_WANT
+    CALL0 fill_window
+no_tiles:
+    lda f:tint_pending
+    beq done
+    CALL0 apply_tint            ; CGRAM, in the next vblank
+tinted:
+    lda #0
+    sta f:tint_pending
+    sta f:tint_half
+done:
+    clc
     rtl
 .endproc
 .popseg
@@ -930,6 +1050,26 @@ ring:
     jmp tint
 .endproc
 
+; All of the tail, from inside the pass in the black and before the load is
+; over: for the big picture, which goes over the window it builds. Nothing
+; outside the pass. Clobbers A, X and Y.
+.proc tail_now
+.a8
+.i16
+    lda f:BLACK_PASS
+    beq out
+    lda f:fade_kind
+    pha
+    lda #0
+    sta f:fade_kind             ; `tail_pump` waits for the load by it
+    clc
+    jsr tail_pump
+    pla
+    sta f:fade_kind
+out:
+    rtl
+.endproc
+
 ; C set if a step may start: always when it is not timed —the C `tail_pump`
 ; pushed, at 3,s behind the return—, and otherwise at the top of the tick
 ; —the vblank that starts it— or before line A.
@@ -978,6 +1118,7 @@ late:
 .i16
     lda fade_kind
     beq ready
+again:
     pha
     lda #$80
     sta INIDISP
@@ -1040,8 +1181,9 @@ jump:
 on:
     ; And the map's song, with the package already uploaded: its samples came in
     ; it. It goes before any page of the new map runs, so a `PlayBGM` from an
-    ; automatic event wins over it, which is RM2k's order: `Game_Map::PlayBgm`
-    ; runs when the map is set up, before its events.
+    ; event wins over it, which is RM2k's order: `Game_Map::PlayBgm` runs when
+    ; the map is set up, before its events. A parallel page's comes right
+    ; below, in `black_pass`.
     ; At the level of the map's properties: see `bgm_level_map`.
     lda f:MAP_SONG
     cmp #$FF
@@ -1052,6 +1194,11 @@ made:
 .ifdef TELEPORT_FACING
     jsl f:teleport_face         ; and where the jump asked him to face
 .endif
+::arrival_pass:                 ; the boot and the title come in here, with
+                                ; their map loaded and its song started
+    jsl f:black_pass            ; the map's events, once, before it shows
+    lda fade_kind               ; neither touches C
+    bcs again                   ; and a `Teleport` in it, in the same black
     stz fade_kind
     ; And OAM, which otherwise keeps the one of the map that was left. The
     ; loop does not rebuild it while the fade lasts —`build_oam` is one of the

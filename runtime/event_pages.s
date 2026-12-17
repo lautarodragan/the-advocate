@@ -574,7 +574,8 @@ no_pages:
 ;
 ; It is split from `events_tick` precisely for that: the foreground falls on
 ; the other side of the hero, and that way what a step queues is handled in
-; the same frame. See the main loop.
+; the same frame. See the main loop. And once more on every way into a map,
+; in the black, before it shows: see `black_pass` in enter_map.s.
 .proc map_events
 .a8
 .i16
