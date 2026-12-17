@@ -38,6 +38,7 @@
     lda msg_open
     ora msg_state
     ora pick_active
+    ora f:BLACK_PASS            ; nor before the map shows: see `scene_waits`
     beq game_over_already
     dey                         ; the cursor goes back to this same opcode
     sty ev_cur

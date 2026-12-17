@@ -16,6 +16,10 @@
 .proc op_shop
 .a8
 .i16
+    jsr scene_waits
+    beq opens
+    rts
+opens:
     lda [code_ptr], y
     sta comp_col + 1
     iny
@@ -97,6 +101,10 @@ BATTLE_NO_ESCAPE = $FFFE
 .proc op_battle
 .a8
 .i16
+    jsr scene_waits
+    beq opens
+    rts
+opens:
     rep #$20
 .a16
     lda [code_ptr], y           ; the troop, as an RM2k number

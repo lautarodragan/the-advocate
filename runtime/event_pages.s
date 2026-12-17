@@ -248,6 +248,7 @@ look_page:
 .a8
     cpx #EV_MAX
     bcs not_auto
+    jsl f:turn_note             ; the page it waits its turn with, if it does
     lda ev_flags, x
     and #FLAG_AUTO
     beq already_off
@@ -300,7 +301,16 @@ continues_off:
     ora #FLAG_AUTO
     sta ev_flags, x
     inc auto_n
-    jsr mark_waiting            ; still autostart: the mark comes back
+    ; It does not start waiting here: RM2k's `RefreshPage` schedules nothing,
+    ; and a page that has just become active waits for the next frame's
+    ; `CheckEventAutostart`, `wait_autostart`, which a parallel common event
+    ; can turn off before. But one that was already waiting, with this same
+    ; page, keeps its turn: `RefreshPage` returns before
+    ; `ClearWaitingForegroundExecution` when the page is the one it had.
+    ; Until 2026-12-17 every one was marked: see `turn_note`.
+    jsl f:turn_kept
+    bcc no_wins_one_auto        ; another page: it loses the turn it had
+    jsr mark_waiting
     bra no_auto
 no_wins_one_auto:
     ; The winner is not autostart, so the event **stops** waiting. It is
@@ -574,7 +584,8 @@ no_pages:
 ;
 ; It is split from `events_tick` precisely for that: the foreground falls on
 ; the other side of the hero, and that way what a step queues is handled in
-; the same frame. See the main loop.
+; the same frame. See the main loop. And once more on every way into a map,
+; in the black, before it shows: see `black_pass` in enter_map.s.
 .proc map_events
 .a8
 .i16
@@ -2802,6 +2813,56 @@ same:
     clc                         ; set it up again
 kept:
     rtl
+.endproc
+
+; The event X has its first page looked at by the page walk: if it is waiting
+; its turn, `TURN_PAGE` keeps the page it waits with, and otherwise none. The
+; short pass finds it in `pick_by_ev`, still as the last walk left it. The
+; full one has emptied it, and it does not matter: it runs at the top of
+; `map_events`, and `wait_autostart` marks every autostart page right after.
+; Keeps X.
+.pushseg
+.segment "FARBSS"
+TURN_PAGE: .res 2
+.popseg
+.proc turn_note
+.a8
+.i16
+    lda f:ev_flags, x
+    and #FLAG_WAIT
+    rep #$20
+.a16
+    bne waits                   ; `rep` does not touch Z
+    lda #$FFFF
+    bra noted
+waits:
+    phx
+    txa
+    asl a
+    tax
+    lda f:pick_by_ev, x
+    plx
+noted:
+    sta f:TURN_PAGE
+    sep #$20
+.a8
+    rtl
+.endproc
+
+; C=1 if the page at `page_ofs`, of the event whose pages are being walked, is
+; the one it was waiting with. Keeps X.
+.proc turn_kept
+.a8
+.i16
+    rep #$20
+.a16
+    lda f:page_ofs
+    cmp f:TURN_PAGE
+    sep #$20
+.a8
+    beq :+                      ; equal: C=1, and `sep` did not touch it
+    clc
+:   rtl
 .endproc
 
 ; Every event's page is set up again on the next full refresh, the same one

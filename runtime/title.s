@@ -347,12 +347,8 @@ title_load_map:
 .a8
     pla                         ; the save's music_off
     plx                         ; the index, no longer needed
-    pha
-    CALL0 clear_oam
-    CALL0 build_oam_settled
-    CALL0 flush_video
-    pla
     sta music_off
+    CALL0 clear_oam
 
     ; The music. Without this the title song keeps playing inside the game,
     ; which is what taro saw on 2026-09-10: `Fantasia_Of_The_Wind` in the
@@ -377,6 +373,7 @@ title_load_map:
     CALL0 dsp_music
     plp
 ready_music:
+    jsl f:title_arrival         ; the map's events, once, before it shows
     lda #$0F
     sta INIDISP
     rtl

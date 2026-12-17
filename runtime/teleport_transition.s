@@ -227,7 +227,8 @@ SCREEN_FADE:   .res 1
     lda [code_ptr], y           ; the transition
     iny
     pha
-    lda f:SCREEN_ERASED
+    lda f:BLACK_PASS            ; in the pass before a map shows it does not
+    ora f:SCREEN_ERASED         ; stick: see `black_pass` in enter_map.s
     bne nothing
     lda #1
     sta f:SCREEN_ERASED
@@ -290,6 +291,18 @@ start:
     bne kind
     lda f:TRANSITION_SHOW
 kind:
+    ; In the pass before a map shows, the teleport's own fade, which is under
+    ; way, shows it with this transition —`fade_after_load` and `fade_mosaic`
+    ; read it—, and the page goes on after it.
+    xba
+    lda f:BLACK_PASS
+    beq alone
+    xba
+    sta f:SCREEN_FADE
+    sec
+    rtl
+alone:
+    xba
     cmp #TRANSITION_CUTOFF
     beq cut
     sta f:SCREEN_FADE

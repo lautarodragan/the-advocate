@@ -23,20 +23,27 @@ quiet. On the next frame two parallel common events run:
 Seen red with the tools of 26846bf1, before the change: the Echo copied 2,
 a frame late, and the Candle counted 1, a start too many.
 
-The Candle still starts once: the refresh that the Lighter's last command
-owes marks it at once, in the Lighter's frame, before Snuffer's frame
-could turn it off; RM2k's `RefreshPage` schedules nothing. Without that
-mark Desert Nightmare's menus lost their frame, so it stays until the
-task `an-autostart-page-a-refresh-activates-starts-in-that-frame` finds
-what they lean on; the Candle's half waits for it, as an `xfail`.
-"""
+The Candle needs the refresh to schedule nothing, too: RM2k's `RefreshPage`
+does not, and until 2026-12-17 the one the Lighter's last command owes marked
+it at once, in the Lighter's frame, before Snuffer's could turn it off. What
+that mark also did, and has to be done, is the compline, map 163: an event
+already waiting whose page is still the same keeps its turn, because
+`RefreshPage` returns before `ClearWaitingForegroundExecution`. Its Reader
+and its Server, two autostart pages, wait from the same frame; the Reader
+turns a switch on, which refreshes, and the Server starts right after it, in
+that frame: both copy the same count of the Bell's, a parallel page that
+counts frames, to 2266 and 2267. Desert Nightmare's menus lean on it.
 
-import pytest
+Seen red with the mark taken out and nothing in its place: the Server copied
+one more than the Reader. The task is
+`an-autostart-page-a-refresh-activates-starts-in-that-frame`.
+"""
 
 from arrival import guided
 
-VESPERS = 147
+VESPERS, COMPLINE = 147, 163
 TALLY, ECHO_COPY, CANDLE = 2212, 2215, 2217
+READER, SERVER = 2266, 2267
 
 
 def test_a_parallel_common_event_s_write_is_seen_on_its_frame(core):
@@ -47,12 +54,19 @@ def test_a_parallel_common_event_s_write_is_seen_on_its_frame(core):
         "the Echo started on Tally's frame %d, not its first" % sess.variable(ECHO_COPY))
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "an-autostart-page-a-refresh-activates-starts-in-that-frame: the refresh "
-    "marks the Candle in the Lighter's frame"))
 def test_a_page_a_parallel_common_event_turns_off_never_starts(core):
     sess = guided(core, "Vespers", VESPERS)
     sess.run(30)
     assert sess.variable(CANDLE) == 0, (
         "the Candle started %d times after Snuffer turned its switch off"
         % sess.variable(CANDLE))
+
+
+def test_a_page_already_waiting_keeps_its_turn_through_a_refresh(core):
+    sess = guided(core, "Compline", COMPLINE)
+    sess.run(30)
+    read, served = sess.variable(READER), sess.variable(SERVER)
+    assert read, "the Reader did not start"
+    assert served == read, (
+        "the Server started on the Bell's frame %d, and the Reader, waiting "
+        "since the same one, on %d" % (served, read))
