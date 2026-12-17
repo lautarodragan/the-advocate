@@ -141,14 +141,30 @@ CORE_OPTIONS = {
     "bsnes": {"bsnes_video_gamma": "100", "bsnes_entropy": "High"},
 }
 
+class _FifteenBits(dict):
+    """`{8-bit colour: the same at 15 bits}`, filled as it is asked."""
+
+    def __missing__(self, colour):
+        r, g, b = colour
+        self[colour] = reduced = (r >> 3, g >> 3, b >> 3)
+        return reduced
+
+
+# One for the whole process, so equal pixels are one tuple: with one each, a
+# screen is 4 MB and not half a one, and a test that looks at every frame of
+# a scene keeps hundreds —3 GB in the test game's storm, until 2026-12-17—.
+# It holds the colours a suite sees, and the console has 32768.
+_at_fifteen_bits = _FifteenBits()
+
+
 def fifteen_bits(image):
     """The image at 15 bits, which is what the console can show: each core
     expands the console's 5 bits per channel to 8 its own way —snes9x writes
     65 where bsnes writes 66—, and dropping the three low bits undoes exactly
     that expansion and nothing else. Comparing two cores, or a core against a
     capture taken with the other one, is only meaningful at this depth."""
-    return [(r >> 3, g >> 3, b >> 3)
-            for r, g, b in image.convert("RGB").get_flattened_data()]
+    return list(map(_at_fifteen_bits.__getitem__,
+                    image.convert("RGB").get_flattened_data()))
 
 
 # RETRO_DEVICE_JOYPAD, in the order libretro numbers them.

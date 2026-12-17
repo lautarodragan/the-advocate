@@ -20,6 +20,7 @@ import sys
 import weakref
 
 import pytest
+from PIL import Image
 
 from rm2k_snes_harness import AUDIT, BSNES, cartridge, require, retro
 
@@ -147,3 +148,13 @@ print(megabytes() - before)
     assert done.returncode == 0, done.stderr
     left = float(done.stdout.split()[-1])
     assert left < 8, "%.0f MB freed and still in the process" % left
+
+
+def test_the_pixels_of_a_colour_are_one_object():
+    """A screen at 15 bits is a list of colours, and a test that looks at a
+    whole scene keeps hundreds: each colour is one tuple, however many
+    pixels and screens have it."""
+    one = retro.fifteen_bits(Image.new("RGB", (16, 16), (66, 130, 255)))
+    other = retro.fifteen_bits(Image.new("RGB", (16, 16), (66, 130, 255)))
+    assert one == [(8, 16, 31)] * 256
+    assert len({id(colour) for colour in one + other}) == 1
