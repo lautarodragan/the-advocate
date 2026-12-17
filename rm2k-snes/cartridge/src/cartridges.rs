@@ -70,12 +70,13 @@ pub fn variables_stamp(lookup: impl Fn(&str) -> Option<String>) -> String {
 
 /// The extensions of what the stages read from the original game, in lower
 /// case: the graphics —`.xyz` too, which the battle's lookups accept— and
-/// the songs and sounds. What else a game ships is not read, or reaches
+/// the songs and sounds, an `.mp3` song's too, which only its MSU-1 track
+/// carries. What else a game ships is not read, or reaches
 /// the ROM some other way: the `.lmu`, `.ldb` and `.lmt` through the dump;
 /// the saves, which change every time someone plays the original, the
-/// executable, the `.mp3` and the videos, never. A lookup that starts
-/// accepting another extension adds it here.
-pub const GAME_EXTENSIONS: &[&str] = &["png", "bmp", "xyz", "mid", "wav"];
+/// executable and the videos, never. A lookup that starts accepting
+/// another extension adds it here.
+pub const GAME_EXTENSIONS: &[&str] = &["png", "bmp", "xyz", "mid", "wav", "mp3"];
 
 /// The file beside each built cartridge's ROM with what it has left: see
 /// [`Cartridges::measure_space`].

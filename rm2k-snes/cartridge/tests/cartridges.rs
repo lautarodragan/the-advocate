@@ -581,6 +581,7 @@ fn everything_that_builds_the_rom_is_in_the_fingerprint() {
     fs::create_dir_all(original.join("Music")).unwrap();
     fs::write(original.join("ChipSet/Town.png"), "tiles").unwrap();
     fs::write(original.join("Music/Song.mid"), "song").unwrap();
+    fs::write(original.join("Music/Recorded.MP3"), "recording").unwrap();
     fs::create_dir_all(dir.join("data/ChipSet")).unwrap();
     fs::write(dir.join("data/ChipSet/Town.png"), "tiles").unwrap();
     fs::write(original.join("Map0001.lmu"), "map").unwrap();
@@ -632,12 +633,16 @@ fn everything_that_builds_the_rom_is_in_the_fingerprint() {
     fs::write(original.join("Music/Song.mid"), "another song").unwrap();
     let sung = c.fingerprint().unwrap();
     assert_ne!(sung, renamed);
+    // An MP3 too: its MSU-1 track is decoded from it.
+    fs::write(original.join("Music/Recorded.MP3"), "another take").unwrap();
+    let recorded = c.fingerprint().unwrap();
+    assert_ne!(recorded, sung);
     // Not what they do not read: playing the original rewrites its saves,
     // and its images and maps are read from the dump.
     fs::write(original.join("Save01.lsd"), "played").unwrap();
     fs::write(original.join("Map0001.lmu"), "edited").unwrap();
     fs::write(original.join("ChipSet/Town.png"), "retouched").unwrap();
-    assert_eq!(c.fingerprint().unwrap(), sung);
+    assert_eq!(c.fingerprint().unwrap(), recorded);
     // The RTP, by its path.
     let mut elsewhere =
         Cartridges::load(Project::open(&dir).unwrap(), machine("other-rtp")).unwrap();
