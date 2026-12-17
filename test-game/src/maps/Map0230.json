@@ -14,6 +14,7 @@
         {
           "id": 1,
           "trigger": "parallel",
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowPicture", "string": "Awning", "parameters": [1, 0, 224, 160, 1, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
             {"code": "Wait", "parameters": [100]}
@@ -23,6 +24,7 @@
           "id": 2,
           "condition": {"flags": {"variable": true}, "variable_id": 2440, "variable_value": 1},
           "trigger": "auto_start",
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowPicture", "string": "Awning", "parameters": [1, 0, 224, 160, 1, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
             {"code": "Wait", "parameters": [5]},
@@ -38,6 +40,7 @@
           "id": 3,
           "condition": {"flags": {"variable": true}, "variable_id": 2440, "variable_value": 2},
           "trigger": "auto_start",
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
             {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 1, 0]},
@@ -54,6 +57,7 @@
           "id": 4,
           "condition": {"flags": {"variable": true}, "variable_id": 2440, "variable_value": 3},
           "trigger": "auto_start",
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
             {"code": "EraseScreen", "parameters": [0]},
@@ -67,6 +71,7 @@
           "id": 5,
           "condition": {"flags": {"variable": true}, "variable_id": 2440, "variable_value": 4},
           "trigger": "auto_start",
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
             {"code": "ChangePBG", "string": "Nocturne", "parameters": [0, 0, 0, 0, 0, 0]},
@@ -82,6 +87,7 @@
           "id": 6,
           "condition": {"flags": {"variable": true}, "variable_id": 2440, "variable_value": 5},
           "trigger": "parallel",
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePBG", "string": "Nocturne", "parameters": [0, 0, 0, 0, 0, 0]},
             {"code": "Wait", "parameters": [1]},
@@ -95,6 +101,7 @@
           "id": 7,
           "condition": {"flags": {"variable": true}, "variable_id": 2440, "variable_value": 6},
           "trigger": "auto_start",
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePBG", "string": "Nocturne", "parameters": [0, 0, 0, 0, 0, 0]},
             {"code": "Wait", "parameters": [5]},

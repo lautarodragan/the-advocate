@@ -175,6 +175,7 @@ def event(id, name, spec, commands):
         # stops them in front of it and answers A from there.
         "pages": [{
             "id": 1,
+            "move_type": "stationary",
             "layer": "same",
             "event_commands": commands,
         }],
@@ -210,7 +211,8 @@ def shelf_event(id, hub):
         "name": "Shelf",
         "x": SHELF[0],
         "y": SHELF[1],
-        "pages": [{"id": k + 1, "event_commands": case_commands(name, hub)}
+        "pages": [{"id": k + 1, "move_type": "stationary",
+                   "event_commands": case_commands(name, hub)}
                   for k, name in enumerate(offered(hub))],
     }
 

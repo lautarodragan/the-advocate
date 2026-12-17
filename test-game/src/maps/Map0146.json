@@ -200,6 +200,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "trigger": "parallel",
           "event_commands": [
             {
@@ -231,7 +232,8 @@
               "timer": false
             },
             "switch_a_id": 2021
-          }
+          },
+          "move_type": "stationary"
         }
       ]
     }

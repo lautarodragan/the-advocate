@@ -70,6 +70,7 @@
             },
             "switch_a_id": 2027
           },
+          "move_type": "stationary",
           "layer": "above",
           "character_name": "People1",
           "character_index": 2
@@ -84,6 +85,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "trigger": "collision",
           "layer": "below",
           "event_commands": [
@@ -142,6 +144,7 @@
             },
             "switch_a_id": 2028
           },
+          "move_type": "stationary",
           "layer": "below"
         }
       ]

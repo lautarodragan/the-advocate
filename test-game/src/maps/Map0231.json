@@ -14,6 +14,7 @@
         {
           "id": 1,
           "trigger": "auto_start",
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
             {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 1, 0]},
@@ -41,6 +42,7 @@
         {
           "id": 2,
           "condition": {"flags": {"switch_a": true}, "switch_a_id": 2200},
+          "move_type": "stationary",
           "event_commands": []
         }
       ]
@@ -54,6 +56,7 @@
         {
           "id": 1,
           "trigger": "parallel",
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowPicture", "string": "Awning", "parameters": [1, 0, 224, 160, 1, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
             {"code": "Wait", "parameters": [100]}

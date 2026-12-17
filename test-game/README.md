@@ -328,6 +328,10 @@ A new case is a file in `tester/` and its name in a group of `hub.toml`,
 and then `python3 tests/hub.py`, standing in `test-game/`; a new map, its line in `hub.toml`'s guide.
 `tests/test_hub.py` is red until the meadow says what those two say.
 
+**Every event page says its `move_type`**, `"stationary"` or whatever it is:
+left out, it is RM2k's default, random, and the event wanders off its cell.
+`tests/test_moves_said.py` is red for a page without it.
+
 `just deliver "<what to look at>"`, with `SHARED`, leaves the build where
 taro plays it; see the recipe.
 
@@ -389,6 +393,7 @@ cannot be done or would take absurdly long, which it says on that line.
 
     hub.py, play.py     the hub written from `hub.toml`, and playing it:
                         the guide, the tester's menus, the Way Home
+    test_moves_said.py  every event page says how it moves
     test_hub.py         the meadow says what `hub.toml` says, every case
                         and every map is offered, and each map is reached
                         and left with the Way Home
