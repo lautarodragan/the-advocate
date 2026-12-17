@@ -20,7 +20,7 @@
 use crate::background::fail::{Bad, Result};
 use crate::background::grid::{colors, counts, Grid, CELL};
 use crate::background::layers::{memory, paint, COLORS_PER_PALETTE};
-use crate::background::panorama::{reduce, Mode, Panorama};
+use crate::background::panorama::{reduce_in_place, Mode, Panorama};
 use adeleine::Color;
 use std::collections::{BTreeSet, HashMap};
 use voodoo::Picture;
@@ -40,23 +40,82 @@ pub const CELL_BYTES: usize = 32;
 /// with; its tile number is the console's, which depends on where the
 /// camera is, and goes at zero. Answers it with the picture of what was
 /// decided, as colour-memory entries.
-pub fn painted(picture: &rm2k_render::Picture) -> Result<(Panorama, Picture)> {
-    let grid = Grid::quantize(picture);
-    if grid
-        .cells
+///
+/// `others` are the paintings a `ChangePBG` swaps in, of the same size: they
+/// go in [`Panorama::extras`], in its order. **All of them in the same seven
+/// palettes, and each place in the same one in all**: a swap then changes
+/// the tiles of the cells that differ and nothing else —no colour, no
+/// tilemap—, so it goes up with the screen on, a few cells a frame, and the
+/// cells still to go up are right too, the painting before's. With colours
+/// of their own every swap would be the whole screen at once, which is six
+/// vblanks, black. What it costs is that they share the colours: see
+/// [`reduce_in_place`].
+pub fn painted(
+    picture: &rm2k_render::Picture,
+    others: &[&rm2k_render::Picture],
+) -> Result<(Panorama, Vec<Picture>)> {
+    let grids: Vec<Grid> = std::iter::once(picture)
+        .chain(others.iter().copied())
+        .map(Grid::quantize)
+        .collect();
+    let size = (grids[0].columns, grids[0].rows);
+    if grids.iter().any(|g| (g.columns, g.rows) != size) {
+        return Err(Bad::new("the paintings of a map have to be of one size"));
+    }
+    if grids
         .iter()
+        .flat_map(|g| &g.cells)
         .any(|c| c.iter().flatten().any(Option::is_none))
     {
         return Err(Bad::new("a painted map has to be opaque everywhere"));
     }
-    let colors_before = counts(&[&grid]).len();
-    let distinct = grid.cells.len();
-    let (mut grids, palettes, merges) = reduce(&[&grid], PALETTES, adeleine::USABLE_COLORS)?;
-    let grid = grids.remove(0);
+    let asked: Vec<&Grid> = grids.iter().collect();
+    let before: Vec<(usize, usize)> = grids
+        .iter()
+        .map(|g| (counts(&[g]).len(), g.cells.len()))
+        .collect();
+    let (reduced, palettes, merges) = reduce_in_place(&asked, PALETTES, adeleine::USABLE_COLORS)?;
     let sets: Vec<BTreeSet<Color>> = palettes
         .iter()
         .map(|p| p.iter().copied().collect())
         .collect();
+    // Each place's palette, rows of columns.
+    let mut palette_of = vec![0usize; size.0 * size.1];
+    for cy in 0..size.1 {
+        for cx in 0..size.0 {
+            let wanted: BTreeSet<Color> = reduced
+                .iter()
+                .flat_map(|g| colors(g.cell(cx, cy)))
+                .collect();
+            palette_of[cy * size.0 + cx] = sets
+                .iter()
+                .position(|s| wanted.is_subset(s))
+                .ok_or_else(|| {
+                    Bad::new(format!(
+                        "the painting's cell at column {cx}, row {cy} fits in none of its palettes"
+                    ))
+                })?;
+        }
+    }
+    let mut pictures = Vec::with_capacity(grids.len());
+    let mut done = Vec::with_capacity(grids.len());
+    for (grid, (colors_before, distinct)) in reduced.iter().zip(before) {
+        let (mut pano, decided) = in_palettes(grid, &palettes, &palette_of);
+        pano.colors = colors_before;
+        pano.distinct = distinct;
+        done.push(pano);
+        pictures.push(decided);
+    }
+    let mut rest = done.into_iter();
+    let mut first = rest.next().expect("the map's own painting");
+    first.merges = merges;
+    first.extras = rest.map(Ok).collect();
+    Ok((first, pictures))
+}
+
+/// One painting in the map's `palettes`, each place in the one `palette_of`
+/// says.
+fn in_palettes(grid: &Grid, palettes: &[Vec<Color>], palette_of: &[usize]) -> (Panorama, Picture) {
     let tables: Vec<HashMap<Color, u8>> = palettes
         .iter()
         .map(|palette| {
@@ -69,21 +128,11 @@ pub fn painted(picture: &rm2k_render::Picture) -> Result<(Panorama, Picture)> {
         .collect();
     let mut tiles = vec![0u8; grid.columns * grid.rows * CELL_BYTES];
     let mut tilemap = vec![vec![0u16; grid.columns]; grid.rows];
-    let mut palette_of = vec![0usize; grid.columns * grid.rows];
     for cy in 0..grid.rows {
         for cx in 0..grid.columns {
-            let cell = grid.cell(cx, cy);
-            let wanted = colors(cell);
-            let p = sets
-                .iter()
-                .position(|s| wanted.is_subset(s))
-                .ok_or_else(|| {
-                    Bad::new(format!(
-                        "the painting's cell at column {cx}, row {cy} fits in none of its palettes"
-                    ))
-                })?;
+            let p = palette_of[cy * grid.columns + cx];
             let mut indices = [[0u8; CELL]; CELL];
-            for (y, line) in cell.iter().enumerate() {
+            for (y, line) in grid.cell(cx, cy).iter().enumerate() {
                 for (x, c) in line.iter().enumerate() {
                     indices[y][x] = tables[p][&c.expect("opaque")];
                 }
@@ -91,7 +140,6 @@ pub fn painted(picture: &rm2k_render::Picture) -> Result<(Panorama, Picture)> {
             let at = (cx * grid.rows + cy) * CELL_BYTES;
             tiles[at..at + CELL_BYTES].copy_from_slice(&voodoo::pack_tile(&indices, 4));
             tilemap[cy][cx] = voodoo::entry(0, 0, 0, 0, (FIRST_PALETTE + p) as u8);
-            palette_of[cy * grid.columns + cx] = p;
         }
     }
     // The picture of what was decided: each pixel its colour-memory entry.
@@ -130,7 +178,7 @@ pub fn painted(picture: &rm2k_render::Picture) -> Result<(Panorama, Picture)> {
         pixels,
         colors: memory(&entries),
     };
-    Ok((
+    (
         Panorama {
             mode: Mode::Painted,
             tiles,
@@ -138,14 +186,14 @@ pub fn painted(picture: &rm2k_render::Picture) -> Result<(Panorama, Picture)> {
             first: FIRST_PALETTE * COLORS_PER_PALETTE,
             cgram,
             backdrop: None,
-            distinct,
-            colors: colors_before,
+            distinct: 0,
+            colors: 0,
             kept: palettes.iter().flatten().collect::<BTreeSet<_>>().len(),
-            merges,
+            merges: Vec::new(),
             extras: Vec::new(),
         },
         decided,
-    ))
+    )
 }
 
 /// What goes in front of the hero in a painted map, from `front` —one flag
@@ -157,6 +205,10 @@ pub fn painted(picture: &rm2k_render::Picture) -> Result<(Panorama, Picture)> {
 /// edges than that the ones that would put fewer pixels on the wrong side
 /// go by the whole cell, as in a flattened map —in front if half of it is
 /// covered—.
+///
+/// With other paintings to swap in —[`Panorama::extras`]— BG2 stays as it is
+/// on a swap, so an edge whose covered pixels are not the same in all of them
+/// goes by the whole cell too; and they all get the same priorities.
 ///
 /// Answers BG2's tiles —the blank one first—, its tilemap, and the pixels
 /// on the wrong side of the hero and how many `front` has.
@@ -172,8 +224,9 @@ pub fn roofs(
     let mut above = vec![vec![0u16; cols]; rows];
     let mut tiles = vec![0u8; CELL_BYTES];
     let (mut wrong, mut total) = (0, 0);
-    // The edges, each with what it saves and its masked tile.
-    let mut edges: Vec<(usize, usize, usize, Vec<u8>)> = Vec::new();
+    // The edges, each with what it saves and its masked tile, if every
+    // painting has the same.
+    let mut edges: Vec<(usize, usize, usize, Option<Vec<u8>>)> = Vec::new();
     for cy in 0..rows {
         for cx in 0..cols {
             let covered = |x: usize, y: usize| {
@@ -193,20 +246,20 @@ pub fn roofs(
                 continue;
             }
             let at = (cx * rows + cy) * CELL_BYTES;
-            let mut indices = voodoo::unpack_tile(&pano.tiles[at..at + CELL_BYTES], 4);
-            for (y, line) in indices.iter_mut().enumerate() {
-                for (x, i) in line.iter_mut().enumerate() {
-                    if !covered(x, y) {
-                        *i = 0;
+            let masked = |p: &Panorama| {
+                let mut indices = voodoo::unpack_tile(&p.tiles[at..at + CELL_BYTES], 4);
+                for (y, line) in indices.iter_mut().enumerate() {
+                    for (x, i) in line.iter_mut().enumerate() {
+                        if !covered(x, y) {
+                            *i = 0;
+                        }
                     }
                 }
-            }
-            edges.push((
-                n.min(CELL * CELL - n),
-                cx,
-                cy,
-                voodoo::pack_tile(&indices, 4),
-            ));
+                voodoo::pack_tile(&indices, 4)
+            };
+            let own = masked(pano);
+            let same = pano.extras.iter().flatten().all(|q| masked(q) == own);
+            edges.push((n.min(CELL * CELL - n), cx, cy, same.then_some(own)));
         }
     }
     // The ones that save the most first; equal tiles in the same palette
@@ -216,17 +269,19 @@ pub fn roofs(
         std::collections::HashMap::new();
     for (saves, cx, cy, tile) in edges {
         let palette = (pano.tilemap[cy][cx] >> 10) & 7;
-        let key = (tile, palette);
-        let number = match index.get(&key) {
-            Some(&k) => Some(k),
-            None if index.len() < budget => {
-                let k = (index.len() + 1) as u16;
-                tiles.extend_from_slice(&key.0);
-                index.insert(key, k);
-                Some(k)
+        let number = tile.and_then(|tile| {
+            let key = (tile, palette);
+            match index.get(&key) {
+                Some(&k) => Some(k),
+                None if index.len() < budget => {
+                    let k = (index.len() + 1) as u16;
+                    tiles.extend_from_slice(&key.0);
+                    index.insert(key, k);
+                    Some(k)
+                }
+                None => None,
             }
-            None => None,
-        };
+        });
         match number {
             Some(k) => above[cy][cx] = voodoo::entry(k, 0, 0, 1, palette as u8),
             None => {
@@ -250,6 +305,9 @@ pub fn roofs(
                 }
             }
         }
+    }
+    for q in pano.extras.iter_mut().flatten() {
+        q.tilemap.clone_from(&pano.tilemap);
     }
     (tiles, above, wrong, total)
 }
@@ -281,7 +339,7 @@ mod tests {
         // Two columns, three rows, each cell a flat colour of its own: none
         // is grouped and they come down the first column first.
         let p = picture(16, 24, |x, y| [(x / 8 * 64) as u8, (y / 8 * 64) as u8, 0]);
-        let (done, _) = painted(&p).unwrap();
+        let (done, _) = painted(&p, &[]).unwrap();
         assert_eq!(done.tiles.len(), 6 * CELL_BYTES);
         assert_eq!(done.tilemap.len(), 3);
         assert_eq!(done.tilemap[0].len(), 2);
@@ -306,7 +364,7 @@ mod tests {
         // Three cells across: the first covered whole, the second its left
         // half, the third nothing.
         let p = picture(24, 8, |x, _| [(x * 10) as u8, 0, 0]);
-        let (mut done, _) = painted(&p).unwrap();
+        let (mut done, _) = painted(&p, &[]).unwrap();
         let front: Vec<bool> = (0..24 * 8).map(|i| i % 24 < 12).collect();
         let (tiles, above, wrong, total) = roofs(&mut done, &front, 24, 127);
         assert_eq!((wrong, total), (0, 96));
@@ -329,7 +387,7 @@ mod tests {
             }
         }
         // With no room for it, it goes by the whole cell: in front, half.
-        let (mut again, _) = painted(&p).unwrap();
+        let (mut again, _) = painted(&p, &[]).unwrap();
         let (tiles, _, wrong, _) = roofs(&mut again, &front, 24, 0);
         assert_eq!((tiles.len(), wrong), (CELL_BYTES, 32));
         assert_eq!(again.tilemap[0][1] & PRIORITY, PRIORITY);
@@ -339,6 +397,6 @@ mod tests {
     fn a_hole_is_refused() {
         let mut p = picture(8, 8, |_, _| [9, 9, 9]);
         p.rgba[3] = 0;
-        assert!(painted(&p).is_err());
+        assert!(painted(&p, &[]).is_err());
     }
 }

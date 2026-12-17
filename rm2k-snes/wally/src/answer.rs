@@ -393,6 +393,10 @@ pub struct VeilLayer {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PanoramaImage {
     pub name: String,
+    /// The numbers of the map's pictures it does not have drawn into it: see
+    /// `Extra::without` in [`crate::layers`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub without: Vec<i32>,
     pub size: (usize, usize),
     pub stretch: (usize, usize),
     pub tiles: usize,

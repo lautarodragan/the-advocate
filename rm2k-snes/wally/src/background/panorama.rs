@@ -81,6 +81,46 @@ pub(crate) fn reduce(
     ))
 }
 
+/// [`reduce`] for grids of one size that take turns in the same cells: each
+/// place's colours are the ones any of them draws there, so a place has one
+/// palette in all of them, and one mapping.
+pub(crate) fn reduce_in_place(
+    grids: &[&Grid],
+    limit: usize,
+    per: usize,
+) -> Result<(Vec<Grid>, Vec<Vec<Color>>, Vec<Merge>)> {
+    let totals = counts(grids);
+    let places = grids[0].at.len();
+    let tiles: Vec<BTreeSet<Color>> = (0..places)
+        .map(|k| {
+            grids
+                .iter()
+                .flat_map(|g| colors(&g.cells[g.at[k]]))
+                .collect()
+        })
+        .collect();
+    let reduced = super::reduce_colors(&totals, &tiles, limit, per)?;
+    let mappings: Vec<HashMap<Color, Color>> = tiles
+        .iter()
+        .zip(&reduced.tiles)
+        .map(|(tile, decided)| {
+            tile.iter()
+                .copied()
+                .zip(decided.mapping.iter().copied())
+                .collect()
+        })
+        .collect();
+    Ok((
+        grids.iter().map(|g| g.remap_places(&mappings)).collect(),
+        reduced
+            .palettes
+            .into_iter()
+            .map(|g| g.into_iter().collect())
+            .collect(),
+        reduced.merges.into_iter().map(Merge::from).collect(),
+    ))
+}
+
 /// How a map shows its panorama, which the map and the panorama decide
 /// alone —see `convert` in `layers.rs`, at the crate's top—:
 ///
@@ -209,7 +249,8 @@ pub struct Panorama {
     /// one, or why it could not be. In mode 3 they all start at the same
     /// colour-memory entry, the first of the most palettes any of them
     /// takes, so that swapping them is swapping their words; in mode 1
-    /// they are BG3's palettes 4 to 7, as this one.
+    /// they are BG3's palettes 4 to 7, as this one; painted, all have this
+    /// one's colours and tilemap: see `painted`.
     pub extras: Vec<std::result::Result<Panorama, String>>,
 }
 
