@@ -434,6 +434,12 @@ to = [161, 10, 12, 3]
 [[guide.map]]
 label = "Foyer"
 to = [162, 10, 12, 3]
+# The compline, map 163: two autostart pages waiting on the same frame, and
+# the first one's switch refreshes the pages before the second starts.
+# `tests/test_parallel_common_refresh.py`.
+[[guide.map]]
+label = "Compline"
+to = [163, 10, 12, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

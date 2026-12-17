@@ -1,0 +1,131 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Bell",
+      "x": 3,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "event_commands": [
+            {
+              "code": "ControlVars",
+              "parameters": [
+                0,
+                2265,
+                2265,
+                1,
+                0,
+                1,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Reader",
+      "x": 5,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "auto_start",
+          "event_commands": [
+            {
+              "code": "ControlVars",
+              "parameters": [
+                0,
+                2266,
+                2266,
+                0,
+                1,
+                2265,
+                0
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                2065,
+                2065,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2065
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Server",
+      "x": 7,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "auto_start",
+          "event_commands": [
+            {
+              "code": "ControlVars",
+              "parameters": [
+                0,
+                2267,
+                2267,
+                0,
+                1,
+                2265,
+                0
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                2066,
+                2066,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2066
+          }
+        }
+      ]
+    }
+  ]
+}
