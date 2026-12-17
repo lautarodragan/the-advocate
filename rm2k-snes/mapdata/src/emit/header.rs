@@ -33,6 +33,7 @@ pub(super) fn header(
         .unwrap_or(0)
         .max(1);
     let slot_text_max = SLOT_TEXT_LEVEL as i64 + t.n("LEVEL_DIGITS");
+    let light_tables = crate::light::emit();
     let maps = r
         .maps
         .iter()
@@ -331,7 +332,9 @@ TRANSITION_CUTOFF  = {TRANSITION_CUT}
 LIGHT_R = {LUMA_R}
 LIGHT_G = {LUMA_G}
 LIGHT_B = {LUMA_B}
-; One bit per switch, up to the highest the game names.
+; And what a tint's saturation reads the luminance from: light.rs in
+; rm2k-snes-mapdata.
+{light_tables}; One bit per switch, up to the highest the game names.
 SWITCH_BYTES = {switch_bytes}
 ; The party the game starts with, and its cap. In RM2k the hero's
 ; graphic is the first one's, so this decides which sprite is

@@ -1,0 +1,13 @@
+{
+  "event_commands": [
+    {"code": "Teleport", "parameters": [3, 10, 10, 0]},
+    {"code": "Wait", "parameters": [5]},
+    {"code": "TintScreen", "parameters": [70, 70, 40, 80, 0, 0]},
+    {"code": "Wait", "parameters": [2]},
+    {"code": "ControlVars", "parameters": [0, 2340, 2340, 0, 0, 1, 0]},
+    {"code": "TintScreen", "parameters": [100, 100, 100, 100, 53, 1]},
+    {"code": "ControlVars", "parameters": [0, 2340, 2340, 0, 0, 2, 0]},
+    {"code": "TintScreen", "parameters": [60, 130, 110, 200, 20, 1]},
+    {"code": "ControlVars", "parameters": [0, 2340, 2340, 0, 0, 3, 0]}
+  ]
+}
