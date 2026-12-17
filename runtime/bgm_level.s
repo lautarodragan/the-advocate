@@ -34,8 +34,14 @@
 ; Without MSU-1 the gain scales each music voice's volume, which is
 ; `song_gain_scale`, and the step is how many music frames `music_tempo` runs
 ; per video frame. With MSU-1 the gain is the track's volume, and **the tempo
-; is ignored**: a PCM track cannot change speed without changing pitch, and
-; one track per tempo would be one more copy of each song that asks for one.
+; picks the track when the song starts**: a track plays at one speed, so a
+; song has one per tempo the game asks for —`msu_track_pick`—. **A song
+; already playing keeps its track**, on purpose: the MSU-1 starts a track only
+; from its beginning, and a chase whose song starts over at each step of its
+; tempo is worse than one that does not speed up (taro's, 2026-12-17, having
+; heard it). So a `PlayBGM` that only changes its tempo changes `BGM_NOW` and
+; nothing that is heard, until the song starts again: after another one, a
+; battle, an inn or a save.
 ; Neither does the MSU-1 have a balance: it takes the louder side. The
 ; fade-in is `bgm_fade_tick` going up instead of down —`bgm_fade` at 2—,
 ; over the voices or over the track.
@@ -232,6 +238,67 @@ ready:
 .a8
     rtl
 .endproc
+
+; The MSU-1 track song X starts with: Y, and C clear; C set if it has none.
+; By `song_msu`, unless the song has tracks at several tempos. Those have
+; rows in `song_msu_tempos`, one per track from the slowest: the song, the
+; first step that is no longer the track's, and the track, five bytes; the
+; last one's step is past any there is, and an $FF ends the table. Every
+; tempo the game asks for has its row; one without it, which only a save
+; made with another build brings, falls to the nearest. rm2k-snes-audio's
+; tempos.rs writes them.
+;
+; `BGM_NOW` is already the level of the song that starts: `bgm_level_set`
+; runs before every start. Keeps X. In FAR4, which has room on every
+; cartridge: FAR3 is nearly full on some.
+.pushseg
+.segment "FAR4"
+.proc msu_track_pick
+.a8
+.i16
+    lda f:song_msu, x
+    cmp #$FF
+    beq none                    ; `cmp` left C at 1
+    rep #$20
+.a16
+    and #$00FF
+    tay
+    sep #$20
+.a8
+    phx
+    ldx #0
+row:
+    lda f:song_msu_tempos, x
+    cmp #$FF
+    beq picked                  ; no rows: the track it has
+    cmp 1, s
+    bne next
+    rep #$20
+.a16
+    lda f:BGM_NOW + 2
+    cmp f:song_msu_tempos + 1, x
+    bcs faster
+    lda f:song_msu_tempos + 3, x
+    tay
+    sep #$20
+.a8
+picked:
+    plx
+    clc
+    rtl
+faster:
+    sep #$20
+next:
+    inx
+    inx
+    inx
+    inx
+    inx
+    bra row
+none:
+    rtl
+.endproc
+.popseg
 
 ; Into a battle: the map's level is kept for the way back, and the battle's
 ; song comes with its level —the database's, or the last `ChangeSystemBGM`'s—
