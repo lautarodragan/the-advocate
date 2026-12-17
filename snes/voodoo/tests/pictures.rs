@@ -291,7 +291,8 @@ fn scratch(name: &str) -> PathBuf {
 // --- animations -------------------------------------------------------------
 
 fn animated(picture: &Picture, animations: &[Vec<Picture>]) -> voodoo::Result<voodoo::Converted> {
-    voodoo::convert(picture, animations, &Options::at(8))
+    let animations: Vec<Vec<&Picture>> = animations.iter().map(|f| f.iter().collect()).collect();
+    voodoo::convert(picture, &animations, &Options::at(8))
 }
 
 /// Two cells that look the same in the base picture, one of them animated:

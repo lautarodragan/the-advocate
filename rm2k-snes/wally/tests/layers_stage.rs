@@ -176,6 +176,7 @@ fn layers(dump: &Path, search: &[&Path], request: &Path, out: &Path) -> wally::R
         ..LayersRequest::default()
     };
     let (drawn, mut converted) = stage_layers::draw_converted(&game, &request)?;
+    let drawn = drawn.settled();
     let (passability, made) = stage_layers::blocks(&drawn, &mut converted, &BTreeSet::new())?;
     let files = stage_layers::files(&converted, drawn.panorama.as_ref(), &passability, &made)?;
     std::fs::create_dir_all(out).unwrap();

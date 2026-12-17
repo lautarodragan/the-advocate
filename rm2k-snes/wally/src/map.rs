@@ -15,7 +15,7 @@ use crate::decor::{self, Decoration};
 use crate::events::{changes_graphic, collect_npcs, dressed_by_routes, events, Event};
 use crate::fail::{Bad, Result};
 use crate::game::Game;
-use crate::layers::{self as stage_layers, Drawn};
+use crate::layers::{self as stage_layers, Settled};
 use crate::moves::{moves, Animate, Moves, ScannedPage};
 use crate::request::LayersRequest;
 use crate::sheets::Drawer;
@@ -270,7 +270,7 @@ fn quoted(name: &str) -> String {
 /// copy of its own —`Rc::make_mut`—.
 #[derive(Clone)]
 struct Layered {
-    drawn: Rc<Drawn>,
+    drawn: Rc<Settled>,
     converted: Rc<Converted>,
 }
 
@@ -355,7 +355,7 @@ fn layered(
     }
     LAYERED_COUNTS.set((asked + 1, converted + 1));
     let answer = stage_layers::draw_converted(game, &request).map(|(drawn, converted)| Layered {
-        drawn: Rc::new(drawn),
+        drawn: Rc::new(drawn.settled()),
         converted: Rc::new(converted),
     });
     LAYERED.with_borrow_mut(|memo| {
@@ -1040,25 +1040,7 @@ fn posed_events(
     // whole, in every drawing: a cell of the background with the panorama
     // in it is drawn once, and the panorama moves.
     if seen {
-        let opaque = |at: usize| -> bool {
-            let stride = layers.drawn.layers.lower.width;
-            let tile = rm2k_rules::chipset::TILE as usize;
-            let (x0, y0) = (at % width * tile, at / width * tile);
-            std::iter::once(&layers.drawn.layers.lower)
-                .chain(
-                    layers
-                        .drawn
-                        .layers
-                        .variants
-                        .iter()
-                        .flat_map(|(_, d)| d.iter()),
-                )
-                .all(|p| {
-                    (y0..y0 + tile).all(|y| {
-                        (x0..x0 + tile).all(|x| p.rgba.get((y * stride + x) * 4 + 3) == Some(&255))
-                    })
-                })
-        };
+        let opaque = |at: usize| layers.drawn.opaque.get(at) == Some(&true);
         wanted.retain(|p| {
             let ok = crate::posed::written(p, width).into_iter().all(opaque);
             if !ok {

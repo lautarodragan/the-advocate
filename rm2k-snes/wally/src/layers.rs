@@ -85,8 +85,8 @@ pub struct Drawn {
     /// was, of the extension if there is one: what goes in front of the
     /// hero. See `veil_way`.
     pub veil_upper: Option<picture::Picture>,
-    /// And the layers under a veil over black but not flattened, of the
-    /// extension if there is one: what the veil over mode 1 draws, the
+    /// And, for a veil over mode 1 and no other, the layers over black but
+    /// not flattened, of the extension if there is one: what it draws, the
     /// ground in BG1 and the layer above in BG2. See `veil_way`.
     pub veil_layers: Option<Layers>,
     /// The map's shades —`request.decor`'s [`crate::decor::Decoration::shade`]—
@@ -94,6 +94,73 @@ pub struct Drawn {
     /// the extension's if there is one: what goes in BG3. `None` without
     /// any. See [`shaded`].
     pub shade: Option<picture::Picture>,
+}
+
+/// What the rest of the map's conversion reads of a [`Drawn`] once its
+/// layers are converted: everything but the pictures.
+///
+/// **They are let go on purpose**: four bytes a pixel of the whole map, once
+/// per layer and per drawing of its animated tiles, again for its extension
+/// and under a veil, and the conversion remembers several drawings of the
+/// map at a time —see `layered` in `map.rs`— on every core at once. Kept,
+/// they were most of what a cold build held at its peak. What anything asks
+/// of them afterwards is worked out here, before.
+pub struct Settled {
+    /// [`Drawn::map`].
+    pub map: Map,
+    /// The map of [`Drawn::extended`].
+    pub extended: Option<Map>,
+    pub chipset: Chipset,
+    pub fused: usize,
+    pub panorama: Option<Panorama>,
+    pub blocked: Vec<usize>,
+    pub lowered: Vec<usize>,
+    pub posed_at: usize,
+    /// By cell of the map, whether its lower layer hides whole, in every
+    /// drawing, the panorama behind it. Empty on a map without one, where
+    /// nothing asks.
+    pub opaque: Vec<bool>,
+}
+
+impl Drawn {
+    /// This without its pictures: see [`Settled`].
+    pub fn settled(self) -> Settled {
+        let opaque = if self.panorama.is_some() {
+            opaque_cells(&self.layers, self.map.width, self.map.height)
+        } else {
+            Vec::new()
+        };
+        Settled {
+            map: self.map,
+            extended: self.extended.map(|(map, _)| map),
+            chipset: self.chipset,
+            fused: self.fused,
+            panorama: self.panorama,
+            blocked: self.blocked,
+            lowered: self.lowered,
+            posed_at: self.posed_at,
+            opaque,
+        }
+    }
+}
+
+/// See [`Settled::opaque`]: the cells of a map of `width`x`height`, whose
+/// `layers` these are.
+fn opaque_cells(layers: &Layers, width: usize, height: usize) -> Vec<bool> {
+    let tile = rm2k_rules::chipset::TILE as usize;
+    let stride = layers.lower.width;
+    (0..width * height)
+        .map(|at| {
+            let (x0, y0) = (at % width * tile, at / width * tile);
+            std::iter::once(&layers.lower)
+                .chain(layers.variants.iter().flat_map(|(_, d)| d.iter()))
+                .all(|p| {
+                    (y0..y0 + tile).all(|y| {
+                        (x0..x0 + tile).all(|x| p.rgba.get((y * stride + x) * 4 + 3) == Some(&255))
+                    })
+                })
+        })
+        .collect()
 }
 
 /// The stretch of a panorama the console can show, and how it moves: what
@@ -488,11 +555,12 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
     let veil = panorama.as_ref().is_some_and(|p| p.veil);
     let mut veil_upper = None;
     let mut veil_layers = None;
+    let over_mode1 = request
+        .panorama
+        .as_ref()
+        .is_some_and(|b| b.under_the_veil == UnderTheVeil::Mode1);
     if veil {
-        veil_upper = Some(layers.upper.clone());
-        let black = on_black(&layers);
-        layers = flattened(&black);
-        veil_layers = Some(black);
+        (layers, veil_upper, veil_layers) = under_a_veil(layers, over_mode1);
     }
     let fused = request.fuse_tiles.map_or(0, |max| {
         crate::background::fuse::fuse_lower(&mut layers, max)
@@ -539,10 +607,7 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
         crate::posed::compose(&mut layers, map.width, posed_at, posed);
         lower_cells(&mut layers, map.width, &below);
         if veil {
-            veil_upper = Some(layers.upper.clone());
-            let black = on_black(&layers);
-            layers = flattened(&black);
-            veil_layers = Some(black);
+            (layers, veil_upper, veil_layers) = under_a_veil(layers, over_mode1);
         }
         // Fused the same as the map, so that its cells are the map's: they
         // are what the blocks are made of, see `blocks`.
@@ -1716,7 +1781,7 @@ fn painted(
     done.above.cgram = pano.cgram.iter().flat_map(|w| w.to_le_bytes()).collect();
     done.pictures.push(crate::background::Decided {
         name: "panorama".to_string(),
-        picture: decided,
+        picture: std::rc::Rc::new(decided),
     });
     done.panorama = Some(pano);
     done.way = Some(Way::Painted);
@@ -1739,70 +1804,99 @@ fn still(drawn: &Drawn, p: &Panorama) -> bool {
         && !p.changes
 }
 
-/// The layer behind the hero, and each drawing of its animation, with
-/// `under` drawn where it draws nothing: `under` repeats, as RM2k draws a
-/// panorama smaller than the screen.
-fn under(layers: &Layers, under: impl Fn(usize, usize) -> [u8; 4]) -> Layers {
-    let fill = |below: &picture::Picture| {
-        let mut out = below.clone();
-        let w = out.width;
-        for (i, px) in out.rgba.chunks_exact_mut(4).enumerate() {
-            if px[3] == 0 {
-                px.copy_from_slice(&under(i % w, i / w));
-            }
+/// Draws `under` where `picture` draws nothing: `under` repeats, as RM2k
+/// draws a panorama smaller than the screen.
+fn fill_under(picture: &mut picture::Picture, under: impl Fn(usize, usize) -> [u8; 4]) {
+    let w = picture.width;
+    for (i, px) in picture.rgba.chunks_exact_mut(4).enumerate() {
+        if px[3] == 0 {
+            px.copy_from_slice(&under(i % w, i / w));
         }
-        out
-    };
-    Layers {
-        lower: fill(&layers.lower),
-        upper: layers.upper.clone(),
-        variants: layers
-            .variants
-            .iter()
-            .map(|(f, gs)| (*f, gs.iter().map(fill).collect()))
-            .collect(),
     }
 }
 
+/// Draws `upper` over `picture`, which is as big.
+fn draw_over(picture: &mut picture::Picture, upper: &picture::Picture) {
+    for (px, up) in picture
+        .rgba
+        .chunks_exact_mut(4)
+        .zip(upper.rgba.chunks_exact(4))
+    {
+        if up[3] != 0 {
+            px.copy_from_slice(up);
+        }
+    }
+}
+
+/// The layer behind the hero, and each drawing of its animation.
+fn grounds(layers: &mut Layers) -> impl Iterator<Item = &mut picture::Picture> {
+    std::iter::once(&mut layers.lower)
+        .chain(layers.variants.iter_mut().flat_map(|(_, gs)| gs.iter_mut()))
+}
+
+/// A copy of the layers with `change` done to the one behind the hero and to
+/// each drawing of its animation, and `upper` as the one in front.
+fn changed(
+    layers: &Layers,
+    upper: picture::Picture,
+    change: impl Fn(&mut picture::Picture),
+) -> Layers {
+    let mut out = Layers {
+        lower: layers.lower.clone(),
+        upper,
+        variants: layers.variants.clone(),
+    };
+    grounds(&mut out).for_each(change);
+    out
+}
+
+const BLACK: [u8; 4] = [0, 0, 0, 255];
+
 /// The layers as they were before panoramas: black where one would show.
 fn on_black(layers: &Layers) -> Layers {
-    under(layers, |_, _| [0, 0, 0, 255])
+    changed(layers, layers.upper.clone(), |p| {
+        fill_under(p, |_, _| BLACK)
+    })
 }
 
 /// The layers with the panorama baked in, its corner on the map's.
 fn baked(layers: &Layers, whole: &picture::Picture) -> Layers {
-    under(layers, |x, y| {
-        let mut p = whole.get((x % whole.width) as i64, (y % whole.height) as i64);
-        p[3] = 255;
-        p
+    changed(layers, layers.upper.clone(), |p| {
+        fill_under(p, |x, y| {
+            let mut p = whole.get((x % whole.width) as i64, (y % whole.height) as i64);
+            p[3] = 255;
+            p
+        })
     })
 }
 
 /// The layers with the upper one drawn over the lower one, in every drawing
 /// of the animation, and nothing left above.
 fn flattened(layers: &Layers) -> Layers {
-    let over = |below: &picture::Picture| {
-        let mut out = below.clone();
-        for (px, up) in out
-            .rgba
-            .chunks_exact_mut(4)
-            .zip(layers.upper.rgba.chunks_exact(4))
-        {
-            if up[3] != 0 {
-                px.copy_from_slice(up);
-            }
-        }
-        out
-    };
-    Layers {
-        lower: over(&layers.lower),
-        upper: picture::Picture::transparent(layers.upper.width, layers.upper.height),
-        variants: layers
-            .variants
-            .iter()
-            .map(|(f, gs)| (*f, gs.iter().map(over).collect()))
-            .collect(),
-    }
+    let upper = picture::Picture::transparent(layers.upper.width, layers.upper.height);
+    changed(layers, upper, |p| draw_over(p, &layers.upper))
+}
+
+/// A veil's map from its `layers`: flattened over black, with the layer
+/// above as it was; and, only if it goes `over_mode1`, the layers over black
+/// and not flattened. See [`Drawn::veil_upper`] and [`Drawn::veil_layers`].
+///
+/// In the same pictures, with no copy but the one it answers: a map under a
+/// veil is drawn on every core at once, and each copy is the whole map.
+fn under_a_veil(
+    mut layers: Layers,
+    over_mode1: bool,
+) -> (Layers, Option<picture::Picture>, Option<Layers>) {
+    grounds(&mut layers).for_each(|p| fill_under(p, |_, _| BLACK));
+    let black = over_mode1.then(|| Layers {
+        lower: layers.lower.clone(),
+        upper: layers.upper.clone(),
+        variants: layers.variants.clone(),
+    });
+    let blank = picture::Picture::transparent(layers.upper.width, layers.upper.height);
+    let upper = std::mem::replace(&mut layers.upper, blank);
+    grounds(&mut layers).for_each(|p| draw_over(p, &upper));
+    (layers, Some(upper), black)
 }
 
 /// Each cell's passability —both layers resolved, as the hero meets them—
@@ -1814,17 +1908,16 @@ fn flattened(layers: &Layers) -> Layers {
 /// `apart`: the tiles the map's substitutions name, see
 /// [`blocks::Map::apart`].
 pub fn blocks(
-    drawn: &Drawn,
+    drawn: &Settled,
     converted: &mut Converted,
     apart: &BTreeSet<i32>,
 ) -> Result<(Vec<u8>, Blocks)> {
     let rows = drawn.map.height * 2;
     if converted.background.tilemap.len() > rows {
-        let map = &drawn
+        let map = drawn
             .extended
             .as_ref()
-            .expect("a tilemap past the map comes from its extension")
-            .0;
+            .expect("a tilemap past the map comes from its extension");
         let (mut passability, mut made) = blocks_of(drawn, map, converted, apart)?;
         let cells = drawn.map.width * drawn.map.height;
         made.extension = made.cells[cells..].to_vec();
@@ -1842,7 +1935,7 @@ pub fn blocks(
 }
 
 fn blocks_of(
-    drawn: &Drawn,
+    drawn: &Settled,
     map: &Map,
     converted: &Converted,
     apart: &BTreeSet<i32>,
@@ -2074,6 +2167,48 @@ mod tests {
                 }
             })
             .collect()
+    }
+
+    /// A map of two cells by one: the second lets the panorama through in one
+    /// pixel of its water's other drawing.
+    fn two_cells() -> Layers {
+        let ground = Picture::filled(32, 16, [9, 9, 9, 255]);
+        let mut moved = ground.clone();
+        moved.rgba[(5 * 32 + 20) * 4..][..4].fill(0);
+        let mut upper = Picture::transparent(32, 16);
+        upper.rgba[(3 * 32 + 4) * 4..][..4].copy_from_slice(&[200, 100, 50, 255]);
+        Layers {
+            lower: ground,
+            upper,
+            variants: vec![(rm2k_render::Family::Water, vec![moved])],
+        }
+    }
+
+    /// A cell hides the panorama only if every drawing of it does.
+    #[test]
+    fn a_cell_is_opaque_in_every_drawing_or_is_not() {
+        let mut layers = two_cells();
+        assert_eq!(opaque_cells(&layers, 2, 1), [true, false]);
+        layers.variants.clear();
+        assert_eq!(opaque_cells(&layers, 2, 1), [true, true]);
+    }
+
+    /// Under a veil the map is the one over black, flattened, in every
+    /// drawing; the one over black comes back only for the veil over mode 1.
+    #[test]
+    fn a_veil_s_map_is_flattened_over_black() {
+        let (flat, upper, black) = under_a_veil(two_cells(), true);
+        let wanted_black = on_black(&two_cells());
+        let wanted = flattened(&wanted_black);
+        let same = |a: &Layers, b: &Layers| {
+            a.lower == b.lower && a.upper == b.upper && a.variants == b.variants
+        };
+        assert!(same(&flat, &wanted));
+        assert!(same(&black.unwrap(), &wanted_black));
+        assert_eq!(upper.unwrap(), two_cells().upper);
+        assert_eq!(flat.variants[0].1[0].get(20, 5), [0, 0, 0, 255]);
+        assert_eq!(flat.variants[0].1[0].get(4, 3), [200, 100, 50, 255]);
+        assert!(under_a_veil(two_cells(), false).2.is_none());
     }
 
     /// A grey mist, 200, at 30 % over ground at 50: RM2k gives 95, and so

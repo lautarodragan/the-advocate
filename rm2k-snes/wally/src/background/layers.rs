@@ -28,6 +28,8 @@ use adeleine::Color;
 use rm2k_render::layers::NOTHING;
 use rm2k_render::{Family, Layers};
 use std::collections::{BTreeSet, HashMap};
+use std::ops::Range;
+use std::rc::Rc;
 use voodoo::{Options, Picture, Rgb15};
 
 /// Tiles one layer can address: ten bits in each tilemap cell.
@@ -153,26 +155,14 @@ pub struct Above {
 /// memory entries: they can be opened and looked at without building
 /// anything. `name` is `background`, `above`, or a family's drawing,
 /// `water-1`.
+///
+/// Shared, because it never changes and a map's conversion copies its
+/// `Converted` once for each way of laying out the slots it keeps: see
+/// `Layered` in `map.rs`.
+#[derive(Clone)]
 pub struct Decided {
     pub name: String,
-    pub picture: Picture,
-}
-
-// By hand because Voodoo's `Picture` is not `Clone`: a map's conversion
-// copies its `Converted` once, at its end —see `Layered` in `map.rs`—.
-impl Clone for Decided {
-    fn clone(&self) -> Self {
-        let p = &self.picture;
-        Decided {
-            name: self.name.clone(),
-            picture: Picture {
-                width: p.width,
-                height: p.height,
-                pixels: p.pixels.clone(),
-                colors: p.colors.clone(),
-            },
-        }
-    }
+    pub picture: Rc<Picture>,
 }
 
 /// Both layers converted, the panorama if the map shows one, and the
@@ -396,12 +386,12 @@ pub fn convert_with(
     }
     pictures.push(Decided {
         name: "above".to_string(),
-        picture: above_picture,
+        picture: Rc::new(above_picture),
     });
     if let Some(picture) = pano_picture {
         pictures.push(Decided {
             name: "panorama".to_string(),
-            picture,
+            picture: Rc::new(picture),
         });
     }
     Ok(Converted {
@@ -660,6 +650,46 @@ fn build_palette(grid: &Grid, budget: usize, others: &[&Grid]) -> Result<BuiltPa
     ))
 }
 
+/// What was decided of the background: `base`'s picture first, and then each
+/// family's drawings, which have some; with each of those families, where
+/// its drawings are among them. `picture` indexes a grid.
+pub(crate) fn decided(
+    base: &Grid,
+    drawings: &[(Family, Vec<Grid>)],
+    picture: impl Fn(&Grid) -> Picture,
+) -> (Vec<Decided>, Vec<(Family, Range<usize>)>) {
+    let mut pictures = vec![Decided {
+        name: "background".to_string(),
+        picture: Rc::new(picture(base)),
+    }];
+    let mut families = Vec::new();
+    for (family, gs) in drawings {
+        if gs.is_empty() {
+            continue;
+        }
+        let first = pictures.len();
+        for (d, g) in gs.iter().enumerate() {
+            pictures.push(Decided {
+                name: format!("{}-{}", family.name(), d + 1),
+                picture: Rc::new(picture(g)),
+            });
+        }
+        families.push((*family, first..pictures.len()));
+    }
+    (pictures, families)
+}
+
+/// The drawings of each of [`decided`]'s families, as Voodoo takes them.
+pub(crate) fn animations<'a>(
+    pictures: &'a [Decided],
+    families: &[(Family, Range<usize>)],
+) -> Vec<Vec<&'a Picture>> {
+    families
+        .iter()
+        .map(|(_, at)| pictures[at.clone()].iter().map(|p| &*p.picture).collect())
+        .collect()
+}
+
 /// The background to tiles, its colours and its tilemap. **It decides
 /// nothing**: the palette comes from [`build_palette`], and the grids come
 /// merged with it. Colour `k` of the palette is entry `reserved + k`; with
@@ -702,37 +732,17 @@ fn convert_background(
             colors: memory(&entries),
         }
     };
-    let mut pictures = vec![Decided {
-        name: "background".to_string(),
-        picture: picture(grid),
-    }];
-    let mut families = Vec::new();
-    let mut animations = Vec::new();
-    for (family, gs) in drawings {
-        if gs.is_empty() {
-            continue;
-        }
-        let drawn: Vec<Picture> = gs.iter().map(picture).collect();
-        for (d, p) in drawn.iter().enumerate() {
-            pictures.push(Decided {
-                name: format!("{}-{}", family.name(), d + 1),
-                picture: Picture {
-                    width: p.width,
-                    height: p.height,
-                    pixels: p.pixels.clone(),
-                    colors: p.colors.clone(),
-                },
-            });
-        }
-        families.push(*family);
-        animations.push(drawn);
-    }
+    let (pictures, families) = decided(grid, drawings, picture);
     let mut options = Options::at(8);
     options.max_tiles = MAX_TILES;
-    let done = voodoo::convert(&pictures[0].picture, &animations, &options)?;
+    let done = voodoo::convert(
+        &pictures[0].picture,
+        &animations(&pictures, &families),
+        &options,
+    )?;
 
     let mut runs = Vec::new();
-    for (family, run) in families.into_iter().zip(done.animations) {
+    for ((family, _), run) in families.into_iter().zip(done.animations) {
         if run.count == 0 {
             continue;
         }
