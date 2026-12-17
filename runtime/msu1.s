@@ -135,9 +135,9 @@ ready:
     rts
 .endproc
 
-; Starts the track for song A, if it has one and if there is an MSU-1. Returns
-; with A nonzero if the track was left playing, and then the SPC700 music does
-; not go.
+; Opens the track for song A, if it has one and if there is an MSU-1. Returns
+; with A nonzero if it was left ready to play, and then the SPC700 music does
+; not go. Turning it on is `msu_track_on`'s, with interrupts off.
 .proc msu_start
 .a8
 .i16
@@ -181,12 +181,7 @@ ready:
     and #$08                    ; the track is not on the card
     bne fails
     plx
-    lda f:MSU_BASE              ; MSU_VOLUME_MAX at the `PlayBGM`'s volume
-    sta MSU_VOLUME
-    lda #$03                    ; play and repeat
-    sta MSU_CONTROL
     lda #1
-    sta f:MSU_PLAYING
     rts
 fails:
     ; The song plays through the SPC700 and needs its samples, which the

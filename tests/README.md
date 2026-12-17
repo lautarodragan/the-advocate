@@ -52,4 +52,7 @@ has to exist: `test_index.py` enforces it.
 * `test_test_game_justfile.py`: that the root's `test` and `test-game` and
   the test game's `test` hand pytest each argument whole, and that a path
   given to the test game's narrows its run instead of adding to `tests/`
+* `test_music_off.py`: that nothing in `runtime/` but `music_start_done`
+  puts `music_off` at zero, nor does a loaded save: at zero, `irq_music`
+  reads the stream, wherever it lands
 * `test_index.py`: that this list is up to date

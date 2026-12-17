@@ -550,13 +550,12 @@ load:
     ; its first map's song; ABL did the same unseen, because its first map is
     ; black and starts silent. `tests/test_title_first.py`, at the root of
     ; the-advocate-ports, catches it.
+    lda #1
+    sta music_off               ; RAM starts with garbage: nothing plays, and
+                                ; `package_load`, below, pins what does
     lda #<TITLE_TILES
     ora #>TITLE_TILES
-    beq no_title_first
-    lda #1
-    sta music_off               ; RAM starts with garbage: nothing plays
-    bra screen_decided
-no_title_first:
+    bne screen_decided
     CALL0 flush_video
 
     lda #$0F
@@ -600,7 +599,6 @@ screen_decided:
     ora #>TITLE_TILES           ; heard, not the map's: see `screen_decided`
     bne music_waits
     CALL0 music_boot
-    jsl f:song_hold
     ; And the map's events, once, as on every way into a map: see
     ; `black_pass`. With no title the screen is already on —see above—, and
     ; what it changes goes up as on any tick. From the title, `title_screen`

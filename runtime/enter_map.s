@@ -857,24 +857,25 @@ BLACK_PASS: .res 1              ; 1 while it runs
 SONG_HELD: .res 1               ; 1 while the map's song waits: `song_hold`
 .popseg
 
-; The song that has just started waits on its first note for the pass to end:
+; The song about to start waits on its first note for the pass to end:
 ; RM2k asks for the map's and for the event's in the same frame, and only the
 ; last is heard. Here the pass, with a track to open or samples to upload,
 ; takes some frames, and the first one was heard in them: 80 ms of Vampires
 ; Dawn's `Cemetary`. The stream waits by `SONG_HELD`, which `music_tick`
-; asks, and the MSU-1's track paused. Right after a start and never with the
-; song that goes on from the last map, which must not stop. `black_pass` lets
-; it go, whichever song it is by then. Clobbers A.
+; asks, and the MSU-1's track paused: `msu_track_on` starts it so. **Before
+; the start**, with the last song already silent: until 2026-12-17 it was
+; after, and an `irq_music` between the two let the first notes out, to ring
+; through the whole pass —`test_song_hold.py` in the test game—. Never with
+; the song that goes on from the last map, which must not stop. `black_pass`
+; lets it go, whichever song it is by then, and everyone who calls this one
+; goes through it. Keeps A, the song.
 .proc song_hold
 .a8
 .i16
+    pha
     lda #1
     sta f:SONG_HELD
-    lda f:MSU_PLAYING
-    beq no_track                ; a write there would pause nothing
-    lda #0
-    sta f:MSU_CONTROL
-no_track:
+    pla
     rtl
 .endproc
 
@@ -922,10 +923,14 @@ stays:
     beq not_held
     lda #0
     sta f:SONG_HELD
-    lda f:MSU_PLAYING
-    beq not_held
-    lda #$03                    ; play and repeat; one already playing goes on
+    php
+    sei                         ; a fade the events began stops the track in
+    lda f:MSU_PLAYING           ; `irq_music`, and it must not come back
+    beq no_track
+    lda #$03                    ; play and repeat
     sta f:MSU_CONTROL
+no_track:
+    plp
 not_held:
     ; The tint and the tiles it changed. With the load's tail still to come
     ; there is nothing to do: it builds the window from the grid and tints
@@ -971,7 +976,6 @@ done:
 .a8
 .i16
     stz brightness
-    jsl f:song_hold
     CALL0 arrival_pass
     lda #BRIGHTNESS_MAX
     sta brightness
@@ -1246,9 +1250,9 @@ on:
     lda f:MAP_SONG
     cmp #$FF
     beq made
+    jsl f:song_hold             ; until the map's events have run
     jsl f:bgm_level_here
     jsr music_start
-    jsl f:song_hold             ; until the map's events have run
 made:
 .ifdef TELEPORT_FACING
     jsl f:teleport_face         ; and where the jump asked him to face
