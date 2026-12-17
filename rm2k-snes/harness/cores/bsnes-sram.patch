@@ -1,0 +1,52 @@
+From 9286d84008623b5679b6c0ef6a1a0d0b186984c7 Mon Sep 17 00:00:00 2001
+From: taro <taro@taro.codes>
+Date: Thu, 17 Dec 2026 08:02:46 -0300
+Subject: [PATCH] libretro: expose the cartridge's SRAM as
+ RETRO_MEMORY_SAVE_RAM
+
+It returns SuperFamicom::cartridge.ram, the memory the game itself reads and
+writes, so a test can look at what a game saved, put another save in its place
+or clear it, as it does in snes9x.
+
+bsnes goes on loading and saving the .srm by itself. That is what the comment
+above retro_get_memory_data is about, and this does not solve it: a frontend
+that keeps a .srm of its own from this id would handle the same file twice. It
+is for a frontend that does not, and is not meant for upstream as it is.
+---
+ bsnes/target-libretro/libretro.cpp | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/bsnes/target-libretro/libretro.cpp b/bsnes/target-libretro/libretro.cpp
+index 6cd78f1..fa0322a 100644
+--- a/bsnes/target-libretro/libretro.cpp
++++ b/bsnes/target-libretro/libretro.cpp
+@@ -1057,10 +1057,18 @@ unsigned retro_get_region()
+ // part in how SRAM is loaded or saved, so exposing it does not affect the
+ // concern above. Other SNES cores expose it; bsnes returning null makes those
+ // frontend features silently unavailable.
++//
++// RETRO_MEMORY_SAVE_RAM is the cartridge's SRAM as it is now, for a frontend
++// that reads or writes it while the game runs. bsnes still loads and saves the
++// .srm itself, so a frontend that also keeps one of its own from this id would
++// handle the same file twice. Without a cartridge, or without SRAM in it, this
++// is null and zero. The pointer is good until the game is unloaded.
+ void *retro_get_memory_data(unsigned id)
+ {
+ 	if (id == RETRO_MEMORY_SYSTEM_RAM)
+ 		return SuperFamicom::cpu.wram;
++	if (id == RETRO_MEMORY_SAVE_RAM)
++		return SuperFamicom::cartridge.ram.data();
+ 	return nullptr;
+ }
+ 
+@@ -1068,5 +1076,7 @@ size_t retro_get_memory_size(unsigned id)
+ {
+ 	if (id == RETRO_MEMORY_SYSTEM_RAM)
+ 		return sizeof(SuperFamicom::cpu.wram);
++	if (id == RETRO_MEMORY_SAVE_RAM)
++		return SuperFamicom::cartridge.ram.size();
+ 	return 0;
+ }
+-- 
+2.55.0
+

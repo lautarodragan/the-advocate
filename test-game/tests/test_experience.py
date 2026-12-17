@@ -23,13 +23,11 @@ They were A Blurred Line's `test_experience_drawing.py`'s, with the
 experience written to RAM, until 2026-11-30.
 """
 
-import pytest
-
 from battle import (Fight, Symbols, check_turns, exp_and_level, hp, knows,
                     sp, talk, to_the_annex, until_the_battle)
 from play import boot, forget_saves, go_home, load, save_at_the_camp, \
     to_the_camp
-from rm2k_snes_harness import core_name, engine
+from rm2k_snes_harness import engine
 import experience
 import rules
 
@@ -125,11 +123,8 @@ def test_full_heal_fills_up_to_the_current_levels_maximum(core):
 
 
 def test_the_experience_travels_in_the_save(core):
-    """`FAR_EXP` in `save_table`: saved at the camp, reset, loaded. In
-    snes9x alone, the save forgotten afterwards, as `test_save.py`."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it "
-                    "be cleared")
+    """`FAR_EXP` in `save_table`: saved at the camp, reset, loaded. The
+    save is forgotten afterwards, as `test_save.py`."""
     sess = healed(core)
     try:
         saved = exp_and_level(sess, KAEL)
@@ -218,12 +213,9 @@ def test_the_menu_shows_dashes_at_the_top_level(core):
 
 
 def test_the_slot_shows_the_level_that_save_had(core):
-    """In snes9x alone, the save forgotten afterwards."""
+    """The save is forgotten afterwards."""
     from rm2k_snes_harness import golden
     from play import CONTINUE, TITLE_HEADROOM, cursor_to, screen_opened, tap
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it "
-                    "be cleared")
     sess = healed(core)
     try:
         go_home(sess)

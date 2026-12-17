@@ -12,9 +12,8 @@ what was saved survives turning the console off. That is why the tests
 the reset and the WRAM does not, so if the game comes back it came out of
 the cartridge.
 
-In snes9x alone: bsnes keeps the SRAM from one console to the next and does
-not let it be cleared, so every test after one that saves would find its
-game. The slot screen's goldens are at the end.
+Each one forgets its saves afterwards, `forget_saves`. The slot screen's
+goldens are at the end.
 
 They came from A Blurred Line's `test_save.py`, `test_save_golden.py` and
 the slot half of `test_repeat.py`, in the ports, on 2026-11-29, where they
@@ -23,7 +22,7 @@ saved from a test page on Lashe City's map.
 
 import pytest
 
-from rm2k_snes_harness import core_name, golden
+from rm2k_snes_harness import golden
 
 from play import (CAMP, CAMP_LANDING, MEADOW, START, boot, cursor_to,
                   forget_saves, load, pass_title, playing, save_at_the_camp,
@@ -43,8 +42,6 @@ EVERY = 4
 def camp(core):
     """A game on the camp's landing, with control, which forgets its saves
     afterwards."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = boot(core)
     to_the_camp(sess)
     try:
@@ -107,8 +104,6 @@ def test_a_page_that_saved_goes_on_after_loading(core, case):
     after `OpenSaveMenu`, as Vampires Dawn's intro needs. So the game loads
     with variable 2700 at the 1 it was saved with, and the page sets it to
     2 and turns 1980 on again, as it did before the reset."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = playing(core, case)
     try:
         sess.screen_up()
@@ -149,8 +144,6 @@ def test_without_a_save_continue_is_greyed(core):
     """A console with nothing saved: the title has no game to offer —the
     SRAM it powers on with is garbage or zeros, and the mark and the CRC
     tell it apart from a game—, and New Game starts on the meadow."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM of the tests before")
     sess = boot(core)
     assert sess.map_() == MEADOW
     sess.reset()

@@ -23,7 +23,7 @@ import os
 import pytest
 from PIL import Image
 
-from rm2k_snes_harness import core_name, golden
+from rm2k_snes_harness import golden
 from rm2k_snes_harness.game import current
 from rm2k_snes_harness.retro import fifteen_bits
 
@@ -92,11 +92,7 @@ def back_to_the_landing(sess):
 
 @pytest.fixture
 def saving(core):
-    """`the_party`, which forgets its saves afterwards: in snes9x alone,
-    since bsnes keeps the SRAM from one console to the next and does not
-    let it be cleared."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
+    """`the_party`, which forgets its saves afterwards."""
     sess = the_party(core)
     try:
         yield sess

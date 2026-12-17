@@ -232,7 +232,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/cores
-          key: cores-${{ runner.os }}-${{ env.SNES9X_COMMIT }}-${{ env.BSNES_COMMIT }}-${{ hashFiles('rm2k-snes/harness/cores/bsnes-wram.patch', 'rm2k-snes/harness/cores/bsnes-frame-skip.patch', 'rm2k-snes/harness/cores/bsnes-audio-queue.patch', 'rm2k-snes/harness/cores/bsnes-display-audit.patch', 'rm2k-snes/harness/cores/bsnes-msu-log.patch') }}
+          key: cores-${{ runner.os }}-${{ env.SNES9X_COMMIT }}-${{ env.BSNES_COMMIT }}-${{ hashFiles('rm2k-snes/harness/cores/bsnes-wram.patch', 'rm2k-snes/harness/cores/bsnes-frame-skip.patch', 'rm2k-snes/harness/cores/bsnes-audio-queue.patch', 'rm2k-snes/harness/cores/bsnes-sram.patch', 'rm2k-snes/harness/cores/bsnes-display-audit.patch', 'rm2k-snes/harness/cores/bsnes-msu-log.patch') }}
 
       - name: Build the libretro cores
         if: steps.cores.outputs.cache-hit != 'true'
@@ -249,9 +249,11 @@ jobs:
           git -C bsnes checkout -q FETCH_HEAD
           git -C bsnes apply "$GITHUB_WORKSPACE/rm2k-snes/harness/cores/bsnes-wram.patch"
           # The frame skip goes only in the plain core: the audited one runs
-          # the accurate PPU, which draws every frame whatever it is told.
+          # the accurate PPU, which draws every frame whatever it is told. The
+          # SRAM too, which no test looks at in the audited one.
           git -C bsnes apply "$GITHUB_WORKSPACE/rm2k-snes/harness/cores/bsnes-frame-skip.patch"
           git -C bsnes apply "$GITHUB_WORKSPACE/rm2k-snes/harness/cores/bsnes-audio-queue.patch"
+          git -C bsnes apply "$GITHUB_WORKSPACE/rm2k-snes/harness/cores/bsnes-sram.patch"
           make -C bsnes -j"$(nproc)"
           cp bsnes/bsnes_libretro.so ~/cores/
           git -C bsnes checkout -q -- .
@@ -287,8 +289,8 @@ jobs:
 
       # Makes the game, builds its cartridges and runs its tests. A core
       # missing fails the tests that run on it, saying where it was looked
-      # for. `s` lists the skips —what a core cannot do, bsnes's VRAM or
-      # its SRAM, not a dependency—, and `fE` the failures and errors, which
+      # for. `s` lists the skips —what a core cannot do, bsnes's VRAM,
+      # not a dependency—, and `fE` the failures and errors, which
       # a `-r` without them leaves out of the summary.
       - name: Test game
         run: just test-game -rfEs

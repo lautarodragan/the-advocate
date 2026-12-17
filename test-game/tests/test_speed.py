@@ -14,7 +14,7 @@ Blurred Line's suite, in the ports, on 2026-11-22.
 
 import pytest
 
-from rm2k_snes_harness import core_name, engine
+from rm2k_snes_harness import engine
 
 from play import load, playing
 
@@ -71,9 +71,6 @@ def test_the_pad_walks_at_the_speed_the_route_left(core, speed, ticks):
 
 
 def test_the_speed_travels_in_the_save(core):
-    if core_name(core) == "bsnes":
-        # As in `test_variables.py`: bsnes keeps the SRAM between consoles.
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = playing(core, "speed-saved")
     try:
         sess.screen_up()

@@ -46,9 +46,7 @@ The games that change it —Desert Nightmare, Sunset Over Imdahl, Vampires
 Dawn— cover it by being played.
 """
 
-import pytest
-
-from rm2k_snes_harness import BSNES, MESSAGE_SHOWN, SNES9X, core_name, golden
+from rm2k_snes_harness import BSNES, MESSAGE_SHOWN, SNES9X, golden
 from rm2k_snes_harness.retro import fifteen_bits
 
 from play import boot, choose, forget_saves, go_to, load, playing, walk_and_talk
@@ -121,8 +119,6 @@ def test_the_system_travels_in_the_save(core):
     """Kept and saved with dusk, it comes back with dusk: the number, and
     the copy of its pointers that everything the window draws reads, which
     the map load redoes —`window_select`—."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = after_the_change(core)
     try:
         sess.press("a")

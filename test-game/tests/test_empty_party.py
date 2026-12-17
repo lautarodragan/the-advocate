@@ -17,10 +17,9 @@ the cartridge `test-special` so that the one that gets played would not
 change.
 """
 
-import pytest
 from PIL import ImageChops
 
-from rm2k_snes_harness import core_name, golden
+from rm2k_snes_harness import golden
 
 from play import (cursor_to, forget_saves, load, menu_row, playing,
                   screen_opened, tap)
@@ -97,8 +96,6 @@ def test_the_menu_with_nobody(core):
 
 def test_save_and_load_with_nobody(core):
     """The game is saved with the empty party, and comes back empty."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = emptied(core)
     try:
         open_the_pause_menu(sess)

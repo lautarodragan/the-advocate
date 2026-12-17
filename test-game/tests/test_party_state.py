@@ -49,8 +49,6 @@ they were `test_items.py`, `test_gold.py`, `test_sprite_actor.py` and
 
 import pytest
 
-from rm2k_snes_harness import core_name
-
 from play import boot, forget_saves, load, playing, save_through_the_menu
 
 # `Game_Party::AddItem`'s cap, `MaxItemValue()`, and `MaxGoldValue()`.
@@ -164,9 +162,6 @@ def test_unequip_everything(core):
 @pytest.mark.parametrize("case", ("inventory", "gold", "sprite-actor-crosses",
                                   "equipment-and-skills"))
 def test_it_travels_in_the_saved_game(core, case):
-    if core_name(core) == "bsnes":
-        # As in `test_speed.py`: bsnes keeps the SRAM between consoles.
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = done(core, case)
     try:
         if case == "inventory":

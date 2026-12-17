@@ -15,9 +15,7 @@ Kersh's weapon. Here the first is the same command written in a case, and
 the second this game's Sword.
 """
 
-import pytest
-
-from rm2k_snes_harness import core_name, engine
+from rm2k_snes_harness import engine
 
 from play import load, playing
 
@@ -84,12 +82,6 @@ def test_the_unmet_branch_by_variable_does_not_run(core):
 def test_the_variables_travel_in_the_save(core):
     """They are saved with the game and come back after the reset, which
     zeroes the WRAM before loading."""
-    if core_name(core) == "bsnes":
-        # bsnes exposes no SRAM to clear afterwards, and keeps it from one
-        # console to the next in the same process: every test after this
-        # one would find a saved game, and the title's "Continue" lit. The
-        # save is the ROM's: one core is enough.
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = playing(core, "variables-saved")
     try:
         sess.screen_up()

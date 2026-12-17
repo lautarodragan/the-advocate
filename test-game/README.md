@@ -372,9 +372,10 @@ with garbage in WRAM— and compare what it draws against goldens, at 15 bits.
 The harness is the tools' generic one, `rm2k-snes/harness/` at the
 repository's root, and what is the test game's —where it is, the flags it
 is built with, where its goldens are— is said once, in `tests/conftest.py`.
-bsnes needs a patch to expose its WRAM, `rm2k-snes/harness/cores/bsnes-wram.patch`;
-the CI workflow builds both cores, and its steps are how to build them by
-hand.
+bsnes needs the patches in `rm2k-snes/harness/cores/`, which expose its WRAM
+and the cartridge's SRAM among other things —the harness's README says what
+each is for—; the CI workflow builds both cores, and its steps are how to
+build them by hand.
 
 They play it: each boots the game and reaches what it tests through the
 hub, as a player does —`play.py`—, and only pokes the RAM where playing it
