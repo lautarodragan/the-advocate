@@ -32,6 +32,15 @@ def _long(address):
     return list(address.to_bytes(3, "little"))
 
 
+def _runs_from(address):
+    """Where in the `.sfc` the code at `address` is read from when it runs:
+    the code banks, 0 and 1, go twice in the cartridge and run at their
+    fast mirror, which is the other copy."""
+    if address >> 16 < 0x40:
+        address |= FAST
+    return audio.in_the_rom(address)
+
+
 class Forced:
     """The calls from label `first` up to label `last` of `release`, copied
     to `directory`/`release`'s name with every one through its stub: `rom`,
@@ -48,8 +57,7 @@ class Forced:
         for name, value in symbols.items():
             if "::" not in name and value >= 0x8000:
                 names.setdefault(value | FAST, name)
-        begin = audio.in_the_rom(symbols[first])
-        end = audio.in_the_rom(symbols[last])
+        begin, end = _runs_from(symbols[first]), _runs_from(symbols[last])
         self.stubs = []             # (name, its address in the WRAM)
         self.code = []
         at = begin
