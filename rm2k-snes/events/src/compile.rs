@@ -5716,13 +5716,13 @@ fn command(
             //   `pick_hero_graphic`, which is the only one that decides what
             //   the hero is drawn with.
             //
-            // And one thing that **is not** done: if the graphic is not in
-            // the map's sprite bank, the actor keeps its own from the LDB
-            // instead of stopping being drawn. It is the difference with
-            // command 34, which there hides the row, and it is chosen: here
-            // the target is the hero, and an invisible hero on a map where
-            // the CharSet did not fit is worse than a hero with the old
-            // graphic.
+            // A graphic that draws nothing —an empty cell of its CharSet— has
+            // no poses in the map's sprite bank, and the hero is not drawn,
+            // as with command 34: it is how a game hides him. One that does
+            // draw is always there: if it did not fit, the build stops.
+            // Until 2026-12-17 the actor kept the LDB's graphic, for a map
+            // where it did not fit, and The Longing Ribbon's hidden heroine
+            // stood in the middle of its credits.
             if n != 3 {
                 // With four it is the bitfield of "this comes from a
                 // variable", which the game never uses.

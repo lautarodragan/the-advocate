@@ -2208,7 +2208,7 @@
             {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 294]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 11, "string": "change-hp/party-medicine/shield-over-two-hands/level-relearned", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 11, "string": "change-hp/party-medicine/shield-over-two-hands/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 11, "string": "change-hp", "parameters": [0]},
             {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 295]},
             {"code": "END", "indent": 12},
@@ -2218,8 +2218,17 @@
             {"code": "ShowChoiceOption", "indent": 11, "string": "shield-over-two-hands", "parameters": [2]},
             {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 297]},
             {"code": "END", "indent": 12},
-            {"code": "ShowChoiceOption", "indent": 11, "string": "level-relearned", "parameters": [3]},
-            {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 298]},
+            {"code": "ShowChoiceOption", "indent": 11, "string": "More", "parameters": [3]},
+            {"code": "ShowChoice", "indent": 12, "string": "level-relearned/sprite-actor-blank", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 12, "string": "level-relearned", "parameters": [0]},
+            {"code": "CallEvent", "indent": 13, "parameters": [1, 13, 298]},
+            {"code": "END", "indent": 13},
+            {"code": "ShowChoiceOption", "indent": 12, "string": "sprite-actor-blank", "parameters": [1]},
+            {"code": "CallEvent", "indent": 13, "parameters": [1, 13, 299]},
+            {"code": "END", "indent": 13},
+            {"code": "ShowChoiceOption", "indent": 12, "string": "", "parameters": [4]},
+            {"code": "END", "indent": 13},
+            {"code": "ShowChoiceEnd", "indent": 12},
             {"code": "END", "indent": 12},
             {"code": "ShowChoiceOption", "indent": 11, "string": "", "parameters": [4]},
             {"code": "END", "indent": 12},
@@ -2240,13 +2249,13 @@
             {"code": "ShowChoiceOption", "indent": 7, "string": "Faces", "parameters": [1]},
             {"code": "ShowChoice", "indent": 8, "string": "faces-everyone/faces-saved/actor-face-changed", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 8, "string": "faces-everyone", "parameters": [0]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 299]},
-            {"code": "END", "indent": 9},
-            {"code": "ShowChoiceOption", "indent": 8, "string": "faces-saved", "parameters": [1]},
             {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 300]},
             {"code": "END", "indent": 9},
-            {"code": "ShowChoiceOption", "indent": 8, "string": "actor-face-changed", "parameters": [2]},
+            {"code": "ShowChoiceOption", "indent": 8, "string": "faces-saved", "parameters": [1]},
             {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 301]},
+            {"code": "END", "indent": 9},
+            {"code": "ShowChoiceOption", "indent": 8, "string": "actor-face-changed", "parameters": [2]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 302]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "", "parameters": [4]},
             {"code": "END", "indent": 9},
@@ -5760,6 +5769,16 @@
           "id": 299,
           "move_type": "stationary",
           "event_commands": [
+            {"code": "Teleport", "parameters": [24, 20, 15]},
+            {"code": "ChangeSpriteAssociation", "string": "Nobody", "parameters": [1, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]},
+            {"code": "Teleport", "parameters": [2, 10, 10, 3]}
+          ]
+        },
+        {
+          "id": 300,
+          "move_type": "stationary",
+          "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [0, 0, 18]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 18]},
@@ -5780,7 +5799,7 @@
           ]
         },
         {
-          "id": 300,
+          "id": 301,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -5804,7 +5823,7 @@
           ]
         },
         {
-          "id": 301,
+          "id": 302,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
