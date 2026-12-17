@@ -122,7 +122,7 @@ pub fn palette_size(bpp: usize) -> usize {
 /// so that a step of the animation is one upload.
 pub fn convert(
     picture: &Picture,
-    animations: &[Vec<Picture>],
+    animations: &[Vec<&Picture>],
     options: &Options,
 ) -> Result<Converted> {
     if ![2, 4, 8].contains(&options.bpp) {
@@ -154,11 +154,11 @@ pub fn convert(
     let base = cut_cells(picture);
     let groups: Vec<Vec<Grid>> = animations
         .iter()
-        .map(|frames| frames.iter().map(cut_cells).collect())
+        .map(|frames| frames.iter().map(|f| cut_cells(f)).collect())
         .collect();
 
     let everything: Vec<&Picture> = std::iter::once(picture)
-        .chain(animations.iter().flatten())
+        .chain(animations.iter().flatten().copied())
         .collect();
     let colors = shared_colors(&everything, options.bpp)?;
     let mut drawn = drawn_entries(&base, options.bpp);

@@ -30,14 +30,15 @@
 use crate::background::fail::{Bad, Result};
 use crate::background::grid::{colors, counts, Grid, CELL};
 use crate::background::layers::{
-    cgram_reserved, convert_above, memory, paint, split_above, Background, Converted, Decided,
-    PanoramaAsk, Run, BG_PALETTES, COLORS_PER_PALETTE, MAX_TILES,
+    animations, cgram_reserved, convert_above, decided, memory, paint, split_above, Background,
+    Converted, Decided, PanoramaAsk, Run, BG_PALETTES, COLORS_PER_PALETTE, MAX_TILES,
 };
 use crate::background::panorama;
 use crate::background::Merge;
 use adeleine::Color;
 use rm2k_render::{Family, Layers};
 use std::collections::{BTreeSet, HashMap};
+use std::rc::Rc;
 use voodoo::{Options, Picture};
 
 /// The map's first palette: after the window's and the panorama's.
@@ -190,36 +191,16 @@ pub fn convert(layers: &Layers, window_colors: usize, ask: &PanoramaAsk) -> Resu
         pixels: paint(g, &tables, |cx, cy, _| choice[cy * width + cx]),
         colors: memory(&entries),
     };
-    let mut pictures = vec![Decided {
-        name: "background".to_string(),
-        picture: picture(&base),
-    }];
-    let mut families = Vec::new();
-    let mut animations = Vec::new();
-    for (family, gs) in &variants {
-        if gs.is_empty() {
-            continue;
-        }
-        let drawn: Vec<Picture> = gs.iter().map(picture).collect();
-        for (d, p) in drawn.iter().enumerate() {
-            pictures.push(Decided {
-                name: format!("{}-{}", family.name(), d + 1),
-                picture: Picture {
-                    width: p.width,
-                    height: p.height,
-                    pixels: p.pixels.clone(),
-                    colors: p.colors.clone(),
-                },
-            });
-        }
-        families.push(*family);
-        animations.push(drawn);
-    }
+    let (mut pictures, families) = decided(&base, &variants, picture);
     let mut options = Options::at(4);
     options.max_tiles = MAX_TILES;
-    let done = voodoo::convert(&pictures[0].picture, &animations, &options)?;
+    let done = voodoo::convert(
+        &pictures[0].picture,
+        &animations(&pictures, &families),
+        &options,
+    )?;
     let mut runs = Vec::new();
-    for (family, run) in families.into_iter().zip(done.animations) {
+    for ((family, _), run) in families.into_iter().zip(done.animations) {
         if run.count == 0 {
             continue;
         }
@@ -243,11 +224,11 @@ pub fn convert(layers: &Layers, window_colors: usize, ask: &PanoramaAsk) -> Resu
     let used = palettes.iter().flatten().collect::<BTreeSet<_>>().len();
     pictures.push(Decided {
         name: "above".to_string(),
-        picture: above_picture,
+        picture: Rc::new(above_picture),
     });
     pictures.push(Decided {
         name: if ask.shade { "shade" } else { "panorama" }.to_string(),
-        picture: pano_picture,
+        picture: Rc::new(pano_picture),
     });
     // The record counts a background's tiles in 64-byte units, an 8-bit
     // tile's, and a DMA uploads that many: at 4 bits an odd count gets a

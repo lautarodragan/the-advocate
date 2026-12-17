@@ -96,6 +96,73 @@ pub struct Drawn {
     pub shade: Option<picture::Picture>,
 }
 
+/// What the rest of the map's conversion reads of a [`Drawn`] once its
+/// layers are converted: everything but the pictures.
+///
+/// **They are let go on purpose**: four bytes a pixel of the whole map, once
+/// per layer and per drawing of its animated tiles, again for its extension
+/// and under a veil, and the conversion remembers several drawings of the
+/// map at a time —see `layered` in `map.rs`— on every core at once. Kept,
+/// they were most of what a cold build held at its peak. What anything asks
+/// of them afterwards is worked out here, before.
+pub struct Settled {
+    /// [`Drawn::map`].
+    pub map: Map,
+    /// The map of [`Drawn::extended`].
+    pub extended: Option<Map>,
+    pub chipset: Chipset,
+    pub fused: usize,
+    pub panorama: Option<Panorama>,
+    pub blocked: Vec<usize>,
+    pub lowered: Vec<usize>,
+    pub posed_at: usize,
+    /// By cell of the map, whether its lower layer hides whole, in every
+    /// drawing, the panorama behind it. Empty on a map without one, where
+    /// nothing asks.
+    pub opaque: Vec<bool>,
+}
+
+impl Drawn {
+    /// This without its pictures: see [`Settled`].
+    pub fn settled(self) -> Settled {
+        let opaque = if self.panorama.is_some() {
+            opaque_cells(&self.layers, self.map.width, self.map.height)
+        } else {
+            Vec::new()
+        };
+        Settled {
+            map: self.map,
+            extended: self.extended.map(|(map, _)| map),
+            chipset: self.chipset,
+            fused: self.fused,
+            panorama: self.panorama,
+            blocked: self.blocked,
+            lowered: self.lowered,
+            posed_at: self.posed_at,
+            opaque,
+        }
+    }
+}
+
+/// See [`Settled::opaque`]: the cells of a map of `width`x`height`, whose
+/// `layers` these are.
+fn opaque_cells(layers: &Layers, width: usize, height: usize) -> Vec<bool> {
+    let tile = rm2k_rules::chipset::TILE as usize;
+    let stride = layers.lower.width;
+    (0..width * height)
+        .map(|at| {
+            let (x0, y0) = (at % width * tile, at / width * tile);
+            std::iter::once(&layers.lower)
+                .chain(layers.variants.iter().flat_map(|(_, d)| d.iter()))
+                .all(|p| {
+                    (y0..y0 + tile).all(|y| {
+                        (x0..x0 + tile).all(|x| p.rgba.get((y * stride + x) * 4 + 3) == Some(&255))
+                    })
+                })
+        })
+        .collect()
+}
+
 /// The stretch of a panorama the console can show, and how it moves: what
 /// the map says of it, as RM2k reads it —`Game_Map::Parallax`—.
 #[derive(Clone, Debug)]
@@ -1716,7 +1783,7 @@ fn painted(
     done.above.cgram = pano.cgram.iter().flat_map(|w| w.to_le_bytes()).collect();
     done.pictures.push(crate::background::Decided {
         name: "panorama".to_string(),
-        picture: decided,
+        picture: std::rc::Rc::new(decided),
     });
     done.panorama = Some(pano);
     done.way = Some(Way::Painted);
@@ -1814,17 +1881,16 @@ fn flattened(layers: &Layers) -> Layers {
 /// `apart`: the tiles the map's substitutions name, see
 /// [`blocks::Map::apart`].
 pub fn blocks(
-    drawn: &Drawn,
+    drawn: &Settled,
     converted: &mut Converted,
     apart: &BTreeSet<i32>,
 ) -> Result<(Vec<u8>, Blocks)> {
     let rows = drawn.map.height * 2;
     if converted.background.tilemap.len() > rows {
-        let map = &drawn
+        let map = drawn
             .extended
             .as_ref()
-            .expect("a tilemap past the map comes from its extension")
-            .0;
+            .expect("a tilemap past the map comes from its extension");
         let (mut passability, mut made) = blocks_of(drawn, map, converted, apart)?;
         let cells = drawn.map.width * drawn.map.height;
         made.extension = made.cells[cells..].to_vec();
@@ -1842,7 +1908,7 @@ pub fn blocks(
 }
 
 fn blocks_of(
-    drawn: &Drawn,
+    drawn: &Settled,
     map: &Map,
     converted: &Converted,
     apart: &BTreeSet<i32>,
