@@ -4,8 +4,9 @@
 //! layer a tile sits on but of the ChipSet's passability: a lower-layer tile
 //! with the "above" bits, or an upper-layer one with the star bit, is drawn
 //! over the hero. So a map comes out as two pictures, `lower` —opaque, black
-//! where nothing is drawn, or transparent there over a panorama— and
-//! `upper`, transparent except for those tiles.
+//! where nothing is drawn, which [`NOTHING`] tells from a drawn black, or
+//! transparent there over a panorama— and `upper`, transparent except for
+//! those tiles.
 
 use crate::chipset::{Atlas, ANIMATED, TERRAIN, TILE};
 use crate::fail::{Bad, Result};
@@ -13,11 +14,19 @@ use crate::picture::Picture;
 use rm2k_rules::chipset::passability_table;
 use rm2k_rules::passability::{lower_above, upper_above};
 
-/// What `lower` is drawn on: RM2k's black, or nothing, where a map with a
-/// panorama shows it.
+/// `lower` where no tile draws: RM2k's clear colour. **Black to whoever
+/// looks at it, and not transparent**, as a drawn black is; what tells the
+/// two apart is this alpha, which no image of RM2k's has, since they are
+/// different to a `TintScreen`: its tone reaches only what is drawn
+/// —easyrpg's `ToneBlit` goes over the tiles, not over the screen—, so one
+/// that brightens lifts a drawn black and leaves this one black.
+pub const NOTHING: [u8; 4] = [0, 0, 0, 1];
+
+/// What `lower` is drawn on: RM2k's clear colour, or nothing at all, where a
+/// map with a panorama shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Under {
-    Black,
+    Clear,
     Panorama,
 }
 
@@ -155,13 +164,13 @@ impl Map {
 
     /// The picture behind the hero, at those animation steps.
     pub fn lower(&self, atlas: &Atlas, flags: &[u8], steps: (i64, i64)) -> Picture {
-        self.lower_on(atlas, flags, steps, Under::Black)
+        self.lower_on(atlas, flags, steps, Under::Clear)
     }
 
     fn lower_on(&self, atlas: &Atlas, flags: &[u8], steps: (i64, i64), under: Under) -> Picture {
         let (w, h) = self.size();
         let mut picture = match under {
-            Under::Black => Picture::filled(w, h, [0, 0, 0, 255]),
+            Under::Clear => Picture::filled(w, h, NOTHING),
             Under::Panorama => Picture::transparent(w, h),
         };
         self.draw(&mut picture, atlas, flags, false, steps);
@@ -178,7 +187,7 @@ impl Map {
 
     /// Both layers, and the other drawings of every family the map uses.
     pub fn render(&self, atlas: &Atlas) -> Result<Layers> {
-        self.render_on(atlas, Under::Black)
+        self.render_on(atlas, Under::Clear)
     }
 
     /// The same, with `lower` transparent where nothing is drawn —where

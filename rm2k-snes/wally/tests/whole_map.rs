@@ -1333,8 +1333,8 @@ fn a_chipset_and_a_panorama_without_a_name_draw_nothing() {
         serde_json::from_str(&std::fs::read_to_string(out.join("layers.json")).unwrap()).unwrap();
     assert_eq!(layers["panorama"], Value::Null, "{layers:?}");
     // Black, the one colour of the whole background: RM2k's screen with
-    // nothing on it.
-    assert_eq!(layers["background"]["cgram"], json!([0]), "{layers:?}");
+    // nothing on it, marked as such: `NOTHING_MARK`.
+    assert_eq!(layers["background"]["cgram"], json!([0x8000]), "{layers:?}");
     assert_eq!(layers["background"]["colors"], json!(1));
     std::fs::remove_dir_all(&dir).unwrap();
 }
