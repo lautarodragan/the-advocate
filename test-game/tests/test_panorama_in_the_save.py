@@ -12,9 +12,6 @@ scrolling on its own on both axes, with a save point in its middle. The
 guide lands the hero below it. The sky scrolls a while, the game is
 saved there, and Continue from the title loads it.
 
-In snes9x alone: bsnes keeps the SRAM from one console to the next and
-does not let it be cleared, as `test_save.py` says.
-
 A Blurred Line's `test_panorama_golden.py`'s
 `test_save_and_load_in_a_map_with_a_panorama`, in the ports, until
 2026-11-30, where a test page opened the save screen on map 5 and the
@@ -23,10 +20,9 @@ harness then moved the hero to map 255, under the bridge, from outside.
 
 import os
 
-import pytest
 from PIL import Image
 
-from rm2k_snes_harness import core_name, golden
+from rm2k_snes_harness import golden
 
 from battle import in_the_rom
 from play import boot, forget_saves, go_to, load, save_at_the_save_point
@@ -75,8 +71,6 @@ def apart(a, b, wrap):
 
 
 def test_the_panorama_comes_back_where_it_was_saved(core):
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = boot(core)
     try:
         go_to(sess, "Observatory")

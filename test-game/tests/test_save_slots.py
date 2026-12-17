@@ -17,7 +17,7 @@ with its party and "Lv", and the golden is not that.
 
 import pytest
 
-from rm2k_snes_harness import core_name, golden
+from rm2k_snes_harness import golden
 
 from play import (CAMP, CONTINUE, boot, TITLE_HEADROOM, cursor_to, load, pass_title, playing,
                   run_case, save_at_the_camp, tap, to_the_camp)
@@ -40,10 +40,6 @@ def tear(sess, slot=0):
 
 
 def test_a_torn_slot_shows_damaged_and_saving_mends_it(core):
-    if core_name(core) == "bsnes":
-        # As in `test_save.py`: bsnes keeps the SRAM between tests and does
-        # not let it be cleared, and the save is the ROM's.
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = playing(core, "variables-saved")
     try:
         sess.screen_up()
@@ -73,8 +69,6 @@ def test_the_torn_slot_does_not_load_from_the_title(core):
     slot screen too, and choosing it leaves the player there: it neither
     loads nor starts a new game. The good one still loads. A Blurred Line's
     `test_a_torn_save_shows_damaged_and_does_not_load`, until 2026-11-29."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = boot(core)
     try:
         to_the_camp(sess)
@@ -151,8 +145,6 @@ def test_a_save_from_another_build_looks_empty_and_does_not_load(core, kind):
     list a save of another game. `without-header` is the one that really
     existed, from builds before the save carried its format. A Blurred
     Line's, until 2026-11-29."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = boot(core)
     try:
         to_the_camp(sess)
@@ -178,8 +170,6 @@ def test_a_save_from_another_build_looks_empty_and_does_not_load(core, kind):
 
 def test_a_save_from_another_build_is_no_save(core):
     """Nor does it count as a save on the title: "Continue" greyed."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = boot(core)
     try:
         to_the_camp(sess)

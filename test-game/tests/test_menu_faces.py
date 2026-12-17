@@ -29,9 +29,6 @@ And the face an actor carries, which `ChangeActorFace` changes since
 shows it, and the slot screen the one in the save.
 """
 
-import pytest
-
-from rm2k_snes_harness import core_name
 
 from play import (INSIST, TITLE_HEADROOM, cursor_to, forget_saves, load, open_the_pause_menu,
                   playing, screen_opened, tap)
@@ -71,10 +68,6 @@ def closed(sess):
 
 
 def test_the_slot_screen_shows_six_faces(core):
-    if core_name(core) == "bsnes":
-        # As in `test_save.py`: bsnes keeps the SRAM between tests and does
-        # not let it be cleared.
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = playing(core, "faces-saved")
     try:
         for slot in range(3):
@@ -99,8 +92,6 @@ def test_a_changed_face_shows_and_is_saved(core):
     shows it, and it survives a reset and a load. Seen red with the tools
     before the change, when `ChangeActorFace` compiled to nothing: Ada kept
     her database face, 0, everywhere."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = playing(core, "actor-face-changed")
     try:
         saving_menu(sess)

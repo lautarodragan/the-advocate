@@ -34,8 +34,9 @@ _HOW = {
     "SNES9X_CORE": "snes9x's libretro core, `make -C libretro` in "
                    "https://github.com/libretro/snes9x",
     "BSNES_CORE": "bsnes-libretro with `cores/bsnes-wram.patch`, "
-                  "`cores/bsnes-frame-skip.patch` and "
-                  "`cores/bsnes-audio-queue.patch`: see `README.md` beside "
+                  "`cores/bsnes-frame-skip.patch`, "
+                  "`cores/bsnes-audio-queue.patch` and "
+                  "`cores/bsnes-sram.patch`: see `README.md` beside "
                   "this package",
     "AUDIT_CORE": "bsnes-libretro with `cores/bsnes-wram.patch`, "
                   "`bsnes-display-audit.patch`, `bsnes-msu-log.patch` and "

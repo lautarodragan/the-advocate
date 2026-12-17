@@ -287,9 +287,7 @@ def save_at_the_save_point(sess, slot=0, cancel=False):
 
 def forget_saves(sess):
     """The SRAM zeroed: the core keeps it from one console to the next in
-    the same process, and the next test's title would find these games.
-    bsnes does not let it be written, which is why the tests that save run
-    in snes9x alone."""
+    the same process, and the next test's title would find these games."""
     sess.console.write_sram(0, bytes(len(sess.console.sram())))
 
 

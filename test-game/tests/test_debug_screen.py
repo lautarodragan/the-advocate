@@ -976,21 +976,21 @@ def the_build_ram(s):
     return bytes(s.console.ram(at, len(MAGIC) + 4 * HALF))
 
 
-def test_the_build_s_id_is_in_the_rom_the_wram_the_save_and_the_screen():
+def test_the_build_s_id_is_in_the_rom_the_wram_the_save_and_the_screen(core):
     """The id in the `.sfc`, once, after its magic; in the WRAM from boot,
     with no save's; on the state's page; in the header of the slot the
     pause menu saves to. And a save whose header says another build loads
-    —the id is to read, not to refuse— and the page says that build too.
-    In snes9x alone: bsnes keeps the SRAM from one console to the next."""
+    —the id is to read, not to refuse— and the page says that build
+    too."""
     assert the_build_built() == OURS
     ours = id_bytes(*OURS)
-    s = on_the_map()
+    s = on_the_map(core=core)
     try:
         with open(s.cartridge.rom, "rb") as file:
             assert file.read().count(MAGIC + ours) == 1
         assert the_build_ram(s) == MAGIC + ours + bytes(2 * HALF)
         the_state_s_page(s)
-        golden("debug-screen-state-map", s.console.image(), SNES9X)
+        golden("debug-screen-state-map", s.console.image(), core)
         run_hardware(s.console, 90, ("b:2",))
         s.until_control()
         save_through_the_menu(s)
@@ -1006,7 +1006,7 @@ def test_the_build_s_id_is_in_the_rom_the_wram_the_save_and_the_screen():
         assert the_build_ram(s) == MAGIC + ours + id_bytes(*OTHER)
         the_state_s_page(s)
         golden("debug-screen-state-another-build-s-save", s.console.image(),
-               SNES9X)
+               core)
     finally:
         forget_saves(s)
 
@@ -1064,7 +1064,7 @@ def save_now(s, name):
     c = s.console
     run_hardware(c, 90, ("a:2",))
     assert s.byte("menu_open"), "no slot screen after Save now"
-    golden(name, c.image(), SNES9X)
+    golden(name, c.image(), s.core)
     tap(s, "a")
     c.run(TITLE_HEADROOM)
     for _ in range(60):
@@ -1082,13 +1082,12 @@ def loaded(s):
             lambda: s.map_() == OUTFITTER, 600)
 
 
-def test_save_now_saves_where_the_game_forbids_it():
+def test_save_now_saves_where_the_game_forbids_it(core):
     """The hourglass's page over —saving forbidden, the switch on—, `Save
     now` saves all the same, and the ban stays the game's: still on, on the
     map and in the save. The slot screen opened from the screen, and the
-    map that comes back, against their goldens. In snes9x alone: bsnes
-    keeps no SRAM from one console to the next."""
-    s = on_the_map()
+    map that comes back, against their goldens."""
+    s = on_the_map(core=core)
     try:
         to_the_hourglass(s)
         s.until("the hourglass's page over",
@@ -1097,7 +1096,7 @@ def test_save_now_saves_where_the_game_forbids_it():
         assert forbidden(s)
         save_now(s, "debug-screen-save-now-slots")
         s.until_control()
-        golden("debug-screen-save-now-back", s.console.image(), SNES9X)
+        golden("debug-screen-save-now-back", s.console.image(), core)
         assert s.cell() == ABOVE_THE_HOURGLASS and forbidden(s)
         loaded(s)
         s.until_control()
@@ -1108,12 +1107,12 @@ def test_save_now_saves_where_the_game_forbids_it():
         forget_saves(s)
 
 
-def test_save_now_inside_a_page_goes_on_with_it_when_loaded():
+def test_save_now_inside_a_page_goes_on_with_it_when_loaded(core):
     """START while the hourglass waits: the page is saved with the game, as
     `OpenSaveMenu` saves its own, and loading it goes on with the command
     after the `Wait` —whose frames left are not saved—, which turns the
     switch on."""
-    s = on_the_map()
+    s = on_the_map(core=core)
     try:
         to_the_hourglass(s)
         s.until("the hourglass's wait",

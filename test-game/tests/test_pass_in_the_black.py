@@ -24,7 +24,7 @@ screen, which waits for the map to show.
 Seen red with the tools of b51ee95e, before the change, every one of them.
 """
 
-from rm2k_snes_harness import SNES9X, golden, require
+from rm2k_snes_harness import golden
 
 import audio
 from play import CONTINUE, boot, forget_saves, go_to, pass_title, tap
@@ -124,9 +124,8 @@ def test_a_jump_inside_the_map_runs_them_once_too(core):
     assert sess.variable(METRONOME) == before + 1
 
 
-def test_a_loaded_save_runs_them_before_the_map_shows():
-    """In snes9x alone: bsnes does not let the SRAM be zeroed after."""
-    sess = boot(require(SNES9X))
+def test_a_loaded_save_runs_them_before_the_map_shows(core):
+    sess = boot(core)
     go_to(sess, "Overture")
     sess.until_control()
     while not sess.byte("fade"):
