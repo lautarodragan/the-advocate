@@ -1,0 +1,13 @@
+{
+  "event_commands": [
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 7]},
+    {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Rv540-1"},
+    {"code": "Wait", "parameters": [10]},
+    {"code": "EnemyEncounter", "parameters": [0, 10, 0, 0, 1, 0]},
+    {"code": "VictoryHandler", "string": ""},
+    {"code": "END", "indent": 1},
+    {"code": "DefeatHandler", "string": ""},
+    {"code": "END", "indent": 1},
+    {"code": "EndBattle", "string": ""}
+  ]
+}

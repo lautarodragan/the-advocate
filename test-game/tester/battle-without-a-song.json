@@ -1,0 +1,15 @@
+{
+  "event_commands": [
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 7]},
+    {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Estro4-2"},
+    {"code": "Wait", "parameters": [10]},
+    {"code": "ChangeSystemBGM", "parameters": [0, 0, 100, 100, 50], "string": "(OFF)"},
+    {"code": "ChangeSystemBGM", "parameters": [1, 0, 100, 100, 50], "string": "(OFF)"},
+    {"code": "EnemyEncounter", "parameters": [0, 10, 0, 0, 1, 0]},
+    {"code": "VictoryHandler", "string": ""},
+    {"code": "END", "indent": 1},
+    {"code": "DefeatHandler", "string": ""},
+    {"code": "END", "indent": 1},
+    {"code": "EndBattle", "string": ""}
+  ]
+}

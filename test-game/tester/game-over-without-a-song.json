@@ -1,0 +1,8 @@
+{
+  "event_commands": [
+    {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Estro4-2"},
+    {"code": "Wait", "parameters": [10]},
+    {"code": "ChangeSystemBGM", "parameters": [6, 0, 100, 100, 50], "string": "(OFF)"},
+    {"code": "GameOver"}
+  ]
+}

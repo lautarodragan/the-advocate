@@ -543,7 +543,9 @@ cases = ["revived-conditions", "encounter-steps-nowhere", "lost-and-healed",
 
 [[tester.group]]
 label = "Music"
-cases = ["effect-after-fade"]
+cases = ["effect-after-fade", "battle-without-a-song",
+         "victory-without-a-song", "battle-with-the-maps-song",
+         "game-over-without-a-song"]
 
 [[tester.group]]
 label = "Camp"
