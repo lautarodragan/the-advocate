@@ -11,6 +11,7 @@
 //! A picture that already fits is not touched, not even by a pixel.
 
 use crate::background::grid::{Cell, Grid, CELL};
+use rm2k_render::layers::NOTHING;
 use rm2k_render::{Layers, Picture};
 use std::collections::HashSet;
 
@@ -41,7 +42,27 @@ fn spent(grid: &Grid) -> usize {
         .len()
 }
 
-fn paint_cell(picture: &mut Picture, x: usize, y: usize, cell: &Cell) {
+/// What of a cell is RM2k's clear colour and what a drawn black, which a
+/// [`Cell`] does not tell apart: the pixels of the cell at `(x, y)` that are
+/// [`NOTHING`].
+fn undrawn(picture: &Picture, x: usize, y: usize) -> [[bool; CELL]; CELL] {
+    let mut out = [[false; CELL]; CELL];
+    for (j, line) in out.iter_mut().enumerate() {
+        for (i, undrawn) in line.iter_mut().enumerate() {
+            let at = ((y * CELL + j) * picture.width + x * CELL + i) * 4;
+            *undrawn = picture.rgba[at..at + 4] == NOTHING;
+        }
+    }
+    out
+}
+
+fn paint_cell(
+    picture: &mut Picture,
+    x: usize,
+    y: usize,
+    cell: &Cell,
+    undrawn: &[[bool; CELL]; CELL],
+) {
     for (j, line) in cell.iter().enumerate() {
         for (i, pixel) in line.iter().enumerate() {
             let at = ((y * CELL + j) * picture.width + x * CELL + i) * 4;
@@ -49,6 +70,7 @@ fn paint_cell(picture: &mut Picture, x: usize, y: usize, cell: &Cell) {
             // they are read again.
             let wide = |c: u8| (c << 3) | (c >> 2);
             let rgba = match pixel {
+                _ if undrawn[j][i] => NOTHING,
                 Some([r, g, b]) => [wide(*r), wide(*g), wide(*b), 255],
                 None => [0, 0, 0, 0],
             };
@@ -92,11 +114,22 @@ pub fn fuse_lower(layers: &mut Layers, max: usize) -> usize {
         .iter()
         .flat_map(|(_, drawings)| drawings.iter().map(Grid::quantize))
         .collect();
+    // Two cells that differ only in which of their blacks is the clear
+    // colour are one here, and would be two tiles after: all go as the first
+    // one met.
+    let mut first = vec![None; grid.cells.len()];
+    for (place, &n) in grid.at.iter().enumerate() {
+        first[n].get_or_insert((place % grid.columns, place / grid.columns));
+    }
+    let undrawn: Vec<_> = first
+        .iter()
+        .map(|at| at.map_or([[false; CELL]; CELL], |(x, y)| undrawn(&layers.lower, x, y)))
+        .collect();
     let mut painted = Vec::new();
     for y in 0..grid.rows {
         for x in 0..grid.columns {
             let n = grid.at[y * grid.columns + x];
-            if group[n] != n {
+            if group[n] != n || self::undrawn(&layers.lower, x, y) != undrawn[n] {
                 painted.push((x, y, n));
             }
         }
@@ -106,14 +139,20 @@ pub fn fuse_lower(layers: &mut Layers, max: usize) -> usize {
         for picture in pictures.iter_mut() {
             for &(x, y, n) in &painted {
                 if drawings[seen].cell(x, y) == &grid.cells[n] {
-                    paint_cell(picture, x, y, &grid.cells[group[n]]);
+                    paint_cell(picture, x, y, &grid.cells[group[n]], &undrawn[group[n]]);
                 }
             }
             seen += 1;
         }
     }
     for &(x, y, n) in &painted {
-        paint_cell(&mut layers.lower, x, y, &grid.cells[group[n]]);
+        paint_cell(
+            &mut layers.lower,
+            x,
+            y,
+            &grid.cells[group[n]],
+            &undrawn[group[n]],
+        );
     }
     before - after
 }

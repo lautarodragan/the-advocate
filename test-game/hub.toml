@@ -450,6 +450,15 @@ to = [163, 10, 12, 3]
 [[guide.map]]
 label = "Parley"
 to = [170, 10, 7, 3]
+# The islet and the reverie, grass in the middle of nothing, the second
+# under a veil: the tester's `black-under-a-tint` and `black-under-a-veil`
+# tint them. `tests/test_black_under_a_tint.py`.
+[[guide.map]]
+label = "Islet"
+to = [190, 10, 8, 3]
+[[guide.map]]
+label = "Reverie"
+to = [191, 10, 8, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -623,7 +632,8 @@ cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
          "screen-erase-and-show", "screen-erased-and-jump", "screen-mosaic",
          "tint-wait", "tint-wait-speed", "tint-fade", "refresh-with-autostart",
          "carried-autostart", "tint-then-teleport", "tint-then-teleport-here",
-         "tint-then-erase", "tint-again", "tint-fade-saturated"]
+         "tint-then-erase", "tint-again", "tint-fade-saturated",
+         "black-under-a-tint", "black-under-a-veil"]
 # What a page changes of the party, on the workshop too.
 [[tester.group]]
 label = "Party"

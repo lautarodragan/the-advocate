@@ -6,6 +6,7 @@
 //! walks the distinct cells and multiplies.
 
 use adeleine::Color;
+use rm2k_render::layers::NOTHING;
 use rm2k_render::Picture;
 use std::collections::{BTreeSet, HashMap};
 
@@ -31,6 +32,17 @@ impl Grid {
     /// is transparent, whatever its colour; any other keeps its colour, five
     /// bits a channel. A strip past the last whole cell is dropped.
     pub fn quantize(picture: &Picture) -> Grid {
+        Grid::quantize_with(picture, |p| p[3] == 0)
+    }
+
+    /// [`Grid::quantize`], with RM2k's clear colour —[`NOTHING`]— left out
+    /// too, as `None`, and not as the black it looks like.
+    pub fn quantize_drawn(picture: &Picture) -> Grid {
+        Grid::quantize_with(picture, |p| p[3] == 0 || p == NOTHING)
+    }
+
+    /// `left_out` says which pixels are `None`.
+    fn quantize_with(picture: &Picture, left_out: impl Fn(&[u8]) -> bool) -> Grid {
         let columns = picture.width / CELL;
         let rows = picture.height / CELL;
         let mut index: HashMap<Cell, usize> = HashMap::new();
@@ -43,7 +55,7 @@ impl Grid {
                     let row = (cy * CELL + y) * picture.width + cx * CELL;
                     for (x, pixel) in line.iter_mut().enumerate() {
                         let p = &picture.rgba[(row + x) * 4..(row + x) * 4 + 4];
-                        if p[3] != 0 {
+                        if !left_out(p) {
                             *pixel = Some([p[0] >> 3, p[1] >> 3, p[2] >> 3]);
                         }
                     }
