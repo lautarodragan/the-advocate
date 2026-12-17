@@ -42,14 +42,15 @@ NUMBER_BLANK  = 127 - 32
 ; `op_message` takes from there. Leaves `NUMBER_LINE` with all the digits at
 ; zero and the cursor on the last one, and `pick_cancel` at zero: the line is
 ; not drawn until the message's lines are. An `InputNumber` on its own has a
-; box with no lines, and its digits go on the first.
+; box with no lines, and its digits go on the first. Carry clear; or set if
+; a parallel has to wait: see `pick_claim`.
 .proc number_open
 .a8
 .i16
-    lda pair_ev
-    sta f:msg_owner             ; $FF if the foreground opens it
-    lda #0
-    sta f:msg_open
+    jsl f:pick_claim
+    bcc mine
+    rtl
+mine:
     lda #PICK_NUMBER
     sta pick_active
     sty pick_table              ; where the slot is: A reads it from here
@@ -80,6 +81,7 @@ zeros:
     cpx #0
     bne zeros
     jsr number_cursor
+    clc
     rtl
 .endproc
 
@@ -379,27 +381,52 @@ nothing:
 ; key, and a `\^` does nothing, as `OnFinishPage` starts the choice before it
 ; looks at `kill_page`.
 
+; --- whose the choice is -------------------------------------------------------
+;
+; What a choice and an `InputNumber` keep is an offset into the page that
+; asked, `pick_table`, and what they do when answered is move that page's
+; cursor. With the foreground's that is `code_ptr` and `ev_cur` as they are;
+; a parallel's is answered from `events_tick`, where those two are the
+; foreground's. So the opening notes the code pointer, and `choice_tick` runs
+; with it in place and the foreground's put away: `pick_enter` and
+; `pick_leave`. Until 2026-12-17 it ran with the foreground's, and a
+; parallel's options were read from whatever the foreground's page has at that
+; offset: LISA: The First's "Exit Game?" showed pieces of other texts, and its
+; answer moved the foreground's cursor.
+
 .pushseg
 .segment "FARBSS"
-ASK_BOX: .res 2                 ; the question's box, for `op_choice`
+PICK_CODE: .res 3               ; the code pointer of the page that asked
+PICK_FG:   .res 5               ; the foreground's, and its cursor, meanwhile
 .popseg
 
-; `op_ask`, opening: Y on its operands. A parallel waits for someone else's
-; window, as `op_message` does —carry set, and `ev_cur` back on the
-; opcode—; otherwise the question's box and lines are taken and Y is left
-; on the choice's table, carry clear.
-.proc ask_open
+; In `FAR4`, and not in bank 1 with the rest of this file, which has no room
+; in the test game's `lint` nor in Vampires Dawn.
+.pushseg
+.segment "FAR4"
+
+; What a cursor is not: `choice_pick` did not write one.
+PICK_NO_CURSOR = $FFFF
+
+; The window for the page that runs, with Y on its operands, which it keeps:
+; carry clear, and whose it is noted. Or carry set if it is a parallel's and
+; there is a box already: it waits, with the cursor back on this opcode, as
+; `op_message` does. That cursor stays too if the window is taken: a choice
+; moves it only with its answer, and if the map changes before —`pick_drop`—
+; a common event asks again.
+.proc pick_claim
 .a8
 .i16
+    dey
+    sty ev_cur
+    iny
     lda pair_ev
     cmp #$FF
-    beq open                    ; foreground
+    beq open                    ; foreground: nothing is open
     lda f:msg_open
     ora f:msg_state
     ora pick_active
     beq open
-    dey                         ; the cursor goes back to this same opcode
-    sty ev_cur
     sec
     rtl
 open:
@@ -407,6 +434,225 @@ open:
     sta f:msg_owner             ; $FF if the foreground opens it
     lda #0
     sta f:msg_open
+    lda code_ptr + 2
+    sta f:PICK_CODE + 2
+    rep #$21                    ; and the carry clear
+.a16
+    lda code_ptr
+    sta f:PICK_CODE
+    sep #$20
+.a8
+    rtl
+.endproc
+
+; Before a frame of the choice, from `choice_tick`: if a parallel asked, its
+; code pointer in place of the foreground's.
+.proc pick_enter
+.a8
+.i16
+    lda f:msg_owner
+    cmp #$FF
+    beq ready
+    lda code_ptr + 2
+    sta f:PICK_FG + 2
+    lda f:PICK_CODE + 2
+    sta code_ptr + 2
+    rep #$20
+.a16
+    lda code_ptr
+    sta f:PICK_FG
+    lda f:PICK_CODE
+    sta code_ptr
+    lda ev_cur
+    sta f:PICK_FG + 3
+    lda #PICK_NO_CURSOR
+    sta ev_cur
+    sep #$20
+.a8
+ready:
+    rtl
+.endproc
+
+; And after it: the foreground's back, and if a parallel's was answered its
+; own cursor moved to the option's body —an `InputNumber`'s is already on the
+; next command—. It goes on from there on the next frame. Keeps A, the answer
+; of `choice_tick`, and leaves Z from it.
+.proc pick_leave
+.a8
+.i16
+    pha
+    beq open                    ; Z is A's: `pha` does not touch it
+    ; Answered: the A is consumed, as the message's in `events_tick`. A
+    ; parallel's choice leaves the foreground with no page to go on, and on
+    ; this same frame the hero would talk to whoever is in front. Here and not
+    ; in `choice_pick`, whose bank, `FAR3`, is full in one port.
+    lda pad_a
+    sta pad_a_prev
+open:
+    lda f:msg_owner
+    cmp #$FF
+    beq ready
+    lda 1, s
+    beq back                    ; not answered yet
+    jsr pick_answered
+back:
+    lda f:PICK_FG + 2
+    sta code_ptr + 2
+    rep #$20
+.a16
+    lda f:PICK_FG
+    sta code_ptr
+    lda f:PICK_FG + 3
+    sta ev_cur
+    sep #$20
+.a8
+ready:
+    pla
+    cmp #0
+    rtl
+.endproc
+
+; `ev_cur` into the state of the parallel in `msg_owner`, unless it is none.
+.proc pick_answered
+.a8
+.i16
+    lda f:msg_owner
+.if ::COMPAR_N > 0
+    bpl of_the_map
+    ; A common event's, with its switch on or off: off it does not run, and
+    ; goes on from here when it is back, as `Game_CommonEvent::Update`.
+    rep #$20
+.a16
+    and #$007F                  ; `PAIR_COMMON` plus its index
+    sta pick_table              ; nobody reads it any more
+    asl a
+    asl a
+    asl a
+    sec
+    sbc pick_table              ; times COMPAR_ENTRY
+    tax
+    lda ev_cur
+    cmp #PICK_NO_CURSOR
+    beq kept
+    sta f:compar_state + 0, x
+kept:
+    sep #$20
+.a8
+    rts
+of_the_map:
+.endif
+    ; A map event's, if the page that asked is still the one it runs. With
+    ; another, or none, the answer is nobody's: RM2k clears the interpreter
+    ; when the page goes, or when it comes back —`Game_Event::RefreshPage`—,
+    ; and the page starts over.
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    asl a
+    asl a                       ; times PAIR_BYTES
+    tay
+    lda pair_n
+    and #$00FF
+    beq gone
+    dec a
+    asl a
+    asl a
+    asl a                       ; times PAIR_LIST_BYTES: the last entry
+    tax
+other:
+    lda f:FAR_LENGTH + FAR_PAIR_LIST + 0, x
+    eor f:msg_owner
+    and #$00FF
+    beq found
+    txa
+    sec
+    sbc #PAIR_LIST_BYTES
+    tax
+    bcs other
+gone:
+    tyx
+over:
+    sep #$20
+.a8
+    lda #0
+    sta f:FAR_LENGTH + FAR_PAIR_STATE + 4, x    ; not running
+    rts
+found:
+.a16
+    lda f:FAR_LENGTH + FAR_PAIR_LIST + 4, x
+    tyx
+    cmp f:FAR_LENGTH + FAR_PAIR_STATE + 5, x
+    bne over                    ; it runs another page
+    lda ev_cur
+    cmp #PICK_NO_CURSOR
+    beq same
+    sta f:FAR_LENGTH + FAR_PAIR_STATE + 0, x
+same:
+    sep #$20
+.a8
+    rts
+.endproc
+.assert COMPAR_ENTRY = 7 && PAIR_BYTES = 8 && PAIR_LIST_BYTES = 8 && PAIR_COMMON = $80, error, "pick_answered finds the parallel's state with shifts"
+
+; The map changes: a parallel's choice or number closes, as a parallel's box
+; does in RM2k —`Game_Interpreter_Map::OnMapChange`—. From `clear_parallel`:
+; a map event's page is gone, and its code with it. A common event's stays; in
+; RM2k it goes on past the choice with no option run, and here it asks again,
+; on the new map: where the choice ends is not in its table.
+.proc pick_drop
+.a8
+    lda pick_active
+    beq none
+    lda f:msg_owner
+    cmp #$FF
+    beq none                    ; the foreground's goes on
+    lda #0
+    sta pick_active
+    sta f:msg_open
+    sta f:msg_state
+    sta f:msg_upload
+    sta f:GOLD_ON               ; and an inn's gold window and grey
+    sta f:CHOICE_OFF
+    sta f:GOLD_SHOWN
+none:
+    rtl
+.endproc
+
+; `op_choice`, opening: the options go from the window's first line, with no
+; question. Carry set if a parallel has to wait. Keeps Y.
+;
+; Until 2026-12-17 it asked nothing and recorded nobody: a parallel's took
+; whatever box was up, and since it was not known to be its own the parallel
+; went on running and asked again on every frame.
+.proc choice_open
+.a8
+.i16
+    jsl f:pick_claim
+    bcs waits
+    lda #0
+    sta f:pick_first
+waits:
+    rtl
+.endproc
+
+.popseg
+
+.pushseg
+.segment "FARBSS"
+ASK_BOX: .res 2                 ; the question's box, for `op_choice`
+.popseg
+
+; `op_ask`, opening: Y on its operands. Carry set if a parallel has to wait
+; —see `pick_claim`—; otherwise the question's box and lines are taken and Y
+; is left on the choice's table, carry clear.
+.proc ask_open
+.a8
+.i16
+    jsl f:pick_claim
+    bcc mine
+    rtl
+mine:
     rep #$20
 .a16
     lda [code_ptr], y

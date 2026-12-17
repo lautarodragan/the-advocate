@@ -39,6 +39,11 @@
 //! everything else through `audio_resampler.cpp`, whose ratio is the rate
 //! times `pitch / 100`—.
 //!
+//! **Only a MIDI's track is normalized.** A recording's keeps the level it
+//! was recorded at, as RM2k plays it: a game's ambience loops are quiet on
+//! purpose. taro's, 2026-12-16; until then they were raised to [`PEAK`] like
+//! the renders, the wind of The Longing Ribbon by 22 times.
+//!
 //! **A track that already exists is not rendered again.** What it depends
 //! on —the MIDI, the SoundFont, the synthesizer and how it is normalized—
 //! goes into a key, see [`Tracks::midi_key`], and what the disk cache keeps
@@ -70,6 +75,7 @@ use std::sync::{mpsc, Mutex, OnceLock};
 /// [`PEAK`], which is almost full scale. Without this the track played at a
 /// quarter of the SPC700 music's volume —measured: peak 4632 against
 /// 17012— and switching from one song to another gave a jump in volume.
+/// Only for the renders: a recording keeps its level.
 pub const GAIN: f64 = 0.6;
 pub const PEAK: f64 = 0.97;
 
@@ -272,8 +278,8 @@ pub fn cartridge_tracks(rom: &Path) -> Result<Vec<Wanted>> {
     Ok(by_number.into_values().collect())
 }
 
-/// A WAV's samples, if it is 16-bit stereo at 44100: the channels
-/// interleaved, as they are in the file.
+/// A WAV's samples, if it is 16-bit at 44100 and of one or two channels:
+/// the two interleaved, and a mono one's on both sides, each at its level.
 fn read_wav(path: &Path) -> Result<(Vec<i16>, usize)> {
     let bytes = std::fs::read(path).map_err(|e| io(path, e))?;
     let bad = || Bad::new(format!("{} is not a WAV", path.display()));
@@ -293,20 +299,24 @@ fn read_wav(path: &Path) -> Result<(Vec<i16>, usize)> {
             let bits = u16::from_le_bytes([f[14], f[15]]);
             format = Some((channels, bits, rate));
         } else if id == b"data" {
-            if format != Some((2, 16, 44100)) {
+            let Some((channels @ (1 | 2), 16, 44100)) = format else {
                 return Err(Bad::new(format!(
-                    "{} is not 16-bit stereo at 44100",
+                    "{} is not 16-bit mono or stereo at 44100",
                     path.display()
                 )));
-            }
+            };
             // Whole frames only, and no further than the file goes: that is
             // what reading `nframes` frames gave.
             let end = body.saturating_add(size).min(bytes.len());
-            let frames = (end - body) / 4;
-            let data = &bytes[body..body + frames * 4];
+            let frame = 2 * channels as usize;
+            let frames = (end - body) / frame;
+            let data = &bytes[body..body + frames * frame];
             let samples = data
                 .chunks_exact(2)
-                .map(|c| i16::from_le_bytes([c[0], c[1]]))
+                .flat_map(|c| {
+                    let sample = i16::from_le_bytes([c[0], c[1]]);
+                    std::iter::repeat_n(sample, 3 - channels as usize)
+                })
                 .collect();
             return Ok((samples, frames));
         }
@@ -315,17 +325,23 @@ fn read_wav(path: &Path) -> Result<(Vec<i16>, usize)> {
     Err(bad())
 }
 
+/// The loudest sample, with no sign. In i32: the absolute value of -32768
+/// does not fit in 16 bits.
+fn loudest(samples: &[i16]) -> i32 {
+    samples.iter().map(|&s| (s as i32).abs()).max().unwrap_or(0)
+}
+
+/// The scale that brings the samples' peak to `peak` of full scale.
+pub fn scale_to(samples: &[i16], peak: f64) -> f64 {
+    peak * 32767.0 / loudest(samples).max(1) as f64
+}
+
 /// The samples of a WAV as an MSU-1 track —the signature, the loop point
-/// and the audio—, normalized so the peak ends at `peak` of full scale.
-/// Returns the file's bytes and the scale.
+/// and the audio—, times `scale`.
 ///
-/// The product in double precision, truncated towards zero and clipped. A scale close enough to one is left out, and the audio goes
-/// as it came.
-pub fn track(samples: &[i16], loop_point: u32, peak: f64) -> (Vec<u8>, f64) {
-    // In i32: the absolute value of -32768 does not fit in 16 bits.
-    let top = samples.iter().map(|&s| (s as i32).abs()).max().unwrap_or(0);
-    let top = if top == 0 { 1 } else { top };
-    let scale = peak * 32767.0 / top as f64;
+/// The product in double precision, truncated towards zero and clipped. A
+/// scale close enough to one is left out, and the audio goes as it came.
+pub fn track(samples: &[i16], loop_point: u32, scale: f64) -> Vec<u8> {
     let mut out = Vec::with_capacity(8 + samples.len() * 2);
     out.extend_from_slice(b"MSU1");
     out.extend_from_slice(&loop_point.to_le_bytes());
@@ -338,7 +354,7 @@ pub fn track(samples: &[i16], loop_point: u32, peak: f64) -> (Vec<u8>, f64) {
         };
         out.extend_from_slice(&v.to_le_bytes());
     }
-    (out, scale)
+    out
 }
 
 /// The frames of a MIDI rendered from its tick 0, cut to loop like RPG_RT:
@@ -498,7 +514,8 @@ impl Tracks {
     }
 
     /// The same, for a track that comes from an audio file: a replacement,
-    /// or a song that in the game is a WAV.
+    /// or a song that in the game is a recording. The peak does not go in:
+    /// its level is not touched.
     pub fn audio_key(&self, audio: &Path, tempo: i64) -> Result<String> {
         let own = self.once(&self.own, own_version)?;
         let decoder = self.once(&self.ffmpeg, || {
@@ -509,11 +526,9 @@ impl Tracks {
             )
         })?;
         let raw = std::fs::read(audio).map_err(|e| io(audio, e))?;
-        let scaling = format!("{:?}", PEAK);
         Ok(cache::key(&[
             own.as_bytes(),
             decoder.as_bytes(),
-            scaling.as_bytes(),
             &tempo.to_le_bytes(),
             &raw,
         ]))
@@ -665,7 +680,14 @@ impl Tracks {
         } else {
             frames
         };
-        let (bytes, scale) = track(&samples, loop_point, PEAK);
+        let (scale, level) = if midi.is_some() {
+            let scale = scale_to(&samples, PEAK);
+            (scale, format!("normalized x{scale:.2}"))
+        } else {
+            let peak = loudest(&samples) as f64 / 32768.0;
+            (1.0, format!("as recorded, peak {peak:.2}"))
+        };
+        let bytes = track(&samples, loop_point, scale);
         // Written alongside and renamed, instead of overwriting the `.pcm`
         // in place: truncating it would change the content for whoever has
         // it open —an emulator playing it— or linked under another name.
@@ -694,7 +716,7 @@ impl Tracks {
             .map(|w| format!("\n  warning: {w}"))
             .collect();
         Ok(Outcome::Made(format!(
-            "track {number}: {name:<22} at {tempo:3} {:6.1} s{looped}, {} MB, normalized x{scale:.2} -> {}{from}{warned}",
+            "track {number}: {name:<22} at {tempo:3} {:6.1} s{looped}, {} MB, {level} -> {}{from}{warned}",
             frames as f64 / 44100.0,
             bytes.len() >> 20,
             out_path.display()
@@ -840,21 +862,23 @@ impl Tracks {
     }
 }
 
-/// An audio file to 44.1 kHz 16-bit stereo WAV, with ffmpeg, at RM2k's
+/// An audio file to 44.1 kHz 16-bit WAV, with ffmpeg, at RM2k's
 /// `tempo`: resampled, so at 150 it is half as fast again and higher by as
 /// much. At 44.1 kHz first, so that the rate it is taken to have —a whole
 /// number for every tempo— does not depend on the file's.
+///
+/// **A mono file stays mono**, and [`read_wav`] puts it on both sides:
+/// ffmpeg's own `-ac 2` does it 3 dB lower, and RM2k plays it whole on each.
+/// Until 2026-12-17 the normalization hid that.
 fn decode(audio: &Path, out: &Path, tempo: i64) -> Result<()> {
     let mut command = Command::new("ffmpeg");
     command.args(["-loglevel", "error", "-y", "-i"]).arg(audio);
+    let mut filter = "aformat=channel_layouts=mono|stereo".to_string();
     if tempo != 100 {
-        command.args([
-            "-af",
-            &format!("aresample=44100,asetrate={},aresample=44100", 441 * tempo),
-        ]);
+        filter += &format!(",aresample=44100,asetrate={},aresample=44100", 441 * tempo);
     }
     let status = command
-        .args(["-ar", "44100", "-ac", "2", "-c:a", "pcm_s16le"])
+        .args(["-af", &filter, "-ar", "44100", "-c:a", "pcm_s16le"])
         .arg(out)
         .status()
         .map_err(|e| Bad::new(format!("ffmpeg: {e}")))?;
@@ -1096,7 +1120,9 @@ mod tests {
 
     #[test]
     fn a_quiet_track_is_raised_to_the_peak() {
-        let (bytes, scale) = track(&[100, -200, 50, 0], 7, PEAK);
+        let quiet = [100, -200, 50, 0];
+        let scale = scale_to(&quiet, PEAK);
+        let bytes = track(&quiet, 7, scale);
         assert_eq!(&bytes[..4], b"MSU1");
         assert_eq!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()), 7);
         let samples: Vec<i16> = bytes[8..]
@@ -1111,7 +1137,7 @@ mod tests {
     #[test]
     fn a_scale_close_to_one_leaves_the_audio_as_it_came() {
         let top = (0.97f64 * 32767.0 / 1.01) as i16;
-        let (bytes, _) = track(&[top, -3], 0, PEAK);
+        let bytes = track(&[top, -3], 0, scale_to(&[top, -3], PEAK));
         assert_eq!(
             &bytes[8..],
             &[top.to_le_bytes(), (-3i16).to_le_bytes()].concat()[..]
@@ -1120,8 +1146,85 @@ mod tests {
 
     #[test]
     fn minus_32768_is_the_loudest_sample() {
-        let (_, scale) = track(&[-32768, 1000], 0, PEAK);
+        let scale = scale_to(&[-32768, 1000], PEAK);
         assert_eq!(scale, 0.97 * 32767.0 / 32768.0);
+    }
+
+    /// A quiet recording's track is as quiet at every tempo, and a mono one's
+    /// is whole on both sides: ffmpeg's own stereo is 3 dB down.
+    #[test]
+    fn a_recording_keeps_its_level() {
+        let root =
+            std::env::temp_dir().join(format!("rm2k-snes-audio-level-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("replacements")).unwrap();
+        // A second of a 441 Hz sine with its peak at 1000.
+        let sine: Vec<i16> = (0..44100)
+            .map(|n| ((n as f64 * std::f64::consts::TAU / 100.0).sin() * 1000.0).round() as i16)
+            .collect();
+        let stereo = {
+            let mut out = wav(44100);
+            let body = out.len() - 44100 * 4;
+            for (pair, v) in out[body..].chunks_exact_mut(4).zip(&sine) {
+                pair[..2].copy_from_slice(&v.to_le_bytes());
+                pair[2..].copy_from_slice(&v.to_le_bytes());
+            }
+            out
+        };
+        // The same header with one channel and half the bytes.
+        let mono = {
+            let mut out = wav(44100)[..44].to_vec();
+            out[4..8].copy_from_slice(&(36 + 88200u32).to_le_bytes());
+            out[22..24].copy_from_slice(&1u16.to_le_bytes());
+            out[28..32].copy_from_slice(&88200u32.to_le_bytes());
+            out[32..34].copy_from_slice(&2u16.to_le_bytes());
+            out[40..44].copy_from_slice(&88200u32.to_le_bytes());
+            out.extend(sine.iter().flat_map(|v| v.to_le_bytes()));
+            out
+        };
+        std::fs::write(root.join("replacements/Stereo.wav"), stereo).unwrap();
+        std::fs::write(root.join("replacements/Mono.wav"), mono).unwrap();
+        let tracks = Tracks::new(
+            Game {
+                game_dir: root.join("game"),
+                rtp_dir: None,
+                project: rm2k_project::Project::from_text(&root, "").unwrap(),
+            },
+            root.join("none.sf2"),
+            GAIN,
+            Some(root.join("replacements")),
+            None,
+        );
+        let base = root.join("rom").display().to_string();
+        for name in ["Stereo", "Mono"] {
+            for tempo in [50, 100, 150] {
+                let wanted = Wanted {
+                    name: name.into(),
+                    number: 1,
+                    tempo,
+                };
+                let Outcome::Made(line) = tracks.one(&base, &wanted).unwrap() else {
+                    panic!("{name} at {tempo} was already there");
+                };
+                assert!(line.contains("as recorded, peak 0.03"), "{line}");
+                let pcm = std::fs::read(root.join("rom-1.pcm")).unwrap();
+                for side in 0..2 {
+                    // Away from the ends, where the resampling rings.
+                    let peak = pcm[8..]
+                        .chunks_exact(4)
+                        .skip(2000)
+                        .take(20000)
+                        .map(|f| i16::from_le_bytes([f[side * 2], f[side * 2 + 1]]).abs())
+                        .max()
+                        .unwrap();
+                    assert!(
+                        peak.abs_diff(1000) <= 5,
+                        "{name} at {tempo}, side {side}: its peak is {peak}, and not 1000"
+                    );
+                }
+            }
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     /// Frames numbered 1, 2, 3…, both channels the same.
