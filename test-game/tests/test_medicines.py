@@ -32,8 +32,6 @@ from battle import exp_and_level, hp, sp
 from play import (BIG_FINISH, SMALL_TRICK, TITLE_HEADROOM, CAMP_LANDING,
                   close_the_boxes, forget_saves, load, open_the_pause_menu,
                   playing, save_at_the_camp, step, talk, the_whole_camp)
-import pytest
-from rm2k_snes_harness import core_name
 import rules
 from screens import compare, press, settle
 from test_battle_special_items import open_the_items
@@ -312,8 +310,6 @@ def test_a_tonic_of_three_uses_is_spent_on_the_third(core):
 def test_the_uses_counted_travel_in_the_save(core):
     """Two sips, saved at the save point and loaded from the title: the
     two counted come back from the SRAM, as RM2k's `item_usage`."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = choice_for(the_whole_camp(core, SMALL_TRICK), TONIC)
     try:
         for _ in range(2):
@@ -419,8 +415,6 @@ def test_the_raised_agility_travels_in_the_save(core):
     """The pill on Wren, the camp's save point, and Continue from the
     title: what it added and the spent pill come back from the SRAM, as
     RM2k's `*_mod` in the save."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = a_pill_for_wren(core)
     try:
         # From beside Pim's cell, (6, 7), back to the landing.

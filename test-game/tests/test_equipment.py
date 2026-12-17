@@ -20,7 +20,7 @@ stay there: the busiest list is that game's measure of its own items.
 
 import pytest
 
-from rm2k_snes_harness import core_name, golden
+from rm2k_snes_harness import golden
 
 from play import (CAMP_LANDING, TITLE_HEADROOM, cursor_to, forget_saves, load,
                   open_the_pause_menu, save_at_the_camp, step, with_the_stores)
@@ -201,8 +201,6 @@ def test_the_map_after_the_equipment(core):
 
 def test_the_equipment_travels_in_the_save(core):
     """A knife taken, saved at the save point and loaded from the title."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = enter(the_campers(core))
     try:
         press(sess, "a", 10)

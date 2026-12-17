@@ -11,8 +11,7 @@ Nightmare, The Frozen World and Vampires Dawn take— without
 `--title-4bpp`, which only `lint` carries.
 
 What is saved, and that "Continue" brings it back, is `test_save.py`; here
-is what tells the options apart and the screen. The cases that save run in
-snes9x alone, as there: bsnes keeps the SRAM.
+is what tells the options apart and the screen.
 
 They came from A Blurred Line's `test_title_drawing.py` and
 `test_title_golden.py`, in the ports, on 2026-11-29, where the 4bpp path
@@ -23,7 +22,7 @@ its widest leaders.
 
 import pytest
 
-from rm2k_snes_harness import Session, core_name, golden
+from rm2k_snes_harness import Session, golden
 
 from play import (CAMP, CONTINUE, MEADOW, NEW_GAME, SHUTDOWN, START,
                   TITLE_HEADROOM, cursor_to, forget_saves, join_the_campers,
@@ -51,8 +50,6 @@ def back_on_the_title(sess):
 def saved(core):
     """A game saved in slot 0 at the camp, with SWITCH on, and the console
     back on the title; the saves are forgotten afterwards."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = on_the_title(core)
     pass_title(sess)
     sess.until("control", sess.has_control, 600)
@@ -90,8 +87,6 @@ def test_new_game_starts_on_the_starting_map(core):
 def test_continue_without_a_save_does_nothing(core):
     """A on the greyed "Continue" neither opens the slot screen nor starts
     the game: RPG_RT plays its buzzer and stays."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM of the tests before")
     sess = on_the_title(core)
     assert not sess.byte("title_saved")
     cursor_to(sess, CONTINUE, "title")
@@ -135,8 +130,6 @@ def test_the_menu_looks_like_its_goldens(core):
     greyed, against their goldens; down from the last wraps to the first.
     Holding down moves one line and not one a frame: the menu looks at
     edges."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM of the tests before")
     sess = on_the_title(core)
     golden("title", sess.image(), core)
     sess.console.hold("down")

@@ -19,9 +19,7 @@ Seen red with the tools before the change: the cartridge did not build,
 since a test page's box with `\\N[0]` does not compile.
 """
 
-import pytest
-
-from rm2k_snes_harness import MESSAGE_SHOWN, core_name, golden
+from rm2k_snes_harness import MESSAGE_SHOWN, golden
 
 from play import load, playing, run_case
 
@@ -67,12 +65,6 @@ def test_a_rename_travels_in_the_save(core):
     with 1300 on and the case's other branch says "\\N[1] is back.", renames
     him "Hugo" and opens the slot screen again: slot 0 shows the leader's
     name as it was saved, Hiro, as RM2k's save screen does."""
-    if core_name(core) == "bsnes":
-        # bsnes exposes no SRAM to clear afterwards, and keeps it from one
-        # console to the next in the same process: every test after this
-        # one would find a saved game, and the title's "Continue" lit. The
-        # save is the ROM's, not the core's: one core is enough.
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = playing(core, "rename-saved")
     try:
         sess.screen_up()

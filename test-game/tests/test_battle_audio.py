@@ -25,11 +25,10 @@ and the HP and SP written to RAM, until 2026-11-30.
 
 from battle import Fight, Symbols, fight, hp, in_the_rom, in_the_wram, sp
 from audio import package_samples, samples_in_aram, song_index, song_samples
-import pytest
 
 from play import (boot, forget_saves, go_home, load, save_at_the_camp,
                   to_the_camp)
-from rm2k_snes_harness import core_name, engine
+from rm2k_snes_harness import engine
 import rules
 
 KAEL = 7
@@ -280,14 +279,8 @@ def test_the_hit_sounds_with_its_own_sound_effect(core):
 def test_hp_and_sp_travel_in_the_save(core):
     """`FAR_HP` and `FAR_SP` in `save_table`: the Drainer leaves Kael short,
     the camp saves, and after a reset —the SRAM survives it— loading gives
-    them back. Without the table's rows they would come back full.
-
-    In snes9x alone, and the save forgotten afterwards, as `test_save.py`
-    does: bsnes keeps the SRAM from one test to the next, and the title of
-    the ones after would find this game."""
-    if core_name(core) == "bsnes":
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it "
-                    "be cleared")
+    them back. Without the table's rows they would come back full. The save
+    is forgotten afterwards, as `test_save.py` does."""
     sess = boot(core)
     try:
         hp_and_sp_through_the_save(sess)

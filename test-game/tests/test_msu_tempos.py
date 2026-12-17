@@ -36,7 +36,7 @@ from battle import Fight, until_the_battle
 from msu_card import TRACK_HEADER, TRACK_RATE, card, far, tracks_of
 from play import (CONTINUE, boot, choose, forget_saves, go_home, go_to,
                   pass_title, save_at_the_save_point)
-from rm2k_snes_harness import cartridge, core_name
+from rm2k_snes_harness import cartridge
 
 REHEARSAL = 150
 LANDING = (10, 9)
@@ -262,10 +262,7 @@ def test_a_loaded_game_starts_the_song_at_the_tempo_it_had(tmp_path, core):
     sess.reset()
     pass_title(sess, CONTINUE, 0)
     assert starts(sess) == 60
-    # bsnes does not let the SRAM be written, nor needs it: each of its
-    # consoles has a directory of its own for it.
-    if core_name(core) == "snes9x":
-        forget_saves(sess)
+    forget_saves(sess)
 
 
 def test_the_builds_tracks_are_the_song_at_their_tempos():

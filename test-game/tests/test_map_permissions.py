@@ -40,9 +40,7 @@ on its Surl map 213, which no playthrough reaches.
 import json
 import os
 
-import pytest
-
-from rm2k_snes_harness import cartridge, core_name
+from rm2k_snes_harness import cartridge
 
 from battle import in_the_rom
 from play import (boot, forget_saves, go_to, load, playing,
@@ -125,9 +123,6 @@ def test_loading_a_save_keeps_its_permissions(core):
     """On the vault, which forbids both, a page allows them and the game is
     saved: loading it comes back with both allowed, as `SetupFromSave`
     does, and not with the map's."""
-    if core_name(core) == "bsnes":
-        # As in `test_speed.py`: bsnes keeps the SRAM between consoles.
-        pytest.skip("bsnes keeps the SRAM between tests and does not let it be cleared")
     sess = done(core, "vault-allowed-saved")
     try:
         assert not access(sess) & (ESCAPE | SAVE)
