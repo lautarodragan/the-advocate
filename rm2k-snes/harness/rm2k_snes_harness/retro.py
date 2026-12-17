@@ -356,13 +356,19 @@ class _Tenant:
             if alive is not None:
                 alive._on_video(*frame)
 
+        # These two whole here, with no method of the console's behind: the
+        # core calls them a dozen times a frame between them, and a second
+        # call each was 2% of snes9x's frame.
         def on_audio(data, frames):
             alive = console()
-            return frames if alive is None else alive._on_audio(data, frames)
+            if data and alive is not None:
+                alive.audio += ctypes.string_at(data, frames * 4)  # 2 s16
+            return frames
 
-        def on_state(*button):
+        def on_state(port, device, index, ident):
             alive = console()
-            return 0 if alive is None else alive._on_state(*button)
+            return 1 if (port == 0 and alive is not None
+                         and ident in alive.held) else 0
 
         self.env = ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_uint,
                                     ctypes.c_void_p)(on_env)
@@ -720,14 +726,6 @@ class Console:
     def frame(self, value):
         self._frame = value
         self._shown = None
-
-    def _on_audio(self, data, frames):
-        if data:
-            self.audio += ctypes.string_at(data, frames * 4)   # 2 s16 channels
-        return frames
-
-    def _on_state(self, port, device, index, ident):
-        return 1 if (port == 0 and ident in self.held) else 0
 
     def hold(self, *names):
         """Which buttons are held from now on."""
