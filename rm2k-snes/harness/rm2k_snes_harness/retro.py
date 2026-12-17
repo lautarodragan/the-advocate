@@ -749,9 +749,13 @@ class Console:
     # works.
     MEMORY_SYSTEM_RAM = 2
     # And the cartridge's SRAM, which is what a frontend saves to disk and what
-    # the EverDrive keeps with a battery. `RETRO_MEMORY_SAVE_RAM` is 0, and bsnes
-    # returns this one as null too: snes9x reads it, which is the suite's core.
+    # the EverDrive keeps with a battery. `RETRO_MEMORY_SAVE_RAM` is 0. Upstream
+    # bsnes returns this one as null too: `cores/bsnes-sram.patch` exposes it,
+    # in the plain core and not in the audited one.
     MEMORY_SAVE_RAM = 0
+    NO_SRAM = ("this core does not expose the cartridge's SRAM, or the cartridge "
+               "has none: bsnes needs `cores/bsnes-sram.patch`, see `README.md` "
+               "beside this package")
     # And the PPU's VRAM, `RETRO_MEMORY_VIDEO_RAM`: 64 KB. snes9x exposes it,
     # which is the suite's core; upstream bsnes returns it as null just like
     # the WRAM.
@@ -770,7 +774,7 @@ class Console:
         base = lib.retro_get_memory_data(self.MEMORY_SAVE_RAM)
         total = lib.retro_get_memory_size(self.MEMORY_SAVE_RAM)
         if not base or not total:
-            raise RuntimeError("this core does not expose the cartridge's SRAM")
+            raise RuntimeError(self.NO_SRAM)
         if length is None:
             length = total - address
         return ctypes.string_at(base + address, length)
@@ -786,7 +790,7 @@ class Console:
         base = lib.retro_get_memory_data(self.MEMORY_SAVE_RAM)
         total = lib.retro_get_memory_size(self.MEMORY_SAVE_RAM)
         if not base or not total:
-            raise RuntimeError("this core does not expose the cartridge's SRAM")
+            raise RuntimeError(self.NO_SRAM)
         data = bytes(data)
         if address + len(data) > total:
             raise ValueError("writing %d bytes at %d goes past the SRAM (%d)"

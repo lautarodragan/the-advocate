@@ -61,8 +61,9 @@ every test on both cores exists to answer: whether the ROM reads memory
 nobody initialised.
 
 The patch exposes only `RETRO_MEMORY_SYSTEM_RAM` and leaves the rest as it
-is: bsnes's comment on that function is about the SRAM, which is not touched,
-and that is why it is defensible upstream. Its commit message says the rest.
+is: bsnes's comment on that function is about the SRAM, which is not touched
+here, and that is why it is defensible upstream. Its commit message says the
+rest.
 
 `cores/bsnes-frame-skip.patch` goes on top of it in the same core: bsnes's
 libretro target never asks the frontend whether it will look at a frame
@@ -84,6 +85,17 @@ shifted what a test heard—. With the patch, unloading a game empties
 it, and `retro.Console` unloads the previous console's before loading.
 `test-game/tests/test_retro.py` holds it.
 
+`cores/bsnes-sram.patch` goes last, and only in this core: it exposes the
+cartridge's SRAM as `RETRO_MEMORY_SAVE_RAM`, the memory the game itself
+reads and writes, which is what `Console.sram` and `write_sram` ask for. So
+the tests that save run in bsnes as in snes9x: they look at what was
+written, put a torn save or another build's in its place, and forget their
+saves afterwards. It is a patch of its own, and not part of the WRAM's,
+because it is not for upstream: bsnes still loads and saves the `.srm`
+itself, and a frontend that keeps one of its own from that memory would
+handle the same file twice. `retro.Console` keeps none. The audited core
+below does without it: nothing that runs there looks at the SRAM.
+
 Building it takes `gcc` and `make`, and nothing else, at the commit the CI
 workflow pins, `BSNES_COMMIT`, which the patches apply to:
 
@@ -93,6 +105,7 @@ workflow pins, `BSNES_COMMIT`, which the patches apply to:
     git am < .../rm2k-snes/harness/cores/bsnes-wram.patch
     git am < .../rm2k-snes/harness/cores/bsnes-frame-skip.patch
     git am < .../rm2k-snes/harness/cores/bsnes-audio-queue.patch
+    git am < .../rm2k-snes/harness/cores/bsnes-sram.patch
     make -j$(nproc)
     cp bsnes_libretro.so /usr/lib/libretro/
 
