@@ -15,6 +15,7 @@
             "flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false},
             "switch_a_id": 1993
           },
+          "move_type": "stationary",
           "trigger": "auto_start",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2050, 2050, 1, 0, 1, 0]},
@@ -43,6 +44,7 @@
             "flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false},
             "switch_a_id": 1994
           },
+          "move_type": "stationary",
           "trigger": "action",
           "event_commands": []
         }
