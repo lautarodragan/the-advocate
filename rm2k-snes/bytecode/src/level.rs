@@ -11,6 +11,15 @@
 /// ticks the level once per frame.
 const FRAMES_PER_SECOND: i64 = 60;
 
+/// The tempos the ROM plays at: the editor's range. What is asked for past it
+/// is clamped.
+pub const TEMPOS: std::ops::RangeInclusive<i64> = 50..=150;
+
+/// A tempo as [`Level::step`].
+pub fn tempo_step(tempo: i64) -> u16 {
+    (256.0 * tempo.clamp(*TEMPOS.start(), *TEMPOS.end()) as f64 / 100.0).round() as u16
+}
+
 /// An RM2k song's volume, tempo, balance and fade-in, in the console's units:
 /// the gain of each side in 128ths, the music frames per video frame in
 /// 256ths and the fade-in's step per frame in 65536ths. 100, 100 and 50
@@ -52,11 +61,12 @@ impl Level {
     ///   50. Its MIDI path moves each channel's pan instead, which the stream
     ///   already baked into each voice; scaling the sides is the cheap
     ///   approximation, and few songs ask for a balance other than 50.
-    /// * **The tempo** is the MIDI one: the song goes faster or slower and
-    ///   the pitch stays —`AudioDecoderMidi` advances its clock by
+    /// * **The tempo** is the MIDI one, and the SPC700 plays nothing else: the
+    ///   song goes faster or slower and the pitch stays —`AudioDecoderMidi` advances its clock by
     ///   `pitch / 100`—. It is clamped to the editor's range, 50 to 150,
     ///   which also keeps `irq_music` at two music frames at most per video
-    ///   frame.
+    ///   frame. With the MSU-1 it picks the song's track: see `tempos.rs` in
+    ///   rm2k-snes-audio.
     /// * **The fade-in** is `ceil(65536 / frames)`, the same number
     ///   `OP_FADE_BGM` carries to fade out: the level goes up from zero by it
     ///   each frame, and the song reaches its volume **within** the frames
@@ -66,11 +76,10 @@ impl Level {
         let balance = balance.clamp(0, 100);
         let drop = |away: i64| 0.5012f64.powf(away.max(0) as f64 / 10.0);
         let side = |g: f64| (128.0 * gain * g).round().clamp(0.0, 128.0) as u8;
-        let step = (256.0 * tempo.clamp(50, 150) as f64 / 100.0).round() as u16;
         Level {
             left: side(drop(balance - 50)),
             right: side(drop(50 - balance)),
-            step,
+            step: tempo_step(tempo),
             fade: fade_step(fade_ms.clamp(0, 10_000)),
         }
     }

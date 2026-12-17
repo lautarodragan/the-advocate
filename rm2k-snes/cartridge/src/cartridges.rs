@@ -31,6 +31,7 @@ use sha2::{Digest, Sha256};
 use crate::assemble::{assemble_timed, which, Failure};
 use crate::build_id::{self, BuildId};
 use rm2k_snes_audio::game::Game;
+use rm2k_snes_audio::tempos;
 use rm2k_snes_audio::tracks::{Tracks, GAIN};
 use rm2k_snes_convert::timings::{self, Timings};
 
@@ -1285,6 +1286,11 @@ impl Cartridges {
                 let _ = stdout.flush();
             })
             .map_err(|e| failed(e.to_string()))?;
+        // On every build, up to date or not, as the line below: what the
+        // card carries does not stop being so.
+        for line in tempos::report(&self.rom_of(RELEASE)?).map_err(|e| failed(e.to_string()))? {
+            println!("{line}");
+        }
         Ok(format!(
             "{RELEASE}: MSU-1 tracks, {made} made and {already} that were already there, in {}",
             timings::clock(started.elapsed())

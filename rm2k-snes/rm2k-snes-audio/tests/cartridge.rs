@@ -71,6 +71,7 @@ fn cartridge(name: &str) -> Cartridge {
         system_songs: strings(&c["system_songs"]),
         // The fixture is older than them: none, which is what keeps its job.
         named_songs: Vec::new(),
+        song_tempos: Default::default(),
         decompress_frames: c["decompress_frames"].as_f64().unwrap(),
         msu_samples: false,
         msu_versions: false,

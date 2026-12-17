@@ -32,6 +32,7 @@ pub mod song;
 pub mod spc700;
 pub mod stage;
 pub mod stream;
+pub mod tempos;
 pub mod tracks;
 pub mod versions;
 pub mod voices;
