@@ -76,11 +76,13 @@ def test_a_bsnes_console_does_not_start_with_the_previous_one_s_save(
     require(BSNES)
     first, second = _copy(tmp_path, "first"), _copy(tmp_path, "second")
     retro.Console(first, BSNES, msu=True).run(2)
-    retro.Console(second, BSNES, msu=True)
+    # Held until its directory is looked at: its end saves its own there.
+    console = retro.Console(second, BSNES, msu=True)
     beside = sorted(os.listdir(os.path.dirname(second)))
     assert beside == [os.path.basename(second)], (
         "the second bsnes console found %s beside its ROM when loading it: "
         "the first one's SRAM, which it starts with" % beside)
+    del console
     assert any(name.endswith(".srm")
                for name in os.listdir(os.path.dirname(first))), (
         "the first console's SRAM was not saved beside its own ROM")

@@ -103,7 +103,7 @@ def test_the_band_and_the_box_keep_their_colours_on_every_frame(core, stall):
         sess.console.run(1)
         image = sess.console.image()
         kind, open_ = sess.byte("BAND_KIND"), sess.byte("msg_open")
-        seen.append((frame, kind, open_, retro.fifteen_bits(image)))
+        seen.append((frame, kind, open_, image))
         calm = (neutral(sess) and open_ and not sess.byte("msg_upload")
                 and sess.byte("msg_state") == MESSAGE_SHOWN)
         if erased is None and kind == BK_NONE and not sess.byte("BAND_SLOT"):
@@ -135,7 +135,8 @@ def test_the_band_and_the_box_keep_their_colours_on_every_frame(core, stall):
 
     wrong = {"the banner": [], "the box's background": [],
              "the box after the banner": []}
-    for frame, kind, open_, pixels in seen:
+    for frame, kind, open_, image in seen:
+        pixels = retro.fifteen_bits(image)
         if kind == BK_LAYER and any(at(pixels, y, x) != at(beside, y, x)
                                     for y, x in banner):
             wrong["the banner"].append(frame)

@@ -42,6 +42,7 @@ What is left out on purpose: `GET_LOG_INTERFACE` is answered no. The callback
 is a variadic printf and ctypes does not build those; the three cores put up
 with it and only diagnostic messages are lost.
 """
+import _ctypes
 import ctypes
 import os
 import shutil
@@ -97,6 +98,21 @@ POWER_ON_STATES = {"Snes9x"}
 # and time over flags of `$213E`— no game of ours reads.
 SKIPS_DRAWING = {"Snes9x", "bsnes"}
 
+# The cores that leave the process with their console: its game unloaded,
+# the core deinitialised and its `.so` closed, the moment nobody holds the
+# console any more. bsnes has some 160 MB a process —its bus' tables for
+# the whole address space, 80, its fast PPU's statics, 40, and the ROM—, a
+# suite's worker opens it for one test in several, and most of it stays
+# after `retro_deinit`: only closing the `.so` gives it back. Opening it
+# again costs 15 to 30 ms on the 210 to 250 a bsnes console takes anyway,
+# since it keeps no power-on. Until 2026-12-17 each worker kept every core it had
+# ever opened, plain bsnes and the audited one at once.
+#
+# Not snes9x, whose next console starts from the power-on it has loaded.
+# And only the measured ones: closing a `.so` that left a thread running, as
+# Mesen2's might, would crash.
+CLOSED_WHEN_OVER = {"bsnes"}
+
 
 # The lines the project compares. Each core returns the height it wants
 # —bsnes and snes9x 224, mesen-s 239— and the excess is cropped around the
@@ -125,14 +141,30 @@ CORE_OPTIONS = {
     "bsnes": {"bsnes_video_gamma": "100", "bsnes_entropy": "High"},
 }
 
+class _FifteenBits(dict):
+    """`{8-bit colour: the same at 15 bits}`, filled as it is asked."""
+
+    def __missing__(self, colour):
+        r, g, b = colour
+        self[colour] = reduced = (r >> 3, g >> 3, b >> 3)
+        return reduced
+
+
+# One for the whole process, so equal pixels are one tuple: with one each, a
+# screen is 4 MB and not half a one, and a test that looks at every frame of
+# a scene keeps hundreds —3 GB in the test game's storm, until 2026-12-17—.
+# It holds the colours a suite sees, and the console has 32768.
+_at_fifteen_bits = _FifteenBits()
+
+
 def fifteen_bits(image):
     """The image at 15 bits, which is what the console can show: each core
     expands the console's 5 bits per channel to 8 its own way —snes9x writes
     65 where bsnes writes 66—, and dropping the three low bits undoes exactly
     that expansion and nothing else. Comparing two cores, or a core against a
     capture taken with the other one, is only meaningful at this depth."""
-    return [(r >> 3, g >> 3, b >> 3)
-            for r, g, b in image.convert("RGB").get_flattened_data()]
+    return list(map(_at_fifteen_bits.__getitem__,
+                    image.convert("RGB").get_flattened_data()))
 
 
 # RETRO_DEVICE_JOYPAD, in the order libretro numbers them.
@@ -224,6 +256,22 @@ class AvInfo(ctypes.Structure):
                 ("fps", ctypes.c_double), ("sample_rate", ctypes.c_double)]
 
 
+# **What is big goes back to the system when it is freed.** By default glibc
+# gives an allocation pages of its own only above a threshold that rises, up
+# to 32 MB, each time one of those is freed: after the first ROM, the rest
+# —8 MB each—, the audio and bsnes's buffers come out of the heap, and what
+# is freed in the middle of a heap stays in the process. Set by hand it
+# stays where it is put. From here and not `MALLOC_MMAP_THRESHOLD_` in a
+# recipe, which glibc reads when a process starts: this reaches every suite
+# and every xdist worker, whoever launches them. It costs about a
+# millisecond a console, the pages of a ROM read again. A libc without
+# `mallopt` goes on as it was.
+M_MMAP_THRESHOLD = -3                           # glibc's `malloc.h`
+_libc = ctypes.CDLL(None)
+if hasattr(_libc, "mallopt"):
+    _libc.mallopt(M_MMAP_THRESHOLD, 1 << 20)
+
+
 class _Scratch:
     """A directory of its own for a console's copy of the ROM, deleted when
     nobody holds it any more, or at exit: there is no `retro_deinit` marking
@@ -251,36 +299,121 @@ class _PowerOn:
         self.state = state
 
 
-# By core path. ctypes keeps one copy of each `.so` for the whole process, so
-# a core is a single console at a time and its cache is a single power-on.
+# By core path. A process has one copy of each `.so`, so a core is a single
+# console at a time and its cache is a single power-on.
 _power_on = {}
 
-# By core path too, the console whose game the core holds now: the last one
-# created on it. **A new load first unloads the previous one and
-# deinitialises the core** —`retro_unload_game` and `retro_deinit`, as a
-# frontend does when it closes a game—, and that console is left as it
-# was, with its frames and its audio, but without a core: see `_leave`.
-# Until 2026-12-05 the next console called `retro_init` over a core that
-# still had the previous game loaded, and bsnes, whose `retro_init` makes a
-# new `Program` without deleting the old one and whose `retro_load_game`
-# unloads whatever the console still has, did two things with it: it kept
-# every console's `Program`, some 9 MB each, until the process ended; and
-# it saved the previous game's SRAM as the `.srm` beside the new ROM
-# —where the new console's environment says saves go— and loaded it, so
-# every bsnes console started with the SRAM of the one before.
-#
-# It holds the console, and not only its name, because the core holds its
-# callbacks: unloading asks the environment for the save directory, and a
-# console already collected would leave the core calling freed memory. So
-# the previous console, and its scratch directory, live until the next one
-# takes the core.
+# By core path too, who has the core now: the last console created on it. **A
+# new load first unloads the previous game and deinitialises the core**
+# —`retro_unload_game` and `retro_deinit`, as a frontend does when it
+# closes a game—, and the previous console, if somebody still holds it, is
+# left as it was, with its frames and its audio, but without a core: see
+# `Console._leave`. Until 2026-12-05 the next console called `retro_init`
+# over a core that still had the previous game loaded, and bsnes, whose
+# `retro_init` makes a new `Program` without deleting the old one and whose
+# `retro_load_game` unloads whatever the console still has, did two things
+# with it: it kept every console's `Program`, some 9 MB each, until the
+# process ended; and it saved the previous game's SRAM as the `.srm` beside
+# the new ROM —where the new console's environment says saves go— and loaded
+# it, so every bsnes console started with the SRAM of the one before.
 _tenant = {}
+
+
+class _Tenant:
+    """A console's hold of its core: what the core keeps pointers to, which
+    has to outlive the console. The core has the six callbacks until
+    another console puts its own in, and unloading a game asks the
+    environment for the save directory, so they are here and not in the
+    console.
+
+    **It does not hold the console, and neither do its callbacks** —they
+    reach it through a weak reference—, so a console, with its audio and
+    its last frame, is freed the moment nobody holds it. Until 2026-12-17
+    the callbacks were the console's own methods, kept on the console: a
+    cycle, and the ROM and the audio of every console a process had opened
+    stayed until Python's cycle collector happened to pass.
+    `test_retro_memory.py` holds it, with the collector off."""
+
+    def __init__(self, console, core, lib, scratch, directory, closes):
+        self.console = console = weakref.ref(console)
+        self.core = core
+        self.lib = lib
+        self.scratch = scratch
+        self.closes = closes
+
+        def on_env(cmd, data):
+            # Before the console: unloading asks it once the console is gone.
+            if (cmd in (ENV_GET_SYSTEM_DIRECTORY, ENV_GET_SAVE_DIRECTORY)
+                    and data):
+                ctypes.cast(data, ctypes.POINTER(ctypes.c_char_p))[0] = (
+                    directory)
+                return True
+            alive = console()
+            return alive is not None and alive._on_env(cmd, data)
+
+        def on_video(*frame):
+            alive = console()
+            if alive is not None:
+                alive._on_video(*frame)
+
+        # These two whole here, with no method of the console's behind: the
+        # core calls them a dozen times a frame between them, and a second
+        # call each was 2% of snes9x's frame.
+        def on_audio(data, frames):
+            alive = console()
+            if data and alive is not None:
+                alive.audio += ctypes.string_at(data, frames * 4)  # 2 s16
+            return frames
+
+        def on_state(port, device, index, ident):
+            alive = console()
+            return 1 if (port == 0 and alive is not None
+                         and ident in alive.held) else 0
+
+        self.env = ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_uint,
+                                    ctypes.c_void_p)(on_env)
+        self.video = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_uint,
+                                      ctypes.c_uint, ctypes.c_size_t)(on_video)
+        self.audio = ctypes.CFUNCTYPE(ctypes.c_size_t, ctypes.c_void_p,
+                                      ctypes.c_size_t)(on_audio)
+        self.audio_one = ctypes.CFUNCTYPE(None, ctypes.c_int16,
+                                          ctypes.c_int16)(lambda i, d: None)
+        self.poll = ctypes.CFUNCTYPE(None)(lambda: None)
+        self.state = ctypes.CFUNCTYPE(ctypes.c_int16, ctypes.c_uint,
+                                      ctypes.c_uint, ctypes.c_uint,
+                                      ctypes.c_uint)(on_state)
+
+    def unload(self):
+        self.lib.retro_unload_game()
+        self.lib.retro_deinit()
+
+    def over(self):
+        """Nobody holds the console any more. If its core is one of
+        `CLOSED_WHEN_OVER` and no newer console has it, it goes."""
+        if self.closes and _tenant.get(self.core) is self:
+            del _tenant[self.core]
+            self.unload()
+            _ctypes.dlclose(self.lib._handle)
+
+
+# The answers to `GET_VARIABLE`, by their text: the core keeps the pointer
+# it is given, for as long as it wants —the game of a kept power-on is
+# still loaded when the console that loaded it is gone—, so each answer is
+# made once and stays for the whole process, as the core does.
+_answers = {}
 
 
 class Console:
 
     def __init__(self, rom, core=CORE, options=None, msu=False):
-        self.lib = ctypes.CDLL(core)
+        # One `CDLL` for as long as the core is open, so closing it once
+        # closes it: see `_Tenant.over`.
+        # From here on the previous console's end does not close it: the
+        # collector could end that one at any line below.
+        previous = _tenant.get(core)
+        if previous is not None:
+            previous.closes = False
+        self.lib = ctypes.CDLL(core) if previous is None else previous.lib
         self._forced = dict(options or {})
         self.pixel_format = 0
         # The options the core declares, with their default value. Answering
@@ -348,21 +481,21 @@ class Console:
         if (msu or library not in POWER_ON_STATES or cached is None
                 or cached.data != data or cached.forced != self._forced):
             cached = None
-        self._scratch = None
+        scratch = None
         if msu:
             path = os.path.abspath(rom)
         elif cached is not None:
             path = cached.path
-            self._scratch = cached.scratch
+            scratch = cached.scratch
         else:
             # Each console has its own, so two at once do not step on each
             # other.
-            self._scratch = _Scratch()
-            path = os.path.join(self._scratch.path, os.path.basename(rom))
+            scratch = _Scratch()
+            path = os.path.join(scratch.path, os.path.basename(rom))
             with open(path, "wb") as handle:
                 handle.write(data)
-        self._directory = (cached.directory if cached is not None else
-                           ctypes.c_char_p(os.path.dirname(path).encode()))
+        directory = (cached.directory if cached is not None else
+                     ctypes.c_char_p(os.path.dirname(path).encode()))
         self._gone = False
 
         # The previous console of this core gives it up before any callback
@@ -370,38 +503,32 @@ class Console:
         # saves go. From a kept power-on the game stays loaded —it is the
         # same ROM's, and `retro_unserialize` puts it back— so there is
         # nothing to unload. See `_tenant`.
-        previous = _tenant.get(core)
         if previous is not None:
-            previous._leave(unload=cached is None)
-        _tenant[core] = self
-
-        # The callbacks are kept on self: if they are left as temporaries,
-        # Python's collector frees them and the core calls into dead memory.
-        self._env = ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_uint,
-                                     ctypes.c_void_p)(self._on_env)
-        self._video = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_uint,
-                                       ctypes.c_uint, ctypes.c_size_t)(self._on_video)
-        self._audio = ctypes.CFUNCTYPE(ctypes.c_size_t, ctypes.c_void_p,
-                                       ctypes.c_size_t)(self._on_audio)
-        self._audio_one = ctypes.CFUNCTYPE(None, ctypes.c_int16,
-                                           ctypes.c_int16)(lambda i, d: None)
-        self._poll = ctypes.CFUNCTYPE(None)(lambda: None)
-        self._state = ctypes.CFUNCTYPE(ctypes.c_int16, ctypes.c_uint,
-                                       ctypes.c_uint, ctypes.c_uint,
-                                       ctypes.c_uint)(self._on_state)
+            console = previous.console()
+            if console is not None:
+                console._leave()
+                del console
+            if cached is None:
+                previous.unload()
+        tenant = _Tenant(self, core, self.lib, scratch, directory,
+                         library in CLOSED_WHEN_OVER)
 
         # The environment one before retro_init, the rest after: it is
         # RetroArch's order, and the only one mesen-s does not crash with. See
         # the docstring. From a kept power-on there is no `retro_init`: it
         # would throw away the loaded ROM.
-        self.lib.retro_set_environment(self._env)
+        self.lib.retro_set_environment(tenant.env)
         if cached is None:
             self.lib.retro_init()
-        self.lib.retro_set_video_refresh(self._video)
-        self.lib.retro_set_audio_sample(self._audio_one)
-        self.lib.retro_set_audio_sample_batch(self._audio)
-        self.lib.retro_set_input_poll(self._poll)
-        self.lib.retro_set_input_state(self._state)
+        self.lib.retro_set_video_refresh(tenant.video)
+        self.lib.retro_set_audio_sample(tenant.audio_one)
+        self.lib.retro_set_audio_sample_batch(tenant.audio)
+        self.lib.retro_set_input_poll(tenant.poll)
+        self.lib.retro_set_input_state(tenant.state)
+        # Only now does the core hold none of the previous tenant's, which
+        # goes here. At exit nothing is unloaded, as ever.
+        _tenant[core] = tenant
+        weakref.finalize(self, tenant.over).atexit = False
 
         if cached is not None:
             self.pixel_format = cached.pixel_format
@@ -417,13 +544,13 @@ class Console:
                 state = ctypes.create_string_buffer(size)
                 if self.lib.retro_serialize(state, ctypes.c_size_t(size)):
                     _power_on[core] = _PowerOn(
-                        data, dict(self._forced), self._scratch, path,
-                        self._directory, self.pixel_format, state)
+                        data, dict(self._forced), scratch, path,
+                        directory, self.pixel_format, state)
 
         # The display-access audit, if the core has one: see
         # `watch_the_display`. It is zeroed here because it lives in the
-        # `.so`, and ctypes keeps one loaded for the whole process: without
-        # this, a console would inherit the previous one's counts.
+        # `.so`, which the previous console may have left open: without
+        # this, a console would inherit its counts.
         # A core that does not know the id answers null, or a size that is
         # not the audit's.
         self.lib.retro_get_memory_data.restype = ctypes.c_void_p
@@ -445,18 +572,14 @@ class Console:
         if self._msu_log is not None:
             ctypes.memset(base, 0, ctypes.sizeof(MsuLog))
 
-    def _leave(self, unload):
+    def _leave(self):
         """Gives the core to the next console: what this one already ran
-        stays —its last frame, copied now, its audio, its counts—, and what
-        would ask the core raises. If `unload`, the game is unloaded and the
-        core deinitialised, for the next one's `retro_init`."""
+        stays —its last frame, copied now, its audio, its counts— for
+        whoever still holds it, and what would ask the core raises."""
         if self._shown is not None:
             data, w, h, pitch = self._shown
             self._frame = (ctypes.string_at(data, pitch * h), w, h, pitch)
             self._shown = None
-        if unload:
-            self.lib.retro_unload_game()
-            self.lib.retro_deinit()
         # Both live in the core: the next console's, from now on.
         self._audit = self._msu_log = None
         self._gone = True
@@ -473,10 +596,13 @@ class Console:
 
     def _load(self, rom, path, data, wants_path):
         """`retro_load_game`, with the ROM from scratch."""
-        self._buf = ctypes.create_string_buffer(data, len(data))
+        # The bytes themselves and not a copy, and nobody keeps them for the
+        # core: libretro promises them only during `retro_load_game`, and
+        # the cores copy what they want of them.
         game = GameInfo(path.encode(),
                         None if wants_path
-                        else ctypes.cast(self._buf, ctypes.c_void_p),
+                        else ctypes.cast(ctypes.c_char_p(data),
+                                         ctypes.c_void_p),
                         len(data), None)
         # snes9x writes "Map_LoROMMap" to standard output when loading. It is a
         # printf from the core, not from Python, so silencing it requires
@@ -485,7 +611,6 @@ class Console:
         # be flushed before restoring the descriptor: the printf does not write
         # right away, it stays in the buffer and only comes out when the
         # process ends, that is, when the redirection is no longer there.
-        libc = ctypes.CDLL(None)
         saved = os.dup(1)
         devnull = os.open(os.devnull, os.O_WRONLY)
         sys.stdout.flush()
@@ -493,7 +618,7 @@ class Console:
         try:
             loaded = self.lib.retro_load_game(ctypes.byref(game))
         finally:
-            libc.fflush(None)
+            _libc.fflush(None)
             os.dup2(saved, 1)
             os.close(devnull)
             os.close(saved)
@@ -512,7 +637,7 @@ class Console:
         # `Emulator::Audio::process`. The index is not reset by a load
         # —only by an unload, and only with `cores/bsnes-audio-queue.patch`,
         # which a core built elsewhere may lack—, and the length stays
-        # lowered for the whole process, so asking
+        # lowered for as long as the `.so` is open, so asking
         # at every load keeps the first one before any frame. Until
         # 2026-12-05 only `sample_rate` asked, and the first test in a
         # process to want it on bsnes —the test game's
@@ -537,11 +662,9 @@ class Console:
             key = var[0].key.decode() if var[0].key else ""
             if key not in self.options:
                 return False
-            self._alive = getattr(self, "_alive", {})
-            # The core keeps the pointer, so the bytes object has to outlive
-            # this call.
-            self._alive[key] = self.options[key].encode()
-            var[0].value = self._alive[key]
+            # The core keeps the pointer: see `_answers`.
+            answer = self.options[key]
+            var[0].value = _answers.setdefault(answer, answer.encode())
             return True
         if cmd == ENV_SET_PIXEL_FORMAT:
             self.pixel_format = ctypes.cast(
@@ -557,9 +680,6 @@ class Console:
             # `_on_video` keeps the previous one, which is exactly what the
             # console shows.
             ctypes.cast(data, ctypes.POINTER(ctypes.c_bool))[0] = True
-            return True
-        if cmd in (ENV_GET_SYSTEM_DIRECTORY, ENV_GET_SAVE_DIRECTORY) and data:
-            ctypes.cast(data, ctypes.POINTER(ctypes.c_char_p))[0] = self._directory
             return True
         if cmd == ENV_GET_AUDIO_VIDEO_ENABLE and self._skips:
             # Whether to draw the frame that starts: see `run`. The audio is
@@ -606,14 +726,6 @@ class Console:
     def frame(self, value):
         self._frame = value
         self._shown = None
-
-    def _on_audio(self, data, frames):
-        if data:
-            self.audio += ctypes.string_at(data, frames * 4)   # 2 s16 channels
-        return frames
-
-    def _on_state(self, port, device, index, ident):
-        return 1 if (port == 0 and ident in self.held) else 0
 
     def hold(self, *names):
         """Which buttons are held from now on."""
