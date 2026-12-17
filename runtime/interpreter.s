@@ -65,6 +65,23 @@ other:
     jmp (opcode_handlers, x)
 .endproc
 
+; For the commands that open a scene, the first thing they do: A not zero, and
+; Z clear, if the page has to stop on this very command because the map is not
+; shown yet —the pass in the black, `black_pass` in enter_map.s—, with the
+; cursor put back on it. The handler returns then, and the page goes on from
+; it on the first tick.
+.proc scene_waits
+.a8
+.i16
+    lda f:BLACK_PASS
+    beq now
+    dey
+    sty ev_cur
+    cmp #0                      ; `dey` left its own flags
+now:
+    rts
+.endproc
+
 .assert EVENT_OPCODE_COUNT <= 128, error, "run_code's asl is done in 8 bits"
 
 ; OP_DONE: the frame ends. Inside a call —a shared common event body, or a

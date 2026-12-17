@@ -46,12 +46,15 @@ touch:
 ; and the song in A when the song before the inn goes back on, which is a
 ; `PlayBGM`.
 .proc op_inn
+    jsr scene_waits
+    bne held
     jsl f:inn_phase
     bvs wait
     bcs op_memorized_bgm::touch
     jmp run_code::other
 wait:
     sty ev_cur
+held:
     rts
 
 .endproc

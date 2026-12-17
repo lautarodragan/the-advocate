@@ -37,12 +37,15 @@
 ; as RM2k's `SaveEventExecState` does: loading it, it goes on from there.
 ; `save_menu` takes the cursor from Y: see save_game.s.
 .proc op_save
+    jsr scene_waits
+    bne waits
     phy
     jsl f:save_menu             ; in save_game.s
     jsr back_to_map
     ply
     jmp run_code::other
-
+waits:
+    rts
 .endproc
 
 ; `ChangeSaveAccess`, `ChangeMainMenuAccess` and `ChangeEscapeAccess`: **the
@@ -96,6 +99,8 @@ access_ready:
 .proc op_menu_open
 .a8
 .i16
+    jsr scene_waits
+    bne waits
     lda [code_ptr], y           ; the menu
     iny
     phy
@@ -120,4 +125,6 @@ access_ready:
 leave:
     ply
     jmp run_code::other
+waits:
+    rts
 .endproc
