@@ -11,6 +11,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "trigger": "parallel",
           "event_commands": [
             {"code": "ShowPicture", "parameters": [1, 0, 160, 120, 1, 100, 35, 1, 100, 100, 100, 100, 0, 60], "string": "Night"},

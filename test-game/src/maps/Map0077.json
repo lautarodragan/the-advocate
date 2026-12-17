@@ -167,6 +167,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "event_commands": []
         },
         {
@@ -182,6 +183,7 @@
             },
             "switch_a_id": 1878
           },
+          "move_type": "stationary",
           "trigger": "auto_start",
           "event_commands": [
             {
@@ -216,6 +218,7 @@
             },
             "switch_a_id": 1879
           },
+          "move_type": "stationary",
           "trigger": "auto_start",
           "event_commands": [
             {

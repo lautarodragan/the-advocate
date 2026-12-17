@@ -11,6 +11,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "trigger": "parallel",
           "event_commands": [
             {
@@ -85,7 +86,8 @@
               "timer": false
             },
             "switch_a_id": 2060
-          }
+          },
+          "move_type": "stationary"
         }
       ]
     },
@@ -97,6 +99,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "trigger": "parallel",
           "event_commands": [
             {
@@ -123,6 +126,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "trigger": "auto_start",
           "event_commands": [
             {
@@ -160,7 +164,8 @@
               "timer": false
             },
             "switch_a_id": 2061
-          }
+          },
+          "move_type": "stationary"
         }
       ]
     },
@@ -172,6 +177,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "trigger": "touched",
           "event_commands": [
             {
@@ -196,6 +202,7 @@
         {
           "id": 1,
           "character_name": "People1",
+          "move_type": "stationary",
           "layer": "same",
           "event_commands": [
             {
@@ -213,6 +220,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "trigger": "touched",
           "event_commands": [
             {

@@ -12,6 +12,7 @@
         {
           "id": 1,
           "condition": {"flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false}, "switch_a_id": 2093},
+          "move_type": "stationary",
           "trigger": "parallel",
           "event_commands": [
             {"code": "ShowMessage", "string": "Which way?"},
@@ -40,6 +41,7 @@
         {
           "id": 1,
           "condition": {"flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false}, "switch_a_id": 2094},
+          "move_type": "stationary",
           "trigger": "auto_start",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2305, 2305, 0, 0, 0, 0]},
@@ -86,6 +88,7 @@
         {
           "id": 1,
           "condition": {"flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false}, "switch_a_id": 2095},
+          "move_type": "stationary",
           "trigger": "parallel",
           "event_commands": [
             {"code": "Wait", "parameters": [10]},
@@ -106,6 +109,7 @@
         {
           "id": 1,
           "condition": {"flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false}, "switch_a_id": 2096},
+          "move_type": "stationary",
           "trigger": "parallel",
           "event_commands": [
             {"code": "Wait", "parameters": [10]},
