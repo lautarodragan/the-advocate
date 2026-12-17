@@ -104,8 +104,8 @@ SKIPS_DRAWING = {"Snes9x", "bsnes"}
 # the whole address space, 80, its fast PPU's statics, 40, and the ROM—, a
 # suite's worker opens it for one test in several, and most of it stays
 # after `retro_deinit`: only closing the `.so` gives it back. Opening it
-# again costs some 15 ms on the 210 a bsnes console takes anyway, since it
-# keeps no power-on. Until 2026-12-17 each worker kept every core it had
+# again costs 15 to 30 ms on the 210 to 250 a bsnes console takes anyway,
+# since it keeps no power-on. Until 2026-12-17 each worker kept every core it had
 # ever opened, plain bsnes and the audited one at once.
 #
 # Not snes9x, whose next console starts from the power-on it has loaded.
