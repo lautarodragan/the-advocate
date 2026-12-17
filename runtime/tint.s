@@ -23,40 +23,23 @@
     ;     value <= 100:  channel * value / 100
     ;     value  > 100:  31 - (200 - value) * (31 - channel) / 100
     ;
-    ; So the lower one is always built —which is what this code had been
-    ; doing, meaning the tints that darken give exactly the same as before—
-    ; and if the value brightens the finished table is mirrored:
-    ; `t'[j] = 31 - t[31 - j]`.
+    ; So there are two walks, one the other's mirror: `t'[j] = 31 - t[31 -
+    ; j]`, with `200 - value` for the value.
     ;
-    ; The upper half was wrong: it multiplied by two and capped at 31, and the
-    ; difference from RM2k reached 31 of 31 with the value 200. Nobody caught
-    ; it because no page that compiled brightened the screen; two of the eleven
-    ; that saturation unlocks do, with (0, 120, 120).
-    ;
-    ; The mirror goes outside the loop on purpose. Doing it per entry —with
-    ; the computation put in a subroutine— is ninety-six extra `jsr` and `rts`
-    ; per tint, and that was enough for `apply_tint` to go from one frame
-    ; to two: it showed as `snes-timer` losing one timer tick.
-    sta temp                    ; the channel's value
+    ; Each entry is walked from the one before it instead of multiplied and
+    ; divided: the remainder in `temp + 1` takes the value each step, and
+    ; moves the quotient one each time it reaches 100 —the value is at most
+    ; 100 here, so once at most—. The same table, exact, in about half the
+    ; time the multiplier and the divider took with their waits (measured on
+    ; Vampires Dawn's Klennar): a fade builds it every other frame (see
+    ; tint_fade.s).
     stx temp + 2                ; where the table goes
-    stz tint_mirror
-    cmp #(TINT_NEUTRAL + 1)
-    bcc start
-    lda #(2 * TINT_NEUTRAL)
-    sec
-    sbc temp
-    sta temp                    ; 200 - value
-    inc tint_mirror
-    ; Each entry is `floor(j * value / 100)`, walked from the one before it
-    ; instead of multiplied and divided: the remainder in `temp + 1` takes
-    ; the value each step, and gives the quotient one each time it reaches
-    ; 100 —the value is at most 100 here, so once at most—. The same table,
-    ; exact, in about half the time the multiplier and the divider took with
-    ; their waits (measured on Vampires Dawn's Klennar): a fade builds it every other frame (see tint_fade.s).
-start:
     stz temp + 1                ; the remainder
-    ldx #$0000                  ; the quotient, the entry
-    ldy #$0000
+    cmp #(TINT_NEUTRAL + 1)
+    bcs brightens
+    sta temp                    ; the channel's value
+    ldx #0                      ; the quotient, the entry
+    ldy #0
 each:
     txa                         ; at most 31: the value is at most 100 here,
     sta (temp + 2), y           ; the compiler takes no tint past 200
@@ -72,38 +55,28 @@ same:
     iny
     cpy #32
     bne each
-
-    lda tint_mirror
-    bne mirror
     rts
 
-    ; The mirror goes in two passes, with a copy in between, because
-    ; `(dp), y` addresses with Y and here two indices are needed at once: `j`
-    ; and `31 - j`.
-mirror:
-    ldy #$0000
-copy:
-    lda (temp + 2), y
-    sta tint_tmp, y
-    iny
-    cpy #32
-    bne copy
-    ldy #$0000
-go_back:
-    rep #$20
-.a16
-    tya
-    eor #$001F                  ; with five bits, the complement is 31 - j
-    tax
-    sep #$20
-.a8
-    lda #31
-    sec
-    sbc tint_tmp, x
+brightens:
+    eor #$FF                    ; 200 - value: the carry is set, and takes
+    adc #(2 * TINT_NEUTRAL)     ; the one the complement is short of
+    sta temp
+    ldx #31                     ; and from the top down
+    ldy #31
+down:
+    txa
     sta (temp + 2), y
-    iny
-    cpy #32
-    bne go_back
+    lda temp + 1
+    clc
+    adc temp
+    cmp #TINT_NEUTRAL
+    bcc hold
+    sbc #TINT_NEUTRAL
+    dex
+hold:
+    sta temp + 1
+    dey
+    bpl down
     rts
 .endproc
 

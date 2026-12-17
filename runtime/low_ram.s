@@ -667,11 +667,6 @@ sat_acc:  .res 3     ; the sum of the three weights, 24 bits
 weight_lo: .res 1
 weight_hi: .res 1
 weight_ch: .res 1
-; Whether the table being built is the upper half of the hard light, that is,
-; the one that lightens. See `channel_table`.
-tint_mirror: .res 1
-; Where a table is copied while it is mirrored. See `channel_table`.
-tint_tmp: .res 32
 
 table_r:  .res 32
 table_g:  .res 32
