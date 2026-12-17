@@ -629,6 +629,7 @@ no_leader_pal:
     ldy #M_MAP_CGRAM
     lda #CGRAM_BASE
     jsr one_palette
+    jsl f:nothing_untinted      ; but RM2k's clear colour, black as it is
 .ifdef veil_bg3_maps
     jsr veil3_raw               ; but a veil's in BG3, which is a picture
 .endif

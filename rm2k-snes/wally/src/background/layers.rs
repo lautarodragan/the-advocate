@@ -25,6 +25,7 @@ use crate::background::grid::{colors, counts, Cell, Grid, CELL};
 use crate::background::panorama::Panorama;
 use crate::background::Merge;
 use adeleine::Color;
+use rm2k_render::layers::NOTHING;
 use rm2k_render::{Family, Layers};
 use std::collections::{BTreeSet, HashMap};
 use voodoo::{Options, Picture, Rgb15};
@@ -68,6 +69,18 @@ pub const PRIORITY_ABOVE: u8 = 1;
 /// Colour memory's entry 0, the backdrop: black, which is what RM2k draws
 /// where the map has nothing and past its edges.
 pub const BACKDROP: Color = [0, 0, 0];
+
+/// In the word of the background's first colour, that it is RM2k's clear
+/// colour —the black where no tile draws, `NOTHING` in rm2k-render— and no
+/// colour a tile draws with: the runtime leaves it out of the screen's tint,
+/// as RM2k does, see `nothing_untinted` in `runtime/tint_nothing.s`. It is
+/// the bit colour memory has no use for.
+///
+/// It is an entry of the background's and not the backdrop because what
+/// blends with the map —a translucent character, a veil— needs the map
+/// opaque: over the backdrop the hardware does not halve. And because a
+/// `FlashScreen`, which RM2k draws over the whole screen, does reach it.
+pub const NOTHING_MARK: u16 = 0x8000;
 
 /// Where the layer above starts in colour memory, in palettes, if it takes
 /// this many.
@@ -345,21 +358,42 @@ pub fn convert_with(
     let budget = bg_budget(first, reserved);
     let others: Vec<&Grid> = variants.iter().flat_map(|(_, gs)| gs).collect();
     let colors_before = counts(&[&base]).len();
-    let (palette, base, others, merges) = build_palette(&base, budget, &others)?;
+    // RM2k's clear colour in an entry of its own: see [`Clear`]. Under a
+    // veil too, whose map is drawn over it; over a panorama of the map's own
+    // there is none, since what shows there is the panorama.
+    let clear = Clear::of(layers, budget);
+    let (palette, base, others, merges) = match &clear {
+        Clear::Apart(base, others) => {
+            let others: Vec<&Grid> = others.iter().collect();
+            build_palette(base, budget - 1, &others)?
+        }
+        _ => build_palette(&base, budget, &others)?,
+    };
+    let marked = match clear {
+        Clear::Apart(..) => true,
+        // A colour merged into the black would stay black with it.
+        Clear::Alone => merges.iter().all(|m| m.target != BACKDROP),
+        Clear::Shared | Clear::Nowhere => false,
+    };
     let mut drawings: Vec<(Family, Vec<Grid>)> = Vec::new();
     let mut rest = others.into_iter();
     for (family, gs) in &variants {
         drawings.push((*family, rest.by_ref().take(gs.len()).collect()));
     }
-    let (background, mut pictures) = convert_background(
+    let (mut background, mut pictures) = convert_background(
         &base,
         &palette,
         &drawings,
         reserved,
+        matches!(clear, Clear::Apart(..)),
         colors_before,
         budget,
         merges,
     )?;
+    if marked {
+        // The first: black sorts before any other colour.
+        background.cgram[0] |= NOTHING_MARK;
+    }
     pictures.push(Decided {
         name: "above".to_string(),
         picture: above_picture,
@@ -548,6 +582,47 @@ pub(crate) fn convert_above(
     ))
 }
 
+/// RM2k's clear colour in a map's background: the black where no tile
+/// draws, which no tint reaches. What is asked of it is an entry that no
+/// drawn colour shares, so that the runtime can leave it out of the tint.
+enum Clear {
+    /// The map shows none.
+    Nowhere,
+    /// The map draws no black of its own: the black there is is this one.
+    Alone,
+    /// It draws one, and there is an entry left for another: the lower
+    /// picture and the animation's other drawings, in the variants' order,
+    /// with the clear colour left out of them.
+    Apart(Grid, Vec<Grid>),
+    /// It draws one, and every entry is taken: the two blacks go together,
+    /// and the tint reaches both. Another entry would cost the map one of
+    /// its colours under every tint, and what it gives is only seen under
+    /// one that brightens.
+    Shared,
+}
+
+impl Clear {
+    fn of(layers: &Layers, budget: usize) -> Clear {
+        let shown = |p: &rm2k_render::Picture| p.rgba.chunks_exact(4).any(|p| p == NOTHING);
+        let others = || layers.variants.iter().flat_map(|(_, drawings)| drawings);
+        if !shown(&layers.lower) && !others().any(shown) {
+            return Clear::Nowhere;
+        }
+        let base = Grid::quantize_drawn(&layers.lower);
+        let others: Vec<Grid> = others().map(Grid::quantize_drawn).collect();
+        let mut all = vec![&base];
+        all.extend(&others);
+        let drawn = counts(&all);
+        if !drawn.iter().any(|&(c, _)| c == BACKDROP) {
+            Clear::Alone
+        } else if drawn.len() < budget {
+            Clear::Apart(base, others)
+        } else {
+            Clear::Shared
+        }
+    }
+}
+
 /// What [`build_palette`] makes: the colours, the grid and the other
 /// drawings' grids in their indices, and what was merged.
 type BuiltPalette = (Vec<Color>, Grid, Vec<Grid>, Vec<Merge>);
@@ -587,7 +662,9 @@ fn build_palette(grid: &Grid, budget: usize, others: &[&Grid]) -> Result<BuiltPa
 
 /// The background to tiles, its colours and its tilemap. **It decides
 /// nothing**: the palette comes from [`build_palette`], and the grids come
-/// merged with it. Colour `k` of the palette is entry `reserved + k`.
+/// merged with it. Colour `k` of the palette is entry `reserved + k`; with
+/// `apart`, one more, and entry `reserved` is RM2k's clear colour, which is
+/// what the grids leave undrawn: see [`Clear::Apart`].
 ///
 /// The cells that change from one drawing to another get their own tiles,
 /// in a contiguous run per family at the end of the bank: Voodoo does that,
@@ -597,6 +674,7 @@ fn convert_background(
     palette: &[Color],
     drawings: &[(Family, Vec<Grid>)],
     reserved: usize,
+    apart: bool,
     colors_before: usize,
     budget: usize,
     merges: Vec<Merge>,
@@ -604,17 +682,25 @@ fn convert_background(
     let entry: HashMap<Color, u8> = palette
         .iter()
         .enumerate()
-        .map(|(k, &c)| (c, (reserved + k) as u8))
+        .map(|(k, &c)| (c, (reserved + usize::from(apart) + k) as u8))
         .collect();
     let mut entries: Vec<Option<Color>> = vec![None; voodoo::ENTRIES];
     for (&c, &e) in &entry {
         entries[e as usize] = Some(c);
     }
-    let picture = |g: &Grid| Picture {
-        width: g.columns * CELL,
-        height: g.rows * CELL,
-        pixels: paint(g, std::slice::from_ref(&entry), |_, _, _| Some(0)),
-        colors: memory(&entries),
+    let picture = |g: &Grid| {
+        let mut pixels = paint(g, std::slice::from_ref(&entry), |_, _, _| Some(0));
+        if apart {
+            for pixel in pixels.iter_mut().filter(|p| **p == 0) {
+                *pixel = reserved as u8;
+            }
+        }
+        Picture {
+            width: g.columns * CELL,
+            height: g.rows * CELL,
+            pixels,
+            colors: memory(&entries),
+        }
     };
     let mut pictures = vec![Decided {
         name: "background".to_string(),
@@ -667,7 +753,8 @@ fn convert_background(
     }
     // Colour memory: the map carries only its colours, uploaded from
     // `reserved` up.
-    let cgram = (reserved..reserved + palette.len())
+    let used = palette.len() + usize::from(apart);
+    let cgram: Vec<u16> = (reserved..reserved + used)
         .map(|e| u16::from_le_bytes([done.cgram[2 * e], done.cgram[2 * e + 1]]))
         .collect();
     Ok((
@@ -678,7 +765,7 @@ fn convert_background(
             cgram,
             tilemap: done.tilemap,
             colors: colors_before,
-            used: palette.len(),
+            used,
             budget,
             merges,
             drawings: 1 + drawings.iter().map(|(_, gs)| gs.len()).sum::<usize>(),
@@ -748,5 +835,73 @@ mod tests {
         assert_eq!(p.first + p.cgram.len(), BG_PALETTES * COLORS_PER_PALETTE);
         // What travels as the layer above's is the map's own.
         assert_eq!(done.above.cgram.len(), 2 * p.cgram.len());
+    }
+
+    /// A map 8 pixels tall: a cell of RM2k's clear colour, one of a drawn
+    /// black, and one per colour of `colours`, all different and none black.
+    fn with_both_blacks(colours: usize) -> Layers {
+        let width = 8 * (2 + colours);
+        let mut lower = Picture::filled(width, 8, NOTHING);
+        for y in 0..8 {
+            for x in 8..width {
+                let k = (x / 8 - 1) as u8;
+                let at = (y * width + x) * 4;
+                let c = [k % 32 * 8, k / 32 * 8, if k == 0 { 0 } else { 8 }, 255];
+                lower.rgba[at..at + 4].copy_from_slice(&c);
+            }
+        }
+        Layers {
+            lower,
+            upper: Picture::transparent(width, 8),
+            variants: Vec::new(),
+        }
+    }
+
+    /// RM2k's clear colour gets the background's first entry, marked, and a
+    /// drawn black another: the tint reaches the second and not the first.
+    #[test]
+    fn the_clear_colour_is_not_the_drawn_black() {
+        let done = convert(&with_both_blacks(3), 13).unwrap();
+        let reserved = cgram_reserved(13);
+        assert_eq!(done.background.cgram[0], NOTHING_MARK);
+        assert_eq!(done.background.cgram[1], 0, "{:?}", done.background.cgram);
+        assert_eq!(done.background.cgram.len(), 5);
+        let pixels = &done.pictures[0].picture.pixels;
+        assert_eq!(pixels[0], reserved as u8);
+        assert_eq!(pixels[8], reserved as u8 + 1);
+    }
+
+    /// A map that draws no black has the clear colour alone in the black's
+    /// entry, however full its background, and nothing else moves.
+    #[test]
+    fn a_map_that_draws_no_black_has_the_clear_colour_for_free() {
+        let budget = bg_budget(MAX_ABOVE_PALETTES, cgram_reserved(13));
+        let mut layers = with_both_blacks(budget);
+        let width = layers.lower.width;
+        for (k, pixel) in layers.lower.rgba.chunks_exact_mut(4).enumerate() {
+            if (8..16).contains(&(k % width)) {
+                pixel.copy_from_slice(&NOTHING);
+            }
+        }
+        let done = convert(&layers, 13).unwrap();
+        assert_eq!(done.background.cgram.len(), budget);
+        assert_eq!(done.background.merges.len(), 1);
+        assert_eq!(done.background.cgram[0], NOTHING_MARK);
+    }
+
+    /// With no entry left for it, it shares the drawn black's, and the map
+    /// keeps every colour.
+    #[test]
+    fn a_full_background_keeps_its_colours_and_shares_its_black() {
+        let budget = bg_budget(MAX_ABOVE_PALETTES, cgram_reserved(13));
+        let room = convert(&with_both_blacks(budget - 2), 13).unwrap();
+        assert_eq!(room.background.cgram[0], NOTHING_MARK);
+        assert_eq!(room.background.cgram.len(), budget);
+        let full = convert(&with_both_blacks(budget - 1), 13).unwrap();
+        assert_eq!(full.background.cgram.len(), budget);
+        assert!(full.background.cgram.iter().all(|w| w & NOTHING_MARK == 0));
+        assert!(full.background.merges.is_empty());
+        let pixels = &full.pictures[0].picture.pixels;
+        assert_eq!(pixels[0], pixels[8]);
     }
 }
