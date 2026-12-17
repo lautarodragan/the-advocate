@@ -481,6 +481,14 @@ ready:
 .a8
 .i16
     pha
+    beq open                    ; Z is A's: `pha` does not touch it
+    ; Answered: the A is consumed, as the message's in `events_tick`. A
+    ; parallel's choice leaves the foreground with no page to go on, and on
+    ; this same frame the hero would talk to whoever is in front. Here and not
+    ; in `choice_pick`, whose bank, `FAR3`, is full in one port.
+    lda pad_a
+    sta pad_a_prev
+open:
     lda f:msg_owner
     cmp #$FF
     beq ready

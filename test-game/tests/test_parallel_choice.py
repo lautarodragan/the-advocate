@@ -21,7 +21,9 @@ On the parley, map 170, each case turning on what asks:
 * the map's event 1, switch 2093, a parallel page: "Which way?" and three
   options, which cannot be cancelled; 2304;
 * event 2, switch 2094, an autostart page: ten waits of a tenth of a second,
-  each counted in 2305, and a choice of its own, 2306;
+  each counted in 2305, and a choice of its own, 2306. After the third it
+  turns 2090 on: the two switches at once would have the common event ask
+  before the page starts, since the parallels go first;
 * events 3 and 4, 2095 and 2096: they turn 2090, and 2093, off one second
   after they start and on again two seconds later;
 * 213, switch 2097: it teleports to the clearing and asks on that frame.
@@ -165,8 +167,8 @@ def test_the_foregrounds_page_goes_on_where_it_was(core):
     its own choice answered in its own variable."""
     sess = asked(core, "parallel-choice-over-a-page")
     counted = sess.variable(COUNTED)
-    assert counted < 10 and sess.running_a_page(), (
-        "the page was over before the question: nothing was tested")
+    assert 0 < counted < 10 and sess.running_a_page(), (
+        "the page was not in the middle of its steps: nothing was tested")
     sess.run(60)
     assert sess.variable(COUNTED) == counted, "the page went on underneath"
     answer(sess)

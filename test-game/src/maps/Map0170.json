@@ -49,6 +49,7 @@
             {"code": "ControlVars", "parameters": [0, 2305, 2305, 1, 0, 1, 0]},
             {"code": "Wait", "parameters": [1]},
             {"code": "ControlVars", "parameters": [0, 2305, 2305, 1, 0, 1, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2090, 2090, 0]},
             {"code": "Wait", "parameters": [1]},
             {"code": "ControlVars", "parameters": [0, 2305, 2305, 1, 0, 1, 0]},
             {"code": "Wait", "parameters": [1]},

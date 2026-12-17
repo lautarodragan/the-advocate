@@ -236,11 +236,6 @@ picks:
     sta f:GOLD_ON
     sta f:CHOICE_OFF
     sta f:GOLD_SHOWN
-    ; The A is consumed, as the message's in `events_tick`: a parallel's
-    ; choice leaves the foreground with no page to go on, and on this same
-    ; frame the hero would talk to whoever is in front.
-    lda pad_a
-    sta pad_a_prev
     lda #1
     sta f:msg_held              ; the page's next box may keep the window
     rtl
