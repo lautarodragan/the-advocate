@@ -248,37 +248,36 @@ crc16_table:
 .endrepeat
 .popseg
 
+.pushseg
+.segment "BSS"
+; The `music_off` of a saved game: 1 if it was saved with no song playing.
+; `save_game` writes it and `load_game` brings it; `music_boot_done` reads it.
+saved_music_off: .res 1
+.popseg
+
 ; Saves the game. It is what `OP_SAVE` does, that is, the `OpenSaveMenu` of
 ; the Lashe City save point.
 .proc save_game
 .a8
 .i16
-    ; **The `music_off` that gets saved is "is it playing?", and not the
-    ; one in RAM.** With an MSU-1 track playing the SPC700 is silent on
-    ; purpose and `music_off` is 1, so saved as is the game loaded mute:
-    ; `music_boot_done` reads it as "saved without music". It is set to zero
-    ; while the copy lasts —the same question as `map_song_mute`— and so
-    ; the saved game does not say where it was playing from: on loading it,
+    ; **What gets saved is "is no song playing?", and not `music_off`.** With
+    ; an MSU-1 track playing the SPC700 is silent on purpose and `music_off`
+    ; is 1, so saved as is the game loaded mute: `music_boot_done` reads it as
+    ; "saved without music". It is the same question as `map_song_mute`, and
+    ; so the saved game does not say where it was playing from: on loading it,
     ; `music_start` picks the track or the SPC700 depending on whether there
-    ; is an MSU-1. With interrupts disabled, because `irq_music` would run the
-    ; SPC700 stream on seeing it at zero. It is caught by
+    ; is an MSU-1. In a variable of its own, so `music_off` never says that a
+    ; stream plays when none does: see there. It is caught by
     ; `test_the_saved_game_comes_back_with_its_song`.
 .if ::DEBUG_SCREEN
     jsl f:dbg_unforce          ; the game's tint and timer, not the debug
 .endif                          ; screen's: see debug_switches.s
-    php
-    sei
-    lda music_off
-    pha
-    lda f:MSU_PLAYING
-    beq copy
-    stz music_off
-copy:
+    lda f:MSU_PLAYING           ; 1 or 0
+    eor #1
+    and music_off
+    sta saved_music_off
     lda #$80                    ; from the WRAM window to the SRAM
     jsr save_copy
-    pla
-    sta music_off
-    plp
 .if ::DEBUG_SCREEN
     jsl f:dbg_force
 .endif

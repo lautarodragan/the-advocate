@@ -222,12 +222,14 @@ other:
     jsr msu_start
     beq no_track
     ; With a track, the SPC700 goes silent: the stream does not run and the
-    ; voices release.
+    ; voices release. With interrupts off from the song on: an IRQ between it
+    ; and `music_off` ran the previous stream with this one's index, which
+    ; `sound_page` and the loop at its end read.
     pla
-    sta song_current
-    stz song_current + 1
     php
     sei
+    sta song_current
+    stz song_current + 1
     lda #1
     sta music_off
     jsl f:bgm_fade_in_start     ; the track's, if it asked for one
@@ -662,7 +664,7 @@ init_ready:
 .i16
     ; A loaded save brings its own song —the one the event's `PlayBGM` turned
     ; on— and `load_game` already left it in `song_current` and
-    ; `music_off`. Without this the save would start with the song of the
+    ; `saved_music_off`. Without this the save would start with the song of the
     ; ROM's starting map, which is the opening's and not the one of the place
     ; where the player saved.
     ;
@@ -671,7 +673,7 @@ init_ready:
     lda slot
     cmp #$FF
     beq from_map                ; no slot loaded: the map's song
-    lda music_off
+    lda saved_music_off
     bne muted                   ; saved at a moment without music
     jsl f:bgm_level_saved
     lda song_current

@@ -235,11 +235,10 @@ save_table:
     ; Which song is playing and whether it is muted. An event's `PlayBGM`
     ; turns it on, so it is world state like a switch: without this a loaded
     ; save starts with the song of the ROM's initial map instead of the one
-    ; that was playing. They are contiguous in BSS —`music_off` and then
-    ; `song_current`— but they are listed separately anyway, because being
-    ; adjacent is a detail of the order they were declared in and not a
-    ; promise.
-    .word music_off, 1
+    ; that was playing. Not `music_off` itself but `saved_music_off`: a load
+    ; copies this over the RAM with the title's stream still the one there
+    ; is, and a zero there says it may be read.
+    .word saved_music_off, 1
     .word song_current, 2
     ; And the hero's locked facing, as `party_location.lock_facing`, with the
     ; way he last tried to go, which the action key reads while locked. They
