@@ -249,7 +249,10 @@ ready:
 ; tempos.rs writes them.
 ;
 ; `BGM_NOW` is already the level of the song that starts: `bgm_level_set`
-; runs before every start. Keeps X.
+; runs before every start. Keeps X. In FAR4, which has room on every
+; cartridge: FAR3 is nearly full on some.
+.pushseg
+.segment "FAR4"
 .proc msu_track_pick
 .a8
 .i16
@@ -295,6 +298,7 @@ next:
 none:
     rtl
 .endproc
+.popseg
 
 ; Into a battle: the map's level is kept for the way back, and the battle's
 ; song comes with its level —the database's, or the last `ChangeSystemBGM`'s—
