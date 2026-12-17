@@ -39,8 +39,9 @@ pick_sel:    .res 1     ; which one is highlighted, from zero
 pick_cancel: .res 1     ; which option the B button picks, plus one; 0 is "cannot
                         ; be cancelled". It is RM2k's `choice_cancel_type` as
                         ; is, which easyrpg uses as `type - 1`.
-pick_table:  .res 2     ; where the choice's table starts, inside the page:
-                        ; for each option, the frame and the destination
+pick_table:  .res 2     ; where the choice's table starts, inside the page
+                        ; that asked, `PICK_CODE`: for each option, the
+                        ; frame and the destination
 pick_edges: .res 1      ; the buttons just pressed this frame. It does not
                         ; use `temp` because `events_tick` has it busy.
 ; The title screen menu. These are two bytes of its own and not the `pick_`

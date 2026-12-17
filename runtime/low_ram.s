@@ -110,7 +110,9 @@ msg_open: .res 1
 ; foreground opened it —or if there is none—. It is easyrpg's
 ; `_state.show_message`, which there is a field per interpreter and here one
 ; is enough because there is one message at a time. `op_message` writes it by
-; copying `pair_ev`, which is $FF outside the parallel loop.
+; copying `pair_ev`, which is $FF outside the parallel loop. A choice and an
+; `InputNumber` too —`pick_claim`—, and with theirs it also says whose page
+; is answered: see `pick_enter`, in number_input.s.
 msg_owner:   .res 1
 
 ; Whether the foreground's page closed a box **on this tick**: an A, a `\^`,

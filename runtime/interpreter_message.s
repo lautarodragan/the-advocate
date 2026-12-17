@@ -84,9 +84,14 @@ window:                         ; `op_number` comes in here: see there
 ; destination of the highlighted option. That is why `ev_cur` is not saved
 ; here: what is saved is where the table is, which is where both come from,
 ; the box that is drawn and the destination.
+;
+; A parallel waits for someone else's window, as with a message; that, whose
+; it is and where its code is are `choice_open`'s and `ask_open`'s, in far
+; code: number_input.s.
 .proc op_choice
-    stz pick_first              ; the options from the window's first line
+    jsl f:choice_open           ; C set: a parallel waits, `ev_cur` back here
 table:                          ; `op_ask` comes in here, with its question
+    bcs waits
     jsl f:choice_table          ; C set: a question, its box in A16
     bcs asks
     jmp pick_open
@@ -95,6 +100,7 @@ asks:
     jsr msg_start               ; the question, typed as any message
     sep #$20
 .a8
+waits:
     rts
 .endproc
 
@@ -108,8 +114,7 @@ asks:
 ; with the rest of it: number_input.s.
 .proc op_ask
     jsl f:ask_open              ; C set: a parallel waits, `ev_cur` back here
-    bcc op_choice::table
-    rts
+    bra op_choice::table
 .endproc
 
 
@@ -120,24 +125,16 @@ asks:
 ; and the page goes on from there when the player presses A.
 ;
 ; A parallel waits for someone else's window, as with a message. Opening is
-; `number_open`'s, in bank 1, and then `op_message`'s from its box on: in bank
-; 0 this is the guard and two jumps. There is no troop page branch, as
+; `number_open`'s, in bank 1 and the guard with it, and then `op_message`'s
+; from its box on. There is no troop page branch, as
 ; `op_message` has: the troop pages' filter, `TROOP_COMMANDS` in the event
 ; compiler, does not take `InputNumber`.
 .proc op_number
-    lda pair_ev
-    cmp #$FF
-    beq open                    ; foreground
-    lda msg_open
-    ora msg_state
-    ora pick_active
-    beq open
-    dey                         ; the cursor goes back to this same opcode
-    sty ev_cur
-    rts
-open:
     jsl number_open             ; leaves Y on the box
+    bcs waits                   ; a parallel, and `ev_cur` back here
     jmp op_message::window
+waits:
+    rts
 .endproc
 
 ; `MessageOptions`: the byte goes as is to `FAR_MSG_OPTIONS`, already in the

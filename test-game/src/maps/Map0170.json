@@ -1,0 +1,121 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Surveyor",
+      "x": 3,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {"flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false}, "switch_a_id": 2093},
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "Which way?"},
+            {"code": "ShowChoice", "string": "North/South/East", "parameters": [0]},
+            {"code": "ShowChoiceOption", "string": "North", "parameters": [0]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2304, 2304, 0, 0, 1, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "South", "parameters": [1]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2304, 2304, 0, 0, 2, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "East", "parameters": [2]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2304, 2304, 0, 0, 3, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceEnd"},
+            {"code": "ControlSwitches", "parameters": [0, 2093, 2093, 1]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Walker",
+      "x": 5,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {"flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false}, "switch_a_id": 2094},
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2305, 2305, 0, 0, 0, 0]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "ControlVars", "parameters": [0, 2305, 2305, 1, 0, 1, 0]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "ControlVars", "parameters": [0, 2305, 2305, 1, 0, 1, 0]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "ControlVars", "parameters": [0, 2305, 2305, 1, 0, 1, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2090, 2090, 0]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "ControlVars", "parameters": [0, 2305, 2305, 1, 0, 1, 0]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "ControlVars", "parameters": [0, 2305, 2305, 1, 0, 1, 0]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "ControlVars", "parameters": [0, 2305, 2305, 1, 0, 1, 0]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "ControlVars", "parameters": [0, 2305, 2305, 1, 0, 1, 0]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "ControlVars", "parameters": [0, 2305, 2305, 1, 0, 1, 0]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "ControlVars", "parameters": [0, 2305, 2305, 1, 0, 1, 0]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "ControlVars", "parameters": [0, 2305, 2305, 1, 0, 1, 0]},
+            {"code": "ShowChoice", "string": "Left/Right", "parameters": [0]},
+            {"code": "ShowChoiceOption", "string": "Left", "parameters": [0]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2306, 2306, 0, 0, 1, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "Right", "parameters": [1]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2306, 2306, 0, 0, 2, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceEnd"},
+            {"code": "ControlSwitches", "parameters": [0, 2094, 2094, 1]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Switchman",
+      "x": 7,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {"flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false}, "switch_a_id": 2095},
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlSwitches", "parameters": [0, 2090, 2090, 1]},
+            {"code": "Wait", "parameters": [20]},
+            {"code": "ControlSwitches", "parameters": [0, 2090, 2090, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2095, 2095, 1]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Pageturner",
+      "x": 9,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {"flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false}, "switch_a_id": 2096},
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlSwitches", "parameters": [0, 2093, 2093, 1]},
+            {"code": "Wait", "parameters": [20]},
+            {"code": "ControlSwitches", "parameters": [0, 2093, 2093, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2096, 2096, 1]}
+          ]
+        }
+      ]
+    }
+  ]
+}

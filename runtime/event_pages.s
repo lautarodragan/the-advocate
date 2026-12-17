@@ -668,6 +668,16 @@ no_refresh:
 .a8
 .i16
     stz msg_held                ; a box closed on an earlier tick: see there
+    ; An open choice overrides the message: the window is the same but A does
+    ; not close it, it resolves it. And it goes before the page's wait, which
+    ; stands still under a parallel's choice: `Game_Interpreter::Update`
+    ; leaves with a message pending before it counts the wait.
+    lda pick_active
+    beq no_choice
+    jsr choice_tick
+    bne no_choice               ; it chose: the page goes on this same frame
+    rts
+no_choice:
     rep #$20
 .a16
     lda ev_waiting
@@ -689,14 +699,6 @@ no_wait:
     ; `game_player.cpp` `UpdateMoveRoute` runs **before** the
     ; `IsMessageActive` guard. In this game there are 186 pages where that
     ; happens, and the first one is on map 1.
-    ; An open choice overrides the message: the window is the same but A does
-    ; not close it, it resolves it.
-    lda pick_active
-    beq no_choice
-    jsr choice_tick
-    bne no_message              ; it chose: the page goes on this same frame
-    rts
-no_choice:
     lda msg_open
     ora msg_state               ; also while it is being composed
     beq no_message
@@ -997,6 +999,7 @@ erase:
     stz WMDATA                  ; the port auto-increments
     dex
     bne erase
+    jsl f:pick_drop             ; and the choice one of them had open
     rts
 .endproc
 

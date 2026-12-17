@@ -441,7 +441,19 @@ pick_first: .res 1
 ;
 ; Covered by `abl/tests/rpgmaker/test_choose.py` in the-advocate-ports, which can press any
 ; button.
+;
+; Whoever asked: with a parallel's, its code in place of the foreground's
+; while it runs. See `pick_enter`, in number_input.s.
 .proc choice_tick
+.a8
+.i16
+    jsl f:pick_enter
+    jsr choice_step
+    jsl f:pick_leave            ; keeps A, and Z is its own
+    rts
+.endproc
+
+.proc choice_step
 .a8
 .i16
     lda MSG_TYPE                ; being typed, its window up: see message_pace.s
