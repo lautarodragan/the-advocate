@@ -131,6 +131,15 @@ def playing(sess):
     return None if sess.byte("music_off") else sess.word("song_current")
 
 
+def stream_start(sess, index):
+    """Where the song's stream starts, from the cartridge's `song_lo`,
+    `song_hi` and `song_bk`: what `music` is until its first frame runs."""
+    rom = _rom(sess)
+    low, high, bank = (rom[in_the_rom(sess.symbol(table)) + index]
+                       for table in ("song_lo", "song_hi", "song_bk"))
+    return bank << 16 | high << 8 | low
+
+
 def stream_advance(sess):
     """Where the playing stream is, as an address: `music`, or inside an
     `OP_REPEAT` where it returns to, `MUS_BACK_TO`. So it only goes down if

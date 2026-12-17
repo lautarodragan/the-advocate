@@ -663,6 +663,9 @@ init_ready:
 .proc music_boot_done
 .a8
 .i16
+    ; Whatever starts waits for the map's events to run in the black, which
+    ; both callers do right after: the boot and `title_arrival`.
+    jsl f:song_hold
     ; A loaded save brings its own song —the one the event's `PlayBGM` turned
     ; on— and `load_game` already left it in `song_current` and
     ; `saved_music_off`. Without this the save would start with the song of the

@@ -716,8 +716,10 @@ goes_on:
 .i16
     lda f:MSU_BASE              ; MSU_VOLUME_MAX at the `PlayBGM`'s volume
     sta f:MSU_VOLUME
-    lda #$03                    ; play and repeat
-    sta f:MSU_CONTROL
+    lda f:SONG_HELD             ; 1 while a map's song waits: see `song_hold`
+    eor #$01
+    ora #$02                    ; play and repeat, or paused at its start,
+    sta f:MSU_CONTROL           ; which `black_pass` lets go
     lda #1
     sta f:MSU_PLAYING
 on:

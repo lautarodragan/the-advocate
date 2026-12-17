@@ -634,6 +634,11 @@ which only that game had:
                         a song asked for while another fades, on the
                         interlude, map 210, with the IRQ forced as it
                         starts and the MSU-1: it plays at its own volume
+    test_song_hold.py   a map's song held until its events have run in the
+                        black, from another map and from the title, with
+                        the IRQ forced at each call, the MSU-1 and without:
+                        nothing of it is heard, and the bandstand's track
+                        plays from its first sample
     test_save_slots.py  a torn slot, and a save from another build, on the
                         slot screens
     test_repeat.py      a held arrow in the pause menu, 23 frames and then
