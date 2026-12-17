@@ -605,7 +605,7 @@ cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
          "screen-erase-and-show", "screen-erased-and-jump", "screen-mosaic",
          "tint-wait", "tint-wait-speed", "tint-fade", "refresh-with-autostart",
          "carried-autostart", "tint-then-teleport", "tint-then-teleport-here",
-         "tint-then-erase", "tint-again"]
+         "tint-then-erase", "tint-again", "tint-fade-saturated"]
 # What a page changes of the party, on the workshop too.
 [[tester.group]]
 label = "Party"
