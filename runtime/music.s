@@ -224,7 +224,8 @@ other:
     ; With a track, the SPC700 goes silent: the stream does not run and the
     ; voices release. With interrupts off from the song on: an IRQ between it
     ; and `music_off` ran the previous stream with this one's index, which
-    ; `sound_page` and the loop at its end read.
+    ; `sound_page` and the loop at its end read, and one with the track
+    ; already on lowered it by the old song's fade: see `msu_track_on`.
     pla
     php
     sei
@@ -232,7 +233,7 @@ other:
     stz song_current + 1
     lda #1
     sta music_off
-    jsl f:bgm_fade_in_start     ; the track's, if it asked for one
+    jsl f:msu_track_on          ; and the old song's fade, off
     lda #$FF
     ldx #SE_KOF
     jsr dsp_pair                ; the eight voices release, and KOF stays set
@@ -662,6 +663,9 @@ init_ready:
 .proc music_boot_done
 .a8
 .i16
+    ; Whatever starts waits for the map's events to run in the black, which
+    ; both callers do right after: the boot and `title_arrival`.
+    jsl f:song_hold
     ; A loaded save brings its own song —the one the event's `PlayBGM` turned
     ; on— and `load_game` already left it in `song_current` and
     ; `saved_music_off`. Without this the save would start with the song of the

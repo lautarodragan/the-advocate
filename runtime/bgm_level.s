@@ -700,6 +700,33 @@ goes_on:
     rtl
 .endproc
 
+; The track `msu_start` left open, on, at the `PlayBGM`'s volume, and its
+; fade-in if it has one. **With interrupts off**, from `music_start_level`:
+; the track that plays and `bgm_fade` change together. Until 2026-12-17 the
+; track was on some instructions before the old song's fade was off, and an
+; `irq_music` in between wrote the fade's volume over the new song, which
+; stayed that quiet, or cut it if it was the fade's last frame:
+; `test_irq_over_a_fade.py` in the test game. And not the fade off before
+; that: a song of the SPC700 still sounds until `music_off`, and would jump
+; back to its full volume.
+.pushseg
+.segment "FAR4"
+.proc msu_track_on
+.a8
+.i16
+    lda f:MSU_BASE              ; MSU_VOLUME_MAX at the `PlayBGM`'s volume
+    sta f:MSU_VOLUME
+    lda f:SONG_HELD             ; 1 while a map's song waits: see `song_hold`
+    eor #$01
+    ora #$02                    ; play and repeat, or paused at its start,
+    sta f:MSU_CONTROL           ; which `black_pass` lets go
+    lda #1
+    sta f:MSU_PLAYING
+on:
+    jml f:bgm_fade_in_start     ; its `rtl` returns to whoever called this one
+.endproc
+.popseg
+
 ; A song that just started: if `bgm_level_set` took a fade-in for it, the
 ; level goes up from zero by that step each frame —`bgm_fade` at 2, which
 ; `bgm_fade_tick` raises—, and otherwise no fade is left running. Called by
@@ -731,7 +758,7 @@ goes_on:
     lda f:MSU_PLAYING
     beq ready
     lda #0
-    sta f:MSU_VOLUME            ; `msu_start` left it at the level's, and the
+    sta f:MSU_VOLUME            ; `msu_track_on` left it at the level's, and the
     bra ready                   ; track started microseconds ago: inaudible
 none:
 .a16

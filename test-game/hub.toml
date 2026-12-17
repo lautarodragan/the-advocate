@@ -459,6 +459,11 @@ to = [190, 10, 8, 3]
 [[guide.map]]
 label = "Reverie"
 to = [191, 10, 8, 3]
+# The interlude: two below the conductor, facing him, who asks for a song
+# while another one fades. `tests/test_irq_over_a_fade.py`.
+[[guide.map]]
+label = "Interlude"
+to = [210, 10, 9, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
