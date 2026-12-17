@@ -676,9 +676,11 @@ table_b:  .res 32
 ; indexed with an offset; the caller says which.
 pure:     .res 96
 
-; And the tinted palette is built here before uploading it. You cannot tint in
-; CGRAM by reading it and writing it back: a second tint would compound with
-; the first. It always starts from the original palette, which is in the ROM.
+; And a picture's tinted palette is built here before uploading it; the map's
+; goes straight to the shadow. You cannot tint in CGRAM by reading it and
+; writing it back: a second tint would compound with the first. It always
+; starts from the original palette, which is in the ROM. Its last 64 bytes are
+; `SAT_NEAR`, in tint_saturated.s, while a palette is tinted.
 pal_buf:  .res 512
 ; The shadow with the screen flash on top —what `flash_range` builds and
 ; `upload_flash` uploads— lives in this same place: the tinted palette is

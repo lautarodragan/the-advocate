@@ -43,7 +43,10 @@ pub fn tables() -> (Vec<u16>, Vec<u16>) {
         }
         let mut moved = false;
         for (j, entry) in high.iter_mut().enumerate() {
-            let at_least = (0..256).map(|i| low[i] - floor(i, j) - (UNIT - 1)).max().unwrap();
+            let at_least = (0..256)
+                .map(|i| low[i] - floor(i, j) - (UNIT - 1))
+                .max()
+                .unwrap();
             if at_least > *entry {
                 *entry = at_least;
                 moved = true;
@@ -92,14 +95,21 @@ mod tests {
         assert_eq!((low.len(), high.len()), (256, 128));
         for color in 0..0x8000 {
             let sum = u32::from(low[color & 255]) + u32::from(high[color >> 8]);
-            assert_eq!((sum >> 8) as i32, 31 - luminance(color), "colour {color:04X}");
+            assert_eq!(
+                (sum >> 8) as i32,
+                31 - luminance(color),
+                "colour {color:04X}"
+            );
         }
     }
 
     #[test]
     fn the_macro_has_both_tables() {
         let text = emit();
-        assert!(text.starts_with(".macro LIGHT_TABLES\nlight_low:\n"), "{text}");
+        assert!(
+            text.starts_with(".macro LIGHT_TABLES\nlight_low:\n"),
+            "{text}"
+        );
         assert_eq!(text.matches(".word").count(), 16 + 8);
     }
 }
