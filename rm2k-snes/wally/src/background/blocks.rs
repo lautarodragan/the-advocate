@@ -27,9 +27,15 @@ pub const BLOCK_BYTES: usize = 16;
 /// [`Blocks::shade`].
 pub const SHADE_BYTES: usize = 8;
 
-/// The most blocks the table takes: it is read with `lda table, x`, in bank
-/// 0 with the code.
-pub const MAX_BLOCKS: usize = 1024;
+/// The most blocks the console can name: it finds a block's record by
+/// shifting its number four bits left in a 16-bit register —`BLOCK_BYTES`,
+/// in `build_column` of the runtime's `map_window.s`—, and past these the
+/// number would lose its top. What a map really has room for is less and
+/// depends on its grid: the table lives in WRAM behind it, and
+/// `rm2k-snes-mapdata` refuses the map that does not fit —`check_map`—.
+/// Until 2026-12-17 it was 1024, from when the table was in bank 0 with the
+/// code; The Longing Ribbon's two wildernesses have 1133 and 1354.
+pub const MAX_BLOCKS: usize = 0x10000 / BLOCK_BYTES;
 
 /// The map in blocks.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -225,6 +231,34 @@ mod tests {
         .unwrap();
         assert_eq!(made.cells, [0, 1, 2]);
         assert_eq!(made.combos, [((5000, 10000), 0), ((5001, 10000), 1)]);
+    }
+
+    /// A map of `n` cells, each drawn unlike the others.
+    fn all_distinct(n: usize) -> Result<Blocks> {
+        let row: Vec<u16> = (0..2 * n).map(|i| i as u16).collect();
+        let map = Map {
+            width: n,
+            height: 1,
+            lower: &vec![5000; n],
+            upper: &vec![10000; n],
+            passability: &vec![15; n],
+            terrain: &vec![1; n],
+            apart: &BTreeSet::new(),
+        };
+        blocks(&map, &[row.clone(), row.clone()], &[row.clone(), row], None)
+    }
+
+    /// The Longing Ribbon's Wilderness2 has 1354. The last block the limit
+    /// lets through is the last whose record 16 bits reach.
+    #[test]
+    fn a_map_has_as_many_blocks_as_sixteen_bits_find() {
+        let made = all_distinct(1354).unwrap();
+        assert_eq!(made.cells.last(), Some(&1353));
+        assert_eq!(made.table.len(), 1354 * BLOCK_BYTES);
+        let made = all_distinct(MAX_BLOCKS).unwrap();
+        let last = usize::from(*made.cells.last().unwrap());
+        assert!(last * BLOCK_BYTES + BLOCK_BYTES <= 0x10000);
+        assert!(all_distinct(MAX_BLOCKS + 1).is_err());
     }
 
     #[test]
