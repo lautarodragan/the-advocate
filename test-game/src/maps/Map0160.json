@@ -1,0 +1,241 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Conductor",
+      "x": 3,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "event_commands": [
+            {
+              "code": "PlayBGM",
+              "string": "Estro5-1",
+              "parameters": [
+                0,
+                100,
+                100,
+                50
+              ]
+            },
+            {
+              "code": "TintScreen",
+              "parameters": [
+                60,
+                60,
+                140,
+                100,
+                0,
+                0
+              ]
+            },
+            {
+              "code": "ShowPicture",
+              "string": "Digit1",
+              "parameters": [
+                1,
+                0,
+                160,
+                60,
+                0,
+                100,
+                0,
+                1,
+                100,
+                100,
+                100,
+                100,
+                0,
+                0
+              ]
+            },
+            {
+              "code": "TileSubstitution",
+              "parameters": [
+                0,
+                36,
+                72
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                2060,
+                2060,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2060
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Metronome",
+      "x": 5,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "event_commands": [
+            {
+              "code": "ControlVars",
+              "parameters": [
+                0,
+                2260,
+                2260,
+                1,
+                0,
+                1,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Usher",
+      "x": 7,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "auto_start",
+          "event_commands": [
+            {
+              "code": "ControlVars",
+              "parameters": [
+                0,
+                2261,
+                2261,
+                1,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                2061,
+                2061,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2061
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Trapdoor",
+      "x": 10,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "touched",
+          "event_commands": [
+            {
+              "code": "Teleport",
+              "parameters": [
+                160,
+                15,
+                8,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Prompter",
+      "x": 15,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "layer": "same",
+          "event_commands": [
+            {
+              "code": "OpenSaveMenu"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Stairs",
+      "x": 8,
+      "y": 13,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "touched",
+          "event_commands": [
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                2064,
+                2064,
+                0
+              ]
+            },
+            {
+              "code": "Teleport",
+              "parameters": [
+                161,
+                10,
+                12,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
