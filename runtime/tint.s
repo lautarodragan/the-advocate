@@ -23,40 +23,23 @@
     ;     value <= 100:  channel * value / 100
     ;     value  > 100:  31 - (200 - value) * (31 - channel) / 100
     ;
-    ; So the lower one is always built —which is what this code had been
-    ; doing, meaning the tints that darken give exactly the same as before—
-    ; and if the value brightens the finished table is mirrored:
-    ; `t'[j] = 31 - t[31 - j]`.
+    ; So there are two walks, one the other's mirror: `t'[j] = 31 - t[31 -
+    ; j]`, with `200 - value` for the value.
     ;
-    ; The upper half was wrong: it multiplied by two and capped at 31, and the
-    ; difference from RM2k reached 31 of 31 with the value 200. Nobody caught
-    ; it because no page that compiled brightened the screen; two of the eleven
-    ; that saturation unlocks do, with (0, 120, 120).
-    ;
-    ; The mirror goes outside the loop on purpose. Doing it per entry —with
-    ; the computation put in a subroutine— is ninety-six extra `jsr` and `rts`
-    ; per tint, and that was enough for `apply_tint` to go from one frame
-    ; to two: it showed as `snes-timer` losing one timer tick.
-    sta temp                    ; the channel's value
+    ; Each entry is walked from the one before it instead of multiplied and
+    ; divided: the remainder in `temp + 1` takes the value each step, and
+    ; moves the quotient one each time it reaches 100 —the value is at most
+    ; 100 here, so once at most—. The same table, exact, in about half the
+    ; time the multiplier and the divider took with their waits (measured on
+    ; Vampires Dawn's Klennar): a fade builds it every other frame (see
+    ; tint_fade.s).
     stx temp + 2                ; where the table goes
-    stz tint_mirror
-    cmp #(TINT_NEUTRAL + 1)
-    bcc start
-    lda #(2 * TINT_NEUTRAL)
-    sec
-    sbc temp
-    sta temp                    ; 200 - value
-    inc tint_mirror
-    ; Each entry is `floor(j * value / 100)`, walked from the one before it
-    ; instead of multiplied and divided: the remainder in `temp + 1` takes
-    ; the value each step, and gives the quotient one each time it reaches
-    ; 100 —the value is at most 100 here, so once at most—. The same table,
-    ; exact, in about half the time the multiplier and the divider took with
-    ; their waits (measured on Vampires Dawn's Klennar): a fade builds it every other frame (see tint_fade.s).
-start:
     stz temp + 1                ; the remainder
-    ldx #$0000                  ; the quotient, the entry
-    ldy #$0000
+    cmp #(TINT_NEUTRAL + 1)
+    bcs brightens
+    sta temp                    ; the channel's value
+    ldx #0                      ; the quotient, the entry
+    ldy #0
 each:
     txa                         ; at most 31: the value is at most 100 here,
     sta (temp + 2), y           ; the compiler takes no tint past 200
@@ -72,59 +55,36 @@ same:
     iny
     cpy #32
     bne each
-
-    lda tint_mirror
-    bne mirror
     rts
 
-    ; The mirror goes in two passes, with a copy in between, because
-    ; `(dp), y` addresses with Y and here two indices are needed at once: `j`
-    ; and `31 - j`.
-mirror:
-    ldy #$0000
-copy:
-    lda (temp + 2), y
-    sta tint_tmp, y
-    iny
-    cpy #32
-    bne copy
-    ldy #$0000
-go_back:
-    rep #$20
-.a16
-    tya
-    eor #$001F                  ; with five bits, the complement is 31 - j
-    tax
-    sep #$20
-.a8
-    lda #31
-    sec
-    sbc tint_tmp, x
+brightens:
+    eor #$FF                    ; 200 - value: the carry is set, and takes
+    adc #(2 * TINT_NEUTRAL)     ; the one the complement is short of
+    sta temp
+    ldx #31                     ; and from the top down
+    ldy #31
+down:
+    txa
     sta (temp + 2), y
-    iny
-    cpy #32
-    bne go_back
+    lda temp + 1
+    clc
+    adc temp
+    cmp #TINT_NEUTRAL
+    bcc hold
+    sbc #TINT_NEUTRAL
+    dex
+hold:
+    sta temp + 1
+    dey
+    bpl down
     rts
 .endproc
 
-; Reads a palette from ROM, tints it color by color and uploads it to CGRAM.
+; Reads a palette from ROM and leaves it tinted in its place in
+; `cgram_shadow`, for `flush_video` to upload in the vblank.
 .proc tint_palette
 .a8
 .i16
-    lda tint_s
-    cmp #TINT_NEUTRAL
-    beq straight
-    jsr build_palette
-    jmp copy_to_shadow
-straight:
-    ; With neutral saturation, straight into the shadow, without `pal_buf`
-    ; and the copy after: about a third less than the build and the copy
-    ; took (measured on Vampires Dawn's Klennar), and a fade does this every
-    ; other frame —see tint_fade.s—. The
-    ; source is read with the same index the shadow is written with, so the
-    ; pointer goes back by where the palette starts in CGRAM: `[dp], y`
-    ; carries into the bank, so it holds across one. Nobody reads
-    ; `tint_ptr` after this without setting it again.
     rep #$20
 .a16
     lda tint_count
@@ -135,23 +95,7 @@ straight:
     and #$00FF
     asl a
     tay                         ; the first color's place in the shadow
-    clc
-    adc tint_end
-    sta tint_end                ; and where it ends
-    tya
-    eor #$FFFF
-    sec
-    adc tint_ptr                ; the pointer minus that place
-    sta tint_ptr
-    sep #$20
-.a8
-    lda tint_ptr + 2
-    sbc #0
-    sta tint_ptr + 2
-    rep #$20
-.a16
-    jsr neutral_colors
-    sep #$20
+    jsr palette_at              ; back with A at eight bits
 .a8
     lda #1
     sta tint_ready
@@ -163,13 +107,57 @@ none:
     rts
 .endproc
 
-; `build_palette`'s neutral loop, into `cgram_shadow` from Y to `tint_end`:
-; see `tint_palette`. Enters and leaves with A at sixteen bits, with at least
-; one colour. Leaner than the one it copies, because a fade runs it every
-; other frame and every cycle is 256 per palette of the map: the loop asks
-; at the end and not at the start, and the green and the blue are read one
-; byte early —the table before them ends just there, they are contiguous—,
-; so the value comes already in the high byte and needs no `xba`.
+; The `tint_end` bytes of palette at `tint_ptr` —at least one color—, tinted
+; into `cgram_shadow` from byte Y on. Enters with A at sixteen bits and
+; leaves with it at eight.
+;
+; Straight to where they go, without a buffer and a copy after: about a third
+; less (measured on Vampires Dawn's Klennar), and a fade does this every
+; other frame —see tint_fade.s—. The source is read with the same index the
+; shadow is written with, so the pointer goes back by where the palette
+; starts in CGRAM: `[dp], y` carries into the bank, so it holds across one.
+; Nobody reads `tint_ptr` after this without setting it again.
+.proc palette_at
+.a16
+.i16
+    tya
+    clc
+    adc tint_end
+    sta tint_end                ; where it ends
+    tya
+    eor #$FFFF
+    sec
+    adc tint_ptr                ; the pointer minus that place
+    sta tint_ptr
+    sep #$20
+.a8
+    lda tint_ptr + 2
+    sbc #0
+    sta tint_ptr + 2
+    lda tint_s
+    cmp #TINT_NEUTRAL
+    rep #$20
+.a16
+    bne saturated               ; `rep` does not touch Z
+    jsr neutral_colors
+    sep #$20
+.a8
+    rts
+.a16
+saturated:
+    jsl f:tint_colors_saturated      ; with `sat_tables` already run
+    sep #$20
+.a8
+    rts
+.endproc
+
+; The colours with a neutral saturation, into `cgram_shadow` from Y to
+; `tint_end`: see `palette_at`. Enters and leaves with A at sixteen bits, with
+; at least one colour. Lean, because a fade runs it every other frame and
+; every cycle is 256 per palette of the map: the loop asks at the end and not
+; at the start, and the green and the blue are read one byte early —the table
+; before them ends just there, they are contiguous—, so the value comes
+; already in the high byte and needs no `xba`.
 .proc neutral_colors
 .a16
 .i16
@@ -250,183 +238,27 @@ ready:
     rts
 .endproc
 
-; Builds the tinted palette in `pal_buf`, without uploading it.
+; Builds the tinted palette in `pal_buf`, without uploading it: a picture's,
+; which is not the map's shadow. `pal_buf` is further up the same RAM, so it
+; is a place in the shadow past its end.
 .proc build_palette
 .a8
 .i16
-    ; The count goes in Y and not in X: inside the loop X is the index into the
-    ; three channel tables, so on getting here it holds the previous color's
-    ; blue and not how many colors there are. Y does survive: it is the
-    ; palette's cursor.
+    jsl f:sat_tables            ; the picture's saturation, if it has one
     rep #$20
 .a16
     lda tint_count
     asl a                       ; two bytes per color
+    beq none                    ; a palette with no colors
     sta tint_end
+    ldy #pal_buf - cgram_shadow
+    jmp palette_at
+none:
     sep #$20
 .a8
-    ; Neither `sta` nor `sep` touch Z, so this looks at the `asl`. A palette
-    ; with no colors leaves without doing anything: the DMA below would
-    ; measure zero bytes, which on the hardware is 64 KB, and would fill CGRAM
-    ; with garbage.
-    bne has_colors
-    rts
-has_colors:
-    ldy #$0000
-    ; With neutral saturation —which is almost always— the color needs neither
-    ; the three channels together nor to leave sixteen bits, and there the
-    ; short loop pays for itself. The numbers: `apply_tint` walks the map's
-    ; colors, the upper layer's, those of the eight sprite palettes and the
-    ; leader's —in CoreRetro II that is 151— and the long loop cost 205 cycles
-    ; each. With that the iteration of the frame where the tint runs ended on
-    ; line 224 of 262: **one** of margin. The first extra event that asked for
-    ; a palette blew it, and the screen stayed untinted for a frame. Measured
-    ; with the `count_lost` probe.
-    lda tint_s
-    cmp #TINT_NEUTRAL
-    bne each_color
-    rep #$20
-.a16
-    jmp each_color_neutral
-
-each_color:
-.a8
-    cpy tint_end
-    bne continues_color
-    rts
-continues_color:
-    rep #$20
-.a16
-    lda [tint_ptr], y
-    sta temp                    ; the original color, 15 bits
-    and #$001F
-    sta sat_r
-    lda temp
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    and #$001F
-    sta sat_g
-    lda temp
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    and #$001F
-    sta sat_b
-    sep #$20
-.a8
-    ; Saturation goes **before** color, which is `ToneBlit`'s order: there
-    ; `saturation_tone` runs before `color_tone`. The other way round the gray
-    ; would be computed on the already tinted color, and it is one of those a
-    ; golden would not see: it would be taken with the error in and would
-    ; defend it.
-    ;
-    ; And only when needed, same as easyrpg's `apply_sat`: it cannot be done
-    ; channel by channel —it needs the gray of the whole color, that is, all
-    ; three at once— so it does not go into the tables and it is the expensive
-    ; part of all this.
-    lda tint_s
-    cmp #TINT_NEUTRAL
-    beq no_saturate
-    jsr saturate_color
-no_saturate:
-    ldx sat_r
-    lda table_r, x
-    sta temp + 2
-    ldx sat_g
-    lda table_g, x
-    sta temp + 3
-    ldx sat_b
-    lda table_b, x
-    rep #$20
-.a16
-    and #$001F
-    xba                         ; blue goes in bits 10 to 14: eight places
-    asl a                       ; come from the byte swap and the two missing
-    asl a                       ; ones, two shifts. Ten `asl` in a row are
-                                ; easy to miscount, and that is how five came out
-    sta temp
-    lda temp + 2
-    and #$001F                  ; the red, without the green left next to it
-    ora temp
-    sta temp
-    lda temp + 3
-    and #$001F
-    asl a
-    asl a
-    asl a
-    asl a
-    asl a                       ; and the green in bits 5 to 9
-    ora temp
-    sta pal_buf, y
-
-    iny
-    iny
-    sep #$20
-.a8
-    bra each_color
-
-    ; The same color, without saturation and without leaving sixteen bits. The
-    ; `lda table_x, x` also read the byte next to it —the three tables are
-    ; contiguous and `pure` comes after—; the `and` throws it away.
-each_color_neutral:
-.a16
-    cpy tint_end
-    beq upload_neutral
-    lda [tint_ptr], y
-    sta temp
-    and #$001F                  ; the red
-    tax
-    lda table_r, x
-    and #$001F
-    sta temp + 2
-    lda temp
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    and #$001F                  ; the green
-    tax
-    lda table_g, x
-    and #$001F
-    xba                         ; times eight
-    lsr a
-    lsr a
-    lsr a                       ; minus three: to bits 5 to 9
-    ora temp + 2
-    sta temp + 2
-    lda temp
-    xba                         ; the high byte down
-    lsr a
-    lsr a
-    and #$001F                  ; the blue, which was in bits 10 to 14
-    tax
-    lda table_b, x
-    and #$001F
-    xba                         ; times eight
-    asl a
-    asl a                       ; and two more: to bits 10 to 14
-    ora temp + 2
-    sta pal_buf, y
-    iny
-    iny
-    bra each_color_neutral
-upload_neutral:
-    sep #$20
-.a8
-upload:
     rts
 .endproc
+.assert pal_buf > cgram_shadow, error, "build_palette reaches pal_buf from the shadow"
 
 ; --- the tint's saturation --------------------------------------------------
 ; Moves the three channels left in `sat_r`, `sat_g` and `sat_b` toward or away
@@ -693,11 +525,17 @@ fits:
     ; fallthrough
 .endproc
 
-; The second half: the panorama's swapped colours, the sprites and what
-; goes on top of them, with the tables the first half left.
+; The second half: the upper layer if it goes here, the panorama's swapped
+; colours, the sprites and what goes on top of them, with the tables the
+; first half left.
 .proc apply_tint_b
 .a8
 .i16
+    jsl f:sat_tables            ; but the saturation's, which does not last
+    jsr above_goes_second
+    bcc above_done
+    jsr above_palette
+above_done:
 
     ; And the colours of the panorama a `ChangePBG` swapped in, over the
     ; first one's, which came with the background or the layer above. See
@@ -773,9 +611,7 @@ no_leader_pal:
 .endproc
 
 ; The first half: the tables, the background with what lives in it, and the
-; upper layer. Which half each part goes in is measured: the tables cost
-; about what the upper layer does, and the sprites' 128 colours alone are
-; the most expensive part.
+; upper layer if the second half has more to do: see `above_goes_second`.
 .proc apply_tint_a
 .a8
 .i16
@@ -783,6 +619,7 @@ no_leader_pal:
 .ifdef sand_table
     jsl f:sand_tint             ; the sandstorm's overlay goes in the tables
 .endif
+    jsl f:sat_tables            ; and the saturation's, if there is one
 
     ; The background, from where it starts: below it are the screen's
     ; backdrop color and the window's palette, which **are not tinted**. That
@@ -822,6 +659,36 @@ tinted_backdrop:
     jsr tint_palette
 no_backdrop:
 
+    ; The upper layer, unless it goes in the other half.
+    jsr above_goes_second
+    bcs second
+    jsr above_palette
+second:
+    rts
+.endproc
+
+; Which half of a fade's step the upper layer goes in, in the carry: the
+; second, set, when the background has at least as many colours as the
+; sprites. On LISA: The First's map 3, 96 against 32, the first half with
+; both did not fit in what the tick had left, and the second had room. The
+; tables the first half builds and the leader's colours in the second make
+; up for each other, more or less.
+.proc above_goes_second
+.a8
+.i16
+    ldx map_ofs
+    rep #$20
+.a16
+    lda f:map_table + M_MAP_CGRAM, x
+    cmp f:map_table + M_SPRITE_CGRAM, x
+    sep #$20                    ; does not touch the carry
+.a8
+    rts
+.endproc
+
+.proc above_palette
+.a8
+.i16
     ; The upper layer, at whatever entry this map got. It has to be read from
     ; the record before loading X with the field, because the record is
     ; addressed precisely with X.
@@ -857,7 +724,6 @@ tinted_above:
 .endif
     jsr one_palette
 above_done:
-
     rts
 .endproc
 
