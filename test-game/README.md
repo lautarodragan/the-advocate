@@ -231,6 +231,10 @@ gate, map 110, past `below` and in `added`: the showcase's upper tiles
 over the meadow's grass, ten guards and a banner faded in on arrival as a
 band of BG2, which the "+above" layout reaches only first in the sprite
 bank.
+And the rehearsal, map 150, the kiosk's bare room with a song of its
+own at tempo 130: a conductor asks for it at three others, a page-turner
+starts it over or offers a night, a pest brings a battle, and there is a
+save point.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -1112,6 +1116,14 @@ And the gate, map 110:
     test_gate.py        a banner as a band of BG2 in "+above", first in
                         the sprite bank where BG2 reaches it: the band up,
                         every guard drawn, and a golden
+
+And the rehearsal, map 150:
+
+    test_msu_tempos.py  with MSU-1, a song starts the track nearest to the
+                        tempo it is asked at —three of the five it is asked
+                        at have one—, another tempo does not start it over,
+                        and it comes back from a battle, a memorized song,
+                        the inn and a save at the tempo last asked for
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

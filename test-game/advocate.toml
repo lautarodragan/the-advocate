@@ -30,8 +30,8 @@ excluded = []
 # The gate, the keys, the lock and the laps, past `below` because the
 # maps up to it are handed out: every cartridge of the game carries them.
 # And the relay, the vespers and the aviary, 146, 147 and 149, handed out
-# on 2026-12-15.
-added = [110, 131, 132, 133, 146, 147, 149]
+# on 2026-12-15; and the rehearsal, 150, on the 16th.
+added = [110, 131, 132, 133, 146, 147, 149, 150]
 test = []
 
 # The tools demand a cartridge called `release` with every case: here only

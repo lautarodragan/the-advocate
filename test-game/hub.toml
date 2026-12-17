@@ -419,6 +419,11 @@ to = [147, 10, 12, 3]
 [[guide.map]]
 label = "Aviary"
 to = [149, 5, 8, 3]
+# The rehearsal, map 150: among the conductor, the page-turner, a pest and
+# a save point, with the map's song at tempo 130. `tests/test_msu_tempos.py`.
+[[guide.map]]
+label = "Rehearsal"
+to = [150, 10, 9, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
