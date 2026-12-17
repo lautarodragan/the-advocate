@@ -41,8 +41,8 @@ As files, by name, for its caller to write:
   `.crossbank` in front of each piece. Its second line, `; Songs: …`, lists
   the songs in order, and is read by whoever needs to know which song an
   index is.
-* `music.json`, with `emit`: each song's length, MSU-1 track and the
-  fingerprint of its mix.
+* `music.json`, with `emit`: each song's length and its MSU-1 tracks, with
+  the tempo of each.
 * `audio.json`, always: the bank —which sample each song plays each key
   with, what each one weighs and which package limited it—, each song and
   each sound effect, the boot's estimate, and each package's MSU-1 versions
@@ -130,7 +130,8 @@ variable they are skipped with a message.
   the mix.
 * **The MSU-1 tracks**, `Tracks` in `src/tracks.rs`, which `advocate
   build` calls after building `release`: one `<rom>-N.pcm` per song of the
-  cartridge, rendered from its MIDI with `fluidsynth` and the same
+  cartridge and tempo the game asks for it at, three at most —which ones,
+  in `src/tempos.rs`—, rendered from its MIDI with `fluidsynth` and the same
   SoundFont —or decoded with `ffmpeg`, from a replacement or a WAV—, and
   normalized. Both programs are looked up on the PATH. A track made from
   the same sources is not made again: the disk cache keeps the sha256 of

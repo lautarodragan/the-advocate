@@ -138,6 +138,11 @@ pub struct Bounds {
     /// not allow and fluidsynth refuses —the whole file, rendering
     /// silence—. See [`for_fluidsynth`].
     pub long_deltas: Vec<LongDelta>,
+    /// Where each tempo change keeps its three bytes, in the file: what
+    /// [`at_tempo`] writes over.
+    pub tempo_bytes: Vec<usize>,
+    /// Whether one of them is at tick 0.
+    pub sets_the_tempo_at_the_start: bool,
 }
 
 /// A delta of more than four bytes: where it is in the file, how long it
@@ -265,6 +270,10 @@ fn track(
                 let bytes = &data[pos.min(data.len())..(pos + 3).min(data.len())];
                 let us = bytes.iter().fold(0i64, |v, &b| v << 8 | b as i64);
                 tempos.push((time, us));
+                if length == 3 && pos + 3 <= data.len() {
+                    bounds.tempo_bytes.push(pos);
+                    bounds.sets_the_tempo_at_the_start |= time == 0;
+                }
             }
             if meta == END_OF_TRACK && end_of_track.is_none() {
                 end_of_track = Some(time);
@@ -540,6 +549,45 @@ impl Midi {
     }
 }
 
+/// The MIDI played at RM2k's `tempo`, 100 being as written: faster or slower
+/// at the same pitch, as easyrpg-player does by running the clock at
+/// `pitch / 100` (`AudioDecoderMidi::Update`). `midi` is `data`, parsed.
+///
+/// Every tempo change is scaled, so a song that has several keeps them in
+/// proportion, and the render is cut where the scaled file says. A song that
+/// does not set a tempo at its start plays at the standard's 120 beats per
+/// minute until it does, so one is written there for it.
+///
+/// An error for a tempo too slow for the three bytes it is written in: less
+/// than a beat every 16.7 seconds.
+pub fn at_tempo(data: &[u8], midi: &Midi, tempo: i64) -> std::result::Result<Vec<u8>, String> {
+    let scaled = |us: i64| -> std::result::Result<[u8; 3], String> {
+        let us = (us * 100 + tempo / 2) / tempo;
+        match (us as u32).to_be_bytes() {
+            [0, bytes @ ..] if us <= 0xFF_FFFF => Ok(bytes),
+            _ => Err(format!(
+                "a beat of {us} us does not fit in a MIDI's tempo change"
+            )),
+        }
+    };
+    let mut out = data.to_vec();
+    for &at in &midi.bounds.tempo_bytes {
+        let us = data[at..at + 3].iter().fold(0, |v, &b| v << 8 | b as i64);
+        out[at..at + 3].copy_from_slice(&scaled(us)?);
+    }
+    if !midi.bounds.sets_the_tempo_at_the_start {
+        // Before the first track's first event, with a delta of zero, and
+        // that track's length with it.
+        let body = 8 + u32_be(data, 4).map_err(|e| e.to_string())? as usize + 8;
+        let length = u32_be(data, body - 4).map_err(|e| e.to_string())?;
+        let mut change = vec![0, META, TEMPO, 3];
+        change.extend(scaled(500_000)?);
+        out[body - 4..body].copy_from_slice(&(length + change.len() as u32).to_be_bytes());
+        out.splice(body..body, change);
+    }
+    Ok(out)
+}
+
 /// The MIDI as fluidsynth can read it: None if it already can, the bytes
 /// with every [`LongDelta`] written as a zero if each one only comes
 /// before an end-of-track, and an error naming the first other one.
@@ -784,7 +832,7 @@ mod tests {
                 ends: vec![96],
                 loop_tick: None,
                 first: Some((3, Mark::Note)),
-                long_deltas: vec![],
+                ..Default::default()
             }
         );
         let l = m.rm2k_loop();
@@ -898,6 +946,61 @@ mod tests {
         let m = parse(&long, "t.mid").unwrap();
         assert_eq!(m.rm2k_loop().end, 0.5);
         assert!(for_fluidsynth(&long, &m).is_err());
+    }
+
+    /// At 150 everything comes two thirds as late, the tempo change in the
+    /// middle too, and the notes are the same: faster and not higher.
+    #[test]
+    fn a_midi_at_another_tempo_keeps_its_notes_and_scales_its_clock() {
+        let data = midi(&[
+            (0, &[0xFF, 0x51, 3, 0x09, 0x27, 0xC0]), // 600000 us
+            (96, &[0x90, 60, 100]),
+            (96, &[0xFF, 0x51, 3, 0x04, 0x93, 0xE0]), // 300000 us
+            (96, &[0x80, 60, 0]),
+        ]);
+        let whole = parse(&data, "t.mid").unwrap();
+        assert!((whole.rm2k_loop().end - 1.5).abs() < 1e-9);
+        for (tempo, end) in [(150, 1.0), (50, 3.0)] {
+            let scaled = at_tempo(&data, &whole, tempo).unwrap();
+            let m = parse(&scaled, "t.mid").unwrap();
+            assert!((m.rm2k_loop().end - end).abs() < 1e-5, "{tempo}");
+            assert_eq!(m.notes, whole.notes);
+            assert_eq!(scaled.len(), data.len());
+        }
+    }
+
+    /// A song that sets no tempo, or not at its start, plays at 120 until it
+    /// does: that is written into it to be scaled.
+    #[test]
+    fn a_midi_that_sets_no_tempo_gets_one() {
+        let data = midi(&[(0, &[0x90, 60, 100]), (96, &[0x80, 60, 0])]);
+        let scaled = at_tempo(&data, &parse(&data, "t.mid").unwrap(), 125).unwrap();
+        let m = parse(&scaled, "t.mid").unwrap();
+        assert_eq!(m.tempos, [(0, 400_000)]);
+        assert_eq!(m.notes.len(), 1);
+        assert!((m.rm2k_loop().end - 0.4).abs() < 1e-9);
+
+        let late = midi(&[
+            (0, &[0x90, 60, 100]),
+            (96, &[0xFF, 0x51, 3, 0x04, 0x93, 0xE0]), // 300000 us
+            (96, &[0x80, 60, 0]),
+        ]);
+        let scaled = at_tempo(&late, &parse(&late, "t.mid").unwrap(), 50).unwrap();
+        let m = parse(&scaled, "t.mid").unwrap();
+        assert_eq!(m.tempos, [(0, 1_000_000), (96, 600_000)]);
+    }
+
+    /// A beat of 16.7 seconds is the slowest a MIDI can say.
+    #[test]
+    fn a_tempo_too_slow_to_write_is_refused() {
+        let data = midi(&[
+            (0, &[0xFF, 0x51, 3, 0xA0, 0, 0]),
+            (0, &[0x90, 60, 100]),
+            (96, &[0x80, 60, 0]),
+        ]);
+        let m = parse(&data, "t.mid").unwrap();
+        assert!(at_tempo(&data, &m, 50).is_err());
+        assert!(at_tempo(&data, &m, 150).is_ok());
     }
 
     #[test]

@@ -4,8 +4,8 @@
 ;
 ; The MSU-1 is not console hardware: it is an extension supported by the FX
 ; Pak Pro and the emulators, with the music in PCM files next to the ROM. When
-; the song being started has a track —`song_msu`, emitted by the converter—,
-; the SPC700 goes quiet and the track plays; sound effects stay on the SPC700
+; the song being started has a track —`song_msu`, emitted by the converter;
+; one per tempo, see `msu_track_pick`—, the SPC700 goes quiet and the track plays; sound effects stay on the SPC700
 ; as always. Without an MSU-1 nothing changes: the signature is not there and
 ; everything keeps coming out of the SPC700.
 ;
@@ -159,9 +159,8 @@ ready:
     tax
     sep #$20
 .a8
-    lda f:song_msu, x            ; outside bank 0, like `song_lo`
-    cmp #$FF
-    beq no
+    jsl f:msu_track_pick        ; Y the track, by `BGM_NOW`'s tempo
+    bcs no
     ; **Before writing the track, wait for the MSU-1 to be free.** With
     ; `AUDIO_BUSY` set the hardware ignores writes to the audio registers —in
     ; bsnes it shows in `writeIO`, `case 0x2007: if(io.audioBusy) break;`—,
@@ -170,15 +169,12 @@ ready:
     ; tracks requested 1.8 s apart —the title's and the opening's—, and without
     ; a title screen the first one is the only one.
     ;
-    ; The track is kept in Y meanwhile: the wait uses X. The song goes on the
+    ; The track stays in Y meanwhile: the wait uses X. The song goes on the
     ; stack, to record it if the track fails.
     phx
-    tay
     jsr msu_wait
     bcs fails                   ; still busy: let the SPC700 play
-    tya
-    sta MSU_TRACK
-    stz MSU_TRACK + 1
+    sty MSU_TRACK               ; both bytes: the second is what opens it
     jsr msu_wait                ; and now, for it to finish opening it
     bcs fails
     lda MSU_STATE

@@ -20,9 +20,10 @@ use crate::fail::{Bad, Result};
 use crate::game::Game;
 use crate::relief::Loss;
 use crate::samples::SoundFontSamples;
+use crate::tempos::{self, Asks};
 use crate::{compile as compiler, emit, job, msu, msu_data, stream, versions};
 use ditto::dump::Dump;
-use ditto::schema::{EventCommandCode, System};
+use ditto::schema::{EventCommandCode, System, TreeMapMapType};
 use rm2k_project::{outln, suite, Project};
 use rm2k_rules::tree::Tree;
 use rm2k_snes_bytecode::level::Level;
@@ -144,6 +145,7 @@ pub fn compile(
                 Ok(json!({
                     "name": t.name,
                     "track": t.track,
+                    "tracks": emit::tracks_json(t),
                     "samples": t.samples()?,
                     "seconds": t.seconds,
                     "stream": t.stream.len(),
@@ -264,8 +266,11 @@ pub fn compile(
 /// `ChangeSystemBGM` is accepted undone, so its songs do not play yet; they
 /// are counted anyway so that doing it does not renumber the tracks of a game
 /// whose `Music/` does not fit in the byte: see `Game::track_numbers`.
-fn named_songs(dump: &Dump) -> Result<BTreeSet<String>> {
-    fn walk(v: &Value, out: &mut BTreeSet<String>) {
+///
+/// And at which tempo each of those commands asks for its song, which is
+/// what the MSU-1 tracks are built at: see [`tempos`].
+fn named_songs(dump: &Dump) -> Result<(BTreeSet<String>, Asks)> {
+    fn walk(v: &Value, out: &mut BTreeSet<String>, asks: &mut Asks) {
         match v {
             Value::Object(o) => {
                 let code = o
@@ -277,6 +282,22 @@ fn named_songs(dump: &Dump) -> Result<BTreeSet<String>> {
                 ) {
                     if let Some(name) = o.get("string").and_then(Value::as_str) {
                         out.insert(name.to_string());
+                        // `PlayBGM`'s parameters are `[fade-in, volume,
+                        // tempo, balance]`, and `ChangeSystemBGM`'s the same
+                        // after the slot. Of those, only the ones the ROM
+                        // plays: the battle's, the victory's and the Game
+                        // Over's.
+                        let at = |i: usize| {
+                            let all = o.get("parameters").and_then(Value::as_array);
+                            all.and_then(|p| p.get(i)).and_then(Value::as_i64)
+                        };
+                        let tempo = match code {
+                            Some(EventCommandCode::PlayBGM) => Some(at(2)),
+                            _ => matches!(at(0).unwrap_or(0), 0 | 1 | 6).then(|| at(3)),
+                        };
+                        if let Some(tempo) = tempo {
+                            tempos::ask(asks, name, tempo.unwrap_or(100));
+                        }
                     }
                 }
                 // The tree's nodes: `music` is the song a map plays.
@@ -287,28 +308,62 @@ fn named_songs(dump: &Dump) -> Result<BTreeSet<String>> {
                 {
                     out.insert(name.to_string());
                 }
-                o.values().for_each(|x| walk(x, out));
+                o.values().for_each(|x| walk(x, out, asks));
             }
-            Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
+            Value::Array(a) => a.iter().for_each(|x| walk(x, out, asks)),
             _ => {}
         }
     }
     let answer = |e: ditto::lcf::Error| Bad::new(e.0);
     let mut out = BTreeSet::new();
+    let mut asks = Asks::new();
     for path in dump.map_files().map_err(answer)? {
         let text = std::fs::read_to_string(&path)
             .map_err(|e| Bad::new(format!("{}: {e}", path.display())))?;
         let map: Value = serde_json::from_str(&text)
             .map_err(|e| Bad::new(format!("{}: {e}", path.display())))?;
-        walk(&map, &mut out);
+        walk(&map, &mut out, &mut asks);
     }
     for section in ["commonevents", "troops"] {
-        walk(&dump.section::<Value>(section).map_err(answer)?, &mut out);
+        walk(
+            &dump.section::<Value>(section).map_err(answer)?,
+            &mut out,
+            &mut asks,
+        );
     }
     let tree =
         serde_json::to_value(dump.tree().map_err(answer)?).map_err(|e| Bad::new(e.to_string()))?;
-    walk(&tree, &mut out);
-    Ok(out)
+    walk(&tree, &mut out, &mut asks);
+    Ok((out, asks))
+}
+
+/// What asks for a song besides the commands [`named_songs`] finds: each
+/// map's own, and the songs the `System` gives the screens the ROM has. The
+/// vehicles' are not here, because the ROM has none.
+///
+/// **The Game Over's is asked for at 100** whatever the `System` says, which
+/// is how the ROM plays it: `bgm_level_reset`, in the runtime's
+/// `bgm_level.s`.
+fn other_asks(dump: &Dump, tree: &Tree, system: &System, asks: &mut Asks) -> Result<()> {
+    let answer = |e: ditto::lcf::Error| Bad::new(e.0);
+    for node in &dump.tree().map_err(answer)?.maps {
+        if let Some(music) = tree
+            .music(node.id)
+            .filter(|_| node.r#type == TreeMapMapType::Map)
+        {
+            tempos::ask(asks, &music.name, music.tempo.into());
+        }
+    }
+    for music in [
+        &system.title_music,
+        &system.battle_music,
+        &system.battle_end_music,
+        &system.inn_music,
+    ] {
+        tempos::ask(asks, &music.name, music.tempo.into());
+    }
+    tempos::ask(asks, &system.gameover_music.name, 100);
+    Ok(())
 }
 
 /// The game's four bytes for the `.msu`: `[rom] msu_data_signature`.
@@ -414,7 +469,8 @@ pub fn cartridge(flags: &Flags, request: &Request) -> Result<Answer> {
 
     // And every song the game names anywhere, for the same numbering: see
     // `Game::track_numbers`.
-    let named_songs = named_songs(&dump)?;
+    let (named_songs, mut song_tempos) = named_songs(&dump)?;
+    other_asks(&dump, &tree, &system, &mut song_tempos)?;
 
     let maps = request.maps.clone();
     let start = request.start;
@@ -463,6 +519,7 @@ pub fn cartridge(flags: &Flags, request: &Request) -> Result<Answer> {
         not_given: cartridge::never_happen(project.list(&["music", "jumps_that_never_happen"])?)?,
         system_songs: system_songs.into_iter().collect(),
         named_songs: named_songs.into_iter().collect(),
+        song_tempos,
         decompress_frames: request.decompress_frames,
         msu_samples: request.msu_samples,
         msu_versions: request.msu_versions || game.samples_per_package_in_msu()?,
@@ -708,9 +765,16 @@ mod named_songs_tests {
     use super::*;
     use ditto::file::Document;
     use ditto::schema::{
-        CommonEvent, Database, Event, EventCommand, EventPage, Map as LcfMap, MapInfo, Music,
-        TreeMap, Troop, TroopPage,
+        CommonEvent, Database, Event, EventCommand, EventPage, Map as LcfMap, MapInfo,
+        MapInfoMusicType, Music, TreeMap, Troop, TroopPage,
     };
+
+    fn with(code: EventCommandCode, song: &str, parameters: &[i32]) -> EventCommand {
+        EventCommand {
+            parameters: parameters.to_vec(),
+            ..command(code, song)
+        }
+    }
 
     fn command(code: EventCommandCode, song: &str) -> EventCommand {
         EventCommand {
@@ -743,9 +807,33 @@ mod named_songs_tests {
         let data = Database {
             commonevents: vec![CommonEvent {
                 id: 1,
-                event_commands: vec![command(EventCommandCode::ChangeSystemBGM, "system")],
+                event_commands: vec![
+                    with(
+                        EventCommandCode::ChangeSystemBGM,
+                        "system",
+                        &[1, 0, 100, 70, 50],
+                    ),
+                    with(
+                        EventCommandCode::ChangeSystemBGM,
+                        "system",
+                        &[3, 0, 100, 90, 50],
+                    ),
+                ],
                 ..Default::default()
             }],
+            system: System {
+                title_music: Music {
+                    name: "title".into(),
+                    tempo: 80,
+                    ..Default::default()
+                },
+                gameover_music: Music {
+                    name: "over".into(),
+                    tempo: 150,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
             troops: vec![Troop {
                 id: 1,
                 pages: vec![TroopPage {
@@ -774,12 +862,26 @@ mod named_songs_tests {
                     id: 1,
                     music: Music {
                         name: "tree".into(),
+                        tempo: 120,
                         ..Default::default()
                     },
+                    r#type: TreeMapMapType::Map,
+                    music_type: MapInfoMusicType::Specific,
+                    ..Default::default()
+                },
+                MapInfo {
+                    id: 2,
+                    music: Music {
+                        name: "tree".into(),
+                        tempo: 140,
+                        ..Default::default()
+                    },
+                    r#type: TreeMapMapType::Map,
+                    music_type: MapInfoMusicType::Event,
                     ..Default::default()
                 },
             ],
-            tree_order: vec![0, 1],
+            tree_order: vec![0, 1, 2],
             ..Default::default()
         };
         write(
@@ -799,7 +901,8 @@ mod named_songs_tests {
                 pages: vec![EventPage {
                     id: 1,
                     event_commands: vec![
-                        command(EventCommandCode::PlayBGM, "map"),
+                        with(EventCommandCode::PlayBGM, "map", &[0, 100, 130, 50]),
+                        with(EventCommandCode::PlayBGM, "Map", &[0, 100, 60, 50]),
                         command(EventCommandCode::ShowMessage, "not a song"),
                     ],
                     ..Default::default()
@@ -818,11 +921,34 @@ mod named_songs_tests {
         let resolved = dir.join("resolved");
         ditto::dump::unpack(&game, &resolved).unwrap();
 
-        let songs = named_songs(&Dump::open(&resolved).unwrap()).unwrap();
+        let dump = Dump::open(&resolved).unwrap();
+        let (songs, mut asks) = named_songs(&dump).unwrap();
+        let system: System = dump.section("system").unwrap();
+        let tree = Tree::from(&dump.tree().unwrap());
+        other_asks(&dump, &tree, &system, &mut asks).unwrap();
         std::fs::remove_dir_all(&dir).ok();
         assert_eq!(
             songs.into_iter().collect::<Vec<_>>(),
-            ["map", "system", "tree", "troop"]
+            ["Map", "map", "system", "tree", "troop"]
+        );
+        // The tempo each one asks at, and how many do: a command without
+        // its parameters is the editor's, a slot the ROM has no song for
+        // asks for nothing, a map that leaves its music to an event neither
+        // —map 2's `tree` is a leftover—, and the Game Over's is at 100.
+        asks.remove("(off)");
+        let of = |tempos: &[(i64, usize)]| tempos.iter().copied().collect::<BTreeMap<_, _>>();
+        assert_eq!(
+            asks,
+            [
+                ("map", of(&[(60, 1), (130, 1)])),
+                ("over", of(&[(100, 1)])),
+                ("system", of(&[(70, 1)])),
+                ("title", of(&[(80, 1)])),
+                ("tree", of(&[(120, 1)])),
+                ("troop", of(&[(100, 1)])),
+            ]
+            .map(|(song, asked)| (song.to_string(), asked))
+            .into()
         );
     }
 }

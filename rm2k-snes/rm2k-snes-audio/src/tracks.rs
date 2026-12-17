@@ -31,6 +31,14 @@
 //! replacements directory has a `<song>.mp3`, `.ogg`, `.flac` or `.wav`,
 //! the track is that audio, decoded with `ffmpeg`.
 //!
+//! **A song has a track at each tempo the game asks for**, three at most
+//! —`tempos.rs` says which—, because the MSU-1 plays at one rate. A MIDI's
+//! is rendered faster or slower at the same pitch, and a recording's is
+//! resampled, so faster is higher: RM2k does each its own way, and
+//! easyrpg-player with it —the MIDI's clock in `audio_decoder_midi.cpp`,
+//! everything else through `audio_resampler.cpp`, whose ratio is the rate
+//! times `pitch / 100`—.
+//!
 //! **A track that already exists is not rendered again.** What it depends
 //! on —the MIDI, the SoundFont, the synthesizer and how it is normalized—
 //! goes into a key, see [`Tracks::midi_key`], and what the disk cache keeps
@@ -213,9 +221,18 @@ pub fn followed_link(path: &Path) -> Option<PathBuf> {
     here.is_file().then_some(here)
 }
 
-/// [(name, number)] of the cartridge's songs that have a track, in order of
-/// number: from the `music.json` next to the ROM.
-pub fn cartridge_tracks(rom: &Path) -> Result<Vec<(String, i64)>> {
+/// One track to make: the song's name, the N of its `<rom>-N.pcm` and the
+/// tempo it plays at.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wanted {
+    pub name: String,
+    pub number: i64,
+    pub tempo: i64,
+}
+
+/// The tracks of the cartridge's songs, in order of number: from the
+/// `music.json` next to the ROM.
+pub fn cartridge_tracks(rom: &Path) -> Result<Vec<Wanted>> {
     let rom = rm2k_project::absolute(rom);
     let path = rom.parent().unwrap_or(Path::new("/")).join("music.json");
     let text = std::fs::read_to_string(&path).map_err(|_| {
@@ -233,12 +250,26 @@ pub fn cartridge_tracks(rom: &Path) -> Result<Vec<(String, i64)>> {
     // The last one with a number wins, as in a dict.
     let mut by_number = BTreeMap::new();
     for t in songs {
-        if let Some(n) = t["track"].as_i64().filter(|&n| n != 0) {
-            let name = t["name"].as_str().unwrap_or_default().to_string();
-            by_number.insert(n, name);
+        let name = t["name"].as_str().unwrap_or_default();
+        for track in t["tracks"].as_array().into_iter().flatten() {
+            let (Some(number), Some(tempo)) = (track["track"].as_i64(), track["tempo"].as_i64())
+            else {
+                return Err(Bad::new(format!(
+                    "{}: {name}'s tracks are not a number and a tempo each",
+                    path.display()
+                )));
+            };
+            by_number.insert(
+                number,
+                Wanted {
+                    name: name.to_string(),
+                    number,
+                    tempo,
+                },
+            );
         }
     }
-    Ok(by_number.into_iter().map(|(n, name)| (name, n)).collect())
+    Ok(by_number.into_values().collect())
 }
 
 /// A WAV's samples, if it is 16-bit stereo at 44100: the channels
@@ -442,7 +473,7 @@ impl Tracks {
     /// sample, only the file name.
     /// The SoundFont goes in by content and not by path: a bank can change
     /// without changing its name.
-    pub fn midi_key(&self, midi: &Path) -> Result<String> {
+    pub fn midi_key(&self, midi: &Path, tempo: i64) -> Result<String> {
         let own = self.once(&self.own, own_version)?;
         let synth = self.once(&self.fluidsynth, || {
             program_fingerprint(
@@ -461,13 +492,14 @@ impl Tracks {
             synth.as_bytes(),
             font.as_bytes(),
             scaling.as_bytes(),
+            &tempo.to_le_bytes(),
             &raw,
         ]))
     }
 
     /// The same, for a track that comes from an audio file: a replacement,
     /// or a song that in the game is a WAV.
-    pub fn audio_key(&self, audio: &Path) -> Result<String> {
+    pub fn audio_key(&self, audio: &Path, tempo: i64) -> Result<String> {
         let own = self.once(&self.own, own_version)?;
         let decoder = self.once(&self.ffmpeg, || {
             program_fingerprint(
@@ -482,6 +514,7 @@ impl Tracks {
             own.as_bytes(),
             decoder.as_bytes(),
             scaling.as_bytes(),
+            &tempo.to_le_bytes(),
             &raw,
         ]))
     }
@@ -510,7 +543,13 @@ impl Tracks {
     }
 
     /// One track: `<base>-<number>.pcm`.
-    pub fn one(&self, base: &str, name: &str, number: i64) -> Result<Outcome> {
+    pub fn one(&self, base: &str, wanted: &Wanted) -> Result<Outcome> {
+        let Wanted {
+            name,
+            number,
+            tempo,
+        } = wanted;
+        let tempo = *tempo;
         let out_path = PathBuf::from(format!("{base}-{number}.pcm"));
         let mut audio = replacement(self.replacements.as_deref(), name);
         let mut midi = None;
@@ -526,8 +565,8 @@ impl Tracks {
             }
         }
         let key = match (&audio, &midi) {
-            (Some(a), _) => self.audio_key(a)?,
-            (None, Some(m)) => self.midi_key(m)?,
+            (Some(a), _) => self.audio_key(a, tempo)?,
+            (None, Some(m)) => self.midi_key(m, tempo)?,
             (None, None) => unreachable!(),
         };
         // The track that is already there, if this same program wrote it
@@ -557,12 +596,25 @@ impl Tracks {
         let mut warnings = Vec::new();
         let mut cut = None;
         match (&audio, &midi) {
-            (Some(a), _) => decode(a, &tmp_wav)?,
+            (Some(a), _) => decode(a, &tmp_wav, tempo)?,
             (None, Some(m)) => {
-                let data = std::fs::read(m).map_err(|e| io(m, e))?;
+                let mut data = std::fs::read(m).map_err(|e| io(m, e))?;
                 let mut source = m.clone();
                 let tmp_mid = PathBuf::from(format!("{}.mid", out_path.display()));
-                match midi::parse(&data, &m.display().to_string()) {
+                let shown = m.display().to_string();
+                let mut parsed = midi::parse(&data, &shown);
+                if let (Ok(as_written), true) = (&parsed, tempo != 100) {
+                    match midi::at_tempo(&data, as_written, tempo) {
+                        Ok(scaled) => {
+                            std::fs::write(&tmp_mid, &scaled).map_err(|e| io(&tmp_mid, e))?;
+                            source = tmp_mid.clone();
+                            parsed = midi::parse(&scaled, &shown);
+                            data = scaled;
+                        }
+                        Err(why) => warnings.push(format!("{shown}: {why}: rendered at tempo 100")),
+                    }
+                }
+                match parsed {
                     Err(e) => warnings.push(format!("{e}: the whole render, looping at 0")),
                     Ok(parsed) => {
                         match midi::for_fluidsynth(&data, &parsed) {
@@ -642,15 +694,15 @@ impl Tracks {
             .map(|w| format!("\n  warning: {w}"))
             .collect();
         Ok(Outcome::Made(format!(
-            "track {number}: {name:<22} {:6.1} s{looped}, {} MB, normalized x{scale:.2} -> {}{from}{warned}",
+            "track {number}: {name:<22} at {tempo:3} {:6.1} s{looped}, {} MB, normalized x{scale:.2} -> {}{from}{warned}",
             frames as f64 / 44100.0,
             bytes.len() >> 20,
             out_path.display()
         )))
     }
 
-    /// Leaves next to `rom` the `.msu` and one track per song of the
-    /// cartridge, and deletes the ones that no longer belong to any song.
+    /// Leaves next to `rom` the `.msu` and the tracks of the cartridge's
+    /// songs, and deletes the ones that no longer belong to any song.
     /// Each line goes to `print` in order, as it is known; `verbose` false
     /// leaves out the tracks that were already there. Returns how many it
     /// made and how many were already there.
@@ -673,7 +725,7 @@ impl Tracks {
             .map_err(|e| io(&msu, e))?;
 
         let tracks = cartridge_tracks(rom)?;
-        let numbers: std::collections::BTreeSet<i64> = tracks.iter().map(|&(_, n)| n).collect();
+        let numbers: std::collections::BTreeSet<i64> = tracks.iter().map(|t| t.number).collect();
         let base_path = Path::new(&base);
         let dir = match base_path.parent() {
             Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
@@ -737,10 +789,10 @@ impl Tracks {
                         *n += 1;
                         i
                     };
-                    let Some((name, number)) = tracks.get(i) else {
+                    let Some(wanted) = tracks.get(i) else {
                         break;
                     };
-                    if tx.send((i, self.one(base, name, *number))).is_err() {
+                    if tx.send((i, self.one(base, wanted))).is_err() {
                         break;
                     }
                 });
@@ -751,7 +803,11 @@ impl Tracks {
             for (i, outcome) in rx {
                 pending.insert(i, outcome);
                 while let Some(outcome) = pending.remove(&at) {
-                    let (name, number) = &tracks[at];
+                    let Wanted {
+                        name,
+                        number,
+                        tempo,
+                    } = &tracks[at];
                     at += 1;
                     if first_error.is_some() {
                         continue;
@@ -760,7 +816,7 @@ impl Tracks {
                         Ok(Outcome::Already) => {
                             already += 1;
                             if verbose {
-                                print(&format!("track {number}: {name:<22} already there -> {base}-{number}.pcm"));
+                                print(&format!("track {number}: {name:<22} at {tempo:3} already there -> {base}-{number}.pcm"));
                             }
                         }
                         Ok(Outcome::Made(line)) => {
@@ -784,11 +840,20 @@ impl Tracks {
     }
 }
 
-/// An audio file to 44.1 kHz 16-bit stereo WAV, with ffmpeg.
-fn decode(audio: &Path, out: &Path) -> Result<()> {
-    let status = Command::new("ffmpeg")
-        .args(["-loglevel", "error", "-y", "-i"])
-        .arg(audio)
+/// An audio file to 44.1 kHz 16-bit stereo WAV, with ffmpeg, at RM2k's
+/// `tempo`: resampled, so at 150 it is half as fast again and higher by as
+/// much. At 44.1 kHz first, so that the rate it is taken to have —a whole
+/// number for every tempo— does not depend on the file's.
+fn decode(audio: &Path, out: &Path, tempo: i64) -> Result<()> {
+    let mut command = Command::new("ffmpeg");
+    command.args(["-loglevel", "error", "-y", "-i"]).arg(audio);
+    if tempo != 100 {
+        command.args([
+            "-af",
+            &format!("aresample=44100,asetrate={},aresample=44100", 441 * tempo),
+        ]);
+    }
+    let status = command
         .args(["-ar", "44100", "-ac", "2", "-c:a", "pcm_s16le"])
         .arg(out)
         .status()
@@ -945,12 +1010,17 @@ mod tests {
             )
         };
         let base = |dir: &str| root.join(dir).join("game").display().to_string();
+        let song = Wanted {
+            name: "Song".into(),
+            number: 1,
+            tempo: 100,
+        };
         assert!(matches!(
-            tracks().one(&base("one"), "Song", 1).unwrap(),
+            tracks().one(&base("one"), &song).unwrap(),
             Outcome::Made(_)
         ));
         assert!(matches!(
-            tracks().one(&base("two"), "Song", 1).unwrap(),
+            tracks().one(&base("two"), &song).unwrap(),
             Outcome::Already
         ));
         let one = std::fs::read(root.join("one").join("game-1.pcm")).unwrap();
@@ -959,6 +1029,69 @@ mod tests {
             one
         );
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A recording at tempo 150 is two thirds as long and half as high
+    /// again, and at 50 twice as long and an octave lower: resampled, as
+    /// RM2k does, and not stretched.
+    #[test]
+    fn a_recording_at_another_tempo_is_resampled() {
+        let root =
+            std::env::temp_dir().join(format!("rm2k-snes-audio-resampled-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        // A second of a 441 Hz square wave: 100 frames per cycle.
+        let mut song = wav(44100);
+        let body = song.len() - 44100 * 4;
+        for (frame, pair) in song[body..].chunks_exact_mut(4).enumerate() {
+            let v: i16 = if frame % 100 < 50 { 8000 } else { -8000 };
+            pair[..2].copy_from_slice(&v.to_le_bytes());
+            pair[2..].copy_from_slice(&v.to_le_bytes());
+        }
+        let source = root.join("song.wav");
+        std::fs::write(&source, song).unwrap();
+        for (tempo, frames, cycles) in [(100, 44100, 441), (150, 29400, 441), (50, 88200, 441)] {
+            let out = root.join(format!("{tempo}.wav"));
+            decode(&source, &out, tempo).expect("ffmpeg has to be on the PATH");
+            let (samples, length) = read_wav(&out).unwrap();
+            assert!(
+                length.abs_diff(frames) <= 32,
+                "at {tempo} it lasts {length} frames, and not {frames}"
+            );
+            // The same cycles in another time is another pitch.
+            let left: Vec<i16> = samples.iter().step_by(2).copied().collect();
+            let rises = left.windows(2).filter(|w| w[0] < 0 && w[1] >= 0).count();
+            assert!(
+                rises.abs_diff(cycles) <= 2,
+                "at {tempo} it goes round {rises} times, and not {cycles}"
+            );
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Every tempo of a song is a file to make, and a song with nothing to
+    /// come from, none.
+    #[test]
+    fn a_song_gives_one_track_per_tempo() {
+        let root =
+            std::env::temp_dir().join(format!("rm2k-snes-audio-per-tempo-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            root.join("music.json"),
+            r#"{"songs": [
+                {"name": "b", "track": 2, "tracks": [{"tempo": 80, "track": 7}, {"tempo": 110, "track": 2}]},
+                {"name": "", "track": null, "tracks": []},
+                {"name": "a", "track": 1, "tracks": [{"tempo": 130, "track": 1}]}]}"#,
+        )
+        .unwrap();
+        let made = cartridge_tracks(&root.join("game.sfc")).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        let of = |name: &str, number, tempo| Wanted {
+            name: name.into(),
+            number,
+            tempo,
+        };
+        assert_eq!(made, [of("a", 1, 130), of("b", 2, 110), of("b", 7, 80)]);
     }
 
     #[test]
