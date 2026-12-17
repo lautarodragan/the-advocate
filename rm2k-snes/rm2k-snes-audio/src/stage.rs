@@ -931,21 +931,21 @@ mod named_songs_tests {
             songs.into_iter().collect::<Vec<_>>(),
             ["Map", "map", "system", "tree", "troop"]
         );
-        // The tempo each one asks at, and how many do: a command without
+        // The tempo each one asks at: a command without
         // its parameters is the editor's, a slot the ROM has no song for
         // asks for nothing, a map that leaves its music to an event neither
         // —map 2's `tree` is a leftover—, and the Game Over's is at 100.
         asks.remove("(off)");
-        let of = |tempos: &[(i64, usize)]| tempos.iter().copied().collect::<BTreeMap<_, _>>();
+        let of = |tempos: &[i64]| tempos.iter().copied().collect::<BTreeSet<_>>();
         assert_eq!(
             asks,
             [
-                ("map", of(&[(60, 1), (130, 1)])),
-                ("over", of(&[(100, 1)])),
-                ("system", of(&[(70, 1)])),
-                ("title", of(&[(80, 1)])),
-                ("tree", of(&[(120, 1)])),
-                ("troop", of(&[(100, 1)])),
+                ("map", of(&[60, 130])),
+                ("over", of(&[100])),
+                ("system", of(&[70])),
+                ("title", of(&[80])),
+                ("tree", of(&[120])),
+                ("troop", of(&[100])),
             ]
             .map(|(song, asked)| (song.to_string(), asked))
             .into()

@@ -31,8 +31,8 @@
 //! replacements directory has a `<song>.mp3`, `.ogg`, `.flac` or `.wav`,
 //! the track is that audio, decoded with `ffmpeg`.
 //!
-//! **A song has a track at each tempo the game asks for**, three at most
-//! —`tempos.rs` says which—, because the MSU-1 plays at one rate. A MIDI's
+//! **A song has a track at each tempo the game asks for**
+//! —`tempos.rs`—, because the MSU-1 plays at one rate. A MIDI's
 //! is rendered faster or slower at the same pitch, and a recording's is
 //! resampled, so faster is higher: RM2k does each its own way, and
 //! easyrpg-player with it —the MIDI's clock in `audio_decoder_midi.cpp`,

@@ -10,8 +10,8 @@
 //!                       ceiling: for the tests
 //!   system_songs        the songs the database's `System` names
 //!   named_songs         every song the game's events and maps name
-//!   song_tempos         {song: {tempo: how many ask for it}}, for its MSU-1
-//!                       tracks
+//!   song_tempos         {song: [tempo]}, what the game asks for each at, for
+//!                       its MSU-1 tracks
 //!   emit                {packages, boot, title, title_level, game_over,
 //!                       map_song, map_level, sounds, start,
 //!                       decompress_frames, msu_samples}: what goes into

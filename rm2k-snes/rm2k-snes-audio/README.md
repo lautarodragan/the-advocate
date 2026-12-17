@@ -130,8 +130,8 @@ variable they are skipped with a message.
   the mix.
 * **The MSU-1 tracks**, `Tracks` in `src/tracks.rs`, which `advocate
   build` calls after building `release`: one `<rom>-N.pcm` per song of the
-  cartridge and tempo the game asks for it at, three at most —which ones,
-  in `src/tempos.rs`—, rendered from its MIDI with `fluidsynth` and the same
+  cartridge and tempo the game asks for it at —`src/tempos.rs`, which also
+  says when a song has many—, rendered from its MIDI with `fluidsynth` and the same
   SoundFont —or decoded with `ffmpeg`, from a replacement or a WAV—, and
   normalized. Both programs are looked up on the PATH. A track made from
   the same sources is not made again: the disk cache keeps the sha256 of

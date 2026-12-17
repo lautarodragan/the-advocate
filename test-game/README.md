@@ -1119,9 +1119,8 @@ And the gate, map 110:
 
 And the rehearsal, map 150:
 
-    test_msu_tempos.py  with MSU-1, a song starts the track nearest to the
-                        tempo it is asked at —three of the five it is asked
-                        at have one—, another tempo does not start it over,
+    test_msu_tempos.py  with MSU-1, a song starts the track at the tempo it
+                        is asked for at, another tempo does not start it over,
                         and it comes back from a battle, a memorized song,
                         the inn and a save at the tempo last asked for
 

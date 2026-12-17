@@ -35,8 +35,7 @@
 ; `song_gain_scale`, and the step is how many music frames `music_tempo` runs
 ; per video frame. With MSU-1 the gain is the track's volume, and **the tempo
 ; picks the track when the song starts**: a track plays at one speed, so a
-; song has one per tempo the game asks for, three at most, and gets the
-; nearest —`msu_track_pick`—. A song already playing keeps its track: going
+; song has one per tempo the game asks for —`msu_track_pick`—. A song already playing keeps its track: going
 ; to another would start it over, which RM2k does not do, so a `PlayBGM` that
 ; only changes its tempo changes `BGM_NOW` and nothing that is heard, until
 ; the song starts again from a battle, an inn or a save.
@@ -241,9 +240,10 @@ ready:
 ; By `song_msu`, unless the song has tracks at several tempos. Those have
 ; rows in `song_msu_tempos`, one per track from the slowest: the song, the
 ; first step that is no longer the track's, and the track, five bytes; the
-; last one's step is past any there is, and an $FF ends the table. Which
-; tempos a song gets, and how the ones without a track of their own fall to
-; the nearest, is decided in rm2k-snes-audio's tempos.rs.
+; last one's step is past any there is, and an $FF ends the table. Every
+; tempo the game asks for has its row; one without it, which only a save
+; made with another build brings, falls to the nearest. rm2k-snes-audio's
+; tempos.rs writes them.
 ;
 ; `BGM_NOW` is already the level of the song that starts: `bgm_level_set`
 ; runs before every start. Keeps X.

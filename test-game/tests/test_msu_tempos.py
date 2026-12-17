@@ -2,7 +2,7 @@
 one it goes on with.
 
 A track plays at one speed, so a song has one at each tempo the game asks
-for, three at most, and the ROM picks the nearest when the song **starts**:
+for, and the ROM picks it when the song **starts**:
 `msu_track_pick` in runtime/bgm_level.s. A `PlayBGM` of the song already
 playing changes its tempo and nothing that is heard, because another track
 would start it over, and RM2k does not; the tempo counts the next time it
@@ -10,7 +10,7 @@ starts.
 
 On the rehearsal, map 150, whose own song is `Estro6-1` at 130. The shed's
 flautist asks for it at 100, and the conductor, right below the landing, at
-60, 70 and 150: five tempos, and tracks at 60, 100 and 130. On the left the
+60, 70 and 150: five tempos and five tracks. On the left the
 page-turner remembers the song, fades it out and plays what he remembers,
 or offers a night for the one coin he gives; on the right a pest's Wisp has
 1 HP; and behind, a save point.
@@ -18,7 +18,7 @@ or offers a night for the one coin he gives; on the right a pest's Wisp has
 **Which track plays is heard, on both cores**, and bsnes' log of the
 MSU-1's accesses is not on snes9x. So the card's tracks of `Estro6-1` are
 not the build's but tones: each starts with a second of one tone, the same
-in the three, and goes on with another of its own. The first says that the
+in all of them, and goes on with another of its own. The first says that the
 song started over, and the second which track it is. That the build's own
 are the song at those tempos is the last test here, and the crate's in
 `tempos.rs`, `midi.rs` and `tracks.rs`.
@@ -49,7 +49,7 @@ INSIST = 6
 # The tone every track starts with, and each one's own, in Hz: far apart,
 # and none a multiple of another.
 START = 3100
-TONES = {60: 700, 100: 1100, 130: 1700}
+TONES = {60: 700, 70: 900, 100: 1100, 130: 1700, 150: 2300}
 START_SECONDS = 1
 # How long is listened to at a time, in frames: 0.2 s tells 5 Hz apart.
 WINDOW = 12
@@ -70,7 +70,7 @@ def tone(seconds, hertz):
 
 
 def card_of_tones(directory):
-    """The build's card, with `Estro6-1`'s three tracks turned into tones."""
+    """The build's card, with `Estro6-1`'s tracks turned into tones."""
     sfc = card(directory)
     for tempo, number in tracks().items():
         path = "%s-%d.pcm" % (os.path.splitext(sfc)[0], number)
@@ -188,20 +188,20 @@ def test_another_tempo_does_not_start_the_song_over(tmp_path, core):
             assert goes_on(sess) == 130
 
 
-@pytest.mark.parametrize("option, nearest",
-                         [(LARGO, 60), (LENTO, 60), (PRESTO, 130)],
+@pytest.mark.parametrize("option, tempo",
+                         [(LARGO, 60), (LENTO, 70), (PRESTO, 150)],
                          ids=["largo-60", "lento-70", "presto-150"])
-def test_a_tempo_without_a_track_starts_the_nearest(tmp_path, core, option,
-                                                    nearest):
-    """After the conductor's `Silence`, the song starts again: at 60, which
-    has a track, and at 70 and 150, which were left out of the three."""
+def test_a_song_starts_the_track_at_the_tempo_asked_for(tmp_path, core,
+                                                        option, tempo):
+    """After the conductor's `Silence`, the song starts again at the tempo
+    he is asked for."""
     sess = at_the_rehearsal(tmp_path, core)
     settled(sess)
     ask(sess, SILENCE)
     sess.until("the fade's end", lambda: not far(sess, "MSU_PLAYING")[0], 300)
     sess.until_control()
     ask(sess, option)
-    assert starts(sess) == nearest
+    assert starts(sess) == tempo
 
 
 def test_back_from_a_battle_the_song_starts_at_the_tempo_it_had(tmp_path,
