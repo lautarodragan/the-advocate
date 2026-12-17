@@ -686,9 +686,8 @@ LOAD_COUNTED_AT: .res 1         ; and `boot_frames` when it counted the last
     jsr song_playing
     bcs goes_on
     pha
-    jsr msu_stop
     lda #$FF
-    jsr battle_bgm              ; silence: the voices release
+    jsr battle_bgm              ; silence: the track stops, the voices release
     pla
     rts
 goes_on:
