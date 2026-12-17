@@ -345,5 +345,81 @@
       {"code": "ShowMessage", "string": "Leave the game?"},
       {"code": "ControlSwitches", "parameters": [0, 2077, 2077, 1]}
     ]
+  },
+  {
+    "id": 210,
+    "name": "Leave?",
+    "trigger": "parallel",
+    "switch_flag": true,
+    "switch_id": 2090,
+    "event_commands": [
+      {"code": "ShowMessage", "string": "Leave the game?"},
+      {"code": "ShowChoice", "string": "Yes/No", "parameters": [2]},
+      {"code": "ShowChoiceOption", "string": "Yes", "parameters": [0]},
+      {"code": "ControlVars", "indent": 1, "parameters": [0, 2300, 2300, 0, 0, 1, 0]},
+      {"code": "END", "indent": 1},
+      {"code": "ShowChoiceOption", "string": "No", "parameters": [1]},
+      {"code": "ControlVars", "indent": 1, "parameters": [0, 2300, 2300, 0, 0, 2, 0]},
+      {"code": "END", "indent": 1},
+      {"code": "ShowChoiceEnd"},
+      {"code": "ControlSwitches", "parameters": [0, 2090, 2090, 1]}
+    ]
+  },
+  {
+    "id": 211,
+    "name": "What to drink",
+    "trigger": "parallel",
+    "switch_flag": true,
+    "switch_id": 2091,
+    "event_commands": [
+      {"code": "ShowChoice", "string": "Tea/Coffee/Water", "parameters": [5]},
+      {"code": "ShowChoiceOption", "string": "Tea", "parameters": [0]},
+      {"code": "ControlVars", "indent": 1, "parameters": [0, 2301, 2301, 0, 0, 1, 0]},
+      {"code": "END", "indent": 1},
+      {"code": "ShowChoiceOption", "string": "Coffee", "parameters": [1]},
+      {"code": "ControlVars", "indent": 1, "parameters": [0, 2301, 2301, 0, 0, 2, 0]},
+      {"code": "END", "indent": 1},
+      {"code": "ShowChoiceOption", "string": "Water", "parameters": [2]},
+      {"code": "ControlVars", "indent": 1, "parameters": [0, 2301, 2301, 0, 0, 3, 0]},
+      {"code": "END", "indent": 1},
+      {"code": "ShowChoiceOption", "string": "", "parameters": [4]},
+      {"code": "ControlVars", "indent": 1, "parameters": [0, 2301, 2301, 0, 0, 5, 0]},
+      {"code": "END", "indent": 1},
+      {"code": "ShowChoiceEnd"},
+      {"code": "ControlSwitches", "parameters": [0, 2091, 2091, 1]}
+    ]
+  },
+  {
+    "id": 212,
+    "name": "How many",
+    "trigger": "parallel",
+    "switch_flag": true,
+    "switch_id": 2092,
+    "event_commands": [
+      {"code": "ShowMessage", "string": "How many?"},
+      {"code": "InputNumber", "parameters": [3, 2302]},
+      {"code": "ControlVars", "parameters": [0, 2303, 2303, 0, 0, 1, 0]},
+      {"code": "ControlSwitches", "parameters": [0, 2092, 2092, 1]}
+    ]
+  },
+  {
+    "id": 213,
+    "name": "Ask and go",
+    "trigger": "parallel",
+    "switch_flag": true,
+    "switch_id": 2097,
+    "event_commands": [
+      {"code": "Teleport", "parameters": [4, 10, 7]},
+      {"code": "ShowMessage", "string": "Still there?"},
+      {"code": "ShowChoice", "string": "Yes/No", "parameters": [0]},
+      {"code": "ShowChoiceOption", "string": "Yes", "parameters": [0]},
+      {"code": "ControlVars", "indent": 1, "parameters": [0, 2307, 2307, 0, 0, 1, 0]},
+      {"code": "END", "indent": 1},
+      {"code": "ShowChoiceOption", "string": "No", "parameters": [1]},
+      {"code": "ControlVars", "indent": 1, "parameters": [0, 2307, 2307, 0, 0, 2, 0]},
+      {"code": "END", "indent": 1},
+      {"code": "ShowChoiceEnd"},
+      {"code": "ControlSwitches", "parameters": [0, 2097, 2097, 1]}
+    ]
   }
 ]
