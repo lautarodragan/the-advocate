@@ -69,7 +69,9 @@ where the workshop allows them, with a Sentry and a Spy whose parallel
 pages switches turn into others, and a Lever that turns them. The showcase's ChipSet gives its first four tiles a
 terrain each. And the parley, the clearing's field, where what asks is a
 parallel: a Surveyor's page and four common events that the tester's cases
-turn on, over a Walker the foreground runs. And the crossing, four cells
+turn on, over a Walker the foreground runs. The islet, seven rows of
+grass in the middle of the ChipSet's empty tile, where RM2k shows its clear
+colour, and the reverie, the same under a veil that slides in and stays. And the crossing, four cells
 with two events standing on each, where every one whose trigger matches
 fires. And the counters, the clearing's field with bars of one, two, three
 and four counter tiles and a keeper behind each, whom the action key
