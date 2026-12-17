@@ -219,6 +219,8 @@ ready:
 .a8
 .i16
     ldx #$0000
+    rep #$20                    ; two entries at a time: a fade does this on
+.a16                            ; every step
 copy:
     lda pure + 0, x
     sta table_r, x
@@ -227,8 +229,11 @@ copy:
     lda pure + 64, x
     sta table_b, x
     inx
+    inx
     cpx #32
     bne copy
+    sep #$20
+.a8
     rts
 .endproc
 
