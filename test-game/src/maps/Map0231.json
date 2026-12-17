@@ -1,0 +1,65 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "parallax_flag": true,
+  "parallax_name": "Mural",
+  "events": [
+    {
+      "id": 1,
+      "name": "Copyist",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 1, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ChangePBG", "string": "Postern", "parameters": [0, 0, 0, 0, 0, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 2, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ErasePicture", "parameters": [1]},
+            {"code": "ChangePBG", "string": "Nocturne", "parameters": [0, 0, 0, 0, 0, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 3, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ShowPicture", "string": "Awning", "parameters": [1, 0, 224, 160, 1, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "ChangePBG", "string": "Nocturne", "parameters": [0, 0, 0, 0, 0, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 4, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ChangePBG", "string": "Mural", "parameters": [0, 0, 0, 0, 0, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 5, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2200, 2200, 0]}
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2200},
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Hanger",
+      "x": 1,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "ShowPicture", "string": "Awning", "parameters": [1, 0, 224, 160, 1, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "Wait", "parameters": [100]}
+          ]
+        }
+      ]
+    }
+  ]
+}
