@@ -2169,6 +2169,48 @@ mod tests {
             .collect()
     }
 
+    /// A map of two cells by one: the second lets the panorama through in one
+    /// pixel of its water's other drawing.
+    fn two_cells() -> Layers {
+        let ground = Picture::filled(32, 16, [9, 9, 9, 255]);
+        let mut moved = ground.clone();
+        moved.rgba[(5 * 32 + 20) * 4..][..4].fill(0);
+        let mut upper = Picture::transparent(32, 16);
+        upper.rgba[(3 * 32 + 4) * 4..][..4].copy_from_slice(&[200, 100, 50, 255]);
+        Layers {
+            lower: ground,
+            upper,
+            variants: vec![(rm2k_render::Family::Water, vec![moved])],
+        }
+    }
+
+    /// A cell hides the panorama only if every drawing of it does.
+    #[test]
+    fn a_cell_is_opaque_in_every_drawing_or_is_not() {
+        let mut layers = two_cells();
+        assert_eq!(opaque_cells(&layers, 2, 1), [true, false]);
+        layers.variants.clear();
+        assert_eq!(opaque_cells(&layers, 2, 1), [true, true]);
+    }
+
+    /// Under a veil the map is the one over black, flattened, in every
+    /// drawing; the one over black comes back only for the veil over mode 1.
+    #[test]
+    fn a_veil_s_map_is_flattened_over_black() {
+        let (flat, upper, black) = under_a_veil(two_cells(), true);
+        let wanted_black = on_black(&two_cells());
+        let wanted = flattened(&wanted_black);
+        let same = |a: &Layers, b: &Layers| {
+            a.lower == b.lower && a.upper == b.upper && a.variants == b.variants
+        };
+        assert!(same(&flat, &wanted));
+        assert!(same(&black.unwrap(), &wanted_black));
+        assert_eq!(upper.unwrap(), two_cells().upper);
+        assert_eq!(flat.variants[0].1[0].get(20, 5), [0, 0, 0, 255]);
+        assert_eq!(flat.variants[0].1[0].get(4, 3), [200, 100, 50, 255]);
+        assert!(under_a_veil(two_cells(), false).2.is_none());
+    }
+
     /// A grey mist, 200, at 30 % over ground at 50: RM2k gives 95, and so
     /// does the console's half with the mist pulled to 140.
     #[test]
