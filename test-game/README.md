@@ -624,6 +624,10 @@ which only that game had:
                         slot screen's goldens, and down held there; and
                         a page that saved going on after loading, on its
                         map and after a teleport
+    test_irq_while_loading.py
+                        "Continue" with the music's IRQ forced at each call
+                        of the way into the game —`forced_irq.py`—, with
+                        the MSU-1 and without
     test_save_slots.py  a torn slot, and a save from another build, on the
                         slot screens
     test_repeat.py      a held arrow in the pause menu, 23 frames and then
