@@ -5,8 +5,8 @@
 ; The MSU-1 is not console hardware: it is an extension supported by the FX
 ; Pak Pro and the emulators, with the music in PCM files next to the ROM. When
 ; the song being started has a track —`song_msu`, emitted by the converter;
-; one per tempo, see `msu_track_pick`—, the SPC700 goes quiet and the track plays; sound effects stay on the SPC700
-; as always. Without an MSU-1 nothing changes: the signature is not there and
+; one per tempo, see `msu_track_pick`—, the SPC700 goes quiet and the track
+; plays; sound effects stay on the SPC700 as always. Without an MSU-1 nothing changes: the signature is not there and
 ; everything keeps coming out of the SPC700.
 ;
 ; The registers live at $2000..$2007 of any bank in the low area:

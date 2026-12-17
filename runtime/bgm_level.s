@@ -35,10 +35,13 @@
 ; `song_gain_scale`, and the step is how many music frames `music_tempo` runs
 ; per video frame. With MSU-1 the gain is the track's volume, and **the tempo
 ; picks the track when the song starts**: a track plays at one speed, so a
-; song has one per tempo the game asks for —`msu_track_pick`—. A song already playing keeps its track: going
-; to another would start it over, which RM2k does not do, so a `PlayBGM` that
-; only changes its tempo changes `BGM_NOW` and nothing that is heard, until
-; the song starts again from a battle, an inn or a save.
+; song has one per tempo the game asks for —`msu_track_pick`—. **A song
+; already playing keeps its track**, on purpose: the MSU-1 starts a track only
+; from its beginning, and a chase whose song starts over at each step of its
+; tempo is worse than one that does not speed up (taro's, 2026-12-17, having
+; heard it). So a `PlayBGM` that only changes its tempo changes `BGM_NOW` and
+; nothing that is heard, until the song starts again: after another one, a
+; battle, an inn or a save.
 ; Neither does the MSU-1 have a balance: it takes the louder side. The
 ; fade-in is `bgm_fade_tick` going up instead of down —`bgm_fade` at 2—,
 ; over the voices or over the track.

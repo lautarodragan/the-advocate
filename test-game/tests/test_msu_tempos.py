@@ -34,8 +34,8 @@ import pytest
 import audio
 from battle import Fight, until_the_battle
 from msu_card import TRACK_HEADER, TRACK_RATE, card, far, tracks_of
-from play import (CONTINUE, boot, choose, forget_saves, go_to, pass_title,
-                  save_at_the_save_point)
+from play import (CONTINUE, boot, choose, forget_saves, go_home, go_to,
+                  pass_title, save_at_the_save_point)
 from rm2k_snes_harness import cartridge, core_name
 
 REHEARSAL = 150
@@ -186,6 +186,21 @@ def test_another_tempo_does_not_start_the_song_over(tmp_path, core):
         assert step_asked(sess) == tempo
         for _ in range(START_SECONDS * 60 // WINDOW):
             assert goes_on(sess) == 130
+
+
+def test_a_map_with_the_song_that_plays_does_not_start_it_over(tmp_path,
+                                                               core):
+    """Home from the rehearsal and back to it: the meadow has no song of its
+    own, so the one asked for at 60 goes on, and the rehearsal's is the same
+    at 130. The level is the map's again, and the track never changed."""
+    sess = slowed_down(tmp_path, core)
+    go_home(sess)
+    assert goes_on(sess) == 130
+    go_to(sess, "Rehearsal")
+    settled(sess)
+    assert step_asked(sess) == 130
+    for _ in range(2 * START_SECONDS * 60 // WINDOW):
+        assert goes_on(sess) == 130
 
 
 @pytest.mark.parametrize("option, tempo",
