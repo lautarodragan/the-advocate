@@ -744,6 +744,7 @@ nothing:
     sta f:LOAD_POLL
     sta f:LOAD_COUNTS
     sta f:BLACK_PASS            ; which the interpreter asks: see `black_pass`
+    sta f:SONG_HELD
     sta f:TAIL_LEN
     sta f:TAIL_PENDING
     sta f:KEEP_ON
@@ -853,7 +854,30 @@ out:
 .pushseg
 .segment "FARBSS"
 BLACK_PASS: .res 1              ; 1 while it runs
+SONG_HELD: .res 1               ; 1 while the map's song waits: `song_hold`
 .popseg
+
+; The song that has just started waits on its first note for the pass to end:
+; RM2k asks for the map's and for the event's in the same frame, and only the
+; last is heard. Here the pass, with a track to open or samples to upload,
+; takes some frames, and the first one was heard in them: 80 ms of Vampires
+; Dawn's `Cemetary`. The stream waits by `SONG_HELD`, which `music_tick`
+; asks, and the MSU-1's track paused. Right after a start and never with the
+; song that goes on from the last map, which must not stop. `black_pass` lets
+; it go, whichever song it is by then. Clobbers A.
+.proc song_hold
+.a8
+.i16
+    lda #1
+    sta f:SONG_HELD
+    lda f:MSU_PLAYING
+    beq no_track                ; a write there would pause nothing
+    lda #0
+    sta f:MSU_CONTROL
+no_track:
+    rtl
+.endproc
+
 .proc black_pass
 .a8
 .i16
@@ -894,6 +918,15 @@ other:
     sec
     rtl
 stays:
+    lda f:SONG_HELD             ; the song: see `song_hold`
+    beq not_held
+    lda #0
+    sta f:SONG_HELD
+    lda f:MSU_PLAYING
+    beq not_held
+    lda #$03                    ; play and repeat; one already playing goes on
+    sta f:MSU_CONTROL
+not_held:
     ; The tint and the tiles it changed. With the load's tail still to come
     ; there is nothing to do: it builds the window from the grid and tints
     ; with what there is then. Else —a jump inside the same map, the title's
@@ -927,6 +960,41 @@ tinted:
     sta f:tint_half
 done:
     clc
+    rtl
+.endproc
+
+; The end of the title's load: the map's events, once, before it shows and over
+; its song, with the OAM built. `brightness` at zero tells `black_pass` that
+; the screen is off, as it is. Here and not in title.s, whose bank is full in
+; some cartridges.
+.proc title_arrival
+.a8
+.i16
+    stz brightness
+    jsl f:song_hold
+    CALL0 arrival_pass
+    lda #BRIGHTNESS_MAX
+    sta brightness
+    CALL0 flush_video
+    rtl
+.endproc
+
+; All of the load's tail, from inside the pass in the black and before the
+; load is over: for the big picture, which goes over the window it builds.
+; Nothing outside the pass. Clobbers A, X and Y.
+.proc tail_now
+.a8
+.i16
+    lda f:BLACK_PASS
+    beq out
+    lda f:fade_kind
+    pha
+    lda #0
+    sta f:fade_kind             ; `tail_pump` waits for the load by it
+    jsl f:tail_pump_l
+    pla
+    sta f:fade_kind
+out:
     rtl
 .endproc
 .popseg
@@ -1050,23 +1118,13 @@ ring:
     jmp tint
 .endproc
 
-; All of the tail, from inside the pass in the black and before the load is
-; over: for the big picture, which goes over the window it builds. Nothing
-; outside the pass. Clobbers A, X and Y.
-.proc tail_now
+; `tail_pump` with no time limit, for `tail_now`, which is in a bank with more
+; room: this one has a few bytes left in the fullest cartridges.
+.proc tail_pump_l
 .a8
 .i16
-    lda f:BLACK_PASS
-    beq out
-    lda f:fade_kind
-    pha
-    lda #0
-    sta f:fade_kind             ; `tail_pump` waits for the load by it
     clc
     jsr tail_pump
-    pla
-    sta f:fade_kind
-out:
     rtl
 .endproc
 
@@ -1190,6 +1248,7 @@ on:
     beq made
     jsl f:bgm_level_here
     jsr music_start
+    jsl f:song_hold             ; until the map's events have run
 made:
 .ifdef TELEPORT_FACING
     jsl f:teleport_face         ; and where the jump asked him to face

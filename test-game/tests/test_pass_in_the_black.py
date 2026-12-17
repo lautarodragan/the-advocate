@@ -70,6 +70,25 @@ def test_the_events_song_and_not_the_maps_is_the_one_heard(core):
         % (audio.playing(sess), THE_EVENTS))
 
 
+def test_the_maps_song_does_not_sound_while_its_events_run(core):
+    """The map's song starts first, and its stream waits on the first note:
+    Vampires Dawn's map 172 let 80 ms of its own out in the black."""
+    sess = boot(core)
+    go_to(sess, "Overture")
+    sess.until("the black", lambda: dark(sess), 300)
+    maps_song = audio.song_index(sess, THE_MAPS)
+    heads = set()
+    for _ in range(300):
+        sess.console.run(1)
+        if audio.playing(sess) == maps_song and not sess.byte("music_off"):
+            heads.add(sess.word("music"))
+        if sess.map_() == OVERTURE and not dark(sess):
+            break
+    assert len(heads) == 1, (
+        "the map's song was seen at %d places of its stream, and it had to "
+        "stay on the first" % len(heads))
+
+
 def test_what_the_event_draws_is_there_when_the_map_shows(core):
     sess = boot(core)
     go_to(sess, "Overture")

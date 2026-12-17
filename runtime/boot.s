@@ -600,6 +600,7 @@ screen_decided:
     ora #>TITLE_TILES           ; heard, not the map's: see `screen_decided`
     bne music_waits
     CALL0 music_boot
+    jsl f:song_hold
     ; And the map's events, once, as on every way into a map: see
     ; `black_pass`. With no title the screen is already on —see above—, and
     ; what it changes goes up as on any tick. From the title, `title_screen`

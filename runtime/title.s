@@ -373,14 +373,7 @@ title_load_map:
     CALL0 dsp_music
     plp
 ready_music:
-    ; The map's events, once, before it shows and over its song: see
-    ; `black_pass`, which asks the brightness whether the screen is off, as
-    ; it is. It leaves the OAM built.
-    stz brightness
-    CALL0 arrival_pass
-    lda #BRIGHTNESS_MAX
-    sta brightness
-    CALL0 flush_video
+    jsl f:title_arrival         ; the map's events, once, before it shows
     lda #$0F
     sta INIDISP
     rtl
