@@ -46,6 +46,7 @@ mod compare;
 mod export;
 mod file;
 mod import;
+mod memory;
 mod patches;
 
 fn command() -> Command {
@@ -61,6 +62,7 @@ fn command() -> Command {
 }
 
 fn main() -> ExitCode {
+    memory::give_back_what_is_big();
     let matches = command().get_matches();
     let done = match matches.subcommand() {
         Some(("build", sub)) => build::run(sub),
