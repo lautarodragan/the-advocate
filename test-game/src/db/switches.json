@@ -1,4 +1,6 @@
 [
   {"id": 1, "name": "Switch 1"},
-  {"id": 1851, "name": "Wren came along"}
+  {"id": 1851, "name": "Wren came along"},
+  {"id": 2400, "name": "Satchel opens"},
+  {"id": 2401, "name": "Satchel is open"}
 ]

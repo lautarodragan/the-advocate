@@ -33,7 +33,7 @@
 use crate::enlarge;
 use crate::pixels::{counts, scaled_rgba, to_15_bits};
 use crate::show_picture::{zoomed, Screens, ZOOM_MAX};
-use adeleine::{reduce_colors, Color, Colors, USABLE_COLORS};
+use adeleine::{reduce_colors_by, Color, Colors, Distance, USABLE_COLORS};
 use rm2k_render::Picture;
 use std::collections::{BTreeSet, HashMap};
 
@@ -52,6 +52,9 @@ pub struct Room {
     pub tiles: usize,
     /// How many rows of cells the tilemap holds.
     pub rows: usize,
+    /// What the colours that do not fit are lost by: the luma distance, but
+    /// for a picture given few palettes. See [`adeleine::reduce_colors_by`].
+    pub distance: Distance,
 }
 
 /// The picture as a layer.
@@ -238,10 +241,12 @@ pub fn convert(
     Ok(None)
 }
 
-struct Canvas {
-    width: usize,
-    height: usize,
-    top: i64,
+/// What the cells are cut from: its size in pixels, and where it starts on
+/// the screen.
+pub(crate) struct Canvas {
+    pub width: usize,
+    pub height: usize,
+    pub top: i64,
 }
 
 impl Canvas {
@@ -292,7 +297,7 @@ impl Canvas {
 }
 
 /// The canvas as tiles, or `None` if they are more than `room` holds.
-fn layer(
+pub(crate) fn layer(
     canvas: &Canvas,
     drawn: &[Option<Color>],
     room: Room,
@@ -300,7 +305,7 @@ fn layer(
     let opaque: Vec<Color> = drawn.iter().flatten().copied().collect();
     let totals = counts(&opaque);
     let cells = canvas.cells(drawn);
-    let reduced = reduce_colors(&totals, &cells, room.palettes, USABLE_COLORS)?;
+    let reduced = reduce_colors_by(&totals, &cells, room.palettes, USABLE_COLORS, room.distance)?;
     let palettes: Vec<Vec<Color>> = reduced
         .palettes
         .into_iter()
@@ -396,6 +401,7 @@ mod tests {
         first_palette: 1,
         tiles: 1024,
         rows: 64,
+        distance: adeleine::luma_distance,
     };
 
     /// A `width` x `height` picture of stripes in `colors` greys, a column

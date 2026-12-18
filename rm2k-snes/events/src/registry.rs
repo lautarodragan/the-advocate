@@ -8,6 +8,7 @@
 //! same order.
 
 use crate::game::{Command, Sound};
+use crate::request::PieceSet;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -494,6 +495,11 @@ pub struct Pictures {
     pub screen_on_map: Vec<u8>,
     /// The map's veil, if it has one: see [`Veil`].
     pub veil: Option<Veil>,
+    /// The common events that draw one big picture with pieces over it:
+    /// all of them, for what erases their backdrop, and in `own_pieces` the
+    /// one whose body this is. See [`PieceSet`].
+    pub pieces: Vec<PieceSet>,
+    pub own_pieces: Option<usize>,
 }
 
 /// A map's veil: a translucent picture over the whole screen, which the
@@ -545,7 +551,15 @@ impl Pictures {
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
             veil: None,
+            pieces: Vec::new(),
+            own_pieces: None,
         }
+    }
+
+    /// The registry the body of common event `number` is compiled with.
+    pub fn of_common(self, number: i32) -> Pictures {
+        let own_pieces = self.pieces.iter().position(|s| s.common == number);
+        Pictures { own_pieces, ..self }
     }
 
     /// The registry a body of `set` is compiled with: the same but for the
@@ -577,6 +591,13 @@ impl Pictures {
     /// The big picture `key` is, if the cartridge carries it as one.
     pub fn big_of(&self, key: &PictureKey) -> Option<&BigPicture> {
         self.big.iter().find(|b| b.key == *key)
+    }
+
+    /// Whether a big picture can be up under `number`: what an
+    /// `ErasePicture` of it takes down.
+    pub fn any_big(&self, number: i32) -> bool {
+        self.numbered_big(number).next().is_some()
+            || self.pieces.iter().any(|s| s.backdrop.number == number)
     }
 
     /// The big pictures shown under `number`.

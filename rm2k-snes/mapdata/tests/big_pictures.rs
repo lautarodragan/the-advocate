@@ -121,6 +121,7 @@ fn a_layer_with_the_same_tiles_tilemap_and_colours_shares_them() {
         }),
         keeps_objects: false,
         over_panorama: false,
+        pieces: None,
     };
     let bigs = [
         layer(1, 0, true),
@@ -153,6 +154,7 @@ fn a_layer_slides_from_its_left_edge_unless_it_cannot() {
         mode7: None,
         keeps_objects: false,
         over_panorama: false,
+        pieces: None,
     };
     assert_eq!(
         big_slide(&alaine()),

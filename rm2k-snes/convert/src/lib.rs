@@ -44,6 +44,7 @@ mod maps;
 mod msu_missing;
 pub mod options;
 mod pictures;
+mod pieces;
 mod reach;
 mod resources;
 mod scan;

@@ -809,8 +809,11 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     // alone, over black, after a run of black frames; it stays as it was,
     // with its pictures not shown and the map under its keys. That is
     // judged by the numbers: big pictures under two numbers can be up
-    // together, under one they cannot.
+    // together, under one they cannot. But one whose backdrop stays still
+    // with the rest over it is drawn, taken apart into pieces: see
+    // `pieces.rs`. Not one copied into the maps, whose copies show it.
     let mut common_bigs = Vec::new();
+    let mut piece_screens = Vec::new();
     for c in &scan_answer.commons_pictures {
         let n = c.common;
         // A common event's run over any map: over 100 %, none —see
@@ -837,6 +840,9 @@ pub fn run(options: Options) -> Result<timings::Timings> {
                 bigs.len(),
                 numbers.len()
             );
+            if !common_pages.commons.contains(&n) {
+                piece_screens.extend(crate::pieces::decide(&game, &every_refs, n, &c.pictures)?);
+            }
             continue;
         }
         common_bigs.extend(bigs);
@@ -875,12 +881,15 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         bigs.push(&kept);
         (big_layers, big_tables) = pictures::number_big(&bigs);
     }
+    let in_the_layer: BTreeSet<i32> = piece_screens.iter().map(|s| s.common).collect();
+    let (piece_sets, big_pieces) = crate::pieces::number(piece_screens, &mut big_layers);
+    compiler.common_pieces = piece_sets;
     pictures::keep_objects(&mut big_layers);
     pictures::say_big(&big_layers);
     compiler.common_pictures = big_tables.pop().unwrap_or_default();
     // And their small ones, in the cartridge's common table, after the big
     // ones: see [`crate::common_pictures`].
-    let common_small = crate::common_pictures::sets(&game, &scan_answer)?;
+    let common_small = crate::common_pictures::sets(&game, &scan_answer, &in_the_layer)?;
     compiler
         .common_pictures
         .extend(common_small.entries.iter().cloned());
@@ -2132,6 +2141,8 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         // The common events' small pictures, by set: see
         // [`crate::common_pictures`].
         common_pictures: common_small.emit,
+        // And the pieces over the big pictures that have them.
+        big_pieces,
     };
     let emitted = emit::emit(&output, request, &game.dump)?;
     outln!(

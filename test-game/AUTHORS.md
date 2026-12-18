@@ -49,6 +49,12 @@ this file: the RTP's `COPYING`, unchanged.
 | `Panorama/Nocturne.png` | 2026 | this project | CC0 | none | ours: `Mural.png` in the night's colours, for `tests/test_mural.py` |
 | `Picture/Awning.png` | 2026 | this project | CC0 | none | ours: a striped awning with a scalloped edge on a transparent 448x320, 3 colours, drawn by a script for `tests/test_mural.py` |
 | `Picture/PortraitWren.png` | 2026 | this project, from Garakuta's `FaceSet/Actor1.png` | CC0 | none | ours: face 1 of `Actor1.png` doubled, on a 96x120 slate, 15 colours after a transparent key, made by a script for the camp journal's portrait, `menus/journal.toml` |
+| `Picture/Satchel.png` | 2026 | this project | CC0 | none | ours: a 320x240 leather frame with stitches over a dark lining, its title in Pillow's own font, drawn by a script for `tests/test_pieces.py` |
+| `Picture/SatchelStrap.png` | 2026 | this project | CC0 | none | ours: a 100x200 strap with a buckle, drawn by a script for `tests/test_pieces.py` |
+| `Picture/SatchelRope.png` | 2026 | this project | CC0 | none | ours: a 150x40 row of the satchel, a coil of rope and three lines of text, drawn by a script for `tests/test_pieces.py` |
+| `Picture/SatchelSpade.png` | 2026 | this project | CC0 | none | ours: a 150x40 row of the satchel, a spade and three lines of text, drawn by a script for `tests/test_pieces.py` |
+| `Picture/SatchelLantern.png` | 2026 | this project | CC0 | none | ours: a 150x40 row of the satchel, a lantern and three lines of text, drawn by a script for `tests/test_pieces.py` |
+| `Picture/SatchelFlower.png` | 2026 | this project | CC0 | none | ours: a 30x40 blue flower in a frame, drawn by a script for `tests/test_pieces.py` |
 | `Picture/Panel.png` | 2026 | this project | CC0 | none | ours: a 64x48 panel, a frame and twelve blues, drawn by a script for `tests/test_pictures.py` |
 | `Picture/Bar.png` | 2026 | this project | CC0 | none | ours: a 320x16 bar in two greens, drawn by a script for `tests/test_pictures.py` |
 | `Picture/Curtain.png` | 2026 | this project | CC0 | none | ours: a 320x240 curtain of one dark plum, drawn by a script for `tests/test_big_fade_on.py` |

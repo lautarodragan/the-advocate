@@ -51,6 +51,17 @@ op_picture_erase_set = page_ends
     jmp run_code::other
 .endproc
 
+; And a piece over it: `big_piece`, there too. A cartridge without them
+; never emits it, and does not pay these seven bytes of bank 0.
+.ifdef BIG_PIECE_COUNT
+.proc op_big_piece
+    jsl f:big_piece
+    jmp run_code::other
+.endproc
+.else
+op_big_piece = page_ends
+.endif
+
 ; And its zoom, for one with a mode 7 texture: see big_picture_zoom.s.
 .proc op_big_zoom
     jsl f:big_zoom + FAST

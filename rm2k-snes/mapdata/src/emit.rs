@@ -839,6 +839,7 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
     window_section(&mut out, r, &windows, &t, screens)?;
     picture_section(&mut out, r, &mut notes)?;
     big_pictures_section(&mut out, r)?;
+    big_pieces_section(&mut out, r)?;
     animations_section(&mut out, r)?;
     title_section(&mut out, title_menu)?;
     full_screens_section(&mut out, r)?;
@@ -1926,6 +1927,8 @@ const BIG_MIRRORED: usize = 4;
 const BIG_PALETTES: usize = 7;
 /// The bytes of an entry of `big_table`.
 const BIG_ENTRY: usize = 32;
+/// The bytes of an entry of `big_pieces`: see [`big_pieces_section`].
+const BIG_PIECE_ENTRY: usize = 16;
 /// RM2k's screen and the console's, down: a picture's corner goes from one
 /// to the other as `Screens::place` in rm2k-snes-images takes it.
 const BIG_RM_HEIGHT: i64 = 240;
@@ -2033,7 +2036,7 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
     for big in &r.big_pictures {
         let (map, size) = big_tilemap(big.rows, &big.tilemap, big.wider)?;
         raw.push(map.iter().flat_map(|w| w.to_le_bytes()).collect());
-        let tiles = big.tiles.len() / 32;
+        let tiles = big.pieces.map_or(big.tiles.len() / 32, |p| p.tiles);
         if big.keeps_objects && (tiles > BIG_LOW_TILES || big.mode7.is_some()) {
             return Err(Bad::new(format!(
                 "a big picture of {tiles} tiles{} keeps the sprites: it takes at most \
@@ -2125,6 +2128,94 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
             out.block(format!("big_m7_tiles_{k}"), &tiles);
             out.block(format!("big_m7_rows_{k}"), &rows);
         }
+    }
+    Ok(())
+}
+
+/// `big_pieces`, an entry of `BIG_PIECE_ENTRY` bytes per piece over a big
+/// picture, and what they point at; and `big_own_colors`, a word per big
+/// picture, the bytes of colours that are its own, which the console tones
+/// and leaves the pieces' alone:
+///
+/// ```text
+///   long  its tiles, raw
+///   long  its colours, 16 words, and its cells, a tilemap entry each, row
+///         by row: together
+///   word  the tiles' bytes
+///   word  the words from the layer's first tile to where they go
+///   word  the words from the tilemap's start to its first cell
+///   byte  the cells in a row, in bytes
+///   byte  its rows of cells
+///   byte  the bytes from the layer's first colour to its own
+///   byte  the big picture it is over
+/// ```
+///
+/// Only in a cartridge that has them: the runtime assembles what puts them
+/// up under `.ifdef BIG_PIECE_COUNT`.
+fn big_pieces_section(out: &mut Inc, r: &Emit) -> Result<()> {
+    if r.big_pieces.is_empty() {
+        return Ok(());
+    }
+    out.constant("BIG_PIECE_COUNT", r.big_pieces.len());
+    out.constant("BIG_PIECE_ENTRY", BIG_PIECE_ENTRY);
+    let room = BIG_PIECE_ENTRY * r.big_pieces.len();
+    if room > 0x10000 {
+        return Err(Bad::new(format!(
+            "{} pieces over big pictures: their table takes {room} bytes, and it is read with a \
+             word",
+            r.big_pieces.len()
+        )));
+    }
+    out.declare("big_pieces", room);
+    for (k, p) in r.big_pieces.iter().enumerate() {
+        let tiles = p.tiles.len() / 32;
+        let whole = p.cells.len() == p.columns * p.rows
+            && p.colors.len() == 16
+            && (1..=BIG_PALETTES).contains(&p.palette)
+            && p.column + p.columns <= BIG_SCREEN
+            && p.row + p.rows <= BIG_SCREEN
+            && p.backdrop < r.big_pictures.len()
+            && r.big_pictures[p.backdrop]
+                .pieces
+                .is_some_and(|b| p.first_tile + tiles <= b.tiles && p.palette > b.palettes);
+        if !whole {
+            return Err(Bad::new(format!(
+                "piece {k} over big picture {} does not fit the room its backdrop leaves",
+                p.backdrop
+            )));
+        }
+        out.far(&format!("big_piece_tiles_{k}"));
+        out.far(&format!("big_piece_cells_{k}"));
+        out.push_str(&format!(
+            "    .word {}, {}, {}\n    .byte {}, {}, {}, {}\n",
+            p.tiles.len(),
+            p.first_tile * 16,
+            p.row * BIG_SCREEN + p.column,
+            p.columns * 2,
+            p.rows,
+            (p.palette - 1) * 32,
+            p.backdrop
+        ));
+    }
+    let own: Vec<usize> = r
+        .big_pictures
+        .iter()
+        .map(|b| 32 * b.pieces.map_or(BIG_PALETTES, |p| p.palettes))
+        .collect();
+    out.declare("big_own_colors", 2 * own.len());
+    for bytes in own {
+        out.push_str(&format!("    .word {bytes}\n"));
+    }
+    for (k, p) in r.big_pieces.iter().enumerate() {
+        let mut cells: Vec<u8> = Vec::new();
+        for &c in &p.colors {
+            cells.extend(cgram_word(c).to_le_bytes());
+        }
+        for &e in &p.cells {
+            cells.extend(e.to_le_bytes());
+        }
+        out.block(format!("big_piece_tiles_{k}"), &p.tiles);
+        out.block(format!("big_piece_cells_{k}"), &cells);
     }
     Ok(())
 }

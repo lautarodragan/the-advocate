@@ -12,7 +12,8 @@ use crate::pictures::{HEIGHT, RM_HEIGHT, RM_WIDTH, WIDTH};
 use crate::stage;
 use rm2k_snes_images::request::{
     AnimationWanted, Animations, BackdropAnswer, BackdropWanted, Backdrops, Background,
-    BattlerWanted, Battlers, Fullscreen, Layer, Mode7Room, Scene, ShowPicture,
+    BattlerWanted, Battlers, Fullscreen, Layer, Mode7Room, Over, Pieces, PiecesAnswer, Scene,
+    ShowPicture,
 };
 use rm2k_snes_images::{animation, fullscreen, scene, show_picture, stage as the_stage};
 use serde::de::DeserializeOwned;
@@ -20,11 +21,12 @@ use serde::Serialize;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-/// The six commands the converter asks, each a function of the stage's
+/// The seven commands the converter asks, each a function of the stage's
 /// crate.
 const FULLSCREEN: stage::Stage = images("fullscreen");
 const PICTURE: stage::Stage = images("picture");
 const BACKGROUND: stage::Stage = images("background");
+const PIECES: stage::Stage = images("pieces");
 const BACKDROPS: stage::Stage = images("backdrops");
 const BATTLERS: stage::Stage = images("battlers");
 const ANIMATIONS: stage::Stage = images("animations");
@@ -158,6 +160,28 @@ pub fn background(
         under: under.map(file),
     };
     answer(BACKGROUND, &request, &[], the_stage::background)
+}
+
+/// A backdrop —with what is always over it— and the pieces over it, by
+/// number, sharing `palettes` and `tiles` out; or why they do not fit. See
+/// [`crate::pieces`].
+pub fn pieces(
+    backdrop: Vec<Over>,
+    numbers: Vec<Vec<Over>>,
+    palettes: i64,
+    first_palette: i64,
+    tiles: i64,
+) -> Result<PiecesAnswer> {
+    let request = Pieces {
+        backdrop,
+        numbers,
+        rm_screen: (RM_WIDTH, RM_HEIGHT),
+        screen: (WIDTH, HEIGHT),
+        palettes: palettes as usize,
+        first_palette: first_palette as usize,
+        tiles: tiles as usize,
+    };
+    answer(PIECES, &request, &[], the_stage::pieces)
 }
 
 /// Each of `wanted` —`(path, quality, light)`— as the stage answers it.

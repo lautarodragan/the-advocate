@@ -548,6 +548,30 @@ pub struct Emit {
     /// set: see [`CommonSet`]. Missing, none.
     #[serde(default)]
     pub common_pictures: Vec<CommonSet>,
+    /// The pieces over the big pictures that have them, in the order
+    /// `OP_BIG_PIECE` names them: see [`BigPiece`]. Missing, none.
+    #[serde(default)]
+    pub big_pieces: Vec<BigPiece>,
+}
+
+/// A piece over a big picture, as `rm2k-snes-images`' `pieces` drew it: the
+/// big picture it is over; the cells it covers, from the screen's corner;
+/// its number's first tile in the layer and its palette, from 1; its 4bpp
+/// tiles, a tilemap entry per cell row by row, which names them from there,
+/// and its sixteen colours.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct BigPiece {
+    pub backdrop: usize,
+    pub column: usize,
+    pub row: usize,
+    pub columns: usize,
+    pub rows: usize,
+    pub first_tile: usize,
+    pub palette: usize,
+    #[serde(with = "hex")]
+    pub tiles: Vec<u8>,
+    pub cells: Vec<u16>,
+    pub colors: Vec<Color>,
 }
 
 /// A set of the common events' small pictures, as the converter cut it —see
@@ -601,6 +625,18 @@ pub struct BigLayer {
     /// not slide, the panorama being part of it.
     #[serde(default)]
     pub over_panorama: bool,
+    /// What it leaves its pieces, if it has them: see [`WithPieces`].
+    #[serde(default)]
+    pub pieces: Option<WithPieces>,
+}
+
+/// Of a big picture with pieces over it, how many of the layer's palettes
+/// are its own, and how many tiles it and the pieces that can be up with it
+/// take.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy)]
+pub struct WithPieces {
+    pub palettes: usize,
+    pub tiles: usize,
 }
 
 /// A big picture as a mode 7 texture, as `rm2k-snes-images`'

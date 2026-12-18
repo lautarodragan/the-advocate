@@ -7,13 +7,13 @@ converter" in `../battle/README.md`— and it answers with pixels: which
 pictures a cartridge carries, and the bytes that carry them, are its
 caller's.
 
-The converter calls the six below as functions, in `stage`, each with its
+The converter calls the seven below as functions, in `stage`, each with its
 request typed in `request`. **It is a library and nothing else**: until
 2026-11-27 it had a binary, a `main` over `backdrops`, `battlers` and
 `animations` that a game's tests asked for the pictures they compared the
 ROM against; they compare it against goldens now.
 
-## The six pictures
+## The seven pictures
 
 * **`fullscreen`**: a picture that fills the screen at 8 bits a pixel —a
   title, a Game Over—, as its distinct 8x8 tiles, their palette and the
@@ -37,6 +37,12 @@ ROM against; they compare it against goldens now.
   cut out of the picture there, not scaled, for a picture that is a
   capture of RM2k's screen —the console does not scale the map, so only
   its window of the capture matches it—.
+* **`pieces`**: a big picture with others over it, each at its place, in
+  one background layer: what is always over the backdrop drawn into it,
+  the backdrop in the palettes the others leave, and each of those as the
+  cells it covers, whole, in a palette and tiles of its number's. Two
+  numbers whose cells meet on the console's screen are moved to the
+  8-pixel grid. If they do not fit, it answers why.
 * **`backdrops`**: a battle's backdrop, in quality —kept by use, from a
   CGRAM entry on— and in the light fallback, a fraction of the size with
   its colours merged by what shows the least.

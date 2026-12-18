@@ -4143,6 +4143,12 @@ pub fn compile_picture(
         out.extend(rest.into_iter().flatten());
         return Ok(Some(out));
     }
+    // One of a common event drawn as a big picture with pieces over it.
+    if cmd.code == SHOW_PICTURE {
+        if let Some(out) = compile_piece(cmd, pictures)? {
+            return Ok(Some(out));
+        }
+    }
     if cmd.code == ERASE_PICTURE {
         // The number can name a picture in the sprites and a big one; which
         // is up is not known until it runs, so both are taken down —the one
@@ -4151,9 +4157,9 @@ pub fn compile_picture(
             .first()
             .and_then(|&n| pictures.numbered(n).next())
             .map(|(_, s)| s);
-        let big = p.first().filter(|&&n| {
-            (1..=BIG_NUMBER_MAX).contains(&n) && pictures.numbered_big(n).next().is_some()
-        });
+        let big = p
+            .first()
+            .filter(|&&n| (1..=BIG_NUMBER_MAX).contains(&n) && pictures.any_big(n));
         let mut out = Vec::new();
         if let Some(slot) = small {
             out.extend([OP_PICTURE_ERASE, slot]);
@@ -4431,6 +4437,51 @@ const BIG_NUMBER_MAX: i32 = 0x7F;
 /// Only called with a number [`compile_big_picture`] took.
 fn big_slot(number: i32) -> u8 {
     PICTURE_BIG | (number & BIG_NUMBER_MAX) as u8
+}
+
+/// A `ShowPicture` of a common event whose pictures are one big one with
+/// pieces over it —[`PieceSet`]—, or None if it is not one of those: the
+/// backdrop goes up as any big picture, with what was drawn into it, whose
+/// own `ShowPicture`s do nothing; and the rest are pieces.
+///
+/// ```text
+/// OP_BIG_PIECE  piece (word): puts that entry of the cartridge's pieces
+///               over the backdrop it is of, if it is the one up, where its
+///               number's go and in place of the one there.
+/// ```
+///
+/// An `ErasePicture` of the backdrop takes all of it down —as it does any
+/// big picture—, and one of a piece does nothing: the caller takes only the
+/// common events whose pieces go with their backdrop.
+///
+/// [`PieceSet`]: crate::request::PieceSet
+fn compile_piece(cmd: &Command, pictures: &Pictures) -> Step<Option<Vec<u8>>> {
+    let (Some(set), Some(key)) = (
+        pictures.own_pieces.and_then(|k| pictures.pieces.get(k)),
+        picture_key(cmd),
+    ) else {
+        return Ok(None);
+    };
+    if key == set.backdrop {
+        let alone = Pictures {
+            big: vec![BigPicture {
+                key,
+                image: set.image,
+                center: set.backdrop.at.unwrap_or_default(),
+                texture: false,
+            }],
+            ..Default::default()
+        };
+        return compile_big_picture(cmd, &alone);
+    }
+    if set.drawn.contains(&key) {
+        return Ok(Some(Vec::new()));
+    }
+    Ok(set.pieces.iter().find(|(k, _)| *k == key).map(|&(_, n)| {
+        let mut out = vec![OP_BIG_PIECE];
+        out.extend(n.to_le_bytes());
+        out
+    }))
 }
 
 /// A big picture's `ShowPicture` or `MovePicture`, or None if the command
@@ -13138,6 +13189,8 @@ mod tests {
             with_map: with_map.to_vec(),
             screen_on_map: screen_on_map.to_vec(),
             veil,
+            pieces: Vec::new(),
+            own_pieces: None,
         };
         let mut ctx = Ctx {
             game: &game,
@@ -13515,6 +13568,52 @@ mod tests {
         with_big_and_small(big, &[], commands)
     }
 
+    /// A common event drawn as one big picture with pieces over it: the
+    /// backdrop goes up as a big one, what is drawn into it compiles to
+    /// nothing, each other is its piece, and an erase takes down the
+    /// backdrop's number alone, from any body; another common event's
+    /// `ShowPicture` of the same pictures is not drawn.
+    #[test]
+    fn a_screen_of_pieces_is_its_backdrop_and_the_pieces() {
+        use crate::request::PieceSet;
+        let show = |n: i32, name: &str| {
+            let p = [n, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0];
+            cmd(SHOW_PICTURE, &p, name)
+        };
+        let key = |c: &Command| picture_key(c).unwrap();
+        let (back, portrait) = (show(12, "back"), show(13, "portrait"));
+        let (lamp, rose) = (show(14, "lamp"), show(18, "rose"));
+        let all = Pictures {
+            pieces: vec![PieceSet {
+                common: 8,
+                backdrop: key(&back),
+                image: 5,
+                drawn: vec![key(&portrait)],
+                pieces: vec![(key(&lamp), 2), (key(&rose), 300)],
+            }],
+            ..Default::default()
+        };
+        let indices = Indices::default();
+        let of = |number: i32, c: &Command| {
+            let pictures = all.clone().of_common(number);
+            compile_picture(c, Some(&pictures), &indices).unwrap()
+        };
+        let up = vec![OP_BIG_SHOW, 12, 5, 100, 100, 100, 0, 100, 0, 160, 0];
+        assert_eq!(of(8, &back), Some(up));
+        assert_eq!(of(8, &portrait), Some(vec![]));
+        assert_eq!(of(8, &lamp), Some(vec![OP_BIG_PIECE, 2, 0]));
+        assert_eq!(of(8, &rose), Some(vec![OP_BIG_PIECE, 44, 1]));
+        for common in [8, 9] {
+            let erase = |n: i32| of(common, &cmd(ERASE_PICTURE, &[n], ""));
+            let down = vec![OP_PICTURE_ERASE, PICTURE_BIG | 12];
+            assert_eq!(erase(12), Some(down));
+            assert_eq!(erase(13), None);
+            assert_eq!(erase(14), None);
+        }
+        assert_eq!(of(9, &back), None);
+        assert_eq!(of(9, &lamp), None);
+    }
+
     /// The same, on a map whose sprites carry `table` too.
     fn with_big_and_small(
         big: &[BigPicture],
@@ -13538,6 +13637,8 @@ mod tests {
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
             veil: None,
+            pieces: Vec::new(),
+            own_pieces: None,
         };
         let mut ctx = Ctx {
             game: &game,
@@ -16197,6 +16298,8 @@ mod tests {
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
             veil: None,
+            pieces: Vec::new(),
+            own_pieces: None,
         };
         let (indices, sound) = (Indices::default(), SoundSettings::default());
         let mut messages = Messages::new(1, Window::columns(39, 4));

@@ -502,7 +502,8 @@ cases = ["close-on-its-own", "colours", "escapes", "faces",
          "backslash-in-text-blank", "choice-with-variable",
          "choice-with-variable-written", "boxes-in-a-row",
          "small-over-big", "small-over-big-768",
-         "small-over-big-after", "message-over-a-picture"]
+         "small-over-big-after", "message-over-a-picture",
+         "pieces-over-a-picture"]
 
 [[tester.group]]
 label = "Variables"

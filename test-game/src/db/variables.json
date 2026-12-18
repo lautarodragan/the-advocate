@@ -1,4 +1,9 @@
 [
   {"id": 1, "name": "Variable 1"},
-  {"id": 2346, "name": "Gusts"}
+  {"id": 2346, "name": "Gusts"},
+  {"id": 2640, "name": "Satchel's tool"},
+  {"id": 2641, "name": "Satchel's lantern"},
+  {"id": 2642, "name": "Satchel's flower"},
+  {"id": 2643, "name": "Satchel's step"},
+  {"id": 2644, "name": "Satchel's key"}
 ]

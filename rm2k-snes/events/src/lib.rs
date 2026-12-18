@@ -367,7 +367,10 @@ impl Request {
                 .flat_map(|p| p.0.iter())
                 .map(|(m, list)| Ok((*m, pictures_of(list, whose)?)))
                 .collect::<Result<_>>()?,
-            common_pictures: pictures_of(&a.common_pictures, whose)?,
+            common_pictures: Pictures {
+                pieces: a.common_pieces.clone(),
+                ..pictures_of(&a.common_pictures, whose)?
+            },
             common_sets,
             panoramas: a
                 .panoramas
