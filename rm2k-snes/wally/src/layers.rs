@@ -13,6 +13,7 @@ use crate::stage::Files;
 use ditto::schema::Chipset;
 use rm2k_render::{picture, Atlas, Layers, Map};
 use rm2k_rules::chipset::{passability_table, terrain_of, CHIPSET_HEIGHT, CHIPSET_WIDTH};
+use rm2k_rules::picture::Erased;
 
 use std::collections::BTreeSet;
 
@@ -135,7 +136,15 @@ impl Drawn {
             extended: self.extended.map(|(map, _)| map),
             chipset: self.chipset,
             fused: self.fused,
-            panorama: self.panorama,
+            // The whole of each picture a `ChangePBG` names goes too: what was
+            // drawn into it is in the conversion.
+            panorama: self.panorama.map(|mut p| {
+                for e in &mut p.extras {
+                    e.whole = picture::Picture::transparent(0, 0);
+                    e.front = None;
+                }
+                p
+            }),
             blocked: self.blocked,
             lowered: self.lowered,
             posed_at: self.posed_at,
@@ -184,8 +193,9 @@ pub struct Panorama {
     /// The other pictures a `ChangePBG` of the map's own pages names, in
     /// the order they are first named, each with the stretch of it the
     /// console can show: the console carries them too if the map shows its
-    /// panorama on a layer of its own, and swaps them —see `pano_image` in
-    /// `runtime/pano.s`—.
+    /// panorama on a layer of its own or goes painted, and swaps them —see
+    /// `pano_image` in `runtime/pano.s` and `paint_swap` in `painted.s`—.
+    /// One can come more than once: see [`Extra::without`].
     pub extras: Vec<Extra>,
     /// Whether the map has no panorama of its own and starts with none, as
     /// RM2k shows it: then `name` and `picture` are the first picture a
@@ -202,6 +212,32 @@ pub struct Panorama {
     pub holed: bool,
 }
 
+impl Panorama {
+    /// The whole pictures the map can show: its own, and the ones its
+    /// `ChangePBG`s name if it carries them.
+    pub fn wholes(&mut self) -> impl Iterator<Item = &mut picture::Picture> {
+        let carried = self.extras_left.is_none();
+        std::iter::once(&mut self.whole).chain(
+            self.extras
+                .iter_mut()
+                .filter(move |_| carried)
+                .map(|e| &mut e.whole),
+        )
+    }
+
+    /// Cuts the stretches from the whole pictures again, once something was
+    /// drawn into those.
+    pub fn cut_again(&mut self) {
+        let cut = |whole: &picture::Picture, stretch: &mut picture::Picture| {
+            *stretch = whole.crop(0, 0, stretch.width, stretch.height);
+        };
+        cut(&self.whole, &mut self.picture);
+        for e in &mut self.extras {
+            cut(&e.whole, &mut e.picture);
+        }
+    }
+}
+
 /// A picture other than the map's own that a `ChangePBG` names: see
 /// [`Panorama::extras`].
 #[derive(Clone, Debug)]
@@ -209,6 +245,40 @@ pub struct Extra {
     pub name: String,
     pub size: (usize, usize),
     pub picture: picture::Picture,
+    /// The whole picture: what the map's pictures and its still pieces are
+    /// drawn into, and what a painted map swaps in.
+    pub whole: picture::Picture,
+    /// The numbers of the map's pictures the page erased before it asks for
+    /// this one, which are not drawn into it: the same picture comes once
+    /// for each set of them. See [`drawings_of`].
+    pub without: BTreeSet<i32>,
+    /// What goes in front of the hero in it, if it is not what does in the
+    /// map's own: see [`crate::map_pictures::compose`].
+    pub front: Option<Vec<bool>>,
+}
+
+/// Which of the map's pictures, `numbers`, each `ChangePBG` of its pages to
+/// `name` finds erased by its own page, each set once, in their order: the
+/// drawings of it the map needs. Sunset Over Imdahl's tutorial, map 60, takes
+/// its map apart in steps: the roofs, the lights and the shadows go, a flat
+/// green, a sketch, its lines; and then the roofs alone over the green.
+fn drawings_of(
+    map: &ditto::schema::Map,
+    id: i32,
+    name: &str,
+    numbers: &BTreeSet<i32>,
+) -> Vec<BTreeSet<i32>> {
+    let mut out: Vec<BTreeSet<i32>> = Vec::new();
+    for (command, erased) in changes_of(map, id) {
+        if !command.string.eq_ignore_ascii_case(name) {
+            continue;
+        }
+        let without = numbers.iter().copied().filter(|&n| erased.has(n)).collect();
+        if !out.contains(&without) {
+            out.push(without);
+        }
+    }
+    out
 }
 
 /// The pictures the `ChangePBG`s of a map's own pages name, once each
@@ -221,20 +291,33 @@ pub struct Extra {
 /// keeps the picture on them, as `MapEvents::jumped` says.
 pub fn named_panoramas(map: &ditto::schema::Map, own: Option<&str>, id: i32) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
+    for (c, _) in changes_of(map, id) {
+        if c.string.is_empty()
+            || own.is_some_and(|o| o.eq_ignore_ascii_case(&c.string))
+            || out.iter().any(|n| n.eq_ignore_ascii_case(&c.string))
+        {
+            continue;
+        }
+        out.push(c.string.clone());
+    }
+    out
+}
+
+/// Every `ChangePBG` of the map's pages that changes this map's panorama
+/// —not the ones after a jump, see [`named_panoramas`]—, with the pictures
+/// its page erased on the way to it.
+fn changes_of(map: &ditto::schema::Map, id: i32) -> Vec<(&ditto::schema::EventCommand, Erased)> {
+    let mut out = Vec::new();
     for page in map.events.iter().flat_map(|e| &e.pages) {
         let mut jumped = false;
+        let mut erased = Erased::default();
         for c in &page.event_commands {
-            match c.code.to_i32() {
+            let code = c.code.to_i32();
+            erased.passes(code, c.indent, &c.parameters);
+            match code {
                 TELEPORT if c.parameters.first() != Some(&id) => jumped = true,
                 RECALL_TO_LOCATION => jumped = true,
-                CHANGE_PBG if !jumped && !c.string.is_empty() => {
-                    if own.is_some_and(|o| o.eq_ignore_ascii_case(&c.string))
-                        || out.iter().any(|n| n.eq_ignore_ascii_case(&c.string))
-                    {
-                        continue;
-                    }
-                    out.push(c.string.clone());
-                }
+                CHANGE_PBG if !jumped => out.push((c, erased.clone())),
                 _ => {}
             }
         }
@@ -444,6 +527,9 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
                         name,
                         size: (whole.width, whole.height),
                         picture,
+                        whole,
+                        without: BTreeSet::new(),
+                        front: None,
                     })
                     .collect(),
                 none_first: own.is_none(),
@@ -461,17 +547,36 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
         },
         _ => None,
     };
-    // A panorama the map's pictures are drawn into keeps them only while it
-    // is the one shown: swapping it would take them away.
+    // A panorama fixed to its map has what is drawn into it —the map's
+    // pictures, its still pieces— drawn into the ones it is swapped for too,
+    // which have to be fixed to it as well.
+    let size = (drawn.width * 16, drawn.height * 16);
     if let Some(p) = panorama
         .as_mut()
-        .filter(|p| !p.extras.is_empty() && !p.none_first)
+        .filter(|p| !p.none_first && crate::map_pictures::fixed_to_map(p, size))
     {
-        if !game.map_pictures.is_empty()
-            && crate::map_pictures::fixed_to_map(p, (drawn.width * 16, drawn.height * 16))
+        if let Some(e) = p
+            .extras
+            .iter()
+            .find(|e| !crate::map_pictures::fits_map(e.size, size))
         {
-            p.extras_left = Some("the map's pictures are drawn into its own panorama".to_string());
+            p.extras_left = Some(format!(
+                "{:?} does not stay put on the map, and its own panorama does",
+                e.name
+            ));
         }
+        let numbers: BTreeSet<i32> = game.map_pictures.iter().map(|p| p.number).collect();
+        p.extras = std::mem::take(&mut p.extras)
+            .into_iter()
+            .flat_map(|e| {
+                drawings_of(&map, id, &e.name, &numbers)
+                    .into_iter()
+                    .map(move |without| Extra {
+                        without,
+                        ..e.clone()
+                    })
+            })
+            .collect();
     }
     // Under a veil the map is drawn as with no panorama, and over black
     // when it is converted: see `convert_ways`.
@@ -487,22 +592,42 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
     // is one picture from here on. The caller asks it only of a map whose
     // panorama is fixed to it. The upper layer goes in front of the hero
     // but where no character can ever be under it: `below`.
-    let size = (drawn.width * 16, drawn.height * 16);
     let pieces_front = match (&request.pieces, panorama.as_mut()) {
         (Some(pieces), Some(p)) if !p.none_first && crate::map_pictures::fixed_to_map(p, size) => {
-            let mut whole = p.whole.crop(0, 0, size.0, size.1);
             let never_covered: BTreeSet<usize> = request.below.iter().copied().collect();
-            let front =
-                crate::pieces::fold(&mut whole, &mut layers, pieces, drawn.width, &never_covered);
-            // Back into the panorama, keeping what lies past the map.
-            for y in 0..size.1.min(p.whole.height) {
-                for x in 0..size.0.min(p.whole.width) {
-                    let k = (y * p.whole.width + x) * 4;
-                    let w = (y * size.0 + x) * 4;
-                    p.whole.rgba[k..k + 4].copy_from_slice(&whole.rgba[w..w + 4]);
+            // The same pieces and layers into each one the map can show: what
+            // they put in front of the hero is theirs, and so the same.
+            let mut front = None;
+            let mut folded = None;
+            for full in p.wholes() {
+                let mut whole = full.crop(0, 0, size.0, size.1);
+                let mut under = Layers {
+                    lower: layers.lower.clone(),
+                    upper: layers.upper.clone(),
+                    variants: layers.variants.clone(),
+                };
+                front = crate::pieces::fold(
+                    &mut whole,
+                    &mut under,
+                    pieces,
+                    drawn.width,
+                    &never_covered,
+                );
+                folded = Some(under);
+                // Back into the panorama, keeping what lies past the map.
+                for y in 0..size.1.min(full.height) {
+                    for x in 0..size.0.min(full.width) {
+                        let k = (y * full.width + x) * 4;
+                        let w = (y * size.0 + x) * 4;
+                        full.rgba[k..k + 4].copy_from_slice(&whole.rgba[w..w + 4]);
+                    }
                 }
             }
-            p.picture = p.whole.crop(0, 0, p.picture.width, p.picture.height);
+            // Emptied: everything is in the panoramas.
+            if let Some(empty) = folded {
+                layers = empty;
+            }
+            p.cut_again();
             front
         }
         _ => None,
@@ -915,7 +1040,18 @@ pub fn convert(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
     if let Some(front) = &drawn.front {
         let width = drawn.map.width * 16;
         done.in_front = Some(match (done.way, done.panorama.as_mut()) {
-            (Some(Way::Mode3), Some(p)) => crate::map_pictures::raise(&mut p.tilemap, front, width),
+            (Some(Way::Mode3), Some(p)) => {
+                // The same cells in the ones it is swapped for, less those of
+                // the pictures that are not drawn into each.
+                let extras = drawn.panorama.iter().flat_map(|p| &p.extras);
+                for (q, extra) in p.extras.iter_mut().zip(extras) {
+                    if let Ok(q) = q {
+                        let front = extra.front.as_ref().unwrap_or(front);
+                        crate::map_pictures::raise(&mut q.tilemap, front, width);
+                    }
+                }
+                crate::map_pictures::raise(&mut p.tilemap, front, width)
+            }
             // Already done, with the edges exact: see `painted`.
             (Some(Way::Painted), _) => done.in_front.unwrap_or((0, 0)),
             _ => {
@@ -931,7 +1067,9 @@ pub fn convert(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
             let why = match done.panorama.as_ref().and_then(|q| q.extras.get(k)) {
                 Some(Ok(_)) => continue,
                 Some(Err(why)) => why.clone(),
-                None if layered => done.extras_left.clone().unwrap_or_default(),
+                None if layered || done.way == Some(Way::Painted) => {
+                    done.extras_left.clone().unwrap_or_default()
+                }
                 None => format!(
                     "its panorama goes {}, which has no layer of its own to swap",
                     done.way.map_or("nowhere", Way::name)
@@ -1744,16 +1882,24 @@ fn painted(
     above: usize,
 ) -> std::result::Result<Converted, String> {
     let (w, h) = (drawn.map.width * 16, drawn.map.height * 16);
-    let mut whole = picture::Picture::transparent(w, h);
-    for y in 0..h {
-        for x in 0..w {
-            let mut px = p
-                .whole
-                .get((x % p.whole.width) as i64, (y % p.whole.height) as i64);
-            px[3] = 255;
-            whole.rgba[(y * w + x) * 4..(y * w + x) * 4 + 4].copy_from_slice(&px);
+    let on_the_map = |from: &picture::Picture| {
+        let mut whole = picture::Picture::transparent(w, h);
+        for y in 0..h {
+            for x in 0..w {
+                let mut px = from.get((x % from.width) as i64, (y % from.height) as i64);
+                px[3] = 255;
+                whole.rgba[(y * w + x) * 4..(y * w + x) * 4 + 4].copy_from_slice(&px);
+            }
         }
-    }
+        whole
+    };
+    let whole = on_the_map(&p.whole);
+    // The paintings its `ChangePBG`s swap in.
+    let others: Vec<picture::Picture> = if p.extras_left.is_none() {
+        p.extras.iter().map(|e| on_the_map(&e.whole)).collect()
+    } else {
+        Vec::new()
+    };
     let blank = Layers {
         lower: picture::Picture::transparent(w, h),
         upper: picture::Picture::transparent(w, h),
@@ -1767,9 +1913,12 @@ fn painted(
     done.background.cgram.clear();
     done.background.used = 0;
     let (mut pano, decided) =
-        crate::background::painted::painted(&whole).map_err(|e| e.to_string())?;
+        crate::background::painted::painted(&whole, &others.iter().collect::<Vec<_>>())
+            .map_err(|e| e.to_string())?;
     // What goes in front of the hero: BG1's priority, and the edges in BG2,
-    // the layer above's place, in its tiles but the blank one.
+    // the layer above's place, in its tiles but the blank one. The map's, in
+    // every painting: a swap changes no tilemap, so one without some of the
+    // map's pictures keeps the hero behind where they were.
     if let Some(front) = &drawn.front {
         let (tiles, tilemap, wrong, total) =
             crate::background::painted::roofs(&mut pano, front, w, above.saturating_sub(1));
@@ -1779,11 +1928,18 @@ fn painted(
     }
     done.above.first = pano.first / crate::background::layers::COLORS_PER_PALETTE;
     done.above.cgram = pano.cgram.iter().flat_map(|w| w.to_le_bytes()).collect();
-    done.pictures.push(crate::background::Decided {
-        name: "panorama".to_string(),
-        picture: std::rc::Rc::new(decided),
-    });
+    for (k, decided) in decided.into_iter().enumerate() {
+        done.pictures.push(crate::background::Decided {
+            name: if k == 0 {
+                "panorama".to_string()
+            } else {
+                format!("panorama-{k}")
+            },
+            picture: std::rc::Rc::new(decided),
+        });
+    }
     done.panorama = Some(pano);
+    done.extras_left.clone_from(&p.extras_left);
     done.way = Some(Way::Painted);
     Ok(done)
 }
@@ -2047,6 +2203,7 @@ pub fn files(
                 write_file(&file, &q.tiles);
                 images.push(answer::PanoramaImage {
                     name: extra.name.clone(),
+                    without: extra.without.iter().copied().collect(),
                     size: extra.size,
                     stretch: (extra.picture.width, extra.picture.height),
                     tiles: tiles(q),

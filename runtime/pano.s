@@ -142,6 +142,21 @@ pano_table:
     iny
     iny
     iny
+.ifdef paint_swaps
+    lda f:PAINT_ON
+    beq not_painted
+    lda f:pure_running          ; as below
+    bne own_painting
+    jsl f:compar_owe + FAST
+own_painting:
+    lda [code_ptr], y
+    iny
+    phy
+    jsl f:paint_swap            ; a painted map's painting: see painted.s
+    ply
+    rtl
+not_painted:
+.endif
     iny
     rtl
 on:
@@ -202,6 +217,15 @@ other:
 none:
     sep #$20
 .a8
+.ifdef paint_swaps
+    ; A painted map's painting is `PANO_IMG` too: its first, but in a saved
+    ; game just loaded. `paint_find` comes after this and takes it.
+    lda f:PANO_KEEP
+    bne painting_kept
+    lda #0
+    sta f:PANO_IMG
+painting_kept:
+.endif
     lda #0
     sta f:PANO_ON
     sta f:PANO_KEEP

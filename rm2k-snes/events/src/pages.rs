@@ -9,7 +9,9 @@ use crate::compile::{
 use crate::fail::{Bad, Result, Step, Stop};
 use crate::game::{Command, Map, Page};
 use crate::losses::Origin;
+use crate::request::Carried;
 use crate::route;
+use rm2k_rules::picture::Erased;
 use rm2k_snes_bytecode::events::{CALL_LEVELS, OP_DONE, OP_ROUTE};
 
 use std::cell::RefCell;
@@ -137,7 +139,11 @@ pub struct MapEvents {
     /// The panoramas the map carries, in the order the bytecode numbers
     /// them —see `Request::panoramas`—; empty if it carries none or only
     /// its own. The converter sets it, as it does the substitutions.
-    pub panoramas: Rc<Vec<String>>,
+    pub panoramas: Rc<Vec<Carried>>,
+    /// The pictures the page erased before the command being compiled, which
+    /// say which of a panorama's drawings a `ChangePBG` shows: see
+    /// [`Carried`].
+    pub erased: Erased,
     /// The ChipSets the map can be drawn with, in the order the bytecode
     /// numbers them: its own first, then the variants the converter made of
     /// it over its grid —see `Request::tilesets`—; empty if it has none.
@@ -315,13 +321,14 @@ impl MapEvents {
             table,
             page_calls: Rc::new(RefCell::new(Vec::new())),
             panoramas: Rc::new(Vec::new()),
+            erased: Erased::default(),
             tilesets: Rc::new(Vec::new()),
             faceless: false,
         }
     }
 
     /// The same, carrying `panoramas`: see [`MapEvents::panoramas`].
-    pub fn with_panoramas(self, panoramas: Rc<Vec<String>>) -> MapEvents {
+    pub fn with_panoramas(self, panoramas: Rc<Vec<Carried>>) -> MapEvents {
         MapEvents { panoramas, ..self }
     }
 

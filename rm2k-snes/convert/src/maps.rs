@@ -22,7 +22,7 @@ use rm2k_project::log::Log;
 use rm2k_project::outln;
 use rm2k_snes_events::answer::{OwnRoute, Page, Scan};
 use rm2k_snes_events::codes::{FLASH_SPRITE, MOVE_EVENT, TILE_SUBSTITUTION};
-use rm2k_snes_events::request::Picture;
+use rm2k_snes_events::request::{Carried, Picture};
 use rm2k_snes_mapdata::{request, vram};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -1313,21 +1313,45 @@ fn panorama_tiles(pano: &answer::Panorama) -> usize {
         .fold(pano.tiles, usize::max)
 }
 
+/// On a painted map, how many cells each of its paintings brings that the
+/// ones before it do not have, its own first: what the cartridge carries of
+/// it, see `paint_table` in rm2k-snes-mapdata. `None` on any other.
+fn painted_cells(pano: &answer::Panorama, written: &stage::Files) -> Result<Option<Vec<usize>>> {
+    if pano.mode != wally::background::panorama::Mode::Painted.number() {
+        return Ok(None);
+    }
+    let mut seen: BTreeSet<&[u8]> = BTreeSet::new();
+    let mut out = Vec::new();
+    let files = std::iter::once("panorama.bin").chain(pano.images.iter().map(|i| i.file.as_str()));
+    for name in files {
+        let before = seen.len();
+        seen.extend(file(written, name)?.chunks(32));
+        out.push(seen.len() - before);
+    }
+    Ok(Some(out))
+}
+
 /// The panoramas a map carries, in the order the bytecode numbers them —
 /// its own, or an empty name if it starts with none, and the ones its
 /// `ChangePBG`s name—; empty if it carries one at most. See
 /// `Request::panoramas` in rm2k-snes-events.
-pub fn panorama_names(panorama: Option<&answer::Panorama>) -> Vec<String> {
+pub fn panorama_names(panorama: Option<&answer::Panorama>) -> Vec<Carried> {
     let Some(p) = panorama else { return Vec::new() };
     if p.images.is_empty() && !p.none_first {
         return Vec::new();
     }
     let mut out = Vec::new();
     if p.none_first {
-        out.push(String::new());
+        out.push(Carried::default());
     }
-    out.push(p.name.clone());
-    out.extend(p.images.iter().map(|i| i.name.clone()));
+    out.push(Carried {
+        name: p.name.clone(),
+        without: Vec::new(),
+    });
+    out.extend(p.images.iter().map(|i| Carried {
+        name: i.name.clone(),
+        without: i.without.clone(),
+    }));
     out
 }
 
@@ -1933,16 +1957,26 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
                 if pano.none_first { "; the map starts with none" } else { "" }
             );
             // The other pictures its `ChangePBG`s swap in, and what each
-            // costs: the cartridge carries its tiles and its tilemap, and a
-            // swap uploads the tiles and fills the tilemap's ring with the
-            // screen off.
+            // costs: the cartridge carries its tiles and its tilemap. A
+            // painted map's, only its cells the ones before do not have, 32
+            // bytes each, and a number a cell.
+            let painted = painted_cells(pano, &written)?;
             let bytes_per_tile = if pano.mode == 1 { 16 } else { 32 };
             let rom =
                 |tiles: usize, (w, h): (usize, usize)| tiles * bytes_per_tile + w / 8 * (h / 8) * 2;
-            for image in &pano.images {
+            // Image `k` of the map's, its own the first.
+            let costs = |k: usize, tiles: usize, stretch: (usize, usize)| match &painted {
+                Some(new) => new[k] * bytes_per_tile + tiles * 2,
+                None => rom(tiles, stretch),
+            };
+            for (k, image) in pano.images.iter().enumerate() {
                 outln!(
-                    "  panorama {} too, by a ChangePBG: a stretch of {}x{}, {} tiles of {} distinct, {} colors of {}, {} merged, {} bytes of ROM",
+                    "  panorama {}{} too, by a ChangePBG: a stretch of {}x{}, {} tiles of {} distinct, {} colors of {}, {} merged, {} bytes of ROM",
                     image.name,
+                    match image.without.as_slice() {
+                        [] => String::new(),
+                        off => format!(" without picture(s) {off:?}"),
+                    },
                     image.stretch.0,
                     image.stretch.1,
                     image.tiles,
@@ -1950,18 +1984,19 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
                     image.kept,
                     image.colors,
                     image.merges.len(),
-                    rom(image.tiles, image.stretch)
+                    costs(k + 1, image.tiles, image.stretch)
                 );
             }
             if !pano.images.is_empty() {
                 outln!(
                     "  map {map_id}: {} panoramas, {} bytes of ROM, in {} palettes from entry {}",
                     pano.images.len() + 1,
-                    rom(pano.tiles, pano.stretch)
+                    costs(0, pano.tiles, pano.stretch)
                         + pano
                             .images
                             .iter()
-                            .map(|i| rom(i.tiles, i.stretch))
+                            .enumerate()
+                            .map(|(k, i)| costs(k + 1, i.tiles, i.stretch))
                             .sum::<usize>(),
                     pano.cgram.len() / 16,
                     pano.first

@@ -673,6 +673,8 @@ fn tile_streams(maps: &[Map]) -> Result<HashMap<Vec<u8>, Vec<u8>>> {
 
 /// A painted map's record.
 pub const PAINT_STRIDE: usize = 18;
+/// And what it has more in a cartridge with a map that swaps its painting.
+const PAINT_SWAP_BYTES: usize = 6;
 
 /// The cells a piece of the painted cells holds: 32 KB, the most a `.block`
 /// may be, so that a piece never crosses a bank and a cell's number says
@@ -713,12 +715,39 @@ const CELL_BYTES: usize = 32;
 ///   +16 word   its first piece's offset in `paint_pieces`
 /// ```
 ///
+/// With a map that swaps its painting —a `ChangePBG` to another, see
+/// `background::painted` in Wally— the cartridge says `paint_swaps`, every
+/// record has six bytes more, and that map has a record per painting, its
+/// own first, in the order the bytecode numbers them. They differ in the
+/// cells' numbers alone, which count in the same pieces:
+///
+/// ```text
+///   +18 long   where its changes are: the stretches of a column that are
+///              not the same in all its paintings, four words each, the
+///              column, the first row, how many, and where its classes are
+///              from the start of the list: a byte a painting, the same in
+///              two that have the same cells in the whole stretch
+///   +21 byte   in the first record, how many paintings it has
+///   +22 word   how many changes
+/// ```
+///
 /// And `paint_pieces`, four bytes a piece: where it starts, and a spare
 /// byte, so that a number's high byte with its low two bits off, plus the
 /// map's first, is the offset of its piece.
 pub fn paint_table(out: &mut Inc, maps: &[Map]) -> Result<()> {
     out.line("; The painted maps: see `panorama.rs` in rm2k-snes-mapdata and `painted.s`.");
-    out.constant("PAINT_STRIDE", PAINT_STRIDE);
+    let painted = |m: &&Map| m.panorama.as_ref().is_some_and(|p| p.mode == 4);
+    let swaps = maps
+        .iter()
+        .filter(painted)
+        .any(|m| m.panorama.as_ref().is_some_and(|p| !p.images.is_empty()));
+    let stride = if swaps {
+        out.line("paint_swaps = 1");
+        PAINT_STRIDE + PAINT_SWAP_BYTES
+    } else {
+        PAINT_STRIDE
+    };
+    out.constant("PAINT_STRIDE", stride);
     out.constant("PAINT_COLUMNS", vram::PAINTED_COLUMNS);
     out.constant("PAINT_ROWS", vram::PAINTED_ROWS);
     out.constant("PAINT_PIECE_CELLS", PAINT_PIECE_CELLS);
@@ -749,6 +778,16 @@ pub fn paint_table(out: &mut Inc, maps: &[Map]) -> Result<()> {
                 p.tiles.len()
             )));
         }
+        if let Some(i) = p
+            .images
+            .iter()
+            .find(|i| i.tiles.len() != p.tiles.len() || i.tilemap != p.tilemap)
+        {
+            return Err(Bad::new(format!(
+                "map {}: its painting {} is not in the palettes of its own, cell by cell",
+                map.id, i.name
+            )));
+        }
         // The runtime keeps its queue and the cells it gathers at the end
         // of the grid's bank: the grid and what lives behind it have to end
         // before. See `PAINT_Q` in `painted.s`.
@@ -773,14 +812,25 @@ pub fn paint_table(out: &mut Inc, maps: &[Map]) -> Result<()> {
         // a word numbers them.
         let mut numbers: HashMap<&[u8], u16> = HashMap::new();
         let mut cells: Vec<&[u8]> = Vec::new();
-        let mut index = Vec::with_capacity(rows * cols * 2);
-        for cell in p.tiles.chunks(CELL_BYTES) {
-            let next = cells.len() as u16;
-            let n = *numbers.entry(cell).or_insert_with(|| {
-                cells.push(cell);
-                next
-            });
-            index.extend_from_slice(&n.to_le_bytes());
+        let mut indices = Vec::new();
+        for tiles in paintings(p) {
+            let mut index = Vec::with_capacity(rows * cols);
+            for cell in tiles.chunks(CELL_BYTES) {
+                let next = cells.len();
+                let n = *numbers.entry(cell).or_insert_with(|| {
+                    cells.push(cell);
+                    next as u16
+                });
+                index.push(n);
+            }
+            indices.push(index);
+        }
+        if cells.len() > 0x10000 {
+            return Err(Bad::new(format!(
+                "map {}: its paintings have {} distinct cells, and a word numbers them",
+                map.id,
+                cells.len()
+            )));
         }
         let first_piece = pieces_table.len() * 4;
         for (k, piece) in cells.chunks(PAINT_PIECE_CELLS).enumerate() {
@@ -797,43 +847,130 @@ pub fn paint_table(out: &mut Inc, maps: &[Map]) -> Result<()> {
         // The numbers in pieces of whole columns that fit in half a bank:
         // the packing places a `.block` whole, and a column never crosses.
         let per_piece = (0x8000 / column_bytes).max(1);
-        let mut columns = Vec::with_capacity(cols);
-        for (k, piece) in index.chunks(per_piece * column_bytes).enumerate() {
-            let label = format!("paint_cells_{number}_{k}");
-            out.block(&label, piece);
-            for c in 0..piece.len() / column_bytes {
-                columns.push(pointer(&format!("{label} + {}", c * column_bytes)));
+        let mut columns_labels = Vec::new();
+        for (painting, index) in indices.iter().enumerate() {
+            let of = |label: String| match painting {
+                0 => label,
+                _ => format!("{label}_of_{painting}"),
+            };
+            let words: Vec<u8> = index.iter().flat_map(|n| n.to_le_bytes()).collect();
+            let mut columns = Vec::with_capacity(cols);
+            for (k, piece) in words.chunks(per_piece * column_bytes).enumerate() {
+                let label = of(format!("paint_cells_{number}_{k}"));
+                out.block(&label, piece);
+                for c in 0..piece.len() / column_bytes {
+                    columns.push(pointer(&format!("{label} + {}", c * column_bytes)));
+                }
             }
+            let columns_label = of(format!("paint_columns_{number}"));
+            out.declare(&columns_label, cols * 3);
+            for c in &columns {
+                out.line(&format!("    .byte {c}"));
+            }
+            columns_labels.push(columns_label);
         }
-        let columns_label = format!("paint_columns_{number}");
-        out.declare(&columns_label, cols * 3);
-        for c in &columns {
-            out.line(&format!("    .byte {c}"));
+        let changes = changes(&indices, rows);
+        let changes_label = format!("paint_changes_{number}");
+        if !changes.is_empty() {
+            out.block(&changes_label, &change_list(&changes, &indices, rows)?);
         }
-        let mut r = String::new();
-        let _ = writeln!(
-            r,
-            "    ; --- map {} {:?}: {} painted ---",
-            map.id, map.name, p.name
-        );
-        let _ = writeln!(r, "    .word {number}, {cols}, {rows}");
-        let _ = writeln!(r, "    .byte {}", pointer(&attrs_label));
-        let _ = writeln!(r, "    .byte {}", pointer(&columns_label));
-        let _ = writeln!(
-            r,
-            "    .word ${:04X}, ${:04X}",
-            pieces.tiles[0].base,
-            vram::PAINTED_BLANK
-        );
-        let _ = writeln!(r, "    .word {first_piece}");
-        records.push(r.trim_end().to_string());
+        for (k, columns_label) in columns_labels.iter().enumerate() {
+            let mut r = String::new();
+            let _ = writeln!(
+                r,
+                "    ; --- map {} {:?}: {} painted ---",
+                map.id,
+                map.name,
+                if k == 0 {
+                    &p.name
+                } else {
+                    &p.images[k - 1].name
+                }
+            );
+            let _ = writeln!(r, "    .word {number}, {cols}, {rows}");
+            let _ = writeln!(r, "    .byte {}", pointer(&attrs_label));
+            let _ = writeln!(r, "    .byte {}", pointer(columns_label));
+            let _ = writeln!(
+                r,
+                "    .word ${:04X}, ${:04X}",
+                pieces.tiles[0].base,
+                vram::PAINTED_BLANK
+            );
+            let _ = writeln!(r, "    .word {first_piece}");
+            if swaps {
+                let at = match changes.len() {
+                    0 => "0, 0, 0".to_string(),
+                    _ => pointer(&changes_label),
+                };
+                let count = if k == 0 { indices.len() } else { 0 };
+                let _ = writeln!(r, "    .byte {at}, {count}");
+                let _ = writeln!(r, "    .word {}", changes.len());
+            }
+            records.push(r.trim_end().to_string());
+        }
     }
     out.declare("paint_pieces", 4 * pieces_table.len());
     for piece in &pieces_table {
         out.line(piece);
     }
-    out.ended("paint_table", PAINT_STRIDE, &records);
+    out.ended("paint_table", stride, &records);
     Ok(())
+}
+
+/// A painted map's paintings' cells, its own first: see [`paint_table`].
+fn paintings(p: &crate::request::Panorama) -> impl Iterator<Item = &Vec<u8>> {
+    std::iter::once(&p.tiles).chain(p.images.iter().map(|i| &i.tiles))
+}
+
+/// [`changes`] as the cartridge carries them: see [`paint_table`].
+fn change_list(changes: &[[usize; 3]], paintings: &[Vec<u16>], rows: usize) -> Result<Vec<u8>> {
+    let mut classes: Vec<Vec<u8>> = Vec::new();
+    let mut words = Vec::with_capacity(changes.len() * 4);
+    for &[column, row, count] in changes {
+        let cells = |p: &'_ [u16]| p[column * rows + row..][..count].to_vec();
+        let of: Vec<u8> = paintings
+            .iter()
+            .map(|p| {
+                let same = paintings.iter().position(|q| cells(q) == cells(p));
+                same.expect("itself") as u8
+            })
+            .collect();
+        let k = classes.iter().position(|c| *c == of).unwrap_or_else(|| {
+            classes.push(of);
+            classes.len() - 1
+        });
+        let at = changes.len() * 8 + k * paintings.len();
+        words.extend([column, row, count, at]);
+    }
+    let mut out = Vec::with_capacity(words.len() * 2);
+    for word in words {
+        let word = u16::try_from(word)
+            .map_err(|_| Bad::new(format!("a painted map's changes pass a word: {word}")))?;
+        out.extend_from_slice(&word.to_le_bytes());
+    }
+    out.extend(classes.into_iter().flatten());
+    Ok(out)
+}
+
+/// The stretches of a column whose cells are not the same in every one of
+/// `paintings` —each its cells' numbers, column by column of `rows`—: the
+/// column, the first row and how many.
+fn changes(paintings: &[Vec<u16>], rows: usize) -> Vec<[usize; 3]> {
+    let mut out: Vec<[usize; 3]> = Vec::new();
+    let mut open = false;
+    for at in 0..paintings[0].len() {
+        let same = paintings.iter().all(|p| p[at] == paintings[0][at]);
+        if same {
+            open = false;
+            continue;
+        }
+        match out.last_mut() {
+            Some(last) if open && !at.is_multiple_of(rows) => last[2] += 1,
+            _ => out.push([at / rows, at % rows, 1]),
+        }
+        open = true;
+    }
+    out
 }
 
 #[cfg(test)]
@@ -1130,5 +1267,69 @@ mod tests {
         assert_eq!(firsts, ["    .word 0", "    .word 4", "    .word $FFFF"]);
         // The attributes stay a byte a cell: palette 1, from `$2400`.
         assert_eq!(under(&text, "paint_attrs_0"), [0x24; 6]);
+    }
+
+    /// A map that swaps its painting: the others' cells count on from its
+    /// own, each has its record, and the stretches that are not the same in
+    /// all of them are in the list `paint_refresh` in `painted.s` walks.
+    #[test]
+    fn a_map_that_swaps_its_painting_has_a_record_for_each() {
+        let still = painted(&[&[1, 2], &[1, 3]]);
+        let mut swaps = painted(&[&[1, 2, 3], &[4, 4, 4]]);
+        let other = |columns: &[&[u8]]| -> crate::request::PanoramaImage {
+            let p = painted(columns).panorama.unwrap();
+            serde_json::from_value(serde_json::json!({
+                "name": "other", "size": p.size, "stretch": p.stretch,
+                "tiles": crate::hex::encode(&p.tiles), "tilemap": p.tilemap, "backdrop": null,
+                "first": 16, "cgram": [],
+            }))
+            .unwrap()
+        };
+        swaps.panorama.as_mut().unwrap().images = vec![
+            other(&[&[1, 5, 6], &[4, 4, 4]]),
+            other(&[&[1, 2, 3], &[6, 4, 7]]),
+        ];
+        let text = paint_text(&[still, swaps]).unwrap();
+        assert!(text.contains("paint_swaps = 1\n"));
+        assert!(text.contains(&format!("PAINT_STRIDE = {}\n", PAINT_STRIDE + 6)));
+        let words = |label: &str| -> Vec<u16> {
+            under(&text, label)
+                .chunks(2)
+                .map(|w| u16::from_le_bytes([w[0], w[1]]))
+                .collect()
+        };
+        assert_eq!(words("paint_cells_1_0"), [0, 1, 2, 3, 3, 3]);
+        assert_eq!(words("paint_cells_1_0_of_1"), [0, 4, 5, 3, 3, 3]);
+        assert_eq!(words("paint_cells_1_0_of_2"), [0, 1, 2, 5, 3, 6]);
+        // Column, first row, how many and where its classes are: the first
+        // stretch is the second painting's alone, the other two the third's.
+        let list = under(&text, "paint_changes_1");
+        let numbers: Vec<u16> = list[..24]
+            .chunks(2)
+            .map(|w| u16::from_le_bytes([w[0], w[1]]))
+            .collect();
+        assert_eq!(numbers, [0, 1, 2, 24, 1, 0, 1, 27, 1, 2, 1, 27]);
+        assert_eq!(list[24..], [0, 1, 0, 0, 0, 2]);
+        let records = text.split("paint_table:").nth(1).unwrap();
+        let ends: Vec<&str> = records
+            .lines()
+            .filter(|l| l.starts_with("    .byte") && l.matches(',').count() == 3)
+            .collect();
+        let at = pointer("paint_changes_1");
+        assert_eq!(
+            ends,
+            [
+                "    .byte 0, 0, 0, 1".to_string(),
+                format!("    .byte {at}, 3"),
+                format!("    .byte {at}, 0"),
+                format!("    .byte {at}, 0"),
+            ]
+        );
+        // One whose cells take another palette cannot be swapped in.
+        let mut wrong = painted(&[&[1, 2]]);
+        let mut image = other(&[&[1, 3]]);
+        image.tilemap[0][0] ^= 0x0400;
+        wrong.panorama.as_mut().unwrap().images = vec![image];
+        assert!(paint_text(&[wrong]).is_err());
     }
 }
