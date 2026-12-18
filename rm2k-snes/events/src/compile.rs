@@ -2365,6 +2365,15 @@ fn compile_call(
         // Hover-Tram route would move the Tram Officer.
         let me = map_events.unwrap();
         let Some(pages) = me.pages(p[1]) else {
+            let absent = absence(p[1].into(), map_events);
+            ctx.lose(
+                cmd,
+                "call-skipped",
+                format!(
+                    "event {} {absent}, and the call to its page is skipped",
+                    p[1]
+                ),
+            );
             return Ok(vec![]);
         };
         if !(1 <= p[2] && p[2] as usize <= pages.len()) {
@@ -3179,7 +3188,10 @@ fn branch_bytes(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) ->
             ctx.lose(
                 cmd,
                 "facing-of-nobody",
-                format!("{whom} is not on the map, and whether it faces a way is no, as in RM2k"),
+                format!(
+                    "{whom} {}, and whether it faces a way is no",
+                    absence(number, map_events)
+                ),
             );
             return Ok(vec![OP_GOTO, 0, 0]);
         }
@@ -4829,19 +4841,19 @@ fn not_there(ctx: &Ctx, who: i64, map_events: Option<&MapEvents>) -> Option<Stri
 
 /// What the log says of somebody [`nobody`] found missing, for the commands
 /// that skip it there too: whether the map does not have it, which is RM2k's
-/// own "nothing", or only may not, the page having jumped or not.
+/// own "nothing", or the page may be on another, having jumped or not.
 fn absence(who: i64, map_events: Option<&MapEvents>) -> String {
     match map_events {
         Some(m) if m.jumped && !m.known() && who != ROUTE_THIS_EVENT => {
             "is on a map that is not known, after a jump".to_string()
         }
-        Some(m) if m.jumped && m.stack && !m.sure => {
+        Some(m) if m.stack && !m.sure => {
             let there = if who == ROUTE_THIS_EVENT {
                 "is nobody".to_string()
             } else {
                 format!("is not on map {}", m.map_id)
             };
-            format!("{there}, where a jump above may have taken the page or not")
+            format!("{there}, and a jump may have taken the page to another")
         }
         _ => "is not on the map, as in RM2k".to_string(),
     }
@@ -7351,7 +7363,7 @@ fn command(
                     ctx.lose(
                         cmd,
                         "position-of-nobody",
-                        format!("{whom} is not on the map, and its place reads 0, as in RM2k"),
+                        format!("{whom} {}, and its place reads 0", absence(a, map_events)),
                     );
                 }
                 if (b == CHARACTER_MAP && a != ROUTE_HERO) || absent.is_some() {
@@ -7473,7 +7485,7 @@ fn command(
                 ctx.lose(
                     cmd,
                     "placement-skipped",
-                    format!("{whom} is not on the map, and it is not placed, as in RM2k"),
+                    format!("{whom} {}, and it is not placed", absence(q(0), map_events)),
                 );
                 return Ok(vec![]);
             }
@@ -7817,14 +7829,15 @@ fn command(
                 return cannot();
             };
             // It trades only if both are there.
-            if let Some(whom) = p[..2]
-                .iter()
-                .find_map(|&who| not_there(ctx, who as i64, map_events))
-            {
+            if let Some(whom) = p[..2].iter().find_map(|&who| {
+                let who = i64::from(who);
+                let whom = not_there(ctx, who, map_events)?;
+                Some(format!("{whom} {}", absence(who, map_events)))
+            }) {
                 ctx.lose(
                     cmd,
                     "trade-skipped",
-                    format!("{whom} is not on the map, and no places are traded, as in RM2k"),
+                    format!("{whom}, and no places are traded"),
                 );
                 return Ok(vec![]);
             }
@@ -12190,16 +12203,34 @@ mod tests {
             place(33),
         ];
         assert_eq!(placed_between_two(&back).0, Some(vec![2]));
-        // Past the branch it may be on either, and what moves an event is
-        // skipped saying so; on 64 for certain, saying that.
-        let mv = cmd(MOVE_EVENT, &[33, 8, 0, 0, 12], "");
-        let either = [code(COND_BRANCH), at(1, &jump), code(COND_END), mv.clone()];
+        // Past the branch it may be on either, and is taken for its own:
+        // one branch after another, each with its case, as The Frozen
+        // World's monsters.
+        let cases = [
+            code(COND_BRANCH),
+            at(1, &jump),
+            at(1, &place(4)),
+            code(COND_END),
+            code(COND_BRANCH),
+            at(1, &place(33)),
+            at(1, &place(10005)),
+            code(COND_END),
+        ];
+        assert_eq!(placed_between_two(&cases).0, Some(vec![2, 2, 1]));
+        // Who is not there is skipped saying so, a called page too; on 64
+        // for certain, saying that.
+        let mv = cmd(MOVE_EVENT, &[4, 8, 0, 0, 12], "");
+        let call = cmd(CALL_EVENT, &[1, 4, 1], "");
+        let past = |c: &Command| [code(COND_BRANCH), at(1, &jump), code(COND_END), c.clone()];
         let says = |commands: &[Command], what: &str| {
             let (_, said) = placed_between_two(commands);
             assert!(said.len() == 1 && said[0].contains(what), "{said:?}");
         };
-        says(&either, "may have taken the page or not");
-        says(&[jump, mv], "is not on the map, as in RM2k");
+        let either = "event 4 is not on map 20, and a jump may have taken the page to another";
+        says(&past(&mv), either);
+        says(&past(&call), either);
+        let mv = cmd(MOVE_EVENT, &[33, 8, 0, 0, 12], "");
+        says(&[jump.clone(), mv], "is not on the map, as in RM2k");
     }
 
     /// `shares` compiles the common event as a page of its own, from the top:

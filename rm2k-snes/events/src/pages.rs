@@ -110,8 +110,8 @@ pub struct MapEvents {
     pub jumped: bool,
     /// Whether the page is on this map for certain at the command being
     /// compiled, and not only on one of its ways there: see
-    /// [`rm2k_rules::whereabouts`]. It is asked only once the page jumped;
-    /// on its own map what it names is there either way, or nobody.
+    /// [`rm2k_rules::whereabouts`]. On its own map what it names is compiled
+    /// either way; on another, only with this.
     pub sure: bool,
     /// Whether the commands are a common event's, pasted into the page that
     /// calls it. In RM2k a common event's frame has no event —
@@ -489,9 +489,17 @@ impl MapEvents {
         out
     }
 
-    /// The same, there for certain or not: see [`MapEvents::sure`].
+    /// The same, there for certain or not: see [`MapEvents::sure`]. If not,
+    /// what another map's pages look at counts too, as after a jump: a
+    /// refresh too many shows nothing, and one too few leaves a page that
+    /// should have changed. A parallel page never goes on there.
     pub fn there(self, sure: bool) -> MapEvents {
-        MapEvents { sure, ..self }
+        let watched = self.watched.clone().filter(|_| sure || !self.stack);
+        MapEvents {
+            sure,
+            watched,
+            ..self
+        }
     }
 
     /// Whether the compiler knows the map's events: see

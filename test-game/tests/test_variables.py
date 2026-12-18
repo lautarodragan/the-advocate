@@ -371,3 +371,19 @@ def test_a_page_back_where_it_memorized_is_on_its_own_map(core):
     read = [sess.variable(v) for v in (2543, 2544, 2540)]
     assert read == [4, 24, 25], "the variables gave %s" % read
     assert sess.event(4) == (25, 14), "the Twin is at %s" % (sess.event(4),)
+
+
+def test_past_a_branch_that_jumped_the_page_is_on_its_own_map(core):
+    """The workshop's Rounds, event 22: two branches one after another, each
+    with its own switch. The first, which is off, jumps to the clearing, and
+    the second places the Twin at (27, 14), reads his cell into 2547 and its
+    own row, 4, into 2548, and calls the Reckoner's page, which adds one to
+    2524, copied to 2549. Whoever gets to the second did not jump, and only
+    the console knows: the compiler took the page for the clearing's, which
+    has no events, and until 2026-12-18 left it out. So were skipped the
+    blows of two of The Frozen World's monsters, calls to an event the other
+    map does not have."""
+    sess = ran(core, "case-after-a-jump")
+    read = [sess.variable(v) for v in (2547, 2548, 2549)]
+    assert read == [27, 4, 1], "the variables gave %s" % read
+    assert sess.event(4) == (27, 14), "the Twin is at %s" % (sess.event(4),)

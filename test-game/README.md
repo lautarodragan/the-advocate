@@ -65,7 +65,8 @@ and the Uncalled, who show each on a switch, and a
 Director with no graphic whose autostart pages, chosen by variable 2210, are
 what a case asks the map to do once it is there, and a Reckoner with none
 either, number 20 after a gap, whose two pages are called by variables, and
-a Forker, whose page jumps away in one arm of a branch and not in the other; and under it in the map
+a Forker, whose page jumps away in one arm of a branch and not in the other,
+and the Rounds, whose branches come one after another and the first jumps; and under it in the map
 tree the vault, the gallery's grass, which forbids saving and escaping
 where the workshop allows them, with a Sentry and a Spy whose parallel
 pages switches turn into others, and a Lever that turns them. The showcase's ChipSet gives its first four tiles a

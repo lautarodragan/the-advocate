@@ -519,7 +519,7 @@ cases = ["branch", "branch-switched", "branch-skipped", "labels",
          "tileset", "missing-teleport", "teleport-mid-step",
          "saving-by-commons", "saved-mid-page", "saved-after-a-teleport",
          "ids-after-a-jump", "call-by-variable", "nobody", "else-of-a-jump",
-         "back-from-a-jump"]
+         "back-from-a-jump", "case-after-a-jump"]
 
 [[tester.group]]
 label = "Maps"

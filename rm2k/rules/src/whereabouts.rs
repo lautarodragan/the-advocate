@@ -121,11 +121,13 @@ impl Whereabouts {
             let last = landings.iter().rev().find(|p| places.contains(p));
             let place = match places.first() {
                 Some(&only) if places.len() == 1 => only,
+                // It may not have left.
+                Some(_) if places.contains(&Place::Own) && !led.contains(&Place::Own) => Place::Own,
                 // None of the landings above, or nothing reaches it.
                 _ => *last.unwrap_or(&landings[landings.len() - 1]),
             };
             let others = places.iter().filter(|&&p| p != place && !led.contains(&p));
-            chosen.push((place, !places.is_empty() && others.count() == 0));
+            chosen.push((place, others.count() == 0));
             let to = moved.get(&(i, place)).copied().flatten();
             taken.push(to);
             let Some(to) = to else { continue };
@@ -145,11 +147,19 @@ impl Whereabouts {
 
     /// Where the page is at command `i`, and whether it is there for
     /// certain. Where it may be on more than one map —past the end of a
-    /// branch that jumped, or on a loop's way back— it is the last of them a
-    /// command above landed on. But past a branch where a **call** did, it
-    /// is where it was before, for as certain as it was: the branch is taken
-    /// as if it had not been. And of a command nothing reaches, where the
-    /// jump above it left the page.
+    /// branch that jumped, or on a loop's way back— it is **its own**, if it
+    /// may not have left it: a page that goes through one branch after
+    /// another, each for its case, jumps in one of them and has nothing to do
+    /// in the rest, so whoever gets to a later one did not jump. The Frozen
+    /// World's monsters take their turn so, and A Blurred Line's two scenes
+    /// in Pierson's room; no page of the thirteen games that came to the
+    /// compiler by 2026-12-18 asks for the other. If it left for certain, it
+    /// is the last of them a command above landed on.
+    ///
+    /// But past a branch where a **call** jumped, it is where it was before,
+    /// for as certain as it was: the branch is taken as if it had not been.
+    /// And a command nothing reaches is where the jump above it left the
+    /// page.
     pub fn at(&self, i: usize) -> (Place, bool) {
         self.chosen[i]
     }
@@ -343,8 +353,8 @@ mod tests {
             marks(&page),
             [Some(Own), Some(Other(5)), Some(Own), None, Some(Own), None]
         );
-        // Where it may be on either, it is said to be where it jumped last.
-        assert_eq!(follow(&page).at(12), (Other(5), false));
+        // Where it may be on either, it is said to be on its own.
+        assert_eq!(follow(&page).at(12), (Own, false));
         assert_eq!(follow(&page).every(12), &BTreeSet::from([Own, Other(5)]));
         assert_eq!(follow(&page).end(), None);
     }
@@ -445,10 +455,10 @@ mod tests {
         assert_eq!(follow(&page).at(1), (Own, false));
     }
 
-    /// A call that jumps: past the branch that made it, the page is said to
-    /// be where it was, and past one that `Teleport`s, on the other side.
+    /// Past the end of a branch that jumped, the page is said to be on its own
+    /// map, and not for certain; by a call, as if the branch had not been.
     #[test]
-    fn past_a_branch_the_choice_is_the_jump_s_or_the_caller_s() {
+    fn past_a_branch_that_jumped_the_page_is_said_to_be_on_its_own_map() {
         let page = |code: i32| {
             follow(&[
                 (0, COND_BRANCH, 0),
@@ -458,10 +468,24 @@ mod tests {
             ])
             .at(3)
         };
-        assert_eq!(page(TELEPORT), (Other(5), false));
+        assert_eq!(page(TELEPORT), (Own, false));
         assert_eq!(page(CALL), (Own, true));
-        // A jump that ended the page is not one of the places after it.
+        // The Frozen World's monsters: one branch after another.
+        let cases = follow(&[
+            (0, COND_BRANCH, 0),
+            (1, TELEPORT, 5),
+            (1, 0, 0),
+            (0, COND_END, 0),
+            (0, COND_BRANCH, 0),
+            (1, 0, 0),
+            (0, COND_END, 0),
+        ]);
+        assert_eq!(cases.at(2), (Other(5), true));
+        assert_eq!(cases.at(5), (Own, false));
+        // One that left for certain is where it jumped last, and a jump that
+        // ended the page is not one of the places after it.
         let ended = follow(&[
+            (0, TELEPORT, 3),
             (0, COND_BRANCH, 0),
             (1, TELEPORT, 5),
             (0, COND_END, 0),
@@ -471,10 +495,10 @@ mod tests {
             (0, COND_END, 0),
             (0, 0, 0),
         ]);
-        assert_eq!(ended.at(7), (Other(5), false));
+        assert_eq!(ended.at(8), (Other(5), false));
         // Nothing reaches it: where the jump above left the page.
         let dead = follow(&[(0, TELEPORT, 0), (0, GAME_OVER, 0), (0, 0, 0)]);
-        assert_eq!(dead.at(2), (Unknown, false));
+        assert_eq!(dead.at(2).0, Unknown);
         assert!(dead.every(2).is_empty());
     }
 
