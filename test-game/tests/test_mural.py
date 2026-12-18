@@ -118,7 +118,7 @@ def assert_shows(sess, name, when):
 
 def stage(sess, number, limit=600):
     sess.until("stage %d" % number,
-               lambda: sess.variable(STAGE) == number, limit)
+               lambda: sess.variable(STAGE) == number, limit, seen=True)
 
 
 def settle(sess, name, limit):
@@ -150,7 +150,8 @@ def lit(sess):
 
 
 def swapped(sess, image):
-    sess.until("the swap", lambda: sess.byte("PANO_IMG") == image, 600)
+    sess.until("the swap", lambda: sess.byte("PANO_IMG") == image, 600,
+               seen=True)
 
 
 def test_a_door_opens(core):

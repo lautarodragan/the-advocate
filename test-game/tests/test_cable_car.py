@@ -75,8 +75,8 @@ def scaled():
 
 
 def arrived(core):
-    sess = guided(core, "Depot", DEPOT)
-    sess.until("control", sess.has_control, 600)
+    sess = guided(core, "Depot", DEPOT, seen=True)
+    sess.until("control", sess.has_control, 600, seen=True)
     assert sess.cell() == UNDER, sess.cell()
     return sess
 

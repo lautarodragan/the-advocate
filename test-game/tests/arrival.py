@@ -43,14 +43,14 @@ def arrived(core, name, where=YARD, **options):
     return sess
 
 
-def guided(core, label, where, **options):
+def guided(core, label, where, seen=False, **options):
     """A game booted and the guide's teleport `label` taken to map
     `where`: the session's `tick` is zero on the turn the fade ends, as
-    `arrived` counts a case's."""
+    `arrived` counts a case's. `seen`, if the screen is looked at there."""
     sess = boot(core, **options)
     go_to(sess, label)
     sess.until("on map %d" % where, lambda: sess.map_() == where, 600)
-    sess.until("the fade over", lambda: not sess.byte("fade"), 600)
+    sess.until("the fade over", lambda: not sess.byte("fade"), 600, seen=seen)
     sess.tick = 0
     return sess
 

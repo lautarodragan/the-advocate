@@ -108,5 +108,6 @@ def test_what_it_looks_like(core):
     sess.console.run(3 * TURN)
     for what, empty in (("empty", True), ("a turn", False), ("empty", True)):
         sess.until("the queue " + what,
-                   lambda: (not sess.byte("vq_n")) == empty, 4 * TURN)
+                   lambda: (not sess.byte("vq_n")) == empty, 4 * TURN,
+                   seen=True)
     golden("carousel", sess.image(), core)

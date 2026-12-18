@@ -8,11 +8,21 @@ by `hub.py`— and the maps are the guide's teleports, so a test starts the
 way the player does, and what it tests is reached by the same path. Where
 a test still pokes the RAM it says why on that line.
 
+**The way to a case is not drawn** —the title, the walk to the board or
+the signpost, their menus, the teleport—: nobody looks at it, it is most of
+what the suite runs, and drawing is two fifths of a frame. A test that
+looks at the screen as soon as it gets there says `seen=True`, and one that
+forgets to is told so by the harness, instead of being shown an old frame
+—see `retro.Console.unseen`—. What is on the way is looked at by the tests
+that are about it: the title's, the meadow's, the hub's.
+
 Choosing in a `ShowChoice` is A Blurred Line's `mark` and `confirm`, from
 its playthrough in the ports, with its three traps: the window does not
 look at the pad while it is typed, a press can be lost, and an extra A
 chooses.
 """
+
+import contextlib
 
 from rm2k_snes_harness import Session
 
@@ -109,24 +119,32 @@ def pass_title(sess, option=NEW_GAME, slot=0):
                          % option)
 
 
-def boot(core, **options):
+def way(sess, seen):
+    """What the way somewhere runs in: undrawn, unless the test looks at the
+    screen right after it, or on the way."""
+    return contextlib.nullcontext() if seen else sess.console.unseen()
+
+
+def boot(core, seen=False, **options):
     """The game as it boots, once the player can move: through the title's
     "New Game", as a player starts it."""
     sess = Session(core, **options)
-    if has_title(sess):
-        pass_title(sess)
-    sess.until("control on the meadow",
-               lambda: sess.map_() == MEADOW and sess.has_control(), 600)
+    with way(sess, seen):
+        if has_title(sess):
+            pass_title(sess)
+        sess.until("control on the meadow",
+                   lambda: sess.map_() == MEADOW and sess.has_control(), 600)
     return sess
 
 
-def load(sess, slot=0):
+def load(sess, slot=0, seen=False):
     """The console reset —the SRAM survives it and the WRAM does not— and
     the game in `slot` loaded from the title's "Continue", until the player
     has control."""
-    sess.reset()
-    pass_title(sess, CONTINUE, slot)
-    sess.until("control after loading", sess.has_control, 600)
+    with way(sess, seen):
+        sess.reset()
+        pass_title(sess, CONTINUE, slot)
+        sess.until("control after loading", sess.has_control, 600)
     return sess
 
 
@@ -190,23 +208,25 @@ def talk_to(sess, direction):
                          % ("board" if direction == "down" else "signpost"))
 
 
-def go_to(sess, label):
+def go_to(sess, label, seen=False):
     """The guide's teleport `label`, from the meadow's start; returns as
     soon as the hero is on another map, which may start a page of its own
     on arriving."""
-    talk_to(sess, "left")
-    for option in hub.guide_paths()[label]:
-        choose(sess, option)
-    sess.until("on another map", lambda: sess.map_() != MEADOW, 600)
+    with way(sess, seen):
+        talk_to(sess, "left")
+        for option in hub.guide_paths()[label]:
+            choose(sess, option)
+        sess.until("on another map", lambda: sess.map_() != MEADOW, 600)
 
 
-def run_case(sess, name):
+def run_case(sess, name, seen=False):
     """The tester's case `name`, chosen from the meadow's start. It returns
     as soon as the last choice is taken: the case's commands are what runs
     next, as they did when the harness chose it at boot."""
-    talk_to(sess, "down")
-    for option in hub.tester_paths()[name]:
-        choose(sess, option)
+    with way(sess, seen):
+        talk_to(sess, "down")
+        for option in hub.tester_paths()[name]:
+            choose(sess, option)
 
 
 def walk_and_talk(sess, direction):
@@ -222,11 +242,11 @@ def walk_and_talk(sess, direction):
                          % (direction, sess.cell()))
 
 
-def playing(core, name, **options):
+def playing(core, name, seen=False, **options):
     """A game booted and the tester's case `name` chosen: what
     `Session(core, case=name)` was before the cases were the game's."""
     sess = boot(core, **options)
-    run_case(sess, name)
+    run_case(sess, name, seen)
     return sess
 
 
@@ -249,11 +269,12 @@ CAMP = 33
 CAMP_LANDING = (11, 8)
 
 
-def to_the_camp(sess):
+def to_the_camp(sess, seen=False):
     """The guide's teleport to the camp, until the player has control."""
-    go_to(sess, "Camp")
-    sess.until("control on the camp",
-               lambda: sess.map_() == CAMP and sess.has_control(), 600)
+    with way(sess, seen):
+        go_to(sess, "Camp")
+        sess.until("control on the camp",
+                   lambda: sess.map_() == CAMP and sess.has_control(), 600)
 
 
 def save_at_the_camp(sess, slot=0, cancel=False):

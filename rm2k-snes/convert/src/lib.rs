@@ -52,6 +52,7 @@ mod scene;
 mod screens;
 mod settings;
 pub mod stage;
+mod stages;
 pub mod start;
 mod systems;
 mod text;

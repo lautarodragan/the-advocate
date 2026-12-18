@@ -21,7 +21,7 @@ def arrived(core, case):
     with the fade over."""
     sess = playing(core, case)
     sess.until("on the workshop", lambda: sess.map_() == WORKSHOP
-               and not sess.byte("fade"), 600)
+               and not sess.byte("fade"), 600, seen=True)
     sess.tick = 0
     return sess
 

@@ -41,8 +41,9 @@ def lit(sess):
 
 
 def test_the_meadow_comes_up_through_a_fade_that_does_not_wait(core):
-    sess = playing(core, "big-fade-on")
-    sess.until("the curtain up", lambda: share(sess, CURTAIN) >= UP, 600)
+    sess = playing(core, "big-fade-on", seen=True)
+    sess.until("the curtain up", lambda: share(sess, CURTAIN) >= UP, 600,
+               seen=True)
     sess.until("the case over", sess.has_control, 600)
     for _ in range(30):
         sess.advance()

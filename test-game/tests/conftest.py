@@ -10,7 +10,7 @@ import os
 
 import pytest
 
-from rm2k_snes_harness import BSNES, SNES9X, Game, require, use
+from rm2k_snes_harness import BSNES, SNES9X, Game, order, require, use
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(TESTS)
@@ -28,3 +28,7 @@ def core(request):
     with WRAM full of garbage: a red only in bsnes is memory nobody
     initialised."""
     return require(request.param)
+
+
+def pytest_collection_modifyitems(config, items):
+    order.long_first(config, items)

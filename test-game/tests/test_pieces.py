@@ -70,7 +70,8 @@ def test_the_pieces_go_up_over_the_backdrop_and_in_each_others_place(core):
     opened(sess, 2)
     golden("pieces-spade-alone", sess.image(), core)
     sess.press("b")
-    sess.until("the box, with the satchel closed", sess.box_up, LIMIT)
+    sess.until("the box, with the satchel closed", sess.box_up, LIMIT,
+               seen=True)
     assert not up(sess), "the satchel is still up under the box"
     golden("pieces-closed", sess.image(), core)
     sess.press("a")

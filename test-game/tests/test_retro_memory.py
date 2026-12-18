@@ -17,6 +17,7 @@ import gc
 import os
 import subprocess
 import sys
+import tracemalloc
 import weakref
 
 import pytest
@@ -150,11 +151,37 @@ print(megabytes() - before)
     assert left < 8, "%.0f MB freed and still in the process" % left
 
 
-def test_the_pixels_of_a_colour_are_one_object():
-    """A screen at 15 bits is a list of colours, and a test that looks at a
-    whole scene keeps hundreds: each colour is one tuple, however many
-    pixels and screens have it."""
-    one = retro.fifteen_bits(Image.new("RGB", (16, 16), (66, 130, 255)))
-    other = retro.fifteen_bits(Image.new("RGB", (16, 16), (66, 130, 255)))
-    assert one == [(8, 16, 31)] * 256
-    assert len({id(colour) for colour in one + other}) == 1
+def test_a_screen_at_fifteen_bits_weighs_its_pixels():
+    """A test that looks at a whole scene keeps hundreds of screens at 15
+    bits: one is three bytes a pixel, and not an object for each."""
+    # One before, for what PIL imports the first time.
+    retro.fifteen_bits(Image.new("RGB", (256, 224)))
+    tracemalloc.start()
+    try:
+        screen = retro.fifteen_bits(Image.new("RGB", (256, 224)))
+        weighs = tracemalloc.get_traced_memory()[0]
+    finally:
+        tracemalloc.stop()
+    assert len(screen) == 256 * 224
+    assert weighs < 3 * 256 * 224 + 4096
+
+
+def test_a_screen_at_fifteen_bits_is_its_pixels():
+    """What the tests do with one: walk it, index it, slice it and compare
+    it, with another and with a list; and the three low bits, which each
+    core fills its own way, count for nothing."""
+    image = Image.new("RGB", (4, 2), (66, 130, 255))
+    image.putpixel((1, 1), (8, 0, 7))
+    screen = retro.fifteen_bits(image)
+    ground, dot = (8, 16, 31), (1, 0, 0)
+    pixels = [ground] * 5 + [dot] + [ground] * 2
+    assert list(screen) == pixels and screen == pixels
+    assert screen[5] == dot and screen[-3] == dot
+    assert screen[4:6] == [ground, dot]
+    with pytest.raises(IndexError):
+        screen[8]
+    other = Image.new("RGB", (4, 2), (65, 135, 248))
+    assert retro.fifteen_bits(other) != screen
+    other.putpixel((1, 1), (15, 7, 0))
+    assert retro.fifteen_bits(other) == screen
+    assert retro.fifteen_bits(other) != pixels[:-1]

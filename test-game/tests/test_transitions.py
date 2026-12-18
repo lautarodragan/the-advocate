@@ -70,10 +70,12 @@ def test_halfway_down_and_up(core, case):
         "%s: the ramps took %d ticks down and %d up" % (case, black, up))
     # Halfway is the brightness at the middle of its sixteen steps.
     sess = jumping(core, case)
-    sess.until("halfway down", lambda: sess.byte("brightness") <= 8, 200)
+    sess.until("halfway down", lambda: sess.byte("brightness") <= 8, 200,
+               seen=True)
     golden("%s-erasing" % case, sess.image(), core)
     sess.until("the map loaded", lambda: not sess.byte("fade_kind"), 200)
-    sess.until("halfway up", lambda: sess.byte("brightness") >= 7, 200)
+    sess.until("halfway up", lambda: sess.byte("brightness") >= 7, 200,
+               seen=True)
     golden("%s-showing" % case, sess.image(), core)
 
 

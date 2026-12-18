@@ -51,7 +51,7 @@ def fifteen(image, places):
 
 def stage(sess, number, limit=400):
     sess.until("stage %d" % number,
-               lambda: sess.variable(STAGE) == number, limit)
+               lambda: sess.variable(STAGE) == number, limit, seen=True)
 
 
 def on(core, case, map_):

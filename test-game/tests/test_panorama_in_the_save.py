@@ -88,7 +88,7 @@ def test_the_panorama_comes_back_where_it_was_saved(core):
         assert all(apart(s, b, w) < m for s, b, w, m in zip(saved, before, WRAP, moved)), (
             "the panorama was at %s before saving and the save holds %s"
             % (before, saved))
-        load(sess, 0)
+        load(sess, 0, seen=True)
         assert sess.map_() == OBSERVATORY
         loaded = position(sess)
         # What the fade in and the first ticks after the load scroll keeps it

@@ -128,9 +128,9 @@ def test_erase_and_show_with_the_mosaic(core):
     the backgrounds'."""
     sess = arrived(core, "screen-mosaic")
     sess.until("halfway down", lambda: sess.byte("fade")
-               and sess.byte("brightness") <= 8, 120)
+               and sess.byte("brightness") <= 8, 120, seen=True)
     golden("screen-mosaic-erasing", sess.image(), core)
     sess.until("black", lambda: not sess.byte("fade"), 120)
     sess.until("halfway up", lambda: sess.byte("fade")
-               and sess.byte("brightness") >= 7, 120)
+               and sess.byte("brightness") >= 7, 120, seen=True)
     golden("screen-mosaic-showing", sess.image(), core)

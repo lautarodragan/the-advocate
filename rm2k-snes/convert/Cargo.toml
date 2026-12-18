@@ -49,5 +49,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 toml = { version = "1", features = ["preserve_order"] }
 
+# `build.rs`, the code each stage's cache key carries: the workspace's own
+# two, so nothing new is compiled.
+[build-dependencies]
+sha2 = "0.10"
+toml = "1"
+
 [lints]
 workspace = true

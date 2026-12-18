@@ -106,7 +106,7 @@ def arrive(core):
     """The guide's erasure: below the statue, facing it."""
     sess = boot(core)
     go_to(sess, "Erasure")
-    sess.until("control", sess.has_control, 300)
+    sess.until("control", sess.has_control, 300, seen=True)
     assert sess.cell() == LANDING
     return sess
 
@@ -159,7 +159,8 @@ def take_the_loop(sess):
             break
         sess.advance(toward)
     sess.until("back from the loop",
-               lambda: sess.cell() == LOOP_LANDING and sess.has_control(), 300)
+               lambda: sess.cell() == LOOP_LANDING and sess.has_control(), 300,
+               seen=True)
     assert sess.map_() == ERASURE
 
 
@@ -187,7 +188,7 @@ def test_the_erasure_lasts_until_the_map_is_loaded_again(core):
         "a jump to the same map draws the erased statue again")
     go_home(sess)
     go_to(sess, "Erasure")
-    sess.until("control", sess.has_control, 300)
+    sess.until("control", sess.has_control, 300, seen=True)
     assert sess.variable(OTHER_PAGE_RAN) == 1, (
         "after loading the map again the statue's other page did not start")
     assert not sess.switch(OTHER_PAGE), "the statue's other page did not end"

@@ -22,7 +22,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// The seven commands the converter asks, each a function of the stage's
-/// crate.
+/// crate. This file is in their keys, like `stages.rs`, and for the same
+/// reason calls nothing of another module's in [`answer`]: see `build.rs`.
 const FULLSCREEN: stage::Stage = images("fullscreen");
 const PICTURE: stage::Stage = images("picture");
 const BACKGROUND: stage::Stage = images("background");
@@ -35,6 +36,7 @@ const fn images(command: &'static str) -> stage::Stage {
     stage::Stage {
         binary: "rm2k-snes-images",
         command,
+        code: env!("STAGE_CODE_IMAGES"),
     }
 }
 

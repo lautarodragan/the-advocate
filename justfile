@@ -80,7 +80,7 @@ test-game *args:
   just -f test-game/justfile test "$@"
 
 # Every Rust project's tests at once, the whole workspace, in the debug
-# profile: the release one is `lto` and a single codegen unit, and compiling
+# profile: the release one links with thin LTO, and compiling
 # every test binary that way costs more than the tests save. The ones that
 # need a game or a SoundFont fail the same way as in `crate-test` unless
 # `DITTO_CORPUS` and `SOUNDFONT` are set; CI's workflow passes the names of
@@ -232,6 +232,8 @@ _install root *projects:
     esac
   done
   mkdir -p "{{root}}/bin"
+  started=$(mktemp)
+  trap 'rm -f "$started"' EXIT
   for p in {{projects}}; do
     dir=""
     for layer in {{rust_layers}}; do
@@ -244,6 +246,24 @@ _install root *projects:
     fi
     cargo install --locked --path "$dir" --root "{{root}}"
   done
+  # **No stage touched while they compiled**: the converter carries the hash
+  # of the stages' sources, which keys what the disk cache keeps of their
+  # answers —`build.rs` in rm2k-snes-convert—, and takes it beside their
+  # compiling, not from it. One edited in between would leave a binary that
+  # keeps the answers of one code under the key of another, for every
+  # checkout. The converter's library comes after both, so what is edited
+  # from there on —while `advocate` links, which is most of the time— is
+  # only not in this binary.
+  compiled=$(ls -t "${CARGO_TARGET_DIR:-target}"/release/deps/librm2k_snes_convert-*.rlib 2>/dev/null | head -n 1)
+  if [ -n "$compiled" ]; then
+    touched=$(find {{rust_layers}} Cargo.toml Cargo.lock -type f -newer "$started" ! -newer "$compiled" -not -path '*/tests/*' -not -path '*/target/*' -not -name '*.md' -not -name '*.py*')
+    if [ -n "$touched" ]; then
+      rm -f "{{root}}/bin/advocate"
+      echo "these changed while the stages were being compiled, so the advocate that came out was deleted: install again." >&2
+      echo "$touched" >&2
+      exit 1
+    fi
+  fi
   echo "in {{root}}/bin, from Rust: {{ if projects == "" { "none" } else { projects } }}"
   # The games' test harness: a link, so the checkout's Python is what runs,
   # as it is edited. See `install`.
