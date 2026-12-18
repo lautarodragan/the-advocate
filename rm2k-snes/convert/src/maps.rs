@@ -833,12 +833,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
                 Vec::new()
             },
             timer,
-            map_pictures: c
-                .map_pictures
-                .of(map_id)
-                .iter()
-                .map(|p| p.asked())
-                .collect(),
+            map_pictures: c.map_pictures.asked(map_id),
             rain: c.with_rain,
             rain_falls: c.rain_maps.contains(&map_id),
             sand: c.sand_maps.as_ref().map(|m| m.contains(&map_id)),
@@ -1346,11 +1341,12 @@ pub fn panorama_names(panorama: Option<&answer::Panorama>) -> Vec<Carried> {
     }
     out.push(Carried {
         name: p.name.clone(),
-        without: Vec::new(),
+        ..Carried::default()
     });
     out.extend(p.images.iter().map(|i| Carried {
         name: i.name.clone(),
         without: i.without.clone(),
+        instead: i.instead.clone(),
     }));
     out
 }
@@ -1971,12 +1967,17 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
             };
             for (k, image) in pano.images.iter().enumerate() {
                 outln!(
-                    "  panorama {}{} too, by a ChangePBG: a stretch of {}x{}, {} tiles of {} distinct, {} colors of {}, {} merged, {} bytes of ROM",
+                    "  panorama {}{}{} too, by a ChangePBG: a stretch of {}x{}, {} tiles of {} distinct, {} colors of {}, {} merged, {} bytes of ROM",
                     image.name,
                     match image.without.as_slice() {
                         [] => String::new(),
                         off => format!(" without picture(s) {off:?}"),
                     },
+                    image
+                        .instead
+                        .iter()
+                        .map(|(n, name)| format!(" with {name} for picture {n}"))
+                        .collect::<String>(),
                     image.stretch.0,
                     image.stretch.1,
                     image.tiles,

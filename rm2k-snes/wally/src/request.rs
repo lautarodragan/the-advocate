@@ -676,6 +676,7 @@ mod tests {
                 transparent_color: true,
                 repeat: false,
                 path: Some(PathBuf::from("/build/mist.png")),
+                replaces: false,
             }],
             panorama: Some(Panorama {
                 layouts: vec![(3, 256, 384, 1, 576)],

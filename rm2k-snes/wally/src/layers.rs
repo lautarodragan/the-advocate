@@ -8,14 +8,15 @@ use crate::background::panorama::{Mode, Way};
 use crate::background::{Converted, Run};
 use crate::fail::{Bad, Result};
 use crate::game::Game;
+use crate::map_pictures::MapPicture;
 use crate::request::{LayersRequest, UnderTheVeil};
 use crate::stage::Files;
 use ditto::schema::Chipset;
 use rm2k_render::{picture, Atlas, Layers, Map};
 use rm2k_rules::chipset::{passability_table, terrain_of, CHIPSET_HEIGHT, CHIPSET_WIDTH};
-use rm2k_rules::picture::Erased;
+use rm2k_rules::picture::Up;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The file what the caller needs to know is written to.
 pub const ANSWER_FILE: &str = "layers.json";
@@ -252,30 +253,72 @@ pub struct Extra {
     /// this one, which are not drawn into it: the same picture comes once
     /// for each set of them. See [`drawings_of`].
     pub without: BTreeSet<i32>,
+    /// And the pictures drawn into it in the place of the map's, by their
+    /// number: the ones the page put up before it asks for it.
+    pub instead: BTreeMap<i32, String>,
     /// What goes in front of the hero in it, if it is not what does in the
     /// map's own: see [`crate::map_pictures::compose`].
     pub front: Option<Vec<bool>>,
 }
 
-/// Which of the map's pictures, `numbers`, each `ChangePBG` of its pages to
-/// `name` finds erased by its own page, each set once, in their order: the
+impl Extra {
+    /// Whether its pictures are not all the map's own.
+    pub fn has_its_own(&self) -> bool {
+        !self.without.is_empty() || !self.instead.is_empty()
+    }
+
+    /// Whether `p`, one of the map's pictures, is drawn into it.
+    pub fn draws(&self, p: &MapPicture) -> bool {
+        match self.instead.get(&p.number) {
+            Some(name) => p.replaces && p.name == *name,
+            None => !p.replaces && !self.without.contains(&p.number),
+        }
+    }
+}
+
+/// The map's pictures a page took down, and the ones it put in the place of
+/// another: [`Extra::without`] and [`Extra::instead`].
+type Changed = (BTreeSet<i32>, BTreeMap<i32, String>);
+
+/// What each `ChangePBG` of the map's pages to `name` finds changed of the
+/// map's pictures by its own page, each set once, in their order: the
 /// drawings of it the map needs. Sunset Over Imdahl's tutorial, map 60, takes
 /// its map apart in steps: the roofs, the lights and the shadows go, a flat
-/// green, a sketch, its lines; and then the roofs alone over the green.
+/// green, a sketch, its lines; and then the roofs alone over the green. And
+/// Desert Nightmare's dream, 34, asks for the same room twice, with a light
+/// under its door and with the door open, each put up under the number of
+/// the dark before it. A picture the page left in a way that is not known
+/// —a branch decides it, see [`Up`]—, or that is not one of the map's, is
+/// the map's own.
+///
+/// **The map's own panorama, named again, is not one of these**: it is its
+/// first record, with the pictures it opens with. Without them it would lose
+/// them for good where the page puts them back with no `ChangePBG` after, as
+/// the tutorial does with its lights.
 fn drawings_of(
     map: &ditto::schema::Map,
     id: i32,
     name: &str,
-    numbers: &BTreeSet<i32>,
-) -> Vec<BTreeSet<i32>> {
-    let mut out: Vec<BTreeSet<i32>> = Vec::new();
-    for (command, erased) in changes_of(map, id) {
+    pictures: &[MapPicture],
+) -> Vec<Changed> {
+    let mut out: Vec<Changed> = Vec::new();
+    for (command, up) in changes_of(map, id) {
         if !command.string.eq_ignore_ascii_case(name) {
             continue;
         }
-        let without = numbers.iter().copied().filter(|&n| erased.has(n)).collect();
-        if !out.contains(&without) {
-            out.push(without);
+        let without = pictures
+            .iter()
+            .map(|p| p.number)
+            .filter(|&n| up.erased(n))
+            .collect();
+        let instead = pictures
+            .iter()
+            .filter(|p| p.replaces && up.shown(p.number, &p.name))
+            .map(|p| (p.number, p.name.clone()))
+            .collect();
+        let changed = (without, instead);
+        if !out.contains(&changed) {
+            out.push(changed);
         }
     }
     out
@@ -305,19 +348,19 @@ pub fn named_panoramas(map: &ditto::schema::Map, own: Option<&str>, id: i32) -> 
 
 /// Every `ChangePBG` of the map's pages that changes this map's panorama
 /// —not the ones after a jump, see [`named_panoramas`]—, with the pictures
-/// its page erased on the way to it.
-fn changes_of(map: &ditto::schema::Map, id: i32) -> Vec<(&ditto::schema::EventCommand, Erased)> {
+/// its page put up and took down on the way to it.
+fn changes_of(map: &ditto::schema::Map, id: i32) -> Vec<(&ditto::schema::EventCommand, Up)> {
     let mut out = Vec::new();
     for page in map.events.iter().flat_map(|e| &e.pages) {
         let mut jumped = false;
-        let mut erased = Erased::default();
+        let mut up = Up::default();
         for c in &page.event_commands {
             let code = c.code.to_i32();
-            erased.passes(code, c.indent, &c.parameters);
+            up.passes(code, c.indent, &c.string, &c.parameters);
             match code {
                 TELEPORT if c.parameters.first() != Some(&id) => jumped = true,
                 RECALL_TO_LOCATION => jumped = true,
-                CHANGE_PBG if !jumped => out.push((c, erased.clone())),
+                CHANGE_PBG if !jumped => out.push((c, up.clone())),
                 _ => {}
             }
         }
@@ -529,6 +572,7 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
                         picture,
                         whole,
                         without: BTreeSet::new(),
+                        instead: BTreeMap::new(),
                         front: None,
                     })
                     .collect(),
@@ -565,14 +609,14 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
                 e.name
             ));
         }
-        let numbers: BTreeSet<i32> = game.map_pictures.iter().map(|p| p.number).collect();
         p.extras = std::mem::take(&mut p.extras)
             .into_iter()
             .flat_map(|e| {
-                drawings_of(&map, id, &e.name, &numbers)
+                drawings_of(&map, id, &e.name, &game.map_pictures)
                     .into_iter()
-                    .map(move |without| Extra {
+                    .map(move |(without, instead)| Extra {
                         without,
+                        instead,
                         ..e.clone()
                     })
             })
@@ -2204,6 +2248,7 @@ pub fn files(
                 images.push(answer::PanoramaImage {
                     name: extra.name.clone(),
                     without: extra.without.iter().copied().collect(),
+                    instead: extra.instead.clone(),
                     size: extra.size,
                     stretch: (extra.picture.width, extra.picture.height),
                     tiles: tiles(q),

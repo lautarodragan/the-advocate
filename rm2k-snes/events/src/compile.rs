@@ -1436,7 +1436,8 @@ fn page(
         ctx.losses.at(i);
         let cmd = &commands[i];
         if let Some(me) = map_events.as_mut() {
-            me.erased.passes(cmd.code, cmd.indent, &cmd.parameters);
+            me.up
+                .passes(cmd.code, cmd.indent, &cmd.string, &cmd.parameters);
         }
         // What follows an `EndLoop` is where a `BreakLoop` lands: see
         // [`break_target`].
@@ -6817,17 +6818,22 @@ fn command(
             let carried = map_events
                 .filter(|m| !m.jumped && !cmd.string.is_empty())
                 .and_then(|m| {
-                    // Its drawing without the pictures the page erased, if
-                    // the map carries one: the one with the most of them off.
+                    // Its drawing with what the page left up, if the map
+                    // carries one: without the pictures it erased and with
+                    // the ones it put in another's place. The one that
+                    // agrees in the most of them.
                     m.panoramas
                         .iter()
                         .enumerate()
                         .filter(|(_, p)| {
                             !p.name.is_empty()
                                 && p.name.eq_ignore_ascii_case(&cmd.string)
-                                && p.without.iter().all(|&n| m.erased.has(n))
+                                && p.without.iter().all(|&n| m.up.erased(n))
+                                && p.instead.iter().all(|(&n, name)| m.up.shown(n, name))
                         })
-                        .min_by_key(|(k, p)| (std::cmp::Reverse(p.without.len()), *k))
+                        .min_by_key(|(k, p)| {
+                            (std::cmp::Reverse(p.without.len() + p.instead.len()), *k)
+                        })
                         .map(|(k, _)| k)
                 })
                 .and_then(|k| u8::try_from(k).ok().filter(|&k| k != KEEP_PANORAMA));
@@ -9249,12 +9255,23 @@ mod tests {
                 panoramas
                     .iter()
                     .map(|n| {
-                        // "name -2 -3": without pictures 2 and 3.
+                        // "name -2 3=Lamp": without picture 2, and with
+                        // Lamp for picture 3.
                         let mut words = n.split(' ');
-                        crate::request::Carried {
+                        let mut carried = crate::request::Carried {
                             name: words.next().unwrap_or_default().to_string(),
-                            without: words.map(|w| -w.parse::<i32>().unwrap()).collect(),
+                            ..Default::default()
+                        };
+                        for w in words {
+                            match w.split_once('=') {
+                                Some((n, name)) => {
+                                    let n = n.parse().unwrap();
+                                    carried.instead.insert(n, name.to_string());
+                                }
+                                None => carried.without.push(-w.parse::<i32>().unwrap()),
+                            }
                         }
+                        carried
                     })
                     .collect(),
             ))
@@ -9300,6 +9317,31 @@ mod tests {
                 .iter()
                 .all(|l| l.kind != crate::losses::PANORAMA_NOT_CHANGED));
         }
+        // And with the one the page put in another's place: the dream of
+        // Desert Nightmare's map 34, whose light changes under one number
+        // and the panorama asked for is twice the same.
+        let drawings = ["Own", "Green", "Green 1=Door", "Green 1=Room"];
+        let show = |indent: i32, name: &str| Command {
+            indent,
+            ..cmd(
+                SHOW_PICTURE,
+                &[1, 0, 160, 120, 0, 100, 30, 1, 100, 100, 100, 100, 0, 0],
+                name,
+            )
+        };
+        let records = |page: &[Command]| -> Vec<u8> {
+            let code = losses_on_a_map_carrying(&game, page, &drawings).0.unwrap();
+            code.chunks(7)
+                .filter(|c| c[0] == OP_PANORAMA)
+                .map(|c| c[6])
+                .collect()
+        };
+        assert_eq!(
+            records(&[show(0, "door"), pbg("Green"), show(0, "Room"), pbg("Green")]),
+            [2, 3]
+        );
+        assert_eq!(records(&[show(0, "Dark"), pbg("Green")]), [1]);
+        assert_eq!(records(&[show(1, "Door"), pbg("Green")]), [1]);
         let (code, losses) = losses_on_a_map_carrying(&game, &[pbg("Elsewhere")], &carried);
         assert_eq!(
             code.unwrap(),
