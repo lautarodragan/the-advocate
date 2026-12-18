@@ -575,7 +575,7 @@ pub struct TroopPages {
 impl TroopPages {
     pub fn new(messages: Messages) -> TroopPages {
         TroopPages {
-            messages,
+            messages: messages.of_a_battle(),
             bodies: vec![],
             where_: HashMap::new(),
             per_troop: vec![],
@@ -1099,6 +1099,23 @@ mod tests {
         assert_eq!(starting_face(&game, 1), None);
         assert_eq!(starting_face(&game, 2), Some(false));
         assert_eq!(starting_face(&game, 3), Some(false), "no such troop");
+    }
+
+    /// The battle puts a box up whole, in one colour: what a map's types its
+    /// way through is not in the troops' block, where it would be drawn, and
+    /// is dropped: the colour and the speed listed, as the other boxes drawn
+    /// plain list theirs.
+    #[test]
+    fn a_battles_box_carries_no_wait_nor_colour() {
+        let mut pages = TroopPages::new(Messages::new(1, Window::columns(31, 4)));
+        let line = |t: &str| vec![t.to_string()];
+        let at = pages
+            .messages
+            .add_waiting(&line("\\c[5]a\\.b\\s[4]c"))
+            .ok()
+            .unwrap();
+        assert_eq!(pages.messages.data[at..], [1, 3, 65, 66, 67]);
+        assert_eq!(pages.messages.take_dropped(), ["\\c[5]", "\\s[4]"]);
     }
 
     /// With a face, or in doubt, a box has `FACE_TEXT_X` fewer pixels a

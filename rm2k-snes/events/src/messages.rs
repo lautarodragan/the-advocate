@@ -739,6 +739,10 @@ pub struct Messages {
     /// Whether a block past what the operand reaches stops the compilation.
     /// Only `measuring` turns it off: see there.
     capped: bool,
+    /// Whether its `ShowMessage`s are drawn by the battle, which puts a box
+    /// up whole: their waits, colours and speeds are dropped, as a choice's.
+    /// See [`Messages::of_a_battle`].
+    untyped: bool,
     where_: HashMap<Key, usize>,
     texts: BTreeMap<usize, Vec<String>>,
     /// What the boxes added dropped, until the compiler takes it: see
@@ -757,6 +761,7 @@ impl Messages {
             data: Vec::new(),
             pairs: Pairs::default(),
             capped: true,
+            untyped: false,
             where_: HashMap::new(),
             texts: BTreeMap::new(),
             dropped: Vec::new(),
@@ -781,6 +786,18 @@ impl Messages {
         Messages {
             capped: false,
             ..Messages::new(step, window)
+        }
+    }
+
+    /// This one as the troops' block: what [`Messages::add_waiting`] is asked
+    /// to keep is dropped, as [`Messages::add`] does. Until 2026-12-18 the
+    /// marks went in the block, and the battle, which does not know them,
+    /// drew each as two letters and lost count of the line's: the boxes of
+    /// Zounds' stealing, whose items are in colours.
+    pub fn of_a_battle(self) -> Messages {
+        Messages {
+            untyped: true,
+            ..self
         }
     }
 
@@ -897,8 +914,12 @@ impl Messages {
     /// `ShowMessage`'s, which is the only window that does it in RM2k too.
     /// What is not a `ShowMessage` does not go through here: a choice's or
     /// a number's box is composed with another opcode watching it, and the
-    /// troops' is drawn by the battle, which does not know how to stop.
+    /// troops' is drawn by the battle, which does not know how to stop: see
+    /// [`Messages::of_a_battle`].
     pub fn add_waiting(&mut self, lines: &[String]) -> Step<usize> {
+        if self.untyped {
+            return self.add(lines);
+        }
         let t = escape_tail(lines)?;
         let at = self.store(t.lines, t.pauses, t.auto_close)?;
         self.dropped.extend(t.dropped);
