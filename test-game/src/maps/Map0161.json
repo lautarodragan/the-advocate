@@ -22,6 +22,7 @@
             },
             "switch_a_id": 2064
           },
+          "move_type": "stationary",
           "trigger": "parallel",
           "event_commands": [
             {

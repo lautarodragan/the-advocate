@@ -563,19 +563,23 @@ fn ink_colors(skin: &Skin, color: i32) -> Vec<Color> {
         let row: Vec<Color> = (0..font::INK_MAX)
             .map(|px| rgb15(ink.text_at(px, py)))
             .collect();
-        let most = row
-            .iter()
-            .max_by_key(|c| {
-                (
-                    row.iter().filter(|d| d == c).count(),
-                    std::cmp::Reverse(row.iter().position(|d| d == *c)),
-                )
-            })
-            .copied()
-            .expect("a row has pixels");
-        color_row.push(most);
+        color_row.push(most_common(&row));
     }
     color_row
+}
+
+/// The colour most of `row` has, the leftmost of those that tie: the one a
+/// row the cartridge draws with a single index takes.
+pub(crate) fn most_common(row: &[Color]) -> Color {
+    row.iter()
+        .max_by_key(|c| {
+            (
+                row.iter().filter(|d| d == c).count(),
+                std::cmp::Reverse(row.iter().position(|d| d == *c)),
+            )
+        })
+        .copied()
+        .expect("a row has pixels")
 }
 
 /// The entry of `palette` —which starts at entry 1— nearest to `c`, by the

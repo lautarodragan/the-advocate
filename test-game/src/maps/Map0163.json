@@ -11,6 +11,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "trigger": "parallel",
           "event_commands": [
             {
@@ -37,6 +38,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "trigger": "auto_start",
           "event_commands": [
             {
@@ -74,7 +76,8 @@
               "timer": false
             },
             "switch_a_id": 2065
-          }
+          },
+          "move_type": "stationary"
         }
       ]
     },
@@ -86,6 +89,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "trigger": "auto_start",
           "event_commands": [
             {
@@ -123,7 +127,8 @@
               "timer": false
             },
             "switch_a_id": 2066
-          }
+          },
+          "move_type": "stationary"
         }
       ]
     }

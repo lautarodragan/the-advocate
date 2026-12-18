@@ -11,6 +11,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "trigger": "auto_start",
           "event_commands": [
             {
@@ -306,7 +307,8 @@
             },
             "variable_id": 2123,
             "variable_value": 1
-          }
+          },
+          "move_type": "stationary"
         }
       ]
     },

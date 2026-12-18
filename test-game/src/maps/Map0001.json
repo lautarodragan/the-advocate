@@ -35,6 +35,7 @@
                       "item": false, "actor": false, "timer": false},
             "switch_a_id": 1100
           },
+          "move_type": "stationary",
           "trigger": "parallel",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 1101, 1101, 0]}
@@ -50,6 +51,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 1210, 1210, 0]},
             {"code": "CallEvent", "parameters": [1, 4, 1]},
@@ -66,6 +68,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 1220, 1220, 0]},
             {"code": "CallEvent", "parameters": [1, 5, 1]},
@@ -82,6 +85,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 1230, 1230, 0]},
             {"code": "CallEvent", "parameters": [0, 1, 0]},
@@ -99,6 +103,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 1250, 1250, 0]},
             {"code": "CallEvent", "parameters": [1, 7, 1]},
@@ -115,6 +120,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 1260, 1260, 0]},
             {"code": "CallEvent", "parameters": [1, 8, 1]},
@@ -131,6 +137,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ConditionalBranch", "parameters": [0, 1201, 0, 0, 0, 0]},
             {"code": "ControlSwitches", "indent": 1, "parameters": [0, 1271, 1271, 0]},
@@ -154,6 +161,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "trigger": "parallel",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 1280, 1280, 0]}
@@ -174,6 +182,7 @@
                       "item": false, "actor": false, "timer": false},
             "switch_a_id": 1400
           },
+          "move_type": "stationary",
           "trigger": "parallel",
           "event_commands": [
             {"code": "TintScreen", "parameters": [0, 0, 0, 100, 5, 1]},
@@ -193,6 +202,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "layer": "same",
           "event_commands": [
             {"code": "ConditionalBranch", "parameters": [4, 3, 0, 0, 0, 1]},
@@ -699,6 +709,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "layer": "same",
           "event_commands": [
             {"code": "ConditionalBranch", "parameters": [4, 3, 0, 0, 0, 1]},
@@ -2302,6 +2313,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowMessage", "string": "Typed whole, and gone without a key.\\^"},
             {"code": "ControlSwitches", "parameters": [0, 1320, 1320, 0]}
@@ -2309,6 +2321,7 @@
         },
         {
           "id": 2,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowMessage", "string": "\\c[2]Orange\\c[0], \\c[4]gold\\c[0] and \\c[1]blue\\c[0] words: the"},
             {"code": "ShowMessage_2", "string": "first colour takes the box's ink, the"},
@@ -2321,12 +2334,14 @@
         },
         {
           "id": 3,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "CallEvent", "parameters": [0, 2, 0]}
           ]
         },
         {
           "id": 4,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangeFaceGraphic", "parameters": [0, 0, 0], "string": "Actor1"},
             {"code": "ShowMessage", "string": "A face on the left, and the text"},
@@ -2342,6 +2357,7 @@
         },
         {
           "id": 5,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangeSystemGraphics", "string": "Dusk", "parameters": [0, 0]},
             {"code": "ChangeFaceGraphic", "parameters": [0, 0, 0], "string": "Actor1"},
@@ -2355,6 +2371,7 @@
         },
         {
           "id": 6,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowMessage", "string": "\\N[0] leads."},
             {"code": "ChangePartyMembers", "parameters": [0, 0, 2]},
@@ -2367,6 +2384,7 @@
         },
         {
           "id": 7,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ShowMessage", "string": "[\\N[0]] leads no one."}
@@ -2374,6 +2392,7 @@
         },
         {
           "id": 8,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ConditionalBranch", "parameters": [0, 1300, 1, 0, 0, 1]},
             {"code": "ChangeHeroName", "indent": 1, "parameters": [1], "string": "Hiro"},
@@ -2390,12 +2409,14 @@
         },
         {
           "id": 9,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "CallEvent", "parameters": [0, 4, 0]}
           ]
         },
         {
           "id": 10,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowPicture", "parameters": [1, 0, 40, 40, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Digit1"},
             {"code": "ShowPicture", "parameters": [2, 0, 52, 40, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Digit2"},
@@ -2410,6 +2431,7 @@
         },
         {
           "id": 11,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowPicture", "parameters": [1, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Curtain"},
             {"code": "Wait", "parameters": [10]},
@@ -2419,6 +2441,7 @@
         },
         {
           "id": 12,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowPicture", "parameters": [1, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Curtain"},
             {"code": "Wait", "parameters": [10]},
@@ -2438,6 +2461,7 @@
         },
         {
           "id": 13,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2101, 2101, 0, 0, 0, 0]},
             {"code": "ControlVars", "parameters": [0, 2101, 2101, 2, 0, 1234, 0]},
@@ -2450,6 +2474,7 @@
         },
         {
           "id": 14,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowMessage", "string": "A-1234B"},
             {"code": "ShowMessage_2", "string": "-1234 and -1234, then 0"},
@@ -2458,6 +2483,7 @@
         },
         {
           "id": 15,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowMessage", "string": "HP: 12 \\\\ 34"},
             {"code": "ShowMessage_2", "string": "\\\\V[2101] and \\\\\\\\"}
@@ -2465,6 +2491,7 @@
         },
         {
           "id": 16,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowMessage", "string": "HP: 12   34"},
             {"code": "ShowMessage_2", "string": "  V[2101] and    "}
@@ -2472,6 +2499,7 @@
         },
         {
           "id": 17,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2101, 2101, 0, 0, 1234, 0]},
             {"code": "ShowChoice", "string": "Buy/[Keep \\V[2101] gold]", "parameters": [2]},
@@ -2484,6 +2512,7 @@
         },
         {
           "id": 18,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowChoice", "string": "Buy/[Keep 1234 gold]", "parameters": [2]},
             {"code": "ShowChoiceOption", "string": "Buy", "parameters": [0]},
@@ -2495,6 +2524,7 @@
         },
         {
           "id": 19,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangeFaceGraphic", "parameters": [0, 0, 0], "string": "Actor1"},
             {"code": "ShowMessage", "string": "Two boxes in a row: the window"},
@@ -2528,6 +2558,7 @@
         },
         {
           "id": 20,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowPicture", "parameters": [1, 0, 40, 40, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Digit1"},
             {"code": "ShowPicture", "parameters": [2, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Curtain"},
@@ -2540,6 +2571,7 @@
         },
         {
           "id": 21,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowPicture", "parameters": [1, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Chart"},
             {"code": "ShowPicture", "parameters": [2, 0, 52, 40, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Digit2"},
@@ -2550,6 +2582,7 @@
         },
         {
           "id": 22,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowPicture", "parameters": [1, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Parchment"},
             {"code": "Wait", "parameters": [10]},
@@ -2562,6 +2595,7 @@
         },
         {
           "id": 23,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowPicture", "parameters": [1, 0, 160, 200, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Panel"},
             {"code": "Wait", "parameters": [5]},
@@ -2575,6 +2609,7 @@
         },
         {
           "id": 24,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 17, 17, 0, 0, 5, 0]},
             {"code": "ControlVars", "parameters": [0, 17, 17, 1, 0, 7, 0]},
@@ -2592,6 +2627,7 @@
         },
         {
           "id": 25,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 41, 41, 0, 0, -3, 0]},
             {"code": "ControlVars", "parameters": [0, 81, 81, 0, 0, 7, 0]},
@@ -2630,6 +2666,7 @@
         },
         {
           "id": 26,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 17, 17, 0, 0, 5, 0]},
             {"code": "ControlVars", "parameters": [0, 17, 17, 1, 0, 7, 0]},
@@ -2647,6 +2684,7 @@
         },
         {
           "id": 27,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangeItems", "parameters": [0, 0, 1, 0, 13]},
             {"code": "ControlVars", "parameters": [0, 17, 17, 0, 4, 1, 0]},
@@ -2661,6 +2699,7 @@
         },
         {
           "id": 28,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 177, 177, 0, 0, 999999, 0]},
             {"code": "ControlVars", "parameters": [0, 178, 178, 0, 0, 999999, 0]},
@@ -2673,6 +2712,7 @@
         },
         {
           "id": 29,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 17, 17, 0, 3, 1000, 2500]},
             {"code": "ControlVars", "parameters": [0, 39, 39, 0, 3, 500, 100]},
@@ -2684,6 +2724,7 @@
         },
         {
           "id": 30,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 17, 17, 0, 0, 5, 0]},
             {"code": "ControlVars", "parameters": [0, 17, 17, 1, 0, 7, 0]},
@@ -2702,6 +2743,7 @@
         },
         {
           "id": 31,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangeExp", "parameters": [0, 0, 0, 0, 84, 0]},
             {"code": "ChangeItems", "parameters": [0, 0, 1, 0, 1]},
@@ -2761,6 +2803,7 @@
         },
         {
           "id": 32,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 2, 0]},
             {"code": "Teleport", "parameters": [24, 20, 15]}
@@ -2768,6 +2811,7 @@
         },
         {
           "id": 33,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 1, 0]},
             {"code": "Teleport", "parameters": [24, 22, 12]}
@@ -2775,6 +2819,7 @@
         },
         {
           "id": 34,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 3500, 3500, 0, 0, 7, 0]},
             {"code": "ControlVars", "parameters": [0, 3501, 3501, 0, 0, 7, 0]},
@@ -2966,6 +3011,7 @@
         },
         {
           "id": 35,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [1, 1941, 1950, 0]},
             {"code": "ControlSwitches", "parameters": [1, 1943, 1945, 1]},
@@ -2977,6 +3023,7 @@
         },
         {
           "id": 36,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [1, 2178, 2180, 0, 0, 0, 0]},
             {"code": "ControlVars", "parameters": [0, 2177, 2177, 0, 0, 2179, 0]},
@@ -2989,6 +3036,7 @@
         },
         {
           "id": 37,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 22, 12]},
             {"code": "StoreEventID", "parameters": [0, 16, 12, 2171]},
@@ -3002,6 +3050,7 @@
         },
         {
           "id": 38,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ConditionalBranch", "parameters": [0, 1420, 0, 0, 0, 0]},
             {"code": "ControlSwitches", "indent": 1, "parameters": [0, 1421, 1421, 0]},
@@ -3012,6 +3061,7 @@
         },
         {
           "id": 39,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ConditionalBranch", "parameters": [0, 1420, 0, 0, 0, 0]},
             {"code": "ControlSwitches", "indent": 1, "parameters": [0, 1421, 1421, 0]},
@@ -3022,6 +3072,7 @@
         },
         {
           "id": 40,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ConditionalBranch", "parameters": [0, 1423, 0, 0, 0, 1]},
             {"code": "ChangePartyMembers", "indent": 1, "parameters": [0, 0, 2]},
@@ -3042,6 +3093,7 @@
         },
         {
           "id": 41,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 40, 40, 0, 0, 0, 0]},
             {"code": "Label", "parameters": [1]},
@@ -3069,6 +3121,7 @@
         },
         {
           "id": 42,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 1200, 1200, 0]},
             {"code": "CallEvent", "parameters": [1, 3, 1]},
@@ -3077,6 +3130,7 @@
         },
         {
           "id": 43,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Wait", "parameters": [10]},
             {"code": "ConditionalBranch", "parameters": [0, 1101, 0, 0, 0, 0]},
@@ -3092,18 +3146,21 @@
         },
         {
           "id": 44,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 1400, 1400, 0]}
           ]
         },
         {
           "id": 45,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "CallEvent", "parameters": [0, 3, 0]}
           ]
         },
         {
           "id": 46,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "EraseScreen", "parameters": [-1]},
             {"code": "Teleport", "parameters": [99, 5, 5, 0]},
@@ -3112,6 +3169,7 @@
         },
         {
           "id": 47,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 36, 1, 37]},
             {"code": "Wait", "parameters": [1]},
@@ -3120,6 +3178,7 @@
         },
         {
           "id": 48,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2391, 2391, 0, 0, 1, 0]},
             {"code": "Wait", "parameters": [5]},
@@ -3141,6 +3200,7 @@
         },
         {
           "id": 49,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2700, 2700, 0, 0, 1, 0]},
             {"code": "OpenSaveMenu"},
@@ -3151,6 +3211,7 @@
         },
         {
           "id": 50,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2700, 2700, 0, 0, 1, 0]},
             {"code": "Teleport", "parameters": [2, 10, 10, 0]},
@@ -3162,6 +3223,7 @@
         },
         {
           "id": 51,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 22, 12]},
             {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 2, 2, 2, 2]},
@@ -3173,48 +3235,56 @@
         },
         {
           "id": 52,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [2, 10, 10, 0]}
           ]
         },
         {
           "id": 53,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [3, 10, 10, 0]}
           ]
         },
         {
           "id": 54,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [4, 10, 7, 0]}
           ]
         },
         {
           "id": 55,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [5, 10, 10, 0]}
           ]
         },
         {
           "id": 56,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [6, 100, 158, 0]}
           ]
         },
         {
           "id": 57,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [7, 196, 190, 0]}
           ]
         },
         {
           "id": 58,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [8, 12, 10, 0]}
           ]
         },
         {
           "id": 59,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [10, 10, 10, 0]},
             {"code": "Wait", "parameters": [10]},
@@ -3224,6 +3294,7 @@
         },
         {
           "id": 60,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [3, 10, 10]},
             {"code": "StoreTerrainID", "parameters": [0, 0, 0, 17]},
@@ -3238,48 +3309,56 @@
         },
         {
           "id": 61,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [11, 11, 6, 1]}
           ]
         },
         {
           "id": 62,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [11, 8, 6, 1]}
           ]
         },
         {
           "id": 63,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [11, 5, 6, 1]}
           ]
         },
         {
           "id": 64,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [11, 14, 6, 1]}
           ]
         },
         {
           "id": 65,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [77, 3, 9, 1]}
           ]
         },
         {
           "id": 66,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [77, 3, 9, 1]}
           ]
         },
         {
           "id": 67,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [77, 3, 9, 1]}
           ]
         },
         {
           "id": 68,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [13, 30, 10, 0]},
             {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 36, 28, 28, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]},
@@ -3290,6 +3369,7 @@
         },
         {
           "id": 69,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [13, 10, 30, 0]},
             {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 36, 28, 28, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]},
@@ -3300,6 +3380,7 @@
         },
         {
           "id": 70,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [25, 20, 15]},
             {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
@@ -3307,6 +3388,7 @@
         },
         {
           "id": 71,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [25, 20, 15]},
             {"code": "ChangeEscapeAccess", "parameters": [1]},
@@ -3316,6 +3398,7 @@
         },
         {
           "id": 72,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ChangeEscapeAccess", "parameters": [0]},
@@ -3326,6 +3409,7 @@
         },
         {
           "id": 73,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ChangeEscapeAccess", "parameters": [0]},
@@ -3336,6 +3420,7 @@
         },
         {
           "id": 74,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2284, 2284, 0, 0, 1, 0]},
             {"code": "Teleport", "parameters": [25, 20, 15]}
@@ -3343,6 +3428,7 @@
         },
         {
           "id": 75,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [10, 10, 10, 0]},
             {"code": "Wait", "parameters": [5]},
@@ -3353,6 +3439,7 @@
         },
         {
           "id": 76,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [68, 10, 10, 0]},
             {"code": "Wait", "parameters": [5]},
@@ -3363,42 +3450,49 @@
         },
         {
           "id": 77,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [131, 5, 6, 1]}
           ]
         },
         {
           "id": 78,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [131, 9, 6, 1]}
           ]
         },
         {
           "id": 79,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [131, 12, 9, 1]}
           ]
         },
         {
           "id": 80,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [132, 10, 7, 1]}
           ]
         },
         {
           "id": 81,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [133, 10, 7, 1]}
           ]
         },
         {
           "id": 82,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [133, 14, 7, 1]}
           ]
         },
         {
           "id": 83,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Loop"},
             {"code": "KeyInputProc", "indent": 1, "parameters": [30, 1, 1, 1, 1, 1, 1, 1, 1, 1]},
@@ -3421,6 +3515,7 @@
         },
         {
           "id": 84,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [4, 10, 7]},
             {"code": "Wait", "parameters": [5]},
@@ -3429,6 +3524,7 @@
         },
         {
           "id": 85,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [4, 10, 7]},
             {"code": "Wait", "parameters": [5]},
@@ -3437,6 +3533,7 @@
         },
         {
           "id": 86,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [4, 10, 7]},
             {"code": "Wait", "parameters": [5]},
@@ -3445,12 +3542,14 @@
         },
         {
           "id": 87,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [4, 10, 3]}
           ]
         },
         {
           "id": 88,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [4, 10, 3]},
             {"code": "OpenSaveMenu"}
@@ -3458,6 +3557,7 @@
         },
         {
           "id": 89,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [6, 100, 100]},
             {"code": "Wait", "parameters": [1]},
@@ -3468,6 +3568,7 @@
         },
         {
           "id": 90,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Wait", "parameters": [1]},
             {"code": "ControlVars", "parameters": [0, 17, 17, 0, 6, 10001, 4]},
@@ -3481,6 +3582,7 @@
         },
         {
           "id": 91,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [0, 0, 2]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -3491,6 +3593,7 @@
         },
         {
           "id": 92,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ShowMessage", "string": "One.", "parameters": []},
@@ -3507,12 +3610,14 @@
         },
         {
           "id": 93,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]}
           ]
         },
         {
           "id": 94,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 1991, 1991, 0]},
             {"code": "Wait", "parameters": [20, 0]},
@@ -3522,6 +3627,7 @@
         },
         {
           "id": 95,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [4, 10, 7]},
             {"code": "Wait", "parameters": [5]},
@@ -3530,6 +3636,7 @@
         },
         {
           "id": 96,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [170, 10, 7]},
             {"code": "Wait", "parameters": [5]},
@@ -3538,6 +3645,7 @@
         },
         {
           "id": 97,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [170, 10, 7]},
             {"code": "Wait", "parameters": [5]},
@@ -3546,6 +3654,7 @@
         },
         {
           "id": 98,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [170, 10, 7]},
             {"code": "Wait", "parameters": [5]},
@@ -3554,6 +3663,7 @@
         },
         {
           "id": 99,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [170, 10, 7]},
             {"code": "Wait", "parameters": [5]},
@@ -3562,6 +3672,7 @@
         },
         {
           "id": 100,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [170, 10, 7]},
             {"code": "Wait", "parameters": [5]},
@@ -3570,6 +3681,7 @@
         },
         {
           "id": 101,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [170, 10, 7]},
             {"code": "Wait", "parameters": [5]},
@@ -3579,6 +3691,7 @@
         },
         {
           "id": 102,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [170, 10, 7]},
             {"code": "Wait", "parameters": [5]},
@@ -3588,6 +3701,7 @@
         },
         {
           "id": 103,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [170, 10, 7]},
             {"code": "Wait", "parameters": [5]},
@@ -3597,6 +3711,7 @@
         },
         {
           "id": 104,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [170, 10, 7]},
             {"code": "Wait", "parameters": [5]},
@@ -3605,6 +3720,7 @@
         },
         {
           "id": 105,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [0, 0, 4]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -3614,6 +3730,7 @@
         },
         {
           "id": 106,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [0, 0, 4]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -3623,6 +3740,7 @@
         },
         {
           "id": 107,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [0, 0, 4]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -3632,6 +3750,7 @@
         },
         {
           "id": 108,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [0, 0, 5]},
             {"code": "ChangePartyMembers", "parameters": [0, 0, 6]},
@@ -3644,12 +3763,14 @@
         },
         {
           "id": 109,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangeEncounterSteps", "parameters": [10]}
           ]
         },
         {
           "id": 110,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
@@ -3675,6 +3796,7 @@
         },
         {
           "id": 111,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
@@ -3745,6 +3867,7 @@
         },
         {
           "id": 112,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
@@ -3765,6 +3888,7 @@
         },
         {
           "id": 113,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
@@ -3791,6 +3915,7 @@
         },
         {
           "id": 114,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
@@ -3807,6 +3932,7 @@
         },
         {
           "id": 115,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
@@ -3826,6 +3952,7 @@
         },
         {
           "id": 116,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
@@ -3845,6 +3972,7 @@
         },
         {
           "id": 117,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "PlaySound", "parameters": [100, 100, 50], "string": "Decision2"},
             {"code": "Wait", "parameters": [10]},
@@ -3860,6 +3988,7 @@
         },
         {
           "id": 118,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [0, 0, 7]},
             {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Rv540-1"},
@@ -3876,6 +4005,7 @@
         },
         {
           "id": 119,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [0, 0, 7]},
             {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Rv540-1"},
@@ -3892,6 +4022,7 @@
         },
         {
           "id": 120,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [0, 0, 7]},
             {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Rv540-1"},
@@ -3906,6 +4037,7 @@
         },
         {
           "id": 121,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Rv540-1"},
             {"code": "Wait", "parameters": [10]},
@@ -3915,12 +4047,14 @@
         },
         {
           "id": 122,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "GameOver"}
           ]
         },
         {
           "id": 123,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangeSystemBGM", "parameters": [6, 0, 70, 100, 50], "string": "Estro4-2"},
             {"code": "GameOver"}
@@ -3928,12 +4062,14 @@
         },
         {
           "id": 124,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]}
           ]
         },
         {
           "id": 125,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "Wait", "parameters": [10]},
@@ -3942,12 +4078,14 @@
         },
         {
           "id": 126,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ReturntoTitleScreen"}
           ]
         },
         {
           "id": 127,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [0, 0, 2]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 7]},
@@ -3959,6 +4097,7 @@
         },
         {
           "id": 128,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [0, 0, 7]},
@@ -3969,12 +4108,14 @@
         },
         {
           "id": 129,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "CallEvent", "parameters": [0, 79, 0]}
           ]
         },
         {
           "id": 130,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "CallEvent", "parameters": [0, 79, 0]},
             {"code": "EnemyEncounter", "parameters": [0, 1, 0, 0, 0, 0]}
@@ -3982,6 +4123,7 @@
         },
         {
           "id": 131,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 1, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -3989,6 +4131,7 @@
         },
         {
           "id": 132,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 2, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -3996,6 +4139,7 @@
         },
         {
           "id": 133,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 3, 0]},
             {"code": "Teleport", "parameters": [29, 10, 8]}
@@ -4003,6 +4147,7 @@
         },
         {
           "id": 134,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 4, 0]},
             {"code": "Teleport", "parameters": [29, 10, 8]}
@@ -4010,6 +4155,7 @@
         },
         {
           "id": 135,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 5, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4017,6 +4163,7 @@
         },
         {
           "id": 136,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 6, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4024,6 +4171,7 @@
         },
         {
           "id": 137,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 7, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4031,6 +4179,7 @@
         },
         {
           "id": 138,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 8, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4038,6 +4187,7 @@
         },
         {
           "id": 139,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 9, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4045,6 +4195,7 @@
         },
         {
           "id": 140,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 20, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4052,6 +4203,7 @@
         },
         {
           "id": 141,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 21, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4059,6 +4211,7 @@
         },
         {
           "id": 142,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 28, 0]},
             {"code": "Teleport", "parameters": [29, 40, 30]}
@@ -4066,6 +4219,7 @@
         },
         {
           "id": 143,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 29, 0]},
             {"code": "Teleport", "parameters": [29, 40, 30]}
@@ -4073,6 +4227,7 @@
         },
         {
           "id": 144,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 30, 0]},
             {"code": "Teleport", "parameters": [29, 40, 30]}
@@ -4080,6 +4235,7 @@
         },
         {
           "id": 145,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 31, 0]},
             {"code": "Teleport", "parameters": [29, 40, 30]}
@@ -4087,6 +4243,7 @@
         },
         {
           "id": 146,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 32, 0]},
             {"code": "Teleport", "parameters": [29, 62, 30]}
@@ -4094,6 +4251,7 @@
         },
         {
           "id": 147,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 33, 0]},
             {"code": "Teleport", "parameters": [29, 62, 34]}
@@ -4101,6 +4259,7 @@
         },
         {
           "id": 148,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 10, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4108,6 +4267,7 @@
         },
         {
           "id": 149,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 11, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4115,6 +4275,7 @@
         },
         {
           "id": 150,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 12, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4122,6 +4283,7 @@
         },
         {
           "id": 151,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 13, 0]},
             {"code": "Teleport", "parameters": [29, 25, 10]}
@@ -4129,6 +4291,7 @@
         },
         {
           "id": 152,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 14, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4136,6 +4299,7 @@
         },
         {
           "id": 153,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 15, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4143,6 +4307,7 @@
         },
         {
           "id": 154,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 34, 0]},
             {"code": "Teleport", "parameters": [29, 76, 10]}
@@ -4150,6 +4315,7 @@
         },
         {
           "id": 155,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 16, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4157,6 +4323,7 @@
         },
         {
           "id": 156,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 17, 0]},
             {"code": "Teleport", "parameters": [29, 25, 10]}
@@ -4164,6 +4331,7 @@
         },
         {
           "id": 157,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 18, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4171,6 +4339,7 @@
         },
         {
           "id": 158,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 19, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4178,6 +4347,7 @@
         },
         {
           "id": 159,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 22, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4185,6 +4355,7 @@
         },
         {
           "id": 160,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 23, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4192,6 +4363,7 @@
         },
         {
           "id": 161,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 24, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4199,6 +4371,7 @@
         },
         {
           "id": 162,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 25, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4206,6 +4379,7 @@
         },
         {
           "id": 163,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 26, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4213,6 +4387,7 @@
         },
         {
           "id": 164,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 27, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4220,6 +4395,7 @@
         },
         {
           "id": 165,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2141, 2141, 0, 0, 1, 0]},
             {"code": "Teleport", "parameters": [29, 50, 40]}
@@ -4227,6 +4403,7 @@
         },
         {
           "id": 166,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 35, 0]},
             {"code": "Teleport", "parameters": [29, 24, 11]}
@@ -4234,6 +4411,7 @@
         },
         {
           "id": 167,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 36, 0]},
             {"code": "Teleport", "parameters": [29, 22, 10]}
@@ -4241,6 +4419,7 @@
         },
         {
           "id": 168,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 37, 0]},
             {"code": "Teleport", "parameters": [29, 24, 11]}
@@ -4248,6 +4427,7 @@
         },
         {
           "id": 169,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 38, 0]},
             {"code": "Teleport", "parameters": [29, 24, 11]}
@@ -4255,6 +4435,7 @@
         },
         {
           "id": 170,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 39, 0]},
             {"code": "Teleport", "parameters": [29, 24, 11]}
@@ -4262,6 +4443,7 @@
         },
         {
           "id": 171,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 40, 0]},
             {"code": "Teleport", "parameters": [29, 20, 9]}
@@ -4269,6 +4451,7 @@
         },
         {
           "id": 172,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 41, 0]},
             {"code": "Teleport", "parameters": [29, 20, 9]}
@@ -4276,6 +4459,7 @@
         },
         {
           "id": 173,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 42, 0]},
             {"code": "Teleport", "parameters": [29, 20, 9]}
@@ -4283,6 +4467,7 @@
         },
         {
           "id": 174,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 43, 0]},
             {"code": "Teleport", "parameters": [29, 20, 9]}
@@ -4290,6 +4475,7 @@
         },
         {
           "id": 175,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 44, 0]},
             {"code": "Teleport", "parameters": [29, 20, 9]}
@@ -4297,6 +4483,7 @@
         },
         {
           "id": 176,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 45, 0]},
             {"code": "Teleport", "parameters": [29, 20, 9]}
@@ -4304,6 +4491,7 @@
         },
         {
           "id": 177,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 46, 0]},
             {"code": "Teleport", "parameters": [29, 20, 9]}
@@ -4311,6 +4499,7 @@
         },
         {
           "id": 178,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 47, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4318,6 +4507,7 @@
         },
         {
           "id": 179,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 48, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4325,6 +4515,7 @@
         },
         {
           "id": 180,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 49, 0]},
             {"code": "Teleport", "parameters": [29, 44, 41]}
@@ -4332,6 +4523,7 @@
         },
         {
           "id": 181,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 50, 0]},
             {"code": "Teleport", "parameters": [29, 82, 38]}
@@ -4339,6 +4531,7 @@
         },
         {
           "id": 182,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 51, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4346,6 +4539,7 @@
         },
         {
           "id": 183,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 52, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4353,6 +4547,7 @@
         },
         {
           "id": 184,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 53, 0]},
             {"code": "Teleport", "parameters": [29, 1, 50]}
@@ -4360,6 +4555,7 @@
         },
         {
           "id": 185,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 54, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4367,6 +4563,7 @@
         },
         {
           "id": 186,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 55, 0]},
             {"code": "Teleport", "parameters": [29, 39, 20]}
@@ -4374,6 +4571,7 @@
         },
         {
           "id": 187,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 56, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4381,6 +4579,7 @@
         },
         {
           "id": 188,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 57, 0]},
             {"code": "Teleport", "parameters": [29, 39, 20]}
@@ -4388,6 +4587,7 @@
         },
         {
           "id": 189,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 58, 0]},
             {"code": "Teleport", "parameters": [29, 39, 20]}
@@ -4395,6 +4595,7 @@
         },
         {
           "id": 190,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 59, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4402,6 +4603,7 @@
         },
         {
           "id": 191,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 60, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4409,6 +4611,7 @@
         },
         {
           "id": 192,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 61, 0]},
             {"code": "Teleport", "parameters": [29, 20, 13]}
@@ -4416,6 +4619,7 @@
         },
         {
           "id": 193,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 88, 0]},
             {"code": "Teleport", "parameters": [29, 86, 38]}
@@ -4423,6 +4627,7 @@
         },
         {
           "id": 194,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 62, 0]},
             {"code": "Teleport", "parameters": [29, 16, 7]}
@@ -4430,6 +4635,7 @@
         },
         {
           "id": 195,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 63, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4437,6 +4643,7 @@
         },
         {
           "id": 196,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 64, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4444,6 +4651,7 @@
         },
         {
           "id": 197,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 65, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4451,6 +4659,7 @@
         },
         {
           "id": 198,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 66, 0]},
             {"code": "Teleport", "parameters": [30, 20, 15]}
@@ -4458,6 +4667,7 @@
         },
         {
           "id": 199,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 67, 0]},
             {"code": "Teleport", "parameters": [30, 20, 15]}
@@ -4465,6 +4675,7 @@
         },
         {
           "id": 200,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 68, 0]},
             {"code": "Teleport", "parameters": [30, 20, 15]}
@@ -4472,6 +4683,7 @@
         },
         {
           "id": 201,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 69, 0]},
             {"code": "Teleport", "parameters": [30, 20, 15]}
@@ -4479,6 +4691,7 @@
         },
         {
           "id": 202,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 70, 0]},
             {"code": "Teleport", "parameters": [30, 20, 15]}
@@ -4486,6 +4699,7 @@
         },
         {
           "id": 203,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 71, 0]},
             {"code": "Teleport", "parameters": [30, 20, 15]}
@@ -4493,6 +4707,7 @@
         },
         {
           "id": 204,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [4, 10, 7, 3]},
             {"code": "ControlSwitches", "parameters": [0, 1349, 1349, 0]}
@@ -4500,6 +4715,7 @@
         },
         {
           "id": 205,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ShowPicture", "parameters": [20, 0, 160, 120, 0, 100, 100, 1, 100, 100, 100, 100, 0, 0], "string": "Banner"},
             {"code": "MovePicture", "parameters": [20, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 10, 1]},
@@ -4511,12 +4727,14 @@
         },
         {
           "id": 206,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [86, 10, 10]}
           ]
         },
         {
           "id": 207,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 1, 0]},
             {"code": "Teleport", "parameters": [80, 20, 15]}
@@ -4524,6 +4742,7 @@
         },
         {
           "id": 208,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 2, 0]},
             {"code": "Teleport", "parameters": [80, 20, 15]}
@@ -4531,6 +4750,7 @@
         },
         {
           "id": 209,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 72, 0]},
             {"code": "Teleport", "parameters": [30, 20, 15]}
@@ -4538,6 +4758,7 @@
         },
         {
           "id": 210,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 73, 0]},
             {"code": "Teleport", "parameters": [30, 20, 15]}
@@ -4545,6 +4766,7 @@
         },
         {
           "id": 211,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 74, 0]},
             {"code": "Teleport", "parameters": [30, 20, 15]}
@@ -4552,6 +4774,7 @@
         },
         {
           "id": 212,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 75, 0]},
             {"code": "Teleport", "parameters": [30, 20, 15]}
@@ -4559,6 +4782,7 @@
         },
         {
           "id": 213,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 76, 0]},
             {"code": "Teleport", "parameters": [30, 20, 15]}
@@ -4566,6 +4790,7 @@
         },
         {
           "id": 214,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 77, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4573,6 +4798,7 @@
         },
         {
           "id": 215,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 78, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4580,6 +4806,7 @@
         },
         {
           "id": 216,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 89, 0]},
             {"code": "Teleport", "parameters": [30, 20, 15]}
@@ -4587,54 +4814,63 @@
         },
         {
           "id": 217,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [31, 14, 18, 4]}
           ]
         },
         {
           "id": 218,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [31, 16, 1, 3]}
           ]
         },
         {
           "id": 219,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [29, 50, 50, 2]}
           ]
         },
         {
           "id": 220,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [29, 50, 50, 3]}
           ]
         },
         {
           "id": 221,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [31, 22, 16, 3]}
           ]
         },
         {
           "id": 222,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [31, 30, 26, 3]}
           ]
         },
         {
           "id": 223,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [31, 30, 28, 3]}
           ]
         },
         {
           "id": 224,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [31, 35, 11, 3]}
           ]
         },
         {
           "id": 225,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 88, 0]},
             {"code": "Teleport", "parameters": [32, 10, 10, 1]}
@@ -4642,6 +4878,7 @@
         },
         {
           "id": 226,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2414, 2414, 0, 0, 1, 0]},
             {"code": "ControlVars", "parameters": [0, 2415, 2415, 0, 0, 0, 0]},
@@ -4650,6 +4887,7 @@
         },
         {
           "id": 227,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 79, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4657,6 +4895,7 @@
         },
         {
           "id": 228,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 80, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4664,6 +4903,7 @@
         },
         {
           "id": 229,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 81, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4671,6 +4911,7 @@
         },
         {
           "id": 230,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 82, 0]},
             {"code": "Teleport", "parameters": [29, 50, 99]}
@@ -4678,6 +4919,7 @@
         },
         {
           "id": 231,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 83, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4685,6 +4927,7 @@
         },
         {
           "id": 232,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 84, 0]},
             {"code": "Teleport", "parameters": [29, 22, 12]}
@@ -4692,6 +4935,7 @@
         },
         {
           "id": 233,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 85, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4699,6 +4943,7 @@
         },
         {
           "id": 234,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [29, 4, 11]},
             {"code": "Wait", "parameters": [2]},
@@ -4712,6 +4957,7 @@
         },
         {
           "id": 235,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [29, 22, 12]},
             {"code": "Wait", "parameters": [2]},
@@ -4724,6 +4970,7 @@
         },
         {
           "id": 236,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [29, 22, 12]},
             {"code": "Wait", "parameters": [2]},
@@ -4736,6 +4983,7 @@
         },
         {
           "id": 237,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 86, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4743,6 +4991,7 @@
         },
         {
           "id": 238,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 87, 0]},
             {"code": "Teleport", "parameters": [29, 50, 50]}
@@ -4750,6 +4999,7 @@
         },
         {
           "id": 239,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15, 1]},
             {"code": "ControlVars", "parameters": [0, 2203, 2203, 0, 0, 8, 0]}
@@ -4757,6 +5007,7 @@
         },
         {
           "id": 240,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15, 1]},
             {"code": "ControlVars", "parameters": [0, 2203, 2203, 0, 0, 7, 0]}
@@ -4764,6 +5015,7 @@
         },
         {
           "id": 241,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15, 1]},
             {"code": "ControlVars", "parameters": [0, 2203, 2203, 0, 0, 8, 0]},
@@ -4772,6 +5024,7 @@
         },
         {
           "id": 242,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 3, 0]},
             {"code": "Teleport", "parameters": [24, 20, 15]}
@@ -4779,6 +5032,7 @@
         },
         {
           "id": 243,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 4, 0]},
             {"code": "Teleport", "parameters": [24, 20, 15]}
@@ -4786,6 +5040,7 @@
         },
         {
           "id": 244,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 6, 0]},
             {"code": "Teleport", "parameters": [24, 20, 15]}
@@ -4793,6 +5048,7 @@
         },
         {
           "id": 245,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 7, 0]},
             {"code": "Teleport", "parameters": [24, 20, 15]}
@@ -4800,6 +5056,7 @@
         },
         {
           "id": 246,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 5, 0]},
             {"code": "Teleport", "parameters": [24, 20, 15]}
@@ -4807,6 +5064,7 @@
         },
         {
           "id": 247,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 10, 0]},
             {"code": "Teleport", "parameters": [24, 20, 15]}
@@ -4814,6 +5072,7 @@
         },
         {
           "id": 248,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -4823,6 +5082,7 @@
         },
         {
           "id": 249,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -4832,6 +5092,7 @@
         },
         {
           "id": 250,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -4841,6 +5102,7 @@
         },
         {
           "id": 251,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -4850,6 +5112,7 @@
         },
         {
           "id": 252,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -4862,6 +5125,7 @@
         },
         {
           "id": 253,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -4873,6 +5137,7 @@
         },
         {
           "id": 254,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "WeatherEffects", "parameters": [1, 2]},
@@ -4883,6 +5148,7 @@
         },
         {
           "id": 255,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -4892,6 +5158,7 @@
         },
         {
           "id": 256,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -4901,6 +5168,7 @@
         },
         {
           "id": 257,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 2, 2]},
             {"code": "Wait", "parameters": [5]},
@@ -4910,6 +5178,7 @@
         },
         {
           "id": 258,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "WeatherEffects", "parameters": [1, 2]},
@@ -4920,6 +5189,7 @@
         },
         {
           "id": 259,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "TimerOperation", "parameters": [0, 0, 600, 0, 0]},
@@ -4929,6 +5199,7 @@
         },
         {
           "id": 260,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "TimerOperation", "parameters": [0, 0, 1, 0, 0]},
@@ -4938,6 +5209,7 @@
         },
         {
           "id": 261,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "TimerOperation", "parameters": [0, 0, 60, 0, 0]},
@@ -4951,6 +5223,7 @@
         },
         {
           "id": 262,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ShowMessage", "string": "A box of three lines on the"},
@@ -4962,6 +5235,7 @@
         },
         {
           "id": 263,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ShowMessage", "string": "A box of three lines on the"},
@@ -4973,6 +5247,7 @@
         },
         {
           "id": 264,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ShowMessage", "string": "A box of three lines on the"},
@@ -4984,6 +5259,7 @@
         },
         {
           "id": 265,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ShowMessage", "string": "A quarter,\\. a second,\\| and"},
@@ -4994,6 +5270,7 @@
         },
         {
           "id": 266,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ControlVars", "parameters": [0, 2232, 2232, 0, 0, 1, 0]},
@@ -5004,6 +5281,7 @@
         },
         {
           "id": 267,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ConditionalBranch", "parameters": [4, 21, 0, 0, 0, 0]},
             {"code": "ControlVars", "indent": 1, "parameters": [0, 2241, 2241, 0, 0, 1, 0]},
@@ -5043,6 +5321,7 @@
         },
         {
           "id": 268,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
             {"code": "ChangeScreenTransitions", "parameters": [0, 17]},
@@ -5052,6 +5331,7 @@
         },
         {
           "id": 269,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
             {"code": "ChangeScreenTransitions", "parameters": [0, 16]},
@@ -5061,6 +5341,7 @@
         },
         {
           "id": 270,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
             {"code": "ChangeScreenTransitions", "parameters": [0, 19]},
@@ -5069,6 +5350,7 @@
         },
         {
           "id": 271,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
             {"code": "ChangeScreenTransitions", "parameters": [0, 20]},
@@ -5077,6 +5359,7 @@
         },
         {
           "id": 272,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
             {"code": "ChangeScreenTransitions", "parameters": [1, 19]},
@@ -5085,6 +5368,7 @@
         },
         {
           "id": 273,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
             {"code": "ChangeScreenTransitions", "parameters": [1, 20]},
@@ -5093,6 +5377,7 @@
         },
         {
           "id": 274,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 8, 0]},
             {"code": "Teleport", "parameters": [24, 20, 15, 4]}
@@ -5100,6 +5385,7 @@
         },
         {
           "id": 275,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -5110,6 +5396,7 @@
         },
         {
           "id": 276,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -5121,6 +5408,7 @@
         },
         {
           "id": 277,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -5131,6 +5419,7 @@
         },
         {
           "id": 278,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ControlVars", "parameters": [0, 2200, 2200, 0, 0, 1, 0]},
@@ -5140,6 +5429,7 @@
         },
         {
           "id": 279,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 29]},
@@ -5154,6 +5444,7 @@
         },
         {
           "id": 280,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -5164,6 +5455,7 @@
         },
         {
           "id": 281,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 1202, 1202, 0]},
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 9, 0]},
@@ -5172,6 +5464,7 @@
         },
         {
           "id": 282,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 1993, 1994, 1]},
             {"code": "ControlVars", "parameters": [0, 2050, 2051, 0, 0, 0, 0]},
@@ -5182,6 +5475,7 @@
         },
         {
           "id": 283,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -5191,6 +5485,7 @@
         },
         {
           "id": 284,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -5200,6 +5495,7 @@
         },
         {
           "id": 285,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -5211,6 +5507,7 @@
         },
         {
           "id": 286,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "Wait", "parameters": [5]},
@@ -5222,6 +5519,7 @@
         },
         {
           "id": 287,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [3, 10, 10, 0]},
             {"code": "Wait", "parameters": [5]},
@@ -5236,6 +5534,7 @@
         },
         {
           "id": 288,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [190, 10, 8, 0]},
             {"code": "Wait", "parameters": [5]},
@@ -5258,6 +5557,7 @@
         },
         {
           "id": 289,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [191, 10, 8, 0]},
             {"code": "Wait", "parameters": [15]},
@@ -5276,6 +5576,7 @@
         },
         {
           "id": 290,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ChangeItems", "parameters": [0, 0, 151, 0, 3]},
@@ -5288,6 +5589,7 @@
         },
         {
           "id": 291,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ChangeGold", "parameters": [0, 0, 100]},
@@ -5320,6 +5622,7 @@
         },
         {
           "id": 292,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ChangeSpriteAssociation", "string": "People1", "parameters": [1, 4, 0]},
@@ -5329,6 +5632,7 @@
         },
         {
           "id": 293,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ChangeEquipment", "parameters": [1, 13, 1, 0, 0]},
@@ -5353,6 +5657,7 @@
         },
         {
           "id": 294,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ChangeItems", "parameters": [0, 0, 305, 0, 1]},
@@ -5365,6 +5670,7 @@
         },
         {
           "id": 295,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
@@ -5387,6 +5693,7 @@
         },
         {
           "id": 296,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
@@ -5404,6 +5711,7 @@
         },
         {
           "id": 297,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
@@ -5422,6 +5730,7 @@
         },
         {
           "id": 298,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
@@ -5440,6 +5749,7 @@
         },
         {
           "id": 299,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ChangeHP", "parameters": [1, 7, 1, 0, 999, 0]},
@@ -5468,6 +5778,7 @@
         },
         {
           "id": 300,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -5482,6 +5793,7 @@
         },
         {
           "id": 301,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ChangeItems", "parameters": [0, 0, 282, 0, 1]},
@@ -5503,6 +5815,7 @@
         },
         {
           "id": 302,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [1, 0, 2]},
@@ -5522,6 +5835,7 @@
         },
         {
           "id": 303,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [0, 0, 18]},
@@ -5544,6 +5858,7 @@
         },
         {
           "id": 304,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [0, 0, 18]},
@@ -5567,6 +5882,7 @@
         },
         {
           "id": 305,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
             {"code": "ChangePartyMembers", "parameters": [0, 0, 18]},

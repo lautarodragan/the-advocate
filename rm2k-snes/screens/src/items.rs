@@ -71,24 +71,44 @@ pub struct Inks {
 /// past the console's 96 and `TL_FIGURE`'s place. See [`Inks`].
 pub const ICON_GLYPH_FIRST: usize = font::CONSOLE_GLYPHS + 1;
 
+/// How far apart the colours of a row may be, in steps of 15 bits in each
+/// channel, and still be one colour: see [`ink_colors`].
+const SAME_COLOR_STEPS: u8 = 1;
+
 /// The colour of each of the glyph's rows in System colour `color`, and the
 /// shadow's. Each row is a single colour —the gradient is vertical—, which
 /// is what lets the cartridge paint a row with one index.
+///
+/// **A row whose colours are at most one 15-bit step apart in every channel
+/// is a single colour too**: the one most of it has, the leftmost of those
+/// that tie, as the message window's —`message_window::most_common`—.
+/// Nobody sees that step: Alter Aila's Systems have (159,159,158),
+/// (160,158,160) and (158,160,160) in one row of colour 0, and until
+/// 2026-12-17 that stopped the build. The step is measured over the whole row, from each
+/// channel's least to its most, so a horizontal gradient of small steps
+/// does not pass for one colour. A row with a real difference still stops
+/// the build: which of its colours to lose is for whoever has the System to
+/// say.
 pub fn ink_colors(skin: &Skin, color: i32) -> Result<(Vec<Color>, Color)> {
     let ink = Ink::new(&skin.picture, color);
     let mut rows = Vec::new();
     for y in 0..font::HEIGHT {
-        let row: std::collections::BTreeSet<Color> = (0..font::INK_MAX)
+        let row: Vec<Color> = (0..font::INK_MAX)
             .map(|x| rgb15(ink.text_at(x, y)))
             .collect();
-        if row.len() != 1 {
+        let apart = (0..3).any(|k| {
+            let channel = || row.iter().map(|c| c[k]);
+            channel().max() > channel().min().map(|least| least + SAME_COLOR_STEPS)
+        });
+        if apart {
+            let distinct: std::collections::BTreeSet<&Color> = row.iter().collect();
             return Err(Bad::new(format!(
                 "row {y} of System colour {color} has {} distinct colours; the cartridge paints a \
                  row with a single one",
-                row.len()
+                distinct.len()
             )));
         }
-        rows.push(*row.iter().next().expect("one colour"));
+        rows.push(message_window::most_common(&row));
     }
     Ok((rows, rgb15(ink.shadow_at(0, 0))))
 }

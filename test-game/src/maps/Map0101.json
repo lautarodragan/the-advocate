@@ -11,6 +11,7 @@
       "pages": [
         {
           "id": 1,
+          "move_type": "stationary",
           "event_commands": [
             {"code": "Comment", "string": "@window 9 0 0 256 32"},
             {"code": "Comment_2", "string": "ELSEWHERE"},

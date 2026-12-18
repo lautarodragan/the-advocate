@@ -33,6 +33,16 @@ def distance(a, b):
     return abs(a[0] - b[0]) + abs(a[1] - b[1])
 
 
+def in_sight(sess, cell):
+    """Whether an event on `cell` is on the console's screen or within two
+    cells of it: `in_sight` in `walk_by_type.s`."""
+    def along(where, camera, size):
+        low, high = sess.console.ram(sess.symbol(camera) & 0x1FFFF, 2)
+        return -32 <= where - (low | high << 8) <= size + 32
+    return (along(cell[0] * 16 + 8, "camera_x", 256)
+            and along(cell[1] * 16 + 16, "camera_y", 224))
+
+
 def _cells(sess, indices):
     return {i: event_cell(sess, i) for i in indices}
 
@@ -59,13 +69,23 @@ def test_the_walkers_in_sight_walk_and_the_ones_out_of_it_give_way(core):
     assert sess.cell()[0] >= 34, "the hero did not get east: %s" % (sess.cell(),)
     start = _cells(sess, WANDERERS)
     seen = {i: {start[i]} for i in WANDERERS}
+    followed = set()
     for _ in range(FRAMES * 2):
         sess.advance()
         for i in WANDERERS:
             seen[i].add(event_cell(sess, i))
+        followed |= {i for i, cell in _cells(sess, FLEEING).items()
+                     if in_sight(sess, cell)}
     walked = [i for i in WANDERERS if len(seen[i]) > 1]
     # Eight is the walkers' share: two of the ten have none while all are
-    # in sight.
-    assert len(walked) >= 8, (
-        "in %d ticks in sight of the wanderers only these walked: %s"
-        % (FRAMES * 2, walked))
+    # in sight. And one that flees runs ahead of the hero, east too: in
+    # about half of the draws one is still in sight here, and keeps its
+    # slot, as it should. Until 2026-12-17 this asked for eight whatever
+    # they did, and the draws of one boot, always the same, gave it; they
+    # changed the day the hub's events stopped wandering and drawing. With
+    # one draw in two dozen it is still red, and rightly: one out of sight
+    # that steps every time it can never gives its slot, the task
+    # `a-walker-at-frequency-8-out-of-sight-keeps-its-route-slot`.
+    assert len(walked) >= 8 - len(followed), (
+        "in %d ticks in sight of the wanderers only these walked: %s, with "
+        "these that flee in sight too: %s" % (FRAMES * 2, walked, sorted(followed)))
