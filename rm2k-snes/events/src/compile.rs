@@ -1180,16 +1180,22 @@ fn loop_start(commands: &[Command], end: usize) -> Option<usize> {
 /// Where a `BreakLoop` lands: past the **first `EndLoop` after it**,
 /// whatever its indentation, which is RPG_RT's bug that easyrpg copies in
 /// `CommandBreakLoop` —it ignores the scopes—; past the last command if
-/// there is none. It is a jump out of blocks only when that `EndLoop` closes
-/// one the `BreakLoop` is inside: everything in between deeper than it. A
-/// jump into another block would land on the leftovers of its `else`, the
-/// same as a label's (see [`label_targets`]), and does not compile.
+/// there is none. It compiles when the jump leaves blocks and enters none:
+/// when nothing in between is shallower than that `EndLoop`, which closes a
+/// loop the `BreakLoop` is inside, or another one further down the same
+/// body. The second is the bug to be seen: The Longing Ribbon's common event
+/// 10, "Explore Limits", breaks out of its rows before the loop over the
+/// columns, and lands after it, still in the rows; until 2026-12-18 it did
+/// not compile, and its random battles' bats looked for a place among none,
+/// forever. A jump into another block would land on the leftovers of its
+/// `else`, the same as a label's (see [`label_targets`]), and does not
+/// compile.
 fn break_target(commands: &[Command], at: usize) -> Option<usize> {
     let Some(end) = (at + 1..commands.len()).find(|&k| commands[k].code == END_LOOP) else {
         return Some(commands.len());
     };
     let indent = commands[end].indent;
-    if commands[at..end].iter().all(|c| c.indent > indent) {
+    if commands[at..end].iter().all(|c| c.indent >= indent) {
         Some(end + 1)
     } else {
         None
@@ -12877,6 +12883,49 @@ mod tests {
             .windows(3)
             .position(|x| x[0] == OP_GOTO && x[1] as usize == at && x[2] == 0);
         assert!(goto.is_some(), "no jump lands past the EndLoop: {code:?}");
+    }
+
+    /// Loop { if s1 { BreakLoop } Loop { break } s7 } : the first break lands
+    /// past the **inner** `EndLoop`, RPG_RT's bug, on s7 and still in the
+    /// outer loop. In an `if`'s own loop, it would land inside the block.
+    #[test]
+    fn break_loop_before_another_loop_lands_past_that_one() {
+        let on = |s: i32, indent| Command::new(CONTROL_SWITCHES, indent, "", vec![0, s, s, 0]);
+        let branch = |indent| Command::new(COND_BRANCH, indent, "", vec![0, 1, 0, 0, 0, 0]);
+        let code = |code, indent| Command::new(code, indent, "", vec![]);
+        let inner = [code(LOOP, 1), code(BREAK_LOOP, 2), code(END_LOOP, 1)];
+        let mut page = vec![
+            code(LOOP, 0),
+            branch(1),
+            code(BREAK_LOOP, 2),
+            code(COND_END, 1),
+        ];
+        page.extend(inner.clone());
+        page.extend([
+            on(7, 1),
+            Command::new(WAIT, 1, "", vec![1]),
+            code(END_LOOP, 0),
+        ]);
+        let compiled = bare(&page).unwrap();
+        let switch = bare(&[on(7, 0)]).unwrap();
+        let switch = &switch[..switch.len() - 1];
+        let at = compiled
+            .windows(switch.len())
+            .position(|w| w == switch)
+            .unwrap();
+        // Both breaks, the first one's and the inner loop's own.
+        let jumps = compiled
+            .windows(3)
+            .filter(|w| w[0] == OP_GOTO && w[1] as usize == at && w[2] == 0)
+            .count();
+        assert_eq!(jumps, 2, "{compiled:?}");
+        let mut into = vec![code(LOOP, 0), code(BREAK_LOOP, 1), branch(1)];
+        into.extend(inner.map(|c| Command {
+            indent: c.indent + 1,
+            ..c
+        }));
+        into.extend([code(COND_END, 1), code(END_LOOP, 0)]);
+        assert_eq!(bare(&into), None);
     }
 
     #[test]
