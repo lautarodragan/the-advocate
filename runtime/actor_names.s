@@ -13,6 +13,17 @@
 ; slot screen through `actor_name_row`, and the `\N[n]` of a message through
 ; `msg_name_mark`. A cartridge whose game renames no one carries no byte and
 ; no table, and each of these answers the database's name.
+;
+; **A name the player typed**, with the name screen, is the one that may not
+; be among those: then its byte is `NAME_TYPED` and its letters are in
+; `TYPED_NAMES`. Whoever asks for a text number gets one past the
+; cartridge's, of the ones the converter writes over those letters, one per
+; length —`typed_texts` in rm2k-snes-mapdata—, and writes it as any other;
+; the menu and the slot screen, whose rows are in ROM, are handed a strip:
+; `typed_strip`.
+
+NAME_TYPED = $FF                ; `ACTOR_NAME`, with a name nobody wrote
+NAME_STRIP_LETTERS = 16
 
 .if ::NAME_SLOTS > 0
 .pushseg
@@ -21,13 +32,27 @@
 ; the database's name, k the k-th of `name_txt`. It travels in the save,
 ; before the experience —see `save_table`—, and reset clears it.
 ACTOR_NAME: .res NAME_SLOTS
+.if ::NAME_SCREEN > 0
+; And the names the player typed, for the first `NAME_SCREEN` places, which
+; are the actors they can name: the length and the letters, as the screens'
+; texts. It travels in the save, and reset clears it, only so that a save does
+; not carry what the RAM had.
+TYPED_NAMES: .res NAME_SCREEN * TYPED_BYTES
+; The strip of the last name `actor_name_row_*` was asked for, padded, if it
+; was a typed one, which the byte says: see `typed_strip`.
+NAME_STRIP:    .res NAME_STRIP_LETTERS
+NAME_STRIP_ON: .res 1
+.endif
 .popseg
 .endif
+.assert MENU_NAME_COLS <= NAME_STRIP_LETTERS && SLOT_NAME_COLS <= NAME_STRIP_LETTERS, error, "a typed name's strip is shorter than the screens read"
 
 ; Where the names are in a saved game, for the slot screen, which shows the
 ; saved leader's: `NAME_SLOTS` bytes —`SAVE_BYTES` adds them— right before
 ; the experience, which goes last.
 SAVE_NAMES = SAVE_BYTES - EXP_K * 4 - NAME_SLOTS
+; And the typed ones' letters, before the faces: `SAVE_FACES`.
+SAVE_TYPED = SAVE_NAMES - FACE_ACTORS_N - NAME_SCREEN * TYPED_BYTES
 
 ; How many letters of a name a message writes at most: past the window's
 ; width it is cut anyway, and this keeps the line's length in its byte.
@@ -57,11 +82,34 @@ NAME_LETTERS_MAX = 32
     lda f:ACTOR_NAME, x
     and #$00FF
     beq own                     ; the database's
+.if ::NAME_SCREEN > 0
+    cmp #NAME_TYPED
+    beq typed
+.endif
     asl a
     tax
     lda f:name_txt - 2, x       ; renames count from one
     plx
     rtl
+.if ::NAME_SCREEN > 0
+typed:
+    txa
+    asl a
+    asl a
+    asl a
+    asl a                       ; `TYPED_BYTES` each, and as many texts
+    tax
+    lda f:TYPED_NAMES, x
+    and #$00FF                  ; its length
+    phx
+    clc
+    adc 1, s
+    plx
+    plx
+    clc
+    adc #TYPED_TXT
+    rtl
+.endif
 own:
     plx
 .endif
@@ -89,6 +137,17 @@ own:
     pha
     plb
     lda SRAM_DATA + SAVE_NAMES, x ; the data bank is the slot's: absolute
+.if ::NAME_SCREEN > 0
+    cmp #NAME_TYPED
+    bne known
+    rep #$20
+.a16
+    lda #(SRAM_DATA + SAVE_TYPED)
+    jsr name_strip
+.a8
+    lda #0                      ; the row is the actor's own
+known:
+.endif
     plb
     cmp #0                      ; `plb` left the flags of the bank
     bra row
@@ -116,10 +175,28 @@ database:
     jsr name_place_a8
     bcs own
     lda f:ACTOR_NAME, x
+.if ::NAME_SCREEN > 0
+    cmp #NAME_TYPED
+    bne which
+    phb
+    lda #^TYPED_NAMES
+    pha
+    plb
+    rep #$20
+.a16
+    lda #.loword(TYPED_NAMES)
+    jsr name_strip
+.a8
+    plb
+    lda #0                      ; the row is the actor's own
+.endif
     bra which
 own:
     lda #0
 which:
+.if ::NAME_SCREEN > 0
+    cmp #0                      ; the question above left its own flags
+.endif
     jmp actor_name_row_saved::row
 .else
     rtl
@@ -166,6 +243,77 @@ none:
 .endproc
 .endif
 
+.if ::NAME_SCREEN > 0
+; The strip of a typed name, in `NAME_STRIP`: A16 the typed names' address in
+; the data bank —the RAM's, or a saved game's—, X the place. Returns in A8.
+; Keeps Y.
+.proc name_strip
+.a16
+.i16
+    phy
+    pha
+    txa
+    asl a
+    asl a
+    asl a
+    asl a                       ; `TYPED_BYTES` each
+    clc
+    adc 1, s
+    ply
+    tay
+    sep #$20
+.a8
+    ldx #NAME_STRIP_LETTERS
+    lda #' '
+pad:
+    sta f:NAME_STRIP - 1, x
+    dex
+    bne pad
+    lda a:0, y                  ; how many letters
+    beq done
+    cmp #NAME_STRIP_LETTERS     ; a save's: it is never more, and the strip
+    bcs done                    ; has no room for it
+    sta f:NAME_STRIP_ON         ; counted there, and then left at one
+letter:
+    iny
+    lda a:0, y
+    sta f:NAME_STRIP, x
+    inx
+    lda f:NAME_STRIP_ON
+    dec a
+    sta f:NAME_STRIP_ON
+    bne letter
+done:
+    lda #1
+    sta f:NAME_STRIP_ON
+    ply
+    rts
+.endproc
+.assert TYPED_BYTES = 16, error, "name_strip takes four shifts per typed name"
+
+; After `actor_name_row_*` and the row it answered: `msg_ptr` at the name the
+; player typed, if it was one. Once: the next name has to ask again. Keeps X
+; and Y.
+.proc typed_strip
+.a8
+.i16
+    lda f:NAME_STRIP_ON
+    beq known
+    lda #0
+    sta f:NAME_STRIP_ON
+    rep #$20
+.a16
+    lda #.loword(NAME_STRIP)
+    sta msg_ptr
+    sep #$20
+.a8
+    lda #^NAME_STRIP
+    sta msg_ptr + 2
+known:
+    rtl
+.endproc
+.endif
+
 ; `ChangeHeroName`: OP_CHANGE_NAME's two operands —the actor's place in
 ; `name_actor` and the rename, from one—, read with Y at them, and Y past
 ; them on return. A cartridge with no renames never emits it.
@@ -201,6 +349,15 @@ other:
     sta f:ACTOR_NAME, x
     dex
     bpl other
+.endif
+.if ::NAME_SCREEN > 0
+    ldx #(NAME_SCREEN * TYPED_BYTES - 1)
+letter:
+    lda #0
+    sta f:TYPED_NAMES, x
+    dex
+    bpl letter
+    sta f:NAME_STRIP_ON
 .endif
     jmp actor_faces_clear
 .endproc

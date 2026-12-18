@@ -221,6 +221,7 @@ mod tests {
             (ENEMY_ENCOUNTER, C::EnemyEncounter),
             (OPEN_SHOP, C::OpenShop),
             (SHOW_INN, C::ShowInn),
+            (ENTER_HERO_NAME, C::EnterHeroName),
             (TELEPORT, C::Teleport),
             (MEMORIZE_LOCATION, C::MemorizeLocation),
             (RECALL_TO_LOCATION, C::RecallToLocation),

@@ -404,6 +404,9 @@ no_face:
     jsl f:actor_name_row_now    ; its row, or a rename's: actor_names.s
     ldx #SLOT_TEXT_NAME
     jsl f:slot_text_of_far
+.if ::NAME_SCREEN > 0
+    jsl f:typed_strip           ; or the letters the player typed
+.endif
     lda #MENU_NAME_COLS
     jsl f:tl_strip + FAST       ; composed: see `tl_strip`
 

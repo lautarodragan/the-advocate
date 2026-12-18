@@ -538,56 +538,20 @@ pub fn associations(
 
 /// The name each actor keeps for the whole game, for `\N[n]` to be baked
 /// into the text: the ones in the database whose name **no**
-/// `ChangeHeroName` in any page of the game changes. A renamed actor is not
-/// here, and neither is `\N[0]`, the leader, whose name depends on who is in
-/// the party: the ROM writes those when the box opens —see
-/// [`crate::messages::NAME`]—.
-pub fn hero_names(game: &Game, maps: &[Map]) -> BTreeMap<i32, String> {
-    let renamed: BTreeSet<i32> = renames(game, maps).into_iter().map(|(a, _)| a).collect();
+/// `ChangeHeroName` nor `EnterHeroName` in any page of the game changes. A
+/// renamed actor is not here —[`add_names`] takes it out—, and neither is
+/// `\N[0]`, the leader, whose name depends on who is in the party: the ROM
+/// writes those when the box opens —see [`crate::messages::NAME`]—.
+fn hero_names(game: &Game) -> BTreeMap<i32, String> {
     game.actor_names
         .iter()
-        .filter(|(id, _)| !renamed.contains(id))
         .map(|(&id, name)| (id, name.clone()))
         .collect()
 }
 
-/// Every (actor, name) a `ChangeHeroName` of the game gives, each once, in
-/// the order they are first found: the maps' pages, the troops' and the
-/// common events'. A name is a literal in the command, so the names an actor
-/// can have are all known when building: the database's and these. The ROM
-/// keeps, per renamed actor, which of these it carries —`OP_CHANGE_NAME`—.
-pub fn renames(game: &Game, maps: &[Map]) -> Vec<(i32, String)> {
-    let mut out: Vec<(i32, String)> = Vec::new();
-    let mut sweep = |commands: &[Command]| {
-        for pair in command_renames(commands) {
-            if !out.contains(&pair) {
-                out.push(pair);
-            }
-        }
-    };
-    for map in maps {
-        for event in &map.events {
-            for page in &event.pages {
-                sweep(&page.commands);
-            }
-        }
-    }
-    for commands in troop_page_commands(game) {
-        sweep(&commands);
-    }
-    for c in game.common_events.values() {
-        sweep(&c.commands);
-    }
-    out
-}
-
-/// The actors an `EnterHeroName` of the game —a map's page, a troop's or a
-/// common event's— lets the player name. The screen is not done, so its page
-/// does not compile and the name never changes; but another page's branch on
-/// that name would compile, and always say no: this is what
-/// `name_branch` in the compiler looks at to stop it. When the screen is
-/// done, this goes.
-pub fn typed_actors(game: &Game, maps: &[Map]) -> BTreeSet<i32> {
+/// Every command of the game: the maps' pages, the troops' and the common
+/// events', in the order they are found.
+pub fn every_command(game: &Game, maps: &[Map]) -> Vec<Command> {
     let pages = maps.iter().flat_map(|m| &m.events).flat_map(|e| &e.pages);
     let troops = troop_page_commands(game);
     pages
@@ -595,9 +559,67 @@ pub fn typed_actors(game: &Game, maps: &[Map]) -> BTreeSet<i32> {
         .chain(&troops)
         .chain(game.common_events.values().map(|c| &c.commands))
         .flatten()
-        .filter(|c| c.code == ENTER_HERO_NAME)
-        .filter_map(|c| c.parameters.first().copied())
+        .cloned()
         .collect()
+}
+
+/// The actors an `EnterHeroName` among these commands lets the player name,
+/// each once, in the order they are first found. Only the ones the database
+/// has: easyrpg's `CommandEnterHeroName` does nothing for another.
+pub fn command_typed(game: &Game, commands: &[Command]) -> Vec<i32> {
+    let mut out = Vec::new();
+    for c in commands.iter().filter(|c| c.code == ENTER_HERO_NAME) {
+        if let Some(&actor) = c.parameters.first() {
+            if game.actor_names.contains_key(&actor) && !out.contains(&actor) {
+                out.push(actor);
+            }
+        }
+    }
+    out
+}
+
+/// The (actor, name) of each `ConditionalBranch` on an actor's name among
+/// these commands, in their order.
+pub fn command_asked_names(commands: &[Command]) -> Vec<(i32, String)> {
+    commands
+        .iter()
+        .filter(|c| c.code == COND_BRANCH)
+        .filter_map(|c| match c.parameters[..] {
+            [kind, actor, question, ..]
+                if i64::from(kind) == crate::compile::COND_ACTOR
+                    && i64::from(question) == crate::compile::COND_ACTOR_NAME =>
+            {
+                Some((actor, c.string.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// What `commands` add to the names an actor can have that the cartridge
+/// numbers: the ones their `ChangeHeroName`s give; and, for an actor the
+/// player names, the ones some `ConditionalBranch` asks for, because the
+/// name screen leaves an actor whose typed name is one the cartridge knows
+/// with that one's number, and the branch compares numbers —see
+/// `name_branch` in the compiler—. Not the database's, which is number zero.
+pub fn add_names(game: &Game, commands: &[Command], indices: &mut Indices) {
+    for actor in command_typed(game, commands) {
+        if !indices.typed.contains(&actor) {
+            indices.typed.push(actor);
+        }
+    }
+    let mut pairs = command_renames(commands);
+    pairs.extend(command_asked_names(commands).into_iter().filter(|(a, n)| {
+        indices.typed.contains(a) && game.actor_names.get(a).is_some_and(|own| own != n)
+    }));
+    for pair in pairs {
+        if !indices.renames.contains(&pair) {
+            indices.renames.push(pair);
+        }
+    }
+    for actor in indices.renamed_actors() {
+        indices.hero_names.remove(&actor);
+    }
 }
 
 /// The (actor, name) of each `ChangeHeroName` among these commands, in
@@ -828,9 +850,10 @@ pub fn build(
         variables: variables(game, maps, extra_variables),
         wide: BTreeMap::new(),
         skills: skills(game, maps, extra_pairs)?,
-        hero_names: hero_names(game, maps),
-        renames: renames(game, maps),
-        typed_actors: typed_actors(game, maps),
+        hero_names: hero_names(game),
+        // And which names change, `add_names`: with the test pages, below.
+        renames: Vec::new(),
+        typed: Vec::new(),
         faces: faces(game, maps),
         actor_faces: actor_faces(game, maps),
         switch_top: switch_top(game, maps, extra_switches)?,
@@ -879,11 +902,18 @@ mod tests {
         assert_eq!(slots, BTreeMap::from([(70, 0), (100, 1), (134, 2)]));
     }
 
-    /// The actors an `EnterHeroName` names, wherever it is: here in a common
-    /// event, which no page has to call. A `ChangeHeroName` is not one.
+    /// The names the cartridge numbers: the `ChangeHeroName`s', and, for an
+    /// actor an `EnterHeroName` names —here in a common event, which no page
+    /// has to call—, the ones a branch asks for, wherever it is and even
+    /// before the screen. Not the database's, nor the ones asked of an actor
+    /// nobody types. The typed ones' places come first.
     #[test]
-    fn an_actor_the_player_names_is_known() {
+    fn a_typed_actors_names_are_the_ones_some_branch_asks_for() {
         let mut game = Game::default();
+        for (id, name) in [(6, "Wren"), (7, "Bo"), (8, "Ed")] {
+            game.actor_names.insert(id, name.to_string());
+        }
+        let asks = |actor: i32, name: &str| Command::new(COND_BRANCH, 0, name, vec![5, actor, 1]);
         game.common_events.insert(
             35,
             CommonEvent {
@@ -891,12 +921,35 @@ mod tests {
                 switch_flag: false,
                 switch_id: 1,
                 commands: vec![
-                    Command::new(ENTER_HERO_NAME, 0, "", vec![6, 0, 0]),
                     Command::new(CHANGE_HERO_NAME, 0, "Ann", vec![7]),
+                    asks(6, "Abyss"),
+                    asks(6, "Wren"),
+                    asks(8, "Nobody"),
+                    Command::new(ENTER_HERO_NAME, 0, "", vec![6, 0, 0]),
+                    // One the database does not have.
+                    Command::new(ENTER_HERO_NAME, 0, "", vec![99, 0, 0]),
+                    asks(6, "abyss"),
+                    asks(6, "Abyss"),
                 ],
             },
         );
-        assert_eq!(typed_actors(&game, &[]), BTreeSet::from([6]));
+        let mut indices = build(
+            &game,
+            &[],
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+        )
+        .unwrap();
+        add_names(&game, &every_command(&game, &[]), &mut indices);
+        assert_eq!(indices.typed, [6]);
+        let name = |a: i32, n: &str| (a, n.to_string());
+        assert_eq!(
+            indices.renames,
+            [name(7, "Ann"), name(6, "Abyss"), name(6, "abyss")]
+        );
+        assert_eq!(indices.renamed_actors(), [6, 7]);
+        assert_eq!(indices.hero_names, BTreeMap::from([(8, "Ed".to_string())]));
     }
 
     /// The two variables of a `CallEvent` that names its event and its page
