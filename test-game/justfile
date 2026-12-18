@@ -23,6 +23,26 @@ set positional-arguments
 # cartridge to be distributable the SoundFont has to be a free one.
 export SOUNDFONT := env_var_or_default("SOUNDFONT", "")
 
+# How many pytest processes run the tests at once, `PROCESSES`, as in the
+# ports' `just boot` and A Blurred Line's `just tests`, which have the same
+# recipe in their own `machine.just`: this repository does not know them.
+# **`PROCESSES=0` is in series**, in a single process and without xdist:
+# what `--pdb`, `-s` or reading a test's output in order need. `just test
+# -n 0` does the same, because the `-n` that arrives last is the one that
+# counts.
+#
+# By default, **half the machine's threads**: one per physical core where
+# each has two. What takes the time is a libretro core emulating, which
+# fills a core by itself, so a second one beside it on the same core makes
+# both slower and costs its memory —some hundreds of megabytes with bsnes
+# open—. CI says its own in its workflow.
+#
+# `worksteal` and not the default distribution because the tests last very
+# differently, and the first files, alphabetically, are not the long ones:
+# with the fixed distribution one process ends the run alone with the tail.
+processes := env_var_or_default("PROCESSES", `echo $(( ($(getconf _NPROCESSORS_ONLN) + 1) / 2 ))`)
+xdist := if processes == "0" { "" } else { "-n " + processes + " --dist worksteal" }
+
 # The game out of `src/`, into `build/game/` —the RM2k files, with the
 # assets beside them, which is what RPG Maker or EasyRPG open— and imported
 # back into `build/data/`, the dump the converter reads, as a port's `just
@@ -78,6 +98,25 @@ build *args: game
   mkdir -p build/no-rtp
   advocate build --game-dir build/game --rtp-dir build/no-rtp --soundfont "$SOUNDFONT" {{args}}
 
+# If xdist is missing it stops here, before building anything, and says what
+# to install. **It does not fall back to series**, on purpose: the suite in
+# series takes several times longer, and a warning would end up above the
+# whole of pytest's output. `--noconftest`, because the conftest is not what
+# is asked about; and any other failure is printed as pytest gave it.
+_xdist:
+  #!/usr/bin/env sh
+  [ "{{processes}}" = 0 ] && exit 0
+  out=$(pytest --noconftest -p xdist --help 2>&1) && exit 0
+  if printf '%s\n' "$out" | grep -q "No module named 'xdist'"; then
+    echo "the tests run in parallel with pytest-xdist, and this pytest does not have it." >&2
+    echo "with pip: pip install -r requirements.txt, at the root; on Arch: pacman -S python-pytest-xdist." >&2
+    echo "to run them in series without installing it: PROCESSES=0 just test (or test-game)" >&2
+  else
+    echo "pytest failed while checking for pytest-xdist, and not for lack of it:" >&2
+    printf '%s\n' "$out" >&2
+  fi
+  exit 1
+
 # The tests run the cartridge in an emulator —a libretro core, see
 # `rm2k-snes/harness/` at the root—, and build nothing: this recipe builds
 # first.
@@ -93,17 +132,21 @@ build *args: game
 #     just test                                  every case
 #     just test tests/test_timer.py -k "a or b"  some of one file
 #
+# **In parallel, with xdist**, since 2026-12-18: see `processes`, above. So
+# no case may lean on another having run before it in the same process, nor
+# write where another reads: what a case writes goes to its `tmp_path`.
+#
 # Builds the cartridges and runs the game's tests.
-test *args: build
+test *args: _xdist build
   #!/usr/bin/env sh
   set -eu
   for arg in "$@"; do
     case "$arg" in
       -*) ;;
-      *) if [ -e "${arg%%::*}" ]; then exec pytest "$@"; fi ;;
+      *) if [ -e "${arg%%::*}" ]; then exec pytest {{xdist}} "$@"; fi ;;
     esac
   done
-  exec pytest tests "$@"
+  exec pytest {{xdist}} tests "$@"
 
 # **Goombario over every cartridge**, for the root's `just lint`: the traps
 # that assemble fine and are wrong —a conditional branch on a flag a `pl*`

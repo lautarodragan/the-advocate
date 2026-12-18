@@ -347,6 +347,10 @@ taro plays it; see the recipe.
     SOUNDFONT=<a .sf2> just test     # makes it, builds it and tests it
     just game                        # only makes it: build/game/, build/data/
 
+The tests run in several processes, with `pytest-xdist`: half the machine's
+threads, or what `PROCESSES` says —`PROCESSES=0 just test` is in series,
+for `--pdb` and `-s`—.
+
 From the repository's root, `just test-game` is the same `test`. The tools
 come from the PATH, like for any game, and a worktree's `.local-tools/`
 first.
