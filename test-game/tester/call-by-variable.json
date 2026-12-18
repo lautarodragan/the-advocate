@@ -1,0 +1,31 @@
+{
+  "event_commands": [
+    {"code": "Teleport", "parameters": [24, 22, 12]},
+    {"code": "ControlVars", "parameters": [1, 2523, 2526, 0, 0, 0, 0]},
+    {"code": "ControlVars", "parameters": [0, 2521, 2521, 0, 0, 20, 0]},
+    {"code": "ControlVars", "parameters": [0, 2522, 2522, 0, 0, 2, 0]},
+    {"code": "CallEvent", "parameters": [2, 2521, 2522]},
+    {"code": "ControlVars", "parameters": [0, 2522, 2522, 0, 0, 1, 0]},
+    {"code": "CallEvent", "parameters": [2, 2521, 2522]},
+    {"code": "ControlVars", "parameters": [0, 2521, 2521, 0, 0, 20, 0]},
+    {"code": "ControlVars", "parameters": [0, 2522, 2522, 0, 0, 3, 0]},
+    {"code": "CallEvent", "parameters": [2, 2521, 2522]},
+    {"code": "ControlVars", "parameters": [0, 2521, 2521, 0, 0, 20, 0]},
+    {"code": "ControlVars", "parameters": [0, 2522, 2522, 0, 0, 0, 0]},
+    {"code": "CallEvent", "parameters": [2, 2521, 2522]},
+    {"code": "ControlVars", "parameters": [0, 2521, 2521, 0, 0, 20, 0]},
+    {"code": "ControlVars", "parameters": [0, 2522, 2522, 0, 0, -1, 0]},
+    {"code": "CallEvent", "parameters": [2, 2521, 2522]},
+    {"code": "ControlVars", "parameters": [0, 2521, 2521, 0, 0, 12, 0]},
+    {"code": "ControlVars", "parameters": [0, 2522, 2522, 0, 0, 1, 0]},
+    {"code": "CallEvent", "parameters": [2, 2521, 2522]},
+    {"code": "ControlVars", "parameters": [0, 2521, 2521, 0, 0, 9999, 0]},
+    {"code": "ControlVars", "parameters": [0, 2522, 2522, 0, 0, 1, 0]},
+    {"code": "CallEvent", "parameters": [2, 2521, 2522]},
+    {"code": "ControlVars", "parameters": [0, 2521, 2521, 0, 0, 6, 0]},
+    {"code": "ControlVars", "parameters": [0, 2522, 2522, 0, 0, 2, 0]},
+    {"code": "CallEvent", "parameters": [2, 2521, 2522]},
+    {"code": "ControlVars", "parameters": [0, 2523, 2523, 0, 0, 1, 0]},
+    {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+  ]
+}

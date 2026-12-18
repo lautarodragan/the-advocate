@@ -341,14 +341,18 @@ impl Landed {
 
     /// The page goes through a command: its code and its indent.
     pub fn passes(&mut self, code: i32, indent: i32) {
-        if code == LABEL || self.0.is_some_and(|at| indent < at) {
+        if self
+            .0
+            .is_some_and(|at| indent < at || (code == LABEL && at >= 0))
+        {
             self.0 = None;
         }
     }
 
-    /// The same for a body pasted there, whose indents start again at 0.
+    /// The same for a body pasted there, whose indents start again at 0 and
+    /// whose labels only its own jumps reach: under all of it, at -1.
     pub fn pasted(self) -> Landed {
-        Landed(self.0.map(|_| 0))
+        Landed(self.0.map(|_| -1))
     }
 
     pub fn certain(self) -> bool {
@@ -450,6 +454,7 @@ impl MapEvents {
             owner: Some(event),
             in_common: false,
             faceless: false,
+            landed: self.landed.pasted(),
             ..self.clone()
         }
     }
@@ -464,6 +469,7 @@ impl MapEvents {
     pub fn in_a_common(&self) -> MapEvents {
         MapEvents {
             in_common: true,
+            landed: self.landed.pasted(),
             ..self.clone()
         }
     }
@@ -518,6 +524,12 @@ impl MapEvents {
         out
     }
 
+    /// Whether the compiler knows the map's events: see
+    /// [`MapEvents::after_jump`].
+    pub fn known(&self) -> bool {
+        self.shared.known
+    }
+
     /// A jump by a command at `indent`, to the map it is already numbered
     /// against: the page is there for certain, and the pictures it changed
     /// before were another map's, or this one's before it loaded. Nothing in
@@ -546,10 +558,22 @@ impl MapEvents {
         self.shared.pages.get(&event)
     }
 
+    /// The commands of page `page` —from 1— of event `event` of map `map`,
+    /// this one or another of the cartridge's: see [`crate::landings::leads_to`].
+    pub fn page_of(&self, map: i32, event: i32, page: i32) -> Option<&[Command]> {
+        let shared = if map == self.map_id {
+            &self.shared
+        } else {
+            self.atlas.shared.get(&map)?
+        };
+        let pages = shared.pages.get(&event)?;
+        Some(&pages.get((page as usize).wrapping_sub(1))?[..])
+    }
+
     /// The target byte of a route: 0 the hero, and an event its index plus
-    /// one; None for a vehicle or an id the map does not have. Vehicles do
-    /// not exist in this ROM and neither does an id the map does not have:
-    /// both return None, which cuts the page.
+    /// one; None for a vehicle, which this ROM does not have, and for an id
+    /// the map does not have. The first cuts the page and the second, in the
+    /// commands that ask `nobody` in the compiler, does nothing.
     pub fn route_target(&self, who: i64) -> Option<usize> {
         if who == ROUTE_HERO {
             return Some(0);
@@ -993,6 +1017,12 @@ fn call_depth(
                 (0, _) if ctx.shared.is_some_and(|s| s.contains_key(&p[1])) => Node::Common(p[1]),
                 (1, Node::Page(..)) if p.len() >= 3 && compiled.contains(&(p[1], p[2])) => {
                     Node::Page(p[1], p[2])
+                }
+                // By a variable it can be any page of the map: one frame,
+                // the least it takes.
+                (2, _) => {
+                    deepest = deepest.max(1);
+                    continue;
                 }
                 _ => continue,
             };

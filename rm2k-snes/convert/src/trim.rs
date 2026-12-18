@@ -7,7 +7,9 @@
 //! of the map as it is read, here and in every stage that reads the map
 //! —the compiler and Wally get the list in their requests, `dropped_events`—,
 //! so the indices are the same everywhere. A page that names one does not
-//! compile, as with any event that does not exist.
+//! compile: RM2k has that event, and the page would run without what it does
+//! to it. One that names an event RM2k does not have either does compile,
+//! and does nothing with it, as there —`nobody` in the compiler—.
 //!
 //! Before losing anything, the **twins** go in a row they share: see
 //! [`twins`]. That is what most of those maps have too many of —a strip

@@ -438,7 +438,12 @@ pub struct Plan {
 /// Each one is compiled on its own, with throwaway registries and every
 /// candidate given an index —a call compiles the same whether its callee
 /// does or not—, and the ones kept are those reachable through bodies that
-/// compile.
+/// compile, and, from a page, through the others too: a body that needs the
+/// page's map is pasted into it, and what it calls can still be a call
+/// there. The Longing Ribbon's battle, common event 6, places events of its
+/// map, and calls common event 4, the game's tables, seventeen times: until
+/// 2026-12-18 that one was not kept, it was pasted until the page reached
+/// its 64 KB, and the rest of its calls were skipped.
 pub fn plan(
     s: &Setting,
     from_pages: BTreeSet<i32>,
@@ -495,7 +500,9 @@ pub fn plan(
             compiles.insert(n);
         }
     }
-    let kept = reach(starts, Some(&compiles));
+    let mut kept = reach(starts, Some(&compiles));
+    let pasted = reach(from_pages.iter().copied().collect(), None);
+    kept.extend(pasted.intersection(&compiles));
     if kept.len() + s.game.patches.menus.before.len() > BODIES_MAX {
         return Err(Bad::new(format!(
             "{} shared common event bodies, and OP_CALL names {BODIES_MAX}",
@@ -599,7 +606,9 @@ pub fn compile(
 /// The longest chain of frames: from an automatic body, or from a page that
 /// calls one —which counts one more—, through the kept bodies; None if they
 /// loop. A page that may call is counted whether it ends up calling or
-/// pasting: it is a bound.
+/// pasting: it is a bound. And a body pasted into a page that calls a kept
+/// one is that page calling it, so every kept body that is not automatic
+/// counts as a page's.
 fn depth(game: &Game, plan: &Plan) -> Option<usize> {
     fn walk(
         game: &Game,
@@ -626,11 +635,18 @@ fn depth(game: &Game, plan: &Plan) -> Option<usize> {
     }
     let mut memo = BTreeMap::new();
     let mut deepest = 0;
+    let automatic: BTreeSet<i32> = plan.roots.iter().map(|&(n, _)| n).collect();
     let starts = plan
         .roots
         .iter()
         .map(|&(n, _)| (n, 0))
-        .chain(plan.from_pages.iter().map(|&n| (n, 1)));
+        .chain(plan.from_pages.iter().map(|&n| (n, 1)))
+        .chain(
+            plan.index
+                .keys()
+                .filter(|n| !automatic.contains(n))
+                .map(|&n| (n, 1)),
+        );
     for (n, extra) in starts {
         if plan.index.contains_key(&n) {
             deepest =
@@ -929,6 +945,39 @@ mod tests {
 
     fn on(switch: i32) -> Command {
         c(CONTROL_SWITCHES, 0, vec![0, switch, switch, 0])
+    }
+
+    /// What a page pastes can still call: common event 6 places an event of
+    /// its map, so it has no shared body, and 4, which it calls, is kept all
+    /// the same, and counts in the stack. A body only an automatic event
+    /// that does not compile calls is not: nothing would call it.
+    #[test]
+    fn a_body_called_by_one_that_is_pasted_is_kept() {
+        use crate::messages::{Messages, Window};
+        let mut game = Game::default();
+        let call = |n: i32| c(CALL_EVENT, 0, vec![0, n, 0]);
+        let place = c(CHANGE_EVENT_LOCATION, 0, vec![22, 0, 15, 5]);
+        game.common_events
+            .insert(6, common(5, None, vec![place.clone(), call(4)]));
+        game.common_events.insert(4, common(5, None, vec![on(7)]));
+        game.common_events
+            .insert(8, common(COMMON_AUTOSTART, Some(12), vec![place, call(9)]));
+        game.common_events.insert(9, common(5, None, vec![on(8)]));
+        let (indices, sound) = (Indices::default(), SoundSettings::default());
+        let setting = Setting {
+            game: &game,
+            indices: &indices,
+            sound: &sound,
+            map_index: &|_| None,
+            pictures: &Pictures::default(),
+            sets: &BTreeMap::new(),
+            landings: None,
+        };
+        let messages = Messages::new(1, Window::columns(39, 4));
+        let plan = plan(&setting, BTreeSet::from([6]), &messages, &Songs::default()).unwrap();
+        assert_eq!(plan.index, BTreeMap::from([(4, 0)]));
+        assert_eq!(plan.left_out, [8]);
+        assert_eq!(depth(&game, &plan), Some(2));
     }
 
     /// A Blurred Line's `Raining`, common event 3: parallel on switch 94,

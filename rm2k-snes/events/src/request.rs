@@ -62,6 +62,9 @@ pub struct Asked {
     pub maps: Vec<i32>,
     pub test_commands: Vec<Command>,
     pub extra_variables: Vec<i32>,
+    /// `[events] kept_variables`: see [`crate::Request::kept_variables`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept_variables: Vec<i32>,
     #[serde(default)]
     pub extra_switches: Vec<i32>,
     /// Null when the cartridge has no test pages.

@@ -31,6 +31,7 @@ pub mod landings;
 pub mod losses;
 pub mod messages;
 pub mod pages;
+pub mod pointers;
 pub mod registry;
 pub mod request;
 pub mod route;
@@ -80,6 +81,11 @@ pub struct Request {
     pub test_commands: Vec<Command>,
     /// Variables no page names that need a slot anyway.
     pub extra_variables: BTreeSet<i32>,
+    /// The variables the project keeps though no page may name them,
+    /// `[events] kept_variables`: a pointer, `V[V[n]]`, reaches them. Apart
+    /// from the ones above because keeping one says nothing of how it is
+    /// used: a wide one —see [`indices::wide`]— stays wide.
+    pub kept_variables: BTreeSet<i32>,
     /// And switches no page names that the table has to hold anyway: the
     /// harness's `TEST_SWITCH`, which every test page turns on.
     pub extra_switches: BTreeSet<i32>,
@@ -329,6 +335,7 @@ impl Request {
             maps: a.maps.clone(),
             test_commands: a.test_commands.clone(),
             extra_variables: a.extra_variables.iter().copied().collect(),
+            kept_variables: a.kept_variables.iter().copied().collect(),
             extra_switches: a.extra_switches.iter().copied().collect(),
             test_switch: a.test_switch,
             test_event_map: a.test_event_map,
@@ -565,13 +572,15 @@ fn indices_answer(indices: &Indices, associations: &[(String, i32)]) -> answer::
 /// The indices, the graphics actors can be given, the cartridge's maps, the
 /// graphics its pages give after jumping to each of them, and each map's
 /// events as the console loads them, which a page that jumped there names:
-/// see `MapEvents::after_jump`.
+/// see `MapEvents::after_jump`. And the variables a pointer can write that
+/// nothing keeps.
 type Prepared = (
     Indices,
     Vec<(String, i32)>,
     Vec<Map>,
     Rc<Landings>,
     Rc<Atlas>,
+    Vec<pointers::Unkept>,
 );
 
 pub(crate) fn prepare(game: &Game, request: &Request) -> Result<Prepared> {
@@ -581,6 +590,7 @@ pub(crate) fn prepare(game: &Game, request: &Request) -> Result<Prepared> {
     let every = indices::every_map(game)?;
     let mut extra_variables = request.extra_variables.clone();
     extra_variables.extend(indices::command_variables(&request.test_commands));
+    extra_variables.extend(&request.kept_variables);
     let mut extra_switches = request.extra_switches.clone();
     extra_switches.extend(indices::command_switches(&request.test_commands));
     let extra_pairs = indices::command_skill_pairs(&request.test_commands);
@@ -623,6 +633,8 @@ pub(crate) fn prepare(game: &Game, request: &Request) -> Result<Prepared> {
             indices.actor_faces.push(face);
         }
     }
+    let last = indices.variables.keys().next_back().copied().unwrap_or(0);
+    let unkept = pointers::unkept(game, &every, &indices.variables, last.max(game.variables_n));
     let by_id: HashMap<i32, &Map> = every.iter().map(|m| (m.id, m)).collect();
     let maps = request
         .maps
@@ -652,13 +664,20 @@ pub(crate) fn prepare(game: &Game, request: &Request) -> Result<Prepared> {
         .map(|m| with_test_event(m.clone(), request, game))
         .collect();
     let atlas = Rc::new(Atlas::new(&loaded).with_panoramas(&request.panoramas));
-    Ok((indices, associations, maps, Rc::new(landings), atlas))
+    Ok((
+        indices,
+        associations,
+        maps,
+        Rc::new(landings),
+        atlas,
+        unkept,
+    ))
 }
 
 /// The first call: the indices, which pages of each map compile, and each
 /// map's pages compiled without songs, pictures or troops.
 pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
-    let (indices, associations, maps, landings, atlas) = prepare(game, request)?;
+    let (indices, associations, maps, landings, atlas, unkept) = prepare(game, request)?;
     let order: HashMap<i64, usize> = request
         .maps
         .iter()
@@ -915,6 +934,7 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
         maps: out,
         commons_pictures: gathered,
         common_sets,
+        unkept,
     })
 }
 
@@ -974,7 +994,7 @@ fn compile_pass(
     request: &Request,
     mut messages: Messages,
 ) -> Result<(answer::Compiled, Messages)> {
-    let (indices, associations, maps, landings, atlas) = prepare(game, request)?;
+    let (indices, associations, maps, landings, atlas, _) = prepare(game, request)?;
     let order: HashMap<i64, usize> = request
         .maps
         .iter()

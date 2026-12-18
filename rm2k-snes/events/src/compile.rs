@@ -781,8 +781,8 @@ pub struct Ctx<'a> {
     /// map: `Some(Some(map))` to that one, `Some(None)` to one that is not
     /// known —a `RecallToLocation` whose destination is not a constant—.
     /// Walked like the face, in the page's order; a body pasted after the
-    /// jump inherits it, and what it jumps to is its own. It is what a
-    /// route's graphic is numbered against: see `compile_route`.
+    /// jump inherits it, and the caller goes on where the body certainly led:
+    /// see [`crate::landings::leads_to`]. It is what a route's graphic is numbered against: see `compile_route`.
     pub jump: Option<Option<i32>>,
     /// What `ConditionalBranch` 8, "started by the decision key", answers
     /// in the commands being compiled: see [`decision_key`]. Whoever
@@ -1180,16 +1180,22 @@ fn loop_start(commands: &[Command], end: usize) -> Option<usize> {
 /// Where a `BreakLoop` lands: past the **first `EndLoop` after it**,
 /// whatever its indentation, which is RPG_RT's bug that easyrpg copies in
 /// `CommandBreakLoop` —it ignores the scopes—; past the last command if
-/// there is none. It is a jump out of blocks only when that `EndLoop` closes
-/// one the `BreakLoop` is inside: everything in between deeper than it. A
-/// jump into another block would land on the leftovers of its `else`, the
-/// same as a label's (see [`label_targets`]), and does not compile.
+/// there is none. It compiles when the jump leaves blocks and enters none:
+/// when nothing in between is shallower than that `EndLoop`, which closes a
+/// loop the `BreakLoop` is inside, or another one further down the same
+/// body. The second is the bug to be seen: The Longing Ribbon's common event
+/// 10, "Explore Limits", breaks out of its rows before the loop over the
+/// columns, and lands after it, still in the rows; until 2026-12-18 it did
+/// not compile, and its random battles' bats looked for a place among none,
+/// forever. A jump into another block would land on the leftovers of its
+/// `else`, the same as a label's (see [`label_targets`]), and does not
+/// compile.
 fn break_target(commands: &[Command], at: usize) -> Option<usize> {
     let Some(end) = (at + 1..commands.len()).find(|&k| commands[k].code == END_LOOP) else {
         return Some(commands.len());
     };
     let indent = commands[end].indent;
-    if commands[at..end].iter().all(|c| c.indent > indent) {
+    if commands[at..end].iter().all(|c| c.indent >= indent) {
         Some(end + 1)
     } else {
         None
@@ -1306,7 +1312,8 @@ pub fn judged_page(
     }
     // And whether it already jumped to another map, the same: a page starts
     // where it is, a body pasted into it goes on from the caller's, and what
-    // the body jumps to stays in the body, as `map_events` does.
+    // the body jumps to stays in the body, as `map_events` does: the caller
+    // asks where the call led.
     let jump = if depth == 0 { None } else { ctx.jump };
     ctx.jump = jump;
     let mut at = None;
@@ -1431,10 +1438,19 @@ fn page(
     let mut label_at: HashMap<usize, usize> = HashMap::new();
     let mut forward: Vec<(usize, usize)> = Vec::new();
 
+    // Where the page was before a call inside a branch led it to another map,
+    // with the call's indentation: past the branch it is there again, as it
+    // is when the branch is not taken.
+    let mut before_the_call: Option<(i32, Option<MapEvents>, Option<Option<i32>>)> = None;
+
     for (i, extra) in group_boxes(commands) {
         *at = Some(i);
         ctx.losses.at(i);
         let cmd = &commands[i];
+        if let Some((_, me, jump)) = before_the_call.take_if(|(at, _, _)| cmd.indent < *at) {
+            map_events = me;
+            ctx.jump = jump;
+        }
         if let Some(me) = map_events.as_mut() {
             me.up
                 .passes(cmd.code, cmd.indent, &cmd.string, &cmd.parameters);
@@ -1989,6 +2005,37 @@ fn page(
             return cannot();
         } else if cmd.code == CALL_EVENT {
             piece = compile_call(ctx, cmd, length, depth, map_events.as_ref())?;
+            // And the page is where the call led it: see [`crate::landings::leads_to`].
+            // Nothing if the call was skipped.
+            if !piece.is_empty() {
+                let on_the_map = |map, event, page| {
+                    let me: &MapEvents = map_events.as_ref()?;
+                    me.page_of(map, event, page)
+                };
+                let in_cartridge = |m: i64| (ctx.map_index)(m).is_some();
+                let on = map_events.as_ref().map(|m| m.map_id);
+                let to = crate::landings::leads_to(
+                    cmd,
+                    on,
+                    &ctx.game.common_events,
+                    &on_the_map,
+                    &in_cartridge,
+                );
+                if let Some(to) = to {
+                    if cmd.indent > 0 && before_the_call.is_none() {
+                        before_the_call = Some((cmd.indent, map_events.clone(), ctx.jump));
+                    }
+                    match &mut map_events {
+                        Some(me) if to == me.map_id && me.jumped => me.land(cmd.indent),
+                        Some(me) if to == me.map_id => {}
+                        Some(me) => {
+                            map_events = Some(me.after_jump(Some(to), cmd.indent));
+                            ctx.jump = Some(Some(to));
+                        }
+                        None => ctx.jump = Some(Some(to)),
+                    }
+                }
+            }
         } else if let Some(&j) = asks.get(&i) {
             // The question: its boxes but the last, as `OP_MESSAGE`s, and the
             // last one to the choice, if its options still fit under it.
@@ -2013,6 +2060,9 @@ fn page(
             // A jump to another map: the page keeps running there. See
             // `MapEvents::after_jump`, and `Ctx::jump` for a body without a
             // map, which runs wherever it jumps to.
+            if matches!(cmd.code, TELEPORT | RECALL_TO_LOCATION) {
+                before_the_call = None;
+            }
             if cmd.code == TELEPORT && (ctx.map_index)(cmd.p(0).unwrap_or(0)).is_some() {
                 let to = cmd.p(0).map(|m| m as i32);
                 match &mut map_events {
@@ -2317,6 +2367,9 @@ fn compile_call(
             }
         }
     }
+    if let (2, Some(me)) = (p[0], map_events) {
+        return compile_call_by(ctx, cmd, me);
+    }
     let (body, context) = if p[0] == 0 {
         // A common event, by number. The game's are cut almost all of them
         // at `ControlVars` and at the original's own menus.
@@ -2370,12 +2423,14 @@ fn compile_call(
             Some(me.for_event(p[1])),
         )
     } else {
-        // By variable —type 2— it is not resolved at compile time and never
-        // will be: the number comes from the save. It is skipped, as before.
-        // And so is a map event's page called from where there is no map, a
-        // common event's shared body.
+        // A map event's page called from where there is no map, a common
+        // event's shared body: by its number, or by a variable.
         if p[0] == 2 {
-            ctx.lose(cmd, "call-skipped", "a call by a variable is skipped");
+            ctx.lose(
+                cmd,
+                "call-skipped",
+                "a call to an event's page by a variable from a common event's shared body is skipped",
+            );
         } else {
             ctx.lose(
                 cmd,
@@ -2421,6 +2476,59 @@ fn compile_call(
         );
     }
     Ok(pasted.unwrap_or_default())
+}
+
+/// A `CallEvent` by two variables, `[2, event, page]`: the event's id in
+/// one and the page's number in the other, so which page it is is known
+/// only when it runs. `OP_CALL_BY` carries the two slots and the ids of the
+/// map's events by their index, as runs, and the console finds the page in
+/// the map's table and calls it as `OP_CALL_PAGE` does. Until 2026-12-18 it
+/// was skipped: The Longing Ribbon's battle, whose fighters are events and
+/// their moves their pages, is the only one in the ports.
+///
+/// Skipped still from a parallel page, which has no call stack to come back
+/// from —and cannot paste what it does not know, as it does with a call by
+/// number: see `MapEvents::stack`—, and where the compiler is not sure of
+/// the map: after a jump to one it does not know, or that only a branch
+/// took. After a jump to one it knows, the ids are that map's, and so is the
+/// table the console looks at.
+fn compile_call_by(ctx: &mut Ctx, cmd: &Command, me: &MapEvents) -> Step<Vec<u8>> {
+    let p = &cmd.parameters;
+    let mut skipped = |why: &str| {
+        ctx.lose(
+            cmd,
+            "call-skipped",
+            format!("a call to an event's page by a variable {why}, and is skipped"),
+        );
+        Ok(vec![])
+    };
+    if p.len() < 3 {
+        return skipped("names no page");
+    }
+    if !me.stack {
+        return skipped("is in a parallel page");
+    }
+    let sure = !me.jumped || me.landed.certain();
+    let Some(ids) = me.ids().filter(|_| sure) else {
+        return skipped("is after a jump, on a map that is not known");
+    };
+    let mut runs: Vec<(i32, usize, usize)> = Vec::new();
+    for (index, id) in ids.into_iter().enumerate() {
+        match runs.last_mut() {
+            Some((first, _, n)) if *first + *n as i32 == id => *n += 1,
+            _ => runs.push((id, index, 1)),
+        }
+    }
+    let mut out = vec![OP_CALL_BY];
+    out.extend(ctx.indices.variable_slot(p[1].into())?.to_le_bytes());
+    out.extend(ctx.indices.variable_slot(p[2].into())?.to_le_bytes());
+    out.push(byte(runs.len() as i64)?);
+    for (id, index, n) in runs {
+        out.extend(word(id.into())?);
+        out.push(byte(index as i64)?);
+        out.push(byte(n as i64)?);
+    }
+    Ok(out)
 }
 
 /// Whether a page of this map can call common event `number`'s shared body
@@ -3073,7 +3181,7 @@ pub fn sixteen_bits_hold(comparison: i64, v: i64) -> bool {
 /// blank: switch, variable, gold, item, and three of the actor's seven
 /// questions. The polarity is RM2k's as is.
 /// The long whys of these conditions are in `git show 1487129f^:tools/port/events.py`.
-fn branch_bytes(ctx: &Ctx, cmd: &Command, map_events: Option<&MapEvents>) -> Step<Vec<u8>> {
+fn branch_bytes(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -> Step<Vec<u8>> {
     let p = |i: usize| cmd.p(i);
     if cmd.parameters.len() < 3 {
         return cannot();
@@ -3089,6 +3197,15 @@ fn branch_bytes(ctx: &Ctx, cmd: &Command, map_events: Option<&MapEvents>) -> Ste
         let direction = p(2).unwrap();
         if !(0..=3).contains(&direction) {
             return cannot();
+        }
+        // An event that is not there looks nowhere: the `else`.
+        if let Some(whom) = not_there(ctx, number, map_events) {
+            ctx.lose(
+                cmd,
+                "facing-of-nobody",
+                format!("{whom} is not on the map, and whether it faces a way is no, as in RM2k"),
+            );
+            return Ok(vec![OP_GOTO, 0, 0]);
         }
         let mut out = vec![
             OP_IF_FACING,
@@ -4697,18 +4814,22 @@ fn refresh_any(map_events: Option<&MapEvents>, indices: &Indices) -> i64 {
     }
 }
 
-/// The target byte of a route, a flash, a placement: 0 the hero, and an
-/// event its index plus one. Without the map there is no way to translate
-/// the id, and a vehicle or an event that does not exist does not compile.
 /// Who a command names, if the map does not have it: the event's name for
 /// the log, "this event" or "event n". RM2k's `GetCharacter` gives null for
 /// it, and the commands that ask go on without doing anything. The hero and
 /// the vehicles are always somebody: a vehicle does not compile, since the
-/// ROM has none, but RM2k has it. Without the map's events nobody is known
-/// to be missing.
-fn nobody(who: i64, map_events: Option<&MapEvents>) -> Option<String> {
+/// ROM has none, but RM2k has it. So is one the console's RAM left out of
+/// the map —`Patches::dropped`—: RM2k has it too, and a page that names it
+/// is left out, as `trim.rs` in the converter says. Without the map's
+/// events nobody is known to be missing.
+fn nobody(ctx: &Ctx, who: i64, map_events: Option<&MapEvents>) -> Option<String> {
     let vehicle = (ROUTE_HERO + 1..ROUTE_THIS_EVENT).contains(&who);
-    if vehicle || who == ROUTE_HERO || map_events.is_none_or(|m| m.route_target(who).is_some()) {
+    let me = map_events?;
+    if vehicle || who == ROUTE_HERO || me.route_target(who).is_some() {
+        return None;
+    }
+    let dropped = ctx.game.patches.dropped.get(&me.map_id);
+    if dropped.is_some_and(|d| i32::try_from(who).is_ok_and(|w| d.contains(&w))) {
         return None;
     }
     Some(if who == ROUTE_THIS_EVENT {
@@ -4718,6 +4839,23 @@ fn nobody(who: i64, map_events: Option<&MapEvents>) -> Option<String> {
     })
 }
 
+/// [`nobody`], but only where the compiler is sure, and where it is not the
+/// command does not compile. It is not on a map it does not know —a page
+/// that jumped where a variable says—, where an event's id may well be
+/// somebody's, though "this event" is nobody there too. And it is not where
+/// the page may have jumped or not: in the `else` of a branch that did, the
+/// event may be the one of the map the page is still on. See
+/// [`crate::pages::Landed`].
+fn not_there(ctx: &Ctx, who: i64, map_events: Option<&MapEvents>) -> Option<String> {
+    map_events
+        .filter(|m| (!m.jumped || m.landed.certain()) && (m.known() || who == ROUTE_THIS_EVENT))?;
+    nobody(ctx, who, map_events)
+}
+
+/// The target byte of a route, a flash, a placement: 0 the hero, and an
+/// event its index plus one. Without the map there is no way to translate
+/// the id, and a vehicle does not compile; an event the map does not have
+/// is the caller's to skip first, with [`nobody`].
 fn target_of(who: i64, map_events: Option<&MapEvents>) -> Step<u8> {
     if who == ROUTE_HERO {
         return Ok(0);
@@ -6907,7 +7045,7 @@ fn command(
             // only `if (event != NULL)`. Vampires Dawn flashes "this event"
             // after a jump to another map —map 253's event 11 and its
             // copies—, which since 2026-12-15 is nobody there.
-            if let Some(whom) = nobody(q(0), map_events) {
+            if let Some(whom) = nobody(ctx, q(0), map_events) {
                 ctx.lose(
                     cmd,
                     "flash-skipped",
@@ -7207,7 +7345,18 @@ fn command(
                 ) {
                     return cannot();
                 }
-                if b == CHARACTER_MAP && a != ROUTE_HERO {
+                // An event that is not there gives 0, whatever is asked of
+                // it: `ControlVariables::Event` of nobody. The ROM is spared
+                // the class here too.
+                let absent = not_there(ctx, a, map_events);
+                if let Some(whom) = &absent {
+                    ctx.lose(
+                        cmd,
+                        "position-of-nobody",
+                        format!("{whom} is not on the map, and its place reads 0, as in RM2k"),
+                    );
+                }
+                if (b == CHARACTER_MAP && a != ROUTE_HERO) || absent.is_some() {
                     // An event's map is RPG_RT 2000's 0, whichever event:
                     // see VAR_CHARACTER. The ROM is spared the class.
                     let [lo, hi] = slot.to_le_bytes();
@@ -7322,13 +7471,15 @@ fn command(
             if q(0) == ROUTE_HERO {
                 return cannot();
             }
-            let Some(me) = map_events else {
-                return cannot();
-            };
-            let Some(target) = me.route_target(q(0)) else {
-                return cannot();
-            };
-            let target = byte(target as i64)?;
+            if let Some(whom) = not_there(ctx, q(0), map_events) {
+                ctx.lose(
+                    cmd,
+                    "placement-skipped",
+                    format!("{whom} is not on the map, and it is not placed, as in RM2k"),
+                );
+                return Ok(vec![]);
+            }
+            let target = target_of(q(0), map_events)?;
             if q(1) == PLACE_BY_VARIABLE {
                 // `ChangeEventLocation` with the cell **in two variables**,
                 // which is RM2k's other `PLACE_*`: same effects as `OP_PLACE`
@@ -7667,12 +7818,24 @@ fn command(
             let Some(me) = map_events else {
                 return cannot();
             };
+            // It trades only if both are there.
+            if let Some(whom) = p[..2]
+                .iter()
+                .find_map(|&who| not_there(ctx, who as i64, map_events))
+            {
+                ctx.lose(
+                    cmd,
+                    "trade-skipped",
+                    format!("{whom} is not on the map, and no places are traded, as in RM2k"),
+                );
+                return Ok(vec![]);
+            }
             let targets: Vec<Option<usize>> = p[..2]
                 .iter()
                 .map(|&who| me.route_target(who as i64))
                 .collect();
             if targets.iter().any(|t| matches!(t, None | Some(0))) {
-                // The hero, a vehicle or an event that does not exist.
+                // The hero, a vehicle or an event left out of the cartridge.
                 return cannot();
             }
             let mut out = vec![OP_SWAP];
@@ -7985,7 +8148,7 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
     // another map is nobody too. A vehicle still does not compile: it is
     // somebody in RM2k, and the ROM has none.
     let who = p[0] as i64;
-    if let Some(whom) = nobody(who, map_events) {
+    if let Some(whom) = nobody(ctx, who, map_events) {
         ctx.lose(
             cmd,
             "move-skipped",
@@ -9967,8 +10130,9 @@ mod tests {
         };
         assert_eq!(ask(10001).unwrap(), [OP_IF_FACING, 0, 2, 5, 0, OP_DONE]);
         assert_eq!(ask(1).unwrap(), [OP_IF_FACING, 1, 2, 5, 0, OP_DONE]);
-        // An event the map does not have does not compile.
-        assert_eq!(ask(77), None);
+        // An event the map does not have faces nowhere, as in RM2k: to the
+        // `else`, or the end.
+        assert_eq!(ask(77).unwrap(), [OP_GOTO, 3, 0, OP_DONE]);
     }
 
     /// A box of these lines and then a choice of `options` options.
@@ -11749,6 +11913,304 @@ mod tests {
         assert_eq!(code, None, "a vehicle");
     }
 
+    /// The other commands that name one, in RM2k: `ChangeEventLocation`,
+    /// with the cell constant or in variables, and `TradeEventLocations` do
+    /// nothing, a branch on where it faces takes the `else`, and a
+    /// `ControlVars` of its cell reads 0. The Longing Ribbon's battle,
+    /// common event 6, places the piano's two buddies, 22 and 23, which
+    /// only one map has, and until 2026-12-18 it was left out everywhere
+    /// else.
+    #[test]
+    fn what_names_an_event_the_map_does_not_have_does_nothing() {
+        let game = Game::default();
+        let on = cmd(CONTROL_SWITCHES, &[0, 7, 7, 0], "");
+        for (named, kind) in [
+            (
+                cmd(CHANGE_EVENT_LOCATION, &[22, 0, 15, 5], ""),
+                "placement-skipped",
+            ),
+            (
+                cmd(CHANGE_EVENT_LOCATION, &[22, 1, 3, 4], ""),
+                "placement-skipped",
+            ),
+            (cmd(TRADE_EVENT_LOCATIONS, &[22, 23], ""), "trade-skipped"),
+        ] {
+            let (code, losses) = losses_on_a_map(&game, &[named, on.clone()]);
+            assert_eq!(code, Some(vec![OP_SWITCH, 7, 0, 1, OP_DONE]), "{kind}");
+            assert!(losses.iter().any(|l| l.kind == kind), "{losses:?}");
+        }
+        let faces = |who: i32| {
+            [
+                cmd(COND_BRANCH, &[COND_FACING as i32, who, 2, 0, 0, 1], ""),
+                on.clone(),
+                cmd(COND_ELSE, &[], ""),
+                cmd(CONTROL_SWITCHES, &[0, 8, 8, 0], ""),
+                cmd(COND_END, &[], ""),
+            ]
+        };
+        let (code, losses) = losses_on_a_map(&game, &faces(22));
+        let code = code.unwrap();
+        assert_eq!(
+            code[..3],
+            [OP_GOTO, 10, 0],
+            "straight to the else: {code:?}"
+        );
+        assert_eq!(code[10..], [OP_SWITCH, 8, 0, 1, OP_DONE]);
+        assert!(losses.iter().any(|l| l.kind == "facing-of-nobody"));
+        // The vehicles are somebody.
+        for named in [
+            cmd(CHANGE_EVENT_LOCATION, &[10002, 0, 15, 5], ""),
+            cmd(TRADE_EVENT_LOCATIONS, &[10002, 10003], ""),
+        ] {
+            let (code, _) = losses_on_a_map(&game, &[named, on.clone()]);
+            assert_eq!(code, None, "a vehicle");
+        }
+        let (code, _) = losses_on_a_map(&game, &faces(10002));
+        assert_eq!(code, None, "a vehicle");
+    }
+
+    /// An event the console's RAM left out of the map is one RM2k has: the
+    /// page that names it would run without it, and is left out as `trim.rs`
+    /// in the converter says. Until 2026-12-18 a `MoveEvent` of one was
+    /// skipped as if RM2k did not have it either.
+    #[test]
+    fn an_event_the_ram_left_out_is_not_nobody() {
+        let mut game = Game::default();
+        game.patches
+            .dropped
+            .insert(5, std::collections::BTreeSet::from([22]));
+        for named in [
+            cmd(CHANGE_EVENT_LOCATION, &[22, 0, 15, 5], ""),
+            cmd(MOVE_EVENT, &[22, 8, 0, 0, 2], ""),
+        ] {
+            let (code, _) = losses_on_a_map(&game, std::slice::from_ref(&named));
+            assert_eq!(code, None, "{named:?}");
+        }
+    }
+
+    /// `CallEvent` by two variables, as The Longing Ribbon's battle calls
+    /// its fighters' moves: `OP_CALL_BY` with the two slots and the map's
+    /// ids as runs, here 3, 4 and then 9. A parallel page has no call stack,
+    /// a map nobody knows has no ids, and a common event's shared body no
+    /// map: those are still skipped, and said.
+    #[test]
+    fn a_call_by_two_variables_carries_the_map_s_ids() {
+        let game = Game::default();
+        let indices = Indices {
+            variables: BTreeMap::from([(15, 300), (16, 2)]),
+            ..Default::default()
+        };
+        let event = |id: i32| crate::game::Event {
+            id,
+            starting: None,
+            pages: vec![],
+            x: 0,
+            y: 0,
+        };
+        let map = crate::game::Map {
+            id: 5,
+            events: vec![event(3), event(4), event(9)],
+        };
+        let me = MapEvents::new(&map, None).for_event(3);
+        let code = |me: Option<MapEvents>| {
+            let sound = SoundSettings::default();
+            let mut ctx = Ctx {
+                game: &game,
+                indices: &indices,
+                sound: &sound,
+                map_index: &|_| Some(1),
+                messages: None,
+                songs: None,
+                graphics: None,
+                pictures: None,
+                troops: None,
+                commons: None,
+                shared: None,
+                losses: Losses::default(),
+                face: None,
+                landings: None,
+                jump: None,
+                decision_key: DecisionKey::Unknown,
+            };
+            let call = cmd(CALL_EVENT, &[2, 16, 15], "");
+            let code = compile_page(&mut ctx, &[call], me, 0, 0).unwrap().unwrap();
+            (code, ctx.losses.take().len())
+        };
+        let [lo, hi] = 300u16.to_le_bytes();
+        #[rustfmt::skip]
+        let called = vec![
+            OP_CALL_BY, 2, 0, lo, hi, 2,
+            3, 0, 0, 2,
+            9, 0, 2, 1,
+            OP_DONE,
+        ];
+        assert!(whole_instructions(&called).is_ok());
+        assert_eq!(code(Some(me.clone())), (called, 0));
+        for nowhere in [Some(me.pasting()), Some(me.after_jump(None, 0)), None] {
+            assert_eq!(code(nowhere), (vec![OP_DONE], 1));
+        }
+    }
+
+    /// The Longing Ribbon's map 20, event 13: it jumps to map 64, calls the
+    /// page that fights there, which jumps back, and moves map 20's events.
+    /// They are map 20's again, by its ids, and not nobody on 64.
+    #[test]
+    fn after_a_call_that_jumps_the_events_are_where_it_led() {
+        let event = |id: i32, commands: Vec<Command>| crate::game::Event {
+            id,
+            starting: None,
+            pages: vec![crate::game::Page {
+                commands,
+                ..page_with(0, vec![])
+            }],
+            x: 0,
+            y: 0,
+        };
+        let jump = |to: i32| cmd(TELEPORT, &[to, 1, 2], "");
+        let home = crate::game::Map {
+            id: 20,
+            events: vec![
+                event(1, vec![]),
+                event(33, vec![]),
+                event(2, vec![jump(64)]),
+            ],
+        };
+        let arena = crate::game::Map {
+            id: 64,
+            events: vec![event(3, vec![jump(20)]), event(4, vec![])],
+        };
+        let atlas = std::rc::Rc::new(crate::pages::Atlas::new([&home, &arena]));
+        let me = MapEvents::new(&home, None).with_atlas(atlas).for_event(1);
+        let (game, indices, sound) = (
+            Game::default(),
+            Indices::default(),
+            SoundSettings::default(),
+        );
+        let placed = |commands: &[Command]| -> Option<Vec<u8>> {
+            let mut ctx = Ctx {
+                game: &game,
+                indices: &indices,
+                sound: &sound,
+                map_index: &|_| Some(1),
+                messages: None,
+                songs: None,
+                graphics: None,
+                pictures: None,
+                troops: None,
+                commons: None,
+                shared: None,
+                losses: Losses::default(),
+                face: None,
+                landings: None,
+                jump: None,
+                decision_key: DecisionKey::Unknown,
+            };
+            let code = compile_page(&mut ctx, commands, Some(me.clone()), 0, 0).unwrap()?;
+            Some(
+                code.windows(6)
+                    .filter(|w| w[0] == OP_PLACE && w[2..] == [7, 0, 8, 0])
+                    .map(|w| w[1])
+                    .collect(),
+            )
+        };
+        let place = cmd(CHANGE_EVENT_LOCATION, &[33, 0, 7, 8], "");
+        let fight = |event: i32| cmd(CALL_EVENT, &[1, event, 1], "");
+        assert_eq!(placed(&[jump(64), fight(3), place.clone()]), Some(vec![2]));
+        // In a branch, only to the branch's end: past it the page is where
+        // it was, on 64 —whose 33 is nobody— or at home.
+        let branch = |call: Command| {
+            [
+                cmd(COND_BRANCH, &[0, 1, 0, 0, 0, 0], ""),
+                Command { indent: 1, ..call },
+                Command {
+                    indent: 1,
+                    ..place.clone()
+                },
+                cmd(COND_END, &[], ""),
+                place.clone(),
+            ]
+        };
+        let away: Vec<Command> = [jump(64)].into_iter().chain(branch(fight(3))).collect();
+        assert_eq!(placed(&away), Some(vec![2]));
+        assert_eq!(placed(&branch(fight(2))), Some(vec![2]));
+        // One that does not jump leaves it there, where 33 is nobody.
+        assert_eq!(placed(&[jump(64), fight(4), place]), Some(vec![]));
+    }
+
+    /// Its cell reads 0, with the operation kept: `V[48] += 0`.
+    #[test]
+    fn the_cell_of_an_event_the_map_does_not_have_reads_zero() {
+        let game = Game::default();
+        let indices = Indices {
+            variables: BTreeMap::from([(48, 5)]),
+            ..Default::default()
+        };
+        let map = crate::game::Map {
+            id: 5,
+            events: Vec::new(),
+        };
+        let me = MapEvents::new(&map, None);
+        let code = |me: &MapEvents, who: i32| {
+            let sound = SoundSettings::default();
+            let mut ctx = Ctx {
+                game: &game,
+                indices: &indices,
+                sound: &sound,
+                map_index: &|_| Some(1),
+                messages: None,
+                songs: None,
+                graphics: None,
+                pictures: None,
+                troops: None,
+                commons: None,
+                shared: None,
+                losses: Losses::default(),
+                face: None,
+                landings: None,
+                jump: None,
+                decision_key: DecisionKey::Unknown,
+            };
+            let set = cmd(CONTROL_VARS, &[0, 48, 48, 1, 6, who, 1], "");
+            compile_page(&mut ctx, &[set], Some(me.clone()), 0, 0).unwrap()
+        };
+        let zero = Some(vec![
+            OP_VAR,
+            5,
+            0,
+            VAR_ADD as u8,
+            VAR_CONSTANT as u8,
+            0,
+            0,
+            0,
+            0,
+            OP_DONE,
+        ]);
+        assert_eq!(code(&me, 22), zero);
+        assert_eq!(code(&me, 10002), None, "a vehicle");
+        // After a jump nobody knows where, an id may be somebody's: the
+        // page is left out, and only "this event" is nobody.
+        let away = me.after_jump(None, 0);
+        assert_eq!(code(&away, 22), None);
+        assert!(code(&away, 10005).is_some());
+        // And past a branch that jumped to a map that is known, where the
+        // page may still be on its own: in a body called there, all of it is
+        // on that map, its labels too.
+        let there = crate::game::Map {
+            id: 8,
+            events: Vec::new(),
+        };
+        let atlas = std::rc::Rc::new(crate::pages::Atlas::new([&there]));
+        let mut landed = me.clone().with_atlas(atlas).after_jump(Some(8), 1);
+        landed.landed.passes(CONTROL_VARS, 1);
+        assert!(code(&landed.in_a_common(), 22).is_some());
+        let mut called = landed.for_event(3);
+        called.landed.passes(LABEL, 0);
+        assert!(code(&called, 22).is_some());
+        landed.landed.passes(COND_ELSE, 0);
+        assert_eq!(code(&landed, 22), None);
+        assert_eq!(code(&landed.in_a_common(), 22), None);
+    }
+
     #[test]
     fn store_event_id_carries_the_map_s_ids_by_index() {
         // Ib's map 20, event 11: the id of the event at (12, 8) into
@@ -12551,6 +13013,49 @@ mod tests {
             .windows(3)
             .position(|x| x[0] == OP_GOTO && x[1] as usize == at && x[2] == 0);
         assert!(goto.is_some(), "no jump lands past the EndLoop: {code:?}");
+    }
+
+    /// Loop { if s1 { BreakLoop } Loop { break } s7 } : the first break lands
+    /// past the **inner** `EndLoop`, RPG_RT's bug, on s7 and still in the
+    /// outer loop. In an `if`'s own loop, it would land inside the block.
+    #[test]
+    fn break_loop_before_another_loop_lands_past_that_one() {
+        let on = |s: i32, indent| Command::new(CONTROL_SWITCHES, indent, "", vec![0, s, s, 0]);
+        let branch = |indent| Command::new(COND_BRANCH, indent, "", vec![0, 1, 0, 0, 0, 0]);
+        let code = |code, indent| Command::new(code, indent, "", vec![]);
+        let inner = [code(LOOP, 1), code(BREAK_LOOP, 2), code(END_LOOP, 1)];
+        let mut page = vec![
+            code(LOOP, 0),
+            branch(1),
+            code(BREAK_LOOP, 2),
+            code(COND_END, 1),
+        ];
+        page.extend(inner.clone());
+        page.extend([
+            on(7, 1),
+            Command::new(WAIT, 1, "", vec![1]),
+            code(END_LOOP, 0),
+        ]);
+        let compiled = bare(&page).unwrap();
+        let switch = bare(&[on(7, 0)]).unwrap();
+        let switch = &switch[..switch.len() - 1];
+        let at = compiled
+            .windows(switch.len())
+            .position(|w| w == switch)
+            .unwrap();
+        // Both breaks, the first one's and the inner loop's own.
+        let jumps = compiled
+            .windows(3)
+            .filter(|w| w[0] == OP_GOTO && w[1] as usize == at && w[2] == 0)
+            .count();
+        assert_eq!(jumps, 2, "{compiled:?}");
+        let mut into = vec![code(LOOP, 0), code(BREAK_LOOP, 1), branch(1)];
+        into.extend(inner.map(|c| Command {
+            indent: c.indent + 1,
+            ..c
+        }));
+        into.extend([code(COND_END, 1), code(END_LOOP, 0)]);
+        assert_eq!(bare(&into), None);
     }
 
     #[test]

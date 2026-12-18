@@ -255,6 +255,13 @@ full:
     lda [code_ptr], y           ; the page's index in the table
     iny
     iny
+.endproc                        ; on into `call_page_numbered`
+
+; The page whose index is in A16, with Y where the caller goes on: the rest
+; of the one above, and where `op_call_by` comes in.
+.proc call_page_numbered
+.a16
+.i16
     ; Times PAGE_BYTES, 32, plus the table: the table is a single `.block`
     ; of at most 64 KB, so the add does not cross the bank.
     asl a
@@ -305,6 +312,127 @@ full:
 skipped:
     rtl
 .endproc
+
+; In `FAR4`, which has room in every cartridge where bank 1 does not; it
+; ends in a `rtl`, and nobody comes to it but `op_call_by`.
+.pushseg
+.segment "FAR4"
+; The page an `OP_CALL_BY` names: A16, `temp` the event's RM2k id and
+; `temp + 2` the page's number, from 1; Y on how many runs of ids follow.
+; Returns A16 the page's index in the map's table, the carry clear; or the
+; carry set, if the map has no such event or the event no such page, which
+; RM2k's `CommandCallEvent` goes on from. Y past the runs either way.
+; Clobbers X, `temp + 2`, `cell_x` and `cell_y`.
+;
+; Two searches: the runs say the event's index, and the page table, which
+; goes by event, where its pages start. The second one looks at a word per
+; page of the map up to it, some thirty cycles each: a table of where each
+; event starts would save them and cost every map that calls so two bytes an
+; event, and the one game that does calls a handful of times a turn of its
+; battle.
+.proc page_by_number
+.a16
+.i16
+    lda [code_ptr], y           ; how many runs, and the next byte over it
+    iny
+    and #$00FF
+    tax
+    asl a
+    asl a                       ; four bytes each
+    sta cell_x
+    tya
+    clc
+    adc cell_x
+    pha                         ; where the page goes on
+    cpx #0
+    beq nobody
+run:
+    sty cell_y
+    lda temp
+    sec
+    sbc [code_ptr], y           ; how far into the run the id is
+    bcc next_run
+    sta cell_x
+    iny
+    iny
+    lda [code_ptr], y           ; the first's index, and over it how many
+    pha
+    xba
+    and #$00FF
+    cmp cell_x
+    beq past
+    bcc past
+    pla
+    and #$00FF
+    clc
+    adc cell_x
+    sta cell_x                  ; the event's index
+    bra event
+past:
+    pla
+next_run:
+    lda cell_y
+    clc
+    adc #4
+    tay
+    dex
+    bne run
+nobody:
+    ply
+    sec
+    rtl
+event:
+    ldx map_ofs
+    lda f:map_table + M_PAGE_COUNT, x
+    beq nobody
+    tax                         ; the rows left
+    ldy #0
+row:
+    lda [page_ptr], y           ; +0  which event it belongs to
+    cmp cell_x
+    beq first
+    tya
+    clc
+    adc #PAGE_BYTES
+    tay
+    dex
+    bne row
+    bra nobody                  ; the event is left out whole
+first:
+    ; The page's is that many rows on, if the table goes that far and that
+    ; row is still the event's.
+    stx cell_y
+    lda temp + 2
+    beq nobody
+    dec a
+    cmp cell_y                  ; a negative one is past it too
+    bcs nobody
+    sta temp + 2
+    tya                         ; the offset, over PAGE_BYTES
+.assert PAGE_BYTES = 32, error, "page_by_number divides by thirty-two by hand"
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    clc
+    adc temp + 2
+    sta temp + 2
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    tay
+    lda [page_ptr], y
+    cmp cell_x
+    bne nobody
+    lda temp + 2
+    ply
+    clc
+    rtl
+.endproc
+.popseg
 
 ; Pushes where the page is —`code_ptr` and Y, the cursor to come back to—
 ; as one more level, with the carry clear; or, with the stack full, does
