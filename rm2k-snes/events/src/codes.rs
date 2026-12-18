@@ -38,6 +38,7 @@ pub const CHANGE_SCREEN_TRANSITIONS: i32 = 10690;
 pub const ENEMY_ENCOUNTER: i32 = 10710;
 pub const OPEN_SHOP: i32 = 10720;
 pub const SHOW_INN: i32 = 10730;
+pub const ENTER_HERO_NAME: i32 = 10740;
 pub const TELEPORT: i32 = 10810;
 pub const MEMORIZE_LOCATION: i32 = 10820;
 pub const RECALL_TO_LOCATION: i32 = 10830;

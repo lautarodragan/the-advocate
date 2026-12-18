@@ -849,6 +849,10 @@ workshop:
                         Fen —actor 13, in no party— wears and on what
                         skill he knows, and on who is in the party, each
                         both ways
+    test_branch_on_a_name.py
+                        `ConditionalBranch` on an actor's name: Hero's and
+                        Una's as a `ChangeHeroName` leaves them, and Fen's,
+                        whom nobody renames
     test_branch_on_direction.py
                         `ConditionalBranch` by a character's direction:
                         an event as its page draws it and after a route

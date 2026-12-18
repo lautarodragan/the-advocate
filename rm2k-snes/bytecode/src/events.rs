@@ -149,8 +149,12 @@ bytecode! {
     OP_STOP_ROUTES = 0x23 ();
 
     /// `ConditionalBranch` on an actor with two operands: `subkind` is
-    /// RM2k's —3 the HP, 4 a skill, 5 an equipped item—, and `data` the HP,
-    /// the skill's slot or the item.
+    /// RM2k's —1 the name, 2 the level, 3 the HP, 4 a skill, 5 an equipped
+    /// item, 6 a condition—, and `data` the HP, the skill's slot, the item or
+    /// the condition; for the level, the threshold and the actor's starting
+    /// level, a byte each. For the name, `actor` is the place among the
+    /// renamed ones and `data` the two names it can be, as `OP_CHANGE_NAME`
+    /// numbers them: see `name_branch` in the compiler.
     OP_IF_ACTOR = 0x24 (
         subkind: byte, actor: byte, data: word, destination: word,
     );

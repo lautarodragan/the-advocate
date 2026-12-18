@@ -95,6 +95,7 @@ pub const COND_TIMER: u32 = 2;
 pub const COND_GOLD: u32 = 3;
 pub const COND_ITEM: u32 = 4;
 pub const COND_ACTOR: u32 = 5;
+pub const COND_ACTOR_NAME: u32 = 1;
 pub const COND_ACTOR_LEVEL: u32 = 2;
 pub const COND_ACTOR_SKILL: u32 = 4;
 pub const COND_ACTOR_EQUIPMENT: u32 = 5;
