@@ -63,7 +63,8 @@ tester's event and command cases happen: a Mover and his Twin, a Still who says 
 boxes, a chest that shows by a variable and opens with the Key, the Called
 and the Uncalled, who show each on a switch, and a
 Director with no graphic whose autostart pages, chosen by variable 2210, are
-what a case asks the map to do once it is there; and under it in the map
+what a case asks the map to do once it is there, and a Reckoner with none
+either, number 20 after a gap, whose two pages are called by variables; and under it in the map
 tree the vault, the gallery's grass, which forbids saving and escaping
 where the workshop allows them, with a Sentry and a Spy whose parallel
 pages switches turn into others, and a Lever that turns them. The showcase's ChipSet gives its first four tiles a

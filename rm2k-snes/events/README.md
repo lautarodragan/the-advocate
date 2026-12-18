@@ -72,7 +72,8 @@ renamed on one side does not compile on the other. Both calls read these:
   `{"161": [125, 126]}` —map number, event ids—, because they do not fit
   in the console's RAM. The map is read without them, so its events are
   numbered as the caller numbers them; a page that names one does not
-  compile, as with any event that does not exist. Missing, none.
+  compile: RM2k has that event. One that names an event no map ever had
+  does, and the command is nothing. Missing, none.
 * `boxes`: text boxes the project rebuilt for the console's window: the
   lines as the dump has them, and the boxes that go in their place, with
   the same indent. A box that is not here stays as it is. It applies to the
@@ -90,6 +91,10 @@ renamed on one side does not compile on the other. Both calls read these:
   name variables, skill pairs and graphics like any page, and their texts
   go first in the block, so their offsets depend on nothing else.
 * `extra_variables`: variables no page names that need a slot anyway.
+* `kept_variables`: the same, of the project's `[events] kept_variables`,
+  which its pages reach only through another variable's value. Apart,
+  because one of these that is wide stays wide. The scan answers the ones a
+  pointer can write and nothing keeps, `unkept`. Missing, none.
 * `test_event_map`: the map the test pages boot in, which carries an event
   without pages at index 0 —so that they run before the game's— or null.
 * `systems`, **optional**: the Systems the cartridge carries a message
