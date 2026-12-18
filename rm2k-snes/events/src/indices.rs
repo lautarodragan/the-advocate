@@ -106,6 +106,9 @@ pub fn command_variables(commands: &[Command]) -> BTreeSet<i32> {
                 ids.extend([p[1], p[2]]);
             }
             ids.insert(p[3]);
+        } else if code == CALL_EVENT && p.len() >= 3 && p[0] == 2 {
+            // The event and the page by variable, as OP_CALL_BY reads them.
+            ids.extend([p[1], p[2]]);
         } else if matches!(code, MEMORIZE_LOCATION | RECALL_TO_LOCATION) && p.len() >= 3 {
             ids.extend(&p[..3]);
         } else if matches!(code, CHANGE_HP | CHANGE_SP) && p.len() >= 5 && p[3] == 1 {
@@ -854,6 +857,17 @@ mod tests {
         );
         let slots = variables(&game, &[], &BTreeSet::from([100]));
         assert_eq!(slots, BTreeMap::from([(70, 0), (100, 1), (134, 2)]));
+    }
+
+    /// The two variables of a `CallEvent` that names its event and its page
+    /// by them have a slot; a call by number names none.
+    #[test]
+    fn the_variables_of_a_call_have_slots() {
+        let call = |p: &[i32]| Command::new(CALL_EVENT, 0, "", p.to_vec());
+        assert_eq!(
+            command_variables(&[call(&[2, 16, 15]), call(&[1, 4, 2]), call(&[0, 7, 0])]),
+            BTreeSet::from([15, 16])
+        );
     }
 
     /// Vampires Dawn's wolf, common event 18: a parallel common event gives

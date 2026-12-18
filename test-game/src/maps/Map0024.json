@@ -375,6 +375,39 @@
           "event_commands": []
         }
       ]
+    },
+    {
+      "id": 20,
+      "name": "Reckoner",
+      "x": 18,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "",
+          "layer": "below",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2524, 2524, 1, 0, 1, 0]}
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false},
+            "switch_a_id": 2280
+          },
+          "character_name": "",
+          "layer": "below",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2525, 2525, 0, 6, 10005, 1]},
+            {"code": "ControlVars", "parameters": [0, 2522, 2522, 0, 0, 1, 0]},
+            {"code": "CallEvent", "parameters": [2, 2521, 2522]},
+            {"code": "ControlVars", "parameters": [0, 2526, 2526, 0, 1, 2524, 0]}
+          ]
+        }
+      ]
     }
   ]
 }

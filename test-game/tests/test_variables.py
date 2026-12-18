@@ -274,6 +274,56 @@ def test_the_id_of_the_event_at_a_cell(core):
     assert read == [2, 1, 0, 5], "the ids read were %s" % read
 
 
+def test_a_variable_only_a_pointer_reaches_is_kept(core):
+    """2531 and 2532 are written and read only through 2529, and no page
+    names them: `[events] kept_variables` gives them a slot, in RAM and in
+    the save. The page sets 2531 to 77, and 2532 to -5 and adds 3; 2520 and
+    2523 read them back through the pointer. Then the game is saved and,
+    after the reset that clears the WRAM, loaded. Without the key what is
+    written is lost, and both read 0."""
+    sess = ran(core, "variables-kept")
+    try:
+        read = [sess.variable(v) for v in (2523, 2520)]
+        assert read == [77, -2], "read through the pointer: %s" % read
+        sess.screen_up()
+        sess.choose()
+        load(sess)
+        read = [sess.variable(v) for v in (2531, 2532)]
+        assert read == [77, -2], "after loading: %s" % read
+    finally:
+        sess.console.write_sram(0, bytes(len(sess.console.sram())))
+
+
+def test_a_page_called_by_two_variables(core):
+    """`CallEvent` with the event in a variable and its page in another,
+    `[2, 2521, 2522]`, which the console resolves when it runs
+    (`page_by_number`). On the workshop, whose ids go 1 to 7 and then 20,
+    the Reckoner's: his page 2 —whose condition does not hold, as
+    `CommandCallEvent` does not ask— reads his own cell into 2525, calls his
+    page 1 the same way, which adds one to 2524, and goes on after it,
+    copying it to 2526. Then the case calls page 1 itself, and what is not
+    there, which does nothing: his page 3, his page 0 and -1, event 12,
+    which the gap skips, 9999, and page 2 of the Called, who has one and is
+    followed by another event's. The Longing Ribbon's fighters are events
+    and their moves their pages, and until 2026-12-18 the calls were
+    skipped."""
+    sess = ran(core, "call-by-variable")
+    read = [sess.variable(v) for v in (2523, 2524, 2525, 2526)]
+    assert read == [1, 2, 18, 1], "the variables gave %s" % read
+
+
+def test_an_event_that_is_not_there_is_nobody(core):
+    """Every command that names an event, on event 12 of the workshop, which
+    has none: RM2k's `GetCharacter` gives nobody and the command does
+    nothing —the flash of a minute does not even wait—, its cell reads 0 and
+    a branch on where it faces takes the `else`. Until 2026-12-18 the first
+    three and the last two left the whole page out."""
+    sess = ran(core, "nobody")
+    read = [sess.variable(v) for v in (2527, 2528)]
+    assert read == [0, 3], "the variables gave %s" % read
+    assert sess.event(0) == (24, 9), "the Mover is at %s" % (sess.event(0),)
+
+
 def test_an_event_named_after_a_jump_is_the_destination_s(core):
     """A page that jumps to another map and goes on there names that map's
     events by their ids **there**, as RM2k looks each one up on the map it

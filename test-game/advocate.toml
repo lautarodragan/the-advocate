@@ -377,6 +377,10 @@ effect_slots_of_first_copies = 0
 counters = [
     { common_event = 11, variable = 2102 },
 ]
+# The tester's `variables-kept` writes 2531 and 2532 only through a pointer:
+# no page names them, and without this they have no slot and what is written
+# is lost. See `tests/test_variables.py`.
+kept_variables = ["2531-2532"]
 
 # The camp's journal, a custom menu: see the file, and
 # `tests/test_custom_menu.py`.

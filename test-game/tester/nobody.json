@@ -1,0 +1,22 @@
+{
+  "event_commands": [
+    {"code": "Teleport", "parameters": [24, 22, 12]},
+    {"code": "ChangeEventLocation", "parameters": [12, 0, 5, 5]},
+    {"code": "ChangeEventLocation", "parameters": [12, 1, 2527, 2527]},
+    {"code": "TradeEventLocations", "parameters": [1, 12]},
+    {"code": "MoveEvent", "parameters": [12, 8, 0, 0, 2]},
+    {"code": "ShowBattleAnimation", "parameters": [1, 12, 1, 0]},
+    {"code": "FlashSprite", "parameters": [12, 31, 31, 31, 31, 600, 1]},
+    {"code": "ControlVars", "parameters": [0, 2527, 2527, 0, 0, 9, 0]},
+    {"code": "ControlVars", "parameters": [0, 2527, 2527, 0, 6, 12, 1]},
+    {"code": "ControlVars", "parameters": [0, 2528, 2528, 0, 0, 1, 0]},
+    {"code": "ConditionalBranch", "parameters": [6, 12, 2, 0, 0, 1]},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2528, 2528, 0, 0, 2, 0]},
+    {"code": "END", "indent": 1},
+    {"code": "ElseBranch"},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2528, 2528, 0, 0, 3, 0]},
+    {"code": "END", "indent": 1},
+    {"code": "EndBranch"},
+    {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+  ]
+}

@@ -613,6 +613,23 @@ bytecode! {
     /// in RPG_RT. The other triggers are answered when compiling. See
     /// `op_if_decision_key` in the runtime's `interpreter_conditions.s`.
     OP_IF_DECISION_KEY = 0x66 (destination: word);
+
+    /// Held for opcodes other branches are adding: they end the page until
+    /// they land.
+    OP_RESERVED_67 = 0x67 ();
+    OP_RESERVED_68 = 0x68 ();
+    OP_RESERVED_69 = 0x69 ();
+
+    /// `CallEvent` to a map event's page named by two variables: `event`
+    /// and `page` are the slots of the one that holds the event's RM2k id
+    /// and the one that holds the page's number, from 1. The console knows
+    /// its events by index, so the map's ids come along as runs: `count`
+    /// events whose ids go up one by one from `id`, the first of them at
+    /// `index`. A map without gaps in its numbering is one run. The page
+    /// found runs as `OP_CALL_PAGE`'s; nobody, or a page it does not have,
+    /// is nothing. See `page_by_number` in the runtime's `common_events.s`.
+    OP_CALL_BY = 0x6A (event: word, page: word, length: count byte)
+        repeated runs (id: word, index: byte, count: byte);
 }
 
 /// Or'ed into `OP_ROUTE`'s frequency: the route repeats, lap after lap,

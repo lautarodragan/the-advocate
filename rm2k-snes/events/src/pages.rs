@@ -924,6 +924,12 @@ fn call_depth(
                 (1, Node::Page(..)) if p.len() >= 3 && compiled.contains(&(p[1], p[2])) => {
                     Node::Page(p[1], p[2])
                 }
+                // By a variable it can be any page of the map: one frame,
+                // the least it takes.
+                (2, _) => {
+                    deepest = deepest.max(1);
+                    continue;
+                }
                 _ => continue,
             };
             deepest = deepest.max(walk(ctx, me, compiled, callee, open, memo)?);

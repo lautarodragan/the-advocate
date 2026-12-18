@@ -2311,6 +2311,9 @@ fn compile_call(
             }
         }
     }
+    if let (2, Some(me)) = (p[0], map_events) {
+        return compile_call_by(ctx, cmd, me);
+    }
     let (body, context) = if p[0] == 0 {
         // A common event, by number. The game's are cut almost all of them
         // at `ControlVars` and at the original's own menus.
@@ -2364,12 +2367,14 @@ fn compile_call(
             Some(me.for_event(p[1])),
         )
     } else {
-        // By variable —type 2— it is not resolved at compile time and never
-        // will be: the number comes from the save. It is skipped, as before.
-        // And so is a map event's page called from where there is no map, a
-        // common event's shared body.
+        // A map event's page called from where there is no map, a common
+        // event's shared body: by its number, or by a variable.
         if p[0] == 2 {
-            ctx.lose(cmd, "call-skipped", "a call by a variable is skipped");
+            ctx.lose(
+                cmd,
+                "call-skipped",
+                "a call to an event's page by a variable from a common event's shared body is skipped",
+            );
         } else {
             ctx.lose(
                 cmd,
@@ -2415,6 +2420,57 @@ fn compile_call(
         );
     }
     Ok(pasted.unwrap_or_default())
+}
+
+/// A `CallEvent` by two variables, `[2, event, page]`: the event's id in
+/// one and the page's number in the other, so which page it is is known
+/// only when it runs. `OP_CALL_BY` carries the two slots and the ids of the
+/// map's events by their index, as runs, and the console finds the page in
+/// the map's table and calls it as `OP_CALL_PAGE` does. Until 2026-12-18 it
+/// was skipped: The Longing Ribbon's battle, whose fighters are events and
+/// their moves their pages, is the only one in the ports.
+///
+/// Skipped still from a parallel page, which has no call stack to come back
+/// from —and cannot paste what it does not know, as it does with a call by
+/// number: see `MapEvents::stack`—, and on a map the compiler does not know.
+/// After a jump to one it does, the ids are that map's, and so is the table
+/// the console looks at.
+fn compile_call_by(ctx: &mut Ctx, cmd: &Command, me: &MapEvents) -> Step<Vec<u8>> {
+    let p = &cmd.parameters;
+    let mut skipped = |why: &str| {
+        ctx.lose(
+            cmd,
+            "call-skipped",
+            format!("a call to an event's page by a variable {why}, and is skipped"),
+        );
+        Ok(vec![])
+    };
+    if p.len() < 3 {
+        return skipped("names no page");
+    }
+    if !me.stack {
+        return skipped("is in a parallel page");
+    }
+    let Some(ids) = me.ids() else {
+        return skipped("is after a jump nobody knows where to");
+    };
+    let mut runs: Vec<(i32, usize, usize)> = Vec::new();
+    for (index, id) in ids.into_iter().enumerate() {
+        match runs.last_mut() {
+            Some((first, _, n)) if *first + *n as i32 == id => *n += 1,
+            _ => runs.push((id, index, 1)),
+        }
+    }
+    let mut out = vec![OP_CALL_BY];
+    out.extend(ctx.indices.variable_slot(p[1].into())?.to_le_bytes());
+    out.extend(ctx.indices.variable_slot(p[2].into())?.to_le_bytes());
+    out.push(byte(runs.len() as i64)?);
+    for (id, index, n) in runs {
+        out.extend(word(id.into())?);
+        out.push(byte(index as i64)?);
+        out.push(byte(n as i64)?);
+    }
+    Ok(out)
 }
 
 /// Whether a page of this map can call common event `number`'s shared body
@@ -11740,6 +11796,69 @@ mod tests {
         ] {
             let (code, _) = losses_on_a_map(&game, std::slice::from_ref(&named));
             assert_eq!(code, None, "{named:?}");
+        }
+    }
+
+    /// `CallEvent` by two variables, as The Longing Ribbon's battle calls
+    /// its fighters' moves: `OP_CALL_BY` with the two slots and the map's
+    /// ids as runs, here 3, 4 and then 9. A parallel page has no call stack,
+    /// a map nobody knows has no ids, and a common event's shared body no
+    /// map: those are still skipped, and said.
+    #[test]
+    fn a_call_by_two_variables_carries_the_map_s_ids() {
+        let game = Game::default();
+        let indices = Indices {
+            variables: BTreeMap::from([(15, 300), (16, 2)]),
+            ..Default::default()
+        };
+        let event = |id: i32| crate::game::Event {
+            id,
+            starting: None,
+            pages: vec![],
+            x: 0,
+            y: 0,
+        };
+        let map = crate::game::Map {
+            id: 5,
+            events: vec![event(3), event(4), event(9)],
+        };
+        let me = MapEvents::new(&map, None).for_event(3);
+        let code = |me: Option<MapEvents>| {
+            let sound = SoundSettings::default();
+            let mut ctx = Ctx {
+                game: &game,
+                indices: &indices,
+                sound: &sound,
+                map_index: &|_| Some(1),
+                messages: None,
+                songs: None,
+                graphics: None,
+                pictures: None,
+                troops: None,
+                commons: None,
+                shared: None,
+                losses: Losses::default(),
+                face: None,
+                landings: None,
+                jump: None,
+                decision_key: DecisionKey::Unknown,
+            };
+            let call = cmd(CALL_EVENT, &[2, 16, 15], "");
+            let code = compile_page(&mut ctx, &[call], me, 0, 0).unwrap().unwrap();
+            (code, ctx.losses.take().len())
+        };
+        let [lo, hi] = 300u16.to_le_bytes();
+        #[rustfmt::skip]
+        let called = vec![
+            OP_CALL_BY, 2, 0, lo, hi, 2,
+            3, 0, 0, 2,
+            9, 0, 2, 1,
+            OP_DONE,
+        ];
+        assert!(whole_instructions(&called).is_ok());
+        assert_eq!(code(Some(me.clone())), (called, 0));
+        for nowhere in [Some(me.pasting()), Some(me.after_jump(None)), None] {
+            assert_eq!(code(nowhere), (vec![OP_DONE], 1));
         }
     }
 

@@ -127,6 +127,9 @@ op_return = op_done
 op_reserved_3a = page_ends
 op_reserved_3c = page_ends
 op_reserved_52 = page_ends
+op_reserved_67 = page_ends
+op_reserved_68 = page_ends
+op_reserved_69 = page_ends
 
 ; OP_CALL and OP_CALL_PAGE: a shared common event body, or a page of this
 ; map, is entered. The work is in bank 1, `call_enter` and `call_page_enter`
@@ -138,6 +141,33 @@ op_reserved_52 = page_ends
 
 .proc op_call_page
     jsl f:call_page_enter + FAST
+    jmp run_code::other
+.endproc
+
+; OP_CALL_BY: the same, with the event and the page each in a variable. Here
+; only the two are read, with this bank's `var_read`; which page of the table
+; it is, `page_by_number` says, and it is entered as `OP_CALL_PAGE`'s.
+.proc op_call_by
+.a8
+.i16
+    rep #$20
+.a16
+    lda [code_ptr], y           ; the slot of the event's id
+    jsr var_read
+    sta temp
+    iny
+    iny
+    lda [code_ptr], y           ; and of the page's number
+    jsr var_read
+    sta temp + 2
+    iny
+    iny
+    jsl f:page_by_number
+    bcs nobody
+    jsl f:call_page_numbered + FAST
+nobody:
+    sep #$20
+.a8
     jmp run_code::other
 .endproc
 
