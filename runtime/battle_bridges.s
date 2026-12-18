@@ -252,6 +252,43 @@ ba_t_page:
     plb
     rtl
 
+; The battle song: A is the index, or $FF for silence. It is called by
+; `op_battle` —on entering and on leaving—, by the battle on winning and by
+; the Game Over, through the bridge above, and by `map_song_mute`. A song that
+; is already playing goes on, as with a `PlayBGM`: see `music_play`.
+;
+; Silencing is not `FadeOutBGM`: the MSU-1's track stops, and the SPC700 does
+; the same thing `song_ensure` does before rebuilding the package, that is,
+; releasing all eight voices and setting `music_off`. A map with no music is
+; normal in this game —the first ones have none and a `PlayBGM` turns it on—,
+; so coming back from a battle to a silent map has to really silence it and
+; not leave the battle song playing: until 2026-12-17 its track went on.
+; `test_battle_silence.py` in the test game.
+;
+; `mute` is the SPC700's half alone, for `battle_audio_load`: its samples are
+; about to be evicted, and a track needs none. **The track is not stopped
+; there**: a battle whose song is the map's lets it go on, as `BgmPlay` does,
+; and stopped for the load it would start over, into the battle and back.
+.proc battle_bgm
+.a8
+.i16
+    cmp #$FF
+    beq silence
+    jmp music_play              ; the victory's, if it is the battle's, goes on
+silence:
+    jsr msu_stop
+mute:
+    php
+    sei
+    lda #1
+    sta music_off
+    lda #$FF
+    ldx #SE_KOF
+    jsr dsp_pair                ; all eight voices release
+    plp
+    rts
+.endproc
+
 ; Audio package A —the battle's on entering, the map's on leaving—, with the
 ; music silenced first.
 ;
@@ -273,8 +310,7 @@ ba_t_page:
     cpx #$FFFF
     beq ready
     phx
-    lda #$FF
-    jsr battle_bgm              ; silence, so nothing stays pinned
+    jsr battle_bgm::mute        ; silence, so nothing stays pinned
     plx
     rep #$20
 .a16
@@ -284,34 +320,5 @@ ba_t_page:
 .a8
     jsl f:package_load_done_l
 ready:
-    rts
-.endproc
-
-; The battle song: A is the index, or $FF to leave it silent. It is called by
-; `op_battle` —on entering and on leaving— and by the battle on winning,
-; through the bridge above. A song that is already playing goes on, as with a
-; `PlayBGM`: see `music_play`.
-;
-; Silencing is not `FadeOutBGM`: it is the same thing `song_ensure` does
-; before rebuilding the package, that is, releasing all eight voices and
-; setting `music_off`. A map with no music is normal in this game —the
-; first ones have none and a `PlayBGM` turns it on—, so coming back from a
-; battle to a silent map has to really silence it and not leave the battle
-; song playing.
-.proc battle_bgm
-.a8
-.i16
-    cmp #$FF
-    beq mute
-    jmp music_play              ; the victory's, if it is the battle's, goes on
-mute:
-    php
-    sei
-    lda #1
-    sta music_off
-    lda #$FF
-    ldx #SE_KOF
-    jsr dsp_pair                ; all eight voices release
-    plp
     rts
 .endproc
