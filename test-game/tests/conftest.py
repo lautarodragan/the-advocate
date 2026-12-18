@@ -28,3 +28,9 @@ def core(request):
     with WRAM full of garbage: a red only in bsnes is memory nobody
     initialised."""
     return require(request.param)
+
+
+def pytest_collection_modifyitems(items):
+    """The cases marked `long` go first. With several processes whoever gets
+    one late ends the run alone, with the rest waiting for it."""
+    items.sort(key=lambda item: item.get_closest_marker("long") is None)

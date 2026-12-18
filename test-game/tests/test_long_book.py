@@ -38,6 +38,8 @@ These were A Blurred Line's `text-crosses` and `text-far` of
 box of map 255 crossed, in a cartridge of their own, until 2026-11-29.
 """
 
+import pytest
+
 from rm2k_snes_harness import MESSAGE_SHOWN, cartridge, golden
 from rm2k_snes_harness.retro import fifteen_bits
 
@@ -109,6 +111,7 @@ def page_shown(sess):
     return fifteen_bits(sess.image())
 
 
+@pytest.mark.long
 def test_the_page_across_the_bank_and_the_one_past_it(core):
     crossing, far = the_two_pages(cartridge())
     sess = boot(core)
