@@ -84,9 +84,19 @@ is here and not in Voodoo because it changes what is seen.
 ## How it packs
 
 Best fit, with the tiles that have the most colours first. Each tile goes
-into the palette that grows the least, and on a tie into the first one.
-Tiles with the same number of colours are taken in the order of their
-colours. The answer depends only on which tiles there are, never on the
+into the palette that grows the least, then into the one that ends
+smallest, and on a tie into the first one. Tiles with the same number of
+colours are taken in the order of their colours.
+
+Best fit never undoes a placement, so it can leave a tile with nowhere to
+go when there was a way. Then, and only then, `try_pack` searches: it tries
+every way of placing the tiles, always the one with the fewest palettes
+left to go to, and turns back as soon as one has none or the colours
+missing do not fit in the entries left. So none means that there is no
+packing, or that the search ran out of steps, `SEARCH_STEPS`. Steps and not
+time, so every machine gets the same answer.
+
+In both, the answer depends only on which tiles there are, never on the
 order they were handed in.
 
 ## Two kinds of no
@@ -109,6 +119,8 @@ fewer palettes. That includes fitting a picture `try_pack` answers none
 for. Without `-Q` SuperFamiconv keeps every colour, so the result with
 fewer palettes is better, and the test checks that claim before using the
 answer. Seeds where SuperFamiconv already wins are listed in `KNOWN`, grouped
-by reason. Without `superfamiconv` on the PATH the test fails, saying where
+by reason. Another test asks `try_pack` for no more palettes than
+SuperFamiconv needed, and there it has to fit every seed. Without
+`superfamiconv` on the PATH the tests fail, saying where
 it is built from; CI builds it at the tag its workflow pins. `cargo test --test superfamiconv -- --ignored --nocapture`
 prints how many palettes each packer needs over `ADELEINE_ORACLE_SEEDS` seeds.
