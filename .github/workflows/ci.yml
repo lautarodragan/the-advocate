@@ -291,8 +291,16 @@ jobs:
       # missing fails the tests that run on it, saying where it was looked
       # for. `s` lists the skips —what a core cannot do, bsnes's VRAM,
       # not a dependency—, and `fE` the failures and errors, which
-      # a `-r` without them leaves out of the summary.
+      # a `-r` without them leaves out of the summary: both come whole with
+      # xdist too, whose workers send each result to the one that prints.
+      #
+      # Four processes, the runner's every thread, and not the recipe's half:
+      # the second thread of a core adds less than a core, but nobody else
+      # wants it there. Memory is no limit: a process takes some hundreds of
+      # megabytes of the runner's sixteen gigabytes.
       - name: Test game
+        env:
+          PROCESSES: "4"
         run: just test-game -rfEs
 
       # Goombario over every cartridge of the test game: `just lint`'s other

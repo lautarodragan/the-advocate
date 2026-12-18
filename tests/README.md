@@ -51,7 +51,9 @@ has to exist: `test_index.py` enforces it.
   tests run its cartridge, so they are not here: `just test-game`
 * `test_test_game_justfile.py`: that the root's `test` and `test-game` and
   the test game's `test` hand pytest each argument whole, and that a path
-  given to the test game's narrows its run instead of adding to `tests/`
+  given to the test game's narrows its run instead of adding to `tests/`;
+  and that the test game's runs in the processes `PROCESSES` says, or in
+  series, and stops if `pytest-xdist` is missing
 * `test_music_off.py`: that nothing in `runtime/` but `music_start_done`
   puts `music_off` at zero, nor does a loaded save: at zero, `irq_music`
   reads the stream, wherever it lands
