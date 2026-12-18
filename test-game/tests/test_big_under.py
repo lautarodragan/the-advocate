@@ -44,13 +44,13 @@ def lit(sess):
 
 
 def shown(sess, what, colour):
-    sess.until(what, lambda: share(sess, colour) >= UP, STEP)
+    sess.until(what, lambda: share(sess, colour) >= UP, STEP, seen=True)
 
 
 def meadow(sess, what):
     sess.until(what, lambda: (share(sess, CURTAIN) < 0.01
                               and share(sess, DRAPE) < 0.01
-                              and lit(sess) >= UP), STEP)
+                              and lit(sess) >= UP), STEP, seen=True)
 
 
 def test_the_big_picture_under_comes_back_when_the_top_one_goes(core):

@@ -63,7 +63,7 @@ def _cell(sess, x, y):
 def arrive(core):
     sess = boot(core)
     go_to(sess, "Anvil")
-    sess.until("control", sess.has_control, 300)
+    sess.until("control", sess.has_control, 300, seen=True)
     assert sess.map_() == ANVIL and sess.cell() == LANDING
     return sess
 

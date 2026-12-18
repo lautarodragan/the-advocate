@@ -60,7 +60,7 @@ def test_the_shadows_shades_are_blended_over_the_map_and_not_the_characters(core
     assert not sess.byte("menu_open"), "the pause menu did not close"
     golden("shades-shadows" + suffix, sess.image(), core)
     sess.press("a")
-    sess.until("the watcher's box", sess.box_up, BOX_LIMIT)
+    sess.until("the watcher's box", sess.box_up, BOX_LIMIT, seen=True)
     golden("shades-shadows-box" + suffix, sess.image(), core)
     sess.press("a")
     sess.until_control()

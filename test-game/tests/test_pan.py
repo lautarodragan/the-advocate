@@ -60,5 +60,5 @@ def test_a_return_with_nothing_to_do_takes_no_tick(core):
 
 def test_the_rain_goes_with_the_camera(core):
     sess = arrived(core, "pan-rain")
-    sess.until("the pan over", sess.has_control, 300)
+    sess.until("the pan over", sess.has_control, 300, seen=True)
     golden("pan-rain", sess.image(), core)

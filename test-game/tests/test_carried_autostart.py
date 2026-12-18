@@ -48,7 +48,7 @@ def test_the_autostart_runs_when_the_carried_page_ends(core):
     sess.until("the carried page turns the switch on",
                lambda: sess.switch(MORNING), 120)
     sess.until("the Waker's box", lambda: sess.byte("msg_open")
-               and not sess.byte("msg_state"), 240)
+               and not sess.byte("msg_state"), 240, seen=True)
     assert sess.variable(RUNS) == 1, (
         "the Waker ran %d times" % sess.variable(RUNS))
     assert sess.variable(LEVELS) == 1001, (

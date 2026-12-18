@@ -213,12 +213,17 @@ class Session:
         for k in range(ticks):
             self.advance(*holding, draw=k == ticks - 1)
 
-    def until(self, what, condition, limit):
-        """Ticks with nothing pressed until `condition()` holds."""
+    def until(self, what, condition, limit, seen=False):
+        """Ticks with nothing pressed until `condition()` holds.
+
+        They are not drawn, since none of them knows it is the last and
+        most conditions read the RAM: one that looks at the screen, or a
+        test that looks at it as soon as this returns, says `seen`. Without
+        it the console refuses to show what was not drawn."""
         for _ in range(limit):
             if condition():
                 return
-            self.advance()
+            self.advance(draw=seen)
         raise AssertionError("%d ticks and still not %s; on map %d, cell %s"
                              % (limit, what, self.map_(), self.cell()))
 

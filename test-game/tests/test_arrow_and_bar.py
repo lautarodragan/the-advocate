@@ -36,13 +36,13 @@ def is_open(sess, limit=300):
     the arrow's start is counted, and from which a choice can be pressed."""
     sess.until("the window open and composed",
                lambda: sess.byte("msg_open") and not sess.byte("msg_state"),
-               limit)
+               limit, seen=True)
     return sess
 
 
 def choice_open(sess, limit=300):
     sess.until("the choice open", lambda: sess.byte("pick_active")
-               and sess.box_up(), limit)
+               and sess.box_up(), limit, seen=True)
     return is_open(sess)
 
 

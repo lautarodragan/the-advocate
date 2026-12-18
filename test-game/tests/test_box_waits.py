@@ -79,7 +79,7 @@ def test_a_box_closes_on_its_own_after_its_pauses(core):
 
 def test_the_waits_in_the_middle_of_a_box(core):
     sess = arrived(core, "waits")
-    sess.until("the box typing", lambda: sess.byte("msg_open"), 120)
+    sess.until("the box typing", lambda: sess.byte("msg_open"), 120, seen=True)
     # Each stop is the screen unchanged for ten ticks: (its first tick, its
     # screen, how long it lasted). The A goes in during the second, the
     # timed second, which it must not cut; the third waits for a key.
