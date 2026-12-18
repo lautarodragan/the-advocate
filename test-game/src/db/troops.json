@@ -37,5 +37,30 @@
     {"code": "ControlVars", "parameters": [0, 2199, 2199, 0, 0, 77, 0]},
     {"code": "ControlVars", "parameters": [0, 2199, 2199, 0, 8, 5, 0]}
   ]}]},
-  {"id": 27, "name": "Bounty", "members": [{"id": 1, "enemy_id": 19, "x": 160, "y": 100}, {"id": 2, "enemy_id": 20, "x": 240, "y": 96, "invisible": true}]}
+  {"id": 27, "name": "Bounty", "members": [{"id": 1, "enemy_id": 19, "x": 160, "y": 100}, {"id": 2, "enemy_id": 20, "x": 240, "y": 96, "invisible": true}]},
+  {"id": 28, "name": "Council", "members": [{"id": 1, "enemy_id": 11, "x": 40, "y": 60}, {"id": 2, "enemy_id": 18, "x": 100, "y": 52}, {"id": 3, "enemy_id": 19, "x": 160, "y": 60}, {"id": 4, "enemy_id": 20, "x": 220, "y": 52}, {"id": 5, "enemy_id": 21, "x": 280, "y": 60}, {"id": 6, "enemy_id": 22, "x": 70, "y": 116}, {"id": 7, "enemy_id": 23, "x": 160, "y": 120}, {"id": 8, "enemy_id": 11, "x": 250, "y": 116}], "pages": [
+    {"id": 1, "condition": {"flags": {"turn": true}, "turn_a": 0, "turn_b": 0}, "event_commands": [
+      {"code": "ChangeFaceGraphic", "string": "Actor1", "parameters": [0, 0, 0]},
+      {"code": "ShowMessage", "string": "Seven of us speak, with our", "parameters": []},
+      {"code": "ShowMessage_2", "string": "faces on.", "parameters": []},
+      {"code": "ChangeFaceGraphic", "string": "Actor1", "parameters": [1, 1, 1]},
+      {"code": "ShowMessage", "string": "On the right, mirrored: the line stops before it, and the rest goes under.", "parameters": []},
+      {"code": "ShowMessage", "string": "The same face stays.", "parameters": []}
+    ]},
+    {"id": 2, "condition": {"flags": {"turn": true}, "turn_a": 0, "turn_b": 1}, "event_commands": [
+      {"code": "ShowMessage", "string": "A page that names no face has the last page's.", "parameters": []},
+      {"code": "ChangeFaceGraphic", "string": "Actor1", "parameters": [2, 0, 0]},
+      {"code": "FlashScreen", "string": "", "parameters": [31, 0, 0, 31, 10, 0]},
+      {"code": "ShowMessage", "string": "With a flash behind.", "parameters": []},
+      {"code": "TintScreen", "string": "", "parameters": [50, 50, 150, 100, 10, 0]},
+      {"code": "ShowMessage", "string": "And with the sky turning blue.", "parameters": []},
+      {"code": "ChangeFaceGraphic", "string": "", "parameters": [0, 0, 0]},
+      {"code": "ShowMessage", "string": "No face: the whole line is the text's again.", "parameters": []}
+    ]},
+    {"id": 3, "condition": {"flags": {"turn": true}, "turn_a": 0, "turn_b": 2}, "event_commands": [
+      {"code": "ChangeFaceGraphic", "string": "Actor1", "parameters": [3, 0, 0]},
+      {"code": "ShowMessage", "string": "That is all. Go back to your map.", "parameters": []},
+      {"code": "TerminateBattle", "string": "", "parameters": []}
+    ]}
+  ]}
 ]

@@ -145,7 +145,9 @@ victories level up, teach and drop; and the Undertaker, the Sage, the
 Healer and the Elder, who move the team's experience with RM2k's own
 commands; the Pyro, whose Huddle is three Wasps that cover each
 other; and the Conjurer, who arms Kael with the Steel Gauntlet and
-Firestorm against the Coven, whose Imp spends its SP on Hex. And the Inn,
+Firestorm against the Coven, whose Imp spends its SP on Hex. And the
+Council, eight enemies of seven drawings whom the tester's `troop-faces`
+fights, whose pages talk with their faces on. And the Inn,
 paved with the one tile of a terrain whose backdrop no battle asks for,
 where a pest's Wasp is fought before the innkeeper's greeting, by a
 cupboard drawn into the background, and a moneylender lends 15, 5 or 4
