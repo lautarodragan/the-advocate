@@ -108,9 +108,11 @@ pub struct MapEvents {
     /// nobody: `Game_Interpreter_Map::OnMapChange` puts 0 in every frame's
     /// event id, which is what `EraseEvent` looks at.
     pub jumped: bool,
-    /// Whether every way to the command being compiled went through that
-    /// jump: see [`Landed`].
-    pub landed: Landed,
+    /// Whether the page is on this map for certain at the command being
+    /// compiled, and not only on one of its ways there: see
+    /// [`rm2k_rules::whereabouts`]. It is asked only once the page jumped;
+    /// on its own map what it names is there either way, or nobody.
+    pub sure: bool,
     /// Whether the commands are a common event's, pasted into the page that
     /// calls it. In RM2k a common event's frame has no event —
     /// `GetThisEventId` is 0 there— and `EraseEvent` does nothing; the rest
@@ -322,44 +324,6 @@ impl Atlas {
     }
 }
 
-/// Whether a page that jumped to another map is there for certain, at the
-/// command being looked at: every way to it goes through the jump. The walk
-/// of a page is linear —[`MapEvents::after_jump`] holds for every command
-/// after the jump, one in a branch too—, which is enough for what a wrong
-/// guess only loses; a panorama is a number in the list of the map the page
-/// is on, and on the wrong map it would be another picture. So a jump inside
-/// a branch is certain up to the branch's end, and a `Label`, where a
-/// `JumpToLabel` from before the jump may land, ends it too.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Landed(Option<i32>);
-
-impl Landed {
-    /// A jump by a command at `indent`.
-    pub fn at(indent: i32) -> Landed {
-        Landed(Some(indent))
-    }
-
-    /// The page goes through a command: its code and its indent.
-    pub fn passes(&mut self, code: i32, indent: i32) {
-        if self
-            .0
-            .is_some_and(|at| indent < at || (code == LABEL && at >= 0))
-        {
-            self.0 = None;
-        }
-    }
-
-    /// The same for a body pasted there, whose indents start again at 0 and
-    /// whose labels only its own jumps reach: under all of it, at -1.
-    pub fn pasted(self) -> Landed {
-        Landed(self.0.map(|_| -1))
-    }
-
-    pub fn certain(self) -> bool {
-        self.0.is_some()
-    }
-}
-
 impl MapEvents {
     pub fn new(map: &Map, substitutions: Option<Rc<Substitutions>>) -> MapEvents {
         let table = Rc::new(page_table(map, &HashSet::new()));
@@ -377,7 +341,7 @@ impl MapEvents {
             map_id: map.id,
             substitutions,
             jumped: false,
-            landed: Landed::default(),
+            sure: true,
             in_common: false,
             stack: true,
             table,
@@ -454,7 +418,6 @@ impl MapEvents {
             owner: Some(event),
             in_common: false,
             faceless: false,
-            landed: self.landed.pasted(),
             ..self.clone()
         }
     }
@@ -469,7 +432,6 @@ impl MapEvents {
     pub fn in_a_common(&self) -> MapEvents {
         MapEvents {
             in_common: true,
-            landed: self.landed.pasted(),
             ..self.clone()
         }
     }
@@ -494,14 +456,18 @@ impl MapEvents {
     /// id names anybody. And "this event" is nobody either:
     /// `Game_Interpreter_Map::OnMapChange` puts 0 in every frame's event id.
     ///
+    /// Which commands are after the jump is not their place in the list: the
+    /// `else` of a branch that jumped is not. The compiler asks
+    /// [`crate::landings::Followed`] for each.
+    ///
     /// A **parallel** page does not keep running there: it goes on in the
     /// same frame, on this map, until it waits or ends, and the new map's
     /// load ends it —`op_teleport` in the runtime—. For it the event ids are
     /// right as they are, and the rest of this is only cautious.
     ///
-    /// `indent` is the jump's. The panoramas are the destination's too, and
-    /// the pictures the page changed before the jump were this map's.
-    pub fn after_jump(&self, to: Option<i32>, indent: i32) -> MapEvents {
+    /// The panoramas are the destination's too. What the page did with the
+    /// pictures there is the caller's to say, in `up`.
+    pub fn after_jump(&self, to: Option<i32>) -> MapEvents {
         let mut out = MapEvents {
             watched: None,
             substitutions: None,
@@ -515,7 +481,6 @@ impl MapEvents {
             out.panoramas = to
                 .and_then(|m| self.atlas.panoramas.get(&m).cloned())
                 .unwrap_or_default();
-            out.land(indent);
             out.owner = None;
             // No map is numbered 0 in RM2k: from a map not known, a jump to
             // any one is a jump.
@@ -524,21 +489,15 @@ impl MapEvents {
         out
     }
 
+    /// The same, there for certain or not: see [`MapEvents::sure`].
+    pub fn there(self, sure: bool) -> MapEvents {
+        MapEvents { sure, ..self }
+    }
+
     /// Whether the compiler knows the map's events: see
     /// [`MapEvents::after_jump`].
     pub fn known(&self) -> bool {
         self.shared.known
-    }
-
-    /// A jump by a command at `indent`, to the map it is already numbered
-    /// against: the page is there for certain, and the pictures it changed
-    /// before were another map's, or this one's before it loaded. Nothing in
-    /// a parallel page, which does not go on there.
-    pub fn land(&mut self, indent: i32) {
-        if self.stack {
-            self.up = Up::default();
-            self.landed = Landed::at(indent);
-        }
     }
 
     /// Each event's RM2k id, by its index in the ROM's table; None on a map
@@ -559,7 +518,8 @@ impl MapEvents {
     }
 
     /// The commands of page `page` —from 1— of event `event` of map `map`,
-    /// this one or another of the cartridge's: see [`crate::landings::leads_to`].
+    /// this one or another of the cartridge's: see
+    /// [`crate::landings::Followed`].
     pub fn page_of(&self, map: i32, event: i32, page: i32) -> Option<&[Command]> {
         let shared = if map == self.map_id {
             &self.shared

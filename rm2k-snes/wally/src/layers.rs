@@ -15,6 +15,7 @@ use ditto::schema::Chipset;
 use rm2k_render::{picture, Atlas, Layers, Map};
 use rm2k_rules::chipset::{passability_table, terrain_of, CHIPSET_HEIGHT, CHIPSET_WIDTH};
 use rm2k_rules::picture::Up;
+use rm2k_rules::whereabouts::{Line, Place, UpByMap, Whereabouts};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -332,9 +333,10 @@ fn drawings_of(
 /// which keeps the picture there is. Its own pages' first, and then
 /// `landed`, what the pages that jump here from other maps ask for: The
 /// Frozen World's encounters jump to its battle map and then name its
-/// backdrop. For the same reason, not the ones of its own pages after a
-/// `Teleport` to another map or a `RecallToLocation`: those are the other
-/// map's, whose request has them.
+/// backdrop. For the same reason, not the ones of its own pages where a
+/// `Teleport` to another map or a `RecallToLocation` took them: those are the
+/// other map's, whose request has them. In the `else` of a branch that did,
+/// the page is still here: see [`rm2k_rules::whereabouts`].
 pub fn named_panoramas(
     map: &ditto::schema::Map,
     landed: &[LandedPanorama],
@@ -364,16 +366,29 @@ fn changes_of<'m>(
 ) -> Vec<(&'m str, Changed)> {
     let mut out = Vec::new();
     for page in map.events.iter().flat_map(|e| &e.pages) {
-        let mut jumped = false;
-        let mut up = Up::default();
-        for c in &page.event_commands {
-            let code = c.code.to_i32();
-            up.passes(code, c.indent, &c.string, &c.parameters);
-            match code {
-                TELEPORT if c.parameters.first() != Some(&id) => jumped = true,
-                RECALL_TO_LOCATION => jumped = true,
-                CHANGE_PBG if !jumped => out.push((c.string.as_str(), up.done())),
-                _ => {}
+        let lines: Vec<Line> = page
+            .event_commands
+            .iter()
+            .map(|c| Line {
+                code: c.code.to_i32(),
+                indent: c.indent,
+                number: c.parameters.first().copied().unwrap_or(0),
+            })
+            .collect();
+        if lines.iter().all(|l| l.code != CHANGE_PBG) {
+            continue;
+        }
+        let places = Whereabouts::of(&lines, |i, from| match (lines[i].code, lines[i].number) {
+            (TELEPORT, to) if from == Place::Own && to == id => None,
+            (TELEPORT, to) => Some(Place::Other(to)),
+            (RECALL_TO_LOCATION, _) => Some(Place::Unknown),
+            _ => None,
+        });
+        let mut up = UpByMap::new(Up::default());
+        for (i, (c, &line)) in page.event_commands.iter().zip(&lines).enumerate() {
+            up.passes(&places, i, line, &c.string, &c.parameters);
+            if line.code == CHANGE_PBG && places.at(i).0 == Place::Own {
+                out.push((c.string.as_str(), up.up(Place::Own).done()));
             }
         }
     }

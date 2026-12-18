@@ -13,7 +13,7 @@
 use crate::codes::*;
 use crate::fail::{Bad, Result, Step, Stop};
 use crate::game::{Command, Game, Sound};
-use crate::landings::Landings;
+use crate::landings::{Followed, Landings, Start};
 use crate::losses::{Losses, Origin};
 use crate::messages::{Messages, Window, FACE_TEXT_X};
 use crate::pages::MapEvents;
@@ -22,6 +22,7 @@ use crate::registry::{
     ROUTE_GFX_MAX,
 };
 use crate::route;
+use rm2k_rules::whereabouts::{Place, UpByMap};
 use rm2k_snes_battle::encounters;
 use rm2k_snes_bytecode::events::*;
 use rm2k_snes_bytecode::level::Level;
@@ -780,9 +781,9 @@ pub struct Ctx<'a> {
     /// Whether the commands being compiled run after a `Teleport` to another
     /// map: `Some(Some(map))` to that one, `Some(None)` to one that is not
     /// known —a `RecallToLocation` whose destination is not a constant—.
-    /// Walked like the face, in the page's order; a body pasted after the
-    /// jump inherits it, and the caller goes on where the body certainly led:
-    /// see [`crate::landings::leads_to`]. It is what a route's graphic is numbered against: see `compile_route`.
+    /// [`Followed`] says which those are; a body pasted after the jump
+    /// inherits it. It is what a route's graphic is numbered against: see
+    /// `compile_route`.
     pub jump: Option<Option<i32>>,
     /// What `ConditionalBranch` 8, "started by the decision key", answers
     /// in the commands being compiled: see [`decision_key`]. Whoever
@@ -1428,9 +1429,6 @@ fn page(
     let mut shops: Vec<Shop> = Vec::new();
     // The pending `PlayBGM`, what was noted and the jumps: see `follow_exit`.
     let mut exit = Exit::default();
-    // The last thing the page put in each variable, if it was a constant:
-    // see `recalled_destination`.
-    let mut constants: HashMap<i64, i64> = HashMap::new();
     let mut faded: Vec<u8> = Vec::new();
     // Where each `JumpToLabel` lands, where each `Label` was emitted, and the
     // jumps forward, patched at the end: see [`label_targets`].
@@ -1438,23 +1436,48 @@ fn page(
     let mut label_at: HashMap<usize, usize> = HashMap::new();
     let mut forward: Vec<(usize, usize)> = Vec::new();
 
-    // Where the page was before a call inside a branch led it to another map,
-    // with the call's indentation: past the branch it is there again, as it
-    // is when the branch is not taken.
-    let mut before_the_call: Option<(i32, Option<MapEvents>, Option<Option<i32>>)> = None;
+    // On which map the page is at each command, and the one it starts on:
+    // `map_events` goes with the command. See `MapEvents::after_jump`, and
+    // `Ctx::jump` for a body without a map, which runs wherever it jumps to.
+    let (own_events, own_jump) = (map_events.clone(), ctx.jump);
+    let mut skipped_calls: BTreeSet<usize> = BTreeSet::new();
+    let mut followed = follow_page(ctx, commands, own_events.as_ref(), &skipped_calls);
+    let mut on = (Place::Own, true);
+    let mut pictures = UpByMap::new(
+        own_events
+            .as_ref()
+            .map(|m| m.up.clone())
+            .unwrap_or_default(),
+    );
 
     for (i, extra) in group_boxes(commands) {
         *at = Some(i);
         ctx.losses.at(i);
         let cmd = &commands[i];
-        if let Some((_, me, jump)) = before_the_call.take_if(|(at, _, _)| cmd.indent < *at) {
-            map_events = me;
-            ctx.jump = jump;
+        let here = followed.places.at(i);
+        if here != on {
+            on = here;
+            let jumped = match here.0 {
+                Place::Own => None,
+                Place::Other(map) => Some(Some(map)),
+                Place::Unknown => Some(None),
+            };
+            ctx.jump = jumped.or(own_jump);
+            map_events = own_events.as_ref().map(|own| match jumped {
+                None => own.clone().there(here.1 && own.sure),
+                // A parallel page does not go on there.
+                Some(to) => own.after_jump(to).there(here.1 && own.stack),
+            });
         }
+        pictures.passes(
+            &followed.places,
+            i,
+            cmd.line(),
+            &cmd.string,
+            &cmd.parameters,
+        );
         if let Some(me) = map_events.as_mut() {
-            me.up
-                .passes(cmd.code, cmd.indent, &cmd.string, &cmd.parameters);
-            me.landed.passes(cmd.code, cmd.indent);
+            me.up = pictures.up(if me.stack { here.0 } else { Place::Own });
         }
         // What follows an `EndLoop` is where a `BreakLoop` lands: see
         // [`break_target`].
@@ -1523,12 +1546,9 @@ fn page(
             } else {
                 vec![]
             };
-            note_constant(cmd, &mut constants);
         } else if let Some((n, first)) = role {
             piece = if n == 0 { faded.clone() } else { vec![] };
-            if n < 2 {
-                note_constant(cmd, &mut constants);
-            } else {
+            if n >= 2 {
                 stack.push(Open::At(
                     cell_piece[&first],
                     if n == 2 { CELL_DEST_A } else { CELL_DEST_B },
@@ -2005,36 +2025,10 @@ fn page(
             return cannot();
         } else if cmd.code == CALL_EVENT {
             piece = compile_call(ctx, cmd, length, depth, map_events.as_ref())?;
-            // And the page is where the call led it: see [`crate::landings::leads_to`].
-            // Nothing if the call was skipped.
-            if !piece.is_empty() {
-                let on_the_map = |map, event, page| {
-                    let me: &MapEvents = map_events.as_ref()?;
-                    me.page_of(map, event, page)
-                };
-                let in_cartridge = |m: i64| (ctx.map_index)(m).is_some();
-                let on = map_events.as_ref().map(|m| m.map_id);
-                let to = crate::landings::leads_to(
-                    cmd,
-                    on,
-                    &ctx.game.common_events,
-                    &on_the_map,
-                    &in_cartridge,
-                );
-                if let Some(to) = to {
-                    if cmd.indent > 0 && before_the_call.is_none() {
-                        before_the_call = Some((cmd.indent, map_events.clone(), ctx.jump));
-                    }
-                    match &mut map_events {
-                        Some(me) if to == me.map_id && me.jumped => me.land(cmd.indent),
-                        Some(me) if to == me.map_id => {}
-                        Some(me) => {
-                            map_events = Some(me.after_jump(Some(to), cmd.indent));
-                            ctx.jump = Some(Some(to));
-                        }
-                        None => ctx.jump = Some(Some(to)),
-                    }
-                }
+            // One that was skipped leads nowhere, whatever it calls does.
+            if piece.is_empty() && followed.places.taken(i).is_some() {
+                skipped_calls.insert(i);
+                followed = follow_page(ctx, commands, own_events.as_ref(), &skipped_calls);
             }
         } else if let Some(&j) = asks.get(&i) {
             // The question: its boxes but the last, as `OP_MESSAGE`s, and the
@@ -2057,43 +2051,9 @@ fn page(
             piece = compile_number(ctx, None, &[], cmd)?;
         } else {
             let p = compile_command(ctx, cmd, &extra, map_events.as_ref())?;
-            // A jump to another map: the page keeps running there. See
-            // `MapEvents::after_jump`, and `Ctx::jump` for a body without a
-            // map, which runs wherever it jumps to.
-            if matches!(cmd.code, TELEPORT | RECALL_TO_LOCATION) {
-                before_the_call = None;
+            if let Some(to) = followed.recalled[i] {
+                note_recalled(ctx, to);
             }
-            if cmd.code == TELEPORT && (ctx.map_index)(cmd.p(0).unwrap_or(0)).is_some() {
-                let to = cmd.p(0).map(|m| m as i32);
-                match &mut map_events {
-                    // Back to the map a branch before already jumped to, and
-                    // there for certain again: an encounter of The Frozen
-                    // World's jumps in its branch and in its else.
-                    Some(me) if to == Some(me.map_id) && me.jumped => me.land(cmd.indent),
-                    Some(me) if to == Some(me.map_id) => {}
-                    Some(me) => {
-                        map_events = Some(me.after_jump(to, cmd.indent));
-                        ctx.jump = Some(to);
-                    }
-                    None => ctx.jump = Some(to),
-                }
-            }
-            if cmd.code == RECALL_TO_LOCATION {
-                let dest = recalled_destination(ctx, cmd, &constants);
-                // Where, only if it is a map of the cartridge.
-                let to = dest
-                    .filter(|&d| (ctx.map_index)(d).is_some())
-                    .map(|d| d as i32);
-                match &map_events {
-                    Some(me) if dest == Some(me.map_id as i64) => {}
-                    Some(me) => {
-                        map_events = Some(me.after_jump(to, cmd.indent));
-                        ctx.jump = Some(to);
-                    }
-                    None => ctx.jump = Some(to),
-                }
-            }
-            note_constant(cmd, &mut constants);
             if cmd.code == OPEN_SHOP
                 && commands.get(i + 1).is_some_and(|c| {
                     matches!(c.code, SHOP_TRANSACTION | SHOP_NO_TRANSACTION | SHOP_END)
@@ -2219,39 +2179,52 @@ fn follow_exit(ctx: &mut Ctx, cmd: &Command, exit: &mut Exit, played_sound: bool
     }
 }
 
-/// The RM2k id of the map a `RecallToLocation` jumps to, if the page set it
-/// with a constant before —the breaking floors load 61 or 60 into the
-/// variable, and jump right away—, or None.
-///
-/// What is known is noted as the map's destination in the song registry,
-/// same as a `Teleport`: it is where it comes from which song may be playing
-/// on arrival. What is not known —the way back from a tutorial, which jumps
-/// to whatever another page remembered— is not noted, and it is the only
-/// thing the audio does not see: the song that arrives that way has to be in
-/// the destination's package by another path. In the game it is the droid
-/// tutorial going back to 48 with the song it left there with.
-fn recalled_destination(
-    ctx: &mut Ctx,
-    cmd: &Command,
-    constants: &HashMap<i64, i64>,
-) -> Option<i64> {
-    let dest = cmd.p(0).and_then(|v| constants.get(&v).copied());
-    if let (Some(d), Some(songs)) = (dest, ctx.songs.as_deref_mut()) {
-        if let Some(index) = (ctx.map_index)(d) {
-            songs.dest(index);
-            if songs.current != Some(Package::Map(index)) {
-                songs.jump(index, None);
-            }
-        }
+/// Where a page's commands run, started where `own` says: see [`Followed`].
+fn follow_page(
+    ctx: &Ctx,
+    commands: &[Command],
+    own: Option<&MapEvents>,
+    skipped_calls: &BTreeSet<usize>,
+) -> Followed {
+    let start = Start {
+        map: own.filter(|m| m.known()).map(|m| m.map_id),
+        jumped: own.is_some_and(|m| m.jumped),
+        sure: own.is_none_or(|m| !m.jumped || m.sure),
+    };
+    Followed::of(
+        commands,
+        start,
+        &|n| Some(&ctx.game.common_events.get(&n)?.commands[..]),
+        &|map, event, page| own?.page_of(map, event, page),
+        &|map| (ctx.map_index)(map).is_some(),
+        skipped_calls,
+    )
+}
+
+/// A `RecallToLocation` to RM2k's map `to`, which the page put in its
+/// variable itself —the breaking floors load 61 or 60 into it, and jump
+/// right away; see [`Followed::recalled`]—: noted as the map's destination
+/// in the song registry, same as a `Teleport`. It is where it comes from
+/// which song may be playing on arrival. What is not known —the way back
+/// from a tutorial, which jumps to whatever another page remembered— is not
+/// noted, and it is the only thing the audio does not see: the song that
+/// arrives that way has to be in the destination's package by another path.
+/// In the game it is the droid tutorial going back to 48 with the song it
+/// left there with.
+fn note_recalled(ctx: &mut Ctx, to: i64) {
+    let (Some(index), Some(songs)) = ((ctx.map_index)(to), ctx.songs.as_deref_mut()) else {
+        return;
+    };
+    songs.dest(index);
+    if songs.current != Some(Package::Map(index)) {
+        songs.jump(index, None);
     }
-    dest
 }
 
 /// Keeps the last constant the page put in each variable, and forgets the
 /// variable if it wrote it some other way. It does not look at branches: it
-/// is for `recalled_destination`, which only uses it to note an audio
-/// destination.
-fn note_constant(cmd: &Command, constants: &mut HashMap<i64, i64>) {
+/// is for [`Followed::recalled`], a `RecallToLocation`'s destination.
+pub(crate) fn note_constant(cmd: &Command, constants: &mut HashMap<i64, i64>) {
     let p = &cmd.parameters;
     let v = |i: usize| p[i] as i64;
     if cmd.code == CONTROL_VARS && p.len() >= 6 && v(0) == VAR_POINTER {
@@ -2508,7 +2481,7 @@ fn compile_call_by(ctx: &mut Ctx, cmd: &Command, me: &MapEvents) -> Step<Vec<u8>
     if !me.stack {
         return skipped("is in a parallel page");
     }
-    let sure = !me.jumped || me.landed.certain();
+    let sure = !me.jumped || me.sure;
     let Some(ids) = me.ids().filter(|_| sure) else {
         return skipped("is after a jump, on a map that is not known");
     };
@@ -4843,13 +4816,32 @@ fn nobody(ctx: &Ctx, who: i64, map_events: Option<&MapEvents>) -> Option<String>
 /// command does not compile. It is not on a map it does not know —a page
 /// that jumped where a variable says—, where an event's id may well be
 /// somebody's, though "this event" is nobody there too. And it is not where
-/// the page may have jumped or not: in the `else` of a branch that did, the
+/// the page may have jumped or not: past the end of a branch that did, the
 /// event may be the one of the map the page is still on. See
-/// [`crate::pages::Landed`].
+/// [`MapEvents::sure`].
 fn not_there(ctx: &Ctx, who: i64, map_events: Option<&MapEvents>) -> Option<String> {
-    map_events
-        .filter(|m| (!m.jumped || m.landed.certain()) && (m.known() || who == ROUTE_THIS_EVENT))?;
+    map_events.filter(|m| (!m.jumped || m.sure) && (m.known() || who == ROUTE_THIS_EVENT))?;
     nobody(ctx, who, map_events)
+}
+
+/// What the log says of somebody [`nobody`] found missing, for the commands
+/// that skip it there too: whether the map does not have it, which is RM2k's
+/// own "nothing", or only may not, the page having jumped or not.
+fn absence(who: i64, map_events: Option<&MapEvents>) -> String {
+    match map_events {
+        Some(m) if m.jumped && !m.known() && who != ROUTE_THIS_EVENT => {
+            "is on a map that is not known, after a jump".to_string()
+        }
+        Some(m) if m.jumped && m.stack && !m.sure => {
+            let there = if who == ROUTE_THIS_EVENT {
+                "is nobody".to_string()
+            } else {
+                format!("is not on map {}", m.map_id)
+            };
+            format!("{there}, where a jump above may have taken the page or not")
+        }
+        _ => "is not on the map, as in RM2k".to_string(),
+    }
 }
 
 /// The target byte of a route, a flash, a placement: 0 the hero, and an
@@ -6942,8 +6934,8 @@ fn command(
         // what the pages that jump to it name —see [`crate::landings`]—. Ib's
         // doors are that, 160 of them, and The Frozen World's encounters;
         // until 2026-12-18 they all kept the picture. Only where the page is
-        // there for certain: see `Landed`. Nor in a parallel page, which does
-        // not go on there.
+        // there for certain: see `MapEvents::sure`. Nor in a parallel page,
+        // which does not go on there.
         //
         // OP_PANORAMA: loops (byte: bit 0 across, bit 1 down; and bit 2 in a
         // page that jumped there, see `pano_ask` in `pano.s`), what it
@@ -6968,7 +6960,7 @@ fn command(
             }
             // The empty name keeps the picture: RM2k would take it away.
             let carried = map_events
-                .filter(|m| (!m.jumped || m.landed.certain()) && !cmd.string.is_empty())
+                .filter(|m| (!m.jumped || m.sure) && !cmd.string.is_empty())
                 .and_then(|m| {
                     // Its drawing with what the page left up, if the map
                     // carries one: without the pictures it erased and with
@@ -7049,7 +7041,10 @@ fn command(
                 ctx.lose(
                     cmd,
                     "flash-skipped",
-                    format!("{whom} is not on the map, and its flash is skipped, as RM2k does"),
+                    format!(
+                        "{whom} {}, and its flash is skipped",
+                        absence(q(0), map_events)
+                    ),
                 );
                 return Ok(vec![]);
             }
@@ -8152,7 +8147,10 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
         ctx.lose(
             cmd,
             "move-skipped",
-            format!("{whom} is not on the map, and its route is skipped, as RM2k does"),
+            format!(
+                "{whom} {}, and its route is skipped",
+                absence(who, map_events)
+            ),
         );
         return Ok(vec![]);
     }
@@ -12046,16 +12044,16 @@ mod tests {
         ];
         assert!(whole_instructions(&called).is_ok());
         assert_eq!(code(Some(me.clone())), (called, 0));
-        for nowhere in [Some(me.pasting()), Some(me.after_jump(None, 0)), None] {
+        for nowhere in [Some(me.pasting()), Some(me.after_jump(None)), None] {
             assert_eq!(code(nowhere), (vec![OP_DONE], 1));
         }
     }
 
-    /// The Longing Ribbon's map 20, event 13: it jumps to map 64, calls the
-    /// page that fights there, which jumps back, and moves map 20's events.
-    /// They are map 20's again, by its ids, and not nobody on 64.
-    #[test]
-    fn after_a_call_that_jumps_the_events_are_where_it_led() {
+    /// Compiles a page of event 1 of map 20 and gives the target of each
+    /// `ChangeEventLocation` to (7, 8) it was left with, or none if it does
+    /// not compile, and what the log says. Map 20 has events 1, 33 and 2,
+    /// whose page jumps to map 64; and 64, 3, whose page jumps to 20, and 4.
+    fn placed_between_two(commands: &[Command]) -> (Option<Vec<u8>>, Vec<String>) {
         let event = |id: i32, commands: Vec<Command>| crate::game::Event {
             id,
             starting: None,
@@ -12083,36 +12081,48 @@ mod tests {
         let me = MapEvents::new(&home, None).with_atlas(atlas).for_event(1);
         let (game, indices, sound) = (
             Game::default(),
-            Indices::default(),
+            Indices {
+                variables: BTreeMap::from([(1, 1), (2, 2), (3, 3)]),
+                ..Default::default()
+            },
             SoundSettings::default(),
         );
-        let placed = |commands: &[Command]| -> Option<Vec<u8>> {
-            let mut ctx = Ctx {
-                game: &game,
-                indices: &indices,
-                sound: &sound,
-                map_index: &|_| Some(1),
-                messages: None,
-                songs: None,
-                graphics: None,
-                pictures: None,
-                troops: None,
-                commons: None,
-                shared: None,
-                losses: Losses::default(),
-                face: None,
-                landings: None,
-                jump: None,
-                decision_key: DecisionKey::Unknown,
-            };
-            let code = compile_page(&mut ctx, commands, Some(me.clone()), 0, 0).unwrap()?;
-            Some(
-                code.windows(6)
-                    .filter(|w| w[0] == OP_PLACE && w[2..] == [7, 0, 8, 0])
-                    .map(|w| w[1])
-                    .collect(),
-            )
+        let mut ctx = Ctx {
+            game: &game,
+            indices: &indices,
+            sound: &sound,
+            map_index: &|_| Some(1),
+            messages: None,
+            songs: None,
+            graphics: None,
+            pictures: None,
+            troops: None,
+            commons: None,
+            shared: None,
+            losses: Losses::default(),
+            face: None,
+            landings: None,
+            jump: None,
+            decision_key: DecisionKey::Unknown,
         };
+        let code = compile_page(&mut ctx, commands, Some(me), 0, 0).unwrap();
+        let placed = code.map(|code| {
+            code.windows(6)
+                .filter(|w| w[0] == OP_PLACE && w[2..] == [7, 0, 8, 0])
+                .map(|w| w[1])
+                .collect()
+        });
+        let said = ctx.losses.take().into_iter().map(|l| l.text).collect();
+        (placed, said)
+    }
+
+    /// The Longing Ribbon's map 20, event 13: it jumps to map 64, calls the
+    /// page that fights there, which jumps back, and moves map 20's events.
+    /// They are map 20's again, by its ids, and not nobody on 64.
+    #[test]
+    fn after_a_call_that_jumps_the_events_are_where_it_led() {
+        let placed = |commands: &[Command]| placed_between_two(commands).0;
+        let jump = |to: i32| cmd(TELEPORT, &[to, 1, 2], "");
         let place = cmd(CHANGE_EVENT_LOCATION, &[33, 0, 7, 8], "");
         let fight = |event: i32| cmd(CALL_EVENT, &[1, event, 1], "");
         assert_eq!(placed(&[jump(64), fight(3), place.clone()]), Some(vec![2]));
@@ -12135,6 +12145,58 @@ mod tests {
         assert_eq!(placed(&branch(fight(2))), Some(vec![2]));
         // One that does not jump leaves it there, where 33 is nobody.
         assert_eq!(placed(&[jump(64), fight(4), place]), Some(vec![]));
+    }
+
+    /// El Dorado's river bank, map 5, event 9: one branch jumps, and what
+    /// the `else` moves is the page's own map's. Until 2026-12-18 it was
+    /// looked for on the other: another event with that number, or nobody.
+    #[test]
+    fn where_the_page_did_not_jump_the_events_are_its_own_map_s() {
+        let at = |indent: i32, c: &Command| Command {
+            indent,
+            ..c.clone()
+        };
+        let place = |event: i32| cmd(CHANGE_EVENT_LOCATION, &[event, 0, 7, 8], "");
+        let code = |code: i32| cmd(code, &[0; 6], "");
+        let jump = cmd(TELEPORT, &[64, 1, 2], "");
+        // On 20, 33 is target 2 and "this event", 1; on 64, 4 is target 2.
+        let in_the_else = [
+            code(COND_BRANCH),
+            at(1, &jump),
+            at(1, &place(4)),
+            code(COND_ELSE),
+            at(1, &place(33)),
+            at(1, &place(10005)),
+            code(COND_END),
+        ];
+        assert_eq!(placed_between_two(&in_the_else).0, Some(vec![2, 2, 1]));
+        // After an arm that ends the page, too.
+        let ended = [
+            code(COND_BRANCH),
+            at(1, &jump),
+            at(1, &code(END_EVENT_PROCESSING)),
+            code(COND_END),
+            place(33),
+        ];
+        assert_eq!(placed_between_two(&ended).0, Some(vec![2]));
+        // Where it comes back by the location it memorized there, on its own.
+        let back = [
+            cmd(MEMORIZE_LOCATION, &[1, 2, 3], ""),
+            jump.clone(),
+            cmd(RECALL_TO_LOCATION, &[1, 2, 3], ""),
+            place(33),
+        ];
+        assert_eq!(placed_between_two(&back).0, Some(vec![2]));
+        // Past the branch it may be on either, and what moves an event is
+        // skipped saying so; on 64 for certain, saying that.
+        let mv = cmd(MOVE_EVENT, &[33, 8, 0, 0, 12], "");
+        let either = [code(COND_BRANCH), at(1, &jump), code(COND_END), mv.clone()];
+        let says = |commands: &[Command], what: &str| {
+            let (_, said) = placed_between_two(commands);
+            assert!(said.len() == 1 && said[0].contains(what), "{said:?}");
+        };
+        says(&either, "may have taken the page or not");
+        says(&[jump, mv], "is not on the map, as in RM2k");
     }
 
     /// Its cell reads 0, with the operation kept: `V[48] += 0`.
@@ -12189,7 +12251,7 @@ mod tests {
         assert_eq!(code(&me, 10002), None, "a vehicle");
         // After a jump nobody knows where, an id may be somebody's: the
         // page is left out, and only "this event" is nobody.
-        let away = me.after_jump(None, 0);
+        let away = me.after_jump(None);
         assert_eq!(code(&away, 22), None);
         assert!(code(&away, 10005).is_some());
         // And past a branch that jumped to a map that is known, where the
@@ -12200,13 +12262,10 @@ mod tests {
             events: Vec::new(),
         };
         let atlas = std::rc::Rc::new(crate::pages::Atlas::new([&there]));
-        let mut landed = me.clone().with_atlas(atlas).after_jump(Some(8), 1);
-        landed.landed.passes(CONTROL_VARS, 1);
+        let mut landed = me.clone().with_atlas(atlas).after_jump(Some(8));
         assert!(code(&landed.in_a_common(), 22).is_some());
-        let mut called = landed.for_event(3);
-        called.landed.passes(LABEL, 0);
-        assert!(code(&called, 22).is_some());
-        landed.landed.passes(COND_ELSE, 0);
+        assert!(code(&landed.for_event(3), 22).is_some());
+        landed.sure = false;
         assert_eq!(code(&landed, 22), None);
         assert_eq!(code(&landed.in_a_common(), 22), None);
     }
@@ -12276,7 +12335,7 @@ mod tests {
         );
         assert!(here.ids().is_some());
         assert_eq!(
-            here.after_jump(Some(8), 0).ids(),
+            here.after_jump(Some(8)).ids(),
             None,
             "a map the compiler does not know"
         );

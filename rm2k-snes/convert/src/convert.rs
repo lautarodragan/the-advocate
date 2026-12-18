@@ -681,7 +681,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         window_colors,
         common_pages: common_pages.clone(),
         arrivals,
-        landed: crate::landed::panoramas(&every_refs, &case_pairs),
+        landed: crate::landed::panoramas(&every_refs, &case_pairs, &game.db.common_events),
     };
     clock.next("preparing the maps");
     let mut animation_cache = Animations::new(&search_dirs, &game.dump);
