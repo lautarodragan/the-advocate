@@ -22,7 +22,8 @@ use crate::registry::{
     ROUTE_GFX_MAX,
 };
 use crate::route;
-use rm2k_rules::whereabouts::{Place, UpByMap};
+use rm2k_rules::leftovers::{Leftover, Leftovers};
+use rm2k_rules::whereabouts::{Line, Place, UpByMap};
 use rm2k_snes_battle::encounters;
 use rm2k_snes_bytecode::events::*;
 use rm2k_snes_bytecode::level::Level;
@@ -258,6 +259,7 @@ const COND_DECISION_KEY: i64 = 8;
 pub const COND_BATTLE_TARGET: i64 = 0x40;
 pub const COND_BATTLE_COMMAND: i64 = 0x41;
 const COND_ACTOR_IN_PARTY: i64 = 0;
+pub const COND_ACTOR_NAME: i64 = 1;
 pub const COND_ACTOR_LEVEL: i64 = 2;
 pub const COND_ACTOR_HP: i64 = 3;
 pub const COND_ACTOR_SKILL: i64 = 4;
@@ -596,6 +598,10 @@ pub struct Indices {
     /// its place here, and the converter writes their texts in the same
     /// order.
     pub renames: Vec<(i32, String)>,
+    /// The actors some `EnterHeroName` lets the player name, which is not
+    /// done: see [`crate::indices::typed_actors`]. A branch on the name of
+    /// one of them does not compile.
+    pub typed_actors: BTreeSet<i32>,
     /// Every face a `ChangeFaceGraphic` names, as (FaceSet, index,
     /// mirrored), each once: see [`crate::indices::faces`]. `OP_FACE` names
     /// one by its place here, and the converter draws them in the same
@@ -632,6 +638,7 @@ impl Default for Indices {
             skills: BTreeMap::new(),
             hero_names: BTreeMap::new(),
             renames: Vec::new(),
+            typed_actors: BTreeSet::new(),
             faces: Vec::new(),
             actor_faces: Vec::new(),
             switch_top: SWITCH_TABLE_MAX - 1,
@@ -1106,16 +1113,30 @@ const BLOCK_ENDS: [i32; 7] = [
 /// stack of open blocks, only a sub-index per indentation
 /// (`subcommand_path`), and what follows the body decides: an `ElseBranch`,
 /// a `ShowChoiceOption` or a battle handler **runs or skips its body by that
-/// sub-index**, which is whatever the last block at that indentation left
-/// in it —usually "none", but a branch that was false and had no `else`
-/// leaves "else", and then the `else` would run too—. Here those are jumps
-/// to the end of the block, always. So a jump compiles only if every block
-/// the label is in and the jump is not, the label is in its **last** body:
-/// after it comes the block's end, which does nothing in RM2k and nothing
-/// here. The game's jumps into blocks —the 13 of common event 39, into the
-/// `else` of a chain of branches— are all like that. Jumping **out** of a
-/// block is free: the ROM keeps no state for the ones that compile, not
-/// even a `Loop`'s, whose `EndLoop` is only a jump back to it.
+/// sub-index**, which a jump does not write. Here those are jumps to the end
+/// of the block, always. So a jump compiles only if every block the label is
+/// in and the jump is not skips what is below the label's body too:
+///
+/// * the label is in its **last** body: after it comes the block's end,
+///   which does nothing in RM2k and nothing here. The 13 of A Blurred Line's
+///   common event 39, into the `else` of a chain of branches, are like that;
+/// * or the sub-index is clear there **on every way through the page**: see
+///   [`rm2k_rules::leftovers`]. It is what a jump from inside another block's
+///   body finds, since entering that one cleared it: The Longing Ribbon's
+///   keys, The Way's battles, which are skipped by a jump from a branch to
+///   their victory. A false branch without `else` leaves it set, and then
+///   the `else` would run in RM2k: that one does not compile.
+///
+/// And **between two bodies of the same block**, an indentation the page
+/// wrote nothing at is taken to be clear, as easyrpg has it. RPG_RT reads
+/// whatever its memory had there, so no answer is certain; but Ib's flower,
+/// map 33, jumps from an option to another with a choice inside, and on
+/// RPG_RT it does what this does. Until 2026-12-18 only the label in the last
+/// body compiled.
+///
+/// Jumping **out** of a block is free: the ROM keeps no state for the ones
+/// that compile, not even a `Loop`'s, whose `EndLoop` is only a jump back to
+/// it.
 fn label_targets(commands: &[Command]) -> Step<HashMap<usize, Option<usize>>> {
     let mut first: HashMap<i32, usize> = HashMap::new();
     for (i, c) in commands.iter().enumerate() {
@@ -1125,6 +1146,8 @@ fn label_targets(commands: &[Command]) -> Step<HashMap<usize, Option<usize>>> {
                 .or_insert(i);
         }
     }
+    let lines: Vec<Line> = commands.iter().map(Command::line).collect();
+    let mut leftovers = None;
     let mut out = HashMap::new();
     for (i, c) in commands.iter().enumerate() {
         if c.code != JUMP_TO_LABEL {
@@ -1144,9 +1167,17 @@ fn label_targets(commands: &[Command]) -> Step<HashMap<usize, Option<usize>>> {
             .min()
             .unwrap_or(0);
         for k in shared..commands[t].indent {
-            let after = commands[t + 1..].iter().find(|c| c.indent <= k);
-            match after {
-                Some(c) if c.indent == k && BLOCK_ENDS.contains(&c.code) => {}
+            let after = (t + 1..commands.len()).find(|&n| commands[n].indent <= k);
+            let Some(after) = after.filter(|&n| commands[n].indent == k) else {
+                return cannot();
+            };
+            if BLOCK_ENDS.contains(&commands[after].code) {
+                continue;
+            }
+            let leftovers = leftovers.get_or_insert_with(|| Leftovers::of(&lines));
+            match leftovers.at(after) {
+                Some(Leftover::Clear) => {}
+                Some(Leftover::Unwritten) if leftovers.in_one_block(i, t) => {}
                 _ => return cannot(),
             }
         }
@@ -3163,8 +3194,7 @@ pub fn sixteen_bits_hold(comparison: i64, v: i64) -> bool {
 }
 
 /// A `ConditionalBranch` of the kinds this knows, with the destination
-/// blank: switch, variable, gold, item, and three of the actor's seven
-/// questions. The polarity is RM2k's as is.
+/// blank: switch, variable, gold, item, and the actor's seven questions. The polarity is RM2k's as is.
 /// The long whys of these conditions are in `git show 1487129f^:tools/port/events.py`.
 fn branch_bytes(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -> Step<Vec<u8>> {
     let p = |i: usize| cmd.p(i);
@@ -3314,6 +3344,9 @@ fn branch_bytes(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) ->
         // low one: RM2k's levels go up to 99. Vampires Dawn's morning scene
         // in Valnar's room asks whether he is at 30; without this the whole
         // page did not compile and the scene never started.
+        if question == COND_ACTOR_NAME {
+            return name_branch(ctx, number, &cmd.string);
+        }
         if question == COND_ACTOR_LEVEL {
             if cmd.parameters.len() < 4 {
                 return cannot();
@@ -3437,6 +3470,68 @@ fn branch_bytes(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) ->
     out.extend(word(number)?);
     out.extend([if p(2).unwrap() != 0 { 1 } else { 0 }, 0, 0]);
     Ok(out)
+}
+
+/// A `ConditionalBranch` on an actor's name, case 5 sub 1:
+/// `actor->GetName() == com.string`, letter by letter and case included
+/// —Ib's word panel on its map 139 asks for "Fish", "fish" and "FISH" one
+/// after the other—. No polarity: the branch below is the `else`.
+///
+/// The ROM keeps no name, only which of the names known when building each
+/// renamed actor carries —see [`crate::indices::renames`]—, so the names are
+/// compared here and the ROM compares numbers: the data's two bytes are the
+/// two that can be `name`, zero for the database's and a rename from one. It
+/// is two because a `ChangeHeroName` can give an actor the database's name
+/// back, and the same one twice when there is only one.
+///
+/// When no number can be that name, or the actor is never renamed, the
+/// answer is known here. "No" is a jump to the `else`, as in
+/// [`branch_bytes`]' `facing-of-nobody`; "yes" is the level's question with
+/// a threshold of zero, which always holds: every opcode with a destination
+/// jumps on "no", and there is none that never jumps.
+///
+/// **An actor some `EnterHeroName` names stops the page**: the screen is
+/// not done, and an answer would be "no" for ever, whatever the player was
+/// meant to type.
+fn name_branch(ctx: &Ctx, actor: i64, name: &str) -> Step<Vec<u8>> {
+    let id = i32::try_from(actor).map_err(|_| Stop::Cannot)?;
+    let Some(own) = ctx.game.actor_names.get(&id) else {
+        return cannot();
+    };
+    if ctx.indices.typed_actors.contains(&id) {
+        return cannot();
+    }
+    let renames = &ctx.indices.renames;
+    let mut can_be = Vec::new();
+    if own == name {
+        can_be.push(0);
+    }
+    if let Some(k) = renames.iter().position(|(a, n)| *a == id && n == name) {
+        can_be.push(byte(k as i64 + 1)?);
+    }
+    let (Some(&first), Some(&last)) = (can_be.first(), can_be.last()) else {
+        return Ok(vec![OP_GOTO, 0, 0]);
+    };
+    let Some(place) = ctx.indices.renamed_actors().iter().position(|&a| a == id) else {
+        return Ok(vec![
+            OP_IF_ACTOR,
+            COND_ACTOR_LEVEL as u8,
+            byte(actor)?,
+            0,
+            0,
+            0,
+            0,
+        ]);
+    };
+    Ok(vec![
+        OP_IF_ACTOR,
+        COND_ACTOR_NAME as u8,
+        byte(place as i64)?,
+        first,
+        last,
+        0,
+        0,
+    ])
 }
 
 /// A `ControlVars` that puts one coordinate of a character's cell in one
@@ -10449,55 +10544,112 @@ mod tests {
         assert!(code.is_some());
     }
 
+    /// A branch with label 1 in its true body, and an `else`.
+    fn jumped_into() -> Vec<Command> {
+        vec![
+            branch(COND_BRANCH, 0),
+            label(1, 1),
+            switch_on(1),
+            branch(COND_ELSE, 0),
+            switch_on(1),
+            branch(COND_END, 0),
+        ]
+    }
+
     #[test]
-    fn a_jump_into_a_body_that_is_not_the_last_does_not_compile() {
-        // Into the true body of a branch with `else`: in RM2k, whether the
-        // `else` runs after it depends on what the last branch at that
-        // indentation left in the sub-index.
-        assert_eq!(
-            on_a_map(&[
+    fn a_jump_into_a_body_that_is_not_the_last_compiles_if_the_rest_is_skipped() {
+        // From another block's body, which cleared the sub-index: The
+        // Longing Ribbon's and The Way's.
+        let code = on_a_map(
+            &[
+                vec![branch(COND_BRANCH, 0), jump(1, 1), branch(COND_END, 0)],
+                jumped_into(),
+            ]
+            .concat(),
+        )
+        .unwrap();
+        // The jump lands on the true body, whose end jumps past the `else`.
+        let on = on_a_map(&[switch_on(0)]).unwrap().len() - 1;
+        let end = code.len() - 1;
+        assert_eq!(gotos(&code), [end - 2 * on - 3, end]);
+        // From nothing, or past a false branch without `else`, whose number
+        // is the `else`'s.
+        let from_nothing = [vec![jump(1, 0)], jumped_into()].concat();
+        assert_eq!(on_a_map(&from_nothing), None);
+        let past_a_branch = [
+            vec![
+                branch(COND_BRANCH, 0),
+                switch_on(1),
+                branch(COND_END, 0),
                 jump(1, 0),
+            ],
+            jumped_into(),
+        ]
+        .concat();
+        assert_eq!(on_a_map(&past_a_branch), None);
+    }
+
+    #[test]
+    fn a_jump_between_two_bodies_of_a_block_compiles() {
+        // From the `else` to the true body: Ib's panel, map 139.
+        let between = [
+            branch(COND_BRANCH, 0),
+            label(1, 1),
+            switch_on(1),
+            branch(COND_ELSE, 0),
+            label(2, 1),
+            jump(1, 1),
+            branch(COND_END, 0),
+        ];
+        let code = on_a_map(&between).unwrap();
+        // The true body's end jumps past the `else`, and the `else` back to
+        // the true body: before it, its own jump and that end's.
+        let on = on_a_map(&[switch_on(0)]).unwrap().len() - 1;
+        let end = code.len() - 1;
+        assert_eq!(gotos(&code), [end, end - 2 * 3 - on]);
+        // Jumped into past a false branch, the `else` runs again in RM2k.
+        let dirty = [
+            &[
                 branch(COND_BRANCH, 0),
-                label(1, 1),
-                switch_on(1),
-                branch(COND_ELSE, 0),
                 switch_on(1),
                 branch(COND_END, 0),
-            ]),
-            None
-        );
-        // From the `else` to the true body of the same branch, too.
-        assert_eq!(
-            on_a_map(&[
-                branch(COND_BRANCH, 0),
-                label(1, 1),
-                switch_on(1),
-                branch(COND_ELSE, 0),
-                jump(1, 1),
-                branch(COND_END, 0),
-            ]),
-            None
-        );
-        // And into a choice's first option.
-        let mut choice = vec![jump(1, 0), cmd(SHOW_CHOICE, &[0], "A/B")];
-        for (n, text) in ["A", "B"].iter().enumerate() {
-            choice.push(Command::new(SHOW_CHOICE_OPTION, 0, text, vec![n as i32]));
-            if n == 0 {
-                choice.push(label(1, 1));
+                jump(2, 0),
+            ],
+            &between[..],
+        ]
+        .concat();
+        assert_eq!(on_a_map(&dirty), None);
+        // Jumped into from nothing, its sub-index is taken to be clear for
+        // the jump between the two; the one that comes in lands in the last.
+        assert!(on_a_map(&[&[jump(2, 0)], &between[..]].concat()).is_some());
+    }
+
+    #[test]
+    fn a_jump_into_a_choices_option_compiles_by_where_it_comes_from() {
+        let choice = |at: usize, what: Command| {
+            let mut out = vec![cmd(SHOW_CHOICE, &[0], "A/B")];
+            for (n, text) in ["A", "B"].iter().enumerate() {
+                out.push(Command::new(SHOW_CHOICE_OPTION, 0, text, vec![n as i32]));
+                if n == at {
+                    out.push(what.clone());
+                }
+                out.push(Command::new(END, 1, "", vec![]));
             }
-            choice.push(Command::new(END, 1, "", vec![]));
-        }
-        choice.push(cmd(SHOW_CHOICE_END, &[], ""));
-        assert_eq!(on_a_map(&choice), None);
-        // Into the last one it does.
-        let last = choice
+            out.push(cmd(SHOW_CHOICE_END, &[], ""));
+            out
+        };
+        // From before the choice, into the last one only.
+        let from_nothing = |at| [vec![jump(1, 0)], choice(at, label(1, 1))].concat();
+        assert_eq!(on_a_map(&from_nothing(0)), None);
+        assert!(on_a_map(&from_nothing(1)).is_some());
+        // From the second option into the first: Ib's flower, map 33.
+        let mut both = choice(0, label(1, 1));
+        let second = both
             .iter()
             .rposition(|c| c.code == SHOW_CHOICE_OPTION)
             .unwrap();
-        let first = choice.iter().position(|c| c.code == LABEL).unwrap();
-        let moved = choice.remove(first);
-        choice.insert(last, moved);
-        assert!(on_a_map(&choice).is_some());
+        both.insert(second + 1, jump(1, 1));
+        assert!(on_a_map(&both).is_some());
     }
 
     #[test]
@@ -14864,6 +15016,57 @@ mod tests {
         // One the indices do not know —it cannot happen with the game's—
         // stops the page.
         assert!(on_a_map_with(&indices, &[cmd(CHANGE_HERO_NAME, &[2], "Zed")]).is_none());
+    }
+
+    /// `ConditionalBranch` case 5, sub 1: `GetName() == com.string`, which
+    /// the ROM asks as which of the known names the actor carries.
+    #[test]
+    fn the_name_branch_asks_which_of_the_known_names() {
+        let mut game = Game::default();
+        for (id, name) in [(2, "Bo"), (5, "Ann"), (7, "Ed"), (9, "Flo")] {
+            game.actor_names.insert(id, name.to_string());
+        }
+        let indices = Indices {
+            renames: vec![
+                (5, "Cid".to_string()),
+                (2, "Al".to_string()),
+                (5, "Ann".to_string()),
+            ],
+            typed_actors: BTreeSet::from([9]),
+            ..Default::default()
+        };
+        let map = crate::game::Map {
+            id: 5,
+            events: Vec::new(),
+        };
+        let branch = |actor: i32, name: &str| {
+            let commands = [
+                cmd(COND_BRANCH, &[5, actor, 1, 0, 0, 1], name),
+                cmd(COND_END, &[], ""),
+            ];
+            on_this_map(&game, &indices, &map, &commands)
+        };
+        let asks = |place: u8, first: u8, last: u8| {
+            let name = COND_ACTOR_NAME as u8;
+            Some(vec![OP_IF_ACTOR, name, place, first, last, 7, 0, OP_DONE])
+        };
+        // A rename, the database's, and one that is both.
+        assert_eq!(branch(2, "Al"), asks(1, 2, 2));
+        assert_eq!(branch(2, "Bo"), asks(1, 0, 0));
+        assert_eq!(branch(5, "Ann"), asks(0, 0, 3));
+        // Never: another actor's rename, and the same letters in another
+        // case.
+        let never = Some(vec![OP_GOTO, 3, 0, OP_DONE]);
+        assert_eq!(branch(2, "Cid"), never);
+        assert_eq!(branch(2, "al"), never);
+        // An actor nobody renames: always, or never.
+        let always = [OP_IF_ACTOR, COND_ACTOR_LEVEL as u8, 7, 0, 0, 7, 0, OP_DONE];
+        assert_eq!(branch(7, "Ed"), Some(always.to_vec()));
+        assert_eq!(branch(7, "ED"), never);
+        // One the player was meant to name, and one who does not exist,
+        // stop the page.
+        assert_eq!(branch(9, "Flo"), None);
+        assert_eq!(branch(3, "Bo"), None);
     }
 
     #[test]

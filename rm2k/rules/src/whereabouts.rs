@@ -19,7 +19,8 @@ const SHOW_CHOICE: i32 = 10140;
 const ENEMY_ENCOUNTER: i32 = 10710;
 const OPEN_SHOP: i32 = 10720;
 const SHOW_INN: i32 = 10730;
-const COND_BRANCH: i32 = 12010;
+pub(crate) const COND_BRANCH: i32 = 12010;
+pub(crate) const BATTLE_COND_BRANCH: i32 = 13310;
 const LABEL: i32 = 12110;
 const JUMP_TO_LABEL: i32 = 12120;
 const LOOP: i32 = 12210;
@@ -30,13 +31,14 @@ const GAME_OVER: i32 = 12420;
 const RETURN_TO_TITLE: i32 = 12510;
 const COND_ELSE: i32 = 22010;
 const COND_END: i32 = 22011;
+const BATTLE_COND_END: i32 = 23311;
 const END_LOOP: i32 = 22210;
 
 /// Each command that opens a block, the ones that start another of its arms
-/// at the same indent, and the one that closes it. `RPG Maker 2003`'s battle
-/// branches are not here: a battle jumps nowhere.
-const BLOCKS: [(i32, &[i32], i32); 5] = [
+/// at the same indent, and the one that closes it.
+pub(crate) const BLOCKS: [(i32, &[i32], i32); 6] = [
     (COND_BRANCH, &[COND_ELSE], COND_END),
+    (BATTLE_COND_BRANCH, &[23310], BATTLE_COND_END),
     (SHOW_CHOICE, &[20140], 20141),
     (ENEMY_ENCOUNTER, &[20710, 20711, 20712], 20713),
     (OPEN_SHOP, &[20720, 20721], 20722),
@@ -181,10 +183,23 @@ impl Whereabouts {
     }
 }
 
-/// The commands that may run after each one; past the last is the end.
-fn ways(lines: &[Line]) -> Vec<Vec<usize>> {
+/// Whether the command starts an arm of a block that is not its first body.
+pub(crate) fn is_arm(line: &Line) -> bool {
+    BLOCKS.iter().any(|b| b.1.contains(&line.code))
+}
+
+/// Whether the block opened by `code` is a branch: its first body follows it
+/// at once, and its `else` runs when it does not.
+pub(crate) fn is_branch(code: i32) -> bool {
+    matches!(code, COND_BRANCH | BATTLE_COND_BRANCH)
+}
+
+/// The commands that may run after each one; past the last is the end. A
+/// body ends past its whole block: that RM2k skips the arms after it is
+/// [`crate::leftovers`]'s to say.
+pub(crate) fn ways(lines: &[Line]) -> Vec<Vec<usize>> {
     let end = lines.len();
-    let is_arm = |j: usize| BLOCKS.iter().any(|b| b.1.contains(&lines[j].code));
+    let is_arm = |j: usize| is_arm(&lines[j]);
     // What a command falls into: the next, or if that starts another arm,
     // past the block.
     let next = |i: usize| -> usize {
@@ -207,7 +222,7 @@ fn ways(lines: &[Line]) -> Vec<Vec<usize>> {
                 out.push(j);
                 continue;
             }
-            let has_else = closes == COND_END && !out.is_empty();
+            let has_else = is_branch(lines[i].code) && !out.is_empty();
             if lines[j].indent == k && lines[j].code == closes && !has_else {
                 out.push(j);
             }
@@ -240,7 +255,7 @@ fn ways(lines: &[Line]) -> Vec<Vec<usize>> {
                         return vec![next(i)];
                     };
                     let mut out = arms(i, starts, *closes);
-                    if *code == COND_BRANCH || out.is_empty() {
+                    if is_branch(*code) || out.is_empty() {
                         out.push(next(i));
                     }
                     out
@@ -435,6 +450,29 @@ mod tests {
         assert_eq!(page(1), [Some(Other(5)), None]);
         // No label with that number: the jump does nothing.
         assert_eq!(page(2), [Some(Other(5)), Some(Other(5))]);
+    }
+
+    /// The Way's lessons: a jump into a battle's victory, from which its other
+    /// handlers are not reached.
+    #[test]
+    fn a_body_jumped_into_ends_past_its_block() {
+        assert_eq!(
+            marks(&[
+                (0, COND_BRANCH, 0),
+                (1, TELEPORT, 5),
+                (1, JUMP_TO_LABEL, 1),
+                (0, COND_END, 0),
+                (0, ENEMY_ENCOUNTER, 0),
+                (0, 20710, 0),
+                (1, LABEL, 1),
+                (1, 0, 0),
+                (0, 20711, 0),
+                (1, 0, 0),
+                (0, 20713, 0),
+                (0, 0, 0),
+            ]),
+            [None, Some(Own), None]
+        );
     }
 
     #[test]

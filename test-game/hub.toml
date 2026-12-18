@@ -519,7 +519,8 @@ cases = ["branch", "branch-switched", "branch-skipped", "labels",
          "tileset", "missing-teleport", "teleport-mid-step",
          "saving-by-commons", "saved-mid-page", "saved-after-a-teleport",
          "ids-after-a-jump", "call-by-variable", "nobody", "else-of-a-jump",
-         "back-from-a-jump", "case-after-a-jump"]
+         "back-from-a-jump", "case-after-a-jump", "jump-into-a-body",
+         "jump-between-options"]
 
 [[tester.group]]
 label = "Maps"
@@ -649,8 +650,8 @@ cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
          "tint-black", "tint-grey", "tint-bright", "lightning", "pan",
          "pan-zero", "pan-rain", "shake", "shake-strong", "shake-edge", "shake-rain",
          "timer", "timer-zero", "timer-variable", "close", "auto-close-1",
-         "auto-close-3", "waits", "wait", "branches", "transition-mosaic",
-         "transition-zoom", "transition-cut", "transition-none",
+         "auto-close-3", "waits", "wait", "branches", "branch-on-a-name",
+         "transition-mosaic", "transition-zoom", "transition-cut", "transition-none",
          "transition-show-cut", "transition-show-none", "direction",
          "screen-erase-and-show", "screen-erased-and-jump", "screen-mosaic",
          "tint-wait", "tint-wait-speed", "tint-fade", "refresh-with-autostart",

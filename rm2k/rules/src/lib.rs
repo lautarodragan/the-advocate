@@ -24,6 +24,7 @@ pub mod charset;
 pub mod chipset;
 pub mod event;
 pub mod faceset;
+pub mod leftovers;
 pub mod passability;
 pub mod picture;
 pub mod reach;

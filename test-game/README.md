@@ -543,6 +543,10 @@ research—. They ask the ROM's RAM, not the screen, so they have no goldens:
                         skipped, after which the page goes on
     test_labels.py      `Label` and `JumpToLabel`: backwards, forwards, to
                         one that is not there and inside an `else`
+    test_jump_into_a_body.py
+                        `JumpToLabel` into a body that is not its block's
+                        last, from inside another: a branch's, a choice's
+                        option, a battle's victory
     test_key.py         `KeyInputProc`: the number of each key, the edge
                         and not the button held, and cancel winning
     test_speed.py       the pad walks at the speed a route left, to the
@@ -849,6 +853,10 @@ workshop:
                         Fen —actor 13, in no party— wears and on what
                         skill he knows, and on who is in the party, each
                         both ways
+    test_branch_on_a_name.py
+                        `ConditionalBranch` on an actor's name: Hero's and
+                        Una's as a `ChangeHeroName` leaves them, and Fen's,
+                        whom nobody renames
     test_branch_on_direction.py
                         `ConditionalBranch` by a character's direction:
                         an event as its page draws it and after a route

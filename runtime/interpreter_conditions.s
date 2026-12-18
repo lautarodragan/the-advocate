@@ -358,8 +358,8 @@ if_var_continues:
 op_if_wide = page_ends
 .endif
 
-; `ConditionalBranch` case 5 with two operands: "is at least at this level"
-; —sub 2—, "has at least this many HP" —sub 3—, "knows this skill" —sub 4—, "has this item equipped" —sub 5— and
+; `ConditionalBranch` case 5 with two operands: "is called this" —sub 1—,
+; "is at least at this level" —sub 2—, "has at least this many HP" —sub 3—, "knows this skill" —sub 4—, "has this item equipped" —sub 5— and
 ; "holds this condition" —sub 6—.
 ; They go in a separate opcode and not in `OP_IF` because they carry **two**
 ; operands, the actor and the HP, the item or the skill; see OP_IF_ACTOR in
@@ -394,6 +394,12 @@ op_if_wide = page_ends
     beq actor_state
     cmp #COND_ACTOR_LEVEL
     beq actor_level
+.if ::NAME_SLOTS > 0
+    cmp #COND_ACTOR_NAME
+    bne not_the_name
+    jmp actor_name              ; past where a branch reaches
+not_the_name:
+.endif
 
     ; --- the equipped equipment ---
     ; easyrpg's five `Get*Id()` compared against the item: it is enough for it
@@ -517,6 +523,30 @@ level_compare:
     cmp temp + 2
     bcs actor_yes
     bra actor_no
+
+.if ::NAME_SLOTS > 0
+    ; --- the name ---
+    ; `actor->GetName() == com.string`: which name the actor carries,
+    ; `ACTOR_NAME`, against the two of the operand, the numbers of the names
+    ; that are that string —the same one twice when there is one—. The
+    ; actor is its place among the renamed ones, not its number. The strings
+    ; were compared when building: see `name_branch` in the event compiler,
+    ; which asks nothing of the ROM for an actor nobody renames.
+actor_name:
+    rep #$20
+.a16
+    lda temp + 1
+    and #$00FF                  ; the place, without the name that follows
+    tax
+    sep #$20
+.a8
+    lda f:ACTOR_NAME, x
+    cmp temp + 2
+    beq actor_yes
+    cmp temp + 3
+    beq actor_yes
+    bra actor_no
+.endif
 
 .endproc
 
