@@ -21,6 +21,7 @@ use crate::scene;
 use crate::screens;
 use crate::settings::Settings;
 use crate::stage;
+use crate::stages;
 use crate::text::quoted;
 use crate::timings::{self, Clock};
 use crate::variants;
@@ -41,19 +42,10 @@ use rm2k_snes_mapdata::{engine, record, request, vram};
 const TITLE_TILES_MAX: usize = 0x4400 / 32;
 const TITLE_MENU_TILES_MAX: usize = (0x7C00 - 0x5000) / 16;
 
-/// The battle's two stages: its tables, before the pages compile, and its
-/// model, after.
-const BATTLE_TABLES: stage::Stage = stage::Stage {
-    binary: "rm2k-snes-battle",
-    command: "tables",
-};
-const BATTLE_MODEL: stage::Stage = stage::Stage {
-    binary: "rm2k-snes-battle",
-    command: "model",
-};
 const AUDIO_CARTRIDGE: stage::Stage = stage::Stage {
     binary: "rm2k-snes-audio",
     command: "cartridge",
+    code: stage::NOT_KEPT,
 };
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -942,12 +934,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             })
             .collect(),
     };
-    let written = stage::call(
-        BATTLE_TABLES,
-        &json!(request),
-        &["--data".into(), game.dump.clone().into_os_string()],
-        || rm2k_snes_battle::stage::tables(&game.dump, &request),
-    )?;
+    let written = stages::battle_tables(&game.dump, &request)?;
     let tables_answer: rm2k_snes_battle::Answer = stage::typed(&written, "battle.json")?;
     let encounters = tables_answer.encounters;
     let battle_tables = request::BattleTables {
@@ -1907,12 +1894,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             .as_ref()
             .map(|sheet| sheet.to_string_lossy().into_owned()),
     };
-    let written = stage::call(
-        BATTLE_MODEL,
-        &json!(request),
-        &["--data".into(), game.dump.clone().into_os_string()],
-        || rm2k_snes_battle::stage::model(&game.dump, &request),
-    )?;
+    let written = stages::battle_model(&game.dump, &request)?;
     let battle_model: rm2k_snes_battle::model::Model = stage::typed(&written, "model.json")?;
     for place in battle_model.cut.iter().flatten() {
         let line = cut_report(place);
@@ -2218,6 +2200,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     const PATCHES: stage::Stage = stage::Stage {
         binary: "rm2k-snes-patches",
         command: "--request",
+        code: stage::NOT_KEPT,
     };
     let patches = stage::call_uncached(PATCHES, || {
         Ok::<_, String>(rm2k_snes_patches::stage::patches(&patches_request))

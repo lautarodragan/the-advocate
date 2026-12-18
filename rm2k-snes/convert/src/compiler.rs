@@ -18,28 +18,12 @@ use crate::game::{Command, Game, GameMap};
 use crate::screens;
 use crate::settings::Settings;
 use crate::stage;
+use crate::stages;
 use rm2k_snes_events::answer::{Compiled, Indices, Scan};
 use rm2k_snes_events::request::{self, Asked, ByMap, Counter};
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
-
-/// The compiler's two calls: see the module's comment.
-const SCAN: stage::Stage = stage::Stage {
-    binary: "rm2k-snes-events",
-    command: "scan",
-};
-const COMPILE: stage::Stage = stage::Stage {
-    binary: "rm2k-snes-events",
-    command: "compile",
-};
-/// Which commands each page leaves out, and why: `culprits.json`, beside the
-/// kept request. See [`Compiler::culprits`].
-const CULPRITS: stage::Stage = stage::Stage {
-    binary: "rm2k-snes-events",
-    command: "culprits",
-};
 
 /// How many lines of text fit in the message window: the cartridge's
 /// window, which the compiler cuts the boxes for and the screens draw.
@@ -260,10 +244,6 @@ impl<'a> Compiler<'a> {
         self.window.background_tiles = pattern.then_some(WINDOW_PATTERN_TILES);
     }
 
-    fn data(&self) -> Vec<OsString> {
-        vec!["--data".into(), self.game.dump.clone().into_os_string()]
-    }
-
     /// What both calls carry.
     fn request(
         &self,
@@ -321,23 +301,6 @@ impl<'a> Compiler<'a> {
         })
     }
 
-    /// The answer to `request`, from the cache if it is there: kept as the
-    /// file the binary wrote.
-    fn run<A: Serialize + DeserializeOwned>(
-        &self,
-        stage: stage::Stage,
-        answer: fn(&std::path::Path, &Asked) -> rm2k_snes_events::Result<A>,
-        request: &Asked,
-    ) -> Result<A> {
-        let value = serde_json::to_value(request).expect("a request is JSON");
-        let written = stage::call(stage, &value, &self.data(), || {
-            answer(&self.game.dump, request).map(|a| rm2k_snes_events::stage::files(&a))
-        })?;
-        let file = rm2k_snes_events::ANSWER_FILE;
-        serde_json::from_str(&stage::text(&written, file)?)
-            .map_err(|e| Stop::new(format!("{}'s {file}: {e}", stage.binary)))
-    }
-
     /// The first call: the indices, which pages of each map compile, each
     /// map's pages compiled without songs, and the pictures each map can
     /// show —its pages' and those of `cases`, `(map, commands)`, that run
@@ -358,7 +321,7 @@ impl<'a> Compiler<'a> {
             // game names.
             r.test_switch = Some(TEST_SWITCH);
         }
-        self.run(SCAN, rm2k_snes_events::stage::scan, &r)
+        stages::events_scan(&self.game.dump, &r)
     }
 
     /// The second call: every page of the cartridge. `maps` are the
@@ -457,7 +420,7 @@ impl<'a> Compiler<'a> {
         r.messages_step = Some(rm2k_snes_mapdata::engine::MESSAGES_STEP);
         r.encounter_troops = Some(encounter_troops.to_vec());
         self.culprits(&r)?;
-        self.run(COMPILE, rm2k_snes_events::stage::compile, &r)
+        stages::events_compile(&self.game.dump, &r)
     }
 
     /// Where `culprits_to` says, if anywhere, which commands each page of
@@ -476,29 +439,15 @@ impl<'a> Compiler<'a> {
     /// Frozen World's, so a build whose conversion comes from the cache
     /// would otherwise spend that on every cartridge.
     fn culprits(&self, request: &Asked) -> Result<()> {
-        use rm2k_snes_events::{culprits, Game, Request};
         let Some(path) = &self.culprits_to else {
             return Ok(());
         };
-        let value = serde_json::to_value(request).expect("a request is JSON");
-        let written = stage::call(CULPRITS, &value, &self.data(), || {
-            let mut request = Request::from_asked(request, "the events request")?;
-            let mut game = Game::from_dump(&self.game.dump, request.patches.clone())?;
-            // As the binary's `culprits` did, until 2026-11-27, with a
-            // request that names no System.
-            if request.patches.systems.is_empty() {
-                request.patches.systems = game.system_names()?;
-                game.patches.systems = request.patches.systems.clone();
-            }
-            let report = culprits::report(&culprits::judge_game(&game, &request, true)?);
-            let text = serde_json::to_string_pretty(&report).expect("a report is JSON") + "\n";
-            Ok::<_, rm2k_snes_events::Bad>(stage::Files::from([(
-                culprits::ANSWER_FILE.to_string(),
-                text.into_bytes(),
-            )]))
-        })?;
-        std::fs::write(path, stage::text(&written, culprits::ANSWER_FILE)?)
-            .map_err(|e| crate::fail::io(path, e))
+        let written = stages::events_culprits(&self.game.dump, request)?;
+        std::fs::write(
+            path,
+            stage::text(&written, rm2k_snes_events::culprits::ANSWER_FILE)?,
+        )
+        .map_err(|e| crate::fail::io(path, e))
     }
 
     /// `[sound_effects]`, what of it the compiler reads.

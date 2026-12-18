@@ -13,33 +13,15 @@ use crate::fail::{Result, Stop};
 use crate::font::FontChoice;
 use crate::game::Game;
 use crate::stage;
+use crate::stages;
 use crate::systems::Switched;
 use rm2k_project::windows::color_text;
 use rm2k_snes_mapdata::{cgram, vram};
 use rm2k_snes_screens::answer::{Face, FacesAnswer, WindowAnswer, WindowMerge};
 use rm2k_snes_screens::request;
 use rm2k_snes_screens::stage::Place;
-use serde_json::Value;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-
-/// The screens' four stages; their `layout` is constants, a plain call.
-const SCREENS_BOXES: stage::Stage = stage::Stage {
-    binary: "rm2k-snes-screens",
-    command: "boxes",
-};
-const SCREENS_FACES: stage::Stage = stage::Stage {
-    binary: "rm2k-snes-screens",
-    command: "faces",
-};
-const SCREENS_WINDOW: stage::Stage = stage::Stage {
-    binary: "rm2k-snes-screens",
-    command: "window",
-};
-const SCREENS_CONVERT: stage::Stage = stage::Stage {
-    binary: "rm2k-snes-screens",
-    command: "convert",
-};
 
 /// Where the game is and how its screens are drawn, twice from the same
 /// values: as the flags the binary took, which the cache key reads, and as
@@ -83,12 +65,6 @@ fn game_place(game: &Game) -> (Vec<OsString>, Place) {
     (flags, place)
 }
 
-/// `request` as the stage's cache key reads it: the JSON the binary would
-/// have been handed.
-fn in_key(request: &impl serde::Serialize) -> Value {
-    serde_json::to_value(request).expect("a request is JSON")
-}
-
 /// Every text box of the game the port rebuilds for the console's window,
 /// with the boxes that go in its place: `[{"from": lines, "to": boxes}]`,
 /// only those that change. The window's lines are `width` pixels of
@@ -110,12 +86,7 @@ pub fn boxes(
         },
         lines: lines as usize,
     };
-    let written = stage::call(
-        SCREENS_BOXES,
-        &in_key(&request),
-        &["--data".into(), game.dump.clone().into_os_string()],
-        || rm2k_snes_screens::stage::boxes(&game.dump, &request),
-    )?;
+    let written = stages::screens_boxes(&game.dump, &request)?;
     stage::typed(&written, "boxes.json")
 }
 
@@ -136,9 +107,7 @@ pub fn faces(game: &Game, faces: &[(String, i64, bool)]) -> Result<Vec<Face>> {
             .collect(),
     };
     let (flags, place) = game_place(game);
-    let written = stage::call(SCREENS_FACES, &in_key(&request), &flags, || {
-        rm2k_snes_screens::stage::faces(&place, &request)
-    })?;
+    let written = stages::screens_faces(&flags, &place, &request)?;
     let answer: FacesAnswer = stage::typed(&written, "faces.json")?;
     if answer.faces.len() != faces.len() {
         crate::stop!(
@@ -169,9 +138,7 @@ pub fn window_colors(game: &Game, switched: &[Switched]) -> Result<(u32, WindowA
         systems: crate::systems::window_request(game, switched),
     };
     let (flags, place) = game_place(game);
-    let written = stage::call(SCREENS_WINDOW, &in_key(&request), &flags, || {
-        rm2k_snes_screens::stage::window(&place, &request)
-    })?;
+    let written = stages::screens_window(&flags, &place, &request)?;
     let answer: WindowAnswer = stage::typed(&written, "window.json")?;
     let colors = u32::try_from(answer.colors).map_err(|_| {
         Stop::new(format!(
@@ -329,8 +296,6 @@ pub fn convert(
         slot_text_last: menus.slot_text_last,
     };
     let (flags, place) = game_place(game);
-    let written = stage::call(SCREENS_CONVERT, &in_key(&request), &flags, || {
-        rm2k_snes_screens::stage::convert(&place, &request)
-    })?;
+    let written = stages::screens_convert(&flags, &place, &request)?;
     stage::typed(&written, "screens.json")
 }

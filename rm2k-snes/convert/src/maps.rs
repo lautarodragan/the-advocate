@@ -18,6 +18,7 @@ use crate::game::{Command, Event, Game, GameMap, COPY_SUFFIX, TILE_PREFIX};
 use crate::pictures::{self, Big, ForMap};
 use crate::settings::Settings;
 use crate::stage;
+use crate::stages::{self, WALLY_MAP};
 use rm2k_project::log::Log;
 use rm2k_project::outln;
 use rm2k_snes_events::answer::{OwnRoute, Page, Scan};
@@ -26,15 +27,8 @@ use rm2k_snes_events::request::{Carried, Picture};
 use rm2k_snes_mapdata::{request, vram};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use wally::answer;
-
-/// Wally's one stage: a whole map, called once per map.
-const WALLY_MAP: stage::Stage = stage::Stage {
-    binary: "wally",
-    command: "map",
-};
 
 /// `MoveEvent`'s targets that are not an event: the hero, and "this
 /// event", the page's owner.
@@ -1056,14 +1050,6 @@ pub fn run_requests(
     took: &mut Vec<(std::time::Duration, bool)>,
 ) -> Result<Vec<BTreeMap<String, Vec<u8>>>> {
     let search_dirs: Vec<PathBuf> = c.search_dirs.iter().map(rm2k_project::absolute).collect();
-    // What the binary was run with when it was one, which is what the cache
-    // key reads: the call reads the same dump and search directories, and
-    // nothing else.
-    let mut flags: Vec<OsString> = vec!["--data".into(), c.game.dump.clone().into_os_string()];
-    for dir in &search_dirs {
-        flags.push("--search-dir".into());
-        flags.push(dir.clone().into_os_string());
-    }
     let workers = std::thread::available_parallelism()
         .map_or(1, |n| n.get())
         .min(prepared.len())
@@ -1088,12 +1074,9 @@ pub fn run_requests(
                         break;
                     }
                     let request = prepared[k].1;
-                    let value = serde_json::to_value(request).expect("a request is JSON");
                     let started = std::time::Instant::now();
-                    let done = stage::call(WALLY_MAP, &value, &flags, || {
-                        wally::stage::map(&c.game.dump, &search_dirs, request)
-                    })
-                    .map_err(|e| e.in_map(prepared[k].0));
+                    let done = stages::wally_map(&c.game.dump, &search_dirs, request)
+                        .map_err(|e| e.in_map(prepared[k].0));
                     *timed[k].lock().unwrap() = (started.elapsed(), stage::last_cached());
                     *results[k].lock().unwrap() = Some(done);
                 })

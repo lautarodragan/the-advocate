@@ -286,20 +286,23 @@ fn request_in_key(value: &Value, cache_dir: &Path) -> Result<Value> {
 const PATH_FLAGS: &[&str] = &["--data", "--search-dir", "--game-dir", "--rtp-dir"];
 
 /// Everything a stage's answer can depend on: the code that answers, by
-/// content —a converter built again expires its answers on its own—, the stage, the request, and the flags, each path
+/// content —[`Stage::code`]—, the stage, the request, and the flags, each path
 /// among them and in the request by what it holds —the dump, the game, the
 /// RTP, the folders searched—. **A stage reads no variable and no other
 /// file**: one that started to would have to say so here.
 ///
-/// Who answers is the converter, [`std::env::current_exe`], with the stage
-/// named by its binary and its command, because one binary answers every
-/// one of them: `rm2k-snes-screens layout` and `rm2k-snes-battle layout` are
-/// both asked `{}`. `"stage 2"` is from when a stage that was still a
-/// process was keyed `"stage 1"`, by its own binary.
+/// The stage is named by the binary it was and its command, because two can
+/// share a crate, and two crates a command. `"stage 3"`: 1 was keyed by each
+/// stage's own binary, when it had one, and 2, until 2026-12-18, by the
+/// converter's whole.
 pub fn key(stage: Stage, request: &Value, flags: &[OsString], cache_dir: &Path) -> Result<String> {
+    assert!(
+        stage.code != NOT_KEPT,
+        "{stage} has no code for its key: see build.rs"
+    );
     let mut parts = vec![
-        "stage 2".to_string(),
-        version(&converter()?, Reads::Everything, cache_dir)?,
+        "stage 3".to_string(),
+        stage.code.to_string(),
         stage.to_string(),
         serde_json::to_string(&request_in_key(request, cache_dir)?).expect("a request is JSON"),
     ];
@@ -325,13 +328,6 @@ pub fn key(stage: Stage, request: &Value, flags: &[OsString], cache_dir: &Path) 
         };
     }
     Ok(cache::key(&parts))
-}
-
-/// The binary the converter's own code is in —`advocate`, or a test's—,
-/// which is what answers every stage that is a function.
-fn converter() -> Result<PathBuf> {
-    std::env::current_exe()
-        .map_err(|e| Stop::new(format!("the converter cannot find its own binary: {e}")))
 }
 
 /// The files a stage wrote, as one value of the cache: each name and its
@@ -373,7 +369,15 @@ fn unpack(value: &[u8]) -> Option<Files> {
 pub struct Stage {
     pub binary: &'static str,
     pub command: &'static str,
+    /// The hash of the code that answers: its crate's, every crate's it is
+    /// compiled with, the compiler's and the file's that calls it, which
+    /// `build.rs` takes. [`NOT_KEPT`] in a stage that only goes through
+    /// [`call_uncached`].
+    pub code: &'static str,
 }
+
+/// The [`Stage::code`] of a stage the cache does not keep.
+pub const NOT_KEPT: &str = "";
 
 impl std::fmt::Display for Stage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -458,6 +462,7 @@ mod tests {
     const WALLY_MAP: Stage = Stage {
         binary: "wally",
         command: "map",
+        code: "one",
     };
 
     fn scratch(name: &str) -> PathBuf {
@@ -590,14 +595,16 @@ mod tests {
     const SCREENS_LAYOUT: Stage = Stage {
         binary: "rm2k-snes-screens",
         command: "layout",
+        code: "one",
     };
     const BATTLE_LAYOUT: Stage = Stage {
         binary: "rm2k-snes-battle",
         command: "layout",
+        code: "one",
     };
 
-    /// One binary answers every stage, so the stage's name is what tells
-    /// two of them apart: both layouts are asked `{}`.
+    /// Two stages can be the same code asked the same, `{}`: the stage's
+    /// name is what tells them apart.
     #[test]
     fn a_function_s_key_names_the_stage() {
         let root = scratch("function");
@@ -610,6 +617,23 @@ mod tests {
             screens,
             key(SCREENS_LAYOUT, &request, &[], &cache_dir).unwrap()
         );
+    }
+
+    /// The same stage with other code is another key, and a stage with none
+    /// has no key.
+    #[test]
+    fn a_key_holds_the_code_that_answers() {
+        let cache_dir = scratch("code").join("cache");
+        let of = |code| {
+            let stage = Stage {
+                code,
+                ..SCREENS_LAYOUT
+            };
+            key(stage, &json!({}), &[], &cache_dir).unwrap()
+        };
+        assert_eq!(of("one"), of("one"));
+        assert_ne!(of("one"), of("two"));
+        assert!(std::panic::catch_unwind(|| of(NOT_KEPT)).is_err());
     }
 
     /// What a stage answers no to, or panics with, stops the conversion

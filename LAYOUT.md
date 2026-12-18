@@ -154,10 +154,11 @@ ceiling came to be measured while the music compiles—; and the converter
 is a library `advocate` is compiled with. So a change to a stage reaches a
 ROM only through `advocate`: install `advocate` with it. Until 2026-11-24
 the converter ran each one as a process, and the conversion cache keyed
-every answer by the binary that gave it; now it keys them all by the one
-running the conversion, `advocate` (`key` in `convert/src/stage.rs`), so
-any change to any stage, or to the builder, expires every stage's
-answers. Everything else is a library, compiled into the commands that use it: Adeleine, Voodoo,
+every answer by the binary that gave it; then, until 2026-12-18, by the one
+running the conversion, `advocate`, so any change to any stage, or to the
+builder, expired every stage's answers. Now each answer is keyed by the
+sources of its stage's crate and of every one it is compiled with, which
+`convert/build.rs` hashes (`key` in `convert/src/stage.rs`). Everything else is a library, compiled into the commands that use it: Adeleine, Voodoo,
 LZ2, Gunter, `spc-dsp`, `rm2k-rules`, `rm2k-render`, `rm2k-project`,
 `rm2k-snes-bytecode`, `rm2k-snes-text`, and Ditto. Until 2026-11-23
 Adeleine, Voodoo, LZ2, Gunter and `rm2k-render` were commands too, from when

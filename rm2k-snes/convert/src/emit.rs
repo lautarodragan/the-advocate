@@ -330,6 +330,7 @@ pub struct Emitted {
 const EMIT: crate::stage::Stage = crate::stage::Stage {
     binary: "rm2k-snes-mapdata",
     command: "emit",
+    code: crate::stage::NOT_KEPT,
 };
 
 /// Runs the emission and writes the `.inc` at `path`, with what the console
