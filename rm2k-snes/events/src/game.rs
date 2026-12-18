@@ -39,6 +39,15 @@ impl Command {
         }
     }
 
+    /// What says where the page goes from it: see [`rm2k_rules::whereabouts`].
+    pub fn line(&self) -> rm2k_rules::whereabouts::Line {
+        rm2k_rules::whereabouts::Line {
+            code: self.code,
+            indent: self.indent,
+            number: self.parameters.first().copied().unwrap_or(0),
+        }
+    }
+
     /// Parameter `i`, if the command has it.
     pub fn p(&self, i: usize) -> Option<i64> {
         self.parameters.get(i).map(|&v| v as i64)

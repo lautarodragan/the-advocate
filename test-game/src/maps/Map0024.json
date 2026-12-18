@@ -408,6 +408,86 @@
           ]
         }
       ]
+    },
+    {
+      "id": 21,
+      "name": "Forker",
+      "x": 1,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false},
+            "switch_a_id": 2300
+          },
+          "character_name": "",
+          "layer": "below",
+          "move_type": "stationary",
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "ControlSwitches", "parameters": [0, 2300, 2300, 1]},
+            {"code": "ConditionalBranch", "parameters": [0, 2301, 0, 0, 0, 1]},
+            {"code": "MemorizeLocation", "indent": 1, "parameters": [2544, 2545, 2546]},
+            {"code": "Teleport", "indent": 1, "parameters": [4, 8, 8]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2543, 2543, 0, 0, 4, 0]},
+            {"code": "RecallToLocation", "indent": 1, "parameters": [2544, 2545, 2546]},
+            {"code": "ChangeEventLocation", "indent": 1, "parameters": [5, 0, 25, 14]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2540, 2540, 0, 6, 5, 1]},
+            {"code": "END", "indent": 1},
+            {"code": "ElseBranch"},
+            {"code": "ChangeEventLocation", "indent": 1, "parameters": [5, 0, 26, 14]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2540, 2540, 0, 6, 5, 1]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2541, 2541, 0, 6, 10005, 2]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2524, 2524, 0, 0, 0, 0]},
+            {"code": "CallEvent", "indent": 1, "parameters": [1, 20, 1]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2542, 2542, 0, 1, 2524, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "name": "Rounds",
+      "x": 1,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false},
+            "switch_a_id": 2302
+          },
+          "character_name": "",
+          "layer": "below",
+          "move_type": "stationary",
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "ControlSwitches", "parameters": [0, 2302, 2302, 1]},
+            {"code": "ConditionalBranch", "parameters": [0, 2303, 0, 0, 0, 1]},
+            {"code": "Teleport", "indent": 1, "parameters": [4, 8, 8]},
+            {"code": "END", "indent": 1},
+            {"code": "ElseBranch"},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"},
+            {"code": "ConditionalBranch", "parameters": [0, 2304, 0, 0, 0, 1]},
+            {"code": "ChangeEventLocation", "indent": 1, "parameters": [5, 0, 27, 14]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2547, 2547, 0, 6, 5, 1]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2548, 2548, 0, 6, 10005, 2]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2524, 2524, 0, 0, 0, 0]},
+            {"code": "CallEvent", "indent": 1, "parameters": [1, 20, 1]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2549, 2549, 0, 1, 2524, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "ElseBranch"},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        }
+      ]
     }
   ]
 }

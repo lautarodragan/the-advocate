@@ -70,7 +70,7 @@ pub fn command(c: &Command) -> rm2k_snes_events::game::Command {
     }
 }
 
-fn commands(list: &[Command]) -> Vec<rm2k_snes_events::game::Command> {
+pub fn commands(list: &[Command]) -> Vec<rm2k_snes_events::game::Command> {
     list.iter().map(command).collect()
 }
 

@@ -244,11 +244,23 @@ fn an_edge_the_paintings_draw_differently_goes_by_the_whole_cell() {
 }
 
 /// What a page of another map asks for once it jumps here goes with the
-/// map's own, after them; and not what its own page asks for after a jump.
+/// map's own, after them; and not what its own page asks for after a jump,
+/// but what it asks for in the `else`, where it did not.
 #[test]
 fn a_map_carries_what_the_pages_that_jump_to_it_ask_for() {
+    let at = |indent: i32, mut command: Value| {
+        command["indent"] = json!(indent);
+        command
+    };
     let away = json!({"code": "Teleport", "parameters": [9, 0, 0]});
-    let commands = json!([change("Open"), away, change("Elsewhere")]);
+    let commands = json!([
+        json!({"code": "ConditionalBranch", "parameters": [0, 1, 0, 0, 0, 1]}),
+        at(1, away),
+        at(1, change("Elsewhere")),
+        json!({"code": "ElseBranch", "parameters": []}),
+        at(1, change("Open")),
+        json!({"code": "EndBranch", "parameters": []}),
+    ]);
     let (dir, game) = game("landed", commands);
     let landed = |name: &str, erased: &[i32]| LandedPanorama {
         name: name.to_string(),
