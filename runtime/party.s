@@ -125,8 +125,8 @@ ready:
 ; It is used by the two things that change the hero's graphic: move command
 ; 34 of a move route —`graphic_hero`— and the `ChangeSpriteAssociation` on
 ; the actor who leads —`pick_hero_graphic`—. What each one does with C=0 is
-; different and that is why it stays outside: command 34 hides the hero and
-; the actor change leaves it with the LDB graphic.
+; its own business: command 34 hides the hero, and the actor change has
+; cleared `hero_poses` before asking, which hides him too.
 .proc hero_poses_of_graphic
 .a8
 .i16
@@ -265,17 +265,18 @@ each_actor:
 found_it:
     ; Before the LDB, whatever `ChangeSpriteAssociation` was done to this
     ; actor: it is RM2k's `actor->SetSprite`, and it lives in the actor, so it
-    ; **survives the teleport**. If its graphic is not in this map's sprite
-    ; bank it falls back to the LDB one, which is what the path below points
-    ; at. See OP_ACTOR_SPRITE in the `ChangeSpriteAssociation` arm of
-    ; rm2k-snes-events' `compile.rs`.
+    ; **survives the teleport**. One with no poses in this map's sprite bank
+    ; is one that draws nothing —an empty cell of its CharSet, which is how a
+    ; game hides the hero—, and the hero is not drawn: a graphic that draws
+    ; and did not fit stops the build (`Kind::Discard` in Wally). Until
+    ; 2026-12-17 he kept the LDB's, and The Longing Ribbon's intro showed
+    ; him standing on the road of its credits.
     phy                         ; the actor's entry, in case there is no change
     lda temp                    ; the leader
     jsr actor_gfx_read
     cmp #ACTOR_GFX_NONE
     beq no_change_sprite
-    jsr hero_poses_of_graphic
-    bcc no_change_sprite
+    jsr hero_poses_of_graphic   ; with C=0, `hero_poses` stays at zero
     ply
     rts
 no_change_sprite:

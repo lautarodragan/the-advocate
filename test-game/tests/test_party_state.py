@@ -19,6 +19,10 @@ tester's "Party" on the workshop, map 24, and each through a saved game.
   is the actor's, as in RM2k, and a new map does not take it back, unlike
   the route's `ChangeGraphic` on the hero, which lives in the map's sprite
   bank. A Blurred Line's car chase is that: the command, and a teleport.
+* `sprite-actor-blank` gives him Nobody's, a CharSet without an opaque
+  pixel, and teleports to the garden: the hero is not drawn, there nor
+  before, as in RM2k. The Longing Ribbon hides its heroine through its
+  intro that way; until 2026-12-17 she was drawn with the database's.
 * `equipment-and-skills` takes Fen's Sword off —actor 13, in no party—,
   which goes back to the inventory (2278), puts it back on, which takes it
   from there (2279), and takes it off again with 99 Swords carried, which
@@ -49,6 +53,9 @@ they were `test_items.py`, `test_gold.py`, `test_sprite_actor.py` and
 
 import pytest
 
+from rm2k_snes_harness import core_name
+
+import sheet
 from play import boot, forget_saves, load, playing, save_through_the_menu
 
 # `Game_Party::AddItem`'s cap, `MaxItemValue()`, and `MaxGoldValue()`.
@@ -135,6 +142,19 @@ def test_an_actors_charset_crosses_the_teleport(core):
     assert sess.map_() == 2
     assert actor_graphic(sess, HERO) != sess.symbol("ACTOR_GFX_NONE"), (
         "the Hero's CharSet was lost when changing map")
+
+
+def test_an_empty_charset_hides_the_hero(core):
+    sess = done(core, "sprite-actor-blank")
+    sess.until_control()
+    assert sess.map_() == 2
+    # Where `place_hero` reads his poses from: nowhere, so he is not drawn.
+    assert sess.console.ram(sess.symbol("hero_poses"), 3)[2] == 0
+    if core_name(core) == "bsnes":
+        return  # its libretro core exposes no VRAM, which `sheet` reads
+    own = [at for direction in range(4) for column in range(3)
+           for at in sheet.shows(sess, ("People1", 2), direction, column)]
+    assert not own, "the hero shows the database's CharSet at %s" % own
 
 
 def test_equipment_and_skills(core):

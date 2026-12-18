@@ -40,9 +40,7 @@ use rm2k_snes_events::codes::{CHANGE_MAP_TILESET, TILE_SUBSTITUTION};
 use rm2k_snes_mapdata::materials::{cell_bytes, BLOCK_BYTES};
 use rm2k_snes_mapdata::vram;
 use std::collections::{BTreeMap, HashMap};
-
-/// The most blocks a map's table takes: Wally's `MAX_BLOCKS`.
-const MAX_BLOCKS: usize = 1024;
+use wally::background::blocks::MAX_BLOCKS;
 
 /// The ChipSets a map's own pages swap in with `ChangeMapTileset`, in the
 /// order they are first met, without the map's own —which 0 also names—
