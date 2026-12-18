@@ -62,9 +62,13 @@ too_many_arguments = "allow"
 needless_range_loop = "allow"
 
 # The profiles live here because Cargo ignores a member's and warns about it.
-# Every project used these four.
+#
+# Thin LTO over several codegen units, and not the fat one over a single one
+# it was until 2026-12-18: that linked `advocate` on one thread, some six
+# minutes of every install, and what came out builds a game in the same time
+# —A Blurred Line's with `NO_CACHE=1`: 250 and 248 s against 251—.
 [profile.release]
 opt-level = 3
-lto = true
-codegen-units = 1
+lto = "thin"
+codegen-units = 16
 strip = true

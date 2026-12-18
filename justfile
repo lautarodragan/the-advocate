@@ -80,7 +80,7 @@ test-game *args:
   just -f test-game/justfile test "$@"
 
 # Every Rust project's tests at once, the whole workspace, in the debug
-# profile: the release one is `lto` and a single codegen unit, and compiling
+# profile: the release one links with thin LTO, and compiling
 # every test binary that way costs more than the tests save. The ones that
 # need a game or a SoundFont fail the same way as in `crate-test` unless
 # `DITTO_CORPUS` and `SOUNDFONT` are set; CI's workflow passes the names of
