@@ -6800,7 +6800,8 @@ fn command(
         // there for certain: see `Landed`. Nor in a parallel page, which does
         // not go on there.
         //
-        // OP_PANORAMA: loops (byte: bit 0 across, bit 1 down), what it
+        // OP_PANORAMA: loops (byte: bit 0 across, bit 1 down; and bit 2 in a
+        // page that jumped there, see `pano_ask` in `pano.s`), what it
         // moves on its own each frame across and down (signed words, 1/32
         // px), which is RM2k's `scroll_amt` and 0 on an axis that does not
         // loop or scroll on its own, and the picture (byte: its record, $FF
@@ -6852,7 +6853,9 @@ fn command(
                     ),
                 );
             }
-            let mut out = vec![OP_PANORAMA, u8::from(lx) | (u8::from(ly) << 1)];
+            let landed = carried.is_some() && map_events.is_some_and(|m| m.jumped);
+            let loops = u8::from(lx) | (u8::from(ly) << 1) | (u8::from(landed) << 2);
+            let mut out = vec![OP_PANORAMA, loops];
             out.extend(step(lx, q(2) != 0, q(3)).to_le_bytes());
             out.extend(step(ly, q(4) != 0, q(5)).to_le_bytes());
             out.push(carried.unwrap_or(KEEP_PANORAMA));
@@ -9347,20 +9350,23 @@ mod tests {
         let night = cmd(CHANGE_PBG, &[0; 6], "ThereByNight");
         let own = cmd(CHANGE_PBG, &[0; 6], "Mine");
         let carried = ["Own", "Mine"];
-        // The record each `OP_PANORAMA` carries: all of them loop nowhere.
+        // The loops' bit 2, as `records` puts it.
+        const THERE: u8 = 0x40;
+        // The record each `OP_PANORAMA` carries, less one that keeps it; none
+        // loops, and the ones after the jump say they are.
         let records = |commands: &[Command]| {
             let (code, losses) = losses_on_a_map_carrying(&game, commands, &carried);
             let code = code.unwrap();
             let found: Vec<u8> = code
                 .windows(7)
-                .filter(|w| w[0] == OP_PANORAMA && w[1..6] == [0; 5])
-                .map(|w| w[6])
+                .filter(|w| w[0] == OP_PANORAMA && w[1] & !4 == 0 && w[2..6] == [0; 4])
+                .map(|w| w[6] | (w[1] << 4))
                 .collect();
             (found, losses.iter().map(|l| l.kind).collect::<Vec<_>>())
         };
         assert_eq!(
             records(&[own.clone(), jump.clone(), night.clone()]),
-            (vec![1, 1], vec![])
+            (vec![1, THERE | 1], vec![])
         );
         // This map's picture is not one of the other's.
         assert_eq!(
@@ -9378,7 +9384,7 @@ mod tests {
                 cmd(COND_END, &[], ""),
                 night.clone(),
             ]),
-            (vec![1, KEEP_PANORAMA], vec!["panorama-not-changed"])
+            (vec![THERE | 1, KEEP_PANORAMA], vec!["panorama-not-changed"])
         );
         // And in an else that jumps there too.
         assert_eq!(
@@ -9391,7 +9397,7 @@ mod tests {
                 at(1, night),
                 cmd(COND_END, &[], ""),
             ]),
-            (vec![1, 1], vec![])
+            (vec![THERE | 1, THERE | 1], vec![])
         );
     }
 

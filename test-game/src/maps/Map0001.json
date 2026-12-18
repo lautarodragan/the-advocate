@@ -2276,15 +2276,18 @@
             {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 304]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 10, "string": "landed-door/landed-lit/landed-mural", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 10, "string": "landed-door/landed-lit/landed-overruled/landed-mural", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 10, "string": "landed-door", "parameters": [0]},
             {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 305]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "landed-lit", "parameters": [1]},
             {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 306]},
             {"code": "END", "indent": 11},
-            {"code": "ShowChoiceOption", "indent": 10, "string": "landed-mural", "parameters": [2]},
+            {"code": "ShowChoiceOption", "indent": 10, "string": "landed-overruled", "parameters": [2]},
             {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 307]},
+            {"code": "END", "indent": 11},
+            {"code": "ShowChoiceOption", "indent": 10, "string": "landed-mural", "parameters": [3]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 308]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "", "parameters": [4]},
             {"code": "END", "indent": 11},
@@ -2301,13 +2304,13 @@
             {"code": "ShowChoiceOption", "indent": 7, "string": "Faces", "parameters": [2]},
             {"code": "ShowChoice", "indent": 8, "string": "faces-everyone/faces-saved/actor-face-changed", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 8, "string": "faces-everyone", "parameters": [0]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 308]},
-            {"code": "END", "indent": 9},
-            {"code": "ShowChoiceOption", "indent": 8, "string": "faces-saved", "parameters": [1]},
             {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 309]},
             {"code": "END", "indent": 9},
-            {"code": "ShowChoiceOption", "indent": 8, "string": "actor-face-changed", "parameters": [2]},
+            {"code": "ShowChoiceOption", "indent": 8, "string": "faces-saved", "parameters": [1]},
             {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 310]},
+            {"code": "END", "indent": 9},
+            {"code": "ShowChoiceOption", "indent": 8, "string": "actor-face-changed", "parameters": [2]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 311]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "", "parameters": [4]},
             {"code": "END", "indent": 9},
@@ -5875,7 +5878,7 @@
           "id": 305,
           "move_type": "stationary",
           "event_commands": [
-            {"code": "ControlSwitches", "parameters": [0, 2240, 2241, 1]},
+            {"code": "ControlSwitches", "parameters": [1, 2240, 2242, 1]},
             {"code": "EraseScreen", "parameters": [-1]},
             {"code": "Teleport", "parameters": [240, 9, 12, 0]},
             {"code": "ChangePBG", "string": "Dawn", "parameters": [0, 0, 0, 0, 0, 0]},
@@ -5887,7 +5890,7 @@
           "id": 306,
           "move_type": "stationary",
           "event_commands": [
-            {"code": "ControlSwitches", "parameters": [0, 2240, 2241, 1]},
+            {"code": "ControlSwitches", "parameters": [1, 2240, 2242, 1]},
             {"code": "Teleport", "parameters": [240, 9, 12, 0]},
             {"code": "ChangePBG", "string": "Dawn", "parameters": [0, 0, 0, 0, 0, 0]},
             {"code": "ControlSwitches", "parameters": [0, 2240, 2240, 0]},
@@ -5900,7 +5903,18 @@
           "id": 307,
           "move_type": "stationary",
           "event_commands": [
-            {"code": "ControlSwitches", "parameters": [0, 2240, 2241, 1]},
+            {"code": "ControlSwitches", "parameters": [1, 2240, 2241, 1]},
+            {"code": "ControlSwitches", "parameters": [0, 2242, 2242, 0]},
+            {"code": "Teleport", "parameters": [240, 9, 12, 0]},
+            {"code": "ChangePBG", "string": "Dawn", "parameters": [0, 0, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2240, 2240, 0]}
+          ]
+        },
+        {
+          "id": 308,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlSwitches", "parameters": [1, 2240, 2242, 1]},
             {"code": "ControlVars", "parameters": [0, 2440, 2441, 0, 0, 0, 0]},
             {"code": "EraseScreen", "parameters": [-1]},
             {"code": "Teleport", "parameters": [230, 14, 12, 0]},
@@ -5910,7 +5924,7 @@
           ]
         },
         {
-          "id": 308,
+          "id": 309,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -5933,7 +5947,7 @@
           ]
         },
         {
-          "id": 309,
+          "id": 310,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -5957,7 +5971,7 @@
           ]
         },
         {
-          "id": 310,
+          "id": 311,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},

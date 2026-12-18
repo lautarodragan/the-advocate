@@ -1,6 +1,6 @@
 # The belvedere's two tile layers, the lookout's: a slab of grass in the
-# night sky. The map is `Map0240.json`, with no event: what changes its sky
-# is the pages that jump to it. See `tests/test_panorama_landed.py`.
+# night sky. The map is `Map0240.json`: what changes its sky is the pages
+# that jump to it, and one of its own, on a switch, keeps it night. See `tests/test_panorama_landed.py`.
 
 # 20x15, 300 tiles per layer
 # The two tile layers, in reading order: one id per tile, 20 per line.

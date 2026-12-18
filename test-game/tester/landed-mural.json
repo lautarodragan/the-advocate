@@ -1,6 +1,6 @@
 {
   "event_commands": [
-    {"code": "ControlSwitches", "parameters": [0, 2240, 2241, 1]},
+    {"code": "ControlSwitches", "parameters": [1, 2240, 2242, 1]},
     {"code": "ControlVars", "parameters": [0, 2440, 2441, 0, 0, 0, 0]},
     {"code": "EraseScreen", "parameters": [-1]},
     {"code": "Teleport", "parameters": [230, 14, 12, 0]},

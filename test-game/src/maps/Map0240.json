@@ -4,5 +4,28 @@
   "height": 15,
   "parallax_flag": true,
   "parallax_name": "Stars",
-  "events": []
+  "events": [
+    {
+      "id": 1,
+      "name": "Night",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2242},
+          "trigger": "parallel",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ChangePBG", "string": "Stars", "parameters": [0, 0, 0, 0, 0, 0]}
+          ]
+        }
+      ]
+    }
+  ]
 }

@@ -313,6 +313,8 @@ pub struct Prepared {
     /// veil only if that panorama goes hidden, and if not it is left out.
     /// See [`pictures::veil_fate`].
     pub own_panorama: bool,
+    /// Whether a page that jumps to the map asks for a panorama there.
+    pub panorama_landed: bool,
     pub request: wally::request::Asked,
 }
 
@@ -990,6 +992,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             big_over_black,
             veil,
             own_panorama,
+            panorama_landed: swapped_on_arrival,
             request,
         })
     })();
@@ -1219,6 +1222,9 @@ pub struct MapInfo {
     /// Whether no panorama of the map is ever seen: a `ChangePBG` there
     /// that keeps the picture loses nothing. See `unseen` in Wally.
     pub panorama_unseen: bool,
+    /// Whether a page that jumps to the map asks for a panorama there: see
+    /// [`crate::landed`].
+    pub panorama_landed: bool,
     pub start: (i64, i64),
     pub cells: Vec<u8>,
     pub blocks: Vec<u8>,
@@ -2157,6 +2163,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         },
         panorama_way: layers.panorama_way.clone(),
         panorama_unseen: layers.panorama_unseen,
+        panorama_landed: p.panorama_landed,
         start,
         cells: cells_list.iter().flat_map(|c| c.to_le_bytes()).collect(),
         blocks,

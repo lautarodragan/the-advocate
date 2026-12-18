@@ -11,19 +11,25 @@ rm2k-snes-convert—. See
 `tasks/a-changepbg-after-a-teleport-keeps-the-picture.md` in the tasks
 repository.
 
-No page of the belvedere's names a picture: what it carries is all the
+No page of the belvedere's names another picture: what it carries is all the
 tester's. The cases:
 
 * **landed-door**, as Ib's doors: the screen erased, the jump, the picture,
   the screen shown. The player never sees the other one;
 * **landed-lit**, with nothing erased: the picture right after the jump, and
   the map's own back ten tenths later, with the screen on;
+* **landed-overruled**, the same on a map whose own parallel page asks for
+  its own picture every tick, as The Frozen World's battle does: the one
+  asked for after the jump is gone a tick later, and it is not uploaded for
+  that tick, which would take the sky off and hold the game twice
+  —`pano_ask` in `pano.s`—;
 * **landed-mural**, the first one to a map that goes painted, whose swap is
   another —`paint_swap`—.
 
 And a map entered again comes back with its own.
 
-Seen red with the tools of before: the three stay on the map's own.
+Seen red with the tools of before: the pictures stay the map's own; and the
+overruled one with `pano_ask` uploading at once: the dawn comes and goes.
 """
 
 from rm2k_snes_harness import golden
@@ -72,6 +78,14 @@ def test_with_the_screen_on_and_back(core):
     sess.until("the map's own back", lambda: sess.switch(BACK), 200)
     assert sess.byte("PANO_IMG") == OWN
     golden("belvedere-stars", settled(sess).image(), core)
+
+
+def test_a_page_of_the_map_s_own_overrules_it(core):
+    sess, _ = landed(core, "landed-overruled", BELVEDERE)
+    for _ in range(20):
+        assert sess.byte("PANO_IMG") == OWN, "the dawn went up to be taken down"
+        sess.advance()
+    golden("belvedere-stars", sess.image(), core)
 
 
 def test_a_painted_map_arrives_with_the_other_painting(core):
