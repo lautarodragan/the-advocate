@@ -11,7 +11,7 @@ use crate::game::{Command, Map, Page};
 use crate::losses::Origin;
 use crate::request::Carried;
 use crate::route;
-use rm2k_rules::picture::Erased;
+use rm2k_rules::picture::Up;
 use rm2k_snes_bytecode::events::{CALL_LEVELS, OP_DONE, OP_ROUTE};
 
 use std::cell::RefCell;
@@ -108,6 +108,9 @@ pub struct MapEvents {
     /// nobody: `Game_Interpreter_Map::OnMapChange` puts 0 in every frame's
     /// event id, which is what `EraseEvent` looks at.
     pub jumped: bool,
+    /// Whether every way to the command being compiled went through that
+    /// jump: see [`Landed`].
+    pub landed: Landed,
     /// Whether the commands are a common event's, pasted into the page that
     /// calls it. In RM2k a common event's frame has no event —
     /// `GetThisEventId` is 0 there— and `EraseEvent` does nothing; the rest
@@ -140,10 +143,10 @@ pub struct MapEvents {
     /// them —see `Request::panoramas`—; empty if it carries none or only
     /// its own. The converter sets it, as it does the substitutions.
     pub panoramas: Rc<Vec<Carried>>,
-    /// The pictures the page erased before the command being compiled, which
-    /// say which of a panorama's drawings a `ChangePBG` shows: see
-    /// [`Carried`].
-    pub erased: Erased,
+    /// The pictures the page put up and took down before the command being
+    /// compiled, which say which of a panorama's drawings a `ChangePBG`
+    /// shows: see [`Carried`].
+    pub up: Up,
     /// The ChipSets the map can be drawn with, in the order the bytecode
     /// numbers them: its own first, then the variants the converter made of
     /// it over its grid —see `Request::tilesets`—; empty if it has none.
@@ -285,17 +288,75 @@ impl Shared {
 /// Every map of the cartridge's [`Shared`], by id: what a page that jumped
 /// to another map names its events against. See [`MapEvents::after_jump`].
 #[derive(Debug, Default)]
-pub struct Atlas(HashMap<i32, Rc<Shared>>);
+pub struct Atlas {
+    shared: HashMap<i32, Rc<Shared>>,
+    /// The panoramas each carries, as [`MapEvents::panoramas`].
+    panoramas: HashMap<i32, Rc<Vec<Carried>>>,
+}
 
 impl Atlas {
     /// The maps as the console loads them: with the events a test adds, so
     /// an id is the index the destination's own pages number it at.
     pub fn new<'m>(maps: impl IntoIterator<Item = &'m Map>) -> Atlas {
-        Atlas(
-            maps.into_iter()
+        Atlas {
+            shared: maps
+                .into_iter()
                 .map(|m| (m.id, Rc::new(Shared::of(m))))
                 .collect(),
-        )
+            panoramas: HashMap::new(),
+        }
+    }
+
+    /// The same, with the panoramas each map carries: `Request::panoramas`.
+    pub fn with_panoramas<'m>(
+        self,
+        panoramas: impl IntoIterator<Item = (&'m i32, &'m Vec<Carried>)>,
+    ) -> Atlas {
+        Atlas {
+            panoramas: panoramas
+                .into_iter()
+                .map(|(&m, list)| (m, Rc::new(list.clone())))
+                .collect(),
+            ..self
+        }
+    }
+}
+
+/// Whether a page that jumped to another map is there for certain, at the
+/// command being looked at: every way to it goes through the jump. The walk
+/// of a page is linear —[`MapEvents::after_jump`] holds for every command
+/// after the jump, one in a branch too—, which is enough for what a wrong
+/// guess only loses; a panorama is a number in the list of the map the page
+/// is on, and on the wrong map it would be another picture. So a jump inside
+/// a branch is certain up to the branch's end, and a `Label`, where a
+/// `JumpToLabel` from before the jump may land, ends it too.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Landed(Option<i32>);
+
+impl Landed {
+    /// A jump by a command at `indent`.
+    pub fn at(indent: i32) -> Landed {
+        Landed(Some(indent))
+    }
+
+    /// The page goes through a command: its code and its indent.
+    pub fn passes(&mut self, code: i32, indent: i32) {
+        if self
+            .0
+            .is_some_and(|at| indent < at || (code == LABEL && at >= 0))
+        {
+            self.0 = None;
+        }
+    }
+
+    /// The same for a body pasted there, whose indents start again at 0 and
+    /// whose labels only its own jumps reach: under all of it, at -1.
+    pub fn pasted(self) -> Landed {
+        Landed(self.0.map(|_| -1))
+    }
+
+    pub fn certain(self) -> bool {
+        self.0.is_some()
     }
 }
 
@@ -316,12 +377,13 @@ impl MapEvents {
             map_id: map.id,
             substitutions,
             jumped: false,
+            landed: Landed::default(),
             in_common: false,
             stack: true,
             table,
             page_calls: Rc::new(RefCell::new(Vec::new())),
             panoramas: Rc::new(Vec::new()),
-            erased: Erased::default(),
+            up: Up::default(),
             tilesets: Rc::new(Vec::new()),
             faceless: false,
         }
@@ -392,6 +454,7 @@ impl MapEvents {
             owner: Some(event),
             in_common: false,
             faceless: false,
+            landed: self.landed.pasted(),
             ..self.clone()
         }
     }
@@ -406,6 +469,7 @@ impl MapEvents {
     pub fn in_a_common(&self) -> MapEvents {
         MapEvents {
             in_common: true,
+            landed: self.landed.pasted(),
             ..self.clone()
         }
     }
@@ -434,7 +498,10 @@ impl MapEvents {
     /// same frame, on this map, until it waits or ends, and the new map's
     /// load ends it —`op_teleport` in the runtime—. For it the event ids are
     /// right as they are, and the rest of this is only cautious.
-    pub fn after_jump(&self, to: Option<i32>) -> MapEvents {
+    ///
+    /// `indent` is the jump's. The panoramas are the destination's too, and
+    /// the pictures the page changed before the jump were this map's.
+    pub fn after_jump(&self, to: Option<i32>, indent: i32) -> MapEvents {
         let mut out = MapEvents {
             watched: None,
             substitutions: None,
@@ -443,8 +510,12 @@ impl MapEvents {
         };
         if self.stack {
             out.shared = to
-                .and_then(|m| self.atlas.0.get(&m).cloned())
+                .and_then(|m| self.atlas.shared.get(&m).cloned())
                 .unwrap_or_default();
+            out.panoramas = to
+                .and_then(|m| self.atlas.panoramas.get(&m).cloned())
+                .unwrap_or_default();
+            out.land(indent);
             out.owner = None;
             // No map is numbered 0 in RM2k: from a map not known, a jump to
             // any one is a jump.
@@ -457,6 +528,17 @@ impl MapEvents {
     /// [`MapEvents::after_jump`].
     pub fn known(&self) -> bool {
         self.shared.known
+    }
+
+    /// A jump by a command at `indent`, to the map it is already numbered
+    /// against: the page is there for certain, and the pictures it changed
+    /// before were another map's, or this one's before it loaded. Nothing in
+    /// a parallel page, which does not go on there.
+    pub fn land(&mut self, indent: i32) {
+        if self.stack {
+            self.up = Up::default();
+            self.landed = Landed::at(indent);
+        }
     }
 
     /// Each event's RM2k id, by its index in the ROM's table; None on a map

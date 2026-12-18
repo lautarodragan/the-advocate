@@ -52,6 +52,11 @@ pub struct MapPicture {
     /// in the request when it is the game's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<PathBuf>,
+    /// Not the map's own under its number but another one the game puts in
+    /// its place: drawn only into the panoramas a `ChangePBG` asks for with
+    /// it up, [`crate::layers::Extra::instead`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub replaces: bool,
 }
 
 /// RM2k's screen: a map no bigger than it is never scrolled.
@@ -140,7 +145,8 @@ fn covered(p: &MapPicture, art: &Picture, map: (usize, usize)) -> Vec<(usize, us
 
 /// Draws the map's pictures into `layers` and `panorama`, and into the
 /// others a `ChangePBG` swaps it for, but the ones the page that asks for it
-/// erased before —[`crate::layers::Extra::without`]—: RM2k draws what is up
+/// erased before —[`crate::layers::Extra::without`]— or put another in the
+/// place of —[`crate::layers::Extra::instead`]—: RM2k draws what is up
 /// over whichever is there. What is in front of the hero in one of those
 /// goes to its `front`. Answers, for a
 /// panorama fixed to the map, which of the map's pixels an opaque one
@@ -160,11 +166,18 @@ pub fn compose(
     let mut panorama = panorama.filter(|p| fixed_to_map(p, map));
     let mut front = vec![false; map.0 * map.1];
     if let Some(pano) = panorama.as_deref_mut() {
-        for extra in pano.extras.iter_mut().filter(|e| !e.without.is_empty()) {
+        for extra in pano.extras.iter_mut().filter(|e| e.has_its_own()) {
             extra.front = Some(front.clone());
         }
     }
     for p in pictures {
+        // One in another's place is drawn into what asks for it and no more.
+        let wanted = panorama
+            .as_deref()
+            .is_some_and(|pano| pano.extras.iter().any(|e| e.draws(p)));
+        if p.replaces && !wanted {
+            continue;
+        }
         let path = p
             .path
             .clone()
@@ -196,11 +209,13 @@ pub fn compose(
                             blend(&mut whole.rgba[k..k + 4], px, a);
                         }
                     };
-                    put(&mut pano.whole);
                     let hides = opaque && px[3] == 255;
-                    front[y * map.0 + x] |= hides;
+                    if !p.replaces {
+                        put(&mut pano.whole);
+                        front[y * map.0 + x] |= hides;
+                    }
                     for e in &mut pano.extras {
-                        if !e.without.contains(&p.number) {
+                        if e.draws(p) {
                             put(&mut e.whole);
                             if let Some(own) = e.front.as_mut() {
                                 own[y * map.0 + x] |= hides;

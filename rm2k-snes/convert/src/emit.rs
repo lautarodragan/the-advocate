@@ -152,8 +152,9 @@ pub fn sprite(s: &answer::Sprite, tiles: Vec<u8>, banks: Vec<request::Bank>) -> 
 
 /// The panorama as the emission takes it: what Wally answered, with its
 /// tiles and each other image's, which its answer names as files, as their
-/// bytes —`tiles`, the map's first—.
-fn panorama(p: &answer::Panorama, tiles: &[Vec<u8>]) -> request::Panorama {
+/// bytes —`tiles`, the map's first—; and whether the pages that jump to the
+/// map ask for one.
+fn panorama(p: &answer::Panorama, tiles: &[Vec<u8>], landed: bool) -> request::Panorama {
     let pair = |(a, b): (usize, usize)| [a as i64, b as i64];
     request::Panorama {
         name: p.name.clone(),
@@ -186,6 +187,7 @@ fn panorama(p: &answer::Panorama, tiles: &[Vec<u8>]) -> request::Panorama {
         none_first: p.none_first,
         veil: p.veil,
         holed: p.holed,
+        landed: landed && !p.images.is_empty(),
         veil_bg3: p.veil_bg3.as_ref().map(|v| request::VeilBg3 {
             tiles: tiles[1 + p.images.len()].clone(),
             tilemap: v.tilemap.clone(),
@@ -234,7 +236,10 @@ pub fn map_record(m: &MapInfo, access: u8) -> Result<request::Map> {
         layout: m.layout_name.clone(),
         tiles: m.tile_data.clone(),
         bpp: m.bpp as usize,
-        panorama: m.panorama.as_ref().map(|p| panorama(p, &m.panorama_tiles)),
+        panorama: m
+            .panorama
+            .as_ref()
+            .map(|p| panorama(p, &m.panorama_tiles, m.panorama_landed)),
         cgram: m.cgram.clone(),
         above_tiles: m.above_tiles.clone(),
         above_cgram: m.above_cgram.clone(),

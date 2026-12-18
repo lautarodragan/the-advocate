@@ -49,6 +49,12 @@ PANO_ON: .res $EA            ; 0, or the mode the map shows its panorama in
 ; `LZ2_BUFFER` instead of uploading it row by row. A word: `pano_fill`
 ; reads it with A at sixteen bits.
 PANO_LIVE: .res 2
+.ifdef landed_panoramas
+; The ticks the picture a page that jumped here asked for still waits, 0 if
+; none does, and which it is: see `pano_ask`.
+PANO_LATE: .res 1
+PANO_LATE_IMG: .res 1
+.endif
 .popseg
 PANO_WAS1  = PANO_ON + $01            ; whether the PPU is in mode 1 because of one
 PANO_ENT   = PANO_ON + $02            ; the map's record, an offset into pano_table
@@ -161,6 +167,10 @@ not_painted:
     rtl
 on:
     pla
+.ifdef landed_panoramas
+    sta f:PANO_T                ; its bit 2, for `pano_ask`
+    and #<~PANO_LANDED
+.endif
     sta f:PANO_FLAGS
     ; Someone else's `ChangePBG` is what a pure parallel sets: it owes it
     ; its run, to set its own back. Not the pure one's own, which would
@@ -185,10 +195,66 @@ own:
     lda [code_ptr], y
     iny
     phy
+.ifdef landed_panoramas
+    jsl f:pano_ask
+.else
     jsl f:pano_image
+.endif
     ply
     rtl
 .endproc
+
+.ifdef landed_panoramas
+; The picture in A, from `pano_change`, which left the loops in PANO_T: in a
+; cartridge with a page that asks for one after jumping to the map. **With
+; the screen on, that page's waits for the next tick's pages**, and one they
+; ask for goes in its place: the destination's own parallel page may name
+; another every frame. The Frozen World's battle does, by the party's
+; switches, a tick after the encounter names its own; RM2k shows the first
+; for a frame, and here each one is the layer off for some vblanks and the
+; main loop held fifteen frames, see `pano_live`. Behind the black it goes up
+; at once, as any other. A8, I16.
+PANO_LANDED = 4                 ; the bit of `OP_PANORAMA`'s loops
+.proc pano_ask
+.a8
+.i16
+    cmp #PANO_KEEP_IMAGE
+    beq kept
+    pha
+    lda f:PANO_T
+    and #PANO_LANDED
+    beq now
+    lda f:brightness
+    beq now
+    pla
+    sta f:PANO_LATE_IMG
+    lda #2                      ; this tick's `pano_late` and the next one's
+    sta f:PANO_LATE
+kept:
+    rtl
+now:
+    lda #0
+    sta f:PANO_LATE             ; the one waiting, if any, will not be seen
+    pla
+    jml f:pano_image
+.endproc
+
+; The one waiting, from `pano_tick`, which runs after each tick's pages. A8,
+; I16.
+.proc pano_late
+.a8
+.i16
+    lda f:PANO_LATE
+    beq none
+    dec a
+    sta f:PANO_LATE
+    bne none
+    lda f:PANO_LATE_IMG
+    jsl f:pano_image
+none:
+    rts
+.endproc
+.endif
 
 ; Looks the map being entered up in `pano_table`, with `map_current` set: its
 ; record, and what scrolls on its own back to zero, which is what entering a
@@ -243,6 +309,10 @@ found:
     lda #0
     sta f:PANO_COLV
     sta f:PANO_ROWV
+.ifdef landed_panoramas
+    sta f:PANO_LATE             ; and PANO_LATE_IMG: none waits on a new map
+    .assert PANO_LATE_IMG = PANO_LATE + 1, error, "pano_find clears both as a word"
+.endif
     sep #$20
 .a8
     lda f:PANO_KEEP
@@ -719,6 +789,9 @@ not_yet:
     bne on
     rtl
 on:
+.ifdef landed_panoramas
+    jsr pano_late
+.endif
     php
     phb
     lda #$7E

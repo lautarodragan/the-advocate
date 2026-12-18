@@ -663,7 +663,7 @@ pub(crate) fn prepare(game: &Game, request: &Request) -> Result<Prepared> {
         .iter()
         .map(|m| with_test_event(m.clone(), request, game))
         .collect();
-    let atlas = Rc::new(Atlas::new(&loaded));
+    let atlas = Rc::new(Atlas::new(&loaded).with_panoramas(&request.panoramas));
     Ok((
         indices,
         associations,

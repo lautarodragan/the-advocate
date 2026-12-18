@@ -357,7 +357,8 @@ bytecode! {
     /// `ChangePBG`: how the map's panorama loops —bit 0 across, bit 1
     /// down— and how far it moves on its own each frame on each axis, in
     /// 1/32 px; and `image`, the picture it swaps in, by its place in the
-    /// map's `pano_table` records, or $FF to keep the one there is. See
+    /// map's `pano_table` records, or $FF to keep the one there is. Bit 2 of
+    /// `loops` says the page jumped to the map it asks this of. See
     /// `op_panorama` in `interpreter_map.s` and `pano_change` in `pano.s`.
     OP_PANORAMA = 0x46 (loops: byte, across: word, down: word, image: byte);
 

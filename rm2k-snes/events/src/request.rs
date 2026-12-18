@@ -17,6 +17,7 @@ use crate::registry::PictureKey;
 use serde::de::{Deserializer, MapAccess, Visitor};
 use serde::ser::{SerializeMap, Serializer};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::marker::PhantomData;
 
 /// A panorama a map carries, which a `ChangePBG` can ask for by its name:
@@ -30,6 +31,10 @@ pub struct Carried {
     /// before. A name can come more than once, with other pictures off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub without: Vec<i32>,
+    /// And the ones drawn into it in the place of the map's, by their
+    /// number: the page put them up before it asks for it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub instead: BTreeMap<i32, String>,
 }
 
 /// A request, for `scan` or for `compile`: one type, because most of it is
