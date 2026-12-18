@@ -120,22 +120,23 @@ def test_the_boxes_of_a_battle_with_their_faces(core):
     golden("battle-face-cleared", sess.image(), core)
 
 
+def written(sess):
+    """The columns the box's lines start at, and what they say, in one."""
+    rows = [r for r in lines(sess, engine.BA_PAGE_MSG_ROW0, 4) if r]
+    return {len(r) - len(r.lstrip()) for r in rows}, " ".join(
+        " ".join(rows).split())
+
+
 def test_the_text_starts_past_the_face_and_fits_beside_it(core):
     """Nine cells in with the face on the left, the box's first column with
     it on the right or with none; every line whole."""
     sess, f = the_council(core)
-
-    def columns():
-        rows = [r for r in lines(sess, engine.BA_PAGE_MSG_ROW0, 4) if r]
-        return {len(r) - len(r.lstrip()) for r in rows}, " ".join(
-            " ".join(rows).split())
-
     first = engine.BA_PAGE_MSG_COL
-    assert columns() == (
+    assert written(sess) == (
         {first + engine.MSG_FACE_TEXT_X // 8},
         "Seven of us speak, with our faces on.")
     next_box(sess, f)
-    assert columns() == (
+    assert written(sess) == (
         {first}, "On the right, mirrored: the line stops before it, and the "
         "rest goes under.")
 
@@ -219,6 +220,10 @@ def test_the_battle_ends_without_the_face_and_the_map_has_it(core):
         next_box(sess, f)
     a_turn(sess, f)
     until_the_box(sess, f)
+    # With a wait and a colour in the middle, which the battle's box does not
+    # do: until 2026-12-18 each was drawn as two letters, and the line ended
+    # two short.
+    assert written(sess)[1] == "That is all. Go back to your map."
     f.play_frames()
     until_up(sess)
     assert not f.is_open()

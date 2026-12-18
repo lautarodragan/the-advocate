@@ -59,7 +59,7 @@
     ]},
     {"id": 3, "condition": {"flags": {"turn": true}, "turn_a": 0, "turn_b": 2}, "event_commands": [
       {"code": "ChangeFaceGraphic", "string": "Actor1", "parameters": [3, 0, 0]},
-      {"code": "ShowMessage", "string": "That is all. Go back to your map.", "parameters": []},
+      {"code": "ShowMessage", "string": "That is all.\\. Go \\c[2]back\\c[0] to your map.", "parameters": []},
       {"code": "TerminateBattle", "string": "", "parameters": []}
     ]}
   ]}
