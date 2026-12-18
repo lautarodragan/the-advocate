@@ -392,7 +392,8 @@ fn body_of(
     };
     let mut pictures = s
         .pictures
-        .of_set(s.sets.get(&(false, number)).copied(), commands);
+        .of_set(s.sets.get(&(false, number)).copied(), commands)
+        .of_common(number);
     let mut ctx = Ctx {
         game: s.game,
         indices: s.indices,
@@ -752,7 +753,7 @@ pub fn parallel_commons(
             Some(code)
         } else {
             let set = s.sets.get(&(true, number)).copied();
-            let mut pictures = s.pictures.of_set(set, &c.commands);
+            let mut pictures = s.pictures.of_set(set, &c.commands).of_common(number);
             songs.loose = Some(Vec::new());
             let mut ctx = Ctx {
                 game: s.game,

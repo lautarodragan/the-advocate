@@ -540,6 +540,10 @@ pub struct BigLayer {
     pub half: [i64; 2],
     pub under: Option<String>,
     pub keeps_objects: bool,
+    /// Of one with pieces over it, the palettes it was given, from the
+    /// layer's first, and the tiles it takes with them: see
+    /// [`crate::pieces`].
+    pub pieces: Option<(usize, usize)>,
 }
 
 impl BigLayer {
@@ -563,6 +567,9 @@ impl BigLayer {
             // Zounds' skill list, under the frame its holes clip it with.
             over_panorama: self.under.is_some(),
             keeps_objects: self.keeps_objects,
+            pieces: self
+                .pieces
+                .map(|(palettes, tiles)| request::WithPieces { palettes, tiles }),
         }
     }
 }
@@ -693,6 +700,7 @@ pub fn big_for_map(
                 ],
                 under: panorama.map(|p| p.to_string_lossy().into_owned()),
                 keeps_objects: false,
+                pieces: None,
             },
         });
     }
@@ -1421,7 +1429,10 @@ pub const BIG_KEEP_TILES: i64 = 768;
 pub fn keep_objects(layers: &mut [BigLayer]) {
     let mut past = Vec::new();
     for layer in layers.iter_mut() {
-        let tiles = layer.drawn.tile_count as i64;
+        let tiles = match layer.pieces {
+            Some((_, tiles)) => tiles as i64,
+            None => layer.drawn.tile_count as i64,
+        };
         if layer.drawn.mode7.is_some() {
             continue;
         }
@@ -3076,6 +3087,7 @@ mod tests {
             half: [8, 8],
             under: None,
             keeps_objects: false,
+            pieces: None,
         };
         let still = [Big {
             key: key("Photo"),
@@ -3144,6 +3156,7 @@ mod tests {
             half: [8, 8],
             under: None,
             keeps_objects: false,
+            pieces: None,
         };
         let mut layers = [
             layer(331, false),

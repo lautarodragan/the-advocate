@@ -242,6 +242,76 @@ impl Layer {
     }
 }
 
+/// A picture of a [`Pieces`]: its file, and its centre on RM2k's screen. At
+/// its size, opaque and untoned: the caller asks for no other.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Over {
+    pub file: PathBuf,
+    pub use_transparent_color: bool,
+    pub x: i64,
+    pub y: i64,
+}
+
+/// A backdrop with pieces over it, in one layer: see [`crate::pieces`].
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Pieces {
+    /// The one that covers the screen, and the ones always over it, in the
+    /// order they are drawn.
+    pub backdrop: Vec<Over>,
+    /// The pieces, by number: of each number one is up at a time.
+    pub numbers: Vec<Vec<Over>>,
+    pub rm_screen: (i64, i64),
+    pub screen: (i64, i64),
+    /// The layer's palettes, the first of them, and its tiles: what the
+    /// backdrop and the pieces share out.
+    pub palettes: usize,
+    pub first_palette: usize,
+    pub tiles: usize,
+}
+
+/// What `pieces` answers.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum PiecesAnswer {
+    Drawn(Box<Arranged>),
+    /// Why they cannot be drawn together, for the caller's log.
+    Refused(String),
+}
+
+/// The backdrop's layer, how many palettes it was given, how many tiles it
+/// and the largest piece of each number take, and the pieces.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Arranged {
+    pub backdrop: Layer,
+    pub palettes: usize,
+    pub tiles: usize,
+    pub numbers: Vec<Number>,
+}
+
+/// A number's room in the layer, in cells, tiles and palette; how many
+/// pixels its pieces were moved to the grid; and the pieces.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Number {
+    pub column: usize,
+    pub row: usize,
+    pub columns: usize,
+    pub rows: usize,
+    pub first_tile: usize,
+    pub palette: usize,
+    pub moved: (i64, i64),
+    pub pieces: Vec<Piece>,
+}
+
+/// A piece: its tiles, which go from its number's first; a tilemap entry
+/// per cell of its number's, row by row, which name them there; and its
+/// sixteen colours.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Piece {
+    #[serde(with = "hex")]
+    pub tiles: Vec<u8>,
+    pub cells: Vec<u16>,
+    pub palette: Vec<Color>,
+}
+
 /// Bytes as lowercase hex, which is how a cartridge's requests carry them.
 mod hex {
     use serde::{de::Error, Deserialize, Deserializer, Serializer};

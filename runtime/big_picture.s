@@ -1202,6 +1202,11 @@ BIG_COVER:   .res 1
 ; With BIG_SPRITES_MOVED, the tile the pictures were moved down from: what
 ; was there is in object tile 0.
 BIG_SHIFT:   .res 2
+.ifdef BIG_PIECE_COUNT
+; The bytes of BIG_PAL that are the picture's: the rest are the pieces' over
+; it, which its tone does not touch. See `big_piece`.
+BIG_OWN:     .res 2
+.endif
 .popseg
 ; `big_slide`'s half width for a layer that does not slide: `BIG_STILL` in
 ; rm2k-snes-mapdata.
@@ -1468,6 +1473,153 @@ sum:
     rtl
 .endproc
 
+; --- the pieces ----------------------------------------------------------------
+;
+; **A big picture can have others over it, in its own layer**, since
+; 2026-12-18: the pieces of `big_pieces`, each the cells it covers whole,
+; what its backdrop has there included, in a palette and tiles of its
+; number's. Which common events are drawn that way, and how they share the
+; layer out, is the converter's: rm2k-snes/convert/src/pieces.rs. A menu
+; that lists what is held, a picture an item.
+;
+; A piece is written over its backdrop in the black that one went up in: a
+; page shows them all in the same tick, and the vblank turns the screen on
+; after it. One shown later takes the screen off for what is left of the
+; frame. Nothing is kept of them: the backdrop erased takes the layer down
+; with all of it, and one that another big picture covered comes back
+; without its pieces.
+.ifdef BIG_PIECE_COUNT
+; An entry of `big_pieces`: see `big_pieces_section` in rm2k-snes-mapdata.
+PE_TILES   = 0                  ; long: the tiles, raw
+PE_CELLS   = 3                  ; long: its sixteen colours, and its cells
+PE_BYTES   = 6                  ; word: the tiles' bytes
+PE_AT      = 8                  ; word: where they go, from BIG_TILES
+PE_CELL    = 10                 ; word: its first cell, from BIG_VRAM_MAP
+PE_ROW     = 12                 ; byte: the bytes of a row of its cells
+PE_ROWS    = 13                 ; byte: and its rows
+PE_COLORS  = 14                 ; byte: where its colours go, from BIG_PAL
+PE_BIG     = 15                 ; byte: the picture it is over
+.assert BIG_PIECE_ENTRY = 16, error, "big_piece multiplies by sixteen"
+.assert ^BIG_PAL = $7F, error, "big_piece writes the palette in bank $7F"
+
+; `OP_BIG_PIECE`: the piece, a word. Enters with Y on it and leaves it past.
+; If its backdrop is not the one up —covered by a higher one, or never
+; shown—, nothing.
+.proc big_piece
+.a8
+.i16
+    rep #$20
+.a16
+    lda [code_ptr], y
+    iny
+    iny
+    phy
+    asl a
+    asl a
+    asl a
+    asl a
+    tax
+    sep #$20
+.a8
+    lda f:BIG_FLAGS
+    lsr a                       ; BIG_ON
+    bcc done
+    lda f:big_pieces + PE_BIG, x
+    cmp f:BIG_IMG
+    beq up
+done:
+    ply
+    rtl
+up:
+    lda #$80
+    sta INIDISP                 ; as `big_load`: the next vblank puts it back
+    sta VMAIN
+    ; Its tiles, to its number's room.
+    lda #$01
+    sta DMAP0
+    lda #$18
+    sta BBAD0
+    lda f:big_pieces + PE_TILES + 2, x
+    sta A1B0
+    rep #$20
+.a16
+    lda f:big_pieces + PE_TILES, x
+    sta A1T0L
+    lda f:big_pieces + PE_BYTES, x
+    sta DAS0L
+    lda f:big_pieces + PE_AT, x
+    clc
+    adc f:BIG_TILES
+    sta VMADDL
+    sep #$20
+.a8
+    lda #$01
+    sta MDMAEN
+    ; Its colours, to its palette of BIG_PAL, which the vblank uploads whole.
+    stz DMAP0
+    lda #<WMDATA
+    sta BBAD0
+    lda f:big_pieces + PE_CELLS + 2, x
+    sta A1B0
+    rep #$20
+.a16
+    lda f:big_pieces + PE_CELLS, x
+    sta A1T0L
+    lda #32
+    sta DAS0L
+    lda f:big_pieces + PE_COLORS, x
+    and #$00FF
+    clc
+    adc #.loword(BIG_PAL)
+    sta WMADDL
+    sep #$20
+.a8
+    lda #$01
+    sta WMADDH                  ; bank $7F
+    sta MDMAEN
+    lda f:BIG_FLAGS
+    ora #BIG_PENDING
+    sta f:BIG_FLAGS
+    ; And its cells, a row at a time, from where the colours end.
+    lda #$01
+    sta DMAP0
+    lda #$18
+    sta BBAD0
+    lda f:big_pieces + PE_ROWS, x
+    tay
+    rep #$20
+.a16
+    tya
+    and #$00FF
+    tay
+    lda f:big_pieces + PE_CELL, x
+    clc
+    adc #BIG_VRAM_MAP
+row:
+.a16
+    sta VMADDL
+    pha
+    lda f:big_pieces + PE_ROW, x
+    and #$00FF
+    sta DAS0L
+    sep #$20
+.a8
+    lda #$01
+    sta MDMAEN
+    rep #$20
+.a16
+    pla
+    clc
+    adc #32                     ; the next row of the tilemap
+    dey
+    bne row
+    sep #$20
+.a8
+    ply
+    rtl
+.endproc
+.endif
+
 ; --- what a big picture leaves of the sprites --------------------------------
 ;
 ; See BIG_KEEPS at the top of this file. In FAR4, entered with `jsl` from
@@ -1498,6 +1650,20 @@ PIC_ENTRY_NUMBER = 14
 .a8
 .i16
     php
+.ifdef BIG_PIECE_COUNT
+    phx
+    rep #$20
+.a16
+    lda f:BIG_IMG
+    and #$00FF
+    asl a
+    tax
+    lda f:big_own_colors, x
+    sta f:BIG_OWN
+    sep #$20
+.a8
+    plx
+.endif
     lda f:BIG_FLAGS
     lsr a
     bcs up                      ; another layer was up: as it left them

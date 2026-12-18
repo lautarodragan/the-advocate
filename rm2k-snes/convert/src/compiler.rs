@@ -202,6 +202,9 @@ pub struct Compiler<'a> {
     /// The sets of the common events' small pictures, by their index: see
     /// [`crate::common_pictures`]. Empty in a cartridge without them.
     pub common_sets: Vec<request::CommonSet>,
+    /// The common events drawn as one big picture with pieces over it: see
+    /// [`crate::pieces`]. Empty in a cartridge without them.
+    pub common_pieces: Vec<request::PieceSet>,
 }
 
 /// The tiles of `ShowWindow`'s pattern: a 32x32 square in 8x8 cells. The
@@ -244,6 +247,7 @@ impl<'a> Compiler<'a> {
             common_pages: None,
             common_pictures: Vec::new(),
             common_sets: Vec::new(),
+            common_pieces: Vec::new(),
         })
     }
 
@@ -293,6 +297,7 @@ impl<'a> Compiler<'a> {
             common_pages: self.common_pages.clone(),
             common_pictures: self.common_pictures.clone(),
             common_sets: self.common_sets.clone(),
+            common_pieces: self.common_pieces.clone(),
             systems: self.systems.clone(),
             // The pictures' sizes, by which the compiler settles a picture
             // that grows as the converter's `Game` settled it.

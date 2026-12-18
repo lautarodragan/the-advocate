@@ -631,6 +631,14 @@ bytecode! {
     /// is nothing. See `page_by_number` in the runtime's `common_events.s`.
     OP_CALL_BY = 0x6A (event: word, page: word, length: count byte)
         repeated runs (id: word, index: byte, count: byte);
+
+    /// A piece over the big picture that is up: the entry `piece` of
+    /// `big_pieces`, whose tiles, colours and cells go into the background
+    /// layer, over its backdrop's, with the screen off. A number's pieces
+    /// cover the same cells, so one takes the place of the one before. If
+    /// its backdrop is not the one up, nothing. Taking the backdrop down
+    /// takes them all. See `big_piece` in the runtime's `big_picture.s`.
+    OP_BIG_PIECE = 0x6B (piece: word);
 }
 
 /// Or'ed into `OP_ROUTE`'s frequency: the route repeats, lap after lap,

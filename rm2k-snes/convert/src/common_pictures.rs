@@ -26,8 +26,10 @@ use crate::game::Game;
 use crate::pictures::{self, SLOTS};
 use rm2k_project::outln;
 use rm2k_snes_events::answer::Scan;
+use rm2k_snes_events::codes::SHOW_PICTURE;
 use rm2k_snes_events::request::{self, CommonPlane, Picture, Place};
 use rm2k_snes_mapdata::request::CommonSet;
+use std::collections::BTreeSet;
 
 /// The bit of an image that names an entry of the common table, and how
 /// many entries it can name: $FF is the runtime's `PIC_NONE`.
@@ -59,12 +61,35 @@ pub struct CommonPictures {
 /// pass them is left out, as the log says. Zounds' pick-axe is 104 of them
 /// —a digit is a picture under each of its numbers—, and first by number it
 /// took the room the notebook needed.
-pub fn sets(game: &Game, scan: &Scan) -> Result<CommonPictures> {
+///
+/// `in_the_layer` are the common events whose pictures are all in the
+/// background layer, as [`crate::pieces`] draws them: what only they show
+/// is in no set.
+pub fn sets(game: &Game, scan: &Scan, in_the_layer: &BTreeSet<i32>) -> Result<CommonPictures> {
     let mut cuts = Vec::new();
     for set in &scan.common_sets {
         let names = set.commons.iter().map(i32::to_string).collect::<Vec<_>>();
         let whose = format!("common events {}", names.join(", "));
-        let keys = pictures::keys(&set.pictures);
+        let rest: Vec<i32> = set
+            .commons
+            .iter()
+            .copied()
+            .filter(|n| !in_the_layer.contains(n))
+            .collect();
+        let mut keys = pictures::keys(&set.pictures);
+        if rest.is_empty() {
+            continue;
+        }
+        if rest.len() < set.commons.len() {
+            let shown: BTreeSet<(i32, &str)> = rest
+                .iter()
+                .filter_map(|n| game.db.common_events.get(n))
+                .flatten()
+                .filter(|c| c.code == SHOW_PICTURE)
+                .map(|c| (c.parameters[0], c.string.as_str()))
+                .collect();
+            keys.retain(|k| shown.contains(&(k.number, k.name.as_str())));
+        }
         let tinted = &set.tinted;
         if let Some(cut) = pictures::for_map(
             &game.game_dir,

@@ -82,6 +82,10 @@ pub struct Asked {
     /// Each set of the common table kept, by its index.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub common_sets: Vec<CommonSet>,
+    /// The common events whose pictures are one big one with pieces over
+    /// it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub common_pieces: Vec<PieceSet>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub systems: Vec<String>,
     /// The size of each picture file of the game's, `(name, width,
@@ -175,6 +179,20 @@ pub struct CommonPages {
 pub struct CommonSet {
     pub parallel: bool,
     pub commons: Vec<i32>,
+}
+
+/// The pictures of common event `common`, which the console draws in the
+/// background layer together: the backdrop, as the big picture `image`; the
+/// ones drawn into it when the cartridge was built; and the pieces it puts
+/// over it, each with its entry of the cartridge's table. See
+/// `OP_BIG_PIECE`, and `pieces` in rm2k-snes-convert.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PieceSet {
+    pub common: i32,
+    pub backdrop: PictureKey,
+    pub image: u8,
+    pub drawn: Vec<PictureKey>,
+    pub pieces: Vec<(PictureKey, u16)>,
 }
 
 /// A `TileSubstitution` as the map's blocks translate it: see

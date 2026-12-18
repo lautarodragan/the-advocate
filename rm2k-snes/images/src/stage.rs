@@ -1,6 +1,7 @@
-//! The pictures as a stage of a converter: what each of the six commands
-//! answers. The converter calls the six as functions —`fullscreen`,
-//! `picture`, `background`, `backdrops`, `battlers` and `animations`—.
+//! The pictures as a stage of a converter: what each of the seven commands
+//! answers. The converter calls the seven as functions —`fullscreen`,
+//! `picture`, `background`, `pieces`, `backdrops`, `battlers` and
+//! `animations`—.
 //! Until 2026-11-27 a binary was a `main` over the last three, which a
 //! game's tests asked; it went when they stopped.
 //!
@@ -11,9 +12,10 @@
 
 use crate::fail::{Bad, Result};
 use crate::request::{
-    Animations, BackdropAnswer, Backdrops, Background, Battlers, Fullscreen, Layer, ShowPicture,
+    Animations, BackdropAnswer, Backdrops, Background, Battlers, Fullscreen, Layer, Over, Pieces,
+    PiecesAnswer, ShowPicture,
 };
-use crate::{animation, background, fullscreen, mode7, scene, show_picture};
+use crate::{animation, background, fullscreen, mode7, pieces, scene, show_picture};
 use ditto::dump::Dump;
 use ditto::schema::Animation;
 use rm2k_render::{battle, picture, show_picture as rm2k_picture};
@@ -83,6 +85,7 @@ pub fn background(r: &Background) -> Result<Option<Layer>> {
         first_palette: r.first_palette,
         tiles: r.tiles,
         rows: r.rows,
+        distance: adeleine::luma_distance,
     };
     let layer = background::convert(&drawn, x, y, screens, r.zoom, r.crop, r.for_console, room)?;
     Ok(layer.map(|l| {
@@ -95,6 +98,41 @@ pub fn background(r: &Background) -> Result<Option<Layer>> {
         };
         Layer::of(l, texture)
     }))
+}
+
+/// `pieces`: a big picture with others over it, in one layer, or why not.
+pub fn pieces(r: &Pieces) -> Result<PiecesAnswer> {
+    let read = |over: &Over| -> Result<pieces::Placed> {
+        Ok(pieces::Placed {
+            picture: rm2k_picture::picture(
+                &picture::read_unkeyed(&over.file)?,
+                &picture::read_rm2k(&over.file)?,
+                over.use_transparent_color,
+                0,
+            ),
+            x: over.x,
+            y: over.y,
+        })
+    };
+    let backdrop = r.backdrop.iter().map(read).collect::<Result<Vec<_>>>()?;
+    let numbers = r
+        .numbers
+        .iter()
+        .map(|n| n.iter().map(read).collect::<Result<Vec<_>>>())
+        .collect::<Result<Vec<_>>>()?;
+    pieces::arrange(
+        &backdrop,
+        &numbers,
+        show_picture::Screens {
+            rm: r.rm_screen,
+            console: r.screen,
+        },
+        pieces::Grant {
+            palettes: r.palettes,
+            first_palette: r.first_palette,
+            tiles: r.tiles,
+        },
+    )
 }
 
 /// `backdrops`: battle backdrops, in quality and in the light fallback.

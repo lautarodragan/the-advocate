@@ -323,7 +323,11 @@ copy:
     lda pal_buf, x
     sta f:BIG_PAL, x
     inx
+.ifdef BIG_PIECE_COUNT
+    cpx BIG_OWN                 ; its own: the pieces over it keep theirs
+.else
     cpx #BIG_PALETTES * 32
+.endif
     bne copy
     lda f:BIG_FLAGS
     ora #BIG_PENDING
