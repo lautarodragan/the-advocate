@@ -77,7 +77,9 @@ while another one fades. And the mural, 28x20 of the ChipSet's empty tile
 over a panorama of its size, so the painting is the map, whose painter swaps
 it for the same one with its door open and for the night's; and the
 copybook, the same painting behind a strip of grass, whose awning, a picture
-drawn into it, comes off one copy. And the crossing, four cells
+drawn into it, comes off one copy. And the belvedere, the
+lookout's grass under its night sky, with nobody on it: the pages that jump
+to it say it is dawn. And the crossing, four cells
 with two events standing on each, where every one whose trigger matches
 fires. And the counters, the clearing's field with bars of one, two, three
 and four counter tiles and a keeper behind each, whom the action key

@@ -3,6 +3,8 @@
 //!
 //! easyrpg's `Game_Pictures` and `Sprite_Picture`.
 
+use std::collections::BTreeSet;
+
 /// The opacity, out of 255, of a picture drawn at `top_trans` percent of
 /// transparency: `Sprite_Picture`'s `255 * (100 - trans) / 100`, rounded
 /// down. RM2k's editor keeps the value between 0 and 100.
@@ -40,6 +42,11 @@ impl Erased {
     pub fn has(&self, number: i32) -> bool {
         self.0.iter().any(|&(n, _)| n == number)
     }
+
+    /// All of them, in order, once each.
+    pub fn numbers(&self) -> BTreeSet<i32> {
+        self.0.iter().map(|&(n, _)| n).collect()
+    }
 }
 
 #[cfg(test)]
@@ -57,6 +64,7 @@ mod tests {
         e.passes(0, 0, &[]);
         e.passes(0, 1, &[]);
         assert!(e.has(1) && !e.has(2));
+        assert_eq!(e.numbers(), BTreeSet::from([1]));
         e.passes(SHOW_PICTURE, 1, &[1]);
         assert!(!e.has(1));
     }

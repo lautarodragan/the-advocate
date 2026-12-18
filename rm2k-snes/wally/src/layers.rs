@@ -8,7 +8,7 @@ use crate::background::panorama::{Mode, Way};
 use crate::background::{Converted, Run};
 use crate::fail::{Bad, Result};
 use crate::game::Game;
-use crate::request::{LayersRequest, UnderTheVeil};
+use crate::request::{LandedPanorama, LayersRequest, UnderTheVeil};
 use crate::stage::Files;
 use ditto::schema::Chipset;
 use rm2k_render::{picture, Atlas, Layers, Map};
@@ -186,11 +186,12 @@ pub struct Panorama {
     /// its own: RM2k's speed, 0 if it does not.
     pub looped: (bool, bool),
     pub auto: (i32, i32),
-    /// Whether a `ChangePBG` of the map's own pages changes how it moves.
+    /// Whether a `ChangePBG` of the map's own pages, or of one that jumps
+    /// here, changes how it moves.
     pub changes: bool,
     /// Whether one of those makes it loop, on each axis.
     pub changed_loops: (bool, bool),
-    /// The other pictures a `ChangePBG` of the map's own pages names, in
+    /// The other pictures those `ChangePBG`s name —see [`named_panoramas`]—, in
     /// the order they are first named, each with the stretch of it the
     /// console can show: the console carries them too if the map shows its
     /// panorama on a layer of its own or goes painted, and swaps them —see
@@ -264,16 +265,17 @@ pub struct Extra {
 /// green, a sketch, its lines; and then the roofs alone over the green.
 fn drawings_of(
     map: &ditto::schema::Map,
+    landed: &[LandedPanorama],
     id: i32,
     name: &str,
     numbers: &BTreeSet<i32>,
 ) -> Vec<BTreeSet<i32>> {
     let mut out: Vec<BTreeSet<i32>> = Vec::new();
-    for (command, erased) in changes_of(map, id) {
-        if !command.string.eq_ignore_ascii_case(name) {
+    for (asked, erased) in changes_of(map, landed, id) {
+        if !asked.eq_ignore_ascii_case(name) {
             continue;
         }
-        let without = numbers.iter().copied().filter(|&n| erased.has(n)).collect();
+        let without = numbers.intersection(&erased).copied().collect();
         if !out.contains(&without) {
             out.push(without);
         }
@@ -281,32 +283,42 @@ fn drawings_of(
     out
 }
 
-/// The pictures the `ChangePBG`s of a map's own pages name, once each
-/// —RM2k finds them by name, as Windows does, whatever the case— and in
+/// The pictures the `ChangePBG`s that change this map's panorama name, once
+/// each —RM2k finds them by name, as Windows does, whatever the case— and in
 /// the order they are first named, leaving out `own` and the empty name,
-/// which keeps the picture there is. Not the ones after a `Teleport` to
-/// another map or a `RecallToLocation` in their page: those change the
-/// panorama of the map the page jumped to —The Frozen World's encounters
-/// jump to its battle map and then name its backdrop—, and the compiler
-/// keeps the picture on them, as `MapEvents::jumped` says.
-pub fn named_panoramas(map: &ditto::schema::Map, own: Option<&str>, id: i32) -> Vec<String> {
+/// which keeps the picture there is. Its own pages' first, and then
+/// `landed`, what the pages that jump here from other maps ask for: The
+/// Frozen World's encounters jump to its battle map and then name its
+/// backdrop. For the same reason, not the ones of its own pages after a
+/// `Teleport` to another map or a `RecallToLocation`: those are the other
+/// map's, whose request has them.
+pub fn named_panoramas(
+    map: &ditto::schema::Map,
+    landed: &[LandedPanorama],
+    own: Option<&str>,
+    id: i32,
+) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for (c, _) in changes_of(map, id) {
-        if c.string.is_empty()
-            || own.is_some_and(|o| o.eq_ignore_ascii_case(&c.string))
-            || out.iter().any(|n| n.eq_ignore_ascii_case(&c.string))
+    for (name, _) in changes_of(map, landed, id) {
+        if name.is_empty()
+            || own.is_some_and(|o| o.eq_ignore_ascii_case(name))
+            || out.iter().any(|n| n.eq_ignore_ascii_case(name))
         {
             continue;
         }
-        out.push(c.string.clone());
+        out.push(name.to_string());
     }
     out
 }
 
-/// Every `ChangePBG` of the map's pages that changes this map's panorama
-/// —not the ones after a jump, see [`named_panoramas`]—, with the pictures
-/// its page erased on the way to it.
-fn changes_of(map: &ditto::schema::Map, id: i32) -> Vec<(&ditto::schema::EventCommand, Erased)> {
+/// Every `ChangePBG` that changes this map's panorama —see
+/// [`named_panoramas`]—: the picture it names, with the ones its page erased
+/// on the way to it.
+fn changes_of<'m>(
+    map: &'m ditto::schema::Map,
+    landed: &'m [LandedPanorama],
+    id: i32,
+) -> Vec<(&'m str, BTreeSet<i32>)> {
     let mut out = Vec::new();
     for page in map.events.iter().flat_map(|e| &e.pages) {
         let mut jumped = false;
@@ -317,11 +329,12 @@ fn changes_of(map: &ditto::schema::Map, id: i32) -> Vec<(&ditto::schema::EventCo
             match code {
                 TELEPORT if c.parameters.first() != Some(&id) => jumped = true,
                 RECALL_TO_LOCATION => jumped = true,
-                CHANGE_PBG if !jumped => out.push((c, erased.clone())),
+                CHANGE_PBG if !jumped => out.push((c.string.as_str(), erased.numbers())),
                 _ => {}
             }
         }
     }
+    out.extend(landed.iter().map(|l| (l.name.as_str(), l.erased.clone())));
     out
 }
 
@@ -434,15 +447,17 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
         .then(|| map.parallax_name.clone());
     // The pictures its `ChangePBG`s name, unless the caller asks for the
     // map as it was before they were carried: see [`draw_converted`].
+    let landed: &[LandedPanorama] = request.panorama.as_ref().map_or(&[], |b| &b.landed);
     let named = if named {
-        named_panoramas(&map, own.as_deref(), id)
+        named_panoramas(&map, landed, own.as_deref(), id)
     } else {
         Vec::new()
     };
     let mut panorama = match &request.panorama {
         Some(_) if own.is_some() || !named.is_empty() => {
             let (mw, mh) = (drawn.width * 16, drawn.height * 16);
-            // An axis a `ChangePBG` of the map's own pages makes loop needs
+            // An axis a `ChangePBG` of the map's own pages, or of one that
+            // jumps here, makes loop needs
             // the whole picture too, in every picture it may show. One in a
             // common event is not seen.
             let changed = map
@@ -451,9 +466,9 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
                 .flat_map(|e| &e.pages)
                 .flat_map(|p| &p.event_commands)
                 .filter(|c| c.code.to_i32() == CHANGE_PBG && c.parameters.len() >= 2)
-                .fold((false, false), |(x, y), c| {
-                    (x || c.parameters[0] != 0, y || c.parameters[1] != 0)
-                });
+                .map(|c| (c.parameters[0] != 0, c.parameters[1] != 0))
+                .chain(landed.iter().map(|l| l.loops))
+                .fold((false, false), |(x, y), (lx, ly)| (x || lx, y || ly));
             let (lx, ly) = if own.is_some() {
                 (map.parallax_loop_x, map.parallax_loop_y)
             } else {
@@ -507,7 +522,8 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
                     .iter()
                     .flat_map(|e| &e.pages)
                     .flat_map(|p| &p.event_commands)
-                    .any(|c| c.code.to_i32() == CHANGE_PBG),
+                    .any(|c| c.code.to_i32() == CHANGE_PBG)
+                    || !landed.is_empty(),
                 changed_loops: changed,
                 looped: (lx, ly),
                 auto: (
@@ -569,7 +585,7 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
         p.extras = std::mem::take(&mut p.extras)
             .into_iter()
             .flat_map(|e| {
-                drawings_of(&map, id, &e.name, &numbers)
+                drawings_of(&map, landed, id, &e.name, &numbers)
                     .into_iter()
                     .map(move |without| Extra {
                         without,

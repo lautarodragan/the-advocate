@@ -194,6 +194,14 @@ pub fn panorama_table(out: &mut Inc, maps: &[Map], msu: bool) -> Result<()> {
     if over_mode1 {
         out.line("veil_over_mode1_maps = 1");
     }
+    // A `ChangePBG` of a page that jumped there waits a tick with the screen
+    // on: see `pano_ask` in `pano.s`. Without one, the ROM it was.
+    if maps
+        .iter()
+        .any(|m| m.panorama.as_ref().is_some_and(|p| p.landed))
+    {
+        out.line("landed_panoramas = 1");
+    }
     // A map with shades blends them as a veil with holes: see `shade.s`.
     let shades = maps.iter().any(|m| m.shade.is_some());
     if maps

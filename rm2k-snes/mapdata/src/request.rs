@@ -306,6 +306,10 @@ pub struct Panorama {
     /// `veil.s`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub holed: bool,
+    /// Whether the pages that jump to the map swap it on arriving: see
+    /// `pano_ask` in `pano.s`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub landed: bool,
     /// The veil in BG3 over a panorama in mode 5 —see
     /// [`crate::vram::LAYOUT_PANORAMA_VEIL`]—, if the map has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]

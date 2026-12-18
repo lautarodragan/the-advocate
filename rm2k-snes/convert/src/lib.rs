@@ -37,6 +37,7 @@ mod font;
 mod fullscreen;
 mod game;
 mod images;
+mod landed;
 mod letters;
 mod map_pictures;
 mod maps;

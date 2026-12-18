@@ -1,0 +1,10 @@
+{
+  "event_commands": [
+    {"code": "ControlSwitches", "parameters": [1, 2240, 2242, 1]},
+    {"code": "EraseScreen", "parameters": [-1]},
+    {"code": "Teleport", "parameters": [240, 9, 12, 0]},
+    {"code": "ChangePBG", "string": "Dawn", "parameters": [0, 0, 0, 0, 0, 0]},
+    {"code": "ShowScreen", "parameters": [-1]},
+    {"code": "ControlSwitches", "parameters": [0, 2240, 2240, 0]}
+  ]
+}
