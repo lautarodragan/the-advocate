@@ -137,6 +137,27 @@ pub fn reduce_colors(
     limit: usize,
     per_palette: usize,
 ) -> Result<Reduced> {
+    reduce_colors_by(counts, tiles, limit, per_palette, luma_distance)
+}
+
+/// How far apart two colours are: [`luma_distance`], or
+/// [`lab_distance`](crate::lab_distance) for 15-bit ones.
+pub type Distance = fn(Color, Color) -> i64;
+
+/// [`reduce_colors`] with what is lost measured by `distance`.
+///
+/// The luma distance barely sees blue, and with two palettes for a whole
+/// screen that shows: on a portrait skin went to a light blue of its light,
+/// and a green stem to grey. The Lab one keeps the hue. It is asked for by
+/// what is drawn in few palettes; the rest keep the other, which their
+/// goldens and their patches were looked at with.
+pub fn reduce_colors_by(
+    counts: &[(Color, u64)],
+    tiles: &[Colors],
+    limit: usize,
+    per_palette: usize,
+    distance: Distance,
+) -> Result<Reduced> {
     let nonempty: Vec<Colors> = tiles.iter().filter(|t| !t.is_empty()).cloned().collect();
     if nonempty.is_empty() {
         return Ok(Reduced {
@@ -200,6 +221,7 @@ pub fn reduce_colors(
             groups,
             per_palette,
             start,
+            distance,
             &mut seen,
         ) else {
             continue;
@@ -207,7 +229,7 @@ pub fn reduce_colors(
         let cost: u128 = active
             .iter()
             .zip(&assigned)
-            .map(|(&i, &g)| tile_cost(&weights[i], &palettes[g]))
+            .map(|(&i, &g)| tile_cost(&weights[i], &palettes[g], distance))
             .sum();
         if best.as_ref().is_none_or(|(b, _, _)| cost < *b) {
             best = Some((cost, assigned, palettes));
@@ -243,7 +265,7 @@ pub fn reduce_colors(
         };
         let mapping: Vec<Color> = tile
             .iter()
-            .map(|&color| nearest(color, &compact[palette]))
+            .map(|&color| nearest(color, &compact[palette], distance))
             .collect();
         for ((&victim, &target), pixels) in tile.iter().zip(&mapping).zip(weights[i].values()) {
             if victim != target {
@@ -302,6 +324,7 @@ fn starts(tiles: usize, groups: usize) -> usize {
 /// from there it would go where that one went, and most random starts do,
 /// so each is cut there instead of choosing its palettes twelve more times.
 /// Only earlier starts count, so start 0 always runs whole.
+#[allow(clippy::too_many_arguments)]
 fn refine(
     tiles: &[Colors],
     weights: &[BTreeMap<Color, u64>],
@@ -309,6 +332,7 @@ fn refine(
     groups: usize,
     per_palette: usize,
     start: usize,
+    distance: Distance,
     seen: &mut BTreeSet<Vec<usize>>,
 ) -> Option<(Vec<usize>, Vec<Colors>)> {
     let mut assigned = initial_groups(tiles, weights, active, groups, start);
@@ -318,7 +342,15 @@ fn refine(
     }
     // The palettes of the groups as they are now: choosing them is most of
     // the time, so it is done once per assignment, the last one included.
-    let mut palettes = choose_palettes(tiles, weights, active, &assigned, groups, per_palette);
+    let mut palettes = choose_palettes(
+        tiles,
+        weights,
+        active,
+        &assigned,
+        groups,
+        per_palette,
+        distance,
+    );
     for _ in 0..12 {
         let mut next: Vec<usize> = active
             .iter()
@@ -326,12 +358,14 @@ fn refine(
                 palettes
                     .iter()
                     .enumerate()
-                    .min_by_key(|(g, palette)| (tile_cost(&weights[i], palette), *g))
+                    .min_by_key(|(g, palette)| (tile_cost(&weights[i], palette, distance), *g))
                     .map(|(g, _)| g)
                     .expect("there is at least one palette")
             })
             .collect();
-        fill_empty_groups(&mut next, active, tiles, weights, &palettes, groups);
+        fill_empty_groups(
+            &mut next, active, tiles, weights, &palettes, groups, distance,
+        );
         if next == assigned {
             break;
         }
@@ -342,7 +376,15 @@ fn refine(
         }
         path.push(key);
         assigned = next;
-        palettes = choose_palettes(tiles, weights, active, &assigned, groups, per_palette);
+        palettes = choose_palettes(
+            tiles,
+            weights,
+            active,
+            &assigned,
+            groups,
+            per_palette,
+            distance,
+        );
     }
     seen.extend(path);
     Some((assigned, palettes))
@@ -368,6 +410,7 @@ fn fill_empty_groups(
     weights: &[BTreeMap<Color, u64>],
     palettes: &[Colors],
     groups: usize,
+    distance: Distance,
 ) {
     let mut sizes = vec![0usize; groups];
     for &group in assigned.iter() {
@@ -380,7 +423,8 @@ fn fill_empty_groups(
         let move_at = (0..assigned.len())
             .filter(|&k| sizes[assigned[k]] > 1)
             .max_by(|&a, &b| {
-                let cost = |k: usize| tile_cost(&weights[active[k]], &palettes[assigned[k]]);
+                let cost =
+                    |k: usize| tile_cost(&weights[active[k]], &palettes[assigned[k]], distance);
                 cost(a)
                     .cmp(&cost(b))
                     .then_with(|| tiles[active[b]].cmp(&tiles[active[a]]))
@@ -603,6 +647,7 @@ fn choose_palettes(
     assigned: &[usize],
     groups: usize,
     per_palette: usize,
+    distance: Distance,
 ) -> Vec<Colors> {
     (0..groups)
         .map(|group| {
@@ -621,7 +666,7 @@ fn choose_palettes(
                     *totals.entry(color).or_default() += pixels;
                 }
             }
-            select_colors(&candidates, &totals, per_palette)
+            select_colors(&candidates, &totals, per_palette, distance)
         })
         .collect()
 }
@@ -637,7 +682,12 @@ fn choose_palettes(
 /// answer, but a picture with groups of 1,800 candidate colours took four
 /// minutes instead of two seconds. The choice has to stay the same pick by
 /// pick, ties included, because every palette depends on it.
-fn select_colors(candidates: &Colors, weights: &BTreeMap<Color, u64>, keep: usize) -> Colors {
+fn select_colors(
+    candidates: &Colors,
+    weights: &BTreeMap<Color, u64>,
+    keep: usize,
+    distance: Distance,
+) -> Colors {
     let candidates: Vec<Color> = candidates.iter().copied().collect();
     let weighted: Vec<(Color, u64)> = weights
         .iter()
@@ -649,8 +699,8 @@ fn select_colors(candidates: &Colors, weights: &BTreeMap<Color, u64>, keep: usiz
             weighted
                 .iter()
                 .map(|&(color, _)| {
-                    u32::try_from(luma_distance(color, candidate))
-                        .expect("a luma distance between 8-bit channels fits in 32 bits")
+                    u32::try_from(distance(color, candidate))
+                        .expect("a distance between two colours fits in 32 bits")
                 })
                 .collect()
         })
@@ -839,7 +889,7 @@ fn best_colors<T: Cost>(weights: &[u64], distances: &[Vec<u32>], keep: usize) ->
     chosen
 }
 
-fn tile_cost(weights: &BTreeMap<Color, u64>, palette: &Colors) -> u128 {
+fn tile_cost(weights: &BTreeMap<Color, u64>, palette: &Colors, distance: Distance) -> u128 {
     if palette.is_empty() {
         return u128::MAX;
     }
@@ -847,15 +897,15 @@ fn tile_cost(weights: &BTreeMap<Color, u64>, palette: &Colors) -> u128 {
         .iter()
         .map(|(&color, &pixels)| {
             u128::from(pixels.max(1))
-                * u128::try_from(luma_distance(color, nearest(color, palette))).unwrap_or(0)
+                * u128::try_from(distance(color, nearest(color, palette, distance))).unwrap_or(0)
         })
         .sum()
 }
 
-fn nearest(color: Color, palette: &Colors) -> Color {
+fn nearest(color: Color, palette: &Colors, distance: Distance) -> Color {
     *palette
         .iter()
-        .min_by_key(|&&candidate| (luma_distance(color, candidate), candidate))
+        .min_by_key(|&&candidate| (distance(color, candidate), candidate))
         .expect("a used palette is not empty")
 }
 
@@ -883,14 +933,14 @@ mod tests {
                 .min_by_key(|&&candidate| {
                     let mut trial = chosen.clone();
                     trial.insert(candidate);
-                    (tile_cost(weights, &trial), candidate)
+                    (tile_cost(weights, &trial, luma_distance), candidate)
                 })
                 .copied()
                 .expect("a candidate remains");
             chosen.insert(next);
         }
         for _ in 0..2 {
-            let current = tile_cost(weights, &chosen);
+            let current = tile_cost(weights, &chosen, luma_distance);
             let best = chosen
                 .iter()
                 .flat_map(|&victim| {
@@ -903,7 +953,12 @@ mod tests {
                     let mut trial = chosen.clone();
                     trial.remove(&victim);
                     trial.insert(replacement);
-                    (tile_cost(weights, &trial), victim, replacement, trial)
+                    (
+                        tile_cost(weights, &trial, luma_distance),
+                        victim,
+                        replacement,
+                        trial,
+                    )
                 })
                 .min_by_key(|(cost, victim, replacement, _)| (*cost, *victim, *replacement));
             match best {
@@ -929,6 +984,24 @@ mod tests {
     /// Few channel values and few weights make ties everywhere, which is
     /// where a faster search most easily picks another colour; huge weights
     /// take the u128 sums.
+    /// With one colour too many, the luma distance sends a skin tone to a
+    /// light blue of about its light, and Lab's to another skin tone.
+    #[test]
+    fn by_lab_a_colour_keeps_its_hue() {
+        let (skin, blue, tan) = ([26, 23, 18], [23, 23, 31], [31, 28, 17]);
+        assert!(luma_distance(skin, blue) < luma_distance(skin, tan));
+        let tile: Colors = [skin, blue, tan].into();
+        let counts = [(skin, 1), (blue, 9), (tan, 9)];
+        let goes_to = |distance: Distance| {
+            let reduced =
+                reduce_colors_by(&counts, std::slice::from_ref(&tile), 1, 2, distance).unwrap();
+            let at = tile.iter().position(|c| *c == skin).unwrap();
+            reduced.tiles[0].mapping[at]
+        };
+        assert_eq!(goes_to(luma_distance), blue);
+        assert_eq!(goes_to(crate::lab_distance), tan);
+    }
+
     #[test]
     fn choosing_colours_answers_as_trying_every_palette() {
         let mut dice = Dice(0x9E37_79B9_7F4A_7C15);
@@ -955,7 +1028,7 @@ mod tests {
             let candidates: Colors = weights.keys().copied().collect();
             let keep = 1 + dice.roll(16) as usize;
             assert_eq!(
-                select_colors(&candidates, &weights, keep),
+                select_colors(&candidates, &weights, keep, luma_distance),
                 select_colors_by_trial(&candidates, &weights, keep),
                 "case {case}: {colours} colours of {levels} levels, keeping {keep}"
             );
@@ -1080,7 +1153,7 @@ mod tests {
                 active
                     .iter()
                     .zip(assigned)
-                    .map(|(&i, &g)| tile_cost(&weights[i], &palettes[g]))
+                    .map(|(&i, &g)| tile_cost(&weights[i], &palettes[g], luma_distance))
                     .sum()
             };
             let (assigned, palettes) = refine(
@@ -1090,6 +1163,7 @@ mod tests {
                 limit,
                 per,
                 0,
+                luma_distance,
                 &mut BTreeSet::new(),
             )
             .unwrap();
