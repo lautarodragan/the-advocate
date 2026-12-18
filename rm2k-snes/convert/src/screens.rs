@@ -319,6 +319,7 @@ pub fn convert(
         variables: menus.variables,
         before_bodies: menus.before_bodies,
         names: menus.names,
+        typed: Vec::new(),
         actor_faces: menus.actor_faces,
         debug: menus.debug,
         maps: menus.maps,

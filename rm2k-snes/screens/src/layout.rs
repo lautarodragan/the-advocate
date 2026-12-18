@@ -868,6 +868,37 @@ pub fn shop_bars(layer: usize) -> Vec<(usize, usize, usize)> {
     bars
 }
 
+// --- the name screen ------------------------------------------------------------
+//
+// `Scene_Name`: RM2k's three windows, 256x224 from (32, 8) of its screen, so
+// the console's whole one. See `name_screen`.
+/// The face's window, the name's and the keyboard's.
+pub const NM_WINDOWS: [Rect; 3] = [(0, 0, 64, 64), (64, 32, 192, 32), (0, 64, WIDTH, 160)];
+/// The keyboard: ten places by nine rows of 16 lines, its first row's cells
+/// and the cell column of each place, 24 pixels apart and a cell more
+/// halfway.
+pub const NM_COLUMNS: usize = 10;
+pub const NM_ROWS: usize = 9;
+pub const NM_KEYS_ROW: usize = 9;
+pub const NM_KEY_COLS: [usize; NM_COLUMNS] = [1, 4, 7, 10, 13, 17, 20, 23, 26, 29];
+pub const NM_DIGITS_ROW: usize = 6;
+/// The button that ends, on the last places of the last row. RM2k's other
+/// button, the one that turns the page, is on the two before: without a
+/// page of symbols they are two more blank ones.
+pub const NM_DONE_PLACES: usize = 2;
+pub const NM_DONE_COL: usize = 26;
+/// The cursor on a letter, and how far before it it starts.
+pub const NM_KEY_CURSOR: usize = 16;
+pub const NM_CURSOR_MARGIN: usize = 4;
+/// The name: twelve letters at most, as RPG_RT since 2015, each in a place
+/// of its own of twelve pixels: the first one's x, and its cell row.
+pub const NM_LETTERS: usize = 12;
+pub const NM_NAME_X: usize = 83;
+pub const NM_NAME_DX: usize = 12;
+pub const NM_NAME_ROW: usize = 5;
+/// Its windows' tiles go where the shop's, and its tilemap too.
+pub const NM_VRAM: usize = TI_VRAM;
+
 // --- End Game ----------------------------------------------------------------
 //
 // `Scene_End`: two windows over black, the question and "Yes" / "No". In

@@ -60,6 +60,9 @@ pub struct Request {
     /// actors' text, which the menu and the slot screen show when the actor
     /// carries it. See the runtime's `actor_names.s`.
     pub names: Vec<(i32, String)>,
+    /// The actors the player names, with the name screen: none, and the
+    /// cartridge does not carry it.
+    pub typed: Vec<i32>,
     /// Every face a `ChangeActorFace` of the game gives, as (actor, FaceSet,
     /// index), in the order the event compiler counts them: each is in ROM
     /// with the database's, and the menu and the slot screen show it when
@@ -159,6 +162,18 @@ fn strip_tiles(game: &Game, stored: &str, cells: usize) -> usize {
     }
 }
 
+/// The widest name the player can type: the name screen's twelve letters,
+/// all of them the widest its keyboard has.
+fn widest_name(game: &Game) -> String {
+    let widest = crate::name_screen::keys()
+        .into_iter()
+        .filter(|&c| c != 0)
+        .map(char::from)
+        .max_by_key(|&c| game.font.advance(c))
+        .unwrap_or(' ');
+    widest.to_string().repeat(NM_LETTERS)
+}
+
 /// The tiles a condition's strip takes, moved a pixel right of a strip's
 /// start: `menu_state_paint`'s count.
 fn state_tiles(game: &Game, text: &str) -> usize {
@@ -195,6 +210,13 @@ fn strips_asked(
         let stored = texts::name_text(game, actor, MENU_NAME_COLS)?;
         names.push(strip_tiles(game, &stored, MENU_NAME_COLS));
         leaders = leaders.max(strip_tiles(game, &stored, NAME_COLS));
+        // One the player names can be as long as the name screen lets.
+        if request.typed.contains(&actor) {
+            let longest = widest_name(game);
+            let last = names.len() - 1;
+            names[last] = names[last].max(strip_tiles(game, &longest, MENU_NAME_COLS));
+            leaders = leaders.max(strip_tiles(game, &longest, NAME_COLS));
+        }
     }
     names.sort_unstable_by(|a, b| b.cmp(a));
     // And the conditions, where the rows say Normal: a strip per distinct
@@ -977,6 +999,21 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
             says.push(line);
         }
     }
+    // The name screen, with tiles and colours of its own, where the shop's.
+    let name_screen = if request.typed.is_empty() {
+        None
+    } else {
+        let (fitted, fused) = fit::skin_for(game, &skin, fit::Screen::Name, 0)?;
+        lose(
+            &mut says,
+            &mut losses,
+            "window-tiles-fused",
+            fused_windows("the name screen's", fused),
+        );
+        let screen = crate::name_screen::name_screen(game, &fitted)?;
+        request.vram.name_screen(screen.tiles.len())?;
+        Some(screen)
+    };
     let target_compact = compact_target(&target.maps)?;
     let skill_target = borders::compact_target_skill(&target.maps[0], &target.maps[2])?;
     let shop_compact = compact_shop(&shop_border.maps)?;
@@ -990,6 +1027,7 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
         .actors
         .iter()
         .chain(request.names.iter().map(|(a, _)| a))
+        .chain(&request.typed)
         .copied()
         .max()
         .map_or(0, |m| m + 1)
@@ -1171,6 +1209,7 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
             compact: target_compact,
             skill: skill_target,
         },
+        name_screen,
         end_game: answer::EndGame {
             tiles: end.tiles,
             rows: end.rows,

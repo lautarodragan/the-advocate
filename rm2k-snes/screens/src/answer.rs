@@ -39,6 +39,9 @@ pub struct Answer {
     pub shop_border: ShopBorder,
     pub shop_party: ShopParty,
     pub target: Target,
+    /// Only in a cartridge whose game has an `EnterHeroName`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_screen: Option<NameScreen>,
     pub end_game: EndGame,
     pub texts: Texts,
     /// The geometry the screens are drawn with, by name: see
@@ -47,6 +50,34 @@ pub struct Answer {
     /// What the conversion says, line by line, and what of it is a loss.
     pub says: Vec<String>,
     pub losses: Vec<Loss>,
+}
+
+/// The name screen: see the module of that name.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct NameScreen {
+    pub tiles: Vec<Indices>,
+    pub colors: Vec<Color>,
+    /// The windows' tilemap, without a cursor.
+    pub map: Vec<u16>,
+    /// Each cursor's cells: the keyboard's places, and the name's letters.
+    pub bars: Vec<NameBar>,
+    /// What those cells are with the cursor on them.
+    pub patches: Vec<u16>,
+    /// What each place of the keyboard types: zero ends.
+    pub keys: Vec<u8>,
+    /// The button that ends, and its cell column.
+    pub done: String,
+    pub done_col: usize,
+}
+
+/// A cursor of the name screen: its first cell in the tilemap, how many it
+/// takes on each of its two rows, and where its words start among the
+/// patches.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct NameBar {
+    pub cell: usize,
+    pub width: usize,
+    pub patch: usize,
 }
 
 /// A loss of the cartridge's screens: `kind` is the stable slug the

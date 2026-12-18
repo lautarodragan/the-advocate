@@ -32,6 +32,7 @@ pub mod game;
 pub mod items;
 pub mod layout;
 pub mod message_window;
+pub mod name_screen;
 pub mod party;
 // Not `pub`: nothing outside the crate calls it, and so whatever of it
 // stops being called inside is a dead-code warning.
