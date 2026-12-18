@@ -20,6 +20,7 @@ use crate::scan;
 use crate::scene;
 use crate::screens;
 use crate::settings::Settings;
+use crate::shared_copies::SharedCopies;
 use crate::stage;
 use crate::stages;
 use crate::text::quoted;
@@ -1220,6 +1221,33 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     // below, before each map's code is laid out.
     let mut copies_pushing: Vec<i32> = Vec::new();
     let mut copies_drawing_nothing: Vec<i32> = Vec::new();
+    // And the copies that came out the same in many maps, which are one
+    // body of the cartridge and a call in each: see [`crate::shared_copies`].
+    // Before the maps' code is laid out, so that what decides whether a copy
+    // fits in its map is the call.
+    let shared_copies = {
+        let copies = infos
+            .iter()
+            .filter(|m| m.copies_draw && common_pages.maps.contains(&m.id))
+            .flat_map(|m| {
+                let last = m.map.events.len() as i64 - 1;
+                m.pages.iter().filter(move |p| p.event == last)
+            })
+            .filter(|p| p.has_code)
+            .map(|p| (common_pages.commons[p.page as usize], p.code.as_slice()));
+        let commons = compiled.commons.as_ref();
+        SharedCopies::decide(
+            copies,
+            commons.map_or(0, |c| c.bodies.len()),
+            commons.and_then(|c| c.depth),
+        )?
+    };
+    for (n, code) in &shared_copies.bodies {
+        outln!(
+            "  common event {n}: one copy of it, {} bytes, is shared by the maps where it is the same",
+            code.len()
+        );
+    }
     for m in infos.iter_mut() {
         if !cases.is_empty() && m.id == boot {
             // The test pages, only in the map the ROM boots in, at **index
@@ -1251,6 +1279,12 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             .maps
             .contains(&m.id)
             .then(|| (m.map.events.len() as i64 - 1, m.copies_draw));
+        if let Some((event, true)) = copy {
+            for page in m.pages.iter_mut().filter(|p| p.event == event) {
+                let common = common_pages.commons[page.page as usize];
+                page.call = shared_copies.page(common, &page.code);
+            }
+        }
         let behind = |code: usize| {
             rm2k_snes_mapdata::materials::code_behind_grid(
                 m.cells.len() / 2,
@@ -1966,7 +2000,9 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         bodies: c
             .bodies
             .iter()
-            .map(|(n, code)| (i64::from(*n), crate::text::hex(&code.0)))
+            .map(|(n, code)| (*n, code.0.as_slice()))
+            .chain(shared_copies.bodies.iter().map(|(n, code)| (*n, &code[..])))
+            .map(|(n, code)| (i64::from(n), crate::text::hex(code)))
             .collect(),
         autostart: c
             .autostart
@@ -2392,7 +2428,7 @@ fn lay_out_code(pages: &mut [PageRecord]) -> Vec<u8> {
         })
     };
     for page in pages.iter_mut() {
-        page.offset = place(&mut code, page.code.clone());
+        page.offset = place(&mut code, page.call.as_ref().unwrap_or(&page.code).clone());
         if let Some(own) = &page.own_route {
             page.route_offset = place(&mut code, own.commands.iter().map(|&c| c as u8).collect());
         }
@@ -2475,6 +2511,7 @@ fn test_page(
         frequency: engine::ROUTE_FREQUENCY as i32,
         speed: 4,
         has_code: !code.is_empty(),
+        call: None,
         code,
         own_route: None,
         graphic: None,
