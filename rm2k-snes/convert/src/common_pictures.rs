@@ -66,8 +66,8 @@ pub struct CommonPictures {
 /// background layer, as [`crate::pieces`] draws them: what only they show
 /// is in no set.
 pub fn sets(game: &Game, scan: &Scan, in_the_layer: &BTreeSet<i32>) -> Result<CommonPictures> {
-    // On every thread: no set's depend on another's.
-    let cuts = crate::in_order::each(&scan.common_sets, |set| {
+    let mut cuts = Vec::new();
+    for set in &scan.common_sets {
         let names = set.commons.iter().map(i32::to_string).collect::<Vec<_>>();
         let whose = format!("common events {}", names.join(", "));
         let rest: Vec<i32> = set
@@ -78,7 +78,7 @@ pub fn sets(game: &Game, scan: &Scan, in_the_layer: &BTreeSet<i32>) -> Result<Co
             .collect();
         let mut keys = pictures::keys(&set.pictures);
         if rest.is_empty() {
-            return Ok(None);
+            continue;
         }
         if rest.len() < set.commons.len() {
             let shown: BTreeSet<(i32, &str)> = rest
@@ -91,7 +91,7 @@ pub fn sets(game: &Game, scan: &Scan, in_the_layer: &BTreeSet<i32>) -> Result<Co
             keys.retain(|k| shown.contains(&(k.number, k.name.as_str())));
         }
         let tinted = &set.tinted;
-        let cut = pictures::for_map(
+        if let Some(cut) = pictures::for_map(
             &game.game_dir,
             &keys,
             tinted,
@@ -99,10 +99,10 @@ pub fn sets(game: &Game, scan: &Scan, in_the_layer: &BTreeSet<i32>) -> Result<Co
             &whose,
             &game.cropped,
             None,
-        )?;
-        Ok(cut.map(|cut| (whose, set.parallel, &set.commons, cut)))
-    })?;
-    let mut cuts: Vec<_> = cuts.into_iter().flatten().collect();
+        )? {
+            cuts.push((whose, set.parallel, &set.commons, cut));
+        }
+    }
     cuts.sort_by_key(|(_, _, _, cut)| cut.table.len());
     let mut out = CommonPictures::default();
     for (whose, parallel, commons, cut) in cuts {
