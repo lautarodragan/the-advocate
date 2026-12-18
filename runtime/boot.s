@@ -166,9 +166,9 @@ counted:
     jsr anim_tick               ; which ChipSet drawing is due on the next
                                 ; iteration, so the vblank only has to upload it
     jsr count_lost
-.if ::DEBUG_PHASING || ::DEBUG_SCREEN || .defined(SHOW_WINDOW_SLOTS)
-    jmp loop                    ; `phasing_keys`'s `jsl`, `dbg_keys`'s or `sw_tick`'s, put it
-                                ; out of a `bra`'s reach
+.if ::DEBUG_PHASING || ::DEBUG_SCREEN || .defined(SHOW_WINDOW_SLOTS) || .defined(paint_table)
+    jmp loop                    ; `phasing_keys`'s `jsl`, `dbg_keys`'s, `sw_tick`'s or
+                                ; `paint_tick`'s, put it out of a `bra`'s reach
 .else
     bra loop
 .endif

@@ -61,15 +61,20 @@ const SCREEN: (usize, usize) = (320, 240);
 /// the map —`Game_Map::Parallax` takes it from edge to edge with the
 /// camera—, or a map RM2k's camera never scrolls; and it moves on its own
 /// on neither, nor can a `ChangePBG` make it. One that only swaps the
-/// picture —a door that opens, on Sunset's 26 and 36— still is: the console
-/// keeps the first.
+/// picture —a door that opens, on Sunset's 26 and 36— still is, and so is
+/// the other picture if its size says so: [`fits_map`].
 pub fn fixed_to_map(p: &Panorama, map: (usize, usize)) -> bool {
-    let axis = |m: usize, screen: usize, size: usize| m <= screen || size == m;
     p.looped == (false, false)
         && p.auto == (0, 0)
         && p.changed_loops == (false, false)
-        && axis(map.0, SCREEN.0, p.size.0)
-        && axis(map.1, SCREEN.1, p.size.1)
+        && fits_map(p.size, map)
+}
+
+/// Whether a panorama of `size` that does not loop stays put on the map: see
+/// [`fixed_to_map`].
+pub fn fits_map(size: (usize, usize), map: (usize, usize)) -> bool {
+    let axis = |m: usize, screen: usize, size: usize| m <= screen || size == m;
+    axis(map.0, SCREEN.0, size.0) && axis(map.1, SCREEN.1, size.1)
 }
 
 /// A channel of RM2k's tone: below 100 it scales, above it brings the
@@ -133,7 +138,11 @@ fn covered(p: &MapPicture, art: &Picture, map: (usize, usize)) -> Vec<(usize, us
     out
 }
 
-/// Draws the map's pictures into `layers` and `panorama`. Answers, for a
+/// Draws the map's pictures into `layers` and `panorama`, and into the
+/// others a `ChangePBG` swaps it for, but the ones the page that asks for it
+/// erased before —[`crate::layers::Extra::without`]—: RM2k draws what is up
+/// over whichever is there. What is in front of the hero in one of those
+/// goes to its `front`. Answers, for a
 /// panorama fixed to the map, which of the map's pixels an opaque one
 /// covers: what goes in front of the hero, for [`raise`]. None if there is
 /// nothing to raise.
@@ -150,6 +159,11 @@ pub fn compose(
     }
     let mut panorama = panorama.filter(|p| fixed_to_map(p, map));
     let mut front = vec![false; map.0 * map.1];
+    if let Some(pano) = panorama.as_deref_mut() {
+        for extra in pano.extras.iter_mut().filter(|e| !e.without.is_empty()) {
+            extra.front = Some(front.clone());
+        }
+    }
     for p in pictures {
         let path = p
             .path
@@ -176,12 +190,22 @@ pub fn compose(
                 Some(pano) => {
                     // The whole picture is the map's corner on: see
                     // `fixed_to_map`. The stretch is cut from it after.
-                    if x < pano.whole.width && y < pano.whole.height {
-                        let k = (y * pano.whole.width + x) * 4;
-                        blend(&mut pano.whole.rgba[k..k + 4], px, a);
-                    }
-                    if opaque && px[3] == 255 {
-                        front[y * map.0 + x] = true;
+                    let put = |whole: &mut Picture| {
+                        if x < whole.width && y < whole.height {
+                            let k = (y * whole.width + x) * 4;
+                            blend(&mut whole.rgba[k..k + 4], px, a);
+                        }
+                    };
+                    put(&mut pano.whole);
+                    let hides = opaque && px[3] == 255;
+                    front[y * map.0 + x] |= hides;
+                    for e in &mut pano.extras {
+                        if !e.without.contains(&p.number) {
+                            put(&mut e.whole);
+                            if let Some(own) = e.front.as_mut() {
+                                own[y * map.0 + x] |= hides;
+                            }
+                        }
                     }
                 }
                 None if opaque => {
@@ -207,9 +231,7 @@ pub fn compose(
     let Some(pano) = panorama else {
         return Ok(None);
     };
-    pano.picture = pano
-        .whole
-        .crop(0, 0, pano.picture.width, pano.picture.height);
+    pano.cut_again();
     Ok(front.iter().any(|&f| f).then_some(front))
 }
 

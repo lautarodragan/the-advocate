@@ -464,6 +464,16 @@ to = [191, 10, 8, 3]
 [[guide.map]]
 label = "Interlude"
 to = [210, 10, 9, 1]
+# The mural, a painting the hero walks on, and the copybook, the same one
+# behind a strip of grass: the tester's "Paintings" swap them for others.
+# `tests/test_mural.py`.
+[[guide.map]]
+label = "Mural"
+to = [230, 14, 12, 3]
+[[guide.map]]
+label = "Copybook"
+to = [231, 10, 12, 3]
+on = [2200]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -647,6 +657,12 @@ cases = ["inventory", "gold", "sprite-actor-crosses", "equipment-and-skills",
          "level-with-message-written", "experience-of-party-with-message",
          "change-hp", "party-medicine", "shield-over-two-hands",
          "level-relearned"]
+# A `ChangePBG` on the mural, map 230, whose panorama is the map, and on the
+# copybook, map 231, whose pictures are drawn into its panorama.
+[[tester.group]]
+label = "Paintings"
+cases = ["mural-door", "mural-tint", "mural-black", "mural-away",
+         "mural-gusts", "copybook"]
 # The party's faces on the pause menu and the slot screen: more actors with
 # a face than the menu's bank held. A group of its own and the last, so
 # that no case before it changes its tester event —see `tester_paths`—.

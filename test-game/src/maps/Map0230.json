@@ -1,0 +1,153 @@
+{
+  "chipset_id": 1,
+  "width": 28,
+  "height": 20,
+  "parallax_flag": true,
+  "parallax_name": "Mural",
+  "events": [
+    {
+      "id": 1,
+      "name": "Painter",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "parallel",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowPicture", "string": "Awning", "parameters": [1, 0, 224, 160, 1, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "Wait", "parameters": [100]}
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"variable": true}, "variable_id": 2440, "variable_value": 1},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowPicture", "string": "Awning", "parameters": [1, 0, 224, 160, 1, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 1, 0]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "ChangePBG", "string": "Postern", "parameters": [0, 0, 0, 0, 0, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 2, 0]},
+            {"code": "ControlVars", "parameters": [0, 2440, 2440, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 3,
+          "condition": {"flags": {"variable": true}, "variable_id": 2440, "variable_value": 2},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 1, 0]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "TintScreen", "parameters": [60, 60, 130, 120, 10, 0]},
+            {"code": "PanScreen", "parameters": [2, 1, 4, 5, 0]},
+            {"code": "ChangePBG", "string": "Nocturne", "parameters": [0, 0, 0, 0, 0, 0]},
+            {"code": "Wait", "parameters": [20]},
+            {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 2, 0]},
+            {"code": "ControlVars", "parameters": [0, 2440, 2440, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 4,
+          "condition": {"flags": {"variable": true}, "variable_id": 2440, "variable_value": 3},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "EraseScreen", "parameters": [0]},
+            {"code": "ChangePBG", "string": "Nocturne", "parameters": [0, 0, 0, 0, 0, 0]},
+            {"code": "ShowScreen", "parameters": [0]},
+            {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 2, 0]},
+            {"code": "ControlVars", "parameters": [0, 2440, 2440, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 5,
+          "condition": {"flags": {"variable": true}, "variable_id": 2440, "variable_value": 4},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ChangePBG", "string": "Nocturne", "parameters": [0, 0, 0, 0, 0, 0]},
+            {"code": "Teleport", "parameters": [4, 10, 7, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "Teleport", "parameters": [230, 14, 12, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlVars", "parameters": [0, 2440, 2440, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 2, 0]}
+          ]
+        },
+        {
+          "id": 6,
+          "condition": {"flags": {"variable": true}, "variable_id": 2440, "variable_value": 5},
+          "trigger": "parallel",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ChangePBG", "string": "Nocturne", "parameters": [0, 0, 0, 0, 0, 0]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "ChangePBG", "string": "Postern", "parameters": [0, 0, 0, 0, 0, 0]},
+            {"code": "Wait", "parameters": [2]},
+            {"code": "ChangePBG", "string": "Mural", "parameters": [0, 0, 0, 0, 0, 0]},
+            {"code": "Wait", "parameters": [1]}
+          ]
+        },
+        {
+          "id": 7,
+          "condition": {"flags": {"variable": true}, "variable_id": 2440, "variable_value": 6},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ChangePBG", "string": "Nocturne", "parameters": [0, 0, 0, 0, 0, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 2, 0]},
+            {"code": "ControlVars", "parameters": [0, 2440, 2440, 0, 0, 0, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Critic",
+      "x": 16,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "You call that a sky?"},
+            {"code": "EnemyEncounter", "string": "", "parameters": [0, 24, 0, 0, 0, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Lamplighter",
+      "x": 11,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2440, 2440, 0, 0, 6, 0]}
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -349,7 +349,7 @@ impl<'a> Compiler<'a> {
         // The panoramas a `ChangePBG` can swap in, by map: only the maps
         // that carry more than their own, so a cartridge without any asks
         // what it always asked.
-        let panoramas: ByMap<Vec<String>> = maps
+        let panoramas: ByMap<Vec<request::Carried>> = maps
             .iter()
             .filter(|m| !m.panoramas.is_empty())
             .map(|m| (m.id, m.panoramas.clone()))
@@ -464,7 +464,7 @@ pub struct CompileMap {
     pub big_table: Vec<request::Picture>,
     /// The panoramas it carries, in the order the bytecode numbers them:
     /// see `maps::panorama_names`.
-    pub panoramas: Vec<String>,
+    pub panoramas: Vec<request::Carried>,
     /// The ChipSets it can be drawn with, its own first, in the order the
     /// bytecode numbers them: see `variants.rs`. Empty if it swaps none.
     pub tilesets: Vec<i32>,
