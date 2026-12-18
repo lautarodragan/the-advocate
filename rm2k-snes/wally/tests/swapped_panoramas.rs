@@ -14,7 +14,7 @@ use wally::background::panorama::Way;
 use wally::background::Converted;
 use wally::layers::{draw_converted, Drawn};
 use wally::map_pictures::MapPicture;
-use wally::request::{PanoramaBudget, PanoramaLayout};
+use wally::request::{LandedPanorama, PanoramaBudget, PanoramaLayout};
 use wally::{Game, LayersRequest};
 
 const MAP: i32 = 7;
@@ -136,6 +136,11 @@ fn game(name: &str, commands: Value) -> (PathBuf, Game) {
 }
 
 fn converted(game: &Game, way: Way) -> (Drawn, Converted) {
+    converted_with(game, way, Vec::new())
+}
+
+/// [`converted`], with what the pages that jump here ask for.
+fn converted_with(game: &Game, way: Way, landed: Vec<LandedPanorama>) -> (Drawn, Converted) {
     let layout = |mode| PanoramaLayout {
         mode,
         background: 256,
@@ -151,6 +156,7 @@ fn converted(game: &Game, way: Way) -> (Drawn, Converted) {
             baked: 1024,
             way: Some(way),
             painted: true,
+            landed,
             ..PanoramaBudget::default()
         }),
         ..LayersRequest::default()
@@ -233,6 +239,36 @@ fn an_edge_the_paintings_draw_differently_goes_by_the_whole_cell() {
     // Half of it is covered: in front, with the half that is not.
     assert_eq!(own.tilemap[5][10] & IN_FRONT, IN_FRONT);
     assert_eq!(done.in_front.unwrap().0, 4 * 32);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// What a page of another map asks for once it jumps here goes with the
+/// map's own, after them; and not what its own page asks for after a jump.
+#[test]
+fn a_map_carries_what_the_pages_that_jump_to_it_ask_for() {
+    let away = json!({"code": "Teleport", "parameters": [9, 0, 0]});
+    let commands = json!([change("Open"), away, change("Elsewhere")]);
+    let (dir, game) = game("landed", commands);
+    let landed = |name: &str, erased: &[i32]| LandedPanorama {
+        name: name.to_string(),
+        erased: erased.iter().copied().collect(),
+        ..LandedPanorama::default()
+    };
+    let asked = vec![
+        landed("open", &[]),
+        landed("Shut", &[]),
+        landed("Green", &[2, 5]),
+    ];
+    let (drawn, done) = converted_with(&game, Way::Mode3, asked);
+    assert!(done.dropped.is_empty(), "{:?}", done.dropped);
+    let extras = &drawn.panorama.as_ref().unwrap().extras;
+    let carried: Vec<(&str, Vec<i32>)> = extras
+        .iter()
+        .map(|e| (e.name.as_str(), e.without.iter().copied().collect()))
+        .collect();
+    assert_eq!(carried, [("Open", vec![]), ("Green", vec![2])]);
+    let green = done.panorama.as_ref().unwrap().extras[1].as_ref().unwrap();
+    assert_eq!(shown(green, false, (5, 5)), word([0, 255, 0, 255]));
     std::fs::remove_dir_all(dir).unwrap();
 }
 

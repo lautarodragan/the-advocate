@@ -147,6 +147,23 @@ pub struct PanoramaBudget {
     pub under_the_veil: UnderTheVeil,
     /// How a veil in BG3, at 2 bits, is dithered: see [`VeilDither`].
     pub veil_dither: VeilDither,
+    /// What the pages of other maps ask for once they jump to this one.
+    pub landed: Vec<LandedPanorama>,
+}
+
+/// A `ChangePBG` of a page that jumped here from another map, which changes
+/// this map's panorama as one of its own pages' does. Only the caller knows
+/// of it: this stage reads one map.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LandedPanorama {
+    pub name: String,
+    /// Whether it makes the panorama loop, across and down.
+    #[serde(default, rename = "loop")]
+    pub loops: (bool, bool),
+    /// The pictures the page erased on the way, since the jump: see
+    /// `Extra::without` in [`crate::layers`].
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub erased: BTreeSet<i32>,
 }
 
 /// How a veil drawn in BG3 at 2 bits —three colours a cell, the fog of a
@@ -431,6 +448,10 @@ pub struct Panorama {
     /// request that does not ask is the one it always was.
     #[serde(default, skip_serializing_if = "VeilDither::is_off")]
     pub veil_dither: VeilDither,
+    /// [`PanoramaBudget::landed`]: left out when nobody does, so that a
+    /// request without one is the one it always was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub landed: Vec<LandedPanorama>,
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -497,6 +518,7 @@ impl Panorama {
             veil_tiles: self.veil_tiles,
             under_the_veil: self.under_the_veil,
             veil_dither: self.veil_dither,
+            landed: self.landed.clone(),
         })
     }
 }
@@ -686,6 +708,11 @@ mod tests {
                 veil_tiles: 0,
                 under_the_veil: UnderTheVeil::Mode1,
                 veil_dither: VeilDither::Ordered,
+                landed: vec![LandedPanorama {
+                    name: "night".to_string(),
+                    loops: (true, false),
+                    erased: BTreeSet::from([4]),
+                }],
             }),
             reach: Some(Reach {
                 entries: None,

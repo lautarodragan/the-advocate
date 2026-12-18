@@ -267,6 +267,9 @@ pub struct Cartridge<'a> {
     pub common_pages: crate::common_pages::CommonPages,
     /// Where the hero can arrive on each map: see [`crate::reach`].
     pub arrivals: crate::reach::Arrivals,
+    /// The panoramas the pages that jump to each map ask for there: see
+    /// [`crate::landed`].
+    pub landed: BTreeMap<i32, Vec<wally::request::LandedPanorama>>,
 }
 
 impl Cartridge<'_> {
@@ -575,7 +578,14 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // knows: whether it is drawn or left out is said after, by
     // [`pictures::veil_fate`] in [`map_info`]. Either way it is no picture
     // of the map's.
-    let mut veil = pictures::veil_for_map(&game.game_dir, &map)?;
+    // Nor on a map whose panorama a page that jumps to it swaps, as one its
+    // own pages do.
+    let swapped_on_arrival = c.landed.contains_key(&map_id);
+    let mut veil = if swapped_on_arrival {
+        None
+    } else {
+        pictures::veil_for_map(&game.game_dir, &map)?
+    };
     let own_panorama = game.has_panorama(map_id)?;
     if own_panorama {
         if let Some(v) = veil.as_mut() {
@@ -707,7 +717,11 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // On a map of one screen, the ones shown still over its panorama go
     // with it under them: see [`pictures::still_over`].
     let panorama = game.screen_panorama(map_id)?;
-    let still = pictures::still_over(&map);
+    let still = if swapped_on_arrival {
+        BTreeSet::new()
+    } else {
+        pictures::still_over(&map)
+    };
     // Over 100 %, a big one only over black: see
     // [`pictures::big_anywhere`].
     let black = pictures::over_black(&map);
@@ -947,6 +961,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
                 } else {
                     wally::request::VeilDither::Off
                 },
+                landed: c.landed.get(&map_id).cloned().unwrap_or_default(),
             }),
             // Where the background starts: after the backdrop and the window.
             window_colors: c.window_colors as usize,

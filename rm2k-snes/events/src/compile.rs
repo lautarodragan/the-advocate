@@ -1437,6 +1437,7 @@ fn page(
         let cmd = &commands[i];
         if let Some(me) = map_events.as_mut() {
             me.erased.passes(cmd.code, cmd.indent, &cmd.parameters);
+            me.landed.passes(cmd.code, cmd.indent);
         }
         // What follows an `EndLoop` is where a `BreakLoop` lands: see
         // [`break_target`].
@@ -2016,7 +2017,7 @@ fn page(
                 match &map_events {
                     Some(me) if to == Some(me.map_id) => {}
                     Some(me) => {
-                        map_events = Some(me.after_jump(to));
+                        map_events = Some(me.after_jump(to, cmd.indent));
                         ctx.jump = Some(to);
                     }
                     None => ctx.jump = Some(to),
@@ -2031,7 +2032,7 @@ fn page(
                 match &map_events {
                     Some(me) if dest == Some(me.map_id as i64) => {}
                     Some(me) => {
-                        map_events = Some(me.after_jump(to));
+                        map_events = Some(me.after_jump(to, cmd.indent));
                         ctx.jump = Some(to);
                     }
                     None => ctx.jump = Some(to),
@@ -6782,10 +6783,18 @@ fn command(
         // name too —
         // `MapEvents::panoramas`, in the order of the map's `pano_table`
         // records—: one of those is swapped in by its place there. Any other
-        // —one the map could not fit, one after a `Teleport`, one in a
-        // common event, which knows no map— keeps the picture there is,
-        // and only its scroll changes. In a map that does not show its
-        // panorama the ROM does nothing. See `pano_change` in `pano.s`.
+        // —one the map could not fit, one in a common event, which knows no
+        // map— keeps the picture there is, and only its scroll changes. In a
+        // map that does not show its panorama the ROM does nothing. See
+        // `pano_change` in `pano.s`.
+        //
+        // After a `Teleport` to another map the page goes on there, and the
+        // panorama is that map's: it is numbered in its list, which carries
+        // what the pages that jump to it name —see [`crate::landings`]—. Ib's
+        // doors are that, 160 of them, and The Frozen World's encounters;
+        // until 2026-12-18 they all kept the picture. Only where the page is
+        // there for certain: see `Landed`. Nor in a parallel page, which does
+        // not go on there.
         //
         // OP_PANORAMA: loops (byte: bit 0 across, bit 1 down), what it
         // moves on its own each frame across and down (signed words, 1/32
@@ -6809,7 +6818,7 @@ fn command(
             }
             // The empty name keeps the picture: RM2k would take it away.
             let carried = map_events
-                .filter(|m| !m.jumped && !cmd.string.is_empty())
+                .filter(|m| (!m.jumped || m.landed.certain()) && !cmd.string.is_empty())
                 .and_then(|m| {
                     // Its drawing without the pictures the page erased, if
                     // the map carries one: the one with the most of them off.
@@ -9238,7 +9247,18 @@ mod tests {
             x: 2,
             y: 3,
         });
+        // The map a page can jump to, 8, with two panoramas of its own.
+        let there = crate::game::Map {
+            id: 8,
+            events: Vec::new(),
+        };
+        let theirs = ["There", "ThereByNight"].map(|n| crate::request::Carried {
+            name: n.to_string(),
+            without: Vec::new(),
+        });
+        let atlas = crate::pages::Atlas::new([&there]).with_panoramas([(&8, &theirs.to_vec())]);
         let me = MapEvents::new(&map, None)
+            .with_atlas(std::rc::Rc::new(atlas))
             .with_panoramas(std::rc::Rc::new(
                 panoramas
                     .iter()
@@ -9310,6 +9330,52 @@ mod tests {
         let (code, losses) = losses_on_a_map(&game, &[pbg("Zounds_DesertPan")]);
         assert_eq!(code.unwrap()[6], KEEP_PANORAMA);
         assert_eq!(losses.len(), 1);
+    }
+
+    /// After a `Teleport` to another map the picture is that map's, by its
+    /// place there: Ib's doors. Only where the page is there for certain, and
+    /// not in a parallel page, which does not go on on the other side.
+    #[test]
+    fn change_pbg_after_a_jump_numbers_the_destination_s_pictures() {
+        let game = Game::default();
+        let at = |indent: i32, c: Command| Command { indent, ..c };
+        let jump = cmd(TELEPORT, &[8, 1, 2], "");
+        let night = cmd(CHANGE_PBG, &[0; 6], "ThereByNight");
+        let own = cmd(CHANGE_PBG, &[0; 6], "Mine");
+        let carried = ["Own", "Mine"];
+        // The record each `OP_PANORAMA` carries: all of them loop nowhere.
+        let records = |commands: &[Command]| {
+            let (code, losses) = losses_on_a_map_carrying(&game, commands, &carried);
+            let code = code.unwrap();
+            let found: Vec<u8> = code
+                .windows(7)
+                .filter(|w| w[0] == OP_PANORAMA && w[1..6] == [0; 5])
+                .map(|w| w[6])
+                .collect();
+            (found, losses.iter().map(|l| l.kind).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            records(&[own.clone(), jump.clone(), night.clone()]),
+            (vec![1, 1], vec![])
+        );
+        // This map's picture is not one of the other's.
+        assert_eq!(
+            records(&[jump.clone(), own.clone()]),
+            (vec![KEEP_PANORAMA], vec!["panorama-not-changed"])
+        );
+        // In the branch that jumps, and past its end, where a page that did
+        // not jump comes too.
+        let branch = cmd(COND_BRANCH, &[2, 30, 1, 0, 0, 0], "");
+        assert_eq!(
+            records(&[
+                branch,
+                at(1, jump),
+                at(1, night.clone()),
+                cmd(COND_END, &[], ""),
+                night,
+            ]),
+            (vec![1, KEEP_PANORAMA], vec!["panorama-not-changed"])
+        );
     }
 
     /// A command compiled with less, whose loss the tests below place: the
@@ -11676,7 +11742,7 @@ mod tests {
         );
         assert!(here.ids().is_some());
         assert_eq!(
-            here.after_jump(Some(8)).ids(),
+            here.after_jump(Some(8), 0).ids(),
             None,
             "a map the compiler does not know"
         );
