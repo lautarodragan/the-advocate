@@ -22,20 +22,25 @@ use std::collections::{BTreeMap, BTreeSet};
 use wally::request::LandedPanorama;
 
 /// By destination, each `ChangePBG` once, in the order of the maps, their
-/// events and their pages.
-pub fn panoramas(maps: &[&GameMap]) -> BTreeMap<i32, Vec<LandedPanorama>> {
+/// events and their pages; and then the test pages', `cases`, each with the
+/// map it runs on.
+pub fn panoramas(
+    maps: &[&GameMap],
+    cases: &[(i32, Vec<Command>)],
+) -> BTreeMap<i32, Vec<LandedPanorama>> {
     let ids: BTreeSet<i32> = maps.iter().map(|m| m.id).collect();
     let mut out: BTreeMap<i32, Vec<LandedPanorama>> = BTreeMap::new();
-    for map in maps {
-        for page in map.events.iter().flat_map(|e| &e.pages) {
-            if page.trigger == TRIGGER_PARALLEL {
-                continue;
-            }
-            for (to, asked) in after_jumps(map.id, &page.commands, &ids) {
-                let list = out.entry(to).or_default();
-                if !list.contains(&asked) {
-                    list.push(asked);
-                }
+    let pages = maps.iter().flat_map(|m| {
+        let pages = m.events.iter().flat_map(|e| &e.pages);
+        pages
+            .filter(|p| p.trigger != TRIGGER_PARALLEL)
+            .map(|p| (m.id, &p.commands))
+    });
+    for (on, commands) in pages.chain(cases.iter().map(|(m, c)| (*m, c))) {
+        for (to, asked) in after_jumps(on, commands, &ids) {
+            let list = out.entry(to).or_default();
+            if !list.contains(&asked) {
+                list.push(asked);
             }
         }
     }

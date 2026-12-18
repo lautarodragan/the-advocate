@@ -1,0 +1,11 @@
+{
+  "event_commands": [
+    {"code": "ControlSwitches", "parameters": [0, 2240, 2241, 1]},
+    {"code": "Teleport", "parameters": [240, 9, 12, 0]},
+    {"code": "ChangePBG", "string": "Dawn", "parameters": [0, 0, 0, 0, 0, 0]},
+    {"code": "ControlSwitches", "parameters": [0, 2240, 2240, 0]},
+    {"code": "Wait", "parameters": [10]},
+    {"code": "ChangePBG", "string": "Stars", "parameters": [0, 0, 0, 0, 0, 0]},
+    {"code": "ControlSwitches", "parameters": [0, 2241, 2241, 0]}
+  ]
+}
