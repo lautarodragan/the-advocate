@@ -2305,16 +2305,16 @@
             {"code": "ShowChoiceOption", "indent": 9, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 10, "string": "landed-door/landed-lit/landed-overruled/landed-mural", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 10, "string": "landed-door", "parameters": [0]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 306]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 310]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "landed-lit", "parameters": [1]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 307]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 311]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "landed-overruled", "parameters": [2]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 308]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 312]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "landed-mural", "parameters": [3]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 309]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 313]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "", "parameters": [4]},
             {"code": "END", "indent": 11},
@@ -2331,13 +2331,13 @@
             {"code": "ShowChoiceOption", "indent": 7, "string": "Faces", "parameters": [2]},
             {"code": "ShowChoice", "indent": 8, "string": "faces-everyone/faces-saved/actor-face-changed", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 8, "string": "faces-everyone", "parameters": [0]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 310]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 314]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "faces-saved", "parameters": [1]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 311]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 315]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "actor-face-changed", "parameters": [2]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 312]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 316]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "", "parameters": [4]},
             {"code": "END", "indent": 9},
@@ -5983,7 +5983,7 @@
           ]
         },
         {
-          "id": 307,
+          "id": 311,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [1, 2240, 2242, 1]},
@@ -5996,7 +5996,7 @@
           ]
         },
         {
-          "id": 308,
+          "id": 312,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [1, 2240, 2241, 1]},
@@ -6007,7 +6007,7 @@
           ]
         },
         {
-          "id": 309,
+          "id": 313,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [1, 2240, 2242, 1]},
@@ -6020,7 +6020,7 @@
           ]
         },
         {
-          "id": 310,
+          "id": 314,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -6043,7 +6043,7 @@
           ]
         },
         {
-          "id": 311,
+          "id": 315,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -6067,7 +6067,7 @@
           ]
         },
         {
-          "id": 312,
+          "id": 316,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
