@@ -781,8 +781,8 @@ pub struct Ctx<'a> {
     /// map: `Some(Some(map))` to that one, `Some(None)` to one that is not
     /// known —a `RecallToLocation` whose destination is not a constant—.
     /// Walked like the face, in the page's order; a body pasted after the
-    /// jump inherits it, and what it jumps to is its own. It is what a
-    /// route's graphic is numbered against: see `compile_route`.
+    /// jump inherits it, and the caller goes on where the body certainly led:
+    /// see [`crate::landings::leads_to`]. It is what a route's graphic is numbered against: see `compile_route`.
     pub jump: Option<Option<i32>>,
     /// What `ConditionalBranch` 8, "started by the decision key", answers
     /// in the commands being compiled: see [`decision_key`]. Whoever
