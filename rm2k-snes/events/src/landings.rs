@@ -375,8 +375,7 @@ pub type PageOf<'a> = dyn Fn(i32, i32, i32) -> Option<&'a [Command]> + 'a;
 pub struct Start {
     /// The map, if it is known: a common event's shared body runs on any.
     pub map: Option<i32>,
-    /// Whether it got there by a jump. Then a jump to the same map is one
-    /// more; from a map the page never left, it is not a jump here.
+    /// Whether it got there by a jump.
     pub jumped: bool,
     /// Whether it is there for certain.
     pub sure: bool,
@@ -497,8 +496,15 @@ impl Follower<'_, '_> {
                 CALL_EVENT if !skipped.contains(&i) => self.led(cmd, on, known, depth)?,
                 _ => return None,
             };
-            let stays = from == Where::Own && !start.jumped && start.map == Some(to);
-            (!stays).then_some(Where::Other(to))
+            // The map it started on: having left it, RM2k's frame is nobody's
+            // there; but a body that was called after a jump was nobody's
+            // from the start, and is back where it was.
+            match from {
+                _ if start.map != Some(to) => Some(Where::Other(to)),
+                Where::Own if !start.jumped || start.sure => None,
+                _ if start.jumped && start.sure => Some(Where::Own),
+                _ => Some(Where::Other(to)),
+            }
         })
     }
 
@@ -684,6 +690,43 @@ mod tests {
         assert_eq!(label(JUMP_TO_LABEL), None);
         assert_eq!(label(LABEL), Some(3), "nothing jumps to it");
         assert_eq!(leads(vec![teleport(3), code(RECALL_TO_LOCATION)]), None);
+    }
+
+    /// A body called on the map its caller jumped to, which jumps to that
+    /// same map in a branch, is there whichever way it went: The Longing
+    /// Ribbon's balcony, called from the map of its other door.
+    #[test]
+    fn a_called_body_that_jumps_to_the_map_it_is_on_is_still_there() {
+        let code = |code: i32| Command::new(code, 0, "", vec![]);
+        let at_the_end = |jumped: bool, sure: bool, away: &[Command]| {
+            let within = away.iter().map(|c| Command {
+                indent: 1,
+                ..c.clone()
+            });
+            let body: Vec<Command> = [code(COND_BRANCH)]
+                .into_iter()
+                .chain(within)
+                .chain([code(COND_END)])
+                .collect();
+            let start = Start {
+                map: Some(3),
+                jumped,
+                sure,
+            };
+            let none = BTreeSet::new();
+            Followed::of(&body, start, &|_| None, &|_, _, _| None, &|_| true, &none)
+                .places
+                .end()
+        };
+        let same = [teleport(3)];
+        let and_back = [teleport(1), teleport(3)];
+        assert_eq!(at_the_end(true, true, &same), Some(Where::Own));
+        assert_eq!(at_the_end(true, true, &and_back), Some(Where::Own));
+        // Where it only may be there, the jump makes it certain.
+        assert_eq!(at_the_end(true, false, &same), None);
+        // And a page that left its own map comes back as nobody's.
+        assert_eq!(at_the_end(false, true, &same), Some(Where::Own));
+        assert_eq!(at_the_end(false, true, &and_back), None);
     }
 
     fn pair(name: &str, index: i32) -> Pair {
