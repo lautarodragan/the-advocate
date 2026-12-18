@@ -3067,7 +3067,7 @@ pub fn sixteen_bits_hold(comparison: i64, v: i64) -> bool {
 /// blank: switch, variable, gold, item, and three of the actor's seven
 /// questions. The polarity is RM2k's as is.
 /// The long whys of these conditions are in `git show 1487129f^:tools/port/events.py`.
-fn branch_bytes(ctx: &Ctx, cmd: &Command, map_events: Option<&MapEvents>) -> Step<Vec<u8>> {
+fn branch_bytes(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -> Step<Vec<u8>> {
     let p = |i: usize| cmd.p(i);
     if cmd.parameters.len() < 3 {
         return cannot();
@@ -3083,6 +3083,15 @@ fn branch_bytes(ctx: &Ctx, cmd: &Command, map_events: Option<&MapEvents>) -> Ste
         let direction = p(2).unwrap();
         if !(0..=3).contains(&direction) {
             return cannot();
+        }
+        // An event that is not there looks nowhere: the `else`.
+        if let Some(whom) = not_there(ctx, number, map_events) {
+            ctx.lose(
+                cmd,
+                "facing-of-nobody",
+                format!("{whom} is not on the map, and whether it faces a way is no, as in RM2k"),
+            );
+            return Ok(vec![OP_GOTO, 0, 0]);
         }
         let mut out = vec![
             OP_IF_FACING,
@@ -4691,18 +4700,22 @@ fn refresh_any(map_events: Option<&MapEvents>, indices: &Indices) -> i64 {
     }
 }
 
-/// The target byte of a route, a flash, a placement: 0 the hero, and an
-/// event its index plus one. Without the map there is no way to translate
-/// the id, and a vehicle or an event that does not exist does not compile.
 /// Who a command names, if the map does not have it: the event's name for
 /// the log, "this event" or "event n". RM2k's `GetCharacter` gives null for
 /// it, and the commands that ask go on without doing anything. The hero and
 /// the vehicles are always somebody: a vehicle does not compile, since the
-/// ROM has none, but RM2k has it. Without the map's events nobody is known
-/// to be missing.
-fn nobody(who: i64, map_events: Option<&MapEvents>) -> Option<String> {
+/// ROM has none, but RM2k has it. So is one the console's RAM left out of
+/// the map —`Patches::dropped`—: RM2k has it too, and a page that names it
+/// is left out, as `trim.rs` in the converter says. Without the map's
+/// events nobody is known to be missing.
+fn nobody(ctx: &Ctx, who: i64, map_events: Option<&MapEvents>) -> Option<String> {
     let vehicle = (ROUTE_HERO + 1..ROUTE_THIS_EVENT).contains(&who);
-    if vehicle || who == ROUTE_HERO || map_events.is_none_or(|m| m.route_target(who).is_some()) {
+    let me = map_events?;
+    if vehicle || who == ROUTE_HERO || me.route_target(who).is_some() {
+        return None;
+    }
+    let dropped = ctx.game.patches.dropped.get(&me.map_id);
+    if dropped.is_some_and(|d| i32::try_from(who).is_ok_and(|w| d.contains(&w))) {
         return None;
     }
     Some(if who == ROUTE_THIS_EVENT {
@@ -4712,6 +4725,18 @@ fn nobody(who: i64, map_events: Option<&MapEvents>) -> Option<String> {
     })
 }
 
+/// [`nobody`], but on a map the compiler does not know —a page that jumped
+/// where a variable says— only "this event", which is nobody there: an
+/// event's id may well be somebody's, and the command does not compile.
+fn not_there(ctx: &Ctx, who: i64, map_events: Option<&MapEvents>) -> Option<String> {
+    map_events.filter(|m| m.known() || who == ROUTE_THIS_EVENT)?;
+    nobody(ctx, who, map_events)
+}
+
+/// The target byte of a route, a flash, a placement: 0 the hero, and an
+/// event its index plus one. Without the map there is no way to translate
+/// the id, and a vehicle does not compile; an event the map does not have
+/// is the caller's to skip first, with [`nobody`].
 fn target_of(who: i64, map_events: Option<&MapEvents>) -> Step<u8> {
     if who == ROUTE_HERO {
         return Ok(0);
@@ -6885,7 +6910,7 @@ fn command(
             // only `if (event != NULL)`. Vampires Dawn flashes "this event"
             // after a jump to another map —map 253's event 11 and its
             // copies—, which since 2026-12-15 is nobody there.
-            if let Some(whom) = nobody(q(0), map_events) {
+            if let Some(whom) = nobody(ctx, q(0), map_events) {
                 ctx.lose(
                     cmd,
                     "flash-skipped",
@@ -7185,7 +7210,18 @@ fn command(
                 ) {
                     return cannot();
                 }
-                if b == CHARACTER_MAP && a != ROUTE_HERO {
+                // An event that is not there gives 0, whatever is asked of
+                // it: `ControlVariables::Event` of nobody. The ROM is spared
+                // the class here too.
+                let absent = not_there(ctx, a, map_events);
+                if let Some(whom) = &absent {
+                    ctx.lose(
+                        cmd,
+                        "position-of-nobody",
+                        format!("{whom} is not on the map, and its place reads 0, as in RM2k"),
+                    );
+                }
+                if (b == CHARACTER_MAP && a != ROUTE_HERO) || absent.is_some() {
                     // An event's map is RPG_RT 2000's 0, whichever event:
                     // see VAR_CHARACTER. The ROM is spared the class.
                     let [lo, hi] = slot.to_le_bytes();
@@ -7300,13 +7336,15 @@ fn command(
             if q(0) == ROUTE_HERO {
                 return cannot();
             }
-            let Some(me) = map_events else {
-                return cannot();
-            };
-            let Some(target) = me.route_target(q(0)) else {
-                return cannot();
-            };
-            let target = byte(target as i64)?;
+            if let Some(whom) = not_there(ctx, q(0), map_events) {
+                ctx.lose(
+                    cmd,
+                    "placement-skipped",
+                    format!("{whom} is not on the map, and it is not placed, as in RM2k"),
+                );
+                return Ok(vec![]);
+            }
+            let target = target_of(q(0), map_events)?;
             if q(1) == PLACE_BY_VARIABLE {
                 // `ChangeEventLocation` with the cell **in two variables**,
                 // which is RM2k's other `PLACE_*`: same effects as `OP_PLACE`
@@ -7645,12 +7683,24 @@ fn command(
             let Some(me) = map_events else {
                 return cannot();
             };
+            // It trades only if both are there.
+            if let Some(whom) = p[..2]
+                .iter()
+                .find_map(|&who| not_there(ctx, who as i64, map_events))
+            {
+                ctx.lose(
+                    cmd,
+                    "trade-skipped",
+                    format!("{whom} is not on the map, and no places are traded, as in RM2k"),
+                );
+                return Ok(vec![]);
+            }
             let targets: Vec<Option<usize>> = p[..2]
                 .iter()
                 .map(|&who| me.route_target(who as i64))
                 .collect();
             if targets.iter().any(|t| matches!(t, None | Some(0))) {
-                // The hero, a vehicle or an event that does not exist.
+                // The hero, a vehicle or an event left out of the cartridge.
                 return cannot();
             }
             let mut out = vec![OP_SWAP];
@@ -7963,7 +8013,7 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
     // another map is nobody too. A vehicle still does not compile: it is
     // somebody in RM2k, and the ROM has none.
     let who = p[0] as i64;
-    if let Some(whom) = nobody(who, map_events) {
+    if let Some(whom) = nobody(ctx, who, map_events) {
         ctx.lose(
             cmd,
             "move-skipped",
@@ -9835,8 +9885,9 @@ mod tests {
         };
         assert_eq!(ask(10001).unwrap(), [OP_IF_FACING, 0, 2, 5, 0, OP_DONE]);
         assert_eq!(ask(1).unwrap(), [OP_IF_FACING, 1, 2, 5, 0, OP_DONE]);
-        // An event the map does not have does not compile.
-        assert_eq!(ask(77), None);
+        // An event the map does not have faces nowhere, as in RM2k: to the
+        // `else`, or the end.
+        assert_eq!(ask(77).unwrap(), [OP_GOTO, 3, 0, OP_DONE]);
     }
 
     /// A box of these lines and then a choice of `options` options.
@@ -11615,6 +11666,138 @@ mod tests {
         );
         let (code, _) = losses_on_a_map(&game, &[flash(10002), on]);
         assert_eq!(code, None, "a vehicle");
+    }
+
+    /// The other commands that name one, in RM2k: `ChangeEventLocation`,
+    /// with the cell constant or in variables, and `TradeEventLocations` do
+    /// nothing, a branch on where it faces takes the `else`, and a
+    /// `ControlVars` of its cell reads 0. The Longing Ribbon's battle,
+    /// common event 6, places the piano's two buddies, 22 and 23, which
+    /// only one map has, and until 2026-12-18 it was left out everywhere
+    /// else.
+    #[test]
+    fn what_names_an_event_the_map_does_not_have_does_nothing() {
+        let game = Game::default();
+        let on = cmd(CONTROL_SWITCHES, &[0, 7, 7, 0], "");
+        for (named, kind) in [
+            (
+                cmd(CHANGE_EVENT_LOCATION, &[22, 0, 15, 5], ""),
+                "placement-skipped",
+            ),
+            (
+                cmd(CHANGE_EVENT_LOCATION, &[22, 1, 3, 4], ""),
+                "placement-skipped",
+            ),
+            (cmd(TRADE_EVENT_LOCATIONS, &[22, 23], ""), "trade-skipped"),
+        ] {
+            let (code, losses) = losses_on_a_map(&game, &[named, on.clone()]);
+            assert_eq!(code, Some(vec![OP_SWITCH, 7, 0, 1, OP_DONE]), "{kind}");
+            assert!(losses.iter().any(|l| l.kind == kind), "{losses:?}");
+        }
+        let faces = |who: i32| {
+            [
+                cmd(COND_BRANCH, &[COND_FACING as i32, who, 2, 0, 0, 1], ""),
+                on.clone(),
+                cmd(COND_ELSE, &[], ""),
+                cmd(CONTROL_SWITCHES, &[0, 8, 8, 0], ""),
+                cmd(COND_END, &[], ""),
+            ]
+        };
+        let (code, losses) = losses_on_a_map(&game, &faces(22));
+        let code = code.unwrap();
+        assert_eq!(
+            code[..3],
+            [OP_GOTO, 10, 0],
+            "straight to the else: {code:?}"
+        );
+        assert_eq!(code[10..], [OP_SWITCH, 8, 0, 1, OP_DONE]);
+        assert!(losses.iter().any(|l| l.kind == "facing-of-nobody"));
+        // The vehicles are somebody.
+        for named in [
+            cmd(CHANGE_EVENT_LOCATION, &[10002, 0, 15, 5], ""),
+            cmd(TRADE_EVENT_LOCATIONS, &[10002, 10003], ""),
+        ] {
+            let (code, _) = losses_on_a_map(&game, &[named, on.clone()]);
+            assert_eq!(code, None, "a vehicle");
+        }
+        let (code, _) = losses_on_a_map(&game, &faces(10002));
+        assert_eq!(code, None, "a vehicle");
+    }
+
+    /// An event the console's RAM left out of the map is one RM2k has: the
+    /// page that names it would run without it, and is left out as `trim.rs`
+    /// in the converter says. Until 2026-12-18 a `MoveEvent` of one was
+    /// skipped as if RM2k did not have it either.
+    #[test]
+    fn an_event_the_ram_left_out_is_not_nobody() {
+        let mut game = Game::default();
+        game.patches
+            .dropped
+            .insert(5, std::collections::BTreeSet::from([22]));
+        for named in [
+            cmd(CHANGE_EVENT_LOCATION, &[22, 0, 15, 5], ""),
+            cmd(MOVE_EVENT, &[22, 8, 0, 0, 2], ""),
+        ] {
+            let (code, _) = losses_on_a_map(&game, std::slice::from_ref(&named));
+            assert_eq!(code, None, "{named:?}");
+        }
+    }
+
+    /// Its cell reads 0, with the operation kept: `V[48] += 0`.
+    #[test]
+    fn the_cell_of_an_event_the_map_does_not_have_reads_zero() {
+        let game = Game::default();
+        let indices = Indices {
+            variables: BTreeMap::from([(48, 5)]),
+            ..Default::default()
+        };
+        let map = crate::game::Map {
+            id: 5,
+            events: Vec::new(),
+        };
+        let me = MapEvents::new(&map, None);
+        let code = |me: &MapEvents, who: i32| {
+            let sound = SoundSettings::default();
+            let mut ctx = Ctx {
+                game: &game,
+                indices: &indices,
+                sound: &sound,
+                map_index: &|_| Some(1),
+                messages: None,
+                songs: None,
+                graphics: None,
+                pictures: None,
+                troops: None,
+                commons: None,
+                shared: None,
+                losses: Losses::default(),
+                face: None,
+                landings: None,
+                jump: None,
+                decision_key: DecisionKey::Unknown,
+            };
+            let set = cmd(CONTROL_VARS, &[0, 48, 48, 1, 6, who, 1], "");
+            compile_page(&mut ctx, &[set], Some(me.clone()), 0, 0).unwrap()
+        };
+        let zero = Some(vec![
+            OP_VAR,
+            5,
+            0,
+            VAR_ADD as u8,
+            VAR_CONSTANT as u8,
+            0,
+            0,
+            0,
+            0,
+            OP_DONE,
+        ]);
+        assert_eq!(code(&me, 22), zero);
+        assert_eq!(code(&me, 10002), None, "a vehicle");
+        // After a jump nobody knows where, an id may be somebody's: the
+        // page is left out, and only "this event" is nobody.
+        let away = me.after_jump(None);
+        assert_eq!(code(&away, 22), None);
+        assert!(code(&away, 10005).is_some());
     }
 
     #[test]

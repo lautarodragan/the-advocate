@@ -453,6 +453,12 @@ impl MapEvents {
         out
     }
 
+    /// Whether the compiler knows the map's events: see
+    /// [`MapEvents::after_jump`].
+    pub fn known(&self) -> bool {
+        self.shared.known
+    }
+
     /// Each event's RM2k id, by its index in the ROM's table; None on a map
     /// the compiler does not know.
     pub fn ids(&self) -> Option<Vec<i32>> {
@@ -471,9 +477,9 @@ impl MapEvents {
     }
 
     /// The target byte of a route: 0 the hero, and an event its index plus
-    /// one; None for a vehicle or an id the map does not have. Vehicles do
-    /// not exist in this ROM and neither does an id the map does not have:
-    /// both return None, which cuts the page.
+    /// one; None for a vehicle, which this ROM does not have, and for an id
+    /// the map does not have. The first cuts the page and the second, in the
+    /// commands that ask `nobody` in the compiler, does nothing.
     pub fn route_target(&self, who: i64) -> Option<usize> {
         if who == ROUTE_HERO {
             return Some(0);
