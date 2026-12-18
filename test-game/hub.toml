@@ -658,7 +658,7 @@ cases = ["inventory", "gold", "sprite-actor-crosses", "equipment-and-skills",
          "unequip-everything", "experience-and-level", "level-with-message",
          "level-with-message-written", "experience-of-party-with-message",
          "change-hp", "party-medicine", "shield-over-two-hands",
-         "level-relearned"]
+         "level-relearned", "sprite-actor-blank"]
 # A `ChangePBG` on the mural, map 230, whose panorama is the map, and on the
 # copybook, map 231, whose pictures are drawn into its panorama.
 [[tester.group]]

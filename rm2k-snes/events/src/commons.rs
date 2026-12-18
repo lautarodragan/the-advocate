@@ -390,7 +390,9 @@ fn body_of(
     } else {
         &s.game.common_events[&number].commands
     };
-    let mut pictures = s.pictures.of_set(s.sets.get(&(false, number)).copied());
+    let mut pictures = s
+        .pictures
+        .of_set(s.sets.get(&(false, number)).copied(), commands);
     let mut ctx = Ctx {
         game: s.game,
         indices: s.indices,
@@ -733,7 +735,8 @@ pub fn parallel_commons(
             code.push(OP_DONE);
             Some(code)
         } else {
-            let mut pictures = s.pictures.of_set(s.sets.get(&(true, number)).copied());
+            let set = s.sets.get(&(true, number)).copied();
+            let mut pictures = s.pictures.of_set(set, &c.commands);
             songs.loose = Some(Vec::new());
             let mut ctx = Ctx {
                 game: s.game,
