@@ -39,8 +39,9 @@ other:
     ; should never happen —the converter emits the bytecode with the same
     ; numbers—, but it happens as soon as a handler miscounts its operands and
     ; Y ends up in the middle of an instruction; without the cap, that byte
-    ; would index past the table and jump anywhere.
-    cmp #EVENT_OPCODE_COUNT
+    ; would index past the table and jump anywhere. How many there are is the
+    ; table's length, because its last ones go only in some cartridges.
+    cmp #.lobyte((opcode_handlers_end - opcode_handlers) / 2)
     bcs page_ends
     ; `tax` with sixteen-bit indexes copies all sixteen bits of C even when A
     ; is eight-bit, so the high byte has to be zero: it holds whatever the
@@ -82,7 +83,7 @@ now:
     rts
 .endproc
 
-.assert EVENT_OPCODE_COUNT <= 128, error, "run_code's asl is done in 8 bits"
+.assert (opcode_handlers_end - opcode_handlers) / 2 <= 128, error, "run_code's asl is done in 8 bits"
 
 ; OP_DONE: the frame ends. Inside a call —a shared common event body, or a
 ; map event's page another page called— that is back to the caller, right
@@ -175,6 +176,9 @@ nobody:
 ; from the declaration, so a new opcode does not touch this: the handler for
 ; `OP_X` has to be called `op_x`, and if it is missing it does not assemble. It has to
 ; be in `run_code`'s bank, which is where the `jmp` reads it from, and so
-; does each handler: an `.addr` is sixteen bits.
+; does each handler: an `.addr` is sixteen bits. The opcodes of what only
+; some games have are the last ones and go only in their cartridges: see
+; `ONLY_WITH` in the declaration.
 opcode_handlers:
     EVENT_HANDLERS
+opcode_handlers_end:

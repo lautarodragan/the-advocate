@@ -9,15 +9,24 @@
 
 use crate::{events, music, Bytecode};
 
-/// The files the runtime includes, the bytecode each one carries and
-/// whether it also carries the dispatch table.
+/// The opcodes a dispatch table has only in a cartridge where a symbol is
+/// not zero: the last ones, see [`events::ONLY_WITH`].
+pub type OnlyWith = &'static [(u8, &'static str)];
+
+/// The files the runtime includes, the bytecode each one carries and, if it
+/// also carries the dispatch table, which opcodes only some cartridges have
+/// in it.
 ///
 /// Only the events one has a table: `run_code` dispatches on it. The music
 /// stream's reader goes by families of eight opcodes instead, and would not
 /// use one.
-pub const FILES: [(&str, &Bytecode, bool); 2] = [
-    ("event_opcodes.inc", &events::BYTECODE, true),
-    ("music_opcodes.inc", &music::BYTECODE, false),
+pub const FILES: [(&str, &Bytecode, Option<OnlyWith>); 2] = [
+    (
+        "event_opcodes.inc",
+        &events::BYTECODE,
+        Some(&events::ONLY_WITH),
+    ),
+    ("music_opcodes.inc", &music::BYTECODE, None),
 ];
 
 /// The five header lines every file carries.
@@ -49,36 +58,53 @@ fn header(name: &str) -> Vec<String> {
 /// The table needs the numbers to run from 0 with no gaps, and stops here
 /// if they do not —see [`Bytecode::check_dispatch`]—. A declaration that
 /// wants a table checks that in a `const`, so it does not get this far.
-pub fn asm(bytecode: &Bytecode, jump_table: bool) -> String {
+///
+/// **The macro leaves out the last opcodes a cartridge does not carry**,
+/// those of `only_with` whose symbol is zero in it, so how many entries the
+/// table has is for the reader to count, where it lays it down. One whose
+/// symbol is zero stays if a later one's is not: its handler is then
+/// whatever the reader calls by its name.
+pub fn asm(bytecode: &Bytecode, jump_table: Option<OnlyWith>) -> String {
     let mut out = header(bytecode.name);
     out.push(String::new());
     for o in bytecode.opcodes {
         out.push(format!("{:<16} = ${:02X}", o.name, o.code));
     }
     out.push(String::new());
-    if jump_table {
+    if let Some(only_with) = jump_table {
         bytecode.check_dispatch();
+        bytecode.check_tail(only_with);
         let mut ordered: Vec<_> = bytecode.opcodes.iter().collect();
         ordered.sort_by_key(|o| o.code);
         let prefix = bytecode.name.to_uppercase();
-        out.push("; How many opcodes there are: every number below this one is declared,".into());
-        out.push("; so an opcode at or above it is not one, and must not index the table.".into());
-        out.push(format!("{prefix}_OPCODE_COUNT = ${:02X}", ordered.len()));
-        out.push(String::new());
         out.push(
             "; One `.addr` per opcode, in the order of their numbers, to expand where a".into(),
         );
         out.push(
             "; `jmp (table, x)` reads it with X = opcode * 2. Each opcode's handler is".into(),
         );
-        out.push("; named after it, in lower case, and a missing one does not assemble.".into());
+        out.push(
+            "; named after it, in lower case, and a missing one does not assemble. The".into(),
+        );
+        out.push(
+            "; last ones go only where a cartridge has what they are for, so the table's".into(),
+        );
+        out.push("; length is the reader's to count: a number past it must not index it.".into());
         out.push(format!(".macro {prefix}_HANDLERS"));
         for o in &ordered {
-            out.push(format!(
-                "    .addr {:<20} ; ${:02X}",
-                o.name.to_lowercase(),
-                o.code
-            ));
+            let entry = format!("    .addr {:<20} ; ${:02X}", o.name.to_lowercase(), o.code);
+            match only_with.iter().position(|(code, _)| *code == o.code) {
+                None => out.push(entry),
+                Some(k) => {
+                    let with: Vec<String> = only_with[k..]
+                        .iter()
+                        .map(|(_, symbol)| format!("::{symbol} > 0"))
+                        .collect();
+                    out.push(format!(".if {}", with.join(" || ")));
+                    out.push(entry);
+                    out.push(".endif".into());
+                }
+            }
         }
         out.push(".endmacro".into());
         out.push(String::new());
@@ -151,7 +177,7 @@ mod tests {
 
     #[test]
     fn the_equates_are_the_names_and_the_numbers_and_nothing_else() {
-        let out = asm(&sample(), false);
+        let out = asm(&sample(), None);
         assert!(out.starts_with("; The test opcodes"), "{out}");
         assert!(out.contains("\nOP_MANY          = $02\n"), "{out}");
         assert!(!out.contains(".macro"), "{out}");
@@ -167,7 +193,7 @@ mod tests {
                 name: "test",
                 opcodes: REVERSED,
             },
-            true,
+            Some(&[]),
         );
         let handlers: Vec<&str> = out
             .lines()
@@ -175,9 +201,27 @@ mod tests {
             .map(|l| l.split_whitespace().next().unwrap())
             .collect();
         assert_eq!(handlers, ["op_none", "op_one", "op_many"], "{out}");
-        assert!(out.contains("TEST_OPCODE_COUNT = $03"), "{out}");
         assert!(out.contains(".macro TEST_HANDLERS"), "{out}");
         assert!(out.trim_end().ends_with(".endmacro"), "{out}");
+    }
+
+    /// The last opcodes go only where their symbol, or a later one's, is not
+    /// zero: the ones before them never move.
+    #[test]
+    fn the_last_opcodes_go_only_with_their_symbol() {
+        let out = asm(&sample(), Some(&[(0x01, "ONES"), (0x02, "MANIES")]));
+        let table = out.split_once(".macro TEST_HANDLERS\n").unwrap().1;
+        assert_eq!(
+            table.split_whitespace().collect::<Vec<_>>().join(" "),
+            ".addr op_none ; $00 .if ::ONES > 0 || ::MANIES > 0 .addr op_one ; $01 .endif \
+             .if ::MANIES > 0 .addr op_many ; $02 .endif .endmacro"
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "have to be the last ones; 0x01")]
+    fn one_in_the_middle_cannot_be_left_out() {
+        asm(&sample(), Some(&[(0x01, "ONES")]));
     }
 
     #[test]
@@ -188,7 +232,7 @@ mod tests {
                 name: "test",
                 opcodes: GAPPED,
             },
-            true,
+            Some(&[]),
         );
     }
 
@@ -201,7 +245,7 @@ mod tests {
                 name: "test",
                 opcodes: GAPPED,
             },
-            false,
+            None,
         );
     }
 }

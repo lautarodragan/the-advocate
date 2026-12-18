@@ -645,6 +645,13 @@ bytecode! {
     OP_BIG_PIECE = 0x6B (piece: word);
 }
 
+/// The last opcodes, the ones only a cartridge with something carries, each
+/// with the symbol that is not zero there: anywhere else the dispatch table
+/// ends before them, so a game that does not ask for one pays nothing for
+/// it, not even its entry in bank 0. From the lowest number to the highest,
+/// and up to the last one declared: the table cannot have a gap.
+pub const ONLY_WITH: [(u8, &str); 0] = [];
+
 /// Or'ed into `OP_ROUTE`'s frequency: the route repeats, lap after lap,
 /// until another one or a `HaltAllMovement` replaces it. The runtime's
 /// `ROUTE_OP_REPEATS`. The frequency goes up to 8, so the bit is free.
@@ -686,3 +693,4 @@ pub const WINDOW_NO_CURSOR: u16 = 0xFFFF;
 
 // `run_code` jumps through a table indexed by the opcode.
 const _: () = BYTECODE.check_dispatch();
+const _: () = BYTECODE.check_tail(&ONLY_WITH);

@@ -239,6 +239,26 @@ impl Bytecode {
         }
         m.fail();
     }
+
+    /// Stops unless `only_with` —the opcodes some cartridges leave out of
+    /// the dispatch table, each with its symbol— are the last numbers, in
+    /// their order: one in the middle left out would move the ones after it.
+    pub const fn check_tail(&self, only_with: &[(u8, &str)]) {
+        let first = self.opcodes.len() - only_with.len();
+        let mut i = 0;
+        while i < only_with.len() {
+            if only_with[i].0 as usize != first + i {
+                message::Message::new()
+                    .push("the ")
+                    .push(self.name)
+                    .push(" opcodes only some cartridges carry have to be the last ones; ")
+                    .hex(only_with[i].0)
+                    .push(" is not in its place")
+                    .fail();
+            }
+            i += 1;
+        }
+    }
 }
 
 /// An opcode with a repeated group has exactly one argument counting it, and
