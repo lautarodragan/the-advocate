@@ -16,6 +16,8 @@ title screen, its menus, its battles—, and so do the ports' other games.
                           the map, the switches, the control, the reset
       name_screen.py      typing on the name screen with the pad
       golden.py           a capture against its golden, at 15 bits
+      order.py            the long tests first, for a suite in several
+                          processes
       rm2k.py             RPG Maker 2000's rules the tests compute what to
                           expect with: passability, terrain, the graphics
                           of a page
@@ -76,6 +78,12 @@ saves in bsnes what it saves in snes9x (`SKIPS_DRAWING` in `retro.py`).
 `test-game/tests/test_retro.py` holds that the looked-at screens and the
 WRAM come out the same either way. A bsnes without it still works: it
 draws every frame.
+
+So **a wait that nobody looks at is not drawn**: `Session.until` draws
+only if it is told `seen=True`, and `Console.unseen` runs whatever is
+inside it undrawn, the way to a case above all. Nothing is lost quietly by
+it: `Console.image` raises after a frame that was not drawn, so a test that
+looks at one is red until it says so.
 
 `cores/bsnes-audio-queue.patch` goes on top of both, and in the audited
 core below too: bsnes's libretro target queues its samples in a static

@@ -775,6 +775,16 @@ class Console:
         finally:
             self._unseen = before
 
+    @contextlib.contextmanager
+    def seen(self):
+        """Inside it `run` draws as it is told, even inside an `unseen`: for
+        a photo taken on the way."""
+        before, self._unseen = self._unseen, False
+        try:
+            yield
+        finally:
+            self._unseen = before
+
     def run(self, frames=1, draw=True):
         """Advances `frames` frames, drawing them, or **without drawing
         them** if `draw` is false.
