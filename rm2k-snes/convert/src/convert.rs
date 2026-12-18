@@ -804,9 +804,13 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     // together, under one they cannot. But one whose backdrop stays still
     // with the rest over it is drawn, taken apart into pieces: see
     // `pieces.rs`. Not one copied into the maps, whose copies show it.
-    let mut common_bigs = Vec::new();
-    let mut piece_screens = Vec::new();
-    for c in &scan_answer.commons_pictures {
+    //
+    // On every thread, since no common event's depend on another's: they
+    // are whole screens of colours to bring down, and one after another
+    // they were six minutes of The Longing Ribbon's cold build.
+    let shown = crate::in_order::each(&scan_answer.commons_pictures, |c| {
+        let mut common_bigs = Vec::new();
+        let mut piece_screens = Vec::new();
         let n = c.common;
         // A common event's run over any map: over 100 %, none —see
         // `pictures::big_anywhere`—.
@@ -835,10 +839,14 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             if !common_pages.commons.contains(&n) {
                 piece_screens.extend(crate::pieces::decide(&game, &every_refs, n, &c.pictures)?);
             }
-            continue;
+        } else {
+            common_bigs = bigs;
         }
-        common_bigs.extend(bigs);
-    }
+        Ok((common_bigs, piece_screens))
+    })?;
+    let (common_bigs, piece_screens): (Vec<_>, Vec<_>) = shown.into_iter().unzip();
+    let common_bigs: Vec<pictures::Big> = common_bigs.into_iter().flatten().collect();
+    let piece_screens: Vec<_> = piece_screens.into_iter().flatten().collect();
     let mut bigs: Vec<&[pictures::Big]> = infos.iter().map(|m| m.big_pictures.as_slice()).collect();
     bigs.push(&common_bigs);
     let (mut big_layers, mut big_tables) = pictures::number_big(&bigs);
