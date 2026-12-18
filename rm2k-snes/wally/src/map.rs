@@ -1651,6 +1651,15 @@ fn loses_more(
 /// The losses `notes` say that [`loses_more`] weighs, by kind and event: not
 /// the `dressed` events' own, nor a palette lent —[`lent_more`] weighs
 /// those—, nor the raindrops' colours lent where they do not count.
+///
+/// **A note about no event is told by its kind alone**, here and in the
+/// other comparisons of two tries —the common events' pictures, the pictures
+/// first, the fused ground, the pictures' join—, so a second loss of a kind
+/// the map already had passes. Counted on 2026-12-18 over the thirteen
+/// ports: it never happened in the other four, and here once, Ib's map 104,
+/// where Mary —a character a route dresses— makes two more characters share
+/// a palette. Telling the notes apart would leave her out of the map, which
+/// loses more.
 fn losses(
     notes: &[Note],
     dressed: &[i32],
