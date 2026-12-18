@@ -255,8 +255,7 @@ def test_a_variable_moves_by_one_and_by_ten():
     c = s.console
     assert s.variable(THE_VARIABLE) == 0
     step(c, "start")
-    # The variables' page of 2301 to 2346, the last but the state's: left
-    # from the first goes round to the state's, and once more to it.
+    # The variables' page of 2301 to 2400.
     to_page(s, switch_pages(s) + (THE_VARIABLE - 1) // 100)
     to_range(s, (THE_VARIABLE - 1) % 100 // 10)
     step(c, "a", *["down"] * ((THE_VARIABLE - 1) % 10))

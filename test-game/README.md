@@ -84,7 +84,9 @@ drawn into it, comes off one copy. And the belvedere, the
 lookout's grass under its night sky, with nobody on it: the pages that jump
 to it say it is dawn. And the crossing, four cells
 with two events standing on each, where every one whose trigger matches
-fires. And the counters, the clearing's field with bars of one, two, three
+fires. And the satchel, which a parallel common event shows over the
+meadow as one big picture with a piece for each thing in it. And the
+counters, the clearing's field with bars of one, two, three
 and four counter tiles and a keeper behind each, whom the action key
 reaches across up to three, and a plank above the hero that is a counter
 beside one that is not, which a director swaps. And the greenhouse, the
@@ -783,6 +785,12 @@ graphics a route changes to— on the yard:
                         the screen scrolled, a sunrise's tone from black,
                         the waves under a box, and the yard left the same
                         after one
+    test_pieces.py      a big picture with pieces over it, the satchel: two
+                        common events, 360 and 361, open it with a strap
+                        always over it and a rope, a lantern and a flower,
+                        put the spade in the rope's place, close it and open
+                        it with the spade alone; and the screen comes on
+                        with every piece up
     test_grown_pictures.py  on the greenhouse, a picture that grows, shown
                         at the size it is seen best at, and one at 300 %,
                         enlarged when converting
