@@ -7,8 +7,9 @@
 //! pages for one cartridge has to go through the same registry, in the
 //! same order.
 
-use crate::game::Sound;
+use crate::game::{Command, Sound};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// Where what a page asks for plays: a map's audio package, by its index
 /// in the cartridge, or the battle's, which is a package of its own that
@@ -476,6 +477,10 @@ pub struct Pictures {
     /// `ErasePicture` of a number some other set shows takes down too, if
     /// that set's is the one up. A number is the whole game's in RM2k.
     pub other_sets: Vec<CommonPicture>,
+    /// And in a body's, the numbers its own `ShowPicture`s show big: a
+    /// `MovePicture` of one moves the big picture too, and not only the
+    /// small one of its set under the same number. See [`Pictures::of_set`].
+    pub own_big: BTreeSet<i32>,
     /// The pictures of `table`, by their image, that go with the map though
     /// their `ShowPicture` says the screen: each one the part of a drawing
     /// whose rest the map carries —see `map_pictures` in
@@ -536,6 +541,7 @@ impl Pictures {
             translucent: Vec::new(),
             common: Vec::new(),
             other_sets: Vec::new(),
+            own_big: BTreeSet::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
             veil: None,
@@ -544,16 +550,24 @@ impl Pictures {
 
     /// The registry a body of `set` is compiled with: the same but for the
     /// common pictures, which are only that set's —none without a set—;
-    /// the other sets' go to `other_sets`, for its erases.
-    pub fn of_set(&self, set: Option<usize>) -> Pictures {
+    /// the other sets' go to `other_sets`, for its erases. `commands` are the
+    /// body's, for which numbers it shows big.
+    pub fn of_set(&self, set: Option<usize>, commands: &[Command]) -> Pictures {
         let (common, other_sets) = self
             .common
             .iter()
             .cloned()
             .partition(|c| Some(c.set) == set);
+        let own_big = commands
+            .iter()
+            .filter_map(crate::compile::picture_key)
+            .filter(|key| self.big_of(key).is_some())
+            .map(|key| key.number)
+            .collect();
         Pictures {
             common,
             other_sets,
+            own_big,
             // The veil is the map's, and a body runs on any map.
             veil: None,
             ..self.clone()

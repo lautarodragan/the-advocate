@@ -3975,9 +3975,15 @@ pub fn compile_picture(
     // every common event's —`commons::Setting::pictures`—, and another's
     // under the same number would take the move. Zounds' record player, 36,
     // moved the notebook's background, 29's, and never faded its record in.
+    // Unless the body itself shows big ones under that number too: then both
+    // go, as on a map, below. The Longing Ribbon's gallery shows one of 43
+    // paintings under number 10, 42 big and one small, and then fades in
+    // whichever it was: until 2026-12-17 only the small one, and the rest
+    // stayed transparent, a black screen.
     let own_small = cmd.code == MOVE_PICTURE
-        && p.first()
-            .is_some_and(|&n| pictures.common.iter().any(|c| c.key.number == n));
+        && p.first().is_some_and(|n| {
+            pictures.common.iter().any(|c| c.key.number == *n) && !pictures.own_big.contains(n)
+        });
     // And one of a number the map also shows small moves that one too:
     // which of them is up is known only when it runs, and each opcode does
     // nothing to a number that is not. Since 2026-12-07 a big picture takes
@@ -12214,6 +12220,7 @@ mod tests {
             translucent: Vec::new(),
             common: Vec::new(),
             other_sets: Vec::new(),
+            own_big: BTreeSet::new(),
             with_map: with_map.to_vec(),
             screen_on_map: screen_on_map.to_vec(),
             veil,
@@ -12570,6 +12577,7 @@ mod tests {
             translucent: Vec::new(),
             common: Vec::new(),
             other_sets: Vec::new(),
+            own_big: BTreeSet::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
             veil: None,
@@ -14364,6 +14372,82 @@ mod tests {
         assert!(!blind.bodies[0].1.contains(&OP_PICTURE));
     }
 
+    /// The Longing Ribbon's common event 15, cut down: one of several
+    /// paintings under number 10, one of them small enough for the sprites
+    /// and the rest big, and a single `MovePicture` that fades in whichever
+    /// is up. It moves both, and each opcode does nothing to the one that
+    /// is not; the wait is asked for once.
+    #[test]
+    fn a_body_that_shows_a_number_small_and_big_moves_both() {
+        let painting = |name: &str| {
+            cmd(
+                SHOW_PICTURE,
+                &[
+                    10, 0, 160, 120, 0, 100, 100, 0, 100, 100, 100, 100, 0, 0, 100, 0,
+                ],
+                name,
+            )
+        };
+        let (big, small) = (painting("p001"), painting("p043"));
+        let mut game = Game::default();
+        game.common_events.insert(
+            15,
+            common(
+                3,
+                Some(95),
+                vec![
+                    big.clone(),
+                    small.clone(),
+                    cmd(
+                        MOVE_PICTURE,
+                        &[
+                            10, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 5, 1,
+                        ],
+                        "",
+                    ),
+                ],
+            ),
+        );
+        let pictures = Pictures {
+            big: vec![BigPicture {
+                key: picture_key(&big).unwrap(),
+                image: 0,
+                center: (160, 120),
+                texture: false,
+            }],
+            common: vec![crate::registry::CommonPicture {
+                key: picture_key(&small).unwrap(),
+                image: 0x80,
+                slot: 15,
+                set: 0,
+            }],
+            ..Pictures::default()
+        };
+        let seen = shared_with_sets(&game, &pictures, &BTreeMap::from([((false, 15), 0)]));
+        let body = &seen.bodies[0].1;
+        let mut moves = vec![
+            OP_BIG_MOVE,
+            10,
+            100,
+            100,
+            100,
+            0,
+            30,
+            0,
+            160,
+            0,
+            120,
+            0,
+            0,
+            100,
+        ];
+        moves.extend([OP_PICTURE_MOVE, 15, 100, 100, 100, 0, 30, 0, 0, 0, 0, 0]);
+        assert!(
+            body.windows(moves.len()).any(|w| w == moves),
+            "{body:?} does not move both"
+        );
+    }
+
     /// Zounds' notebook, cut down: 29, automatic on switch 78, calls 41,
     /// which shows the notes —number 31— and the selector —15—; 40,
     /// automatic on switch 101, calls 42, which shows the selector again
@@ -15101,6 +15185,7 @@ mod tests {
             translucent: Vec::new(),
             common: Vec::new(),
             other_sets: Vec::new(),
+            own_big: BTreeSet::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
             veil: None,
