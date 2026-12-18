@@ -2014,7 +2014,11 @@ fn page(
             // map, which runs wherever it jumps to.
             if cmd.code == TELEPORT && (ctx.map_index)(cmd.p(0).unwrap_or(0)).is_some() {
                 let to = cmd.p(0).map(|m| m as i32);
-                match &map_events {
+                match &mut map_events {
+                    // Back to the map a branch before already jumped to, and
+                    // there for certain again: an encounter of The Frozen
+                    // World's jumps in its branch and in its else.
+                    Some(me) if to == Some(me.map_id) && me.jumped => me.land(cmd.indent),
                     Some(me) if to == Some(me.map_id) => {}
                     Some(me) => {
                         map_events = Some(me.after_jump(to, cmd.indent));
@@ -9368,13 +9372,26 @@ mod tests {
         let branch = cmd(COND_BRANCH, &[2, 30, 1, 0, 0, 0], "");
         assert_eq!(
             records(&[
-                branch,
-                at(1, jump),
+                branch.clone(),
+                at(1, jump.clone()),
                 at(1, night.clone()),
                 cmd(COND_END, &[], ""),
-                night,
+                night.clone(),
             ]),
             (vec![1, KEEP_PANORAMA], vec!["panorama-not-changed"])
+        );
+        // And in an else that jumps there too.
+        assert_eq!(
+            records(&[
+                branch,
+                at(1, jump.clone()),
+                at(1, night.clone()),
+                cmd(COND_ELSE, &[], ""),
+                at(1, jump),
+                at(1, night),
+                cmd(COND_END, &[], ""),
+            ]),
+            (vec![1, 1], vec![])
         );
     }
 

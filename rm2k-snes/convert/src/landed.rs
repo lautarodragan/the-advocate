@@ -54,6 +54,7 @@ fn after_jumps(own: i32, commands: &[Command], maps: &BTreeSet<i32>) -> Vec<(i32
     let mut out = Vec::new();
     // `None` after a `RecallToLocation`: which map is its variables' to say.
     let mut on = Some(own);
+    let mut jumped = false;
     let mut landed = Landed::default();
     let mut erased = Erased::default();
     for c in commands {
@@ -62,13 +63,20 @@ fn after_jumps(own: i32, commands: &[Command], maps: &BTreeSet<i32>) -> Vec<(i32
         let p = &c.parameters;
         match c.code {
             TELEPORT => {
-                if let Some(&to) = p.first().filter(|&to| Some(*to) != on && maps.contains(to)) {
+                // To its own map without having left it, no jump; to the one
+                // a branch before jumped to, one again.
+                let stays = |to: i32| to == own && !jumped;
+                if let Some(&to) = p.first().filter(|&&to| !stays(to) && maps.contains(&to)) {
                     on = Some(to);
+                    jumped = true;
                     landed = Landed::at(c.indent);
                     erased = Erased::default();
                 }
             }
-            RECALL_TO_LOCATION => on = None,
+            RECALL_TO_LOCATION => {
+                on = None;
+                jumped = true;
+            }
             CHANGE_PBG if landed.certain() && !c.string.is_empty() => {
                 let axis = |k: usize| p.get(k).is_some_and(|&v| v != 0);
                 if let Some(to) = on {
@@ -122,11 +130,12 @@ mod tests {
                 other(2),
                 pbg(2, "dusk"),
                 other(0),
-                jump(1, 7),
+                jump(1, 5),
+                pbg(1, "dawn"),
                 other(0),
                 pbg(0, "nobody's"),
             ]),
-            [(5, "night".to_string()), (5, "dusk".to_string())]
+            ["night", "dusk", "dawn"].map(|n| (5, n.to_string()))
         );
         // To a map the cartridge does not carry, and to its own: no jump.
         assert!(asked(&[jump(0, 9), pbg(0, "a"), jump(0, 1), pbg(0, "b")]).is_empty());

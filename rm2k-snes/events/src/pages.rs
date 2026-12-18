@@ -509,14 +509,24 @@ impl MapEvents {
             out.panoramas = to
                 .and_then(|m| self.atlas.panoramas.get(&m).cloned())
                 .unwrap_or_default();
-            out.erased = Erased::default();
-            out.landed = Landed::at(indent);
+            out.land(indent);
             out.owner = None;
             // No map is numbered 0 in RM2k: from a map not known, a jump to
             // any one is a jump.
             out.map_id = to.unwrap_or(0);
         }
         out
+    }
+
+    /// A jump by a command at `indent`, to the map it is already numbered
+    /// against: the page is there for certain, and the pictures it erased
+    /// before were another map's, or this one's before it loaded. Nothing in
+    /// a parallel page, which does not go on there.
+    pub fn land(&mut self, indent: i32) {
+        if self.stack {
+            self.erased = Erased::default();
+            self.landed = Landed::at(indent);
+        }
     }
 
     /// Each event's RM2k id, by its index in the ROM's table; None on a map
