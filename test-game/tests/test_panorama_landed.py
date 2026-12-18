@@ -75,8 +75,9 @@ def test_with_the_screen_on_and_back(core):
     sess, _ = landed(core, "landed-lit", BELVEDERE)
     sess.until("the dawn", lambda: sess.byte("PANO_IMG") == LANDED, 60)
     golden("belvedere-dawn", settled(sess).image(), core)
-    sess.until("the map's own back", lambda: sess.switch(BACK), 200)
-    assert sess.byte("PANO_IMG") == OWN
+    sess.until("the page past it", lambda: sess.switch(BACK), 200)
+    # It waits for the next tick's pages too: see `pano_ask`.
+    sess.until("the map's own back", lambda: sess.byte("PANO_IMG") == OWN, 2)
     golden("belvedere-stars", settled(sess).image(), core)
 
 
