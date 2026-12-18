@@ -32,7 +32,7 @@ def hero_cell(sess):
 
 
 def test_a_parallel_common_event_changes_the_hero_and_back(core):
-    sess = boot(core)
+    sess = boot(core, seen=True)
     sess.until("control", sess.has_control, 300)
     own = hero_cell(sess).tobytes()
     run_case(sess, "shapeshift")

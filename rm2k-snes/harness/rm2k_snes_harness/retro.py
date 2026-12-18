@@ -44,6 +44,7 @@ with it and only diagnostic messages are lost.
 """
 import _ctypes
 import collections.abc
+import contextlib
 import ctypes
 import os
 import shutil
@@ -453,11 +454,16 @@ class Console:
         # And the frames the core drew: what tells a core that skips from
         # one that was told to and drew anyway.
         self.frames_drawn = 0
+        # Inside `unseen`: nothing is drawn, whatever `run` is told.
+        self._unseen = False
         self.held = set()
         self.audio = bytearray()
         # Whether the frame that starts is drawn, and whether the last one
         # run was: see `run`.
         self._draw = True
+        # Whether the next frame is the first since the power-on or a reset:
+        # see `run`.
+        self._first = True
         self._drawn = True
         # Where the core left the last frame drawn, until somebody reads
         # it: see `frame`.
@@ -755,6 +761,20 @@ class Console:
         """Which buttons are held from now on."""
         self.held = {BUTTONS[n] for n in names}
 
+    @contextlib.contextmanager
+    def unseen(self):
+        """Inside it no frame is drawn, whatever `run` is told: for a way to
+        somewhere —a title passed, a menu gone through— made of loops that
+        end on a condition of the RAM, which cannot know which frame is
+        their last, when whoever calls them knows that nobody looks at any.
+        `frame` refuses after it until another frame is drawn, as after any
+        `run` with `draw=False`."""
+        before, self._unseen = self._unseen, True
+        try:
+            yield
+        finally:
+            self._unseen = before
+
     def run(self, frames=1, draw=True):
         """Advances `frames` frames, drawing them, or **without drawing
         them** if `draw` is false.
@@ -781,12 +801,20 @@ class Console:
         black. Only a loop whose clock advances to the end knows that its
         last frame was emulated and drawn."""
         lib = self._core()
+        draw = draw and not self._unseen
         audit = self._audit if self._watching else None
         for _ in range(frames):
             if audit is not None:
                 ctypes.memset(ctypes.addressof(audit), 0,
                               ctypes.sizeof(audit))
-            self._draw = draw
+            # The first frame since the power-on or a reset is drawn whatever
+            # it is told: bsnes's fast PPU, on the first one it draws after
+            # either, clears the lines of its output outside the visible ones
+            # —`PPU::refresh`, in its `ppu-fast/ppu.cpp`—, and counts the
+            # last visible one among them, so that frame has it black.
+            # Somebody may look at the next one drawn.
+            self._draw = draw or self._first
+            self._first = False
             lib.retro_run()
             self.frame_count += 1
             if audit is not None and audit.any():
@@ -941,6 +969,7 @@ class Console:
         """
         self._core().retro_reset()
         self._drawn = True
+        self._first = True
         self.frame = None
 
     def ram(self, address=0, length=None):

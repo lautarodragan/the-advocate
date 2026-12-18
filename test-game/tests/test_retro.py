@@ -134,6 +134,25 @@ def test_bsnes_skipping_leaves_the_same_console(bsnes_reference):
     assert audio == bsnes_reference[2], "the audio went another way"
 
 
+@pytest.mark.parametrize("core", [SNES9X, BSNES], ids=["snes9x", "bsnes"])
+def test_the_first_frame_looked_at_after_a_reset_is_whole(core):
+    """The way to a screen can go undrawn from the reset on —a saved game
+    loaded, `play.load`—, and bsnes leaves the last line of the first frame
+    it draws after one black: see `Console.run`."""
+    screens = []
+    for draw in (True, False):
+        console = retro.Console(cartridge().rom, require(core), BSNES_THE_SAME
+                                if core == BSNES else None)
+        console.run(200)
+        console.reset()
+        console.run(200, draw=draw)
+        console.run(1)
+        screens.append(retro.fifteen_bits(console.image()))
+    assert any(any(pixel) for pixel in screens[0][-256:]), (
+        "the title's last line is black: this looks at nothing")
+    assert screens[0] == screens[1]
+
+
 def test_a_bsnes_console_hears_only_its_own_audio():
     """bsnes's libretro target queues its samples in a static buffer and
     hands them over when it fills, every 800 stereo frames —`audio_queue`

@@ -54,7 +54,7 @@ def meadow(sess, what):
 
 
 def test_the_big_picture_under_comes_back_when_the_top_one_goes(core):
-    sess = playing(core, "big-under")
+    sess = playing(core, "big-under", seen=True)
     shown(sess, "the curtain, picture 1", CURTAIN)
     shown(sess, "the drape, picture 2, over the curtain", DRAPE)
     shown(sess, "the curtain again, with the drape erased", CURTAIN)

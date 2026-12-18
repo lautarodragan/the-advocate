@@ -95,13 +95,17 @@ def the_two_pages(cart):
     return crossing[0], far[0]
 
 
-def page_shown(sess):
+def page_turned(sess):
     sess.until("a page up", lambda: sess.byte("msg_open")
                and sess.byte("msg_state") == MESSAGE_SHOWN
                and not sess.byte("msg_upload"), 300)
     # The arrow blinks: every page is looked at the same ticks after it
     # comes up.
     sess.run(4)
+
+
+def page_shown(sess):
+    page_turned(sess)
     return fifteen_bits(sess.image())
 
 
@@ -117,10 +121,16 @@ def test_the_page_across_the_bank_and_the_one_past_it(core):
     page = 0
     for (wanted, offset, _, length), name in ((crossing, "across the bank"),
                                               (far, "past it")):
-        while page < wanted:
-            sess.press("a")
-            page += 1
-            seen = page_shown(sess)
+        # The pages in between, hundreds of them, are only turned: nobody
+        # looks at them.
+        with sess.console.unseen():
+            while page < wanted - 1:
+                sess.press("a")
+                page += 1
+                page_turned(sess)
+        sess.press("a")
+        page += 1
+        seen = page_shown(sess)
         # And it is that page the window read: the compositor's pointer
         # stops at its end.
         low, high, bank = sess.console.ram(sess.symbol("msg_ptr") & 0x1FFFF, 3)
