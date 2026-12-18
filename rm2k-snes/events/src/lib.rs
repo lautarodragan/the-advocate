@@ -53,6 +53,7 @@ use crate::losses::{Losses, Origin};
 use crate::messages::{Messages, Window};
 use crate::pages::{map_pages, Atlas, MapEvents, SubstitutionTable, Substitutions};
 use crate::registry::{BigPicture, Graphics, Package, Pictures, Songs, Troops};
+use crate::request::Carried;
 use crate::troops::TroopPages;
 use serde::Deserialize;
 use serde_json::Value;
@@ -117,7 +118,7 @@ pub struct Request {
     /// the ones its `ChangePBG`s name after it. A map that is not here
     /// carries only its own, if it shows it. See `CHANGE_PBG` in
     /// `compile.rs`.
-    pub panoramas: BTreeMap<i32, Vec<String>>,
+    pub panoramas: BTreeMap<i32, Vec<Carried>>,
     /// Per map, the ChipSets it can be drawn with, in the order the bytecode
     /// numbers them: its own first, then the variants the converter made of
     /// it over its grid. A map that is not here has none, and its

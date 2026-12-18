@@ -1435,6 +1435,9 @@ fn page(
         *at = Some(i);
         ctx.losses.at(i);
         let cmd = &commands[i];
+        if let Some(me) = map_events.as_mut() {
+            me.erased.passes(cmd.code, cmd.indent, &cmd.parameters);
+        }
         // What follows an `EndLoop` is where a `BreakLoop` lands: see
         // [`break_target`].
         if i > 0 && commands[i - 1].code == END_LOOP {
@@ -6781,7 +6784,8 @@ fn command(
         // loops and scrolls on its own from now on, and which picture it
         // shows. Wally converts the map's panorama big enough for every way
         // the map's own pages make it loop, and, if it gives the panorama a
-        // layer of its own, the other pictures those pages name too —
+        // layer of its own or paints the map, the other pictures those pages
+        // name too —
         // `MapEvents::panoramas`, in the order of the map's `pano_table`
         // records—: one of those is swapped in by its place there. Any other
         // —one the map could not fit, one after a `Teleport`, one in a
@@ -6813,9 +6817,18 @@ fn command(
             let carried = map_events
                 .filter(|m| !m.jumped && !cmd.string.is_empty())
                 .and_then(|m| {
+                    // Its drawing without the pictures the page erased, if
+                    // the map carries one: the one with the most of them off.
                     m.panoramas
                         .iter()
-                        .position(|n| !n.is_empty() && n.eq_ignore_ascii_case(&cmd.string))
+                        .enumerate()
+                        .filter(|(_, p)| {
+                            !p.name.is_empty()
+                                && p.name.eq_ignore_ascii_case(&cmd.string)
+                                && p.without.iter().all(|&n| m.erased.has(n))
+                        })
+                        .min_by_key(|(k, p)| (std::cmp::Reverse(p.without.len()), *k))
+                        .map(|(k, _)| k)
                 })
                 .and_then(|k| u8::try_from(k).ok().filter(|&k| k != KEEP_PANORAMA));
             let theirs = map_events.and_then(|m| ctx.game.panorama(m.map_id));
@@ -9233,7 +9246,17 @@ mod tests {
         });
         let me = MapEvents::new(&map, None)
             .with_panoramas(std::rc::Rc::new(
-                panoramas.iter().map(|n| n.to_string()).collect(),
+                panoramas
+                    .iter()
+                    .map(|n| {
+                        // "name -2 -3": without pictures 2 and 3.
+                        let mut words = n.split(' ');
+                        crate::request::Carried {
+                            name: words.next().unwrap_or_default().to_string(),
+                            without: words.map(|w| -w.parse::<i32>().unwrap()).collect(),
+                        }
+                    })
+                    .collect(),
             ))
             .with_tilesets(std::rc::Rc::new(tilesets.to_vec()));
         let code = compile_page(&mut ctx, commands, Some(me), 0, 0).unwrap();
@@ -9258,6 +9281,25 @@ mod tests {
             [OP_PANORAMA, 3, 0xF0, 0xFF, 0, 0, 2, OP_DONE]
         );
         assert!(losses.is_empty(), "{losses:?}");
+        // The same one without the pictures the page erased, if it is carried
+        // so: picture 2 off, and then 2 and 3.
+        let drawings = ["Own", "Green", "Green -2", "Green -2 -3"];
+        let erase = |n: i32| cmd(ERASE_PICTURE, &[n], "");
+        for (erased, record) in [
+            (&[][..], 1),
+            (&[2][..], 2),
+            (&[4, 2][..], 2),
+            (&[2, 3][..], 3),
+        ] {
+            let mut page: Vec<Command> = erased.iter().map(|&n| erase(n)).collect();
+            page.push(pbg("Green"));
+            let (code, losses) = losses_on_a_map_carrying(&game, &page, &drawings);
+            let code = code.unwrap();
+            assert_eq!(code[code.len() - 2], record, "{erased:?}: {code:?}");
+            assert!(losses
+                .iter()
+                .all(|l| l.kind != crate::losses::PANORAMA_NOT_CHANGED));
+        }
         let (code, losses) = losses_on_a_map_carrying(&game, &[pbg("Elsewhere")], &carried);
         assert_eq!(
             code.unwrap(),

@@ -73,7 +73,11 @@ turn on, over a Walker the foreground runs. The islet, seven rows of
 grass in the middle of the ChipSet's empty tile, where RM2k shows its clear
 colour, and the reverie, the same under a veil that slides in and stays. And the
 interlude, the bandstand's ground again, whose conductor asks for a song
-while another one fades. And the crossing, four cells
+while another one fades. And the mural, 28x20 of the ChipSet's empty tile
+over a panorama of its size, so the painting is the map, whose painter swaps
+it for the same one with its door open and for the night's; and the
+copybook, the same painting behind a strip of grass, whose awning, a picture
+drawn into it, comes off one copy. And the crossing, four cells
 with two events standing on each, where every one whose trigger matches
 fires. And the counters, the clearing's field with bars of one, two, three
 and four counter tiles and a keeper behind each, whom the action key

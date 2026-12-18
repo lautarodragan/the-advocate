@@ -44,6 +44,10 @@ this file: the RTP's `COPYING`, unchanged.
 | `Picture/7.png` | 2026 | this project | CC0 | none | ours: a 16x16 digit, white on a dark outline, drawn by a script for the parlour's scoreboard, `tests/test_counter.py` |
 | `Picture/8.png` | 2026 | this project | CC0 | none | ours: a 16x16 digit, white on a dark outline, drawn by a script for the parlour's scoreboard, `tests/test_counter.py` |
 | `Picture/9.png` | 2026 | this project | CC0 | none | ours: a 16x16 digit, white on a dark outline, drawn by a script for the parlour's scoreboard, `tests/test_counter.py` |
+| `Panorama/Mural.png` | 2026 | this project | CC0 | none | ours: 448x320 of sky, a wall with a door, a hill and a path, every 8x8 cell of two shades that write its column and its row, so that one in another's place shows, drawn by a script for `tests/test_mural.py` |
+| `Panorama/Postern.png` | 2026 | this project | CC0 | none | ours: `Mural.png` with its door open, for `tests/test_mural.py` |
+| `Panorama/Nocturne.png` | 2026 | this project | CC0 | none | ours: `Mural.png` in the night's colours, for `tests/test_mural.py` |
+| `Picture/Awning.png` | 2026 | this project | CC0 | none | ours: a striped awning with a scalloped edge on a transparent 448x320, 3 colours, drawn by a script for `tests/test_mural.py` |
 | `Picture/PortraitWren.png` | 2026 | this project, from Garakuta's `FaceSet/Actor1.png` | CC0 | none | ours: face 1 of `Actor1.png` doubled, on a 96x120 slate, 15 colours after a transparent key, made by a script for the camp journal's portrait, `menus/journal.toml` |
 | `Picture/Panel.png` | 2026 | this project | CC0 | none | ours: a 64x48 panel, a frame and twelve blues, drawn by a script for `tests/test_pictures.py` |
 | `Picture/Bar.png` | 2026 | this project | CC0 | none | ours: a 320x16 bar in two greens, drawn by a script for `tests/test_pictures.py` |

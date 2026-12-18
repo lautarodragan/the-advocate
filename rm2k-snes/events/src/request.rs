@@ -19,6 +19,19 @@ use serde::ser::{SerializeMap, Serializer};
 use serde::{Deserialize, Serialize};
 use std::marker::PhantomData;
 
+/// A panorama a map carries, which a `ChangePBG` can ask for by its name:
+/// see [`crate::Request::panoramas`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Carried {
+    /// Empty for the one of a map that starts with none.
+    pub name: String,
+    /// The numbers of the map's pictures that are drawn into its others and
+    /// not into this one, because the page that asks for it erased them
+    /// before. A name can come more than once, with other pictures off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub without: Vec<i32>,
+}
+
 /// A request, for `scan` or for `compile`: one type, because most of it is
 /// the same. What only one of the calls reads is optional, and a request
 /// leaves out what it does not say. The ones every request carries are
@@ -77,7 +90,7 @@ pub struct Asked {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route_graphics: Option<ByMap<Vec<(String, i32)>>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub panoramas: Option<ByMap<Vec<String>>>,
+    pub panoramas: Option<ByMap<Vec<Carried>>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tilesets: Option<ByMap<Vec<i32>>>,
     /// `[events] counters`: see `Patches::counters`.

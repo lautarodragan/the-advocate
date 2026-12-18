@@ -32,9 +32,9 @@ excluded = []
 # And the relay, the vespers and the aviary, 146, 147 and 149, handed out
 # on 2026-12-15; the overture, the vestibule and the foyer, 160 to 162, and
 # the rehearsal, 150, on 2026-12-16, and the compline, 163, the parley,
-# 170, the islet and the reverie, 190 and 191, and the interlude, 210, on
-# the next day.
-added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210]
+# 170, the islet and the reverie, 190 and 191, the interlude, 210, and the
+# mural and the copybook, 230 and 231, on the next day.
+added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231]
 test = []
 
 # The tools demand a cartridge called `release` with every case: here only
@@ -325,6 +325,8 @@ timer_never_runs_in = []
 # The lantern's night mask, map 5, drawn into the map: see
 # `tests/test_map_picture.py`.
 map_pictures = true
+# The mural, map 230, whose panorama is the map: see `tests/test_mural.py`.
+painted_maps = true
 # The still events that change pose, drawn into the background a block per
 # pose: on the anvil, map 15, whose crate would be one but stays an object,
 # since a battle animation falls on it —see `tests/test_animation_flash.py`—;

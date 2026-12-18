@@ -39,6 +39,17 @@
 ; `paint_flush` uploads them in the vblank and takes what they cost out of
 ; the poses' budget.
 ;
+; **A `ChangePBG` swaps the painting** for another of the map's, which the
+; converter drew in the same palettes, each cell in the same one: what
+; changes is the cells' tiles, in the stretches the record lists, and nothing
+; else. `paint_swap` changes the record, which every column and row that
+; comes in reads from then on, and `paint_refresh` uploads the stretches in
+; view over the painting before, in what each vblank has to spare, with the
+; screen on and the game running: a door in two frames, a whole screen in
+; some fifteen, from left to right, and never black. RM2k swaps it from one
+; frame to the next; the console's whole screen is 31 KB, five vblanks of
+; nothing else. Only a cartridge with such a map assembles it, `paint_swaps`.
+;
 ; **Only a cartridge with a painted map assembles any of this**: without
 ; `paint_table` in the `.inc` the file is empty, and so are the calls to it,
 ; so the cartridges without one come out byte for byte as before.
@@ -89,6 +100,26 @@ PAINT_COL   = PAINT_Q + PAINT_Q_MAX * 8
 PAINT_COL_BYTES = 2 * PAINT_ROWS * 32
 .assert PAINT_COL + PAINT_COL_BYTES <= GRID_END, error, "the painted maps' columns go past the grid's bank"
 
+.ifdef paint_swaps
+; The swap under way: see `paint_swap` and `paint_refresh`.
+.pushseg
+.segment "FARBSS"
+PAINT_BASE: .res 2              ; word: the map's first record, as `PAINT_ENT`
+PAINT_LEFT: .res 2              ; word: how many changes are still to go up, 0 none
+PAINT_NEXT: .res 2              ; word: the one that goes next, in bytes of its table
+PAINT_SPARE: .res 2             ; word: what is left of this frame's, see `paint_refresh`
+PAINT_FROM: .res 2              ; word: the first row it may write
+PAINT_TO:   .res 2              ; word: and the one past the last
+PAINT_WAS:  .res 2              ; word: the painting every slot had before the swap
+                                ; under way, $FF if they were of several
+.popseg
+; What a swap may take of a vblank, in twentieths of a pose's time: a DMA is
+; four of them and each 32 bytes one, which is what a column —two DMAs of 960
+; bytes, two poses— and a row's tiles —four to a pose— measured.
+PAINT_POSE  = 20
+PAINT_SHARE = 4 * PAINT_POSE    ; four poses of the five
+.endif
+
 ; The fields of a `paint_table` record: see `panorama.rs` in
 ; rm2k-snes-mapdata.
 PR_MAP     = 0
@@ -99,6 +130,9 @@ PR_COLUMNS = 9
 PR_VRAM    = 12
 PR_BLANK   = 14
 PR_PIECES  = 16
+PR_CHANGES = 18                 ; these three with `paint_swaps` only
+PR_IMAGES  = 21
+PR_CHANGES_N = 22
 
 ; Looks the map being entered up in `paint_table`, with `map_current` set.
 ; From `load_map_data`, right after `pano_find`.
@@ -135,6 +169,18 @@ found:
     sta f:PAINT_PB
     lda #0
     sta f:PAINT_QN
+.ifdef paint_swaps
+    sta f:PAINT_LEFT
+    sta f:PAINT_NEXT
+    sta f:PAINT_WAS
+    txa
+    sta f:PAINT_BASE
+    sep #$20
+.a8
+    ; Its first painting, or the one the saved game left: see `pano_find`.
+    lda f:PANO_IMG
+    jsr paint_at
+.endif
     sep #$20
 .a8
     lda #1
@@ -142,6 +188,104 @@ found:
     plp
     rtl
 .endproc
+
+.ifdef paint_swaps
+; Painting A of the map: into `PANO_IMG`, which the saved game carries, and
+; its record into `PAINT_ENT`; one the map does not have —a saved game's from
+; another build— is its first. Clobbers X.
+.proc paint_at
+.a8
+.i16
+    pha
+    rep #$20
+.a16
+    lda f:PAINT_BASE
+    tax
+    sep #$20
+.a8
+    pla
+    cmp f:paint_table + PR_IMAGES, x
+    bcc has_it
+    lda #0
+has_it:
+    sta f:PANO_IMG
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    asl a
+    asl a
+    sta f:PAINT_T
+    asl a
+    clc
+    adc f:PAINT_T               ; PAINT_STRIDE
+    adc f:PAINT_BASE
+    sta f:PAINT_ENT
+    sep #$20
+.a8
+    rts
+.endproc
+.assert PAINT_STRIDE = 24, error, "paint_at multiplies by PAINT_STRIDE with shifts"
+
+; `OP_PANORAMA`'s picture, in A, on a painted map, from `pano_change`: see the
+; top of the file. The one shown, `PANO_KEEP_IMAGE` and one the map does not
+; have leave everything as it is. With the screen black already, all of it
+; at once in forced blank, as `pano_image` does; not under a big picture,
+; which has the slots' VRAM and gives it back with a `paint_load`. A8, I16;
+; clobbers X and Y.
+.proc paint_swap
+.a8
+.i16
+    cmp f:PANO_IMG
+    beq same
+    pha
+    rep #$20
+.a16
+    lda f:PAINT_BASE
+    tax
+    sep #$20
+.a8
+    pla
+    cmp f:paint_table + PR_IMAGES, x
+    bcs same                    ; `PANO_KEEP_IMAGE` too
+    pha
+    lda f:PANO_IMG
+    sta f:PAINT_WAS             ; its high byte stays at zero
+    pla
+    jsr paint_at
+    lda f:BIG_FLAGS
+    lsr a                       ; BIG_ON
+    bcs live
+    lda f:brightness
+    bne live
+    lda #$80
+    sta f:INIDISP               ; what follows writes VRAM by DMA
+    jsl f:paint_load
+    rtl
+live:
+    ; What the slots have now: the painting before's, or no single one's if it
+    ; was still going up. Then every stretch goes, from the one that was
+    ; next: a game that swaps faster than they go up still gets to them all.
+    rep #$20
+.a16
+    lda f:PAINT_LEFT
+    beq whole
+    lda #$00FF
+    sta f:PAINT_WAS
+whole:
+    lda f:paint_table + PR_CHANGES_N, x
+    sta f:PAINT_LEFT
+    ; The row going up ahead, from its start: its first tiles were the
+    ; painting before's.
+    lda #0
+    sta f:PAINT_JK
+    sep #$20
+.a8
+same:
+    rtl
+.endproc
+.assert PANO_KEEP_IMAGE = $FF, error, "paint_swap takes PANO_KEEP_IMAGE as past every painting"
+.endif
 
 ; --- arithmetic ------------------------------------------------------------
 
@@ -768,6 +912,8 @@ few:
     sta f:PAINT_T + 2           ; how many rows
     lda f:PAINT_TY
     sta f:PAINT_T + 4
+gathered:                       ; `paint_refresh` comes in here, with the
+                                ; column, the rows and the first one set
     jsr paint_stage
     lda #PAINT_COLUMNS
     sta f:PAINT_M + 2
@@ -1244,11 +1390,245 @@ finished:
 rows_done:
     pla
     pla
+.ifdef paint_swaps
+    jsr paint_refresh
+.endif
     tya
     sta f:PAINT_QN
     plp
     rtl
 .endproc
+
+.ifdef paint_swaps
+; What a swap changed, into the queue at Y, which it leaves past it: the
+; stretches of the record's list from `PAINT_NEXT` on, around the list, the
+; part of each the slots hold, until `PAINT_LEFT` is zero or this frame's
+; share is spent: `PAINT_SHARE` less what the columns and the row took. One
+; out of view, or the same in the painting before, costs a little too, so that
+; a long list does not hold the tick.
+; From `paint_tick`.
+.proc paint_refresh
+.a16
+.i16
+    lda f:PAINT_LEFT
+    bne some
+    rts
+some:
+    ; A line of a box going up is four poses by itself and looks at the clock:
+    ; it goes first, and this waits. See `flush_video`.
+    lda msg_upload
+    and #$00FF
+    beq no_line
+    rts
+no_line:
+    ; The columns and the row took `PAINT_COST` poses.
+    lda f:PAINT_COST
+    and #$00FF
+    cmp #(PAINT_SHARE / PAINT_POSE)
+    bcc spare
+    rts
+spare:
+    asl a
+    asl a
+    sta f:PAINT_SPARE
+    asl a
+    asl a
+    clc
+    adc f:PAINT_SPARE           ; times twenty
+    eor #$FFFF
+    sec
+    adc #PAINT_SHARE
+    sta f:PAINT_SPARE
+    ; The rows the slots hold, but the one the row ahead is going over: what
+    ; is there is the other's already.
+    lda f:PAINT_TY
+    sta f:PAINT_FROM
+    clc
+    adc #PAINT_ROWS
+    sta f:PAINT_TO
+    lda f:PAINT_JOB
+    cmp #$FFFF
+    beq change
+    cmp f:PAINT_TO
+    bne not_below
+    lda f:PAINT_FROM
+    inc a
+    sta f:PAINT_FROM
+    bra change
+not_below:
+    inc a
+    cmp f:PAINT_TY
+    bne change
+    lda f:PAINT_TO
+    dec a
+    sta f:PAINT_TO
+change:
+    lda f:PAINT_ENT
+    tax
+    lda f:paint_table + PR_CHANGES, x
+    clc
+    adc f:PAINT_NEXT
+    sta cells_ptr               ; the list never crosses a bank
+    sep #$20
+.a8
+    lda f:paint_table + PR_CHANGES + 2, x
+    sta cells_ptr + 2
+    rep #$20
+.a16
+    phy
+    ; Whether it changes between the painting before and this one: its classes,
+    ; a byte a painting, after the list.
+    lda f:PAINT_WAS
+    cmp #$00FF
+    beq changes
+    pha
+    ldy #6
+    lda [cells_ptr], y
+    sec
+    sbc f:PAINT_NEXT            ; from `cells_ptr`, which is past the start
+    sta f:PAINT_T + 6
+    clc
+    adc 1, s
+    tay
+    pla
+    lda [cells_ptr], y
+    and #$00FF
+    sta f:PAINT_T + 8
+    lda f:PANO_IMG
+    and #$00FF
+    clc
+    adc f:PAINT_T + 6
+    tay
+    lda [cells_ptr], y
+    and #$00FF
+    cmp f:PAINT_T + 8
+    bne changes
+    brl unseen
+changes:
+    ldy #0
+    lda [cells_ptr], y
+    sta f:PAINT_T               ; the column
+    sec
+    sbc f:PAINT_TX
+    cmp #PAINT_COLUMNS
+    bcc a_column
+    brl unseen                  ; before the slots' first is past them too
+a_column:
+    iny
+    iny
+    lda [cells_ptr], y          ; the first row
+    pha
+    iny
+    iny
+    clc
+    adc [cells_ptr], y          ; and the one past the last
+    cmp f:PAINT_TO
+    bcc ends
+    lda f:PAINT_TO
+ends:
+    sta f:PAINT_T + 2
+    pla
+    cmp f:PAINT_FROM
+    bcs starts
+    lda f:PAINT_FROM
+starts:
+    sta f:PAINT_T + 4
+    lda f:PAINT_T + 2
+    sec
+    sbc f:PAINT_T + 4
+    beq unseen
+    bcc unseen
+    sta f:PAINT_T + 2           ; how many
+    ; Two DMAs if the column of slots laps in it, or one. Not the whole of it
+    ; if it does not fit: the next frame's.
+    clc
+    adc #4
+    sta f:PAINT_T + 6
+    lda #PAINT_ROWS
+    sta f:PAINT_M + 2
+    lda f:PAINT_T + 4
+    jsr paint_mod8
+    clc
+    adc f:PAINT_T + 2
+    cmp #(PAINT_ROWS + 1)
+    bcc one_run
+    lda f:PAINT_T + 6
+    adc #3                      ; and the carry
+    sta f:PAINT_T + 6
+one_run:
+    lda f:PAINT_SPARE
+    sec
+    sbc f:PAINT_T + 6
+    bcc full
+    sta f:PAINT_SPARE
+    ; And in `PAINT_COL`, beside this frame's columns.
+    lda f:PAINT_T + 2
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    clc
+    adc f:PAINT_SP
+    cmp #(PAINT_COL_BYTES + 1)
+    bcs full
+    ply
+    jsr paint_enqueue_column::gathered
+    bra gone
+unseen:
+    ply
+    lda f:PAINT_SPARE
+    dec a
+    sta f:PAINT_SPARE
+gone:
+    ; The next one, around the list.
+    lda f:PAINT_ENT
+    tax
+    lda f:paint_table + PR_CHANGES_N, x
+    asl a
+    asl a
+    asl a                       ; eight bytes each
+    sta f:PAINT_T
+    lda f:PAINT_NEXT
+    clc
+    adc #8
+    cmp f:PAINT_T
+    bcc in_list
+    lda #0
+in_list:
+    sta f:PAINT_NEXT
+    lda f:PAINT_LEFT
+    dec a
+    sta f:PAINT_LEFT
+    beq spent
+    lda f:PAINT_SPARE
+    beq spent
+    bmi spent
+    brl change
+full:
+    ply
+spent:
+    ; What it took, in poses, rounded up.
+    lda #(PAINT_SHARE + PAINT_POSE - 1)
+    sec
+    sbc f:PAINT_SPARE
+    ldx #0
+pose:
+    cmp #PAINT_POSE
+    bcc counted
+    sbc #PAINT_POSE
+    inx
+    bra pose
+counted:
+    txa
+    sep #$20
+.a8
+    sta f:PAINT_COST            ; the columns' and the row's is in it
+    rep #$20
+.a16
+    rts
+.endproc
+.endif
 
 ; The queue, in the vblank: from `flush_video`, before the poses, which get
 ; what is left of the budget. It goes before them because a slot that is
@@ -1321,6 +1701,10 @@ on:
     sta f:PAINT_DIR
     rep #$20
 .a16
+.ifdef paint_swaps
+    lda #0
+    sta f:PAINT_LEFT            ; every slot goes up from the painting shown
+.endif
     ; The blank tile, from `zero`.
     lda #(PAINT_COLUMNS * PAINT_ROWS)
     jsr paint_slot_vram
