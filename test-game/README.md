@@ -861,6 +861,13 @@ workshop:
                         Fen —actor 13, in no party— wears and on what
                         skill he knows, and on who is in the party, each
                         both ways
+    test_name_screen.py
+                        `EnterHeroName`: Bram's and Rook's names typed on the
+                        name screen with the pad —the arrows, the limit,
+                        cancel, the button with nothing typed, the name
+                        there already—, and what is typed in a branch, a
+                        message, the menu and its screens, the slot screen,
+                        a battle, and after loading
     test_branch_on_a_name.py
                         `ConditionalBranch` on an actor's name: Hero's and
                         Una's as a `ChangeHeroName` leaves them, and Fen's,

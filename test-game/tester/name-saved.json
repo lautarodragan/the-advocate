@@ -1,0 +1,10 @@
+{
+  "event_commands": [
+    {"code": "EnterHeroName", "parameters": [3, 0, 0]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 3]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
+    {"code": "OpenSaveMenu"},
+    {"code": "ShowMessage", "string": "\\N[0], still."},
+    {"code": "ControlSwitches", "parameters": [0, 2483, 2483, 0]}
+  ]
+}

@@ -680,6 +680,12 @@ cases = ["mural-door", "mural-tint", "mural-black", "mural-away",
 [[tester.group]]
 label = "Faces"
 cases = ["faces-everyone", "faces-saved", "actor-face-changed"]
+# The name screen, `EnterHeroName`: Bram's and Rook's names, typed. After the
+# faces, for the same reason.
+[[tester.group]]
+label = "Names"
+cases = ["name-typed", "name-there-already", "name-of-two", "name-saved",
+         "name-in-battle"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same
