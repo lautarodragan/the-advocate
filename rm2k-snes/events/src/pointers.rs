@@ -21,6 +21,10 @@
 //! one it was set to and not the whole game's: it is how games write a
 //! list, `n = 2900 + i` and then `V[V[n]]`.
 //!
+//! A variable some command sets outright is taken as set before it is used:
+//! the 0 every variable starts the game with counts only for one that
+//! nothing but sums ever touch.
+//!
 //! **What is not followed**: a value that was itself written through a
 //! pointer, into a variable read later by its number. The pointer that
 //! wrote it can reach almost anything, and following it would say that of
@@ -61,7 +65,7 @@ const CHARACTER_SMALL: std::ops::RangeInclusive<i32> = 0..=3;
 struct Interval(i64, i64);
 
 const ANYTHING: Interval = Interval(-TOP, TOP);
-/// What every variable starts a game with.
+/// What every variable starts a game with, for one nothing sets outright.
 const START: Interval = Interval(0, 0);
 
 impl Interval {
@@ -140,8 +144,21 @@ fn battles_set(game: &Game) -> BTreeSet<i32> {
 /// What each variable can hold, the whole game's.
 type Held = HashMap<i32, Interval>;
 
-/// Walks one list: `set` gets what each command can leave in a variable,
-/// and `reached`, each pointer something is written through and where it
+/// The variables a command other than a `ControlVars` sets, what it finds
+/// out put there whole.
+fn written(c: &Command) -> Vec<i32> {
+    let p = &c.parameters;
+    match c.code {
+        KEY_INPUT_PROC if !p.is_empty() => vec![p[0]],
+        INPUT_NUMBER if p.len() >= 2 => vec![p[1]],
+        STORE_TERRAIN_ID | STORE_EVENT_ID if p.len() >= 4 => vec![p[3]],
+        MEMORIZE_LOCATION if p.len() >= 3 => p[..3].to_vec(),
+        _ => vec![],
+    }
+}
+
+/// Walks one list: `set` gets what each command can leave in a variable
+/// —nothing from a sum over one nobody has been seen to set—, and `reached`, each pointer something is written through and where it
 /// can point.
 fn walk(
     commands: &[Command],
@@ -152,32 +169,45 @@ fn walk(
     let mut here: Held = HashMap::new();
     for c in commands {
         let p = &c.parameters;
-        let now = |here: &Held, v: i32| {
-            here.get(&v)
-                .or_else(|| held.get(&v))
-                .copied()
-                .unwrap_or(START)
-        };
+        let now = |here: &Held, v: i32| here.get(&v).or_else(|| held.get(&v)).copied();
         match c.code {
             CONTROL_VARS if p.len() >= 6 => {
                 let b = p.get(6).copied().unwrap_or(0);
                 let by = match p[4] {
                     CONSTANT => Interval::new(p[5].into(), p[5].into()),
-                    VARIABLE => now(&here, p[5]),
+                    VARIABLE => match now(&here, p[5]) {
+                        Some(i) => i,
+                        None => {
+                            if p[0] != MODE_POINTER {
+                                for v in p[1]..=if p[0] == MODE_RANGE { p[2] } else { p[1] } {
+                                    here.remove(&v);
+                                }
+                                continue;
+                            }
+                            START
+                        }
+                    },
                     RANDOM => Interval::new(p[5].into(), b.into()),
                     ITEM => Interval(0, 99),
                     CHARACTER if CHARACTER_SMALL.contains(&b) => Interval(0, 999),
                     _ => ANYTHING,
                 };
                 if p[0] == MODE_POINTER {
-                    let at = now(&here, p[1]);
+                    let at = now(&here, p[1]).unwrap_or(START);
                     reached(p[1], at);
                     here.retain(|&v, _| !(at.0..=at.1).contains(&v.into()));
                     continue;
                 }
                 let last = if p[0] == MODE_RANGE { p[2] } else { p[1] };
                 for v in p[1]..=last {
-                    let after = now(&here, v).after(p[3], by);
+                    let before = match p[3] {
+                        SET => START,
+                        _ => match now(&here, v) {
+                            Some(i) => i,
+                            None => continue,
+                        },
+                    };
+                    let after = before.after(p[3], by);
                     set(v, after);
                     here.insert(v, after);
                 }
@@ -190,21 +220,17 @@ fn walk(
                 // waits, jumps or is jumped to: what was set may have
                 // changed.
                 here.clear();
-                match c.code {
-                    KEY_INPUT_PROC if !p.is_empty() => set(p[0], Interval(0, 99)),
-                    INPUT_NUMBER if p.len() >= 2 => {
-                        let digits = p[0].clamp(0, 7) as u32;
-                        set(p[1], Interval(0, 10_i64.pow(digits) - 1));
+                let i = match c.code {
+                    KEY_INPUT_PROC => Interval(0, 99),
+                    INPUT_NUMBER => {
+                        let digits = c.p(0).unwrap_or(0).clamp(0, 7) as u32;
+                        Interval(0, 10_i64.pow(digits) - 1)
                     }
-                    STORE_TERRAIN_ID | STORE_EVENT_ID if p.len() >= 4 => {
-                        set(p[3], Interval(0, 9999));
-                    }
-                    MEMORIZE_LOCATION if p.len() >= 3 => {
-                        for &v in &p[..3] {
-                            set(v, Interval(0, 999));
-                        }
-                    }
-                    _ => {}
+                    STORE_TERRAIN_ID | STORE_EVENT_ID => Interval(0, 9999),
+                    _ => Interval(0, 999),
+                };
+                for v in written(c) {
+                    set(v, i);
                 }
             }
         }
@@ -215,8 +241,9 @@ fn walk(
 /// not keep whole.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unkept {
-    /// The variables that point there.
-    pub pointers: Vec<i32>,
+    /// The variables that point there, each with the first and the last it
+    /// reaches of the stretch.
+    pub pointers: Vec<(i32, (i32, i32))>,
     /// The first and the last they can reach, of the game's variables.
     pub reach: (i32, i32),
     /// The first and the last of those nothing keeps, and how many they
@@ -238,6 +265,29 @@ pub fn unkept(game: &Game, maps: &[Map], slots: &BTreeMap<i32, usize>, last: i32
         .into_iter()
         .map(|v| (v, ANYTHING))
         .collect();
+    // What nothing sets outright starts at 0; the rest is not known until
+    // some pass gets to it.
+    let (mut outright, mut named) = (BTreeSet::new(), BTreeSet::new());
+    for c in lists(game, maps).flatten() {
+        let p = &c.parameters;
+        if c.code != CONTROL_VARS || p.len() < 6 {
+            outright.extend(written(c));
+            continue;
+        }
+        if p[4] == VARIABLE {
+            named.insert(p[5]);
+        }
+        let last = if p[0] == MODE_RANGE { p[2] } else { p[1] };
+        let outright = if p[3] == SET && p[0] != MODE_POINTER {
+            &mut outright
+        } else {
+            &mut named
+        };
+        outright.extend(p[1]..=last);
+    }
+    for &v in named.difference(&outright) {
+        held.entry(v).or_insert(START);
+    }
     for pass in 0.. {
         let mut next = held.clone();
         for commands in lists(game, maps) {
@@ -245,7 +295,7 @@ pub fn unkept(game: &Game, maps: &[Map], slots: &BTreeMap<i32, usize>, last: i32
                 commands,
                 &held,
                 &mut |v, i| {
-                    let before = next.get(&v).copied().unwrap_or(START);
+                    let before = next.get(&v).copied().unwrap_or(i);
                     next.insert(v, before.join(i));
                 },
                 &mut |_, _| {},
@@ -253,7 +303,7 @@ pub fn unkept(game: &Game, maps: &[Map], slots: &BTreeMap<i32, usize>, last: i32
         }
         if pass >= PASSES {
             for (v, i) in next.iter_mut() {
-                let before = held.get(v).copied().unwrap_or(START);
+                let before = held.get(v).copied().unwrap_or(*i);
                 if i.0 < before.0 {
                     i.0 = -TOP;
                 }
@@ -283,14 +333,15 @@ pub fn unkept(game: &Game, maps: &[Map], slots: &BTreeMap<i32, usize>, last: i32
         .flat_map(|(&n, all)| all.iter().map(move |&(a, b)| (a, b, n)))
         .collect();
     every.sort_unstable();
-    let mut joined: Vec<((i32, i32), BTreeSet<i32>)> = Vec::new();
+    let mut joined: Vec<((i32, i32), BTreeMap<i32, (i32, i32)>)> = Vec::new();
     for (a, b, n) in every {
         match joined.last_mut() {
             Some((of, who)) if a <= of.1.saturating_add(1) => {
                 of.1 = of.1.max(b);
-                who.insert(n);
+                let its = who.entry(n).or_insert((a, b));
+                its.1 = its.1.max(b);
             }
-            _ => joined.push(((a, b), BTreeSet::from([n]))),
+            _ => joined.push(((a, b), BTreeMap::from([(n, (a, b))]))),
         }
     }
     joined
@@ -379,9 +430,23 @@ mod tests {
             vars([0, 5, 5, 1, 0, 1, 0]),
             Command::new(END_LOOP, 0, "", vec![]),
         ];
-        assert_eq!(of(&[&body], &[5]), [((1, 100), 99)]);
+        assert_eq!(of(&[&body], &[5]), [((60, 100), 41)]);
         let body = [vars([0, 5, 5, 0, 5, 1, 1]), vars(WRITE)];
         assert_eq!(of(&[&body], &[5]), [((1, 100), 99)]);
+    }
+
+    /// One that nothing but sums touch starts the game at 0.
+    #[test]
+    fn a_variable_only_added_to_starts_at_zero() {
+        let body = [vars([0, 5, 5, 1, 0, 1, 0]), vars(WRITE)];
+        assert_eq!(of(&[&body], &[5]), [((1, 100), 99)]);
+        // Through another, set from one nothing sets: 0 + 30.
+        let body = [
+            vars([0, 5, 5, 0, 1, 8, 0]),
+            vars([0, 5, 5, 1, 0, 30, 0]),
+            vars(WRITE),
+        ];
+        assert_eq!(of(&[&body], &[5]), [((30, 30), 1)]);
     }
 
     /// A pointer that is only read through loses nothing: what no page
@@ -401,7 +466,8 @@ mod tests {
             vars(WRITE),
         ];
         // 80 is not followed, but the page's 5 is no longer said to be all
-        // it holds: it is whatever the game sets it to, from its first 0.
-        assert_eq!(of(&[&body], &[5]), [((1, 4), 4)]);
+        // it holds: it is whatever the game sets it to, 7 too.
+        let other = [vars([0, 5, 5, 0, 0, 7, 0])];
+        assert_eq!(of(&[&body, &other], &[5]), [((6, 7), 2)]);
     }
 }

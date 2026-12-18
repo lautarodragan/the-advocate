@@ -114,13 +114,15 @@ pub fn counters(settings: &Settings) -> Result<Vec<Counter>> {
 /// The variables the project keeps though no page may name them, `[events]
 /// kept_variables`: what its pages reach only through another variable,
 /// `V[V[n]]`. Each entry is a number or a stretch, `"2900-5000"`, both ends
-/// in. Missing is none, which is every game without pointers.
-pub fn kept_variables(project: &rm2k_project::Project) -> Result<BTreeSet<i32>> {
+/// in. None if the key is missing, which is every game without pointers: one
+/// that is there, empty too, is the project's answer to the warning about
+/// what its pointers reach, and the build does not warn again.
+pub fn kept_variables(project: &rm2k_project::Project) -> Result<Option<BTreeSet<i32>>> {
     /// RM2k's editor makes no more.
     const LAST: i32 = 5000;
     let keys = ["events", "kept_variables"];
     if project.value(&keys).is_err() {
-        return Ok(BTreeSet::new());
+        return Ok(None);
     }
     let mut out = BTreeSet::new();
     for entry in project.list(&keys)? {
@@ -140,13 +142,17 @@ pub fn kept_variables(project: &rm2k_project::Project) -> Result<BTreeSet<i32>> 
         };
         out.extend(a as i32..=b as i32);
     }
-    Ok(out)
+    Ok(Some(out))
 }
 
 /// What the converter says of a stretch of variables a pointer can write
 /// and nothing keeps, with what would keep it.
 pub fn unkept_line(u: &rm2k_snes_events::pointers::Unkept) -> String {
-    let who: Vec<String> = u.pointers.iter().map(|n| format!("V[{n}]")).collect();
+    let who: Vec<String> = u
+        .pointers
+        .iter()
+        .map(|(n, (a, b))| format!("V[{n}] ({a}-{b})"))
+        .collect();
     let (a, b) = u.unkept;
     let keep = if a == b {
         a.to_string()
@@ -154,12 +160,10 @@ pub fn unkept_line(u: &rm2k_snes_events::pointers::Unkept) -> String {
         format!("\"{a}-{b}\"")
     };
     format!(
-        "what is written through {} can land in variables {} to {}, and {} of them no page names: \
-         what lands there is lost. `[events] kept_variables = [{keep}]` keeps them, two bytes of \
-         RAM and of the save each",
+        "what is written through {} can land in {} variables no page names, between {a} and {b}, \
+         and would be lost there. `[events] kept_variables = [{keep}]` keeps them, two bytes of RAM \
+         and of the save each",
         who.join(", "),
-        u.reach.0,
-        u.reach.1,
         u.count,
     )
 }
@@ -279,7 +283,10 @@ impl<'a> Compiler<'a> {
             maps: maps.to_vec(),
             test_commands: commands(test_commands),
             extra_variables: extra_variables.iter().copied().collect(),
-            kept_variables: kept_variables(self.settings.project)?.into_iter().collect(),
+            kept_variables: kept_variables(self.settings.project)?
+                .into_iter()
+                .flatten()
+                .collect(),
             extra_switches: self.extra_switches.iter().copied().collect(),
             test_event_map,
             menus: self.menus.clone(),
@@ -615,10 +622,11 @@ mod tests {
             let text = format!("[events]\n{text}\n");
             kept_variables(&Project::from_text(Path::new("/nowhere"), &text).unwrap())
         };
-        assert_eq!(read("counters = []").unwrap(), BTreeSet::new());
+        assert_eq!(read("counters = []").unwrap(), None);
+        assert_eq!(read("kept_variables = []").unwrap(), Some(BTreeSet::new()));
         assert_eq!(
             read("kept_variables = [\"59-61\", 52]").unwrap(),
-            BTreeSet::from([52, 59, 60, 61])
+            Some(BTreeSet::from([52, 59, 60, 61]))
         );
         for wrong in ["0", "5001", "\"9-3\"", "\"52\"", "true"] {
             let said = read(&format!("kept_variables = [{wrong}]")).unwrap_err();
@@ -630,12 +638,12 @@ mod tests {
     #[test]
     fn what_a_pointer_reaches_unkept_says_what_would_keep_it() {
         let line = unkept_line(&rm2k_snes_events::pointers::Unkept {
-            pointers: vec![13, 15],
+            pointers: vec![(13, (1, 111)), (15, (17, 111))],
             reach: (1, 111),
             unkept: (52, 66),
             count: 9,
         });
-        assert!(line.contains("V[13], V[15]"), "{line}");
+        assert!(line.contains("V[13] (1-111), V[15] (17-111)"), "{line}");
         assert!(line.contains("kept_variables = [\"52-66\"]"), "{line}");
     }
 }

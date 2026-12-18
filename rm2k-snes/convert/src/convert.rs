@@ -364,9 +364,14 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             order.len()
         );
     }
+    // What a pointer can write and nothing keeps: a warning until the
+    // project answers it with the key, and a loss in the list either way.
+    let answered = compiler::kept_variables(&project)?.is_some();
     for unkept in &scan_answer.unkept {
         let line = compiler::unkept_line(unkept);
-        outln!("  variables: WARNING, {line}");
+        if !answered {
+            outln!("  variables: WARNING, {line}");
+        }
         degradations.cartridge("variables-not-kept", &line);
     }
     let mut indices = scan_answer.indices.clone();
