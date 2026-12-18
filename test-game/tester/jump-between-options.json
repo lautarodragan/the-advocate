@@ -1,0 +1,32 @@
+{
+  "event_commands": [
+    {"code": "ControlVars", "parameters": [0, 2686, 2686, 0, 0, 0, 0]},
+    {"code": "ControlSwitches", "parameters": [0, 2441, 2441, 1]},
+    {"code": "ShowChoice", "string": "One/Two/Three", "parameters": [5]},
+    {"code": "ShowChoiceOption", "string": "One", "parameters": [0]},
+    {"code": "ShowChoice", "indent": 1, "string": "Four/Five", "parameters": [2]},
+    {"code": "ShowChoiceOption", "indent": 1, "string": "Four", "parameters": [0]},
+    {"code": "Label", "indent": 2, "parameters": [1]},
+    {"code": "ControlVars", "indent": 2, "parameters": [0, 2686, 2686, 1, 0, 1, 0]},
+    {"code": "END", "indent": 2},
+    {"code": "ShowChoiceOption", "indent": 1, "string": "Five", "parameters": [1]},
+    {"code": "ControlVars", "indent": 2, "parameters": [0, 2686, 2686, 1, 0, 10, 0]},
+    {"code": "END", "indent": 2},
+    {"code": "ShowChoiceEnd", "indent": 1},
+    {"code": "END", "indent": 1},
+    {"code": "ShowChoiceOption", "string": "Two", "parameters": [1]},
+    {"code": "Label", "indent": 1, "parameters": [2]},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2686, 2686, 1, 0, 100, 0]},
+    {"code": "JumpToLabel", "indent": 1, "parameters": [1]},
+    {"code": "END", "indent": 1},
+    {"code": "ShowChoiceOption", "string": "Three", "parameters": [2]},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2686, 2686, 1, 0, 1000, 0]},
+    {"code": "END", "indent": 1},
+    {"code": "ShowChoiceOption", "string": "", "parameters": [4]},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2686, 2686, 1, 0, 10000, 0]},
+    {"code": "JumpToLabel", "indent": 1, "parameters": [2]},
+    {"code": "END", "indent": 1},
+    {"code": "ShowChoiceEnd"},
+    {"code": "ControlSwitches", "parameters": [0, 2441, 2441, 0]}
+  ]
+}

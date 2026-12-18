@@ -22,7 +22,8 @@ use crate::registry::{
     ROUTE_GFX_MAX,
 };
 use crate::route;
-use rm2k_rules::whereabouts::{Place, UpByMap};
+use rm2k_rules::leftovers::{Leftover, Leftovers};
+use rm2k_rules::whereabouts::{Line, Place, UpByMap};
 use rm2k_snes_battle::encounters;
 use rm2k_snes_bytecode::events::*;
 use rm2k_snes_bytecode::level::Level;
@@ -1112,16 +1113,30 @@ const BLOCK_ENDS: [i32; 7] = [
 /// stack of open blocks, only a sub-index per indentation
 /// (`subcommand_path`), and what follows the body decides: an `ElseBranch`,
 /// a `ShowChoiceOption` or a battle handler **runs or skips its body by that
-/// sub-index**, which is whatever the last block at that indentation left
-/// in it —usually "none", but a branch that was false and had no `else`
-/// leaves "else", and then the `else` would run too—. Here those are jumps
-/// to the end of the block, always. So a jump compiles only if every block
-/// the label is in and the jump is not, the label is in its **last** body:
-/// after it comes the block's end, which does nothing in RM2k and nothing
-/// here. The game's jumps into blocks —the 13 of common event 39, into the
-/// `else` of a chain of branches— are all like that. Jumping **out** of a
-/// block is free: the ROM keeps no state for the ones that compile, not
-/// even a `Loop`'s, whose `EndLoop` is only a jump back to it.
+/// sub-index**, which a jump does not write. Here those are jumps to the end
+/// of the block, always. So a jump compiles only if every block the label is
+/// in and the jump is not skips what is below the label's body too:
+///
+/// * the label is in its **last** body: after it comes the block's end,
+///   which does nothing in RM2k and nothing here. The 13 of A Blurred Line's
+///   common event 39, into the `else` of a chain of branches, are like that;
+/// * or the sub-index is clear there **on every way through the page**: see
+///   [`rm2k_rules::leftovers`]. It is what a jump from inside another block's
+///   body finds, since entering that one cleared it: The Longing Ribbon's
+///   keys, The Way's battles, which are skipped by a jump from a branch to
+///   their victory. A false branch without `else` leaves it set, and then
+///   the `else` would run in RM2k: that one does not compile.
+///
+/// And **between two bodies of the same block**, an indentation the page
+/// wrote nothing at is taken to be clear, as easyrpg has it. RPG_RT reads
+/// whatever its memory had there, so no answer is certain; but Ib's flower,
+/// map 33, jumps from an option to another with a choice inside, and on
+/// RPG_RT it does what this does. Until 2026-12-18 only the label in the last
+/// body compiled.
+///
+/// Jumping **out** of a block is free: the ROM keeps no state for the ones
+/// that compile, not even a `Loop`'s, whose `EndLoop` is only a jump back to
+/// it.
 fn label_targets(commands: &[Command]) -> Step<HashMap<usize, Option<usize>>> {
     let mut first: HashMap<i32, usize> = HashMap::new();
     for (i, c) in commands.iter().enumerate() {
@@ -1131,6 +1146,8 @@ fn label_targets(commands: &[Command]) -> Step<HashMap<usize, Option<usize>>> {
                 .or_insert(i);
         }
     }
+    let lines: Vec<Line> = commands.iter().map(Command::line).collect();
+    let mut leftovers = None;
     let mut out = HashMap::new();
     for (i, c) in commands.iter().enumerate() {
         if c.code != JUMP_TO_LABEL {
@@ -1150,9 +1167,17 @@ fn label_targets(commands: &[Command]) -> Step<HashMap<usize, Option<usize>>> {
             .min()
             .unwrap_or(0);
         for k in shared..commands[t].indent {
-            let after = commands[t + 1..].iter().find(|c| c.indent <= k);
-            match after {
-                Some(c) if c.indent == k && BLOCK_ENDS.contains(&c.code) => {}
+            let after = (t + 1..commands.len()).find(|&n| commands[n].indent <= k);
+            let Some(after) = after.filter(|&n| commands[n].indent == k) else {
+                return cannot();
+            };
+            if BLOCK_ENDS.contains(&commands[after].code) {
+                continue;
+            }
+            let leftovers = leftovers.get_or_insert_with(|| Leftovers::of(&lines));
+            match leftovers.at(after) {
+                Some(Leftover::Clear) => {}
+                Some(Leftover::Unwritten) if leftovers.in_one_block(i, t) => {}
                 _ => return cannot(),
             }
         }
@@ -10519,55 +10544,112 @@ mod tests {
         assert!(code.is_some());
     }
 
+    /// A branch with label 1 in its true body, and an `else`.
+    fn jumped_into() -> Vec<Command> {
+        vec![
+            branch(COND_BRANCH, 0),
+            label(1, 1),
+            switch_on(1),
+            branch(COND_ELSE, 0),
+            switch_on(1),
+            branch(COND_END, 0),
+        ]
+    }
+
     #[test]
-    fn a_jump_into_a_body_that_is_not_the_last_does_not_compile() {
-        // Into the true body of a branch with `else`: in RM2k, whether the
-        // `else` runs after it depends on what the last branch at that
-        // indentation left in the sub-index.
-        assert_eq!(
-            on_a_map(&[
+    fn a_jump_into_a_body_that_is_not_the_last_compiles_if_the_rest_is_skipped() {
+        // From another block's body, which cleared the sub-index: The
+        // Longing Ribbon's and The Way's.
+        let code = on_a_map(
+            &[
+                vec![branch(COND_BRANCH, 0), jump(1, 1), branch(COND_END, 0)],
+                jumped_into(),
+            ]
+            .concat(),
+        )
+        .unwrap();
+        // The jump lands on the true body, whose end jumps past the `else`.
+        let on = on_a_map(&[switch_on(0)]).unwrap().len() - 1;
+        let end = code.len() - 1;
+        assert_eq!(gotos(&code), [end - 2 * on - 3, end]);
+        // From nothing, or past a false branch without `else`, whose number
+        // is the `else`'s.
+        let from_nothing = [vec![jump(1, 0)], jumped_into()].concat();
+        assert_eq!(on_a_map(&from_nothing), None);
+        let past_a_branch = [
+            vec![
+                branch(COND_BRANCH, 0),
+                switch_on(1),
+                branch(COND_END, 0),
                 jump(1, 0),
+            ],
+            jumped_into(),
+        ]
+        .concat();
+        assert_eq!(on_a_map(&past_a_branch), None);
+    }
+
+    #[test]
+    fn a_jump_between_two_bodies_of_a_block_compiles() {
+        // From the `else` to the true body: Ib's panel, map 139.
+        let between = [
+            branch(COND_BRANCH, 0),
+            label(1, 1),
+            switch_on(1),
+            branch(COND_ELSE, 0),
+            label(2, 1),
+            jump(1, 1),
+            branch(COND_END, 0),
+        ];
+        let code = on_a_map(&between).unwrap();
+        // The true body's end jumps past the `else`, and the `else` back to
+        // the true body: before it, its own jump and that end's.
+        let on = on_a_map(&[switch_on(0)]).unwrap().len() - 1;
+        let end = code.len() - 1;
+        assert_eq!(gotos(&code), [end, end - 2 * 3 - on]);
+        // Jumped into past a false branch, the `else` runs again in RM2k.
+        let dirty = [
+            &[
                 branch(COND_BRANCH, 0),
-                label(1, 1),
-                switch_on(1),
-                branch(COND_ELSE, 0),
                 switch_on(1),
                 branch(COND_END, 0),
-            ]),
-            None
-        );
-        // From the `else` to the true body of the same branch, too.
-        assert_eq!(
-            on_a_map(&[
-                branch(COND_BRANCH, 0),
-                label(1, 1),
-                switch_on(1),
-                branch(COND_ELSE, 0),
-                jump(1, 1),
-                branch(COND_END, 0),
-            ]),
-            None
-        );
-        // And into a choice's first option.
-        let mut choice = vec![jump(1, 0), cmd(SHOW_CHOICE, &[0], "A/B")];
-        for (n, text) in ["A", "B"].iter().enumerate() {
-            choice.push(Command::new(SHOW_CHOICE_OPTION, 0, text, vec![n as i32]));
-            if n == 0 {
-                choice.push(label(1, 1));
+                jump(2, 0),
+            ],
+            &between[..],
+        ]
+        .concat();
+        assert_eq!(on_a_map(&dirty), None);
+        // Jumped into from nothing, its sub-index is taken to be clear for
+        // the jump between the two; the one that comes in lands in the last.
+        assert!(on_a_map(&[&[jump(2, 0)], &between[..]].concat()).is_some());
+    }
+
+    #[test]
+    fn a_jump_into_a_choices_option_compiles_by_where_it_comes_from() {
+        let choice = |at: usize, what: Command| {
+            let mut out = vec![cmd(SHOW_CHOICE, &[0], "A/B")];
+            for (n, text) in ["A", "B"].iter().enumerate() {
+                out.push(Command::new(SHOW_CHOICE_OPTION, 0, text, vec![n as i32]));
+                if n == at {
+                    out.push(what.clone());
+                }
+                out.push(Command::new(END, 1, "", vec![]));
             }
-            choice.push(Command::new(END, 1, "", vec![]));
-        }
-        choice.push(cmd(SHOW_CHOICE_END, &[], ""));
-        assert_eq!(on_a_map(&choice), None);
-        // Into the last one it does.
-        let last = choice
+            out.push(cmd(SHOW_CHOICE_END, &[], ""));
+            out
+        };
+        // From before the choice, into the last one only.
+        let from_nothing = |at| [vec![jump(1, 0)], choice(at, label(1, 1))].concat();
+        assert_eq!(on_a_map(&from_nothing(0)), None);
+        assert!(on_a_map(&from_nothing(1)).is_some());
+        // From the second option into the first: Ib's flower, map 33.
+        let mut both = choice(0, label(1, 1));
+        let second = both
             .iter()
             .rposition(|c| c.code == SHOW_CHOICE_OPTION)
             .unwrap();
-        let first = choice.iter().position(|c| c.code == LABEL).unwrap();
-        let moved = choice.remove(first);
-        choice.insert(last, moved);
-        assert!(on_a_map(&choice).is_some());
+        both.insert(second + 1, jump(1, 1));
+        assert!(on_a_map(&both).is_some());
     }
 
     #[test]
