@@ -2,6 +2,7 @@
 
 use crate::fail::Result;
 use crate::merge::luma_distance;
+use crate::search::{search, Search};
 use crate::Bad;
 use crate::Color;
 use std::cmp::Reverse;
@@ -15,10 +16,37 @@ pub type Colors = BTreeSet<Color>;
 /// colours each, so that each tile uses only one. `None` if they do not fit.
 ///
 /// Colours may repeat across palettes: what has to be achieved is that the
-/// set of colours of each tile is contained in one of them. Best-fit, the
-/// tiles with the most colours first, each into the group that grows the
-/// least —the one that already has most of its colours—; among equal
-/// growth, the group whose union ends smallest, and then the first.
+/// set of colours of each tile is contained in one of them. `best_fit`
+/// answers, and only when it finds no room [`search`] tries every way. So
+/// `None` is that there is none, or that the search reached `SEARCH_STEPS`.
+///
+/// What comes out depends on which tiles there are and not on the order they
+/// were handed in, in both.
+///
+/// A tile with more colours than a palette holds fits in none, so it is
+/// `None` too, and `reduce_colors` merges until it fits. Until 2026-10-05 it
+/// went in as a group of its own, of that many colours, and the palette
+/// spilled into the next one: the tile was drawn with two.
+pub fn try_pack(tiles: &[Colors], limit: usize, per_palette: usize) -> Option<Vec<Colors>> {
+    best_fit(tiles, limit, per_palette).or_else(|| {
+        match search(tiles, limit, per_palette, SEARCH_STEPS) {
+            Search::Fits(palettes) => Some(palettes),
+            Search::Never | Search::Unknown => None,
+        }
+    })
+}
+
+/// How many steps [`search`] gets. Over every request of the thirteen ports
+/// and the test game, on 2026-12-18, the longest took 2,505 to its answer
+/// and none was left without one; this is for the picture that would take
+/// forever, which is then reduced as before there was a search.
+pub(crate) const SEARCH_STEPS: u64 = 100_000;
+
+/// Packs without ever undoing a placement: the tiles with the most colours
+/// first, each into the group that grows the least —the one that already has
+/// most of its colours—; among equal growth, the group whose union ends
+/// smallest, and then the first. `None` when a tile finds no room, which does
+/// not prove there is no packing.
 ///
 /// Until 2026-11-22 the comment said that and the code compared only the
 /// size of the union, since the first version: a tile that fitted
@@ -32,12 +60,7 @@ pub type Colors = BTreeSet<Color>;
 /// Tiles with the same number of colours go **in the order of their
 /// colours**, so what comes out depends on which tiles there are and not on
 /// the order they were handed in.
-///
-/// A tile with more colours than a palette holds fits in none, so it is
-/// `None` too, and `reduce_colors` merges until it fits. Until 2026-10-05 it
-/// went in as a group of its own, of that many colours, and the palette
-/// spilled into the next one: the tile was drawn with two.
-pub fn try_pack(tiles: &[Colors], limit: usize, per_palette: usize) -> Option<Vec<Colors>> {
+pub(crate) fn best_fit(tiles: &[Colors], limit: usize, per_palette: usize) -> Option<Vec<Colors>> {
     if tiles.iter().any(|t| t.len() > per_palette) {
         return None;
     }
@@ -97,10 +120,10 @@ pub struct Reduced {
 /// Reduces the tiles into at most `limit` palettes.
 ///
 /// If they already fit, this is exactly [`try_pack`]: every colour stays and
-/// the same best-fit palettes come out. Otherwise tiles are clustered by
-/// their mean colour, each cluster chooses its own `per_palette` colours,
-/// and every tile maps to the nearest colour of its cluster's palette. The
-/// chosen colours always came from the tiles; nothing is invented.
+/// no pixel changes. Otherwise tiles are clustered by their mean colour,
+/// each cluster chooses its own `per_palette` colours, and every tile maps
+/// to the nearest colour of its cluster's palette. The chosen colours always
+/// came from the tiles; nothing is invented.
 ///
 /// `counts` is every colour with its pixels over the whole picture, and
 /// `tiles` the colours of each tile. Counts are distributed exactly among

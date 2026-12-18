@@ -38,12 +38,14 @@ const SEEDS: u64 = 120;
 ///
 /// Until 2026-11-22 there was a first reason, that `try_pack` put each tile
 /// in the group that ended smallest and not in the one that grew the least:
-/// its seeds left with the fix, in the same change.
+/// its seeds left with the fix, in the same change. On 2026-12-18 two more
+/// left, 84 and 104, that best fit did not fit in `LIMIT`: there `try_pack`
+/// searches since then.
 const KNOWN: &[(&str, &[u64])] = &[(
-    "best fit never undoes a placement, and SuperFamiconv's \
-         overload-and-remove does: tasks/overload-and-remove-for-try-pack.md \
-         in the-advocate-work",
-    &[1, 16, 29, 34, 35, 68, 76, 84, 96, 104],
+    "best fit fits them in LIMIT with a palette more than they need, and \
+         try_pack searches only where best fit does not fit: \
+         tasks/overload-and-remove-for-try-pack.md in the-advocate-work",
+    &[1, 16, 29, 34, 35, 68, 76, 96],
 )];
 
 /// splitmix64: small, and the same numbers on every machine.
@@ -376,6 +378,28 @@ fn superfamiconv_never_packs_tighter_than_try_pack() {
          in KNOWN but no longer a win:\n{}",
         wins.join("\n"),
         stale.join("\n")
+    );
+}
+
+/// Asked for no more palettes than SuperFamiconv needs, `try_pack` fits them,
+/// the seeds of `KNOWN` too: where it answers `None`, SuperFamiconv would not
+/// have fitted them either.
+#[test]
+fn try_pack_fits_what_superfamiconv_fits() {
+    referee_on_path();
+    let dir = scratch("same");
+    let mut missed = Vec::new();
+    for seed in 0..seeds() {
+        let needed = judge(&dir, seed, 64).superfamiconv.expect("64 are enough");
+        let sets = picture(seed).sets();
+        if try_pack(&sets, needed, USABLE_COLORS).is_none() {
+            missed.push((seed, needed));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        missed.is_empty(),
+        "try_pack gives up where SuperFamiconv fits, seed and palettes: {missed:?}"
     );
 }
 

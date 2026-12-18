@@ -21,6 +21,7 @@ pub mod lab;
 pub mod merge;
 pub mod most_used;
 pub mod pack;
+mod search;
 pub mod tiles;
 
 pub use dither::{dither_tile, Dither};
