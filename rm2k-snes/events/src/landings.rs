@@ -195,8 +195,17 @@ impl Landings {
             Place::Page(map) => Some(map),
             Place::Body(_) => None,
         };
+        // Where it was before a call in a branch led it away, as the
+        // compiler keeps it.
+        let mut before_the_call: Option<(i32, Option<i32>)> = None;
         for cmd in commands {
             let p = &cmd.parameters;
+            if let Some((_, was)) = before_the_call.take_if(|(at, _)| cmd.indent < *at) {
+                there = was;
+            }
+            if matches!(cmd.code, TELEPORT | RECALL_TO_LOCATION) {
+                before_the_call = None;
+            }
             if cmd.code == TELEPORT {
                 if let Some(to) = cmd.p(0) {
                     if in_cartridge(to) && Some(to) != map.map(|m| m.id as i64) {
@@ -215,6 +224,9 @@ impl Landings {
                 },
                 in_cartridge,
             );
+            if led.is_some() && cmd.indent > 0 && before_the_call.is_none() {
+                before_the_call = Some((cmd.indent, there));
+            }
             if cmd.code == CALL_EVENT && p.len() >= 2 && p[0] == 0 {
                 match (there, place) {
                     (Some(to), _) => calls.on_map.entry(to).or_default().insert(p[1]),

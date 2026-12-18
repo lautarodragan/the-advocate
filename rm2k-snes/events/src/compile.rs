@@ -1438,10 +1438,19 @@ fn page(
     let mut label_at: HashMap<usize, usize> = HashMap::new();
     let mut forward: Vec<(usize, usize)> = Vec::new();
 
+    // Where the page was before a call inside a branch led it to another map,
+    // with the call's indentation: past the branch it is there again, as it
+    // is when the branch is not taken.
+    let mut before_the_call: Option<(i32, Option<MapEvents>, Option<Option<i32>>)> = None;
+
     for (i, extra) in group_boxes(commands) {
         *at = Some(i);
         ctx.losses.at(i);
         let cmd = &commands[i];
+        if let Some((_, me, jump)) = before_the_call.take_if(|(at, _, _)| cmd.indent < *at) {
+            map_events = me;
+            ctx.jump = jump;
+        }
         if let Some(me) = map_events.as_mut() {
             me.up
                 .passes(cmd.code, cmd.indent, &cmd.string, &cmd.parameters);
@@ -2013,6 +2022,9 @@ fn page(
                     &in_cartridge,
                 );
                 if let Some(to) = to {
+                    if cmd.indent > 0 && before_the_call.is_none() {
+                        before_the_call = Some((cmd.indent, map_events.clone(), ctx.jump));
+                    }
                     match &mut map_events {
                         Some(me) if to == me.map_id && me.jumped => me.land(cmd.indent),
                         Some(me) if to == me.map_id => {}
@@ -2048,6 +2060,9 @@ fn page(
             // A jump to another map: the page keeps running there. See
             // `MapEvents::after_jump`, and `Ctx::jump` for a body without a
             // map, which runs wherever it jumps to.
+            if matches!(cmd.code, TELEPORT | RECALL_TO_LOCATION) {
+                before_the_call = None;
+            }
             if cmd.code == TELEPORT && (ctx.map_index)(cmd.p(0).unwrap_or(0)).is_some() {
                 let to = cmd.p(0).map(|m| m as i32);
                 match &mut map_events {
@@ -12054,7 +12069,11 @@ mod tests {
         let jump = |to: i32| cmd(TELEPORT, &[to, 1, 2], "");
         let home = crate::game::Map {
             id: 20,
-            events: vec![event(1, vec![]), event(33, vec![])],
+            events: vec![
+                event(1, vec![]),
+                event(33, vec![]),
+                event(2, vec![jump(64)]),
+            ],
         };
         let arena = crate::game::Map {
             id: 64,
@@ -12097,6 +12116,23 @@ mod tests {
         let place = cmd(CHANGE_EVENT_LOCATION, &[33, 0, 7, 8], "");
         let fight = |event: i32| cmd(CALL_EVENT, &[1, event, 1], "");
         assert_eq!(placed(&[jump(64), fight(3), place.clone()]), Some(vec![2]));
+        // In a branch, only to the branch's end: past it the page is where
+        // it was, on 64 —whose 33 is nobody— or at home.
+        let branch = |call: Command| {
+            [
+                cmd(COND_BRANCH, &[0, 1, 0, 0, 0, 0], ""),
+                Command { indent: 1, ..call },
+                Command {
+                    indent: 1,
+                    ..place.clone()
+                },
+                cmd(COND_END, &[], ""),
+                place.clone(),
+            ]
+        };
+        let away: Vec<Command> = [jump(64)].into_iter().chain(branch(fight(3))).collect();
+        assert_eq!(placed(&away), Some(vec![2]));
+        assert_eq!(placed(&branch(fight(2))), Some(vec![2]));
         // One that does not jump leaves it there, where 33 is nobody.
         assert_eq!(placed(&[jump(64), fight(4), place]), Some(vec![]));
     }
