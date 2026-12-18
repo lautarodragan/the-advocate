@@ -94,7 +94,7 @@ SRAM_DATA = SRAM_BUILD + BUILD_ID_BYTES
 ; the sum cut at that line, and the whole one goes on from it, so the two
 ; cannot disagree.
 SAVE_HP = 2 + 2 + 1 + 2 + 2 + 2 + 6 + 3 + 1 + TINT_FADE_BYTES + 5 + 3 + SWITCH_BYTES + FG_SAVED_BYTES + 3 * SYS_SONG_BYTES + 4 + 1 + 2 + 1 + 1 + 1 + 1 + VARIABLES_N * 2 + 1 + ITEMS_N + ITEMS_N + 1 + 1 + ACTORS_N * 10
-SAVE_BYTES = SAVE_HP + ACTORS_N * 2 + ACTORS_N * 2 + ACTORS_N + ACTORS_N * 8 + 4 + SKILL_BYTES + EXP_K * GROWTH_BYTES + 4 + 6 + WINDOW_SAVE_BYTES + FACE_ACTORS_N + NAME_SLOTS + EXP_K * 4
+SAVE_BYTES = SAVE_HP + ACTORS_N * 2 + ACTORS_N * 2 + ACTORS_N + ACTORS_N * 8 + 4 + SKILL_BYTES + EXP_K * GROWTH_BYTES + 4 + 6 + WINDOW_SAVE_BYTES + NAME_SCREEN * TYPED_BYTES + FACE_ACTORS_N + NAME_SLOTS + EXP_K * 4
 ; Where the party lands inside the saved game: after the position, the
 ; direction, the cell and the map. The slot screen reads it from the SRAM to
 ; show the leader's name and the faces. It is the same sum as above, cut at the

@@ -259,7 +259,7 @@ pub struct Game {
     /// so all pages read the same reading of the LDB.
     pub actors: BTreeMap<i32, Vec<(i32, i32)>>,
     /// Each actor's name in the database: what `\N[n]` shows until some
-    /// `ChangeHeroName` changes it; see [`crate::indices::hero_names`].
+    /// `ChangeHeroName` changes it; see [`crate::indices::add_names`].
     pub actor_names: BTreeMap<i32, String>,
     /// Each actor's starting level, as `SetLevel` clamps it: what
     /// `ConditionalBranch`'s level question answers for an actor with no

@@ -14,6 +14,7 @@ title screen, its menus, its battles—, and so do the ports' other games.
                           `build/advocate.json` says them
       session.py          a cartridge running: the tick clock, the cases,
                           the map, the switches, the control, the reset
+      name_screen.py      typing on the name screen with the pad
       golden.py           a capture against its golden, at 15 bits
       rm2k.py             RPG Maker 2000's rules the tests compute what to
                           expect with: passability, terrain, the graphics

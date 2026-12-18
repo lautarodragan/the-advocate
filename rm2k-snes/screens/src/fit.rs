@@ -1,6 +1,6 @@
 //! The screens whose windows go into a bank of tiles, and what is done when
 //! they do not fit: the actor choice, the item and equipment screens, the
-//! shop and the battle.
+//! shop, the battle and the name screen.
 //!
 //! A System whose background is a gradient, stretched as RM2k stretches it,
 //! is a different cell on every row of the gradient, and so is the frame
@@ -43,6 +43,8 @@ pub enum Screen {
     Battle,
     /// The skills screen, whose tiles go from `CM_BG1_VRAM`: see `skills`.
     Skills,
+    /// The name screen, whose tiles go where the shop's.
+    Name,
 }
 
 /// The most 8bpp tiles the actor choice's windows take: up to their
@@ -91,6 +93,7 @@ fn layers(game: &Game, skin: &Skin, screen: Screen) -> Result<Vec<Layer>> {
         Screen::Shop => borders::shop_layers(skin),
         Screen::Battle => crate::battle::layers(skin),
         Screen::Skills => vec![crate::skills::layers(skin)],
+        Screen::Name => vec![crate::name_screen::layers(game, skin)],
     })
 }
 
@@ -98,7 +101,7 @@ fn tiles_max(screen: Screen) -> usize {
     match screen {
         Screen::Target => TARGET_TILES_MAX,
         Screen::Items => ITEMS_TILES_MAX,
-        Screen::Shop => SHOP_TILES_MAX,
+        Screen::Shop | Screen::Name => SHOP_TILES_MAX,
         Screen::Battle => crate::battle::BATTLE_WINDOW_TILES_MAX,
         Screen::Skills => crate::skills::SK_TILES_MAX,
     }

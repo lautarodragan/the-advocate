@@ -591,17 +591,16 @@ pub struct Indices {
     /// (actor, skill) to its bit in `FAR_SKILL`.
     pub skills: BTreeMap<(i32, i32), usize>,
     /// Actor to the name `\N[n]` bakes into the text: see
-    /// [`crate::indices::hero_names`].
+    /// [`crate::indices::add_names`].
     pub hero_names: BTreeMap<i32, String>,
-    /// Every name a `ChangeHeroName` gives an actor, as (actor, name), each
-    /// once: see [`crate::indices::renames`]. `OP_CHANGE_NAME` names one by
-    /// its place here, and the converter writes their texts in the same
+    /// Every name an actor can be given, as (actor, name), each once: a
+    /// `ChangeHeroName`'s, and what a branch asks of an actor the player
+    /// names: see [`crate::indices::add_names`]. `OP_CHANGE_NAME` names one
+    /// by its place here, and the converter writes their texts in the same
     /// order.
     pub renames: Vec<(i32, String)>,
-    /// The actors some `EnterHeroName` lets the player name, which is not
-    /// done: see [`crate::indices::typed_actors`]. A branch on the name of
-    /// one of them does not compile.
-    pub typed_actors: BTreeSet<i32>,
+    /// The actors some `EnterHeroName` lets the player name.
+    pub typed: Vec<i32>,
     /// Every face a `ChangeFaceGraphic` names, as (FaceSet, index,
     /// mirrored), each once: see [`crate::indices::faces`]. `OP_FACE` names
     /// one by its place here, and the converter draws them in the same
@@ -638,7 +637,7 @@ impl Default for Indices {
             skills: BTreeMap::new(),
             hero_names: BTreeMap::new(),
             renames: Vec::new(),
-            typed_actors: BTreeSet::new(),
+            typed: Vec::new(),
             faces: Vec::new(),
             actor_faces: Vec::new(),
             switch_top: SWITCH_TABLE_MAX - 1,
@@ -665,12 +664,13 @@ impl Indices {
         Ok(slot as u16)
     }
 
-    /// The actors some `ChangeHeroName` renames, in the order of their
-    /// first rename: each one's place is its byte of far RAM, which says
-    /// which of [`Indices::renames`] it carries. See `actor_name_txt` in the
-    /// runtime's `actor_names.s`.
+    /// The actors whose name changes: first the ones the player names, and
+    /// then the ones some `ChangeHeroName` renames, in the order of their
+    /// first rename. Each one's place is its byte of far RAM, which says
+    /// which of [`Indices::renames`] it carries, and a typed one's is also
+    /// its letters'. See `actor_name_txt` in the runtime's `actor_names.s`.
     pub fn renamed_actors(&self) -> Vec<i32> {
-        let mut out: Vec<i32> = Vec::new();
+        let mut out = self.typed.clone();
         for (a, _) in &self.renames {
             if !out.contains(a) {
                 out.push(*a);
@@ -694,9 +694,9 @@ impl Indices {
     }
 
     /// Whether `\N[n]` of `actor` is written when the box opens: the
-    /// leader, and an actor some `ChangeHeroName` renames.
+    /// leader, and an actor whose name changes.
     pub fn name_at_run_time(&self, actor: i32) -> bool {
-        actor == 0 || self.renames.iter().any(|(a, _)| *a == actor)
+        actor == 0 || self.typed.contains(&actor) || self.renames.iter().any(|(a, _)| *a == actor)
     }
 
     fn skill_slot(&self, actor: i64, skill: i64) -> Step<i64> {
@@ -3478,7 +3478,7 @@ fn branch_bytes(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) ->
 /// after the other—. No polarity: the branch below is the `else`.
 ///
 /// The ROM keeps no name, only which of the names known when building each
-/// renamed actor carries —see [`crate::indices::renames`]—, so the names are
+/// renamed actor carries —see [`Indices::renames`]—, so the names are
 /// compared here and the ROM compares numbers: the data's two bytes are the
 /// two that can be `name`, zero for the database's and a rename from one. It
 /// is two because a `ChangeHeroName` can give an actor the database's name
@@ -3490,17 +3490,16 @@ fn branch_bytes(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) ->
 /// a threshold of zero, which always holds: every opcode with a destination
 /// jumps on "no", and there is none that never jumps.
 ///
-/// **An actor some `EnterHeroName` names stops the page**: the screen is
-/// not done, and an answer would be "no" for ever, whatever the player was
-/// meant to type.
+/// **What the player types** is compared the same way: the name screen
+/// leaves the actor with the number of the known name that is what was
+/// typed, and every name a branch asks of an actor the player names is a
+/// known one —see [`crate::indices::add_names`]—. One nobody wrote has a
+/// number no branch asks for.
 fn name_branch(ctx: &Ctx, actor: i64, name: &str) -> Step<Vec<u8>> {
     let id = i32::try_from(actor).map_err(|_| Stop::Cannot)?;
     let Some(own) = ctx.game.actor_names.get(&id) else {
         return cannot();
     };
-    if ctx.indices.typed_actors.contains(&id) {
-        return cannot();
-    }
     let renames = &ctx.indices.renames;
     let mut can_be = Vec::new();
     if own == name {
@@ -5024,7 +5023,7 @@ fn target_of(who: i64, map_events: Option<&MapEvents>) -> Step<u8> {
 
 /// A text box's lines with each `\N[n]` —the name of actor `n`— written as
 /// the actor's name in the database, when no `ChangeHeroName` in the game
-/// changes it: see [`crate::indices::hero_names`]. Both cases of the `N`.
+/// changes it: see [`crate::indices::add_names`]. Both cases of the `N`.
 ///
 /// `\N[0]`, the leader, and an actor some `ChangeHeroName` renames go as the
 /// mark [`crate::messages::NAME`] writes, and the ROM writes the name when
@@ -6592,7 +6591,7 @@ fn command(
             // OP_CHANGE_NAME: the actor's place among the renamed ones and
             // which of the game's renames it takes, from one —zero is the
             // database's name—. The name is a literal of the command, so the
-            // indices already hold it: see [`crate::indices::renames`]. Every
+            // indices already hold it: see [`crate::indices::add_names`]. Every
             // screen that draws the actor's name asks the ROM which one it
             // carries, and so does `\N[n]`.
             let actor = *p.first().ok_or(Stop::Cannot)?;
@@ -6612,6 +6611,33 @@ fn command(
                 OP_CHANGE_NAME,
                 byte(place as i64)?,
                 byte(which as i64 + 1)?,
+            ])
+        }
+        ENTER_HERO_NAME => {
+            // OP_ENTER_NAME: the actor's place among the ones the player
+            // names, and whether the name they have goes in already typed.
+            // `[actor, page, default]`; the page is the keyboard it opens
+            // on, and the ROM has only the letters.
+            let actor = *p.first().ok_or(Stop::Cannot)?;
+            let Some(place) = ctx.indices.typed.iter().position(|&a| a == actor) else {
+                ctx.lose(
+                    cmd,
+                    "name-of-nobody",
+                    format!("the player names actor {actor}, who does not exist: nothing opens"),
+                );
+                return Ok(vec![]);
+            };
+            if q(1) != 0 {
+                ctx.lose(
+                    cmd,
+                    "name-symbols-missing",
+                    "the name screen opens on its letters: it has no page of symbols",
+                );
+            }
+            Ok(vec![
+                OP_ENTER_NAME,
+                byte(place as i64)?,
+                u8::from(q(2) != 0),
             ])
         }
         // `ChangeMapTileset` (11710): the map drawn, from here on and until
@@ -15132,8 +15158,9 @@ mod tests {
                 (5, "Cid".to_string()),
                 (2, "Al".to_string()),
                 (5, "Ann".to_string()),
+                (9, "Fish".to_string()),
             ],
-            typed_actors: BTreeSet::from([9]),
+            typed: vec![9],
             ..Default::default()
         };
         let map = crate::game::Map {
@@ -15152,9 +15179,12 @@ mod tests {
             Some(vec![OP_IF_ACTOR, name, place, first, last, 7, 0, OP_DONE])
         };
         // A rename, the database's, and one that is both.
-        assert_eq!(branch(2, "Al"), asks(1, 2, 2));
-        assert_eq!(branch(2, "Bo"), asks(1, 0, 0));
-        assert_eq!(branch(5, "Ann"), asks(0, 0, 3));
+        // The one the player names goes first.
+        assert_eq!(branch(2, "Al"), asks(2, 2, 2));
+        assert_eq!(branch(2, "Bo"), asks(2, 0, 0));
+        assert_eq!(branch(5, "Ann"), asks(1, 0, 3));
+        assert_eq!(branch(9, "Fish"), asks(0, 4, 4));
+        assert_eq!(branch(9, "Flo"), asks(0, 0, 0));
         // Never: another actor's rename, and the same letters in another
         // case.
         let never = Some(vec![OP_GOTO, 3, 0, OP_DONE]);
@@ -15164,10 +15194,25 @@ mod tests {
         let always = [OP_IF_ACTOR, COND_ACTOR_LEVEL as u8, 7, 0, 0, 7, 0, OP_DONE];
         assert_eq!(branch(7, "Ed"), Some(always.to_vec()));
         assert_eq!(branch(7, "ED"), never);
-        // One the player was meant to name, and one who does not exist,
-        // stop the page.
-        assert_eq!(branch(9, "Flo"), None);
+        // One who does not exist stops the page.
         assert_eq!(branch(3, "Bo"), None);
+    }
+
+    /// `EnterHeroName`: the actor's place among the ones the player names,
+    /// and whether the present name goes in typed. The symbols page is a
+    /// loss and the screen opens; nobody's name opens nothing.
+    #[test]
+    fn the_name_screen_opens_on_the_actors_place() {
+        let indices = Indices {
+            typed: vec![4, 8],
+            ..Default::default()
+        };
+        let open = |p: &[i32]| on_a_map_with(&indices, &[cmd(ENTER_HERO_NAME, p, "")]).unwrap();
+        assert_eq!(open(&[4, 0, 0]), [OP_ENTER_NAME, 0, 0, OP_DONE]);
+        assert_eq!(open(&[8, 0, 1]), [OP_ENTER_NAME, 1, 1, OP_DONE]);
+        assert_eq!(open(&[8, 1, 0]), [OP_ENTER_NAME, 1, 0, OP_DONE]);
+        assert_eq!(open(&[99, 0, 0]), [OP_DONE]);
+        assert!(indices.name_at_run_time(8));
     }
 
     #[test]

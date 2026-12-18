@@ -554,6 +554,8 @@ fn indices_answer(indices: &Indices, associations: &[(String, i32)]) -> answer::
             .iter()
             .map(|(a, n)| (i64::from(*a), n.clone()))
             .collect(),
+        // And the actors the player names, whose places come first.
+        typed: indices.typed.iter().map(|&a| a.into()).collect(),
         // The faces the message window shows, in the order `OP_FACE`
         // counts them: the converter draws them from this.
         faces: indices
@@ -616,14 +618,11 @@ pub(crate) fn prepare(game: &Game, request: &Request) -> Result<Prepared> {
         indices.switch_top = indices.switch_top.max(switch);
         indices.test_switch = Some(switch);
     }
-    // And the names the test pages give, after the game's: a renamed actor's
-    // name is not baked into any text.
-    for pair in indices::command_renames(&request.test_commands) {
-        indices.hero_names.remove(&pair.0);
-        if !indices.renames.contains(&pair) {
-            indices.renames.push(pair);
-        }
-    }
+    // The names an actor can have, the test pages' after the game's: a
+    // renamed actor's name is not baked into any text.
+    let mut commands = indices::every_command(game, &every);
+    commands.extend(request.test_commands.iter().cloned());
+    indices::add_names(game, &commands, &mut indices);
     // And the faces the test pages show, after the game's.
     for face in indices::command_faces(&request.test_commands) {
         if !indices.faces.contains(&face) {

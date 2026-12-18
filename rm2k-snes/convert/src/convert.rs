@@ -1572,6 +1572,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             .iter()
             .map(|(a, n)| (*a as i32, n.clone()))
             .collect(),
+        typed: indices.typed.iter().map(|&a| a as i32).collect(),
         // And the faces `ChangeActorFace` gives: each in ROM with the
         // database's.
         actor_faces: indices
@@ -2124,6 +2125,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         variables: indices.variables.clone(),
         skill_pairs: indices.skills.clone(),
         names: indices.names.clone(),
+        typed: indices.typed.clone(),
         actor_faces: indices.actor_faces.clone(),
         switch_top: indices.switch_top,
         items: items_all.iter().map(|&i| i.into()).collect(),

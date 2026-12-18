@@ -643,7 +643,22 @@ bytecode! {
     /// its backdrop is not the one up, nothing. Taking the backdrop down
     /// takes them all. See `big_piece` in the runtime's `big_picture.s`.
     OP_BIG_PIECE = 0x6B (piece: word);
+
+    /// `EnterHeroName`: the name screen opens inside the page, which goes on
+    /// when the player leaves it with a name. `place` is the actor's among
+    /// the ones whose name changes, which come first the ones the player
+    /// types —`Indices::renamed_actors` in the event compiler—; `filled` at
+    /// 1 opens it with the name the actor has now already typed. See
+    /// `name_screen` in the runtime's `name_screen.s`.
+    OP_ENTER_NAME = 0x6C (place: byte, filled: byte);
 }
+
+/// The last opcodes, the ones only a cartridge with something carries, each
+/// with the symbol that is not zero there: anywhere else the dispatch table
+/// ends before them, so a game that does not ask for one pays nothing for
+/// it, not even its entry in bank 0. From the lowest number to the highest,
+/// and up to the last one declared: the table cannot have a gap.
+pub const ONLY_WITH: [(u8, &str); 1] = [(OP_ENTER_NAME, "NAME_SCREEN")];
 
 /// Or'ed into `OP_ROUTE`'s frequency: the route repeats, lap after lap,
 /// until another one or a `HaltAllMovement` replaces it. The runtime's
@@ -686,3 +701,4 @@ pub const WINDOW_NO_CURSOR: u16 = 0xFFFF;
 
 // `run_code` jumps through a table indexed by the opcode.
 const _: () = BYTECODE.check_dispatch();
+const _: () = BYTECODE.check_tail(&ONLY_WITH);

@@ -522,6 +522,10 @@ pub struct Emit {
     /// compiler's indices and the runtime's `actor_names.s`.
     #[serde(default)]
     pub names: Vec<(i64, String)>,
+    /// The actors an `EnterHeroName` lets the player name, in the order
+    /// `OP_ENTER_NAME` counts them: the first places of `ACTOR_NAME`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub typed: Vec<i64>,
     /// Every face a `ChangeActorFace` gives, as (actor, FaceSet, index), in
     /// the order `OP_ACTOR_FACE` counts them from one: see `actor_faces` in
     /// the event compiler's indices and the runtime's `actor_faces.s`.

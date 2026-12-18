@@ -66,6 +66,7 @@ op_shop_next:
 op_shop_done:
     phy
     jsl f:shop_screen
+after_the_screen:               ; `op_enter_name`'s too
     ; The edges that closed the shop belong to it, as in the menu.
     lda pad
     sta pad_prev
@@ -81,6 +82,26 @@ op_shop_done:
     jmp run_code::other
 
 .endproc
+
+; `EnterHeroName`: the name screen, which reads the operands and leaves Y
+; past them, and then what comes after a shop. A cartridge whose game does not
+; open it never emits the opcode: its dispatch table ends before it.
+.if ::NAME_SCREEN > 0
+.proc op_enter_name
+.a8
+.i16
+    jsr scene_waits
+    beq opens
+    rts
+opens:
+    phb
+    phk
+    plb
+    jsl f:name_screen
+    phy
+    jmp op_shop::after_the_screen
+.endproc
+.endif
 
 ; `Transaction` and `NoTransaction`: where the page goes after a shop, by
 ; whether it closed with a deal. The body is `if_traded`, in shop.s, which

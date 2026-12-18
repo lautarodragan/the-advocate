@@ -35,6 +35,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 mod custom_menu;
 mod debug_screen;
 mod header;
+mod name_screen;
 mod skills_screen;
 use header::header;
 
@@ -607,6 +608,8 @@ fn save_signature(
     n_actors: i64,
     switch_bytes: i64,
     items_n: usize,
+    typed: &[i64],
+    names: &[(i64, String)],
 ) -> u32 {
     // A struct and not `json!`: its fields go in this order whether or not
     // serde_json preserves the order of an object's keys, which depends on
@@ -623,6 +626,12 @@ fn save_signature(
         actors: i64,
         skills: &'a [(i64, i64, i64)],
         experience: &'a [Option<i64>],
+        /// Whose letters each typed name is, and which name each number is,
+        /// in a game where the player types one.
+        #[serde(skip_serializing_if = "<[i64]>::is_empty")]
+        typed: &'a [i64],
+        #[serde(skip_serializing_if = "<[(i64, String)]>::is_empty")]
+        names: &'a [(i64, String)],
     }
     let shape = Shape {
         checksum: "crc16",
@@ -632,6 +641,8 @@ fn save_signature(
         actors: n_actors,
         skills: pairs,
         experience,
+        typed,
+        names: if typed.is_empty() { &[] } else { names },
     };
     let text = serde_json::to_string(&shape).expect("the shape is plain JSON");
     crc32(text.as_bytes()) & 0xFFFF
@@ -857,6 +868,7 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
     custom_menu::section(&mut out, &screens.custom_menus)?;
     debug_screen::section(&mut out, screens.debug_screen.as_ref(), &r.rom.build)?;
     skills_screen::section(&mut out, screens)?;
+    name_screen::section(&mut out, screens, r.typed.len())?;
     out.push_str(&per_map.tables);
     timer_and_case(&mut out, r);
     if let Some(what) = out.out_of_width() {
@@ -2931,7 +2943,8 @@ impl Rest<'_> {
         let mut actor_text: HashMap<i64, i64> = HashMap::new();
         // The renamed actors too, who may never join: a message's `\N[n]`
         // writes the name from here. See the runtime's `actor_names.s`.
-        for &a in r.actors.iter().chain(r.names.iter().map(|(a, _)| a)) {
+        let renamed = r.names.iter().map(|(a, _)| a);
+        for &a in r.actors.iter().chain(renamed).chain(&r.typed) {
             if actor_text.contains_key(&a) {
                 continue;
             }
@@ -3167,6 +3180,7 @@ impl Rest<'_> {
             .copied()
             .chain(r.actors.iter().copied())
             .chain(r.names.iter().map(|(a, _)| *a))
+            .chain(r.typed.iter().copied())
             .max()
             .unwrap_or(-1)
             .max(-1)
@@ -3580,18 +3594,43 @@ impl Rest<'_> {
                 r.names.len()
             )));
         }
-        let mut renamed_actors: Vec<i64> = Vec::new();
+        // `ACTOR_NAME`'s last value is a typed name's, `NAME_TYPED`.
+        if !r.typed.is_empty() && r.names.len() > 254 {
+            return Err(Bad::new(format!(
+                "{} names an actor can be given, and with the ones the player types they are 254",
+                r.names.len()
+            )));
+        }
+        // The ones the player names first: their place is also their typed
+        // letters'.
+        let mut renamed_actors = r.typed.clone();
         for (a, _) in &r.names {
             if !renamed_actors.contains(a) {
                 renamed_actors.push(*a);
             }
         }
-        out.line("; The actors some ChangeHeroName renames, in the order of their");
-        out.line("; first rename: each one's place is its byte of ACTOR_NAME. And the");
-        out.line("; row of slot_actor_text the first rename's name is in.");
+        out.line("; The actors whose name changes, the ones the player types first and");
+        out.line("; then the rest in the order of their first rename: each one's place");
+        out.line("; is its byte of ACTOR_NAME. And the row of slot_actor_text the first");
+        out.line("; rename's name is in.");
         out.constant("NAME_SLOTS", renamed_actors.len());
         out.constant("SLOT_TEXT_ROWS", n_actors_slots);
         out.words("name_actor", renamed_actors.iter().copied());
+        if !r.typed.is_empty() {
+            // Whose each rename is, by that place: the name screen looks up
+            // what is typed among its actor's.
+            let place = |a: i64| renamed_actors.iter().position(|&x| x == a);
+            out.constant("NAMES_N", r.names.len());
+            out.bytes(
+                "name_whose",
+                or_zero(decimal(
+                    r.names
+                        .iter()
+                        .filter_map(|(a, _)| place(*a))
+                        .map(|p| p as u8),
+                )),
+            );
+        }
         out.bytes("slot_actor_text", or_zero(decimal(strip)));
         out.push_str(".segment \"TABLES\"\n");
         self.items_and_battle(
@@ -4282,16 +4321,23 @@ impl Rest<'_> {
             }
         }
         out.words("item_up", up);
-        // The four text tables outside bank 0, like the ones above.
-        for (field, prefix) in [("lo", "<"), ("hi", ">"), ("bk", "^")] {
-            let entries = texts
-                .offsets
-                .iter()
-                .map(|(ofs, _)| format!("{prefix}(item_texts + {ofs})"))
-                .collect();
-            out.bytes(format!("item_txt_{field}"), or_zero(entries));
+        // The four text tables outside bank 0, like the ones above. After
+        // the cartridge's texts, the names the player types, which are in
+        // RAM: see `typed_texts`.
+        let mut entries: Vec<(String, usize)> = texts
+            .offsets
+            .iter()
+            .map(|(ofs, n)| (format!("(item_texts + {ofs})"), *n))
+            .collect();
+        if !r.typed.is_empty() {
+            out.constant("TYPED_TXT", entries.len());
+            entries.extend(name_screen::typed_texts(r.typed.len()));
         }
-        out.bytes("item_txt_n", texts.offsets.iter().map(|(_, n)| *n));
+        for (field, prefix) in [("lo", "<"), ("hi", ">"), ("bk", "^")] {
+            let entries = entries.iter().map(|(at, _)| format!("{prefix}{at}"));
+            out.bytes(format!("item_txt_{field}"), or_zero(entries.collect()));
+        }
+        out.bytes("item_txt_n", entries.iter().map(|(_, n)| *n));
         // --- the equipment: per item its type, what it adds and who can
         // equip it; per actor its parameters and initial equipment.
         let n_actors = db
@@ -4782,6 +4828,8 @@ impl Rest<'_> {
                     n_actors,
                     switch_bytes(r.switch_top)?,
                     db.items_n(),
+                    &r.typed,
+                    &r.names,
                 ),
             ),
         );

@@ -588,6 +588,9 @@ faces_ready:
     jsl f:actor_name_row_saved  ; as it was saved: actor_names.s
     ldx #SLOT_TEXT_NAME
     jsr slot_text_of
+.if ::NAME_SCREEN > 0
+    jsl f:typed_strip           ; or the letters the player typed
+.endif
     lda #SLOT_NAME_COLS
     jsl f:tl_slot_name + FAST   ; composed once, and pointed to again
     ; And the level, which falls a few cells further along the same row. Y

@@ -146,6 +146,11 @@ impl Vram {
         self.within("the shop's windows", TI_VRAM, TI_VRAM + tiles * 32)
     }
 
+    /// The same for the name screen's, which go in the same place.
+    pub fn name_screen(&self, tiles: usize) -> Result<()> {
+        self.within("the name screen's windows", NM_VRAM, NM_VRAM + tiles * 32)
+    }
+
     /// That the shop's party, as objects whose base is the windows' —a
     /// multiple of 8192 words, which `OBSEL` asks for— and whose tiles go
     /// right after them, stays in the BG1 bank of every layout and within

@@ -25,6 +25,8 @@ once when the cartridge is built:
   cursor, as the cartridge stores them: one tilemap per screen and only the
   cells a cursor changes;
 * **End Game**, whose cursor is two palettes over one tilemap;
+* **the name screen**, for a game whose player types a name: its windows,
+  the cells each cursor touches and the keyboard (`name_screen.rs`);
 * **the skills screen**: its windows and their bars, and per skill of the
   database the description's two lines as slices of its text and whether
   the map can use it (`skills.rs`);

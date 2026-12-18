@@ -64,9 +64,15 @@ pub struct Indices {
     /// The switch the test pages can turn on, if they asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub test_switch: Option<i64>,
-    /// The names `ChangeHeroName` gives, `(actor, name)`, in the order
-    /// `OP_CHANGE_NAME` counts them.
+    /// The names an actor can be given, `(actor, name)`, in the order
+    /// `OP_CHANGE_NAME` counts them: see `add_names` in the compiler's
+    /// indices.
     pub names: Vec<(i64, String)>,
+    /// The actors an `EnterHeroName` lets the player name, in the order
+    /// `OP_ENTER_NAME` counts them: the first places of the ones whose name
+    /// changes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub typed: Vec<i64>,
     /// The faces the message window shows, `(FaceSet, index, mirrored)`, in
     /// the order `OP_FACE` counts them.
     pub faces: Vec<(String, i64, bool)>,

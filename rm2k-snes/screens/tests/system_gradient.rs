@@ -76,6 +76,7 @@ fn request() -> Request {
         menu_context: Default::default(),
         text_rows: None,
         names: Vec::new(),
+        typed: Vec::new(),
         actor_faces: Vec::new(),
         debug: false,
         maps: Vec::new(),
@@ -165,4 +166,43 @@ fn the_item_windows_give_way_only_to_text_past_the_more_pairs() {
         fused(ITEM_MORE_PAIRS + ITEMS_TILES_MAX - tiles + 1),
         Some((tiles, tiles - 1))
     );
+}
+
+/// The name screen, only for a game whose player types a name. Over a flat
+/// System every place of the keyboard shares the cursor's cells; over a
+/// gradient each row has its own, and the windows are redrawn until their
+/// bank holds them.
+#[test]
+fn the_name_screen_keeps_a_cursors_cells_once() {
+    let mut typed = request();
+    typed.typed = vec![1];
+    let flat = Game::from_dump(&here().join("dump"), &here().join("pictures")).unwrap();
+    assert!(convert::convert(&flat, &request())
+        .unwrap()
+        .name_screen
+        .is_none());
+    let screen = convert::convert(&flat, &typed)
+        .unwrap()
+        .name_screen
+        .unwrap();
+    // Ninety places and twelve letters. A letter's cursor is three cells by
+    // two, on whole cells: the one of `A`, and `b`'s, a row below and six
+    // places on, differ only in where they go.
+    assert_eq!(screen.bars.len(), 90 + 12);
+    let (a, b) = (&screen.bars[0], &screen.bars[16]);
+    assert_eq!((a.cell, a.width), (9 * 32, 3));
+    assert_eq!((b.cell, b.width), (11 * 32 + 19, 3));
+    // Each cursor is over the windows and not what is there without it.
+    for bar in &screen.bars {
+        let under = &screen.map[bar.cell..bar.cell + bar.width];
+        let over = &screen.patches[bar.patch..bar.patch + bar.width];
+        assert_ne!(under, over);
+    }
+    let gradient = game_with(&gradient_system(), "names");
+    let redrawn = convert::convert(&gradient, &typed)
+        .unwrap()
+        .name_screen
+        .unwrap();
+    assert!(redrawn.tiles.len() <= rm2k_snes_screens::fit::SHOP_TILES_MAX);
+    assert!(redrawn.patches.len() > screen.patches.len());
 }

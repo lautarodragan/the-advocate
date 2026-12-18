@@ -285,6 +285,11 @@ save_table:
     ; And the System the message window is drawn with, which RM2k saves too.
     .word .loword(WINDOW_SYSTEM), 1
 .endif
+    ; And the letters of the names the player typed: see actor_names.s.
+    ; Before the faces and the names for the same reason as them.
+.if ::NAME_SCREEN > 0
+    .word .loword(TYPED_NAMES), NAME_SCREEN * TYPED_BYTES
+.endif
     ; And which face each actor a `ChangeActorFace` changes carries, which
     ; RM2k saves too: see actor_faces.s. Right before the names, where the
     ; slot screen finds the saved party's —`SAVE_FACES`—.

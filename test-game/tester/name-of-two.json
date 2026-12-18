@@ -1,0 +1,20 @@
+{
+  "event_commands": [
+    {"code": "EnterHeroName", "parameters": [17, 0, 0]},
+    {"code": "EnterHeroName", "parameters": [3, 0, 0]},
+    {"code": "ShowMessage", "string": "\\N[17] and \\N[3]."},
+    {"code": "ChangeHeroName", "string": "Bruno", "parameters": [3]},
+    {"code": "ControlVars", "parameters": [0, 2722, 2722, 0, 0, 0, 0]},
+    {"code": "ConditionalBranch", "string": "Bruno", "parameters": [5, 3, 1, 0, 0, 1]},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2722, 2722, 0, 0, 1, 0]},
+    {"code": "END", "indent": 1},
+    {"code": "EndBranch"},
+    {"code": "ConditionalBranch", "string": "Bram", "parameters": [5, 3, 1, 0, 0, 1]},
+    {"code": "ControlVars", "indent": 1, "parameters": [0, 2722, 2722, 0, 0, 2, 0]},
+    {"code": "END", "indent": 1},
+    {"code": "EndBranch"},
+    {"code": "ShowMessage", "string": "\\N[17] and \\N[3]."},
+    {"code": "EnterHeroName", "parameters": [3, 0, 1]},
+    {"code": "ControlSwitches", "parameters": [0, 2482, 2482, 0]}
+  ]
+}

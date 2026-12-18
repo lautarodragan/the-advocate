@@ -1099,6 +1099,8 @@ low_width:
     sec
     sbc TL_T2
     sta TL_T0
+at_x:                           ; and at any other pixel, with `TL_T0`, `TL_T1`
+                                ; and the letters set: `nm_letter`
     lda pick_table
     lsr a
     lsr a

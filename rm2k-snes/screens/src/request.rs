@@ -148,6 +148,10 @@ pub struct Convert {
     pub before_bodies: BTreeMap<i32, u8>,
     #[serde(default)]
     pub names: Vec<(i32, String)>,
+    /// The actors the player names: left out when there are none, like the
+    /// faces below.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub typed: Vec<i32>,
     /// The faces `ChangeActorFace` gives, as (actor, FaceSet, index): left
     /// out when there are none, so the request of a game without them is
     /// what it was.
@@ -197,6 +201,7 @@ impl Convert {
             },
             text_rows: self.text_rows.clone(),
             names: self.names.clone(),
+            typed: self.typed.clone(),
             actor_faces: self.actor_faces.clone(),
             debug: self.debug,
             maps: self.maps.clone(),

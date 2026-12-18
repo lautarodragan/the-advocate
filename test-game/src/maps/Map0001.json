@@ -2249,7 +2249,7 @@
             {"code": "ShowChoiceEnd", "indent": 7},
             {"code": "END", "indent": 7},
             {"code": "ShowChoiceOption", "indent": 6, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 7, "string": "Party/Paintings/Faces", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 7, "string": "Party/Paintings/Faces/Names", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 7, "string": "Party", "parameters": [0]},
             {"code": "ShowChoice", "indent": 8, "string": "inventory/gold/sprite-actor-crosses/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 8, "string": "inventory", "parameters": [0]},
@@ -2380,6 +2380,33 @@
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "actor-face-changed", "parameters": [2]},
             {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 326]},
+            {"code": "END", "indent": 9},
+            {"code": "ShowChoiceOption", "indent": 8, "string": "", "parameters": [4]},
+            {"code": "END", "indent": 9},
+            {"code": "ShowChoiceEnd", "indent": 8},
+            {"code": "END", "indent": 8},
+            {"code": "ShowChoiceOption", "indent": 7, "string": "Names", "parameters": [3]},
+            {"code": "ShowChoice", "indent": 8, "string": "name-typed/name-there-already/name-of-two/More", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 8, "string": "name-typed", "parameters": [0]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 327]},
+            {"code": "END", "indent": 9},
+            {"code": "ShowChoiceOption", "indent": 8, "string": "name-there-already", "parameters": [1]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 328]},
+            {"code": "END", "indent": 9},
+            {"code": "ShowChoiceOption", "indent": 8, "string": "name-of-two", "parameters": [2]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 329]},
+            {"code": "END", "indent": 9},
+            {"code": "ShowChoiceOption", "indent": 8, "string": "More", "parameters": [3]},
+            {"code": "ShowChoice", "indent": 9, "string": "name-saved/name-in-battle", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 9, "string": "name-saved", "parameters": [0]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 330]},
+            {"code": "END", "indent": 10},
+            {"code": "ShowChoiceOption", "indent": 9, "string": "name-in-battle", "parameters": [1]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 331]},
+            {"code": "END", "indent": 10},
+            {"code": "ShowChoiceOption", "indent": 9, "string": "", "parameters": [4]},
+            {"code": "END", "indent": 10},
+            {"code": "ShowChoiceEnd", "indent": 9},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "", "parameters": [4]},
             {"code": "END", "indent": 9},
@@ -6486,6 +6513,91 @@
             {"code": "ChangeActorFace", "parameters": [18, 12], "string": "Actor1"},
             {"code": "OpenSaveMenu"},
             {"code": "OpenSaveMenu"}
+          ]
+        },
+        {
+          "id": 327,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlSwitches", "parameters": [0, 2480, 2480, 1]},
+            {"code": "ControlVars", "parameters": [0, 2720, 2720, 0, 0, 0, 0]},
+            {"code": "EnterHeroName", "parameters": [3, 0, 0]},
+            {"code": "ConditionalBranch", "string": "Fish", "parameters": [5, 3, 1, 0, 0, 1]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2720, 2720, 0, 0, 1, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"},
+            {"code": "ConditionalBranch", "string": "fish", "parameters": [5, 3, 1, 0, 0, 1]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2720, 2720, 0, 0, 2, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"},
+            {"code": "ConditionalBranch", "string": "Bram", "parameters": [5, 3, 1, 0, 0, 1]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2720, 2720, 0, 0, 3, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"},
+            {"code": "ShowMessage", "string": "You are [\\N[3]]."},
+            {"code": "ControlSwitches", "parameters": [0, 2480, 2480, 0]}
+          ]
+        },
+        {
+          "id": 328,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlSwitches", "parameters": [0, 2481, 2481, 1]},
+            {"code": "ControlVars", "parameters": [0, 2721, 2721, 0, 0, 0, 0]},
+            {"code": "EnterHeroName", "parameters": [3, 0, 1]},
+            {"code": "ConditionalBranch", "string": "Bram", "parameters": [5, 3, 1, 0, 0, 1]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2721, 2721, 0, 0, 1, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"},
+            {"code": "ConditionalBranch", "string": "Bra", "parameters": [5, 3, 1, 0, 0, 1]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2721, 2721, 0, 0, 2, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"},
+            {"code": "ControlSwitches", "parameters": [0, 2481, 2481, 0]}
+          ]
+        },
+        {
+          "id": 329,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "EnterHeroName", "parameters": [17, 0, 0]},
+            {"code": "EnterHeroName", "parameters": [3, 0, 0]},
+            {"code": "ShowMessage", "string": "\\N[17] and \\N[3]."},
+            {"code": "ChangeHeroName", "string": "Bruno", "parameters": [3]},
+            {"code": "ControlVars", "parameters": [0, 2722, 2722, 0, 0, 0, 0]},
+            {"code": "ConditionalBranch", "string": "Bruno", "parameters": [5, 3, 1, 0, 0, 1]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2722, 2722, 0, 0, 1, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"},
+            {"code": "ConditionalBranch", "string": "Bram", "parameters": [5, 3, 1, 0, 0, 1]},
+            {"code": "ControlVars", "indent": 1, "parameters": [0, 2722, 2722, 0, 0, 2, 0]},
+            {"code": "END", "indent": 1},
+            {"code": "EndBranch"},
+            {"code": "ShowMessage", "string": "\\N[17] and \\N[3]."},
+            {"code": "EnterHeroName", "parameters": [3, 0, 1]},
+            {"code": "ControlSwitches", "parameters": [0, 2482, 2482, 0]}
+          ]
+        },
+        {
+          "id": 330,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "EnterHeroName", "parameters": [3, 0, 0]},
+            {"code": "ChangePartyMembers", "parameters": [0, 0, 3]},
+            {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
+            {"code": "OpenSaveMenu"},
+            {"code": "ShowMessage", "string": "\\N[0], still."},
+            {"code": "ControlSwitches", "parameters": [0, 2483, 2483, 0]}
+          ]
+        },
+        {
+          "id": 331,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "EnterHeroName", "parameters": [3, 0, 0]},
+            {"code": "ChangePartyMembers", "parameters": [0, 0, 3]},
+            {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
+            {"code": "EnemyEncounter", "parameters": [0, 1, 0, 0, 0, 0]}
           ]
         }
       ]

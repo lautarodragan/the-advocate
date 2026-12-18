@@ -1,0 +1,8 @@
+{
+  "event_commands": [
+    {"code": "EnterHeroName", "parameters": [3, 0, 0]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 3]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
+    {"code": "EnemyEncounter", "parameters": [0, 1, 0, 0, 0, 0]}
+  ]
+}
