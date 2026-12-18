@@ -558,6 +558,18 @@ impl MapEvents {
         self.shared.pages.get(&event)
     }
 
+    /// The commands of page `page` —from 1— of event `event` of map `map`,
+    /// this one or another of the cartridge's: see [`crate::landings::leads_to`].
+    pub fn page_of(&self, map: i32, event: i32, page: i32) -> Option<&[Command]> {
+        let shared = if map == self.map_id {
+            &self.shared
+        } else {
+            self.atlas.shared.get(&map)?
+        };
+        let pages = shared.pages.get(&event)?;
+        Some(&pages.get((page as usize).wrapping_sub(1))?[..])
+    }
+
     /// The target byte of a route: 0 the hero, and an event its index plus
     /// one; None for a vehicle, which this ROM does not have, and for an id
     /// the map does not have. The first cuts the page and the second, in the

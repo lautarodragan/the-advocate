@@ -1312,7 +1312,8 @@ pub fn judged_page(
     }
     // And whether it already jumped to another map, the same: a page starts
     // where it is, a body pasted into it goes on from the caller's, and what
-    // the body jumps to stays in the body, as `map_events` does.
+    // the body jumps to stays in the body, as `map_events` does: the caller
+    // asks where the call led.
     let jump = if depth == 0 { None } else { ctx.jump };
     ctx.jump = jump;
     let mut at = None;
@@ -1995,6 +1996,34 @@ fn page(
             return cannot();
         } else if cmd.code == CALL_EVENT {
             piece = compile_call(ctx, cmd, length, depth, map_events.as_ref())?;
+            // And the page is where the call led it: see [`crate::landings::leads_to`].
+            // Nothing if the call was skipped.
+            if !piece.is_empty() {
+                let on_the_map = |map, event, page| {
+                    let me: &MapEvents = map_events.as_ref()?;
+                    me.page_of(map, event, page)
+                };
+                let in_cartridge = |m: i64| (ctx.map_index)(m).is_some();
+                let on = map_events.as_ref().map(|m| m.map_id);
+                let to = crate::landings::leads_to(
+                    cmd,
+                    on,
+                    &ctx.game.common_events,
+                    &on_the_map,
+                    &in_cartridge,
+                );
+                if let Some(to) = to {
+                    match &mut map_events {
+                        Some(me) if to == me.map_id && me.jumped => me.land(cmd.indent),
+                        Some(me) if to == me.map_id => {}
+                        Some(me) => {
+                            map_events = Some(me.after_jump(Some(to), cmd.indent));
+                            ctx.jump = Some(Some(to));
+                        }
+                        None => ctx.jump = Some(Some(to)),
+                    }
+                }
+            }
         } else if let Some(&j) = asks.get(&i) {
             // The question: its boxes but the last, as `OP_MESSAGE`s, and the
             // last one to the choice, if its options still fit under it.
@@ -12005,6 +12034,71 @@ mod tests {
         for nowhere in [Some(me.pasting()), Some(me.after_jump(None, 0)), None] {
             assert_eq!(code(nowhere), (vec![OP_DONE], 1));
         }
+    }
+
+    /// The Longing Ribbon's map 20, event 13: it jumps to map 64, calls the
+    /// page that fights there, which jumps back, and moves map 20's events.
+    /// They are map 20's again, by its ids, and not nobody on 64.
+    #[test]
+    fn after_a_call_that_jumps_the_events_are_where_it_led() {
+        let event = |id: i32, commands: Vec<Command>| crate::game::Event {
+            id,
+            starting: None,
+            pages: vec![crate::game::Page {
+                commands,
+                ..page_with(0, vec![])
+            }],
+            x: 0,
+            y: 0,
+        };
+        let jump = |to: i32| cmd(TELEPORT, &[to, 1, 2], "");
+        let home = crate::game::Map {
+            id: 20,
+            events: vec![event(1, vec![]), event(33, vec![])],
+        };
+        let arena = crate::game::Map {
+            id: 64,
+            events: vec![event(3, vec![jump(20)]), event(4, vec![])],
+        };
+        let atlas = std::rc::Rc::new(crate::pages::Atlas::new([&home, &arena]));
+        let me = MapEvents::new(&home, None).with_atlas(atlas).for_event(1);
+        let (game, indices, sound) = (
+            Game::default(),
+            Indices::default(),
+            SoundSettings::default(),
+        );
+        let placed = |commands: &[Command]| -> Option<Vec<u8>> {
+            let mut ctx = Ctx {
+                game: &game,
+                indices: &indices,
+                sound: &sound,
+                map_index: &|_| Some(1),
+                messages: None,
+                songs: None,
+                graphics: None,
+                pictures: None,
+                troops: None,
+                commons: None,
+                shared: None,
+                losses: Losses::default(),
+                face: None,
+                landings: None,
+                jump: None,
+                decision_key: DecisionKey::Unknown,
+            };
+            let code = compile_page(&mut ctx, commands, Some(me.clone()), 0, 0).unwrap()?;
+            Some(
+                code.windows(6)
+                    .filter(|w| w[0] == OP_PLACE && w[2..] == [7, 0, 8, 0])
+                    .map(|w| w[1])
+                    .collect(),
+            )
+        };
+        let place = cmd(CHANGE_EVENT_LOCATION, &[33, 0, 7, 8], "");
+        let fight = |event: i32| cmd(CALL_EVENT, &[1, event, 1], "");
+        assert_eq!(placed(&[jump(64), fight(3), place.clone()]), Some(vec![2]));
+        // One that does not jump leaves it there, where 33 is nobody.
+        assert_eq!(placed(&[jump(64), fight(4), place]), Some(vec![]));
     }
 
     /// Its cell reads 0, with the operation kept: `V[48] += 0`.

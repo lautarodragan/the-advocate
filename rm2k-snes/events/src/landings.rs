@@ -43,12 +43,15 @@
 //!
 //! [`MapEvents::after_jump`]: crate::pages::MapEvents::after_jump
 
-use crate::codes::{CALL_EVENT, MOVE_EVENT, ROUTE_CHANGE_GRAPHIC, TELEPORT, TRIGGER_PARALLEL};
+use crate::codes::{
+    CALL_EVENT, END_EVENT_PROCESSING, LABEL, MOVE_EVENT, RECALL_TO_LOCATION, ROUTE_CHANGE_GRAPHIC,
+    TELEPORT, TRIGGER_PARALLEL,
+};
 use crate::compile::{CALL_MAX, ROUTE_HERO};
 use crate::game::{Command, CommonEvent, Map};
 use crate::registry::Graphics;
 use crate::route;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 type Pair = (String, i32);
 
@@ -119,6 +122,7 @@ impl Landings {
                             None,
                             &in_cartridge,
                             &by_id,
+                            commons,
                             &mut calls,
                             0,
                         );
@@ -134,6 +138,7 @@ impl Landings {
                     None,
                     &in_cartridge,
                     &by_id,
+                    commons,
                     &mut calls,
                     0,
                 );
@@ -173,7 +178,8 @@ impl Landings {
     /// to. Linear, as `compile_page` follows the jump: a `Teleport` inside a
     /// branch counts for every command after it. A page of the map called
     /// after the jump is pasted there —see `compile_call`—, so it is walked
-    /// with the jump; one called before is a call, compiled as itself.
+    /// with the jump; one called before is a call, compiled as itself. And
+    /// what is called can jump: see [`leads_to`].
     fn walk(
         &mut self,
         place: Place,
@@ -181,6 +187,7 @@ impl Landings {
         mut there: Option<i32>,
         in_cartridge: &impl Fn(i64) -> bool,
         by_id: &BTreeMap<i32, &Map>,
+        commons: &BTreeMap<i32, CommonEvent>,
         calls: &mut Calls,
         depth: usize,
     ) {
@@ -197,6 +204,17 @@ impl Landings {
                     }
                 }
             }
+            let led = leads_to(
+                cmd,
+                there.or(map.map(|m| m.id)),
+                commons,
+                &|map, event, page| {
+                    let event = by_id.get(&map)?.events.iter().find(|e| e.id == event)?;
+                    let page = event.pages.get((page as usize).wrapping_sub(1))?;
+                    Some(&page.commands[..])
+                },
+                in_cartridge,
+            );
             if cmd.code == CALL_EVENT && p.len() >= 2 && p[0] == 0 {
                 match (there, place) {
                     (Some(to), _) => calls.on_map.entry(to).or_default().insert(p[1]),
@@ -205,10 +223,14 @@ impl Landings {
                     }
                     (None, Place::Body(n)) => calls.by_body.entry(n).or_default().insert(p[1]),
                 };
+                there = led.or(there);
                 continue;
             }
             if cmd.code == CALL_EVENT && p.len() >= 3 && p[0] == 1 && depth < CALL_MAX {
-                let Some(to) = there else { continue };
+                let Some(to) = there else {
+                    there = led;
+                    continue;
+                };
                 // The event with that id **there**, as RM2k looks it up on
                 // the map it is on: see `MapEvents::after_jump`.
                 let called = by_id
@@ -222,10 +244,12 @@ impl Landings {
                         Some(to),
                         in_cartridge,
                         by_id,
+                        commons,
                         calls,
                         depth + 1,
                     );
                 }
+                there = led.or(there);
                 continue;
             }
             if cmd.code != MOVE_EVENT || p.len() < 4 {
@@ -338,6 +362,111 @@ impl Landings {
     }
 }
 
+/// The commands of page `page` —from 1— of event `event` of map `map`.
+pub type PageOf<'a> = dyn Fn(i32, i32, i32) -> Option<&'a [Command]> + 'a;
+
+/// Where a `CallEvent` leaves the page that makes it, if what it calls
+/// certainly jumps to another map: the map. `on` is the one the page is on,
+/// if it is known.
+///
+/// A frame is of no map in RM2k: what is called jumps, and the caller goes
+/// on on the other side. The Longing Ribbon's longest talk, map 20's event
+/// 13, jumps to map 64 and calls the page that fights there and jumps back,
+/// and then moves map 20's events: until 2026-12-18 they were looked for on
+/// map 64.
+///
+/// **Certainly** is at the call's end, whichever way the body went: a jump
+/// at the top of it, with no way past it —an `EndEventProcessing` before, a
+/// label after—. A body that may jump, a door that asks for its key, leaves
+/// the page where it was, as always. Nested calls count, as deep as
+/// [`CALL_MAX`]; one by a variable does not.
+pub fn leads_to(
+    cmd: &Command,
+    on: Option<i32>,
+    commons: &BTreeMap<i32, CommonEvent>,
+    page_of: &PageOf,
+    in_cartridge: &dyn Fn(i64) -> bool,
+) -> Option<i32> {
+    led(
+        cmd,
+        on,
+        commons,
+        page_of,
+        in_cartridge,
+        &mut HashMap::new(),
+        0,
+    )
+}
+
+/// What each body was found to lead to: the map it was called on, and the
+/// call's event and page, or the common event and none. The Frozen World's
+/// battle calls the same pages dozens of times, six deep.
+type Led = HashMap<(Option<i32>, i32, Option<i32>), Option<i32>>;
+
+fn led(
+    cmd: &Command,
+    on: Option<i32>,
+    commons: &BTreeMap<i32, CommonEvent>,
+    page_of: &PageOf,
+    in_cartridge: &dyn Fn(i64) -> bool,
+    known: &mut Led,
+    depth: usize,
+) -> Option<i32> {
+    if cmd.code != CALL_EVENT || depth >= CALL_MAX {
+        return None;
+    }
+    let (key, body) = match (cmd.p(0)?, cmd.p(1)? as i32) {
+        (0, n) => ((on, n, None), &commons.get(&n)?.commands[..]),
+        (1, event) => {
+            let page = cmd.p(2)? as i32;
+            ((on, event, Some(page)), page_of(on?, event, page)?)
+        }
+        _ => return None,
+    };
+    if let Some(&to) = known.get(&key) {
+        return to;
+    }
+    // Two that call each other, as Vampires Dawn has: nowhere, for now.
+    known.insert(key, None);
+    // Where the body is, if it jumped, and whether that is certain; and
+    // where each of its early ends left.
+    let (mut at, mut sure) = (None, true);
+    let mut ends = Vec::new();
+    for c in body {
+        let moved = match c.code {
+            TELEPORT => c.p(0).filter(|&to| in_cartridge(to)).map(|to| to as i32),
+            // Somewhere: no map is 0.
+            RECALL_TO_LOCATION => Some(0),
+            CALL_EVENT => led(
+                c,
+                at.or(on),
+                commons,
+                page_of,
+                in_cartridge,
+                known,
+                depth + 1,
+            ),
+            LABEL => {
+                sure &= at.is_none();
+                None
+            }
+            END_EVENT_PROCESSING => {
+                ends.push(at);
+                None
+            }
+            _ => None,
+        };
+        match moved {
+            Some(to) if c.indent == 0 => (at, sure) = (Some(to), to != 0),
+            Some(to) => sure &= Some(to) == at.or(on),
+            None => {}
+        }
+    }
+    let to = at.filter(|_| sure && ends.iter().all(|&e| e == at));
+    known.insert(key, to);
+    to
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -402,6 +531,46 @@ mod tests {
             switch_id: 1,
             commands,
         }
+    }
+
+    /// A call leads where the body it calls certainly ends: to the last map
+    /// it jumps to at its top, through what it calls in turn. A jump in a
+    /// branch, an end before it or a label after it, and it is not certain.
+    #[test]
+    fn a_call_leads_where_its_body_certainly_jumps() {
+        let at = |indent: i32, c: Command| Command { indent, ..c };
+        let code = |code: i32| Command::new(code, 0, "", vec![]);
+        let leads = |commands: Vec<Command>| {
+            let commons = BTreeMap::from([
+                (5, body(commands)),
+                (6, body(vec![teleport(3)])),
+                (7, body(vec![call(8)])),
+                (8, body(vec![call(7), teleport(3)])),
+            ]);
+            let there = map(3, vec![page(0, vec![teleport(1)])]);
+            let page_of = |m: i32, event: i32, page: i32| {
+                (m == 3 && event == 1 && page == 1).then(|| &there.events[0].pages[0].commands[..])
+            };
+            leads_to(&call(5), Some(1), &commons, &page_of, &|m| m == 1 || m == 3)
+        };
+        assert_eq!(leads(vec![teleport(3)]), Some(3));
+        assert_eq!(leads(vec![teleport(3), teleport(1)]), Some(1));
+        assert_eq!(leads(vec![call(6)]), Some(3));
+        assert_eq!(leads(vec![call(7)]), Some(3), "two that call each other");
+        // The page of the map it is on by then.
+        let there = Command::new(CALL_EVENT, 0, "", vec![1, 1, 1]);
+        assert_eq!(leads(vec![there.clone()]), None);
+        assert_eq!(leads(vec![teleport(3), there]), Some(1));
+        assert_eq!(leads(vec![]), None);
+        assert_eq!(leads(vec![teleport(9)]), None, "not in the cartridge");
+        assert_eq!(leads(vec![at(1, teleport(3))]), None);
+        assert_eq!(leads(vec![at(1, teleport(3)), teleport(3)]), Some(3));
+        assert_eq!(leads(vec![teleport(3), code(LABEL)]), None);
+        assert_eq!(
+            leads(vec![at(1, code(END_EVENT_PROCESSING)), teleport(3)]),
+            None
+        );
+        assert_eq!(leads(vec![teleport(3), code(RECALL_TO_LOCATION)]), None);
     }
 
     fn pair(name: &str, index: i32) -> Pair {
