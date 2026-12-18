@@ -257,6 +257,7 @@ const COND_DECISION_KEY: i64 = 8;
 pub const COND_BATTLE_TARGET: i64 = 0x40;
 pub const COND_BATTLE_COMMAND: i64 = 0x41;
 const COND_ACTOR_IN_PARTY: i64 = 0;
+pub const COND_ACTOR_NAME: i64 = 1;
 pub const COND_ACTOR_LEVEL: i64 = 2;
 pub const COND_ACTOR_HP: i64 = 3;
 pub const COND_ACTOR_SKILL: i64 = 4;
@@ -595,6 +596,10 @@ pub struct Indices {
     /// its place here, and the converter writes their texts in the same
     /// order.
     pub renames: Vec<(i32, String)>,
+    /// The actors some `EnterHeroName` lets the player name, which is not
+    /// done: see [`crate::indices::typed_actors`]. A branch on the name of
+    /// one of them does not compile.
+    pub typed_actors: BTreeSet<i32>,
     /// Every face a `ChangeFaceGraphic` names, as (FaceSet, index,
     /// mirrored), each once: see [`crate::indices::faces`]. `OP_FACE` names
     /// one by its place here, and the converter draws them in the same
@@ -631,6 +636,7 @@ impl Default for Indices {
             skills: BTreeMap::new(),
             hero_names: BTreeMap::new(),
             renames: Vec::new(),
+            typed_actors: BTreeSet::new(),
             faces: Vec::new(),
             actor_faces: Vec::new(),
             switch_top: SWITCH_TABLE_MAX - 1,
@@ -3178,8 +3184,7 @@ pub fn sixteen_bits_hold(comparison: i64, v: i64) -> bool {
 }
 
 /// A `ConditionalBranch` of the kinds this knows, with the destination
-/// blank: switch, variable, gold, item, and three of the actor's seven
-/// questions. The polarity is RM2k's as is.
+/// blank: switch, variable, gold, item, and the actor's seven questions. The polarity is RM2k's as is.
 /// The long whys of these conditions are in `git show 1487129f^:tools/port/events.py`.
 fn branch_bytes(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -> Step<Vec<u8>> {
     let p = |i: usize| cmd.p(i);
@@ -3326,6 +3331,9 @@ fn branch_bytes(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) ->
         // low one: RM2k's levels go up to 99. Vampires Dawn's morning scene
         // in Valnar's room asks whether he is at 30; without this the whole
         // page did not compile and the scene never started.
+        if question == COND_ACTOR_NAME {
+            return name_branch(ctx, number, &cmd.string);
+        }
         if question == COND_ACTOR_LEVEL {
             if cmd.parameters.len() < 4 {
                 return cannot();
@@ -3449,6 +3457,68 @@ fn branch_bytes(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) ->
     out.extend(word(number)?);
     out.extend([if p(2).unwrap() != 0 { 1 } else { 0 }, 0, 0]);
     Ok(out)
+}
+
+/// A `ConditionalBranch` on an actor's name, case 5 sub 1:
+/// `actor->GetName() == com.string`, letter by letter and case included
+/// —Ib's word panel on its map 139 asks for "Fish", "fish" and "FISH" one
+/// after the other—. No polarity: the branch below is the `else`.
+///
+/// The ROM keeps no name, only which of the names known when building each
+/// renamed actor carries —see [`crate::indices::renames`]—, so the names are
+/// compared here and the ROM compares numbers: the data's two bytes are the
+/// two that can be `name`, zero for the database's and a rename from one. It
+/// is two because a `ChangeHeroName` can give an actor the database's name
+/// back, and the same one twice when there is only one.
+///
+/// When no number can be that name, or the actor is never renamed, the
+/// answer is known here. "No" is a jump to the `else`, as in
+/// [`branch_bytes`]' `facing-of-nobody`; "yes" is the level's question with
+/// a threshold of zero, which always holds: every opcode with a destination
+/// jumps on "no", and there is none that never jumps.
+///
+/// **An actor some `EnterHeroName` names stops the page**: the screen is
+/// not done, and an answer would be "no" for ever, whatever the player was
+/// meant to type.
+fn name_branch(ctx: &Ctx, actor: i64, name: &str) -> Step<Vec<u8>> {
+    let id = i32::try_from(actor).map_err(|_| Stop::Cannot)?;
+    let Some(own) = ctx.game.actor_names.get(&id) else {
+        return cannot();
+    };
+    if ctx.indices.typed_actors.contains(&id) {
+        return cannot();
+    }
+    let renames = &ctx.indices.renames;
+    let mut can_be = Vec::new();
+    if own == name {
+        can_be.push(0);
+    }
+    if let Some(k) = renames.iter().position(|(a, n)| *a == id && n == name) {
+        can_be.push(byte(k as i64 + 1)?);
+    }
+    let (Some(&first), Some(&last)) = (can_be.first(), can_be.last()) else {
+        return Ok(vec![OP_GOTO, 0, 0]);
+    };
+    let Some(place) = ctx.indices.renamed_actors().iter().position(|&a| a == id) else {
+        return Ok(vec![
+            OP_IF_ACTOR,
+            COND_ACTOR_LEVEL as u8,
+            byte(actor)?,
+            0,
+            0,
+            0,
+            0,
+        ]);
+    };
+    Ok(vec![
+        OP_IF_ACTOR,
+        COND_ACTOR_NAME as u8,
+        byte(place as i64)?,
+        first,
+        last,
+        0,
+        0,
+    ])
 }
 
 /// A `ControlVars` that puts one coordinate of a character's cell in one
@@ -14738,6 +14808,57 @@ mod tests {
         // One the indices do not know —it cannot happen with the game's—
         // stops the page.
         assert!(on_a_map_with(&indices, &[cmd(CHANGE_HERO_NAME, &[2], "Zed")]).is_none());
+    }
+
+    /// `ConditionalBranch` case 5, sub 1: `GetName() == com.string`, which
+    /// the ROM asks as which of the known names the actor carries.
+    #[test]
+    fn the_name_branch_asks_which_of_the_known_names() {
+        let mut game = Game::default();
+        for (id, name) in [(2, "Bo"), (5, "Ann"), (7, "Ed"), (9, "Flo")] {
+            game.actor_names.insert(id, name.to_string());
+        }
+        let indices = Indices {
+            renames: vec![
+                (5, "Cid".to_string()),
+                (2, "Al".to_string()),
+                (5, "Ann".to_string()),
+            ],
+            typed_actors: BTreeSet::from([9]),
+            ..Default::default()
+        };
+        let map = crate::game::Map {
+            id: 5,
+            events: Vec::new(),
+        };
+        let branch = |actor: i32, name: &str| {
+            let commands = [
+                cmd(COND_BRANCH, &[5, actor, 1, 0, 0, 1], name),
+                cmd(COND_END, &[], ""),
+            ];
+            on_this_map(&game, &indices, &map, &commands)
+        };
+        let asks = |place: u8, first: u8, last: u8| {
+            let name = COND_ACTOR_NAME as u8;
+            Some(vec![OP_IF_ACTOR, name, place, first, last, 7, 0, OP_DONE])
+        };
+        // A rename, the database's, and one that is both.
+        assert_eq!(branch(2, "Al"), asks(1, 2, 2));
+        assert_eq!(branch(2, "Bo"), asks(1, 0, 0));
+        assert_eq!(branch(5, "Ann"), asks(0, 0, 3));
+        // Never: another actor's rename, and the same letters in another
+        // case.
+        let never = Some(vec![OP_GOTO, 3, 0, OP_DONE]);
+        assert_eq!(branch(2, "Cid"), never);
+        assert_eq!(branch(2, "al"), never);
+        // An actor nobody renames: always, or never.
+        let always = [OP_IF_ACTOR, COND_ACTOR_LEVEL as u8, 7, 0, 0, 7, 0, OP_DONE];
+        assert_eq!(branch(7, "Ed"), Some(always.to_vec()));
+        assert_eq!(branch(7, "ED"), never);
+        // One the player was meant to name, and one who does not exist,
+        // stop the page.
+        assert_eq!(branch(9, "Flo"), None);
+        assert_eq!(branch(3, "Bo"), None);
     }
 
     #[test]

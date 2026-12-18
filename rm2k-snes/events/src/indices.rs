@@ -581,6 +581,25 @@ pub fn renames(game: &Game, maps: &[Map]) -> Vec<(i32, String)> {
     out
 }
 
+/// The actors an `EnterHeroName` of the game —a map's page, a troop's or a
+/// common event's— lets the player name. The screen is not done, so its page
+/// does not compile and the name never changes; but another page's branch on
+/// that name would compile, and always say no: this is what
+/// `name_branch` in the compiler looks at to stop it. When the screen is
+/// done, this goes.
+pub fn typed_actors(game: &Game, maps: &[Map]) -> BTreeSet<i32> {
+    let pages = maps.iter().flat_map(|m| &m.events).flat_map(|e| &e.pages);
+    let troops = troop_page_commands(game);
+    pages
+        .map(|p| &p.commands)
+        .chain(&troops)
+        .chain(game.common_events.values().map(|c| &c.commands))
+        .flatten()
+        .filter(|c| c.code == ENTER_HERO_NAME)
+        .filter_map(|c| c.parameters.first().copied())
+        .collect()
+}
+
 /// The (actor, name) of each `ChangeHeroName` among these commands, in
 /// their order.
 pub fn command_renames(commands: &[Command]) -> Vec<(i32, String)> {
@@ -811,6 +830,7 @@ pub fn build(
         skills: skills(game, maps, extra_pairs)?,
         hero_names: hero_names(game, maps),
         renames: renames(game, maps),
+        typed_actors: typed_actors(game, maps),
         faces: faces(game, maps),
         actor_faces: actor_faces(game, maps),
         switch_top: switch_top(game, maps, extra_switches)?,
@@ -857,6 +877,26 @@ mod tests {
         );
         let slots = variables(&game, &[], &BTreeSet::from([100]));
         assert_eq!(slots, BTreeMap::from([(70, 0), (100, 1), (134, 2)]));
+    }
+
+    /// The actors an `EnterHeroName` names, wherever it is: here in a common
+    /// event, which no page has to call. A `ChangeHeroName` is not one.
+    #[test]
+    fn an_actor_the_player_names_is_known() {
+        let mut game = Game::default();
+        game.common_events.insert(
+            35,
+            CommonEvent {
+                trigger: 5,
+                switch_flag: false,
+                switch_id: 1,
+                commands: vec![
+                    Command::new(ENTER_HERO_NAME, 0, "", vec![6, 0, 0]),
+                    Command::new(CHANGE_HERO_NAME, 0, "Ann", vec![7]),
+                ],
+            },
+        );
+        assert_eq!(typed_actors(&game, &[]), BTreeSet::from([6]));
     }
 
     /// The two variables of a `CallEvent` that names its event and its page
