@@ -74,7 +74,7 @@ def neutral(sess):
 def frozen(name):
     path = os.path.join(current().goldens, "%s.png" % name)
     assert os.path.exists(path), "%r has no golden yet" % name
-    return retro.fifteen_bits(Image.open(path))
+    return list(retro.fifteen_bits(Image.open(path)))
 
 
 def at(pixels, y, x):
@@ -135,15 +135,33 @@ def test_the_band_and_the_box_keep_their_colours_on_every_frame(core, stall):
 
     wrong = {"the banner": [], "the box's background": [],
              "the box after the banner": []}
+
+    def banner_wrong(pixels):
+        return any(at(pixels, y, x) != at(beside, y, x) for y, x in banner)
+
+    def background_wrong(pixels):
+        return any(at(pixels, y, x) != ground for y, x in background)
+
+    def box_wrong(pixels):
+        return any(at(pixels, y, x) != at(alone, y, x)
+                   for y in WINDOW for x in range(WIDTH))
+
+    # Every frame is judged, and the same screen once: most are the one
+    # before.
+    judged = {}
+
+    def judge(question, screen):
+        if (question, screen) not in judged:
+            judged[question, screen] = question(list(screen))
+        return judged[question, screen]
+
     for frame, kind, open_, image in seen:
-        pixels = retro.fifteen_bits(image)
-        if kind == BK_LAYER and any(at(pixels, y, x) != at(beside, y, x)
-                                    for y, x in banner):
+        screen = retro.fifteen_bits(image)
+        if kind == BK_LAYER and judge(banner_wrong, screen):
             wrong["the banner"].append(frame)
-        if open_ and any(at(pixels, y, x) != ground for y, x in background):
+        if open_ and judge(background_wrong, screen):
             wrong["the box's background"].append(frame)
-        if frame > erased + 1 and any(at(pixels, y, x) != at(alone, y, x)
-                                      for y in WINDOW for x in range(WIDTH)):
+        if frame > erased + 1 and judge(box_wrong, screen):
             wrong["the box after the banner"].append(frame)
     bad = {what: frames for what, frames in wrong.items() if frames}
     assert not bad, "stall %d: wrong on frames %s" % (

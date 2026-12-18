@@ -43,6 +43,7 @@ is a variadic printf and ctypes does not build those; the three cores put up
 with it and only diagnostic messages are lost.
 """
 import _ctypes
+import collections.abc
 import ctypes
 import os
 import shutil
@@ -141,20 +142,44 @@ CORE_OPTIONS = {
     "bsnes": {"bsnes_video_gamma": "100", "bsnes_entropy": "High"},
 }
 
-class _FifteenBits(dict):
-    """`{8-bit colour: the same at 15 bits}`, filled as it is asked."""
-
-    def __missing__(self, colour):
-        r, g, b = colour
-        self[colour] = reduced = (r >> 3, g >> 3, b >> 3)
-        return reduced
+# A byte of eight bits per channel at the five the console has.
+_FIVE_BITS = bytes(value >> 3 for value in range(256))
 
 
-# One for the whole process, so equal pixels are one tuple: with one each, a
-# screen is 4 MB and not half a one, and a test that looks at every frame of
-# a scene keeps hundreds —3 GB in the test game's storm, until 2026-12-17—.
-# It holds the colours a suite sees, and the console has 32768.
-_at_fifteen_bits = _FifteenBits()
+class FifteenBits(collections.abc.Sequence):
+    """A screen at 15 bits: its pixels as `(r, g, b)`, row by row, of five
+    bits each. A sequence like any other —it is indexed, sliced, walked and
+    compared—, kept as its bytes: two screens are compared at once and not
+    pixel by pixel in Python, and one weighs three bytes a pixel, which is
+    what a test that looks at every frame of a scene keeps hundreds of. A
+    list of tuples until 2026-12-18, which took a suite one second in
+    seventeen."""
+
+    __slots__ = ("_bytes",)
+
+    def __init__(self, image):
+        self._bytes = image.convert("RGB").tobytes().translate(_FIVE_BITS)
+
+    def __len__(self):
+        return len(self._bytes) // 3
+
+    def __iter__(self):
+        data = self._bytes
+        return zip(data[0::3], data[1::3], data[2::3])
+
+    def __getitem__(self, at):
+        if isinstance(at, slice):
+            return list(self)[at]
+        at = range(len(self))[at] * 3
+        return tuple(self._bytes[at:at + 3])
+
+    def __eq__(self, other):
+        if isinstance(other, FifteenBits):
+            return self._bytes == other._bytes
+        return list(self) == other
+
+    def __hash__(self):
+        return hash(self._bytes)
 
 
 def fifteen_bits(image):
@@ -163,8 +188,7 @@ def fifteen_bits(image):
     65 where bsnes writes 66—, and dropping the three low bits undoes exactly
     that expansion and nothing else. Comparing two cores, or a core against a
     capture taken with the other one, is only meaningful at this depth."""
-    return list(map(_at_fifteen_bits.__getitem__,
-                    image.convert("RGB").get_flattened_data()))
+    return FifteenBits(image)
 
 
 # RETRO_DEVICE_JOYPAD, in the order libretro numbers them.
