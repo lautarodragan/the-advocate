@@ -141,6 +141,10 @@ pub struct Scan {
     pub commons_pictures: Vec<CommonPictures>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub common_sets: Vec<CommonSet>,
+    /// The variables a pointer can write and nothing keeps: see
+    /// [`crate::pointers`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unkept: Vec<crate::pointers::Unkept>,
 }
 
 impl Scan {

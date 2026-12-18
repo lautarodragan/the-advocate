@@ -275,6 +275,10 @@ pub struct Game {
     /// its switch skills'. The ROM's table has to hold them too: see
     /// [`crate::indices::switch_top`].
     pub database_switches: BTreeSet<i32>,
+    /// How many variables the database lists: RPG Maker's editor offers no
+    /// other, so a pointer is not looked for past them. See
+    /// [`crate::pointers`].
+    pub variables_n: i32,
     /// Whether the database is RPG Maker 2003's —`System.ldb_id` 2003, the
     /// way Ditto tells them apart—. The one command whose parameters are
     /// laid out by engine is `KeyInputProc`: see its arm in `compile.rs`.
@@ -528,6 +532,9 @@ impl Game {
             .map(|i| (i.id, (i.r#type.to_i32(), i.actor_set.clone())))
             .collect();
         let items_n = rm2k_snes_battle::db::inventory_len(raw.iter().map(|i| i.id)) as i64;
+        // A dump without the section has none to name: the small game's.
+        let variables: Vec<schema::Variable> = dump.section("variables").unwrap_or_default();
+        let variables_n = variables.iter().map(|v| v.id).max().unwrap_or(0);
         let two_handed = raw.iter().filter(|i| i.two_handed).map(|i| i.id).collect();
         database_switches.extend(
             raw.iter()
@@ -565,6 +572,7 @@ impl Game {
             two_handed,
             two_weapons,
             database_switches,
+            variables_n,
             is_2003: system.ldb_id == 2003,
             windows: std::sync::OnceLock::new(),
         })

@@ -111,6 +111,59 @@ pub fn counters(settings: &Settings) -> Result<Vec<Counter>> {
         .collect()
 }
 
+/// The variables the project keeps though no page may name them, `[events]
+/// kept_variables`: what its pages reach only through another variable,
+/// `V[V[n]]`. Each entry is a number or a stretch, `"2900-5000"`, both ends
+/// in. Missing is none, which is every game without pointers.
+pub fn kept_variables(project: &rm2k_project::Project) -> Result<BTreeSet<i32>> {
+    /// RM2k's editor makes no more.
+    const LAST: i32 = 5000;
+    let keys = ["events", "kept_variables"];
+    if project.value(&keys).is_err() {
+        return Ok(BTreeSet::new());
+    }
+    let mut out = BTreeSet::new();
+    for entry in project.list(&keys)? {
+        let ends = match (entry.as_integer(), entry.as_str()) {
+            (Some(n), _) => Some((n, n)),
+            (_, Some(s)) => s
+                .split_once('-')
+                .and_then(|(a, b)| Some((a.trim().parse().ok()?, b.trim().parse().ok()?))),
+            _ => None,
+        };
+        let held = ends.filter(|&(a, b)| 1 <= a && a <= b && b <= LAST as i64);
+        let Some((a, b)) = held else {
+            return Err(Stop::new(format!(
+                "[events] kept_variables: {entry} is neither a variable, from 1 to {LAST}, nor a \
+                 stretch of them, \"first-last\""
+            )));
+        };
+        out.extend(a as i32..=b as i32);
+    }
+    Ok(out)
+}
+
+/// What the converter says of a stretch of variables a pointer can write
+/// and nothing keeps, with what would keep it.
+pub fn unkept_line(u: &rm2k_snes_events::pointers::Unkept) -> String {
+    let who: Vec<String> = u.pointers.iter().map(|n| format!("V[{n}]")).collect();
+    let (a, b) = u.unkept;
+    let keep = if a == b {
+        a.to_string()
+    } else {
+        format!("\"{a}-{b}\"")
+    };
+    format!(
+        "what is written through {} can land in variables {} to {}, and {} of them no page names: \
+         what lands there is lost. `[events] kept_variables = [{keep}]` keeps them, two bytes of \
+         RAM and of the save each",
+        who.join(", "),
+        u.reach.0,
+        u.reach.1,
+        u.count,
+    )
+}
+
 /// What the compiler is asked for and keeps: the boxes and the battle's
 /// window are asked once.
 pub struct Compiler<'a> {
@@ -226,6 +279,7 @@ impl<'a> Compiler<'a> {
             maps: maps.to_vec(),
             test_commands: commands(test_commands),
             extra_variables: extra_variables.iter().copied().collect(),
+            kept_variables: kept_variables(self.settings.project)?.into_iter().collect(),
             extra_switches: self.extra_switches.iter().copied().collect(),
             test_event_map,
             menus: self.menus.clone(),
@@ -544,5 +598,44 @@ pub fn songs(answer: &rm2k_snes_events::answer::Songs) -> rm2k_snes_audio::cartr
         jumps: by_package(&answer.jumps, Clone::clone),
         troop_songs: answer.troop_songs.clone(),
         game_over_songs: answer.game_over_songs.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rm2k_project::Project;
+    use std::path::Path;
+
+    /// `[events] kept_variables`: numbers and stretches, in any order;
+    /// missing is none, and what is neither says what it has to be.
+    #[test]
+    fn the_kept_variables_are_numbers_and_stretches() {
+        let read = |text: &str| {
+            let text = format!("[events]\n{text}\n");
+            kept_variables(&Project::from_text(Path::new("/nowhere"), &text).unwrap())
+        };
+        assert_eq!(read("counters = []").unwrap(), BTreeSet::new());
+        assert_eq!(
+            read("kept_variables = [\"59-61\", 52]").unwrap(),
+            BTreeSet::from([52, 59, 60, 61])
+        );
+        for wrong in ["0", "5001", "\"9-3\"", "\"52\"", "true"] {
+            let said = read(&format!("kept_variables = [{wrong}]")).unwrap_err();
+            assert!(said.to_string().contains("kept_variables"), "{said}");
+        }
+    }
+
+    /// The line names the pointers, where they reach, and what to write.
+    #[test]
+    fn what_a_pointer_reaches_unkept_says_what_would_keep_it() {
+        let line = unkept_line(&rm2k_snes_events::pointers::Unkept {
+            pointers: vec![13, 15],
+            reach: (1, 111),
+            unkept: (52, 66),
+            count: 9,
+        });
+        assert!(line.contains("V[13], V[15]"), "{line}");
+        assert!(line.contains("kept_variables = [\"52-66\"]"), "{line}");
     }
 }

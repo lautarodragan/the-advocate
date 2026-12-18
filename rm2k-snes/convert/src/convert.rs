@@ -364,6 +364,11 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             order.len()
         );
     }
+    for unkept in &scan_answer.unkept {
+        let line = compiler::unkept_line(unkept);
+        outln!("  variables: WARNING, {line}");
+        degradations.cartridge("variables-not-kept", &line);
+    }
     let mut indices = scan_answer.indices.clone();
     if !cases.is_empty() {
         // The test pages turn it on, and the table has to hold it: the one

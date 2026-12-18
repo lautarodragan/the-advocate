@@ -218,7 +218,7 @@ pub fn judge_game(game: &Game, request: &Request, every_map: bool) -> Result<Vec
     if every_map {
         request.maps = game.map_ids.clone();
     }
-    let (indices, _, maps, landings, atlas) = crate::prepare(game, &request)?;
+    let (indices, _, maps, landings, atlas, _) = crate::prepare(game, &request)?;
     let order: HashMap<i64, usize> = request
         .maps
         .iter()
