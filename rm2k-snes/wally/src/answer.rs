@@ -19,7 +19,7 @@ use crate::sprites::npc::Npc;
 use crate::stage::Files;
 use adeleine::Color;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Both files of a map's answer, read.
 pub struct Answer {
@@ -397,6 +397,10 @@ pub struct PanoramaImage {
     /// `Extra::without` in [`crate::layers`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub without: Vec<i32>,
+    /// And the ones it has in the place of the map's, by their number: see
+    /// `Extra::instead`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub instead: BTreeMap<i32, String>,
     pub size: (usize, usize),
     pub stretch: (usize, usize),
     pub tiles: usize,

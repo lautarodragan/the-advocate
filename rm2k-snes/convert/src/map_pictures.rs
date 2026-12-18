@@ -110,6 +110,7 @@ impl OnMap {
             transparent_color: self.transparent_color,
             repeat: self.repeat,
             path: self.derived.then(|| self.path.clone()),
+            replaces: false,
         }
     }
 }
@@ -122,6 +123,12 @@ impl OnMap {
 #[derive(Clone, Debug, Default)]
 pub struct MapPictures {
     pub per_map: BTreeMap<i32, Vec<OnMap>>,
+    /// The other pictures each map shows under the number of one of those,
+    /// which take its place: part of the map the same, and drawn only into
+    /// the panoramas a `ChangePBG` asks for with them up. Desert Nightmare's
+    /// dream, 34, opens dark, and a light under the door and then the open
+    /// door's take the dark's number. See `Extra::instead` in Wally.
+    pub replacing: BTreeMap<i32, Vec<OnMap>>,
     pub done_from: BTreeMap<i32, BTreeSet<String>>,
     /// The translucent big ones the rule could not take, which stay big
     /// pictures: shown over black, with the map hidden. For the
@@ -160,6 +167,23 @@ impl MapPictures {
 
     pub fn of(&self, map: i32) -> &[OnMap] {
         self.per_map.get(&map).map_or(&[], Vec::as_slice)
+    }
+
+    /// The map's pictures as Wally's request carries them, each number's own
+    /// and then the ones that take its place.
+    pub fn asked(&self, map: i32) -> Vec<wally::map_pictures::MapPicture> {
+        let replacing = self.replacing.get(&map).map_or(&[][..], Vec::as_slice);
+        let mut out = Vec::new();
+        for p in self.of(map) {
+            out.push(p.asked());
+            out.extend(replacing.iter().filter(|r| r.number == p.number).map(|r| {
+                wally::map_pictures::MapPicture {
+                    replaces: true,
+                    ..r.asked()
+                }
+            }));
+        }
+        out
     }
 
     /// Whether the compiler is not to be given `name` in `map`'s pages.
@@ -705,6 +729,9 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
     // And those with a show that is not part of the map: the drawings that
     // are, are not all the number shows there.
     let mut unplaced: BTreeSet<(i32, i32)> = BTreeSet::new();
+    // Their names: one that is a scene's in some page, or goes elsewhere,
+    // does not take the place of the map's. See `MapPictures::replacing`.
+    let mut unplaced_names: BTreeSet<(i32, i32, String)> = BTreeSet::new();
     for s in shown(maps) {
         let lower = s.name.to_lowercase();
         if !files.contains_key(&lower) {
@@ -740,7 +767,7 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
             },
             _ => None,
         };
-        let entry = all_in.entry((s.from, lower)).or_insert(true);
+        let entry = all_in.entry((s.from, lower.clone())).or_insert(true);
         *entry &= place.is_some();
         // Part of a scene: its commands are accepted without being done, and
         // the map does not keep it. See the module.
@@ -751,6 +778,7 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
         // parts stayed up as sprites. The scene's rule wins.
         if place.is_none() {
             unplaced.insert((s.seen, s.number));
+            unplaced_names.insert((s.seen, s.number, lower));
         }
         if let Some((path, (corner, repeat))) = place {
             if s.from != s.seen {
@@ -808,6 +836,24 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
             }
         }
         if let Some(best) = best {
+            // By its name alone is how a page is read to have put one up, so
+            // each has to be shown one way only.
+            let replacing = drawings.iter().filter(|o| {
+                !o.name.eq_ignore_ascii_case(&best.name)
+                    && !unplaced_names.contains(&(map, number, o.name.to_lowercase()))
+                    && shows
+                        .iter()
+                        .filter(|s| s.name.eq_ignore_ascii_case(&o.name))
+                        .all(|s| {
+                            OnMap {
+                                name: o.name.clone(),
+                                ..s.clone()
+                            } == ***o
+                        })
+            });
+            for o in replacing {
+                out.replacing.entry(map).or_default().push((**o).clone());
+            }
             out.per_map.entry(map).or_default().push(best);
         }
     }
@@ -1141,8 +1187,43 @@ mod tests {
         let menu = map(1, (0..3).map(show).collect(), false, 3);
         let scene = map(2, (0..3).map(show).collect(), true, 3);
         let lock = map(3, (0..3).map(show).collect(), false, 0);
+        // Seen through they are not split either, and the ones that are not
+        // the map's take its place: the first is. Not one shown two ways,
+        // whose name does not say which.
+        let faint = |lit: i32, transparency: i32| {
+            let mut c = show(lit);
+            c.parameters[6] = transparency;
+            c
+        };
+        let dream = map(4, (0..3).map(|lit| faint(lit, 30)).collect(), false, 3);
+        let twice = [(0, 30), (1, 30), (1, 60), (2, 30)];
+        let twice = map(
+            5,
+            twice.iter().map(|&(lit, t)| faint(lit, t)).collect(),
+            false,
+            3,
+        );
         let out = dir.join("out");
-        let decided = decide(&[&menu, &scene, &lock], &dir, &out).unwrap();
+        let decided = decide(&[&menu, &scene, &lock, &dream, &twice], &dir, &out).unwrap();
+        let asked = |map: i32| -> Vec<(String, bool)> {
+            let of = decided.asked(map).into_iter();
+            of.map(|p| (p.name, p.replaces)).collect()
+        };
+        let named = |names: &[(&str, bool)]| -> Vec<(String, bool)> {
+            names.iter().map(|(n, r)| (n.to_string(), *r)).collect()
+        };
+        assert_eq!(
+            asked(4),
+            named(&[("Menu_0", false), ("Menu_1", true), ("Menu_2", true)])
+        );
+        // The one shown most is the map's, and the other two take its place.
+        assert_eq!(
+            asked(5),
+            named(&[("Menu_1", false), ("Menu_0", true), ("Menu_2", true)])
+        );
+        // Split into parts, or a scene's, none takes another's place.
+        assert_eq!(asked(1).len(), 1);
+        assert!(!asked(2).iter().any(|(name, _)| name == "Menu_2"));
         assert!(decided.part(1, 1, "Menu_1").is_some());
         assert_eq!(decided.of(1).len(), 1);
         assert!(decided.of(1)[0].derived);

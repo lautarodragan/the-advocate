@@ -125,6 +125,7 @@ fn game(name: &str, commands: Value) -> (PathBuf, Game) {
         transparent_color: true,
         repeat: false,
         path: None,
+        replaces: false,
     };
     let game = Game {
         data: dir.join("dump"),
@@ -316,5 +317,79 @@ fn in_mode_3_each_panorama_has_the_pictures_that_are_up_when_it_is_asked_for() {
         shown(open, false, (DOOR.0, DOOR.1)),
         word([16, 16, 120, 255])
     );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Desert Nightmare's dream, map 34: a dark over a room, which a light under
+/// the same number takes the place of, and then another, each before a
+/// `ChangePBG` to the same panorama. And one a branch puts up, which is not
+/// known to be up after it.
+#[test]
+fn a_picture_put_in_another_s_place_is_drawn_into_the_panorama_asked_for_after_it() {
+    let show = |name: &str, indent: i32| {
+        json!({"code": "ShowPicture", "string": name, "indent": indent,
+               "parameters": [2, 0, 160, 120, 0, 100, 30, 1, 100, 100, 100, 100, 0, 0]})
+    };
+    let (dir, mut game) = game(
+        "replaced",
+        json!([
+            show("Roof", 0),
+            show("lamp", 0),
+            change("Open"),
+            show("Doorway", 0),
+            change("Open"),
+            show("Roof", 0),
+            show("Lamp", 1),
+            change("Green"),
+        ]),
+    );
+    let colours = [
+        ("Lamp", [240, 240, 0, 255]),
+        ("Doorway", [240, 240, 240, 255]),
+    ];
+    for (name, colour) in colours {
+        write(&dir.join(format!("game/Picture/{name}.png")), |x, y| {
+            if inside(x, y, ROOF) {
+                colour
+            } else {
+                [0, 0, 0, 0]
+            }
+        });
+        let other = MapPicture {
+            name: name.to_string(),
+            replaces: true,
+            ..game.map_pictures[0].clone()
+        };
+        game.map_pictures.push(other);
+    }
+    let (drawn, done) = converted(&game, Way::Painted);
+    assert!(done.dropped.is_empty(), "{:?}", done.dropped);
+    let extras = &drawn.panorama.as_ref().unwrap().extras;
+    let asked: Vec<(&str, Vec<&str>)> = extras
+        .iter()
+        .map(|e| {
+            let instead = e.instead.iter().map(|(n, name)| {
+                assert_eq!(*n, 2);
+                name.as_str()
+            });
+            (e.name.as_str(), instead.collect())
+        })
+        .collect();
+    assert_eq!(
+        asked,
+        [
+            ("Open", vec!["Lamp"]),
+            ("Open", vec!["Doorway"]),
+            ("Green", vec![])
+        ]
+    );
+    // The map opens with its own, and each of the others with the one up.
+    let own = done.panorama.as_ref().unwrap();
+    assert_eq!(shown(own, true, (5, 5)), word(ROOF_COLOUR));
+    for (k, colour) in [(0, colours[0].1), (1, colours[1].1), (2, ROOF_COLOUR)] {
+        let p = own.extras[k].as_ref().unwrap();
+        assert_eq!(shown(p, true, (5, 5)), word(colour), "painting {k}");
+        assert_eq!(p.cgram, own.cgram);
+    }
     std::fs::remove_dir_all(dir).unwrap();
 }

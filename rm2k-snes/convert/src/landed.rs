@@ -15,7 +15,7 @@
 //! side, nor a common event's, whose shared body knows no map.
 
 use crate::game::{Command, GameMap};
-use rm2k_rules::picture::Erased;
+use rm2k_rules::picture::Up;
 use rm2k_snes_events::codes::{CHANGE_PBG, RECALL_TO_LOCATION, TELEPORT, TRIGGER_PARALLEL};
 use rm2k_snes_events::pages::Landed;
 use std::collections::{BTreeMap, BTreeSet};
@@ -56,10 +56,10 @@ fn after_jumps(own: i32, commands: &[Command], maps: &BTreeSet<i32>) -> Vec<(i32
     let mut on = Some(own);
     let mut jumped = false;
     let mut landed = Landed::default();
-    let mut erased = Erased::default();
+    let mut up = Up::default();
     for c in commands {
         landed.passes(c.code, c.indent);
-        erased.passes(c.code, c.indent, &c.parameters);
+        up.passes(c.code, c.indent, &c.string, &c.parameters);
         let p = &c.parameters;
         match c.code {
             TELEPORT => {
@@ -70,7 +70,7 @@ fn after_jumps(own: i32, commands: &[Command], maps: &BTreeSet<i32>) -> Vec<(i32
                     on = Some(to);
                     jumped = true;
                     landed = Landed::at(c.indent);
-                    erased = Erased::default();
+                    up = Up::default();
                 }
             }
             RECALL_TO_LOCATION => {
@@ -80,10 +80,12 @@ fn after_jumps(own: i32, commands: &[Command], maps: &BTreeSet<i32>) -> Vec<(i32
             CHANGE_PBG if landed.certain() && !c.string.is_empty() => {
                 let axis = |k: usize| p.get(k).is_some_and(|&v| v != 0);
                 if let Some(to) = on {
+                    let (erased, shown) = up.done();
                     let asked = LandedPanorama {
                         name: c.string.clone(),
                         loops: (axis(0), axis(1)),
-                        erased: erased.numbers(),
+                        erased,
+                        shown,
                     };
                     out.push((to, asked));
                 }
@@ -146,5 +148,25 @@ mod tests {
             pbg(0, "a")
         ])
         .is_empty());
+    }
+
+    /// What the page did to the pictures goes with it, and only since the
+    /// jump: before it they were another map's.
+    #[test]
+    fn a_change_takes_the_pictures_since_the_jump() {
+        let show = |number, name| c(11110, 0, &[number], name);
+        let commands = [
+            show(1, "Before"),
+            c(TELEPORT, 0, &[5, 1, 1], ""),
+            show(2, "Lamp"),
+            c(11130, 0, &[3], ""),
+            c(CHANGE_PBG, 0, &[0; 6], "night"),
+        ];
+        let asked = after_jumps(1, &commands, &BTreeSet::from([1, 5]));
+        let [(5, night)] = &asked[..] else {
+            panic!("{asked:?}");
+        };
+        assert_eq!(night.erased, BTreeSet::from([3]));
+        assert_eq!(night.shown, BTreeMap::from([(2, "lamp".to_string())]));
     }
 }

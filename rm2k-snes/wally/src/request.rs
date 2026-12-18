@@ -164,6 +164,10 @@ pub struct LandedPanorama {
     /// `Extra::without` in [`crate::layers`].
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub erased: BTreeSet<i32>,
+    /// And the ones it put up, by number, their names in lowercase: see
+    /// `Extra::instead`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub shown: BTreeMap<i32, String>,
 }
 
 /// How a veil drawn in BG3 at 2 bits —three colours a cell, the fog of a
@@ -698,6 +702,7 @@ mod tests {
                 transparent_color: true,
                 repeat: false,
                 path: Some(PathBuf::from("/build/mist.png")),
+                replaces: false,
             }],
             panorama: Some(Panorama {
                 layouts: vec![(3, 256, 384, 1, 576)],
@@ -712,6 +717,7 @@ mod tests {
                     name: "night".to_string(),
                     loops: (true, false),
                     erased: BTreeSet::from([4]),
+                    shown: BTreeMap::from([(1, "lamp".to_string())]),
                 }],
             }),
             reach: Some(Reach {
