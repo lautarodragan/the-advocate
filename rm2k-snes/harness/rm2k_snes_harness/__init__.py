@@ -4,7 +4,8 @@ What every game's tests need and no game decides: the libretro driver
 (`retro`), the cartridge as the builder answers for it and read through the
 symbols and the map table it leaves (`game`), the tick clock and the
 questions any game is asked —which map, which switch, whether the player
-has control— (`session`), the goldens compared at 15 bits (`golden`),
+has control— (`session`), typing on the name screen (`name_screen`), the
+goldens compared at 15 bits (`golden`),
 RPG Maker 2000's own rules the tests compute what to expect with (`rm2k`),
 and the engine's numbers as the build wrote them (`engine`). Until
 2026-11-27 it also ran a stage's binary to ask it something (`stage`):

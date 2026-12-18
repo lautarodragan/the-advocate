@@ -14,79 +14,12 @@ name screen".
 import pytest
 
 from rm2k_snes_harness import golden
+from rm2k_snes_harness.name_screen import (LETTERS, done, name, opened,
+                                           place, tap, to_place, typed, write)
 
-from play import CONTINUE, pass_title, playing, run_case, tap
-from screens import compare, settle
+from play import CONTINUE, pass_title, playing, run_case
+from screens import compare
 from test_leader_name import shown
-
-LETTERS = 12
-COLUMNS, ROWS = 10, 9
-DONE = (8, 8)
-
-
-def keyboard():
-    """Where each letter is: (row, column)."""
-    at = {" ": (7, 0)}
-    for k in range(26):
-        at[chr(65 + k)] = (k // 5, k % 5)
-        at[chr(97 + k)] = (k // 5, 5 + k % 5)
-    for k in range(10):
-        at[str(k)] = (6, k)
-    return at
-
-
-KEYBOARD = keyboard()
-
-
-def opened(sess):
-    """Waits until the name screen is up, in frames: it has no ticks."""
-    sess.screen_up(600)
-    settle(sess)
-
-
-def typed(sess):
-    """What is typed in the window."""
-    letters = sess.console.ram(sess.symbol("NM_TEXT") & 0x1FFFF, LETTERS)
-    return bytes(letters[:sess.byte("NM_N")]).decode("ascii")
-
-
-def place(sess):
-    return sess.byte("NM_ROW"), sess.byte("NM_COL")
-
-
-def to_place(sess, row, column):
-    """The cursor to that place, by the short way and without wrapping."""
-    for _ in range(60):
-        at_row, at_column = place(sess)
-        if (at_row, at_column) == (row, column):
-            return
-        if at_row > row:
-            tap(sess, "up")
-        elif at_column != column:
-            tap(sess, "right" if at_column < column else "left")
-        else:
-            tap(sess, "down")
-    raise AssertionError(f"the cursor did not reach {row, column}: {place(sess)}")
-
-
-def write(sess, text):
-    for letter in text:
-        to_place(sess, *KEYBOARD[letter])
-        before = len(typed(sess))
-        tap(sess, "a")
-        assert len(typed(sess)) == min(before + 1, LETTERS)
-
-
-def done(sess):
-    to_place(sess, *DONE)
-    tap(sess, "a")
-
-
-def name(sess, text):
-    """The screen from its opening to the page going on."""
-    opened(sess)
-    write(sess, text)
-    done(sess)
 
 
 def test_the_screen_opens_types_and_gives_the_map_back(core):
