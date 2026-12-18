@@ -153,7 +153,7 @@ fn in_palettes(grid: &Grid, palettes: &[Vec<Color>], palette_of: &[usize]) -> (P
                 .collect()
         })
         .collect();
-    let pixels = paint(&grid, &entry_tables, |cx, cy, _| {
+    let pixels = paint(grid, &entry_tables, |cx, cy, _| {
         Some(palette_of[cy * grid.columns + cx])
     });
     let mut entries: Vec<Option<Color>> = vec![None; voodoo::ENTRIES];
