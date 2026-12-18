@@ -344,3 +344,30 @@ def test_an_event_named_after_a_jump_is_the_destination_s(core):
         "the Mover is at %s" % (sess.event(mover),))
     assert sess.event(still) == (18, 17), (
         "the Still is at %s" % (sess.event(still),))
+
+
+def test_where_a_page_did_not_jump_the_events_are_its_own_map_s(core):
+    """The workshop's Forker, event 21, jumps to the clearing in one arm of
+    a branch, and in its `else`, where it is still at home, names the events
+    of its own map: it places the Twin, event 5, at (26, 14) and reads his
+    cell into 2540, its own row, 3, into 2541 —"this event"—, and calls the
+    Reckoner's page, which adds one to 2524, copied to 2542. The clearing has
+    no events. The compiler walked the page straight down, so past the
+    `Teleport` every event was the clearing's: until 2026-12-18 the page was
+    left out, and El Dorado's river bank moved another map's event."""
+    sess = ran(core, "else-of-a-jump")
+    read = [sess.variable(v) for v in (2540, 2541, 2542)]
+    assert read == [26, 3, 1], "the variables gave %s" % read
+    assert sess.event(4) == (26, 14), "the Twin is at %s" % (sess.event(4),)
+
+
+def test_a_page_back_where_it_memorized_is_on_its_own_map(core):
+    """The Forker's other arm: it memorizes where the hero is, jumps to the
+    clearing, and goes back by a `RecallToLocation` of the same variables.
+    Which map that is the compiler knows, since the page noted it itself, and
+    the Twin it places there is its own map's: it was left out, as The
+    Longing Ribbon's door to the balcony was."""
+    sess = ran(core, "back-from-a-jump")
+    read = [sess.variable(v) for v in (2543, 2544, 2540)]
+    assert read == [4, 24, 25], "the variables gave %s" % read
+    assert sess.event(4) == (25, 14), "the Twin is at %s" % (sess.event(4),)
