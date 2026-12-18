@@ -11,6 +11,11 @@
 ; automatic ones are `COMAUTO_N` entries of `comauto_byte`, `comauto_mask` and
 ; `comauto_body`, in the order of their numbers.
 ;
+; After those bodies come the copies of an automatic one that many maps
+; carry the same: those are compiled with a map, for its pictures, and only
+; the page of each of those maps calls them. See `shared_copies.rs` in
+; rm2k-snes-convert.
+;
 ; They live in bank 1 because bank 0 has no room: the interpreter reaches
 ; them with a `jsl` from `op_call` and `op_return`, and `events_tick` and
 ; the hero with one more. Everything goes long or through the direct page:

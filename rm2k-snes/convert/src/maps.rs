@@ -1136,6 +1136,10 @@ pub struct PageRecord {
     pub frequency: i32,
     pub speed: i32,
     pub code: Vec<u8>,
+    /// What the map carries in place of `code`, where that is one of the
+    /// cartridge's shared bodies: the call to it. `code` is still what the
+    /// page runs, for whoever looks at that. See [`crate::shared_copies`].
+    pub call: Option<Vec<u8>>,
     pub has_code: bool,
     pub own_route: Option<OwnRoute>,
     pub graphic: Option<Graphic>,
@@ -2253,6 +2257,7 @@ pub fn pages(records: &[Page], info: &MapInfo) -> Result<Vec<PageRecord>> {
             speed: r.speed,
             has_code: code.as_ref().is_some_and(|c| !c.is_empty()),
             code: code.unwrap_or_default(),
+            call: None,
             own_route: r.own_route.clone(),
             graphic,
             tile_pass,
