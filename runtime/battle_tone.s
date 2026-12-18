@@ -127,6 +127,12 @@ has:
     sta f:BBAD0
     lda #$01
     sta f:MDMAEN
+    lda .loword(ba_face_shown)
+    beq uncovered               ; no face covers a part of it, as in most: with
+                                ; a page's step, the first frame of a flash has
+                                ; no line to spare
+    jsl f:ba_face_keep          ; see battle_face.s
+uncovered:
     rts
 .endproc
 

@@ -100,10 +100,15 @@ TL_POOL_WHOLE = (ITEM_BORDER_MAP - SLOT_VRAM) / TL_PAIR_WORDS - 1
 ; and the band's five lines, at most— and the windows' tiles take the rest:
 ; see `ba_win_load`. The converter says what the busiest lists ask for.
 ;
+; And 219 in a game whose windows leave no room for a message's two faces in
+; the windows' own stretch: see `BA_FACE_PAIRS` in battle_face.s. None did by
+; 2026-12-18. A battle's screen that asks for more than the pool has switches
+; its tilemap earlier, as any of these screens.
+;
 ; The 64 bytes of word 0 are cleared here because `scene_upload` only
 ; writes them if the battle has a scene.
 TL_BATTLE_VRAM = 0
-TL_POOL_BATTLE = (BA_WIN_VRAM - TL_BATTLE_VRAM) / TL_PAIR_WORDS - 1
+TL_POOL_BATTLE = (BA_WIN_VRAM - TL_BATTLE_VRAM) / TL_PAIR_WORDS - 1 - BA_FACE_PAIRS
 .assert TL_POOL_BATTLE < TL_PAIRS, error, "the battle's pairs do not fit in the text layer's tables"
 .assert BA_WIN_VRAM <= SCENE_MAP && SCENE_MAP <= SLOT_MAP && SCENE_MAP <= SCENE_VRAM, error, "the battle's pairs reach something of the battle's"
 .proc battle_bank_upload

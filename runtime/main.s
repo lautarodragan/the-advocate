@@ -286,5 +286,6 @@ TEXT_BUF_BYTES = WINDOW_TEXT_COLS * 2 * 32
 .include "tint_saturated.s"
 .include "tint_nothing.s"
 .include "battle_events.s"
+.include "battle_face.s"
 .include "header.s"
 .include "build_id.s"

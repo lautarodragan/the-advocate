@@ -368,6 +368,14 @@ pub struct Window {
 }
 
 impl Window {
+    /// This window with a face in it: its lines are [`FACE_TEXT_X`] shorter.
+    pub fn beside_a_face(self) -> Window {
+        Window {
+            width: self.width.saturating_sub(FACE_TEXT_X),
+            ..self
+        }
+    }
+
     /// A window of `columns` letters of RM2k's fixed six-pixel font.
     pub const fn columns(columns: usize, lines: usize) -> Window {
         Window {
