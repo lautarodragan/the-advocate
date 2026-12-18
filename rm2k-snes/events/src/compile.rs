@@ -1314,9 +1314,12 @@ pub fn judged_page(
     // And whether it already jumped to another map, the same: a page starts
     // where it is, a body pasted into it goes on from the caller's, and what
     // the body jumps to stays in the body, as `map_events` does: the caller
-    // asks where the call led.
-    let jump = if depth == 0 { None } else { ctx.jump };
-    ctx.jump = jump;
+    // asks where the call led. A page that is only a question of another's,
+    // [`shares`], gives it back too.
+    let jump = ctx.jump;
+    if depth == 0 {
+        ctx.jump = None;
+    }
     let mut at = None;
     let done = page(ctx, commands, map_events, base, depth, &mut at);
     ctx.jump = jump;
@@ -12197,6 +12200,39 @@ mod tests {
         };
         says(&either, "may have taken the page or not");
         says(&[jump, mv], "is not on the map, as in RM2k");
+    }
+
+    /// `shares` compiles the common event as a page of its own, from the top:
+    /// the page that asks goes on after its jump. Until 2026-12-18 it forgot
+    /// it, and a graphic given after such a call was numbered in the table of
+    /// the map the page had left.
+    #[test]
+    fn a_page_compiled_within_another_gives_its_jump_back() {
+        let (game, indices, sound) = (
+            Game::default(),
+            Indices::default(),
+            SoundSettings::default(),
+        );
+        let mut ctx = Ctx {
+            game: &game,
+            indices: &indices,
+            sound: &sound,
+            map_index: &|_| Some(1),
+            messages: None,
+            songs: None,
+            graphics: None,
+            pictures: None,
+            troops: None,
+            commons: None,
+            shared: None,
+            losses: Losses::default(),
+            face: None,
+            landings: None,
+            jump: Some(Some(7)),
+            decision_key: DecisionKey::Unknown,
+        };
+        compile_page(&mut ctx, &[cmd(WAIT, &[1], "")], None, 0, 0).unwrap();
+        assert_eq!(ctx.jump, Some(Some(7)));
     }
 
     /// Its cell reads 0, with the operation kept: `V[48] += 0`.

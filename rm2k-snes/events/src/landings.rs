@@ -90,6 +90,9 @@ struct Calls {
     on_map: BTreeMap<i32, BTreeSet<i32>>,
     /// By common event: the ones its body calls before jumping.
     by_body: BTreeMap<i32, BTreeSet<i32>>,
+    /// The common events already walked as pasted after a jump, with the
+    /// map they were pasted on.
+    pasted: BTreeSet<(i32, i32)>,
     /// The graphics each body gives before jumping.
     graphics: BTreeMap<i32, Vec<Pair>>,
 }
@@ -231,6 +234,24 @@ impl Landings {
                     }
                     (None, Place::Body(n)) => calls.by_body.entry(n).or_default().insert(p[1]),
                 };
+                // One that gives an event a graphic has no shared body —it
+                // would be nobody's event—: it is pasted into the page, and
+                // the graphic is of the map the page is on by then.
+                if let (Some(to), Place::Page(_), Some(common)) = (there, place, commons.get(&p[1]))
+                {
+                    if depth < CALL_MAX && calls.pasted.insert((p[1], to)) {
+                        self.walk(
+                            place,
+                            &common.commands,
+                            Some(to),
+                            in_cartridge,
+                            by_id,
+                            commons,
+                            calls,
+                            depth + 1,
+                        );
+                    }
+                }
                 continue;
             }
             if on == Where::Unknown {
@@ -784,6 +805,17 @@ mod tests {
         assert_eq!(l.graphics(1).pairs, vec![]);
         assert_eq!(l.graphics(3).pairs, vec![]);
         assert_eq!(l.index(9, "D", 0), None, "map 9 is not in the cartridge");
+    }
+
+    /// The Longing Ribbon's battle, common event 6: whoever falls goes up in
+    /// flames, an event of the map the page that calls it jumped to.
+    #[test]
+    fn what_a_common_event_gives_an_event_after_a_jump_goes_there_too() {
+        let commons = BTreeMap::from([(6, body(vec![graphic(3, "Flames", 6)]))]);
+        let m = map(3, vec![page(0, vec![teleport(1), call(6)])]);
+        let l = gather(&[m], &commons, &[]);
+        assert_eq!(l.graphics(1).pairs, vec![pair("Flames", 6)]);
+        assert_eq!(l.graphics(3).pairs, vec![]);
     }
 
     /// The `else` of a branch that jumped is on the page's own map, whose
