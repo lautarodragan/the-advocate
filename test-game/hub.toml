@@ -563,6 +563,18 @@ to = [531, 10, 7, 1]
 [[guide.map]]
 label = "Shuttle"
 to = [540, 10, 7, 3]
+# Between the Whistle, the Order, the Nudge and the Bell.
+[[guide.map]]
+label = "Milestone"
+to = [550, 10, 7, 1]
+# Between the Whistle and the Order.
+[[guide.map]]
+label = "Turnstile"
+to = [551, 10, 7, 1]
+# Beside the Order.
+[[guide.map]]
+label = "Trapdoor"
+to = [552, 10, 7, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

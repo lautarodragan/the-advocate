@@ -93,6 +93,7 @@ ready:
     jsr apply_tint
     lda #1
     sta refresh                 ; the pages that ask for an actor may change
+    sta f:PAGE_LOOK
     rts
 .endproc
 

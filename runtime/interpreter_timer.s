@@ -33,6 +33,7 @@ timer_set_16:
     ; `timer_tick`.
     lda timer_watch
     tsb refresh
+    sta f:PAGE_LOOK
     jsr timer_digits
     bra timer_end
 no_sets:
@@ -90,7 +91,7 @@ timer_end:
     tay                         ; was consumed by the operation's `iny`
     sep #$20
 .a8
-    jmp run_code::other
+    jmp run_code::written
 
 .endproc
 

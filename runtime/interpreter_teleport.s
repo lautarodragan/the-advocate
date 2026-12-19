@@ -122,7 +122,7 @@ op_teleport_facing = page_ends
 .proc op_location
     jsl f:remembered_place
     bcs jump
-    jmp run_code::other
+    jmp run_code::written
 jump:
     jmp op_teleport::jump
 

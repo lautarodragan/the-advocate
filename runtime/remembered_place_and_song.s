@@ -80,6 +80,7 @@ write:
     beq no_refresh
     lda #1
     sta refresh
+    sta f:PAGE_LOOK
 no_refresh:
     rep #$20
 .a16

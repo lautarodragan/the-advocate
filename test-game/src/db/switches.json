@@ -11,5 +11,15 @@
   {"id": 2800, "name": "Detour changes"},
   {"id": 2801, "name": "Detour is ordered"},
   {"id": 2802, "name": "Noon strikes"},
-  {"id": 2803, "name": "Dusk is over"}
+  {"id": 2803, "name": "Dusk is over"},
+  {"id": 2820, "name": "Milestone passed"},
+  {"id": 2821, "name": "Hasty is ordered"},
+  {"id": 2822, "name": "Herald cries"},
+  {"id": 2823, "name": "Courier is sent"},
+  {"id": 2824, "name": "Trapdoors open"},
+  {"id": 2825, "name": "Switcher falls"},
+  {"id": 2826, "name": "Goner is there"},
+  {"id": 2827, "name": "Faller is up"},
+  {"id": 2828, "name": "Ranger looks"},
+  {"id": 2829, "name": "Ranger falls"}
 ]

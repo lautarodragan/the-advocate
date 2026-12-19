@@ -108,6 +108,7 @@ put:
     ; RM2k does `SetNeedRefresh(true)` after every ChangeItems, as `op_item`.
     lda #1
     sta refresh
+    sta f:PAGE_LOOK
 ready:
     sep #$20
 .a8
