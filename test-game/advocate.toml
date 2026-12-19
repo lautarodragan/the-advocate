@@ -79,7 +79,9 @@ excluded_cases = ["terrace", "grove", "face-sides", "storm", "carousel", "nobody
 # somewhere to start, and where `face-sides` shows its three boxes, a face
 # on one side, on the other and none, for `tests/test_face_sides.py`. And
 # the carousel, map 85, for the probe's line the map's uploads end on:
-# `tests/test_carousel.py`.
+# `tests/test_carousel.py`. And `face-sides` again for a box that opens
+# on the vblank's last instants, which `VBLANK_EDGE` makes every vblank one
+# of: `tests/test_edge.py`.
 [cartridges.test-vblank]
 start_map = 4
 party = []

@@ -2595,7 +2595,7 @@ no_hide:
     lda f:SW_SHOWN
     beq off
     ; On the screen: the camera for the map's stretches, as `flush_video`
-    ; does for a message's, and the channels on while the vblank lasts.
+    ; does for a message's, and the channels on.
     rep #$20
 .a16
     lda f:screen_x
@@ -2609,10 +2609,7 @@ no_hide:
     and #BIG_WAVE_ON
     ora #HDMA_WINDOW
     ora f:PANO_HDMA             ; and BG1's mask, in a flattened map
-    bit HVBJOY
-    bpl shown
-    sta HDMAEN
-shown:
+    jsl f:hdma_on               ; if the vblank has room left for it: vblank.s
     ply
     plx
     sec

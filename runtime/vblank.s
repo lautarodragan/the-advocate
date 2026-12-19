@@ -404,14 +404,10 @@ no_finished:
 .ifdef veil_maps
     ora f:VEIL_HDMA             ; and the veil's screens: see veil.s
 .endif
-    ; And only while the vblank lasts, too: a channel is set up at the top
-    ; of the frame, and one turned on after it runs that frame from
-    ; wherever its table was left. The face's writes CGRAM, and what it
-    ; wrote stayed. Past the vblank HDMAEN stays as it was for one more
-    ; frame, and the next vblank writes it.
-    bit HVBJOY
-    bpl on
-    sta HDMAEN
+.ifdef VBLANK_PROBE
+    jsl f:vblank_edge           ; only in a test cartridge: see below
+.endif
+    jsl f:hdma_on               ; if the vblank has room left for it
     bra on
 no_window:
 .ifdef BAND_PICTURES
@@ -493,6 +489,57 @@ on:
     rts
 .endproc
 
+; HDMAEN = A, the window's channels and what goes with them, **only while
+; the vblank has a whole line left**. A channel is set up at the top of the
+; frame, for the channels on at that moment, and one turned on after it runs
+; that frame from wherever its table was left the frame before: past its
+; end, reading as a table whatever the ROM has there. A face's channel
+; writes CGRAM, and what it wrote stayed. Late, HDMAEN stays as it was for
+; one more frame, and the next vblank writes it.
+;
+; **The line and not `HVBJOY`**, which is what asked until 2026-12-19: it
+; still says vblank in line 261's last cycles, and the write that came after
+; it landed past the top of the frame. A box that opened in a vblank that
+; ended right there lost a colour of the map for good in snes9x, and most of
+; them in bsnes: Unterwegs in Düsterburg's map 1, task
+; `unterwegs-in-dusterburg-purple-specks-on-the-first-map` in the tasks
+; repository, and `tests/test_edge.py` of the test game. From the read of
+; the line to the write there are some forty cycles, a quarter of a line;
+; nothing interrupts in between but the NMI, on line 225, and the music's
+; IRQ, far from here. A8; keeps A, X and Y.
+HDMA_LATEST = 261 - 1
+.pushseg
+.segment "FAR3"
+.proc hdma_on
+.a8
+.i16
+    pha
+    lda f:STAT78                ; resets the counters' flip-flop
+    lda f:SLHV                  ; latches them
+    lda f:OPVCT
+    xba
+    lda f:OPVCT
+    and #$01                    ; the ninth bit; the rest is open bus
+    xba
+    rep #$20
+.a16
+    cmp #LINES + 1
+    bcc late                    ; on the screen's lines: the vblank is over
+    cmp #HDMA_LATEST + 1
+    bcs late
+    sep #$20
+.a8
+    pla
+    sta f:HDMAEN
+    rtl
+late:
+    sep #$20
+.a8
+    pla
+    rtl
+.endproc
+.popseg
+
 ; How many vblanks in a row a window's write may find no room before it
 ; goes up under forced blank: a line of a box —`msg_waited`, see
 ; `upload_line`— or a step of the layer above that holds the box
@@ -566,6 +613,11 @@ VBLANK_FORCED_N: .res 2
 VBLANK_FORCED_FROM: .res 2
 VBLANK_FORCED_TO: .res 2
 VBLANK_STALL: .res 2
+; And one more a test writes: with it, every vblank with a window up turns
+; the HDMA off and waits to line 261, and this many turns of a loop more,
+; right before it turns it back on: the last instants a window can open on.
+; 0: it does not wait. See `hdma_on`.
+VBLANK_EDGE: .res 2
 ; And the latest line on which the map's uploads to VRAM ended —the poses,
 ; the map's strips, the panorama's—, counted as `VBLANK_WRITES_LINE`; a
 ; test clears it before each frame. See `tests/test_carousel.py`.
@@ -662,6 +714,40 @@ earlier:
     jsl probe_counted
 .a16
     sta f:VBLANK_FORCED_TO
+    plp
+    rtl
+.endproc
+
+.proc vblank_edge
+.a8
+.i16
+    php
+    pha
+    rep #$20
+.a16
+    lda f:VBLANK_EDGE
+    beq done
+    sep #$20
+.a8
+    lda #0
+    sta f:HDMAEN
+to_last:
+    sep #$20
+.a8
+    jsl vblank_probe
+.a16
+    cmp #LINES + 1
+    bcc done                    ; on the screen's lines: the vblank is over
+    cmp #261
+    bcc to_last
+    lda f:VBLANK_EDGE
+turn:
+    dec a
+    bne turn
+done:
+    sep #$20
+.a8
+    pla
     plp
     rtl
 .endproc
