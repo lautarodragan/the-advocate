@@ -26,9 +26,10 @@
 ;               them back
 ;   PICK_K, PICK_POSE   the +30 and the +31 of the page that won the last time
 ;               `seek_event_page` ran: its graphic's entry in `npc_poses`, and
-;               its pose with bit 7 set if it does not turn —a page of an
-;               event that walks carries the entry also when it does not:
-;               see `walker_graphic`—
+;               its pose with bit 7 set if the hero does not turn it. Its
+;               low nibble is $F if it fixes the direction or spins, and the
+;               entry $FF if it draws no character; a page of an event that
+;               walks carries the entry in any case: see `walker_graphic`
 ;
 ; A still one shares its VRAM slot with the other still ones of the same pose,
 ; so to turn it moves to the map's turn slot, `M_TURN_TILE4`, and the new pose
@@ -49,12 +50,15 @@ TURN_DIR   = TURN_EV + 8
 PICK_K     = TURN_EV + 9
 PICK_POSE  = TURN_EV + 10
 
-; No turn. On reset and when loading a map: the rows are different ones.
+; No turn, and no pose owed: see `row_owed`. On reset and when loading a map:
+; the rows are different ones.
 .proc turn_clear
 .a8
 .i16
     lda #$FF
     sta f:TURN_EV
+    inc a
+    sta f:rows_owed
     rts
 .endproc
 
@@ -349,9 +353,11 @@ nothing:
 .endproc
 
 ; At the start of a refresh that applies pages: if the turning event changed
-; to a page that does not turn or has another graphic, the turn is over. It is
-; the `SetFacing(page->character_direction)` of `Game_Event::RefreshPage`,
-; which only happens if the new page is a different one.
+; to a page that faces its own way or has another graphic, the turn is over. It
+; is the `SetFacing(page->character_direction)` of `Game_Event::RefreshPage`,
+; which only happens if the new page is a different one. **Bit 7 of PICK_POSE is
+; not asked**: a page without commands has it, nobody turns who is on it, and it
+; leaves facing the hero who already was.
 .proc turn_check
 .a8
 .i16
@@ -368,8 +374,8 @@ nothing:
     lda chosen_any
     beq undo                    ; it was left without a page
     lda f:PICK_POSE
-    bmi undo                    ; the new page does not turn
-    cmp f:TURN_PPOSE
+    and #$7F                    ; whether it turns: see above
+    cmp f:TURN_PPOSE            ; its own way's is $F, which no page that turns has
     bne undo
     lda f:PICK_K
     cmp f:TURN_K

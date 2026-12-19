@@ -102,7 +102,7 @@ ready:
 ; With `POSE_OWED` no pose matches, so each row's next `upload_npc_pose` queues
 ; it again. Without this the shadow would lie and an NPC that was already in its
 ; pose would keep the cartridge's forever. The pose stays under the mark: the
-; next refresh uploads it, `row_owed` in event_pages.s.
+; tick's OAM uploads it with the screen still off, `poses_back` in oam.s.
 ;
 ; A still row keeps its own: the bank brought it back.
 .proc npc_poses_forget

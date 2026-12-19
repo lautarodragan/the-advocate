@@ -382,16 +382,24 @@ i_check_a:
     lda f:item_skill, x
     sta BA_S0
     jmp h_assign
+wait4:
+    jmp wait
 i_medicine:
-    ; One for the whole party asks for nobody, and its target is nobody in
-    ; particular: the one giving the command, as a skill's on the party. It
-    ; is not asked whether it is good for anyone, nor is it in RM2k:
-    ; `Scene_Battle::ItemSelected` goes on at once.
+    ; A switch item and a medicine for the whole party ask for nobody, and the
+    ; target is nobody in particular: the one giving the command, as a skill's
+    ; on the party. It is not asked whether it is good for anyone, nor is it in
+    ; RM2k: `Scene_Battle::ItemSelected` goes on at once.
     lda BA_ITEM_SEL
     jsr ba_item_from_list
+    lda f:item_battle, x
+    cmp #ITEM_BY_ITS_ACTORS
+    beq i_asks_for_nobody
     lda f:item_medicine, x
     and #MED_PARTY
-    bne i_for_everyone
+    beq i_asks_whom
+i_asks_for_nobody:
+    jmp i_for_everyone
+i_asks_whom:
     ; Whom to give it to: the first in the party it is good for —standing for
     ; a potion, fallen for an elixir—. If it is good for nobody, A does not get
     ; past the list: see `ba_item_usable_on`.
@@ -411,8 +419,6 @@ has_target_act:
     lda #BA_M_ACTOR
     sta BA_MODE
     jmp recompose
-wait4:
-    jmp wait
 
     ; --- choosing whom it is given to ---
 mode_actor:
@@ -459,9 +465,8 @@ i_for_everyone:
     lda BA_ACTOR
     sta BA_ITEM_TGT
 a_is_item:
-    ; The command is recorded and **the item is spent right away**, which is
-    ; what RM2k does on choosing it: otherwise the last one of an item could be
-    ; handed out to two actors in the same turn.
+    ; The command is recorded and **the item is spent right away**, which RM2k
+    ; does when its turn comes: see `ba_item_consume`.
     lda BA_ITEM_SEL
     jsr ba_item_from_list
     phx

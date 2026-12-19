@@ -1,0 +1,55 @@
+# Whether a crate the tools are built with has a security advisory in RustSec
+# (https://rustsec.org), or was withdrawn from crates.io, once a week and each
+# time `Cargo.lock` changes (taro's, 2026-12-19). Nothing else asks: a version
+# with an advisory goes on building, and a withdrawn one too, with a warning
+# nobody reads in CI. That day both were there, and were found by chance.
+#
+# Red does not say that the tools are affected: it says that somebody has to
+# look. If it does not reach them and there is no fixed version yet, the
+# advisory goes in an `--ignore` below, with why.
+#
+# Apart from `ci.yml` so that an advisory of the day does not turn red a push
+# that has nothing to do with it. The watch of the-advocate-work wakes Hornero
+# for this one as for the rest.
+
+name: Advisories
+
+on:
+  schedule:
+    - cron: "17 9 * * 1"
+  push:
+    branches: [main]
+    paths: [Cargo.lock, .github/workflows/advisories.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # The same toolchain as CI's, for the same reasons: see `ci.yml`.
+  RUST_TOOLCHAIN: 1.96.0
+  # RustSec's own tool. Built from source, as its `Cargo.lock` says, and not
+  # somebody's action: it runs only here, and goes into nothing.
+  CARGO_AUDIT_VERSION: 0.23.0
+
+jobs:
+  audit:
+    name: cargo audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+
+      - name: cargo-audit
+        run: cargo install cargo-audit --version "$CARGO_AUDIT_VERSION" --locked
+
+      # An advisory fails on its own. `unmaintained` is left as a warning: it
+      # asks for nothing on the day.
+      - name: Advisories and withdrawn versions
+        run: cargo audit --deny yanked --deny unsound

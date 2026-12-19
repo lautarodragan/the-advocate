@@ -145,7 +145,7 @@ It writes `model.json`: `layout`, the geometry and the model's constants
 can do, as `[rating, skill or null, effective]`; `skills`, the ones the
 cartridge carries, and `taught`, the ones leveling up teaches; per pair,
 the level its learning table teaches it at (`pair_levels`); per item,
-whether the battle offers it (`item_battle`) and the skill a special one
+who the battle lets use it (`item_battle`) and the skill a special one
 casts, or 0 (`item_skill`), whose skill is also in `skills`; per troop, its experience and
 gold; and `texts`, what the battle writes, cut to its place. With the
 font, also `cut`, the names a place cuts —actors, states, enemies,

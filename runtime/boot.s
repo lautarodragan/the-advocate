@@ -144,7 +144,7 @@ no_jump_pending:
 .ifdef SHOW_WINDOW_SLOTS
     jsl f:sw_tick               ; or of a window's: see show_window.s
 .endif
-    jsr build_oam               ; and the next one is built, now outside vblank
+    jsr build_oam_of_tick       ; and the next one is built, now outside vblank
     bra counted
 frozen:
     ; A fade iteration: the tick runs —the fade and the harness count it—

@@ -274,15 +274,15 @@
       8
     ],
     "item_battle": [
-      true,
-      true,
-      true,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
     ],
     "item_map_skill": [
       0,
