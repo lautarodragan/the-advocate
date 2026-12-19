@@ -333,13 +333,13 @@ def test_with_msu_a_sound_outside_the_package_goes_with_its_pitch_from_the_rom(
     def word(where):
         return int.from_bytes(rom[where:where + 2], "little")
     pkg = in_the_rom(one.symbols["se_msu_pitch_pkg"])
-    pitches = in_the_rom(one.symbols["se_msu_pitch"])
+    pitches = in_the_rom(one.symbols["se_msu_sounds"])
     chosen = None
     for p in range(one.symbols["PACKAGES_N"]):
         where, indices = pitches + word(pkg + 2 * p), []
         while word(where) != 0xFFFF:
             indices.append(word(where))
-            where += 4
+            where += 2
         if k not in indices and any(i > k for i in indices):
             chosen = p
             if any(i < k for i in indices):

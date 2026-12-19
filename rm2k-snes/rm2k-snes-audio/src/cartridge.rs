@@ -703,19 +703,32 @@ pub fn msu(
     // Per package, one row per sound effect of its list —in the order the
     // ROM walks it—: where it is in the `.msu` and how long it is. They
     // loop back to their start, since they go whole, so the row does not
-    // say where; `SE_MSU_ROW` in the runtime is its size.
-    let (mut rows, mut from_rows) = (Vec::new(), Vec::new());
-    let (mut heights, mut from_heights) = (Vec::new(), Vec::new());
-    let mut already_done: HashMap<Vec<u8>, usize> = HashMap::new();
+    // say where.
+    //
+    // **A row is a word in each of three tables**, read with one index, and
+    // a pair of the pitches a word in each of two: a bank is ExHiROM's 64
+    // KB, each table is a `.block`, placed whole in one, and the ROM indexes
+    // it with a 16-bit X —`se_msu_pkg` and `se_msu_pitch_pkg` are 16-bit
+    // offsets—, so a word each is what makes the most of it, 32,768 rows and
+    // as many pitches. Until 2026-12-19 the rows were one table of six bytes
+    // and the pitches one of four —10,922 and 16,384—, and Unterwegs in
+    // Düsterburg's pitches went over it, 94546 B; until 2026-12-07 the bank
+    // was LoROM's 32 KB and the rows eight bytes, and Vampires Dawn's went
+    // over with 'Barrier' in every package —the wolf's and the bat's
+    // parallel common events, which a skill turns on anywhere—.
+    let (mut at, mut high, mut sizes) = (Vec::new(), Vec::new(), Vec::new());
+    let mut from_rows = Vec::new();
+    let (mut sounds, mut pitches) = (Vec::new(), Vec::new());
+    let mut from_pitches = Vec::new();
+    let mut already_done: HashMap<Vec<(usize, i64)>, usize> = HashMap::new();
     for (package, &start) in quality.packages.iter().zip(&first) {
-        from_rows.extend_from_slice(&(rows.len() as u16).to_le_bytes());
+        from_rows.extend_from_slice(&(at.len() as u16).to_le_bytes());
         for &j in &package.rows {
             let data = &quality.versions[package.versions[j]].data;
-            // Six bytes: where and how long. Until 2026-12-07 it was eight,
-            // two of them zeros, and Vampires Dawn's 8,744 rows —its summons'
-            // sound effects in every package— went over the bank.
-            rows.extend_from_slice(&(offset[start + j] as u32).to_le_bytes());
-            rows.extend_from_slice(&(data.len() as u16).to_le_bytes());
+            let place = (offset[start + j] as u32).to_le_bytes();
+            at.extend_from_slice(&place[..2]);
+            high.extend_from_slice(&place[2..]);
+            sizes.extend_from_slice(&(data.len() as u16).to_le_bytes());
         }
         // And the pitch of each sound of `sound_table` with this package's
         // version: with that the ROM does no arithmetic, not even in the
@@ -725,31 +738,26 @@ pub fn msu(
         // with all the sounds, almost all zeros, and with the whole world
         // chapter it went over a bank. Two packages with the same list share
         // it.
-        let mut values = Vec::new();
-        for &(k, height) in &package.pitches {
-            values.extend_from_slice(&(k as u16).to_le_bytes());
-            values.extend_from_slice(&(height as u16).to_le_bytes());
-        }
-        values.extend_from_slice(&[0xFF, 0xFF]);
-        let at = *already_done.entry(values.clone()).or_insert_with(|| {
-            let at = heights.len();
-            heights.extend_from_slice(&values);
-            at
-        });
-        from_heights.extend_from_slice(&(at as u16).to_le_bytes());
+        let from = *already_done
+            .entry(package.pitches.clone())
+            .or_insert_with(|| {
+                let from = sounds.len();
+                for &(k, pitch) in &package.pitches {
+                    sounds.extend_from_slice(&(k as u16).to_le_bytes());
+                    pitches.extend_from_slice(&(pitch as u16).to_le_bytes());
+                }
+                sounds.extend_from_slice(&[0xFF; 2]);
+                pitches.extend_from_slice(&[0; 2]);
+                from
+            });
+        from_pitches.extend_from_slice(&(from as u16).to_le_bytes());
     }
-    // A bank is ExHiROM's 64 KB: each table is a `.block`, placed whole in
-    // one, and the ROM indexes it with a 16-bit X —`se_msu_pkg` and
-    // `se_msu_pitch_pkg` are 16-bit offsets—. Until 2026-12-07 it was LoROM's
-    // 32 KB, from before the cartridge moved to ExHiROM, and Vampires Dawn's
-    // rows went over it with 'Barrier' in every package —the wolf's and the
-    // bat's parallel common events, which compile since, and a skill turns
-    // on anywhere—: 34784 B.
-    for table in [&rows, &heights] {
+    for (what, table) in [("rows", &at), ("pitches", &sounds)] {
         if table.len() > 0x10000 {
             return Err(Bad::new(format!(
-                "the .msu sound effect tables go over a bank: {} B",
-                table.len()
+                "the .msu sound effects' {what} go over a bank: {} of {}",
+                table.len() / 2,
+                0x10000 / 2
             )));
         }
     }
@@ -795,9 +803,12 @@ pub fn msu(
         ("msu_data_signature", or_two(&signature)),
         ("msu_backdrop_pos", backdrop_pos),
         ("se_msu_pkg", or_two(&from_rows)),
-        ("se_msu_rows", or_two(&rows)),
-        ("se_msu_pitch_pkg", or_two(&from_heights)),
-        ("se_msu_pitch", or_two(&heights)),
+        ("se_msu_at", or_two(&at)),
+        ("se_msu_high", or_two(&high)),
+        ("se_msu_sizes", or_two(&sizes)),
+        ("se_msu_pitch_pkg", or_two(&from_pitches)),
+        ("se_msu_sounds", or_two(&sounds)),
+        ("se_msu_pitches", or_two(&pitches)),
     ];
     if versions.is_some() {
         tables.push(("msv_pkg", or_two(&msv_pkg)));

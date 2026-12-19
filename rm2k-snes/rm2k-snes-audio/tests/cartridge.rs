@@ -262,6 +262,72 @@ fn table(inc: &str, label: &str) -> Vec<u8> {
         .collect()
 }
 
+/// A table's words.
+fn words(inc: &str, label: &str) -> Vec<usize> {
+    table(inc, label)
+        .chunks(2)
+        .map(|w| usize::from(w[0]) | usize::from(w[1]) << 8)
+        .collect()
+}
+
+#[test]
+/// Each package's rows and pitches, read as the ROM reads them: one index
+/// for the rows' three tables, another for the pitches' two. And as many
+/// packages as Unterwegs in Düsterburg has, whose pitches passed a bank of
+/// four-byte pairs with 94546 B and stopped the build.
+fn the_sound_effects_rows_and_pitches_take_a_bank_a_column() {
+    let (backdrops, mut quality) = msu_fixture();
+    // A pitch per sound and package, none of a list like another's.
+    let given = quality.packages.clone();
+    for n in 0..340 {
+        let mut package = given[n % given.len()].clone();
+        package.pitches = (0..75).map(|k| (k, (n + 1) as i64)).collect();
+        quality.packages.push(package);
+    }
+    let msu = cartridge::msu(&backdrops, &quality, None, b"TEST").unwrap();
+    assert!(4 * 76 * 340 > 0x10000);
+    let of = |label| words(&msu.inc, label);
+    let (rows, at, high, sizes) = (
+        of("se_msu_pkg"),
+        of("se_msu_at"),
+        of("se_msu_high"),
+        of("se_msu_sizes"),
+    );
+    let (lists, sounds, pitches) = (
+        of("se_msu_pitch_pkg"),
+        of("se_msu_sounds"),
+        of("se_msu_pitches"),
+    );
+    for (n, package) in quality.packages.iter().enumerate() {
+        for (k, &j) in package.rows.iter().enumerate() {
+            let row = rows[n] / 2 + k;
+            let start = at[row] | high[row] << 16;
+            assert_eq!(
+                &msu.blob[start..start + sizes[row]],
+                quality.versions[package.versions[j]].data,
+                "package {n}, row {k}"
+            );
+        }
+        let from = lists[n] / 2;
+        let read: Vec<(usize, i64)> = (from..)
+            .take_while(|&i| sounds[i] != 0xFFFF)
+            .map(|i| (sounds[i], pitches[i] as i64))
+            .collect();
+        assert_eq!(read, package.pitches, "package {n}");
+    }
+    while quality.packages.len() < 450 {
+        let mut package = given[0].clone();
+        package.pitches = (0..75)
+            .map(|k| (k, quality.packages.len() as i64))
+            .collect();
+        quality.packages.push(package);
+    }
+    let error = cartridge::msu(&backdrops, &quality, None, b"TEST")
+        .err()
+        .unwrap();
+    assert!(format!("{error:?}").contains("pitches go over a bank"));
+}
+
 #[test]
 /// Each package's versions of its music's samples go behind the sound
 /// effects, one entry per package that has any, in its list's order; and
