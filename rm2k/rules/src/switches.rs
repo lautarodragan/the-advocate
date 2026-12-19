@@ -136,10 +136,12 @@ pub struct Game<'a> {
     pub called: BTreeSet<i32>,
 }
 
-/// Which switches a game can turn on: see the module.
+/// Which switches a game can turn on, and which common events what can run
+/// calls: see the module.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TurnedOn {
     switches: Numbers,
+    called: Numbers,
 }
 
 impl TurnedOn {
@@ -175,15 +177,14 @@ impl TurnedOn {
                 items.one(i);
             }
         }
-        let mut called = Numbers::default();
         for &n in &game.called {
-            called.one(n);
+            out.called.one(n);
         }
-        let mut read = |commands: &[Command], out: &mut TurnedOn, called: &mut Numbers| {
+        let mut read = |commands: &[Command], out: &mut TurnedOn| {
             for &c in commands {
                 out.switches.add(turned_on_by(c));
                 items.add(given_by(c));
-                called.add(called_by(c));
+                out.called.add(called_by(c));
             }
             for i in game.items.values() {
                 if i.r#type == ItemType::Switch && items.has(i.id) {
@@ -191,11 +192,11 @@ impl TurnedOn {
                 }
             }
         };
-        read(&game.commands, &mut out, &mut called);
+        read(&game.commands, &mut out);
         let mut waiting: Vec<_> = game.commons.iter().collect();
         loop {
             let (run, rest): (Vec<_>, Vec<_>) = waiting.into_iter().partition(|(n, (runs, _))| {
-                called.has(**n)
+                out.calls(**n)
                     || match runs {
                         Runs::Called => false,
                         Runs::Always => true,
@@ -206,7 +207,7 @@ impl TurnedOn {
                 return out;
             }
             for (_, (_, commands)) in run {
-                read(commands, &mut out, &mut called);
+                read(commands, &mut out);
             }
             waiting = rest;
         }
@@ -215,6 +216,12 @@ impl TurnedOn {
     /// Whether something can turn `switch` on.
     pub fn can(&self, switch: i32) -> bool {
         self.switches.has(switch)
+    }
+
+    /// Whether something that can run calls `common`: it runs then whatever
+    /// its own switch is.
+    pub fn calls(&self, common: i32) -> bool {
+        self.called.has(common)
     }
 }
 
@@ -350,6 +357,10 @@ mod tests {
         assert!(!turned(&[], &only_called).can(7));
         assert!(turned(&[(CALL_EVENT, vec![0, 20, 0])], &only_called).can(7));
         assert!(turned(&[], &[(21, Runs::Always, vec![on(7)])]).can(7));
+        // And what is called is said, by what runs only.
+        let calling = [(22, Runs::On(OTHER), vec![(CALL_EVENT, vec![0, 23, 0])])];
+        assert!(!turned(&[], &calling).calls(23));
+        assert!(turned(&[on(OTHER)], &calling).calls(23));
         // And an item a common event that runs gives.
         assert!(turned(&[], &[(21, Runs::Always, vec![give(ITEM)])]).can(BY_ITEM));
     }
