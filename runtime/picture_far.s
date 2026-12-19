@@ -895,7 +895,7 @@ pic_rm_y: .res 2
 
 ; `OP_PICTURE_MOVE`: slot, the tone and transparency it goes to, in how many
 ; frames, the mode and where its centre goes —x and y: RM2k's screen, or
-; two variable slots with PIC_BY_VARIABLE; with PIC_MOVES off it stays—.
+; two variable slots with PIC_BY_VARIABLE—.
 ; Enters with Y on the operands and leaves it past them.
 ;
 ; **Each slot has its own ramp**, as each RM2k picture does: a move on one
@@ -1024,9 +1024,6 @@ shown:
     sep #$20
 .a8
     phy                         ; the cursor is done with
-    lda pic_mode
-    and #PIC_MOVES
-    beq placed
     ; One that goes with the map has a rule of its own, but for one that only
     ; goes with it because RM2k shows it where its map is: PIC_SCREEN, see
     ; the top.
