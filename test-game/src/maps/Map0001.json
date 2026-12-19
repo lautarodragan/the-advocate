@@ -2533,7 +2533,7 @@
             {"code": "ShowChoiceEnd", "indent": 8},
             {"code": "END", "indent": 8},
             {"code": "ShowChoiceOption", "indent": 7, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 8, "string": "Names/Copies", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 8, "string": "Names/Copies/Left out", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 8, "string": "Names", "parameters": [0]},
             {"code": "ShowChoice", "indent": 9, "string": "name-typed/name-there-already/name-of-two/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 9, "string": "name-typed", "parameters": [0]},
@@ -2565,6 +2565,15 @@
             {"code": "ShowChoice", "indent": 9, "string": "postcard-rack", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 9, "string": "postcard-rack", "parameters": [0]},
             {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 338]},
+            {"code": "END", "indent": 10},
+            {"code": "ShowChoiceOption", "indent": 9, "string": "", "parameters": [4]},
+            {"code": "END", "indent": 10},
+            {"code": "ShowChoiceEnd", "indent": 9},
+            {"code": "END", "indent": 9},
+            {"code": "ShowChoiceOption", "indent": 8, "string": "Left out", "parameters": [2]},
+            {"code": "ShowChoice", "indent": 9, "string": "map-left-out", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 9, "string": "map-left-out", "parameters": [0]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 339]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "", "parameters": [4]},
             {"code": "END", "indent": 10},
@@ -6682,6 +6691,14 @@
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 2560, 2560, 0]},
             {"code": "Teleport", "parameters": [380, 10, 7, 3]}
+          ]
+        },
+        {
+          "id": 339,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Teleport", "parameters": [561, 5, 5, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2831, 2831, 0]}
           ]
         }
       ]

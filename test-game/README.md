@@ -101,7 +101,9 @@ clearing's field, where the arena's team starts a battle hurt and with three
 medicines for the whole party; and the sundial, the same field, where digits
 fade and slide for as long as eight seconds; and the shuttle, the same field
 again, where they are sent back to where they were shown; and the mosaic,
-where two dozen tiles turn into planks and then into stones. And a common event that shows a box with escapes the console
+where two dozen tiles turn into planks and then into stones. And the
+kaleidoscope, 66x66 with no two cells alike, which no console map holds and
+the converter leaves out, saying so. And a common event that shows a box with escapes the console
 cannot show, which it drops and the build lists, one that changes the
 map's ChipSet, which it drops too, and one with letters outside ASCII,
 which it draws or shows plain. And a case that puts six small pictures

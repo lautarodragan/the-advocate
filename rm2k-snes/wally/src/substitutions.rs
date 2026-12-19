@@ -234,7 +234,7 @@ impl<'a> Substitutions<'a> {
             None => {
                 let n = self.blocks.passability.len();
                 if n >= MAX_BLOCKS {
-                    return Err(Bad::new(format!(
+                    return Err(Bad::does_not_fit(format!(
                         "map {} goes over {MAX_BLOCKS} blocks building the ones `TileSubstitution` \
                          needs",
                         self.id

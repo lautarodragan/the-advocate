@@ -781,6 +781,11 @@ cases = ["name-typed", "name-there-already", "name-of-two", "name-saved",
 [[tester.group]]
 label = "Copies"
 cases = ["postcard-rack"]
+# The jump to the map the converter leaves out, the kaleidoscope. After the
+# copies, for the same reason.
+[[tester.group]]
+label = "Left out"
+cases = ["map-left-out"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same

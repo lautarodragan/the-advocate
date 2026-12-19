@@ -21,6 +21,10 @@ use std::path::{Path, PathBuf};
 /// What a command answers: every file it makes, by name.
 pub type Files = BTreeMap<String, Vec<u8>>;
 
+/// The one file of the answer about a map that does not fit the console: why,
+/// as text.
+pub const DOES_NOT_FIT: &str = "does-not-fit.txt";
+
 /// What a request's complaints start with when it comes as a value and not
 /// from a file.
 const WHOSE: &str = "the request";
@@ -29,7 +33,19 @@ const WHOSE: &str = "the request";
 /// characters as objects, its blocks and where the hero starts—, for the
 /// cartridge `request` describes, in the game in `data` with its pictures
 /// looked up in `search_dirs`. See [`Asked`] and [`map::files`].
+///
+/// **A map the console has no room for is an answer too**, a single file,
+/// [`DOES_NOT_FIT`], with why: the converter goes on without it, and keeps
+/// the answer in its cache as any other —finding that out is as dear as
+/// converting the map—.
 pub fn map(data: &Path, search_dirs: &[PathBuf], request: &Asked) -> Result<Files> {
     let game = request.game(data, search_dirs);
-    map::files(&map::convert(&game, &request.request(WHOSE)?)?)
+    match map::convert(&game, &request.request(WHOSE)?) {
+        Ok(done) => map::files(&done),
+        Err(bad) if bad.does_not_fit => Ok(Files::from([(
+            DOES_NOT_FIT.to_string(),
+            bad.message().as_bytes().to_vec(),
+        )])),
+        Err(bad) => Err(bad),
+    }
 }
