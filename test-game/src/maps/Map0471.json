@@ -1,0 +1,448 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Dancer",
+      "x": 3,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2740},
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Dancer",
+      "x": 5,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2740},
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Dancer",
+      "x": 7,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2740},
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Dancer",
+      "x": 9,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2740},
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Dancer",
+      "x": 11,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2740},
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Dancer",
+      "x": 13,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2740},
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Dancer",
+      "x": 15,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2740},
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Dancer",
+      "x": 3,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2740},
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Dancer",
+      "x": 5,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2740},
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Dancer",
+      "x": 7,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2740},
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Dancer",
+      "x": 9,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2740},
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Dancer",
+      "x": 11,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2740},
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Dancer",
+      "x": 13,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2740},
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Dancer",
+      "x": 15,
+      "y": 12,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2740},
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "Clock",
+      "x": 10,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "trigger": "action",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [{"code": "ControlSwitches", "parameters": [0, 2740, 2740, 2]}]
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "Order",
+      "x": 11,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "trigger": "action",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 12, 23, 14]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "MoveEvent", "parameters": [2, 8, 0, 0, 12, 23, 14]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "MoveEvent", "parameters": [3, 8, 0, 0, 12, 23, 14]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "MoveEvent", "parameters": [4, 8, 0, 0, 12, 23, 14]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "MoveEvent", "parameters": [5, 8, 0, 0, 12, 23, 14]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "MoveEvent", "parameters": [6, 8, 0, 0, 12, 23, 14]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "MoveEvent", "parameters": [7, 8, 0, 0, 12, 23, 14]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "MoveEvent", "parameters": [8, 8, 0, 0, 12, 23, 14]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "MoveEvent", "parameters": [9, 8, 0, 0, 12, 23, 14]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "MoveEvent", "parameters": [10, 8, 0, 0, 12, 23, 14]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "MoveEvent", "parameters": [11, 8, 0, 0, 12, 23, 14]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "MoveEvent", "parameters": [12, 8, 0, 0, 12, 23, 14]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "MoveEvent", "parameters": [13, 8, 0, 0, 12, 23, 14]},
+            {"code": "Wait", "parameters": [1]},
+            {"code": "MoveEvent", "parameters": [14, 8, 0, 0, 12, 23, 14]},
+            {"code": "Wait", "parameters": [1]}
+          ]
+        }
+      ]
+    }
+  ]
+}

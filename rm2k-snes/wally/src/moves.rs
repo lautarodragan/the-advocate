@@ -47,6 +47,17 @@ pub struct ScannedPage {
     pub turns: bool,
 }
 
+/// Which pages walk a route of their own, by event index and page: what
+/// `follow_steps` in `events` asks.
+pub fn walks_by_itself(pages: &[ScannedPage]) -> impl Fn(usize, usize) -> bool {
+    let own: BTreeSet<(usize, usize)> = pages
+        .iter()
+        .filter(|p| p.own_route)
+        .map(|p| (p.event, p.page))
+        .collect();
+    move |event, page| own.contains(&(event, page))
+}
+
 /// RM2k's triggers that turn an event toward the hero: the action key, the
 /// hero's touch and the event's —`ScheduleForegroundExecution` with
 /// `face_player` on all three—.
@@ -142,10 +153,12 @@ pub fn moves(
     // do not walk but **change column all the same**. Without the twelve
     // poses their VRAM slot would carry a single one and there would be
     // nothing to animate them with: the still ones share a slot by
-    // (CharSet, index, pose) and do not have one of their own.
+    // (CharSet, index, pose) and do not have one of their own. The ones a
+    // later page starts too, from the beginning: the map's slots are
+    // handed out once.
     let animating: Vec<&Npc> = npcs
         .iter()
-        .filter(|n| n.animates && !with_route.contains(&n.event))
+        .filter(|n| n.ever_steps() && !with_route.contains(&n.event))
         .collect();
     // And the ones that turn toward the hero when it talks to them: the
     // events with some action or touch page that compiled and turns, with
@@ -188,13 +201,15 @@ pub fn moves(
     // one uploads it and the rest point at its slot. Six torches cost one
     // slot, or one per speed. Not one that turns toward the hero, whose
     // facing is its own; nor one whose graphic follows its page, which
-    // takes it into its slot; nor one that someone else sends walking.
+    // takes it into its slot; nor one that a page starts or stops, which
+    // would start or stop the rest; nor one that someone else sends walking.
     //
     // And what does not fit is given up by **look** —(CharSet, index,
     // pose), all its speeds at once— and not event by event: two equal
     // fountains, one moving and the other frozen, looks worse than both
-    // still, even if one flickers faster. The looks with the most events go
-    // first, then the ones that take the fewest slots, then the first one
+    // still, even if one flickers faster. The looks with the most events
+    // that step from the start go first —one that only a later page starts
+    // is given up before them—, then the ones with the most events, then the ones that take the fewest slots, then the first one
     // in the map: whoever gives them up goes from the last.
     type Look = (String, i32, i32);
     let mut looks: BTreeMap<Look, Vec<&Npc>> = BTreeMap::new();
@@ -212,6 +227,7 @@ pub fn moves(
     };
     let shares = |n: &Npc| {
         (!n.changes || animate.cache && only_appears(n))
+            && !n.steps_change()
             && !turning.contains_key(&n.event)
             && !also_walk.contains(&n.event)
     };
@@ -227,14 +243,24 @@ pub fn moves(
         }
         by_speed.into_values().chain(alone).collect()
     };
+    let from_the_start: BTreeSet<usize> = animating
+        .iter()
+        .filter(|n| n.animates)
+        .map(|n| n.event)
+        .collect();
     let mut ordered: Vec<Vec<Vec<usize>>> = looks
         .into_values()
         .map(|members| slots_of(&members))
         .collect();
     ordered.sort_by_key(|slots| {
-        let events: usize = slots.iter().map(Vec::len).sum();
-        let first = slots.iter().flatten().min().copied();
-        (std::cmp::Reverse(events), slots.len(), first)
+        let events = slots.iter().flatten();
+        let at_load = events.clone().filter(|e| from_the_start.contains(e));
+        (
+            std::cmp::Reverse(at_load.count()),
+            std::cmp::Reverse(events.clone().count()),
+            slots.len(),
+            events.min().copied(),
+        )
     });
     let kept = animate.looks.unwrap_or(ordered.len()).min(ordered.len());
     let mut animated = BTreeSet::new();
@@ -320,7 +346,7 @@ fn turners(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::events::{collect_npcs, Page};
+    use crate::events::{collect_npcs, follow_steps, Page};
 
     fn page(name: &str, animation: i32) -> Page {
         Page {
@@ -362,7 +388,8 @@ mod tests {
     }
 
     fn animating(pages: &[ScannedPage], events: &[Event], animate: Animate) -> Moves {
-        let npcs = collect_npcs(events, "tiles", &[0; 10200]);
+        let mut npcs = collect_npcs(events, "tiles", &[0; 10200]);
+        follow_steps(&mut npcs, events, walks_by_itself(pages));
         moves(pages, events, &npcs, "tiles", &BTreeSet::new(), animate)
     }
 
@@ -489,6 +516,59 @@ mod tests {
             },
         );
         assert_eq!(cached.follows, [(1, 0)].into());
+    }
+
+    /// An event that stands as `first` and, with a switch, as `then`.
+    fn changing(id: i32, first: i32, then: i32) -> Event {
+        event(
+            id,
+            vec![
+                page("A", first),
+                Page {
+                    conditions: vec!["switch_a"],
+                    ..page("A", then)
+                },
+            ],
+        )
+    }
+
+    #[test]
+    fn one_a_page_stops_or_starts_has_a_slot_of_its_own() {
+        // The Frozen World's map 9, whose people a switch stops; two more
+        // that go on; one a page starts; and one that never steps.
+        let events = [
+            event(1, vec![page("A", 1)]),
+            changing(2, 1, 0),
+            event(3, vec![page("A", 1)]),
+            changing(4, 0, 1),
+            event(5, vec![page("A", 0)]),
+        ];
+        for cache in [false, true] {
+            let all = animating(&[], &events, Animate { looks: None, cache });
+            assert_eq!(all.animates_still, [0, 1, 3].into(), "cache: {cache}");
+            assert_eq!(all.follows, [(2, 0)].into(), "cache: {cache}");
+            assert!(all.still_not_animated.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_look_only_a_later_page_starts_is_given_up_first() {
+        let late = |id| {
+            let mut e = changing(id, 0, 1);
+            e.pages.iter_mut().for_each(|p| p.name = "B".into());
+            e
+        };
+        let events = [late(1), late(2), event(3, vec![page("A", 1)])];
+        let one = animating(
+            &[],
+            &events,
+            Animate {
+                looks: Some(1),
+                cache: false,
+            },
+        );
+        assert_eq!(one.animates_still, [2].into());
+        assert_eq!(one.still_not_animated, [0, 1].into());
     }
 
     #[test]

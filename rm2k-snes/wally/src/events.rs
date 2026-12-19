@@ -206,6 +206,12 @@ fn active_page(event: &Event) -> Option<&Page> {
     event.pages.iter().rev().find(|p| p.conditions.is_empty())
 }
 
+/// RM2k's `animation_type` 1 and 3, "Continuous" and "Fixed
+/// Dir/Continuous": a page whose character steps while it stands.
+fn continuous(page: &Page) -> bool {
+    matches!(page.animation, 1 | 3)
+}
+
 /// The events that are drawn, with their pose and whether they block.
 ///
 /// Every event with a graphic on **some** page gets in, even if the page
@@ -289,10 +295,16 @@ pub fn collect_npcs(events: &[Event], chipset: &str, flags: &[u8]) -> Vec<Npc> {
             layer: page.layer,
             blocks: page.layer == LAYER_SAME,
             speed: page.speed,
-            animates: matches!(page.animation, 1 | 3),
+            animates: continuous(page),
             visible,
             translucent: visible && page.translucent,
             changes,
+            steps: event
+                .pages
+                .iter()
+                .zip(&graphics)
+                .map(|(p, g)| g.is_some() && continuous(p))
+                .collect(),
             graphics,
             layers: event.pages.iter().map(|p| p.layer).collect(),
             tile_pass,
@@ -301,6 +313,35 @@ pub fn collect_npcs(events: &[Event], chipset: &str, flags: &[u8]) -> Vec<Npc> {
         });
     }
     npcs
+}
+
+/// What the pages that walk by themselves change of who steps in place:
+/// `walks` says which do, by event index and page. Such a page steps with
+/// the counter of its route's slot, not in place; which ones are is the
+/// event compiler's to say —a custom route with no commands, or one it
+/// leaves out, stands—.
+///
+/// And a page that starts or stops the feet changes what the row shows, as
+/// one with another graphic does: the row follows it. The people of The
+/// Frozen World's map 9 kept stepping after the page that stops time for
+/// them, until 2026-12-19.
+pub fn follow_steps(npcs: &mut [Npc], events: &[Event], walks: impl Fn(usize, usize) -> bool) {
+    for npc in npcs {
+        let event = &events[npc.event];
+        for (page, steps) in npc.steps.iter_mut().enumerate() {
+            *steps &= !walks(npc.event, page);
+        }
+        // The page its row starts with, as `collect_npcs` chose it.
+        let active = event.pages.iter().rposition(|p| p.conditions.is_empty());
+        let draws = |page: &usize| npc.graphics[*page].is_some();
+        let start = active
+            .filter(draws)
+            .or_else(|| (0..npc.graphics.len()).find(draws))
+            .or(active)
+            .unwrap_or(0);
+        npc.animates &= !walks(npc.event, start);
+        npc.changes |= npc.steps_change() && supported(event);
+    }
 }
 
 /// The rows of the events whose pages draw nothing and that a route dresses
@@ -351,12 +392,13 @@ pub fn dressed_by_routes(
             layer: page.layer,
             blocks: page.layer == LAYER_SAME,
             speed: page.speed,
-            animates: matches!(page.animation, 1 | 3),
+            animates: continuous(page),
             visible: false,
             translucent: false,
             changes: supported,
             graphics: vec![None; event.pages.len()],
             layers: event.pages.iter().map(|p| p.layer).collect(),
+            steps: vec![false; event.pages.len()],
             tile_pass: None,
             outside: Default::default(),
             appears: false,
@@ -491,6 +533,33 @@ mod tests {
             vec![page("Guard", vec![]), page("Guard", vec!["switch_a"])],
         );
         assert!(!collect_npcs(&[same], "tiles", &[0; 10200])[0].changes);
+    }
+
+    #[test]
+    fn the_row_follows_the_page_that_starts_or_stops_its_feet() {
+        // Whether the row follows the page and whether it starts stepping,
+        // with the animation of two pages and which of them walk.
+        let row = |first, then, walking: &[usize]| {
+            let one = |animation, conditions| Page {
+                animation,
+                ..page("Keeper", conditions)
+            };
+            let events = [event(
+                1,
+                vec![one(first, vec![]), one(then, vec!["switch_a"])],
+            )];
+            let mut npcs = collect_npcs(&events, "tiles", &[0; 10200]);
+            follow_steps(&mut npcs, &events, |_, page| walking.contains(&page));
+            (npcs[0].changes, npcs[0].animates)
+        };
+        assert_eq!(row(1, 0, &[]), (true, true));
+        assert_eq!(row(0, 3, &[]), (true, false));
+        assert_eq!(row(1, 3, &[]), (false, true));
+        // Both walk: their route's slot steps them. And one that walks first
+        // and then stands stepping, or the other way round.
+        assert_eq!(row(1, 0, &[0, 1]), (false, false));
+        assert_eq!(row(1, 1, &[0]), (true, false));
+        assert_eq!(row(1, 1, &[1]), (true, true));
     }
 
     /// A page with pattern 2, mid-step, facing down, of each animation

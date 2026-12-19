@@ -12,11 +12,13 @@ use crate::background::blocks::Blocks;
 use crate::background::Converted;
 use crate::baking::{self, bakeable};
 use crate::decor::{self, Decoration};
-use crate::events::{changes_graphic, collect_npcs, dressed_by_routes, events, Event};
+use crate::events::{
+    changes_graphic, collect_npcs, dressed_by_routes, events, follow_steps, Event,
+};
 use crate::fail::{Bad, Result};
 use crate::game::Game;
 use crate::layers::{self as stage_layers, Settled};
-use crate::moves::{moves, Animate, Moves, ScannedPage};
+use crate::moves::{moves, walks_by_itself, Animate, Moves, ScannedPage};
 use crate::request::LayersRequest;
 use crate::sheets::Drawer;
 use crate::sprites::bank::{build_characters, pose_bank, Slot, SlotPose};
@@ -2763,6 +2765,7 @@ fn convert_with(
     let mut drawer = Drawer::new(game, &request.dither);
     let chipset_name = chipset.chipset_name.clone();
     let mut npcs0 = collect_npcs(&events, &chipset_name, &flags);
+    follow_steps(&mut npcs0, &events, walks_by_itself(&request.pages));
     let mut notes = Vec::new();
 
     // The layers, and again with the opaque events baked in. **Both** are

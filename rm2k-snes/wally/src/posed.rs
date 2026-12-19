@@ -929,6 +929,7 @@ mod tests {
             changes: false,
             graphics: vec![Some(("Town".into(), 0, 1))],
             layers: vec![LAYER_SAME],
+            steps: vec![false],
             tile_pass: None,
             outside: Default::default(),
             appears: false,

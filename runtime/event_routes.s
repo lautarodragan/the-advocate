@@ -80,6 +80,9 @@ set2:
     cpy #$FFFF
     beq no_row
     lda npc_buf + 13, y
+    and #$47                    ; its slot steps it from now on, if its page
+    sta npc_buf + 13, y         ; steps in place: see `row_steps`
+    and #$07
     bra with_speed
 no_row:
     lda #3
@@ -95,8 +98,10 @@ with_speed:
     ; own route brought it, and the slot of an event without one was born
     ; turning: the trams of maps 9 and 28, whose CharSet rows are other
     ; vehicles. A reused slot already has it, or the 26 that replaced it.
+    ; And whether it steps in place, bit 4, which the route leaves on too:
+    ; `animate_ev_route` steps it between its commands and after them.
     lda found_flags
-    and #$08
+    and #$18
     sta route_ev + 18, x
     ; And whether its page's graphic is fixed —`AnimType_fixed_graphic`—,
     ; which keeps the page's column instead of the middle one: ABL's

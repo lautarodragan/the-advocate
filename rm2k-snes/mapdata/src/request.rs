@@ -983,6 +983,9 @@ pub struct Npc {
     pub pose: i64,
     pub layer: i64,
     pub speed: i64,
+    /// Whether the page its row starts with steps in place.
+    #[serde(default)]
+    pub steps: bool,
     pub visible: bool,
     /// Whether the page it is seen with at load is translucent: its
     /// transparency starts at 3.
@@ -1025,6 +1028,9 @@ pub struct Page {
     /// `AnimType_fixed_graphic`: its column never changes, not even when a
     /// move route turns it or walks it.
     pub fixed_graphic: bool,
+    /// Whether it animates standing —`animation_type` 1 and 3—: with no
+    /// route of its own, it steps in place.
+    pub steps: bool,
     pub own_route: Option<OwnRoute>,
     /// What it draws, for an event that changes graphic: see [`Draws`].
     /// The emission writes it as the console's OAM wants it

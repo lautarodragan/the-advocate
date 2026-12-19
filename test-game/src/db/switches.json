@@ -3,5 +3,7 @@
   {"id": 1851, "name": "Wren came along"},
   {"id": 2400, "name": "Satchel opens"},
   {"id": 2401, "name": "Satchel is open"},
-  {"id": 2680, "name": "Poster is up"}
+  {"id": 2680, "name": "Poster is up"},
+  {"id": 2740, "name": "Parade halts"},
+  {"id": 2741, "name": "Parade joins"}
 ]
