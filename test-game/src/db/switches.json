@@ -39,5 +39,8 @@
   {"id": 2883, "name": "Corporal is done"},
   {"id": 2884, "name": "Private is told"},
   {"id": 2885, "name": "Private is done"},
-  {"id": 2886, "name": "Doorkeeper speaks"}
+  {"id": 2886, "name": "Doorkeeper speaks"},
+  {"id": 2887, "name": "Patient waits"},
+  {"id": 2888, "name": "Nurse calls"},
+  {"id": 2889, "name": "Nurse asks for a moment"}
 ]

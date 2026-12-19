@@ -223,7 +223,8 @@ page; and the slip, whose Ferry and Barge jump to the jetty and the quay and
 move there who no page of theirs does; and the turnkey, whose Key unlocks the
 facing of people whose page fixes it; and the barracks, whose Bugle
 brings them pages that fix it and draw the same; and the reception, where a
-parallel asks for a screen while another one's box is up. And `nobody`, a cartridge of the clearing alone that starts
+parallel asks for a screen while another one's box is up; and the waiting room,
+where one shows a box while the foreground's page waits. And `nobody`, a cartridge of the clearing alone that starts
 led by Nobody: a map where nobody is drawn.
 And the vigil, the mill's bare field, where a bell brings six mourners and
 takes them away —one switch, each drawn past its cell, so they go into
@@ -1187,6 +1188,9 @@ cloister, the chapel and the wings, maps 56 to 58, and on `nobody`:
                         a parallel's teleport, battle, shop, inn, save, name,
                         menu or erase waits for another parallel's box to
                         close
+    test_a_box_over_a_wait.py
+                        a parallel's box over a page's wait answers the pad at
+                        once, and the wait counts under it
     test_moved_from_another_map.py
                         who only a page of another map moves, after jumping
                         to it, walks and turns with its own poses, wears what
