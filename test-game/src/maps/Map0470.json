@@ -1,0 +1,238 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Stops",
+      "x": 4,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2740},
+          "character_name": "People1",
+          "character_index": 0,
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Goes on",
+      "x": 6,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Goes on too",
+      "x": 8,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Held",
+      "x": 10,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2740},
+          "character_name": "People1",
+          "character_index": 1,
+          "character_pattern": "left",
+          "animation_type": "fixed_graphic",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Walker",
+      "x": 4,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "character_direction": "right",
+          "animation_type": "continuous",
+          "move_type": "horizontal",
+          "move_frequency": 8,
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2740},
+          "character_name": "People1",
+          "character_index": 2,
+          "character_direction": "right",
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Starts",
+      "x": 4,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People2",
+          "character_index": 0,
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2741},
+          "character_name": "People2",
+          "character_index": 0,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Stands",
+      "x": 6,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People2",
+          "character_index": 0,
+          "animation_type": "non_continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Drilled",
+      "x": 12,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "animation_type": "continuous",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Clock",
+      "x": 10,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "trigger": "action",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [{"code": "ControlSwitches", "parameters": [0, 2740, 2740, 2]}]
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Bell",
+      "x": 9,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "trigger": "action",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [{"code": "ControlSwitches", "parameters": [0, 2741, 2741, 2]}]
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Order",
+      "x": 11,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "trigger": "action",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [{"code": "MoveEvent", "parameters": [8, 8, 0, 0, 12, 23, 23, 23, 23, 14]}]
+        }
+      ]
+    }
+  ]
+}
