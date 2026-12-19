@@ -4464,22 +4464,13 @@ pub fn compile_picture(
     // another picture by then—, so it is enough that one of them is at the
     // move's zoom: the one this page showed, almost always. The console
     // computes the corner it goes to with the size of the one that is up.
-    let at_zoom: Vec<(&PictureKey, u8)> = pictures
-        .numbered(p[0])
-        .filter(|(key, _)| key.zoom == p[5])
-        .collect();
-    let Some(&(_, slot)) = at_zoom.first() else {
+    let Some((_, slot)) = pictures.numbered(p[0]).find(|(key, _)| key.zoom == p[5]) else {
         return Ok(None);
     };
-    // Where it goes, unless every one of them stays: placed on the screen by a
-    // constant, at the move's place. One that goes with the map has no place
-    // in its key, and the console knows the one it was shown at.
-    let stays = at_zoom
-        .iter()
-        .all(|(key, _)| p[1] == 0 && key.at == Some((p[2], p[3])));
-    let (mode, x, y) = if stays {
-        (0, 0, 0)
-    } else if p[1] == 1 {
+    // Where it goes, always, its `ShowPicture`'s place too: an earlier move
+    // may have taken it away, and RM2k takes it back. Until 2026-12-19 a move
+    // to that place carried none, and a menu's bar slid in and never out.
+    let (mode, x, y) = if p[1] == 1 {
         match (
             indices.variable_slot(p[2] as i64),
             indices.variable_slot(p[3] as i64),
@@ -14652,10 +14643,10 @@ mod tests {
                 0,
                 50,
                 210,
+                PICTURE_MOVES,
+                100,
                 0,
-                0,
-                0,
-                0,
+                175,
                 0,
                 OP_DELAY,
                 210,
@@ -14672,10 +14663,11 @@ mod tests {
                 &[moving(3, (100, 175), 100, 50, tenths, false)],
             )
         };
-        assert_eq!(long(42)[6..8], [252, 0]);
-        assert_eq!(long(43)[6..8], [129, PICTURE_SLOW]);
-        assert_eq!(long(50)[6..8], [150, PICTURE_SLOW]);
-        assert_eq!(long(85)[6..8], [255, PICTURE_SLOW]);
+        let slow = PICTURE_MOVES | PICTURE_SLOW;
+        assert_eq!(long(42)[6..8], [252, PICTURE_MOVES]);
+        assert_eq!(long(43)[6..8], [129, slow]);
+        assert_eq!(long(50)[6..8], [150, slow]);
+        assert_eq!(long(85)[6..8], [255, slow]);
         assert_eq!(long(86), [OP_DONE]);
         // At another zoom it does not: the console does not zoom small
         // pictures.
@@ -15742,7 +15734,20 @@ mod tests {
             [
                 &[OP_PICTURE, 15, 0x80, 0, 160, 0, 241, 255, 100, 100, 100, 0][..],
                 &[OP_PICTURE, 14, 0x81, 0, 160, 0, 30, 0, 100, 100, 100, 100],
-                &[OP_PICTURE_MOVE, 14, 100, 100, 100, 0, 48, 0, 0, 0, 0, 0],
+                &[
+                    OP_PICTURE_MOVE,
+                    14,
+                    100,
+                    100,
+                    100,
+                    0,
+                    48,
+                    PICTURE_MOVES,
+                    160,
+                    0,
+                    30,
+                    0
+                ],
                 &off,
                 &[OP_RETURN],
             ]
@@ -15822,7 +15827,20 @@ mod tests {
             0,
             100,
         ];
-        moves.extend([OP_PICTURE_MOVE, 15, 100, 100, 100, 0, 30, 0, 0, 0, 0, 0]);
+        moves.extend([
+            OP_PICTURE_MOVE,
+            15,
+            100,
+            100,
+            100,
+            0,
+            30,
+            PICTURE_MOVES,
+            160,
+            0,
+            120,
+            0,
+        ]);
         assert!(
             body.windows(moves.len()).any(|w| w == moves),
             "{body:?} does not move both"
