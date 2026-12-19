@@ -47,20 +47,26 @@
 ; fade. Then the page ends the frame here, as `op_teleport` does, and goes on
 ; with the command after this one when the fade lets the game run again:
 ; that is RM2k's wait for the transition. Without a fade —the cut, or
-; nothing to do— it goes on right away.
+; nothing to do— it goes on right away. A parallel's waits for a box, as
+; `scene_waits` tells.
 .proc op_show_screen
+    jsr scene_waits::box
+    bne held
     jsl f:screen_show
 after:
     bcs wait
     jmp run_code::other
 wait:
     sty ev_cur
+held:
     rts
 .endproc
 
 ; After `op_show_screen`, so that `after` is already known: `ca65` does not
 ; resolve a scoped label forward.
 .proc op_erase_screen
+    jsr scene_waits::box
+    bne op_show_screen::held
     jsl f:screen_erase
     jmp op_show_screen::after
 .endproc

@@ -13,7 +13,7 @@ use crate::background::Converted;
 use crate::baking::{self, bakeable};
 use crate::decor::{self, Decoration};
 use crate::events::{
-    changes_graphic, collect_npcs, dressed_by_routes, events, follow_steps, Event,
+    changes_graphic, collect_npcs, dressed_by_routes, events, follow_facing, follow_steps, Event,
 };
 use crate::fail::{Bad, Result};
 use crate::game::Game;
@@ -3393,6 +3393,13 @@ fn convert_with(
             who.looks
         )));
     }
+    // The pages of who is turned, also if all they change is whether they
+    // fix the direction: not the ones that only animate in place.
+    follow_facing(&mut npcs0, &events, |e| {
+        who.movable.contains(&e) && !who.animates_still.contains(&e)
+            || who.turning.contains_key(&e)
+            || who.turners.contains(&e)
+    });
     let turning = &who.turning;
     let mut wanted: Vec<String> = leaders.iter().map(|k| k.0.clone()).collect();
     for npc in &npcs0 {

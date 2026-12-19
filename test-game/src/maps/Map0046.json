@@ -329,8 +329,8 @@
           "layer": "below",
           "event_commands": [
             {"code": "Wait", "parameters": [30]},
-            {"code": "ControlSwitches", "parameters": [0, 2044, 2044, 1]},
-            {"code": "Teleport", "parameters": [47, 10, 7]}
+            {"code": "Teleport", "parameters": [47, 10, 7]},
+            {"code": "ControlSwitches", "parameters": [0, 2044, 2044, 1]}
           ]
         }
       ]

@@ -595,14 +595,17 @@ same:
 .endproc
 .assert COMPAR_ENTRY = 7 && PAIR_BYTES = 8 && PAIR_LIST_BYTES = 8 && PAIR_COMMON = $80, error, "pick_answered finds the parallel's state with shifts"
 
-; The map changes: a parallel's choice or number closes, as a parallel's box
-; does in RM2k —`Game_Interpreter_Map::OnMapChange`—. From `clear_parallel`:
-; a map event's page is gone, and its code with it. A common event's stays; in
-; RM2k it goes on past the choice with no option run, and here it asks again,
-; on the new map: where the choice ends is not in its table.
+; The map changes: a parallel's box closes, a message, a choice or a number, as
+; in RM2k —`Game_Interpreter_Map::OnMapChange`—. From `clear_parallel`: a map
+; event's page is gone, and its code with it. A common event's stays, and goes
+; on past its message; past a choice RM2k goes on too, with no option run, and
+; here it asks again, on the new map: where the choice ends is not in its table.
+; Until 2026-12-19 the message stayed up over the new map.
 .proc pick_drop
 .a8
-    lda pick_active
+    lda f:msg_open
+    ora f:msg_state
+    ora pick_active
     beq none
     lda f:msg_owner
     cmp #$FF

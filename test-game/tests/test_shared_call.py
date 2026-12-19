@@ -8,9 +8,12 @@ is an `OP_CALL` to its body, which lives in the cartridge, and the page
 that called stays below in the call stack, with its pointer to the map's
 bytecode in the WRAM.
 
-With the choice open, a parallel page jumps to another map: the
+With the body still running, a parallel page jumps to another map: the
 parlour's clock, which the caller sets going before it calls, sends the
-hero to the back room, map 47. And the porter does the same the other way:
+hero to the back room, map 47. It is due three seconds in, with the choice
+open, and waits for it, as RM2k's does; the tape chosen, the body waits one
+more and the clock jumps then. (It turns its switch off after its `Teleport`:
+before, its page would be gone while it waits, in RM2k as here.) Until 2026-12-19 it jumped under the choice. And the porter does the same the other way:
 its page first jumps to the back room itself —so it is carried, the map's
 bytecode copied to `CODE_CARRY` before the new map's lands where it was—,
 calls the common there, and the back room's clock sends them back to the
@@ -19,8 +22,7 @@ second, and in both the map being carried is its own. The new map's
 bytecode lands where the bytecode of the page that called was, so
 `code_carry_before` has to move **the stack's frames too** to
 `CODE_CARRY`, not only the cursor on top —which is in the cartridge and
-does not move—. Once the tape is chosen, the common returns and the page
-has to go on: 2043, or 2046 for the porter, turned on.
+does not move—. Then the common returns and the page has to go on: 2043, or 2046 for the porter, turned on.
 
 Red, without looking at the stack's frames: the return reads the new
 map's bytecode, and the page's last switch is not turned on. These were A
@@ -66,15 +68,17 @@ def test_the_calling_page_goes_on_after_the_jump(core, case):
         % depth)
     assert carried(sess)[0] == already, (
         "before the jump the frame is at $%06X" % carried(sess)[1])
-    sess.until("the clock's jump", lambda: sess.map_() != before, 600)
+    sess.run(240)
+    assert sess.map_() == before and sess.byte("pick_active"), (
+        "the clock did not wait for the choice")
+    sess.press("a")
+    sess.until("the clock's jump", lambda: sess.map_() != before, 60)
     assert sess.map_() == jumped_to
-    sess.run(30)
-    assert sess.byte("pick_active"), "the jump closed the choice"
+    assert sess.byte("call_depth") == 1, "the common was over before the jump"
     moved, address = carried(sess)
     assert moved, (
         "the frame of the page that called did not move to CODE_CARRY: $%06X"
         % address)
-    sess.press("a")
     for _ in range(600):
         if not sess.running_a_page():
             break

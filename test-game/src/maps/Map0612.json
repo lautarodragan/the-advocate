@@ -1,0 +1,135 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Patient",
+      "x": 1,
+      "y": 1,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "below",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true
+            },
+            "switch_a_id": 2887
+          },
+          "move_type": "stationary",
+          "layer": "below",
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "Wait", "parameters": [30]},
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 15]},
+            {"code": "ControlVars", "parameters": [0, 3126, 3126, 0, 0, 1, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlVars", "parameters": [0, 3126, 3126, 0, 0, 2, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2887, 2887, 1]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Nurse",
+      "x": 2,
+      "y": 1,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "below",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true
+            },
+            "switch_a_id": 2888
+          },
+          "move_type": "stationary",
+          "layer": "below",
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ShowMessage", "string": "Next, please."},
+            {"code": "ControlVars", "parameters": [0, 3127, 3127, 0, 0, 1, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2888, 2888, 1]}
+          ]
+        },
+        {
+          "id": 3,
+          "condition": {
+            "flags": {
+              "switch_a": true
+            },
+            "switch_a_id": 2889
+          },
+          "move_type": "stationary",
+          "layer": "below",
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ShowMessage", "string": "One moment.\\|\\^"},
+            {"code": "ControlVars", "parameters": [0, 3127, 3127, 0, 0, 1, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2889, 2889, 1]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Bell: waits for A",
+      "x": 10,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same",
+          "trigger": "action",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 3126, 3126, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 3127, 3127, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2887, 2887, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2888, 2888, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Bell: closes by itself",
+      "x": 11,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same",
+          "trigger": "action",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 3126, 3126, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 3127, 3127, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2887, 2887, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2889, 2889, 0]}
+          ]
+        }
+      ]
+    }
+  ]
+}
