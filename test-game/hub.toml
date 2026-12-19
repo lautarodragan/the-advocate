@@ -538,6 +538,10 @@ to = [501, 10, 7, 1]
 [[guide.map]]
 label = "Detour"
 to = [530, 10, 7, 1]
+# Between the Cloud, the Curtain and the Quarrel.
+[[guide.map]]
+label = "Sundial"
+to = [531, 10, 7, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

@@ -1,0 +1,172 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Noon",
+      "x": 2,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2802},
+          "move_type": "stationary",
+          "layer": "same",
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlVars", "parameters": [0, 3041, 3041, 1, 0, 1, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlVars", "parameters": [0, 3042, 3042, 1, 0, 1, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Dusk",
+      "x": 3,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlVars", "parameters": [0, 3043, 3043, 1, 0, 1, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlVars", "parameters": [0, 3044, 3044, 1, 0, 1, 0]}
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2803},
+          "move_type": "stationary",
+          "layer": "same",
+          "trigger": "action",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Always",
+      "x": 4,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlVars", "parameters": [0, 3045, 3045, 1, 0, 1, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlVars", "parameters": [0, 3046, 3046, 1, 0, 1, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Cloud",
+      "x": 10,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same",
+          "trigger": "action",
+          "event_commands": [
+            {"code": "ControlSwitches", "parameters": [0, 2802, 2802, 2]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Curtain",
+      "x": 9,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same",
+          "trigger": "action",
+          "event_commands": [
+            {"code": "ControlSwitches", "parameters": [0, 2803, 2803, 2]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Quarrel",
+      "x": 11,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same",
+          "trigger": "action",
+          "event_commands": [
+            {"code": "ChangePartyMembers", "parameters": [0, 0, 7]},
+            {"code": "EnemyEncounter", "string": "", "parameters": [0, 10, 0, 0, 0, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Carpet",
+      "x": 9,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same",
+          "trigger": "action",
+          "event_commands": [
+            {"code": "Teleport", "parameters": [531, 10, 9]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Way out",
+      "x": 11,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same",
+          "trigger": "action",
+          "event_commands": [
+            {"code": "Teleport", "parameters": [530, 10, 12]}
+          ]
+        }
+      ]
+    }
+  ]
+}
