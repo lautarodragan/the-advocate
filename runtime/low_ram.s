@@ -259,12 +259,20 @@ row_addr_b: .res 2
 ; anything.
 ;
 ; `SUB_MAX` is also written in `rm2k-snes/convert/src/convert.rs`, which is the one
-; that can refuse to emit a map that does not fit. `test_substitution.py`
-; compares the two: here there is no way to report that it went over.
-SUB_MAX = 16
+; that says which maps can ask for more: here there is no way to report that
+; it went over, and the pairs past it are not set. A test beside it compares
+; the two.
+;
+; The table is in far RAM since 2026-12-19, and holds 32 where it held 16:
+; Unterwegs in Düsterburg has a cave that changes 22 blocks, and here a pair
+; costs four bytes of the room the console has least of.
+SUB_MAX = 32
 sub_n:      .res 2      ; how many pairs are set, **in bytes**
+.pushseg
+.segment "FARBSS"
 sub_key:    .res SUB_MAX * 2
 sub_value:  .res SUB_MAX * 2
+.popseg
 ; What `op_tile_sub` needs while it applies an instruction. It does not go in
 ; `temp`, which is four bytes and half the interpreter already uses.
 sub_remain: .res 1      ; pairs left in this instruction

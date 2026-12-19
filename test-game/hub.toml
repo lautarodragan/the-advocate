@@ -563,6 +563,10 @@ to = [531, 10, 7, 1]
 [[guide.map]]
 label = "Shuttle"
 to = [540, 10, 7, 3]
+# Twenty-four tiles, each changed for a plank and then for a stone, on arrival.
+[[guide.map]]
+label = "Mosaic"
+to = [560, 10, 11, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

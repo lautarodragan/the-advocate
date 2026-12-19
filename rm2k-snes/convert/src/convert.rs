@@ -56,9 +56,9 @@ use std::path::PathBuf;
 
 /// How many block pairs the ROM's substitution table holds at once. It is
 /// `SUB_MAX` in the runtime's `low_ram.s`, and it is written on both sides
-/// on purpose: the converter has to be able to refuse **before** emitting a
-/// map that does not fit. `test_substitutions.py` compares the two.
-pub const SUB_MAX: usize = 16;
+/// on purpose: the converter has to say which maps can ask for more, which
+/// the ROM cannot. A test below compares the two.
+pub const SUB_MAX: usize = 32;
 
 /// The commands of a test page, as written by hand: the command by its
 /// name or its number, and only the fields that say something.
@@ -1486,14 +1486,17 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             });
         }
         m.evcode = code;
-        // The ROM's substitution table has a fixed cap and **doesn't warn**
-        // if it goes over.
+        // The ROM's substitution table has a fixed cap, and a pair past it
+        // is not set: the map is whole but for those tiles.
         if m.sub_keys.len() > SUB_MAX {
-            crate::stop!(
-                "map {} substitutes {} distinct blocks and the RAM table carries {SUB_MAX}: see SUB_MAX",
+            let line = format!(
+                "  map {}: WARNING, its pages change {} distinct blocks and the ROM's table holds \
+                 {SUB_MAX} at once: with more than that changed, the rest stay as they were",
                 m.id,
                 m.sub_keys.len()
             );
+            outln!("{line}");
+            degradations.map(m.id as i64, "tiles-not-changed", &line, &[]);
         }
         // How many distinct events this map can end up sending walking: a
         // route that finds no room is discarded **without saying
@@ -2648,8 +2651,8 @@ mod tests {
     use rm2k_snes_events::answer::OwnRoute;
 
     /// The cap is written on both sides, and has to be: the ROM **cannot
-    /// warn** that it was exceeded, so the one that refuses a map that does
-    /// not fit is the converter. One cannot be generated from the other
+    /// warn** that it was exceeded, so the one that says which maps can is
+    /// the converter. One cannot be generated from the other
     /// —the BSS `.res` and the converter's cutoff share nothing—, so they
     /// are compared; and the table is two words per pair, keys and values in
     /// parallel arrays, which is how `cell_replaced` walks them.

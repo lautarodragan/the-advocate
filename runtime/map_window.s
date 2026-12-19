@@ -151,8 +151,10 @@ narrow:
 ; `passages_down`.
 ;
 ; It uses Y, which is free in all three callers: the two that build strips load
-; it right after with the block's offset, and `pass_of_ptr` too. X is not
-; touched, and there it does matter: it is the strip's slot.
+; it right after with the block's offset, and `pass_of_ptr` too. X comes back
+; as it was, and there it does matter: it is the strip's slot. The table is
+; outside bank 0 and the 65816 only reaches it with X, so X is saved while
+; there is something to look up.
 ;
 ; With no substitutions set —the 328 maps of today's game— it is four cycles
 ; and a branch, which is what it cost to put it on the hot path.
@@ -161,16 +163,20 @@ narrow:
 .i16
     ldy sub_n
     beq ready
+    phx
+    tyx
 seek:
-    dey
-    dey
-    cmp sub_key, y
+    dex
+    dex
+    cmp f:sub_key, x
     beq found
-    cpy #$0000
+    cpx #$0000
     bne seek
+    plx
     rts
 found:
-    lda sub_value, y
+    lda f:sub_value, x
+    plx
 ready:
     rts
 .endproc

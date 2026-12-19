@@ -52,16 +52,16 @@ other_pair:
 walk_sub:
     cpx sub_n
     beq add_sub
-    lda sub_key, x
+    lda f:sub_key, x
     cmp sub_of
     bne not_key
     inc sub_has
 not_key:
-    lda sub_value, x
+    lda f:sub_value, x
     cmp sub_of
     bne continues_sub
     lda sub_a
-    sta sub_value, x
+    sta f:sub_value, x
 continues_sub:
     inx
     inx
@@ -71,12 +71,12 @@ add_sub:
     bne other_pair              ; the key was already there, and the loop set its value
     lda sub_n
     cmp #(SUB_MAX * 2)
-    bcs other_pair              ; it does not fit. The converter refuses to emit
-    tax                         ; a map that could get here: see SUB_MAX
+    bcs other_pair              ; it does not fit and is not drawn: the converter
+    tax                         ; says which maps can get here, see SUB_MAX
     lda sub_of
-    sta sub_key, x
+    sta f:sub_key, x
     lda sub_a
-    sta sub_value, x
+    sta f:sub_value, x
     txa
     inc a
     inc a
