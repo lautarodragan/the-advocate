@@ -1,0 +1,267 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Doorkeeper",
+      "x": 1,
+      "y": 1,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "below",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true
+            },
+            "switch_a_id": 2886
+          },
+          "move_type": "stationary",
+          "layer": "below",
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "One at a time."},
+            {"code": "ControlVars", "parameters": [0, 3121, 3121, 0, 0, 1, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2886, 2886, 1]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Clerk",
+      "x": 2,
+      "y": 1,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "below",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "variable": true
+            },
+            "variable_id": 3120,
+            "variable_value": 1
+          },
+          "move_type": "stationary",
+          "layer": "below",
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "Teleport", "parameters": [4, 10, 7]},
+            {"code": "ControlVars", "parameters": [0, 3122, 3122, 0, 0, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 3120, 3120, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 3,
+          "condition": {
+            "flags": {
+              "variable": true
+            },
+            "variable_id": 3120,
+            "variable_value": 2
+          },
+          "move_type": "stationary",
+          "layer": "below",
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlVars", "parameters": [0, 3123, 3123, 0, 0, 4, 0]},
+            {"code": "ControlVars", "parameters": [0, 3124, 3124, 0, 0, 10, 0]},
+            {"code": "ControlVars", "parameters": [0, 3125, 3125, 0, 0, 7, 0]},
+            {"code": "RecallToLocation", "parameters": [3123, 3124, 3125]},
+            {"code": "ControlVars", "parameters": [0, 3122, 3122, 0, 0, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 3120, 3120, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 4,
+          "condition": {
+            "flags": {
+              "variable": true
+            },
+            "variable_id": 3120,
+            "variable_value": 3
+          },
+          "move_type": "stationary",
+          "layer": "below",
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "EnemyEncounter", "string": "", "parameters": [0, 4, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 3122, 3122, 0, 0, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 3120, 3120, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 5,
+          "condition": {
+            "flags": {
+              "variable": true
+            },
+            "variable_id": 3120,
+            "variable_value": 4
+          },
+          "move_type": "stationary",
+          "layer": "below",
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "OpenShop", "parameters": [0, 0, 0, 0, 290]},
+            {"code": "ControlVars", "parameters": [0, 3122, 3122, 0, 0, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 3120, 3120, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 6,
+          "condition": {
+            "flags": {
+              "variable": true
+            },
+            "variable_id": 3120,
+            "variable_value": 5
+          },
+          "move_type": "stationary",
+          "layer": "below",
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ShowInn", "string": "", "parameters": [0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 3122, 3122, 0, 0, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 3120, 3120, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 7,
+          "condition": {
+            "flags": {
+              "variable": true
+            },
+            "variable_id": 3120,
+            "variable_value": 6
+          },
+          "move_type": "stationary",
+          "layer": "below",
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ShowInn", "string": "", "parameters": [0, 5, 0]},
+            {"code": "ControlVars", "parameters": [0, 3122, 3122, 0, 0, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 3120, 3120, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 8,
+          "condition": {
+            "flags": {
+              "variable": true
+            },
+            "variable_id": 3120,
+            "variable_value": 7
+          },
+          "move_type": "stationary",
+          "layer": "below",
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "OpenSaveMenu"},
+            {"code": "ControlVars", "parameters": [0, 3122, 3122, 0, 0, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 3120, 3120, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 9,
+          "condition": {
+            "flags": {
+              "variable": true
+            },
+            "variable_id": 3120,
+            "variable_value": 8
+          },
+          "move_type": "stationary",
+          "layer": "below",
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "EnterHeroName", "parameters": [3, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 3122, 3122, 0, 0, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 3120, 3120, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 10,
+          "condition": {
+            "flags": {
+              "variable": true
+            },
+            "variable_id": 3120,
+            "variable_value": 9
+          },
+          "move_type": "stationary",
+          "layer": "below",
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "CallEvent", "parameters": [0, 24, 0]},
+            {"code": "ControlVars", "parameters": [0, 3122, 3122, 0, 0, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 3120, 3120, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 11,
+          "condition": {
+            "flags": {
+              "variable": true
+            },
+            "variable_id": 3120,
+            "variable_value": 10
+          },
+          "move_type": "stationary",
+          "layer": "below",
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "Teleport", "parameters": [4, 10, 7]},
+            {"code": "ShowMessage", "string": "Already gone."},
+            {"code": "ControlVars", "parameters": [0, 3122, 3122, 0, 0, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 3120, 3120, 0, 0, 0, 0]}
+          ]
+        },
+        {
+          "id": 12,
+          "condition": {
+            "flags": {
+              "variable": true
+            },
+            "variable_id": 3120,
+            "variable_value": 11
+          },
+          "move_type": "stationary",
+          "layer": "below",
+          "trigger": "parallel",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "EraseScreen", "parameters": [0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ShowScreen", "parameters": [0]},
+            {"code": "ControlVars", "parameters": [0, 3122, 3122, 0, 0, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 3120, 3120, 0, 0, 0, 0]}
+          ]
+        }
+      ]
+    }
+  ]
+}

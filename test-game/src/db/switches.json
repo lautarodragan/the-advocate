@@ -38,5 +38,6 @@
   {"id": 2882, "name": "Corporal is told"},
   {"id": 2883, "name": "Corporal is done"},
   {"id": 2884, "name": "Private is told"},
-  {"id": 2885, "name": "Private is done"}
+  {"id": 2885, "name": "Private is done"},
+  {"id": 2886, "name": "Doorkeeper speaks"}
 ]
