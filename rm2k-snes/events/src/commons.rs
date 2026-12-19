@@ -68,7 +68,7 @@ pub struct PictureSet {
 /// [`PictureSet`]s of the common events that run anywhere: `gather` is
 /// what one body shows, compiled as it will be —`paste` for a parallel
 /// one, whose calls are pasted—, or None if it does not compile. Not of
-/// those of `never_run`, whose switch nothing turns on: a set is its tiles
+/// those of `never_run`, which nothing can run: a set is its tiles
 /// in the cartridge, and A Blurred Line's menu that only an item nobody
 /// gives opens was 192 of them.
 pub fn picture_sets(
