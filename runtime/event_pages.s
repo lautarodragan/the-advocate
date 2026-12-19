@@ -570,11 +570,19 @@ next:
     jmp each_event
 .a16
 end16:
-no_pages:
     sep #$20
 .a8
-    lda #0
-    sta f:pages_again           ; every row has been set up again
+    ; And after a battle or a big picture, the poses it took: see `row_owed`.
+rows:
+    jsl f:row_owed
+    bcc no_rows
+    bmi turned
+    jsr upload_npc_pose
+    bra rows
+turned:
+    jsr turn_apply
+    bra rows
+no_rows:
     rts
 .endproc
 
@@ -1413,16 +1421,6 @@ has_row:
     sty npc_row
     lda pg_pose
     bmi with_graphic
-    ; The same page again, only because the poses were forgotten —a battle, a
-    ; big picture—: one that draws nothing leaves the row as it was. A route
-    ; may have dressed it (`change_graphic`), and RM2k does not set the page
-    ; up again when it comes back from a battle: in The Book of Three's
-    ; Gurgi scene, map 21, Gwydion and Gurgi are events with no graphic that
-    ; a route dresses before the fight, and they talk after it.
-    lda f:applied_again
-    beq :+
-    rts
-:
     lda #0                      ; the page draws nothing: hidden
     sta npc_buf + 14, y
     lda #$FF
@@ -1483,20 +1481,13 @@ priority_set:
     sta npc_buf + 7, y
 no_touch_tile:
     ; Drawn, at the page's transparency: 0, or 3 if it is translucent —bit 6
-    ; of its pose—, which is +14's 1 or 7: see `ev_transparency`. The same
-    ; page again, after a battle, keeps the level a route left.
-    lda f:applied_again
-    beq level
-    lda npc_buf + 14, y
-    bne level_kept
-level:
+    ; of its pose—, which is +14's 1 or 7: see `ev_transparency`.
     lda #1
     bit pg_pose
     bvc opaque
     lda #(1 + 2 * 3)
 opaque:
     sta npc_buf + 14, y
-level_kept:
     lda pg_pass
     sta npc_buf + 15, y
     cmp #$FF
@@ -2876,21 +2867,22 @@ page_by_key: .res 1
 ; rows, and on Vampires Dawn's map 28 the events erased or with no page,
 ; hidden again on every refresh, were a large part of what it cost—. What shows the
 ; row in between says so: a new page goes through `page_graphic`, a route's
-; `change_graphic` calls `page_shown`, and after `npc_poses_forget` every row
-; is hidden again as before. RM2k's `Game_Event::RefreshPage` does nothing
-; for an event whose page did not change, so this is nearer to it. When the rows' poses are
-; forgotten (`npc_poses_forget`) the next full refresh sets every row up
-; again too, the same page included, but `applied_again` tells `page_graphic`
-; it is the same: a walker's page has to upload its pose again, and a page
-; that draws nothing must not hide what a route dressed.
+; `change_graphic` calls `page_shown`. RM2k's `Game_Event::RefreshPage` does nothing
+; for an event whose page did not change, so this is nearer to it. Neither does
+; it after a battle or a big picture, whose poses go up again by the rows and
+; not by the pages: `row_owed`.
 .pushseg
 .segment "FARBSS"
 applied_page: .res EV_MAX * 2
-; Nonzero from `npc_poses_forget` to the end of the next `apply_pages`.
-pages_again: .res 1
-; Nonzero while `apply_pages` sets up an event's page that it already had,
-; because `pages_again` asked: what `page_applied` answered last.
-applied_again: .res 1
+; What `row_owed` is at: 0 nothing, 1 from `npc_poses_forget` until it starts,
+; 2 while it goes over the rows, and 3 if the queue had no room and the next
+; frame goes on.
+rows_owed: .res 1
+; The row it looks at next, in bytes, and the pose of the one before.
+rows_next: .res 2
+rows_pose: .res 1
+; In a row's +12, its pose, and not in VRAM: a battle or a big picture took it.
+POSE_OWED = $80
 .popseg
 
 ; In `FAR4` since 2026-12-06, when `page_hidden` left no room for it in
@@ -2898,8 +2890,7 @@ applied_again: .res 1
 .pushseg
 .segment "FAR4"
 ; The event in `rp_ev` gets the page at `page_ofs`: C=1 if it already had it
-; set up, and else it is noted and C=0. After `npc_poses_forget` the same page
-; is C=0 too, with `applied_again` set. Comes with the page's `pg_*`.
+; set up, and else it is noted and C=0. Comes with the page's `pg_*`.
 ; Clobbers A, X and `temp`.
 .proc page_applied
 .a8
@@ -2915,8 +2906,6 @@ applied_again: .res 1
     sta f:applied_page, x
     sep #$20
 .a8
-    lda #0
-    sta f:applied_again
     ; Its route slot, if it has one, takes the new page's speed: whether or
     ; not the page has a route, and under a forced one too. Until 2026-12-19
     ; only a page with a route of its own brought it.
@@ -2929,13 +2918,8 @@ applied_again: .res 1
     rtl
 .a16
 same:
-    sep #$20
+    sep #$20                    ; it does not touch C
 .a8
-    lda f:pages_again           ; neither touches C
-    sta f:applied_again
-    beq kept
-    clc                         ; set it up again
-kept:
     rtl
 .endproc
 
@@ -3024,13 +3008,123 @@ no_page:
     rtl
 .endproc
 
-; Every event's page is set up again on the next full refresh, the same one
-; too, with `applied_again` saying it is the same. Clobbers A.
-.proc applied_again_all
+; The next pose that a battle or a big picture took from the sprites, for
+; `apply_pages` to upload. C=1 with the row in `npc_row` and Y and its pose in
+; A, or, with N, the still row that has turned to the hero, for `turn_apply`;
+; C=0 when there is none left.
+;
+; The bank that comes back is the converter's: each slot with the pose its
+; page has as the map loads. It is right for a still row, which shows that
+; slot or another one, but for the one turning to the hero, whose slot is the
+; map's turn one: it goes first. The rows that walk show in theirs what their
+; page, a route or the hero left, which is the pose `npc_poses_forget` marked
+; in +12. One that steps in place is `animate_still`'s, and one with a route
+; slot asks for its pose by itself, the same one.
+;
+; By the rows, and nothing else of them is touched, because RM2k sets a page up
+; only when it changes. Until 2026-12-19 every page was set up again, the same
+; one too: who a route's command 34 had dressed came back in its page's
+; clothes, or came back at all if the route had undressed it; and a row whose
+; pages the refresh does not look at was left with the bank's: who turned to
+; the hero to start the battle had somebody else's drawing until its page
+; ended.
+;
+; The queue may have no room for all: the one that did not go up is marked
+; again, and waits with the rest for the next frame, which refreshes too. X is
+; lost.
+.proc row_owed
 .a8
 .i16
-    lda #1
-    sta f:pages_again
+    lda f:rows_owed
+    beq none                    ; almost every refresh
+    cmp #2
+    beq going_on
+    lda #2
+    sta f:rows_owed             ; keeps C: whether it was 3
+    bcs seek
+    rep #$20
+.a16
+    lda #$0000
+    sta f:rows_next
+    sep #$20
+.a8
+    lda f:TURN_EV
+    cmp #$FF
+    beq seek
+    jsl f:event_npc_far
+    cpy #$FFFF
+    beq seek
+    lda npc_buf + 9, y
+    cmp #NPC_STILL
+    bne seek                    ; it walks: below, with the rest
+    sec
+    lda #$FF
+    rtl
+going_on:
+    ; The last one, if it did not go up. There is none after the turned one,
+    ; and `turn_apply` gives the turn up by itself.
+    rep #$20
+.a16
+    lda f:rows_next
+    beq seek16
+    tay
+    sep #$20
+.a8
+    lda npc_buf + 12 - NPC_STRIDE, y
+    cmp #$FF
+    bne seek
+    lda f:rows_pose
+    ora #POSE_OWED
+    sta npc_buf + 12 - NPC_STRIDE, y
+    rep #$20
+.a16
+    tya
+    sec
+    sbc #NPC_STRIDE
+    sta f:rows_next
+    sep #$20
+.a8
+    lda #3
+    sta f:rows_owed
+    sta refresh_frame
+none:
+    clc
+    rtl
+seek16:
+    sep #$20
+.a8
+seek:
+    rep #$20
+.a16
+    lda f:rows_next
+    tay
+    cmp npc_total
+    bcs over
+    adc #NPC_STRIDE             ; C=0
+    sta f:rows_next
+    sep #$20
+.a8
+    lda npc_buf + 12, y
+    bpl seek                    ; nobody took its pose
+    cmp #$FF
+    beq seek                    ; or somebody is asking for another
+    lda npc_buf + 14, y
+    beq seek                    ; hidden: what shows it uploads one
+    lda npc_buf + 13, y
+    bmi seek                    ; it steps in place
+    sty npc_row
+    sec
+    lda npc_buf + 12, y
+    and #<~POSE_OWED
+    sta f:rows_pose
+    rtl
+over:
+.a16
+    sep #$20
+.a8
+    lda #0
+    sta f:rows_owed
+    clc
     rtl
 .endproc
 
@@ -3056,12 +3150,8 @@ APPLIED_HIDDEN = $FFFE          ; not a page: those are below the sentinels of `
     rtl
 .a16
 again:
-    sep #$20
+    sep #$20                    ; it does not touch C
 .a8
-    lda f:pages_again           ; neither touches C
-    beq kept
-    clc                         ; the poses were forgotten: hidden again
-kept:
     rtl
 .endproc
 
