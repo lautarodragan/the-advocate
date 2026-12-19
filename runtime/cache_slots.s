@@ -593,7 +593,10 @@ own:
 .a8
     lda npc_buf + 12, x
     cmp #$FF
-    bne with_pose
+    beq unknown
+    and #<~POSE_OWED
+    bra with_pose
+unknown:
     lda npc_buf + 10, x
     sta temp
     asl a
@@ -729,7 +732,7 @@ none:
 ; cache's still poses, which are sorted: a character's twelve go together,
 ; so the new key is the old one moved by as much as the pose moves. The old
 ; pose is read from the key's entry, `(k * 12 + pose) * 3`, and not from
-; +12, which a bank reloaded after a battle leaves at $FF. Zounds' map 96:
+; +12, which a full queue leaves at $FF. Zounds' map 96:
 ; fifty-six floor switches that turn when pressed, two poses for all of
 ; them instead of a slot each.
 ;

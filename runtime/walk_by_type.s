@@ -244,10 +244,11 @@ fits:
     cmp #WALK_RANDOM
     bne any
     jsr random_wait
-    rtl
+    bra waits
 any:
     jsr step_wait
-    rtl
+waits:
+    jml f:walk_gives            ; in `FAR4`, and it returns from there
 .endproc
 
 ; The decision of slot X, whose command `walk_kind` already has, with the
@@ -576,7 +577,12 @@ yes:
 ; villager bitten, whose dead page does not walk—, and if there is none, the
 ; slot of a walker out of sight that stands between two steps. That one
 ; stays where it is, facing where it faced, until it comes into sight and
-; takes one back. RM2k walks them all; out of sight what changes is only
+; takes one back. If they are all in the middle of a step, the one in sight
+; goes on asking on the next frames, and the first of them stands for one when
+; its step ends: at frequency 8 there is no wait between steps, and until
+; 2026-12-19 one like that kept its slot as long as it had room to walk, ten
+; cells out of sight and for some 650 frames on the test game's flight. RM2k
+; walks them all; out of sight what changes is only
 ; where one is found again. See "What walking by a movement type does not
 ; model" in the book.
 
@@ -584,6 +590,9 @@ yes:
 .segment "FARBSS"
 walk_scan:   .res 2         ; the last event looked at
 walk_left:   .res 1         ; how many are left this frame
+; The walker out of sight whose slot is asked for and that is in the middle of
+; a step, or $FF: it stands for a frame when the step ends.
+walk_giver:  .res 1
 .popseg
 
 ; `in_sight` for the code below, which is in another bank.
@@ -610,6 +619,8 @@ WALK_SCAN = 4
 .proc walk_rotate
 .a8
 .i16
+    lda #$FF
+    sta f:walk_giver
     lda route_ev_cap
     cmp #ROUTE_EV_MAX - WALK_RESERVE
     bcs full
@@ -681,7 +692,7 @@ each:
     bne found
     jsr walk_victim
     cpx #$FFFF
-    beq none                    ; every walker is in sight: it waits
+    beq asks
 found:
     sec
     rtl
@@ -697,8 +708,42 @@ next:
 none:
     clc
     rtl
+asks:
+    ; Every walker is in sight, and it waits its turn again; or one that is not
+    ; is in the middle of a step, and it is the first one looked at next frame.
+    lda f:walk_giver
+    cmp #$FF
+    beq none
+    rep #$20
+.a16
+    lda rp_ev
+    dec a
+    sta f:walk_scan
+    sep #$20
+.a8
+    clc
+    rtl
 .endproc
 .assert EV_STRIDE = 4, error, "walk_rotate multiplies by EV_STRIDE with two asl"
+
+; The wait in A after slot X's step, from `walk_after_step`. With none it would
+; start the next step now: if its slot is asked for, it stands for a frame
+; first, and `walk_rotate` finds it. See `walk_giver`. Keeps X.
+.proc walk_gives
+.a8
+.i16
+    cmp #0
+    bne ready
+    lda route_ev + 0, x
+    cmp f:walk_giver
+    beq gives
+    lda #0
+ready:
+    rtl
+gives:
+    lda #1
+    rtl
+.endproc
 
 ; Whether the event in `rp_ev` has a slot: the carry. Clobbers X and `temp`.
 .proc walk_has_slot
@@ -778,8 +823,9 @@ found:
 .endproc
 
 ; A slot whose page walks by a type, standing between two steps —no step,
-; no jump— with its event out of sight: X, or $FFFF. One with a forced
-; route on it is not its page's, and is left alone.
+; no jump— with its event out of sight: X, or $FFFF, and then `walk_giver` is
+; the first that is in the middle of a step, if there is one. One with a
+; forced route on it is not its page's, and is left alone.
 .proc walk_victim
 .a8
 .i16
@@ -791,9 +837,6 @@ seek:
     lda route_ev + 18, x
     and #$01                    ; its page's own route
     beq next
-    lda route_ev + 7, x
-    ora route_ev + 13, x
-    bne next                    ; mid-step or mid-jump
     rep #$20
 .a16
     lda route_ev + 20, x
@@ -819,7 +862,15 @@ seek:
     sep #$20
 .a8
     jsl f:in_sight_far + FAST   ; keeps X
-    bcc found
+    bcs next
+    lda route_ev + 7, x
+    ora route_ev + 13, x
+    beq found
+    lda f:walk_giver            ; mid-step
+    cmp #$FF
+    bne next
+    lda route_ev + 0, x
+    sta f:walk_giver
 next:
     rep #$20
 .a16

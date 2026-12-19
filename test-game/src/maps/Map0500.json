@@ -1,0 +1,146 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Quickens",
+      "x": 3,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "move_speed": 2,
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2770},
+          "character_name": "People1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "move_speed": 4,
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Slows",
+      "x": 3,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "move_type": "stationary",
+          "move_speed": 5,
+          "layer": "same",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2770},
+          "character_name": "People1",
+          "character_index": 2,
+          "move_type": "stationary",
+          "move_speed": 3,
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Unseen",
+      "x": 3,
+      "y": 4,
+      "pages": [{"id": 1, "move_type": "stationary", "move_speed": 5, "layer": "same", "event_commands": []}]
+    },
+    {
+      "id": 4,
+      "name": "Steady",
+      "x": 3,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "move_type": "stationary",
+          "move_speed": 3,
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Whistle",
+      "x": 10,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "trigger": "action",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [{"code": "ControlSwitches", "parameters": [0, 2770, 2770, 2]}]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Order",
+      "x": 11,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "trigger": "action",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 1, 1, 1, 1]},
+            {"code": "MoveEvent", "parameters": [2, 8, 0, 0, 1, 1, 1, 1]},
+            {"code": "MoveEvent", "parameters": [3, 8, 0, 0, 1, 1, 1, 1]},
+            {"code": "MoveEvent", "parameters": [4, 8, 0, 0, 28, 1, 1, 1, 1]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Recall",
+      "x": 9,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "trigger": "action",
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 3, 3, 3, 3]},
+            {"code": "MoveEvent", "parameters": [2, 8, 0, 0, 3, 3, 3, 3]},
+            {"code": "MoveEvent", "parameters": [3, 8, 0, 0, 3, 3, 3, 3]},
+            {"code": "MoveEvent", "parameters": [4, 8, 0, 0, 3, 3, 3, 3]}
+          ]
+        }
+      ]
+    }
+  ]
+}
