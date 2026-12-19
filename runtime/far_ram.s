@@ -1051,7 +1051,7 @@ PIC_X:      .res 2 * PIC_SLOTS      ; the corner, words
 PIC_Y:      .res 2 * PIC_SLOTS
 PIC_TRANS:  .res PIC_SLOTS
 PIC_FLAGS:  .res PIC_SLOTS          ; PIC_BY_VARIABLE, PIC_MAP_FIXED, PIC_SCREEN
-PIC_PAL:    .res PIC_SLOTS          ; its sprite palette from the top: 0 is 7; PIC_BEHIND
+PIC_PAL:    .res PIC_SLOTS          ; its sprite palette from the top: 0 is 7; PIC_BEHIND, PIC_MASK
 PIC_TONE:   .res 3 * PIC_SLOTS      ; r, g, b
 ; The ramps. `PIC_R_STEPS` at zero is no ramp.
 PIC_R_STEP:  .res PIC_SLOTS
@@ -1065,6 +1065,13 @@ PIC_R_RY:    .res PIC_SLOTS         ; every so many frames
 PIC_R_AX:    .res PIC_SLOTS         ; how much of it has gathered
 PIC_R_AY:    .res PIC_SLOTS
 PIC_R_SIGN:  .res PIC_SLOTS         ; which way that pixel goes: bit 0 x, bit 1 y
+; What the moves of one that goes with the map are measured from: the centre
+; its `ShowPicture` gave, on RM2k's screen, and the corner it is going to, in
+; the map's pixels. See `pic_move_with_map`.
+PIC_SHOWN_X: .res 2 * PIC_SLOTS
+PIC_SHOWN_Y: .res 2 * PIC_SLOTS
+PIC_TO_X:    .res 2 * PIC_SLOTS
+PIC_TO_Y:    .res 2 * PIC_SLOTS
 ; The palettes waiting for the vblank, one byte each, from the top.
 PIC_PAL_PENDING: .res 8
 ; The big picture's ramp —see below—: the one it moves, PIC_NONE or
@@ -1090,6 +1097,8 @@ PIC_MOVES       = $80
 ; characters' priority, not at 3. See `PICTURE_BEHIND` in rm2k-snes-mapdata
 ; and the top of picture_far.s.
 PIC_BEHIND      = $10
+; Or behind the map itself, at priority 0: see `PICTURE_MASK` there.
+PIC_MASK        = $18
 ; And its palette is a character's, whose free entries its colours went
 ; into: showing it writes no palette, the map's already has them. See
 ; `PICTURE_LENT` in rm2k-snes-mapdata and `pic_lent_raw` in picture_far.s.

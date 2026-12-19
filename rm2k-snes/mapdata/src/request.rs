@@ -379,6 +379,10 @@ pub struct PictureImage {
     pub palette_index: i64,
     #[serde(default)]
     pub behind_map: bool,
+    /// Whether it goes behind the map, and so only hides the objects it is
+    /// in front of: see `PICTURE_MASK`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mask: bool,
     /// For one shown as a band of BG2 —`band.s` in the runtime—, the
     /// screen's first row it takes and how many: its objects are then its
     /// cells, each the screen's column and row and the word BG2 shows

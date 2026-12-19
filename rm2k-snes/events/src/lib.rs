@@ -249,6 +249,11 @@ fn pictures_of(entries: &[request::Picture], whose: &str) -> Result<Pictures> {
                     half,
                 });
             }
+            request::Place::Map { .. } => {
+                pictures
+                    .in_the_map
+                    .insert((key.number, key.name.to_lowercase()));
+            }
             request::Place::Sprite { slot, .. } => {
                 // See `Pictures::with_map` and `Pictures::screen_on_map`.
                 if e.key.with_map {
