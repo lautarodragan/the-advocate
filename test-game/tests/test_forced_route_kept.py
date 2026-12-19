@@ -1,10 +1,15 @@
-"""A page that comes under a forced route leaves the route walking.
+"""A page that comes under a forced route leaves the route walking, and what
+walks by its page afterwards goes at the speed the route left.
 
 RM2k's `Game_Event::SetupFromPage` does not touch a move route in progress:
 the forced one ends, and only then the page's own walks, from its start. What
 the page does bring at once is its speed and its frequency. Until 2026-12-19
 a page with a route of its own wrote it over the forced one, which was lost
 halfway, and the `ProceedWithMovement` behind it went on early.
+
+And when the forced route ends, `CancelMoveRoute` puts back the page's
+frequency and not its speed: what the route's own 28 and 29 did stays until
+another page comes.
 
 The detour, map 530. The Order, on the hero's right, sends four people six
 cells across, turns 2800 over half a second later, with
@@ -17,14 +22,15 @@ cells across, turns 2800 over half a second later, with
   tick as its route and before it: RM2k sets the page up first, so the route
   goes at its own frequency.
 
-The Nudge, on his left, sends Strayer one cell, and the Whistle, in front of
-him, turns 2800 over.
+The Nudge, on his left, sends Strayer one cell; the Whistle, in front of him,
+turns 2800 over; and the Spur, behind him, speeds up *Sprinter*, who walks up
+and down at 2, and at 3 with 2800.
 """
 
 from play import INSIST, boot, go_to
 
 DETOUR = 530
-STRAYER, WAITER, SLOWED, FOREWARNED = range(4)
+STRAYER, WAITER, SLOWED, FOREWARNED, SPRINTER = range(5)
 SENT = {STRAYER: 1, WAITER: -1, SLOWED: 1, FOREWARNED: -1}
 CELLS = 6
 CHANGES = 2800
@@ -141,3 +147,40 @@ def test_a_route_that_ended_gives_way_at_once(core):
     sess.run(60)
     whistle(sess)
     sess.until("its page's walk", lambda: sess.event(STRAYER) == (x + 1, y + 1), 60)
+
+
+def rhythm(sess, steps=3):
+    """The ticks from a cell to the next of Sprinter's own walk, without the
+    wait at each end of its column."""
+    x, y = sess.event(SPRINTER)
+    walk, way, ticks = [], 0, []
+    for _ in range(600):
+        sess.run(1)
+        here = sess.event(SPRINTER)
+        if here == (x, y):
+            continue
+        assert here[0] == x, "it is not its own walk: from %s to %s" % ((x, y), here)
+        went, y = here[1] - y, here[1]
+        if went == way:
+            ticks.append(sess.tick - walk[-1])
+        walk.append(sess.tick)
+        way = went
+        if len(ticks) == steps:
+            return ticks
+    raise AssertionError("Sprinter does not walk: %s" % ticks)
+
+
+def test_the_page_s_walk_keeps_the_route_s_speed(core):
+    """Two 28 and two steps, and then the page's walk at 4 and not at 2;
+    and a new page brings its own speed."""
+    sess = arrive(core)
+    assert rhythm(sess) == [a_cell(2)] * 3
+    x, _ = sess.event(SPRINTER)
+    press(sess, "down", lambda: sess.byte("route_freq_op") == 8)
+    sess.until("the route's first step", lambda: sess.event(SPRINTER)[0] == x + 1, 80)
+    sess.until("and its second", lambda: sess.event(SPRINTER)[0] == x, 40)
+    sess.run(a_cell(4))
+    assert rhythm(sess) == [a_cell(4)] * 3
+    whistle(sess)
+    sess.run(a_cell(4) + a_cell(3))
+    assert rhythm(sess) == [a_cell(3)] * 3
