@@ -2895,7 +2895,10 @@ fn cut_for_map(
     let table = shown
         .into_iter()
         .map(|s| Picture {
-            key: s.key,
+            key: Key {
+                band: s.band.is_some(),
+                ..s.key
+            },
             place: Place::Sprite {
                 slot: s.slot,
                 palette: Some(s.palette),

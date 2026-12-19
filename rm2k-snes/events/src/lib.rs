@@ -36,6 +36,7 @@ pub mod registry;
 pub mod request;
 pub mod route;
 pub mod stage;
+pub mod transparencies;
 pub mod troops;
 pub mod windows;
 pub mod zooms;
@@ -261,6 +262,9 @@ fn pictures_of(entries: &[request::Picture], whose: &str) -> Result<Pictures> {
                 }
                 if e.key.screen_on_map {
                     pictures.screen_on_map.push(pictures.table.len() as u8);
+                }
+                if e.key.band {
+                    pictures.bands.push(pictures.table.len() as u8);
                 }
                 pictures.table.push((key, slot));
             }

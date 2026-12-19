@@ -22,6 +22,7 @@ use crate::registry::{
     ROUTE_GFX_MAX,
 };
 use crate::route;
+use crate::transparencies::Plane;
 use rm2k_rules::leftovers::{Leftover, Leftovers};
 use rm2k_rules::whereabouts::{Line, Place, UpByMap};
 use rm2k_snes_battle::encounters;
@@ -1483,6 +1484,11 @@ fn page(
     // [`big_fade_outs`].
     let fade_outs = big_fade_outs(commands, ctx.pictures.as_deref());
     let mut faded_big: BTreeSet<usize> = BTreeSet::new();
+    // What the report says of the small pictures' transparencies: where each
+    // move starts from, and the shows that put one up. Nothing compiled
+    // looks at it. See [`crate::transparencies`].
+    let starts = crate::transparencies::starts(ctx.game, commands);
+    let mut small_shows: BTreeMap<usize, Plane> = BTreeMap::new();
     // The `ShowPicture`s a `ShowWindow` stands in for: the window is shown
     // by its comment, and the picture is RPG_RT's. See [`crate::windows`].
     let by_window: BTreeSet<usize> = crate::windows::replaced_pictures(commands)
@@ -2126,6 +2132,26 @@ fn page(
             piece = compile_number(ctx, None, &[], cmd)?;
         } else {
             let p = compile_command(ctx, cmd, &extra, map_events.as_ref())?;
+            if matches!(cmd.code, SHOW_PICTURE | MOVE_PICTURE) {
+                let start = starts.get(&i);
+                // What a move moves is what the page's show put up; if it
+                // was not the page's, what the map has under that number.
+                let plane = match start.and_then(|g| g.shown()) {
+                    Some(at) => small_shows.get(&at).copied(),
+                    None => Plane::of(cmd, ctx.pictures.as_deref()),
+                }
+                .filter(|_| crate::transparencies::small(&p));
+                if let (SHOW_PICTURE, Some(plane)) = (cmd.code, plane) {
+                    small_shows.insert(i, plane);
+                }
+                let lost = plane.map(|plane| crate::transparencies::lost(cmd, plane, start));
+                for (kind, text, name) in lost.into_iter().flatten() {
+                    match name {
+                        Some(name) => ctx.losses.lose_about(Some(cmd.code), kind, text, &name),
+                        None => ctx.lose(cmd, kind, text),
+                    }
+                }
+            }
             if let Some(to) = followed.recalled[i] {
                 note_recalled(ctx, to);
             }
@@ -13382,6 +13408,7 @@ mod tests {
             own_big: BTreeSet::new(),
             with_map: with_map.to_vec(),
             screen_on_map: screen_on_map.to_vec(),
+            bands: Vec::new(),
             in_the_map: BTreeSet::new(),
             veil,
             pieces: Vec::new(),
@@ -13832,6 +13859,7 @@ mod tests {
             own_big: BTreeSet::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
+            bands: Vec::new(),
             in_the_map: BTreeSet::new(),
             veil: None,
             pieces: Vec::new(),
@@ -16028,6 +16056,79 @@ mod tests {
         assert_eq!(compiled(Pictures::default()), [OP_CALL, 0, OP_DONE]);
     }
 
+    /// A map's small picture, `Rec`, number 1, and its big one, `Sunset`,
+    /// number 2, shown at 30 and faded out, 2 after 1: the report says the
+    /// small one's two commands. Number 1 is also a
+    /// big picture's, `Night`, shown last: its fade compiles for `Rec` too,
+    /// and is not listed. The bytecode is the same either way: the report
+    /// only reads it.
+    #[test]
+    fn a_small_picture_s_transparencies_are_reported_and_a_big_one_s_are_not() {
+        use crate::messages::{Messages, Window};
+        use crate::transparencies::{FADE, ROUNDED};
+        let show = |n: i32, name: &str| {
+            let p = [n, 0, 160, 120, 0, 100, 30, 0, 100, 100, 100, 100, 0, 0];
+            cmd(SHOW_PICTURE, &p, name)
+        };
+        let fade = |n: i32| {
+            let p = [
+                n, 0, 160, 120, 0, 100, 100, 0, 100, 100, 100, 100, 0, 0, 10, 1,
+            ];
+            cmd(MOVE_PICTURE, &p, "")
+        };
+        let big = |c: &Command, image| BigPicture {
+            key: picture_key(c).unwrap(),
+            image,
+            center: (160, 120),
+            texture: false,
+        };
+        let (rec, sunset, night) = (show(1, "Rec"), show(2, "Sunset"), show(1, "Night"));
+        let mut pictures = Pictures {
+            table: vec![(picture_key(&rec).unwrap(), 0)],
+            big: vec![big(&sunset, 0), big(&night, 1)],
+            ..Pictures::default()
+        };
+        let (game, indices) = (Game::default(), Indices::default());
+        let sound = SoundSettings::default();
+        let mut messages = Messages::new(1, Window::columns(39, 4));
+        let mut ctx = Ctx {
+            game: &game,
+            indices: &indices,
+            sound: &sound,
+            map_index: &|_| None,
+            messages: Some(&mut messages),
+            songs: None,
+            graphics: None,
+            pictures: Some(&mut pictures),
+            troops: None,
+            commons: None,
+            shared: None,
+            losses: Losses::default(),
+            face: None,
+            landings: None,
+            jump: None,
+            decision_key: DecisionKey::Unknown,
+        };
+        ctx.losses.enter(Origin::Common(1));
+        let page = [rec, fade(1), sunset, fade(2), night, fade(1)];
+        let code = compile_page(&mut ctx, &page, None, 0, 0).unwrap().unwrap();
+        let moved = |op| instructions(&code).filter(|&at| code[at] == op).count();
+        assert_eq!((moved(OP_PICTURE_MOVE), moved(OP_BIG_MOVE)), (2, 3));
+        let found: Vec<_> = ctx
+            .losses
+            .found
+            .iter()
+            .map(|l| (l.path[0].1, l.kind, l.subject.as_deref()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (Some(0), ROUNDED, Some("Rec")),
+                (Some(1), FADE, Some("Rec")),
+            ]
+        );
+    }
+
     /// Two common events that call each other, and one shows a picture of
     /// the map: pasted `CALL_MAX` levels, and from there a call to the
     /// shared body, which goes on as deep as the console's stack. Until
@@ -16597,6 +16698,7 @@ mod tests {
             own_big: BTreeSet::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
+            bands: Vec::new(),
             in_the_map: BTreeSet::new(),
             veil: None,
             pieces: Vec::new(),
