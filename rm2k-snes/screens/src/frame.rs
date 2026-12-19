@@ -143,14 +143,14 @@ pub fn covered(frame: &Picture) -> Result<Covered> {
 mod tests {
     use super::*;
 
-    /// A frame like Ib's: from column 80 to 316, a corner of three pixels,
-    /// an edge whose columns repeat every two, black inside.
+    /// A frame like Ib's: from column 80 to the screen's edge, a corner of
+    /// three pixels, an edge whose columns repeat every two, black inside.
     fn box_at_80() -> Picture {
         let mut p = Picture::transparent(RM2K_WIDTH, WINDOW_HEIGHT);
         for y in 18..77 {
-            for x in 80..316 {
-                let edge = !(83..313).contains(&x) || !(21..74).contains(&y);
-                let corner = !(83..313).contains(&x) && !(21..74).contains(&y);
+            for x in 80..320 {
+                let edge = !(83..317).contains(&x) || !(21..74).contains(&y);
+                let corner = !(83..317).contains(&x) && !(21..74).contains(&y);
                 let c = match (corner, edge) {
                     (true, _) => [200, 200, 255, 255],
                     (_, true) => [if x % 2 == 0 { 160 } else { 120 }, 80, 0, 255],
@@ -171,14 +171,14 @@ mod tests {
         let window = fitted(&whole).unwrap();
         assert_eq!((window.width, window.height), (256, 80));
         let c = covered(&window).unwrap();
-        assert_eq!((c.left, c.right, c.top, c.rows), (64, 252, 18, 59));
+        assert_eq!((c.left, c.right, c.top, c.rows), (64, 255, 18, 59));
         for y in 0..80 {
             for x in 0..40 {
                 assert_eq!(window.get(64 + x, y), whole.get(80 + x, y));
-                assert_eq!(window.get(252 - x, y), whole.get(315 - x, y));
+                assert_eq!(window.get(255 - x, y), whole.get(319 - x, y));
             }
             // The edge goes on repeating across the cut.
-            for x in 68..248 {
+            for x in 68..250 {
                 assert_eq!(window.get(x, y), window.get(x + 2, y), "({x}, {y})");
             }
         }
