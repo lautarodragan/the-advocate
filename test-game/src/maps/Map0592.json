@@ -1,0 +1,122 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Crate",
+      "x": 4,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 6,
+          "move_type": "stationary",
+          "layer": "same",
+          "move_speed": 3,
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Chest",
+      "x": 4,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 6,
+          "move_type": "stationary",
+          "layer": "same",
+          "move_speed": 3,
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2862},
+          "character_name": "Object1",
+          "character_index": 7,
+          "move_type": "stationary",
+          "layer": "same",
+          "move_speed": 3,
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Coffer",
+      "x": 4,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 6,
+          "move_type": "stationary",
+          "layer": "same",
+          "move_speed": 3,
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2862},
+          "character_name": "Object1",
+          "character_index": 7,
+          "move_type": "stationary",
+          "layer": "same",
+          "move_speed": 3,
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Trunk",
+      "x": 9,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 6,
+          "move_type": "stationary",
+          "layer": "same",
+          "move_speed": 3,
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Box",
+      "x": 9,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 6,
+          "move_type": "stationary",
+          "layer": "same",
+          "move_speed": 3,
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2862},
+          "character_name": "Object1",
+          "character_index": 7,
+          "move_type": "stationary",
+          "layer": "same",
+          "move_speed": 3,
+          "event_commands": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Ferry",
+      "x": 11,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same",
+          "trigger": "action",
+          "event_commands": [
+            {"code": "Teleport", "parameters": [591, 11, 7, 0]},
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 1, 1, 1]},
+            {"code": "MoveEvent", "parameters": [2, 8, 0, 0, 12, 23, 13]},
+            {"code": "MoveEvent", "parameters": [3, 8, 0, 0, 34, 7, 80, 101, 111, 112, 108, 101, 51, 2, 1, 1]},
+            {"code": "MoveEvent", "parameters": [4, 8, 0, 0, 34, 7, 80, 101, 111, 112, 108, 101, 51, 3, 1]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlSwitches", "parameters": [0, 2860, 2860, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Barge",
+      "x": 9,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same",
+          "trigger": "action",
+          "event_commands": [
+            {"code": "Teleport", "parameters": [592, 11, 7, 0]},
+            {"code": "MoveEvent", "parameters": [1, 8, 0, 0, 1, 1]},
+            {"code": "MoveEvent", "parameters": [2, 8, 0, 0, 13]},
+            {"code": "MoveEvent", "parameters": [3, 8, 0, 0, 1, 1]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlSwitches", "parameters": [0, 2861, 2861, 0]}
+          ]
+        }
+      ]
+    }
+  ]
+}

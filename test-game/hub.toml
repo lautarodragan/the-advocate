@@ -591,6 +591,17 @@ to = [570, 10, 7, 1]
 [[guide.map]]
 label = "Tollgate"
 to = [571, 10, 7, 1]
+# Between the Ferry and the Barge. The jetty and the quay are seen moving only
+# from here: on their own, nobody there sends anybody.
+[[guide.map]]
+label = "Slip"
+to = [590, 10, 7, 1]
+[[guide.map]]
+label = "Jetty"
+to = [591, 11, 7, 1]
+[[guide.map]]
+label = "Quay"
+to = [592, 11, 7, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

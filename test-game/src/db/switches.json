@@ -26,5 +26,8 @@
   {"id": 2841, "name": "Kite is up"},
   {"id": 2842, "name": "Toll is asked"},
   {"id": 2843, "name": "Toll is paid"},
-  {"id": 2844, "name": "All are across"}
+  {"id": 2844, "name": "All are across"},
+  {"id": 2860, "name": "Ferry has landed"},
+  {"id": 2861, "name": "Barge has landed"},
+  {"id": 2862, "name": "Quay changes"}
 ]

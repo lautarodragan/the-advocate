@@ -1,0 +1,109 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Porter",
+      "x": 4,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same",
+          "move_speed": 3,
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Gate",
+      "x": 4,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People2",
+          "character_index": 0,
+          "animation_type": "fixed_graphic",
+          "move_type": "stationary",
+          "layer": "same",
+          "move_speed": 3,
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Stowaway",
+      "x": 4,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "move_speed": 3,
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Mummer",
+      "x": 4,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People2",
+          "character_index": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "move_speed": 3,
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Twin",
+      "x": 9,
+      "y": 3,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same",
+          "move_speed": 3,
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Post",
+      "x": 9,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People2",
+          "character_index": 0,
+          "animation_type": "fixed_graphic",
+          "move_type": "stationary",
+          "layer": "same",
+          "move_speed": 3,
+          "event_commands": []
+        }
+      ]
+    }
+  ]
+}
