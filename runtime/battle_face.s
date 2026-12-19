@@ -16,9 +16,10 @@
 ; * **Its tiles** go in the VRAM the windows leave before the scene's
 ;   tilemap, `BA_FACE_VRAM`: room for two faces, so that the next box's goes
 ;   up while the one on the screen still shows, and both change in one
-;   vblank. The windows take from 10 to 125 of their 192 places in the games
-;   ported by 2026-12-18 and the two faces 36; a System whose windows leave
-;   no room has them off the end of the text's pairs: see `TL_POOL_BATTLE`.
+;   vblank. The windows have 192 tiles of 8bpp and the two faces are 36. In
+;   the thirteen games ported by 2026-12-18 the windows take 125 at most; a
+;   System they take more for, like Unterwegs in Düsterburg's, 173, has the
+;   faces off the end of the text's pairs: see `TL_POOL_BATTLE`.
 ; * **Its colours** go in object palette 0, which is the first battler's,
 ;   **on the band's lines only**, as the map's: an HDMA channel writes the
 ;   fifteen, one a line, on the first fifteen of the band —under the scene's

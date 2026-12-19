@@ -28,6 +28,21 @@ pub const BATTLE_WINDOW_COLORS: usize = 16;
 pub const BATTLE_WINDOW_FIRST: usize = 768;
 /// And how many fit before the scene's tilemap, at word $3800.
 pub const BATTLE_WINDOW_TILES_MAX: usize = (0x3800 - 0x2000) / 32;
+/// What the two faces of a troop page's message take, in the windows' tiles:
+/// thirty-six of 4bpp each. They go after the windows', or, if those leave no
+/// room, in the last pairs of the text, as many: see `BA_FACE_PAIRS` in the
+/// runtime's `battle_face.s`.
+pub const BATTLE_FACES_TILES: usize = 2 * 36 / 2;
+
+/// How many pairs of tiles the battle's text loses to a message's faces, in
+/// a game that shows faces —`faced`— and whose windows take `window_tiles`.
+pub fn text_pairs_for_faces(window_tiles: usize, faced: bool) -> usize {
+    if faced && window_tiles + BATTLE_FACES_TILES > BATTLE_WINDOW_TILES_MAX {
+        BATTLE_FACES_TILES
+    } else {
+        0
+    }
+}
 
 fn picture(skin: &Skin, windows: &[Rect], bar: Option<Rect>) -> Picture {
     let mut out = cells::layer();
@@ -161,4 +176,19 @@ pub fn battle_windows(skin: &Skin) -> Result<crate::answer::BattleWindows> {
         patches,
         bars,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The faces after the windows', while the two fit in their stretch; in
+    /// the text's last pairs if not; and nothing in a game with none.
+    #[test]
+    fn the_faces_take_the_texts_pairs_only_without_room_by_the_windows() {
+        let last = BATTLE_WINDOW_TILES_MAX - BATTLE_FACES_TILES;
+        assert_eq!(text_pairs_for_faces(last, true), 0);
+        assert_eq!(text_pairs_for_faces(last + 1, true), 36);
+        assert_eq!(text_pairs_for_faces(BATTLE_WINDOW_TILES_MAX, false), 0);
+    }
 }

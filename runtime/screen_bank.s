@@ -101,9 +101,9 @@ TL_POOL_WHOLE = (ITEM_BORDER_MAP - SLOT_VRAM) / TL_PAIR_WORDS - 1
 ; see `ba_win_load`. The converter says what the busiest lists ask for.
 ;
 ; And 219 in a game whose windows leave no room for a message's two faces in
-; the windows' own stretch: see `BA_FACE_PAIRS` in battle_face.s. None did by
-; 2026-12-18. A battle's screen that asks for more than the pool has switches
-; its tilemap earlier, as any of these screens.
+; the windows' own stretch: see `BA_FACE_PAIRS` in battle_face.s, and
+; `text_pairs_for_faces` in `rm2k-snes-screens`, with which the converter
+; says whether the lists fit.
 ;
 ; The 64 bytes of word 0 are cleared here because `scene_upload` only
 ; writes them if the battle has a scene.
