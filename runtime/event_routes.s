@@ -83,6 +83,7 @@ set2:
     ; And whether it steps in place, bit 4, which the route leaves on too:
     ; `animate_ev_route` steps it between its commands and after them.
     lda found_flags
+    sta pg_flags                ; for `animation_type_into_slot`
     and #$18
     sta route_ev + 18, x
     ; And whether its page's graphic is fixed —`AnimType_fixed_graphic`—,
@@ -90,7 +91,7 @@ set2:
     ; missile silos, on map 92, open by turning, and their middle column is
     ; a soldier. And its speed, which comes in the same byte.
     jsl f:slot_speed            ; A = `FOUND_SPEED`
-    jsl f:fixed_graphic_into_slot
+    jsl f:animation_type_into_slot
     jsl f:page_when_sent::noted ; the page `active_layer` found
     bra ready_to_go
 has_slot:
@@ -610,9 +611,14 @@ fix_or_speed:
     bcs ev_frequency
     cmp #28
     bcs speed
-    ; 26 locks the facing, 27 releases it: `lock_facing`.
+    ; 26 locks the facing, 27 releases it: `lock_facing`. Not on a page that
+    ; always faces the same way: RM2k's `SetFacingLocked` is `locked ||
+    ; IsDirectionFixedAnimationType(…)`, and RPG_RT keeps it facing there.
     and #$01
     beq fix
+    lda route_ev + 12, x
+    and #ROUTE_PAGE_LOCKS
+    bne follow
     lda route_ev + 18, x
     and #$F7
     bra save_18
