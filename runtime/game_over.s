@@ -1,4 +1,4 @@
-.segment "FAR"
+.segment "FAR4"
 
 ; --- the Game Over screen ----------------------------------------------------
 ;
@@ -22,10 +22,13 @@
 ; package: the boot restores everything. And that is why it is entered with
 ; `jml`.
 ;
-; It lives in bank 1 because there is no room in bank 0: only the entry
-; points stay there —three `jsl` and the `jml` of `op_game_over`— and the
-; audio bridge, `ba_t_audio`. What it needs from bank 0 it asks for through
-; the battle's bridges, which restore the data bank.
+; It lives in `FAR4`, bank $FF —in bank 1 until 2026-12-19, which had no room
+; left in the games that need their `.msu`—: in bank 0 there are only the entry
+; points —three `jsl` and the `jml` of `op_game_over`— and the audio bridge,
+; `ba_t_audio`. What it needs from bank 0 it asks for through the battle's
+; bridges, which restore the data bank. **That one is 0 here, and not the
+; program's**, as it was in bank 1: $FF is ROM whole, with no registers nor
+; low RAM.
 
 ; How many frames each of the sixteen brightness levels lasts. They are
 ; easyrpg-player's: `Scene_Gameover` fades in and out in 80 frames, and the
@@ -120,7 +123,8 @@ continues:
 .if ::GAME_OVER_TILES = 0     ; `::`: inside a `.proc`, without it it is not constant
     jml f:reset                 ; a ROM with no image goes straight back to the title
 .else
-    phk
+    lda #$00                    ; not `phk`: $FF has no registers
+    pha
     plb
     lda #GO_FRAMES_MAP
     sta f:GO_FRAMES
@@ -146,7 +150,8 @@ black:
 .if ::GAME_OVER_TILES = 0     ; `::`: inside a `.proc`, without it it is not constant
     jml f:reset
 .else
-    phk
+    lda #$00                    ; not `phk`: $FF has no registers
+    pha
     plb
     lda #$80
     sta INIDISP                 ; forced blanking: VRAM is only touched this way
@@ -263,7 +268,8 @@ frame:
 .i16
 .ifdef ::SCREEN_ROW
     phb
-    phk
+    lda #$00                    ; not `phk`: $FF has no registers
+    pha
     plb
     phx                         ; the row
     lda #^SCREEN_BUFFER
@@ -293,7 +299,8 @@ frame:
 .i16
 .ifdef ::SCREEN_ROW
     phb
-    phk
+    lda #$00                    ; not `phk`: $FF has no registers
+    pha
     plb
     lda #$80
     sta INIDISP
