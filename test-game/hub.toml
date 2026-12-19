@@ -624,6 +624,12 @@ to = [611, 10, 7, 3]
 [[guide.map]]
 label = "Waiting room"
 to = [612, 10, 7, 3]
+[[guide.map]]
+label = "Reprise"
+to = [620, 10, 9, 3]
+[[guide.map]]
+label = "Backstage"
+to = [621, 10, 9, 3]
 # Between the Challenger, the Photographer and the Call, both.
 [[guide.map]]
 label = "Courtyard"

@@ -285,9 +285,8 @@ in_battle:
     ; from the map's package and not inside it, and that is measured: the battle
     ; song is 18 samples and 51,480 B of the 64,512 of ARAM, which means that
     ; putting it in map 2's package dropped almost all of that map's 24 sound
-    ; effects. It is silenced before rebuilding, as `song_ensure` does:
-    ; `package_load` leaves the playing song's samples in place, and the
-    ; map's have no reason to take up room inside the battle.
+    ; effects. The map's song is silenced before, unless it is the battle's
+    ; too: see `battle_audio_load`.
     ;
     ; **With the map already black**: the load takes from half a second to a
     ; second and a half, and it is the entry transition that hides it. See
@@ -300,7 +299,7 @@ in_battle:
     jsl f:bgm_level_battle_in   ; the map's level, kept; the battle's song in A
     pha
     ldx #BA_PACKAGE
-    jsr battle_audio_load
+    jsl f:battle_audio_load
     jsl f:battle_extra_clear
     pla
     jsr battle_bgm
@@ -333,7 +332,8 @@ in_battle:
     ; the map, as in RM2k.
     jsl f:game_over_if_lost
     ldx map_current             ; and the map's audio goes back to the SPC700
-    jsr battle_audio_load
+    lda f:BAT_LENGTH + BA_SONG_PREV
+    jsl f:battle_audio_load     ; around its song, if it is the battle's
     lda f:BAT_LENGTH + BA_SONG_PREV
     jsl f:bgm_level_battle_out  ; at the level it had
     jsr battle_bgm              ; the map's song, or the silence there was

@@ -131,40 +131,6 @@ clean:
     rts
 .endproc
 
-; C at 1 if song A is the one playing and is not fading out; A is kept. It is
-; the question `Game_System::BgmPlay` asks before touching anything: with the
-; same name and no `FadeOutBGM` in between —its `music_stopping`— the song
-; goes on where it was. One fading **in** goes on too: `bgm_fade` at 2. A `FadeOutBGM` that already reached zero left
-; `music_off` at 1, so that one starts over too, as in RM2k.
-;
-; "Is playing" is not only `music_off` at zero: with an MSU-1 track the
-; SPC700 is silent on purpose and `music_off` is 1. That is why `MSU_PLAYING`
-; is checked first, which is the same thing `op_fade_bgm` does.
-.proc song_playing
-.a8
-.i16
-    pha
-    lda bgm_fade
-    cmp #1
-    beq no                      ; it was fading out: it starts over
-    lda f:MSU_PLAYING
-    bne plays
-    lda music_off
-    bne no
-plays:
-    lda song_current + 1
-    bne no
-    pla
-    cmp song_current
-    bne other                   ; C is not the answer when they differ
-    rts                         ; equal: `cmp` left C at 1
-no:
-    pla
-other:
-    clc
-    rts
-.endproc
-
 ; What a `PlayBGM` of song A does: if it is already playing —see
 ; `song_playing`— only its level changes, and otherwise it starts from the
 ; beginning at that level. The level is the one in `BGM_ASK`: see
@@ -175,7 +141,7 @@ other:
 .proc music_play
 .a8
 .i16
-    jsr song_playing
+    jsl f:song_playing
     jsl f:bgm_level_set         ; with C as `song_playing` left it
     bcc music_start_level
     rts

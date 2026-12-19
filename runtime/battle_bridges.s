@@ -118,13 +118,13 @@ ba_t_play:
 ba_t_victory_bgm:
     jsl f:bgm_level_victory
     bra ba_t_play
-; And the audio package in X, which is `battle_audio_load`: the Game Over
-; screen uses it, which uploads its own. See runtime/game_over.s.
+; And the audio package in X for the song in A, which is
+; `battle_audio_load`: the Game Over screen uses it, which uploads its own. See runtime/game_over.s.
 ba_t_audio:
     phb
     phk
     plb
-    jsr battle_audio_load
+    jsl f:battle_audio_load
     plb
     rtl
 ; One frame of the screen shake, which in RM2k belongs to `Game_Screen` and
@@ -267,10 +267,7 @@ ba_t_page:
 ;
 ; And it is RM2k's `BgmStop`, so `song_current` says `(OFF)` from then on.
 ;
-; `mute` is the SPC700's half alone, for `battle_audio_load`: its samples are
-; about to be evicted, and a track needs none. **The track is not stopped
-; there**: a battle whose song is the map's lets it go on, as `BgmPlay` does,
-; and stopped for the load it would start over, into the battle and back.
+; `music_mute` is the SPC700's half alone: see bgm_level.s.
 .proc battle_bgm
 .a8
 .i16
@@ -279,52 +276,8 @@ ba_t_page:
     jmp music_play              ; the victory's, if it is the battle's, goes on
 silence:
     jsr msu_stop
-    jsr mute
+    jsl f:music_mute
     lda #$FF
     sta song_current + 1        ; once `irq_music` no longer reads it
-    rts
-mute:
-    php
-    sei
-    lda #1
-    sta music_off
-    lda #$FF
-    ldx #SE_KOF
-    jsr dsp_pair                ; all eight voices release
-    plp
-    rts
-.endproc
-
-; Audio package A —the battle's on entering, the map's on leaving—, with the
-; music silenced first.
-;
-; Silencing first is not a detail: `package_load` leaves **in place** the
-; samples of the song it says is playing, and those are exactly the ones that
-; have to be evicted to make room for the new package. It is the same thing
-; `song_ensure` does before rebuilding.
-;
-; The index comes in **X and 16 bits wide**, not in A: the battle package goes
-; after the maps' ones, so with all 328 of the whole game it does not fit in a
-; byte —and neither does `map_current`, which is what is passed on leaving—.
-;
-; With `BA_PACKAGE` at $FFFF —a ROM with no battles— there is nothing to load;
-; it cannot happen, because this is reached from `op_battle`, but the opcode
-; exists in every ROM's bytecode.
-.proc battle_audio_load
-.a8
-.i16
-    cpx #$FFFF
-    beq ready
-    phx
-    jsr battle_bgm::mute        ; silence, so nothing stays pinned
-    plx
-    rep #$20
-.a16
-    txa
-    sta f:PKG_MAP
-    sep #$20
-.a8
-    jsl f:package_load_done_l
-ready:
     rts
 .endproc
