@@ -40,8 +40,9 @@ excluded = []
 # and the drill, 470 and 471, the rostrum, 480, and the racetrack and the
 # costumes, 500 and 501, on the next, as the puppet theatre, 510, the
 # scree, the canteen and the sundial, 520 to 522, and the detour and the
-# hourglass, 530 and 531, and the milestone, 550.
-added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 500, 501, 510, 520, 521, 522, 530, 531, 550]
+# hourglass, 530 and 531, and the milestone and the turnstile, 550 and
+# 551.
+added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 500, 501, 510, 520, 521, 522, 530, 531, 550, 551]
 test = []
 
 # The tools demand a cartridge called `release` with every case: here only
