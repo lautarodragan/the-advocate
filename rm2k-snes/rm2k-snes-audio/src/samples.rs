@@ -390,7 +390,9 @@ impl SoundFontSamples {
             program: program as i64,
             name: sample.name.clone(),
             data,
-            rate: rate as f64 * 2.0f64.powf(-(sample.tuning_cents as f64) / 1200.0),
+            // The correction is what is added to the pitch to play the sample
+            // in tune: one 19 cents sharp carries -19, and is read slower.
+            rate: rate as f64 * 2.0f64.powf(sample.tuning_cents as f64 / 1200.0),
             root: sample.root_key as i64,
             loop_block: loop_block.unwrap_or(0),
             frames: audio.len(),

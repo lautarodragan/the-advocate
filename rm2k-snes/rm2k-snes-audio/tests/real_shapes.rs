@@ -477,3 +477,16 @@ fn a_song_that_clips_at_half_the_headroom_is_measured_lower() {
         ceilings::db(played.peak)
     );
 }
+
+/// A sample's correction is added to its pitch: the bass's, which is stored at
+/// the rate it has, is read 5 cents slower for its -5. How it sounds is asked of
+/// a real SoundFont, in `soundfont.rs`, which CI does not have.
+#[test]
+fn a_flat_correction_reads_the_sample_slower() {
+    let dir = scratch("tuning");
+    let (_, samples) = game(&dir, &[]);
+    let bass = samples.font.voice(33, 12_000, 40).unwrap().unwrap();
+    let cents = 1200.0 * (bass.rate / 22_050.0).log2();
+    assert!((cents + 5.0).abs() < 0.1, "{cents:+.2} cents");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

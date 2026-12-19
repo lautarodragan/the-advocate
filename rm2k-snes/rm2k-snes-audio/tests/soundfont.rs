@@ -52,3 +52,77 @@ fn the_piano_decays_differently_per_key_until_silent() {
     );
     assert!(high & 0x1F > low & 0x1F, "ADSR2 {low:#04x} {high:#04x}");
 }
+
+/// How far from equal temperament a voice sounds at its own root, in cents:
+/// its loop's fundamental, as the DSP reads it, against the root's. By
+/// autocorrelation, around the period it should have.
+fn off(s: &Samples, program: u8, key: u8) -> f64 {
+    let voice = s.font.voice(program, 12_000, key).unwrap().unwrap();
+    let pcm = gunter::codec::decode(&voice.data);
+    let looped = &pcm[voice.loop_block * 16..];
+    let sound: Vec<f64> = looped
+        .iter()
+        .cycle()
+        .take(6000)
+        .map(|&v| v as f64)
+        .collect();
+    let expected = 440.0 * 2f64.powf((voice.root as f64 - 69.0) / 12.0);
+    let mut period = voice.rate / expected;
+    let at = |lag: usize| -> f64 {
+        sound[lag..]
+            .iter()
+            .zip(&sound)
+            .map(|(a, b)| a * b)
+            .sum::<f64>()
+            / (sound.len() - lag) as f64
+    };
+    // One period first, and then twice as many each time, which tells the
+    // fraction: never so many that the next one over could be taken for it.
+    let expected = period;
+    let (mut many, mut within) = (1.0, 0.06);
+    while period * many < 2000.0 {
+        let around = period * many;
+        let (low, high) = (around * (1.0 - within), around * (1.0 + within));
+        let best = (low as usize..=high.ceil() as usize)
+            .max_by(|&a, &b| at(a).total_cmp(&at(b)))
+            .unwrap();
+        let (l, c, r) = (at(best - 1), at(best), at(best + 1));
+        period = (best as f64 + 0.5 * (l - r) / (l - 2.0 * c + r)) / many;
+        within = f64::min(0.15 / many, 0.03);
+        many *= 2.0;
+    }
+    1200.0 * (expected / period).log2()
+}
+
+/// Every voice sounds in tune at its root: the SoundFont says how far each
+/// sample is from it, and that is taken out and not added. Until 2026-12-19 the
+/// sign was the other way round, since the first version, and the error came
+/// out doubled: the oboe 60 cents flat over a flute 94 sharp, a third over the
+/// semitone between them, on notes of nine seconds. It was taro who had heard A Blurred
+/// Line's `lufsorr` out of tune, and took it for the samples' low rate.
+#[test]
+fn every_voice_is_in_tune_at_its_root() {
+    let s = samples();
+    // Those with the largest corrections, both ways, and their keys: oboe,
+    // flute, church organ, reed organ, alto sax, ocarina, synth voice, trumpet.
+    let keys = [
+        (68, 69),
+        (68, 77),
+        (73, 65),
+        (73, 73),
+        (73, 79),
+        (19, 66),
+        (20, 72),
+        (65, 87),
+        (79, 72),
+        (54, 70),
+        (56, 60),
+    ];
+    for (program, key) in keys {
+        let cents = off(&s, program, key);
+        assert!(
+            cents.abs() < 2.0,
+            "program {program}, key {key}: {cents:+.1} cents"
+        );
+    }
+}

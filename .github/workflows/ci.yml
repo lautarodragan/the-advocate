@@ -173,6 +173,7 @@ jobs:
           --skip a_sample_of_maps_comes_back_equal
           --skip no_chunk_goes_unnamed
           --skip the_synth_bass_releases_as_the_soundfont_says
+          --skip every_voice_is_in_tune_at_its_root
           --skip the_piano_decays_differently_per_key_until_silent
 
       - name: Python tests
