@@ -4669,7 +4669,7 @@ fn compile_piece(cmd: &Command, pictures: &Pictures) -> Step<Option<Vec<u8>>> {
 /// [`BigPicture`].
 ///
 /// ```text
-/// OP_BIG_SHOW  number, image, r, g, b, transparency, saturation, wave,
+/// OP_BIG_SHOW  number, image (word), r, g, b, transparency, saturation, wave,
 ///              x (word): puts the image up with that tone, its centre at
 ///              that x —or under the one up, if that one's number is
 ///              higher—.
@@ -4742,7 +4742,8 @@ fn compile_big_picture(cmd: &Command, pictures: &Pictures) -> Step<Option<Vec<u8
         let Ok(x) = i16::try_from(x) else {
             return Ok(None);
         };
-        let mut out = vec![OP_BIG_SHOW, number, big.image];
+        let mut out = vec![OP_BIG_SHOW, number];
+        out.extend(big.image.to_le_bytes());
         out.extend(tone);
         out.extend([p[6] as u8, p[11] as u8, wave(p)]);
         out.extend(x.to_le_bytes());
@@ -13866,7 +13867,7 @@ mod tests {
             let pictures = all.clone().of_common(number);
             compile_picture(c, Some(&pictures), &indices).unwrap()
         };
-        let up = vec![OP_BIG_SHOW, 12, 5, 100, 100, 100, 0, 100, 0, 160, 0];
+        let up = vec![OP_BIG_SHOW, 12, 5, 0, 100, 100, 100, 0, 100, 0, 160, 0];
         assert_eq!(of(8, &back), Some(up));
         assert_eq!(of(8, &portrait), Some(vec![]));
         assert_eq!(of(8, &lamp), Some(vec![OP_BIG_PIECE, 2, 0]));
@@ -14071,6 +14072,7 @@ mod tests {
                 OP_BIG_SHOW,
                 6,
                 2,
+                0,
                 100,
                 100,
                 100,
@@ -14124,6 +14126,7 @@ mod tests {
             [
                 OP_BIG_SHOW,
                 20,
+                0,
                 0,
                 100,
                 100,
@@ -14185,6 +14188,7 @@ mod tests {
                 OP_BIG_SHOW,
                 20,
                 3,
+                0,
                 100,
                 100,
                 100,
@@ -14337,6 +14341,7 @@ mod tests {
                 OP_BIG_SHOW,
                 1,
                 5,
+                0,
                 100,
                 100,
                 100,
@@ -15662,7 +15667,7 @@ mod tests {
         assert_eq!(
             seen.bodies[0].1,
             [
-                &[OP_BIG_SHOW, 2, 3, 100, 100, 100, 0, 100, 0, 160, 0][..],
+                &[OP_BIG_SHOW, 2, 3, 0, 100, 100, 100, 0, 100, 0, 160, 0][..],
                 &[OP_PICTURE_ERASE, PICTURE_BIG | 2],
                 &off,
                 &[OP_RETURN],
@@ -16763,6 +16768,7 @@ mod tests {
                 OP_BIG_SHOW,
                 17,
                 0,
+                0,
                 100,
                 100,
                 100,
@@ -16780,6 +16786,7 @@ mod tests {
                 OP_BIG_SHOW,
                 5,
                 1,
+                0,
                 100,
                 100,
                 100,

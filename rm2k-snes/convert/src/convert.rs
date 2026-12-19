@@ -938,8 +938,8 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     let mut bigs: Vec<&[pictures::Big]> = infos.iter().map(|m| m.big_pictures.as_slice()).collect();
     bigs.push(&common_bigs);
     let (mut big_layers, mut big_tables) = pictures::number_big(&bigs);
-    // A byte names them: the common events' take what the maps leave of
-    // it, in the order they were met —they come last, so leaving one out
+    // The table holds so many: the common events' take what the maps leave
+    // of it, in the order they were met —they come last, so leaving one out
     // moves no number before it—, and the rest are not shown, as before.
     let kept: Vec<pictures::Big>;
     if big_layers.len() > pictures::BIG_IMAGES {

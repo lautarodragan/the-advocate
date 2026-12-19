@@ -412,7 +412,7 @@ pub const HALF_TRANSPARENT: i32 = 25;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BigPicture {
     pub key: PictureKey,
-    pub image: u8,
+    pub image: u16,
     pub center: (i32, i32),
     /// Whether the cartridge carries it with a mode 7 texture too, which is
     /// what lets a `MovePicture` zoom it: see [`Pictures::zooms`].

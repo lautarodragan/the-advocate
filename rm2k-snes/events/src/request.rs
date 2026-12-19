@@ -194,7 +194,7 @@ pub struct CommonSet {
 pub struct PieceSet {
     pub common: i32,
     pub backdrop: PictureKey,
-    pub image: u8,
+    pub image: u16,
     pub drawn: Vec<PictureKey>,
     pub pieces: Vec<(PictureKey, u16)>,
 }
@@ -346,7 +346,7 @@ pub enum Place {
     },
     Background {
         plane: BackgroundPlane,
-        image: u8,
+        image: u16,
         center: (i32, i32),
         #[serde(default, skip_serializing_if = "is_false")]
         texture: bool,
