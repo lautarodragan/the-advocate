@@ -910,7 +910,9 @@ no:
 ; move route forced on its event ended. RM2k resumes that one where it was;
 ; here it starts over. Its frequency comes back and its speed does not, as in
 ; `CancelMoveRoute`: what the forced one's 28 and 29 did stays until the next
-; page. Until 2026-12-19 the page's came back too. See `page_into_slot`.
+; page. Until 2026-12-19 the page's came back too. And whether it skips what is
+; blocked is each route's own, `skippable`: the forced one always does, and
+; until that day the page's went on doing it. See `page_into_slot`.
 .proc resume_page
 .a8
 .i16
@@ -926,7 +928,9 @@ no:
     lda route_ev + 28, x
     sta route_ev + 16, x
     lda route_ev + 18, x
+    and #$FB
     ora #$01
+    ora route_ev + 29, x
     sta route_ev + 18, x
     lda route_ev + 28, x
     jsr after_turn

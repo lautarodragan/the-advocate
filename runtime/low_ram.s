@@ -337,7 +337,7 @@ ev_pos_buf: .res EV_MAX * EV_STRIDE
 ; +12 the flags, +13 what the jump has left and +14/+15 where it started, +16
 ; the frequency, +18 the route's flags —bit 7 its page turns in place, see
 ; `spin_step`—, +19 its row in `npc_buf` plus one, remembered by `slot_npc`,
-; +20 its page, and +24 to +28 what its page walks by itself, to go back to
+; +20 its page, and +24 to +29 what its page walks by itself, to go back to
 ; when a forced route ends: see `page_into_slot`. The stride is a power of two
 ; out of habit; there is room to spare.
 ROUTE_EV_STRIDE = 32

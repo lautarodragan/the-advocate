@@ -3017,7 +3017,7 @@ gone:
 .assert PAIR_LIST_BYTES = 8 && PAIR_BYTES = 8, error, "parallel_gone multiplies by both with asl"
 
 ; The page just read, with a route of its own, into slot X: its route and what
-; it walks it with to +24 to +28, where `resume_page` takes it from, its flags
+; it walks it with to +24 to +29, where `resume_page` takes it from, its flags
 ; and its layer. C=0 if it has to start now; C=1 if a forced route walks, which
 ; goes on. Keeps X.
 ;
@@ -3046,6 +3046,9 @@ PAGE_CAME: .res 1               ; `page_applied` found another page than it had
     sta route_ev + 27, x
     lda pg_freq
     sta route_ev + 28, x
+    lda pg_flags
+    and #$04
+    sta route_ev + 29, x        ; whether its route skips what is blocked
     lda pg_layer
     sta route_ev + 31, x        ; its layer, for colliding with the others
     rep #$20
