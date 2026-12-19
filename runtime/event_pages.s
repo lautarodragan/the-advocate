@@ -686,30 +686,15 @@ no_refresh:
 .i16
     stz msg_held                ; a box closed on an earlier tick: see there
     ; An open choice overrides the message: the window is the same but A does
-    ; not close it, it resolves it. And it goes before the page's wait, which
-    ; stands still under a parallel's choice: `Game_Interpreter::Update`
-    ; leaves with a message pending before it counts the wait.
+    ; not close it, it resolves it. And both go before the page's wait: one a
+    ; parallel opened over it answers the pad at once. The wait counts all the
+    ; same, under the box too, and the page goes on when both are over:
+    ; `held`, below.
     lda pick_active
     beq no_choice
     jsr choice_tick
-    bne no_choice               ; it chose: the page goes on this same frame
-    rts
-no_choice:
-    rep #$20
-.a16
-    lda ev_waiting
-    beq no_wait
-    dec a
-    sta ev_waiting
-    sep #$20
-.a8
-    rts
-no_wait:
-.a16
-    ; it arrives at sixteen; the `sep` below shrinks it
-    sep #$20
-.a8
-
+    beq held
+no_choice:                      ; or it chose: the page goes on this same frame
     ; With a message on screen the page stays blocked, which is what
     ; `Game_Message` does. Everything else goes on: the hero's forced move
     ; route walks and the camera follows him, because in easyrpg's
@@ -722,7 +707,7 @@ no_wait:
     ; The box holds the page while it is being typed, and its tail counts
     ; from when it is done: see message_pace.s.
     lda msg_state
-    bne no_advances
+    bne held
     ; The `\|` pause, if the box has one, from when the box is typed: RPG_RT
     ; reads the tail after the box's last letter. Until 2026-10-20 it was
     ; counted from when the page asked for the message, since the window
@@ -740,7 +725,7 @@ no_wait:
     sta f:FAR_MSG_PAUSE
     sep #$20
 .a8
-    rts
+    bra held
 .a16
 no_pause:
     sep #$20
@@ -759,11 +744,11 @@ no_pause:
     bra continues
 wait_button:
     lda msg_open
-    beq no_advances             ; has not finished composing yet
+    beq held             ; has not finished composing yet
     lda pad_a
-    beq no_advances             ; nobody pressed: the message stays
+    beq held             ; nobody pressed: the message stays
     lda pad_a_prev
-    bne no_advances             ; it was already held: not an edge
+    bne held             ; it was already held: not an edge
     stz msg_open                ; and with that `flush_video` turns off the HDMA: closing
                                 ; the window does not write a single byte of VRAM
     ; And the edge is consumed, like B's in the choice. If the message was a
@@ -784,11 +769,28 @@ continues:
     ; a frame to every page that closes a message. And a box it opens before
     ; the frame ends takes the window still up, as RM2k's: see `msg_held`.
     inc msg_held
-    bra no_message
-no_advances:
-    rts
 no_message:
-
+    lda ev_waiting
+    ora ev_waiting + 1
+    beq no_wait
+held:
+    ; The page does not go on this frame, and its wait counts, with a box up or
+    ; without one. RPG_RT counts it under a parallel's message, choice or number
+    ; —asked under Wine, with the runtime of 2000 and that of 2015—, though
+    ; easyrpg's `Game_Interpreter::Update` leaves with a message pending before
+    ; it looks at `wait_time`. Until 2026-12-19 the wait went first, and a
+    ; message was deaf until it ran out; a choice and a number, which answered
+    ; since 2026-12-17, stopped it.
+    rep #$20
+.a16
+    lda ev_waiting
+    beq :+
+    dec a
+    sta ev_waiting
+:   sep #$20
+.a8
+    rts
+no_wait:
     lda ev_active
     bne running
     ; No page half run: take the one of the first event that is waiting.
@@ -827,7 +829,7 @@ no_message:
     ; The queue is empty, so the edge on A is for talking. In RM2k it is the
     ; same button that closes a message and that confirms, and the order
     ; matters: with a message open the player is not updated —above, it exits
-    ; through `no_advances`— so he cannot talk to anyone while reading.
+    ; through `held`— so he cannot talk to anyone while reading.
     ;
     ; And only with the hero standing still: `CheckActionEvent` hangs off the
     ; `if (IsStopping())` in `Game_Player::UpdateNextMovementAction`.
