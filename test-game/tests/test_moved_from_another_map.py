@@ -120,7 +120,7 @@ WALK = {(RIGHT, column) for column in COLUMNS}
 def test_who_another_map_s_page_moves_has_its_poses(core):
     sess, poses = taken(core, "right", JETTY, FERRY_LANDED, {
         PORTER: ("People1", 0), GATE: ("People2", 0), TWIN: ("People1", 0),
-        POST: ("People2", 0), STOWAWAY: ("People3", 2), MUMMER: ("People3", 3)})
+        POST: ("People2", 0), STOWAWAY: ("People2", 4), MUMMER: ("People1", 5)})
     assert {event: set(seen) for event, seen in poses.items()} == {
         PORTER: WALK, STOWAWAY: WALK, MUMMER: {(RIGHT, MIDDLE), (RIGHT, 2)},
         GATE: {(UP, MIDDLE), (RIGHT, MIDDLE)},
