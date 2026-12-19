@@ -311,6 +311,14 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             .iter()
             .map(|c| c.common_event),
     );
+    // And which of the common events that wait for a switch never run.
+    let never_run = crate::switches::never_run(
+        &game,
+        &every_refs,
+        &file_commands,
+        custom_menus.iter().flat_map(|m| m.hooks().before).collect(),
+    )?;
+    compiler.never_run = never_run.clone();
     let mut common_pages =
         crate::common_pages::CommonPages::decide(&game, &not_copied, &order, test_event_map)?;
     compiler.common_pages = common_pages.request();
@@ -881,6 +889,22 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     compiler.common_pictures = big_tables.pop().unwrap_or_default();
     // And their small ones, in the cartridge's common table, after the big
     // ones: see [`crate::common_pictures`].
+    let mut tiles_for_nothing = Vec::new();
+    for c in &scan_answer.commons_pictures {
+        let keys = pictures::keys(&c.pictures);
+        if never_run.contains(&c.common)
+            && pictures::any_small(&game.game_dir, &keys, &game.cropped)?
+        {
+            tiles_for_nothing.push(c.common);
+        }
+    }
+    if !tiles_for_nothing.is_empty() {
+        outln!(
+            "  common events {}: nothing can turn their switch on, so no set carries their small \
+             pictures",
+            join(&tiles_for_nothing, ", ")
+        );
+    }
     let common_small = crate::common_pictures::sets(&game, &scan_answer, &in_the_layer)?;
     compiler
         .common_pictures

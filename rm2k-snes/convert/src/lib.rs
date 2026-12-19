@@ -54,6 +54,7 @@ mod settings;
 pub mod stage;
 mod stages;
 pub mod start;
+mod switches;
 mod systems;
 mod text;
 pub mod timings;

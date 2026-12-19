@@ -179,6 +179,8 @@ pub struct Page {
     /// The switches its own route turns off: see
     /// `rm2k_rules::reach::page_switches_off`.
     pub switches_off: Vec<i32>,
+    /// And the ones it turns on.
+    pub switches_on: Vec<i32>,
 }
 
 #[derive(Debug, Clone)]
@@ -878,6 +880,7 @@ impl Game {
                                 trigger: p.trigger.to_i32(),
                                 commands: commands(&p.event_commands, &self.picture_sizes),
                                 switches_off: rm2k_rules::reach::page_switches_off(p),
+                                switches_on: rm2k_rules::reach::page_switches_on(p),
                             }
                         })
                         .collect(),

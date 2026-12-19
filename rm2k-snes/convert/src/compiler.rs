@@ -177,6 +177,9 @@ pub struct Compiler<'a> {
     /// The automatic common events copied into the maps, and into which:
     /// see [`crate::common_pages`]. None in a cartridge without them.
     pub common_pages: Option<request::CommonPages>,
+    /// The common events whose switch nothing turns on: see
+    /// [`crate::switches`].
+    pub never_run: BTreeSet<i32>,
     /// The pictures the common events without a map can show: the big
     /// ones, as a map's big table —see `common_pictures` in
     /// `rm2k-snes-events`—, and after them the small ones of the common
@@ -229,6 +232,7 @@ impl<'a> Compiler<'a> {
             extra_switches: BTreeSet::new(),
             test_switch: TEST_SWITCH,
             common_pages: None,
+            never_run: BTreeSet::new(),
             common_pictures: Vec::new(),
             common_sets: Vec::new(),
             common_pieces: Vec::new(),
@@ -275,6 +279,7 @@ impl<'a> Compiler<'a> {
             test_event_map,
             menus: self.menus.clone(),
             common_pages: self.common_pages.clone(),
+            never_run: self.never_run.iter().copied().collect(),
             common_pictures: self.common_pictures.clone(),
             common_sets: self.common_sets.clone(),
             common_pieces: self.common_pieces.clone(),

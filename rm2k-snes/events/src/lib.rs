@@ -101,6 +101,10 @@ pub struct Request {
     /// see [`with_test_event`]. Empty in a cartridge that has none.
     pub common_pages: Vec<i32>,
     pub common_page_maps: BTreeSet<i32>,
+    /// The automatic and parallel common events whose switch nothing in the
+    /// cartridge turns on: their small pictures are in no set. See
+    /// [`commons::picture_sets`].
+    pub never_run: BTreeSet<i32>,
     // What only `compile` reads.
     pub substitutions: BTreeMap<i32, SubstitutionTable>,
     /// Per map, the pictures it carries and each one's slot: see
@@ -315,9 +319,8 @@ impl Request {
         }
         let mut common_sets = BTreeMap::new();
         for (k, set) in a.common_sets.iter().enumerate() {
-            for &n in &set.commons {
-                common_sets.insert((set.parallel, n), k);
-            }
+            common_sets.extend(set.shared.iter().map(|&n| ((false, n), k)));
+            common_sets.extend(set.parallel.iter().map(|&n| ((true, n), k)));
         }
         let tables = |m: &Option<request::ByMap<Vec<(String, i32)>>>| {
             m.iter()
@@ -349,6 +352,7 @@ impl Request {
                 .iter()
                 .flat_map(|c| c.maps.iter().copied())
                 .collect(),
+            never_run: a.never_run.iter().copied().collect(),
             substitutions: a
                 .substitutions
                 .iter()
@@ -896,7 +900,7 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
     // body gathered as it is compiled: a shared one with its calls as calls,
     // a parallel one with them pasted.
     let every: BTreeMap<i32, u8> = game.common_events.keys().map(|&n| (n, 0)).collect();
-    let sets = commons::picture_sets(game, &indices, &mut |n, paste| {
+    let sets = commons::picture_sets(game, &indices, &request.never_run, &mut |n, paste| {
         let mut messages = Messages::measuring(request.messages_step, request.window());
         let mut songs = Songs::default();
         let mut troops = Troops::default();

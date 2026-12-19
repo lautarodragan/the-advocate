@@ -67,15 +67,22 @@ pub struct PictureSet {
 
 /// [`PictureSet`]s of the common events that run anywhere: `gather` is
 /// what one body shows, compiled as it will be —`paste` for a parallel
-/// one, whose calls are pasted—, or None if it does not compile.
+/// one, whose calls are pasted—, or None if it does not compile. Not of
+/// those of `never_run`, whose switch nothing turns on: a set is its tiles
+/// in the cartridge, and A Blurred Line's menu that only an item nobody
+/// gives opens was 192 of them.
 pub fn picture_sets(
     game: &Game,
     indices: &Indices,
+    never_run: &BTreeSet<i32>,
     gather: &mut dyn FnMut(i32, bool) -> Result<Option<Pictures>>,
 ) -> Result<Vec<PictureSet>> {
     let mut own: BTreeMap<i32, Pictures> = BTreeMap::new();
     let mut groups: Vec<BTreeSet<i32>> = Vec::new();
     for (root, _) in automatic(game, indices) {
+        if never_run.contains(&root) {
+            continue;
+        }
         let mut seen = BTreeSet::new();
         let mut pending = vec![root];
         while let Some(n) = pending.pop() {
@@ -137,7 +144,7 @@ pub fn picture_sets(
         .map(|(n, _)| n)
         .collect();
     for n in running_anywhere(game, indices) {
-        if automatic.contains(&n) {
+        if automatic.contains(&n) || never_run.contains(&n) {
             continue;
         }
         if let Some(p) = gather(n, true)? {

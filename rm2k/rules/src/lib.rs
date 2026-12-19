@@ -29,6 +29,7 @@ pub mod passability;
 pub mod picture;
 pub mod reach;
 pub mod skill;
+pub mod switches;
 pub mod system;
 pub mod tree;
 pub mod whereabouts;

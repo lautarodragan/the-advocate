@@ -55,7 +55,8 @@ have layers of their own, one folder each:
       rules/     `rm2k-rules`, the library of what the format means:
                  passability, which layer covers which, the page a new
                  game starts on and what it draws, the experience curve,
-                 what a map inherits from the tree
+                 what a map inherits from the tree, which switches anything
+                 can turn on
       rm2k-render/  a library: a map's tile layers, its CharSets, what its
                  battles are drawn with —animation cells, backdrops,
                  enemies—, and the faces, windows and pictures of the

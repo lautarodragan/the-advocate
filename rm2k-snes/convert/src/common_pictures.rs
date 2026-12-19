@@ -53,6 +53,26 @@ pub struct CommonPictures {
     pub emit: Vec<CommonSet>,
 }
 
+/// A set cut, with what makes it the same as another.
+struct Cut {
+    bodies: request::CommonSet,
+    keys: Vec<pictures::Key>,
+    tinted: Vec<i64>,
+    cut: pictures::ForMap,
+}
+
+/// Whether two lists hold the same, in whatever order.
+fn same<T: PartialEq>(a: &[T], b: &[T]) -> bool {
+    a.len() == b.len() && a.iter().all(|x| b.contains(x))
+}
+
+/// How the log names a set: by its common events.
+fn whose(bodies: &request::CommonSet) -> String {
+    let names = bodies.shared.iter().chain(&bodies.parallel);
+    let names: Vec<_> = names.map(i32::to_string).collect();
+    format!("common events {}", names.join(", "))
+}
+
 /// The sets of the scan's `common_sets`, cut as a map's pictures are. A set
 /// whose pictures are all big —those go in the background layer, see
 /// `common_bigs`— or missing is no set.
@@ -65,11 +85,13 @@ pub struct CommonPictures {
 /// `in_the_layer` are the common events whose pictures are all in the
 /// background layer, as [`crate::pieces`] draws them: what only they show
 /// is in no set.
+///
+/// **Two with the same pictures are one**, with the bodies of both: an
+/// automatic common event's and a parallel one's that pastes the same body,
+/// which Desert Nightmare had, 320 tiles each.
 pub fn sets(game: &Game, scan: &Scan, in_the_layer: &BTreeSet<i32>) -> Result<CommonPictures> {
-    let mut cuts = Vec::new();
+    let mut cuts: Vec<Cut> = Vec::new();
     for set in &scan.common_sets {
-        let names = set.commons.iter().map(i32::to_string).collect::<Vec<_>>();
-        let whose = format!("common events {}", names.join(", "));
         let rest: Vec<i32> = set
             .commons
             .iter()
@@ -90,22 +112,40 @@ pub fn sets(game: &Game, scan: &Scan, in_the_layer: &BTreeSet<i32>) -> Result<Co
                 .collect();
             keys.retain(|k| shown.contains(&(k.number, k.name.as_str())));
         }
-        let tinted = &set.tinted;
+        let mut bodies = request::CommonSet::default();
+        match set.parallel {
+            true => bodies.parallel = set.commons.clone(),
+            false => bodies.shared = set.commons.clone(),
+        }
+        if let Some(same) = cuts
+            .iter_mut()
+            .find(|c| same(&c.keys, &keys) && same(&c.tinted, &set.tinted))
+        {
+            same.bodies.parallel.extend(bodies.parallel);
+            same.bodies.shared.extend(bodies.shared);
+            continue;
+        }
         if let Some(cut) = pictures::for_map(
             &game.game_dir,
             &keys,
-            tinted,
+            &set.tinted,
             &[],
-            &whose,
+            &whose(&bodies),
             &game.cropped,
             None,
         )? {
-            cuts.push((whose, set.parallel, &set.commons, cut));
+            cuts.push(Cut {
+                bodies,
+                keys,
+                tinted: set.tinted.clone(),
+                cut,
+            });
         }
     }
-    cuts.sort_by_key(|(_, _, _, cut)| cut.table.len());
+    cuts.sort_by_key(|c| c.cut.table.len());
     let mut out = CommonPictures::default();
-    for (whose, parallel, commons, cut) in cuts {
+    for Cut { bodies, cut, .. } in cuts {
+        let whose = whose(&bodies);
         // Left out here and not by the emission, which says on how many
         // maps each set fits: its table counts a set's bytes in a word, and
         // Vampires Dawn's options and menus came to 2,289 tiles —73,248 B—
@@ -161,10 +201,7 @@ pub fn sets(game: &Game, scan: &Scan, in_the_layer: &BTreeSet<i32>) -> Result<Co
             cut.tiles,
             cut.palettes
         );
-        out.sets.push(request::CommonSet {
-            parallel,
-            commons: commons.clone(),
-        });
+        out.sets.push(bodies);
         out.emit.push(CommonSet {
             name: whose,
             tiles: cut.tiles as usize,
