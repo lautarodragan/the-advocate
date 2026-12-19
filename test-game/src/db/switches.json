@@ -42,5 +42,6 @@
   {"id": 2886, "name": "Doorkeeper speaks"},
   {"id": 2887, "name": "Patient waits"},
   {"id": 2888, "name": "Nurse calls"},
-  {"id": 2889, "name": "Nurse asks for a moment"}
+  {"id": 2889, "name": "Nurse asks for a moment"},
+  {"id": 2910, "name": "Marker is relieved"}
 ]
