@@ -716,6 +716,10 @@ which only that game had:
                         the IRQ forced at each call, the MSU-1 and without:
                         nothing of it is heard, and the bandstand's track
                         plays from its first sample
+    test_shared_song.py a song the map and the battle share goes on into the
+                        battle and back, with the MSU-1 and without; one that
+                        is fading out, or whose samples leave no room for the
+                        package, starts over
     test_save_slots.py  a torn slot, and a save from another build, on the
                         slot screens
     test_repeat.py      a held arrow in the pause menu, 23 frames and then
