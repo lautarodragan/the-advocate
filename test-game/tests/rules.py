@@ -33,7 +33,8 @@ HP_MAX = 999
 SP_MAX = 999
 # `lcf::rpg::Item::Type`, `rpg::Skill::Type` and `rpg::Skill::Scope`, by the
 # names the dump writes them with: liblcf's.
-ITEM_WEAPON, ITEM_MEDICINE, ITEM_SPECIAL = "weapon", "medicine", "special"
+ITEM_WEAPON, ITEM_MEDICINE = "weapon", "medicine"
+ITEM_SPECIAL, ITEM_SWITCH = "special", "switch"
 SKILL_NORMAL, SKILL_SWITCH = "normal", "switch"
 SCOPE_ENEMY, SCOPE_ENEMIES, SCOPE_SELF, SCOPE_ALLY, SCOPE_PARTY = (
     "enemy", "enemies", "self", "ally", "party")
@@ -281,10 +282,6 @@ def medicine_sp(item, sp_max):
 
 # --- the lists ---------------------------------------------------------------
 
-def _revives(item):
-    return bool(item["state_set"][:1] and item["state_set"][0])
-
-
 def skill_usable_in_battle(skill):
     """`Algo::IsSkillUsable` in battle: a `normal` skill always, a
     `switch` one with `occasion_battle`, the rest never."""
@@ -294,23 +291,19 @@ def skill_usable_in_battle(skill):
 
 
 def item_usable_in_battle(number):
-    """Whether item `number` goes in the battle's list: `Game_Party::
+    """Whether the battle's list offers item `number` or greys it: `Game_Party::
     IsItemUsable` with the battle open. A medicine not marked "only outside
-    battle" (`occasion_field1`) —here, one that heals HP or SP or removes a
-    condition other than death, and of the `ko_only` ones those that
-    revive: RM2k lists one that does nothing too, and one that only revives
-    with no HP, which this battle leaves out, as it always did—; or a
-    special item whose skill the battle may cast."""
+    battle" (`occasion_field1`), whatever it does; a switch item for battle
+    (`occasion_battle`); or a special item whose skill the battle may cast. The
+    last two, only for who their `actor_set` lets, which is not looked at here."""
     items = section("items")
     if number not in items:
         return False
     i = items[number]
     if i["type"] == ITEM_MEDICINE:
-        return (not i["occasion_field1"]
-                and bool(i["recover_hp"] or i["recover_hp_rate"]
-                         or i["recover_sp"] or i["recover_sp_rate"]
-                         or any(i["state_set"][1:]))
-                and (_revives(i) or not i["ko_only"]))
+        return not i["occasion_field1"]
+    if i["type"] == ITEM_SWITCH:
+        return bool(i["occasion_battle"])
     if i["type"] == ITEM_SPECIAL:
         return (i["skill_id"] in section("skills")
                 and skill_usable_in_battle(i["skill_id"]))

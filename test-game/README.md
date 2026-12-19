@@ -225,7 +225,8 @@ facing of people whose page fixes it; and the barracks, whose Bugle
 brings them pages that fix it and draw the same; and the reception, where a
 parallel asks for a screen while another one's box is up; and the waiting room,
 where one shows a box while the foreground's page waits; and the gatehouse,
-whose four get a page that answers nobody while they talk to the hero. And
+whose four get a page that answers nobody while they talk to the hero; and the
+belfry, a battle whose items heal nothing or turn a switch on. And
 `nobody`, a cartridge of the clearing alone that starts
 led by Nobody: a map where nobody is drawn.
 And the vigil, the mill's bare field, where a bell brings six mourners and
@@ -1049,6 +1050,10 @@ for them.
                         Potion, the Elixir on the fallen, the SP
                         medicines, the Miracle Drop and the Oil nobody in
                         the team can drink
+    test_battle_items_rm2k_lets_use.py
+                        a medicine that heals nothing is spent, one that only
+                        removes death raises with 1 HP, and a switch item is
+                        answered by the troop that turn
     test_battle_attributes.py
                         a weakness or a resistance multiplies a weapon's
                         hit and a skill's, and Heat Barrier shifts a rank
