@@ -742,6 +742,96 @@ fn cost(pixels: &[(Color, u64, Color)]) -> u64 {
         .sum()
 }
 
+/// How far each character `split` draws lands from its CharSet's colours, in
+/// tenths of Lab: the mean over the pixels of the poses `seen` says.
+fn losses(
+    ask: &Ask,
+    split: &Split,
+    seen: &BTreeMap<Key, BTreeSet<i32>>,
+) -> Result<BTreeMap<Key, u64>> {
+    let mut out = BTreeMap::new();
+    for (key, number) in split.palette_of.iter() {
+        let image = sheet(ask.sheets, &key.0)?;
+        let counts = sprite_colors(image, key.1, seen.get(key));
+        let pixels: u64 = counts.iter().map(|(_, n)| n).sum();
+        if pixels == 0 || ask.masks.contains(key) {
+            continue;
+        }
+        let cap = split.caps.get(key).copied();
+        let (_, _, mapping) = character_palette(image, key.1, cap, ask.poses.get(key))?;
+        let palette = &split.palettes[number];
+        let drawn: Vec<(Color, u64, Color)> = counts
+            .into_iter()
+            .map(|(c, n)| {
+                let own = mapping.get(&c).copied().unwrap_or(c);
+                let kept = split.own.contains(key) || palette.contains(&own);
+                (c, n, if kept { own } else { nearest(palette, own) })
+            })
+            .collect();
+        out.insert(key.clone(), cost(&drawn) / pixels);
+    }
+    Ok(out)
+}
+
+/// How much a character has to gain for its colours to be chosen again, in
+/// tenths of Lab: a mean of three units, which is seen. Less is not worth a
+/// bank of poses of its own, which a character that other maps draw with the
+/// twelve costs the cartridge: at one unit, shades nobody tells apart took the
+/// last free bank of A Blurred Line.
+const SEEN_GAIN: u64 = 30;
+/// And how much anybody else may lose for it: one unit, which is not seen.
+const SEEN_PAID: u64 = 10;
+
+/// The poses to choose each character's colours from: [`Ask::poses`], and
+/// only the ones in `seen` for those it helps. `seen` says fewer for some:
+/// the ones the map's pages and routes can show.
+///
+/// **A character is taken one at a time, and stays only if nobody pays for
+/// it.** Other colours pack otherwise: the palettes are handed out again, and
+/// on a map that fills the eight someone else may be lent a worse one. So
+/// nobody may land farther from its CharSet than with everyone's poses
+/// counted, beyond what is not seen, and nobody may be left undrawn. One that
+/// gains nothing stays as it was, with the bank it has on the other maps.
+pub fn poses_that_help(
+    ask: &Ask,
+    npcs: &[Npc],
+    seen: &BTreeMap<Key, BTreeSet<i32>>,
+) -> Result<BTreeMap<Key, BTreeSet<i32>>> {
+    let mut poses = ask.poses.clone();
+    let fewer: Vec<&Key> = seen
+        .iter()
+        .filter(|(key, seen)| poses.get(*key).is_some_and(|p| p != *seen))
+        .map(|(key, _)| key)
+        .collect();
+    if fewer.is_empty() {
+        return Ok(poses);
+    }
+    let first = drawable_npcs(ask, npcs.to_vec())?;
+    let before = losses(ask, &first.split, seen)?;
+    let mut now = before.clone();
+    for key in fewer {
+        // One whose colours are all there has nothing to gain.
+        if now.get(key).is_none_or(|&loss| loss < SEEN_GAIN) {
+            continue;
+        }
+        let mut trial = poses.clone();
+        trial.insert(key.clone(), seen[key].clone());
+        let ask = Ask {
+            poses: &trial,
+            ..*ask
+        };
+        let after = losses(&ask, &drawable_npcs(&ask, npcs.to_vec())?.split, seen)?;
+        let nobody_pays = before
+            .iter()
+            .all(|(k, &loss)| after.get(k).is_some_and(|&a| a <= loss + SEEN_PAID));
+        if nobody_pays && after[key] + SEEN_GAIN <= now[key] {
+            poses = trial;
+            now = after;
+        }
+    }
+    Ok(poses)
+}
+
 /// Makes two of the map's palettes one, to leave one free for something
 /// that needs a whole one —an inn's gold window, see `arrow_obj` in
 /// rm2k-snes-mapdata—: of every pair it can join, **the one that loses
@@ -1101,5 +1191,85 @@ mod tests {
             .unwrap();
         assert!(!other.kept.contains(&c(2)) && !other.joined.contains(&c(2)));
         assert!(other.moved > joined.moved, "{other:?} against {joined:?}");
+    }
+
+    /// One that walks, drawn as character `index` of the sheet.
+    fn walks(event: usize, index: i32) -> Npc {
+        Npc {
+            event,
+            x: 0,
+            y: 0,
+            charset: "C".to_string(),
+            index,
+            pose: 1,
+            layer: 1,
+            blocks: true,
+            speed: 3,
+            animates: false,
+            visible: true,
+            translucent: false,
+            changes: false,
+            graphics: vec![Some(("C".to_string(), index, 1))],
+            layers: vec![1],
+            steps: vec![false],
+            tile_pass: None,
+            outside: Default::default(),
+            appears: false,
+        }
+    }
+
+    #[test]
+    fn the_colours_come_from_the_poses_seen_where_nobody_pays() {
+        // Character 0 is red facing up and grey in its other rows, as El
+        // Dorado's jaguar shares its block with a jellyfish; character 1 is
+        // grey whole.
+        let (red, grey) = (ramp([31, 0, 0]), ramp([31, 31, 31]));
+        let mut sheet = sheet_of(&[red.clone(), grey.clone()]);
+        let greys = sheet_of(&[grey]);
+        for y in 32..128 {
+            let row = y * 288 * 4..(y * 288 + 72) * 4;
+            sheet.rgba[row.clone()].copy_from_slice(&greys.rgba[row]);
+        }
+        let sheets: Sheets = HashMap::from([("C".to_string(), Some(sheet))]);
+        let c = |k: i32| ("C".to_string(), k);
+        let twelve: BTreeSet<i32> = (0..12).collect();
+        let poses = BTreeMap::from([(c(0), twelve.clone()), (c(1), twelve.clone())]);
+        let seen = BTreeMap::from([(c(0), BTreeSet::from([0, 1, 2])), (c(1), twelve)]);
+        let (none, here, weights) = (BTreeSet::new(), HashSet::new(), BTreeMap::new());
+        let ask = |cap: usize| Ask {
+            sheets: &sheets,
+            leaders: &[],
+            cap,
+            route_graphics: &[],
+            hero_graphics: &none,
+            timer_colors: &[],
+            only_here: &here,
+            poses: &poses,
+            weights: &weights,
+            masks: &none,
+            yielding: &none,
+            mixed_apart: false,
+        };
+        let both = [walks(0, 0), walks(1, 1)];
+        // A palette each: the first one's fifteen colours are its reds.
+        let chosen = poses_that_help(&ask(2), &both, &seen).unwrap();
+        assert_eq!(chosen, seen);
+        let of_it = Ask {
+            poses: &chosen,
+            ..ask(2)
+        };
+        let split = drawable_npcs(&of_it, both.to_vec()).unwrap().split;
+        assert_eq!(losses(&of_it, &split, &seen).unwrap()[&c(0)], 0);
+        assert_eq!(split.palettes[0], {
+            let mut reds = red;
+            reds.sort();
+            reds
+        });
+        // One palette for the two: the grey one is lent it, and would pay
+        // for the reds.
+        assert_eq!(poses_that_help(&ask(1), &both, &seen).unwrap(), poses);
+        // Nobody else, and nothing to pay.
+        let alone = poses_that_help(&ask(1), &both[..1], &seen).unwrap();
+        assert_eq!(alone[&c(0)], seen[&c(0)]);
     }
 }

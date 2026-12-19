@@ -24,6 +24,7 @@ use rm2k_project::outln;
 use rm2k_snes_events::answer::{OwnRoute, Page, Scan};
 use rm2k_snes_events::codes::{FLASH_SPRITE, MOVE_EVENT, TILE_SUBSTITUTION};
 use rm2k_snes_events::request::{Carried, Picture};
+use rm2k_snes_events::route;
 use rm2k_snes_mapdata::{request, vram};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -908,6 +909,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             hero_graphics,
             hero_takes,
             also_walk,
+            routes_landed: scanned.routes_landed.clone(),
             // What the test pages name, so a decorative event is never one a
             // test moves: only when the project asks for them.
             decorative: game.decorative.on(map_id),
@@ -1099,9 +1101,19 @@ fn scanned_page(p: &Page) -> wally::moves::ScannedPage {
         route_targets: p.route_targets.clone(),
         route_graphics: p.route_graphics.iter().map(|&[e, g]| (e, g)).collect(),
         route_turns: p.route_turns.clone(),
+        route_poses: p.route_poses.clone(),
         own_route: p.own_route.is_some(),
+        own_poses: p.own_route.as_ref().map_or(0, own_poses),
         turns: p.turns,
     }
+}
+
+/// What a page's own route can make its event show. Its commands carry the
+/// switches' operands in between, as a compiled path does.
+fn own_poses(own: &OwnRoute) -> u16 {
+    let path: Vec<u8> = own.commands.iter().map(|&c| c as u8).collect();
+    let commands = route::path_commands(&path).map(|(command, _)| command);
+    route::poses(commands)
 }
 
 /// `[graphics] palette_weight`: how much each CharSet weighs when Wally

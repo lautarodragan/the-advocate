@@ -1966,9 +1966,9 @@ forced:
     sta route_ev + 18, x
     lda route_ev + 4, x
     beq no_route                ; nobody walks it: the next route brings its own
-    lda route_ev + 5, x
-    beq same                    ; forced on this same tick, after the page: see
-no_route:                       ; `page_into_slot`
+    jsr sent_after_page
+    bcs same                    ; forced after the page came: see there
+no_route:
     lda pg_freq
     sta route_ev + 16, x
 same:
@@ -2179,8 +2179,8 @@ animates:
 
 ; The layer of the active page of the event whose index comes in A, or $FF if
 ; it has none. It is the same pass as `queue_by_action`: the last page
-; whose conditions are met wins. Its +13 is left in `found_flags`, and its
-; +15 in `FOUND_SPEED`, or 0 without one. Keeps X and Y; clobbers `page_*` and `pg_*`,
+; whose conditions are met wins. Its +13 is left in `found_flags`, its +15 in
+; `FOUND_SPEED`, or 0 without one, and where it is in `FOUND_PAGE`, or $FFFF. Keeps X and Y; clobbers `page_*` and `pg_*`,
 ; which nobody has half used when this runs —it is called from a step, not
 ; from inside a page search—.
 .proc active_layer
@@ -2192,6 +2192,8 @@ animates:
 .a16
     and #$00FF
     sta layer_ev
+    lda #$FFFF
+    sta f:FOUND_PAGE
     sep #$20
 .a8
     lda #$FF
@@ -2233,6 +2235,10 @@ walk:
     sta found_flags
     lda pg_speed
     sta f:FOUND_SPEED
+    rep #$20
+.a16
+    lda page_ofs
+    sta f:FOUND_PAGE
 next:
     rep #$20
 .a16
@@ -3028,29 +3034,22 @@ gone:
 .segment "FARBSS"
 PAGE_LOOK: .res 2               ; nonzero: something a page asks for changed. A
                                 ; word, for who writes it with A at sixteen
-OWN_PAGE: .res 2                ; the running page, and where the table ends
+OWN_EVENT: .res 2               ; whose pages are looked at,
+OWN_PAGE: .res 2                ; the running one, and where the table ends
 OWN_END: .res 2
 .popseg
 .proc own_page_gone
 .a8
 .i16
     phy
-    ldx map_ofs
-    lda f:map_table + M_PTR_PAGES + 2, x
-    sta page_ptr + 2
     rep #$20
 .a16
     lda #0
     sta f:PAGE_LOOK
-    lda f:map_table + M_PTR_PAGES, x
-    sta page_ptr
-    lda f:map_table + M_PAGE_COUNT, x
-    asl a
-    asl a
-    asl a
-    asl a
-    asl a                       ; times PAGE_BYTES
-    sta f:OWN_END
+    lda pair_ev
+    and #$00FF
+    sta f:OWN_EVENT
+    jsr own_pages
     ldx pair_dir
     lda f:FAR_LENGTH + FAR_PAIR_STATE + 5, x
     sta f:OWN_PAGE
@@ -3100,17 +3099,43 @@ done:
 .a8
     ply
     rtl
+.endproc
 
-; The page at A, in sixteen bits: C=1 if it is another event's, and if not Z=0
-; if it meets its conditions. Comes back with A at eight.
+; `page_ptr` at the map's pages, and `OWN_END` where they end. A at sixteen
+; bits. Clobbers A and X.
+.proc own_pages
 .a16
-own_page_met:
+.i16
+    ldx map_ofs
+    lda f:map_table + M_PTR_PAGES, x
+    sta page_ptr
+    lda f:map_table + M_PAGE_COUNT, x
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a                       ; times PAGE_BYTES
+    sta f:OWN_END
+    sep #$20
+.a8
+    lda f:map_table + M_PTR_PAGES + 2, x
+    sta page_ptr + 2
+    rep #$20
+.a16
+    rts
+.endproc
+
+; The page at A, in sixteen bits: C=1 if it is not `OWN_EVENT`'s, and if it is
+; Z=0 if it meets its conditions. Comes back with A at eight.
+.proc own_page_met
+.a16
+.i16
     sta page_ofs
     sep #$20
 .a8
     CALL0 read_page_head
-    lda pg_event
-    cmp pair_ev
+    lda f:OWN_EVENT
+    cmp pg_event
     bne other_event
     CALL0 conditions_ok
     clc                         ; it does not touch Z
@@ -3119,7 +3144,7 @@ other_event:
     sec
     rts
 .endproc
-.assert PAGE_BYTES = 32, error, "own_page_gone multiplies by PAGE_BYTES with five asl"
+.assert PAGE_BYTES = 32, error, "own_pages multiplies by PAGE_BYTES with five asl"
 
 ; The page just read, with a route of its own, into slot X: its route, where it
 ; is and what it walks it with to +24 to +29, where `resume_page` takes it from, its flags
@@ -3130,10 +3155,9 @@ other_event:
 ; ends, and then the page's walks. Until 2026-12-19 the page's was written over
 ; it, and the `ProceedWithMovement` that waited for it went on early. What the
 ; page does bring at once is its animation type and its frequency; the speed is
-; `page_applied`'s, or `take_slot`'s. But a route that has given no command yet was forced on this
-; same tick, which the refresh comes a tick after: if its page turned the
-; switch on before, as a scene does, RM2k had the new page first, and the
-; frequency is the route's.
+; `page_applied`'s, or `take_slot`'s. But the refresh comes a tick after what
+; asks for it, and a route that has given no command yet may have been forced
+; with the page already there, for RM2k: see `sent_after_page`.
 .pushseg
 .segment "FARBSS"
 PAGE_CAME: .res 1               ; `page_applied` found another page than it had
@@ -3202,8 +3226,8 @@ forced:
     sec
     rtl
 came:
-    lda route_ev + 5, x
-    beq same_tick
+    jsr sent_after_page
+    bcs same_tick
     lda pg_freq
     sta route_ev + 16, x
 same_tick:
@@ -3215,6 +3239,152 @@ same_tick:
     and #$7F
     jsr page_flags
     sec
+    rtl
+.endproc
+
+; C=1 if the forced route of slot X was sent with the page just read already
+; its event's: the frequency is the route's then, and the page's if it came
+; after. RM2k refreshes the map before each command, so the two orders are not
+; the same: a scene that turns the switch of the next page on and sends its
+; event walks it as the route says, and one that sends it first, as the page
+; does. Here the refresh comes after both, and `page_when_sent` noted which it
+; was. Until 2026-12-19 every route that had given no command yet kept its own.
+; Keeps X.
+.pushseg
+.segment "FARBSS"
+SENT_PAGE: .res ROUTE_EV_MAX * 2 ; by slot
+.popseg
+.proc sent_after_page
+.a8
+.i16
+    lda route_ev + 5, x
+    bne came_after              ; under way: the page has just come
+    phx
+    rep #$20
+.a16
+    txa
+    lsr a
+    lsr a
+    lsr a
+    lsr a                       ; from ROUTE_EV_STRIDE to two bytes a slot
+    tax
+    lda f:SENT_PAGE, x
+    plx
+    cmp page_ofs
+    sep #$20                    ; it does not touch Z
+.a8
+    bne came_after
+    sec
+    rts
+came_after:
+    clc
+    rts
+.endproc
+.assert ROUTE_EV_STRIDE = 32, error, "SENT_PAGE is indexed with the slot over 16"
+
+; The page RM2k has the event in `temp`, whose slot is X, on as a route is
+; forced on it, to `SENT_PAGE`: the one that meets its conditions now, which a
+; refresh still owed has not brought. With none owed it is the one it has, which
+; will not come, and $FFFF does. Only its own pages are looked at, from the one
+; it has on and then back: they come together in the table. One with no page on
+; has nowhere to start from, and `active_layer` looks for it. A slot just taken
+; comes by `noted`: it called `active_layer` already. Keeps X and Y.
+.pushseg
+.segment "FARBSS"
+SENT_FROM: .res 2
+.popseg
+.proc page_when_sent
+.a8
+.i16
+    phx
+    phy
+    rep #$20
+.a16
+    lda #$FFFF
+    sta f:FOUND_PAGE
+    lda f:vr_n
+    bne owed
+    lda refresh
+    and #$00FF
+    bne owed
+    lda refresh_frame
+    and #$00FF
+    beq found
+owed:
+    lda temp
+    and #$00FF
+    sta f:OWN_EVENT
+    asl a
+    tax
+    lda f:applied_page, x
+    cmp #APPLIED_HIDDEN
+    bcc from_its_page
+    sep #$20
+.a8
+    lda temp
+    CALL0 active_layer
+    bra found
+from_its_page:
+.a16
+    sta f:SENT_FROM
+    sta page_ofs
+    jsr own_pages
+after:
+    lda page_ofs
+    jsr own_page_met
+    bcs before                  ; another event's
+    beq :+                      ; `rep` does not touch Z
+    rep #$20
+.a16
+    lda page_ofs
+    sta f:FOUND_PAGE
+:   rep #$20
+    lda page_ofs
+    clc
+    adc #PAGE_BYTES
+    sta page_ofs
+    cmp f:OWN_END
+    bcc after
+before:
+    rep #$20
+    lda f:FOUND_PAGE
+    cmp #$FFFF
+    bne found
+    lda f:SENT_FROM
+back:
+    sec
+    sbc #PAGE_BYTES
+    bcc found
+    jsr own_page_met
+    bcs found
+    rep #$20
+.a16
+    beq :+                      ; `rep` does not touch Z
+    lda page_ofs
+    sta f:FOUND_PAGE
+    bra found
+:   lda page_ofs
+    bra back
+found:
+    sep #$20
+.a8
+    ply
+    plx
+noted:
+    phx
+    rep #$20
+.a16
+    txa
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    tax
+    lda f:FOUND_PAGE
+    sta f:SENT_PAGE, x
+    sep #$20
+.a8
+    plx
     rtl
 .endproc
 
