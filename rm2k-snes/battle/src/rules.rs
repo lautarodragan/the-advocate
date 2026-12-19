@@ -8,7 +8,8 @@
 //! do drops out of the list instead of being done wrong.
 
 use crate::db::{
-    self, Db, ITEM_MEDICINE, ITEM_SPECIAL, SKILL_ESCAPE, SKILL_NORMAL, SKILL_SWITCH, SKILL_TELEPORT,
+    self, Db, ITEM_MEDICINE, ITEM_SPECIAL, ITEM_SWITCH, SKILL_ESCAPE, SKILL_NORMAL, SKILL_SWITCH,
+    SKILL_TELEPORT,
 };
 use crate::fail::{Bad, Result};
 use crate::screen;
@@ -297,26 +298,21 @@ pub fn revives(item: &Item) -> bool {
     item.state_set.first() == Some(&true)
 }
 
-/// Whether the battle lets a medicine be used: `Game_Party::IsItemUsable`
-/// in battle —a medicine not marked "only outside battle"— cut down to the
-/// ones that heal HP or SP or remove a condition other than death; and of
-/// the `ko_only` ones, the ones that revive. RM2k lets the rest be used
-/// too: one that does nothing, and one that only revives with no HP, which
-/// here are grey in the list as they always were left out of it.
-///
-/// Until 2026-10-04 it was the ones that heal HP: it was written on
-/// 2026-09-12, when the SP were not state yet, and stayed when the skills
-/// made them so. The ones that only remove conditions came in on
-/// 2026-11-01, when the party started holding them.
+/// Whether the battle lets a medicine be used: `Game_Party::IsItemUsable` in
+/// battle, any medicine not marked "only outside battle". **Whatever it does**:
+/// one that heals nothing is chosen, spent and said as any other, in RPG_RT too,
+/// and so is a `ko_only` one that raises nobody. Until 2026-12-19 those were grey
+/// here, and one that raises with no HP of its own, which leaves 1, with them:
+/// the rule was the medicines that heal HP, from 2026-09-12, then also SP, and
+/// then also conditions, but never death alone.
 pub fn item_usable_in_battle(item: &Item) -> bool {
-    item.r#type.to_i32() == ITEM_MEDICINE
-        && !item.occasion_field1
-        && (item.recover_hp != 0
-            || item.recover_hp_rate != 0
-            || item.recover_sp != 0
-            || item.recover_sp_rate != 0
-            || item.state_set.iter().skip(1).any(|&on| on))
-        && (revives(item) || !item.ko_only)
+    item.r#type.to_i32() == ITEM_MEDICINE && !item.occasion_field1
+}
+
+/// Whether the battle lets a switch item be used: the same rule, which asks for
+/// its `occasion_battle`. It turns its switch on when its turn comes.
+pub fn switch_item_in_battle(item: &Item) -> bool {
+    item.r#type.to_i32() == ITEM_SWITCH && item.occasion_battle
 }
 
 /// The skill a special item casts in battle, if this battle offers it:
@@ -347,15 +343,27 @@ pub fn item_skill_on_the_map(db: &Db, item: &Item) -> Option<i32> {
     rm2k_rules::skill::item_casts_on_the_map(item, skill, &states).then_some(item.skill_id)
 }
 
-/// Whether the battle lets the item be used: a medicine
-/// ([`item_usable_in_battle`]) or a special item whose skill the battle
-/// casts ([`item_skill_in_battle`]). What the converter emits as
-/// `item_battle`; a special one only by an actor its `actor_set` lets use
-/// it, which the console looks at. The list carries every item held all the
-/// same, and greys the rest: RM2k's `Window_Item::CheckInclude` takes every
-/// one in battle too, and `CheckEnable` greys what `IsItemUsable` rejects.
-pub fn item_in_battle(db: &Db, item: &Item) -> bool {
-    item_usable_in_battle(item) || item_skill_in_battle(db, item).is_some()
+/// [`item_in_battle`]: nobody can use it there, and the list greys it.
+pub const ITEM_GREY: u8 = 0;
+/// Whoever gives the command can: a medicine, whose `actor_set` is only asked of
+/// who gets it —`Window_Item::CheckEnable`—.
+pub const ITEM_BY_ANYONE: u8 = 1;
+/// Who its `actor_set` lets: a special or a switch item. The console looks at
+/// that, and tells the two apart by whether it casts a skill.
+pub const ITEM_BY_ITS_ACTORS: u8 = 2;
+
+/// Who the battle lets use the item: what the converter emits as `item_battle`,
+/// and `ba_items_list` reads. The list carries every item held all the same, and
+/// greys the rest: RM2k's `Window_Item::CheckInclude` takes every one in battle
+/// too, and `CheckEnable` greys what `IsItemUsable` rejects.
+pub fn item_in_battle(db: &Db, item: &Item) -> u8 {
+    if item_usable_in_battle(item) {
+        ITEM_BY_ANYONE
+    } else if switch_item_in_battle(item) || item_skill_in_battle(db, item).is_some() {
+        ITEM_BY_ITS_ACTORS
+    } else {
+        ITEM_GREY
+    }
 }
 
 /// One action of an enemy's list: its rating, the skill or `None` for

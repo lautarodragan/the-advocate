@@ -62,5 +62,15 @@
       {"code": "ShowMessage", "string": "That is all.\\. Go \\c[2]back\\c[0] to your map.", "parameters": []},
       {"code": "TerminateBattle", "string": "", "parameters": []}
     ]}
+  ]},
+  {"id": 63, "name": "Caller", "members": [{"id": 1, "enemy_id": 4, "x": 160, "y": 96}], "pages": [
+    {"id": 1, "condition": {"flags": {"switch_a": true}, "switch_a_id": 2904}, "event_commands": [
+      {"code": "ShowMessage", "string": "The gong is answered.", "parameters": []},
+      {"code": "ControlSwitches", "parameters": [0, 2904, 2904, 1]}
+    ]},
+    {"id": 2, "condition": {"flags": {"switch_a": true}, "switch_a_id": 2905}, "event_commands": [
+      {"code": "ShowMessage", "string": "The whistle is answered.", "parameters": []},
+      {"code": "ControlSwitches", "parameters": [0, 2905, 2905, 1]}
+    ]}
   ]}
 ]

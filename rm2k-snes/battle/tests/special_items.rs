@@ -8,7 +8,9 @@
 use ditto::schema::{ItemType, SkillType};
 use rm2k_snes_battle::db::Db;
 use rm2k_snes_battle::model;
-use rm2k_snes_battle::rules::{item_in_battle, item_skill_in_battle};
+use rm2k_snes_battle::rules::{
+    item_in_battle, item_skill_in_battle, ITEM_BY_ANYONE, ITEM_BY_ITS_ACTORS, ITEM_GREY,
+};
 use serde_json::json;
 use std::path::Path;
 
@@ -40,7 +42,10 @@ fn a_special_item_casts_a_normal_skill_and_a_switch_one_with_occasion_battle() {
         item_skill_in_battle(&db, db.item(ITEM).unwrap()),
         Some(SKILL)
     );
-    assert!(item_in_battle(&db, db.item(ITEM).unwrap()));
+    assert_eq!(
+        item_in_battle(&db, db.item(ITEM).unwrap()),
+        ITEM_BY_ITS_ACTORS
+    );
 
     let mut db = db_with(SWITCH);
     assert_eq!(db.skill(SWITCH).unwrap().r#type, SkillType::Switch);
@@ -55,7 +60,7 @@ fn a_special_item_casts_a_normal_skill_and_a_switch_one_with_occasion_battle() {
     let db = db_with(TELEPORT);
     assert_eq!(db.skill(TELEPORT).unwrap().r#type, SkillType::Teleport);
     assert_eq!(item_skill_in_battle(&db, db.item(ITEM).unwrap()), None);
-    assert!(!item_in_battle(&db, db.item(ITEM).unwrap()));
+    assert_eq!(item_in_battle(&db, db.item(ITEM).unwrap()), ITEM_GREY);
 }
 
 #[test]
@@ -77,8 +82,33 @@ fn the_model_carries_the_items_skill() {
     let request = json!({"actors": [1], "troops": [], "items": [MEDICINE, ITEM],
                          "skill_pairs": [], "item_name_width": 12});
     let answer = model::model(&db, &model::ModelRequest::of(&request).unwrap()).unwrap();
-    assert_eq!(answer.item_battle, [true, true]);
+    assert_eq!(answer.item_battle, [ITEM_BY_ANYONE, ITEM_BY_ITS_ACTORS]);
     assert_eq!(answer.item_skill, [0, SKILL]);
     assert!(answer.skills.contains(&SKILL));
     assert_eq!(answer.texts.skills[&SKILL].name, "Skill number 9");
+}
+
+#[test]
+fn a_medicine_that_does_nothing_and_a_switch_item_for_battle_are_used_there() {
+    let mut db = db_with(SKILL);
+    let who = |db: &Db, item| item_in_battle(db, db.item(item).unwrap());
+    let medicine = db.items.get_mut(&MEDICINE).unwrap();
+    (medicine.recover_hp, medicine.recover_hp_rate) = (0, 0);
+    (medicine.recover_sp, medicine.recover_sp_rate) = (0, 0);
+    medicine.state_set.clear();
+    medicine.occasion_field1 = false;
+    assert_eq!(who(&db, MEDICINE), ITEM_BY_ANYONE);
+    db.items.get_mut(&MEDICINE).unwrap().ko_only = true;
+    assert_eq!(who(&db, MEDICINE), ITEM_BY_ANYONE);
+    db.items.get_mut(&MEDICINE).unwrap().occasion_field1 = true;
+    assert_eq!(who(&db, MEDICINE), ITEM_GREY);
+
+    let item = db.items.get_mut(&ITEM).unwrap();
+    item.r#type = ItemType::Switch;
+    (item.occasion_battle, item.occasion_field2) = (true, false);
+    assert_eq!(who(&db, ITEM), ITEM_BY_ITS_ACTORS);
+    assert_eq!(item_skill_in_battle(&db, db.item(ITEM).unwrap()), None);
+    let item = db.items.get_mut(&ITEM).unwrap();
+    (item.occasion_battle, item.occasion_field2) = (false, true);
+    assert_eq!(who(&db, ITEM), ITEM_GREY);
 }

@@ -626,8 +626,9 @@ fn triggerable(trigger: i32) -> bool {
 /// * It looks toward the hero while **that event's page** lasts, and at the
 ///   end it goes back to its pose: `OnFinishForegroundEvent`'s
 ///   `UpdateFacing`.
-/// * A refresh that changes its page undoes it if the new one does not turn
-///   or draws something else; with the same graphic it stays turned, as in
+/// * A refresh that changes its page undoes it if the new one fixes the
+///   direction or draws something else; with the same graphic it stays
+///   turned, whether or not the hero could turn it on that page, as in
 ///   `RefreshPage`. If the new one brings another CharSet with the same
 ///   direction and column, RM2k leaves it turned with the new drawing and
 ///   here it is undone: declared.
