@@ -447,7 +447,7 @@ each_event:
     jsr event_slot
     cpx #$FFFF
     beq :+
-    jsr remove_page_from_slot
+    jsl f:remove_page_from_slot
 :   jmp next
 alive:
     rep #$20
@@ -511,7 +511,7 @@ same_page:
     bne :+
     jmp next                    ; the same page as before: it goes on where it was
 :
-    jsr page_pose_into_slot     ; while +20 still names the old page
+    jsl f:page_pose_into_slot   ; while +20 still names the old page
     jsl f:route_keep_note       ; and whether its route's place carries over
     bra load
 fresh:
@@ -539,8 +539,8 @@ no_route:
     bne :+
     jmp next
 :
-    jsr page_pose_into_slot     ; while +20 still names the old page
-    jsr remove_page_from_slot
+    jsl f:page_pose_into_slot   ; while +20 still names the old page
+    jsl f:remove_page_from_slot
     jmp next
 .a16
 hide16:
@@ -561,7 +561,7 @@ no_active16:
     bne :+
     jmp next
 :
-    jsr remove_page_from_slot
+    jsl f:remove_page_from_slot
 next:
     rep #$20
 .a16
@@ -1928,7 +1928,7 @@ forgotten:
 .a8
 .i16
     lda pg_speed
-    jsr fixed_graphic_into_slot
+    jsl f:fixed_graphic_into_slot
     jsl f:page_into_slot
     bcs forced
     jmp resume_page
@@ -1936,6 +1936,8 @@ forced:
     rts
 .endproc
 
+.pushseg
+.segment "FAR4"
 ; The new page of the event in slot X has no route: it is left with no
 ; commands and no page to go back to.
 .proc remove_page_from_slot
@@ -1961,7 +1963,7 @@ ready:
     sta route_ev + 20, x
     sep #$20
 .a8
-    rts
+    rtl
 .endproc
 
 ; The new page's pose, into slot X, which still names the page it had at +20:
@@ -1989,7 +1991,7 @@ ready:
 .a8
 .i16
     lda pg_speed
-    jsr fixed_graphic_into_slot ; `SetAnimFrame`, if its graphic is fixed
+    jsl f:fixed_graphic_into_slot ; `SetAnimFrame`, if its graphic is fixed
     ; And whether it steps in place, which is the page's too, under a forced
     ; route or not: bit 4 of both. Until 2026-12-19 the slot kept the old
     ; page's, and who stopped walking with it kept stepping.
@@ -2034,7 +2036,7 @@ ready:
     plx
     sta route_ev + 8, x
 ready:
-    rts
+    rtl
 .endproc
 
 ; `AnimType_fixed_graphic`, from a page's speed byte in A: bit 6, and its
@@ -2058,13 +2060,14 @@ ready:
     lda route_ev + 12, x
     ora #ROUTE_FIXED_GRAPHIC
     sta route_ev + 12, x
-    rts
+    rtl
 animates:
     lda route_ev + 12, x
     and #<~ROUTE_FIXED_GRAPHIC
     sta route_ev + 12, x
-    rts
+    rtl
 .endproc
+.popseg
 
 ; How much the step of slot X advances per frame, into `temp`, sixteen bits.
 .proc step_slot

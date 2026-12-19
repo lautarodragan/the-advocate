@@ -90,7 +90,7 @@ set2:
     ; missile silos, on map 92, open by turning, and their middle column is
     ; a soldier. And its speed, which comes in the same byte.
     jsl f:slot_speed            ; A = `FOUND_SPEED`
-    jsr fixed_graphic_into_slot
+    jsl f:fixed_graphic_into_slot
 reused:
     lda route_ev + 18, x
     and #$FE                    ; the forced one overrides the page's, if there was one
