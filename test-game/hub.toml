@@ -579,6 +579,10 @@ to = [552, 10, 7, 1]
 [[guide.map]]
 label = "Menagerie"
 to = [570, 10, 7, 1]
+# Between the Order and the Return.
+[[guide.map]]
+label = "Tollgate"
+to = [571, 10, 7, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

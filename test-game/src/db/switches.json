@@ -23,5 +23,8 @@
   {"id": 2828, "name": "Ranger looks"},
   {"id": 2829, "name": "Ranger falls"},
   {"id": 2840, "name": "Keeper is done"},
-  {"id": 2841, "name": "Kite is up"}
+  {"id": 2841, "name": "Kite is up"},
+  {"id": 2842, "name": "Toll is asked"},
+  {"id": 2843, "name": "Toll is paid"},
+  {"id": 2844, "name": "All are across"}
 ]
