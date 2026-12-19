@@ -74,6 +74,9 @@ pub struct Asked {
     pub menus: Vec<MenuHooks>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub common_pages: Option<CommonPages>,
+    /// See [`crate::Request::never_run`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub never_run: Vec<i32>,
     /// The pictures of the common events without a map: the big ones, then
     /// the small ones of the common table. See
     /// [`crate::Request::common_pictures`].
@@ -173,12 +176,13 @@ pub struct CommonPages {
     pub maps: Vec<i32>,
 }
 
-/// A set of the common table: whether its bodies are parallel ones', and
-/// their numbers. See [`crate::Request::common_sets`].
+/// A set of the common table: the numbers of the common events whose bodies
+/// are compiled with it, the shared ones and the parallel ones apart. See
+/// [`crate::Request::common_sets`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommonSet {
-    pub parallel: bool,
-    pub commons: Vec<i32>,
+    pub shared: Vec<i32>,
+    pub parallel: Vec<i32>,
 }
 
 /// The pictures of common event `common`, which the console draws in the

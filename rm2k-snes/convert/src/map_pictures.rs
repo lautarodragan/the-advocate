@@ -1177,6 +1177,7 @@ mod tests {
                         trigger,
                         commands,
                         switches_off: Vec::new(),
+                        switches_on: Vec::new(),
                     }],
                 }],
                 twins: Vec::new(),

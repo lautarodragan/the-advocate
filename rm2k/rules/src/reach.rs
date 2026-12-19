@@ -108,9 +108,18 @@ pub fn decode_route(params: &[i32]) -> Vec<i32> {
 /// The switches a `MoveEvent`'s route turns off, out of its integers as
 /// [`decode_route`] reads them: the operand of each `Switch OFF`.
 pub fn route_switches_off(params: &[i32]) -> Vec<i32> {
+    route_switches(params, SWITCH_OFF)
+}
+
+/// And the ones it turns on, with a `Switch ON`.
+pub fn route_switches_on(params: &[i32]) -> Vec<i32> {
+    route_switches(params, SWITCH_ON)
+}
+
+fn route_switches(params: &[i32], which: i32) -> Vec<i32> {
     decode_moves(params)
         .into_iter()
-        .filter_map(|(code, switch)| (code == SWITCH_OFF).then_some(switch).flatten())
+        .filter_map(|(code, switch)| (code == which).then_some(switch).flatten())
         .collect()
 }
 
@@ -118,13 +127,22 @@ pub fn route_switches_off(params: &[i32]) -> Vec<i32> {
 /// the page walks its route —a custom movement type; with any other the
 /// route never runs—.
 pub fn page_switches_off(page: &ditto::schema::EventPage) -> Vec<i32> {
+    page_switches(page, SWITCH_OFF)
+}
+
+/// And the ones it turns on.
+pub fn page_switches_on(page: &ditto::schema::EventPage) -> Vec<i32> {
+    page_switches(page, SWITCH_ON)
+}
+
+fn page_switches(page: &ditto::schema::EventPage, which: i32) -> Vec<i32> {
     if page.move_type.to_i32() != MOVE_CUSTOM {
         return Vec::new();
     }
     page.move_route
         .move_commands
         .iter()
-        .filter(|c| c.command_id.to_i32() == SWITCH_OFF)
+        .filter(|c| c.command_id.to_i32() == which)
         .map(|c| c.parameter_a)
         .collect()
 }

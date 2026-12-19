@@ -14,9 +14,11 @@ scenes A Blurred Line drew with pictures stay there: they are that game's.
 
 import pytest
 
-from rm2k_snes_harness import golden
+from rm2k_snes_harness import Session, golden
 
 from arrival import arrived, at
+from play import TITLE_HEADROOM, open_the_pause_menu
+from screens import press
 
 # The gallery, map 30: grass and no character but the hero, so that its
 # eight sprite palettes are the pictures'. On the yard its characters take
@@ -121,6 +123,23 @@ def test_return_from_the_menu(core):
 CLEARING = 4
 
 
+def set_up(sess):
+    """The set whose tiles are in VRAM, or None. It stays there once its
+    pictures are erased, for the next that shows one."""
+    number = sess.console.ram(sess._ram("PICC_SET"), 1)[0]
+    return None if number == sess.symbol("PIC_NONE") else number
+
+
+def shown(sess, name, core, ticks=10):
+    """Waits for a set to go up and `ticks` for its pictures to be drawn,
+    holds them to the golden `name`, and answers which set it is."""
+    sess.until("a set going up", lambda: set_up(sess) is not None, 120)
+    for _ in range(ticks):
+        sess.advance()
+    golden(name, sess.image(), core)
+    return set_up(sess)
+
+
 def test_a_common_event_shows_its_set(core):
     """`postcard`: an automatic common event, the Postcard, shows two small
     pictures —`Rec` and a digit— on the clearing, waits half a second and
@@ -129,16 +148,62 @@ def test_a_common_event_shows_its_set(core):
     would need. A common event compiled without a map shows its
     pictures from the table the cartridge shares, by **sets**, whose tiles
     go up to VRAM when one is shown, past the loaded map's bank: see
-    `runtime/picture_common.s`. It is the cartridge's only set, so
-    `PICTURE_SETS` is 1 and that code is assembled. Its switch is 1349, the
-    last of the yard's and gallery's 1300-1349 —1300 to 1334 the meadow's
-    cases already use—."""
+    `runtime/picture_common.s`. Its switch is 1349, the last of the
+    yard's and gallery's 1300-1349 —1300 to 1334 the meadow's cases already
+    use—."""
     sess = arrived(core, "postcard", CLEARING)
-    none = sess.symbol("PIC_NONE")
-    sess.until("the set going up", lambda: sess.console.ram(sess._ram("PICC_SET"), 1)[0] != none, 120)
+    shown(sess, "postcard", core)
+    sess.until("the postcard over", lambda: not sess.switch(1349), 200)
+
+
+def test_a_switch_only_an_item_that_is_given_turns_on_keeps_its_set(core):
+    """`snapshot` gives the Snapshot, item 303, and goes to the clearing.
+    Nothing but the item turns on its switch, 2601, which the parallel common
+    event 461 waits for: used from the menu, `Rec` slides down from above the
+    screen, out of nothing, and a digit is shown. Seen red, with no set to go
+    up, with the items left out of what turns a switch on
+    —`rm2k_rules::switches`—.
+
+    And the items screen over it, which takes the whole VRAM and gives the
+    map's bank back when it closes: the set has to go up again. Zounds'
+    record player looked at both, with the debug screen, until 2026-12-18,
+    when its set left the cartridge: nothing gives that item there."""
+    sess = arrived(core, "snapshot", CLEARING)
+    sess.until("control", sess.has_control, 300)
+    open_the_pause_menu(sess)
+    press(sess, "a", TITLE_HEADROOM)
+    # The Way Home, which the tester's board hands out, and the Snapshot.
+    press(sess, "down", 10)
+    press(sess, "a", 2)
+    sess.until("the Snapshot used", lambda: sess.switch(2601), 300)
+    # The slide is eight tenths of a second, and the two stay three more.
+    shown(sess, "snapshot", core, 70)
+    open_the_pause_menu(sess)
+    press(sess, "a", TITLE_HEADROOM)
+    assert sess.byte("menu_open")
+    press(sess, "b", TITLE_HEADROOM)
+    press(sess, "b", TITLE_HEADROOM)
+    sess.until("back on the clearing", sess.has_control, 300)
+    assert sess.switch(2601), "the Snapshot was over before the screens closed"
+    shown(sess, "snapshot", core, 20)
+    sess.until("the Snapshot over", lambda: not sess.switch(2601), 200)
+
+
+def test_two_common_events_with_the_same_pictures_share_a_set(core):
+    """`tag`: common event 462, automatic, calls 464, which shows two
+    pictures, and turns on 463, a parallel one that pastes the same body: a
+    set each, if they were not the same one. Both show the same from it."""
+    sess = arrived(core, "tag", CLEARING)
+    once = shown(sess, "tag", core)
+    sess.until("the parallel one's turn", lambda: sess.switch(2603), 200)
     for _ in range(10):
         sess.advance()
-    golden("postcard", sess.image(), core)
-    sess.until("the postcard over", lambda: not sess.switch(1349), 200)
-    sess.advance()
-    assert sess.console.ram(sess._ram("PICC_SET"), 1)[0] in (none, 0), "the set is still marked"
+    golden("tag", sess.image(), core)
+    assert set_up(sess) == once, "the same pictures went up from another set"
+
+
+def test_the_cartridge_carries_the_sets_something_shows(core):
+    """The Postcard's, the Snapshot's and the Tag's: not the Locket's,
+    common event 460, whose switch only the Locket turns on, item 302, which
+    nothing gives; and the Tag's once. Five, seen red, with neither."""
+    assert Session(core).symbol("PICTURE_SETS") == 3

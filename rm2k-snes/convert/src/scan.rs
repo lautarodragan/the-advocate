@@ -910,6 +910,7 @@ mod tests {
             trigger: 0,
             commands,
             switches_off: Vec::new(),
+            switches_on: Vec::new(),
         }
     }
 

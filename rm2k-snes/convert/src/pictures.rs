@@ -2990,6 +2990,7 @@ mod tests {
                     trigger: 4,
                     commands,
                     switches_off: Vec::new(),
+                    switches_on: Vec::new(),
                 }],
             }],
             twins: Vec::new(),
@@ -3218,6 +3219,7 @@ mod tests {
             trigger: 0,
             commands,
             switches_off: Vec::new(),
+            switches_on: Vec::new(),
         };
         let black = c(TINT_SCREEN, "", &[0, 0, 0, 100, 50, 1]);
         let map = GameMap {
@@ -3308,6 +3310,7 @@ mod tests {
                     trigger: 3,
                     commands,
                     switches_off: Vec::new(),
+                    switches_on: Vec::new(),
                 }],
             }],
             twins: Vec::new(),
@@ -3389,6 +3392,7 @@ mod tests {
             trigger: 0,
             commands,
             switches_off: Vec::new(),
+            switches_on: Vec::new(),
         };
         let map = |commands: Vec<Command>| GameMap {
             id: 190,
@@ -3590,6 +3594,7 @@ mod tests {
                     translucent: false,
                     trigger: 0,
                     commands,
+                    switches_on: Vec::new(),
                     switches_off: Vec::new(),
                 }],
             }],
