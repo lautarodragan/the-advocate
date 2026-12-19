@@ -79,10 +79,10 @@ pub struct Model {
     pub taught: Vec<i32>,
     /// The level each skill pair of the request is learned at.
     pub pair_levels: Vec<i64>,
-    /// Per item of the request: whether the battle lets it be used —its
-    /// list carries every item held, and the others grey—, and the skill it
-    /// casts there and on the map, 0 none.
-    pub item_battle: Vec<bool>,
+    /// Per item of the request: who the battle lets use it
+    /// —[`rules::item_in_battle`]; its list carries every item held, and the
+    /// others grey—, and the skill it casts there and on the map, 0 none.
+    pub item_battle: Vec<u8>,
     pub item_skill: Vec<i32>,
     pub item_map_skill: Vec<i32>,
     pub troops: Vec<TroopReward>,

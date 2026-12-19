@@ -96,7 +96,8 @@ def test_the_guide_goes_to_every_map():
 LANDINGS = [(m["label"], m["to"]) for m in hub.load()["guide"]["map"]]
 # Maps that start a scene of their own on arriving, which takes the player's
 # presses: they are walked to and not left.
-SCENES = {"Terrace", "Grove", "Drift", "Casement", "Scree", "Canteen"}
+SCENES = {"Terrace", "Grove", "Drift", "Casement", "Scree", "Canteen",
+          "Dojo"}
 
 
 @pytest.mark.parametrize("label,to", LANDINGS, ids=[l for l, _ in LANDINGS])

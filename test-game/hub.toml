@@ -630,6 +630,15 @@ to = [620, 10, 9, 3]
 [[guide.map]]
 label = "Backstage"
 to = [621, 10, 9, 3]
+# Among the four who talk.
+[[guide.map]]
+label = "Gatehouse"
+to = [630, 10, 7, 1]
+# Mira fallen, with items that turn a switch on or heal nothing, and the Sentry on
+# arrival, who answers.
+[[guide.map]]
+label = "Dojo"
+to = [631, 10, 7, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

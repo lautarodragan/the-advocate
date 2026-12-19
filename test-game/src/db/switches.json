@@ -42,5 +42,12 @@
   {"id": 2886, "name": "Doorkeeper speaks"},
   {"id": 2887, "name": "Patient waits"},
   {"id": 2888, "name": "Nurse calls"},
-  {"id": 2889, "name": "Nurse asks for a moment"}
+  {"id": 2889, "name": "Nurse asks for a moment"},
+  {"id": 2900, "name": "Sentry is told"},
+  {"id": 2901, "name": "Porter is told"},
+  {"id": 2902, "name": "Statue is told"},
+  {"id": 2903, "name": "Dancer is told"},
+  {"id": 2904, "name": "Gong is struck"},
+  {"id": 2905, "name": "Whistle is blown"},
+  {"id": 2906, "name": "Dojo is done"}
 ]
