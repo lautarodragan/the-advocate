@@ -29,5 +29,8 @@
   {"id": 2844, "name": "All are across"},
   {"id": 2860, "name": "Ferry has landed"},
   {"id": 2861, "name": "Barge has landed"},
-  {"id": 2862, "name": "Quay changes"}
+  {"id": 2862, "name": "Quay changes"},
+  {"id": 2863, "name": "Key is turned"},
+  {"id": 2864, "name": "Pages are swapped"},
+  {"id": 2865, "name": "Bell is rung"}
 ]
