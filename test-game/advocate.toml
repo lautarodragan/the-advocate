@@ -37,8 +37,9 @@ excluded = []
 # 240, on 2026-12-18, and the card rack and the four like it, 380 to 384, and
 # the marquee and the playhouse, 420 and 421, that day too, as the
 # noticeboard, 440, and the drift and the casement, 450 and 451, the parade
-# and the drill, 470 and 471, and the rostrum, 480, on the next.
-added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480]
+# and the drill, 470 and 471, and the rostrum, 480, on the next, as the
+# scree, 520.
+added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 520]
 test = []
 
 # The tools demand a cartridge called `release` with every case: here only

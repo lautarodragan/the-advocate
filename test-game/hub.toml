@@ -526,6 +526,11 @@ to = [470, 10, 7, 1]
 [[guide.map]]
 label = "Drill"
 to = [471, 10, 7, 1]
+# A sky of one colour over more tiles than a panorama's layouts leave: its event
+# tints it on arrival, and says a box.
+[[guide.map]]
+label = "Scree"
+to = [520, 20, 15, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
