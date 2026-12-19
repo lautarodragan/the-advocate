@@ -21,5 +21,7 @@
   {"id": 2826, "name": "Goner is there"},
   {"id": 2827, "name": "Faller is up"},
   {"id": 2828, "name": "Ranger looks"},
-  {"id": 2829, "name": "Ranger falls"}
+  {"id": 2829, "name": "Ranger falls"},
+  {"id": 2840, "name": "Keeper is done"},
+  {"id": 2841, "name": "Kite is up"}
 ]

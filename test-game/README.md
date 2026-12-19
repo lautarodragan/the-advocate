@@ -212,7 +212,8 @@ by its page. And the hourglass, whose parallel pages a Cloud and a Curtain take
 away and bring back. And the milestone, where an Order sends five people
 whose new pages lend the route another frequency, facing lock or layer. And the turnstile, whose people
 push against a Post until an Order turns them away; and the trapdoor, whose
-parallel pages bring the next of their own. And `nobody`, a cartridge of the clearing alone that starts
+parallel pages bring the next of their own; and the menagerie, whose animals
+have more colours in their blocks of the CharSet than in what is seen of them. And `nobody`, a cartridge of the clearing alone that starts
 led by Nobody: a map where nobody is drawn.
 And the vigil, the mill's bare field, where a bell brings six mourners and
 takes them away —one switch, each drawn past its cell, so they go into
@@ -1155,6 +1156,10 @@ cloister, the chapel and the wings, maps 56 to 58, and on `nobody`:
     test_page_route_retries.py
                         a page's own route that retries a blocked step goes
                         on retrying it after a forced route
+    test_colours_of_the_poses_seen.py
+                        a character's fifteen colours come from the poses its
+                        pages and routes can show, and not from the rest of
+                        its block of the CharSet
     test_parallel_changes_its_page.py
                         a parallel page that brings another of its event stops
                         there, and goes on if it is left with none
