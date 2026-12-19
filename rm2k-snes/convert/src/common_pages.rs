@@ -38,13 +38,10 @@
 //! `with_test_event` in it.
 
 use crate::game::{Command, Event, Game, GameMap, Page};
+use rm2k_rules::switches::turned_on_by;
 use rm2k_snes_events::answer::Scan;
-use rm2k_snes_events::codes::{CALL_EVENT, CONTROL_SWITCHES, SHOW_PICTURE};
+use rm2k_snes_events::codes::{CALL_EVENT, SHOW_PICTURE};
 use std::collections::{BTreeMap, BTreeSet};
-
-/// `ControlSwitches`' operation that turns them off: the others turn them
-/// on or flip them.
-const SWITCH_OFF: i32 = 1;
 
 /// Which common events are copied, and into which maps.
 #[derive(Debug, Clone, Default)]
@@ -66,13 +63,20 @@ impl CommonPages {
     /// first event is the test pages'—.
     ///
     /// **What can turn a switch on** is a `ControlSwitches` that turns it on
-    /// or flips it —or that picks it by a variable— in a map's pages, in the
-    /// common events they call, and, for every map at once, in the parallel
-    /// and automatic common events and the ones they call, but those copied.
-    /// Not following the copies is what leaves out a menu that only opens
-    /// itself again: A Blurred Line has two automatic ones with pictures
-    /// that nothing starts, and copying them into its three hundred maps did
-    /// not fit the cartridge.
+    /// or flips it —or that picks it by a variable— or a route in a map's
+    /// pages, in the common events they call, and, for every map at once, in
+    /// the parallel and automatic common events and the ones they call, but
+    /// those copied. Not following the copies is what leaves out a menu that
+    /// only opens itself again: A Blurred Line has two automatic ones with
+    /// pictures that nothing starts, and copying them into its three hundred
+    /// maps did not fit the cartridge.
+    ///
+    /// **A switch item does not count, though something gives it**, as it
+    /// does in [`crate::switches`]: it is used on any map, so every map
+    /// would get the copy. Measured on 2026-12-18: Zounds' pick-axe and
+    /// notebook, 21 and 29, were copied into 187 of its 189 maps and drew
+    /// nothing in any, and Vampires Dawn's menus, 3, 25 and 50, went into 426
+    /// of 438, and Wally stopped on two. Those keep their set.
     pub fn decide(
         game: &Game,
         left_out: &BTreeSet<i32>,
@@ -112,13 +116,8 @@ impl CommonPages {
             let mut stack: Vec<&Command> = roots.collect();
             while let Some(c) = stack.pop() {
                 let p = &c.parameters;
-                if c.code == CONTROL_SWITCHES && p.len() >= 4 && p[3] != SWITCH_OFF {
-                    match p[0] {
-                        0 => on.extend(switches.iter().filter(|&&s| s == p[1])),
-                        1 => on.extend(switches.iter().filter(|&&s| p[1] <= s && s <= p[2])),
-                        _ => on.extend(switches.iter()),
-                    }
-                }
+                let by = turned_on_by((c.code, p));
+                on.extend(switches.iter().filter(|&&s| by.has(s)));
                 if c.code == CALL_EVENT
                     && p.len() >= 2
                     && p[0] == 0
@@ -221,6 +220,7 @@ impl CommonPages {
                 trigger: 0,
                 commands: game.db.common_events[n].clone(),
                 switches_off: Vec::new(),
+                switches_on: Vec::new(),
             })
             .collect();
         Some(Event {

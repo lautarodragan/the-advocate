@@ -487,5 +487,69 @@
       {"code": "END", "indent": 1},
       {"code": "EndBranch"}
     ]
+  },
+  {
+    "id": 460,
+    "name": "Locket",
+    "trigger": "automatic",
+    "switch_flag": true,
+    "switch_id": 2600,
+    "event_commands": [
+      {"code": "ShowPicture", "parameters": [1, 0, 120, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Panel"},
+      {"code": "Wait", "parameters": [30]},
+      {"code": "ErasePicture", "parameters": [1]},
+      {"code": "ControlSwitches", "parameters": [0, 2600, 2600, 1]}
+    ]
+  },
+  {
+    "id": 461,
+    "name": "Snapshot",
+    "trigger": "parallel",
+    "switch_flag": true,
+    "switch_id": 2601,
+    "event_commands": [
+      {"code": "ShowPicture", "parameters": [1, 0, 120, -20, 0, 100, 100, 1, 100, 100, 100, 100, 0, 0], "string": "Rec"},
+      {"code": "MovePicture", "parameters": [1, 0, 120, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0, 8, 1]},
+      {"code": "ShowPicture", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Digit1"},
+      {"code": "Wait", "parameters": [30]},
+      {"code": "ErasePicture", "parameters": [1]},
+      {"code": "ErasePicture", "parameters": [2]},
+      {"code": "ControlSwitches", "parameters": [0, 2601, 2601, 1]}
+    ]
+  },
+  {
+    "id": 462,
+    "name": "Tag, once",
+    "trigger": "automatic",
+    "switch_flag": true,
+    "switch_id": 2602,
+    "event_commands": [
+      {"code": "CallEvent", "parameters": [0, 464, 0]},
+      {"code": "ControlSwitches", "parameters": [0, 2602, 2602, 1]},
+      {"code": "ControlSwitches", "parameters": [0, 2603, 2603, 0]}
+    ]
+  },
+  {
+    "id": 463,
+    "name": "Tag, again",
+    "trigger": "parallel",
+    "switch_flag": true,
+    "switch_id": 2603,
+    "event_commands": [
+      {"code": "CallEvent", "parameters": [0, 464, 0]},
+      {"code": "ControlSwitches", "parameters": [0, 2603, 2603, 1]}
+    ]
+  },
+  {
+    "id": 464,
+    "name": "Tag",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ShowPicture", "parameters": [1, 0, 120, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Rec"},
+      {"code": "ShowPicture", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Digit2"},
+      {"code": "Wait", "parameters": [30]},
+      {"code": "ErasePicture", "parameters": [1]},
+      {"code": "ErasePicture", "parameters": [2]}
+    ]
   }
 ]

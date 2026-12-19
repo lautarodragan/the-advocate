@@ -2342,6 +2342,7 @@ mod tests {
                 trigger: 0,
                 commands: Vec::new(),
                 switches_off: Vec::new(),
+                switches_on: Vec::new(),
             };
             let column = if matches!(animation_type, 4 | 5) {
                 2
@@ -2377,6 +2378,7 @@ mod tests {
             trigger: 1,
             commands: Vec::new(),
             switches_off: Vec::new(),
+            switches_on: Vec::new(),
         };
         let mut map = GameMap {
             id: 15,

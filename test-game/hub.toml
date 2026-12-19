@@ -624,7 +624,7 @@ cases = ["lock-hero", "lock-hero-route", "lock-hero-talks", "tram-fixed",
 label = "Pictures"
 cases = ["picture-two", "picture-hue", "picture-variable", "picture-map",
          "picture-battle", "picture-menu", "postcard", "picture-band",
-         "picture-lent"]
+         "picture-lent", "snapshot", "tag"]
 
 # On the greenhouse, map 80: a picture that grows, shown at the size it is
 # seen best at, and one at 300 %.
