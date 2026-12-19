@@ -328,7 +328,8 @@ ev_pos_buf: .res EV_MAX * EV_STRIDE
 ;                  turned it yet: then the direction its page carries holds
 ;   +9  wait       the frames left in a `wait`
 ;   +12 flags      bit 0 goes through walls, bit 1 animation stopped, bit 2
-;                  its page's graphic is fixed: see `fixed_graphic_into_slot`;
+;                  its page's graphic is fixed, and bit 6 its page always faces
+;                  the same way: see `animation_type_into_slot`;
 ;                  bit 4 its forced route repeats and bit 5 it walked a lap,
 ;                  `ROUTE_EV_REPEATS` and `ROUTE_EV_LAPPED`; and bit 3
 ;                  its page's own skips what blocks it, `ROUTE_PAGE_SKIPS`
@@ -351,6 +352,7 @@ ev_pos_buf: .res EV_MAX * EV_STRIDE
 ; power of two out of habit; there is room to spare.
 ROUTE_EV_STRIDE = 32
 ROUTE_FIXED_GRAPHIC = $04       ; in +12
+ROUTE_PAGE_LOCKS = $40          ; in +12
 ROUTE_EV_FREE = $FF
 ROUTE_EV_NO_FACE = $FF      ; in +8: the move route has not turned it yet
 route_ev: .res ROUTE_EV_MAX * ROUTE_EV_STRIDE

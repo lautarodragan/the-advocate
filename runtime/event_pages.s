@@ -1936,7 +1936,7 @@ forgotten:
 .a8
 .i16
     lda pg_speed
-    jsl f:fixed_graphic_into_slot
+    jsl f:animation_type_into_slot
     jsl f:page_into_slot
     bcs forced
     jmp resume_page
@@ -2028,7 +2028,7 @@ ready:
 .a8
 .i16
     lda pg_speed
-    jsl f:fixed_graphic_into_slot ; `SetAnimFrame`, if its graphic is fixed
+    jsl f:animation_type_into_slot ; `SetAnimFrame`, if its graphic is fixed
     ; And whether it steps in place, which is the page's too, under a forced
     ; route or not: bit 4 of both. Until 2026-12-19 the slot kept the old
     ; page's, and who stopped walking with it kept stepping.
@@ -2091,11 +2091,24 @@ ready:
 ; column in bits 4 and 5 —see `fixed_graphic` in `rm2k-snes-mapdata`—. Slot
 ; X shows that column and never changes it, neither turning nor walking: it is
 ; `IsAnimated` being false in `Game_Character::UpdateAnimation`, see
-; `animate_ev_route`. Any other page takes the mark away. Two callers: the
-; page's own route, here, and a forced one, in `route_for_event`.
-.proc fixed_graphic_into_slot
+; `animate_ev_route`. Any other page takes the mark away. And whether the page
+; always faces the same way —types 2, 3 and 4—, from its flags in `pg_flags`:
+; what a route's 27 does not release. Until 2026-12-19 it did, and the next step
+; turned it. Three callers: a page's own route, any page that comes to a slot,
+; and a forced route's new one, in `route_for_event`.
+.proc animation_type_into_slot
 .a8
 .i16
+    pha
+    lda pg_flags
+    asl a
+    asl a
+    asl a                       ; from bit 3 to `ROUTE_PAGE_LOCKS`
+    eor route_ev + 12, x
+    and #ROUTE_PAGE_LOCKS
+    eor route_ev + 12, x
+    sta route_ev + 12, x
+    pla
     bit #$40
     beq animates
     lsr a
