@@ -474,6 +474,10 @@ pub struct Pictures {
     /// compiled without a map —see [`CommonPicture`]—: in the registry of a
     /// body, those of its set. Looked up after the map's own.
     pub common: Vec<CommonPicture>,
+    /// In the registry of a map, the common events whose shared bodies show
+    /// and move every picture they name without it, with the cartridge's: a
+    /// page need not paste one for its pictures. See `commons::Plan`.
+    pub in_bodies: BTreeSet<i32>,
     /// And in a body's, the other sets' —see [`Pictures::of_set`]—: what an
     /// `ErasePicture` of a number some other set shows takes down too, if
     /// that set's is the one up. A number is the whole game's in RM2k.
@@ -546,6 +550,7 @@ impl Pictures {
             tinted: Vec::new(),
             translucent: Vec::new(),
             common: Vec::new(),
+            in_bodies: BTreeSet::new(),
             other_sets: Vec::new(),
             own_big: BTreeSet::new(),
             with_map: Vec::new(),

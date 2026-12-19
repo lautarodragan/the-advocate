@@ -769,5 +769,48 @@
       {"code": "ControlVars", "parameters": [0, 3648, 3648, 0, 0, 7, 0]},
       {"code": "ControlVars", "parameters": [0, 3649, 3649, 0, 0, 7, 0]}
     ]
+  },
+  {
+    "id": 540,
+    "name": "Crier",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "CallEvent", "parameters": [0, 541, 0]},
+      {"code": "CallEvent", "parameters": [0, 542, 0]}
+    ]
+  },
+  {
+    "id": 541,
+    "name": "Proclamation",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ShowPicture", "string": "Sunrise", "parameters": [3, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0]},
+      {"code": "Wait", "parameters": [10]},
+      {"code": "ErasePicture", "parameters": [3]}
+    ]
+  },
+  {
+    "id": 542,
+    "name": "Leaflet",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ShowPicture", "string": "Rec", "parameters": [1, 0, 120, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+      {"code": "Wait", "parameters": [10]},
+      {"code": "ErasePicture", "parameters": [1]}
+    ]
+  },
+  {
+    "id": 543,
+    "name": "Rounds",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2990, 2990, 1, 0, 1, 0]},
+      {"code": "ShowPicture", "string": "Digit2", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+      {"code": "Wait", "parameters": [2]},
+      {"code": "ConditionalBranch", "parameters": [1, 2990, 0, 7, 4, 0]},
+      {"code": "CallEvent", "parameters": [0, 543, 0], "indent": 1},
+      {"code": "END", "parameters": [], "indent": 1},
+      {"code": "EndBranch", "parameters": []}
+    ]
   }
 ]

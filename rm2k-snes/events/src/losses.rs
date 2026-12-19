@@ -165,6 +165,8 @@ pub struct CommonRun {
 pub const EVENT_LEFT_OUT: &str = "event-left-out";
 /// A picture the map's sprite bank does not carry.
 pub const PICTURE_NOT_SHOWN: &str = "picture-not-shown";
+/// And a move of one.
+pub const PICTURE_MOVE_NOT_DONE: &str = "picture-move-not-done";
 /// A `ChangePBG` to a panorama the map does not carry.
 pub const PANORAMA_NOT_CHANGED: &str = "panorama-not-changed";
 /// Letters a box does not draw, shown as plain ASCII: the screens say it

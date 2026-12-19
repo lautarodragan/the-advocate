@@ -1128,6 +1128,7 @@ fn compile_pass(
             None => landings.graphics(map.id),
         };
         let mut pictures = request.pictures.get(&map.id).cloned().unwrap_or_default();
+        pictures.in_bodies = plan.whole_pictures.clone();
         songs.current = Some(Package::Map(k));
         let pages = {
             let mut ctx = Ctx {

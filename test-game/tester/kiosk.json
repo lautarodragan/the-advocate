@@ -1,0 +1,6 @@
+{
+  "event_commands": [
+    {"code": "ControlSwitches", "parameters": [0, 2750, 2750, 0]},
+    {"code": "Teleport", "parameters": [480, 10, 7, 3]}
+  ]
+}
