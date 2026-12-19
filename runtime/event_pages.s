@@ -3121,8 +3121,8 @@ other_event:
 .endproc
 .assert PAGE_BYTES = 32, error, "own_page_gone multiplies by PAGE_BYTES with five asl"
 
-; The page just read, with a route of its own, into slot X: its route and what
-; it walks it with to +24 to +29, where `resume_page` takes it from, its flags
+; The page just read, with a route of its own, into slot X: its route, where it
+; is and what it walks it with to +24 to +29, where `resume_page` takes it from, its flags
 ; and its layer. C=0 if it has to start now; C=1 if a forced route walks, which
 ; goes on. Keeps X.
 ;
@@ -3151,9 +3151,13 @@ PAGE_CAME: .res 1               ; `page_applied` found another page than it had
     sta route_ev + 27, x
     lda pg_freq
     sta route_ev + 28, x
+    stz route_ev + 29, x        ; and it has not walked it yet: from its start
     lda pg_flags
-    and #$04
-    sta route_ev + 29, x        ; whether its route skips what is blocked
+    asl a                       ; whether it skips what is blocked, bit 2, to
+    eor route_ev + 12, x        ; `ROUTE_PAGE_SKIPS`, which is bit 3
+    and #ROUTE_PAGE_SKIPS
+    eor route_ev + 12, x
+    sta route_ev + 12, x
     lda pg_layer
     sta route_ev + 31, x        ; its layer, for colliding with the others
     rep #$20
@@ -3529,9 +3533,8 @@ each:
 ;
 ; Called for slot X with the old page still at its +20 and the new one at
 ; `page_ofs`, before `load_page_into_slot`, which starts the route over;
-; `route_keep_apply`, after it, puts the place back. Only when the page's
-; own route is the one walking: under a forced one the ROM does not keep the
-; page's place —`resume_page` starts it over—, so there is none to carry.
+; `route_keep_apply`, after it, puts the place back. Under a forced route the
+; place is the one the page's goes back to when it ends, +29.
 ; The wait before the next command goes with it, as RPG_RT keeps its stop
 ; count. Keeps X; Y is lost.
 .pushseg
@@ -3541,9 +3544,6 @@ each:
 .i16
     lda #0
     sta f:KEEP_ON
-    lda f:route_ev + 18, x
-    and #$01
-    beq ready                   ; a forced route walks: nothing to keep
     rep #$20
 .a16
     lda f:route_ev + 20, x
@@ -3568,7 +3568,12 @@ each:
     lda [page_ptr], y           ; and the new one's
     cmp f:KEEP_INDEX
     bne ready
+    lda f:route_ev + 18, x
+    lsr a                       ; C: the page's route is the one walking
     lda f:route_ev + 5, x
+    bcs walking
+    lda f:route_ev + 29, x      ; a forced one is
+walking:
     sta f:KEEP_INDEX
     lda f:route_ev + 9, x
     sta f:KEEP_WAIT
@@ -3590,12 +3595,18 @@ ready16:
 .i16
     lda f:KEEP_ON
     beq ready
+    lda #0
+    sta f:KEEP_ON
+    lda f:route_ev + 18, x
+    lsr a
     lda f:KEEP_INDEX
+    bcc under_forced
     sta f:route_ev + 5, x
     lda f:KEEP_WAIT
     sta f:route_ev + 9, x
-    lda #0
-    sta f:KEEP_ON
+    rtl
+under_forced:
+    sta f:route_ev + 29, x
 ready:
     rtl
 .endproc

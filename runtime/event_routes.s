@@ -93,6 +93,12 @@ set2:
     jsl f:fixed_graphic_into_slot
 reused:
     lda route_ev + 18, x
+    lsr a
+    bcc was_forced
+    lda route_ev + 5, x         ; where the page's was, to go back to: see
+    sta route_ev + 29, x        ; `resume_page`
+was_forced:
+    lda route_ev + 18, x
     and #$FE                    ; the forced one overrides the page's, if there was one
     ora #$04                    ; and what is blocked is skipped
     sta route_ev + 18, x
@@ -905,14 +911,18 @@ no:
     rts
 .endproc
 
-; The page's own move route, saved at +24 to +29, into slot X from the start and
-; with the turn's wait, `SetMaxStopCountForTurn`: its page has just come, or the
-; move route forced on its event ended. RM2k resumes that one where it was;
-; here it starts over. Its frequency comes back and its speed does not, as in
-; `CancelMoveRoute`: what the forced one's 28 and 29 did stays until the next
-; page. Until 2026-12-19 the page's came back too. And whether it skips what is
-; blocked is each route's own, `skippable`: the forced one always does, and
-; until that day the page's went on doing it. See `page_into_slot`.
+; The page's own move route, saved at +24 to +29, into slot X with the turn's
+; wait, `SetMaxStopCountForTurn`: its page has just come, or the move route
+; forced on its event ended. It goes on where it was, RM2k's
+; `original_move_route_index`, which is the start for a page that has just
+; come; one that does not repeat and was over stays so. Until 2026-12-19 it
+; started over, from wherever the forced one had left the event, and what a
+; round found in its way there it walked around by skipping it: it skipped
+; what was blocked because the forced one does, whatever the page's
+; `skippable` said. Now that is the page's too, `ROUTE_PAGE_SKIPS`. Its
+; frequency comes back and its speed does not, as in `CancelMoveRoute`: what
+; the forced one's 28 and 29 did stays until the next page; until that day the
+; page's came back too. See `page_into_slot`.
 .proc resume_page
 .a8
 .i16
@@ -924,13 +934,16 @@ no:
     sta route_ev + 3, x
     lda route_ev + 27, x
     sta route_ev + 4, x
-    stz route_ev + 5, x
+    lda route_ev + 29, x
+    sta route_ev + 5, x
     lda route_ev + 28, x
     sta route_ev + 16, x
-    lda route_ev + 18, x
-    and #$FB
+    lda route_ev + 12, x
+    lsr a                       ; `ROUTE_PAGE_SKIPS` to bit 2
+    eor route_ev + 18, x
+    and #$04
+    eor route_ev + 18, x
     ora #$01
-    ora route_ev + 29, x
     sta route_ev + 18, x
     lda route_ev + 28, x
     jsr after_turn
