@@ -923,18 +923,15 @@ continues:
 
 sound_page:
     ; The notes from here on name the song's sounds from page × 256 on: the
-    ; song's base, as `music_start_done` leaves it, plus page × 1536 bytes.
-    ; Only a song with more than 256 sounds says it. The table fits in one
+    ; song's base, as `music_start_done` leaves it, plus page × 512 bytes.
+    ; Only a song with more than 256 sounds says it. Each table fits in one
     ; bank —see `emit.rs`—, so neither addition carries.
     READ
     rep #$21                    ; 16-bit A and carry at zero
 .a16
     and #$00FF
-    xba                         ; × 256
-    sta f:MUS_T
-    asl a
-    adc f:MUS_T                 ; × 768
-    asl a                       ; × 1536
+    xba                         ; × 256 sounds
+    asl a                       ; a word each
     sta f:MUS_T
     lda song_current
     asl a
@@ -1124,8 +1121,11 @@ already:
 .endproc
 
 ; The note's sound: Y on the voice's PITCH_L and V as `first_note` left it.
-; Its first five bytes go to PITCH_L, PITCH_H, SRCN, ADSR1 and ADSR2, in that
-; order, and the sixth is the GAIN it will be released with.
+; A sound is a word in each of three tables, read with one index: the pitch
+; in `music_pitches`, SRCN and ADSR1 in `music_samples`, ADSR2 in
+; `music_releases`; the first five bytes go to the registers from PITCH_L
+; on, in that order, and the sixth, beside ADSR2, is the GAIN it will be
+; released with. See "the music's sounds" in rm2k-snes-audio's emit.rs.
 .proc note_sound
 .a8
 .i16
@@ -1134,10 +1134,7 @@ already:
     rep #$21                    ; 16-bit A and carry at zero
 .a16
     and #$00FF
-    sta f:MUS_T
-    asl a
-    adc f:MUS_T
-    asl a                       ; times six
+    asl a                       ; a word in each of the three tables
     adc f:MUS_BASE
     tax
     plp
@@ -1148,11 +1145,11 @@ already:
     php
     rep #$20
 .a16
-    lda f:music_sounds, x
+    lda f:music_pitches, x
     sta f:MSV_P
     sep #$20
 .a8
-    lda f:music_sounds + 2, x   ; its SRCN
+    lda f:music_samples, x      ; its SRCN
     jsl f:msv_pitch_l
     plp
     lda f:MSV_P
@@ -1161,19 +1158,24 @@ already:
     lda f:MSV_P + 1
     jsr mus_write
     iny
-    .repeat 3, k
-    lda f:music_sounds + 2 + k, x
-    jsr mus_write
-    iny
-    .endrepeat
 .else
-    .repeat 5, k
-    lda f:music_sounds + k, x
+    lda f:music_pitches, x
     jsr mus_write
     iny
-    .endrepeat
+    lda f:music_pitches + 1, x
+    jsr mus_write
+    iny
 .endif
-    lda f:music_sounds + 5, x
+    lda f:music_samples, x
+    jsr mus_write
+    iny
+    lda f:music_samples + 1, x
+    jsr mus_write
+    iny
+    lda f:music_releases, x
+    jsr mus_write
+    iny
+    lda f:music_releases + 1, x
     tyx                         ; the voice's register 8, which is ENVX
     sta f:MUS_SHADOW + 1, x
     lda f:MUS_BIT

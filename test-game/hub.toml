@@ -575,6 +575,14 @@ to = [551, 10, 7, 1]
 [[guide.map]]
 label = "Trapdoor"
 to = [552, 10, 7, 1]
+# Twenty-four tiles, each changed for a plank and then for a stone, on arrival.
+[[guide.map]]
+label = "Mosaic"
+to = [560, 10, 11, 3]
+# A big picture numbered past 255, on arrival.
+[[guide.map]]
+label = "Album"
+to = [562, 10, 7, 3]
 # Beside the Keeper, under the Bell.
 [[guide.map]]
 label = "Menagerie"
@@ -797,6 +805,11 @@ cases = ["name-typed", "name-there-already", "name-of-two", "name-saved",
 [[tester.group]]
 label = "Copies"
 cases = ["postcard-rack"]
+# The jump to the map the converter leaves out, the kaleidoscope. After the
+# copies, for the same reason.
+[[tester.group]]
+label = "Left out"
+cases = ["map-left-out"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same

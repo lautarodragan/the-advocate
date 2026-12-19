@@ -1473,8 +1473,11 @@ pub fn panorama_names(panorama: Option<&answer::Panorama>) -> Vec<Carried> {
 }
 
 /// What Wally answered of a map, read: its binaries stay in `written`, by
-/// the names the answer gives them.
+/// the names the answer gives them. Or that the map does not fit.
 pub fn wally_answer(written: &stage::Files) -> Result<answer::Answer> {
+    if let Some(why) = written.get(wally::stage::DOES_NOT_FIT) {
+        return Err(Stop::unfit(String::from_utf8_lossy(why)));
+    }
     answer::Answer::read(written).map_err(|e| Stop::new(format!("{}: {e}", WALLY_MAP.binary)))
 }
 
@@ -1592,19 +1595,19 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         };
         if layout.is_none() {
             // Not the box: the map's own tiles fit no layout, with or without it.
-            crate::stop!(
+            return Err(Stop::unfit(format!(
                 "map {map_id}: fits no VRAM layout: {tiles_count} background tiles, {count} sprite \
                  tiles (its animation box's {} included) and {above_count} upper tiles",
                 animations::TILES
-            );
+            )));
         }
         if count as i64 > layout.unwrap().sprites.count as i64 {
-            crate::stop!(
+            return Err(Stop::unfit(format!(
                 "map {map_id}: shows battle animations and the {} tiles of its box don't fit in \
                  the sprite bank: it spends {count} of {}. See `map_shows_animation`.",
                 animations::TILES,
                 layout.map_or(0, |l| l.sprites.count)
-            );
+            )));
         }
         outln!(
             "  map {map_id}: battle animations are drawn in {} tiles from {}, palette {}",
@@ -2071,7 +2074,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
                 above_count as u32,
                 s.tiles as u32,
             )
-            .map_err(|refused| Stop::new(format!("map {map_id}: {}", refused.message())))?;
+            .map_err(|refused| Stop::unfit(format!("map {map_id}: {}", refused.message())))?;
             outln!(
                 "  map {map_id}: its shades in BG3, {} tiles of {} distinct, {} colors of {}, {} merged, in {}",
                 s.tiles,
@@ -2084,7 +2087,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
             layout
         }
         None => vram::vram_layout(tiles_count as u32, sprite_count, above_count as u32)
-            .map_err(|refused| Stop::new(format!("map {map_id}: {}", refused.message())))?,
+            .map_err(|refused| Stop::unfit(format!("map {map_id}: {}", refused.message())))?,
         Some(pano) => {
             let layout = vram::panorama_layout(
                 pano.mode,
@@ -2094,7 +2097,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
                 above_count as u32,
                 panorama_tiles(pano) as u32,
             )
-            .map_err(|refused| Stop::new(format!("map {map_id}: {}", refused.message())))?;
+            .map_err(|refused| Stop::unfit(format!("map {map_id}: {}", refused.message())))?;
             outln!(
                 "  panorama {}: mode {} in {}, a stretch of {}x{}, {} tiles of {} distinct, {} colors of {}, {} merged{}",
                 pano.name,

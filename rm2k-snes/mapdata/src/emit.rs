@@ -2078,6 +2078,13 @@ pub fn big_tilemap(rows: usize, cells: &[u16], wider: bool) -> Result<(Vec<u16>,
 /// See `big_picture.s` in the runtime.
 fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
     out.push_str("\n; --- the big pictures: see `big_pictures_section` in rm2k-snes-mapdata ---\n");
+    let room = BIG_ENTRY * r.big_pictures.len();
+    if room > 0x10000 {
+        return Err(Bad::new(format!(
+            "{} big pictures: their table takes {room} bytes, and it is read with a word",
+            r.big_pictures.len()
+        )));
+    }
     out.constant("BIG_PICTURES", r.big_pictures.len());
     out.constant("BIG_ENTRY", BIG_ENTRY);
     if r.big_pictures.is_empty() {
@@ -2200,8 +2207,8 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
 ///   word  the words from the tilemap's start to its first cell
 ///   byte  the cells in a row, in bytes
 ///   byte  its rows of cells
-///   byte  the bytes from the layer's first colour to its own
-///   byte  the big picture it is over
+///   word  the big picture it goes over, in eleven bits, and in the high
+///         byte's top three the bytes from the layer's first colour to its own
 /// ```
 ///
 /// Only in a cartridge that has them: the runtime assembles what puts them
@@ -2241,14 +2248,14 @@ fn big_pieces_section(out: &mut Inc, r: &Emit) -> Result<()> {
         out.far(&format!("big_piece_tiles_{k}"));
         out.far(&format!("big_piece_cells_{k}"));
         out.push_str(&format!(
-            "    .word {}, {}, {}\n    .byte {}, {}, {}, {}\n",
+            "    .word {}, {}, {}\n    .byte {}, {}\n    .word {}\n",
             p.tiles.len(),
             p.first_tile * 16,
             p.row * BIG_SCREEN + p.column,
             p.columns * 2,
             p.rows,
-            (p.palette - 1) * 32,
-            p.backdrop
+            // `PE_BIG` and, in the three bits its eleven leave, `PE_COLORS`.
+            p.backdrop | ((p.palette - 1) * 32) << 8
         ));
     }
     let own: Vec<usize> = r

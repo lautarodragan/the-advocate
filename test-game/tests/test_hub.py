@@ -18,6 +18,8 @@ import hub
 from play import MEADOW, START, boot, go_home, go_to
 
 GAME = hub.ROOT
+# Too big for the console, and left out on purpose.
+KALEIDOSCOPE = 561
 
 
 def test_the_meadow_has_the_hub_that_hub_toml_says():
@@ -76,13 +78,14 @@ def test_the_guide_goes_to_every_map():
     of `added` —the gate, map 110—. A map past it and not added is on no
     cartridge or on one of its own —the study, map 100, and Elsewhere, map
     101, with a window `release` leaves out— and the guide cannot go where
-    `release` has no map."""
+    `release` has no map. Nor to the kaleidoscope, which the converter
+    leaves out: see test_map_left_out.py."""
     with open(os.path.join(GAME, "advocate.toml"), "rb") as file:
         rule = tomllib.load(file)["maps"]
     with open(os.path.join(GAME, "src", "maps.json")) as file:
         maps = {m["id"] for m in json.load(file)["maps"]
                 if m.get("type") == "map"
-                and (m["id"] < rule["below"] or m["id"] in rule["added"])}
+                and (m["id"] < rule["below"] or m["id"] in rule["added"])} - {KALEIDOSCOPE}
     reached = {m["to"][0] for m in hub.load()["guide"]["map"]}
     assert reached == maps - {MEADOW}, (
         "the guide does not go to %s" % sorted(maps - {MEADOW} - reached))

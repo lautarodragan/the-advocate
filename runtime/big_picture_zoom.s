@@ -517,7 +517,6 @@ next:
     jsl f:big_stamp_far + FAST
     bra over
 sized:
-    lda f:BIG_IMG
     jsr big_entry
     lda f:BIG_M7_PIECE
     jsr big_m7_setup            ; the DMA from where the piece goes on
@@ -756,7 +755,6 @@ zoom:
     sta M7D
     lda f:BIG_M7_A + 1
     sta M7D
-    lda f:BIG_IMG
     jsr big_entry
     lda f:big_table + BE_M7_X, x
     sta M7X

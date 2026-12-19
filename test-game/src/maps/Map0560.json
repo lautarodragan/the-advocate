@@ -1,0 +1,69 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Tiler",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "TileSubstitution", "parameters": [0, 0, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 6, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 12, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 18, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 24, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 30, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 42, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 48, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 54, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 60, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 66, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 78, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 84, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 90, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 96, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 102, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 108, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 114, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 120, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 126, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 132, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 138, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 3, 36]},
+            {"code": "TileSubstitution", "parameters": [0, 9, 36]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlVars", "parameters": [0, 3070, 3070, 0, 0, 1, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "TileSubstitution", "parameters": [0, 36, 72]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlVars", "parameters": [0, 3070, 3070, 0, 0, 2, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2830, 2830, 0]}
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {
+            "flags": {
+              "switch_a": true,
+              "switch_b": false,
+              "variable": false,
+              "item": false,
+              "actor": false,
+              "timer": false
+            },
+            "switch_a_id": 2830
+          },
+          "move_type": "stationary"
+        }
+      ]
+    }
+  ]
+}

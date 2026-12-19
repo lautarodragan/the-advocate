@@ -35,7 +35,7 @@
 ; the package is, see
 ; rm2k-snes/rm2k-snes-audio/src/msu.rs— and the ROM does not keep which version was
 ; left in ARAM, so **on every package they are all uploaded again**, even if they
-; were already there. Each sound's pitch comes from `se_msu_pitch`, which the
+; were already there. Each sound's pitch comes from `se_msu_pitches`, which the
 ; converter builds per package, and not from `sound_table`. With another
 ; `.msu`, or without one, everything comes from ROM as always.
 ;
@@ -309,8 +309,9 @@ extra_voice:
 ; the package that is in ARAM, or 0 if its sound effect is not from that package. Z
 ; according to the pitch. Clobbers X.
 ;
-; The package's list is (index, pitch) pairs sorted by index and terminated with
-; $FFFF, only with the sounds whose sound effect is from there: see
+; The package's list is pairs sorted by index and terminated with $FFFF, the
+; index in `se_msu_sounds` and its pitch at the same place of
+; `se_msu_pitches`, only with the sounds whose sound effect is from there: see
 ; `msu` in rm2k-snes-audio's cartridge.rs. It is walked whole at most
 ; —a few dozen pairs—, and since they are sorted, it stops on going past; the
 ; $FFFF stops it too, because no index gets there.
@@ -324,12 +325,10 @@ extra_voice:
     lda f:se_msu_pitch_pkg, x
     tax
 seek:
-    lda f:se_msu_pitch, x       ; the pair's index
+    lda f:se_msu_sounds, x      ; the pair's index
     cmp 1, s
     beq is
     bcs no_is                   ; already went past: it is not from this package
-    inx
-    inx
     inx
     inx
     bra seek
@@ -337,7 +336,7 @@ is:
     pla
     ; The `lda` goes after the `pla`, which leaves Z from the index: the caller
     ; looks at Z of the pitch.
-    lda f:se_msu_pitch + 2, x
+    lda f:se_msu_pitches, x
     rts
 no_is:
     pla
@@ -647,13 +646,13 @@ ready:
     rtl
 .endproc
 
-; A row of `se_msu_rows`: where the sound effect is in the `.msu`, four
-; bytes, and how long it is, two. `msu` in rm2k-snes-audio's cartridge.rs
-; writes them; until 2026-12-07 they were eight, two of them zeros.
-SE_MSU_ROW = 6
+; A row of a package's sound effects is a word in each of three tables: where
+; the sound effect is in the `.msu`, its low word in `se_msu_at` and its high
+; one in `se_msu_high`, and how long it is, in `se_msu_sizes`. `msu` in
+; rm2k-snes-audio's cartridge.rs writes them, and says why three.
 
-; The `se_msu_rows` row of sound effect number A in PKG_MAP's package, in X,
-; and C at 1; C at 0 if the package does not carry it. Each package has one row per
+; The row of sound effect number A in PKG_MAP's package, in X, an index for
+; the three, and C at 1; C at 0 if the package does not carry it. Each package has one row per
 ; sound effect in its list in `packages`, in the same order. Does not touch Y.
 .proc se_msu_row
 .a8
@@ -674,7 +673,7 @@ songs:
     inx
     cmp #$FF
     bne songs
-    ldy #0                      ; the row, SE_MSU_ROW at a time
+    ldy #0                      ; the row, a word at a time
 effects:
     lda f:packages, x
     cmp #$FF
@@ -682,14 +681,8 @@ effects:
     cmp 1, s
     beq if
     inx
-    rep #$20
-.a16
-    tya
-    clc
-    adc #SE_MSU_ROW
-    tay
-    sep #$20
-.a8
+    iny
+    iny
     bra effects
 if:
     rep #$20
@@ -732,7 +725,7 @@ no:
     bcc no
     rep #$20
 .a16
-    lda f:se_msu_rows + 4, x
+    lda f:se_msu_sizes, x
     sta f:PKG_LENGTH
     rtl
 no:
@@ -775,22 +768,22 @@ no:
     clc
     rtl
 has:
-    lda f:se_msu_rows, x
+    lda f:se_msu_at, x
     cmp f:MSU_SE_NEXT
     bne seek
-    lda f:se_msu_rows + 1, x
+    lda f:se_msu_at + 1, x
     cmp f:MSU_SE_NEXT + 1
     bne seek
-    lda f:se_msu_rows + 2, x
+    lda f:se_msu_high, x
     cmp f:MSU_SE_NEXT + 2
     beq in_place
 seek:
     phx
     rep #$20
 .a16
-    lda f:se_msu_rows + 2, x
+    lda f:se_msu_high, x
     tay
-    lda f:se_msu_rows, x
+    lda f:se_msu_at, x
     jsr msu_data_seek           ; returns with 8-bit A
 .a8
     plx
@@ -814,14 +807,14 @@ seek:
 in_place:
     rep #$20
 .a16
-    lda f:se_msu_rows + 4, x
+    lda f:se_msu_sizes, x
     sta f:PKG_LENGTH
     clc
-    adc f:se_msu_rows, x
+    adc f:se_msu_at, x
     sta f:MSU_SE_NEXT           ; where it will be left
     sep #$20
 .a8
-    lda f:se_msu_rows + 2, x
+    lda f:se_msu_high, x
     adc #0
     sta f:MSU_SE_NEXT + 2
     phx
@@ -1023,11 +1016,11 @@ has:
 .a16
     tya
     clc
-    adc f:se_msu_rows, x
+    adc f:se_msu_at, x
     sta f:MSU_CHUNK
     sep #$20
 .a8
-    lda f:se_msu_rows + 2, x
+    lda f:se_msu_high, x
     adc #0
     sta f:MSU_CHUNK + 2
     cmp f:MSU_SE_NEXT + 2
@@ -1083,17 +1076,17 @@ in_place:
     sty temp
     clc
     adc temp
-    cmp f:se_msu_rows + 4, x
+    cmp f:se_msu_sizes, x
     bcc short
-    lda f:se_msu_rows + 4, x
+    lda f:se_msu_sizes, x
 short:
     sta f:PKG_LENGTH
     clc
-    adc f:se_msu_rows, x
+    adc f:se_msu_at, x
     sta f:MSU_SE_NEXT           ; where it will be left
     sep #$20
 .a8
-    lda f:se_msu_rows + 2, x
+    lda f:se_msu_high, x
     adc #0
     sta f:MSU_SE_NEXT + 2
     phx
@@ -1103,7 +1096,7 @@ short:
 .a16
     lda f:PKG_LENGTH
     tay
-    cmp f:se_msu_rows + 4, x
+    cmp f:se_msu_sizes, x
     sep #$20
 .a8
     bcc more

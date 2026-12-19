@@ -929,8 +929,9 @@ FAR_VRAM_MAP: .res 2
 ;   MUS_WAIT   word: how many frames until the stream is read
 ;   MUS_KON      the voices that got a note in the frame being read
 ;   MUS_PLAYING  the ones keyed on when the previous one closed: released on opening
-;   MUS_BASE     word: where the sounds the notes name start in `music_sounds`:
-;                the song's, plus its `OP_SOUND_PAGE`'s
+;   MUS_BASE     word: where the sounds the notes name start in the three tables of
+;                sounds, `music_pitches` and the two after it: the song's,
+;                plus its `OP_SOUND_PAGE`'s
 ;   MUS_VIEWS   the voices that have had a note since the song started
 ;   MUS_GAINS    the ones that have already received a GAIN
 ;   MUS_BIT      the voice bit of the event being read
@@ -1121,19 +1122,19 @@ PIC_LENT        = $40
 ; They do not travel in the save, and a map change clears them.
 .pushseg
 .segment "FARBSS"
-BIG_IMG: .res $10          ; its entry of `big_table`, or PIC_NONE
+BIG_IMG: .res $11          ; word: its entry of `big_table`, or BIG_NONE
 .popseg
-BIG_FLAGS     = BIG_IMG + $01          ; BIG_ON, BIG_DOWN, BIG_WAVE_ON, BIG_B, BIG_PENDING
-BIG_TONE      = BIG_IMG + $02          ; r, g, b
-BIG_TRANS     = BIG_IMG + $05
-BIG_SAT       = BIG_IMG + $06
-BIG_WAVE      = BIG_IMG + $07          ; the wave's strength, 0 to 10
-BIG_PHASE     = BIG_IMG + $08          ; and where it is, 256 to a turn
-BIG_Y         = BIG_IMG + $09          ; word: the scroll, in lines
-BIG_Y_FROM    = BIG_IMG + $0B          ; word: where the ramp's started
-BIG_DY        = BIG_IMG + $0D          ; how far it goes from there
-BIG_WAVE_FROM = BIG_IMG + $0E
-BIG_WAVE_TO   = BIG_IMG + $0F
+BIG_FLAGS     = BIG_IMG + $02          ; BIG_ON, BIG_DOWN, BIG_WAVE_ON, BIG_B, BIG_PENDING
+BIG_TONE      = BIG_IMG + $03          ; r, g, b
+BIG_TRANS     = BIG_IMG + $06
+BIG_SAT       = BIG_IMG + $07
+BIG_WAVE      = BIG_IMG + $08          ; the wave's strength, 0 to 10
+BIG_PHASE     = BIG_IMG + $09          ; and where it is, 256 to a turn
+BIG_Y         = BIG_IMG + $0A          ; word: the scroll, in lines
+BIG_Y_FROM    = BIG_IMG + $0C          ; word: where the ramp's started
+BIG_DY        = BIG_IMG + $0E          ; how far it goes from there
+BIG_WAVE_FROM = BIG_IMG + $0F
+BIG_WAVE_TO   = BIG_IMG + $10
 ; Its number in RM2k, and the one under it: the big picture of a lower
 ; number the one shown covers, which comes back when it goes —Desert
 ; Nightmare's notes over its menu's burning face—. One level: its number,
@@ -1142,11 +1143,12 @@ BIG_WAVE_TO   = BIG_IMG + $0F
 .pushseg
 .segment "FARBSS"
 BIG_NUM: .res 1
-BIG_UNDER: .res 8
+BIG_UNDER: .res 9
 .popseg
 BIG_UNDER_NUM  = BIG_UNDER + $00
-BIG_UNDER_IMG  = BIG_UNDER + $01
-BIG_UNDER_TONE = BIG_UNDER + $02
+BIG_UNDER_IMG  = BIG_UNDER + $01   ; word, as BIG_IMG
+BIG_UNDER_TONE = BIG_UNDER + $03
+BIG_NONE    = $FFFF
 ; The flags. BIG_ON is bit 0, so `lsr` leaves it in the carry; BIG_WAVE_ON
 ; is HDMA channel 4's bit, so it goes straight into HDMAEN; BIG_PENDING is
 ; bit 7, so `bpl` asks for it.

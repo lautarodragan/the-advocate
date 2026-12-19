@@ -84,8 +84,10 @@ pub const BIG_FIRST_PALETTE: i64 = 1;
 pub const BIG_TILES: i64 = 1024;
 pub const BIG_ROWS: i64 = 64;
 /// How many the cartridge's table of them holds: `OP_BIG_SHOW` names one
-/// with a byte, and $FF is the runtime's `PIC_NONE`.
-pub const BIG_IMAGES: usize = 255;
+/// with a word, and the table's entries of 32 bytes are reached with a
+/// sixteen-bit index in one bank. Until 2026-12-19 it was a byte, 255, and
+/// the build stopped at the maps' of Unterwegs in Düsterburg.
+pub const BIG_IMAGES: usize = 2048;
 /// A big one that a `MovePicture` zooms is also carried as a mode 7
 /// texture, whose map names 256 tiles. While it is still it is shown in
 /// mode 1 as the others, but from VRAM's upper half —mode 7 owns the lower
@@ -1531,9 +1533,9 @@ pub fn number_big(maps: &[&[Big]]) -> (Vec<BigLayer>, Vec<Vec<Picture>>) {
                 key: big.key.clone(),
                 place: Place::Background {
                     plane: BackgroundPlane::Background,
-                    // Past a byte, $FF, PIC_NONE: the caller leaves out
-                    // what passes `BIG_IMAGES`, and the compiler refuses it.
-                    image: u8::try_from(number).unwrap_or(u8::MAX),
+                    // Past the word, the runtime's none: the caller leaves
+                    // out what passes `BIG_IMAGES`.
+                    image: u16::try_from(number).unwrap_or(u16::MAX),
                     center: (x as i32, y as i32),
                     texture: layers[number].drawn.mode7.is_some(),
                 },
@@ -2436,8 +2438,8 @@ pub fn band_palette(colors: &BandColors) -> Option<i64> {
 /// which wraps at 32K words, with its palette and the layer above's
 /// priority; and the palette, into each band's `palette_index`: see
 /// [`band_palette`]. A map that gives a band none, or whose layout leaves
-/// its tiles out of BG2's reach, stops the conversion: [`BAND_SLIVERS`]
-/// says which pictures want one.
+/// its tiles out of BG2's reach, does not fit: [`BAND_SLIVERS`] says which
+/// pictures want one.
 pub fn band_words(
     images: &mut [PictureImage],
     base: i64,
@@ -2449,7 +2451,7 @@ pub fn band_words(
         return Ok(());
     }
     let Some(palette) = band_palette(&colors) else {
-        crate::stop!(
+        return Err(Stop::unfit(format!(
             "{whose}: a picture as a band of BG2 and no background palette for it: \
              the map's cells take up to palette {}, the layer above's start at {}, \
              the window leaves palette 0 {} colours{}",
@@ -2461,7 +2463,7 @@ pub fn band_words(
             } else {
                 ""
             }
-        );
+        )));
     };
     for image in images.iter_mut().filter(|i| i.band.is_some()) {
         for object in &mut image.objects {
@@ -2470,11 +2472,11 @@ pub fn band_words(
                 .rem_euclid(0x8000)
                 / 16;
             if word >= 1024 {
-                crate::stop!(
+                return Err(Stop::unfit(format!(
                     "{whose}: a band's tile {tile} of the sprite bank is past BG2's reach \
                      in layout {}",
                     layout.name
-                );
+                )));
             }
             object[2] = word | palette << 10 | BAND_PRIORITY;
         }

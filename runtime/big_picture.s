@@ -134,13 +134,14 @@ BE_VOFS   = 12                  ; word: BG1VOFS with the scroll at zero
 BE_HALF_Y = 14                  ; word: half its height, in RM2k's pixels
 BE_CORNER_Y = 16                ; word: its top on the console's screen, as shown
 
-; The entry of picture A8, in X. Leaves A at eight bits.
+; The entry of picture BIG_IMG, in X. Enters and leaves with A at eight bits,
+; and clobbers it.
 .proc big_entry
 .a8
 .i16
     rep #$20
 .a16
-    and #$00FF
+    lda f:BIG_IMG
     asl a
     asl a
     asl a
@@ -170,12 +171,13 @@ off:
     lda #0
     sta f:BIG_FLAGS
     sta f:BIG_UNDER_NUM
-    lda #PIC_NONE
+    lda #<BIG_NONE
     sta f:BIG_IMG
+    sta f:BIG_IMG + 1
     rts
 .endproc
 
-; `OP_BIG_SHOW`: number, image, r, g, b, transparency, saturation, wave, x.
+; `OP_BIG_SHOW`: number, image (word), r, g, b, transparency, saturation, wave, x.
 ; Enters with Y on the operands and leaves it past them. The picture is up
 ; with its tone from this frame on, its centre at that x, unscrolled up or
 ; down and with its wave starting over, as `Game_Pictures::Show` leaves it.
@@ -197,14 +199,19 @@ off:
 .proc big_show
 .a8
 .i16
-    lda [code_ptr], y           ; the number
     iny
-    xba
-    lda [code_ptr], y           ; the image
-    iny
+    rep #$20
+.a16
+    lda [code_ptr], y           ; the image, a word
     pha
-    xba
-    pha                         ; the number, over it
+    dey
+    sep #$20
+.a8
+    lda [code_ptr], y           ; the number, over it
+    pha
+    iny
+    iny
+    iny
     lda f:BIG_FLAGS
     lsr a
     bcc top                     ; none up: it is the one shown
@@ -240,20 +247,29 @@ no_ramp:
     lda f:BIG_FLAGS
     lsr a
     bcc load
+    rep #$20
+.a16
     lda 3, s                    ; the image, under the cursor
     cmp f:BIG_IMG
+    sep #$20                    ; which keeps Z
+.a8
     bne load
     jsr big_m7_again            ; one with a texture may have to go up again
     bcc loaded
 load:
+    rep #$20
+.a16
     lda 3, s
     sta f:BIG_IMG
+    sep #$20
+.a8
     jsr big_load
 loaded:
     jsr big_wave_flag
     jsr big_palette
     ply
     jsl f:big_show_x            ; the x, now that the image is known
+    pla                         ; the image
     pla
     rtl
 under:
@@ -264,6 +280,7 @@ under:
     bcc remember                ; none there —0— or a lower one
     beq remember                ; the same number: it takes its place
     pla
+    pla                         ; and the image
     pla
     rep #$20
 .a16
@@ -277,8 +294,12 @@ under:
 remember:
     pla
     sta f:BIG_UNDER_NUM
+    rep #$20
+.a16
     pla
     sta f:BIG_UNDER_IMG
+    sep #$20
+.a8
     ldx #$0000
 tone:
     lda [code_ptr], y
@@ -301,8 +322,12 @@ tone:
 .i16
     lda f:BIG_NUM
     sta f:BIG_UNDER_NUM
+    rep #$20
+.a16
     lda f:BIG_IMG
     sta f:BIG_UNDER_IMG
+    sep #$20
+.a8
     ldx #$0000
 tone:
     lda f:BIG_TONE, x           ; r, g, b, transparency, saturation, wave
@@ -356,7 +381,6 @@ still:
     jsr big_m7_leave            ; what one with a texture took, back
     lda #$80
     sta VMAIN
-    lda f:BIG_IMG
     jsr big_entry
     ; One with a texture goes in VRAM's upper half: big_picture_zoom.s.
     rep #$20
@@ -551,7 +575,6 @@ big_blank_entry:
 .proc big_palette
 .a8
 .i16
-    lda f:BIG_IMG
     jsr big_entry
     rep #$20
 .a16
@@ -607,8 +630,9 @@ down:
     lda #0
     sta f:BIG_FLAGS
     sta f:BIG_UNDER_NUM
-    lda #PIC_NONE
+    lda #<BIG_NONE
     sta f:BIG_IMG
+    sta f:BIG_IMG + 1
     lda #$80
     sta INIDISP
     stz HDMAEN                  ; the wave's channel, before the reload
@@ -626,8 +650,12 @@ gone:
 .i16
     lda f:BIG_UNDER_NUM
     sta f:BIG_NUM
+    rep #$20
+.a16
     lda f:BIG_UNDER_IMG
     sta f:BIG_IMG
+    sep #$20
+.a8
     ldx #$0000
 tone:
     lda f:BIG_UNDER_TONE, x
@@ -725,7 +753,6 @@ to:
     ; The scroll it goes to is the opposite: the corner going up is the
     ; layer scrolling down. What the ramp walks is how far from where it is.
     phy
-    lda f:BIG_IMG
     jsr big_entry
     ply
     rep #$20
@@ -1089,7 +1116,6 @@ put:
     sta MDMAEN
 no_palette:
     ; Its vertical scroll: the entry's, plus how far it was moved.
-    lda f:BIG_IMG
     jsr big_entry
     rep #$20
 .a16
@@ -1322,12 +1348,7 @@ every:
 .a16
 .i16
     pha
-    sep #$20
-.a8
     lda f:BIG_IMG
-    rep #$20
-.a16
-    and #$00FF
     asl a
     asl a                       ; four bytes each
     tax
@@ -1497,8 +1518,11 @@ PE_AT      = 8                  ; word: where they go, from BIG_TILES
 PE_CELL    = 10                 ; word: its first cell, from BIG_VRAM_MAP
 PE_ROW     = 12                 ; byte: the bytes of a row of its cells
 PE_ROWS    = 13                 ; byte: and its rows
-PE_COLORS  = 14                 ; byte: where its colours go, from BIG_PAL
-PE_BIG     = 15                 ; byte: the picture it is over
+PE_BIG     = 14                 ; word: the picture it is over, in its low bits
+PE_COLORS  = 15                 ; byte: where its colours go, from BIG_PAL, in
+                                ; its top three
+PE_BIG_BITS = $1FFF
+.assert BIG_PICTURES <= PE_BIG_BITS, error, "a piece's entry does not name every big picture"
 .assert BIG_PIECE_ENTRY = 16, error, "big_piece multiplies by sixteen"
 .assert ^BIG_PAL = $7F, error, "big_piece writes the palette in bank $7F"
 
@@ -1519,14 +1543,15 @@ PE_BIG     = 15                 ; byte: the picture it is over
     asl a
     asl a
     tax
-    sep #$20
+    lda f:big_pieces + PE_BIG, x
+    and #PE_BIG_BITS
+    cmp f:BIG_IMG
+    sep #$20                    ; which keeps Z
 .a8
+    bne done
     lda f:BIG_FLAGS
     lsr a                       ; BIG_ON
-    bcc done
-    lda f:big_pieces + PE_BIG, x
-    cmp f:BIG_IMG
-    beq up
+    bcs up
 done:
     ply
     rtl
@@ -1568,7 +1593,7 @@ up:
     lda #32
     sta DAS0L
     lda f:big_pieces + PE_COLORS, x
-    and #$00FF
+    and #$00E0
     clc
     adc #.loword(BIG_PAL)
     sta WMADDL
@@ -1655,7 +1680,6 @@ PIC_ENTRY_NUMBER = 14
     rep #$20
 .a16
     lda f:BIG_IMG
-    and #$00FF
     asl a
     tax
     lda f:big_own_colors, x

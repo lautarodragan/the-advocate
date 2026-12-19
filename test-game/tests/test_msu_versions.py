@@ -80,18 +80,19 @@ def _factor(entry, vid):
 
 
 def _table_pitches():
-    """For each SRCN, every pitch `music_sounds` has for it: the bank's
-    pitch of every note any song can play with that sample. Up to the
-    next symbol, which is where the table ends."""
+    """For each SRCN, every pitch the music's tables have for it: the
+    bank's pitch of every note any song can play with that sample. Up to the
+    next symbol, which is where `music_pitches` ends."""
     s = cartridge(NAME).symbols
-    start = s["music_sounds"]
+    start = s["music_pitches"]
     end = min(v for v in s.values() if v > start and v >> 16 == start >> 16)
     rom = _rom(NAME)
-    at = audio.in_the_rom(start)
+    pitches = audio.in_the_rom(start)
+    samples = audio.in_the_rom(s["music_samples"])
     seen = {}
-    for k in range(0, end - start - 5, 6):
-        row = rom[at + k:at + k + 6]
-        seen.setdefault(row[2], set()).add(row[0] | row[1] << 8)
+    for k in range(0, end - start - 1, 2):
+        seen.setdefault(rom[samples + k], set()).add(
+            rom[pitches + k] | rom[pitches + k + 1] << 8)
     return seen
 
 
