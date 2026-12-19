@@ -1947,8 +1947,14 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     // and goes on (`TL_FLUSH`)—, but what does not get a pair does not show,
     // so it is a warning. The battle's pool is not the shop's: its pairs go
     // from word 0 up to the battle's windows —`TL_POOL_BATTLE` in the
-    // runtime's `screen_bank.s`, and `TEXT_PAIRS_END`—.
-    let pool = scene::TEXT_PAIRS_END / 32 - 1;
+    // runtime's `screen_bank.s`, and `TEXT_PAIRS_END`—, without the ones a
+    // message's faces take in a game whose windows leave them no room.
+    let pool = scene::TEXT_PAIRS_END / 32
+        - 1
+        - rm2k_snes_screens::battle::text_pairs_for_faces(
+            screens_answer.battle_windows.tiles.len(),
+            !indices.faces.is_empty(),
+        ) as i64;
     if let Some(asked) = &battle_model.pairs {
         let (skills, items) = (asked.skills as i64, asked.items as i64);
         let warning = if skills.max(items) > pool {

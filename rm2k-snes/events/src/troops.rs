@@ -13,12 +13,12 @@
 
 use crate::answer::Hex;
 use crate::codes::*;
-use crate::compile::{compile_page, Ctx, DecisionKey, ACCEPTED_UNDONE, CALL_MAX};
+use crate::compile::{compile_troop_page, Ctx, DecisionKey, ACCEPTED_UNDONE, CALL_MAX};
 use crate::fail::Result;
 use crate::game::{Command, Game, TroopPage};
 use crate::indices::battle_branch;
 use crate::losses::Origin;
-use crate::messages::Messages;
+use crate::messages::{Messages, Window};
 use crate::registry::Package;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -64,7 +64,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 /// asked, see [`expand_calls`]. A page conditioned on what only 2003 has
 /// —an actor's command, a turn of one actor or enemy— never runs here, and
 /// is left out: see [`trigger`].
-const TROOP_COMMANDS: [i32; 32] = [
+///
+/// `ChangeFaceGraphic`, since 2026-12-18: the battle's message window draws
+/// the face —see runtime/battle_face.s—, and a box after one is laid out for
+/// the room it leaves, as a map's: see [`starting_face`]. It was the one
+/// command that kept Vampires Dawn's 26 troop pages out, and 521 of Unterwegs
+/// in Düsterburg's.
+const TROOP_COMMANDS: [i32; 33] = [
     END,
     CHANGE_SP,
     FORCE_FLEE,
@@ -95,6 +101,7 @@ const TROOP_COMMANDS: [i32; 32] = [
     COND_ELSE,
     COND_END,
     MESSAGE_OPTIONS,
+    CHANGE_FACE_GRAPHIC,
     COMMENT,
     COMMENT_2,
 ];
@@ -309,16 +316,14 @@ pub(crate) fn trigger(ctx: &Ctx, page: &TroopPage) -> Option<Trigger> {
 /// narrower than the map's: each `ShowMessage` with its `ShowMessage_2`s
 /// goes as the boxes `rm2k-snes-text`'s `refit` makes of it —itself, if it
 /// fits—, one after the other, and the battle shows them one after the
-/// other. It is the same reflow the map's boxes go through, for another
-/// width: before, the battle cut every line at its edge, and "The Captain
-/// has taken off in the ship!" came out "...taken off in th".
+/// other. A box after a `ChangeFaceGraphic` has the room the face leaves,
+/// as `Ctx::box_faced` decides it; `face` is the page's at its start. It is
+/// the same reflow the map's boxes go through, for another width: before,
+/// the battle cut every line at its edge, and "The Captain has taken off in
+/// the ship!" came out "...taken off in th".
 #[cfg(test)]
-fn reflow(
-    raw: Vec<Command>,
-    measure: &rm2k_snes_text::refit::Measure,
-    rows: usize,
-) -> Vec<Command> {
-    reflow_from(raw, measure, rows)
+fn reflow(raw: Vec<Command>, window: &Window, face: Option<bool>) -> Vec<Command> {
+    reflow_from(raw, window, face)
         .into_iter()
         .map(|(_, c)| c)
         .collect()
@@ -328,12 +333,18 @@ fn reflow(
 /// in two comes from the same `ShowMessage`.
 pub(crate) fn reflow_from(
     raw: Vec<Command>,
-    measure: &rm2k_snes_text::refit::Measure,
-    rows: usize,
+    window: &Window,
+    face: Option<bool>,
 ) -> Vec<(usize, Command)> {
+    let (whole, beside) = (window.measure(), window.beside_a_face().measure());
+    // Not known at the page's start is a page of a troop that names one.
+    let mut faced = face.unwrap_or(true);
     let mut out = Vec::with_capacity(raw.len());
     let mut i = 0;
     while i < raw.len() {
+        if raw[i].code == CHANGE_FACE_GRAPHIC {
+            faced = !raw[i].string.is_empty();
+        }
         if raw[i].code != SHOW_MESSAGE {
             out.push((i, raw[i].clone()));
             i += 1;
@@ -344,7 +355,8 @@ pub(crate) fn reflow_from(
             j += 1;
         }
         let lines: Vec<String> = raw[i..j].iter().map(|c| c.string.clone()).collect();
-        for frame in rm2k_snes_text::refit::refit_measured(&lines, measure, rows) {
+        let measure = if faced { &beside } else { &whole };
+        for frame in rm2k_snes_text::refit::refit_measured(&lines, measure, window.lines) {
             for (k, text) in frame.iter().enumerate() {
                 let code = if k == 0 { SHOW_MESSAGE } else { SHOW_MESSAGE_2 };
                 out.push((i, Command::new(code, raw[i].indent, text, vec![])));
@@ -353,6 +365,23 @@ pub(crate) fn reflow_from(
         i = j;
     }
     out
+}
+
+/// Whether a page of `troop` has a face in its boxes before it names one,
+/// and what comes after the battle on the map too: `Some(false)`, none, if no
+/// page of the troop names one —a battle starts with none, and only its
+/// pages change it—, and None, not known, if one does: a battle's face stays
+/// from a page to the next, and a page that says nothing has whichever there
+/// is. See `Ctx::face`.
+pub(crate) fn starting_face(game: &Game, troop: i32) -> Option<bool> {
+    let pages = game.troops.get(&troop).map(Vec::as_slice).unwrap_or(&[]);
+    let named = pages.iter().any(|page| {
+        expand_calls(game, &page.commands)
+            .0
+            .iter()
+            .any(|(_, c)| c.code == CHANGE_FACE_GRAPHIC && !c.string.is_empty())
+    });
+    (!named).then_some(false)
 }
 
 /// A troop page's commands as a map's, or None if one does not run in a
@@ -546,7 +575,7 @@ pub struct TroopPages {
 impl TroopPages {
     pub fn new(messages: Messages) -> TroopPages {
         TroopPages {
-            messages,
+            messages: messages.of_a_battle(),
             bodies: vec![],
             where_: HashMap::new(),
             per_troop: vec![],
@@ -577,6 +606,7 @@ impl TroopPages {
 
     fn pages_of(&mut self, ctx: &mut Ctx, number: i32, pages: &[TroopPage]) -> Result<Vec<Entry>> {
         let mut theirs = Vec::new();
+        let face = starting_face(ctx.game, number);
         for (k, page) in pages.iter().enumerate() {
             self.pages += 1;
             let t = trigger(ctx, page);
@@ -589,7 +619,7 @@ impl TroopPages {
             let cmds = t
                 .as_ref()
                 .and_then(|_| commands(&expanded))
-                .map(|cmds| reflow_from(cmds, &window.measure(), window.lines));
+                .map(|cmds| reflow_from(cmds, &window, face));
             let from: Vec<usize> = cmds.iter().flatten().map(|(i, _)| origin[*i]).collect();
             let cmds = cmds.map(|c| c.into_iter().map(|(_, c)| c).collect::<Vec<_>>());
             let code = match cmds {
@@ -618,7 +648,7 @@ impl TroopPages {
                         troop: number,
                         page: k as i32 + 1,
                     });
-                    let code = compile_page(&mut inner, &cmds, None, 0, 0);
+                    let code = compile_troop_page(&mut inner, &cmds, face);
                     inner.losses.leave();
                     inner
                         .losses
@@ -703,7 +733,6 @@ mod tests {
     use crate::compile::{Indices, SoundSettings};
     use crate::game::Game;
     use crate::losses::Losses;
-    use crate::messages::Window;
     use rm2k_snes_bytecode::events::*;
 
     fn message(lines: &[&str]) -> Vec<Command> {
@@ -1019,7 +1048,7 @@ mod tests {
         let mut page = message(&["MARLO", "The Admiral has sailed off in the boat!"]);
         page.push(Command::new(CONTROL_SWITCHES, 1, "", vec![0, 5, 5, 0]));
         page.extend(message(&["Nothing happens at all."]));
-        let out = reflow(page, &rm2k_snes_text::refit::Measure::columns(31), 4);
+        let out = reflow(page, &Window::columns(31, 4), Some(false));
         let lines: Vec<&str> = out.iter().map(|c| c.string.as_str()).collect();
         assert_eq!(
             lines,
@@ -1034,5 +1063,79 @@ mod tests {
         assert_eq!(out[3].code, CONTROL_SWITCHES);
         assert!(out.iter().all(|c| c.indent == 1));
         assert_eq!(out[1].code, SHOW_MESSAGE_2);
+    }
+
+    /// A troop whose second page shows a box after setting a face, and one
+    /// more with none.
+    fn faced_game() -> Game {
+        let page = |commands| TroopPage {
+            condition: Default::default(),
+            commands,
+        };
+        let mut sets = vec![Command::new(CHANGE_FACE_GRAPHIC, 0, "Jack", vec![0, 0, 0])];
+        sets.extend(message(&["hello"]));
+        let mut game = Game::default();
+        game.troops
+            .insert(1, vec![page(message(&["hello"])), page(sets)]);
+        game.troops.insert(
+            2,
+            vec![page(vec![Command::new(
+                CHANGE_FACE_GRAPHIC,
+                0,
+                "",
+                vec![0, 0, 0],
+            )])],
+        );
+        game
+    }
+
+    /// A battle starts with no face, so only a troop that names one leaves
+    /// a page not knowing what it has; clearing it names none. The same is
+    /// what the map's page has after the battle.
+    #[test]
+    fn only_a_troop_that_names_a_face_leaves_one_in_doubt() {
+        let game = faced_game();
+        assert!(runs_in_battle(&game.troops[&1][1].commands[0]));
+        assert_eq!(starting_face(&game, 1), None);
+        assert_eq!(starting_face(&game, 2), Some(false));
+        assert_eq!(starting_face(&game, 3), Some(false), "no such troop");
+    }
+
+    /// The battle puts a box up whole, in one colour: what a map's types its
+    /// way through is not in the troops' block, where it would be drawn, and
+    /// is dropped: the colour and the speed listed, as the other boxes drawn
+    /// plain list theirs.
+    #[test]
+    fn a_battles_box_carries_no_wait_nor_colour() {
+        let mut pages = TroopPages::new(Messages::new(1, Window::columns(31, 4)));
+        let line = |t: &str| vec![t.to_string()];
+        let at = pages
+            .messages
+            .add_waiting(&line("\\c[5]a\\.b\\s[4]c"))
+            .ok()
+            .unwrap();
+        assert_eq!(pages.messages.data[at..], [1, 3, 65, 66, 67]);
+        assert_eq!(pages.messages.take_dropped(), ["\\c[5]", "\\s[4]"]);
+    }
+
+    /// With a face, or in doubt, a box has `FACE_TEXT_X` fewer pixels a
+    /// line; once it is cleared, the whole window again.
+    #[test]
+    fn a_box_beside_a_face_is_rebuilt_for_the_room_it_leaves() {
+        let window = Window::columns(40, 4);
+        let long = "aaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaa"; // 34 letters, 204 px
+        let rows = |page: Vec<Command>, face| {
+            reflow(page, &window, face)
+                .iter()
+                .filter(|c| c.code == SHOW_MESSAGE || c.code == SHOW_MESSAGE_2)
+                .count()
+        };
+        let face = |name| Command::new(CHANGE_FACE_GRAPHIC, 1, name, vec![0, 0, 0]);
+        let box_ = message(&[long]);
+        assert_eq!(rows(box_.clone(), Some(false)), 1);
+        assert_eq!(rows(box_.clone(), None), 2);
+        let after = |name| [vec![face(name)], box_.clone()].concat();
+        assert_eq!(rows(after("Jack"), Some(false)), 2);
+        assert_eq!(rows(after(""), None), 1);
     }
 }

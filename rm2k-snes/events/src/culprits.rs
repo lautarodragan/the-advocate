@@ -462,7 +462,7 @@ fn chase_troop_page(
             commands.push(taken_out(&troops::as_map_command(cmd)));
         }
     }
-    let reflowed = troops::reflow_from(commands, &window.measure(), window.lines);
+    let reflowed = troops::reflow_from(commands, &window, None);
     let reflowed: Vec<(usize, Command)> =
         reflowed.into_iter().map(|(i, c)| (origin[i], c)).collect();
     let (from, commands): (Vec<usize>, Vec<Command>) = reflowed.into_iter().unzip();

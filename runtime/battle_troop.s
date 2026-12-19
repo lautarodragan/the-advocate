@@ -610,8 +610,8 @@ to_screen:
 ; byte per letter with the ASCII minus 32: unlike `messages`, this block is
 ; written without pairs, so this does not look up `message_pairs`— and
 ; writes it in the screen's text, cut where it passes `BA_PAGE_MSG_WIDTH`
-; cells —in pixels, with the font's advances: until 2026-10-03 it was that
-; many letters—. The block fits in one bank —the converter guarantees it—,
+; cells, or the room its face leaves it —in pixels, with the font's advances:
+; until 2026-10-03 it was that many letters—. The block fits in one bank —the converter guarantees it—,
 ; so the pointer is advanced with Y and the bank stays fixed.
 ;
 ; A variable's value, `\V[n]`, and a name written when the box opens,
@@ -622,6 +622,7 @@ to_screen:
 .proc ba_page_message
 .a8
 .i16
+    jsl f:ba_face_box           ; its face, and the room it leaves the text
     rep #$20
 .a16
     lda BA_PAGE_MSG
@@ -645,6 +646,8 @@ line:
     rep #$20
 .a16
     lda #BA_PAGE_MSG_DX
+    clc
+    adc .loword(ba_face_dx)
     jsr ba_go
     sep #$20
 .a8
@@ -819,7 +822,7 @@ put:
     and #$00FF
     clc
     adc BA_T2
-    cmp #(BA_PAGE_MSG_WIDTH * 8 + 1)
+    cmp .loword(ba_face_edge)
     bcc enters
     lda #$7FFF                  ; and nothing after it either
 enters:

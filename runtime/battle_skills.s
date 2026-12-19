@@ -1158,6 +1158,7 @@ no:
     lda #255
     sta comp_dup + 3
     jsl f:ba_t_clear
+    jsl f:ba_face_none          ; no face but a page's message's: battle_face.s
     lda #BA_LAYOUT_COMMAND
     sta BA_WIN_KEY
     lda #$FF

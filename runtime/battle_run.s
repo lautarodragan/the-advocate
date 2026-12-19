@@ -90,6 +90,7 @@ no_page_start:
     jsr ba_compose
     jsl f:ba_t_upload
     jsr ba_win_upload           ; with the screen off, whatever the text says
+    jsl f:ba_face_start         ; and a message's face, ready: battle_face.s
     ; And the scene with the tint the map left and the one a turn 0 page may
     ; have asked for, before the entry shows it.
     jsr ba_tone_start
@@ -123,8 +124,10 @@ wait:
                                   ; shop
     jsl f:ba_t_upload
     jsr ba_win_tick             ; the windows, in the vblank too
+    jsl f:ba_face_flip          ; and the face, with the text
     jsr ba_shake                ; the shake, before the vblank ends
     jsr scene_tick              ; still in the vblank: an enemy that died
+    jsl f:ba_face_load          ; and the next face's tiles, if there is room
     lda pad
     eor pad_prev
     and pad
@@ -689,7 +692,9 @@ close:
     ; And `RemoveBattleStates` on the party: see party_states.s.
     jsl f:act_st_battle_end
     ; Without the battle's HDMA, and BG1 where the band left it: the exit
-    ; shows the scene as it is, and the map turns on its own.
+    ; shows the scene as it is, and the map turns on its own. Nor a face,
+    ; whose colours the HDMA writes.
+    jsl f:ba_face_end
     lda #0
     sta f:HDMAEN
     ; A flash a page left going stays in the battle: the map's `flash_tick`
