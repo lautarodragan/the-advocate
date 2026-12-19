@@ -1,5 +1,6 @@
-; In `FAR3`, like the party panel's other bodies: every door in is a `jsl`.
-.segment "FAR3"
+; In `FAR4`: every door in is a `jsl`. In `FAR3`, with the party panel's other
+; bodies, until 2026-12-19, when Zounds had it full.
+.segment "FAR4"
 .a8
 .i16
 

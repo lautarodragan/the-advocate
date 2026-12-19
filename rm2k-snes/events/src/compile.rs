@@ -4188,10 +4188,8 @@ pub const PICTURE_MAP_FIXED: u8 = 0x02;
 /// and not by the rule of one that goes with the map: see
 /// [`compile_picture`].
 pub const PICTURE_SCREEN: u8 = 0x04;
-/// `OP_PICTURE_MOVE`'s `mode`: the centre goes to its x and y.
-pub const PICTURE_MOVES: u8 = 0x80;
-/// And its ramp steps every second frame: `frames` are the steps, half of what
-/// it lasts. See [`PICTURE_FRAMES_MAX`].
+/// `OP_PICTURE_MOVE`'s `mode`: its ramp steps every second frame, and `frames`
+/// are the steps, half of what it lasts. See [`PICTURE_FRAMES_MAX`].
 pub const PICTURE_SLOW: u8 = 0x40;
 
 /// Whether the parameters of a `ShowPicture` or a `MovePicture` fall within
@@ -4464,31 +4462,22 @@ pub fn compile_picture(
     // another picture by then—, so it is enough that one of them is at the
     // move's zoom: the one this page showed, almost always. The console
     // computes the corner it goes to with the size of the one that is up.
-    let at_zoom: Vec<(&PictureKey, u8)> = pictures
-        .numbered(p[0])
-        .filter(|(key, _)| key.zoom == p[5])
-        .collect();
-    let Some(&(_, slot)) = at_zoom.first() else {
+    let Some((_, slot)) = pictures.numbered(p[0]).find(|(key, _)| key.zoom == p[5]) else {
         return Ok(None);
     };
-    // Where it goes, unless every one of them stays: placed on the screen by a
-    // constant, at the move's place. One that goes with the map has no place
-    // in its key, and the console knows the one it was shown at.
-    let stays = at_zoom
-        .iter()
-        .all(|(key, _)| p[1] == 0 && key.at == Some((p[2], p[3])));
-    let (mode, x, y) = if stays {
-        (0, 0, 0)
-    } else if p[1] == 1 {
+    // Where it goes, always, its `ShowPicture`'s place too: an earlier move
+    // may have taken it away, and RM2k takes it back. Until 2026-12-19 a move
+    // to that place carried none, and a menu's bar slid in and never out.
+    let (mode, x, y) = if p[1] == 1 {
         match (
             indices.variable_slot(p[2] as i64),
             indices.variable_slot(p[3] as i64),
         ) {
-            (Ok(sx), Ok(sy)) => (PICTURE_MOVES | PICTURE_BY_VARIABLE, sx as i64, sy as i64),
+            (Ok(sx), Ok(sy)) => (PICTURE_BY_VARIABLE, sx as i64, sy as i64),
             _ => return Ok(None),
         }
     } else {
-        (PICTURE_MOVES, p[2] as i64, p[3] as i64)
+        (0, p[2] as i64, p[3] as i64)
     };
     let (Ok(x), Ok(y)) = (i16::try_from(x), i16::try_from(y)) else {
         return Ok(None);
@@ -14491,10 +14480,10 @@ mod tests {
             on_map[3],
             PICTURE_BY_VARIABLE | PICTURE_MAP_FIXED | PICTURE_SCREEN
         );
-        // The rest is the same, the move's mode too: it moves.
+        // The rest is the same, the move's mode too.
         assert_eq!((&alone[..3], &alone[4..]), (&on_map[..3], &on_map[4..]));
         assert_eq!(alone[12], OP_PICTURE_MOVE);
-        assert_eq!(alone[12 + 7], PICTURE_MOVES | PICTURE_BY_VARIABLE);
+        assert_eq!(alone[12 + 7], PICTURE_BY_VARIABLE);
     }
 
     #[test]
@@ -14696,9 +14685,9 @@ mod tests {
                 50,
                 210,
                 0,
+                100,
                 0,
-                0,
-                0,
+                175,
                 0,
                 OP_DELAY,
                 210,
@@ -14738,21 +14727,7 @@ mod tests {
         );
         assert_eq!(
             code,
-            [
-                OP_PICTURE_MOVE,
-                0,
-                0,
-                0,
-                0,
-                0,
-                6,
-                PICTURE_MOVES,
-                10,
-                0,
-                10,
-                0,
-                OP_DONE
-            ]
+            [OP_PICTURE_MOVE, 0, 0, 0, 0, 0, 6, 0, 10, 0, 10, 0, OP_DONE]
         );
         // With the map, the place goes as it is: what it adds to where the
         // picture was going is the console's to work out.
@@ -14773,7 +14748,7 @@ mod tests {
                 0,
                 50,
                 60,
-                PICTURE_MOVES,
+                0,
                 0,
                 0,
                 0,
@@ -14799,21 +14774,7 @@ mod tests {
         );
         assert_eq!(
             code,
-            [
-                OP_PICTURE_MOVE,
-                2,
-                0,
-                0,
-                0,
-                0,
-                6,
-                PICTURE_MOVES,
-                160,
-                0,
-                8,
-                0,
-                OP_DONE
-            ]
+            [OP_PICTURE_MOVE, 2, 0, 0, 0, 0, 6, 0, 160, 0, 8, 0, OP_DONE]
         );
         // Off the left of the screen is a negative centre.
         let code = with_pictures(
@@ -14821,16 +14782,13 @@ mod tests {
             &Indices::default(),
             &[moving(5, (-60, 8), 100, 0, 1, false)],
         );
-        assert_eq!(&code[7..12], &[PICTURE_MOVES, 0xC4, 0xFF, 8, 0]);
+        assert_eq!(&code[7..12], &[0, 0xC4, 0xFF, 8, 0]);
         // By variables, their slots; without slots it is not done.
         let mut indices = Indices::default();
         indices.variables.insert(162, 3);
         indices.variables.insert(163, 4);
         let code = with_pictures(&table, &indices, &[moving_by_variables(5, (162, 163), 1)]);
-        assert_eq!(
-            &code[7..12],
-            &[PICTURE_MOVES | PICTURE_BY_VARIABLE, 3, 0, 4, 0]
-        );
+        assert_eq!(&code[7..12], &[PICTURE_BY_VARIABLE, 3, 0, 4, 0]);
         let code = with_pictures(
             &table,
             &Indices::default(),
@@ -15785,7 +15743,7 @@ mod tests {
             [
                 &[OP_PICTURE, 15, 0x80, 0, 160, 0, 241, 255, 100, 100, 100, 0][..],
                 &[OP_PICTURE, 14, 0x81, 0, 160, 0, 30, 0, 100, 100, 100, 100],
-                &[OP_PICTURE_MOVE, 14, 100, 100, 100, 0, 48, 0, 0, 0, 0, 0],
+                &[OP_PICTURE_MOVE, 14, 100, 100, 100, 0, 48, 0, 160, 0, 30, 0],
                 &off,
                 &[OP_RETURN],
             ]
@@ -15865,7 +15823,7 @@ mod tests {
             0,
             100,
         ];
-        moves.extend([OP_PICTURE_MOVE, 15, 100, 100, 100, 0, 30, 0, 0, 0, 0, 0]);
+        moves.extend([OP_PICTURE_MOVE, 15, 100, 100, 100, 0, 30, 0, 160, 0, 120, 0]);
         assert!(
             body.windows(moves.len()).any(|w| w == moves),
             "{body:?} does not move both"

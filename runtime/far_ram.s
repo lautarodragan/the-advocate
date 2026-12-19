@@ -1092,12 +1092,10 @@ PIC_NONE    = $FF
 ; two variables, and the picture goes with the map —and, with PIC_SCREEN too,
 ; only because RM2k shows it where its map is, so it still moves—. See
 ; `PICTURE_BY_VARIABLE`, `PICTURE_MAP_FIXED` and `PICTURE_SCREEN` in the
-; event compiler. And OP_PICTURE_MOVE's: the move goes somewhere,
-; `PICTURE_MOVES`.
+; event compiler.
 PIC_BY_VARIABLE = $01
 PIC_MAP_FIXED   = $02
 PIC_SCREEN      = $04
-PIC_MOVES       = $80
 PIC_SLOW        = $40               ; OP_PICTURE_MOVE's: it steps every second frame
 ; And in `PIC_PAL`, from its entry's palette byte: the picture goes at the
 ; characters' priority, not at 3. See `PICTURE_BEHIND` in rm2k-snes-mapdata

@@ -259,11 +259,12 @@ SW_BG_LATEST = SW_ROW_LATEST - SW_PATTERN_TILES / 4
     rts
 .endproc
 
-; What runs in the vblank, and the doors from elsewhere, go in FAR2, bank
-; $C0; the composer and the screen's composition in FAR3, bank $C1: with
-; Desert Nightmare's painted maps in FAR3 the whole file did not fit one
-; bank (2026-11-20, 1,043 bytes over). Each half calls the other with `jsl`.
-.segment "FAR2"
+; What runs in the vblank, and the doors from elsewhere, go in FAR4, bank
+; $FF —in FAR2 until 2026-12-19, when Zounds had it full—; the composer and
+; the screen's composition in FAR3, bank $C1: with Desert Nightmare's painted
+; maps in FAR3 the whole file did not fit one bank (2026-11-20, 1,043 bytes
+; over). Each half calls the other with `jsl`.
+.segment "FAR4"
 
 ; On reset and every map change, from `pic_clear`: no window, as RM2k erases
 ; the pictures there. Keeps X and Y.
@@ -381,7 +382,7 @@ each:
     rts
 .endproc
 
-; `sw_all_dirty`, from FAR2.
+; `sw_all_dirty`, from FAR4.
 sw_all_dirty_l:
     jsr sw_all_dirty
     rtl
@@ -398,7 +399,7 @@ each_row:
     bpl each_row
     rts
 
-; `sw_rows_changed`, from FAR2.
+; `sw_rows_changed`, from FAR4.
 sw_rows_changed_l:
     jsr sw_rows_changed
     rtl
@@ -429,9 +430,9 @@ each:
     rtl
 .endproc
 
-.segment "FAR2"
+.segment "FAR4"
 
-; `sw_rec_of`, for FAR2's: X to slot A's record. A8 in and out.
+; `sw_rec_of`, for FAR4's: X to slot A's record. A8 in and out.
 sw_rec_of2:
 .a8
     sta f:WRMPYA
@@ -1270,7 +1271,7 @@ covered:
     rtl
 .endproc
 
-.segment "FAR2"
+.segment "FAR4"
 
 ; `SW_SC` from `MSG_SC`, BG2SC's byte: the window's tilemap where the map
 ; has it, or where a big picture moved it —over one, the windows go over the
@@ -2497,7 +2498,7 @@ sw_colour_zero:
     lda #0
     jmp colour
 
-.segment "FAR2"
+.segment "FAR4"
 
 ; In the vblank, from `flush_video` when no message is up: what the windows
 ; left to go up, if it fits, and their HDMA. The carry set when they are on
@@ -2623,8 +2624,6 @@ off:
     rtl
 .endproc
 
-.pushseg
-.segment "FAR4"                 ; FAR2 is full on the test game's study
 ; The composed line's two rows of cells to their tiles: the top row's
 ; `SW_UPCELLS` tiles from `SW_UPTILE`, and the bottom row's right after;
 ; and the line held for it before it, if one is. From the vblank. A8.
@@ -2793,7 +2792,6 @@ fits:
     rtl
 .endproc
 .endif
-.popseg
 
 ; The windows' background tiles from `SW_BACKGROUND` on: the text area's
 ; first cell of its background, or the sixteen of a pattern, as the
