@@ -71,24 +71,6 @@ set2:
     sta route_ev + 20, x
     sep #$20
 .a8
-    ; At the speed of the page it is drawn with, which the NPC row carries at +13:
-    ; it is the one RM2k leaves to a forced move route. An event without a row
-    ; —without a graphic— goes at 3, a default page's.
-    phy                         ; Y is the bytecode cursor, and it is needed
-    lda temp                    ; afterwards: `event_npc` overwrites it
-    jsr event_npc               ; Y = its row, or $FFFF; A is lost
-    cpy #$FFFF
-    beq no_row
-    lda npc_buf + 13, y
-    and #$47                    ; its slot steps it from now on, if its page
-    sta npc_buf + 13, y         ; steps in place: see `row_steps`
-    and #$07
-    bra with_speed
-no_row:
-    lda #3
-with_speed:
-    ply
-    sta route_ev + 17, x
     lda temp
     jsr active_layer            ; its layer, once and not on every step
     sta route_ev + 31, x
@@ -106,8 +88,8 @@ with_speed:
     ; And whether its page's graphic is fixed —`AnimType_fixed_graphic`—,
     ; which keeps the page's column instead of the middle one: ABL's
     ; missile silos, on map 92, open by turning, and their middle column is
-    ; a soldier.
-    lda f:FOUND_SPEED
+    ; a soldier. And its speed, which comes in the same byte.
+    jsl f:slot_speed            ; A = `FOUND_SPEED`
     jsr fixed_graphic_into_slot
 reused:
     lda route_ev + 18, x

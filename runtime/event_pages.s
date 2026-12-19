@@ -197,9 +197,9 @@ has_pages:
     lda f:map_table + M_PTR_PAGES + 2, x
     sta page_ptr + 2
 walk:
-    ; Only the pages of events that have some page with its own route, or a
-    ; graphic that follows the page, or some autostart: bits 5, 6 and 7 of +13
-    ; say so, and only that byte is read. With every page read whole this cost
+    ; Only the pages of events that have some page with its own route, or at
+    ; another speed, or a graphic that follows the page, or some autostart:
+    ; bits 5, 6 and 7 of +13 say so, and only that byte is read. With every page read whole this cost
     ; more than a frame, and the frame was lost.
     ;
     ; The three things are resolved in **a single** walk on purpose. With the
@@ -2899,7 +2899,8 @@ applied_again: .res 1
 .segment "FAR4"
 ; The event in `rp_ev` gets the page at `page_ofs`: C=1 if it already had it
 ; set up, and else it is noted and C=0. After `npc_poses_forget` the same page
-; is C=0 too, with `applied_again` set. Clobbers A and X.
+; is C=0 too, with `applied_again` set. Comes with the page's `pg_*`.
+; Clobbers A, X and `temp`.
 .proc page_applied
 .a8
 .i16
@@ -2916,7 +2917,15 @@ applied_again: .res 1
 .a8
     lda #0
     sta f:applied_again
-    clc
+    ; Its route slot, if it has one, takes the new page's speed: whether or
+    ; not the page has a route, and under a forced one too. Until 2026-12-19
+    ; only a page with a route of its own brought it.
+    jsr walk_has_slot
+    bcc :+
+    lda pg_speed
+    and #$07
+    sta route_ev + 17, x
+:   clc
     rtl
 .a16
 same:
@@ -2978,6 +2987,41 @@ noted:
     beq :+                      ; equal: C=1, and `sep` did not touch it
     clc
 :   rtl
+.endproc
+
+; The speed of slot X, which a route forced on the event in `route_target`
+; has just taken: the current page's, which `active_layer` left in
+; `FOUND_SPEED`, and is what RM2k's `SetupFromPage` leaves to a forced move
+; route. Until 2026-12-19 it was the row's, which mapdata writes from the page
+; the map loads with, and 3 for an event without a row, whatever its page
+; said. With no page now, the row's still, or 3.
+;
+; And the row no longer steps it in place, if its page does: its slot does
+; from now on. See `row_steps`. Leaves `FOUND_SPEED` in A. Keeps X and Y.
+.proc slot_speed
+.a8
+.i16
+    phy
+    lda route_target
+    dec a
+    jsl f:event_npc_far         ; Y = its row, or $FFFF
+    lda #3
+    cpy #$FFFF
+    beq no_row
+    lda npc_buf + 13, y
+    and #$47
+    sta npc_buf + 13, y
+    and #$07
+no_row:
+    ply
+    sta route_ev + 17, x
+    lda f:FOUND_SPEED
+    and #$07
+    beq no_page
+    sta route_ev + 17, x
+no_page:
+    lda f:FOUND_SPEED
+    rtl
 .endproc
 
 ; Every event's page is set up again on the next full refresh, the same one
