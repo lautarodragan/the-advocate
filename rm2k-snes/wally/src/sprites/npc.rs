@@ -32,7 +32,8 @@ pub struct Npc {
     /// Only the hero's layer collides with him.
     pub blocks: bool,
     pub speed: i32,
-    /// Whether its page animates standing still.
+    /// Whether the page its row starts with steps in place: see
+    /// `follow_steps` in `events`.
     pub animates: bool,
     /// Whether it is seen when the map loads.
     pub visible: bool,
@@ -44,6 +45,8 @@ pub struct Npc {
     /// Each page's graphic, `None` for one that draws nothing.
     pub graphics: Vec<Option<Graphic>>,
     pub layers: Vec<i32>,
+    /// Whether each page steps in place; not one that draws nothing.
+    pub steps: Vec<bool>,
     /// The passage bits it imposes on its cell, if any.
     pub tile_pass: Option<u8>,
     /// The graphics of its that got no palette and are not drawn.
@@ -62,6 +65,20 @@ impl Npc {
             out.extend(self.graphics.iter().flatten().map(|g| (g.0.clone(), g.1)));
         }
         out
+    }
+
+    /// Whether some page of it that draws steps in place and another does
+    /// not: a page change starts or stops its feet, its own and nobody
+    /// else's, so it shares no slot with twins.
+    pub fn steps_change(&self) -> bool {
+        let mut drawn = self
+            .graphics
+            .iter()
+            .zip(&self.steps)
+            .filter(|(g, _)| g.is_some())
+            .map(|(_, &steps)| steps);
+        let first = drawn.next();
+        drawn.any(|steps| Some(steps) != first)
     }
 
     /// Whether only a route dresses it: none of its pages draws anything.
@@ -266,6 +283,7 @@ mod tests {
             changes: true,
             graphics,
             layers: vec![1, 1],
+            steps: vec![false, false],
             tile_pass: None,
             outside: Default::default(),
             appears: false,

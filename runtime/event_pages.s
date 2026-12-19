@@ -1456,6 +1456,7 @@ with_graphic:
     sta npc_buf + 7, y
     bra no_touch_tile
 walks:
+    jsl f:row_steps             ; whether its page steps in place
     ; Not into +12: for a row that walks it is the shadow of the pose its slot
     ; holds, and `walker_graphic` keeps it if the page's graphic is the one
     ; already there.
@@ -1527,6 +1528,93 @@ level_kept:
 ready:
     rts
 .endproc
+
+; Whether row Y, which walks, steps in place with the page in `pg_*`: bit 7 of
+; its +13, with the page's speed. It is the animation half of RM2k's
+; `SetupFromPage`. Until 2026-12-19 the bit was the one the converter left,
+; the page's the map loads with, and nothing here wrote it: on The Frozen
+; World's map 9 a switch gives everyone a page that stands still, time stops,
+; and they went on stepping.
+;
+; An event with a route's slot is stepped from there —bit 4 of `route_ev +
+; 18`, see `page_pose_into_slot`—, and its row's bit stays at 0: the two would
+; ask for two poses on the same frame. `release_slot` puts it back.
+;
+; One that stops goes to its page's column —the middle one, or its own if its
+; graphic is fixed— and stays there. It is `walker_graphic`, right after, that
+; uploads it; but a full queue would lose it, and once the bit is off nobody
+; asks again. So the bit stays, with bit 5 and the column in 3 and 4, until
+; `still_row` sees it up.
+;
+; In `FAR4`, like the rest of what bank 0 has no room for. A and X are lost.
+.pushseg
+.segment "FAR4"
+.proc row_steps
+.a8
+.i16
+    lda pg_flags
+    and #$11
+    cmp #$10
+    bne stands                  ; it stands still, or walks a route of its own
+    lda npc_buf + 8, y
+    ldx #(ROUTE_EV_MAX - 1) * ROUTE_EV_STRIDE
+seek:
+    cmp route_ev, x
+    beq off                     ; its slot steps it
+    rep #$20
+.a16
+    pha
+    txa
+    sec
+    sbc #ROUTE_EV_STRIDE
+    tax
+    pla
+    sep #$20
+.a8
+    cpx #$8000
+    bcc seek                    ; not below the first one yet
+    lda pg_speed
+    and #$07
+    ora #$80
+    bra write
+stands:
+    lda npc_buf + 13, y
+    bpl ready                   ; it was not stepping
+    lda pg_flags
+    and #$01
+    bne off                     ; its own route's slot takes over
+    lda pg_pose
+    and #$0F
+column:
+    cmp #3
+    bcc has_column
+    sbc #3                      ; carry was left at 1
+    bra column
+has_column:
+    asl a
+    asl a
+    asl a
+    ora #$A0                    ; stopping, on that column
+    sta temp
+    lda pg_speed                ; a forced route takes it from here
+    and #$07
+    ora temp
+    bra write
+off:
+    lda npc_buf + 13, y
+    and #$47
+    sta npc_buf + 13, y
+    rtl
+write:
+    sta temp
+    lda npc_buf + 13, y
+    and #$40                    ; whether it leads its twins is not the page's
+    ora temp
+    sta npc_buf + 13, y
+ready:
+    rtl
+.endproc
+.popseg
 
 ; The page's graphic, for row Y, which walks: its pose bank —the page's +30—
 ; and its palette —bits 4 to 6 of +31—, and the page's pose uploaded from
@@ -1776,7 +1864,8 @@ seek:
 .endproc
 
 ; Slot X stops being its event's, which keeps where it faces in its row; the
-; caller hands it out. `reclaim_slot`'s, and `walk_handover`'s. Keeps X, Y
+; caller hands it out. `reclaim_slot`'s, and `walk_handover`'s. One whose page
+; steps in place goes on without it, by its row: see `row_steps`. Keeps X, Y
 ; and `temp`.
 .proc release_slot
 .a8
@@ -1786,8 +1875,6 @@ seek:
     pha
     ; Where it faces, to its row.
     lda route_ev + 8, x
-    cmp #ROUTE_EV_NO_FACE
-    beq forgotten
     sta temp + 1
     lda route_ev + 0, x
     phx
@@ -1796,7 +1883,24 @@ seek:
     cpy #$FFFF
     beq forgotten
     lda temp + 1
+    cmp #ROUTE_EV_NO_FACE
+    beq faced
     sta npc_buf + 10, y
+faced:
+    lda route_ev + 18, x
+    and #$11                    ; its page steps in place, and walks no route
+    cmp #$10
+    bne forgotten
+    lda route_ev + 12, x
+    and #$02                    ; unless a route left its animation stopped
+    bne forgotten
+    lda npc_buf + 9, y
+    cmp #NPC_STILL
+    beq forgotten               ; it has no poses to step with
+    lda npc_buf + 13, y
+    ora #$80
+    sta npc_buf + 13, y
+    jsr still_touched
 forgotten:
     ; And its parallel state no longer points at the slot: see `slot_record`.
     lda route_ev + 0, x
@@ -1939,6 +2043,14 @@ ready:
 .i16
     lda pg_speed
     jsr fixed_graphic_into_slot ; `SetAnimFrame`, if its graphic is fixed
+    ; And whether it steps in place, which is the page's too, under a forced
+    ; route or not: bit 4 of both. Until 2026-12-19 the slot kept the old
+    ; page's, and who stopped walking with it kept stepping.
+    lda pg_flags
+    eor route_ev + 18, x
+    and #$10
+    eor route_ev + 18, x
+    sta route_ev + 18, x
     rep #$20
 .a16
     lda route_ev + 20, x

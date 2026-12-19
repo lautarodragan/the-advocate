@@ -47,6 +47,17 @@ pub struct ScannedPage {
     pub turns: bool,
 }
 
+/// Which pages walk a route of their own, by event index and page: what
+/// `follow_steps` in `events` asks.
+pub fn walks_by_itself(pages: &[ScannedPage]) -> impl Fn(usize, usize) -> bool {
+    let own: BTreeSet<(usize, usize)> = pages
+        .iter()
+        .filter(|p| p.own_route)
+        .map(|p| (p.event, p.page))
+        .collect();
+    move |event, page| own.contains(&(event, page))
+}
+
 /// RM2k's triggers that turn an event toward the hero: the action key, the
 /// hero's touch and the event's —`ScheduleForegroundExecution` with
 /// `face_player` on all three—.
@@ -188,7 +199,8 @@ pub fn moves(
     // one uploads it and the rest point at its slot. Six torches cost one
     // slot, or one per speed. Not one that turns toward the hero, whose
     // facing is its own; nor one whose graphic follows its page, which
-    // takes it into its slot; nor one that someone else sends walking.
+    // takes it into its slot; nor one that a page starts or stops, which
+    // would start or stop the rest; nor one that someone else sends walking.
     //
     // And what does not fit is given up by **look** —(CharSet, index,
     // pose), all its speeds at once— and not event by event: two equal
@@ -212,6 +224,7 @@ pub fn moves(
     };
     let shares = |n: &Npc| {
         (!n.changes || animate.cache && only_appears(n))
+            && !n.steps_change()
             && !turning.contains_key(&n.event)
             && !also_walk.contains(&n.event)
     };
@@ -320,7 +333,7 @@ fn turners(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::events::{collect_npcs, Page};
+    use crate::events::{collect_npcs, follow_steps, Page};
 
     fn page(name: &str, animation: i32) -> Page {
         Page {
@@ -362,7 +375,8 @@ mod tests {
     }
 
     fn animating(pages: &[ScannedPage], events: &[Event], animate: Animate) -> Moves {
-        let npcs = collect_npcs(events, "tiles", &[0; 10200]);
+        let mut npcs = collect_npcs(events, "tiles", &[0; 10200]);
+        follow_steps(&mut npcs, events, walks_by_itself(pages));
         moves(pages, events, &npcs, "tiles", &BTreeSet::new(), animate)
     }
 

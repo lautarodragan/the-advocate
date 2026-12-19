@@ -2550,6 +2550,7 @@ fn test_page(
         turns: false,
         fixed_direction: false,
         fixed_graphic: false,
+        steps: false,
         translucent: false,
         test: true,
         pure: false,

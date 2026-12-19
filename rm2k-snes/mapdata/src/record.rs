@@ -228,7 +228,11 @@ pub struct NpcRow {
     pub pose: i64,
     pub poses: Option<usize>,
     pub speed: i64,
+    /// Whether it starts stepping in place: bit 7 of its +13.
     pub animates: bool,
+    /// Whether some page of it can make it step in place: what the row
+    /// count of `anim_table` counts.
+    pub can_step: bool,
     /// Whether others animate in its slot: it uploads its pose even hidden.
     pub leads: bool,
     pub visible: bool,
@@ -254,13 +258,19 @@ pub struct NpcRow {
 pub fn npc_table(map: &Map) -> Result<Vec<NpcRow>> {
     let sprite = map.sprite.as_ref();
     let movable: BTreeSet<i64> = map.movable.iter().copied().collect();
-    let still: BTreeSet<i64> = map.animates_still.iter().copied().collect();
     let with: BTreeMap<i64, i64> = map
         .animates_with
         .iter()
         .map(|&[e, whose]| (e, whose))
         .collect();
     let leaders: BTreeSet<i64> = with.values().copied().collect();
+    // The ones some page makes step in place.
+    let stepping: BTreeSet<i64> = map
+        .pages
+        .iter()
+        .filter(|p| p.steps && p.own_route.is_none())
+        .map(|p| p.event)
+        .collect();
     let mut order: Vec<&crate::request::Npc> = map.npcs.iter().collect();
     // `GetScreenZ`: the layer on top, then Y, X and the id. The table index
     // stands for the id: the events come sorted by id.
@@ -283,6 +293,7 @@ pub fn npc_table(map: &Map) -> Result<Vec<NpcRow>> {
                 poses: None,
                 speed: npc.speed,
                 animates: false,
+                can_step: false,
                 leads: false,
                 visible: npc.visible,
                 translucent: npc.translucent,
@@ -385,10 +396,13 @@ pub fn npc_table(map: &Map) -> Result<Vec<NpcRow>> {
             pose: npc.pose,
             poses,
             speed: npc.speed,
-            // The still ones with continuous animation: their column comes
-            // from the game clock. The walking ones carry it in their route
-            // slot.
-            animates: still.contains(&npc.event) || twin.is_some(),
+            // The ones that step in place: their column comes from the
+            // game clock until a route takes them, and then from its slot.
+            // One with poses to step with: a still one whose look did not
+            // fit has none. From there on it is its page's to say: see
+            // `row_steps` in the runtime's event_pages.s.
+            animates: twin.is_some() || walks && npc.steps,
+            can_step: twin.is_some() || walks && (npc.steps || stepping.contains(&npc.event)),
             leads: leaders.contains(&npc.event),
             visible: npc.visible,
             translucent: npc.translucent,
@@ -449,9 +463,11 @@ pub fn npc_bytes(rows: &[NpcRow]) -> Vec<u8> {
         out.push(0);
         // +12: the pose in VRAM, which on loading is its page's.
         out.push(npc.pose as u8);
-        // +13: its page's speed, in bit 7 whether it is a still one with
-        // continuous animation, and in bit 6 whether others animate in its
-        // slot —`animate_still` uploads its pose even when it is hidden—.
+        // +13: its page's speed, in bit 7 whether it steps in place and no
+        // route's slot does it for it, and in bit 6 whether others animate
+        // in its slot —`animate_still` uploads its pose even when it is
+        // hidden—. The console keeps bits 3 to 5 for one that is stopping:
+        // see `row_steps` in event_pages.s.
         out.push(
             (npc.speed | if npc.animates { 0x80 } else { 0 } | if npc.leads { 0x40 } else { 0 })
                 as u8,
@@ -1770,12 +1786,12 @@ fn anim_entry(out: &mut Inc, map: &Map, runs: &[Run], rows: &[NpcRow]) -> Result
             "    .word {:<6} ; bytes per drawing",
             tiles * bytes_per_tile
         ));
-        // The last family's padding: how many rows animate standing
+        // The last family's padding: how many rows can animate standing
         // still and upload their pose, so `animate_still` stops walking
-        // the table after the last one.
+        // the table after the last one, if every one of them is at it.
         let padding = if k == FAMILIES.len() - 1 {
             rows.iter()
-                .filter(|n| n.animates)
+                .filter(|n| n.can_step)
                 .count()
                 .min(u8::MAX as usize)
         } else {
@@ -1918,11 +1934,13 @@ pub fn page_table_with(map: &PageMap, number: usize, dest: &dyn Fn(usize) -> Str
             let flags = bit(with_route.contains(&page.event), 64)
                 | bit(follows(page.event), 32)
                 | bit(with_autostart.contains(&page.event), 128)
-                | bit(page.fixed_direction, 8);
+                | bit(page.fixed_direction, 8)
+                | bit(page.steps, 16);
             out.line(&format!(
                 "    .byte {flags:<4} ; +13 no own route; bit 6 says whether another page of the \
                  event has one, 5 whether the graphic follows the page, 7 whether the event has \
-                 some automatic one, 3 whether it always faces the same way"
+                 some automatic one, 3 whether it always faces the same way, 4 whether it steps \
+                 in place"
             ));
             out.line(&format!(
                 "    .byte {:<4} ; +14 its frequency",
@@ -2509,8 +2527,8 @@ pub fn stand_in(pose: usize, shows: &BTreeSet<usize>) -> usize {
 /// * a leader candidate's and a graphic of command 34's, all twelve: the
 ///   hero walks, and so does an event that takes one;
 /// * a row that carries an entry: all twelve if it walks, the three of its
-///   pose's row if it animates standing still —`animate_still`—, all twelve
-///   if it animates and turns toward the hero;
+///   pose's row if it only steps in place —`animate_still`—, all twelve if
+///   it does and turns toward the hero;
 /// * a page's +30 entry —see `page_table`—: an event that walks takes the
 ///   page's twelve —`walker_graphic`—, or its row if it animates; a still
 ///   one that turns toward the hero, the four facings of the page's column
@@ -2555,13 +2573,19 @@ pub fn requested(map: &Map, rows: &[NpcRow]) -> Result<BTreeMap<usize, BTreeSet<
     let turns = |event: i64| {
         turning.contains(&event) && map.pages.iter().any(|p| p.event == event && p.turns)
     };
-    let animates: BTreeMap<i64, bool> = rows.iter().map(|r| (r.event, r.animates)).collect();
+    // The ones that only step in place and walk nowhere, and their twins.
+    let in_place: BTreeSet<i64> = map
+        .animates_still
+        .iter()
+        .copied()
+        .chain(map.animates_with.iter().map(|&[e, _]| e))
+        .collect();
     for r in rows {
         if let Some(k) = r.poses {
             let pose = r.pose as usize;
             add(
                 k,
-                if !r.animates || turns(r.event) {
+                if !in_place.contains(&r.event) || turns(r.event) {
                     all()
                 } else {
                     row(pose)
@@ -2583,7 +2607,7 @@ pub fn requested(map: &Map, rows: &[NpcRow]) -> Result<BTreeMap<usize, BTreeSet<
         };
         let pose = *pose as usize;
         let poses = if movable.contains(&page.event) {
-            if animates.get(&page.event) == Some(&true) && !turns(page.event) {
+            if in_place.contains(&page.event) && !turns(page.event) {
                 row(pose)
             } else {
                 all()
@@ -3001,6 +3025,32 @@ mod tests {
         }
         // And the page that asks for the case variable at 299 says so whole.
         assert!(table.contains(".word 299 ; +26 against what"), "{table}");
+    }
+
+    /// A page that steps in place says so in bit 4 of its +13, as one with
+    /// a route of its own does: `row_steps` and `page_pose_into_slot` in
+    /// the runtime read it.
+    #[test]
+    fn a_page_says_whether_it_steps_in_place() {
+        let mut pages = test_pages(2);
+        pages[1].steps = true;
+        let map = PageMap {
+            pages: &pages,
+            changing: &[1],
+            appearing: &[],
+            leaders: Vec::new(),
+            turning: &[],
+            movable: &[1],
+            animated: &[],
+            animated_palettes: &[],
+        };
+        let table = page_table(&map, 0, "evcode_0");
+        let flags: Vec<u8> = table
+            .lines()
+            .filter(|l| l.contains("; +13"))
+            .map(|l| l.split_whitespace().nth(1).unwrap().parse().unwrap())
+            .collect();
+        assert_eq!(flags, [0xA0, 0xB0], "{table}");
     }
 
     /// A page with its own route carries two pointers inside the map's

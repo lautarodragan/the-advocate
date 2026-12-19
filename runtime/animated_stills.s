@@ -85,7 +85,7 @@ scan:
     cpy npc_total
     beq walked16
     lda npc_buf + 12, y
-    bmi animates                ; bit 7 of +13 is "still and animating"
+    bmi animates                ; bit 7 of +13 is "it steps in place"
 next:
     tya
     clc
@@ -133,7 +133,9 @@ walked:
     bcs shown
     rts                         ; hidden: not drawn
 shown:
-    and #$3F
+    bit #$20
+    bne stops
+    and #$07
     dec a                       ; the speed, 0 to 5
     phy
     rep #$20
@@ -173,9 +175,10 @@ later:
 .a8
     lda cycle_three, x          ; the column: 0, 1, 2 or back to 1
     ply
-    sta temp + 3
     ; The pose: where its page faces times three, plus the column. With a
     ; fixed facing —which is what `animation_type` 3 asks for— nobody turns it.
+upload:
+    sta temp + 3
     jsr facing_of_row           ; its page's, or the turn's
     sta temp + 2
     asl a
@@ -187,6 +190,22 @@ later:
     jsr upload_npc_pose
     ldy npc_row
     rts
+    ; Its new page stands still: that page's column, and once it is up —a full
+    ; queue leaves $FF in +12, and it is asked for again on the next frame—
+    ; the row is out of here. See `row_steps`.
+stops:
+    lsr a
+    lsr a
+    lsr a
+    and #$03
+    jsr upload
+    lda npc_buf + 12, y
+    cmp #$FF
+    beq :+
+    lda npc_buf + 13, y
+    and #$47
+    sta npc_buf + 13, y
+:   rts
 .endproc
 
 ; A row's pose was written by someone other than `animate_still`, and the row
