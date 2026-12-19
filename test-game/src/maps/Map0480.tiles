@@ -1,4 +1,4 @@
-# The kiosk's two tile layers, the noticeboard's. Its only event calls common
+# The rostrum's two tile layers, the noticeboard's. Its only event calls common
 # events 540 and 543 when switch 2750 is on. See `tests/test_big_pictures.py`.
 
 # 20x15, 300 tiles per layer

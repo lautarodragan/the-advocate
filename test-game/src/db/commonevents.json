@@ -801,16 +801,67 @@
   },
   {
     "id": 543,
-    "name": "Rounds",
+    "name": "Round 1",
     "trigger": "call",
     "event_commands": [
       {"code": "ControlVars", "parameters": [0, 2990, 2990, 1, 0, 1, 0]},
       {"code": "ShowPicture", "string": "Digit2", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
       {"code": "Wait", "parameters": [2]},
-      {"code": "ConditionalBranch", "parameters": [1, 2990, 0, 7, 4, 0]},
-      {"code": "CallEvent", "parameters": [0, 543, 0], "indent": 1},
-      {"code": "END", "parameters": [], "indent": 1},
-      {"code": "EndBranch", "parameters": []}
+      {"code": "CallEvent", "parameters": [0, 544, 0]}
+    ]
+  },
+  {
+    "id": 544,
+    "name": "Round 2",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2990, 2990, 1, 0, 1, 0]},
+      {"code": "ShowPicture", "string": "Digit2", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+      {"code": "Wait", "parameters": [2]},
+      {"code": "CallEvent", "parameters": [0, 545, 0]}
+    ]
+  },
+  {
+    "id": 545,
+    "name": "Round 3",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2990, 2990, 1, 0, 1, 0]},
+      {"code": "ShowPicture", "string": "Digit2", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+      {"code": "Wait", "parameters": [2]},
+      {"code": "CallEvent", "parameters": [0, 546, 0]}
+    ]
+  },
+  {
+    "id": 546,
+    "name": "Round 4",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2990, 2990, 1, 0, 1, 0]},
+      {"code": "ShowPicture", "string": "Digit2", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+      {"code": "Wait", "parameters": [2]},
+      {"code": "CallEvent", "parameters": [0, 547, 0]}
+    ]
+  },
+  {
+    "id": 547,
+    "name": "Round 5",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2990, 2990, 1, 0, 1, 0]},
+      {"code": "ShowPicture", "string": "Digit2", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+      {"code": "Wait", "parameters": [2]},
+      {"code": "CallEvent", "parameters": [0, 548, 0]}
+    ]
+  },
+  {
+    "id": 548,
+    "name": "Round 6",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2990, 2990, 1, 0, 1, 0]},
+      {"code": "ShowPicture", "string": "Digit2", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+      {"code": "Wait", "parameters": [2]}
     ]
   }
 ]

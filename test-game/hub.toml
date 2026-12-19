@@ -509,7 +509,7 @@ label = "Noticeboard"
 to = [440, 10, 7, 3]
 # The same, with the ones that show them a call further.
 [[guide.map]]
-label = "Kiosk"
+label = "Rostrum"
 to = [480, 10, 7, 3]
 # Pictures that go with the map, moved while the camera pans, and a piece of
 # wall with a hole over a figure that walks: each one's event runs on arrival.
@@ -660,7 +660,7 @@ label = "Big pictures"
 cases = ["big-picture-zoom", "big-picture-zoom-music", "big-picture-scroll",
          "big-picture-dawn", "big-picture-waves", "big-picture-return",
          "big-picture-return-without", "big-picture-slide",
-         "handbill", "notices", "kiosk"]
+         "handbill", "notices", "rostrum"]
 
 # Teleports alone: the hero standing, or walking with the pad, on the
 # promenade, map 31, and the yard; and the window's director, map 32, which
