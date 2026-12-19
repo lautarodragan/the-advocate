@@ -45,9 +45,18 @@ touch:
 ; —the wait for the inn's music begins on the next one—, and with carry set
 ; and the song in A when the song before the inn goes back on, which is a
 ; `PlayBGM`.
+;
+; It waits for the map to show and for someone else's box only where an inn
+; begins, phases 0 and 3: between the rest of them RM2k gives nobody a turn.
 .proc op_inn
+    lda [code_ptr], y
+    beq begins
+    cmp #3
+    bne goes_on
+begins:
     jsr scene_waits
     bne held
+goes_on:
     jsl f:inn_phase
     bvs wait
     bcs op_memorized_bgm::touch

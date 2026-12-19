@@ -31,12 +31,8 @@
     beq open                    ; foreground
     cmp #PAIR_BATTLE
     beq in_battle
-    lda msg_open
-    ora msg_state
-    ora pick_active
+    jsr scene_waits::box        ; the cursor goes back to this same opcode
     beq open
-    dey                         ; the cursor goes back to this same opcode
-    sty ev_cur
     rts
 in_battle:
     ; A troop page: the message does not go to the map's window —the screen

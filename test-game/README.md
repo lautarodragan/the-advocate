@@ -221,7 +221,10 @@ have more colours in their blocks of the CharSet than in what is seen of them;
 and the tollgate, whose people are sent on a route before and after their next
 page; and the slip, whose Ferry and Barge jump to the jetty and the quay and
 move there who no page of theirs does; and the turnkey, whose Key unlocks the
-facing of people whose page fixes it. And `nobody`, a cartridge of the clearing alone that starts
+facing of people whose page fixes it; and the barracks, whose Bugle
+brings them pages that fix it and draw the same; and the reception, where a
+parallel asks for a screen while another one's box is up; and the waiting room,
+where one shows a box while the foreground's page waits. And `nobody`, a cartridge of the clearing alone that starts
 led by Nobody: a map where nobody is drawn.
 And the vigil, the mill's bare field, where a bell brings six mourners and
 takes them away —one switch, each drawn past its cell, so they go into
@@ -1183,6 +1186,16 @@ cloister, the chapel and the wings, maps 56 to 58, and on `nobody`:
     test_unlocking_a_fixed_page.py
                         the facing a route unlocks stays locked on a page
                         that fixes it
+    test_a_page_that_fixes_the_facing.py
+                        a page that fixes the facing turns who it comes to,
+                        though it draws the same as the one before
+    test_parallels_wait_for_a_box.py
+                        a parallel's teleport, battle, shop, inn, save, name,
+                        menu or erase waits for another parallel's box to
+                        close
+    test_a_box_over_a_wait.py
+                        a parallel's box over a page's wait answers the pad at
+                        once, and the wait counts under it
     test_moved_from_another_map.py
                         who only a page of another map moves, after jumping
                         to it, walks and turns with its own poses, wears what

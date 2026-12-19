@@ -160,21 +160,23 @@ def test_a_number(core):
 
 
 def test_the_foregrounds_page_goes_on_where_it_was(core):
-    """Asked in the middle of a page's waits: the page stands still while
-    the choice is up, as in RM2k —`Game_Interpreter::Update` leaves before
-    the wait with a message pending—, the pad answers at once and not when
-    the wait runs out, and the page ends with every step taken once and
-    its own choice answered in its own variable."""
+    """Asked in the middle of a page's waits: the page runs nothing while the
+    choice is up, the wait it was in counts and runs out under it —as in
+    RPG_RT; until 2026-12-19 it stopped, as in easyrpg-player—, the pad answers
+    at once, and the page ends with every step taken once and its own choice
+    answered in its own variable."""
     sess = asked(core, "parallel-choice-over-a-page")
     counted = sess.variable(COUNTED)
     assert 0 < counted < 10 and sess.running_a_page(), (
         "the page was not in the middle of its steps: nothing was tested")
     sess.run(60)
     assert sess.variable(COUNTED) == counted, "the page went on underneath"
+    assert not sess.word("ev_waiting"), "the wait stopped under the choice"
     answer(sess)
     sess.run(5)
     assert sess.variable(LEAVE) == 1
-    assert sess.variable(COUNTED) in (counted, counted + 1)
+    # The step it was in is over, and the next one may be too.
+    assert sess.variable(COUNTED) in (counted + 1, counted + 2)
     until_open(sess)
     assert sess.variable(COUNTED) == 10, "a step was skipped or repeated"
     mark(sess, 1)

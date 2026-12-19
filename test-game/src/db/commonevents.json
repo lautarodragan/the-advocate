@@ -72,7 +72,8 @@
       {"code": "END", "indent": 1},
       {"code": "ShowChoiceOption", "string": "The nature tape", "parameters": [1]},
       {"code": "END", "indent": 1},
-      {"code": "ShowChoiceEnd"}
+      {"code": "ShowChoiceEnd"},
+      {"code": "Wait", "parameters": [10]}
     ]
   },
   {
