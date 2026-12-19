@@ -20,6 +20,8 @@ struct Bank {
     samples: Vec<SampleInfo>,
     melodic: HashMap<u8, usize>,
     hits: HashMap<u8, usize>,
+    /// Where each one is, by program or None, and key; the rest, centred.
+    pans: HashMap<(Option<u8>, u8), f64>,
 }
 
 impl Bank {
@@ -33,6 +35,7 @@ impl Bank {
             samples: vec![one, one],
             melodic: HashMap::from([(PIANO, 0)]),
             hits: HashMap::from([(BASS_DRUM, 1)]),
+            pans: HashMap::new(),
         }
     }
 
@@ -56,6 +59,9 @@ impl Instruments for Bank {
     }
     fn hit(&self, key: u8) -> Option<usize> {
         self.hits.get(&key).copied()
+    }
+    fn pan(&self, program: Option<u8>, key: u8) -> f64 {
+        *self.pans.get(&(program, key)).unwrap_or(&0.0)
     }
     fn envelope(&self, _program: u8, _key: u8) -> Result<(u8, u8, u8)> {
         Ok((0x8F, 0xE0, sdsp::GAIN_EXP_DECREASE | 12))
@@ -567,4 +573,68 @@ fn a_control_touches_no_other_channels_voice_nor_the_drums() {
     assert_eq!(frames_of(0, sdsp::V_VOL_L), [0, 40]);
     assert_eq!(frames_of(1, sdsp::V_VOL_L), [0]);
     assert_eq!(frames_of(6, sdsp::V_PITCH_L), [0]);
+}
+
+/// Where the SoundFont places a drum is added to its channel's pan: a tom
+/// two thirds to the right goes there, and its channel panned to the left
+/// brings it back.
+#[test]
+fn a_drum_goes_where_the_soundfont_places_it_over_its_channel() {
+    let d = midi::DRUM_CHANNEL;
+    let mut bank = Bank::with_drums();
+    bank.pans.insert((None, 40), 42.0);
+    let notes = [note(0, 30, d, 40), note(50, 80, d, 40)];
+    let frames = build_events(
+        &notes,
+        &voices_of(&[(d, &[0])]),
+        &BTreeMap::new(),
+        &bank,
+        &[control(40, midi::PAN, 22.0, d)],
+        None,
+        sdsp::HEADROOM,
+    )
+    .unwrap();
+    let top = sdsp::ceiling_drum() as f64;
+    let at = |pan: f64| sdsp::volume(100.0, top, 100.0, 127.0, pan);
+    let of = |frame: i64| {
+        let p = frames[&frame].setup[0];
+        (p.left as i64, p.right as i64)
+    };
+    assert_eq!(of(0), at(106.0));
+    assert!(of(0).1 > 2 * of(0).0, "{:?}", of(0));
+    assert_eq!(of(50), at(64.0));
+}
+
+/// And it does not change which notes play: a drum at a side, whose two
+/// volumes add up to less than in the middle, steals and is stolen as if it
+/// were there.
+#[test]
+fn where_a_drum_is_placed_does_not_decide_who_plays() {
+    let d = midi::DRUM_CHANNEL;
+    let notes = [
+        note(0, 100, d, 38),
+        note(0, 100, 0, 60),
+        note(10, 100, 1, 64),
+        note(20, 100, d, 42),
+    ];
+    let group = [0u8, 1];
+    let who = |bank: &Bank| {
+        let mut allotted = Vec::new();
+        build_events(
+            &notes,
+            &voices_of(&[(d, &group), (0, &group), (1, &group)]),
+            &BTreeMap::from([(0, PIANO), (1, PIANO)]),
+            bank,
+            &[],
+            Some(&mut allotted),
+            sdsp::HEADROOM,
+        )
+        .unwrap();
+        allotted
+    };
+    let middle = Bank::with_drums();
+    let mut sides = Bank::with_drums();
+    sides.pans.insert((None, 38), -64.0);
+    sides.pans.insert((None, 42), 63.0);
+    assert_eq!(who(&middle), who(&sides));
 }

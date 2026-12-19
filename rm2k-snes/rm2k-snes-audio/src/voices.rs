@@ -35,6 +35,9 @@ pub trait Instruments {
     fn hit(&self, key: u8) -> Option<usize>;
     /// (ADSR1, ADSR2, release GAIN) of a melodic note.
     fn envelope(&self, program: u8, key: u8) -> Result<(u8, u8, u8)>;
+    /// Where the SoundFont places a melodic note, or a percussion key with
+    /// `program` None: what it adds to the channel's pan (CC10).
+    fn pan(&self, program: Option<u8>, key: u8) -> f64;
 }
 
 /// Which voices each channel may take: all eight, every channel. It still
@@ -304,7 +307,13 @@ pub fn build_events(
     pending.sort_by_key(|c| c.start);
     let mut next_control = 0;
 
-    let sides = |state: &HashMap<u8, HashMap<u16, f64>>, note: &Note, drums: bool| -> (i64, i64) {
+    // `place` is where the SoundFont puts the note, on top of its channel's
+    // pan, as fluidsynth adds them.
+    let volume = |state: &HashMap<u8, HashMap<u16, f64>>,
+                  note: &Note,
+                  drums: bool,
+                  place: f64|
+     -> (i64, i64) {
         let top = if drums {
             sdsp::ceiling_drum()
         } else {
@@ -315,8 +324,19 @@ pub fn build_events(
             ceiling * top,
             get(state, note.channel, midi::VOLUME),
             get(state, note.channel, midi::EXPRESSION),
-            get(state, note.channel, midi::PAN),
+            get(state, note.channel, midi::PAN) + place,
         )
+    };
+    let sides = |state: &HashMap<u8, HashMap<u16, f64>>, note: &Note, drums: bool| -> (i64, i64) {
+        let program = (!drums).then(|| program_of(note));
+        volume(state, note, drums, bank.pan(program, note.pitch))
+    };
+    // How loud a note is, to decide which ones play: without its place, which
+    // would have the same drum count for less at a side, where its two
+    // volumes add up to less than in the middle.
+    let level = |state: &HashMap<u8, HashMap<u16, f64>>, note: &Note, drums: bool| -> i64 {
+        let (left, right) = volume(state, note, drums, 0.0);
+        left + right
     };
     let pitch = |state: &HashMap<u8, HashMap<u16, f64>>, note: &Note, drums: bool| -> i64 {
         if drums {
@@ -411,8 +431,8 @@ pub fn build_events(
         let levels: HashMap<usize, i64> = in_frame
             .iter()
             .map(|&n| {
-                let (l, r) = sides(&state, &notes[n], notes[n].channel == midi::DRUM_CHANNEL);
-                (n, l + r)
+                let drums = notes[n].channel == midi::DRUM_CHANNEL;
+                (n, level(&state, &notes[n], drums))
             })
             .collect();
         for n in frame_order(in_frame, notes, &levels) {
@@ -434,6 +454,7 @@ pub fn build_events(
 
             let step = pitch(&state, note, drums);
             let (left, right) = sides(&state, note, drums);
+            let loud = level(&state, note, drums);
             let (adsr1, adsr2, gain, end, tail);
             if drums {
                 // Instant attack and no decay: the hit already carries its own
@@ -465,7 +486,7 @@ pub fn build_events(
                     .copied()
                     .min_by_key(|&v| free_order(v, t, &holders, note, notes, drums))
             } else {
-                victim(note, t, group, &holders, notes, left + right)
+                victim(note, t, group, &holders, notes, loud)
             };
             let Some(voice) = voice else {
                 if let Some(a) = allocation.as_deref_mut() {
@@ -499,7 +520,7 @@ pub fn build_events(
                     note: n,
                     end,
                     tail,
-                    level: left + right,
+                    level: loud,
                 },
             );
             match owner.iter_mut().find(|(v, _)| *v == voice) {

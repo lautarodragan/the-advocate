@@ -174,6 +174,7 @@ jobs:
           --skip no_chunk_goes_unnamed
           --skip the_synth_bass_releases_as_the_soundfont_says
           --skip the_piano_decays_differently_per_key_until_silent
+          --skip the_kit_is_spread_out_and_the_piano_is_not
 
       - name: Python tests
         run: just test

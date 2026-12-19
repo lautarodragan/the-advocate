@@ -259,6 +259,7 @@ pub struct SoundFontSamples {
     pcm: RefCell<HashMap<Selector, Rc<Vec<i16>>>>,
     voices: RefCell<HashMap<(u8, i64, u8), Option<Rc<Voice>>>>,
     drums: RefCell<HashMap<(u8, i64), Option<Rc<Voice>>>>,
+    pans: RefCell<HashMap<(Option<u8>, u8), f64>>,
 }
 
 impl SoundFontSamples {
@@ -269,6 +270,7 @@ impl SoundFontSamples {
             pcm: RefCell::default(),
             voices: RefCell::default(),
             drums: RefCell::default(),
+            pans: RefCell::default(),
         })
     }
 
@@ -311,6 +313,24 @@ impl SoundFontSamples {
     pub fn zone(&self, program: u8, key: u8) -> Option<Zone> {
         self.contract(&Self::program(program, key))
             .map(|c| (c.name, c.root_key))
+    }
+
+    /// Where the SoundFont places a hit of the standard kit —`program` None—
+    /// or a melodic note, as what it adds to the channel's pan (CC10): -64 is
+    /// the left speaker and 64 the right one.
+    pub fn pan(&self, program: Option<u8>, key: u8) -> f64 {
+        *self
+            .pans
+            .borrow_mut()
+            .entry((program, key))
+            .or_insert_with(|| {
+                let (program, bank) = match program {
+                    Some(p) => (p as u16, 0),
+                    None => (0, gunter::sf2::DRUM_BANK),
+                };
+                let pan = self.font.borrow().pan_for(program, key, bank);
+                pan.unwrap_or(0) as f64 * 128.0 / 1000.0
+            })
     }
 
     /// The volume envelope of the zone that covers `key` in `program`.

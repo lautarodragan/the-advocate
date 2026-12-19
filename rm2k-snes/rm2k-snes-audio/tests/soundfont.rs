@@ -52,3 +52,20 @@ fn the_piano_decays_differently_per_key_until_silent() {
     );
     assert!(high & 0x1F > low & 0x1F, "ADSR2 {low:#04x} {high:#04x}");
 }
+
+/// The standard kit is spread out, as in a GS synthesizer: the bass drum and
+/// the snare in the middle, the hi-hat at one side and the ride at the
+/// other, the toms from one to the other. And a piano is in the middle.
+#[test]
+fn the_kit_is_spread_out_and_the_piano_is_not() {
+    let s = samples();
+    let drum = |key: u8| s.font.pan(None, key);
+    assert_eq!((drum(36), drum(38)), (0.0, 0.0));
+    assert!(drum(42) > 30.0 && drum(51) < -30.0);
+    let toms: Vec<f64> = [41, 43, 45, 47, 48, 50].map(drum).to_vec();
+    assert!(
+        toms[0] < -40.0 && toms.is_sorted() && toms[5] > 40.0,
+        "{toms:?}"
+    );
+    assert_eq!(s.font.pan(Some(0), 60), 0.0);
+}

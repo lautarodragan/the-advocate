@@ -185,6 +185,9 @@ impl Instruments for SongBank<'_> {
     fn hit(&self, key: u8) -> Option<usize> {
         self.hits.get(&key).copied()
     }
+    fn pan(&self, program: Option<u8>, key: u8) -> f64 {
+        self.samples.font.pan(program, key)
+    }
     fn envelope(&self, program: u8, key: u8) -> Result<(u8, u8, u8)> {
         if let Some(e) = self.envelopes.borrow().get(&(program, key)) {
             return Ok(*e);
