@@ -381,6 +381,37 @@ constant:
     rtl
 .endproc
 
+; From `pic_move`: slot X's ramp steps every second frame if the move in
+; `pic_mode` says PIC_SLOW. After its signs, which clear it. Keeps X.
+.proc pic_pace
+.a8
+.i16
+    lda pic_mode
+    and #PIC_SLOW
+    beq paced
+    lda f:PIC_R_SIGN, x
+    ora #PIC_R_SLOW
+    sta f:PIC_R_SIGN, x
+paced:
+    rtl
+.endproc
+
+; From `pic_tick`: Z=0 if this is a frame slot X's ramp skips. The first of a
+; slow one is, so that its last step falls on the move's last frame. Keeps X.
+.proc pic_skips
+.a8
+.i16
+    lda f:PIC_R_SIGN, x
+    bpl every
+    eor #PIC_R_SKIP
+    sta f:PIC_R_SIGN, x
+    and #PIC_R_SKIP
+    rtl
+every:
+    lda #0
+    rtl
+.endproc
+
 .segment "FAR"
 
 ; Slot X's corner from a centre: `temp` and `temp + 2` are RM2k's x and y,
@@ -1059,13 +1090,7 @@ walk:
     sta f:PIC_R_SIGN, x
     plx
 placed:
-    lda pic_mode
-    and #PIC_SLOW
-    beq paced
-    lda f:PIC_R_SIGN, x
-    ora #PIC_R_SLOW
-    sta f:PIC_R_SIGN, x
-paced:
+    jsl f:pic_pace
     lda f:PIC_R_STEPS, x
     bne going
     jsr pic_arrive              ; no frames: it is there already
@@ -1211,13 +1236,8 @@ slot:
 each:
     lda f:PIC_R_STEPS, x
     beq next
-    lda f:PIC_R_SIGN, x
-    bpl every
-    eor #PIC_R_SKIP             ; a slow one: the first frame is skipped, so
-    sta f:PIC_R_SIGN, x         ; that the last step falls on its last one
-    and #PIC_R_SKIP
+    jsl f:pic_skips
     bne next
-every:
     phx
     jsr pic_ramp_step
     plx
