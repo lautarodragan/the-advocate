@@ -2,11 +2,10 @@
 
 ; --- using an item in battle -----------------------------------------------
 ;
-; `Game_BattleAlgorithm::Item` with what this port knows how to do: the
-; medicines that recover HP, since 2026-09-26 the ones that revive a fallen
-; actor, and since 2026-10-04 the ones that recover SP. What goes in the list
+; `Game_BattleAlgorithm::Item`: the medicines, whatever they do, and since
+; 2026-12-19 the switch items —see `ba_item_start`—. Who can use each one there
 ; and how much it heals is not decided here but in `rm2k-snes-battle`, by
-; `item_usable_in_battle`, and the item's database; the converter emits it in
+; `item_in_battle`, and the item's database; the converter emits it in
 ; `item_battle`, `item_heal_rate`, `item_heal_hp`, `item_heal_sp_rate`,
 ; `item_heal_sp` and `item_medicine`, which is the same one `medicine_use`
 ; uses.
@@ -42,12 +41,16 @@ ba_item_next: .res 1
 ; **Every item the party holds goes in it**, and the ones it cannot use there
 ; grey: RM2k's `Window_Item::CheckInclude` takes every held item in battle
 ; too, and `CheckEnable` greys out what `Game_Party::IsItemUsable` rejects
-; —here `item_battle`, the battle stage's rule, and for a special item the
-; `actor_set` of the actor giving the command—. A grey one has bit 15 of its
-; word set, `BA_ITEM_GREY`: a `k` never reaches it —the converter indexes
-; `item_up` with `12k` in sixteen bits—. Until 2026-12-15 the list left the
+; —here `item_battle`, the battle stage's rule, and for a special item and a
+; switch one the `actor_set` of the actor giving the command—. A grey one has
+; bit 15 of its word set, `BA_ITEM_GREY`: a `k` never reaches it —the converter
+; indexes `item_up` with `12k` in sixteen bits—. Until 2026-12-15 the list left the
 ; grey ones out, and a key item or a piece of equipment was not in it.
 BA_ITEM_GREY = $8000
+; What `item_battle` says of one whose `actor_set` is asked of who gives the
+; command: a special or a switch item. 0 is grey, and 1 a medicine, for anyone.
+; `ITEM_BY_ITS_ACTORS` in `rm2k-snes-battle`.
+ITEM_BY_ITS_ACTORS = 2
 .proc ba_items_list
 .a8
 .i16
@@ -75,12 +78,11 @@ other:
     ldx BA_S0
     lda f:item_battle, x
     beq grey
-    ; A special item, only by an actor its `actor_set` lets use it:
+    ; A special or a switch item, only by an actor its `actor_set` lets use it:
     ; `Window_Item` asks `Game_Party::IsItemUsable` with the actor giving the
     ; command.
-    lda f:item_skill, x
-    cmp #$FF
-    beq listed
+    cmp #ITEM_BY_ITS_ACTORS
+    bne listed
     jsr ba_actor_ldb            ; clobbers X
     ldx BA_S0
     jsr ba_item_actor_can
@@ -155,9 +157,10 @@ white:
 .endproc
 
 ; One use of the `k` in X spent: `item_spend`, which counts the uses of an
-; item of several. It is what RM2k does when it is chosen and not when it is
-; used: otherwise the last one of an item could be handed out to two actors
-; in the same turn. One without uses is not spent —`ConsumeItemUse` with
+; item of several. It is spent when it is chosen and not when it is used:
+; otherwise the last one of an item could be handed out to two actors in the
+; same turn. RM2k spends it when its turn comes: RPG_RT was seen offering the next
+; actor the one just chosen. One without uses is not spent —`ConsumeItemUse` with
 ; `uses` 0—, which until 2026-10-19 the battle spent anyway and the menu did
 ; not.
 .proc ba_item_consume
@@ -449,6 +452,31 @@ if:
     rts
 .endproc
 
+; The message of the item actor `BA_MWHO` chose, with its first line alone:
+; `BA_MITEM`, and no result yet.
+.proc ba_item_says
+.a8
+.i16
+    stz .loword(ba_res_n)       ; the conditions it removes: see `cures`
+    stz .loword(ba_res_i)
+    stz BA_MREVIVED
+    stz BA_MHPLINE
+    stz BA_MSP_NEXT
+    rep #$20
+.a16
+    stz BA_MHEAL
+    stz BA_MSP
+    lda BA_MWHO
+    and #$00FF
+    asl a
+    tax
+    lda BA_ACC_ITEM, x
+    sta BA_MITEM
+    sep #$20
+.a8
+    rts
+.endproc
+
 ; The item actor `BA_MWHO` chose, on `BA_MTGT`: heals or revives, records
 ; how much, and leaves the message ready. It rolls no dice: an item does not
 ; miss and nobody dodges it, and **the target is not re-aimed**, which is the
@@ -481,28 +509,8 @@ if:
 .proc ba_item_use
 .a8
 .i16
-    stz .loword(ba_res_n)       ; the conditions it removes: see `cures`
-    stz .loword(ba_res_i)
-    stz BA_MREVIVED
-    stz BA_MHPLINE
-    stz BA_MSP_NEXT
-    rep #$20
-.a16
-    stz BA_MHEAL
-    stz BA_MSP
-    sep #$20
-.a8
-    lda BA_MWHO
-    rep #$20
-.a16
-    and #$00FF
-    asl a
-    tax
-    lda BA_ACC_ITEM, x
-    sta BA_MITEM
-    tax
-    sep #$20
-.a8
+    jsr ba_item_says
+    ldx BA_MITEM
     lda f:item_medicine, x
     sta BA_S2                   ; its flags
     lda BA_MTGT
@@ -634,6 +642,10 @@ nothing:
 ; The item actor `BA_MWHO` chose, whose turn has come: on `BA_MTGT`, or, one for
 ; the whole party, on its first member it shows something of. Leaves the
 ; message ready.
+;
+; A switch item turns its switch on, here and not on choosing it, and its
+; message is the item's line alone: a troop page that waits for the switch runs
+; before the next action, in this same turn. Seen in RPG_RT.
 .proc ba_item_start
 .a8
 .i16
@@ -648,6 +660,9 @@ nothing:
     tax
     sep #$20
 .a8
+    lda f:item_battle, x
+    cmp #ITEM_BY_ITS_ACTORS
+    beq switch                  ; a special one gets here as a skill: see `ba_record_skill`
     lda f:item_medicine, x
     and #MED_PARTY
     beq one
@@ -655,6 +670,18 @@ nothing:
     jmp ba_item_from
 one:
     jmp ba_item_use
+switch:
+    jsr ba_item_says
+    rep #$20
+.a16
+    lda BA_MITEM
+    asl a
+    tax
+    lda f:item_switch, x
+    sta BA_T0
+    sep #$20
+.a8
+    jmp ba_switch
 .endproc
 
 ; An item for the whole party, on the members left, once the lines of the one

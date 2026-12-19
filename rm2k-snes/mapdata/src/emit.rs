@@ -4257,8 +4257,8 @@ impl Rest<'_> {
                 .map(|(&n, &h)| switch_of(n, h))
                 .collect::<Result<Vec<_>>>()?,
         );
-        // What each item does in a battle: whether it goes in the list
-        // —the battle stage's rule— and how much it heals.
+        // What each item does in a battle: who can use it —the battle
+        // stage's rule, `item_in_battle`— and how much it heals.
         let item_battle: Vec<i64> = self.model.item_battle.iter().map(|&b| b.into()).collect();
         out.bytes("item_battle", item_battle);
         // The skill a special item casts, as its place in the cartridge's
