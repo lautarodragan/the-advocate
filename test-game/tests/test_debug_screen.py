@@ -164,6 +164,41 @@ def test_a_switch_turned_on_there_changes_the_page_on_the_map():
     assert s.switch(THE_SWITCH)
 
 
+# Common event 500, the Poster, automatic: it shows a big picture, waits a
+# second, erases it and turns its switch off. Nothing in the game turns it on.
+THE_POSTER = 2680
+
+
+def test_a_common_event_only_it_can_start_shows_nothing(core):
+    """The screen writes any switch, the ones nothing in the game turns on
+    too. The big pictures of a common event that waits for one of those are
+    not in the cartridge —`common_bigs` in rm2k-snes-convert's
+    `convert.rs`—, so the Poster, started from here, runs to its end, its
+    wait included, over a map that does not change: its `ShowPicture` names
+    no other picture. Seen red with the cartridge carrying it: it covered
+    the map."""
+    s = on_the_map(core=core)
+    c = s.console
+    step(c, "start")
+    to_page(s, (THE_POSTER - 1) // 100)
+    to_range(s, (THE_POSTER - 1) % 100 // 10)
+    step(c, "a", *["down"] * ((THE_POSTER - 1) % 10), "a")
+    assert s.switch(THE_POSTER), "A on 2680 did not turn it on"
+    step(c, "b")
+    c.hold("b")
+    c.run(2)
+    c.hold()
+    s.until("back on the map", lambda: not s.byte("menu_open"), 60)
+    ticks = 0
+    while s.switch(THE_POSTER):
+        assert not s.byte("BIG_FLAGS") & s.symbol("BIG_ON"), "a picture came up"
+        s.advance()
+        ticks += 1
+        assert ticks < 300, "the Poster never ended"
+    assert ticks > 40, "the Poster did not wait: %d ticks" % ticks
+    assert s.has_control()
+
+
 # The camp, map 33, where the night watch asks what is off-limits tonight:
 # below its landing, and his second option, the menu. See
 # `test_pause_menu.py`.

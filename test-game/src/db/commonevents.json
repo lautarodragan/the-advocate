@@ -551,5 +551,66 @@
       {"code": "ErasePicture", "parameters": [1]},
       {"code": "ErasePicture", "parameters": [2]}
     ]
+  },
+  {
+    "id": 500,
+    "name": "Poster",
+    "trigger": "automatic",
+    "switch_flag": true,
+    "switch_id": 2680,
+    "event_commands": [
+      {"code": "ShowPicture", "parameters": [1, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0], "string": "Drape"},
+      {"code": "Wait", "parameters": [10]},
+      {"code": "ErasePicture", "parameters": [1]},
+      {"code": "ControlSwitches", "parameters": [0, 2680, 2680, 1]}
+    ]
+  },
+  {
+    "id": 501,
+    "name": "Handbill",
+    "trigger": "automatic",
+    "switch_flag": true,
+    "switch_id": 2681,
+    "event_commands": [
+      {"code": "ShowPicture", "parameters": [1, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0], "string": "Parchment"},
+      {"code": "Wait", "parameters": [10]},
+      {"code": "ErasePicture", "parameters": [1]},
+      {"code": "ControlSwitches", "parameters": [0, 2681, 2681, 1]}
+    ]
+  },
+  {
+    "id": 502,
+    "name": "Placard",
+    "trigger": "automatic",
+    "switch_flag": true,
+    "switch_id": 2682,
+    "event_commands": [
+      {"code": "ShowPicture", "parameters": [1, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0], "string": "Sunrise"},
+      {"code": "Wait", "parameters": [10]},
+      {"code": "ErasePicture", "parameters": [1]},
+      {"code": "ControlSwitches", "parameters": [0, 2682, 2682, 1]}
+    ]
+  },
+  {
+    "id": 503,
+    "name": "Notices",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "CallEvent", "parameters": [0, 502, 0]},
+      {"code": "CallEvent", "parameters": [0, 504, 0]}
+    ]
+  },
+  {
+    "id": 504,
+    "name": "Ticket",
+    "trigger": "automatic",
+    "switch_flag": true,
+    "switch_id": 2683,
+    "event_commands": [
+      {"code": "ShowPicture", "parameters": [1, 0, 120, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Rec"},
+      {"code": "Wait", "parameters": [10]},
+      {"code": "ErasePicture", "parameters": [1]},
+      {"code": "ControlSwitches", "parameters": [0, 2683, 2683, 1]}
+    ]
   }
 ]
