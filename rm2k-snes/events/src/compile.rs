@@ -11656,9 +11656,9 @@ mod tests {
             cmd(CHANGE_SYSTEM_BGM, &[1, 0, 100, 100, 50], "(OFF)"),
         ];
         let code = compile_page(&mut ctx, &page, None, 0, 0).unwrap();
-        let mut expected = vec![OP_SYSTEM_BGM, 0, 0, 63, 63, 0, 1, 0, 0];
-        expected.extend([OP_SYSTEM_BGM, 1, 1, 128, 128, 0, 1, 0x45, 0x04]);
-        expected.extend([OP_SYSTEM_BGM, 1, 0xFF, 128, 128, 0, 1, 0, 0, OP_DONE]);
+        let mut expected = vec![OP_SYSTEM_BGM, 0, 0, 63, 50, 0, 1, 0, 0];
+        expected.extend([OP_SYSTEM_BGM, 1, 1, 128, 50, 0, 1, 0x45, 0x04]);
+        expected.extend([OP_SYSTEM_BGM, 1, 0xFF, 128, 50, 0, 1, 0, 0, OP_DONE]);
         assert_eq!(code, Some(expected));
         assert!(ctx.losses.take().is_empty());
         assert_eq!(songs.current, Some(Package::Map(0)));
@@ -11686,8 +11686,8 @@ mod tests {
             cmd(CHANGE_SYSTEM_BGM, &[6, 0, 100, 100, 50], "(OFF)"),
         ];
         let code = with_songs(&page, &mut songs, &|_| None);
-        let mut expected = vec![OP_SYSTEM_BGM, 2, 0, 128, 128, 0, 1, 0, 0];
-        expected.extend([OP_SYSTEM_BGM, 2, 0xFF, 128, 128, 0, 1, 0, 0, OP_DONE]);
+        let mut expected = vec![OP_SYSTEM_BGM, 2, 0, 128, 50, 0, 1, 0, 0];
+        expected.extend([OP_SYSTEM_BGM, 2, 0xFF, 128, 50, 0, 1, 0, 0, OP_DONE]);
         assert_eq!(code, Some(expected));
         assert_eq!(songs.game_over_songs, [0]);
         assert_eq!(songs.current, Some(Package::Map(0)));
@@ -11703,7 +11703,7 @@ mod tests {
         let map_page = [cmd(PLAY_BGM, &[0, 100, 100, 50], "map")];
         assert_eq!(
             with_songs(&map_page, &mut songs, &|_| None),
-            Some(vec![OP_BGM, 0, 128, 128, 0, 1, 0, 0, OP_DONE])
+            Some(vec![OP_BGM, 0, 128, 50, 0, 1, 0, 0, OP_DONE])
         );
         let game = Game::default();
         let indices = Indices::default();
@@ -11729,7 +11729,7 @@ mod tests {
         };
         let troop_page = [cmd(PLAY_BGM, &[0, 100, 100, 50], "radio")];
         let code = compile_page(&mut ctx, &troop_page, None, 0, 0).unwrap();
-        assert_eq!(code, Some(vec![OP_BGM, 1, 128, 128, 0, 1, 0, 0, OP_DONE]));
+        assert_eq!(code, Some(vec![OP_BGM, 1, 128, 50, 0, 1, 0, 0, OP_DONE]));
         assert_eq!(songs.troop_songs, [1]);
         assert_eq!(songs.per_package[1].0, Package::Battle);
         assert_eq!(songs.per_package[1].1.songs, [1]);
