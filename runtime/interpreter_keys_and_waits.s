@@ -91,7 +91,7 @@ key_rewind:
 key_save:
     jsr key_write               ; `SetNeedRefreshForVarChange`, like ControlVars:
 .a8
-    jmp run_code::other         ; the flags decide it. See `var_write`
+    jmp run_code::written       ; the flags decide it. See `var_write`
 
 ; `temp + 2` into the variable whose slot is three bytes before Y, with the
 ; refresh the flags in `temp + 1` ask for. Y comes back as it went.

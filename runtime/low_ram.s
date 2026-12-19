@@ -330,7 +330,8 @@ ev_pos_buf: .res EV_MAX * EV_STRIDE
 ;   +12 flags      bit 0 goes through walls, bit 1 animation stopped, bit 2
 ;                  its page's graphic is fixed: see `fixed_graphic_into_slot`;
 ;                  bit 4 its forced route repeats and bit 5 it walked a lap,
-;                  `ROUTE_EV_REPEATS` and `ROUTE_EV_LAPPED`
+;                  `ROUTE_EV_REPEATS` and `ROUTE_EV_LAPPED`; and bit 3
+;                  its page's own skips what blocks it, `ROUTE_PAGE_SKIPS`
 ;   +13 jump       what is left of the current jump, 0 if there is none
 ;   +14 jump_dx   and where it started from, in cells and signed
 ;   +15 jump_dy
@@ -345,9 +346,9 @@ ev_pos_buf: .res EV_MAX * EV_STRIDE
 ; +12 the flags, +13 what the jump has left and +14/+15 where it started, +16
 ; the frequency, +18 the route's flags —bit 7 its page turns in place, see
 ; `spin_step`—, +19 its row in `npc_buf` plus one, remembered by `slot_npc`,
-; +20 its page, and +24 to +28 what its page walks by itself, to go back to
-; when a forced route ends: see `page_into_slot`. The stride is a power of two
-; out of habit; there is room to spare.
+; +20 its page, and +24 to +29 what its page walks by itself, and where it was,
+; to go back to when a forced route ends: see `page_into_slot`. The stride is a
+; power of two out of habit; there is room to spare.
 ROUTE_EV_STRIDE = 32
 ROUTE_FIXED_GRAPHIC = $04       ; in +12
 ROUTE_EV_FREE = $FF

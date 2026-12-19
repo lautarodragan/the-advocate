@@ -295,5 +295,6 @@
   {"id": 309, "name": "Camp Stew", "description": "Restores 20 HP to everyone.", "type": "medicine", "price": 25, "recover_hp": 20, "entire_party": true},
   {"id": 321, "name": "Feast", "description": "Restores 40 HP and 10 SP to everyone, and cures Barbs.", "type": "medicine", "price": 60, "recover_hp": 40, "recover_sp": 10, "entire_party": true, "state_set": [false, false, false, true]},
   {"id": 322, "name": "Mess Tin", "description": "Restores 30 HP to everyone but Kael.", "type": "medicine", "price": 20, "recover_hp": 30, "entire_party": true, "actor_set": [true, true, true, true, true, true, false]},
-  {"id": 323, "name": "Reveille", "description": "Raises all the fallen.", "type": "medicine", "price": 80, "ko_only": true, "recover_hp_rate": 25, "entire_party": true, "state_set": [true]}
+  {"id": 323, "name": "Reveille", "description": "Raises all the fallen.", "type": "medicine", "price": 80, "ko_only": true, "recover_hp_rate": 25, "entire_party": true, "state_set": [true]},
+  {"id": 326, "name": "Hinge", "description": "Of a trapdoor.", "price": 5}
 ]

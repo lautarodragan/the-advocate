@@ -106,6 +106,9 @@ ROUTE_OP_REPEATS = $80
 ; what `any_routes` asks of it.
 ROUTE_EV_REPEATS = $10
 ROUTE_EV_LAPPED = $20
+; And whether its page's own route skips what blocks it, to go back to after a
+; forced one, which always does: see `resume_page`.
+ROUTE_PAGE_SKIPS = $08
 
 .pushseg
 .segment "FARBSS"

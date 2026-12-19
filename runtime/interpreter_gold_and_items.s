@@ -186,7 +186,8 @@ item_save:
     sta WMDATA
     lda #1
     sta refresh
-    jmp run_code::other
+    sta f:PAGE_LOOK
+    jmp run_code::written
 
 .endproc
 
@@ -195,5 +196,5 @@ item_save:
 ; operands and leaves Y after them.
 .proc op_item_var
     jsl f:item_by_variable
-    jmp run_code::other
+    jmp run_code::written
 .endproc

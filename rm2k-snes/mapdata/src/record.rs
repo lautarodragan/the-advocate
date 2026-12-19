@@ -1830,14 +1830,21 @@ pub fn page_table_with(map: &PageMap, number: usize, dest: &dyn Fn(usize) -> Str
         map.pages.iter().filter(|p| f(p)).map(|p| p.event).collect()
     };
     // Which events have some page with its own route: the refresh only looks
-    // at the pages of those. And of the ones whose pages go at different
-    // speeds, which a route forced on them takes from the page: see
-    // `page_applied` in the runtime's `event_pages.s`.
-    let speed = |p: &Page| p.own_route.as_ref().map_or(p.speed, |own| own.speed);
-    let mut speeds: BTreeMap<i64, i64> = BTreeMap::new();
+    // at the pages of those. And of the ones whose pages differ in what a
+    // route forced on them takes from the page: the speed, the frequency, the
+    // layer and whether it always faces the same way. See `page_applied` and
+    // `page_stands` in the runtime's `event_pages.s`.
+    let lent = |p: &Page| {
+        let (speed, frequency, fixed) = match &p.own_route {
+            Some(own) => (own.speed, own.frequency, own.fixed_direction),
+            None => (p.speed, p.frequency, p.fixed_direction),
+        };
+        (speed, frequency, p.layer, fixed)
+    };
+    let mut first = BTreeMap::new();
     let mut with_route = events_where(&|p| p.own_route.is_some());
     for page in map.pages {
-        if *speeds.entry(page.event).or_insert_with(|| speed(page)) != speed(page) {
+        if *first.entry(page.event).or_insert_with(|| lent(page)) != lent(page) {
             with_route.insert(page.event);
         }
     }
@@ -1947,7 +1954,7 @@ pub fn page_table_with(map: &PageMap, number: usize, dest: &dyn Fn(usize) -> Str
                 | bit(page.steps, 16);
             out.line(&format!(
                 "    .byte {flags:<4} ; +13 no own route; bit 6 says whether another page of the \
-                 event has one or goes at another speed, 5 whether the graphic follows the page, 7 whether the event has \
+                 event has one or lends a route another speed, frequency, layer or lock, 5 whether the graphic follows the page, 7 whether the event has \
                  some automatic one, 3 whether it always faces the same way, 4 whether it steps \
                  in place"
             ));
@@ -3062,18 +3069,33 @@ mod tests {
         assert_eq!(flags, [0xA0, 0xB0], "{table}");
     }
 
-    /// An event whose pages go at different speeds is looked at by the
-    /// refresh —bit 6 of +13— though none has a route of its own: the new
-    /// page's speed has to reach its route slot. One whose pages agree is
+    /// An event whose pages differ in what a route forced on it takes from
+    /// them —the speed, the frequency, the layer, the facing lock— is looked
+    /// at by the refresh —bit 6 of +13— though none has a route of its own:
+    /// the new page's has to reach its route slot. One whose pages agree is
     /// not.
     #[test]
-    fn the_refresh_looks_at_an_event_whose_pages_go_at_other_speeds() {
-        let page = |event, speed| Page {
+    fn the_refresh_looks_at_an_event_whose_pages_lend_a_route_something_else() {
+        let page = |event, speed, frequency, layer, fixed_direction| Page {
             event,
             speed,
+            frequency,
+            layer,
+            fixed_direction,
             ..Page::default()
         };
-        let pages = [page(1, 3), page(1, 5), page(2, 4), page(2, 4)];
+        let pages = [
+            page(1, 3, 8, 1, false),
+            page(1, 5, 8, 1, false),
+            page(2, 4, 8, 1, false),
+            page(2, 4, 8, 1, false),
+            page(3, 4, 8, 1, false),
+            page(3, 4, 5, 1, false),
+            page(4, 4, 8, 1, false),
+            page(4, 4, 8, 0, false),
+            page(5, 4, 8, 1, false),
+            page(5, 4, 8, 1, true),
+        ];
         let map = PageMap {
             pages: &pages,
             changing: &[],
@@ -3090,7 +3112,7 @@ mod tests {
             .filter(|l| l.contains("; +13"))
             .map(|l| l.split_whitespace().nth(1).unwrap().parse().unwrap())
             .collect();
-        assert_eq!(flags, [64, 64, 0, 0], "{table}");
+        assert_eq!(flags, [64, 64, 0, 0, 64, 64, 64, 64, 64, 72], "{table}");
     }
 
     /// A page with its own route carries two pointers inside the map's

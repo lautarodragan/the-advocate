@@ -19,7 +19,7 @@
     phy
     jsr change_party
     ply
-    jmp run_code::other         ; `bra` does not reach: the loop ended up far away
+    jmp run_code::written       ; `bra` does not reach: the loop ended up far away
 
 .endproc
 

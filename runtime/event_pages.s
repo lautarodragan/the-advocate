@@ -447,7 +447,7 @@ each_event:
     jsr event_slot
     cpx #$FFFF
     beq :+
-    jsr remove_page_from_slot
+    jsl f:remove_page_from_slot
 :   jmp next
 alive:
     rep #$20
@@ -511,7 +511,7 @@ same_page:
     bne :+
     jmp next                    ; the same page as before: it goes on where it was
 :
-    jsr page_pose_into_slot     ; while +20 still names the old page
+    jsl f:page_pose_into_slot   ; while +20 still names the old page
     jsl f:route_keep_note       ; and whether its route's place carries over
     bra load
 fresh:
@@ -539,8 +539,9 @@ no_route:
     bne :+
     jmp next
 :
-    jsr page_pose_into_slot     ; while +20 still names the old page
-    jsr remove_page_from_slot
+    jsl f:page_pose_into_slot   ; while +20 still names the old page
+    jsl f:page_stands
+    jsl f:remove_page_from_slot
     jmp next
 .a16
 hide16:
@@ -561,7 +562,7 @@ no_active16:
     bne :+
     jmp next
 :
-    jsr remove_page_from_slot
+    jsl f:remove_page_from_slot
 next:
     rep #$20
 .a16
@@ -638,7 +639,14 @@ no_auto:
     ; before the foreground. That is, a parallel event keeps running with a
     ; text box open and with another page in progress, which is exactly what
     ; it exists for.
-    jmp parallel_tick
+    jsr parallel_tick
+    ; And what they wrote, refreshed now if one of them sent an event on a
+    ; route: see `parallel_sent`. Otherwise at the start of the next frame.
+    jsl f:parallel_sent
+    bcc sent_nobody
+    jmp refresh_owed
+sent_nobody:
+    rts
 .endproc
 
 ; The refresh owed, if any: `Game_Map::Refresh` when `GetNeedRefresh`. The
@@ -1928,12 +1936,43 @@ forgotten:
 .a8
 .i16
     lda pg_speed
-    jsr fixed_graphic_into_slot
+    jsl f:fixed_graphic_into_slot
     jsl f:page_into_slot
     bcs forced
     jmp resume_page
 forced:
     rts
+.endproc
+
+.pushseg
+.segment "FAR4"
+; The page just read, which does not walk by itself, comes to the event in slot
+; X, and what `RefreshPage` sets with any page goes to the slot, which a forced
+; route may be walking: the layer, the facing lock and the frequency. It is
+; `page_into_slot`'s `came`, for a page with nothing to walk. Until 2026-12-19
+; the slot kept the route's frequency, and the old page's layer and lock, for
+; that route and for the next ones. Keeps X.
+.proc page_stands
+.a8
+.i16
+    lda f:PAGE_CAME
+    beq same                    ; the page it already had
+    lda pg_layer
+    sta route_ev + 31, x
+    lda pg_flags
+    eor route_ev + 18, x
+    and #$08
+    eor route_ev + 18, x
+    sta route_ev + 18, x
+    lda route_ev + 4, x
+    beq no_route                ; nobody walks it: the next route brings its own
+    lda route_ev + 5, x
+    beq same                    ; forced on this same tick, after the page: see
+no_route:                       ; `page_into_slot`
+    lda pg_freq
+    sta route_ev + 16, x
+same:
+    rtl
 .endproc
 
 ; The new page of the event in slot X has no route: it is left with no
@@ -1961,7 +2000,7 @@ ready:
     sta route_ev + 20, x
     sep #$20
 .a8
-    rts
+    rtl
 .endproc
 
 ; The new page's pose, into slot X, which still names the page it had at +20:
@@ -1989,7 +2028,7 @@ ready:
 .a8
 .i16
     lda pg_speed
-    jsr fixed_graphic_into_slot ; `SetAnimFrame`, if its graphic is fixed
+    jsl f:fixed_graphic_into_slot ; `SetAnimFrame`, if its graphic is fixed
     ; And whether it steps in place, which is the page's too, under a forced
     ; route or not: bit 4 of both. Until 2026-12-19 the slot kept the old
     ; page's, and who stopped walking with it kept stepping.
@@ -1998,6 +2037,15 @@ ready:
     and #$10
     eor route_ev + 18, x
     sta route_ev + 18, x
+    ; A page that always faces the same way turns it there, in the middle of a
+    ; step too, whatever it faced and whoever walks it: `if (IsFacingLocked())
+    ; SetFacing(page->character_direction)`.
+    lda f:PAGE_CAME
+    beq not_locked
+    lda pg_flags
+    and #$08
+    bne faces
+not_locked:
     rep #$20
 .a16
     lda route_ev + 20, x
@@ -2021,7 +2069,9 @@ ready:
     eor pg_pose
     and #$0F                    ; direction times three plus column
     beq ready                   ; the same: it keeps facing where it does
+faces:
     lda pg_pose
+    bpl ready                   ; it draws nothing, for who comes from above
     and #$0F
     phx
     rep #$20
@@ -2034,7 +2084,7 @@ ready:
     plx
     sta route_ev + 8, x
 ready:
-    rts
+    rtl
 .endproc
 
 ; `AnimType_fixed_graphic`, from a page's speed byte in A: bit 6, and its
@@ -2058,13 +2108,14 @@ ready:
     lda route_ev + 12, x
     ora #ROUTE_FIXED_GRAPHIC
     sta route_ev + 12, x
-    rts
+    rtl
 animates:
     lda route_ev + 12, x
     and #<~ROUTE_FIXED_GRAPHIC
     sta route_ev + 12, x
-    rts
+    rtl
 .endproc
+.popseg
 
 ; How much the step of slot X advances per frame, into `temp`, sixteen bits.
 .proc step_slot
@@ -2883,6 +2934,34 @@ same:
     rtl
 .endproc
 
+; C=1 if a parallel sent an event on a route on this tick, for `map_events`.
+; What sends it may have turned on the switch of its next page just before, as
+; a scene does, and RM2k sets the page up there: its speed, its lock, its
+; graphic, and then the route's commands over them. The foreground's comes
+; right, for the refresh at the start of the next frame goes before the
+; routes'; a parallel's started on this same frame, and the page then undid
+; what its first commands had done. The Way, map 7: a beast jumps at the party
+; one speed faster and with its facing locked, by a parallel page that brings
+; it. Until 2026-12-19 its page took the speed back. Clobbers A.
+.pushseg
+.segment "FARBSS"
+ROUTE_BY: .res 1                ; `pair_ev` of who sent the last one
+.popseg
+.proc parallel_sent
+.a8
+.i16
+    lda f:ROUTE_BY
+    cmp #$FF
+    beq foreground
+    lda #$FF
+    sta f:ROUTE_BY
+    sec
+    rtl
+foreground:
+    clc
+    rtl
+.endproc
+
 ; The parallels of the list whose page is not the active one any more forget
 ; where they were: RM2k's `Game_Event::RefreshPage` clears the interpreter when
 ; the active page is another than it was, and one that comes back from none is.
@@ -2937,8 +3016,113 @@ gone:
 .endproc
 .assert PAIR_LIST_BYTES = 8 && PAIR_BYTES = 8, error, "parallel_gone multiplies by both with asl"
 
-; The page just read, with a route of its own, into slot X: its route and what
-; it walks it with to +24 to +28, where `resume_page` takes it from, its flags
+; Whether the parallel page that is running has just lost its place to another
+; page of its event: C=1. For `run_code::written`, after a command that changed
+; something a page may ask for, which is what `PAGE_LOOK` says. Only this
+; event's pages are looked at, which come together in the table, and not the
+; map's: the highest that meets its conditions is the active one, so any after
+; this one is another, and one before it only if this one no longer meets its
+; own. With none it goes on, as in RM2k, whose `RefreshPage` leaves there the
+; interpreter of an event that is left without a page. Keeps Y, the cursor.
+.pushseg
+.segment "FARBSS"
+PAGE_LOOK: .res 2               ; nonzero: something a page asks for changed. A
+                                ; word, for who writes it with A at sixteen
+OWN_PAGE: .res 2                ; the running page, and where the table ends
+OWN_END: .res 2
+.popseg
+.proc own_page_gone
+.a8
+.i16
+    phy
+    ldx map_ofs
+    lda f:map_table + M_PTR_PAGES + 2, x
+    sta page_ptr + 2
+    rep #$20
+.a16
+    lda #0
+    sta f:PAGE_LOOK
+    lda f:map_table + M_PTR_PAGES, x
+    sta page_ptr
+    lda f:map_table + M_PAGE_COUNT, x
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a                       ; times PAGE_BYTES
+    sta f:OWN_END
+    ldx pair_dir
+    lda f:FAR_LENGTH + FAR_PAIR_STATE + 5, x
+    sta f:OWN_PAGE
+after:
+    clc
+    adc #PAGE_BYTES
+    cmp f:OWN_END
+    bcs own
+    jsr own_page_met
+    bcs own                     ; another event's
+    bne another
+    rep #$20
+.a16
+    lda page_ofs
+    bra after
+own:
+.a16
+    rep #$20
+    lda f:OWN_PAGE
+    jsr own_page_met
+    bne stays
+    rep #$20
+.a16
+    lda page_ofs
+before:
+    sec
+    sbc #PAGE_BYTES
+    bcc stays
+    jsr own_page_met
+    bcs stays
+    bne another
+    rep #$20
+.a16
+    lda page_ofs
+    bra before
+another:
+    sec
+    bra done
+stays:
+    clc
+done:
+    rep #$20                    ; it does not touch C
+.a16
+    lda f:OWN_PAGE
+    sta page_ofs
+    sep #$20
+.a8
+    ply
+    rtl
+
+; The page at A, in sixteen bits: C=1 if it is another event's, and if not Z=0
+; if it meets its conditions. Comes back with A at eight.
+.a16
+own_page_met:
+    sta page_ofs
+    sep #$20
+.a8
+    CALL0 read_page_head
+    lda pg_event
+    cmp pair_ev
+    bne other_event
+    CALL0 conditions_ok
+    clc                         ; it does not touch Z
+    rts
+other_event:
+    sec
+    rts
+.endproc
+.assert PAGE_BYTES = 32, error, "own_page_gone multiplies by PAGE_BYTES with five asl"
+
+; The page just read, with a route of its own, into slot X: its route, where it
+; is and what it walks it with to +24 to +29, where `resume_page` takes it from, its flags
 ; and its layer. C=0 if it has to start now; C=1 if a forced route walks, which
 ; goes on. Keeps X.
 ;
@@ -2967,6 +3151,13 @@ PAGE_CAME: .res 1               ; `page_applied` found another page than it had
     sta route_ev + 27, x
     lda pg_freq
     sta route_ev + 28, x
+    stz route_ev + 29, x        ; and it has not walked it yet: from its start
+    lda pg_flags
+    asl a                       ; whether it skips what is blocked, bit 2, to
+    eor route_ev + 12, x        ; `ROUTE_PAGE_SKIPS`, which is bit 3
+    and #ROUTE_PAGE_SKIPS
+    eor route_ev + 12, x
+    sta route_ev + 12, x
     lda pg_layer
     sta route_ev + 31, x        ; its layer, for colliding with the others
     rep #$20
@@ -3308,7 +3499,8 @@ ready:
     rtl
 .endproc
 
-; Every event, without a page set up. Clobbers A and X.
+; Every event, without a page set up, and nobody sent on a route. Clobbers A
+; and X.
 .proc applied_forget
 .a8
 .i16
@@ -3323,6 +3515,7 @@ each:
     bpl each
     sep #$20
 .a8
+    sta f:ROUTE_BY              ; $FF: see `parallel_sent`
     rtl
 .endproc
 .popseg
@@ -3340,9 +3533,8 @@ each:
 ;
 ; Called for slot X with the old page still at its +20 and the new one at
 ; `page_ofs`, before `load_page_into_slot`, which starts the route over;
-; `route_keep_apply`, after it, puts the place back. Only when the page's
-; own route is the one walking: under a forced one the ROM does not keep the
-; page's place —`resume_page` starts it over—, so there is none to carry.
+; `route_keep_apply`, after it, puts the place back. Under a forced route the
+; place is the one the page's goes back to when it ends, +29.
 ; The wait before the next command goes with it, as RPG_RT keeps its stop
 ; count. Keeps X; Y is lost.
 .pushseg
@@ -3352,9 +3544,6 @@ each:
 .i16
     lda #0
     sta f:KEEP_ON
-    lda f:route_ev + 18, x
-    and #$01
-    beq ready                   ; a forced route walks: nothing to keep
     rep #$20
 .a16
     lda f:route_ev + 20, x
@@ -3379,7 +3568,12 @@ each:
     lda [page_ptr], y           ; and the new one's
     cmp f:KEEP_INDEX
     bne ready
+    lda f:route_ev + 18, x
+    lsr a                       ; C: the page's route is the one walking
     lda f:route_ev + 5, x
+    bcs walking
+    lda f:route_ev + 29, x      ; a forced one is
+walking:
     sta f:KEEP_INDEX
     lda f:route_ev + 9, x
     sta f:KEEP_WAIT
@@ -3401,12 +3595,18 @@ ready16:
 .i16
     lda f:KEEP_ON
     beq ready
+    lda #0
+    sta f:KEEP_ON
+    lda f:route_ev + 18, x
+    lsr a
     lda f:KEEP_INDEX
+    bcc under_forced
     sta f:route_ev + 5, x
     lda f:KEEP_WAIT
     sta f:route_ev + 9, x
-    lda #0
-    sta f:KEEP_ON
+    rtl
+under_forced:
+    sta f:route_ev + 29, x
 ready:
     rtl
 .endproc
@@ -3439,7 +3639,7 @@ pure_running: .res 1            ; nonzero while a pure one runs
 .popseg
 
 .pushseg
-.segment "FAR3"
+.segment "FAR4"
 ; The list entry at X: C=1 if it runs this frame, and if it is pure,
 ; `pure_running` set. Keeps X and Y.
 .proc pure_due

@@ -284,7 +284,7 @@ terrain_set:
 .a8
     ply
     plx                         ; the slot, dropped: X reaches the loop free
-    jmp run_code::other
+    jmp run_code::written
 
 .endproc
 
@@ -386,7 +386,7 @@ done:
     pla                         ; the slot
     jsr var_write               ; with its refresh, if the mode asks for it
 .a8
-    jmp run_code::other
+    jmp run_code::written
 .endproc
 
 ; `ChangeEncounterSteps`: only the entry point. The body is `encounter_steps`,

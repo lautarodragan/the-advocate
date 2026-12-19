@@ -64,6 +64,24 @@ other:
     ; is: the data bank is the bytecode's (see `op_shop`) and an
     ; `lda table, x` would read something else.
     jmp (opcode_handlers, x)
+
+; The same, for the handlers of what a page can ask for —a switch, a variable,
+; an item, the party, the timer—: a map's parallel page that has just made
+; another of its event's pages the active one ends here. RM2k refreshes the
+; map before each command, and `RefreshPage` clears the interpreter of an event
+; that changes page, so the command after is not run. The refresh itself stays
+; at the start of the next frame, which is cheaper: see `own_page_gone`. The
+; foreground's page is not its event's interpreter, and goes on, as do the
+; common events' and a battle's: `pair_ev` from $80 up.
+written:
+    lda pair_ev
+    bmi other
+    lda f:PAGE_LOOK
+    beq other                   ; nothing a page asks for has changed
+    jsl f:own_page_gone
+    bcc other
+    stz ev_active               ; what `op_done` does
+    rts
 .endproc
 
 ; For the commands that open a scene, the first thing they do: A not zero, and

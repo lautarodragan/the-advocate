@@ -40,10 +40,10 @@ excluded = []
 # and the drill, 470 and 471, the rostrum, 480, and the racetrack and the
 # costumes, 500 and 501, on the next, as the puppet theatre, 510, the
 # scree, the canteen and the sundial, 520 to 522, and the detour and the
-# hourglass, 530 and 531, and the shuttle, 540; the mosaic, 560, and the
-# album, 562. And the kaleidoscope, 561, which no console map holds: the
-# converter leaves it out.
-added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 500, 501, 510, 520, 521, 522, 530, 531, 540, 560, 561, 562]
+# hourglass, 530 and 531, the shuttle, 540, the milestone, the turnstile and
+# the trapdoor, 550 to 552, the mosaic, 560, and the album, 562. And the
+# kaleidoscope, 561, which no console map holds: the converter leaves it out.
+added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 500, 501, 510, 520, 521, 522, 530, 531, 540, 550, 551, 552, 560, 561, 562]
 test = []
 
 # The tools demand a cartridge called `release` with every case: here only
