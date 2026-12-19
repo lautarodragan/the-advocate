@@ -205,7 +205,10 @@ Recall send four runners over it and back, at the speed each one's page has,
 which a Whistle changes. And the costumes, where a Fitter's routes dress,
 undress and turn four people, a Call sends eighteen ushers' routes for their
 route slots, a Bell changes everyone's page and a Pest is a battle to come
-back from. And `nobody`, a cartridge of the clearing alone that starts
+back from. And the detour, another field, whose Order sends four people over
+it and changes their pages on the way, and whose Spur speeds up who walks
+by its page. And the hourglass, whose parallel pages a Cloud and a Curtain take
+away and bring back. And `nobody`, a cartridge of the clearing alone that starts
 led by Nobody: a map where nobody is drawn.
 And the vigil, the mill's bare field, where a bell brings six mourners and
 takes them away —one switch, each drawn past its cell, so they go into
@@ -1141,6 +1144,14 @@ cloister, the chapel and the wings, maps 56 to 58, and on `nobody`:
                         what a route's command 34 and its turns gave is there
                         after a battle, with a route slot or without one, and
                         who turned to the hero to start it is still itself
+    test_forced_route_kept.py
+                        a page that comes under a forced route leaves it
+                        walking, and `ProceedWithMovement` waiting for it;
+                        and the page's walk keeps the route's speed
+    test_parallel_starts_over.py
+                        a parallel page that goes and comes back starts over,
+                        and the menu, a battle and a teleport to the same map
+                        do not make it
     test_touch_in_front.py
                         a touch page on the hero's layer, triggered with A
                         and by bumping, from the cell in front
