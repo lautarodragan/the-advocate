@@ -258,6 +258,7 @@ pub fn convert(layers: &Layers, window_colors: usize, ask: &PanoramaAsk) -> Resu
         tried: Vec::new(),
         above_lost: 0,
         in_front: None,
+        alike: Vec::new(),
         extras_left: None,
         dropped: Vec::new(),
         unseen: false,

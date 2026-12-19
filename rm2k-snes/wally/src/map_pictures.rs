@@ -178,21 +178,7 @@ pub fn compose(
         if p.replaces && !wanted {
             continue;
         }
-        let path = p
-            .path
-            .clone()
-            .or_else(|| game.resource("Picture", &p.name))
-            .ok_or_else(|| {
-                Bad::new(format!(
-                    "map {id}: picture {:?} is in none of the search directories",
-                    p.name
-                ))
-            })?;
-        let art = if p.transparent_color {
-            picture::read_rm2k(&path)?
-        } else {
-            picture::read_unkeyed(&path)?
-        };
+        let art = art_of(game, id, p)?;
         let alpha = rm2k_rules::picture::opacity(p.transparency) as u32;
         let opaque = alpha == 255;
         for (x, y, px) in covered(p, &art, map) {
@@ -248,6 +234,78 @@ pub fn compose(
     };
     pano.cut_again();
     Ok(front.iter().any(|&f| f).then_some(front))
+}
+
+/// The picture's file, as RM2k reads it.
+fn art_of(game: &Game, id: i32, p: &MapPicture) -> Result<Picture> {
+    let path = p
+        .path
+        .clone()
+        .or_else(|| game.resource("Picture", &p.name))
+        .ok_or_else(|| {
+            Bad::new(format!(
+                "map {id}: picture {:?} is in none of the search directories",
+                p.name
+            ))
+        })?;
+    Ok(if p.transparent_color {
+        picture::read_rm2k(&path)?
+    } else {
+        picture::read_unkeyed(&path)?
+    })
+}
+
+/// One step of the console's fifteen bits, in RM2k's eight: what an author's
+/// screenshot of the map differs from it at most.
+const STEP: u8 = 8;
+
+/// Which of [`Game::still_pictures`] are the map's own pixels where they
+/// stand, before the map's pictures are drawn into it: **masks**. A piece of
+/// the room's wall shown over the room changes nothing but what it hides, the
+/// pictures of a lower number and the characters. The console shows such a one
+/// by drawing nothing of it —the map, with its light— where it hides the
+/// others: see PIC_MASK in the runtime. Desert Nightmare's warehouse, map 21,
+/// has a wall with a hole for the window, over the shadow that walks past it.
+///
+/// None is on a map whose panorama moves or is swapped: what is under it then
+/// is not always the same.
+pub fn alike(
+    game: &Game,
+    id: i32,
+    map: (usize, usize),
+    layers: &Layers,
+    panorama: Option<&Panorama>,
+) -> Result<Vec<bool>> {
+    if game.still_pictures.is_empty() {
+        return Ok(Vec::new());
+    }
+    let under = match panorama {
+        Some(p) if p.none_first || p.veil || !p.extras.is_empty() || !fixed_to_map(p, map) => {
+            return Ok(vec![false; game.still_pictures.len()]);
+        }
+        Some(p) => Some(&p.whole),
+        None => None,
+    };
+    let shown = |x: usize, y: usize| -> Option<[u8; 4]> {
+        let (x, y) = (x as i64, y as i64);
+        [Some(&layers.upper), Some(&layers.lower), under]
+            .into_iter()
+            .flatten()
+            .map(|layer| layer.get(x, y))
+            .find(|px| px[3] == 255)
+    };
+    let mut out = Vec::new();
+    for p in &game.still_pictures {
+        let drawn = covered(p, &art_of(game, id, p)?, map);
+        out.push(
+            !drawn.is_empty()
+                && drawn.iter().all(|&(x, y, px)| {
+                    px[3] == 255
+                        && shown(x, y).is_some_and(|m| (0..3).all(|k| px[k].abs_diff(m[k]) <= STEP))
+                }),
+        );
+    }
+    Ok(out)
 }
 
 /// The tilemap priority bit: in mode 3 a BG2 cell with it goes in front of
@@ -313,5 +371,66 @@ mod tests {
             toned([100, 100, 100, 7], [100, 100, 100, 0]),
             [100, 100, 100, 7]
         );
+    }
+
+    /// A wall with a hole for the window, cut out of the room itself, is the
+    /// room's own pixels, and an author's screenshot a step off too; one with
+    /// another colour, or two pixels off its place, is not.
+    #[test]
+    fn a_piece_of_the_map_over_the_map_is_alike() {
+        let dir = std::env::temp_dir().join(format!("wally-alike-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let map = (32usize, 16usize);
+        let mut room = Picture::transparent(map.0, map.1);
+        for (i, px) in room.rgba.chunks_exact_mut(4).enumerate() {
+            px.copy_from_slice(&[(i % 32 * 7) as u8, (i / 32 * 15) as u8, 40, 255]);
+        }
+        let piece = |name: &str, nudge: u8| {
+            let mut art = room.crop(8, 4, 12, 8);
+            for (i, px) in art.rgba.chunks_exact_mut(4).enumerate() {
+                let (x, y) = (i % 12, i / 12);
+                if (4..8).contains(&x) && (2..6).contains(&y) {
+                    px.fill(0);
+                } else {
+                    px[2] += nudge;
+                }
+            }
+            let path = dir.join(format!("{name}.png"));
+            picture::write_png(&path, &art).unwrap();
+            MapPicture {
+                number: 2,
+                name: name.to_string(),
+                corner: (8, 4),
+                transparency: 0,
+                tone: [100; 4],
+                transparent_color: false,
+                repeat: false,
+                path: Some(path),
+                replaces: false,
+            }
+        };
+        let wall = piece("wall", 0);
+        let game = Game {
+            still_pictures: vec![
+                wall.clone(),
+                piece("screenshot", STEP),
+                piece("other", 30),
+                MapPicture {
+                    corner: (10, 4),
+                    ..wall
+                },
+            ],
+            ..Game::default()
+        };
+        let layers = Layers {
+            lower: room.clone(),
+            upper: Picture::transparent(map.0, map.1),
+            variants: Vec::new(),
+        };
+        assert_eq!(
+            alike(&game, 1, map, &layers, None).unwrap(),
+            [true, true, false, false]
+        );
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

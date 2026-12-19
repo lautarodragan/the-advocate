@@ -288,6 +288,13 @@ pub struct Prepared {
     /// into it, when those have some: what goes in if theirs do not fit.
     /// See [`crate::common_pages`].
     pub pictures_own: Option<Option<ForMap>>,
+    /// The two with the ones its still pictures' rule leaves to the objects
+    /// —see `as_objects` in [`crate::map_pictures`]—, when there are some:
+    /// what goes in first, if the map loses nothing for it.
+    pub pictures_tries: Vec<Option<ForMap>>,
+    /// The opaque pictures that stay still over the map and go as objects,
+    /// as Wally was asked about them: `still` in [`crate::map_pictures`].
+    pub still: Vec<crate::map_pictures::OnMap>,
     /// The map's place titles alone —its pictures that go as bands of
     /// BG2—, when it has other pictures too: what goes in if all of them
     /// do not fit. See [`pictures::bands_alone`].
@@ -300,7 +307,8 @@ pub struct Prepared {
     /// The map's pictures with those of `big_pictures` that draw little
     /// enough to go over the map, when there are some: what goes in if the
     /// map loses nothing for them. See [`pictures::over_map`].
-    pub pictures_over_map: Option<ForMap>,
+    /// With `pictures_tries`, two: with those too, and without them.
+    pub pictures_over_map: Vec<Option<ForMap>>,
     /// The small pictures the map shows over a black screen, as big ones:
     /// what goes in the background layer if the sprites have no room for the
     /// map's pictures. See [`pictures::over_black`].
@@ -570,8 +578,25 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // shown —see [`crate::map_pictures::Parts`]—: its name can be drawn in
     // under another number.
     let part = |k: &pictures::Key| c.map_pictures.part(map_id, k.number, &k.name);
-    let kept = |k: &pictures::Key| part(k).is_some() || !c.map_pictures.done(map_id, &k.name);
+    let scenes = |k: &pictures::Key| c.map_pictures.as_object(map_id, k.number, &k.name);
+    let kept =
+        |k: &pictures::Key| part(k).is_some() || scenes(k) || !c.map_pictures.done(map_id, &k.name);
     keys.retain(kept);
+    if let Some(own) = own_keys.as_mut() {
+        own.retain(kept);
+    }
+    // And the ones the map cannot have, which the rule leaves to the
+    // objects —see [`crate::map_pictures`]—, go in only if the map loses
+    // nothing for them: with everything, and then with the map's own alone.
+    // The rest of what is asked goes without them.
+    let mut tries: Vec<Vec<pictures::Key>> = Vec::new();
+    if keys.iter().any(|k| part(k).is_none() && scenes(k)) {
+        tries.push(keys.clone());
+        tries.extend(own_keys.clone());
+        for rest in std::iter::once(&mut keys).chain(&mut own_keys) {
+            rest.retain(|k| part(k).is_some() || !scenes(k));
+        }
+    }
     // The veil is neither a small picture nor a big one: Wally draws it as
     // the map's panorama. See [`pictures::veil_for_map`]. On a map with a
     // panorama of its own, only if that one goes hidden, which only Wally
@@ -595,24 +620,31 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     if let Some(v) = &veil {
         keys.retain(|k| k.number != v.number);
         if own_panorama {
-            if let Some(own) = own_keys.as_mut() {
+            for own in own_keys.iter_mut().chain(&mut tries) {
                 own.retain(|k| k.number != v.number);
             }
         } else {
             drawn_lines(map_id, v, game.veil_over_mode1.contains(&map_id));
         }
     }
-    if let Some(own) = own_keys.as_mut() {
-        own.retain(kept);
-    }
+    let every_key = |keys: &mut Vec<pictures::Key>,
+                     own: &mut Option<Vec<pictures::Key>>,
+                     tries: &mut Vec<Vec<pictures::Key>>,
+                     what: &dyn Fn(&mut pictures::Key)| {
+        let theirs = own.iter_mut().chain(tries).flatten();
+        keys.iter_mut().chain(theirs).for_each(what);
+    };
     // And the parts show only what is their own, from the file the rule
     // wrote, with the map.
-    for k in keys.iter_mut().chain(own_keys.iter_mut().flatten()) {
+    every_key(&mut keys, &mut own_keys, &mut tries, &|k| {
         if let Some(path) = part(k) {
             k.path = Some(path.display().to_string());
             k.with_map = true;
         }
-    }
+        if c.map_pictures.object_on_map(map_id, k.number, &k.name) {
+            k.with_map = true;
+        }
+    });
     // And the ones under a lower number than one the map draws opaque,
     // which RM2k shows under it: see `behind_map` in
     // [`pictures::for_map`].
@@ -623,19 +655,19 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         .filter(|p| p.transparency <= 0)
         .map(|p| i64::from(p.number))
         .collect();
-    for k in keys.iter_mut().chain(own_keys.iter_mut().flatten()) {
+    every_key(&mut keys, &mut own_keys, &mut tries, &|k| {
         if raised.iter().any(|&n| n > i64::from(k.number)) {
             k.behind_map = true;
         }
-    }
+    });
     // And the ones with the screen that RM2k shows where its map is, which
     // go with the map: see [`pictures::screen_on_map`].
     let on_map = pictures::screen_on_map(&map);
-    for k in keys.iter_mut().chain(own_keys.iter_mut().flatten()) {
+    every_key(&mut keys, &mut own_keys, &mut tries, &|k| {
         if pictures::screen_on_map_in(k, &on_map) {
             k.screen_on_map = true;
         }
-    }
+    });
     // And the numbers the map tones, which do not share a palette.
     let tinted = &scanned.tinted;
     // And the ones it draws half transparent, which no character's palette
@@ -695,18 +727,19 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         Some(all) if all.images.iter().all(|i| i.band.is_some()) => Some(all.clone()),
         _ => pictures_title.clone(),
     };
-    let pictures_own = match &own_keys {
-        Some(own) => Some(pictures::for_map(
+    let cut = |keys: &Vec<pictures::Key>| {
+        pictures::for_map(
             &game.game_dir,
-            own,
+            keys,
             tinted,
             translucent,
             &whose,
             &game.cropped,
             bands.as_ref(),
-        )?),
-        None => None,
+        )
     };
+    let pictures_own = own_keys.as_ref().map(cut).transpose()?;
+    let pictures_tries: Vec<Option<ForMap>> = tries.iter().map(cut).collect::<Result<_>>()?;
     let singles = c
         .maps_per_character
         .iter()
@@ -780,23 +813,26 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     } else {
         Vec::new()
     };
-    let pictures_over_map = if over_map.is_empty() {
-        None
-    } else {
-        let mut all = keys.clone();
-        for k in &mut all {
-            k.over_map = over_map.iter().any(|o| o.key == k.key);
+    // With the still ones the rule leaves to the objects too, if there are
+    // some, and then without them: see `picture_over_map` in Wally.
+    let mut pictures_over_map = Vec::new();
+    if !over_map.is_empty() {
+        for set in tries.first().into_iter().chain([&keys]) {
+            let mut all = set.clone();
+            for k in &mut all {
+                k.over_map = over_map.iter().any(|o| o.key == k.key);
+            }
+            pictures_over_map.push(pictures::for_map_over(
+                &game.game_dir,
+                &all,
+                tinted,
+                translucent,
+                &whose,
+                &game.cropped,
+                bands.as_ref(),
+            )?);
         }
-        pictures::for_map_over(
-            &game.game_dir,
-            &all,
-            tinted,
-            translucent,
-            &whose,
-            &game.cropped,
-            bands.as_ref(),
-        )?
-    };
+    }
     let animations = animations::shown_by(map.all_commands(), &case_commands);
     // What is left can stop the conversion too, but only after the
     // animations were asked for, as it did when this was one function: see
@@ -831,6 +867,12 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         // for what goes in front of the hero.
         let reach = game.unreachable_above_below || game.posed.on(map_id) || painting;
         let without_layer = || vram::LAYOUTS.iter().filter(|l| l.panorama.is_none());
+        let still = c
+            .map_pictures
+            .still
+            .get(&map_id)
+            .cloned()
+            .unwrap_or_default();
         let request = wally::request::Asked {
             map: map_id,
             dropped_events: game
@@ -882,6 +924,15 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             },
             timer,
             map_pictures: c.map_pictures.asked(map_id),
+            still_pictures: still.iter().map(|p| p.asked()).collect(),
+            fallback_pictures: c
+                .map_pictures
+                .fallback
+                .get(&map_id)
+                .into_iter()
+                .flatten()
+                .map(|p| p.asked())
+                .collect(),
             rain: c.with_rain,
             rain_falls: c.rain_maps.contains(&map_id),
             sand: c.sand_maps.as_ref().map(|m| m.contains(&map_id)),
@@ -1003,8 +1054,11 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             picture_own: pictures_own
                 .as_ref()
                 .map(|own| own.as_ref().map(ForMap::asked)),
+            picture_tries: pictures_tries.iter().flatten().map(ForMap::asked).collect(),
             picture_title: pictures_title.as_ref().map(ForMap::asked),
-            picture_over_map: pictures_over_map.as_ref().map(ForMap::asked),
+            picture_over_map: (pictures_over_map.iter().flatten())
+                .map(ForMap::asked)
+                .collect(),
             chipsets: BTreeMap::new(),
         };
         Ok(Prepared {
@@ -1014,6 +1068,8 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             route_graphics,
             pictures,
             pictures_own,
+            pictures_tries,
+            still,
             pictures_title,
             pictures_lend,
             big_pictures,
@@ -1549,7 +1605,14 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
     // The map's own, without the copied common events', if Wally put those
     // in instead.
     let went_in = match &p.pictures_own {
-        _ if answer.pictures_over_map => &p.pictures_over_map,
+        _ if answer.pictures_over_map.is_some() => {
+            let over = answer.pictures_over_map.map(|k| &p.pictures_over_map[k]);
+            over.unwrap_or(&None)
+        }
+        _ if answer.pictures_tried.is_some() => {
+            let tried = answer.pictures_tried.and_then(|k| p.pictures_tries.get(k));
+            tried.unwrap_or(&None)
+        }
         Some(own) if answer.pictures_own => own,
         _ if answer.pictures_title => &p.pictures_title,
         _ => &p.pictures,
@@ -1557,6 +1620,26 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
     let pictures = match went_in {
         Some(f) if s.image.0 != 0 => {
             let mut images = f.images.clone();
+            // The ones that are the map's own pixels: see `PIC_MASK` in the
+            // runtime.
+            for still in p
+                .still
+                .iter()
+                .zip(&layers.pictures_alike)
+                .filter_map(|(still, alike)| alike.then_some(still))
+            {
+                for (picture, image) in f.table.iter().zip(&mut images) {
+                    let key = &picture.key.key;
+                    if key.number == still.number && key.name.eq_ignore_ascii_case(&still.name) {
+                        image.mask = true;
+                        outln!(
+                            "  map {map_id}: the picture {} under {} is the map's own pixels: a mask",
+                            crate::text::quoted(&still.name),
+                            still.number
+                        );
+                    }
+                }
+            }
             if s.image_narrow {
                 pictures::narrow(&mut images);
             }
@@ -2246,7 +2329,9 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         groups: answer.groups.clone(),
         outside,
         shared,
-        copies_draw: pictures.is_some() && !answer.pictures_own,
+        copies_draw: pictures.is_some()
+            && !answer.pictures_own
+            && answer.pictures_tried.is_none_or(|k| k == 0),
         pictures,
         pictures_lent,
         big_pictures,

@@ -82,16 +82,20 @@ pub struct Map {
     /// written when it is so.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pictures_own: bool,
+    /// Or which of `picture_tries`: see [`crate::map::MapRequest`]. Only
+    /// written when one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures_tried: Option<usize>,
     /// Whether the pictures that went in are the map's place titles alone,
     /// `picture_title`, and not all of them: see [`crate::map::MapRequest`].
     /// Only written when it is so.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pictures_title: bool,
-    /// Whether the pictures that went in are `picture_over_map`, the map's
-    /// and the ones that would hide it in the background layer: see
-    /// [`crate::map::MapRequest`]. Only written when it is so.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub pictures_over_map: bool,
+    /// Which of `picture_over_map` went in, the map's and the ones that would
+    /// hide it in the background layer: see [`crate::map::MapRequest`]. Only
+    /// written when one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures_over_map: Option<usize>,
     /// The groups of still events drawn into the background: see
     /// [`crate::group`]. Only written when there are some.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -319,6 +323,10 @@ pub struct Layers {
     pub panorama_unseen: bool,
     pub panorama_above_lost: usize,
     pub pictures_in_front: Option<InFront>,
+    /// Of the request's `still_pictures`, in their order, which are the map's
+    /// own pixels: see [`crate::map_pictures::alike`]. Left out without any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures_alike: Vec<bool>,
     pub background: Background,
     pub above: Above,
     pub pictures: Vec<Picture>,
