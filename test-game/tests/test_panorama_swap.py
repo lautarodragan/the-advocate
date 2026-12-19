@@ -49,7 +49,10 @@ def test_a_swap_keeps_the_carried_page(core):
         "the lookout arrived with record %d, not Stars'" % sess.byte("PANO_IMG"))
     carried = sess.word("CARRY_MAP")
     assert carried != NONE, (
-        "no page is carried: the case page did not go on past its Teleport")
+        "no page is carried: the case page did not go on past its Teleport, or "
+        "the meadow's bytecode no longer fits in WRAM and runs from the "
+        "cartridge, with nothing to carry: `code_in_rom` in "
+        "rm2k-snes-mapdata's record.rs")
     at = sess.symbol("CODE_CARRY") & 0x1FFFF
     code = bytes(sess.console.ram(at, 256))
     golden("lookout-stars", sess.image(), core)
