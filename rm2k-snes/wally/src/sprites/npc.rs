@@ -81,6 +81,12 @@ impl Npc {
         drawn.any(|steps| Some(steps) != first)
     }
 
+    /// Whether it steps in place on the page it starts with or, if its row
+    /// follows the page, on any: what asks for poses to step with.
+    pub fn ever_steps(&self) -> bool {
+        self.animates || self.changes && self.steps.contains(&true)
+    }
+
     /// Whether only a route dresses it: none of its pages draws anything.
     /// See `dressed_by_routes` in `events`.
     pub fn dressed(&self) -> bool {
