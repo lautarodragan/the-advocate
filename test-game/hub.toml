@@ -526,6 +526,14 @@ to = [470, 10, 7, 1]
 [[guide.map]]
 label = "Drill"
 to = [471, 10, 7, 1]
+# Between the Whistle, the Order and the Recall.
+[[guide.map]]
+label = "Racetrack"
+to = [500, 10, 7, 1]
+# Between the Pest, the Fitter, the Call and the Bell.
+[[guide.map]]
+label = "Costumes"
+to = [501, 10, 7, 1]
 # A sky of one colour over more tiles than a panorama's layouts leave: its event
 # tints it on arrival, and says a box.
 [[guide.map]]

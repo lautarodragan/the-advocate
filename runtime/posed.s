@@ -161,9 +161,7 @@ none:
 ; now, the tilemap in the next vblank, if the window holds the cell—. With
 ; no room in the runs it waits for the next frame, all of it.
 ;
-; A pose $FF is a still row's after a battle or a big picture forgets the
-; poses —`npc_poses_forget`—, until its page puts it back: the cell keeps
-; what it shows.
+; A pose past the twelve is none: the cell keeps what it shows.
 .proc posed_row
 .a8
 .i16

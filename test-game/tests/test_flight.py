@@ -19,6 +19,8 @@ Looked at by where each event is, in both cores: not drawn, so no golden
 frame—.
 """
 
+import pytest
+
 from arrival import at, event_cell, guided
 
 FLIGHT = 72
@@ -47,8 +49,18 @@ def _cells(sess, indices):
     return {i: event_cell(sess, i) for i in indices}
 
 
-def test_the_walkers_in_sight_walk_and_the_ones_out_of_it_give_way(core):
+# What the walkers' draws start from on the map: whatever the boot gives, and
+# one, found by trying, whose third fleer always has room for its next step.
+# It is written into the ROM's `walk_rng`: no play gives a draw on request.
+DRAWS = (None, 0x4E22)
+
+
+@pytest.mark.parametrize("draws", DRAWS, ids=["as-it-comes", "always-stepping"])
+def test_the_walkers_in_sight_walk_and_the_ones_out_of_it_give_way(core, draws):
     sess = guided(core, "Flight", FLIGHT)
+    if draws is not None:
+        sess.console.write_ram(sess.symbol("walk_rng") & 0x1FFFF,
+                               draws.to_bytes(2, "little"))
     hero = sess.cell()
     before = _cells(sess, FLEEING)
     at(sess, FRAMES)
@@ -83,9 +95,8 @@ def test_the_walkers_in_sight_walk_and_the_ones_out_of_it_give_way(core):
     # slot, as it should. Until 2026-12-17 this asked for eight whatever
     # they did, and the draws of one boot, always the same, gave it; they
     # changed the day the hub's events stopped wandering and drawing. With
-    # one draw in two dozen it is still red, and rightly: one out of sight
-    # that steps every time it can never gives its slot, the task
-    # `a-walker-at-frequency-8-out-of-sight-keeps-its-route-slot`.
+    # one draw in two dozen it was still red until 2026-12-19, and rightly:
+    # one out of sight that stepped every time it could never gave its slot.
     assert len(walked) >= 8 - len(followed), (
         "in %d ticks in sight of the wanderers only these walked: %s, with "
         "these that flee in sight too: %s" % (FRAMES * 2, walked, sorted(followed)))
