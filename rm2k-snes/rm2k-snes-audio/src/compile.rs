@@ -64,7 +64,7 @@ pub struct Job {
     /// And every song the game's events and maps name: see
     /// [`crate::game::Game::track_numbers`].
     pub named_songs: Vec<String>,
-    /// At which tempos the game asks for each song: what its MSU-1 tracks
+    /// At which tempos and balances the game asks for each song: what its MSU-1 tracks
     /// are built at. See [`tempos`].
     pub song_tempos: tempos::Asks,
     /// Up to where the ARAM holds samples. Only the tests change it.
@@ -88,9 +88,9 @@ pub struct Built {
     pub headroom: Option<f64>,
     pub seconds: f64,
     /// The MSU-1 track, if it has something to come from: the song's number,
-    /// which is its track nearest to tempo 100.
+    /// which is its track nearest to the centre and to tempo 100.
     pub track: Option<u8>,
-    /// And every one of its tracks, by tempo, that one among them.
+    /// And every one of its tracks, by balance and tempo, that one among them.
     pub tracks: Vec<tempos::Track>,
     /// What fraction of its notes has its sample, and what fraction of the
     /// note-time is lost for lack of voices —and would be lost with any rule—.

@@ -327,7 +327,7 @@ title_load_map:
     ; ARAM: the map's package did not fit, and the map's `PlayBGM` uploaded
     ; it all again —loading into map 1 took twice as long—.
     ; It stays off until `music_boot` starts another stream: whether the
-    ; save had music comes in `saved_music_off`. Until 2026-12-17 it came in
+    ; save had music comes in `song_current`. Until 2026-12-17 it came in
     ; `music_off`, and giving it back here, before the save's song had its
     ; stream, let an `irq_music` read the title's past its end: the load hung,
     ; `test_irq_while_loading.py` in the test game.

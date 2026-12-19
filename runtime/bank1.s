@@ -232,13 +232,15 @@ save_table:
     ; tests count from the end of the save to find the song.
     .word .loword(SYS_SONGS), 3 * SYS_SONG_BYTES
     .word .loword(BGM_NOW), 4
-    ; Which song is playing and whether it is muted. An event's `PlayBGM`
+    ; And the memorized one with its level, RM2k's `memorized_bgm`.
+    .word .loword(REMEMBERED_SONG), 1
+    .word .loword(BGM_REMEMBERED), 4
+    ; Which song is on, or `(OFF)`: see `song_current`. An event's `PlayBGM`
     ; turns it on, so it is world state like a switch: without this a loaded
     ; save starts with the song of the ROM's initial map instead of the one
-    ; that was playing. Not `music_off` itself but `saved_music_off`: a load
-    ; copies this over the RAM with the title's stream still the one there
-    ; is, and a zero there says it may be read.
-    .word saved_music_off, 1
+    ; that was playing. Not `music_off`: a load copies this over the RAM with
+    ; the title's stream still the one there is, and a zero there says it may
+    ; be read.
     .word song_current, 2
     ; And the hero's locked facing, as `party_location.lock_facing`, with the
     ; way he last tried to go, which the action key reads while locked. They

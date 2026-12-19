@@ -29,7 +29,7 @@ BANDSTAND, LAWN, SHED, HALL = 41, 42, 44, 45
 OWN, MUSICIANS, THE_HALLS = "Estro4-2", "Rv540-1", "Estro5-1"
 # Where the guide leaves the hero.
 ARRIVAL = (10, 12 - 2)
-# The gain of each side at 80 and at 70, in 128ths: (v/100)² × 128.
+# The volume as a gain at 80 and at 70, in 128ths: (v/100)² × 128.
 AT_80, AT_70 = 82, 63
 # How long it stays before moving on: long enough for the stream to be
 # further on than it would be if it restarted on the black frame of the
@@ -125,7 +125,7 @@ def test_entering_the_bandstand_plays_its_song(bandstand):
 
 def test_a_maps_song_plays_at_the_volume_of_its_properties(bandstand):
     """The bandstand asks for 80, and `Game_Map::PlayBgm` plays it so."""
-    assert audio.level(bandstand) == (AT_80, AT_80, 256)
+    assert audio.level(bandstand) == (AT_80, 50, 256)
 
 
 def test_going_to_another_map_with_the_same_song_does_not_restart_it(bandstand):
@@ -164,7 +164,7 @@ def test_a_map_with_another_song_starts_it_at_its_own_volume(bandstand):
     through_the_door(sess, "up")
     assert sess.map_() == HALL
     assert audio.playing(sess) == audio.song_index(sess, THE_HALLS)
-    assert audio.level(sess) == (AT_70, AT_70, 256)
+    assert audio.level(sess) == (AT_70, 50, 256)
 
 
 def test_the_level_travels_in_the_saved_game(core):
@@ -185,7 +185,7 @@ def test_the_level_travels_in_the_saved_game(core):
         load(sess, 0)
         assert sess.map_() == BANDSTAND
         assert audio.playing(sess) == audio.song_index(sess, OWN)
-        assert audio.level(sess) == (AT_80, AT_80, 256)
+        assert audio.level(sess) == (AT_80, 50, 256)
     finally:
         sess.console.write_sram(0, bytes(len(sess.console.sram())))
 

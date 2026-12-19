@@ -54,13 +54,13 @@ bytecode! {
     OP_TIMER = 0x0A (operation: byte, seconds: word, visible: byte);
 
     /// `PlayBGM`: the song, and how loud and how fast, already in the console's
-    /// units. `left` and `right` are the gain of each side in 128ths —128 is the
-    /// song as written—, which is RM2k's volume and balance together; `step` is
+    /// units. `volume` is RM2k's as a gain, in 128ths —128 is the song as
+    /// written—, and `balance` RM2k's as it comes, 0 to 100; `step` is
     /// how much of a music frame each video frame advances, in 256ths —256 is
     /// RM2k's tempo 100—. `fade` is the fade-in: how much the song's level goes
     /// up per frame, in 65536ths, as `OP_FADE_BGM`'s step goes down; zero starts
     /// it at its level.
-    OP_BGM = 0x0B (track: byte, left: byte, right: byte, step: word, fade: word);
+    OP_BGM = 0x0B (track: byte, volume: byte, balance: byte, step: word, fade: word);
 
     OP_PLACE = 0x0C (target: byte, x: word, y: word);
 

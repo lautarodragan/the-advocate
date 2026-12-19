@@ -20,15 +20,38 @@ pub fn tempo_step(tempo: i64) -> u16 {
     (256.0 * tempo.clamp(*TEMPOS.start(), *TEMPOS.end()) as f64 / 100.0).round() as u16
 }
 
+/// What is in the middle: the editor's default.
+pub const CENTRED: i64 = 50;
+
+/// The gain of each side, left first, at a balance: easyrpg's curve for audio
+/// without MIDI messages —`ApplyLogVolume`—, where the side away from the
+/// balance drops 6 dB every 10.
+pub fn sides(balance: i64) -> [f64; 2] {
+    let balance = balance.clamp(0, 100);
+    let drop = |away: i64| 0.5012f64.powf(away.max(0) as f64 / 10.0);
+    [drop(balance - CENTRED), drop(CENTRED - balance)]
+}
+
+/// What the ROM works out [`sides`] with: the gain of the side that drops, in
+/// 256ths, by how far from the middle the balance is, 0 to 50. The first one
+/// does not fit in its byte, and the ROM does not read it.
+pub fn side_drops() -> [u8; 51] {
+    std::array::from_fn(|away| (256.0 * sides(CENTRED + away as i64)[0]).round().min(255.0) as u8)
+}
+
 /// An RM2k song's volume, tempo, balance and fade-in, in the console's units:
-/// the gain of each side in 128ths, the music frames per video frame in
-/// 256ths and the fade-in's step per frame in 65536ths. 100, 100 and 50
-/// —the editor's defaults— with no fade are 128, 128, 256 and 0: the song as
-/// written.
+/// the volume as a gain in 128ths, the balance as it comes, the music frames
+/// per video frame in 256ths and the fade-in's step per frame in 65536ths.
+/// 100, 100 and 50 —the editor's defaults— with no fade are 128, 50, 256 and
+/// 0: the song as written.
+///
+/// **The balance is not worked into a gain per side here**, as it was until
+/// 2026-12-19: with the MSU-1 it picks the track, see `tempos.rs` in
+/// rm2k-snes-audio. `bgm_level_set` works the sides out for the SPC700.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Level {
-    pub left: u8,
-    pub right: u8,
+    pub volume: u8,
+    pub balance: u8,
     pub step: u16,
     pub fade: u16,
 }
@@ -42,8 +65,8 @@ impl Default for Level {
 impl Level {
     /// The song as written.
     pub const WHOLE: Level = Level {
-        left: 128,
-        right: 128,
+        volume: 128,
+        balance: CENTRED as u8,
         step: 256,
         fade: 0,
     };
@@ -56,11 +79,12 @@ impl Level {
     ///   The stream already went through that CC7 squared —see `volume` in
     ///   rm2k-snes-audio's sdsp.rs—, so a volume of 50 is a quarter of the
     ///   amplitude.
-    /// * **The balance** is easyrpg's curve for audio without MIDI messages
-    ///   —`ApplyLogVolume`—: the opposite side drops 6 dB every 10 away from
-    ///   50. Its MIDI path moves each channel's pan instead, which the stream
-    ///   already baked into each voice; scaling the sides is the cheap
-    ///   approximation, and few songs ask for a balance other than 50.
+    /// * **The balance** goes as it is. On the SPC700 it is [`sides`], the
+    ///   curve for a recording: RPG_RT moves each channel's pan for a MIDI,
+    ///   which the stream already baked into each voice; scaling the sides is
+    ///   the cheap approximation, and few songs ask for a balance other than
+    ///   50. With the MSU-1 it picks the song's track, which is rendered with
+    ///   the pans moved: `at_balance` in rm2k-snes-audio's `midi.rs`.
     /// * **The tempo** is the MIDI one, and the SPC700 plays nothing else: the
     ///   song goes faster or slower and the pitch stays —`AudioDecoderMidi` advances its clock by
     ///   `pitch / 100`—. It is clamped to the editor's range, 50 to 150,
@@ -73,12 +97,9 @@ impl Level {
     ///   asked for. easyrpg clamps it to 10 seconds, and so does this.
     pub fn new(fade_ms: i64, volume: i64, tempo: i64, balance: i64) -> Level {
         let gain = (volume.clamp(0, 100) as f64 / 100.0).powi(2);
-        let balance = balance.clamp(0, 100);
-        let drop = |away: i64| 0.5012f64.powf(away.max(0) as f64 / 10.0);
-        let side = |g: f64| (128.0 * gain * g).round().clamp(0.0, 128.0) as u8;
         Level {
-            left: side(drop(balance - 50)),
-            right: side(drop(50 - balance)),
+            volume: (128.0 * gain).round() as u8,
+            balance: balance.clamp(0, 100) as u8,
             step: tempo_step(tempo),
             fade: fade_step(fade_ms.clamp(0, 10_000)),
         }
@@ -87,8 +108,8 @@ impl Level {
     /// The six bytes, in the order the opcodes and the map table carry them.
     pub fn bytes(&self) -> [u8; 6] {
         [
-            self.left,
-            self.right,
+            self.volume,
+            self.balance,
             self.step as u8,
             (self.step >> 8) as u8,
             self.fade as u8,
@@ -120,7 +141,17 @@ mod tests {
     #[test]
     fn seventy_percent_is_about_half_the_amplitude() {
         let l = Level::new(0, 70, 100, 50);
-        assert_eq!((l.left, l.right, l.step, l.fade), (63, 63, 256, 0));
+        assert_eq!((l.volume, l.balance, l.step, l.fade), (63, 50, 256, 0));
+    }
+
+    /// 6 dB every 10, on the side away from the balance.
+    #[test]
+    fn the_side_away_from_the_balance_drops() {
+        assert_eq!(sides(50), [1.0, 1.0]);
+        assert_eq!(sides(40), [1.0, 0.5012]);
+        assert_eq!(sides(60), [0.5012, 1.0]);
+        let drops = side_drops();
+        assert_eq!((drops[1], drops[10], drops[50]), (239, 128, 8));
     }
 
     #[test]

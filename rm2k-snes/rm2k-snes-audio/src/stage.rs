@@ -267,8 +267,8 @@ pub fn compile(
 /// are counted anyway so that doing it does not renumber the tracks of a game
 /// whose `Music/` does not fit in the byte: see `Game::track_numbers`.
 ///
-/// And at which tempo each of those commands asks for its song, which is
-/// what the MSU-1 tracks are built at: see [`tempos`].
+/// And at which tempo and balance each of those commands asks for its song,
+/// which is what the MSU-1 tracks are built at: see [`tempos`].
 fn named_songs(dump: &Dump) -> Result<(BTreeSet<String>, Asks)> {
     fn walk(v: &Value, out: &mut BTreeSet<String>, asks: &mut Asks) {
         match v {
@@ -292,11 +292,12 @@ fn named_songs(dump: &Dump) -> Result<(BTreeSet<String>, Asks)> {
                             all.and_then(|p| p.get(i)).and_then(Value::as_i64)
                         };
                         let tempo = match code {
-                            Some(EventCommandCode::PlayBGM) => Some(at(2)),
-                            _ => matches!(at(0).unwrap_or(0), 0 | 1 | 6).then(|| at(3)),
+                            Some(EventCommandCode::PlayBGM) => Some(2),
+                            _ => matches!(at(0).unwrap_or(0), 0 | 1 | 6).then_some(3),
                         };
-                        if let Some(tempo) = tempo {
-                            tempos::ask(asks, name, tempo.unwrap_or(100));
+                        if let Some(i) = tempo {
+                            let (tempo, balance) = (at(i), at(i + 1));
+                            tempos::ask(asks, name, tempo.unwrap_or(100), balance.unwrap_or(50));
                         }
                     }
                 }
@@ -341,7 +342,7 @@ fn named_songs(dump: &Dump) -> Result<(BTreeSet<String>, Asks)> {
 /// map's own, and the songs the `System` gives the screens the ROM has. The
 /// vehicles' are not here, because the ROM has none.
 ///
-/// **The Game Over's is asked for at 100** whatever the `System` says, which
+/// **The Game Over's is asked for at 100 and centred** whatever the `System` says, which
 /// is how the ROM plays it: `bgm_level_reset`, in the runtime's
 /// `bgm_level.s`.
 fn other_asks(dump: &Dump, tree: &Tree, system: &System, asks: &mut Asks) -> Result<()> {
@@ -351,7 +352,7 @@ fn other_asks(dump: &Dump, tree: &Tree, system: &System, asks: &mut Asks) -> Res
             .music(node.id)
             .filter(|_| node.r#type == TreeMapMapType::Map)
         {
-            tempos::ask(asks, &music.name, music.tempo.into());
+            tempos::ask(asks, &music.name, music.tempo.into(), music.balance.into());
         }
     }
     for music in [
@@ -360,9 +361,9 @@ fn other_asks(dump: &Dump, tree: &Tree, system: &System, asks: &mut Asks) -> Res
         &system.battle_end_music,
         &system.inn_music,
     ] {
-        tempos::ask(asks, &music.name, music.tempo.into());
+        tempos::ask(asks, &music.name, music.tempo.into(), music.balance.into());
     }
-    tempos::ask(asks, &system.gameover_music.name, 100);
+    tempos::ask(asks, &system.gameover_music.name, 100, 50);
     Ok(())
 }
 
@@ -902,7 +903,7 @@ mod named_songs_tests {
                     id: 1,
                     event_commands: vec![
                         with(EventCommandCode::PlayBGM, "map", &[0, 100, 130, 50]),
-                        with(EventCommandCode::PlayBGM, "Map", &[0, 100, 60, 50]),
+                        with(EventCommandCode::PlayBGM, "Map", &[0, 100, 60, 40]),
                         command(EventCommandCode::ShowMessage, "not a song"),
                     ],
                     ..Default::default()
@@ -931,21 +932,24 @@ mod named_songs_tests {
             songs.into_iter().collect::<Vec<_>>(),
             ["Map", "map", "system", "tree", "troop"]
         );
-        // The tempo each one asks at: a command without
+        // The tempo and the balance each one asks at: a command without
         // its parameters is the editor's, a slot the ROM has no song for
         // asks for nothing, a map that leaves its music to an event neither
         // —map 2's `tree` is a leftover—, and the Game Over's is at 100.
         asks.remove("(off)");
-        let of = |tempos: &[i64]| tempos.iter().copied().collect::<BTreeSet<_>>();
+        let of = |ats: &[(i64, i64)]| -> BTreeSet<crate::tracks::At> {
+            let at = |&(tempo, balance)| crate::tracks::At { balance, tempo };
+            ats.iter().map(at).collect()
+        };
         assert_eq!(
             asks,
             [
-                ("map", of(&[60, 130])),
-                ("over", of(&[100])),
-                ("system", of(&[70])),
-                ("title", of(&[80])),
-                ("tree", of(&[120])),
-                ("troop", of(&[100])),
+                ("map", of(&[(60, 40), (130, 50)])),
+                ("over", of(&[(100, 50)])),
+                ("system", of(&[(70, 50)])),
+                ("title", of(&[(80, 50)])),
+                ("tree", of(&[(120, 50)])),
+                ("troop", of(&[(100, 50)])),
             ]
             .map(|(song, asked)| (song.to_string(), asked))
             .into()

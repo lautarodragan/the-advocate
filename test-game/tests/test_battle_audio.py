@@ -161,7 +161,7 @@ def test_a_change_system_bgm_gives_the_battle_its_song(core):
     assert sess.word("song_current") == song
     assert not sess.byte("music_off")
     level = sess.console.ram(in_the_wram(sess.symbol("BGM_NOW")), 2)
-    assert tuple(level) == (82, 82), "the song is not at 80: %s" % level
+    assert tuple(level) == (82, 50), "the song is not at 80: %s" % level
     missing = sorted(set(song_samples(sess, song)) - samples_in_aram(sess))
     assert not missing, "the battle's song sounds without samples %s" % missing
     _, effects = package_samples(sess, sess.symbol("BA_PACKAGE"))

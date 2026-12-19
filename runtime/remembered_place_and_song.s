@@ -146,9 +146,9 @@ read:
 ; no longer decided here: it is `music_play`, the same as any `PlayBGM`. It
 ; is exactly the game's case: the droid tutorial memorizes the song it
 ; arrived with and puts it on when leaving, and in between it does not
-; change. With nothing memorized ($FF) it does nothing,
-; where RM2k would silence the music; no page in the game plays a memorized
-; song without having memorized it earlier in the same page.
+; change. With `(OFF)` memorized, or nothing yet —both are $FF—, it silences
+; the music, as RPG_RT does: until 2026-12-19 it did nothing, and what was on
+; went on. A song a `FadeOutBGM` cut is memorized: see `song_named`.
 .proc remembered_song
 .a8
 .i16
@@ -156,13 +156,7 @@ read:
     iny
     cmp #0                      ; explicit: so it is written down what is being tested
     bne put
-    lda song_current + 1
-    beq remember
-    lda #$FF                    ; none is playing
-    bra record
-remember:
-    lda song_current
-record:
+    jsl f:song_named
     sta f:REMEMBERED_SONG
     rep #$20                    ; and its level, which RM2k memorizes with it
 .a16
@@ -185,10 +179,14 @@ put:
 .a8
     lda f:REMEMBERED_SONG
     cmp #SONG_TOTAL
-    bcs nothing                 ; none, or one the cartridge does not carry
+    bcs off                     ; `(OFF)`
     sec                         ; put it on: `music_play` decides if it goes on
     rtl
-nothing:
+off:
+    phy                         ; where the bytecode goes on
+    lda #$FF
+    jsl f:ba_t_play             ; `battle_bgm`: the silence of `BgmStop`
+    ply
     clc
     rtl
 

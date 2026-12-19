@@ -265,6 +265,8 @@ ba_t_page:
 ; not leave the battle song playing: until 2026-12-17 its track went on.
 ; `test_battle_silence.py` in the test game.
 ;
+; And it is RM2k's `BgmStop`, so `song_current` says `(OFF)` from then on.
+;
 ; `mute` is the SPC700's half alone, for `battle_audio_load`: its samples are
 ; about to be evicted, and a track needs none. **The track is not stopped
 ; there**: a battle whose song is the map's lets it go on, as `BgmPlay` does,
@@ -277,6 +279,10 @@ ba_t_page:
     jmp music_play              ; the victory's, if it is the battle's, goes on
 silence:
     jsr msu_stop
+    jsr mute
+    lda #$FF
+    sta song_current + 1        ; once `irq_music` no longer reads it
+    rts
 mute:
     php
     sei

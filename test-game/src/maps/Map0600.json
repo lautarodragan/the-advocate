@@ -1,0 +1,104 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Conductor",
+      "x": 10,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowChoice", "string": "Play/Fade/Stop/Another", "parameters": [5]},
+            {"code": "ShowChoiceOption", "string": "Play", "parameters": [0]},
+            {"code": "PlayBGM", "parameters": [0, 70, 100, 50], "string": "Estro4-2", "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "Fade", "parameters": [1]},
+            {"code": "FadeOutBGM", "parameters": [500], "indent": 1},
+            {"code": "Wait", "parameters": [10], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "Stop", "parameters": [2]},
+            {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "(OFF)", "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "Another", "parameters": [3]},
+            {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Rv540-1", "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceEnd"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Prompter",
+      "x": 9,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowChoice", "string": "Remember/Recall/Sleep on it", "parameters": [5]},
+            {"code": "ShowChoiceOption", "string": "Remember", "parameters": [0]},
+            {"code": "MemorizeBGM", "parameters": [], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "Recall", "parameters": [1]},
+            {"code": "PlayMemorizedBGM", "parameters": [], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "Sleep on it", "parameters": [2]},
+            {"code": "ChangeGold", "parameters": [0, 0, 1], "indent": 1},
+            {"code": "ShowInn", "string": "", "parameters": [0, 1, 0], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceEnd"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Pest",
+      "x": 11,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "Encore! Encore!"},
+            {"code": "ChangePartyMembers", "parameters": [0, 0, 7]},
+            {"code": "EnemyEncounter", "string": "", "parameters": [0, 10, 0, 0, 0, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Save Point",
+      "x": 10,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "OpenSaveMenu"}
+          ]
+        }
+      ]
+    }
+  ]
+}
