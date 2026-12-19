@@ -15,7 +15,8 @@
 //! objects, or one that goes with the map and covers the whole screen.
 //! What fits is what it draws over its transparent colour, not its file:
 //! a file of the whole screen with a silhouette in it is a small one (see
-//! `sparse`).
+//! `sparse`), and one with a title in it is too if its map loses nothing for
+//! it (see [`over_map`]).
 //! They are the cartridge's, not each map's: the same picture on two maps
 //! is one layer.
 //!
@@ -373,7 +374,7 @@ fn on_console(path: &Path, key: &Key, for_console: bool) -> Result<(i64, i64)> {
 /// objects, and either with the screen or covering it whole; or cropped,
 /// which is the screen.
 fn is_big(path: &Path, key: &Key, cropped: &Cropped) -> Result<bool> {
-    if key.by_variable || key.with_map {
+    if key.by_variable || key.with_map || key.over_map {
         return Ok(false);
     }
     let name = key.name.as_str();
@@ -406,6 +407,22 @@ pub fn draws_little(path: &Path, key: &Key) -> Result<bool> {
 /// small ones they took 35 KB of `picture_data`'s 64, and the maps' sprite
 /// tiles, for what RM2k shows over a screen faded to black anyway.
 pub const SPARSE_OBJECTS: usize = 16;
+/// And how many one that RM2k shows over the map may be cut into where it
+/// falls best —[`grids`]—, if the map loses nothing for it, which Wally says:
+/// see [`over_map`]. A quarter of the 128.
+///
+/// Cut from its corner, how many a title takes is where it falls on the
+/// grid of blocks as much as its size: of the five of Desert Nightmare's
+/// intro, map 9, of a line or two each, three took 6, 6 and 16 and went
+/// over the road, and the other two 23 and 31, and covered it with black
+/// (taro, 2026-12-18). Where they fall best those two take 8 and 5.
+pub const OVER_MAP_OBJECTS: usize = 32;
+/// And how many all the numbers that show the same one may take together:
+/// copies share their tiles, not their objects. Three quarters of the 128,
+/// and the rest for the characters. Desert Nightmare's titles leave with
+/// three copies of themselves and the last one with six; its game over,
+/// `GO_Text`, comes in as eight, and stays in the background layer.
+pub const COPIES_OBJECTS: usize = 96;
 
 /// Whether a picture bigger than [`HEIGHT_MAX`] draws, over its transparent
 /// colour, so little that it is cut into no more than [`SPARSE_OBJECTS`]
@@ -425,8 +442,15 @@ pub const SPARSE_OBJECTS: usize = 16;
 /// the limit at its zoom, before the console's scale—, so that a photograph
 /// is not converted for it; the conversion says it exactly.
 fn sparse(path: &Path, key: &Key, for_console: bool) -> Result<bool> {
+    Ok(within_reach(path, key, for_console)?.is_some_and(|info| sparse_info(&info)))
+}
+
+/// The picture at `path` converted, if over its transparent colour it draws
+/// no more than the objects reach: [`sparse`]'s and [`over_map`]'s first
+/// question.
+fn within_reach(path: &Path, key: &Key, for_console: bool) -> Result<Option<Converted>> {
     if !key.transparent_color {
-        return Ok(false);
+        return Ok(None);
     }
     let (dw, dh) = crate::map_pictures::drawn(path)?;
     let (dw, dh) = (
@@ -434,29 +458,79 @@ fn sparse(path: &Path, key: &Key, for_console: bool) -> Result<bool> {
         zoomed(dh as i64, i64::from(key.zoom)),
     );
     if dw == 0 || dw > 2 * WIDTH_MAX || dh > 2 * HEIGHT_MAX {
-        return Ok(false);
+        return Ok(None);
     }
     let info = convert(path, key, for_console)?;
     // What it draws within an object's reach from its corner: one that goes
     // with the map is not scaled, and its file is wider than the objects
     // take —Desert Nightmare's warehouse, map 21, drops a 6x7 shadow at the
     // 204th pixel of a 320x240 file—.
-    if !part_fits(&info) {
-        return Ok(false);
+    Ok(part_fits(&info).then_some(info))
+}
+
+/// The pictures of `keys` that go in the background layer, hiding the map,
+/// and that draw little enough to go over it instead if the map has room to
+/// spare: the ones [`grids`] cuts, each with its `over_map` on. Not the ones the layer draws as RM2k does: `black`'s, over a black
+/// screen —[`over_black`], [`over_a_black_picture`]—, where its fade is exact; nor, on a map with
+/// `panorama`, the ones `still` over it, which carry it with them
+/// —[`still_over`]—.
+pub fn over_map(
+    game_dir: &Path,
+    keys: &[Key],
+    cropped: &Cropped,
+    black: &BTreeSet<(i64, String)>,
+    still: Option<&BTreeSet<(i64, String)>>,
+) -> Result<Vec<Key>> {
+    let mut out = Vec::new();
+    for key in keys {
+        let Some(path) = file_of(game_dir, key) else {
+            continue;
+        };
+        if shown_in(key, black)
+            || still.is_some_and(|s| shown_in(key, s))
+            || !is_big(&path, key, cropped)?
+        {
+            continue;
+        }
+        // A cropped one is the whole screen.
+        if cropped.of(&key.name).is_some() {
+            continue;
+        }
+        let Some(info) = within_reach(&path, key, cropped.for_console(&key.name))? else {
+            continue;
+        };
+        let copies: BTreeSet<i32> = keys
+            .iter()
+            .filter(|k| same_drawing(k, key))
+            .map(|k| k.number)
+            .collect();
+        if !grids(&info, copies.len()).is_empty() {
+            out.push(Key {
+                over_map: true,
+                ..key.clone()
+            });
+        }
     }
-    Ok(sparse_info(&info))
+    Ok(out)
+}
+
+/// Whether two keys show the same file cut the same.
+fn same_drawing(a: &Key, b: &Key) -> bool {
+    a.name.eq_ignore_ascii_case(&b.name)
+        && (a.zoom, a.transparent_color, a.map_fixed) == (b.zoom, b.transparent_color, b.map_fixed)
+        && a.path == b.path
 }
 
 /// Whether the objects take a picture that is not a big one: a part, or
 /// one small by what it draws —[`sparse`]—, by what it draws; the rest, by
 /// their size.
 fn takes(info: &Converted, key: &Key) -> bool {
-    fits(info) || part_fits(info) && (key.with_map || sparse_info(info))
+    fits(info) || part_fits(info) && (key.with_map || key.over_map || sparse_info(info))
 }
 
 /// [`sparse`]'s count, on the picture converted.
 fn sparse_info(info: &Converted) -> bool {
-    let objects = Bank::default().cut(info).len();
+    let objects = Bank::default().cut(info, FROM_ITS_CORNER).len();
     0 < objects && objects <= SPARSE_OBJECTS
 }
 
@@ -1224,6 +1298,71 @@ pub fn over_black(map: &GameMap) -> BTreeSet<(i64, String)> {
     out
 }
 
+/// The pictures `map`'s pages show **over a black picture** of the whole
+/// screen, as [`over_black`] answers the ones over a black tint: a
+/// `ShowPicture` with one up under a lower number in its page, opaque or on
+/// its way to it. In the background layer, over black too, its fade is
+/// exact, and in the objects it would be two jumps: Desert Nightmare's
+/// "Once upon a time", `Introtext` on map 6, and its game over, which it
+/// shows as RM2k does over `Schwarz`.
+pub fn over_a_black_picture(game_dir: &Path, map: &GameMap) -> Result<BTreeSet<(i64, String)>> {
+    let mut black: HashMap<(String, bool), bool> = HashMap::new();
+    let mut out = BTreeSet::new();
+    for page in map.events.iter().flat_map(|e| &e.pages) {
+        // The black ones up, and whether each is, or will be, opaque.
+        let mut up: BTreeMap<i32, bool> = BTreeMap::new();
+        for c in &page.commands {
+            let p = &c.parameters;
+            match c.code {
+                SHOW_PICTURE if p.len() >= 8 => {
+                    let name = c.string.to_lowercase();
+                    if p[1] == 0 && p[4] == 0 && up.range(..p[0]).any(|(_, &opaque)| opaque) {
+                        out.insert((i64::from(p[0]), name.clone()));
+                    }
+                    let file = (name, p[7] != 0);
+                    if !black.contains_key(&file) {
+                        let is = match path_of(game_dir, &c.string) {
+                            Some(path) => covers_in_black(&path, file.1)?,
+                            None => false,
+                        };
+                        black.insert(file.clone(), is);
+                    }
+                    up.remove(&p[0]);
+                    if black[&file] {
+                        up.insert(p[0], p[6] == 0);
+                    }
+                }
+                MOVE_PICTURE if p.len() >= 7 => {
+                    if let Some(opaque) = up.get_mut(&p[0]) {
+                        *opaque = p[6] == 0;
+                    }
+                }
+                ERASE_PICTURE if !p.is_empty() => {
+                    up.remove(&p[0]);
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Whether the picture at `path` is RM2k's whole screen or more, all black
+/// and with nothing transparent, shown with its colour key if `keyed`.
+fn covers_in_black(path: &Path, keyed: bool) -> Result<bool> {
+    let (w, h) = png_size(path)?;
+    if w < RM_WIDTH || h < RM_HEIGHT {
+        return Ok(false);
+    }
+    let art = if keyed {
+        rm2k_render::picture::read_rm2k(path)
+    } else {
+        rm2k_render::picture::read_unkeyed(path)
+    }
+    .map_err(|e| crate::fail::Stop::new(format!("{}: {e}", path.display())))?;
+    Ok(art.rgba.chunks(4).all(|px| px == [0, 0, 0, 255]))
+}
+
 /// Whether the key, as the scan answers it, is one of `shown`'s, as
 /// [`over_black`] and [`still_over`] answer them: placed by a constant and
 /// with the screen.
@@ -1524,7 +1663,9 @@ pub const THIN_ROWS: usize = 2;
 
 /// Whether a block whose cells `drawn` —0 to 15, row by row— are drawn
 /// goes as 8x8 objects: see [`SMALL_CELLS`] and [`THIN_CELLS`].
-fn as_cells(drawn: &[usize]) -> bool {
+///
+/// `small` is [`SMALL_CELLS`], or more: see [`Grid`].
+fn as_cells(drawn: &[usize], small: usize) -> bool {
     let side = OBJ_SIDE as usize;
     let mut rows: BTreeMap<usize, usize> = BTreeMap::new();
     for &k in drawn {
@@ -1537,7 +1678,7 @@ fn as_cells(drawn: &[usize]) -> bool {
             .max()
             .zip(rows.keys().min())
             .is_some_and(|(a, b)| a - b == 1);
-    drawn.len() <= SMALL_CELLS || (drawn.len() <= THIN_CELLS && rows.len() <= THIN_ROWS && !band)
+    drawn.len() <= small || (drawn.len() <= THIN_CELLS && rows.len() <= THIN_ROWS && !band)
 }
 /// In an object's tile word, the bit that says it is an 8x8 object: the
 /// tile is the word's low nine bits, from the pictures' base. `PIC_SMALL`
@@ -1599,6 +1740,8 @@ struct Shown {
     palette: usize,
     name: String,
     info: Converted,
+    /// Where its grid of blocks starts: see [`fit_grids`].
+    grid: Grid,
     /// As a band of BG2, its first row on the screen and how many: see
     /// [`BAND_SLIVERS`]. None as objects.
     band: Option<[i64; 2]>,
@@ -1783,6 +1926,200 @@ fn cell_at(info: &Converted, x: i64, y: i64) -> Vec<i64> {
     cell
 }
 
+/// [`cell_at`], with nothing from `end` on.
+fn cell_within(info: &Converted, x: i64, y: i64, end: (i64, i64)) -> Vec<i64> {
+    let mut cell = cell_at(info, x, y);
+    for (k, v) in cell.iter_mut().enumerate() {
+        let k = k as i64;
+        if x + k % 8 >= end.0 || y + k / 8 >= end.1 {
+            *v = 0;
+        }
+    }
+    cell
+}
+
+/// The grid of blocks a picture is cut on: where it starts from its
+/// corner, and the most cells a block of any shape draws and still goes as
+/// cells, as in [`SMALL_CELLS`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Grid {
+    x: i64,
+    y: i64,
+    small: usize,
+}
+
+/// The grid of every picture, but for the ones [`fit_grids`] cuts.
+const FROM_ITS_CORNER: Grid = Grid {
+    x: 0,
+    y: 0,
+    small: SMALL_CELLS,
+};
+
+/// The grids a picture that could go over its map could be cut on: the ones
+/// that make up to [`OVER_MAP_OBJECTS`] of it, whose `copies` —how many
+/// numbers show it— take no more than [`COPIES_OBJECTS`], and with no more
+/// slivers on any line than cut from its corner. With the objects counted,
+/// a block goes as cells up to half of it, which is half its tiles. Of the
+/// ones with as many blocks, the one with the fewest cells; and none with
+/// more blocks and no fewer cells than another. [`fit_grids`] chooses among
+/// them. None if no grid is so.
+fn grids(info: &Converted, copies: usize) -> Vec<Grid> {
+    let most = OVER_MAP_OBJECTS.min(COPIES_OBJECTS / copies.max(1));
+    let inked: Vec<(i64, i64)> = info
+        .indices
+        .iter()
+        .enumerate()
+        .flat_map(|(y, row)| {
+            row.iter()
+                .enumerate()
+                .filter(|(_, &v)| v != 0)
+                .map(move |(x, _)| (x as i64, y as i64))
+        })
+        .collect();
+    let slivers = count(info, &inked, FROM_ITS_CORNER).slivers;
+    let mut by_blocks: BTreeMap<usize, (Count, Grid)> = BTreeMap::new();
+    for y in 1 - OBJ..=0 {
+        for x in 1 - OBJ..=0 {
+            let grid = Grid {
+                x,
+                y,
+                small: (OBJ_SIDE * OBJ_SIDE / 2) as usize,
+            };
+            let c = count(info, &inked, grid);
+            if c.blocks + c.cells > most || c.slivers > slivers {
+                continue;
+            }
+            let better = by_blocks
+                .get(&c.blocks)
+                .is_none_or(|(b, _)| (c.cells, c.slivers) < (b.cells, b.slivers));
+            if better {
+                by_blocks.insert(c.blocks, (c, grid));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let mut fewest = usize::MAX;
+    for (c, grid) in by_blocks.into_values() {
+        if c.cells < fewest {
+            fewest = c.cells;
+            out.push(grid);
+        }
+    }
+    out
+}
+
+/// The grid each of a map's drawings is cut on, out of its own —[`grids`]—:
+/// the ones that take the fewest tiles together, as [`Bank::tiles`] lays
+/// them out, and of those the fewest objects. From each one's fewest
+/// blocks, one drawing changed at a time while that helps: the blocks go
+/// four to a row of the name grid and the cells fill what the last row
+/// leaves, so what one saves depends on the others. One with no grids goes
+/// [`FROM_ITS_CORNER`].
+///
+/// Only for a map with a picture of [`over_map`]'s, whose pictures all go
+/// so: every other one is cut from its corner, as always. Desert
+/// Nightmare's map 9 has 320 sprite tiles for its five titles, which cut
+/// from their corners take 384.
+fn fit_grids(drawings: &[(&Converted, Vec<Grid>)]) -> Vec<Grid> {
+    // Each drawing's cuts, its pieces numbered for all of them.
+    let mut bank = Bank::default();
+    let cuts: Vec<Vec<(Grid, Vec<Piece>)>> = drawings
+        .iter()
+        .map(|(info, grids)| {
+            let grids = match grids.as_slice() {
+                [] => &[FROM_ITS_CORNER],
+                some => some,
+            };
+            grids
+                .iter()
+                .map(|&g| (g, bank.cut(info, g).into_iter().map(|c| c.2).collect()))
+                .collect()
+        })
+        .collect();
+    let cost = |chosen: &[usize]| {
+        let pieces = || cuts.iter().zip(chosen).flat_map(|(c, &k)| &c[k].1);
+        let distinct = |of: fn(&Piece) -> Option<usize>| -> usize {
+            pieces().filter_map(of).collect::<BTreeSet<usize>>().len()
+        };
+        let blocks = distinct(|p| match p {
+            Piece::Block(b) => Some(*b),
+            Piece::Cell(_) => None,
+        });
+        let cells = distinct(|p| match p {
+            Piece::Cell(c) => Some(*c),
+            Piece::Block(_) => None,
+        });
+        let rows = blocks.div_ceil(4) * BLOCK_ROW as usize;
+        let free = rows - (OBJ_SIDE * OBJ_SIDE) as usize * blocks;
+        (rows + cells.saturating_sub(free), pieces().count())
+    };
+    let mut chosen = vec![0; cuts.len()];
+    loop {
+        let mut best = (cost(&chosen), None);
+        for (n, c) in cuts.iter().enumerate() {
+            for k in 0..c.len() {
+                let mut other = chosen.clone();
+                other[n] = k;
+                let cost = cost(&other);
+                if cost < best.0 {
+                    best = (cost, Some(other));
+                }
+            }
+        }
+        match best.1 {
+            Some(other) => chosen = other,
+            None => break,
+        }
+    }
+    cuts.iter().zip(chosen).map(|(c, k)| c[k].0).collect()
+}
+
+/// What [`Bank::cut`] makes of a picture, counted without its pixels.
+struct Count {
+    blocks: usize,
+    cells: usize,
+    /// On its busiest line: [`widest`].
+    slivers: i64,
+}
+
+/// [`Bank::cut`]'s objects for a picture that draws at `inked`, with its
+/// grid of blocks from `grid`.
+fn count(info: &Converted, inked: &[(i64, i64)], grid: Grid) -> Count {
+    let side = OBJ_SIDE as usize;
+    let columns = ((info.width - grid.x) as usize).div_ceil(8 * side);
+    let rows = ((info.height - grid.y) as usize).div_ceil(8 * side);
+    // Each block's drawn cells, a bit each.
+    let mut blocks = vec![0u16; columns * rows];
+    for &(x, y) in inked {
+        let (x, y) = ((x - grid.x) as usize / 8, (y - grid.y) as usize / 8);
+        blocks[y / side * columns + x / side] |= 1 << (y % side * side + x % side);
+    }
+    let mut out = Count {
+        blocks: 0,
+        cells: 0,
+        slivers: 0,
+    };
+    for row in blocks.chunks(columns) {
+        let mut lines = vec![0i64; side];
+        for &bits in row {
+            let drawn: Vec<usize> = (0..side * side).filter(|k| bits & (1 << k) != 0).collect();
+            if as_cells(&drawn, grid.small) {
+                out.cells += drawn.len();
+                for k in drawn {
+                    lines[k / side] += 1;
+                }
+            } else {
+                out.blocks += 1;
+                for line in &mut lines {
+                    *line += OBJ_SIDE;
+                }
+            }
+        }
+        out.slivers = out.slivers.max(lines.into_iter().max().unwrap_or(0));
+    }
+    out
+}
+
 /// A piece of a picture: a 32x32 object, one of the map's distinct blocks
 /// of sixteen cells, or an 8x8 one, one of its distinct cells.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1805,19 +2142,39 @@ impl Bank {
     /// what has nothing drawn: `(dx, dy, piece)`. A block with
     /// [`SMALL_CELLS`] cells drawn or fewer goes as those cells, and so does
     /// a thin one: see [`THIN_CELLS`].
-    fn cut(&mut self, info: &Converted) -> Vec<(i64, i64, Piece)> {
+    ///
+    /// The grid of blocks starts at `grid`, [`FROM_ITS_CORNER`] or where
+    /// [`fit_grids`] says, up to a block before the picture's corner. A piece
+    /// cannot: its place from the corner is a byte, `picture_data`'s dx and
+    /// dy. So one that starts before it is drawn at it, with the pixels it
+    /// had there and nothing of the next piece's, which it then overlaps
+    /// with transparent ones.
+    fn cut(&mut self, info: &Converted, grid: Grid) -> Vec<(i64, i64, Piece)> {
         let mut out = Vec::new();
-        let mut oy = 0;
+        let mut oy = grid.y;
         while oy < info.height {
-            let mut ox = 0;
+            let mut ox = grid.x;
             while ox < info.width {
+                // What the block draws, and its cells: of the block moved to
+                // the corner, if it starts before it.
                 let cells: Vec<Vec<i64>> = (0..OBJ_SIDE * OBJ_SIDE)
                     .map(|k| cell_at(info, ox + (k % OBJ_SIDE) * 8, oy + (k / OBJ_SIDE) * 8))
                     .collect();
                 let drawn: Vec<usize> = (0..cells.len())
                     .filter(|&k| cells[k].iter().any(|&v| v != 0))
                     .collect();
-                if !as_cells(&drawn) {
+                let (bx, by) = (ox.max(0), oy.max(0));
+                if !as_cells(&drawn, grid.small) {
+                    let cells = if (bx, by) == (ox, oy) {
+                        cells
+                    } else {
+                        (0..OBJ_SIDE * OBJ_SIDE)
+                            .map(|k| {
+                                let (x, y) = (bx + (k % OBJ_SIDE) * 8, by + (k / OBJ_SIDE) * 8);
+                                cell_within(info, x, y, (ox + OBJ, oy + OBJ))
+                            })
+                            .collect()
+                    };
                     let at = self
                         .blocks
                         .iter()
@@ -1826,23 +2183,26 @@ impl Bank {
                             self.blocks.push(cells.clone());
                             self.blocks.len() - 1
                         });
-                    out.push((ox, oy, Piece::Block(at)));
+                    out.push((bx, by, Piece::Block(at)));
                 } else {
                     for k in drawn {
+                        let i = k as i64;
+                        let (x, y) = (ox + (i % OBJ_SIDE) * 8, oy + (i / OBJ_SIDE) * 8);
+                        let (cx, cy) = (x.max(0), y.max(0));
+                        let cell = if (cx, cy) == (x, y) {
+                            cells[k].clone()
+                        } else {
+                            cell_within(info, cx, cy, (x + 8, y + 8))
+                        };
                         let at = self
                             .cells
                             .iter()
-                            .position(|c| *c == cells[k])
+                            .position(|c| *c == cell)
                             .unwrap_or_else(|| {
-                                self.cells.push(cells[k].clone());
+                                self.cells.push(cell);
                                 self.cells.len() - 1
                             });
-                        let k = k as i64;
-                        out.push((
-                            ox + (k % OBJ_SIDE) * 8,
-                            oy + (k / OBJ_SIDE) * 8,
-                            Piece::Cell(at),
-                        ));
+                        out.push((cx, cy, Piece::Cell(at)));
                     }
                 }
                 ox += OBJ;
@@ -2251,6 +2611,7 @@ pub fn for_map(
         cropped,
         bands,
         true,
+        false,
     )
 }
 
@@ -2293,10 +2654,54 @@ pub fn bands_alone(
         cropped,
         bands,
         false,
+        false,
     )
 }
 
-/// [`for_map`], saying in the log how each picture goes if `log`.
+/// [`for_map`] for a map's pictures with the ones that could go over it,
+/// [`over_map`]'s: the log says how those go, and [`for_map`] the rest.
+pub fn for_map_over(
+    game_dir: &Path,
+    keys: &[Key],
+    tinted: &[i64],
+    translucent: &[i64],
+    whose: &str,
+    cropped: &Cropped,
+    bands: Option<&Bands>,
+) -> Result<Option<ForMap>> {
+    let cut = cut_for_map(
+        game_dir,
+        keys,
+        tinted,
+        translucent,
+        whose,
+        cropped,
+        bands,
+        false,
+        true,
+    )?;
+    if let Some(f) = &cut {
+        for (picture, image) in f.table.iter().zip(&f.images) {
+            if picture.key.over_map {
+                outln!(
+                    "  {whose}: the picture {} could go over the map: {} {}",
+                    crate::text::quoted(&picture.key.name),
+                    image.objects.len(),
+                    if image.band.is_some() {
+                        "cells of a band of BG2"
+                    } else {
+                        "objects"
+                    }
+                );
+            }
+        }
+    }
+    Ok(cut)
+}
+
+/// [`for_map`], saying in the log how each picture goes if `log`, and each
+/// one cut where it falls best —[`fit_grids`]— if `fitted`.
+#[allow(clippy::too_many_arguments)]
 fn cut_for_map(
     game_dir: &Path,
     keys: &[Key],
@@ -2306,6 +2711,7 @@ fn cut_for_map(
     cropped: &Cropped,
     bands: Option<&Bands>,
     log: bool,
+    fitted: bool,
 ) -> Result<Option<ForMap>> {
     let mut slots: Vec<i64> = Vec::new();
     let mut shown: Vec<Shown> = Vec::new();
@@ -2364,8 +2770,35 @@ fn cut_for_map(
             palette: 0,
             name: name.to_string(),
             info,
+            grid: FROM_ITS_CORNER,
             band: None,
         });
+    }
+    if fitted {
+        // The same file under several numbers is one drawing, cut once.
+        let mut drawings: Vec<Vec<usize>> = Vec::new();
+        for k in 0..shown.len() {
+            match drawings
+                .iter_mut()
+                .find(|d| same_drawing(&shown[d[0]].key, &shown[k].key))
+            {
+                Some(drawing) => drawing.push(k),
+                None => drawings.push(vec![k]),
+            }
+        }
+        let cuts: Vec<(&Converted, Vec<Grid>)> = drawings
+            .iter()
+            .map(|d| {
+                let numbers: BTreeSet<i64> = d.iter().map(|&k| shown[k].number).collect();
+                let info = &shown[d[0]].info;
+                (info, grids(info, numbers.len()))
+            })
+            .collect();
+        for (drawing, grid) in drawings.iter().zip(fit_grids(&cuts)) {
+            for &k in drawing {
+                shown[k].grid = grid;
+            }
+        }
     }
     if shown.is_empty() {
         return Ok(None);
@@ -2380,7 +2813,7 @@ fn cut_for_map(
     // see [`BAND_SLIVERS`]. Before the palettes are shared: a band's colours
     // go in a background palette of their own, and take no sprite one.
     for s in shown.iter_mut() {
-        let slivers = widest(&Bank::default().cut(&s.info));
+        let slivers = widest(&Bank::default().cut(&s.info, s.grid));
         let band = Bank::default().cut_band(&s.info);
         let rows = band.iter().map(|c| c.1);
         let (top, bottom) = (rows.clone().min().unwrap_or(0), rows.max().unwrap_or(0));
@@ -2412,7 +2845,7 @@ fn cut_for_map(
         .iter()
         .map(|s| match s.band {
             Some(_) => bank.cut_band(&s.info),
-            None => bank.cut(&s.info),
+            None => bank.cut(&s.info, s.grid),
         })
         .collect();
     let cell_tiles = bank.cell_tiles();
@@ -3004,16 +3437,171 @@ mod tests {
         // Cells are numbered row by row, four to a row.
         let row = |r: usize| -> Vec<usize> { (0..4).map(|c| 4 * r + c).collect() };
         // Four or fewer, as always.
-        assert!(as_cells(&[0, 5, 10, 15]));
+        assert!(as_cells(&[0, 5, 10, 15], SMALL_CELLS));
         // A frame's top and bottom edge: rows 0 and 3, eight cells.
-        assert!(as_cells(&[row(0), row(3)].concat()));
+        assert!(as_cells(&[row(0), row(3)].concat(), SMALL_CELLS));
         // A line of text over two rows, not all of them drawn.
-        assert!(as_cells(&[1, 2, 3, 5, 6, 7]));
+        assert!(as_cells(&[1, 2, 3, 5, 6, 7], SMALL_CELLS));
         // Two whole rows side by side: one 32x32 costs the same slivers.
-        assert!(!as_cells(&[row(1), row(2)].concat()));
+        assert!(!as_cells(&[row(1), row(2)].concat(), SMALL_CELLS));
         // Three rows, or more than eight cells: a block.
-        assert!(!as_cells(&[0, 4, 8, 12, 1]));
-        assert!(!as_cells(&[row(0), row(3), vec![5]].concat()));
+        assert!(!as_cells(&[0, 4, 8, 12, 1], SMALL_CELLS));
+        assert!(!as_cells(&[row(0), row(3), vec![5]].concat(), SMALL_CELLS));
+    }
+
+    #[test]
+    fn a_title_is_cut_where_it_falls_best_and_draws_the_same() {
+        // A line of text 100 wide and 20 tall at (14, 23): from its corner
+        // it takes both sides of a row of blocks, thin ones that go as
+        // cells, and where it falls best four blocks.
+        let inked: Vec<(usize, usize, i64)> = (14..114)
+            .flat_map(|x| (23..43).map(move |y| (x, y, 1 + ((x * 7 + y * 3) % 5) as i64)))
+            .collect();
+        let info = info(256, 224, vec![[0, 0, 0]; 6], &inked);
+        let corner = Bank::default().cut(&info, FROM_ITS_CORNER);
+        assert!(corner.len() > SPARSE_OBJECTS, "{} objects", corner.len());
+        let found = grids(&info, 1);
+        let grid = fit_grids(&[(&info, found.clone())])[0];
+        assert!(found.contains(&grid));
+        let mut bank = Bank::default();
+        let cut = bank.cut(&info, grid);
+        assert!(cut.len() < corner.len());
+        assert!(widest(&cut) <= widest(&corner));
+        // Every piece within the corner, and all of them the picture, each
+        // pixel drawn by one alone.
+        let mut drawn: Vec<(usize, usize, i64)> = Vec::new();
+        for &(dx, dy, piece) in &cut {
+            assert!(dx >= 0 && dy >= 0);
+            let cells = match piece {
+                Piece::Block(b) => bank.blocks[b].clone(),
+                Piece::Cell(c) => vec![bank.cells[c].clone()],
+            };
+            for (k, cell) in cells.iter().enumerate() {
+                let k = k as i64;
+                for (n, &v) in cell.iter().enumerate().filter(|(_, &v)| v != 0) {
+                    let n = n as i64;
+                    let x = dx + k % OBJ_SIDE * 8 + n % 8;
+                    let y = dy + k / OBJ_SIDE * 8 + n / 8;
+                    drawn.push((x as usize, y as usize, v));
+                }
+            }
+        }
+        drawn.sort_unstable();
+        let mut all = inked;
+        all.sort_unstable();
+        assert_eq!(drawn, all);
+        // Copies share their tiles and not their objects: as many as fit
+        // the console's leave none for the rest.
+        assert!(grids(&info, COPIES_OBJECTS).is_empty());
+    }
+
+    #[test]
+    fn a_picture_over_a_black_one_is_not_over_the_map() {
+        use crate::game::{Command, Event, Page};
+        let command = |code: i32, parameters: &[i32], name: &str| Command {
+            code,
+            indent: 0,
+            string: name.to_string(),
+            parameters: parameters.to_vec(),
+        };
+        let dir = std::env::temp_dir().join(format!("over-black-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("Picture")).unwrap();
+        for (name, color) in [("Black", [0, 0, 0, 255]), ("Photo", [9, 0, 0, 255])] {
+            let art = rm2k_render::Picture::filled(320, 240, color);
+            rm2k_render::picture::write_png(&dir.join(format!("Picture/{name}.png")), &art)
+                .unwrap();
+        }
+        let show = |n: i32, name: &str, transparency: i32| {
+            command(
+                SHOW_PICTURE,
+                &[
+                    n,
+                    0,
+                    160,
+                    120,
+                    0,
+                    100,
+                    transparency,
+                    0,
+                    100,
+                    100,
+                    100,
+                    100,
+                    0,
+                    0,
+                ],
+                name,
+            )
+        };
+        let fade = |n: i32, transparency: i32| {
+            command(
+                MOVE_PICTURE,
+                &[
+                    n,
+                    0,
+                    160,
+                    120,
+                    0,
+                    100,
+                    transparency,
+                    0,
+                    100,
+                    100,
+                    100,
+                    100,
+                    0,
+                    0,
+                    10,
+                    1,
+                ],
+                "",
+            )
+        };
+        let commands = vec![
+            show(1, "Photo", 0),
+            show(3, "OverThePhoto", 0),
+            show(2, "Black", 100),
+            show(4, "Before", 0),
+            fade(2, 0),
+            show(1, "Under", 0),
+            show(4, "Over", 100),
+            fade(2, 100),
+            show(4, "After", 0),
+            show(2, "Black", 0),
+            command(ERASE_PICTURE, &[2], ""),
+            show(4, "Erased", 0),
+        ];
+        let map = GameMap {
+            id: 6,
+            chipset_id: 1,
+            width: 20,
+            height: 15,
+            scroll_type: 0,
+            twins: Vec::new(),
+            events: vec![Event {
+                id: 1,
+                x: 0,
+                y: 0,
+                pages: vec![Page {
+                    id: 1,
+                    character_name: String::new(),
+                    dump_name: String::new(),
+                    character_index: 0,
+                    direction: 2,
+                    pattern: 1,
+                    layer: 0,
+                    animation_type: 0,
+                    translucent: false,
+                    trigger: 0,
+                    commands,
+                    switches_on: Vec::new(),
+                    switches_off: Vec::new(),
+                }],
+            }],
+        };
+        let over = over_a_black_picture(&dir, &map).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(over, BTreeSet::from([(4, "over".to_string())]));
     }
 
     #[test]
@@ -3248,11 +3836,11 @@ mod tests {
             .collect();
         let full = info(32, 32, vec![[0, 0, 0]], &full);
         let mut bank = Bank::default();
-        let cut = bank.cut(&sparse);
+        let cut = bank.cut(&sparse, FROM_ITS_CORNER);
         assert_eq!(cut, [(0, 0, Piece::Cell(0)), (32, 0, Piece::Cell(1))]);
-        assert_eq!(bank.cut(&full), [(0, 0, Piece::Block(0))]);
+        assert_eq!(bank.cut(&full, FROM_ITS_CORNER), [(0, 0, Piece::Block(0))]);
         // The same picture again takes no tiles of its own.
-        assert_eq!(bank.cut(&sparse), cut);
+        assert_eq!(bank.cut(&sparse, FROM_ITS_CORNER), cut);
         assert_eq!((bank.blocks.len(), bank.cells.len()), (1, 2));
         // The two cells go right of the block, in its row of the grid; the
         // block reserves its whole row of blocks.
@@ -3404,6 +3992,7 @@ mod tests {
             palette: 0,
             name: String::new(),
             info: info(8, 8, palette, &[(0, 0, 1), (1, 0, 2)]),
+            grid: FROM_ITS_CORNER,
             band: None,
         };
         let fifteen = || (0..15).map(|k| [k, 0, 0]).collect::<Vec<_>>();

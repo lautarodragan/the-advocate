@@ -496,6 +496,12 @@ to = [383, 10, 7, 3]
 [[guide.map]]
 label = "Stand"
 to = [384, 10, 7, 3]
+[[guide.map]]
+label = "Marquee"
+to = [420, 10, 12, 3]
+[[guide.map]]
+label = "Playhouse"
+to = [421, 10, 12, 3]
 # Its page calls common events that show pictures, which on the meadow
 # would take the tester's room for its own.
 [[guide.map]]
