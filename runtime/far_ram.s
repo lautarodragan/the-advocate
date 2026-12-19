@@ -927,8 +927,9 @@ FAR_VRAM_MAP: .res 2
 ;   MUS_WAIT   word: how many frames until the stream is read
 ;   MUS_KON      the voices that got a note in the frame being read
 ;   MUS_PLAYING  the ones keyed on when the previous one closed: released on opening
-;   MUS_BASE     word: where the sounds the notes name start in `music_sounds`:
-;                the song's, plus its `OP_SOUND_PAGE`'s
+;   MUS_BASE     word: where the sounds the notes name start in the three tables of
+;                sounds, `music_pitches` and the two after it: the song's,
+;                plus its `OP_SOUND_PAGE`'s
 ;   MUS_VIEWS   the voices that have had a note since the song started
 ;   MUS_GAINS    the ones that have already received a GAIN
 ;   MUS_BIT      the voice bit of the event being read
