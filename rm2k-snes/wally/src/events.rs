@@ -212,6 +212,12 @@ fn continuous(page: &Page) -> bool {
     matches!(page.animation, 1 | 3)
 }
 
+/// RM2k's `animation_type` 2 to 4, the two "Fixed Dir" and "Fixed Graphic": a
+/// page that always faces its own way.
+fn fixes_direction(page: &Page) -> bool {
+    matches!(page.animation, 2..=4)
+}
+
 /// The events that are drawn, with their pose and whether they block.
 ///
 /// Every event with a graphic on **some** page gets in, even if the page
@@ -341,6 +347,29 @@ pub fn follow_steps(npcs: &mut [Npc], events: &[Event], walks: impl Fn(usize, us
             .unwrap_or(0);
         npc.animates &= !walks(npc.event, start);
         npc.changes |= npc.steps_change() && supported(event);
+    }
+}
+
+/// Who is `turned` —by a route, by the hero it talks to or by spinning— and
+/// has pages that fix the direction and others that do not follows its pages
+/// too, though they all draw the same: RM2k's `SetupFromPage` turns whoever
+/// gets a page that fixes it to the direction of that page, and the console
+/// takes that from what the page draws, `page_pose_into_slot`. Until
+/// 2026-12-19 it stayed as it was. Who nothing turns already faces there, and
+/// its row is left alone: following costs it its place in the background or
+/// a slot it shares.
+pub fn follow_facing(npcs: &mut [Npc], events: &[Event], turned: impl Fn(usize) -> bool) {
+    for npc in npcs {
+        let event = &events[npc.event];
+        let mut fixes = event
+            .pages
+            .iter()
+            .zip(&npc.graphics)
+            .filter(|(_, g)| g.is_some())
+            .map(|(p, _)| fixes_direction(p));
+        let first = fixes.next();
+        let differ = fixes.any(|f| Some(f) != first);
+        npc.changes |= differ && turned(npc.event) && supported(event);
     }
 }
 
@@ -493,6 +522,27 @@ mod tests {
         assert_eq!((row.charset.as_str(), row.index), ("Visitor", 2));
         assert!(!row.visible && row.changes);
         assert_eq!(row.graphics, vec![None, None]);
+    }
+
+    #[test]
+    fn who_is_turned_follows_a_page_that_only_fixes_the_direction() {
+        let fixed = |animation, conditions| Page {
+            animation,
+            ..page("Guard", conditions)
+        };
+        let changes = |animations: [i32; 2], turned: bool| {
+            let pages = vec![
+                fixed(animations[0], vec![]),
+                fixed(animations[1], vec!["switch_a"]),
+            ];
+            let events = [event(1, pages)];
+            let mut npcs = collect_npcs(&events, "tiles", &[0; 10200]);
+            follow_facing(&mut npcs, &events, |_| turned);
+            npcs[0].changes
+        };
+        assert!(changes([0, 2], true) && changes([4, 0], true) && changes([5, 2], true));
+        assert!(!changes([0, 2], false));
+        assert!(!changes([0, 0], true) && !changes([2, 4], true) && !changes([0, 5], true));
     }
 
     #[test]
