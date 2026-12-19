@@ -26,6 +26,18 @@ where they were moved down to: a move gone wrong draws the hero's tiles
 there instead, which the golden would show. That a picture past tile 256
 is drawn too is seen on Desert Nightmare's town map, whose cursor is.
 
+**And that they are moved whole is asked of the VRAM**, on snes9x, which
+shows it: the tiles under the chart are the ones the map had. Until
+2026-12-19 each of the two pieces went down a word late —the PPU gives the
+first word after a new address twice, and nobody threw it away—, so every
+tile had its rows one lower and, on top, the last ones of the tile before:
+the 2 had a dash over it and black specks on its foot. The golden had it
+from its first day, since the digit is ten pixels tall and it was looked at
+whole; it was seen on Unterwegs in Düsterburg's first screen, whose hero
+had a line of dashes every eight on his hair: the task
+`unterwegs-in-dusterburg-the-hero-s-face-is-garbage-on-the-first-screen`
+in the tasks repository.
+
 `small-over-big-after` shows `Parchment` —the same noise over the whole
 screen, more than 768 tiles, a layer that takes the sprites' tiles— as
 picture 1 and then the chart in its place, with the 2: the chart's layer
@@ -36,9 +48,10 @@ then none over the chart, and then none over the chart after the
 parchment.
 """
 
-from rm2k_snes_harness import golden
+from rm2k_snes_harness import core_name, golden
 
 from play import playing
+from text_block import in_the_rom
 
 # The ticks the screen is given to come back on after the load.
 SETTLE = 4
@@ -51,6 +64,8 @@ AROUND = 8
 # Where a layer of 513 to 768 tiles puts them, in VRAM words: BIG_LOW_VRAM
 # in the runtime's big_picture.s.
 LOW_VRAM = 0x1000
+# An object tile's words.
+TILE = 16
 # How long a step of the case is looked for: it waits two seconds.
 STEP = 240
 
@@ -84,6 +99,15 @@ def test_a_small_picture_of_a_higher_number_is_seen_over_a_big_one(core):
     sess.until("the case over", sess.has_control, 600)
 
 
+def map_word(sess, field):
+    """A word of the map's entry in `map_table`."""
+    k = (in_the_rom(sess.symbol("map_table")) + sess.symbol(field)
+         + sess.word("map_current") * sess.symbol("MAP_STRIDE"))
+    with open(sess.cartridge.rom, "rb") as rom:
+        rom.seek(k)
+        return int.from_bytes(rom.read(2), "little")
+
+
 def test_a_small_picture_is_seen_over_a_big_one_of_768_tiles(core):
     sess = playing(core, "small-over-big-768")
     big_up(sess)
@@ -93,7 +117,21 @@ def test_a_small_picture_is_seen_over_a_big_one_of_768_tiles(core):
         "the chart's tiles do not go from word $1000: it is not a layer of "
         "513 to 768 tiles")
     golden("small-over-big-768", sess.image(), core)
+    # bsnes's libretro core does not show its VRAM.
+    if core_name(core) == "snes9x":
+        shift = sess.word("BIG_SHIFT")
+        assert shift, "the meadow's pictures start at tile 0: nothing moved"
+        words = min(map_word(sess, "M_SPRITE_TILES") - shift, 256) * TILE
+        moved = sess.console.vram(0, words)
     sess.until("the case over", sess.has_control, 600)
+    if core_name(core) == "snes9x":
+        # The map is back, and its sprite bank with it: the same tiles,
+        # where it has them.
+        bank = sess.console.vram(shift * TILE, words)
+        wrong = [word for word in range(words) if moved[word] != bank[word]]
+        assert not wrong, (
+            "%d of the %d words moved down by %d tiles are not the map's, "
+            "the first at word %d" % (len(wrong), words, shift, wrong[0]))
 
 
 def test_a_small_picture_is_seen_over_a_big_one_after_one_that_hid_it(core):
