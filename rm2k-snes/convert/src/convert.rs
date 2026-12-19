@@ -313,7 +313,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             .iter()
             .map(|c| c.common_event),
     );
-    // And which of the common events that wait for a switch never run.
+    // And which of the common events that wait for a switch nothing can run.
     let never_run = crate::switches::never_run(
         &game,
         &every_refs,
@@ -839,10 +839,20 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     // together, under one they cannot. But one whose backdrop stays still
     // with the rest over it is drawn, taken apart into pieces: see
     // `pieces.rs`. Not one copied into the maps, whose copies show it.
+    //
+    // **And not one nothing can run**: A Blurred Line carried six, a whole
+    // bank, for a menu only common events nobody calls turn on. One the
+    // debug screen starts all the same shows none: its `ShowPicture` finds
+    // no picture and compiles to nothing.
     let mut common_bigs = Vec::new();
     let mut piece_screens = Vec::new();
+    let mut for_nothing = Vec::new();
     for c in &scan_answer.commons_pictures {
         let n = c.common;
+        if never_run.contains(&n) {
+            for_nothing.push(n);
+            continue;
+        }
         // A common event's run over any map: over 100 %, none —see
         // `pictures::big_anywhere`—.
         let anywhere: Vec<pictures::Key> = pictures::keys(&c.pictures)
@@ -873,6 +883,13 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             continue;
         }
         common_bigs.extend(bigs);
+    }
+    if !for_nothing.is_empty() {
+        outln!(
+            "  common events {}: nothing can run them, so the cartridge carries none of their \
+             pictures",
+            join(&for_nothing, ", ")
+        );
     }
     let mut bigs: Vec<&[pictures::Big]> = infos.iter().map(|m| m.big_pictures.as_slice()).collect();
     bigs.push(&common_bigs);
@@ -916,22 +933,6 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     compiler.common_pictures = big_tables.pop().unwrap_or_default();
     // And their small ones, in the cartridge's common table, after the big
     // ones: see [`crate::common_pictures`].
-    let mut tiles_for_nothing = Vec::new();
-    for c in &scan_answer.commons_pictures {
-        let keys = pictures::keys(&c.pictures);
-        if never_run.contains(&c.common)
-            && pictures::any_small(&game.game_dir, &keys, &game.cropped)?
-        {
-            tiles_for_nothing.push(c.common);
-        }
-    }
-    if !tiles_for_nothing.is_empty() {
-        outln!(
-            "  common events {}: nothing can turn their switch on, so no set carries their small \
-             pictures",
-            join(&tiles_for_nothing, ", ")
-        );
-    }
     let common_small = crate::common_pictures::sets(&game, &scan_answer, &in_the_layer)?;
     compiler
         .common_pictures

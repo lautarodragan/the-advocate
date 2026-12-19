@@ -76,7 +76,7 @@ def test_the_guide_goes_to_every_map():
     of `added` —the gate, map 110—. A map past it and not added is on no
     cartridge or on one of its own —the study, map 100, and Elsewhere, map
     101, with a window `release` leaves out— and the guide cannot go where
-    `release` has no map. One of `beyond` is a teleport away from another."""
+    `release` has no map."""
     with open(os.path.join(GAME, "advocate.toml"), "rb") as file:
         rule = tomllib.load(file)["maps"]
     with open(os.path.join(GAME, "src", "maps.json")) as file:
@@ -84,14 +84,6 @@ def test_the_guide_goes_to_every_map():
                 if m.get("type") == "map"
                 and (m["id"] < rule["below"] or m["id"] in rule["added"])}
     reached = {m["to"][0] for m in hub.load()["guide"]["map"]}
-    for there, here in hub.load()["guide"]["beyond"].items():
-        with open(os.path.join(GAME, "src", "maps", "Map%04d.json" % here)) as file:
-            commands = [c for e in json.load(file)["events"] for p in e["pages"]
-                        for c in p["event_commands"]]
-        assert here in reached and any(
-            c["code"] == "Teleport" and c["parameters"][0] == int(there)
-            for c in commands), "map %d does not lead to map %s" % (here, there)
-        reached.add(int(there))
     assert reached == maps - {MEADOW}, (
         "the guide does not go to %s" % sorted(maps - {MEADOW} - reached))
 

@@ -113,3 +113,45 @@ def test_returning_from_the_picture_leaves_the_map_the_same(core):
     assert distinct == 0, (
         "the map came back from the picture with %d different pixels" % distinct)
     golden("big-picture-return", sess.image(), core)
+
+
+CLEARING, NOTICEBOARD = 4, 440
+
+
+def big_up(sess):
+    return bool(sess.byte("BIG_FLAGS") & sess.symbol("BIG_ON"))
+
+
+def test_one_of_a_common_event_something_starts(core):
+    """`handbill`: the case turns on 2681, which common event 501, the
+    Handbill, waits for: its big picture is the cartridge's, and is shown on
+    the clearing, whose own pages show none."""
+    sess = arrived(core, "handbill", CLEARING)
+    sess.until("the handbill up", lambda: big_up(sess), 120)
+    for _ in range(10):
+        sess.advance()
+    golden("handbill", sess.image(), core)
+    sess.until("the handbill over", lambda: not sess.switch(2681), 200)
+
+
+def test_one_of_a_common_event_only_called(core):
+    """`notices`: nothing turns on 2682 or 2683, which the automatic common
+    events 502 and 504, the Placard and the Ticket, wait for. But the
+    noticeboard's page calls 503, which calls both, so they run all the
+    same: the cartridge carries what they show, a big picture and a set with
+    a small one.
+
+    Seen red, neither shown, with only their switches asked: `never_run` in
+    rm2k-snes-convert's `switches.rs`."""
+    sess = arrived(core, "notices", NOTICEBOARD)
+    sess.until("the placard up", lambda: big_up(sess), 120)
+    for _ in range(10):
+        sess.advance()
+    golden("placard", sess.image(), core)
+    sess.until("the placard down", lambda: not big_up(sess), 200)
+    none = sess.symbol("PIC_NONE")
+    sess.until("the ticket's set going up",
+               lambda: sess.console.ram(sess._ram("PICC_SET"), 1)[0] != none, 120)
+    for _ in range(10):
+        sess.advance()
+    golden("ticket", sess.image(), core)

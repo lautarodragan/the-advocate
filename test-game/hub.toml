@@ -20,11 +20,6 @@
 [guide]
 x = 7
 y = 10
-# The maps a step from one the guide goes to, and which: the meadow's bytecode
-# has no room behind its grid for an entry more —past that it runs from the
-# cartridge, and then no page is carried from it, which
-# `tests/test_panorama_swap.py` looks at—.
-beyond = { 451 = 450 }
 
 [[guide.map]]
 label = "Garden"
@@ -501,11 +496,19 @@ to = [383, 10, 7, 3]
 [[guide.map]]
 label = "Stand"
 to = [384, 10, 7, 3]
-# Pictures that go with the map, moved while the camera pans: its event runs on
-# arrival. The casement, map 451, is a step down from there: see `beyond`.
+# Its page calls common events that show pictures, which on the meadow
+# would take the tester's room for its own.
+[[guide.map]]
+label = "Noticeboard"
+to = [440, 10, 7, 3]
+# Pictures that go with the map, moved while the camera pans, and a piece of
+# wall with a hole over a figure that walks: each one's event runs on arrival.
 [[guide.map]]
 label = "Drift"
 to = [450, 12, 10, 3]
+[[guide.map]]
+label = "Casement"
+to = [451, 10, 13, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -646,7 +649,8 @@ cases = ["picture-grows", "picture-enlarged"]
 label = "Big pictures"
 cases = ["big-picture-zoom", "big-picture-zoom-music", "big-picture-scroll",
          "big-picture-dawn", "big-picture-waves", "big-picture-return",
-         "big-picture-return-without", "big-picture-slide"]
+         "big-picture-return-without", "big-picture-slide",
+         "handbill", "notices"]
 
 # Teleports alone: the hero standing, or walking with the pad, on the
 # promenade, map 31, and the yard; and the window's director, map 32, which

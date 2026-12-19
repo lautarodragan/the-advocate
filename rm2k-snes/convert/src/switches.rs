@@ -2,15 +2,16 @@
 //! which common events can run: what [`rm2k_rules::switches`] answers, over
 //! the cartridge's maps, its troops, its common events and its tests.
 //!
-//! What asks it: the automatic and parallel common events' small pictures. A
-//! set for one that never runs is tiles for nothing: see
-//! `commons::picture_sets` in the event compiler. The copies of
+//! What asks it: the automatic and parallel common events' pictures, the
+//! small and the big. Those of one that never runs are tiles for nothing: see
+//! `commons::picture_sets` in the event compiler, and `common_bigs` in
+//! `convert.rs`. The copies of
 //! [`crate::common_pages`] ask another thing, on which maps a command turns
 //! it on.
 //!
 //! **The debug screen does not count**: it writes any switch, so counting it
 //! would leave nothing out. A common event only it turns on runs all the
-//! same, without its small pictures.
+//! same, without its pictures: their commands are accepted and show nothing.
 
 use crate::fail::Result;
 use crate::game::{Command, Game, GameMap};
@@ -19,7 +20,8 @@ use rm2k_rules::switches::{self, Runs, TurnedOn};
 use rm2k_snes_events::codes::{TRIGGER_AUTOSTART, TRIGGER_PARALLEL};
 use std::collections::BTreeSet;
 
-/// The automatic and parallel common events whose switch nothing can turn on.
+/// The automatic and parallel common events nothing can run: nothing turns
+/// their switch on, and nothing that runs calls them.
 /// `maps` are the cartridge's, `extra` its tests' commands, and `called`
 /// the common events its custom menus run before a page.
 pub fn never_run(
@@ -63,7 +65,7 @@ pub fn never_run(
     });
     Ok(commons
         .iter()
-        .filter(|c| matches!(runs(c), Runs::On(s) if !on.can(s)))
+        .filter(|c| matches!(runs(c), Runs::On(s) if !on.can(s)) && !on.calls(c.id))
         .map(|c| c.id)
         .collect())
 }

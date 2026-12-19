@@ -800,7 +800,9 @@ graphics a route changes to— on the yard:
                         7, with and without a song fading, one taller than
                         the screen scrolled, a sunrise's tone from black,
                         the waves under a box, and the yard left the same
-                        after one
+                        after one; and the common events': the Handbill,
+                        which a switch starts, and the Placard and the
+                        Ticket, which only a call does
     test_pieces.py      a big picture with pieces over it, the satchel: two
                         common events, 360 and 361, open it with a strap
                         always over it and a rope, a lantern and a flower,

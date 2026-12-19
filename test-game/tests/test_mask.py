@@ -1,6 +1,5 @@
 """A piece of the map's own wall, shown as a picture over a figure that walks
-behind it: the casement, map 451, a step down from the drift, whose event runs
-on arrival.
+behind it: the casement, map 451, whose event runs on arrival.
 
 The room is the panorama `Mural`, under the light of `Night`, which the
 converter draws into it. `Casement`, picture 2, is a piece of the same mural
@@ -32,8 +31,6 @@ from rm2k_snes_harness import golden
 from play import boot, go_to
 
 STEP = 2941
-CASEMENT = 451
-DRIFT_OVER = 2700
 # The casement's hole, in the map's pixels.
 HOLE = (176, 48, 208, 80)
 
@@ -45,14 +42,7 @@ def on_screen(sess, box):
 
 def test_a_figure_walks_behind_a_piece_of_the_map(core):
     sess = boot(core)
-    go_to(sess, "Drift")
-    # The casement is a step down from the drift, once its event is over.
-    sess.until("the drift over", lambda: sess.switch(DRIFT_OVER) and sess.has_control(),
-               900)
-    for _ in range(60):
-        if sess.map_() == CASEMENT:
-            break
-        sess.advance("down")
+    go_to(sess, "Casement")
 
     def at_step(step):
         sess.until("step %d" % step, lambda: sess.variable(STEP) == step, 900,
