@@ -30,7 +30,8 @@
 ; on a map RM2k never scrolls, its screen is its map, and one placed by the
 ; same variables as a picture that goes with the map lands where that one
 ; does —the converter's `screen_on_map`—. Scaled, it would land elsewhere.
-; It goes with the map, but moves as RM2k moves a screen picture. Desert
+; It goes with the map, but moves as RM2k moves a screen picture, to the
+; place the move says. Desert
 ; Nightmare's hit dog, on map 11, is shown where the running one was and
 ; moved behind the warehouse's roof.
 ;
@@ -243,6 +244,7 @@ below:
     rtl
 placed:
     jsr pic_set_corner
+    jsl f:pic_keep_place        ; what its moves are measured from
     ; Its palette, which the converter chose: see `picture_tables`.
     phx
     lda f:PIC_IMG, x
@@ -263,12 +265,9 @@ own:
     rtl
 .endproc
 
-; Slot X's corner from a centre: `temp` and `temp + 2` are RM2k's x and y,
-; or two variable slots if A has PIC_BY_VARIABLE —RM2k reads them once, when
-; the command runs—, and they are left as the corner, on the console's screen
-; or, for a picture whose flags say it goes with the map, on the map. With
-; the carry set if the map carries no such picture. Keeps X.
-.proc pic_place
+; A centre in `temp` and `temp + 2`, read from the two variable slots they name
+; if A has PIC_BY_VARIABLE. Keeps X.
+.proc pic_centre
 .a8
 .i16
     and #PIC_BY_VARIABLE
@@ -290,6 +289,96 @@ own:
 .a8
     plx
 constant:
+    rep #$20
+.a16
+    lda temp
+    sta pic_rm_x
+    lda temp + 2
+    sta pic_rm_y
+    sep #$20
+.a8
+    rts
+.endproc
+
+.segment "FAR4"                 ; FAR is full on the test game's `lint`
+
+; What slot X's moves are measured from, as it is shown: the centre
+; `pic_centre` read, RM2k's, and the corner in `temp` and `temp + 2`, where it
+; stands and is going. See `pic_move_with_map`. Keeps X.
+.proc pic_keep_place
+.a8
+.i16
+    phx
+    rep #$20
+.a16
+    txa
+    asl a
+    tax
+    lda pic_rm_x
+    sta f:PIC_SHOWN_X, x
+    lda pic_rm_y
+    sta f:PIC_SHOWN_Y, x
+    lda temp
+    sta f:PIC_TO_X, x
+    lda temp + 2
+    sta f:PIC_TO_Y, x
+    sep #$20
+.a8
+    plx
+    rtl
+.endproc
+
+; Where a `MovePicture` takes slot X, which goes with the map, in `temp` and
+; `temp + 2`: from the centre `pic_centre` read. Keeps X.
+;
+; **RPG_RT 2000's rule, and not the place**: the move's place less the place
+; of its `ShowPicture`, added to where the picture was going. A first move
+; with the camera where it was at the show does go to its place; a second one
+; to the same place goes as far again, and one back to the `ShowPicture`'s
+; place goes nowhere. Measured in the four runtimes of 2000 the ports' games
+; ship, under Wine: the table is in the book's "What pictures as sprites do
+; not model". The runtime of 2015 goes to the place on the screen instead,
+; and EasyRPG's `ignore_position` does not move it at all: neither is this.
+.proc pic_move_with_map
+.a8
+.i16
+    phx
+    rep #$20
+.a16
+    txa
+    asl a
+    tax
+    lda temp
+    sec
+    sbc f:PIC_SHOWN_X, x
+    clc
+    adc f:PIC_TO_X, x
+    sta f:PIC_TO_X, x
+    sta temp
+    lda temp + 2
+    sec
+    sbc f:PIC_SHOWN_Y, x
+    clc
+    adc f:PIC_TO_Y, x
+    sta f:PIC_TO_Y, x
+    sta temp + 2
+    sep #$20
+.a8
+    plx
+    rtl
+.endproc
+
+.segment "FAR"
+
+; Slot X's corner from a centre: `temp` and `temp + 2` are RM2k's x and y,
+; or two variable slots if A has PIC_BY_VARIABLE —RM2k reads them once, when
+; the command runs—, and they are left as the corner, on the console's screen
+; or, for a picture whose flags say it goes with the map, on the map. With
+; the carry set if the map carries no such picture. Keeps X.
+.proc pic_place
+.a8
+.i16
+    jsr pic_centre
     phx
     lda f:PIC_IMG, x
     jsr pic_entry
@@ -755,6 +844,9 @@ pic_k:    .res 1
 pic_n:    .res 1
 pic_mode: .res 1
 pic_neg:  .res 1
+; The centre a command names, RM2k's, its variables read: `pic_centre`.
+pic_rm_x: .res 2
+pic_rm_y: .res 2
 .popseg
 
 ; `OP_PICTURE_MOVE`: slot, the tone and transparency it goes to, in how many
@@ -765,10 +857,9 @@ pic_neg:  .res 1
 ; **Each slot has its own ramp**, as each RM2k picture does: a move on one
 ; does not end another's. The tone, the transparency and the corner go in a
 ; straight line from where they are, which is what `Game_Pictures::Picture::
-; Update`'s `(finish - current) / time_left` gives over the frames. A
-; picture that goes with the map does not move: RM2k 2000 does not move it
-; either —`ignore_position` with `IsLegacy`—. But for one with PIC_SCREEN,
-; whose `ShowPicture` says the screen: see the top.
+; Update`'s `(finish - current) / time_left` gives over the frames. Where a
+; picture that goes with the map goes is `pic_move_with_map`'s; not one with
+; PIC_SCREEN, whose `ShowPicture` says the screen: see the top.
 ;
 ; A `Move` on a slot with nothing shown writes the target to something that
 ; is not drawn: the operands are consumed anyway —the stream has to stay on
@@ -888,15 +979,22 @@ shown:
     lda pic_mode
     and #PIC_MOVES
     beq placed
-    ; One that goes with the map stays, but for one that only goes with
-    ; it because RM2k shows it where its map is: PIC_SCREEN, see the top.
+    ; One that goes with the map has a rule of its own, but for one that only
+    ; goes with it because RM2k shows it where its map is: PIC_SCREEN, see
+    ; the top.
     lda f:PIC_FLAGS, x
     and #PIC_MAP_FIXED | PIC_SCREEN
     cmp #PIC_MAP_FIXED
-    beq placed
+    bne with_screen
     lda pic_mode
-    jsr pic_place               ; the corner it goes to, in temp
+    jsr pic_centre
+    jsl f:pic_move_with_map     ; the corner it goes to, in temp
+    bra going_to
+with_screen:
+    lda pic_mode
+    jsr pic_place               ; the same
     bcs placed
+going_to:
     lda pic_n
     bne walk
     jsr pic_set_corner          ; no frames: it is there already

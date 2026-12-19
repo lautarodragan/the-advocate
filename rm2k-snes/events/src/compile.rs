@@ -4042,8 +4042,9 @@ pub const PICTURE_BY_VARIABLE: u8 = 0x01;
 pub const PICTURE_MAP_FIXED: u8 = 0x02;
 /// And, with `PICTURE_MAP_FIXED`, it goes with the map only because RM2k
 /// shows it where its map is —see `Pictures::screen_on_map`—: its
-/// `ShowPicture` says the screen, so a `MovePicture` moves it, which RM2k
-/// 2000 does not do to one that goes with the map.
+/// `ShowPicture` says the screen, so a `MovePicture` takes it to its place,
+/// and not by the rule of one that goes with the map: see
+/// [`compile_picture`].
 pub const PICTURE_SCREEN: u8 = 0x04;
 /// `OP_PICTURE_MOVE`'s `mode`: the centre goes to its x and y.
 pub const PICTURE_MOVES: u8 = 0x80;
@@ -4140,9 +4141,15 @@ pub fn picture_key(cmd: &Command) -> Option<PictureKey> {
 /// and its centre, in a straight line, each slot with its ramp. Until then
 /// the console kept the place a picture was put in, and a move elsewhere
 /// was not done: Zounds' menus, which slide their bars in from off the
-/// screen, never showed them. One that goes with the map stays where it is,
-/// as in RM2k 2000 (`Picture::Move`, `ignore_position` with `IsLegacy`). It
-/// does not zoom: the zoom has to be the one it was shown with.
+/// screen, never showed them. It does not zoom: the zoom has to be the one it
+/// was shown with.
+///
+/// **One that goes with the map moves too**, since 2026-12-18, by a rule of
+/// its own: the move's place less its `ShowPicture`'s, added to where it was
+/// going, which the console works out —`pic_move_with_map` in the runtime—.
+/// Until then its place was dropped, after EasyRPG's `ignore_position`, and
+/// the games' own `RPG_RT.exe` do move it: Desert Nightmare's shadow walks
+/// past the warehouse's window, on map 21, under the one it ships.
 ///
 /// **The picture's fade is the tone and not the transparency**: the two
 /// `MovePicture`s of the "1 year earlier" page leave `top_trans` at 0 and
@@ -4288,9 +4295,9 @@ pub fn compile_picture(
         } else {
             (p[2] as i64, p[3] as i64)
         };
-        if key.map_fixed || pictures.with_map.contains(&image) {
+        if key.map_fixed {
             mode |= PICTURE_MAP_FIXED;
-        } else if pictures.screen_on_map.contains(&image) {
+        } else if pictures.with_map.contains(&image) || pictures.screen_on_map.contains(&image) {
             mode |= PICTURE_MAP_FIXED | PICTURE_SCREEN;
         }
         let (Ok(x), Ok(y)) = (i16::try_from(x), i16::try_from(y)) else {
@@ -4318,11 +4325,12 @@ pub fn compile_picture(
     let Some(&(_, slot)) = at_zoom.first() else {
         return Ok(None);
     };
-    // Where it goes, unless every one of them stays: going with the map, or
-    // placed by a constant at the move's place.
+    // Where it goes, unless every one of them stays: placed on the screen by a
+    // constant, at the move's place. One that goes with the map has no place
+    // in its key, and the console knows the one it was shown at.
     let stays = at_zoom
         .iter()
-        .all(|(key, _)| key.map_fixed || (p[1] == 0 && key.at == Some((p[2], p[3]))));
+        .all(|(key, _)| p[1] == 0 && key.at == Some((p[2], p[3])));
     let (mode, x, y) = if stays {
         (0, 0, 0)
     } else if p[1] == 1 {
@@ -14240,7 +14248,7 @@ mod tests {
         let alone = with_pictures(&table, &Indices::default(), std::slice::from_ref(&lit));
         let part = with_pictures_on(&table, &[0], &[], &Indices::default(), &[lit]);
         assert_eq!(alone[3], 0);
-        assert_eq!(part[3], PICTURE_MAP_FIXED);
+        assert_eq!(part[3], PICTURE_MAP_FIXED | PICTURE_SCREEN);
         assert_eq!((&alone[..3], &alone[4..]), (&part[..3], &part[4..]));
     }
 
@@ -14514,8 +14522,8 @@ mod tests {
                 OP_DONE
             ]
         );
-        // With the map, RM2k 2000 does not move it either, so the place does
-        // not matter.
+        // With the map, the place goes as it is: what it adds to where the
+        // picture was going is the console's to work out.
         let shadow = picture(17, "shadow", 0, (100, 115), true, 55, 100);
         let table = [(picture_key(&shadow).unwrap(), 1)];
         let code = with_pictures(
@@ -14533,7 +14541,7 @@ mod tests {
                 0,
                 50,
                 60,
-                0,
+                PICTURE_MOVES,
                 0,
                 0,
                 0,

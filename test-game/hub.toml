@@ -496,6 +496,11 @@ to = [383, 10, 7, 3]
 [[guide.map]]
 label = "Stand"
 to = [384, 10, 7, 3]
+# Pictures that go with the map, moved while the camera pans: its event runs on
+# arrival.
+[[guide.map]]
+label = "Drift"
+to = [450, 12, 10, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

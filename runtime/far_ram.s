@@ -1065,6 +1065,13 @@ PIC_R_RY:    .res PIC_SLOTS         ; every so many frames
 PIC_R_AX:    .res PIC_SLOTS         ; how much of it has gathered
 PIC_R_AY:    .res PIC_SLOTS
 PIC_R_SIGN:  .res PIC_SLOTS         ; which way that pixel goes: bit 0 x, bit 1 y
+; What the moves of one that goes with the map are measured from: the centre
+; its `ShowPicture` gave, on RM2k's screen, and the corner it is going to, in
+; the map's pixels. See `pic_move_with_map`.
+PIC_SHOWN_X: .res 2 * PIC_SLOTS
+PIC_SHOWN_Y: .res 2 * PIC_SLOTS
+PIC_TO_X:    .res 2 * PIC_SLOTS
+PIC_TO_Y:    .res 2 * PIC_SLOTS
 ; The palettes waiting for the vblank, one byte each, from the top.
 PIC_PAL_PENDING: .res 8
 ; The big picture's ramp —see below—: the one it moves, PIC_NONE or
