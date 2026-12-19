@@ -128,7 +128,8 @@ pub(crate) fn reduce_in_place(
 ///   never seen and nothing is spent on it;
 /// * **baked**: it does not move against the map —a map of one RM2k
 ///   screen, which RM2k's camera never scrolls, and a panorama that does
-///   not scroll on its own—, so it is drawn into the background as the
+///   not scroll on its own—, or it is of a single colour, which looks the
+///   same wherever it moves, so it is drawn into the background as the
 ///   converter reads it, with no layer of its own;
 /// * **mode 3**: the panorama in BG2 at 4 bits, where the layer above the
 ///   hero would be: a map that draws nothing above him;

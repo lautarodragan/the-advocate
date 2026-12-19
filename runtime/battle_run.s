@@ -383,6 +383,15 @@ i_check_a:
     sta BA_S0
     jmp h_assign
 i_medicine:
+    ; One for the whole party asks for nobody, and its target is nobody in
+    ; particular: the one giving the command, as a skill's on the party. It
+    ; is not asked whether it is good for anyone, nor is it in RM2k:
+    ; `Scene_Battle::ItemSelected` goes on at once.
+    lda BA_ITEM_SEL
+    jsr ba_item_from_list
+    lda f:item_medicine, x
+    and #MED_PARTY
+    bne i_for_everyone
     ; Whom to give it to: the first in the party it is good for —standing for
     ; a potion, fallen for an elixir—. If it is good for nobody, A does not get
     ; past the list: see `ba_item_usable_on`.
@@ -446,6 +455,9 @@ a_is_skill:
     sta BA_T0
     jsr ba_record_skill
     jmp next_actor
+i_for_everyone:
+    lda BA_ACTOR
+    sta BA_ITEM_TGT
 a_is_item:
     ; The command is recorded and **the item is spent right away**, which is
     ; what RM2k does on choosing it: otherwise the last one of an item could be

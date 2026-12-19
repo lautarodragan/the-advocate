@@ -230,6 +230,20 @@ impl Panorama {
         )
     }
 
+    /// Whether it is one colour all over, at the console's 15 bits, and the
+    /// map shows no other: a flat sky, the same wherever RM2k moves it and
+    /// wherever a `ChangePBG` makes it loop. Looked at once everything drawn
+    /// into it is there.
+    pub fn flat(&self) -> bool {
+        let at_15 = |px: &[u8]| [px[0] >> 3, px[1] >> 3, px[2] >> 3];
+        let first = self.whole.rgba.get(..4).map(at_15);
+        !self.none_first
+            && !self.veil
+            && self.extras.is_empty()
+            && first.is_some()
+            && (self.whole.rgba.chunks_exact(4)).all(|px| Some(at_15(px)) == first)
+    }
+
     /// Cuts the stretches from the whole pictures again, once something was
     /// drawn into those.
     pub fn cut_again(&mut self) {
@@ -1103,7 +1117,8 @@ fn lower_cells(layers: &mut Layers, width: usize, cells: &[usize]) -> Vec<usize>
 /// 1. if the layer behind the hero covers it everywhere, it is hidden;
 /// 2. if it does not move against the map —a map no bigger than RM2k's
 ///    screen, which RM2k's camera never scrolls, and no scrolling of its
-///    own—, it is baked into the background;
+///    own—, or nobody can tell, being of a single colour
+///    ([`Panorama::flat`]), it is baked into the background;
 /// 3. if the map draws nothing above the hero, mode 3;
 /// 4. if it does, flattened if that puts little on the wrong side of the
 ///    hero ([`ABOVE_LOST_MAX`]), and mode 1 if it puts more.
@@ -1330,11 +1345,13 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
                 // and no substitution's: the panorama is drawn under them at
                 // their place, not at the event's cell, and the cells they
                 // copy hide it whole —see `posed_events` in `map.rs`—, which
-                // a substitution's rows do not. `blocks` cuts them off again.
+                // a substitution's rows do not. A flat one is the same at any
+                // place, so there the rows always go. `blocks` cuts them off
+                // again.
                 let rows = drawn
                     .extended
                     .as_ref()
-                    .filter(|_| !request.posed.is_empty() && request.extra.is_empty())
+                    .filter(|_| p.flat() || (!request.posed.is_empty() && request.extra.is_empty()))
                     .map_or(&drawn.layers, |(_, l)| l);
                 let done = crate::background::convert_with(&baked(rows, &p.whole), wc, None)
                     .map_err(|e| e.to_string())?;
@@ -1446,7 +1463,14 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
     let mut order = Vec::new();
     // Baked, what goes in front of the hero would be BG1's at priority 1,
     // which is in front of the message window too.
-    if still(drawn, p) && drawn.front.is_none() {
+    // And a flat one —a sky of one colour— is the same wherever it moves: it
+    // is the colour behind the map's tiles, with no tile nor layer of its own.
+    // **Not the screen's backdrop**, entry 0 of colour memory, though it would
+    // look the same: that entry is black behind the message window's lines,
+    // and no tint reaches it, where RM2k tones a panorama as it tones the
+    // tiles. Not under a veil, which takes the map over a panorama's layer or
+    // over black, and not over a baked one: see `draw_converted`.
+    if (still(drawn, p) || (p.flat() && budget.veil.is_none())) && drawn.front.is_none() {
         order.push(Way::Baked);
     }
     // Painted, if the project asks for it and the panorama is the map: before

@@ -47,6 +47,7 @@ this file: the RTP's `COPYING`, unchanged.
 | `Panorama/Mural.png` | 2026 | this project | CC0 | none | ours: 448x320 of sky, a wall with a door, a hill and a path, every 8x8 cell of two shades that write its column and its row, so that one in another's place shows, drawn by a script for `tests/test_mural.py` |
 | `Panorama/Postern.png` | 2026 | this project | CC0 | none | ours: `Mural.png` with its door open, for `tests/test_mural.py` |
 | `Panorama/Nocturne.png` | 2026 | this project | CC0 | none | ours: `Mural.png` in the night's colours, for `tests/test_mural.py` |
+| `Panorama/Ember.png` | 2026 | this project | CC0 | none | ours: 320x240 of one red, for `tests/test_flat_sky.py` |
 | `Picture/Awning.png` | 2026 | this project | CC0 | none | ours: a striped awning with a scalloped edge on a transparent 448x320, 3 colours, drawn by a script for `tests/test_mural.py` |
 | `Picture/Casement.png` | 2026 | this project | CC0 | none | ours: a 64x32 piece of `Panorama/Mural.png` with a 32x24 hole, where it is on the mural, on a transparent 320x240, cut by a script for `tests/test_mask.py` |
 | `Picture/Passer.png` | 2026 | this project | CC0 | none | ours: a 12x16 figure of one dark plum on a transparent 320x240, drawn by a script for `tests/test_mask.py` |
