@@ -82,6 +82,10 @@ pub struct Map {
     /// written when it is so.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pictures_own: bool,
+    /// Or which of `picture_tries`: see [`crate::map::MapRequest`]. Only
+    /// written when one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures_tried: Option<usize>,
     /// Whether the pictures that went in are the map's place titles alone,
     /// `picture_title`, and not all of them: see [`crate::map::MapRequest`].
     /// Only written when it is so.
@@ -314,6 +318,10 @@ pub struct Layers {
     pub panorama_unseen: bool,
     pub panorama_above_lost: usize,
     pub pictures_in_front: Option<InFront>,
+    /// Of the request's `still_pictures`, in their order, which are the map's
+    /// own pixels: see [`crate::map_pictures::alike`]. Left out without any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures_alike: Vec<bool>,
     pub background: Background,
     pub above: Above,
     pub pictures: Vec<Picture>,

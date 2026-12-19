@@ -76,6 +76,8 @@ pub struct Drawn {
     /// are drawn into a panorama fixed to the map: see
     /// [`crate::map_pictures`].
     pub front: Option<Vec<bool>>,
+    /// [`crate::map_pictures::alike`]'s answer.
+    pub alike: Vec<bool>,
     /// The cells whose tiles above the hero were drawn into the layer
     /// below: see [`lower_cells`].
     pub lowered: Vec<usize>,
@@ -711,6 +713,7 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
     // Above everything, as RM2k draws pictures. Not into a picture a
     // `ChangePBG` names in a map without a panorama of its own: there they
     // are drawn into the map, as they were before those were carried.
+    let alike = crate::map_pictures::alike(game, id, size, &layers, panorama.as_ref())?;
     let into = panorama.as_mut().filter(|p| !p.none_first && !p.veil);
     let front =
         crate::map_pictures::compose(game, id, &game.map_pictures, size, &mut layers, into)?;
@@ -832,6 +835,7 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
         extended,
         blocked,
         front,
+        alike,
         lowered,
         posed_at,
         veil_upper,
@@ -1110,6 +1114,14 @@ fn lower_cells(layers: &mut Layers, width: usize, cells: &[usize]) -> Vec<usize>
 /// were panoramas. A way the request forces is that one, or the error.
 pub fn convert(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
     let mut done = convert_ways(drawn, request)?;
+    // A mask's objects go behind the map's layer, so it has to be all in one
+    // the objects of priority 0 are behind: BG1, and not a panorama's BG2 or
+    // BG3.
+    let one_layer = matches!(
+        done.way,
+        None | Some(Way::Baked | Way::Painted | Way::Hidden)
+    );
+    done.alike = drawn.alike.iter().map(|&a| a && one_layer).collect();
     // What the map's pictures put in front of the hero, by the priority of
     // the panorama's cells: only in mode 3, where it is BG2. In any other
     // way they are only drawn into the map.
@@ -2339,6 +2351,7 @@ pub fn files(
         pictures_in_front: converted
             .in_front
             .map(|(wrong, pixels)| answer::InFront { wrong, pixels }),
+        pictures_alike: converted.alike.clone(),
         background: answer::Background {
             bpp: bg.bpp,
             tiles: bg.tiles.len() / 64,

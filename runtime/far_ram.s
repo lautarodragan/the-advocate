@@ -1051,7 +1051,7 @@ PIC_X:      .res 2 * PIC_SLOTS      ; the corner, words
 PIC_Y:      .res 2 * PIC_SLOTS
 PIC_TRANS:  .res PIC_SLOTS
 PIC_FLAGS:  .res PIC_SLOTS          ; PIC_BY_VARIABLE, PIC_MAP_FIXED, PIC_SCREEN
-PIC_PAL:    .res PIC_SLOTS          ; its sprite palette from the top: 0 is 7; PIC_BEHIND
+PIC_PAL:    .res PIC_SLOTS          ; its sprite palette from the top: 0 is 7; PIC_BEHIND, PIC_MASK
 PIC_TONE:   .res 3 * PIC_SLOTS      ; r, g, b
 ; The ramps. `PIC_R_STEPS` at zero is no ramp.
 PIC_R_STEP:  .res PIC_SLOTS
@@ -1097,6 +1097,8 @@ PIC_MOVES       = $80
 ; characters' priority, not at 3. See `PICTURE_BEHIND` in rm2k-snes-mapdata
 ; and the top of picture_far.s.
 PIC_BEHIND      = $10
+; Or behind the map itself, at priority 0: see `PICTURE_MASK` there.
+PIC_MASK        = $18
 ; And its palette is a character's, whose free entries its colours went
 ; into: showing it writes no palette, the map's already has them. See
 ; `PICTURE_LENT` in rm2k-snes-mapdata and `pic_lent_raw` in picture_far.s.

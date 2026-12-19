@@ -48,6 +48,9 @@ this file: the RTP's `COPYING`, unchanged.
 | `Panorama/Postern.png` | 2026 | this project | CC0 | none | ours: `Mural.png` with its door open, for `tests/test_mural.py` |
 | `Panorama/Nocturne.png` | 2026 | this project | CC0 | none | ours: `Mural.png` in the night's colours, for `tests/test_mural.py` |
 | `Picture/Awning.png` | 2026 | this project | CC0 | none | ours: a striped awning with a scalloped edge on a transparent 448x320, 3 colours, drawn by a script for `tests/test_mural.py` |
+| `Picture/Casement.png` | 2026 | this project | CC0 | none | ours: a 64x64 piece of `Panorama/Mural.png` with a 32x32 hole, where it is on the mural, on a transparent 320x240, cut by a script for `tests/test_mask.py` |
+| `Picture/Passer.png` | 2026 | this project | CC0 | none | ours: a 12x16 figure of one dark plum on a transparent 320x240, drawn by a script for `tests/test_mask.py` |
+| `Picture/Watcher.png` | 2026 | this project | CC0 | none | ours: the same figure with two pale eyes, drawn by a script for `tests/test_mask.py` |
 | `Picture/PortraitWren.png` | 2026 | this project, from Garakuta's `FaceSet/Actor1.png` | CC0 | none | ours: face 1 of `Actor1.png` doubled, on a 96x120 slate, 15 colours after a transparent key, made by a script for the camp journal's portrait, `menus/journal.toml` |
 | `Picture/Satchel.png` | 2026 | this project | CC0 | none | ours: a 320x240 leather frame with stitches over a dark lining, its title in Pillow's own font, drawn by a script for `tests/test_pieces.py` |
 | `Picture/SatchelStrap.png` | 2026 | this project | CC0 | none | ours: a 100x200 strap with a buckle, drawn by a script for `tests/test_pieces.py` |

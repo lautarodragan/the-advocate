@@ -3,7 +3,9 @@
 //! count and an entry per picture that says where its objects and its
 //! colours are.
 
-use rm2k_snes_mapdata::emit::{picture_tables, PICTURE_BAND, PICTURE_BEHIND, PICTURE_ENTRY};
+use rm2k_snes_mapdata::emit::{
+    picture_tables, PICTURE_BAND, PICTURE_BEHIND, PICTURE_ENTRY, PICTURE_MASK,
+};
 use rm2k_snes_mapdata::request::{self, MapPictures, Maps, PictureImage};
 use std::path::Path;
 
@@ -28,6 +30,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 palette: vec![[31, 0, 0], [0, 31, 0]],
                 palette_index: 0,
                 behind_map: false,
+                mask: false,
                 band: None,
                 lent: false,
                 number: 3,
@@ -38,6 +41,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 palette: vec![[1, 2, 3]],
                 palette_index: 1,
                 behind_map: true,
+                mask: false,
                 band: None,
                 lent: false,
                 number: 2,
@@ -49,6 +53,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 palette: vec![[31, 0, 0], [0, 31, 0]],
                 palette_index: 0,
                 behind_map: false,
+                mask: true,
                 band: None,
                 lent: false,
                 number: 1,
@@ -79,6 +84,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
         (1, 1 | PICTURE_BEHIND),
         "one object, palette 1 from the top, and behind the map's layer above"
     );
+    assert_eq!(data[third + 5], PICTURE_MASK, "behind the map itself");
     assert_eq!(word(&data, first + 10), 192, "the base, again in the entry");
     assert_eq!(
         (data[first + 14], data[second + 14], data[third + 14]),
@@ -118,6 +124,7 @@ fn a_band_that_borrows_the_cache_s_slots_says_how_many_and_whose_tiles() {
             palette: vec![[31, 0, 0]],
             palette_index: 2,
             behind_map: false,
+            mask: false,
             band: Some([12, 2]),
             lent: false,
             number: 0,
@@ -164,6 +171,7 @@ fn the_same_picture_on_two_maps_is_in_the_table_once() {
             palette: vec![[31, 31, 31], [0, 0, 12]],
             palette_index: 0,
             behind_map: false,
+            mask: false,
             band: None,
             lent: false,
             number: 45,

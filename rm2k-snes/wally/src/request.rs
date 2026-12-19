@@ -347,6 +347,12 @@ pub struct Asked {
     /// [`Game::map_pictures`].
     #[serde(default)]
     pub map_pictures: Vec<MapPicture>,
+    /// [`Game::still_pictures`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub still_pictures: Vec<MapPicture>,
+    /// [`Game::fallback_pictures`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fallback_pictures: Vec<MapPicture>,
     pub rain: bool,
     /// [`MapRequest::rain_falls`].
     #[serde(default)]
@@ -391,6 +397,9 @@ pub struct Asked {
         deserialize_with = "present"
     )]
     pub picture_own: Option<Option<Picture>>,
+    /// [`MapRequest::picture_tries`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub picture_tries: Vec<Picture>,
     /// [`MapRequest::picture_title`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture_title: Option<Picture>,
@@ -574,6 +583,8 @@ impl Asked {
             dropped: self.dropped_events.clone(),
             walls: self.walls.clone(),
             map_pictures: self.map_pictures.clone(),
+            still_pictures: self.still_pictures.clone(),
+            fallback_pictures: self.fallback_pictures.clone(),
             chipsets: self.chipsets.clone(),
         }
     }
@@ -623,6 +634,9 @@ impl Asked {
             sand: self.sand,
             picture: picture(&self.picture)?,
             picture_own: self.picture_own.as_ref().map(picture).transpose()?,
+            picture_tries: (self.picture_tries.iter())
+                .map(|p| p.asked(whose))
+                .collect::<Result<_>>()?,
             picture_title: picture(&self.picture_title)?,
             battle_animation: self.battle_animation,
             gold_window: self.gold_window,

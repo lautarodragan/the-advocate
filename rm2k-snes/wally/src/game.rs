@@ -32,6 +32,14 @@ pub struct Game {
     /// The request's map's `ShowPicture` pictures that are part of it: see
     /// [`crate::map_pictures`]. The caller decides them.
     pub map_pictures: Vec<crate::map_pictures::MapPicture>,
+    /// And the opaque ones that stay still over it but are not part of it,
+    /// which go as objects: asked only whether they are the map's own pixels,
+    /// see [`crate::map_pictures::alike`].
+    pub still_pictures: Vec<crate::map_pictures::MapPicture>,
+    /// What is drawn into the map with the others when the pictures it does
+    /// not have do not go in as objects: one of each number's. See
+    /// [`crate::map::convert`].
+    pub fallback_pictures: Vec<crate::map_pictures::MapPicture>,
     /// The maps read with another ChipSet than the one they say, by map:
     /// the caller converts a map once more for each ChipSet its pages swap
     /// in with `ChangeMapTileset`, over the same cells. See `variants.rs`

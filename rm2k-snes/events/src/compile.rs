@@ -6507,6 +6507,25 @@ fn command(
                     ctx.lose(cmd, "picture-zoom-as-fade", how);
                 }
             }
+            // **A picture the map has drawn into it still takes its number**:
+            // what was up under it goes, as in RM2k, where the number is one
+            // picture: the test game's casement, map 451, shows a light the
+            // map has under the number of a figure that was up.
+            // Not one left out for lack of room: what is up under its number
+            // is often another drawing of the same, a step of a walk, and
+            // better than none.
+            if done.is_none()
+                && cmd.code == SHOW_PICTURE
+                && ctx.pictures.as_deref().is_some_and(|pictures| {
+                    pictures
+                        .in_the_map
+                        .contains(&(p.first().copied().unwrap_or(0), cmd.string.to_lowercase()))
+                })
+            {
+                let erase = Command::new(ERASE_PICTURE, cmd.indent, "", vec![p[0]]);
+                let gone = compile_picture(&erase, ctx.pictures.as_deref(), ctx.indices)?;
+                return Ok(gone.unwrap_or_default());
+            }
             // A move that is not done still waits, if it asks to: the wait is
             // not the move's —easyrpg's `CommandMovePicture` calls
             // `SetupWait` whatever happened to the picture— and `loop_waits`
@@ -13252,6 +13271,7 @@ mod tests {
             own_big: BTreeSet::new(),
             with_map: with_map.to_vec(),
             screen_on_map: screen_on_map.to_vec(),
+            in_the_map: BTreeSet::new(),
             veil,
             pieces: Vec::new(),
             own_pieces: None,
@@ -13700,6 +13720,7 @@ mod tests {
             own_big: BTreeSet::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
+            in_the_map: BTreeSet::new(),
             veil: None,
             pieces: Vec::new(),
             own_pieces: None,
@@ -16380,6 +16401,7 @@ mod tests {
             own_big: BTreeSet::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
+            in_the_map: BTreeSet::new(),
             veil: None,
             pieces: Vec::new(),
             own_pieces: None,

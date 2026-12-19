@@ -47,6 +47,19 @@
 ; Desert Nightmare's dog, on map 11, runs behind a warehouse's roof that
 ; way.
 ;
+; **A mask** is an opaque picture whose pixels are the map's own where it
+; stands: a piece of the room's wall shown over the room, with a hole for its
+; window. All it does is hide the pictures of a lower number and whoever walks
+; there, so it goes at priority 0, PIC_MASK, **behind the map's BG1**: between
+; objects the lowest index in OAM wins, whatever their priorities, and only
+; the winner is held against the layers. Where the mask covers another object
+; the PPU keeps the mask's pixel, finds the map in front of it and draws the
+; map —with the room's light in it, which an object would not have—. To the
+; pixel, with no window register, which would cut every object on its lines.
+; The converter says which ones are: `alike` in Wally's `map_pictures.rs`.
+; Desert Nightmare's shadow walks past the warehouse's window behind one, on
+; map 21.
+;
 ; The transparency goes in three steps: one three quarters transparent or
 ; more is not drawn at all, from a quarter it is mixed half and half with
 ; what is under it —the experiment of `pic_blend`, in picture.s—, and under
@@ -1738,9 +1751,10 @@ base:
 still:
     ; vhoopppN: the slot's palette, 7 - p from the top, and priority 3, or
     ; 1 with PIC_BEHIND: shifted it is $20, and the last `eor` leaves $10
-    ; for it and $30 without it. In as many cycles as the `ora #$30` alone.
+    ; for it and $30 without it; and 0 with PIC_MASK, whose two bits shifted
+    ; are the $30. In as many cycles as the `ora #$30` alone.
     lda f:PIC_PAL, x
-    and #PIC_BEHIND | $07
+    and #PIC_MASK | $07
     eor #$07
     asl a
     eor #$30

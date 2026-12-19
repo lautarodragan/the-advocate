@@ -493,6 +493,10 @@ pub struct Pictures {
     /// `screen_on_map` in rm2k-snes-convert—. Unlike `with_map`'s they
     /// move, as RM2k moves a picture that goes with the screen.
     pub screen_on_map: Vec<u8>,
+    /// The pictures the map has drawn into it, or lost for the one it has
+    /// under that number, by number and lowercase name: showing one is
+    /// nothing but taking down what was up under its number.
+    pub in_the_map: BTreeSet<(i32, String)>,
     /// The map's veil, if it has one: see [`Veil`].
     pub veil: Option<Veil>,
     /// The common events that draw one big picture with pieces over it:
@@ -550,6 +554,7 @@ impl Pictures {
             own_big: BTreeSet::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
+            in_the_map: BTreeSet::new(),
             veil: None,
             pieces: Vec::new(),
             own_pieces: None,

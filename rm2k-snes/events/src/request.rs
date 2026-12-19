@@ -354,6 +354,18 @@ pub enum Place {
     /// console's screen, which is what its scroll is counted from. See
     /// [`crate::registry::Veil`].
     Veil { plane: VeilPlane, half: (i32, i32) },
+    /// No picture of the console's: one its map has drawn into it, or lost for
+    /// the one it has under that number —`map_pictures` in
+    /// rm2k-snes-convert—. Of its key only the number and the name count. See
+    /// [`crate::registry::Pictures::in_the_map`].
+    Map { plane: MapPlane },
+}
+
+/// The word `"map"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MapPlane {
+    #[serde(rename = "map")]
+    Map,
 }
 
 /// The word `"veil"`.

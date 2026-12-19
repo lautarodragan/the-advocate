@@ -31,7 +31,8 @@ use rm2k_project::Project;
 use rm2k_snes_bytecode::events::{OP_FLASH, OP_ROUTE, OP_TELEPORT, OP_TELEPORT_FACING};
 use rm2k_snes_events::codes::{ROUTE_CHANGE_GRAPHIC, TELEPORT, TIMER_OPERATION};
 use rm2k_snes_events::losses::{EVENT_LEFT_OUT, PANORAMA_NOT_CHANGED, PICTURE_NOT_SHOWN};
-use rm2k_snes_events::request::{Picture, Place};
+use rm2k_snes_events::registry::PictureKey;
+use rm2k_snes_events::request::{MapPlane, Picture, Place};
 use rm2k_snes_events::route;
 use rm2k_snes_mapdata::{engine, record, request, vram};
 
@@ -594,7 +595,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             degradations.cartridge("window-frame-fused", &line);
         }
     }
-    let map_pictures = if game.map_pictures {
+    let mut map_pictures = if game.map_pictures {
         // The parts of the drawings that share a number go next to the
         // cartridge's `mapdata.inc`: see `map_pictures::Parts`.
         let cartridge_dir = output
@@ -621,6 +622,30 @@ pub fn run(options: Options) -> Result<timings::Timings> {
                 path.display()
             );
         }
+        for (map, number, name) in decided.as_objects.keys() {
+            outln!(
+                "  map {map}: the picture '{name}' under {number} is not the map's: a small one"
+            );
+        }
+        // What neither the map nor the objects have: see `map_pictures`.
+        for l in &decided.lost {
+            let (kind, what) = if l.one_way {
+                ("still-picture-one-way", "is not drawn as it is shown here")
+            } else {
+                ("still-picture-not-drawn", "is not shown")
+            };
+            let text = format!(
+                "the picture '{}' under number {} {what}: {}",
+                l.name, l.number, l.why
+            );
+            degradations.event(
+                l.map as i64,
+                l.event as i64,
+                (l.at.0 as i64, l.at.1 as i64),
+                kind,
+                &text,
+            );
+        }
         // The translucent big ones the rule leaves as pictures stay over
         // black, with the map hidden: a loss, next to the ROM.
         for h in &decided.hidden {
@@ -642,6 +667,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     } else {
         crate::map_pictures::MapPictures::default()
     };
+    map_pictures.still = crate::map_pictures::still(&every_refs, &game.game_dir, &map_pictures)?;
     let cartridge = Cartridge {
         game: &game,
         settings: &settings,
@@ -917,6 +943,21 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         // [`pictures::veil_for_map`].
         if let Some(v) = &m.veil {
             m.big_table.push(v.entry());
+        }
+        // And the ones it has drawn into it: see `map_pictures`.
+        let accepted = cartridge.map_pictures.accepted.get(&m.id);
+        for (number, name) in accepted.into_iter().flatten() {
+            m.big_table.push(Picture {
+                key: PictureKey {
+                    number: *number,
+                    name: name.clone(),
+                    ..Default::default()
+                }
+                .into(),
+                place: Place::Map {
+                    plane: MapPlane::Map,
+                },
+            });
         }
     }
     // Teleports are resolved when all the maps are there.

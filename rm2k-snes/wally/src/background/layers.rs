@@ -185,6 +185,9 @@ pub struct Converted {
     /// on the wrong side of the hero and how many there are: see
     /// `map_pictures::raise` at the crate's top. None without any.
     pub in_front: Option<(usize, usize)>,
+    /// Which of the pictures that stay still over the map are masks: see
+    /// `map_pictures::alike` at the crate's top. Empty without any.
+    pub alike: Vec<bool>,
     /// Why the map carries none of the other pictures its `ChangePBG`s
     /// name, if it has some and carries none: see `convert_ways` in
     /// `layers.rs`, at the crate's top.
@@ -402,6 +405,7 @@ pub fn convert_with(
         tried: Vec::new(),
         above_lost: 0,
         in_front: None,
+        alike: Vec::new(),
         extras_left: None,
         dropped: Vec::new(),
         unseen: false,
