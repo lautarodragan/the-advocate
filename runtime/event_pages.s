@@ -1746,6 +1746,7 @@ no_has:
     jsl f:slot_record + FAST
     stz route_ev + 6, x
     stz route_ev + 7, x
+    stz route_ev + 4, x         ; no route yet: `page_into_slot` looks
     lda #ROUTE_EV_NO_FACE
     sta route_ev + 8, x
     stz route_ev + 12, x
@@ -1915,69 +1916,19 @@ forgotten:
 .endproc
 .assert PAIR_BYTES = 8, error, "reclaim_slot multiplies by PAIR_BYTES with three asl"
 
-; The move route of the page just read, into slot X, from the start. It is
-; also saved separately —+24 to +29— to go back to it when a forced move
-; route on the same event ends.
+; The page just read, with a route of its own, into slot X: it starts walking
+; it, or, if a forced one is walking, it is the one to go back to when that
+; ends. See `page_into_slot`.
 .proc load_page_into_slot
 .a8
 .i16
-    lda pg_route
-    sta route_ev + 1, x
-    sta route_ev + 24, x
-    lda pg_route + 1
-    sta route_ev + 2, x
-    sta route_ev + 25, x
-    lda pg_route + 2
-    sta route_ev + 3, x
-    sta route_ev + 26, x
-    lda pg_route_n
-    sta route_ev + 4, x
-    sta route_ev + 27, x
-    stz route_ev + 5, x
-    lda pg_freq
-    sta route_ev + 16, x
-    sta route_ev + 28, x
-    lda pg_speed
-    and #$07                    ; bits 4 to 7 are the spin's, below
-    sta route_ev + 17, x
-    sta route_ev + 29, x
-    lda pg_flags
-    and #$1E
-    ora #$01                    ; a page one
-    sta route_ev + 18, x
-    ; A page that turns in place —`AnimType_spin`— brings it in bit 7 of its
-    ; speed, because +13 is full, and the column it shows in bits 4 and 5:
-    ; it is `SetAnimFrame(character_pattern)` of `SetupFromPage`, which
-    ; nothing changes while it spins. See `animate_ev_route`.
-    lda pg_speed
-    bpl no_spin
-    and #$80
-    ora route_ev + 18, x
-    sta route_ev + 18, x
-    lda pg_speed
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    and #$03
-    sta route_ev + 10, x
-    stz route_ev + 11, x
-no_spin:
     lda pg_speed
     jsr fixed_graphic_into_slot
-    lda pg_layer
-    sta route_ev + 31, x        ; its layer, for colliding with the others
-    rep #$20
-.a16
-    lda page_ofs
-    sta route_ev + 20, x
-    sep #$20
-.a8
-    lda pg_freq
-    jsr after_turn              ; `SetMaxStopCountForTurn` before the first one
-    sta route_ev + 9, x
-    stz route_ev + 14, x        ; a page that walks by a type starts afresh:
-    rts                         ; see `walk_by_type.s`
+    jsl f:page_into_slot
+    bcs forced
+    jmp resume_page
+forced:
+    rts
 .endproc
 
 ; The new page of the event in slot X has no route: it is left with no
@@ -2906,6 +2857,8 @@ POSE_OWED = $80
     sta f:applied_page, x
     sep #$20
 .a8
+    lda #1
+    sta f:PAGE_CAME
     ; Its route slot, if it has one, takes the new page's speed: whether or
     ; not the page has a route, and under a forced one too. Until 2026-12-19
     ; only a page with a route of its own brought it.
@@ -2920,7 +2873,128 @@ POSE_OWED = $80
 same:
     sep #$20                    ; it does not touch C
 .a8
+    lda #0
+    sta f:PAGE_CAME
     rtl
+.endproc
+
+; The page just read, with a route of its own, into slot X: its route and what
+; it walks it with to +24 to +29, where `resume_page` takes it from, its flags
+; and its layer. C=0 if it has to start now; C=1 if a forced route walks, which
+; goes on. Keeps X.
+;
+; RM2k's `SetupFromPage` does not touch a forced route in progress: the route
+; ends, and then the page's walks. Until 2026-12-19 the page's was written over
+; it, and the `ProceedWithMovement` that waited for it went on early. What the
+; page does bring at once is its animation type and its frequency; the speed is
+; `page_applied`'s. But a route that has given no command yet was forced on this
+; same tick, which the refresh comes a tick after: if its page turned the
+; switch on before, as a scene does, RM2k had the new page first, and the
+; frequency is the route's.
+.pushseg
+.segment "FARBSS"
+PAGE_CAME: .res 1               ; `page_applied` found another page than it had
+.popseg
+.proc page_into_slot
+.a8
+.i16
+    lda pg_route
+    sta route_ev + 24, x
+    lda pg_route + 1
+    sta route_ev + 25, x
+    lda pg_route + 2
+    sta route_ev + 26, x
+    lda pg_route_n
+    sta route_ev + 27, x
+    lda pg_freq
+    sta route_ev + 28, x
+    lda pg_speed
+    and #$07                    ; bits 4 to 7 are the spin's, below
+    sta route_ev + 29, x
+    lda pg_layer
+    sta route_ev + 31, x        ; its layer, for colliding with the others
+    rep #$20
+.a16
+    lda page_ofs
+    sta route_ev + 20, x
+    sep #$20
+.a8
+    ; Whether a forced one walks: one that repeats always does, and the others
+    ; until their last step, wait or jump is over, as `route_busy`.
+    lda route_ev + 18, x
+    and #$01
+    bne starts                  ; what walks is the old page's
+    lda route_ev + 4, x
+    beq starts                  ; its old page went, or `HaltAllMovement`: a
+                                ; step may be left, and no route
+    lda route_ev + 12, x
+    and #ROUTE_EV_REPEATS
+    bne forced
+    lda route_ev + 5, x
+    cmp route_ev + 4, x
+    bcc forced
+    lda route_ev + 7, x
+    ora route_ev + 9, x
+    ora route_ev + 13, x
+    bne forced
+starts:
+    lda pg_flags
+    and #$1E
+    jsr page_flags              ; and bit 0, a page's, is `resume_page`'s
+    clc
+    rtl
+forced:
+    lda f:PAGE_CAME
+    bne came
+    ; The page it had, which had no slot when the route was forced: only
+    ; whether its route repeats, which a slot of a forced one does not say.
+    lda pg_flags
+    and #$02
+    ora route_ev + 18, x
+    sta route_ev + 18, x
+    sec
+    rtl
+came:
+    lda route_ev + 5, x
+    beq same_tick
+    lda pg_freq
+    sta route_ev + 16, x
+same_tick:
+    ; The forced one goes on skipping what is blocked, bit 2.
+    lda pg_flags
+    eor route_ev + 18, x
+    and #$1A
+    eor route_ev + 18, x
+    and #$7F
+    jsr page_flags
+    sec
+    rtl
+.endproc
+
+; A to the flags of slot X, +18, with the spin of the page just read. A page
+; that turns in place —`AnimType_spin`— brings it in bit 7 of its speed, because
+; +13 is full, and the column it shows in bits 4 and 5: it is
+; `SetAnimFrame(character_pattern)` of `SetupFromPage`, which nothing changes
+; while it spins. See `animate_ev_route`. Keeps X.
+.proc page_flags
+.a8
+.i16
+    bit pg_speed
+    bpl no_spin
+    ora #$80
+    sta route_ev + 18, x
+    lda pg_speed
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    and #$03
+    sta route_ev + 10, x
+    stz route_ev + 11, x
+    rts
+no_spin:
+    sta route_ev + 18, x
+    rts
 .endproc
 
 ; The event X has its first page looked at by the page walk: if it is waiting

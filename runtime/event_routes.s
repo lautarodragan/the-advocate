@@ -903,9 +903,10 @@ no:
     rts
 .endproc
 
-; The forced move route ended on an event that has its own move route: the
-; page's comes back, saved at +24 to +29, from the start and with the turn's
-; wait. RM2k resumes it where it was; here it starts over.
+; The page's own move route, saved at +24 to +29, into slot X from the start and
+; with the turn's wait, `SetMaxStopCountForTurn`: its page has just come, or the
+; move route forced on its event ended. RM2k resumes that one where it was;
+; here it starts over. See `page_into_slot`.
 .proc resume_page
 .a8
 .i16
