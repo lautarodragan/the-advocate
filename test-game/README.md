@@ -98,7 +98,8 @@ walks behind a piece of the mural shown over it with a hole. And the scree, a
 pad of grass among one cell of each of many tiles under a sky of one colour,
 which its event tints; and the canteen, the
 clearing's field, where the arena's team starts a battle hurt and with three
-medicines for the whole party. And a common event that shows a box with escapes the console
+medicines for the whole party; and the sundial, the same field, where digits
+fade and slide for as long as eight seconds. And a common event that shows a box with escapes the console
 cannot show, which it drops and the build lists, one that changes the
 map's ChipSet, which it drops too, and one with letters outside ASCII,
 which it draws or shows plain. And a case that puts six small pictures

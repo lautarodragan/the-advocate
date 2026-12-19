@@ -535,6 +535,10 @@ to = [520, 20, 15, 3]
 [[guide.map]]
 label = "Canteen"
 to = [521, 10, 7, 3]
+# Small pictures moved for more than 255 frames, on arrival.
+[[guide.map]]
+label = "Sundial"
+to = [522, 10, 7, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

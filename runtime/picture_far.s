@@ -874,6 +874,10 @@ pic_rm_y: .res 2
 ; picture that goes with the map goes is `pic_move_with_map`'s; not one with
 ; PIC_SCREEN, whose `ShowPicture` says the screen: see the top.
 ;
+; **One of more than 255 frames comes with PIC_SLOW and half of them**: the ramp
+; steps every second frame, so that its arithmetic stays a byte's, as the big
+; one's does —`big_move_fx`—. See `PICTURE_FRAMES_MAX` in the event compiler.
+;
 ; A `Move` on a slot with nothing shown writes the target to something that
 ; is not drawn: the operands are consumed anyway —the stream has to stay on
 ; the same byte on both sides— and nothing else happens.
@@ -1055,6 +1059,13 @@ walk:
     sta f:PIC_R_SIGN, x
     plx
 placed:
+    lda pic_mode
+    and #PIC_SLOW
+    beq paced
+    lda f:PIC_R_SIGN, x
+    ora #PIC_R_SLOW
+    sta f:PIC_R_SIGN, x
+paced:
     lda f:PIC_R_STEPS, x
     bne going
     jsr pic_arrive              ; no frames: it is there already
@@ -1200,6 +1211,13 @@ slot:
 each:
     lda f:PIC_R_STEPS, x
     beq next
+    lda f:PIC_R_SIGN, x
+    bpl every
+    eor #PIC_R_SKIP             ; a slow one: the first frame is skipped, so
+    sta f:PIC_R_SIGN, x         ; that the last step falls on its last one
+    and #PIC_R_SKIP
+    bne next
+every:
     phx
     jsr pic_ramp_step
     plx

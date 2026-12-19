@@ -1064,7 +1064,11 @@ PIC_R_RX:    .res PIC_SLOTS         ; and the remainder, which adds a pixel
 PIC_R_RY:    .res PIC_SLOTS         ; every so many frames
 PIC_R_AX:    .res PIC_SLOTS         ; how much of it has gathered
 PIC_R_AY:    .res PIC_SLOTS
-PIC_R_SIGN:  .res PIC_SLOTS         ; which way that pixel goes: bit 0 x, bit 1 y
+PIC_R_SIGN:  .res PIC_SLOTS         ; which way that pixel goes: bit 0 x, bit 1 y;
+                                    ; bit 7, it steps every second frame, and
+                                    ; bit 6, this is the one it skips
+PIC_R_SLOW  = $80
+PIC_R_SKIP  = $40
 ; What the moves of one that goes with the map are measured from: the centre
 ; its `ShowPicture` gave, on RM2k's screen, and the corner it is going to, in
 ; the map's pixels. See `pic_move_with_map`.
@@ -1093,6 +1097,7 @@ PIC_BY_VARIABLE = $01
 PIC_MAP_FIXED   = $02
 PIC_SCREEN      = $04
 PIC_MOVES       = $80
+PIC_SLOW        = $40               ; OP_PICTURE_MOVE's: it steps every second frame
 ; And in `PIC_PAL`, from its entry's palette byte: the picture goes at the
 ; characters' priority, not at 3. See `PICTURE_BEHIND` in rm2k-snes-mapdata
 ; and the top of picture_far.s.
