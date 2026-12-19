@@ -109,7 +109,8 @@ EXCEPTIONS.add("test-game/src/maps/Map0086.json")
 # And the ghost walk, map 89, the monitor's field again with a ghost: two
 # of its six seated characters wear People3's.
 EXCEPTIONS.add("test-game/src/maps/Map0089.json")
-# And the costumes, map 501, whose ushers and their throng wear People3's.
+# And the costumes, map 501, whose rows of ushers wear People3's among the
+# others', so that a drawing that is not theirs shows.
 EXCEPTIONS.add("test-game/src/maps/Map0501.json")
 
 # Files that are not text, or that are not ours: the pictures, the test
