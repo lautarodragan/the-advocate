@@ -4735,7 +4735,16 @@ impl Rest<'_> {
         let labels: Vec<String> = commons
             .bodies
             .iter()
-            .map(|(n, _)| format!("common_body_{n}"))
+            .enumerate()
+            .map(|(k, (n, _))| {
+                // A copy the maps share is one more body of its common
+                // event: see `shared_copies.rs` in rm2k-snes-convert.
+                if commons.bodies[..k].iter().any(|(m, _)| m == n) {
+                    format!("common_body_{n}_{k}")
+                } else {
+                    format!("common_body_{n}")
+                }
+            })
             .collect();
         // A loop of calls has no deepest chain: the ROM's stack skips what
         // does not fit.

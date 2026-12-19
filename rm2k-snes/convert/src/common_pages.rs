@@ -31,6 +31,9 @@
 //! common with a `ShowPicture` was copied, and a project could name the
 //! ones it kept shared, `[events] commons_not_copied`.
 //!
+//! **The same copy in many maps is carried once**, as one more shared body
+//! that each map's page calls: see [`crate::shared_copies`].
+//!
 //! The event compiler builds the same pages from the same list: see
 //! `with_test_event` in it.
 
