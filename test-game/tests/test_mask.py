@@ -20,6 +20,11 @@ showing it takes the figure that was up away. See `map_pictures.rs` in
 rm2k-snes-convert and the task
 `of-several-pictures-under-one-number-the-map-keeps-one-and-loses-the-rest`.
 
+And the marquee's title, picture 4, is over all of it: one that would go in the
+background layer and hide the map, and goes over it if the map loses nothing
+—see `test_titles_over_the_map.py`—. The map has both, so the two sets go in
+together, the casement cut on another grid of blocks, and still hiding.
+
 In snes9x and in bsnes. Seen red with the tools before the change: the
 casement and the one facing out were not shown, and the figure stood on the
 wall.
@@ -32,7 +37,7 @@ from play import boot, go_to
 
 STEP = 2941
 # The casement's hole, in the map's pixels.
-HOLE = (176, 48, 208, 80)
+HOLE = (176, 40, 208, 64)
 
 
 def on_screen(sess, box):
@@ -55,6 +60,8 @@ def test_a_figure_walks_behind_a_piece_of_the_map(core):
         return ImageChops.difference(a, b).getbbox()
 
     hidden = at_step(1)
+    assert not sess.console.ram(sess._ram("BIG_FLAGS"), 1)[0] & sess.symbol("BIG_ON"), (
+        "the title hides the map")
     # Halfway, in the hole: nothing outside it changes while the figure walks.
     hole = on_screen(sess, HOLE)
     seen = False

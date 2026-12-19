@@ -48,7 +48,7 @@ this file: the RTP's `COPYING`, unchanged.
 | `Panorama/Postern.png` | 2026 | this project | CC0 | none | ours: `Mural.png` with its door open, for `tests/test_mural.py` |
 | `Panorama/Nocturne.png` | 2026 | this project | CC0 | none | ours: `Mural.png` in the night's colours, for `tests/test_mural.py` |
 | `Picture/Awning.png` | 2026 | this project | CC0 | none | ours: a striped awning with a scalloped edge on a transparent 448x320, 3 colours, drawn by a script for `tests/test_mural.py` |
-| `Picture/Casement.png` | 2026 | this project | CC0 | none | ours: a 64x64 piece of `Panorama/Mural.png` with a 32x32 hole, where it is on the mural, on a transparent 320x240, cut by a script for `tests/test_mask.py` |
+| `Picture/Casement.png` | 2026 | this project | CC0 | none | ours: a 64x32 piece of `Panorama/Mural.png` with a 32x24 hole, where it is on the mural, on a transparent 320x240, cut by a script for `tests/test_mask.py` |
 | `Picture/Passer.png` | 2026 | this project | CC0 | none | ours: a 12x16 figure of one dark plum on a transparent 320x240, drawn by a script for `tests/test_mask.py` |
 | `Picture/Watcher.png` | 2026 | this project | CC0 | none | ours: the same figure with two pale eyes, drawn by a script for `tests/test_mask.py` |
 | `Picture/PortraitWren.png` | 2026 | this project, from Garakuta's `FaceSet/Actor1.png` | CC0 | none | ours: face 1 of `Actor1.png` doubled, on a 96x120 slate, 15 colours after a transparent key, made by a script for the camp journal's portrait, `menus/journal.toml` |
@@ -66,6 +66,8 @@ this file: the RTP's `COPYING`, unchanged.
 | `Picture/Parchment.png` | 2026 | this project | CC0 | none | ours: a 320x240 sheet of parchment noise of eight browns, every 8x8 cell its own so the console takes more than 768 tiles for it, drawn by a script for `tests/test_small_over_big.py` |
 | `Picture/Caption.png` | 2026 | this project | CC0 | none | ours: a 160x40 amber caption plate with rounded corners and a hole, in a transparent colour, 6 colours, drawn by a script for `tests/test_gallery.py` |
 | `Picture/Banner.png` | 2026 | this project | CC0 | none | ours: a 256x40 banner of block letters, "BAND OF GOLD", in a transparent colour, 3 colours, drawn by a script for `tests/test_band.py` |
+| `Picture/Marquee.png` | 2026 | this project | CC0 | none | ours: two lines of block letters, "THE GREEN" and "MEADOWS", in a 320x240 file of a transparent colour, 4 colours, drawn by a script for `tests/test_titles_over_the_map.py` |
+| `Picture/Tapestry.png` | 2026 | this project | CC0 | none | ours: a 240x136 tapestry of red noise with a border, every 8x8 cell its own, 5 colours, drawn by a script for `tests/test_titles_over_the_map.py` |
 | `Picture/Tally.png` | 2026 | this project | CC0 | none | ours: a 40x16 red tally light and bar, one colour over a transparent one, drawn by a script for `tests/test_picture_lent.py` |
 | `Picture/Rec.png` | 2026 | this project | CC0 | none | ours: a 48x20 red "REC" badge, 4 colours, drawn by a script for `tests/test_gallery.py` |
 | `Picture/Static.png` | 2026 | this project | CC0 | none | ours: a 320x240 landscape under noise, so every 8x8 cell is its own, 95 colours after an unused magenta key, drawn by a script for `tests/test_big_pictures.py` |

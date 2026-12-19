@@ -403,6 +403,9 @@ pub struct Asked {
     /// [`MapRequest::picture_title`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture_title: Option<Picture>,
+    /// [`MapRequest::picture_over_map`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub picture_over_map: Vec<Picture>,
     /// [`Game::chipsets`]: a variant of the map, read with another ChipSet.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub chipsets: BTreeMap<i32, i32>,
@@ -638,6 +641,9 @@ impl Asked {
                 .map(|p| p.asked(whose))
                 .collect::<Result<_>>()?,
             picture_title: picture(&self.picture_title)?,
+            picture_over_map: (self.picture_over_map.iter())
+                .map(|p| p.asked(whose))
+                .collect::<Result<_>>()?,
             battle_animation: self.battle_animation,
             gold_window: self.gold_window,
             singles: self.singles.iter().cloned().collect(),

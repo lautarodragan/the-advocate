@@ -1,0 +1,41 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Title",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowPicture", "string": "Marquee", "parameters": [4, 0, 160, 120, 0, 100, 100, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "MovePicture", "parameters": [4, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 10, 1]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ShowPicture", "string": "Marquee", "parameters": [1, 0, 160, 120, 0, 100, 75, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "ShowPicture", "string": "Marquee", "parameters": [2, 0, 160, 120, 0, 100, 50, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "ShowPicture", "string": "Marquee", "parameters": [3, 0, 160, 120, 0, 100, 25, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "MovePicture", "parameters": [1, 0, 160, 170, 0, 100, 100, 0, 100, 100, 100, 100, 0, 0, 16, 0]},
+            {"code": "Wait", "parameters": [2]},
+            {"code": "MovePicture", "parameters": [2, 0, 160, 170, 0, 100, 100, 0, 100, 100, 100, 100, 0, 0, 16, 0]},
+            {"code": "Wait", "parameters": [2]},
+            {"code": "MovePicture", "parameters": [3, 0, 160, 170, 0, 100, 100, 0, 100, 100, 100, 100, 0, 0, 16, 0]},
+            {"code": "Wait", "parameters": [2]},
+            {"code": "MovePicture", "parameters": [4, 0, 160, 120, 0, 100, 100, 0, 100, 100, 100, 100, 0, 0, 10, 1]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ErasePicture", "parameters": [1]},
+            {"code": "ErasePicture", "parameters": [2]},
+            {"code": "ErasePicture", "parameters": [3]},
+            {"code": "ErasePicture", "parameters": [4]},
+            {"code": "EraseEvent", "parameters": []}
+          ]
+        }
+      ]
+    }
+  ]
+}

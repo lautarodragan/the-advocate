@@ -1087,6 +1087,17 @@ pub fn run(options: Options) -> Result<timings::Timings> {
                     .done(m as i32, l.subject.as_deref().unwrap_or(""))
             })
     });
+    // Nor do the ones drawn over their map hide it, though `map_pictures`
+    // said so before Wally had room for them: see `pictures::over_map`.
+    degradations.forget(|l| {
+        l.kind == "translucent-picture-hides-the-map"
+            && infos.iter().any(|m| {
+                l.place.map == Some(m.id as i64)
+                    && m.over_map
+                        .iter()
+                        .any(|name| l.text.to_lowercase().contains(&format!("'{name}'")))
+            })
+    });
     // Nor is the picture a `ChangePBG` names on a map whose panorama is
     // never seen, the map's own or that one: keeping the one there is
     // loses nothing.

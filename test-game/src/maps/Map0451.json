@@ -18,6 +18,8 @@
           "event_commands": [
             {"code": "ShowPicture", "string": "Night", "parameters": [3, 0, 160, 120, 1, 100, 35, 1, 100, 100, 100, 100, 0, 0]},
             {"code": "ShowPicture", "string": "Casement", "parameters": [2, 0, 160, 120, 1, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "ShowPicture", "string": "Marquee", "parameters": [4, 0, 160, 200, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "MovePicture", "parameters": [4, 0, 160, 205, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 2, 1]},
             {"code": "ShowPicture", "string": "Passer", "parameters": [1, 0, 160, 120, 1, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
             {"code": "Wait", "parameters": [3]},
             {"code": "ControlVars", "parameters": [0, 2941, 2941, 0, 0, 1, 0]},
