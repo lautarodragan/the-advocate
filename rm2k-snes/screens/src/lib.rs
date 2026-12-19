@@ -28,6 +28,7 @@ pub mod end_game;
 pub mod faces;
 pub mod fail;
 pub mod fit;
+pub mod frame;
 pub mod game;
 pub mod items;
 pub mod layout;

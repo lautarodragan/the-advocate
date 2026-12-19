@@ -315,7 +315,22 @@ no_ceiling:
     beq no_swap
     lda f:BIG_FLAGS
     lsr a                       ; BIG_ON
+.if ::MESSAGE_FRAMES > 0
+    bcc on_map
+    ; Except where a game frames its messages with pictures: its scenes talk
+    ; over a big picture in their frame. The window's tiles and palette are
+    ; where the map has them, and its tilemap where `big_load` moved it; but
+    ; one with a texture has the tiles' place until it goes.
+    lda f:BIG_FLAGS
+    and #BIG_TEXTURE
+    bne no_swap
+    jsl f:window_swap_upload
+    jsl f:big_stamp_far + FAST
+    bra no_upload
+on_map:
+.else
     bcs no_swap
+.endif
     jsl f:window_swap_upload
     jsr stamp_window
     bra no_upload

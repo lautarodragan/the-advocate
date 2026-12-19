@@ -216,6 +216,7 @@ impl Game {
                 path,
                 redrawn: None,
                 ink: self.text_ink,
+                frame: None,
             }),
             None => Err(Bad::new(format!(
                 "System {name:?} is not in {}{}",
@@ -494,9 +495,20 @@ pub struct Skin {
     /// Whether the message window keeps an entry for the box's ink: the
     /// game's [`Game::text_ink`].
     pub ink: bool,
+    /// The message window drawn from the game's pictures instead of from
+    /// the System: see [`crate::frame`].
+    pub frame: Option<Picture>,
 }
 
 impl Skin {
+    /// The empty message window: the frame's if it has one, and RM2k's.
+    pub fn message_window(&self) -> Picture {
+        match &self.frame {
+            Some(frame) => frame.clone(),
+            None => self.window(crate::layout::WINDOW_WIDTH, crate::layout::WINDOW_HEIGHT),
+        }
+    }
+
     /// An empty window: the background and the frame on top.
     pub fn window(&self, width: usize, height: usize) -> Picture {
         rm2k_render::system::window(&self.picture, width, height, self.background)

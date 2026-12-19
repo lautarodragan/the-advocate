@@ -41,6 +41,7 @@ mod landed;
 mod letters;
 mod map_pictures;
 mod maps;
+pub mod message_frames;
 mod msu_missing;
 pub mod options;
 mod pictures;

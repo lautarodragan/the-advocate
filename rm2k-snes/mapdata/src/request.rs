@@ -743,6 +743,9 @@ pub struct MessageFace {
     #[serde(with = "hex")]
     pub tiles: Vec<u8>,
     pub palette: Vec<u16>,
+    /// Whether nothing of it is drawn and it only moves the text aside.
+    #[serde(default)]
+    pub blank: bool,
 }
 
 /// A picture that fills the screen, as one LZ2 stream with its tiles,

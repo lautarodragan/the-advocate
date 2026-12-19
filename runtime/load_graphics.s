@@ -58,6 +58,9 @@
     ; goes here and not in `load_window` because `load_window` is skipped
     ; entirely when the ROM has no window, and the backdrop color is needed
     ; anyway.
+.if ::MESSAGE_FRAMES > 0
+    jsl f:window_at_load
+.endif
 .if ::WINDOW_SYSTEMS > 1
     ; The System the window is drawn with, which a loaded save brings: every
     ; piece of the window is read from this copy.

@@ -69,6 +69,11 @@ this file: the RTP's `COPYING`, unchanged.
 | `Picture/Banner.png` | 2026 | this project | CC0 | none | ours: a 256x40 banner of block letters, "BAND OF GOLD", in a transparent colour, 3 colours, drawn by a script for `tests/test_band.py` |
 | `Picture/Marquee.png` | 2026 | this project | CC0 | none | ours: two lines of block letters, "THE GREEN" and "MEADOWS", in a 320x240 file of a transparent colour, 4 colours, drawn by a script for `tests/test_titles_over_the_map.py` |
 | `Picture/Tapestry.png` | 2026 | this project | CC0 | none | ours: a 240x136 tapestry of red noise with a border, every 8x8 cell its own, 5 colours, drawn by a script for `tests/test_titles_over_the_map.py` |
+| `Picture/Proscenium.png` | 2026 | this project | CC0 | none | ours: a gilt box with a dark inside, a quarter of a 320x80 file in, 8 colours, drawn by a script for `tests/test_message_frames.py` |
+| `Picture/Valance.png` | 2026 | this project | CC0 | none | ours: a curtain's frame with nothing inside, 320x80, 23 colours, drawn by a script for `tests/test_message_frames.py` |
+| `Picture/Backcloth.png` | 2026 | this project | CC0 | none | ours: a blue pattern, 320x80, 5 colours, to go under the one above, drawn by a script for `tests/test_message_frames.py` |
+| `Picture/CueCard.png` | 2026 | this project | CC0 | none | ours: a ruled card, 160x58, 3 colours, drawn by a script for `tests/test_message_frames.py` |
+| `FaceSet/Blank.png` | 2026 | this project | CC0 | none | ours: 192x192 of the transparent colour, a FaceSet that draws nothing, drawn by a script for `tests/test_message_frames.py` |
 | `Picture/Tally.png` | 2026 | this project | CC0 | none | ours: a 40x16 red tally light and bar, one colour over a transparent one, drawn by a script for `tests/test_picture_lent.py` |
 | `Picture/Rec.png` | 2026 | this project | CC0 | none | ours: a 48x20 red "REC" badge, 4 colours, drawn by a script for `tests/test_gallery.py` |
 | `Picture/Static.png` | 2026 | this project | CC0 | none | ours: a 320x240 landscape under noise, so every 8x8 cell is its own, 95 colours after an unused magenta key, drawn by a script for `tests/test_big_pictures.py` |
