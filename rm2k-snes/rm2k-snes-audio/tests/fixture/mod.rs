@@ -307,6 +307,14 @@ fn soundfont() -> Vec<u8> {
             correction: 0,
             loop_points: (0, 0),
         },
+        SampleSpec {
+            name: "SYNTH",
+            pcm: tone(160, 32, 4000, 7),
+            rate: 22050,
+            root: 60,
+            correction: 0,
+            loop_points: (64, 160),
+        },
     ];
     let mut smpl = Vec::new();
     let mut shdr = Vec::new();
@@ -380,6 +388,36 @@ fn soundfont() -> Vec<u8> {
                 vec![range(42, 46), (58, 70), (53, 5)],
             ],
         ),
+        // The bass drum as the standard's, at another pitch; the snare with
+        // the bass drum's sample, six semitones down; and two toms, one
+        // looped sample that dies out in a second. No hi-hat.
+        (
+            "Power kit",
+            vec![
+                vec![range(36, 36), (58, 48), (53, 3)],
+                vec![range(38, 38), (58, 44), (53, 3)],
+                vec![
+                    range(41, 41),
+                    // Its pitch falls an octave in half a second.
+                    (7, 1200),
+                    (28, signed(-1200)),
+                    (29, 1000),
+                    (36, 0),
+                    (37, 1440),
+                    (58, 50),
+                    (54, 1),
+                    (53, 6),
+                ],
+                vec![
+                    range(45, 45),
+                    (36, 0),
+                    (37, 1440),
+                    (58, 47),
+                    (54, 1),
+                    (53, 6),
+                ],
+            ],
+        ),
     ];
     let (mut inst, mut ibag, mut igen) = (Vec::new(), Vec::new(), Vec::new());
     let mut bags = 0u16;
@@ -411,6 +449,7 @@ fn soundfont() -> Vec<u8> {
         ("Piano", 0, 0, 0, vec![]),
         ("Bass", 33, 0, 1, vec![(38, signed(200))]),
         ("Kit", 0, 128, 2, vec![]),
+        ("Power kit", 16, 128, 3, vec![]),
     ];
     let (mut phdr, mut pbag, mut pgen) = (Vec::new(), Vec::new(), Vec::new());
     let (mut bags, mut gens) = (0u16, 0u16);

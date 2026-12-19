@@ -477,3 +477,124 @@ fn a_song_that_clips_at_half_the_headroom_is_measured_lower() {
         ceilings::db(played.peak)
     );
 }
+
+/// Five hits a bar apart, of a kit if there is one.
+fn hits(kit: Option<u8>) -> Vec<u8> {
+    let mut events: Vec<_> = kit.map(|k| program(9, k)).into_iter().collect();
+    for (i, key) in [36u8, 38, 41, 45, 42].into_iter().enumerate() {
+        note(&mut events, 9, i as u32 * 4 * BEAT, 20, key, 100);
+    }
+    midi(&[events])
+}
+
+fn kits_compiled(name: &str, songs: &[(&str, Option<u8>)], aram: i64) -> Music {
+    let dir = scratch(name);
+    let midis: Vec<_> = songs.iter().map(|(n, kit)| (*n, hits(*kit))).collect();
+    let (game, samples) = game(&dir, &midis);
+    let names: Vec<&str> = songs.iter().map(|s| s.0).collect();
+    let music = compile(
+        &game,
+        &samples,
+        serde_json::json!({"songs": names, "packages": [{"name": "1", "effects": [],
+            "songs": (0..names.len()).collect::<Vec<_>>()}], "fixed_headroom": 0.5}),
+        0x0400 + aram,
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    music
+}
+
+fn keys_of(music: &Music, song: usize) -> Vec<String> {
+    let base = music.bank.assignment[song].keys();
+    base.map(|k| k.to_string()).collect()
+}
+
+/// A song of the Power kit, which the fixture's SoundFont has: its snare is a
+/// sample the standard kit does not have at that key, and its two toms one
+/// that loops, asked for once. The bass drum is the standard's, and the
+/// hi-hat, which that kit does not have, is silent.
+#[test]
+fn a_song_plays_the_kit_its_program_change_asks_for() {
+    let songs = [
+        ("standard", None),
+        ("power", Some(16)),
+        ("nowhere", Some(99)),
+    ];
+    let music = kits_compiled("kit", &songs, 60000);
+    assert_eq!(keys_of(&music, 0), ["g:36", "g:38", "g:42", "g:45"]);
+    assert_eq!(keys_of(&music, 1), ["g:36", "g:38:16", "g:41:16"]);
+    assert_eq!(
+        keys_of(&music, 2),
+        keys_of(&music, 0),
+        "a kit the SoundFont does not have is the standard"
+    );
+    let sounding = |song: usize| music.songs[song].notes_sound.unwrap();
+    assert_eq!(sounding(1), 0.8, "all but the hi-hat");
+    assert_eq!(
+        sounding(0),
+        0.8,
+        "all but the low tom, which it does not have"
+    );
+    let toms = Key::hit_of(16, 41);
+    let toms = music.bank.keys.iter().position(|k| *k == toms).unwrap();
+    assert!(music.bank.voices[toms].loop_block > 0, "they go round");
+}
+
+/// How each hit of a kit plays its sample: its zone's root key says how far
+/// from it, its envelope when it ends, and one whose pitch falls is heard near
+/// where it starts. One that has the standard's sample plays as the
+/// standard's, whatever its zone says.
+#[test]
+fn a_kits_zones_say_how_its_hits_play() {
+    let dir = scratch("zones");
+    let (_, samples) = game(&dir, &[]);
+    let _ = std::fs::remove_dir_all(&dir);
+    let font = &samples.font;
+    assert_eq!(font.kit_hit(16, 36), None, "the standard's bass drum");
+    let snare = font.kit_hit(16, 38).unwrap();
+    assert_eq!((snare.transposed, snare.looped), (-6.0, false));
+    assert_eq!(font.hit_source(16, 45), Some((16, 41)), "one tom");
+    let tom = font.kit_hit(16, 45).unwrap();
+    assert_eq!((tom.transposed, tom.looped), (-2.0, true));
+    // 100 dB in a second, so 40 in 0.4.
+    assert!((tom.dies_out.unwrap() - 0.4).abs() < 1e-9, "{tom:?}");
+    let low = font.kit_hit(16, 41).unwrap().transposed;
+    assert!((0.0..1.5).contains(&low), "nine down and the fall: {low}");
+    assert_eq!(font.hit_source(16, 42), None);
+    assert_eq!(font.hit_source(99, 42), Some((0, 42)));
+}
+
+/// With a full ARAM the kits go in what is left: the rest of the bank is the
+/// one it would be without them, sample by sample, and the hits that do not
+/// fit are the standard's, as many as without a kit.
+#[test]
+fn a_kit_takes_nothing_from_the_rest_of_the_bank() {
+    let mut fell_back = 0;
+    for aram in [7000, 8000, 9000, 11000, 14000] {
+        let compiled = |kit| kits_compiled("room", &[("standard", None), ("power", kit)], aram);
+        let (without, with) = (compiled(None), compiled(Some(16)));
+        // Song 0 has the standard kit in both: each sound it writes is the
+        // same BRR, at the same rate.
+        let played = |music: &Music| {
+            let entries = music.bank.entries();
+            let of = |srcn: u8| {
+                (
+                    entries[srcn as usize].data.clone(),
+                    entries[srcn as usize].rate,
+                )
+            };
+            let writes = music.songs[0].writes.iter();
+            writes
+                .filter(|w| w.1 < 0x80 && w.1 & 0x0F == sdsp::V_SRCN && w.0 > 0)
+                .map(|w| (w.0, of(w.2)))
+                .collect::<Vec<_>>()
+        };
+        assert!(!played(&with).is_empty());
+        assert_eq!(played(&with), played(&without), "{aram} B");
+        for c in &with.bank.constraints {
+            assert!(with.bank.takes(&c.keys) <= c.free, "{aram} B: {}", c.name);
+        }
+        let keys = keys_of(&with, 1);
+        fell_back += keys.contains(&"g:38".to_string()) as usize;
+    }
+    assert!((1..5).contains(&fell_back), "in {fell_back} of 5");
+}

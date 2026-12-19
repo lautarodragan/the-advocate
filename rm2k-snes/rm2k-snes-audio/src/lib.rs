@@ -22,6 +22,7 @@ pub mod emit;
 pub mod fail;
 pub mod game;
 pub mod job;
+pub mod kits;
 pub mod midi;
 pub mod msu;
 pub mod msu_data;

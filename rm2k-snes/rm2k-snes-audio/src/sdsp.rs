@@ -8,7 +8,7 @@
 //! The envelopes come from the SoundFont: [`envelope`] translates each
 //! zone's into what the DSP's ADSR and GAIN can do.
 
-use gunter::sf2::VolumeEnvelope;
+use gunter::sf2::{PitchFall, VolumeEnvelope};
 
 pub const VOICES: usize = 8;
 /// What the DSP reads at with a 1:1 step.
@@ -114,6 +114,31 @@ fn closest_rate(seconds: f64, duration: impl Fn(i64) -> f64, rates: std::ops::Ra
 /// How long an exponential decrease at rate `r` takes to reach zero.
 fn time_to_zero(r: i64) -> f64 {
     (STEPS_TO_ZERO * PERIOD[r as usize]) as f64 / SAMPLE_RATE as f64
+}
+
+/// In how many seconds a held note goes silent on its own —40 dB down, where
+/// [`envelope`] has the DSP reach zero—, if its zone's envelope has it do so.
+pub fn dies_out(sf2: &VolumeEnvelope, key: i64) -> Option<f64> {
+    let decay = seconds(sf2.decay + sf2.key_to_decay * (60 - key as i32));
+    (sf2.sustain as f64 / 10.0 >= MUTED_SUSTAIN_DB)
+        .then(|| seconds(sf2.attack) + seconds(sf2.hold) + decay * DOWN_TO_DB / 100.0)
+}
+
+/// Where in its fall a note's pitch is heard, in cents: the mean over it, each
+/// moment counting as much as it is loud. A synthesizer's tom falls an octave
+/// while it fades, and what is heard is its start.
+///
+/// **The fall itself is not played**: it would be a pitch a frame in the stream,
+/// for hundreds of hits a song. A note that does not die out is where it ends.
+pub fn heard_fall(fall: &PitchFall, dies_out: Option<f64>) -> f64 {
+    let (from, to) = (fall.from as f64, fall.to as f64);
+    let Some(dies_out) = dies_out else { return to };
+    // `dies_out` is where it is `DOWN_TO_DB` down, in a straight line in dB, and
+    // this is how long it takes to go down to 1/e.
+    let fade = dies_out / (DOWN_TO_DB / 20.0 * std::f64::consts::LN_10);
+    let length = seconds(fall.decay).max(1e-6);
+    let left = 1.0 - fade / length * (1.0 - (-length / fade.max(1e-6)).exp());
+    to + (from - to) * left
 }
 
 /// (ADSR1, ADSR2, release GAIN) for a note, from the volume envelope of its

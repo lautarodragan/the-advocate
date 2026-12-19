@@ -20,6 +20,8 @@ struct Bank {
     samples: Vec<SampleInfo>,
     melodic: HashMap<u8, usize>,
     hits: HashMap<u8, usize>,
+    /// How a kit that is not the standard one plays a key.
+    kit_hits: HashMap<(u8, u8), KitHit>,
 }
 
 impl Bank {
@@ -33,6 +35,7 @@ impl Bank {
             samples: vec![one, one],
             melodic: HashMap::from([(PIANO, 0)]),
             hits: HashMap::from([(BASS_DRUM, 1)]),
+            kit_hits: HashMap::new(),
         }
     }
 
@@ -54,8 +57,9 @@ impl Instruments for Bank {
     fn melodic(&self, program: u8) -> Option<usize> {
         self.melodic.get(&program).copied()
     }
-    fn hit(&self, key: u8) -> Option<usize> {
-        self.hits.get(&key).copied()
+    fn hit(&self, kit: u8, key: u8) -> Option<(usize, Option<KitHit>)> {
+        let how = self.kit_hits.get(&(kit, key)).copied();
+        self.hits.get(&key).map(|&sample| (sample, how))
     }
     fn envelope(&self, _program: u8, _key: u8) -> Result<(u8, u8, u8)> {
         Ok((0x8F, 0xE0, sdsp::GAIN_EXP_DECREASE | 12))
@@ -567,4 +571,96 @@ fn a_control_touches_no_other_channels_voice_nor_the_drums() {
     assert_eq!(frames_of(0, sdsp::V_VOL_L), [0, 40]);
     assert_eq!(frames_of(1, sdsp::V_VOL_L), [0]);
     assert_eq!(frames_of(6, sdsp::V_PITCH_L), [0]);
+}
+
+/// A kit's hit, on the bass drum's sample.
+fn of_kit(kit: u8, start: i64, end: i64, key: u8) -> Note {
+    Note {
+        kit,
+        ..note(start, end, midi::DRUM_CHANNEL, key)
+    }
+}
+
+/// A hit of another kit is as far from its sample as its zone says, and the
+/// same key of the standard one plays as it was recorded.
+#[test]
+fn a_kits_hit_is_transposed_and_the_standards_is_not() {
+    let mut bank = Bank::new();
+    let hit = KitHit {
+        transposed: -12.0,
+        looped: false,
+        envelope: (0x8F, 0xE0, 0xA0),
+        dies_out: None,
+    };
+    bank.kit_hits.insert((48, BASS_DRUM), hit);
+    let notes = [of_kit(48, 0, 10, BASS_DRUM), of_kit(0, 50, 60, BASS_DRUM)];
+    let mut allotted = Vec::new();
+    let frames = build_events(
+        &notes,
+        &voices_of(&[(midi::DRUM_CHANNEL, &[6])]),
+        &BTreeMap::new(),
+        &bank,
+        &[],
+        Some(&mut allotted),
+        sdsp::HEADROOM,
+    )
+    .unwrap();
+    let at = |f: i64| &frames[&f].setup[0];
+    assert_eq!(at(0).pitch as i64, sdsp::pitch_for(48.0, 60.0, 16000.0));
+    assert_eq!(at(50).pitch as i64, sdsp::pitch_for(60.0, 60.0, 16000.0));
+    // Neither is released: their samples run out.
+    assert_eq!((at(0).adsr1, at(0).adsr2, at(0).gain), (0x8F, 0xE0, None));
+}
+
+/// A looped hit goes round until its kit's envelope ends it: it plays with
+/// it, and the note's end releases it as a melodic one's. One that only fades
+/// plays with the envelope and is not released.
+#[test]
+fn a_kits_hit_ends_with_its_envelope() {
+    let play = |looped: bool| {
+        let mut bank = Bank::new();
+        let hit = KitHit {
+            transposed: 0.0,
+            looped,
+            envelope: (0x8F, 0xF5, 0xA9),
+            dies_out: Some(0.5),
+        };
+        bank.kit_hits.insert((25, BASS_DRUM), hit);
+        let mut allotted = Vec::new();
+        let frames = build_events(
+            &[
+                of_kit(25, 0, 20, BASS_DRUM),
+                of_kit(25, 100, 200, BASS_DRUM),
+            ],
+            &voices_of(&[(midi::DRUM_CHANNEL, &[6])]),
+            &BTreeMap::new(),
+            &bank,
+            &[],
+            Some(&mut allotted),
+            sdsp::HEADROOM,
+        )
+        .unwrap();
+        (frames, allotted)
+    };
+    let (frames, allotted) = play(true);
+    let first = &frames[&0].setup[0];
+    assert_eq!((first.adsr1, first.adsr2), (0x8F, 0xF5));
+    assert_eq!(frames[&20].release, [(6, 0xA9)]);
+    // Half a second is thirty frames: it lets go of its voice there.
+    assert_eq!((allotted[0].end, allotted[1].end), (20, 130));
+    let (frames, allotted) = play(false);
+    let first = &frames[&0].setup[0];
+    assert_eq!((first.adsr1, first.adsr2, first.gain), (0x8F, 0xF5, None));
+    assert!(!frames.contains_key(&20), "a hit is not released");
+    assert_eq!((allotted[0].end, allotted[1].end), (20, 130));
+}
+
+/// The closed hi-hat and the open one are one instrument, and the Orchestra
+/// kit's timpani on those keys are two.
+#[test]
+fn the_orchestras_timpani_are_not_a_hi_hat() {
+    assert_eq!(hit_family(0, 46), hit_family(0, 42));
+    assert_eq!(hit_family(25, 46), hit_family(25, 42));
+    assert_ne!(hit_family(48, 46), hit_family(48, 42));
+    assert_eq!(hit_family(48, 40), hit_family(48, 38));
 }

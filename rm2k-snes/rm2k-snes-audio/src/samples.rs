@@ -258,7 +258,22 @@ pub struct SoundFontSamples {
     contracts: RefCell<HashMap<Selector, Option<Contract>>>,
     pcm: RefCell<HashMap<Selector, Rc<Vec<i16>>>>,
     voices: RefCell<HashMap<(u8, i64, u8), Option<Rc<Voice>>>>,
-    drums: RefCell<HashMap<(u8, i64), Option<Rc<Voice>>>>,
+    drums: RefCell<HashMap<(u8, u8, i64), Option<Rc<Voice>>>>,
+    sources: RefCell<HashMap<(u8, u8), Option<(u8, u8)>>>,
+}
+
+/// How a hit of another kit than the standard one plays the sample
+/// [`SoundFontSamples::hit_source`] gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct KitHit {
+    /// How far from the sample's own rate, in semitones.
+    pub transposed: f64,
+    /// Whether the sample loops: if it does, the envelope is all that ends it.
+    pub looped: bool,
+    /// The zone's volume envelope, as a melodic note's.
+    pub envelope: (u8, u8, u8),
+    /// In how many seconds it dies out while held, if it does.
+    pub dies_out: Option<f64>,
 }
 
 impl SoundFontSamples {
@@ -269,6 +284,7 @@ impl SoundFontSamples {
             pcm: RefCell::default(),
             voices: RefCell::default(),
             drums: RefCell::default(),
+            sources: RefCell::default(),
         })
     }
 
@@ -345,6 +361,25 @@ impl SoundFontSamples {
         // Which zone covers the note, whether the loop is valid and where
         // the root key comes from are decisions of the format, and Gunter
         // makes them: the loop comes in frames and relative to the audio.
+        let (data, rate, loop_block, frames) = Self::store(&sample, &pcm, budget)?;
+        Ok(Some(Voice {
+            program: program as i64,
+            name: sample.name.clone(),
+            data,
+            rate: rate as f64 * 2.0f64.powf(-(sample.tuning_cents as f64) / 1200.0),
+            root: sample.root_key as i64,
+            loop_block: loop_block.unwrap_or(0),
+            frames,
+        }))
+    }
+
+    /// A sample with its loop in BRR, in `budget` bytes: the data, the rate it
+    /// was stored at, the block it loops back to and how many samples it has.
+    fn store(
+        sample: &Contract,
+        pcm: &[i64],
+        budget: i64,
+    ) -> Result<(Vec<u8>, i64, Option<usize>, usize)> {
         let looped = sample.loops();
         let loop_start = sample.loop_start.unwrap_or(0) as usize;
         let loop_end = sample.loop_end.unwrap_or(0) as usize;
@@ -385,43 +420,131 @@ impl SoundFontSamples {
         } else {
             None
         };
-        let data = encode(&audio, loop_block)?;
-        Ok(Some(Voice {
-            program: program as i64,
-            name: sample.name.clone(),
-            data,
-            rate: rate as f64 * 2.0f64.powf(-(sample.tuning_cents as f64) / 1200.0),
-            root: sample.root_key as i64,
-            loop_block: loop_block.unwrap_or(0),
-            frames: audio.len(),
-        }))
+        Ok((encode(&audio, loop_block)?, rate, loop_block, audio.len()))
     }
 
-    /// A percussion hit from the standard kit, in `budget` bytes; None if
-    /// the SoundFont does not have it, or if what fits does not reach a
-    /// block.
+    fn hit(kit: u8, key: u8) -> Selector {
+        Selector::Program {
+            program: kit as u16,
+            bank: gunter::sf2::DRUM_BANK,
+            key,
+        }
+    }
+
+    /// Where the sample of a hit is in the SoundFont, and whether it loops.
+    fn place(&self, kit: u8, key: u8) -> Option<((u32, u32), bool)> {
+        self.contract(&Self::hit(kit, key))
+            .map(|c| ((c.sample.start, c.sample.end), c.loops()))
+    }
+
+    /// The kits the SoundFont has up to `kit`, which is the last; None if it
+    /// does not have that one, or if it is the standard, 0.
+    fn kits_up_to(&self, kit: u8) -> Option<Vec<u8>> {
+        let font = self.font.borrow();
+        let has = |k: u8| font.find_preset(k as u16, gunter::sf2::DRUM_BANK).is_some();
+        (kit != 0 && has(kit)).then(|| (0..=kit).filter(|&k| has(k)).collect())
+    }
+
+    /// The hit whose sample kit `kit` plays for `key`, as (kit, key); None if
+    /// the kit has nothing there. A kit the SoundFont does not have is the
+    /// standard one, 0, as in fluidsynth, and so is a key where the kit has
+    /// the standard's sample.
+    ///
+    /// **A kit plays the same sample at several pitches**: the Orchestra's
+    /// thirteen timpani are one, the Electronic's six toms another, and its
+    /// snare is the Power kit's. So each sample goes to the ARAM once, as the
+    /// first hit of those kits that plays it, and [`Self::kit_hit`] says how
+    /// far from it each key is. Not as one of the standard kit's, which the
+    /// bank gives its room to first: see [`crate::kits`].
+    pub fn hit_source(&self, kit: u8, key: u8) -> Option<(u8, u8)> {
+        if let Some(s) = self.sources.borrow().get(&(kit, key)) {
+            return *s;
+        }
+        let source = match self.kits_up_to(kit) {
+            Some(kits) if !self.is_the_standards(kit, key) => {
+                self.place(kit, key).and_then(|here| {
+                    kits.into_iter()
+                        .filter(|&k| k != 0)
+                        .flat_map(|k| (0..128).map(move |n| (k, n)))
+                        .find(|&(k, n)| {
+                            self.place(k, n) == Some(here) && !self.is_the_standards(k, n)
+                        })
+                })
+            }
+            _ => Some((0, key)),
+        };
+        self.sources.borrow_mut().insert((kit, key), source);
+        source
+    }
+
+    /// Whether `kit` plays `key` with the sample the standard kit has there.
+    fn is_the_standards(&self, kit: u8, key: u8) -> bool {
+        match (self.place(kit, key), self.place(0, key)) {
+            (Some(a), Some(b)) => a.0 == b.0,
+            _ => false,
+        }
+    }
+
+    /// How kit `kit` plays `key` over its source's sample; None for the
+    /// standard kit's hits, which play as they were recorded, and for a kit's
+    /// that has the standard's sample there, whatever its zone says about the
+    /// pitch: what a hit of the standard kit sounds like does not depend on
+    /// who asks for it.
+    pub fn kit_hit(&self, kit: u8, key: u8) -> Option<KitHit> {
+        self.kits_up_to(kit)?;
+        if self.is_the_standards(kit, key) {
+            return None;
+        }
+        let c = self.contract(&Self::hit(kit, key))?;
+        let envelope = c.envelope?;
+        let dies_out = crate::sdsp::dies_out(&envelope, key as i64);
+        let falls = c
+            .pitch_fall
+            .map_or(0.0, |f| crate::sdsp::heard_fall(&f, dies_out));
+        Some(KitHit {
+            transposed: key as f64 - c.root_key as f64 + (c.tuning_cents as f64 + falls) / 100.0,
+            looped: c.loops(),
+            envelope: crate::sdsp::envelope(&envelope, key as i64),
+            dies_out,
+        })
+    }
+
+    /// The sample of a percussion hit, in `budget` bytes; None if the
+    /// SoundFont does not have it, or if what fits does not reach a block.
     ///
     /// In General MIDI percussion lives in bank 128 and each key is a
-    /// different instrument. Nothing is transposed, so the sample is stored
-    /// to play at its original rate.
-    pub fn drum(&self, note: u8, budget: i64) -> Result<Option<Rc<Voice>>> {
-        if let Some(v) = self.drums.borrow().get(&(note, budget)) {
+    /// different instrument, and each program another kit, the standard one
+    /// being 0. The sample is stored to play at its original rate.
+    pub fn drum(&self, kit: u8, note: u8, budget: i64) -> Result<Option<Rc<Voice>>> {
+        if let Some(v) = self.drums.borrow().get(&(kit, note, budget)) {
             return Ok(v.clone());
         }
-        let v = self.build_drum(note, budget)?.map(Rc::new);
-        self.drums.borrow_mut().insert((note, budget), v.clone());
+        let v = self.build_drum(kit, note, budget)?.map(Rc::new);
+        self.drums
+            .borrow_mut()
+            .insert((kit, note, budget), v.clone());
         Ok(v)
     }
 
-    fn build_drum(&self, note: u8, budget: i64) -> Result<Option<Voice>> {
-        let selector = Selector::Program {
-            program: 0,
-            bank: gunter::sf2::DRUM_BANK,
-            key: note,
-        };
-        let Some((sample, pcm)) = self.extract(&selector)? else {
+    fn build_drum(&self, kit: u8, note: u8, budget: i64) -> Result<Option<Voice>> {
+        let Some((sample, pcm)) = self.extract(&Self::hit(kit, note))? else {
             return Ok(None);
         };
+        // A hit of another kit keeps its loop: a TR-808's bass drum is six
+        // thousandths of a second of a wave that goes round while it fades.
+        if kit != 0 && sample.loops() {
+            let pcm: Vec<i64> = pcm.iter().map(|&s| s as i64).collect();
+            let (data, rate, loop_block, frames) = Self::store(&sample, &pcm, budget)?;
+            return Ok(Some(Voice {
+                program: note as i64,
+                name: sample.name.clone(),
+                data,
+                rate: rate as f64,
+                root: sample.root_key as i64,
+                loop_block: loop_block.unwrap_or(0),
+                frames,
+            }));
+        }
         let source_rate = sample.rate as i64;
         let frames = pcm.len().min((DRUM_SECONDS * source_rate as f64) as usize);
         let rate = plan_rate(frames, 0, source_rate, budget);

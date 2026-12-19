@@ -199,7 +199,9 @@ pub fn compile(
                 "loop_block": v.loop_block})).collect::<Vec<_>>(),
             // By directory entry, which is what the writes say.
             "melodic": Value::Object(bank.melodic().iter().map(|(p, i)| (p.to_string(), json!(bank.directory[*i]))).collect()),
-            "hits": Value::Object(bank.hits().iter().map(|(p, i)| (p.to_string(), json!(bank.directory[*i]))).collect()),
+            "hits": Value::Object(bank.hits().iter().map(|((kit, p), i)| (
+                if *kit == 0 { p.to_string() } else { format!("{p}:{kit}") },
+                json!(bank.directory[*i]))).collect()),
             "assignment": bank.assignment.iter().map(key_map).collect::<Vec<_>>(),
             "limited_by": Value::Object(bank.limited_by.iter().map(|(k, n)| (k.to_string(), json!(n))).collect()),
             "constraints": bank.constraints.iter().map(|r| json!({

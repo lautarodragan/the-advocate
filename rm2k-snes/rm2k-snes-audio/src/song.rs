@@ -34,12 +34,12 @@ impl Parsed {
             .collect()
     }
 
-    /// ...and the percussion keys it plays.
-    pub fn hits(&self) -> BTreeSet<u8> {
+    /// ...and the hits it plays: the kit and the key.
+    pub fn hits(&self) -> BTreeSet<(u8, u8)> {
         self.notes
             .iter()
             .filter(|n| n.channel == midi::DRUM_CHANNEL)
-            .map(|n| n.pitch)
+            .map(|n| (n.kit, n.pitch))
             .collect()
     }
 }

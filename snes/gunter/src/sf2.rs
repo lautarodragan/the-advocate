@@ -39,8 +39,11 @@ pub const GEN_END_OFFSET: u16 = 1;
 pub const GEN_STARTLOOP_OFFSET: u16 = 2;
 pub const GEN_ENDLOOP_OFFSET: u16 = 3;
 pub const GEN_START_COARSE: u16 = 4;
+pub const GEN_MOD_TO_PITCH: u16 = 7;
 pub const GEN_END_COARSE: u16 = 12;
 pub const GEN_PAN: u16 = 17;
+pub const GEN_MOD_DECAY: u16 = 28;
+pub const GEN_MOD_SUSTAIN: u16 = 29;
 pub const GEN_DELAY: u16 = 33;
 pub const GEN_ATTACK: u16 = 34;
 pub const GEN_HOLD: u16 = 35;
@@ -69,7 +72,7 @@ const COARSE: [(u16, u16); 4] = [
 ];
 
 /// Generators whose amount is a signed value rather than a plain number.
-const SIGNED: [u16; 11] = [
+const SIGNED: [u16; 14] = [
     GEN_COARSE_TUNE,
     GEN_FINE_TUNE,
     GEN_DELAY,
@@ -81,6 +84,9 @@ const SIGNED: [u16; 11] = [
     GEN_KEY_TO_HOLD,
     GEN_KEY_TO_DECAY,
     GEN_PAN,
+    GEN_MOD_TO_PITCH,
+    GEN_MOD_DECAY,
+    GEN_MOD_SUSTAIN,
 ];
 
 const OFFSETS: [u16; 4] = [
@@ -223,6 +229,34 @@ impl Found {
     pub fn envelope(&self) -> VolumeEnvelope {
         VolumeEnvelope::resolve(&self.preset, &self.zone)
     }
+
+    /// How its pitch falls as the note goes on, if it does.
+    pub fn pitch_fall(&self) -> Option<PitchFall> {
+        let sum = |operator| {
+            self.zone
+                .get(operator)
+                .map(|v| v + self.preset.get_or(operator, 0))
+        };
+        let cents = sum(GEN_MOD_TO_PITCH).filter(|c| *c != 0)?;
+        let decay = sum(GEN_MOD_DECAY).filter(|d| *d > -12000)?;
+        let left = 1000 - sum(GEN_MOD_SUSTAIN).unwrap_or(0).clamp(0, 1000);
+        Some(PitchFall {
+            from: cents,
+            to: cents * left / 1000,
+            decay,
+        })
+    }
+}
+
+/// The modulation envelope on the pitch: where it starts and where it ends,
+/// in cents over the note's, and how long it takes, in timecents and in a
+/// straight line. A synthesizer's tom is this more than its sample. The
+/// envelope's attack is not here: what rises is left at where it starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PitchFall {
+    pub from: i32,
+    pub to: i32,
+    pub decay: i32,
 }
 
 #[derive(Clone, Copy, Debug)]
