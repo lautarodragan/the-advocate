@@ -113,6 +113,9 @@ store:
     and #MSG_BARE
     ora f:MSG_PLACE
     sta f:MSG_PLACE
+.if ::MESSAGE_FRAMES > 0
+    jsl f:frame_place           ; in a frame, if one is up: window_system.s
+.endif
     ply
     plx
     plp
@@ -282,6 +285,9 @@ with_mask:
     sta WH0
     dec a
     sta WH1
+.if ::MESSAGE_FRAMES > 0
+    jsl f:frame_mask            ; a frame's, only where it is
+.endif
 
     ; The scroll: line W of the screen shows line `vofs + 1 + W` of the
     ; layer, and the window's tilemap is 256 lines tall, so for its first row
@@ -319,7 +325,11 @@ framed:
     jsl f:msg_bands
     bra with_bands
 every_band:
+.if ::MESSAGE_FRAMES > 0
+    jsl f:frame_bands
+.else
     lda #WINDOW_BANDS_ALL
+.endif
 with_bands:
     sta f:MSG_RUN_BANDS
     lda #0

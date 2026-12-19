@@ -475,6 +475,9 @@ party_ready:
     lda #0                      ; the starting System, which a save overwrites
     sta f:WINDOW_SYSTEM
     sta f:WINDOW_SWAP
+.if ::MESSAGE_FRAMES > 0
+    sta f:WINDOW_SHOWN
+.endif
 .endif
     CALL0 initial_equipment_set
     jsl f:hp_initial_set

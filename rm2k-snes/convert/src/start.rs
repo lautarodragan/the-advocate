@@ -70,7 +70,7 @@ pub fn with_start(dump: &Path, start: Option<&Start>, into: &Path) -> Result<Pat
     // Of this call alone: the cartridges convert in threads of one process.
     let aside = rm2k_project::cache::aside(&target);
     let _ = std::fs::remove_dir_all(&aside);
-    game.with_changes(&[], Some(&whole), &aside)?;
+    game.with_changes(&[], Some(&whole), &[], &aside)?;
     if std::fs::rename(&aside, &target).is_err() {
         let _ = std::fs::remove_dir_all(&aside);
         if !target.is_dir() {

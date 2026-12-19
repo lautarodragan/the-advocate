@@ -503,6 +503,13 @@ cannot be done or would take absurdly long, which it says on that line.
                         cores, the System through a save and a reset, and
                         a box with a face right after a change, in the
                         face's colours
+    test_message_frames.py
+                        the puppet theatre's messages, framed with pictures
+                        that the converter makes the window: a box with a
+                        choice and a number in it, the game's own window
+                        with the frame down, and the frame again; a frame
+                        over its fill at the middle; one over a big picture;
+                        and a box too small to be one, which stays a picture
     test_variable_in_text.py
                         `\V[n]` in a box and in a choice against the number
                         written, and `\\` drawn

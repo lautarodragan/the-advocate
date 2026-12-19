@@ -30,6 +30,7 @@ use rm2k_project::outln;
 use rm2k_project::Project;
 use rm2k_snes_bytecode::events::{OP_FLASH, OP_ROUTE, OP_TELEPORT, OP_TELEPORT_FACING};
 use rm2k_snes_events::codes::{ROUTE_CHANGE_GRAPHIC, TELEPORT, TIMER_OPERATION};
+use rm2k_snes_events::game::FRAME_PREFIX;
 use rm2k_snes_events::losses::{EVENT_LEFT_OUT, PANORAMA_NOT_CHANGED, PICTURE_NOT_SHOWN};
 use rm2k_snes_events::registry::PictureKey;
 use rm2k_snes_events::request::{MapPlane, Picture, Place};
@@ -223,6 +224,9 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     // name, looked for as the database's is.
     if let Some(system) = &options.system {
         game.system = Some(system.clone());
+    }
+    for line in &game.frames.says {
+        outln!("{line}");
     }
     game.check_window_backgrounds()?;
     // The hero's graphic comes from the party: in RM2k the first of the
@@ -574,7 +578,12 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     // for the screens and the emission. See `screens::window_colors`.
     let (window_colors, window_answer) = screens::window_colors(&game, &switched)?;
     compiler.window_background_tiles(window_answer.pattern);
-    for other in &window_answer.systems {
+    // Not a frame's, whose text is the starting System's.
+    let of_systems = window_answer
+        .systems
+        .iter()
+        .filter(|o| !o.other.system.starts_with(FRAME_PREFIX));
+    for other in of_systems {
         let rows = other.mixed_text_rows.len();
         if rows > 0 {
             let line = format!(
@@ -2201,6 +2210,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             .map(|f| request::MessageFace {
                 tiles: f.tiles,
                 palette: f.palette,
+                blank: f.blank,
             })
             .collect(),
         title: title_screen.as_ref().map(fullscreen::Screen::request),

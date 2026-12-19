@@ -863,5 +863,25 @@
       {"code": "ShowPicture", "string": "Digit2", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
       {"code": "Wait", "parameters": [2]}
     ]
+  },
+  {
+    "id": 570,
+    "name": "Curtain Up",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ChangeFaceGraphic", "string": "Blank", "parameters": [0, 0, 0]},
+      {"code": "MessageOptions", "parameters": [1, 2, 0, 0]},
+      {"code": "ShowPicture", "string": "Proscenium", "parameters": [10, 0, 160, 200, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]}
+    ]
+  },
+  {
+    "id": 571,
+    "name": "Curtain Down",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ChangeFaceGraphic", "string": "", "parameters": [0, 0, 0]},
+      {"code": "MessageOptions", "parameters": [0, 2, 1, 0]},
+      {"code": "ErasePicture", "parameters": [10]}
+    ]
   }
 ]

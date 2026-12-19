@@ -156,7 +156,9 @@ waits:
 .proc op_change_system
     lda [code_ptr], y
     iny
-.if ::WINDOW_SYSTEMS > 1
+.if ::MESSAGE_FRAMES > 0
+    jsl f:window_change         ; or a message's frame: window_system.s
+.elseif ::WINDOW_SYSTEMS > 1
     sta f:WINDOW_SYSTEM
     jsl f:window_select
     lda #1

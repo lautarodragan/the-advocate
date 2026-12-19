@@ -407,6 +407,9 @@ bytecode! {
     /// `system` from here on, an index into the cartridge's Systems —0 the
     /// one it starts with—. It lasts, and travels in the save. See
     /// `op_change_system` in the runtime's `window_system.s`.
+    /// With its top bit it is no System but the frame a game draws around
+    /// its messages with pictures, or none: see `change_system` in the
+    /// event compiler.
     OP_CHANGE_SYSTEM = 0x4D (system: byte);
 
     /// `ChangeMonsterCondition`, from a troop page: the enemy at `place` of

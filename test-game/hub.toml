@@ -511,6 +511,10 @@ to = [440, 10, 7, 3]
 [[guide.map]]
 label = "Rostrum"
 to = [480, 10, 7, 3]
+# In front of its booth, low enough that a window covers the hero.
+[[guide.map]]
+label = "Puppet theatre"
+to = [510, 3, 12, 1]
 # Pictures that go with the map, moved while the camera pans, and a piece of
 # wall with a hole over a figure that walks: each one's event runs on arrival.
 [[guide.map]]

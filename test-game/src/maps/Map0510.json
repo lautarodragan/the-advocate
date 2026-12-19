@@ -1,0 +1,116 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Booth",
+      "x": 3,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "CallEvent", "parameters": [0, 570, 0]},
+            {"code": "ShowMessage", "string": ""},
+            {"code": "ShowMessage_2", "string": "The curtain goes up."},
+            {"code": "ShowMessage_2", "string": "A puppet bows."},
+            {"code": "ShowMessage", "string": ""},
+            {"code": "ShowMessage_2", "string": "It has a question."},
+            {"code": "ShowMessage", "string": ""},
+            {"code": "ShowMessage_2", "string": "Clap or boo?"},
+            {"code": "ShowChoice", "string": "Clap/Boo", "parameters": [2]},
+            {"code": "ShowChoiceOption", "string": "Clap", "parameters": [0]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "Boo", "parameters": [1]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceEnd"},
+            {"code": "ShowMessage", "string": ""},
+            {"code": "ShowMessage_2", "string": "How many claps?"},
+            {"code": "InputNumber", "parameters": [3, 3020]},
+            {"code": "CallEvent", "parameters": [0, 571, 0]},
+            {"code": "ShowMessage", "string": "The curtain is down, and this is"},
+            {"code": "ShowMessage_2", "string": "the window of every day."},
+            {"code": "CallEvent", "parameters": [0, 570, 0]},
+            {"code": "ShowMessage", "string": ""},
+            {"code": "ShowMessage_2", "string": "Once more, for the encore."},
+            {"code": "CallEvent", "parameters": [0, 571, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Playbill",
+      "x": 8,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "MessageOptions", "parameters": [1, 1, 0, 0]},
+            {"code": "ShowPicture", "string": "Backcloth", "parameters": [14, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0]},
+            {"code": "ShowPicture", "string": "Valance", "parameters": [15, 0, 160, 120, 0, 100, 100, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "MovePicture", "parameters": [15, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 2, 1]},
+            {"code": "ShowMessage", "string": "TONIGHT"},
+            {"code": "ShowMessage_2", "string": "The Fox and the Lantern,"},
+            {"code": "ShowMessage_2", "string": "in two acts."},
+            {"code": "MovePicture", "parameters": [15, 0, 160, 120, 0, 100, 100, 0, 100, 100, 100, 100, 0, 0, 2, 1]},
+            {"code": "ErasePicture", "parameters": [15]},
+            {"code": "ErasePicture", "parameters": [14]},
+            {"code": "MessageOptions", "parameters": [0, 2, 1, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Cue Card",
+      "x": 12,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "MessageOptions", "parameters": [1, 2, 0, 0]},
+            {"code": "ShowPicture", "string": "CueCard", "parameters": [10, 0, 160, 208, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "ShowMessage", "string": ""},
+            {"code": "ShowMessage_2", "string": "                    Exit, left."},
+            {"code": "ErasePicture", "parameters": [10]},
+            {"code": "MessageOptions", "parameters": [0, 2, 1, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Curtain",
+      "x": 16,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "ShowPicture", "string": "Curtain", "parameters": [1, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "CallEvent", "parameters": [0, 570, 0]},
+            {"code": "ShowMessage", "string": ""},
+            {"code": "ShowMessage_2", "string": "Behind the curtain"},
+            {"code": "ShowMessage_2", "string": "it is all ropes."},
+            {"code": "CallEvent", "parameters": [0, 571, 0]},
+            {"code": "Wait", "parameters": [3]},
+            {"code": "ErasePicture", "parameters": [1]}
+          ]
+        }
+      ]
+    }
+  ]
+}

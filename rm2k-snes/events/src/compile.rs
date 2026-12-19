@@ -12,7 +12,7 @@
 
 use crate::codes::*;
 use crate::fail::{Bad, Result, Step, Stop};
-use crate::game::{Command, Game, Sound};
+use crate::game::{frame_of, Command, Game, Sound, FRAME_PREFIX};
 use crate::landings::{Followed, Landings, Start};
 use crate::losses::{Losses, Origin};
 use crate::messages::Messages;
@@ -5331,19 +5331,44 @@ pub fn with_variables(lines: &[String], indices: &Indices) -> Step<Vec<String>> 
 /// parameters —the stretch and the font— are the converter's: a window
 /// is drawn once, with the first command's stretch, and the console has
 /// one font.
+///
+/// **A frame's is not a change of System but a frame over it**: see
+/// [`FRAME_PREFIX`]. Its operand has [`MESSAGE_FRAME`], the position of the
+/// window it is at and its window's index in the same list; that bit alone
+/// is none. The runtime keeps the two apart, as RM2k does its System and its
+/// pictures.
 fn change_system(ctx: &Ctx, cmd: &Command) -> Step<Vec<u8>> {
-    let wanted = cmd.string.to_lowercase();
-    let index = ctx
-        .game
-        .patches
-        .systems
-        .iter()
-        .position(|s| s.to_lowercase() == wanted);
-    match index {
+    let index = |wanted: &str| {
+        let systems = &ctx.game.patches.systems;
+        systems.iter().position(|s| s.to_lowercase() == wanted)
+    };
+    if cmd.string == FRAME_PREFIX {
+        return Ok(vec![OP_CHANGE_SYSTEM, MESSAGE_FRAME]);
+    }
+    if let Some((window, position)) = frame_of(&cmd.string) {
+        return match index(&window.to_lowercase()) {
+            Some(k) if k < 1 << MESSAGE_FRAME_WHERE => Ok(vec![
+                OP_CHANGE_SYSTEM,
+                MESSAGE_FRAME | position << MESSAGE_FRAME_WHERE | k as u8,
+            ]),
+            // A common event no page of the cartridge calls, whose frame
+            // it does not carry: see `frames_up` in the converter.
+            None => Ok(vec![OP_CHANGE_SYSTEM, MESSAGE_FRAME]),
+            _ => cannot(),
+        };
+    }
+    match index(&cmd.string.to_lowercase()) {
         Some(k) => Ok(vec![OP_CHANGE_SYSTEM, byte(k as i64)?]),
         None => cannot(),
     }
 }
+
+/// The bit of `OP_CHANGE_SYSTEM`'s operand that says it is a message's
+/// frame and not a System, and where the window's position is in it: the
+/// five bits below are its window's. `MSG_FRAME` in the runtime's
+/// `window_system.s`.
+const MESSAGE_FRAME: u8 = 0x80;
+const MESSAGE_FRAME_WHERE: u32 = 5;
 
 /// RM2k's screen transitions by their index, for what is said when the
 /// console does another one: `Transition::TransitionType`.
@@ -6895,6 +6920,7 @@ fn command(
         }
         // Only the message window changes: see
         // `divergences/what-changesystemgraphics-does-not-model.md` in the book.
+        CHANGE_SYSTEM_GRAPHICS if cmd.string.starts_with(FRAME_PREFIX) => change_system(ctx, cmd),
         CHANGE_SYSTEM_GRAPHICS => {
             ctx.lose(
                 cmd,
@@ -9130,6 +9156,23 @@ mod tests {
         let out = compile_with(&game, &[cmd(CHANGE_SYSTEM_GRAPHICS, &[0, 0], "blue")]);
         assert_eq!(out.unwrap().unwrap(), [OP_CHANGE_SYSTEM, 1, OP_DONE]);
         assert!(!ACCEPTED_UNDONE.contains(&CHANGE_SYSTEM_GRAPHICS));
+    }
+
+    /// A message's frame is not a System: its window's index with the top bit
+    /// and the window's position, and that bit alone for none, or for one
+    /// the cartridge does not carry. And nothing of it is a loss.
+    #[test]
+    fn a_message_s_frame_is_its_window_and_where_it_is() {
+        let mut game = with_counter(false, &[]);
+        game.patches.systems = vec!["Start".into(), "Blue".into(), "@frame:box".into()];
+        let code = |name: &str| {
+            let out = compile_with(&game, &[cmd(CHANGE_SYSTEM_GRAPHICS, &[], name)]);
+            out.unwrap().unwrap()[..2].to_vec()
+        };
+        assert_eq!(code("@frame:2:box"), [OP_CHANGE_SYSTEM, 0x80 | 2 << 5 | 2]);
+        assert_eq!(code("@frame:0:box"), [OP_CHANGE_SYSTEM, 0x80 | 2]);
+        assert_eq!(code("@frame:"), [OP_CHANGE_SYSTEM, 0x80]);
+        assert_eq!(code("@frame:1:other"), [OP_CHANGE_SYSTEM, 0x80]);
     }
 
     /// `PanScreen`'s lock and unlock compile as OP_PAN with their operation

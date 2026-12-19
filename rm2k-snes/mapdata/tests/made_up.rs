@@ -370,6 +370,13 @@ fn a_second_system_s_window_takes_the_largest_frame_s_tile_numbers() {
     request.window_systems = vec![rm2k_snes_screens::answer::OtherSystem {
         system: "Other".into(),
         window: other,
+        // It starts past the window's top row, so that one stays the map's.
+        frame: Some(rm2k_snes_screens::frame::Covered {
+            left: 64,
+            right: 252,
+            top: 18,
+            rows: 59,
+        }),
     }];
     let base = base as i64;
     let text = rm2k_snes_mapdata::emit::emit(&request, &db()).unwrap().text;
@@ -381,6 +388,11 @@ fn a_second_system_s_window_takes_the_largest_frame_s_tile_numbers() {
     assert!(
         text.contains(".block 60\nwindow_systems:\n"),
         "two entries of ten pointers"
+    );
+    assert!(text.contains("MESSAGE_FRAMES = 1\n"));
+    assert!(
+        text.contains("message_frames:\n    .byte $00,$00,$00,$00,$00,$40,$FC,$12,$3B,$3E\n"),
+        "a System's entry, and the frame's"
     );
     assert!(text.contains("    .word .loword(window_bar_bare_1)\n    .byte ^window_bar_bare_1\n"));
     // The same cells for both: the second's text renumbered back to the

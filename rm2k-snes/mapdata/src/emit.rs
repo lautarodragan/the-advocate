@@ -984,6 +984,7 @@ fn window_section(
     if windows.len() > 1 {
         window_systems_table(out, windows.len(), r.window_slots > 0);
     }
+    message_frames(out, r);
     let window = &screens.window;
     out.block("font_table", &window.font);
     // How far each letter moves the line, and how far it paints: the
@@ -1389,6 +1390,40 @@ fn window_systems_table(out: &mut Inc, systems: usize, show_window: bool) {
     }
     out.push('\n');
 }
+
+/// How many of the windows are frames a game draws around its messages with
+/// pictures —`MESSAGE_FRAMES`—, and with any, what each window covers,
+/// `message_frames`: five bytes per window in `window_systems`' order, the
+/// Systems' at zero, which the runtime does not read. Its first column and
+/// its last, its first line, how many, and which of the window's six bands
+/// take BG2 from the map: all of them but the frame's top row when nothing
+/// of the frame is drawn on it. And which faces are blank. See
+/// `runtime/window_system.s`.
+fn message_frames(out: &mut Inc, r: &Emit) {
+    let frames = r.window_systems.iter().filter(|s| s.frame.is_some());
+    let count = frames.count();
+    out.constant("MESSAGE_FRAMES", count);
+    if count == 0 {
+        return;
+    }
+    let mut table = vec![0u8; MESSAGE_FRAME_BYTES];
+    for s in &r.window_systems {
+        table.extend(s.frame.map_or([0; MESSAGE_FRAME_BYTES], |f| {
+            let top_row = u8::from(f.top < 8);
+            [f.left, f.right, f.top, f.rows, 0b11_1110 | top_row]
+        }));
+    }
+    out.constant("MESSAGE_FRAME_BYTES", MESSAGE_FRAME_BYTES);
+    out.block("message_frames", &table);
+    let mut blank: Vec<u8> = r.faces.iter().map(|f| f.blank.into()).collect();
+    if blank.is_empty() {
+        blank.push(0);
+    }
+    out.block("message_face_blank", &blank);
+}
+
+/// What a window takes in `message_frames`.
+const MESSAGE_FRAME_BYTES: usize = 5;
 
 /// The starting System's window and those of the Systems the cartridge
 /// switches to, all with the same tile numbers: the text area starts where
