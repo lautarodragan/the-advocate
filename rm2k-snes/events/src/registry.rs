@@ -474,6 +474,10 @@ pub struct Pictures {
     /// compiled without a map —see [`CommonPicture`]—: in the registry of a
     /// body, those of its set. Looked up after the map's own.
     pub common: Vec<CommonPicture>,
+    /// In the registry of a map, the common events whose shared bodies show
+    /// and move every picture they name without it, with the cartridge's: a
+    /// page need not paste one for its pictures. See `commons::Plan`.
+    pub in_bodies: BTreeSet<i32>,
     /// And in a body's, the other sets' —see [`Pictures::of_set`]—: what an
     /// `ErasePicture` of a number some other set shows takes down too, if
     /// that set's is the one up. A number is the whole game's in RM2k.
@@ -493,6 +497,10 @@ pub struct Pictures {
     /// `screen_on_map` in rm2k-snes-convert—. Unlike `with_map`'s they
     /// move, as RM2k moves a picture that goes with the screen.
     pub screen_on_map: Vec<u8>,
+    /// And those the console draws as a band of BG2 and not as objects
+    /// —`band.s` in the runtime—, which have no half transparency: for the
+    /// report, see [`crate::transparencies`].
+    pub bands: Vec<u8>,
     /// The pictures the map has drawn into it, or lost for the one it has
     /// under that number, by number and lowercase name: showing one is
     /// nothing but taking down what was up under its number.
@@ -550,10 +558,12 @@ impl Pictures {
             tinted: Vec::new(),
             translucent: Vec::new(),
             common: Vec::new(),
+            in_bodies: BTreeSet::new(),
             other_sets: Vec::new(),
             own_big: BTreeSet::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
+            bands: Vec::new(),
             in_the_map: BTreeSet::new(),
             veil: None,
             pieces: Vec::new(),

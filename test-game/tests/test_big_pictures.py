@@ -115,7 +115,7 @@ def test_returning_from_the_picture_leaves_the_map_the_same(core):
     golden("big-picture-return", sess.image(), core)
 
 
-CLEARING, NOTICEBOARD = 4, 440
+CLEARING, NOTICEBOARD, ROSTRUM = 4, 440, 480
 
 
 def big_up(sess):
@@ -155,3 +155,47 @@ def test_one_of_a_common_event_only_called(core):
     for _ in range(10):
         sess.advance()
     golden("ticket", sess.image(), core)
+
+
+def test_one_two_calls_deep(core):
+    """`rostrum`: the rostrum's page calls common event 540, the Crier, which
+    shows nothing and calls the two that do: 541, the Proclamation, a big
+    picture, and 542, the Leaflet, a small one. All of them are only called,
+    so the pictures are the map's, and the page pastes the bodies that show
+    them and the one on the way. The Proclamation's number is its own: every
+    common event's body can show what an automatic one shows big, and the
+    Placard shows the same file under number 1.
+
+    Until 2026-12-19 the page called the Crier's shared body, which called
+    the cartridge's other two, compiled without a map: they waited and showed
+    nothing. Seen red with those tools, the proclamation never up."""
+    sess = arrived(core, "rostrum", ROSTRUM)
+    sess.until("the proclamation up", lambda: big_up(sess), 120)
+    for _ in range(10):
+        sess.advance()
+    golden("proclamation", sess.image(), core)
+    sess.until("the proclamation down", lambda: not big_up(sess), 200)
+    for _ in range(30):
+        sess.advance()
+    golden("leaflet", sess.image(), core)
+
+
+def test_a_chain_deeper_than_the_pasting(core):
+    """`rostrum`, after the Crier: common events 543 to 548, the Rounds, each
+    add one to variable 2990, show a digit and call the next. They are pasted
+    `CALL_MAX` levels, four, and from there they are calls to their shared
+    bodies, so all six run; until 2026-12-19 the fifth was skipped. Seen red
+    with those tools, the variable at four.
+
+    One that calls itself goes the same way, and is the crate's test and not
+    this game's: a loop of calls has no depth, and with one in the cartridge
+    the copies of the Postcard are not shared, `test_shared_copies.py`."""
+    sess = arrived(core, "rostrum", ROSTRUM)
+    sess.until("the first round", lambda: sess.variable(2990) == 1, 900)
+    for _ in range(6):
+        sess.advance()
+    golden("rounds", sess.image(), core)
+    sess.until("the sixth round", lambda: sess.variable(2990) == 6, 900)
+    sess.until("the page over", lambda: not sess.byte("ev_active"), 200)
+    assert sess.variable(2990) == 6
+    assert sess.byte("call_depth") == 0
