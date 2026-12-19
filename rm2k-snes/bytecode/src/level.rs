@@ -23,20 +23,40 @@ pub fn tempo_step(tempo: i64) -> u16 {
 /// What is in the middle: the editor's default.
 pub const CENTRED: i64 = 50;
 
-/// The gain of each side, left first, at a balance: easyrpg's curve for audio
-/// without MIDI messages —`ApplyLogVolume`—, where the side away from the
-/// balance drops 6 dB every 10.
+/// The gain of each side of a **recording**, left first, at a balance:
+/// easyrpg's curve for audio without MIDI messages —`ApplyLogVolume`—, where
+/// the side away from the balance drops 6 dB every 10. Its tracks are made
+/// with it; a MIDI's balance is [`side_drops`].
 pub fn sides(balance: i64) -> [f64; 2] {
     let balance = balance.clamp(0, 100);
     let drop = |away: i64| 0.5012f64.powf(away.max(0) as f64 / 10.0);
     [drop(balance - CENTRED), drop(CENTRED - balance)]
 }
 
-/// What the ROM works out [`sides`] with: the gain of the side that drops, in
-/// 256ths, by how far from the middle the balance is, 0 to 50. The first one
-/// does not fit in its byte, and the ROM does not read it.
+/// How far a side of a **MIDI** drops under the other, as a gain, with the
+/// balance `away` from the middle: RPG_RT moves every channel's pan by twice
+/// that —see `at_balance` in rm2k-snes-audio's midi.rs—, and this is what the
+/// law the stream's own pans are baked with, `volume` in its sdsp.rs, makes
+/// of a channel that was at 64. From 32 on it is off.
+///
+/// Exact between the sides for a channel in the middle; one with a pan of its
+/// own is scaled where RPG_RT moves it. And **the near side stays as written
+/// where the law raises it**, 3 dB at the most: a voice and the mix have no
+/// room for it, see rm2k-snes-audio's ceilings.rs.
+pub fn pan_drop(away: i64) -> f64 {
+    let pan = (64 - 2 * away).max(0) as f64;
+    (pan / 128.0 * std::f64::consts::FRAC_PI_2).tan()
+}
+
+/// What the ROM works out a song's two sides with, on the SPC700, whose songs
+/// are all MIDIs: [`pan_drop`] in 256ths, by how far from the middle the
+/// balance is, 0 to 50. The first one does not fit in its byte, and the ROM
+/// does not read it.
+///
+/// Until 2026-12-19 it was [`sides`], the curve for a recording: at 40 the far
+/// side was 6 dB down instead of 4.4, and at 0 and 100 it was still heard.
 pub fn side_drops() -> [u8; 51] {
-    std::array::from_fn(|away| (256.0 * sides(CENTRED + away as i64)[0]).round().min(255.0) as u8)
+    std::array::from_fn(|away| (256.0 * pan_drop(away as i64)).round().min(255.0) as u8)
 }
 
 /// An RM2k song's volume, tempo, balance and fade-in, in the console's units:
@@ -79,12 +99,12 @@ impl Level {
     ///   The stream already went through that CC7 squared —see `volume` in
     ///   rm2k-snes-audio's sdsp.rs—, so a volume of 50 is a quarter of the
     ///   amplitude.
-    /// * **The balance** goes as it is. On the SPC700 it is [`sides`], the
-    ///   curve for a recording: RPG_RT moves each channel's pan for a MIDI,
-    ///   which the stream already baked into each voice; scaling the sides is
-    ///   the cheap approximation, and few songs ask for a balance other than
-    ///   50. With the MSU-1 it picks the song's track, which is rendered with
-    ///   the pans moved: `at_balance` in rm2k-snes-audio's `midi.rs`.
+    /// * **The balance** goes as it is. On the SPC700 it is [`side_drops`]:
+    ///   RPG_RT moves each channel's pan, which the stream already baked into
+    ///   each voice, and scaling the sides by the same law is the cheap
+    ///   approximation; few songs ask for a balance other than 50. With the
+    ///   MSU-1 it picks the song's track, which is rendered with the pans
+    ///   moved: `at_balance` in rm2k-snes-audio's `midi.rs`.
     /// * **The tempo** is the MIDI one, and the SPC700 plays nothing else: the
     ///   song goes faster or slower and the pitch stays —`AudioDecoderMidi` advances its clock by
     ///   `pitch / 100`—. It is clamped to the editor's range, 50 to 150,
@@ -144,14 +164,24 @@ mod tests {
         assert_eq!((l.volume, l.balance, l.step, l.fade), (63, 50, 256, 0));
     }
 
-    /// 6 dB every 10, on the side away from the balance.
+    /// A recording's: 6 dB every 10, on the side away from the balance.
     #[test]
     fn the_side_away_from_the_balance_drops() {
         assert_eq!(sides(50), [1.0, 1.0]);
         assert_eq!(sides(40), [1.0, 0.5012]);
         assert_eq!(sides(60), [0.5012, 1.0]);
+    }
+
+    /// A MIDI's: at 40 its channels' pan is 44, and at 18 it is 0.
+    #[test]
+    fn a_midis_far_side_drops_by_the_pan_law() {
+        let decibels = |away| 20.0 * pan_drop(away).log10();
+        assert!((decibels(0)).abs() < 1e-9);
+        assert!((decibels(10) + 4.45).abs() < 0.01, "{}", decibels(10));
         let drops = side_drops();
-        assert_eq!((drops[1], drops[10], drops[50]), (239, 128, 8));
+        assert_eq!((drops[1], drops[10]), (244, 153));
+        assert!(drops[31] > 0);
+        assert_eq!(drops[32..], [0; 19]);
     }
 
     #[test]

@@ -42,9 +42,9 @@ ASKED = {CENTRE: (100, 50), LEFT: (100, 10), SLOW_LEFT: (80, 10),
 # Each one's tone, in Hz, far apart and none a multiple of another.
 TONES = {CENTRE: 700, LEFT: 1100, SLOW_LEFT: 1700, RIGHT: 2300}
 # How much louder the song is on its side, in dB, at the least. RPG_RT's pan
-# is all the way to it at 10 and at 90, and the SPC700's other side 24 dB
-# down; but FluidR3's strings are recorded in stereo, one sample on each side,
-# and a pan takes the far one to the middle and no further: 5 dB in a track.
+# is all the way to it at 10 and at 90, and the SPC700's other side off; but
+# FluidR3's strings are recorded in stereo, one sample on each side, and a pan
+# takes the far one to the middle and no further: 5 dB in a track.
 TO_A_SIDE = 4
 
 
@@ -165,6 +165,54 @@ def test_the_song_is_heard_on_its_side(tmp_path, core, option, msu):
     sess.console.audio = bytearray()
     sess.console.run(240)
     is_on_its_side(option, array("h", bytes(sess.console.audio)))
+
+
+def sides(sess):
+    """(left, right), in RMS, of four seconds from here."""
+    sess.console.run(30)
+    sess.console.audio = bytearray()
+    sess.console.run(240)
+    pairs = numpy.array(array("h", bytes(sess.console.audio)),
+                        float).reshape(-1, 2)
+    return numpy.sqrt((pairs ** 2).mean(axis=0))
+
+
+def test_the_spc700_leans_by_the_pan_law(core):
+    """RPG_RT moves a MIDI's pans by twice what the balance is from 50: at 40,
+    from 64 to 44, which the pan law —sine and cosine, 128 steps— makes 4.4 dB
+    between the sides. Until 2026-12-19 the SPC700 followed a recording's
+    curve, 6 dB.
+
+    Backstage, map 621, whose understudy plays another song and then
+    `Estro5-1`, at 50 or at 40: both from its start, so the notes heard are the
+    same."""
+    def lean(option):
+        sess = boot(core)
+        go_to(sess, "Backstage")
+        sess.until_control()
+        for asked in (0, option):
+            talk(sess, "down")
+            choose(sess, asked)
+            sess.until_control()
+        left, right = sides(sess)
+        return 20 * numpy.log10(left / right)
+
+    law = -20 * numpy.log10(numpy.tan(numpy.radians(44 / 128 * 90)))
+    assert lean(2) - lean(1) == pytest.approx(law, abs=0.5)
+
+
+@pytest.mark.parametrize("option,far_side", ((LEFT, 1), (RIGHT, 0)),
+                         ids=("left", "right"))
+def test_the_spc700s_far_side_is_off(core, option, far_side):
+    """At 10 and at 90 the pan is all the way: the other side, off. With the
+    recording's curve it was 24 dB down."""
+    sess = arrived(boot(core))
+    ask(sess, option)
+    index = audio.song_index(sess, SONG)
+    sess.until("the song", lambda: song(sess) == index, 600)
+    heard_on = sides(sess)
+    assert heard_on[1 - far_side] > 100, "nothing is heard"
+    assert heard_on[far_side] < 4, "the far side: %.1f" % heard_on[far_side]
 
 
 def test_the_builds_tracks_are_on_their_sides():

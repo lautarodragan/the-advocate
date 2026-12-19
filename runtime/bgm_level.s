@@ -198,8 +198,8 @@ off:
     asl a                       ; from 128ths to the 256ths of the multiply
     sta f:SONG_GAIN
     sta f:SONG_GAIN + 2
-    ; The balance: the side away from it drops, by `side_drops`, which is
-    ; `sides` in rm2k-snes-bytecode's level.rs. With the CPU's multiplier,
+    ; The balance: the side away from it drops, by `side_drops`, the pan law
+    ; a MIDI's balance follows: rm2k-snes-bytecode's level.rs. With the CPU's multiplier,
     ; which here is free: this is the main code, and `irq_music` does not use
     ; it.
     lda f:BGM_ASK + 1

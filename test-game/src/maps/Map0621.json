@@ -16,12 +16,15 @@
           "layer": "same",
           "move_type": "stationary",
           "event_commands": [
-            {"code": "ShowChoice", "string": "Strings/The battle's", "parameters": [5]},
+            {"code": "ShowChoice", "string": "Strings/The battle's/Aside", "parameters": [5]},
             {"code": "ShowChoiceOption", "string": "Strings", "parameters": [0]},
             {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Estro4-2", "indent": 1},
             {"code": "END", "indent": 1},
             {"code": "ShowChoiceOption", "string": "The battle's", "parameters": [1]},
             {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Estro5-1", "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "Aside", "parameters": [2]},
+            {"code": "PlayBGM", "parameters": [0, 100, 100, 40], "string": "Estro5-1", "indent": 1},
             {"code": "END", "indent": 1},
             {"code": "ShowChoiceEnd"}
           ]
