@@ -7,7 +7,8 @@ the next frame, until no box is open. The foreground never gets there with one
 open; a parallel does. Until 2026-12-19 the console ran it at once, and the map
 changed, or a screen opened, under a box nobody had answered.
 
-The reception, map 611. The Doorkeeper, a parallel page, shows a box, "One at a
+The reception, map 611, where a row of Bells above the landing starts a case
+each. The Doorkeeper, a parallel page, shows a box, "One at a
 time."; the Clerk, another, waits half a second and asks for what each case says
 —its page, by variable 3120—, and then writes 1 in 3122. The menu is the camp's
 journal, whose subject is Wren. In `leaves-it` there is
@@ -20,11 +21,15 @@ question over the other's box, and the console waits.
 
 import pytest
 
+from arrival import guided
 from battle import in_battle, play_frames
-from play import playing
+from play import INSIST, step
 
 RECEPTION, CLEARING = 611, 4
-CLOSED, ASKED = 3121, 3122
+CLERK, CLOSED, ASKED = 3120, 3121, 3122
+LANDING, FIRST_BELL = 10, 5
+BELLS = ("teleport", "recall", "battle", "shop", "inn", "inn-paid", "save",
+         "name", "menu", "leaves-it", "erase")
 # The Clerk's half second and as long again and more.
 WELL_PAST = 120
 
@@ -36,8 +41,23 @@ def left(sess):
             or bool(sess.byte("menu_open")) or bool(sess.byte("fade")))
 
 
+def ring(core, case):
+    """From the guide to the Bell of `case`, and A on it."""
+    sess = guided(core, "Reception", RECEPTION)
+    sess.until_control()
+    away = FIRST_BELL + BELLS.index(case) - LANDING
+    if away:
+        step(sess, "right" if away > 0 else "left", abs(away))
+    sess.run(4, holding=("up",))
+    for _ in range(INSIST):
+        sess.press("a")
+        if sess.variable(CLERK):
+            return sess
+    raise AssertionError("the Bell does not ring")
+
+
 def with_the_box_up(core, case):
-    sess = playing(core, "under-a-box-" + case)
+    sess = ring(core, case)
     sess.until("the Doorkeeper's box",
                lambda: sess.map_() == RECEPTION and sess.box_up(), 600)
     return sess
@@ -80,7 +100,7 @@ def test_it_waits_for_the_box(core, case, opened):
 
 def test_a_parallels_box_closes_when_the_map_changes(core):
     """RM2k's `Game_Interpreter_Map::OnMapChange` closes a parallel's box."""
-    sess = playing(core, "under-a-box-leaves-it")
+    sess = ring(core, "leaves-it")
     sess.until("on the clearing", lambda: sess.map_() == CLEARING
                and not sess.byte("fade"), 600)
     for _ in range(60):

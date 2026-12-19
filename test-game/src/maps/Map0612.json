@@ -86,6 +86,50 @@
           ]
         }
       ]
+    },
+    {
+      "id": 3,
+      "name": "Bell: waits for A",
+      "x": 10,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same",
+          "trigger": "action",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 3126, 3126, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 3127, 3127, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2887, 2887, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2888, 2888, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Bell: closes by itself",
+      "x": 11,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same",
+          "trigger": "action",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 3126, 3126, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 3127, 3127, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2887, 2887, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2889, 2889, 0]}
+          ]
+        }
+      ]
     }
   ]
 }

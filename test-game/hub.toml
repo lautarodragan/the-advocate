@@ -616,6 +616,8 @@ to = [601, 10, 9, 3]
 [[guide.map]]
 label = "Barracks"
 to = [610, 10, 7, 1]
+# A row of Bells above, a case each: not the tester's, whose pages all go in the
+# meadow's bytecode, which has to fit in the console's WRAM.
 [[guide.map]]
 label = "Reception"
 to = [611, 10, 7, 3]
@@ -692,16 +694,6 @@ cases = ["parallel-choice", "parallel-choice-bare", "parallel-number",
          "parallel-choice-map", "parallel-choice-over-a-page",
          "parallel-choices-together", "parallel-choice-switched-off",
          "parallel-choice-page-gone", "parallel-choice-teleports"]
-
-# On the reception, map 611: what a parallel opens with another's box up; and
-# on the waiting room, 612, a box over a page that waits.
-[[tester.group]]
-label = "Under a box"
-cases = ["under-a-box-teleport", "under-a-box-recall", "under-a-box-battle",
-         "under-a-box-shop", "under-a-box-inn", "under-a-box-inn-paid",
-         "under-a-box-save", "under-a-box-name", "under-a-box-menu",
-         "under-a-box-erase", "under-a-box-leaves-it",
-         "a-box-over-a-wait", "a-box-that-closes-over-a-wait"]
 
 [[tester.group]]
 label = "Letters"
