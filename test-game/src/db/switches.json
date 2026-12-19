@@ -32,5 +32,11 @@
   {"id": 2862, "name": "Quay changes"},
   {"id": 2863, "name": "Key is turned"},
   {"id": 2864, "name": "Pages are swapped"},
-  {"id": 2865, "name": "Bell is rung"}
+  {"id": 2865, "name": "Bell is rung"},
+  {"id": 2880, "name": "Bugle has sounded"},
+  {"id": 2881, "name": "People are turned"},
+  {"id": 2882, "name": "Corporal is told"},
+  {"id": 2883, "name": "Corporal is done"},
+  {"id": 2884, "name": "Private is told"},
+  {"id": 2885, "name": "Private is done"}
 ]
