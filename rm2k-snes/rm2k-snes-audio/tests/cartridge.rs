@@ -285,7 +285,6 @@ fn the_sound_effects_rows_and_pitches_take_a_bank_a_column() {
         quality.packages.push(package);
     }
     let msu = cartridge::msu(&backdrops, &quality, None, b"TEST").unwrap();
-    assert!(4 * 76 * 340 > 0x10000);
     let of = |label| words(&msu.inc, label);
     let (rows, at, high, sizes) = (
         of("se_msu_pkg"),
@@ -298,6 +297,7 @@ fn the_sound_effects_rows_and_pitches_take_a_bank_a_column() {
         of("se_msu_sounds"),
         of("se_msu_pitches"),
     );
+    assert!(4 * sounds.len() > 0x10000, "not past a bank of whole pairs");
     for (n, package) in quality.packages.iter().enumerate() {
         for (k, &j) in package.rows.iter().enumerate() {
             let row = rows[n] / 2 + k;
