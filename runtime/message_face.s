@@ -85,6 +85,17 @@ MSG_EDGE: .res 2
 ; The window's cells in ROM, the plane `stamp_window_at` chose —see there—:
 ; what the face's cells are rewritten from.
 MSG_CELLS_PTR: .res 3
+.if ::MESSAGE_FRAMES > 0 && ::MESSAGE_FACES > 0
+; The side the text makes room on: `MSG_FACE_DRAW`'s, and a blank face's
+; too, whose FaceSet draws nothing there. Nothing is all it draws, then: no
+; tiles, no palette and no background forced, as `MSG_FACE_DRAW` at 0 says.
+; A game that draws the portrait as a picture beside its frame moves the
+; text out of its way like that, Ib. Only where there are frames: over a
+; System's window the blank square is the window's own background.
+MSG_FACE_SIDE:    .res 1
+.else
+MSG_FACE_SIDE = MSG_FACE_DRAW
+.endif
 ; Scratch: the palette bits being written, the cell being written, the face
 ; row being copied or the colour entry being written.
 MSG_FACE_BITS: .res 2
@@ -241,7 +252,11 @@ none:
 .endif
     lda #0
 store:
+.if ::MESSAGE_FRAMES > 0 && ::MESSAGE_FACES > 0
+    jsl f:face_decide           ; `MSG_FACE_DRAW`, and a blank one's side
+.else
     sta f:MSG_FACE_DRAW
+.endif
 .if ::MESSAGE_FACES > 0
     ; The cells the vblank will write, composed now, out of it: see
     ; `face_cells`. Keeps X and Y.
@@ -299,7 +314,7 @@ no_set:
     sta msg_x
     sep #$20
 .a8
-    lda f:MSG_FACE_DRAW
+    lda f:MSG_FACE_SIDE
     cmp #1
     bne not_left
     rep #$20
@@ -379,7 +394,7 @@ right:
 .a8
 .i16
 .if ::MESSAGE_FACES > 0
-    lda f:MSG_FACE_DRAW
+    lda f:MSG_FACE_SIDE
     bne has
     rtl
 has:
@@ -395,6 +410,10 @@ has:
     bne no_bar
     jsr bar_compose
 no_bar:
+.if ::MESSAGE_FRAMES > 0 && ::MESSAGE_FACES > 0
+    lda f:MSG_FACE_DRAW
+    beq done                    ; a blank one: the bar alone
+.endif
     ; A box that changes the face of a window kept up blanks its lines with
     ; no face: the new one goes up whole once they are, see
     ; `face_swap_begin`. The bar, which does not reach the face's cells,
@@ -482,7 +501,7 @@ BAR_FACE_CELLS = WINDOW_TEXT_COLS - BAR_FACE_SHIFT
     pha                         ; the bar's first byte
     lda #0
     pha                         ; the first cell, 0 or `BAR_FACE_SHIFT`, in bytes
-    lda f:MSG_FACE_DRAW
+    lda f:MSG_FACE_SIDE
     and #$00FF
     cmp #1
     bne right

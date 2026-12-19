@@ -140,6 +140,7 @@ MSG_BARE     = $04              ; without the frame and the background
 MSG_DODGE    = $08              ; moves if it would cover the hero
 MSG_CONTINUE = $10              ; the events go on moving during a page
 MSG_DEFAULT  = 2 | MSG_DODGE
+MSG_FRAMED   = $80              ; of `MSG_PLACE` alone: the window is a frame's
 ; **These six are one block, in this order**, in far_ram_game.s:
 ; `clear_variables` writes the first five bytes and clears the rest up to
 ; the end of the inventory's uses, which come right after it, in one pass

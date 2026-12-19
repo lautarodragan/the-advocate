@@ -201,6 +201,27 @@ pub struct Patches {
     pub pictures: PictureSizes,
 }
 
+/// What the name of a System that is a message's frame starts with: not a
+/// file's, but the window the converter drew from the pictures a game
+/// frames its messages with, whose `ShowPicture` it turned into a
+/// `ChangeSystemGraphics` of that name —see `message_frames.rs` in
+/// rm2k-snes-convert—. After it go the window's position the pictures are
+/// at, 0 to 2 as `MessageOptions` counts them, a colon and the window's
+/// name: `@frame-2:box`. The prefix alone is no frame, what their
+/// `ErasePicture` becomes. In the cartridge's list of Systems,
+/// [`Patches::systems`], the window is the prefix and its name: it is one
+/// wherever its pictures are, and the name of a file too —the patch that
+/// says which colours it lost—, so it has no colon of its own.
+pub const FRAME_PREFIX: &str = "@frame-";
+
+/// The window a `ChangeSystemGraphics` of a frame names, as the list of
+/// Systems has it, and the position it is at.
+pub fn frame_of(command: &str) -> Option<(String, u8)> {
+    let (position, name) = command.strip_prefix(FRAME_PREFIX)?.split_once(':')?;
+    let position = position.parse::<u8>().ok().filter(|p| *p <= 2)?;
+    Some((format!("{FRAME_PREFIX}{name}"), position))
+}
+
 /// The size of each picture file of the game's, its width and height, by
 /// its name in lowercase: RM2k finds a file without minding its case.
 #[derive(Debug, Clone, Default)]

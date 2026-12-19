@@ -91,6 +91,13 @@ pub struct Window {
     /// cursor is transparent—. See [`CURSOR_PIECES`] and `sw_cursor` in the
     /// runtime.
     pub cursor: Vec<u8>,
+    /// In a window drawn from the pictures a game frames its messages with,
+    /// the entries its text goes over, each an eighth of the text area or
+    /// more. A colour the palette does not have is drawn with the nearest,
+    /// and the nearest to a light orange on Zounds' parchment was the
+    /// parchment: the letters were their shadow alone. So not one of these.
+    /// Empty over a System, whose own colours are drawn for its background.
+    pub paper: Vec<u8>,
 }
 
 /// The cells of `ShowWindow`'s pattern: a 32x32 square, four by four.
@@ -412,9 +419,14 @@ pub fn convert_with(skin: &Skin, reserved: usize, rows: Option<&TextRows>) -> Re
     }
     cursor.extend(keep);
 
+    let paper = if skin.frame.is_some() {
+        paper(&pixels, width, &index)
+    } else {
+        Vec::new()
+    };
     let disabled = ink_colors(skin, INK_DISABLED)
         .iter()
-        .map(|c| nearest(&palette, *c))
+        .map(|c| nearest_but(&palette, *c, &paper))
         .collect();
     let mut cgram = vec![0u16];
     cgram.extend(palette.iter().map(|c| cgram_word(*c)));
@@ -436,7 +448,27 @@ pub fn convert_with(skin: &Skin, reserved: usize, rows: Option<&TextRows>) -> Re
         frame_fused,
         pattern,
         cursor,
+        paper,
     })
+}
+
+/// The entries that cover an eighth or more of the text area of `drawn`, an
+/// empty window `width` wide: see [`Window::paper`].
+fn paper(drawn: &[Option<Color>], width: usize, index: &HashMap<Color, u8>) -> Vec<u8> {
+    let mut counts: BTreeMap<u8, usize> = BTreeMap::new();
+    for y in WINDOW_TEXT_ROW * CELL..(WINDOW_TEXT_ROW + WINDOW_TEXT_ROWS) * CELL {
+        for x in WINDOW_TEXT_COL * CELL..(WINDOW_TEXT_COL + WINDOW_TEXT_COLS) * CELL {
+            if let Some(c) = drawn[y * width + x] {
+                *counts.entry(index[&c]).or_default() += 1;
+            }
+        }
+    }
+    let area = WINDOW_TEXT_ROWS * WINDOW_TEXT_COLS * CELL * CELL;
+    counts
+        .into_iter()
+        .filter(|(_, n)| n * 8 >= area)
+        .map(|(entry, _)| entry)
+        .collect()
 }
 
 /// Whether `skin` tiles a pattern under `ShowWindow`'s windows: its
@@ -483,9 +515,15 @@ fn arrow_over(under: &Picture, arrow: &Picture) -> Picture {
 
 /// How many tiles the frame and the arrow take, counted as [`convert`]
 /// counts them: the empty window and the arrow over it cut over black, and
-/// the arrow over nothing with its transparency.
-fn frame_tiles(empty: &Picture, arrow: &Picture) -> usize {
-    let opaque = |t: adeleine::Tile| t.map(|row| row.map(|p| Some(p.unwrap_or(BLACK))));
+/// the arrow over nothing with its transparency. With `bare`, a window
+/// transparent where its frame is, nothing is cut over black.
+fn frame_tiles(empty: &Picture, arrow: &Picture, bare: bool) -> usize {
+    let opaque = |t: adeleine::Tile| {
+        if bare {
+            return t;
+        }
+        t.map(|row| row.map(|p| Some(p.unwrap_or(BLACK))))
+    };
     let mut seen: BTreeSet<adeleine::Tile> = frame_cells()
         .into_iter()
         .map(|(tx, ty)| opaque(cells::tile_at(empty, tx, ty)))
@@ -517,12 +555,19 @@ fn frame_tiles(empty: &Picture, arrow: &Picture) -> usize {
 /// anyway, and its background stays as RM2k draws it. Answers how many
 /// tiles the frame and the arrow took before, or `None` if they fitted and
 /// nothing was touched.
+///
+/// A frame drawn from the game's pictures has no background to tell from it:
+/// its own cells are the ones fused, so an edge that is a texture repeats.
 fn fit_frame(skin: &Skin, empty: &mut Picture, arrow: &Picture) -> Option<usize> {
-    let spent = frame_tiles(empty, arrow);
+    let bare = skin.frame.is_some();
+    let spent = frame_tiles(empty, arrow, bare);
     if spent <= FRAME_TILES_MAX {
         return None;
     }
-    let background = skin.window_background(WINDOW_WIDTH, WINDOW_HEIGHT);
+    let background = match &skin.frame {
+        Some(frame) => frame.clone(),
+        None => skin.window_background(WINDOW_WIDTH, WINDOW_HEIGHT),
+    };
     let at = frame_cells();
     // How many tiles a group costs depends on the frame over it, so they
     // are asked for one fewer at a time: the ring is some eighty cells.
@@ -531,9 +576,11 @@ fn fit_frame(skin: &Skin, empty: &mut Picture, arrow: &Picture) -> Option<usize>
         ask -= 1;
         let mut fused = background.clone();
         cells::group_cells(&mut fused, &at, ask);
-        rm2k_render::system::frame_over(&mut fused, &skin.picture);
+        if !bare {
+            rm2k_render::system::frame_over(&mut fused, &skin.picture);
+        }
         *empty = fused;
-        if ask <= 1 || frame_tiles(empty, arrow) <= FRAME_TILES_MAX {
+        if ask <= 1 || frame_tiles(empty, arrow, bare) <= FRAME_TILES_MAX {
             return Some(spent);
         }
     }
@@ -585,6 +632,11 @@ pub(crate) fn most_common(row: &[Color]) -> Color {
 /// The entry of `palette` —which starts at entry 1— nearest to `c`, by the
 /// distance between the fifteen-bit channels; the first of those that tie.
 pub(crate) fn nearest(palette: &[Color], c: Color) -> u8 {
+    nearest_but(palette, c, &[])
+}
+
+/// [`nearest`], and not one of the entries `but`, unless there is no other.
+fn nearest_but(palette: &[Color], c: Color, but: &[u8]) -> u8 {
     let far = |p: &Color| -> u32 {
         (0..3)
             .map(|k| (p[k] as i32 - c[k] as i32).pow(2) as u32)
@@ -593,7 +645,7 @@ pub(crate) fn nearest(palette: &[Color], c: Color) -> u8 {
     palette
         .iter()
         .enumerate()
-        .min_by_key(|(i, p)| (far(p), *i))
+        .min_by_key(|(i, p)| (but.contains(&(*i as u8 + 1)), far(p), *i))
         .map_or(0, |(i, _)| i as u8 + 1)
 }
 
@@ -664,7 +716,10 @@ pub fn inks(skin: &Skin, window: &Window, font: &Font) -> Inks {
                 let sum: u32 = rows.iter().zip(weight).map(|(c, w)| c[k] as u32 * w).sum();
                 ((sum + total / 2) / total) as u8
             });
-            let plain: Vec<u8> = rows.iter().map(|c| nearest(&palette, *c)).collect();
+            let plain: Vec<u8> = rows
+                .iter()
+                .map(|c| nearest_but(&palette, *c, &window.paper))
+                .collect();
             let inked = match window.ink {
                 None => plain.clone(),
                 Some(entry) => {
@@ -825,11 +880,13 @@ fn draw(skin: &Skin, rows: Option<&TextRows>, cap: usize) -> Result<Drawn> {
 
 /// [`draw`], without the ink.
 fn draw_colours(skin: &Skin, rows: Option<&TextRows>, cap: usize) -> Result<Drawn> {
-    let mut empty = skin.window(WINDOW_WIDTH, WINDOW_HEIGHT);
+    let mut empty = skin.message_window();
     let arrow = rm2k_render::system::arrow_down(&skin.picture);
     let frame_fused = fit_frame(skin, &mut empty, &arrow);
     let (width, height) = (empty.width, empty.height);
-    let pixels = cut(&empty, false);
+    // A frame's window is transparent where its pictures are: the map shows.
+    let bare = skin.frame.is_some();
+    let pixels = cut(&empty, bare);
 
     // What the cartridge puts over the empty window, each drawn whole and
     // cut like it: the arrow on the bottom edge, and the cursor on each
@@ -856,12 +913,12 @@ fn draw_colours(skin: &Skin, rows: Option<&TextRows>, cap: usize) -> Result<Draw
         .map(|line| {
             let mut p = empty.clone();
             bar(&mut p, line);
-            cut(&p, false)
+            cut(&p, bare)
         })
         .collect();
     let mut bare_bar = Picture::transparent(width, height);
     bar(&mut bare_bar, 0);
-    let with_arrow = cut(&with_arrow, false);
+    let with_arrow = cut(&with_arrow, bare);
     let bare_arrow = cut(&bare_arrow, true);
     let bare_bar = cut(&bare_bar, true);
 

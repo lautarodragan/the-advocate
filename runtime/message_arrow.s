@@ -253,7 +253,7 @@ cell:
 .a8
 .i16
 .if ::MESSAGE_FACES > 0
-    lda f:MSG_FACE_DRAW
+    lda f:MSG_FACE_SIDE
     beq no_face
     sec
     rtl

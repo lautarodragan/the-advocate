@@ -37,6 +37,9 @@ pub struct DrawnFace {
     /// Whether its FaceSet was nowhere, and this is the window's background
     /// alone where the face would be: the converter declares it.
     pub missing: bool,
+    /// Whether none of it is drawn, transparent all of it: see
+    /// `answer::Face`.
+    pub blank: bool,
 }
 
 /// A face as the request names it: the FaceSet, the index in it and
@@ -70,9 +73,10 @@ pub fn draw(game: &Game, faces: &[Request]) -> Result<Vec<DrawnFace>> {
         if *mirrored {
             face = face.mirrored();
         }
+        let blank = face.rgba.chunks_exact(4).all(|p| p[3] == 0);
         over_background(&mut face, &background);
         let mut drawn = one(&face)?;
-        drawn.missing = missing;
+        (drawn.missing, drawn.blank) = (missing, blank);
         out.push(drawn);
     }
     Ok(out)
@@ -148,6 +152,7 @@ fn one(face: &Picture) -> Result<DrawnFace> {
         tiles,
         palette,
         missing: false,
+        blank: false,
     })
 }
 
@@ -160,6 +165,7 @@ pub fn answer(drawn: &[DrawnFace]) -> answer::FacesAnswer {
                 tiles: f.tiles.clone(),
                 palette: f.palette.clone(),
                 missing: f.missing,
+                blank: f.blank,
             })
             .collect(),
     }

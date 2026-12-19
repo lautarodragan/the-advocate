@@ -438,6 +438,10 @@ pub struct DebugFont {
 pub struct OtherSystem {
     pub system: String,
     pub window: SystemWindow,
+    /// What it covers, in a window drawn from the pictures a game frames
+    /// its messages with: see [`crate::frame`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<crate::frame::Covered>,
 }
 
 /// What `window` answers: the colour-memory entries the message window
@@ -496,6 +500,11 @@ pub struct Face {
     pub tiles: Vec<u8>,
     pub palette: Vec<u16>,
     pub missing: bool,
+    /// Whether there is nothing of it to draw —a face all transparent, or
+    /// `missing`—: all it does is move the text aside. Ib's boxes leave the
+    /// portrait its place that way.
+    #[serde(default)]
+    pub blank: bool,
 }
 
 /// Bytes as hex text, both ways: `#[serde(with = "hex")]`.

@@ -208,6 +208,13 @@ pub fn window(place: &Place, request: &request::Window) -> Result<Files> {
     let mut skins = Vec::new();
     for other in others {
         let mut drawn = place.game()?;
+        if !other.frame.is_empty() {
+            // The starting System's, with the window the pictures draw.
+            let mut s = drawn.skin()?;
+            s.frame = Some(crate::frame::draw(&other.frame)?);
+            skins.push((other.system.clone(), s));
+            continue;
+        }
         drawn.system_file = None;
         drawn.use_system(&other.system);
         drawn.window_background = None;
@@ -240,6 +247,7 @@ pub fn window(place: &Place, request: &request::Window) -> Result<Files> {
                     &gold,
                     &message_window::inks(s, &window, &game.font),
                 ),
+                frame: s.frame.as_ref().map(crate::frame::covered).transpose()?,
             },
             brought,
             merges: merges_of(&merges),

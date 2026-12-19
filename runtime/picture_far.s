@@ -125,6 +125,10 @@ palettes:
 .ifdef SHOW_WINDOW_SLOTS
     jsl f:sw_clear              ; and the windows, which RM2k's pictures are
 .endif
+.if ::MESSAGE_FRAMES > 0
+    lda #0                      ; and the messages' frame: window_system.s
+    sta f:MSG_FRAME
+.endif
     rtl
 .endproc
 

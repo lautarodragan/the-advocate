@@ -402,17 +402,20 @@ impl Dump {
     /// goes stale. For whoever has to hand several readers one changed
     /// section without teaching each of them where it is. Unix only.
     pub fn with_section(&self, name: &str, value: &Value, out: &Path) -> Result<()> {
-        self.with_changes(&[(name, value)], None, out)
+        self.with_changes(&[(name, value)], None, &[], out)
     }
 
     /// [`Dump::with_section`] with any number of sections, and with the map
     /// tree —the `.lmt`, which [`Dump::tree`] reads— replaced by `tree` when
-    /// it is given. A section the dump does not have is refused: written
-    /// beside the real ones, a misspelt name would be read by nobody.
+    /// it is given; and any map's JSON, as [`Dump::map_json`] gives it, its
+    /// tile layers staying in the `.tiles` beside it. A section or a map the
+    /// dump does not have is refused: written beside the real ones, a
+    /// misspelt name would be read by nobody.
     pub fn with_changes(
         &self,
         sections: &[(&str, &Value)],
         tree: Option<&Value>,
+        maps: &[(u32, &Value)],
         out: &Path,
     ) -> Result<()> {
         let mut replaced: BTreeMap<PathBuf, &Value> = BTreeMap::new();
@@ -422,11 +425,11 @@ impl Dump {
         if let Some(tree) = tree {
             replaced.insert(self.dir.join(TREE), tree);
         }
+        for (id, value) in maps {
+            replaced.insert(self.map_path(*id), value);
+        }
         if let Some(missing) = replaced.keys().find(|target| !target.is_file()) {
-            return error(format!(
-                "{}: the dump has no such section",
-                missing.display()
-            ));
+            return error(format!("{}: the dump has no such file", missing.display()));
         }
         link_replacing(&self.dir, out, &replaced)
     }
@@ -446,7 +449,18 @@ impl Dump {
 
     /// Map `id`, with its tile layers.
     pub fn map(&self, id: u32) -> Result<Map> {
-        read_map(&self.dir.join(MAPS).join(format!("Map{id:04}.json")))
+        read_map(&self.map_path(id))
+    }
+
+    /// Map `id` as the JSON it is kept in, without the layers of its
+    /// `.tiles`: for whoever writes it back changed with
+    /// [`Dump::with_changes`].
+    pub fn map_json(&self, id: u32) -> Result<Value> {
+        read_json(&self.map_path(id))
+    }
+
+    fn map_path(&self, id: u32) -> PathBuf {
+        self.dir.join(MAPS).join(format!("Map{id:04}.json"))
     }
 
     /// The map files of the dump, sorted: what `map` reads, by path.
@@ -1025,7 +1039,7 @@ mod tests {
         let dump = Dump::open(&dir).unwrap();
         let out = base.join("out");
         let tree = serde_json::json!({"start": {"party_map_id": 7, "party_x": 3}});
-        dump.with_changes(&[], Some(&tree), &out).unwrap();
+        dump.with_changes(&[], Some(&tree), &[], &out).unwrap();
         let other = Dump::open(&out).unwrap();
         let start = other.tree().unwrap().start;
         assert_eq!((start.party_map_id, start.party_x), (7, 3));

@@ -98,6 +98,22 @@ pub struct OtherSystem {
     pub background: Option<String>,
     #[serde(default)]
     pub stretch: Option<i32>,
+    /// The pictures the game frames its messages with, the lowest first, if
+    /// this is a window drawn from them and not a System: `system` is then
+    /// only its name, and the text, the arrow and the cursor are the
+    /// starting System's. See [`crate::frame`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub frame: Vec<FramePicture>,
+}
+
+/// One picture of a message's frame: its file, where its corner goes in
+/// RM2k's 320x80 window, and whether its index 0 is drawn as transparent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FramePicture {
+    pub path: std::path::PathBuf,
+    pub x: i64,
+    pub y: i64,
+    pub transparent: bool,
 }
 
 /// A custom menu the project declares: its name, and its table in the

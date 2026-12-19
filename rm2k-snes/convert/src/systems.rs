@@ -9,8 +9,10 @@
 
 use crate::game::{Command, Game, GameMap};
 use rm2k_project::windows::color_text;
-use rm2k_snes_events::codes::CHANGE_SYSTEM_GRAPHICS;
+use rm2k_snes_events::codes::{CALL_EVENT, CHANGE_SYSTEM_GRAPHICS};
+use rm2k_snes_events::game::{frame_of, FRAME_PREFIX};
 use rm2k_snes_screens::request::OtherSystem;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 /// A System the cartridge switches to.
@@ -52,8 +54,20 @@ pub fn switched(
     let mut says = Vec::new();
     let rtp: Vec<PathBuf> = game.rtp_dir.iter().cloned().collect();
     let mut any = false;
+    let framed = frames_up(game, maps, tests);
     for c in all.into_iter().filter(|c| c.code == CHANGE_SYSTEM_GRAPHICS) {
         any = true;
+        if c.string.starts_with(FRAME_PREFIX) {
+            if let Some((name, _)) = frame_of(&c.string) {
+                if framed.contains(&name) && !out.iter().any(|s| s.name == name) {
+                    out.push(Switched {
+                        name,
+                        stretch: None,
+                    });
+                }
+            }
+            continue;
+        }
         let lower = c.string.to_lowercase();
         if lower == starting || out.iter().any(|s| s.name.to_lowercase() == lower) {
             continue;
@@ -78,8 +92,43 @@ pub fn switched(
             stretch: c.parameters.first().copied(),
         });
     }
-    out.sort_by_key(|s| s.name.to_lowercase());
+    // The frames after the Systems.
+    out.sort_by_key(|s| (s.name.starts_with(FRAME_PREFIX), s.name.to_lowercase()));
     (out, any, says)
+}
+
+/// The windows of the messages' frames that `maps` and the test pages can
+/// put up: those their pages show, the common events they call —and those
+/// these call— and the ones nobody has to call. A common event of the game
+/// no map of the cartridge calls gives it none: a window is some 17 KB, and
+/// a cartridge with one of a game's maps carried every frame of the game.
+fn frames_up(game: &Game, maps: &[&GameMap], tests: &[Command]) -> BTreeSet<String> {
+    let mut up = BTreeSet::new();
+    let mut calls: Vec<i32> = game.db.parallel_commons.iter().copied().collect();
+    calls.extend(game.db.autostart_commons.keys());
+    let mut look = |commands: &mut dyn Iterator<Item = &Command>, calls: &mut Vec<i32>| {
+        for c in commands {
+            let p = |k: usize| c.parameters.get(k).copied().unwrap_or(0);
+            if c.code == CHANGE_SYSTEM_GRAPHICS {
+                up.extend(frame_of(&c.string).map(|(name, _)| name));
+            } else if c.code == CALL_EVENT && p(0) == 0 {
+                calls.push(p(1));
+            }
+        }
+    };
+    for map in maps {
+        look(&mut map.all_commands(), &mut calls);
+    }
+    look(&mut tests.iter(), &mut calls);
+    let mut seen = BTreeSet::new();
+    while let Some(id) = calls.pop() {
+        if seen.insert(id) {
+            if let Some(body) = game.db.common_events.get(&id) {
+                look(&mut body.iter(), &mut calls);
+            }
+        }
+    }
+    up
 }
 
 /// Every System's name in the cartridge's order, the starting one first:
@@ -107,6 +156,12 @@ pub fn window_request(game: &Game, switched: &[Switched]) -> Vec<OtherSystem> {
                 .window_background(&s.name)
                 .map(|b| color_text(b.flat())),
             stretch: s.stretch,
+            frame: game
+                .frames
+                .windows
+                .iter()
+                .find(|f| s.name.strip_prefix(FRAME_PREFIX) == Some(f.name.as_str()))
+                .map_or_else(Vec::new, |f| f.pictures.clone()),
         })
         .collect()
 }

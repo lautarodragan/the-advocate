@@ -457,6 +457,9 @@ sw_rec_of2:
 .proc sw_show
 .a8
 .i16
+.if ::MESSAGE_FRAMES > 0
+    jsl f:window_system_back    ; its frame is the System's: window_system.s
+.endif
     lda [code_ptr], y           ; the slot
     iny
     phy

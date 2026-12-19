@@ -375,6 +375,10 @@ pub struct Game {
     pub translucent: Translucent,
     /// The pictures the game crops instead of scaling.
     pub cropped: crate::pictures::Cropped,
+    /// The windows its messages' frames became, whose commands the dump
+    /// already has as `ChangeSystemGraphics`: see
+    /// [`crate::message_frames`].
+    pub frames: crate::message_frames::Frames,
     /// `[graphics] system`, the System the cartridge draws with instead of
     /// the database's —see [`system_choice`]—, or a cartridge's `system`
     /// key, `--system`, over both. None, the database's.
@@ -562,8 +566,17 @@ impl Game {
         let start = project
             .debug_start()?
             .filter(|s| this_game && s.map == i64::from(boot));
-        let dump_path =
-            crate::start::with_start(&dump_path, start.as_ref(), &project.build().join("start"))?;
+        let cropped = crate::pictures::Cropped::read(project)?;
+        // The frames the game draws around its messages, which become the
+        // message window: in a dump of their own too. See `message_frames`.
+        let not_frames = match project.value(&["graphics", "not_message_frames"]) {
+            Err(_) => Vec::new(),
+            Ok(_) => project.strings(&["graphics", "not_message_frames"])?,
+        };
+        let into = project.build().join("start");
+        let (dump_path, frames) =
+            crate::message_frames::find(&dump_path, game_dir, &cropped, &not_frames, &into)?;
+        let dump_path = crate::start::with_start(&dump_path, start.as_ref(), &into)?;
         let dump = Dump::open(&dump_path)?;
         let picture_sizes = crate::pictures::sizes(game_dir);
         let db = database(&dump, &picture_sizes)?;
@@ -588,7 +601,8 @@ impl Game {
             db,
             tree,
             translucent,
-            cropped: crate::pictures::Cropped::read(project)?,
+            cropped,
+            frames,
             system: system_choice(project)?,
             text_ink: false,
             window_backgrounds: project.window_backgrounds()?,

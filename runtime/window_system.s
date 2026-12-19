@@ -19,6 +19,27 @@
 ; current System's entry that `window_select` makes, with the macros below;
 ; a cartridge with one System —`WINDOW_SYSTEMS` 1— assembles them as the
 ; plain labels it always read, and none of this costs it a byte.
+;
+; --- a message's frame --------------------------------------------------------
+; A game that draws a window of its own around its messages —a transparent
+; `MessageOptions`, and a picture of a frame where the window would be— gets
+; that frame as one more of these windows: the converter finds them and draws
+; them —`message_frames.rs` in rm2k-snes-convert—, after the Systems in
+; `window_systems`, `MESSAGE_FRAMES` of them, and the `ShowPicture` and the
+; `ErasePicture` come as `OP_CHANGE_SYSTEM` with its top bit set.
+;
+; **Two states and not one, as in RM2k**: the command only says which frame
+; is up and at which of the window's positions, `MSG_FRAME`, as a picture
+; would be, and the System stays the one it was. Which window a box shows is
+; decided when it opens, from `msg_place`: with its background, the System's;
+; without it, the frame's if one is up where the box goes, and otherwise
+; bare, as always. So the order of the two commands does not matter, and
+; erasing the frame uploads nothing: the window goes back with the next box
+; that is not in it. What is not done is the frame with no box in it, which
+; RM2k shows between two messages and here closes with them.
+;
+; A frame does not cover the whole window, and what it leaves —the place of
+; a portrait, beside it— shows the map and who is on it: `frame_mask`.
 
 ; The offset of each piece's 24-bit pointer in an entry of `window_systems`:
 ; the order of `window_systems_table` in rm2k-snes-mapdata's emission.
@@ -45,6 +66,10 @@ WS_SHOW      = 30               ; only with `ShowWindow`s: show_window.s
 ; cartridge that switches. `SAVE_BYTES` adds it.
 WINDOW_SAVE_BYTES = WINDOW_SYSTEMS > 1
 
+MSG_FRAME_WINDOW = $1F          ; `MSG_FRAME`'s window
+; Two entries above the frame, one for it, two below it, and the end.
+FRAME_MASK_BYTES = 5 * 2 + 1
+
 .if ::WINDOW_SYSTEMS > 1
 .pushseg
 .segment "FARBSS"
@@ -55,6 +80,16 @@ WINDOW_SYSTEM: .res 1
 WINDOW_SWAP:   .res 1
 ; The current System's entry of `window_systems`.
 WINDOW_NOW:    .res WINDOW_SYSTEM_BYTES
+.if ::MESSAGE_FRAMES > 0
+; The frame up, as `OP_CHANGE_SYSTEM` brings it: its window in the five bits
+; at the bottom, 0 for none —the starting System's—, and above them its
+; position, as `MSG_WHERE`. It goes with the pictures: see `pic_clear`.
+MSG_FRAME:     .res 1
+; Which window `WINDOW_NOW` is, a System's or a frame's.
+WINDOW_SHOWN:  .res 1
+; The objects' mask under a frame, by HDMA: see `frame_mask`.
+FRAME_MASK:    .res FRAME_MASK_BYTES
+.endif
 .popseg
 .endif
 
@@ -101,7 +136,11 @@ WINDOW_NOW:    .res WINDOW_SYSTEM_BYTES
     php
     rep #$30
 .a16
+.if ::MESSAGE_FRAMES > 0
+    lda f:WINDOW_SHOWN
+.else
     lda f:WINDOW_SYSTEM
+.endif
     and #$00FF
     cmp #WINDOW_SYSTEMS         ; a save of another build: the starting one
     bcc known
@@ -204,6 +243,276 @@ known:
 .endproc
 
 .popseg
+
+.if ::MESSAGE_FRAMES > 0
+.pushseg
+.segment "FAR4"                 ; Zounds' $C0 and $C1 had no room for a frame's
+; `OP_CHANGE_SYSTEM`'s operand, in A: a frame or none, with the top bit, and
+; a System without it, whose window goes up at once as `op_change_system`
+; says —unless a frame's box is up, which keeps it until it closes—. A8;
+; keeps X and Y.
+.proc window_change
+.a8
+.i16
+    cmp #$80
+    bcc system
+    sta f:MSG_FRAME
+    rtl
+system:
+    sta f:WINDOW_SYSTEM
+    lda f:msg_open
+    beq now
+    lda f:MSG_PLACE
+    bmi done                    ; MSG_FRAMED
+now:
+    lda f:WINDOW_SYSTEM
+    sta f:WINDOW_SHOWN
+    jsl f:window_select
+    lda #1
+    sta f:WINDOW_SWAP
+done:
+    rtl
+.endproc
+
+; Before `window_select` on a map's load: the System's, unless a box is up.
+; A8; keeps X and Y.
+.proc window_at_load
+.a8
+.i16
+    lda f:msg_open
+    bne up
+    lda f:WINDOW_SYSTEM
+    sta f:WINDOW_SHOWN
+up:
+    rtl
+.endproc
+
+; From `sw_show`, whose windows are drawn with the message window's tiles:
+; the System's, if what the last box left is a frame's. A8; keeps X and Y.
+.proc window_system_back
+.a8
+.i16
+    lda f:msg_open
+    bne done
+    lda f:WINDOW_SYSTEM
+    cmp f:WINDOW_SHOWN
+    beq done
+    jsl f:window_change
+done:
+    rtl
+.endproc
+
+; From `msg_place`, with `MSG_PLACE` decided: which window this box shows. A
+; box without its background where a frame is up has the frame's, and is not
+; bare any more: `MSG_FRAMED`. **Where it is asked to go and not where it
+; goes**: one that moves out of the hero's way takes its frame with it. If
+; it is another than the one in VRAM, it goes up before the box's first
+; line: see `flush_video`. A8; X and Y are used.
+.proc frame_place
+.a8
+.i16
+    lda f:MSG_PLACE
+    and #MSG_BARE
+    beq own
+    lda f:MSG_FRAME
+    and #MSG_FRAME_WINDOW
+    beq own                     ; none up
+    lda f:MSG_FRAME
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    eor f:FAR_LENGTH + FAR_MSG_OPTIONS
+    and #MSG_WHERE
+    bne own                     ; it is somewhere else
+    lda f:MSG_PLACE
+    and #<~MSG_BARE
+    ora #MSG_FRAMED
+    sta f:MSG_PLACE
+    lda f:MSG_FRAME
+    and #MSG_FRAME_WINDOW
+    bra want
+own:
+    lda f:WINDOW_SYSTEM
+want:
+    cmp f:WINDOW_SHOWN
+    beq same
+    sta f:WINDOW_SHOWN
+    jsl f:window_select
+    lda #1
+    sta f:WINDOW_SWAP
+    dec a
+    dec a
+    sta f:MSG_PLACE_WAS         ; no place: `msg_keep` closes the one before
+same:
+    rtl
+.endproc
+
+; X to the row of `message_frames` of the window shown. A8 in and out.
+.proc frame_row
+.a8
+.i16
+    lda f:WINDOW_SHOWN
+    rep #$20
+.a16
+    and #$00FF
+    pha
+    asl a
+    asl a
+    clc
+    adc 1, s                    ; times 5, MESSAGE_FRAME_BYTES
+    tax
+    pla
+    sep #$20
+.a8
+    rts
+.endproc
+.assert MESSAGE_FRAME_BYTES = 5, error, "frame_row multiplies by 5"
+
+; From `msg_hdma_build`, in A: which of the window's bands are the window's,
+; with its background. All, but for the top row of a frame that draws
+; nothing there. A8; keeps X and Y.
+.proc frame_bands
+.a8
+.i16
+    lda f:MSG_PLACE
+    bpl all
+    phx
+    jsr frame_row
+    lda f:message_frames + 4, x
+    plx
+    rtl
+all:
+    lda #WINDOW_BANDS_ALL
+    rtl
+.endproc
+
+; From `msg_hdma_build`, with the window's mask set: a frame hides the
+; objects —and BG1 on a flattened map— only where it is, its lines and its
+; columns, and not edge to edge. With a face drawn, edge to edge as ever:
+; it may be beside the frame. A8; keeps X and Y.
+.proc frame_mask
+.a8
+.i16
+    lda f:MSG_PLACE
+    bpl no
+    lda f:MSG_FACE_DRAW
+    beq narrow
+no:
+    rtl
+narrow:
+    phx
+    jsr frame_row
+    lda f:message_frames + 0, x
+    sta WH0
+    lda f:message_frames + 1, x
+    sta WH1
+    ; Its lines: the window's first, plus its own.
+    phx
+    lda f:MSG_PLACE
+    rep #$20
+.a16
+    and #MSG_WHERE
+    asl a
+    asl a                       ; four bytes per position
+    tax
+    sep #$20
+.a8
+    lda f:place_rows, x
+    plx
+    clc
+    adc f:message_frames + 2, x
+    pha                         ; the lines above it, at 1,s
+    lda f:message_frames + 3, x
+    pha                         ; its own: at 1,s, and the ones above at 2,s
+    ldx #0
+    lda 2, s
+    jsr clear_lines
+    lda 1, s
+    sta f:FRAME_MASK, x
+    inx
+    lda #$02                    ; window 1 for the objects, or for BG1
+    sta f:FRAME_MASK, x
+    inx
+    lda #<LINES
+    sec
+    sbc 1, s
+    sec
+    sbc 2, s
+    jsr clear_lines
+    lda #0
+    sta f:FRAME_MASK, x
+    pla
+    pla
+    ldx #.loword(FRAME_MASK)
+    stx A1T3L
+    stx A1T6L
+    lda #^FRAME_MASK
+    sta A1B3
+    sta A1B6
+    plx
+    rtl
+
+; A lines without the mask, at X.
+clear_lines:
+    beq none
+    cmp #128
+    bcc entry                   ; an entry's count is seven bits
+    sbc #127                    ; the carry is set
+    pha
+    lda #127
+    jsr entry
+    pla
+entry:
+    sta f:FRAME_MASK, x
+    inx
+    lda #0
+    sta f:FRAME_MASK, x
+    inx
+none:
+    rts
+.endproc
+
+.if ::MESSAGE_FACES > 0
+; From `msg_face_begin`, with the face's side in A —0 none, 1 left, 2
+; right—: `MSG_FACE_DRAW`, and `MSG_FACE_SIDE`, where the text makes room. A
+; blank face —all of it transparent, or its FaceSet nowhere— makes room and
+; draws nothing: no tiles, no palette, and no background forced, which
+; `msg_face_begin` has just done. A8; keeps X and Y.
+.proc face_decide
+.a8
+.i16
+    sta f:MSG_FACE_SIDE
+    sta f:MSG_FACE_DRAW
+    cmp #0
+    beq done
+    phx
+    rep #$20
+.a16
+    lda f:MSG_FACE
+    tax
+    sep #$20
+.a8
+    lda f:message_face_blank, x
+    plx
+    cmp #0                      ; the flags were `plx`'s
+    beq done
+    lda #0
+    sta f:MSG_FACE_DRAW
+    lda f:MSG_PLACE
+    bmi done                    ; a frame's: it never was bare
+    lda f:FAR_LENGTH + FAR_MSG_OPTIONS
+    and #MSG_BARE
+    ora f:MSG_PLACE
+    sta f:MSG_PLACE
+done:
+    rtl
+.endproc
+.endif
+
+.popseg
+.endif
 .endif
 
 ; The rest of the file assembles nothing; the widths go back to how the
