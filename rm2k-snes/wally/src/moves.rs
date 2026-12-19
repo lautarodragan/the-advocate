@@ -57,6 +57,15 @@ pub struct ScannedPage {
     pub turns: bool,
 }
 
+impl ScannedPage {
+    /// The `event` of a page that is another map's: what those that jump
+    /// here send this map's events on the other side —The Longing Ribbon's
+    /// doors, which close behind the hero— comes in the request as one more
+    /// page, of none of its events. Until 2026-12-19 only its poses did, for
+    /// the colours, and who it moved had the single one of a still event.
+    pub const ELSEWHERE: usize = usize::MAX;
+}
+
 /// Which pages walk a route of their own, by event index and page: what
 /// `follow_steps` in `events` asks.
 pub fn walks_by_itself(pages: &[ScannedPage]) -> impl Fn(usize, usize) -> bool {
@@ -320,21 +329,20 @@ pub fn seen_poses(
     event: &Event,
     number: usize,
     pages: &[ScannedPage],
-    landed: &[(usize, u16)],
     also_walk: &BTreeSet<usize>,
 ) -> Vec<Option<BTreeSet<i32>>> {
     if also_walk.contains(&number) {
         return vec![None; event.pages.len()];
     }
-    let sent = |routes: &[(usize, u16)]| {
-        let here = routes.iter().filter(|(e, _)| *e == number);
+    let sent = |page: &ScannedPage| {
+        let here = page.route_poses.iter().filter(|(e, _)| *e == number);
         here.fold(0, |all, (_, poses)| all | poses)
     };
-    let mut routes = sent(landed);
+    let mut routes = 0;
     let mut facings = 0;
     for p in pages {
         if p.compiles {
-            routes |= sent(&p.route_poses);
+            routes |= sent(p);
         }
         if p.event == number {
             routes |= p.own_poses;
@@ -509,6 +517,12 @@ mod tests {
             ..scanned(0, 3, false)
         };
         assert_eq!(who(&[own], &events).movable, [0].into());
+        // And another map's page, which jumps here and sends it.
+        let elsewhere = ScannedPage {
+            route_targets: vec![1, 2],
+            ..scanned(ScannedPage::ELSEWHERE, 0, true)
+        };
+        assert_eq!(who(&[elsewhere], &events).movable, [2].into());
     }
 
     #[test]
@@ -527,24 +541,23 @@ mod tests {
             ..scanned(0, 3, true)
         };
         let nobody = BTreeSet::new();
-        let seen = |pages: Vec<Page>, scan: &[ScannedPage], landed: &[(usize, u16)]| {
-            seen_poses(&event(2, pages), 1, scan, landed, &nobody)
-        };
+        let seen =
+            |pages: Vec<Page>, scan: &[ScannedPage]| seen_poses(&event(2, pages), 1, scan, &nobody);
         // Two pages of a fixed graphic, facing up, and a route that walks it
         // every way; and one that turns it down, before and after giving it
         // another graphic.
         let two = || vec![facing(1, 4), facing(0, 4)];
         let one_each = [Some([1].into()), Some([0].into())];
-        assert_eq!(seen(two(), &[sends(0x100F)], &[]), one_each);
-        assert_eq!(seen(two(), &[sends(0x400)], &[]), one_each);
-        let turned = seen(two(), &[sends(0x40)], &[]);
+        assert_eq!(seen(two(), &[sends(0x100F)]), one_each);
+        assert_eq!(seen(two(), &[sends(0x400)]), one_each);
+        let turned = seen(two(), &[sends(0x40)]);
         assert_eq!(turned, [Some([1, 7].into()), Some([0, 6].into())]);
         // One whose direction is fixed steps in its row; any other faces its
         // page and where the route turns it, and steps if the route walks.
-        let walked = seen(vec![facing(1, 2), facing(4, 0)], &[sends(0x1008)], &[]);
+        let walked = seen(vec![facing(1, 2), facing(4, 0)], &[sends(0x1008)]);
         let either = rows(&[0, 1, 3]);
         assert_eq!(walked, [Some(rows(&[0])), Some(either)]);
-        let turned = seen(vec![facing(4, 0)], &[sends(0x10)], &[]);
+        let turned = seen(vec![facing(4, 0)], &[sends(0x10)]);
         assert_eq!(turned, [Some([1, 4].into())]);
         // A route that did not compile counts nothing; one another map's
         // page gives, its own, and a page that turns toward the hero do.
@@ -552,8 +565,12 @@ mod tests {
             compiles: false,
             ..sends(0x100F)
         };
-        assert_eq!(seen(vec![facing(4, 0)], &[dead], &[]), [Some([4].into())]);
-        let landed = seen(vec![facing(4, 0)], &[], &[(0, 0x100F), (1, 0x400)]);
+        assert_eq!(seen(vec![facing(4, 0)], &[dead]), [Some([4].into())]);
+        let elsewhere = ScannedPage {
+            route_poses: vec![(0, 0x100F), (1, 0x400)],
+            ..scanned(ScannedPage::ELSEWHERE, 0, true)
+        };
+        let landed = seen(vec![facing(4, 0)], &[elsewhere]);
         assert_eq!(landed, [Some([4, 7].into())]);
         let own = ScannedPage {
             own_route: true,
@@ -561,17 +578,17 @@ mod tests {
             ..scanned(1, 3, false)
         };
         let vertical = rows(&[0, 2]);
-        assert_eq!(seen(vec![facing(7, 0)], &[own], &[]), [Some(vertical)]);
+        assert_eq!(seen(vec![facing(7, 0)], &[own]), [Some(vertical)]);
         let talks = ScannedPage {
             turns: true,
             ..scanned(1, 0, true)
         };
         let facings: BTreeSet<i32> = [1, 4, 7, 10].into();
-        assert_eq!(seen(vec![facing(7, 0)], &[talks], &[]), [Some(facings)]);
+        assert_eq!(seen(vec![facing(7, 0)], &[talks]), [Some(facings)]);
         // One that spins, and one a test page walks, can be in any.
-        assert_eq!(seen(vec![facing(7, 5)], &[], &[]), [None]);
+        assert_eq!(seen(vec![facing(7, 5)], &[]), [None]);
         let pages = event(2, vec![facing(7, 4)]);
-        assert_eq!(seen_poses(&pages, 1, &[], &[], &[1].into()), [None]);
+        assert_eq!(seen_poses(&pages, 1, &[], &[1].into()), [None]);
     }
 
     #[test]

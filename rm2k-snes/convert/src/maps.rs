@@ -21,7 +21,7 @@ use crate::stage;
 use crate::stages::{self, WALLY_MAP};
 use rm2k_project::log::Log;
 use rm2k_project::outln;
-use rm2k_snes_events::answer::{OwnRoute, Page, Scan};
+use rm2k_snes_events::answer::{Landed, OwnRoute, Page, Scan};
 use rm2k_snes_events::codes::{FLASH_SPRITE, MOVE_EVENT, TILE_SUBSTITUTION};
 use rm2k_snes_events::request::{Carried, Picture};
 use rm2k_snes_events::route;
@@ -904,12 +904,16 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
                 .collect(),
             test_event,
             leaders: c.leaders.clone(),
-            pages: scanned.pages.iter().map(scanned_page).collect(),
+            pages: scanned
+                .pages
+                .iter()
+                .map(scanned_page)
+                .chain(page_from_elsewhere(&scanned.routes_landed))
+                .collect(),
             route_graphics: route_graphics.iter().map(graphic).collect(),
             hero_graphics,
             hero_takes,
             also_walk,
-            routes_landed: scanned.routes_landed.clone(),
             // What the test pages name, so a decorative event is never one a
             // test moves: only when the project asks for them.
             decorative: game.decorative.on(map_id),
@@ -1106,6 +1110,31 @@ fn scanned_page(p: &Page) -> wally::moves::ScannedPage {
         own_poses: p.own_route.as_ref().map_or(0, own_poses),
         turns: p.turns,
     }
+}
+
+/// And of what other maps' pages send this one's events after jumping here:
+/// one more page, of no event of it. None if nothing does.
+fn page_from_elsewhere(landed: &[Landed]) -> Option<wally::moves::ScannedPage> {
+    if landed.is_empty() {
+        return None;
+    }
+    let graphics = |l: &Landed| {
+        let event = l.event;
+        l.graphics.clone().into_iter().map(move |g| (event, g))
+    };
+    Some(wally::moves::ScannedPage {
+        event: wally::moves::ScannedPage::ELSEWHERE,
+        compiles: true,
+        route_targets: landed.iter().map(|l| l.event).collect(),
+        route_graphics: landed.iter().flat_map(graphics).collect(),
+        route_turns: landed
+            .iter()
+            .filter(|l| l.only_turns)
+            .map(|l| l.event)
+            .collect(),
+        route_poses: landed.iter().map(|l| (l.event, l.poses)).collect(),
+        ..Default::default()
+    })
 }
 
 /// What a page's own route can make its event show. Its commands carry the

@@ -1094,17 +1094,6 @@ fn route_graphics(code: &[u8]) -> Vec<[usize; 2]> {
     out
 }
 
-/// Whether a route command leaves an event on its cell and drawn with the
-/// same character: the faces and the turns, which change only its pose,
-/// and what changes no drawing —a wait, the facing lock, the speed and the
-/// frequency, a switch, a sound—. Liblcf's codes: 12 to 22 face and turn,
-/// 23 waits and 26 to 33 lock, speed, frequency and switch.
-fn in_place(command: i32) -> bool {
-    (ROUTE_FACE_UP..=ROUTE_WAIT).contains(&command)
-        || (ROUTE_LOCK_DIR..=ROUTE_SWITCH_OFF).contains(&command)
-        || command == ROUTE_SOUND
-}
-
 /// The events every route of a compiled page only turns, by index, sorted:
 /// a subset of [`route_targets`]. A route to one of them that does
 /// anything else —a step, a jump, a graphic, the animation— leaves it out.
@@ -1117,7 +1106,7 @@ fn route_turns(code: &[u8]) -> Vec<usize> {
     for at in instructions(code).filter(|&at| code[at] == OP_ROUTE && code[at + 1] != 0) {
         let target = code[at + 1] as usize - 1;
         let path = &code[at + 4..at + 4 + code[at + 3] as usize];
-        let only_turns = route::path_commands(path).all(|(command, _)| in_place(command));
+        let only_turns = route::path_commands(path).all(|(command, _)| route::in_place(command));
         if only_turns {
             turned.insert(target);
         } else {

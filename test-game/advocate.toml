@@ -43,8 +43,9 @@ excluded = []
 # hourglass, 530 and 531, the shuttle, 540, the milestone, the turnstile and
 # the trapdoor, 550 to 552, the mosaic, 560, and the album, 562. And the
 # kaleidoscope, 561, which no console map holds: the converter leaves it out.
-# And the menagerie and the tollgate, 570 and 571.
-added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 500, 501, 510, 520, 521, 522, 530, 531, 540, 550, 551, 552, 560, 561, 562, 570, 571]
+# And the menagerie and the tollgate, 570 and 571, and the slip, the jetty,
+# the quay and the turnkey, 590 to 593.
+added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 500, 501, 510, 520, 521, 522, 530, 531, 540, 550, 551, 552, 560, 561, 562, 570, 571, 590, 591, 592, 593]
 test = []
 
 # The tools demand a cartridge called `release` with every case: here only
@@ -348,8 +349,9 @@ painted_maps = true
 # cloister and the chapel, maps 56 and 57, each with the mill's panel and a
 # door to the other —`tests/test_baked_doors.py`—. And on the vigil, map
 # 69, whose six mourners, each drawn past its cell on one switch, go in as
-# a group —`tests/test_vigil.py`—.
-baked_events = [15, 19, 52, 56, 57, 69]
+# a group —`tests/test_vigil.py`—. And on the quay, map 592, where another
+# map's page turns one and walks another —`tests/test_moved_from_another_map.py`—.
+baked_events = [15, 19, 52, 56, 57, 69, 592]
 # The veil over mode 1: on the fogwood, map 70, the canopy's mist over a
 # grove whose trees go above the hero, the layer above in BG2 instead of
 # flattened with the ground —`tests/test_veil_over_mode1.py`—.
@@ -358,8 +360,8 @@ veil_over_mode1 = [70]
 # events: on the shadows, map 71, whose translucent ones above the hero are
 # its shades, in BG3 and blended by the colour math —`tests/test_shades.py`—.
 # A list, since on every map it would move the goldens of every map with
-# such an event.
-decorative_events = [71]
+# such an event. And on the quay, whose Crate another map's page walks.
+decorative_events = [71, 592]
 
 [graphics.palette_weight]
 

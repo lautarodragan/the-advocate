@@ -2554,7 +2554,7 @@ pub fn stand_in(pose: usize, shows: &BTreeSet<usize>) -> usize {
 ///   one of its `turners` —the still ones routes only turn—, the four
 ///   facings of the middle column and of each of those: a route slot starts
 ///   in the middle column unless the page fixes it —`route_for_event`,
-///   `fixed_graphic_into_slot`—. Who the turners are is Wally's to say: the
+///   `animation_type_into_slot`—. Who the turners are is Wally's to say: the
 ///   tables do not show which events a route reaches.
 pub fn requested(map: &Map, rows: &[NpcRow]) -> Result<BTreeMap<usize, BTreeSet<usize>>> {
     let mut out: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
