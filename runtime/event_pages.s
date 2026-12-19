@@ -3523,7 +3523,7 @@ pure_running: .res 1            ; nonzero while a pure one runs
 .popseg
 
 .pushseg
-.segment "FAR3"
+.segment "FAR4"
 ; The list entry at X: C=1 if it runs this frame, and if it is pure,
 ; `pure_running` set. Keeps X and Y.
 .proc pure_due
