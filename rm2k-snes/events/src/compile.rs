@@ -15,7 +15,7 @@ use crate::fail::{Bad, Result, Step, Stop};
 use crate::game::{Command, Game, Sound};
 use crate::landings::{Followed, Landings, Start};
 use crate::losses::{Losses, Origin};
-use crate::messages::{Messages, Window, FACE_TEXT_X};
+use crate::messages::Messages;
 use crate::pages::MapEvents;
 use crate::registry::{
     Backdrop, BigPicture, Graphics, Package, PictureKey, Pictures, Songs, Troops, HALF_TRANSPARENT,
@@ -1328,20 +1328,50 @@ pub fn judged_page(
     base: usize,
     depth: usize,
 ) -> std::result::Result<Vec<u8>, (Stop, Culprit)> {
-    let mark = ctx.messages.as_ref().map(|m| m.mark());
-    // The losses of a page that does not compile go with it, like its
-    // texts: it does not run, so it loses nothing.
-    let lost = ctx.losses.mark();
     // A page starts not knowing which face the last one left: see
     // `Ctx::face`; or knowing it has none, one the player or an autostart
     // starts and nothing calls —see `MapEvents::faceless`—. A body pasted
     // into it —depth above zero— goes on with the page's.
-    if depth == 0 {
-        ctx.face = map_events
+    let face = if depth == 0 {
+        map_events
             .as_ref()
             .is_some_and(|m| m.faceless)
-            .then_some(false);
+            .then_some(false)
+    } else {
+        ctx.face
+    };
+    judged_page_from(ctx, commands, map_events, base, depth, face)
+}
+
+/// [`compile_page`] of a troop's page, which starts with `face`: a battle
+/// starts with none, so in a troop whose pages name none there is none
+/// —`crate::troops::starting_face`—.
+pub(crate) fn compile_troop_page(
+    ctx: &mut Ctx,
+    commands: &[Command],
+    face: Option<bool>,
+) -> Result<Option<Vec<u8>>> {
+    match judged_page_from(ctx, commands, None, 0, 0, face) {
+        Ok(code) => Ok(Some(code)),
+        Err((Stop::Cannot, _)) => Ok(None),
+        Err((Stop::Fatal(bad), _)) => Err(bad),
     }
+}
+
+/// [`judged_page`], with the face the page starts with.
+fn judged_page_from(
+    ctx: &mut Ctx,
+    commands: &[Command],
+    map_events: Option<MapEvents>,
+    base: usize,
+    depth: usize,
+    face: Option<bool>,
+) -> std::result::Result<Vec<u8>, (Stop, Culprit)> {
+    let mark = ctx.messages.as_ref().map(|m| m.mark());
+    // The losses of a page that does not compile go with it, like its
+    // texts: it does not run, so it loses nothing.
+    let lost = ctx.losses.mark();
+    ctx.face = face;
     // And whether it already jumped to another map, the same: a page starts
     // where it is, a body pasted into it goes on from the caller's, and what
     // the body jumps to stays in the body, as `map_events` does: the caller
@@ -1626,6 +1656,10 @@ fn page(
             // The song and effects the battle plays, noted in the battle's
             // package: see `battle_audio`.
             battle_audio(ctx);
+            // The battle starts with no face —`Scene_Battle`'s constructor
+            // clears it, easyrpg— and what comes after it has the one its
+            // troop's pages left, if they name any.
+            ctx.face = crate::troops::starting_face(ctx.game, troop as i32);
             let losing_is_game_over = cmd.p(4) == Some(BATTLE_DEFEAT_GAME_OVER);
             let escape_ends = cmd.p(3) == Some(BATTLE_ESCAPE_ENDS);
             let no_escape = cmd.p(3) == Some(BATTLE_NO_ESCAPE_MODE);
@@ -8252,11 +8286,7 @@ fn message_frames(ctx: &mut Ctx, cmd: &Command, extra: &[String]) -> Step<Vec<(u
     let mut out = Vec::new();
     if faced {
         let window = messages.window;
-        let narrow = Window {
-            width: window.width.saturating_sub(FACE_TEXT_X),
-            ..window
-        }
-        .measure();
+        let narrow = window.beside_a_face().measure();
         for frame in refit_measured(&lines, &narrow, window.lines) {
             let at = messages.add_waiting(&frame)?;
             out.push((at, frame.len().min(window.lines)));

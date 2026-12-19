@@ -176,12 +176,15 @@ MDMAEN   = $420B        ; start
 ; Whoever uses it sets it up whole. Channels 1 to 3 belong to HDMA, below.
 ; And it is an HDMA one on the debug screen, where none of those copies
 ; runs: BG1's tiles, one base for the upper half and another for the
-; lower —see `dbg_hdma`—.
+; lower —see `dbg_hdma`—. And in battle, once the scene is up, the colours of
+; a message's face on the band's lines: see battle_face.s.
 DMAP7    = $4370
 BBAD7    = $4371
 A1T7L    = $4372
 A1B7     = $4374
 DAS7L    = $4375
+DASB7    = $4377
+HDMA_BATTLE_FACE = $80
 
 ; --- HDMA, channel 4 ---------------------------------------------------------
 ; The big picture's wave: BG1's horizontal scroll, line by line. See
