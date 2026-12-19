@@ -9164,15 +9164,15 @@ mod tests {
     #[test]
     fn a_message_s_frame_is_its_window_and_where_it_is() {
         let mut game = with_counter(false, &[]);
-        game.patches.systems = vec!["Start".into(), "Blue".into(), "@frame:box".into()];
+        game.patches.systems = vec!["Start".into(), "Blue".into(), "@frame-box".into()];
         let code = |name: &str| {
             let out = compile_with(&game, &[cmd(CHANGE_SYSTEM_GRAPHICS, &[], name)]);
             out.unwrap().unwrap()[..2].to_vec()
         };
-        assert_eq!(code("@frame:2:box"), [OP_CHANGE_SYSTEM, 0x80 | 2 << 5 | 2]);
-        assert_eq!(code("@frame:0:box"), [OP_CHANGE_SYSTEM, 0x80 | 2]);
-        assert_eq!(code("@frame:"), [OP_CHANGE_SYSTEM, 0x80]);
-        assert_eq!(code("@frame:1:other"), [OP_CHANGE_SYSTEM, 0x80]);
+        assert_eq!(code("@frame-2:box"), [OP_CHANGE_SYSTEM, 0x80 | 2 << 5 | 2]);
+        assert_eq!(code("@frame-0:box"), [OP_CHANGE_SYSTEM, 0x80 | 2]);
+        assert_eq!(code("@frame-"), [OP_CHANGE_SYSTEM, 0x80]);
+        assert_eq!(code("@frame-1:other"), [OP_CHANGE_SYSTEM, 0x80]);
     }
 
     /// `PanScreen`'s lock and unlock compile as OP_PAN with their operation

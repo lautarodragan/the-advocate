@@ -207,11 +207,12 @@ pub struct Patches {
 /// `ChangeSystemGraphics` of that name —see `message_frames.rs` in
 /// rm2k-snes-convert—. After it go the window's position the pictures are
 /// at, 0 to 2 as `MessageOptions` counts them, a colon and the window's
-/// name: `@frame:2:box`. The prefix alone is no frame, what their
+/// name: `@frame-2:box`. The prefix alone is no frame, what their
 /// `ErasePicture` becomes. In the cartridge's list of Systems,
 /// [`Patches::systems`], the window is the prefix and its name: it is one
-/// wherever its pictures are.
-pub const FRAME_PREFIX: &str = "@frame:";
+/// wherever its pictures are, and the name of a file too —the patch that
+/// says which colours it lost—, so it has no colon of its own.
+pub const FRAME_PREFIX: &str = "@frame-";
 
 /// The window a `ChangeSystemGraphics` of a frame names, as the list of
 /// Systems has it, and the position it is at.

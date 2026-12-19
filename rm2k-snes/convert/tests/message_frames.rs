@@ -155,11 +155,11 @@ fn a_frame_shown_by_a_common_event_becomes_the_window() {
     assert_eq!((window.pictures[0].x, window.pictures[0].y), (0, 0));
     assert_eq!(
         common(&dump, 2),
-        ["MessageOptions 1", "ChangeSystemGraphics @frame:2:box"]
+        ["MessageOptions 1", "ChangeSystemGraphics @frame-2:box"]
     );
     assert_eq!(
         common(&dump, 3),
-        ["MessageOptions 0", "ChangeSystemGraphics @frame:"]
+        ["MessageOptions 0", "ChangeSystemGraphics @frame-"]
     );
     // The map has nothing of it, and is the game's own file.
     let map = dump.join("maps");
@@ -194,12 +194,12 @@ fn a_frame_over_its_fill_is_one_window_and_its_fades_are_waits() {
         [
             "MessageOptions 1",
             "Comment null",
-            "ChangeSystemGraphics @frame:1:fill+box",
+            "ChangeSystemGraphics @frame-1:fill+box",
             "Comment null",
             "Wait 3",
             "ShowMessage in it",
-            "ChangeSystemGraphics @frame:",
-            "ChangeSystemGraphics @frame:"
+            "ChangeSystemGraphics @frame-",
+            "ChangeSystemGraphics @frame-"
         ]
     );
 }
@@ -225,13 +225,13 @@ fn a_number_with_other_pictures_keeps_its_commands() {
     let (dump, _) = game.find(&[]);
     assert_eq!(
         page(&dump, 0)[3..],
-        ["ChangeSystemGraphics @frame:", "ShowPicture Half"]
+        ["ChangeSystemGraphics @frame-", "ShowPicture Half"]
     );
     // Not where it is known to be the other one.
     assert_eq!(page(&dump, 1)[2..], ["ErasePicture 10"]);
     assert_eq!(
         page(&dump, 2),
-        ["ChangeSystemGraphics @frame:", "ErasePicture 10"]
+        ["ChangeSystemGraphics @frame-", "ErasePicture 10"]
     );
 }
 
@@ -259,7 +259,7 @@ fn a_frame_shown_for_no_message_stays_a_picture_there() {
         ],
     );
     let (dump, frames) = game.find(&[]);
-    assert_eq!(page(&dump, 0)[1], "ChangeSystemGraphics @frame:2:box");
+    assert_eq!(page(&dump, 0)[1], "ChangeSystemGraphics @frame-2:box");
     assert_eq!(page(&dump, 1)[1], "ShowPicture Box");
     assert!(frames
         .says
