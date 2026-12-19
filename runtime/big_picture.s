@@ -1885,6 +1885,8 @@ chunk:
     lda #<VMDATALREAD
     sta BBAD0
     stx VMADDL
+    lda VMDATALREAD             ; the word that comes twice, thrown away: see
+    lda VMDATALREAD + 1         ; `prefetched` in message_layer.s
     jsr buffer
     lda #$01
     sta DMAP0                   ; and back, to the PPU

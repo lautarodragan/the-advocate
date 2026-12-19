@@ -346,6 +346,8 @@ party_ready:
     lda #0
     sta f:VBLANK_STALL          ; a test cartridge's: no wait unless asked
     sta f:VBLANK_STALL + 1
+    sta f:VBLANK_EDGE
+    sta f:VBLANK_EDGE + 1
 .endif
     stz tl_on                   ; no screen has written text yet
     ; The two that say who opened the message. With garbage, `pair_ev` would
