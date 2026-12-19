@@ -1,4 +1,4 @@
-# The belfry's two tile layers: the clearing's field. The map is
+# The dojo's two tile layers: the clearing's field. The map is
 # `Map0631.json`. See `tests/test_battle_items_rm2k_lets_use.py`.
 
 # 20x15, 300 tiles per layer

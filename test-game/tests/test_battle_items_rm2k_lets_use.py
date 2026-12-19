@@ -1,4 +1,4 @@
-"""The battle's items that heal nothing or turn a switch on: the belfry, map
+"""The battle's items that heal nothing or turn a switch on: the dojo, map
 631, where Kael, Mira, fallen, and Tobb meet a Sentry with one of each.
 
 RM2k's rule is easyrpg's `Game_Party::IsItemUsable`: any medicine not marked
@@ -29,9 +29,9 @@ STRUCK, BLOWN = 2904, 2905
 NO_PAGE = 0xFFFF
 
 
-def at_the_belfry(core):
+def at_the_dojo(core):
     sess = boot(core)
-    go_to(sess, "Belfry")
+    go_to(sess, "Dojo")
     until_the_battle(sess)
     f = Fight(sess)
     f.wait("COMMAND")
@@ -66,7 +66,7 @@ def the_turn(sess, f, limit=900):
 def test_the_list_offers_them_to_who_can_use_them(core):
     """Only the whistle's `actor_set` leaves Kael out; Way Home, which the team
     brings, is a switch item for the map."""
-    sess, f = at_the_belfry(core)
+    sess, f = at_the_dojo(core)
     open_the_items(f)
     assert f.items_listed() == [
         (WAY_HOME, True), (BISCUIT, False), (GONG, False), (WHISTLE, True),
@@ -86,7 +86,7 @@ def test_the_list_offers_them_to_who_can_use_them(core):
     (CRUMBS, ("item", held(CRUMBS))),
 ], ids=["on-one", "on-everyone"])
 def test_a_medicine_that_heals_nothing_is_spent(core, number, command):
-    sess, f = at_the_belfry(core)
+    sess, f = at_the_dojo(core)
     f.give_command(command)
     assert f.byte("BA_ACTOR") == 2, "on to Tobb"
     f.give_command(("defend",))
@@ -99,7 +99,7 @@ def test_a_medicine_that_heals_nothing_is_spent(core, number, command):
 
 
 def test_one_that_only_removes_death_raises_with_1_hp(core):
-    sess, f = at_the_belfry(core)
+    sess, f = at_the_dojo(core)
     # On Mira, below Kael, whom it can also go on.
     f.give_command(("item", held(SALTS), 1))
     f.give_command(("defend",))
@@ -110,7 +110,7 @@ def test_one_that_only_removes_death_raises_with_1_hp(core):
 
 
 def test_a_switch_item_turns_it_on_and_the_troop_answers_that_turn(core):
-    sess, f = at_the_belfry(core)
+    sess, f = at_the_dojo(core)
     answers = {k: page["event_commands"][0]["string"]
                for k, page in zip((STRUCK, BLOWN),
                                   rules.section("troops")[63]["pages"])}

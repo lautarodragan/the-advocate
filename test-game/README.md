@@ -226,7 +226,7 @@ brings them pages that fix it and draw the same; and the reception, where a
 parallel asks for a screen while another one's box is up; and the waiting room,
 where one shows a box while the foreground's page waits; and the gatehouse,
 whose four get a page that answers nobody while they talk to the hero; and the
-belfry, a battle whose items heal nothing or turn a switch on. And
+dojo, a battle whose items heal nothing or turn a switch on. And
 `nobody`, a cartridge of the clearing alone that starts
 led by Nobody: a map where nobody is drawn.
 And the vigil, the mill's bare field, where a bell brings six mourners and
