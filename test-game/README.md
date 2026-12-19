@@ -785,8 +785,11 @@ graphics a route changes to— on the yard:
                         once, `MovePicture`'s tone and transparency, by
                         variables, stuck to the map while it pans, and back
                         from a battle and from the menu; and the Postcard,
-                        an automatic common event whose pictures are the
-                        cartridge's one shared set, shown on the clearing
+                        an automatic common event whose pictures are a set
+                        the cartridge shares, shown on the clearing; the
+                        Snapshot, whose set only an item that is given asks
+                        for; the Tag, two common events with one set; and
+                        the Locket, whose item nobody gives, with none
     test_big_pictures.py the big ones, on BG1 in mode 1, ours drawn by a
                         script: a noisy landscape zoomed to nothing in mode
                         7, with and without a song fading, one taller than
