@@ -1546,14 +1546,13 @@ TRANSITION_SHOW = TRANSITION_ERASE + $01
 ; --- the memorized song -------------------------------------------------------
 ;
 ; `MemorizeBGM` records here
-; which song was playing —its index in `Songs`, or $FF if none— and
+; which song was on —its index in `Songs`, or $FF for `(OFF)`— and
 ; `PlayMemorizedBGM` plays it again: see `op_memorized_bgm`. Reset leaves it
 ; at $FF.
 ;
-; **It does not travel in the save**, and in RM2k it does (`memorized_bgm`,
-; in the system part). The two commands always go together in the same
-; autorun page —the game's four tutorials, 58 and 162 to 164—, with no menu
-; in between, so there is nowhere to save between one and the other.
+; **It travels in the save**, with its level, `BGM_REMEMBERED`, as RM2k's
+; `memorized_bgm` does: a page may memorize and another, maps later, play it.
+; Until 2026-12-19 it did not, and playing it after a load did nothing.
 .pushseg
 .segment "FARBSS"
 REMEMBERED_SONG: .res 1

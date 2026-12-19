@@ -120,3 +120,60 @@ def test_a_song_stopped_does_not_come_back_after_a_battle(tmp_path, core, msu):
     conductor(sess, STOP)
     a_battle(sess)
     is_silent(sess, "back on the encore")
+
+
+@with_and_without
+def test_a_silence_is_remembered_as_silence(tmp_path, core, msu):
+    """After a battle over a silent map, the last index the ROM played is the
+    battle's song: remembered, it played."""
+    sess = at_the_encore(tmp_path, core, msu)
+    a_battle(sess)
+    prompter(sess, REMEMBER)
+    conductor(sess, PLAY)
+    plays(sess, SONG, msu, "another song in between")
+    prompter(sess, RECALL)
+    is_silent(sess, "after recalling the silence")
+
+
+@with_and_without
+def test_recalling_with_nothing_remembered_silences(tmp_path, core, msu):
+    """Dooms 2's map 1 does it: no page of the game remembers a song."""
+    sess = at_the_encore(tmp_path, core, msu)
+    conductor(sess, PLAY)
+    plays(sess, SONG, msu, "before recalling")
+    prompter(sess, RECALL)
+    is_silent(sess, "after recalling")
+
+
+@with_and_without
+def test_a_song_that_faded_out_is_remembered(tmp_path, core, msu):
+    """Ib's maps 140 and 150: fade, remember, `(OFF)`, and recall."""
+    sess = at_the_encore(tmp_path, core, msu)
+    faded_out(sess)
+    prompter(sess, REMEMBER)
+    conductor(sess, STOP)
+    is_silent(sess, "after `(OFF)`")
+    prompter(sess, RECALL)
+    plays(sess, SONG, msu, "after recalling")
+    assert audio.level(sess) == AT_70
+
+
+@with_and_without
+def test_the_remembered_song_travels_in_the_save(tmp_path, core, msu):
+    """RM2k's `memorized_bgm`, with its level: saved with `(OFF)` on, loaded
+    and recalled."""
+    sess = at_the_encore(tmp_path, core, msu)
+    conductor(sess, PLAY)
+    prompter(sess, REMEMBER)
+    conductor(sess, STOP)
+    sess.advance("up")
+    sess.advance()
+    save_at_the_save_point(sess)
+    sess.reset()
+    pass_title(sess, CONTINUE, 0)
+    sess.until("control after loading", sess.has_control, 600)
+    is_silent(sess, "the loaded game")
+    prompter(sess, RECALL)
+    plays(sess, SONG, msu, "after recalling")
+    assert audio.level(sess) == AT_70
+    forget_saves(sess)

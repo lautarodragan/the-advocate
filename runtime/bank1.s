@@ -232,6 +232,9 @@ save_table:
     ; tests count from the end of the save to find the song.
     .word .loword(SYS_SONGS), 3 * SYS_SONG_BYTES
     .word .loword(BGM_NOW), 4
+    ; And the memorized one with its level, RM2k's `memorized_bgm`.
+    .word .loword(REMEMBERED_SONG), 1
+    .word .loword(BGM_REMEMBERED), 4
     ; Which song is on, or `(OFF)`: see `song_current`. An event's `PlayBGM`
     ; turns it on, so it is world state like a switch: without this a loaded
     ; save starts with the song of the ROM's initial map instead of the one
