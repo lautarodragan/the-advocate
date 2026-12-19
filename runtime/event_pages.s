@@ -415,6 +415,7 @@ no_pages:
 .a8
     lda f:map_table + M_PTR_PAGES + 2, x
     sta page_ptr + 2
+    jsl f:parallel_gone         ; whose page went: it will start over
     stz pair_n                  ; the list of parallels is rebuilt from scratch,
     jsl f:compar_owe + FAST     ; and its pure ones run on the next frame
     stz rp_ev
@@ -989,7 +990,7 @@ events_handle_jump = events_tick::was_jump
 ; The state of each one goes in bank 1 RAM and **indexed by event**, not by
 ; slot, and records which page it belongs to: if the active page changes,
 ; RM2k rebuilds the interpreter (`Game_Event::Setup`), so it starts from
-; zero. Without that, a refresh in the middle of a wait left it halfway
+; zero, the same page too when it comes back: see `parallel_gone`. Without that, a refresh in the middle of a wait left it halfway
 ; running another page's code.
 .proc clear_parallel
 .a8
@@ -1258,7 +1259,8 @@ waiting:
     jmp give_step               ; this frame goes by waiting
 .a16
 other_page:
-    ; Another page: another interpreter, and its number is noted down. RM2k
+    ; Another page, or the same one back: another interpreter, and its number
+    ; is noted down. RM2k
     ; rebuilds it in `Game_Event::Setup`, so it starts from zero. The wait and
     ; whether it was running are written now, as zero, and not when saving:
     ; the shortcut below does not save.
@@ -2880,6 +2882,60 @@ same:
     sta f:PAGE_CAME
     rtl
 .endproc
+
+; The parallels of the list whose page is not the active one any more forget
+; where they were: RM2k's `Game_Event::RefreshPage` clears the interpreter when
+; the active page is another than it was, and one that comes back from none is.
+; From `apply_pages`, with the pages just chosen and the list still the last
+; refresh's. Until 2026-12-19 only another parallel page forgot it, in
+; `one_parallel`: with none in between, or one that is not parallel, the page
+; went on from the middle. By the list and not by event, because there are few
+; and the refresh is already dear. Clobbers A, X and Y.
+PAIR_NO_PAGE = $FFFF            ; in the state's +5: no page starts there
+.proc parallel_gone
+.a8
+.i16
+    lda pair_n
+    beq none
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    asl a
+    asl a                       ; times PAIR_LIST_BYTES: past the last entry
+    tax
+each:
+    txa
+    sec
+    sbc #PAIR_LIST_BYTES
+    tax
+    lda f:FAR_LENGTH + FAR_PAIR_LIST + 0, x
+    and #$00FF                  ; its event
+    asl a
+    tay
+    lda pick_by_ev, y
+    cmp f:FAR_LENGTH + FAR_PAIR_LIST + 4, x
+    bne gone
+stays:
+    cpx #$0000
+    bne each
+    sep #$20
+.a8
+none:
+    rtl
+gone:
+.a16
+    phx
+    tya
+    asl a
+    asl a                       ; times PAIR_BYTES, with the one above
+    tax
+    lda #PAIR_NO_PAGE
+    sta f:FAR_LENGTH + FAR_PAIR_STATE + 5, x
+    plx
+    bra stays
+.endproc
+.assert PAIR_LIST_BYTES = 8 && PAIR_BYTES = 8, error, "parallel_gone multiplies by both with asl"
 
 ; The page just read, with a route of its own, into slot X: its route and what
 ; it walks it with to +24 to +28, where `resume_page` takes it from, its flags
