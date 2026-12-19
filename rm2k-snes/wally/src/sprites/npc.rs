@@ -135,6 +135,29 @@ pub fn map_poses(
     route_graphics: &[Key],
     animates_still: &BTreeSet<usize>,
 ) -> BTreeMap<Key, BTreeSet<i32>> {
+    map_poses_walking(
+        leaders,
+        npcs,
+        movable,
+        turning,
+        route_graphics,
+        animates_still,
+        &|_, _| all_poses(),
+    )
+}
+
+/// [`map_poses`] with the poses of one that walks as each character of its
+/// said by `walking`, and not the twelve: what the colours are chosen from,
+/// which the cartridge's poses are not. See `seen_poses` in `moves`.
+pub fn map_poses_walking(
+    leaders: &[Key],
+    npcs: &[Npc],
+    movable: &BTreeSet<usize>,
+    turning: &BTreeMap<usize, BTreeSet<Key>>,
+    route_graphics: &[Key],
+    animates_still: &BTreeSet<usize>,
+    walking: &dyn Fn(&Npc, &Key) -> BTreeSet<i32>,
+) -> BTreeMap<Key, BTreeSet<i32>> {
     let mut poses: BTreeMap<Key, BTreeSet<i32>> = BTreeMap::new();
     let mut add = |key: Key, which: BTreeSet<i32>| {
         poses.entry(key).or_default().extend(which);
@@ -178,11 +201,11 @@ pub fn map_poses(
         let own = if still {
             pose_row(npc.pose)
         } else if walks {
-            all_poses()
+            walking(npc, &key)
         } else {
             BTreeSet::from([npc.pose])
         };
-        add(key, own);
+        add(key.clone(), own);
         if npc.changes {
             for (name, index, pose) in npc.graphics.iter().flatten() {
                 // Its page's graphic gets a pose bank of its own too (see
@@ -195,7 +218,7 @@ pub fn map_poses(
                 let which = if still && !turning.contains_key(&npc.event) {
                     pose_row(*pose)
                 } else if walks {
-                    all_poses()
+                    walking(npc, &(name.clone(), *index))
                 } else {
                     BTreeSet::from([*pose])
                 };

@@ -464,6 +464,61 @@ pub fn own(page: &Page, indices: &Indices) -> Option<OwnRoute> {
     })
 }
 
+/// What a route's commands can make its event show, in bits, each group with
+/// one per facing —up, right, down, left, RM2k's order—:
+///
+/// * 0 to 3, the directions it walks. `UpdateFacing` faces them, unless the
+///   facing is locked or the page fixes it.
+/// * 4 to 7, the ones commands 12 to 22 turn it to, which are `SetFacing`
+///   and reach a fixed page too: A Blurred Line's missile silos open so.
+/// * 8 to 11, the same after a 34: what is turned is the drawing it gives,
+///   and not the page's.
+/// * 12, whether it walks, jumps or touches the walking animation, which can
+///   show any column.
+///
+/// The facings the event had before are not here: a route that never turns
+/// gives 0. It counts too much rather than too little. What depends on where
+/// the event faces, on the hero or on chance is the four directions; a 26 is
+/// not followed; and a jump counts the directions of its moves, one of which
+/// is the one it lands facing. A diagonal faces one of its two:
+/// `UpdateFacing` reverses a facing that is neither.
+pub fn poses(commands: impl Iterator<Item = i32>) -> u16 {
+    const ALL: u16 = 0x0F;
+    let mut turned = 4;
+    commands.fold(0, |shown, command| {
+        shown
+            | match command {
+                0..=3 => 1 << command | POSES_STEPS,
+                // Up right, down right, down left, up left.
+                4..=7 => [0b0011, 0b0110, 0b1100, 0b1001][command as usize - 4] | POSES_STEPS,
+                ROUTE_RANDOM..=ROUTE_FORWARD => ALL | POSES_STEPS,
+                ROUTE_FACE_UP..=15 => 1 << (command - ROUTE_FACE_UP) << turned,
+                ROUTE_TURN_RIGHT..=ROUTE_FACE_AWAY => ALL << turned,
+                ROUTE_JUMP_START | ROUTE_JUMP_END | ROUTE_ANIM_STOP | ROUTE_ANIM_RESUME => {
+                    POSES_STEPS
+                }
+                ROUTE_CHANGE_GRAPHIC => {
+                    turned = 8;
+                    0
+                }
+                // A page that walks by a type: up and down, left and right,
+                // and the ones that look at the hero or at chance.
+                WALKS_UP_AND_DOWN => 0b0101 | POSES_STEPS,
+                WALKS_ACROSS => 0b1010 | POSES_STEPS,
+                ROUTE_BY_TYPE.. => ALL | POSES_STEPS,
+                _ => 0,
+            }
+    })
+}
+
+/// The bit of [`poses`] for the columns.
+pub const POSES_STEPS: u16 = 1 << 12;
+
+/// `MoveType_vertical` and `MoveType_horizontal` as [`ROUTE_BY_TYPE`]
+/// writes them.
+const WALKS_UP_AND_DOWN: i32 = ROUTE_BY_TYPE + 2;
+const WALKS_ACROSS: i32 = ROUTE_BY_TYPE + 3;
+
 /// Which pages of an event walk the same route by RPG_RT's measure: for
 /// each page, a number its own route shares with the other pages of the
 /// event whose routes have the same commands, from 1, or 0 for one no
@@ -514,6 +569,41 @@ pub fn families(pages: &[Page]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_route_can_make_its_event_show() {
+        let of = |commands: &[i32]| poses(commands.iter().copied());
+        const STEPS: u16 = POSES_STEPS;
+        assert_eq!(of(&[]), 0);
+        // A wait, the lock, the speed, the frequency, a switch, a sound and
+        // walking through walls turn nobody.
+        assert_eq!(of(&[23, 26, 27, 28, 29, 30, 31, 32, 33, 35, 36, 37]), 0);
+        assert_eq!(of(&[1, 1]), 0b0010 | STEPS);
+        assert_eq!(of(&[4]), 0b0011 | STEPS);
+        assert_eq!(of(&[6]), 0b1100 | STEPS);
+        // Turning is apart from walking, and after a 34 from before it.
+        assert_eq!(of(&[12, 15]), 0b1001 << 4);
+        assert_eq!(
+            of(&[13, 34, 14, 1]),
+            0b0010 << 4 | 0b0100 << 8 | 0b0010 | STEPS
+        );
+        // Where it faces, the hero and chance decide these.
+        for command in 8..=11 {
+            assert_eq!(of(&[command]), 0x0F | STEPS, "{command}");
+        }
+        for command in 16..=22 {
+            assert_eq!(of(&[command]), 0xF0, "{command}");
+        }
+        // A jump on the spot only steps.
+        assert_eq!(of(&[24, 25]), STEPS);
+        // The pages that walk by a type.
+        let by_type = |kind: i32| of(&[ROUTE_BY_TYPE + kind]);
+        assert_eq!(by_type(2), 0b0101 | STEPS, "up and down");
+        assert_eq!(by_type(3), 0b1010 | STEPS, "left and right");
+        for kind in [1, 4, 5] {
+            assert_eq!(by_type(kind), 0x0F | STEPS, "{kind}");
+        }
+    }
 
     #[test]
     fn a_route_carries_its_texts_inside_the_integers() {

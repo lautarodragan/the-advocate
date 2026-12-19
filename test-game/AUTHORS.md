@@ -1,7 +1,7 @@
 # The test game's assets, and whose they are
 
 Every picture and sound in this folder but the `Picture/`, `Panorama/`, `Backdrop/`, `Title/` and `GameOver/` ones,
-`ChipSet/Winter.png`, `ChipSet/Depot.png`, `CharSet/Nobody.png`, `CharSet/Shade.png`, `CharSet/Pinwheel.png`, `System/Dusk.png` and `System/Paper.png`, which are this project's own, comes from **EasyRPG's RTP**, the free
+`ChipSet/Winter.png`, `ChipSet/Depot.png`, `CharSet/Nobody.png`, `CharSet/Shade.png`, `CharSet/Pinwheel.png`, `CharSet/Menagerie.png`, `System/Dusk.png` and `System/Paper.png`, which are this project's own, comes from **EasyRPG's RTP**, the free
 replacement for RPG Maker 2000's run-time package:
 <https://github.com/EasyRPG/RTP>, taken at commit `993d88c`
 (2025-04-05). Its materials are licensed under the [Creative Commons
@@ -25,6 +25,7 @@ this file: the RTP's `COPYING`, unchanged.
 | `CharSet/Nobody.png` | 2026 | this project | CC0 | none | ours: a CharSet with not one opaque pixel, made by a script for `tests/test_routes.py`: what a route that changes a graphic to it leaves is a character that is not seen |
 | `CharSet/Shade.png` | 2026 | this project | CC0 | none | ours: a dark blot and a slanted beam of pale light, drawn by a script for the shadows' shades, `tests/test_shades.py` |
 | `CharSet/Pinwheel.png` | 2026 | this project | CC0 | none | ours: eight characters that are a whole 24x32 block of stripes facing up or down and a single dot facing sideways, so one that spins uploads the heaviest pose there is, made by a script for `tests/test_carousel.py` |
+| `CharSet/Menagerie.png` | 2026 | this project | CC0 | none | ours: four characters of coloured bands whose poses are different animals, with more than fifteen colours each, made by a script for `tests/test_colours_of_the_poses_seen.py` |
 | `FaceSet/Actor1.png` | 2024 | Garakuta | CC0 | <http://garakutamaker.blog.fc2.com/> | none: the RTP's file, byte for byte |
 | `System/System.png` | 2011 | andwhyisit | CC BY 4.0, OGA-BY 3.0 | none given | none: the RTP's file, byte for byte |
 | `System/Dusk.png` | 2026 | this project, from andwhyisit's `System.png` | CC BY 4.0, OGA-BY 3.0 | none given | ours: `System.png` with its background one flat plum and its frame, cursor and arrows turned to dusk's pinks —each colour's hue turned, the transparent one kept—, the text's colours and shadow untouched, made by a script for `tests/test_change_system.py` |

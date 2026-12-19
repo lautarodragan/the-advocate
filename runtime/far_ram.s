@@ -178,6 +178,8 @@ MSG_ARROW_UP:    .res 1         ; whether its cells say it is up; $FF is not kno
 ; And the +15 of the page `active_layer` found —its speed, and whether its
 ; graphic is fixed—, beside `found_flags`, for which bank 0 has no room left.
 FOUND_SPEED:     .res 1
+; And where it is in the map's table, or $FFFF: see `page_when_sent`.
+FOUND_PAGE:      .res 2
 .popseg
 ACCESS_NO_SAVE = $01
 ACCESS_NO_MENU     = $02

@@ -861,6 +861,7 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
             // Which of them a route gives an event, the test pages' too:
             // the rest only the hero shows.
             graphics_on_events: pairs(&on_events),
+            routes_landed: landings.routes(&map),
         });
     }
     // And the pictures the common events that run anywhere can show,

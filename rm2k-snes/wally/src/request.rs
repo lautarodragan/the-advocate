@@ -331,6 +331,9 @@ pub struct Asked {
     #[serde(default)]
     pub hero_takes: Vec<Key>,
     pub also_walk: BTreeSet<usize>,
+    /// [`MapRequest::routes_landed`].
+    #[serde(default)]
+    pub routes_landed: Vec<(usize, u16)>,
     #[serde(default)]
     pub decorative: bool,
     /// [`MapRequest::posed`].
@@ -631,6 +634,7 @@ impl Asked {
             hero_graphics: self.hero_graphics.iter().cloned().collect(),
             hero_takes: self.hero_takes.iter().cloned().collect(),
             also_walk: self.also_walk.clone(),
+            routes_landed: self.routes_landed.clone(),
             timer: self.timer.clone(),
             rain: self.rain,
             rain_falls: self.rain_falls,

@@ -42,7 +42,7 @@
     lda temp
     jsr event_slot
     cpx #$FFFF
-    bne reused
+    bne has_slot
     jsr free_slot
     cpx #$FFFF
     bne set2
@@ -91,7 +91,11 @@ set2:
     ; a soldier. And its speed, which comes in the same byte.
     jsl f:slot_speed            ; A = `FOUND_SPEED`
     jsl f:fixed_graphic_into_slot
-reused:
+    jsl f:page_when_sent::noted ; the page `active_layer` found
+    bra ready_to_go
+has_slot:
+    jsl f:page_when_sent
+ready_to_go:
     lda route_ev + 18, x
     lsr a
     bcc was_forced

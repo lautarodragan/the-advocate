@@ -18,7 +18,7 @@ use crate::events::{
 use crate::fail::{Bad, Result};
 use crate::game::Game;
 use crate::layers::{self as stage_layers, Settled};
-use crate::moves::{moves, walks_by_itself, Animate, Moves, ScannedPage};
+use crate::moves::{moves, seen_poses, walks_by_itself, Animate, Moves, ScannedPage};
 use crate::request::LayersRequest;
 use crate::sheets::Drawer;
 use crate::sprites::bank::{build_characters, pose_bank, Slot, SlotPose};
@@ -32,11 +32,13 @@ use crate::sprites::extras::{
     timer_colors, timer_digits, timer_mask, Image, BLOCK_ROW, RAIN_COLORS, RAIN_TILES,
     TIMER_GLYPHS,
 };
-use crate::sprites::npc::{map_poses, pin_walkers, pose_facings, Graphic, Npc, NPC_MAX};
+use crate::sprites::npc::{
+    map_poses, map_poses_walking, pin_walkers, pose_facings, Graphic, Npc, NPC_MAX,
+};
 use crate::sprites::share::{share_slots, Sharer, SHARED_MAX};
 use crate::sprites::split::{
-    deal_mixed, drawable_npcs, fit_mixed, join_two, palette_mixed, Ask, Joined, MIXED_FIRST,
-    TILE_PREFIX,
+    deal_mixed, drawable_npcs, fit_mixed, join_two, palette_mixed, poses_that_help, Ask, Joined,
+    MIXED_FIRST, TILE_PREFIX,
 };
 use crate::stage::Files;
 use crate::substitutions::{substitute, Answer as SubstitutionAnswer, Triple};
@@ -96,6 +98,9 @@ pub struct MapRequest {
     /// The events someone other than the map's pages sends walking: a test
     /// page's route.
     pub also_walk: BTreeSet<usize>,
+    /// The events another map's page sends on a route after jumping here,
+    /// and what it can make them show, as [`ScannedPage::route_poses`].
+    pub routes_landed: Vec<(usize, u16)>,
     /// The System picture, if the cartridge carries the timer in this map.
     pub timer: Option<PathBuf>,
     pub rain: bool,
@@ -3485,10 +3490,37 @@ fn convert_with(
         .flat_map(Npc::keys)
         .chain(request.route_graphics.iter().cloned())
         .any(|k| crate::events::mixed(&k));
-    let ask = |cap: usize, apart: bool| Ask {
+    // Of one that walks they count the poses its pages and routes can show,
+    // and not the rest of its block of the CharSet, where that helps it: El
+    // Dorado's raft shares one with a dish and a plant. See `seen_by`.
+    let mut seen = map_poses_walking(
+        &leaders,
+        &npcs0,
+        &who.movable,
+        turning,
+        &request.route_graphics,
+        &who.animates_still,
+        &|npc, key| {
+            let event = &events[npc.event];
+            let by_page = seen_poses(
+                event,
+                npc.event,
+                &pages,
+                &request.routes_landed,
+                &request.also_walk,
+            );
+            seen_by(npc, key, event, &by_page)
+        },
+    );
+    for (key, seen) in seen.iter_mut() {
+        if turning.values().any(|keys| keys.contains(key)) {
+            seen.extend(all_poses());
+        }
+    }
+    let everyones = Ask {
         sheets: &sheets,
         leaders: &leaders,
-        cap,
+        cap: OBJ_PALETTES - usize::from(request.battle_animation),
         route_graphics: &request.route_graphics,
         hero_graphics: &request.hero_graphics,
         timer_colors: &timer,
@@ -3498,6 +3530,13 @@ fn convert_with(
         masks: &mask_keys,
         yielding: &yielding,
         mixed_apart: apart,
+    };
+    let helped = poses_that_help(&everyones, &npcs0, &seen).map_err(|b| Bad::new(b.0))?;
+    let ask = |cap: usize, apart: bool| Ask {
+        cap,
+        poses: &helped,
+        mixed_apart: apart,
+        ..everyones
     };
     // All eight palettes, or seven in a map that shows battle animations:
     // the box needs a whole one. Unless the timer does not fit with seven.
@@ -5067,6 +5106,40 @@ fn cartridge_poses(
             out
         })
         .collect()
+}
+
+/// The poses `npc` can be seen in as `key`, from what each page of its event
+/// can show —[`seen_poses`]—: those of the pages that draw it, or of every
+/// page if its row draws the same character through them all. The twelve
+/// when it is not known, or when no page draws it: a route dressed it.
+fn seen_by(
+    npc: &Npc,
+    key: &Key,
+    event: &crate::events::Event,
+    by_page: &[Option<BTreeSet<i32>>],
+) -> BTreeSet<i32> {
+    let draws = |k: usize| {
+        !npc.changes
+            || npc
+                .graphics
+                .get(k)
+                .is_some_and(|g| g.as_ref().is_some_and(|g| (&g.0, g.1) == (&key.0, key.1)))
+    };
+    let mut out = BTreeSet::new();
+    for (k, poses) in by_page.iter().enumerate().take(event.pages.len()) {
+        if !draws(k) {
+            continue;
+        }
+        match poses {
+            Some(poses) => out.extend(poses),
+            None => return all_poses(),
+        }
+    }
+    if out.is_empty() {
+        all_poses()
+    } else {
+        out
+    }
 }
 
 fn drawer_missing(sheets: &crate::sprites::character::Sheets, name: &str) -> bool {
