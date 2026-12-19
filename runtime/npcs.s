@@ -99,9 +99,12 @@ ready:
 ; only part of that table this touches: it is a shadow of what is in VRAM,
 ; not game state.
 ;
-; With $FF no pose matches, so each row's next `upload_npc_pose` queues it
-; again. Without this the shadow would lie and an NPC that was already in its
-; pose would keep the cartridge's forever.
+; With `POSE_OWED` no pose matches, so each row's next `upload_npc_pose` queues
+; it again. Without this the shadow would lie and an NPC that was already in its
+; pose would keep the cartridge's forever. The pose stays under the mark: the
+; next refresh uploads it, `row_owed` in event_pages.s.
+;
+; A still row keeps its own: the bank brought it back.
 .proc npc_poses_forget
 .a8
 .i16
@@ -110,9 +113,13 @@ ready:
 other:
     cpy npc_total               ; comes in bytes, not rows
     beq ready
-    lda #$FF
+    lda npc_buf + 9, y
+    cmp #NPC_STILL
+    beq :+
+    lda npc_buf + 12, y
+    ora #POSE_OWED
     sta npc_buf + 12, y
-    rep #$20
+:   rep #$20
 .a16
     tya
     clc
@@ -122,12 +129,8 @@ other:
 .a8
     bra other
 ready:
-    ; And a refresh of the pages: a row that walks without a move route slot
-    ; has nobody to upload its pose but its page —see `walker_graphic`—, and
-    ; the bank just restored put back the converter's, which can be another
-    ; page's graphic. Every page, even the same one: see `applied_page`.
-    jsl f:applied_again_all
     lda #1
+    sta f:rows_owed
     sta refresh
     rts
 .endproc

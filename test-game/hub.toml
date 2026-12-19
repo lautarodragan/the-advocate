@@ -511,10 +511,6 @@ to = [440, 10, 7, 3]
 [[guide.map]]
 label = "Rostrum"
 to = [480, 10, 7, 3]
-# In front of its booth, low enough that a window covers the hero.
-[[guide.map]]
-label = "Puppet theatre"
-to = [510, 3, 12, 1]
 # Pictures that go with the map, moved while the camera pans, and a piece of
 # wall with a hole over a figure that walks: each one's event runs on arrival.
 [[guide.map]]
@@ -530,6 +526,18 @@ to = [470, 10, 7, 1]
 [[guide.map]]
 label = "Drill"
 to = [471, 10, 7, 1]
+# Between the Whistle, the Order and the Recall.
+[[guide.map]]
+label = "Racetrack"
+to = [500, 10, 7, 1]
+# Between the Pest, the Fitter, the Call and the Bell.
+[[guide.map]]
+label = "Costumes"
+to = [501, 10, 7, 1]
+# In front of its booth, low enough that a window covers the hero.
+[[guide.map]]
+label = "Puppet theatre"
+to = [510, 3, 12, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

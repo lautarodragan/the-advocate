@@ -195,7 +195,12 @@ nothing on their pages, and a keeper's touch page is triggered from the
 cell in front. And the parade and the drill, two more open fields, whose
 people step in place or stop as a page of theirs says: a Clock halts them, a
 Bell starts one who stood still, and an Order sends them a route, on the
-drill to fourteen at a time. And `nobody`, a cartridge of the clearing alone that starts
+drill to fourteen at a time. And the racetrack, another, whose Order and
+Recall send four runners over it and back, at the speed each one's page has,
+which a Whistle changes. And the costumes, where a Fitter's routes dress,
+undress and turn four people, a Call sends eighteen ushers' routes for their
+route slots, a Bell changes everyone's page and a Pest is a battle to come
+back from. And `nobody`, a cartridge of the clearing alone that starts
 led by Nobody: a map where nobody is drawn.
 And the vigil, the mill's bare field, where a bell brings six mourners and
 takes them away —one switch, each drawn past its cell, so they go into
@@ -1124,6 +1129,13 @@ cloister, the chapel and the wings, maps 56 to 58, and on `nobody`:
                         not, its twins left as they were, with a fixed
                         graphic, walking, through a route and after it, and
                         more at once than poses or route slots there are
+    test_route_at_the_page_s_speed.py
+                        a route forced on an event goes at its current page's
+                        speed, with a route slot before the page or after it
+    test_dressed_through_a_battle.py
+                        what a route's command 34 and its turns gave is there
+                        after a battle, with a route slot or without one, and
+                        who turned to the hero to start it is still itself
     test_touch_in_front.py
                         a touch page on the hero's layer, triggered with A
                         and by bumping, from the cell in front

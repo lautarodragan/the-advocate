@@ -5,5 +5,7 @@
   {"id": 2401, "name": "Satchel is open"},
   {"id": 2680, "name": "Poster is up"},
   {"id": 2740, "name": "Parade halts"},
-  {"id": 2741, "name": "Parade joins"}
+  {"id": 2741, "name": "Parade joins"},
+  {"id": 2770, "name": "Race is on"},
+  {"id": 2771, "name": "Costumes change"}
 ]
