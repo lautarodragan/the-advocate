@@ -22,6 +22,7 @@ use crate::registry::{
     ROUTE_GFX_MAX,
 };
 use crate::route;
+use crate::transparencies::Plane;
 use rm2k_rules::leftovers::{Leftover, Leftovers};
 use rm2k_rules::whereabouts::{Line, Place, UpByMap};
 use rm2k_snes_battle::encounters;
@@ -884,6 +885,13 @@ impl Ctx<'_> {
         }
     }
 
+    /// The call to the shared body of the common event a `CallEvent`'s
+    /// parameters name, if it has one this page can call.
+    fn shared_call(&self, p: &[i32]) -> Option<Vec<u8>> {
+        let index = self.shared.filter(|_| p[0] == 0)?.get(&p[1])?;
+        Some(vec![OP_CALL, *index])
+    }
+
     /// What ends the frame being compiled: the page, or the shared body back
     /// to whoever called it. It is RM2k's `END` of a frame, and also its
     /// `EndEventProcessing`, which ends **only** the frame it runs in
@@ -1476,6 +1484,11 @@ fn page(
     // [`big_fade_outs`].
     let fade_outs = big_fade_outs(commands, ctx.pictures.as_deref());
     let mut faded_big: BTreeSet<usize> = BTreeSet::new();
+    // What the report says of the small pictures' transparencies: where each
+    // move starts from, and the shows that put one up. Nothing compiled
+    // looks at it. See [`crate::transparencies`].
+    let starts = crate::transparencies::starts(ctx.game, commands);
+    let mut small_shows: BTreeMap<usize, Plane> = BTreeMap::new();
     // The `ShowPicture`s a `ShowWindow` stands in for: the window is shown
     // by its comment, and the picture is RPG_RT's. See [`crate::windows`].
     let by_window: BTreeSet<usize> = crate::windows::replaced_pictures(commands)
@@ -2119,6 +2132,26 @@ fn page(
             piece = compile_number(ctx, None, &[], cmd)?;
         } else {
             let p = compile_command(ctx, cmd, &extra, map_events.as_ref())?;
+            if matches!(cmd.code, SHOW_PICTURE | MOVE_PICTURE) {
+                let start = starts.get(&i);
+                // What a move moves is what the page's show put up; if it
+                // was not the page's, what the map has under that number.
+                let plane = match start.and_then(|g| g.shown()) {
+                    Some(at) => small_shows.get(&at).copied(),
+                    None => Plane::of(cmd, ctx.pictures.as_deref()),
+                }
+                .filter(|_| crate::transparencies::small(&p));
+                if let (SHOW_PICTURE, Some(plane)) = (cmd.code, plane) {
+                    small_shows.insert(i, plane);
+                }
+                let lost = plane.map(|plane| crate::transparencies::lost(cmd, plane, start));
+                for (kind, text, name) in lost.into_iter().flatten() {
+                    match name {
+                        Some(name) => ctx.losses.lose_about(Some(cmd.code), kind, text, &name),
+                        None => ctx.lose(cmd, kind, text),
+                    }
+                }
+            }
             if let Some(to) = followed.recalled[i] {
                 note_recalled(ctx, to);
             }
@@ -2362,6 +2395,12 @@ fn compile_call(
         return Ok(vec![]);
     }
     if depth >= CALL_MAX {
+        // Past it, a common event with a shared body is called all the same,
+        // without what it would have of this map: two that call each other
+        // and change with it are pasted CALL_MAX times, and go on as calls.
+        if let Some(call) = ctx.shared_call(p) {
+            return Ok(call);
+        }
         ctx.lose(
             cmd,
             "call-skipped",
@@ -2401,11 +2440,9 @@ fn compile_call(
             }
         });
     }
-    if let (0, Some(shared)) = (p[0], ctx.shared) {
-        if let Some(&index) = shared.get(&p[1]) {
-            if shares(ctx, p[1], shared, map_events)? {
-                return Ok(vec![OP_CALL, index]);
-            }
+    if let (0, Some(shared), Some(call)) = (p[0], ctx.shared, ctx.shared_call(p)) {
+        if shares(ctx, p[1], shared, map_events)? {
+            return Ok(call);
         }
     }
     if let (2, Some(me)) = (p[0], map_events) {
@@ -2514,6 +2551,10 @@ fn compile_call(
     ctx.losses.leave();
     let pasted = pasted?;
     if pasted.is_none() {
+        // One that does not fit in the page pasted is still there to call.
+        if let Some(call) = ctx.shared_call(p) {
+            return Ok(call);
+        }
         let what = if p[0] == 0 {
             format!("common event {}", p[1])
         } else {
@@ -2582,10 +2623,105 @@ fn compile_call_by(ctx: &mut Ctx, cmd: &Command, me: &MapEvents) -> Step<Vec<u8>
 }
 
 /// Whether a page of this map can call common event `number`'s shared body
-/// instead of pasting it: whether the body compiled **with this map** is
-/// byte for byte the body compiled **without a map**, which is the one in
-/// the cartridge. Both are compiled here, as shared bodies, with the page's
-/// registries.
+/// instead of pasting it: [`same_without_the_map`], **and that no body it
+/// reaches by calls shows a picture of this map**: see
+/// [`shows_the_maps_pictures`]. A shared body calls the cartridge's, which
+/// has none of the map's: until 2026-12-19 only the first was asked, and a
+/// page that called a common event that called the one with the pictures
+/// showed none. The page pastes the bodies on the way to that one, and goes
+/// on calling the others, since each call in a pasted body asks this again.
+fn shares<'a>(
+    ctx: &mut Ctx<'a>,
+    number: i32,
+    shared: &'a BTreeMap<i32, u8>,
+    map_events: Option<&MapEvents>,
+) -> Step<bool> {
+    if !same_without_the_map(ctx, number, shared, map_events)? {
+        return Ok(false);
+    }
+    let game = ctx.game;
+    let mut seen = BTreeSet::from([number]);
+    let mut pending = vec![number];
+    while let Some(n) = pending.pop() {
+        // One a custom menu replaces is the menu's opcode, and calls nobody.
+        if game.patches.menus.replaced.contains_key(&n) {
+            continue;
+        }
+        if n != number && shows_the_maps_pictures(ctx, n, shared, map_events)? {
+            return Ok(false);
+        }
+        let calls = crate::commons::callees(game, &game.common_events[&n].commands);
+        pending.extend(calls.into_iter().filter(|&c| seen.insert(c)));
+    }
+    Ok(true)
+}
+
+/// Whether common event `number`'s body, its calls as calls, compiles on
+/// this map to something else than without the map's pictures. One the map
+/// does not carry changes nothing, and pasting the body for it would only
+/// cost cartridge. Nor does one whose shared body shows its pictures itself,
+/// from the cartridge's, because an automatic common event reaches it too:
+/// see [`Pictures::in_bodies`].
+///
+/// **Only the pictures**, and not the rest a map changes in a body: an event
+/// it moves, an effect's other sample. Those are still lost two calls deep.
+/// All of it is only a question: it numbers and notes in copies.
+fn shows_the_maps_pictures<'a>(
+    ctx: &mut Ctx<'a>,
+    number: i32,
+    shared: &'a BTreeMap<i32, u8>,
+    map_events: Option<&MapEvents>,
+) -> Step<bool> {
+    let commands = &ctx.game.common_events[&number].commands;
+    let its_own = ctx
+        .pictures
+        .as_deref()
+        .is_some_and(|p| p.in_bodies.contains(&number));
+    if its_own
+        || !commands
+            .iter()
+            .any(|c| matches!(c.code, SHOW_PICTURE | MOVE_PICTURE))
+    {
+        return Ok(false);
+    }
+    let compiled = |mut pictures: Option<Pictures>| {
+        let mut messages = ctx
+            .messages
+            .as_deref()
+            .map(|m| Messages::measuring(m.step, m.window));
+        let mut songs = ctx.songs.as_deref().cloned();
+        let mut graphics = ctx.graphics.as_deref().cloned();
+        let mut troops = ctx.troops.as_deref().cloned();
+        let mut asked = Ctx {
+            game: ctx.game,
+            indices: ctx.indices,
+            sound: ctx.sound,
+            map_index: ctx.map_index,
+            messages: messages.as_mut(),
+            songs: songs.as_mut(),
+            graphics: graphics.as_mut(),
+            pictures: pictures.as_mut(),
+            troops: troops.as_mut(),
+            commons: Some(shared),
+            shared: None,
+            losses: Losses::default(),
+            face: None,
+            landings: ctx.landings,
+            jump: None,
+            decision_key: DecisionKey::No,
+        };
+        let here = map_events.map(MapEvents::in_a_common);
+        compile_page(&mut asked, commands, here, 0, 0).map_err(Stop::Fatal)
+    };
+    let pictures = ctx.pictures.as_deref().cloned();
+    Ok(compiled(pictures)? != compiled(None)?)
+}
+
+/// Whether common event `number`'s body compiled **with this map** is byte
+/// for byte the body compiled **without a map**, which is the one in the
+/// cartridge. Both are compiled here, as shared bodies, with the page's
+/// registries, and the calls in it are calls: what they reach is asked
+/// apart, in [`shares`].
 ///
 /// What a map changes in a body is what it resolves against the map: a
 /// map's event —a route, a flash, "this event"—, a graphic of its sprite
@@ -2609,7 +2745,7 @@ fn compile_call_by(ctx: &mut Ctx, cmd: &Command, me: &MapEvents) -> Step<Vec<u8>
 /// body would leave: its effects noted in this map's package, so they sound
 /// here; its troops asked for. Its texts are taken back: the body's go into
 /// the block when it is compiled for the cartridge.
-fn shares<'a>(
+fn same_without_the_map<'a>(
     ctx: &mut Ctx<'a>,
     number: i32,
     shared: &'a BTreeMap<i32, u8>,
@@ -6494,7 +6630,7 @@ fn command(
                     ),
                     MOVE_PICTURE => ctx.lose(
                         cmd,
-                        "picture-move-not-done",
+                        crate::losses::PICTURE_MOVE_NOT_DONE,
                         format!(
                             "the move of picture {} is not done",
                             p.first().unwrap_or(&0)
@@ -13267,10 +13403,12 @@ mod tests {
             tinted: Vec::new(),
             translucent: Vec::new(),
             common: Vec::new(),
+            in_bodies: BTreeSet::new(),
             other_sets: Vec::new(),
             own_big: BTreeSet::new(),
             with_map: with_map.to_vec(),
             screen_on_map: screen_on_map.to_vec(),
+            bands: Vec::new(),
             in_the_map: BTreeSet::new(),
             veil,
             pieces: Vec::new(),
@@ -13716,10 +13854,12 @@ mod tests {
             tinted: Vec::new(),
             translucent: Vec::new(),
             common: Vec::new(),
+            in_bodies: BTreeSet::new(),
             other_sets: Vec::new(),
             own_big: BTreeSet::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
+            bands: Vec::new(),
             in_the_map: BTreeSet::new(),
             veil: None,
             pieces: Vec::new(),
@@ -15826,6 +15966,17 @@ mod tests {
     /// A page of map 5 that calls common events 2 and 3, compiled the way
     /// the cartridge's are: it may call the shared bodies of `shared`.
     fn calling(game: &Game, sound: &SoundSettings, shared: &BTreeMap<i32, u8>) -> Vec<u8> {
+        calling_with(game, sound, shared, None, &[call(2), call(3)])
+    }
+
+    /// [`calling`], with the map's pictures and the page `page`.
+    fn calling_with(
+        game: &Game,
+        sound: &SoundSettings,
+        shared: &BTreeMap<i32, u8>,
+        pictures: Option<&mut Pictures>,
+        page: &[Command],
+    ) -> Vec<u8> {
         use crate::game::Map;
         use crate::messages::{Messages, Window};
         let indices = Indices {
@@ -15845,7 +15996,7 @@ mod tests {
             messages: Some(&mut messages),
             songs: Some(&mut songs),
             graphics: None,
-            pictures: None,
+            pictures,
             troops: None,
             commons: None,
             shared: Some(shared),
@@ -15860,9 +16011,154 @@ mod tests {
             events: Vec::new(),
         };
         let me = MapEvents::new(&map, None);
-        compile_page(&mut ctx, &[call(2), call(3)], Some(me), 0, 0)
+        compile_page(&mut ctx, page, Some(me), 0, 0)
             .unwrap()
             .unwrap()
+    }
+
+    /// The map's picture `Rec`, big, and a page that calls common event 2,
+    /// which calls 3 and 4: 3 shows it and 4 turns a switch on. 2 compiles
+    /// the same with the map and without it, and is pasted all the same,
+    /// with 3 in it; 4 stays a call. Until 2026-12-19 2 was a call, and the
+    /// shared 3 showed nothing. A picture the map does not carry pastes
+    /// nobody.
+    #[test]
+    fn a_body_that_calls_one_that_shows_a_picture_of_the_map_is_pasted() {
+        let show = cmd(
+            SHOW_PICTURE,
+            &[1, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0],
+            "Rec",
+        );
+        let on = cmd(CONTROL_SWITCHES, &[0, 9, 9, 0], "");
+        let mut game = Game::default();
+        game.common_events
+            .insert(2, common(5, None, vec![call(3), call(4)]));
+        game.common_events
+            .insert(3, common(5, None, vec![show.clone()]));
+        game.common_events.insert(4, common(5, None, vec![on]));
+        let shared = BTreeMap::from([(2, 0), (3, 1), (4, 2)]);
+        let carried = Pictures {
+            big: vec![BigPicture {
+                key: picture_key(&show).unwrap(),
+                image: 3,
+                center: (160, 120),
+                texture: false,
+            }],
+            ..Pictures::default()
+        };
+        let compiled = |mut pictures: Pictures| {
+            let sound = SoundSettings::default();
+            calling_with(&game, &sound, &shared, Some(&mut pictures), &[call(2)])
+        };
+        let code = compiled(carried);
+        assert_eq!(code[0], OP_BIG_SHOW);
+        assert_eq!(code[code.len() - 3..], [OP_CALL, 2, OP_DONE]);
+        assert_eq!(compiled(Pictures::default()), [OP_CALL, 0, OP_DONE]);
+    }
+
+    /// A map's small picture, `Rec`, number 1, and its big one, `Sunset`,
+    /// number 2, shown at 30 and faded out, 2 after 1: the report says the
+    /// small one's two commands. Number 1 is also a
+    /// big picture's, `Night`, shown last: its fade compiles for `Rec` too,
+    /// and is not listed. The bytecode is the same either way: the report
+    /// only reads it.
+    #[test]
+    fn a_small_picture_s_transparencies_are_reported_and_a_big_one_s_are_not() {
+        use crate::messages::{Messages, Window};
+        use crate::transparencies::{FADE, ROUNDED};
+        let show = |n: i32, name: &str| {
+            let p = [n, 0, 160, 120, 0, 100, 30, 0, 100, 100, 100, 100, 0, 0];
+            cmd(SHOW_PICTURE, &p, name)
+        };
+        let fade = |n: i32| {
+            let p = [
+                n, 0, 160, 120, 0, 100, 100, 0, 100, 100, 100, 100, 0, 0, 10, 1,
+            ];
+            cmd(MOVE_PICTURE, &p, "")
+        };
+        let big = |c: &Command, image| BigPicture {
+            key: picture_key(c).unwrap(),
+            image,
+            center: (160, 120),
+            texture: false,
+        };
+        let (rec, sunset, night) = (show(1, "Rec"), show(2, "Sunset"), show(1, "Night"));
+        let mut pictures = Pictures {
+            table: vec![(picture_key(&rec).unwrap(), 0)],
+            big: vec![big(&sunset, 0), big(&night, 1)],
+            ..Pictures::default()
+        };
+        let (game, indices) = (Game::default(), Indices::default());
+        let sound = SoundSettings::default();
+        let mut messages = Messages::new(1, Window::columns(39, 4));
+        let mut ctx = Ctx {
+            game: &game,
+            indices: &indices,
+            sound: &sound,
+            map_index: &|_| None,
+            messages: Some(&mut messages),
+            songs: None,
+            graphics: None,
+            pictures: Some(&mut pictures),
+            troops: None,
+            commons: None,
+            shared: None,
+            losses: Losses::default(),
+            face: None,
+            landings: None,
+            jump: None,
+            decision_key: DecisionKey::Unknown,
+        };
+        ctx.losses.enter(Origin::Common(1));
+        let page = [rec, fade(1), sunset, fade(2), night, fade(1)];
+        let code = compile_page(&mut ctx, &page, None, 0, 0).unwrap().unwrap();
+        let moved = |op| instructions(&code).filter(|&at| code[at] == op).count();
+        assert_eq!((moved(OP_PICTURE_MOVE), moved(OP_BIG_MOVE)), (2, 3));
+        let found: Vec<_> = ctx
+            .losses
+            .found
+            .iter()
+            .map(|l| (l.path[0].1, l.kind, l.subject.as_deref()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (Some(0), ROUNDED, Some("Rec")),
+                (Some(1), FADE, Some("Rec")),
+            ]
+        );
+    }
+
+    /// Two common events that call each other, and one shows a picture of
+    /// the map: pasted `CALL_MAX` levels, and from there a call to the
+    /// shared body, which goes on as deep as the console's stack. Until
+    /// 2026-12-19 a call past `CALL_MAX` was skipped, shared body or not.
+    #[test]
+    fn calls_that_loop_and_show_a_picture_go_on_as_calls() {
+        let show = cmd(
+            SHOW_PICTURE,
+            &[1, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0],
+            "Rec",
+        );
+        let mut game = Game::default();
+        game.common_events.insert(2, common(5, None, vec![call(3)]));
+        game.common_events
+            .insert(3, common(5, None, vec![show.clone(), call(2)]));
+        let shared = BTreeMap::from([(2, 0), (3, 1)]);
+        let mut pictures = Pictures {
+            big: vec![BigPicture {
+                key: picture_key(&show).unwrap(),
+                image: 3,
+                center: (160, 120),
+                texture: false,
+            }],
+            ..Pictures::default()
+        };
+        let sound = SoundSettings::default();
+        let code = calling_with(&game, &sound, &shared, Some(&mut pictures), &[call(2)]);
+        let shown = code.iter().filter(|&&b| b == OP_BIG_SHOW).count();
+        assert_eq!(shown, CALL_MAX / 2);
+        assert_eq!(code[code.len() - 3..], [OP_CALL, 0, OP_DONE]);
     }
 
     #[test]
@@ -16397,10 +16693,12 @@ mod tests {
             tinted: Vec::new(),
             translucent: Vec::new(),
             common: Vec::new(),
+            in_bodies: BTreeSet::new(),
             other_sets: Vec::new(),
             own_big: BTreeSet::new(),
             with_map: Vec::new(),
             screen_on_map: Vec::new(),
+            bands: Vec::new(),
             in_the_map: BTreeSet::new(),
             veil: None,
             pieces: Vec::new(),

@@ -39,7 +39,7 @@ use crate::compile::{
 use crate::fail::{Bad, Result};
 use crate::game::{Command, Game};
 use crate::landings::Landings;
-use crate::losses::{Losses, Origin};
+use crate::losses::{Losses, Origin, PICTURE_MOVE_NOT_DONE, PICTURE_NOT_SHOWN};
 use crate::messages::Messages;
 use crate::registry::{Pictures, Songs, Troops};
 use rm2k_snes_bytecode::events::{OP_DONE, OP_MENU_OPEN, OP_RETURN, OP_SWITCH};
@@ -434,6 +434,9 @@ pub struct Plan {
     pub index: BTreeMap<i32, u8>,
     /// The bodies the custom menus run before a page, after the kept ones.
     pub before: BTreeMap<i32, u8>,
+    /// The bodies that show and move every picture they name, with the
+    /// cartridge's own: see [`Pictures::in_bodies`].
+    pub whole_pictures: BTreeSet<i32>,
     roots: Vec<(i32, i32)>,
     from_pages: BTreeSet<i32>,
     left_out: Vec<i32>,
@@ -490,22 +493,18 @@ pub fn plan(
     let reached = reach(starts.clone(), None);
     let every: BTreeMap<i32, u8> = reached.iter().map(|&n| (n, 0)).collect();
     let mut compiles = BTreeSet::new();
+    let mut whole_pictures = BTreeSet::new();
     for &n in &reached {
         let mut m = Messages::measuring(messages.step, messages.window);
         let mut so = songs.clone();
         let mut t = Troops::default();
-        if body(
-            s,
-            n,
-            &every,
-            &mut m,
-            &mut so,
-            &mut t,
-            &mut Losses::default(),
-        )?
-        .is_some()
-        {
+        let mut lost = Losses::default();
+        if body(s, n, &every, &mut m, &mut so, &mut t, &mut lost)?.is_some() {
             compiles.insert(n);
+            let picture = [PICTURE_NOT_SHOWN, PICTURE_MOVE_NOT_DONE];
+            if !lost.found.iter().any(|l| picture.contains(&l.kind)) {
+                whole_pictures.insert(n);
+            }
         }
     }
     let mut kept = reach(starts, Some(&compiles));
@@ -533,6 +532,7 @@ pub fn plan(
             .enumerate()
             .map(|(k, &n)| (n, (kept.len() + k) as u8))
             .collect(),
+        whole_pictures,
         roots,
         from_pages,
         left_out: from_automatic.difference(&compiles).copied().collect(),

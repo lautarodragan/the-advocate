@@ -267,9 +267,9 @@ pub struct Case {
 /// A picture as the scan answers it —its [`PictureKey`], whose fields read
 /// through this one—, and what the converter learns of it on the map that
 /// shows it: `path` and `with_map` for a part, `behind_map`,
-/// `screen_on_map`, `over_map`. It goes on in the tables, to the compiler and the
+/// `screen_on_map`, `over_map`, `band`. It goes on in the tables, to the compiler and the
 /// emission, as the key's fields and then these, only when they say
-/// something. The compiler reads `with_map` and `screen_on_map`; `path`,
+/// something. The compiler reads `with_map`, `screen_on_map` and `band`; `path`,
 /// `behind_map` and `over_map` are the converter's and the emission's, and travel
 /// here because the converter keeps the key whole.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -286,6 +286,10 @@ pub struct Key {
     pub screen_on_map: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub over_map: bool,
+    /// Whether it is drawn as a band of BG2 and not as objects: only the
+    /// report asks, see [`crate::transparencies`].
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub band: bool,
 }
 
 impl From<PictureKey> for Key {

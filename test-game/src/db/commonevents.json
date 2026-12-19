@@ -769,5 +769,99 @@
       {"code": "ControlVars", "parameters": [0, 3648, 3648, 0, 0, 7, 0]},
       {"code": "ControlVars", "parameters": [0, 3649, 3649, 0, 0, 7, 0]}
     ]
+  },
+  {
+    "id": 540,
+    "name": "Crier",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "CallEvent", "parameters": [0, 541, 0]},
+      {"code": "CallEvent", "parameters": [0, 542, 0]}
+    ]
+  },
+  {
+    "id": 541,
+    "name": "Proclamation",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ShowPicture", "string": "Sunrise", "parameters": [3, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0]},
+      {"code": "Wait", "parameters": [10]},
+      {"code": "ErasePicture", "parameters": [3]}
+    ]
+  },
+  {
+    "id": 542,
+    "name": "Leaflet",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ShowPicture", "string": "Rec", "parameters": [1, 0, 120, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+      {"code": "Wait", "parameters": [10]},
+      {"code": "ErasePicture", "parameters": [1]}
+    ]
+  },
+  {
+    "id": 543,
+    "name": "Round 1",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2990, 2990, 1, 0, 1, 0]},
+      {"code": "ShowPicture", "string": "Digit2", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+      {"code": "Wait", "parameters": [2]},
+      {"code": "CallEvent", "parameters": [0, 544, 0]}
+    ]
+  },
+  {
+    "id": 544,
+    "name": "Round 2",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2990, 2990, 1, 0, 1, 0]},
+      {"code": "ShowPicture", "string": "Digit2", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+      {"code": "Wait", "parameters": [2]},
+      {"code": "CallEvent", "parameters": [0, 545, 0]}
+    ]
+  },
+  {
+    "id": 545,
+    "name": "Round 3",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2990, 2990, 1, 0, 1, 0]},
+      {"code": "ShowPicture", "string": "Digit2", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+      {"code": "Wait", "parameters": [2]},
+      {"code": "CallEvent", "parameters": [0, 546, 0]}
+    ]
+  },
+  {
+    "id": 546,
+    "name": "Round 4",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2990, 2990, 1, 0, 1, 0]},
+      {"code": "ShowPicture", "string": "Digit2", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+      {"code": "Wait", "parameters": [2]},
+      {"code": "CallEvent", "parameters": [0, 547, 0]}
+    ]
+  },
+  {
+    "id": 547,
+    "name": "Round 5",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2990, 2990, 1, 0, 1, 0]},
+      {"code": "ShowPicture", "string": "Digit2", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+      {"code": "Wait", "parameters": [2]},
+      {"code": "CallEvent", "parameters": [0, 548, 0]}
+    ]
+  },
+  {
+    "id": 548,
+    "name": "Round 6",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2990, 2990, 1, 0, 1, 0]},
+      {"code": "ShowPicture", "string": "Digit2", "parameters": [2, 0, 200, 100, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+      {"code": "Wait", "parameters": [2]}
+    ]
   }
 ]
