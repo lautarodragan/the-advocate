@@ -40,7 +40,7 @@ OTHER_PARTY_SIZE = 2
 .a16
     lda [code_ptr], y           ; the slot
     jsr var_one
-    jmp run_code::other
+    jmp run_code::written
 .endproc
 
 ; `ControlVars` over a range of variables —`[1, from, to, ...]`—: the slot
@@ -81,7 +81,7 @@ done:
                                 ; `var_one` left Y past them
     sep #$20
 .a8
-    jmp run_code::other
+    jmp run_code::written
 .endproc
 
 ; `ControlVars` into the variable whose number another one holds —RM2k's
@@ -102,7 +102,7 @@ done:
     jsl f:var_slot_of
     bcs nowhere
     jsr var_one                 ; Y on the operands, as if the slot were there
-    jmp run_code::other
+    jmp run_code::written
 nowhere:
     tya
     clc
@@ -474,7 +474,7 @@ var_character_ready:
     phy
     jsr set_switch
     ply
-    jmp run_code::other         ; `bra` does not reach: the loop is far away
+    jmp run_code::written         ; `bra` does not reach: the loop is far away
 
 .endproc
 
@@ -519,6 +519,6 @@ done:
 .a8
     pla
     ply
-    jmp run_code::other
+    jmp run_code::written
 .endproc
 

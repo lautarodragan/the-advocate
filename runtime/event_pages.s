@@ -3016,6 +3016,111 @@ gone:
 .endproc
 .assert PAIR_LIST_BYTES = 8 && PAIR_BYTES = 8, error, "parallel_gone multiplies by both with asl"
 
+; Whether the parallel page that is running has just lost its place to another
+; page of its event: C=1. For `run_code::written`, after a command that changed
+; something a page may ask for, which is what `PAGE_LOOK` says. Only this
+; event's pages are looked at, which come together in the table, and not the
+; map's: the highest that meets its conditions is the active one, so any after
+; this one is another, and one before it only if this one no longer meets its
+; own. With none it goes on, as in RM2k, whose `RefreshPage` leaves there the
+; interpreter of an event that is left without a page. Keeps Y, the cursor.
+.pushseg
+.segment "FARBSS"
+PAGE_LOOK: .res 2               ; nonzero: something a page asks for changed. A
+                                ; word, for who writes it with A at sixteen
+OWN_PAGE: .res 2                ; the running page, and where the table ends
+OWN_END: .res 2
+.popseg
+.proc own_page_gone
+.a8
+.i16
+    phy
+    ldx map_ofs
+    lda f:map_table + M_PTR_PAGES + 2, x
+    sta page_ptr + 2
+    rep #$20
+.a16
+    lda #0
+    sta f:PAGE_LOOK
+    lda f:map_table + M_PTR_PAGES, x
+    sta page_ptr
+    lda f:map_table + M_PAGE_COUNT, x
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a                       ; times PAGE_BYTES
+    sta f:OWN_END
+    ldx pair_dir
+    lda f:FAR_LENGTH + FAR_PAIR_STATE + 5, x
+    sta f:OWN_PAGE
+after:
+    clc
+    adc #PAGE_BYTES
+    cmp f:OWN_END
+    bcs own
+    jsr own_page_met
+    bcs own                     ; another event's
+    bne another
+    rep #$20
+.a16
+    lda page_ofs
+    bra after
+own:
+.a16
+    rep #$20
+    lda f:OWN_PAGE
+    jsr own_page_met
+    bne stays
+    rep #$20
+.a16
+    lda page_ofs
+before:
+    sec
+    sbc #PAGE_BYTES
+    bcc stays
+    jsr own_page_met
+    bcs stays
+    bne another
+    rep #$20
+.a16
+    lda page_ofs
+    bra before
+another:
+    sec
+    bra done
+stays:
+    clc
+done:
+    rep #$20                    ; it does not touch C
+.a16
+    lda f:OWN_PAGE
+    sta page_ofs
+    sep #$20
+.a8
+    ply
+    rtl
+
+; The page at A, in sixteen bits: C=1 if it is another event's, and if not Z=0
+; if it meets its conditions. Comes back with A at eight.
+.a16
+own_page_met:
+    sta page_ofs
+    sep #$20
+.a8
+    CALL0 read_page_head
+    lda pg_event
+    cmp pair_ev
+    bne other_event
+    CALL0 conditions_ok
+    clc                         ; it does not touch Z
+    rts
+other_event:
+    sec
+    rts
+.endproc
+.assert PAGE_BYTES = 32, error, "own_page_gone multiplies by PAGE_BYTES with five asl"
+
 ; The page just read, with a route of its own, into slot X: its route and what
 ; it walks it with to +24 to +29, where `resume_page` takes it from, its flags
 ; and its layer. C=0 if it has to start now; C=1 if a forced route walks, which

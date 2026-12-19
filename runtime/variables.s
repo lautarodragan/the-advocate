@@ -135,6 +135,7 @@ wrote:
     ; See tasks/frozen-world-the-battle-maps-lag.md.
     lda #1
     sta refresh                 ; the pages that ask for it may change
+    sta f:PAGE_LOOK             ; the one that is running too
     jsl f:compar_owe + FAST     ; and the pure parallel common events
 same:
     rts
@@ -580,6 +581,8 @@ differs:
     pha
     phx
     phy
+    lda #1
+    sta f:PAGE_LOOK             ; the running page's event may change page
     txy                         ; Y: the offset
     lda f:vr_n
     tax
