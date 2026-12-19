@@ -63,6 +63,8 @@ this file: the RTP's `COPYING`, unchanged.
 | `Picture/Parchment.png` | 2026 | this project | CC0 | none | ours: a 320x240 sheet of parchment noise of eight browns, every 8x8 cell its own so the console takes more than 768 tiles for it, drawn by a script for `tests/test_small_over_big.py` |
 | `Picture/Caption.png` | 2026 | this project | CC0 | none | ours: a 160x40 amber caption plate with rounded corners and a hole, in a transparent colour, 6 colours, drawn by a script for `tests/test_gallery.py` |
 | `Picture/Banner.png` | 2026 | this project | CC0 | none | ours: a 256x40 banner of block letters, "BAND OF GOLD", in a transparent colour, 3 colours, drawn by a script for `tests/test_band.py` |
+| `Picture/Marquee.png` | 2026 | this project | CC0 | none | ours: two lines of block letters, "THE GREEN" and "MEADOWS", in a 320x240 file of a transparent colour, 4 colours, drawn by a script for `tests/test_titles_over_the_map.py` |
+| `Picture/Tapestry.png` | 2026 | this project | CC0 | none | ours: a 240x136 tapestry of red noise with a border, every 8x8 cell its own, 5 colours, drawn by a script for `tests/test_titles_over_the_map.py` |
 | `Picture/Tally.png` | 2026 | this project | CC0 | none | ours: a 40x16 red tally light and bar, one colour over a transparent one, drawn by a script for `tests/test_picture_lent.py` |
 | `Picture/Rec.png` | 2026 | this project | CC0 | none | ours: a 48x20 red "REC" badge, 4 colours, drawn by a script for `tests/test_gallery.py` |
 | `Picture/Static.png` | 2026 | this project | CC0 | none | ours: a 320x240 landscape under noise, so every 8x8 cell is its own, 95 colours after an unused magenta key, drawn by a script for `tests/test_big_pictures.py` |

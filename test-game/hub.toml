@@ -496,6 +496,12 @@ to = [383, 10, 7, 3]
 [[guide.map]]
 label = "Stand"
 to = [384, 10, 7, 3]
+[[guide.map]]
+label = "Marquee"
+to = [420, 10, 12, 3]
+[[guide.map]]
+label = "Playhouse"
+to = [421, 10, 12, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

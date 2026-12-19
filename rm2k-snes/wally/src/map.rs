@@ -117,6 +117,11 @@ pub struct MapRequest {
     /// of BG2—, when it has other pictures too: what goes in when all of
     /// them do not fit, before none. See [`convert_fitting_as_asked`].
     pub picture_title: Option<PictureAsked>,
+    /// `picture` and, besides, the ones the background layer carries if
+    /// they do not go in here, with the map hidden: what goes in only if it
+    /// costs the map nothing. None when there are no such ones. See
+    /// [`convert`].
+    pub picture_over_map: Option<PictureAsked>,
     /// Whether some page of the map can draw a battle animation.
     pub battle_animation: bool,
     /// Whether some page of the map opens an inn's gold window, which takes
@@ -1532,6 +1537,9 @@ pub struct Whole {
     /// Whether the pictures that went in are `picture_title` and not
     /// `picture`: see [`MapRequest::picture_title`].
     pub title_pictures: bool,
+    /// Whether the pictures that went in are `picture_over_map`: see
+    /// [`MapRequest::picture_over_map`].
+    pub over_map_pictures: bool,
     /// The events that got a row only because a route dresses them, by
     /// RM2k id: see `dressed_by_routes`.
     pub dressed: Vec<i32>,
@@ -1568,11 +1576,66 @@ pub struct Final {
 /// taking turns in the same slots —see [`plan_sharing`]—, and that one goes,
 /// fitting or not. Only a map that does not fit changes: every other map
 /// comes out byte for byte the same as without sharing.
+///
+/// **The pictures that would hide the map go over it only if the map loses
+/// nothing** —[`MapRequest::picture_over_map`]—: it is converted as if it
+/// had none of them, and once more with them, and that one goes if they are
+/// drawn and nothing is lost that was not. The background layer still has
+/// them if not, so they are not worth a character's colours, an event that
+/// waits for its slot, nor a picture that fits today.
 pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
     // What the last map's conversion worked out of its reach is not this
     // one's: see `Memos` in `layers`.
     stage_layers::forget();
     forget();
+    let Some(all) = &request.picture_over_map else {
+        return convert_dressed(game, request);
+    };
+    let mut without = convert_dressed(
+        game,
+        &MapRequest {
+            picture_over_map: None,
+            ..request.clone()
+        },
+    )?;
+    let mut with = convert_dressed(
+        game,
+        &MapRequest {
+            picture: Some(all.clone()),
+            picture_own: None,
+            picture_title: None,
+            picture_over_map: None,
+            ..request.clone()
+        },
+    )?;
+    let more = if with.objects.as_ref().is_none_or(|o| o.image.0 == 0) {
+        Some(format!(
+            "they don't fit, {} tiles in {} palette(s)",
+            all.image.tiles, all.palettes
+        ))
+    } else if with.fused > without.fused {
+        Some("with them more of its background is fused".to_string())
+    } else if waiting(&with) > waiting(&without) {
+        Some("with them more events wait for a slot".to_string())
+    } else {
+        loses_more(&with, &without, &BTreeSet::new(), request.rain_falls)
+            .map(|what| format!("with them the map loses {what}"))
+    };
+    if let Some(why) = more {
+        without.notes.push(note(format!(
+            "  map {}: the pictures that could be drawn over the map go in the background layer, \
+             which hides it: {why}",
+            request.map
+        )));
+        return Ok(without);
+    }
+    with.over_map_pictures = true;
+    Ok(with)
+}
+
+/// [`convert`] without the pictures that would hide the map: whether the
+/// rows a route dresses cost the map something, and [`convert_fitting`].
+fn convert_dressed(game: &Game, request: &MapRequest) -> Result<Whole> {
     let with = convert_fitting(game, request)?;
     if with.dressed.is_empty() {
         return Ok(with);
@@ -1770,7 +1833,7 @@ fn no_bigger(with: &Whole, without: &Whole) -> bool {
 /// not yet made (2026-12-05).
 const JOIN_FOR_PICTURES_PERCENT: u64 = 1;
 
-/// [`convert`] without its first question —whether the rows a route
+/// [`convert_dressed`] without its question —whether the rows a route
 /// dresses cost the map something—: as it always was, fitting a layout,
 /// and, if the map's own pictures did not go in, once more with two of its
 /// characters' palettes made one for them —`join_for_pictures`—.
@@ -3714,6 +3777,7 @@ fn convert_with(
         moves: who.clone(),
         own_pictures: false,
         title_pictures: false,
+        over_map_pictures: false,
         substitutions: substituted,
         dressed: dressed_ids,
         painted_trimmed: extra
@@ -5020,6 +5084,7 @@ pub fn files(done: &Whole) -> Result<Files> {
             .collect(),
         pictures_own: done.own_pictures,
         pictures_title: done.title_pictures,
+        pictures_over_map: done.over_map_pictures,
         groups: done.groups.clone(),
     };
     let text = serde_json::to_string(&answer).map_err(|e| Bad::new(e.to_string()))?;
