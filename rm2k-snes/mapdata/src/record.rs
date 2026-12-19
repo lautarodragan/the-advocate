@@ -2021,9 +2021,18 @@ pub fn page_table_with(map: &PageMap, number: usize, dest: &dyn Fn(usize) -> Str
         // event that walked kept its first page's graphic for good: Boss
         // Wick, on ABL's map 40, came back from the vidcasts as one of his
         // girls.
-        let turns = page.turns && map.turning.contains(&page.event);
+        //
+        // One that comes while the event is turned leaves it so if it draws the
+        // same: `turn_check`. Not if it fixes the direction or spins, whose pose
+        // is written [`POSE_OF_ITS_OWN`], which is nobody's. Bit 7 alone does not
+        // say so: a page without commands has it, and RM2k leaves who gets one
+        // facing the hero.
+        let turning = map.turning.contains(&page.event);
+        let turns = page.turns && turning;
+        let own_way = page.fixed_direction || page.own_route.as_ref().is_some_and(|r| r.spin);
+        let keeps = turning && !own_way;
         let k = match &page.graphic {
-            Some((charset, index, _)) if turns || map.movable.contains(&page.event) => map
+            Some((charset, index, _)) if keeps || map.movable.contains(&page.event) => map
                 .animated
                 .iter()
                 .position(|(c, i)| c == charset && i == index),
@@ -2032,7 +2041,7 @@ pub fn page_table_with(map: &PageMap, number: usize, dest: &dyn Fn(usize) -> Str
         let pose = match (&k, &page.graphic) {
             (Some(k), Some((_, _, pose))) => {
                 let palette = map.animated_palettes.get(*k).copied().unwrap_or(0) & 0x07;
-                *pose | palette << 4
+                (if own_way { POSE_OF_ITS_OWN } else { *pose }) | palette << 4
             }
             _ => 0,
         };
@@ -2061,6 +2070,10 @@ fn fixed_graphic(page: &Page) -> i64 {
         _ => 0,
     }
 }
+
+/// What +31 gives for a pose, the twelve being 0 to 11, on a page that faces its
+/// own way: it never matches the turned one's. See `turn_check`.
+const POSE_OF_ITS_OWN: i64 = 0x0F;
 
 /// RM2k's triggers the page table looks at.
 pub const TRIGGER_AUTOSTART: i64 = 3;
@@ -3113,6 +3126,57 @@ mod tests {
             .map(|l| l.split_whitespace().nth(1).unwrap().parse().unwrap())
             .collect();
         assert_eq!(flags, [64, 64, 0, 0, 64, 64, 64, 64, 64, 72], "{table}");
+    }
+
+    /// +30 and +31 of an event that turns toward the hero: a page without
+    /// commands does not turn it, bit 7, but says what it draws all the same,
+    /// for `turn_check` to leave it turned. One that faces its own way has no
+    /// pose that matches, whether the event walks or not.
+    #[test]
+    fn a_page_that_answers_nobody_says_what_it_draws() {
+        let page = |event, turns, fixed_direction| Page {
+            event,
+            turns,
+            fixed_direction,
+            graphic: Some(("People".into(), 2, 7)),
+            ..Page::default()
+        };
+        let pages = [
+            page(1, true, false),
+            page(1, false, false),
+            page(1, false, true),
+            page(2, true, false),
+            page(2, false, true),
+            page(3, false, false),
+        ];
+        let map = PageMap {
+            pages: &pages,
+            changing: &[],
+            appearing: &[],
+            leaders: Vec::new(),
+            turning: &[1, 2],
+            movable: &[2],
+            animated: &[("People".into(), 2)],
+            animated_palettes: &[3],
+        };
+        let table = page_table(&map, 0, "evcode_0");
+        let got: Vec<&str> = table
+            .lines()
+            .filter(|l| l.contains("; +30"))
+            .map(|l| l.trim().split(" ;").next().unwrap())
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ".byte $00, $37",
+                ".byte $00, $B7",
+                ".byte $FF, $80",
+                ".byte $00, $37",
+                ".byte $00, $BF",
+                ".byte $FF, $80",
+            ],
+            "{table}"
+        );
     }
 
     /// A page with its own route carries two pointers inside the map's
