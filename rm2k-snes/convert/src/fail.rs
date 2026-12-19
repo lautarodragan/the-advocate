@@ -9,6 +9,10 @@ use std::fmt;
 #[derive(Debug)]
 pub struct Stop {
     pub message: String,
+    /// It is about one map, sound, that the console has no room for: the
+    /// cartridge leaves it out and says so, and only stops if it is the one
+    /// it boots on. See `convert.rs`, "A map that does not fit".
+    pub does_not_fit: bool,
 }
 
 impl Stop {
@@ -17,6 +21,15 @@ impl Stop {
     pub fn new<S: Into<String>>(message: S) -> Stop {
         Stop {
             message: message.into(),
+            does_not_fit: false,
+        }
+    }
+
+    /// One map has no room in the console: see [`Stop::does_not_fit`].
+    pub fn unfit<S: Into<String>>(message: S) -> Stop {
+        Stop {
+            does_not_fit: true,
+            ..Stop::new(message)
         }
     }
 
@@ -36,7 +49,10 @@ impl Stop {
         if says_it {
             self
         } else {
-            Stop::new(format!("map {id}: {}", self.message))
+            Stop {
+                message: format!("map {id}: {}", self.message),
+                ..self
+            }
         }
     }
 }

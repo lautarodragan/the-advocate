@@ -152,13 +152,13 @@ fn leak(all: &[(&[u8], usize)]) -> Vec<(&'static [u8], usize)> {
         .collect()
 }
 
-/// The music's sounds of every song, in one table that goes over half a
-/// bank: Vampires Dawn stopped at it with 41118 B, when the limit was the
-/// LoROM bank's. The fixture's songs, copied with all 256 sounds a song can
-/// ask for, until they need more than half a bank and then more than a
-/// whole one.
+/// The music's sounds of every song, in tables of a bank each with a word a
+/// sound: Vampires Dawn stopped at half a bank of whole records with 41118 B,
+/// and Unterwegs in Düsterburg at the whole bank with 76884. The fixture's
+/// songs, copied with all 256 sounds a song can ask for, past what a bank
+/// of six-byte records holds, and then past what the tables do.
 #[test]
-fn the_music_s_sounds_take_a_whole_bank_and_no_more() {
+fn the_music_s_sounds_take_a_bank_a_column_and_no_more() {
     let dir = scratch("banks");
     let game_dir = fixture::write(&dir);
     let game = Game {
@@ -180,17 +180,19 @@ fn the_music_s_sounds_take_a_whole_bank_and_no_more() {
     let mut song = music.songs[1].clone();
     song.sounds = (0..256).map(|i| [i as u8, 0, 0, 0, 0, 0]).collect();
     let before: usize = music.songs.iter().map(|t| t.sounds.len()).sum();
-    let added = 30 - music.songs.len();
+    let added = 60 - music.songs.len();
     music.songs.extend(std::iter::repeat_n(song.clone(), added));
-    let size = 6 * (before + 256 * added);
-    assert!(size > 0x8000);
+    let sounds = before + 256 * added;
+    assert!(6 * sounds > 0x10000);
     let inc = emit::musicdata(&music, &emit, None).unwrap();
-    // One table, with its `.block`, which is what the packing keeps in one
+    // Each table with its `.block`, which is what the packing keeps in one
     // bank.
     let lines: Vec<&str> = inc.lines().collect();
-    let at = lines.iter().position(|l| *l == "music_sounds:").unwrap();
-    assert_eq!(lines[at - 1], format!(".block {size}"));
-    while 6 * music.songs.iter().map(|t| t.sounds.len()).sum::<usize>() <= 0x10000 {
+    for table in ["music_pitches:", "music_samples:", "music_releases:"] {
+        let at = lines.iter().position(|l| *l == table).unwrap();
+        assert_eq!(lines[at - 1], format!(".block {}", 2 * sounds));
+    }
+    while 2 * music.songs.iter().map(|t| t.sounds.len()).sum::<usize>() <= 0x10000 {
         music.songs.push(song.clone());
     }
     let error = emit::musicdata(&music, &emit, None).unwrap_err();

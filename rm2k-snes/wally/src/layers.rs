@@ -1457,7 +1457,7 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
         });
     }
     if !shows(&drawn.layers) {
-        return attempt(Way::Hidden).map_err(Bad::new);
+        return attempt(Way::Hidden).map_err(Bad::does_not_fit);
     }
     let mut tried = Vec::new();
     let mut order = Vec::new();
@@ -1514,7 +1514,7 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
             Err(why) => tried.push(format!("{}: {why}", way.name())),
         }
     }
-    let mut done = attempt(Way::Black).map_err(Bad::new)?;
+    let mut done = attempt(Way::Black).map_err(Bad::does_not_fit)?;
     done.tried = tried;
     Ok(done)
 }

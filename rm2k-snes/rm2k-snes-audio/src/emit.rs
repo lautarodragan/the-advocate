@@ -368,43 +368,57 @@ pub fn musicdata(music: &Music, emit: &Emit, versions: Option<&Versions>) -> Res
     )
     .unwrap();
     // And the music's sounds —six bytes: the pitch, SRCN, ADSR1, ADSR2 and
-    // the release GAIN—, those of every song in one table and where each
-    // one's start. In a single bank, because the 65816 reaches them with a
-    // sixteen-bit index that does not cross banks.
+    // the release GAIN—, those of every song one after the other, and where
+    // each one's start. **In three tables of a word a sound**, which the
+    // 65816 reads with one sixteen-bit index: that index does not cross
+    // banks, so each table is in a single one, and a word a sound is what
+    // makes the most of it, 32,768 sounds. The bank is the cartridge's,
+    // sixty-four kilobytes: the packing puts a `.block` of up to that whole
+    // inside one —`pack` in `rm2k-snes-cartridge`—.
     //
-    // The bank is the cartridge's, sixty-four kilobytes: since 2026-10-01 it
-    // is ExHiROM, and the packing puts a `.block` of up to that whole inside
-    // one bank —`pack` in `rm2k-snes-cartridge`—, so `music_sounds + 5` plus
-    // any index the ROM computes stays inside it. Until 2026-10-11 the limit
-    // was half of that, from when the bank was LoROM's, and Vampires Dawn
-    // stopped at it with 41118 B.
-    let (mut body, mut bases) = (Vec::new(), Vec::new());
+    // Until 2026-12-19 it was one table of six bytes a sound, 10,922 of them
+    // to the bank; Unterwegs in Düsterburg's 333 songs ask for 12,814.
+    // Cutting it by columns and not by songs costs the interrupt nothing:
+    // a second bank by songs would have needed the data bank changed in it.
+    let (mut columns, mut bases) = ([const { Vec::new() }; 3], Vec::new());
     for t in songs {
-        bases.push(body.len());
+        bases.push(columns[0].len());
         for sound in &t.sounds {
-            body.extend_from_slice(sound);
+            for (column, word) in columns.iter_mut().zip(sound.chunks(2)) {
+                column.extend_from_slice(word);
+            }
         }
     }
-    if body.len() > 0x10000 {
+    if columns[0].len() > 0x10000 {
         return Err(Bad::new(format!(
-            "the music's sounds go over one bank: {} B",
-            body.len()
+            "the music's sounds go over one bank: {} of {}",
+            columns[0].len() / 2,
+            0x10000 / 2
         )));
     }
     let bases = if bases.is_empty() { vec![0] } else { bases };
-    let sounds_block = if body.is_empty() { vec![0u8; 6] } else { body };
     write!(
         map_song_table,
-        "\n.block {}\nsong_sounds:\n      .word {}\n{}",
+        "\n.block {}\nsong_sounds:\n      .word {}",
         2 * bases.len(),
         bases
             .iter()
             .map(|b| b.to_string())
             .collect::<Vec<_>>()
             .join(", "),
-        block("music_sounds", &sounds_block, true)
     )
     .unwrap();
+    for (label, column) in ["music_pitches", "music_samples", "music_releases"]
+        .iter()
+        .zip(columns)
+    {
+        let column = if column.is_empty() {
+            vec![0u8; 2]
+        } else {
+            column
+        };
+        write!(map_song_table, "\n{}", block(label, &column, true)).unwrap();
+    }
     // And the sound effects: seven bytes per sound.
     let rows = if sounds.is_empty() {
         vec![(0xFF, 0, 0, 0, 0, 0xFF)]

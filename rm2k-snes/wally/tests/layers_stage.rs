@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use wally::background::convert;
-use wally::{layers as stage_layers, request, Bad, Game, LayersRequest};
+use wally::{layers as stage_layers, request, Game, LayersRequest};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("wally-cli-{}-{name}", std::process::id()));
@@ -326,7 +326,7 @@ fn what_cannot_be_done_and_a_wrong_call_both_say_why() {
     let req = request(&dir, plain.clone());
     let done = layers(&dump, &[&dir.join("nowhere")], &req, &out);
     assert!(
-        matches!(&done, Err(Bad(m)) if m.contains("chipset of map 7")),
+        matches!(&done, Err(b) if b.message().contains("chipset of map 7")),
         "{done:?}"
     );
 
@@ -334,14 +334,14 @@ fn what_cannot_be_done_and_a_wrong_call_both_say_why() {
     let mut past = plain.clone();
     past["baked"] = json!([[WIDTH * HEIGHT, 10001]]);
     let done = layers(&dump, &[&pictures], &request(&dir, past), &out);
-    assert!(matches!(done, Err(Bad(_))), "{done:?}");
+    assert!(done.is_err(), "{done:?}");
 
     // A request without what it has to say.
     let done = layers(&dump, &[&pictures], &request(&dir, json!({"map": 7})), &out);
-    assert!(matches!(done, Err(Bad(_))), "{done:?}");
+    assert!(done.is_err(), "{done:?}");
 
     // No request file.
     let done = layers(&dump, &[&pictures], &dir.join("missing.json"), &out);
-    assert!(matches!(done, Err(Bad(_))), "{done:?}");
+    assert!(done.is_err(), "{done:?}");
     std::fs::remove_dir_all(&dir).unwrap();
 }

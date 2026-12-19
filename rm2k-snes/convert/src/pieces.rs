@@ -361,10 +361,7 @@ pub fn number(screens: Vec<Screen>, layers: &mut Vec<BigLayer>) -> (Vec<PieceSet
     let mut emit: Vec<BigPiece> = Vec::new();
     for screen in screens {
         let image = layers.len();
-        let Some(byte) = u8::try_from(image)
-            .ok()
-            .filter(|_| image < pictures::BIG_IMAGES)
-        else {
+        if image >= pictures::BIG_IMAGES {
             outln!(
                 "  common event {}: WARNING, it is not shown: its backdrop passes the {} big \
                  pictures the cartridge's table names",
@@ -372,12 +369,12 @@ pub fn number(screens: Vec<Screen>, layers: &mut Vec<BigLayer>) -> (Vec<PieceSet
                 pictures::BIG_IMAGES
             );
             continue;
-        };
+        }
         let first = emit.len();
         sets.push(PieceSet {
             common: screen.common,
             backdrop: screen.parts.backdrop,
-            image: byte,
+            image: image as u16,
             drawn: screen.parts.drawn,
             pieces: screen
                 .parts

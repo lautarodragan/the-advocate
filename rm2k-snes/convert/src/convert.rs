@@ -56,9 +56,9 @@ use std::path::PathBuf;
 
 /// How many block pairs the ROM's substitution table holds at once. It is
 /// `SUB_MAX` in the runtime's `low_ram.s`, and it is written on both sides
-/// on purpose: the converter has to be able to refuse **before** emitting a
-/// map that does not fit. `test_substitutions.py` compares the two.
-pub const SUB_MAX: usize = 16;
+/// on purpose: the converter has to say which maps can ask for more, which
+/// the ROM cannot. A test below compares the two.
+pub const SUB_MAX: usize = 32;
 
 /// The commands of a test page, as written by hand: the command by its
 /// name or its number, and only the fields that say something.
@@ -768,20 +768,38 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     );
     let theirs = answers.split_off(prepared.len());
     let mut drawn: BTreeMap<usize, Vec<variants::Drawn>> = BTreeMap::new();
+    // The maps that do not fit with one of their ChipSets, by their place.
+    let mut unfit: BTreeMap<usize, Stop> = BTreeMap::new();
     for ((k, chipset, draws, _), written) in asked.iter().zip(&theirs) {
-        let d = variants::drawn(written, *chipset, *draws)
-            .map_err(|e| e.in_map(prepared[*k].map.id))?;
-        drawn.entry(*k).or_default().push(d);
+        match variants::drawn(written, *chipset, *draws) {
+            Ok(d) => drawn.entry(*k).or_default().push(d),
+            Err(e) if e.does_not_fit => {
+                let line = format!("with ChipSet {chipset}, {}", e.message);
+                unfit.entry(*k).or_insert_with(|| Stop::unfit(line));
+            }
+            Err(e) => return Err(e.in_map(prepared[*k].map.id)),
+        }
     }
     clock.next("the maps' pictures and battles");
     let mut infos: Vec<MapInfo> = Vec::new();
     // Every map that stops here is said, not only the first, as Wally's:
     // see `maps::every_map_that_stops`.
     let mut stops: Vec<Result<()>> = Vec::new();
+    let mut left_out: Vec<(i32, String)> = Vec::new();
     for (k, (p, written)) in prepared.into_iter().zip(answers).enumerate() {
         let id = p.map.id;
-        let mut info = match maps::map_info(&game, p, written) {
+        let done = match maps::map_info(&game, p, written) {
+            Ok(_) if unfit.contains_key(&k) => Err(unfit.remove(&k).expect("just asked")),
+            done => done,
+        };
+        let mut info = match done {
             Ok(info) => info,
+            Err(e) if e.does_not_fit => {
+                let named = format!("map {id}: ");
+                let why = e.message.strip_prefix(&named).unwrap_or(&e.message);
+                left_out.push((id, why.to_string()));
+                continue;
+            }
             Err(e) => {
                 stops.push(Err(e.in_map(id)));
                 continue;
@@ -796,13 +814,20 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     if !stops.is_empty() {
         maps::every_map_that_stops(stops)?;
     }
+    // **A map that does not fit the console is left out, and the others go
+    // on**: one no VRAM layout holds, one whose background passes the tiles
+    // a tilemap entry names —what `Stop::does_not_fit` says—, and the one
+    // below. Before anything compiles a teleport to it: those become the
+    // box that says the map is missing. It is said here, in the
+    // degradations and at the end of `advocate build`. Only the map the ROM
+    // boots on and the ones the project's cases run on stop the conversion.
+    // Until 2026-12-19 the first two stopped it, and a game found out one
+    // build at a time which maps to write in `excluded`.
+    //
     // A map whose grid does not fit in WRAM either way —see `cell_bytes` in
     // rm2k-snes-mapdata— keeps it in the cartridge —`Map::grid_in_rom`
     // there—, but what lives behind the grid still goes to WRAM: a map whose
-    // block table does not fit there even with no grid is left out, before
-    // anything compiles a teleport to it: those become the box that says
-    // the map is missing. Only the boot map stops the conversion.
-    let mut left_out = Vec::new();
+    // block table does not fit there even with no grid is left out.
     infos.retain(|m| {
         let ram = m.blocks.len() + m.block_pass.len() + m.block_shade.len();
         let blocks = m.blocks.len() / rm2k_snes_mapdata::materials::BLOCK_BYTES;
@@ -811,20 +836,30 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         {
             return true;
         }
-        left_out.push((m.id, m.map.width, m.map.height, blocks));
+        let (width, height) = (m.map.width, m.map.height);
+        left_out.push((
+            m.id,
+            format!(
+                "its grid of {width}x{height} cells does not fit in WRAM, and the table of its \
+                 {blocks} blocks does not fit there even with the grid in the cartridge; see \
+                 `cell_bytes` in rm2k-snes-mapdata"
+            ),
+        ));
         false
     });
-    for &(id, width, height, blocks) in &left_out {
-        if id == order[start_index] {
-            crate::stop!("map {id} is where the ROM boots, and the block table of its {blocks} blocks does not fit in WRAM");
+    left_out.sort();
+    for (id, why) in &left_out {
+        if *id == order[start_index] || (!cases.is_empty() && test_maps.contains(id)) {
+            let what = if *id == order[start_index] {
+                "is where the ROM boots"
+            } else {
+                "is where a case runs"
+            };
+            crate::stop!("map {id} {what}, and it does not fit: {why}");
         }
-        let line = format!(
-            "  map {id}: WARNING, it is left out: its grid of {width}x{height} cells does not fit in \
-             WRAM, and the table of its {blocks} blocks does not fit there even with the grid in the \
-             cartridge; see `cell_bytes` in rm2k-snes-mapdata"
-        );
+        let line = format!("  map {id}: WARNING, it is left out: {why}");
         outln!("{line}");
-        degradations.map(id as i64, "map-left-out", &line, &[]);
+        degradations.map(*id as i64, "map-left-out", &line, &[]);
     }
     let boot_map = order[start_index];
     let order: Vec<i32> = infos.iter().map(|m| m.id).collect();
@@ -903,8 +938,8 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     let mut bigs: Vec<&[pictures::Big]> = infos.iter().map(|m| m.big_pictures.as_slice()).collect();
     bigs.push(&common_bigs);
     let (mut big_layers, mut big_tables) = pictures::number_big(&bigs);
-    // A byte names them: the common events' take what the maps leave of
-    // it, in the order they were met —they come last, so leaving one out
+    // The table holds so many: the common events' take what the maps leave
+    // of it, in the order they were met —they come last, so leaving one out
     // moves no number before it—, and the rest are not shown, as before.
     let kept: Vec<pictures::Big>;
     if big_layers.len() > pictures::BIG_IMAGES {
@@ -1486,14 +1521,17 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             });
         }
         m.evcode = code;
-        // The ROM's substitution table has a fixed cap and **doesn't warn**
-        // if it goes over.
+        // The ROM's substitution table has a fixed cap, and a pair past it
+        // is not set: the map is whole but for those tiles.
         if m.sub_keys.len() > SUB_MAX {
-            crate::stop!(
-                "map {} substitutes {} distinct blocks and the RAM table carries {SUB_MAX}: see SUB_MAX",
+            let line = format!(
+                "  map {}: WARNING, its pages change {} distinct blocks and the ROM's table holds \
+                 {SUB_MAX} at once: with more than that changed, the rest stay as they were",
                 m.id,
                 m.sub_keys.len()
             );
+            outln!("{line}");
+            degradations.map(m.id as i64, "tiles-not-changed", &line, &[]);
         }
         // How many distinct events this map can end up sending walking: a
         // route that finds no room is discarded **without saying
@@ -2648,8 +2686,8 @@ mod tests {
     use rm2k_snes_events::answer::OwnRoute;
 
     /// The cap is written on both sides, and has to be: the ROM **cannot
-    /// warn** that it was exceeded, so the one that refuses a map that does
-    /// not fit is the converter. One cannot be generated from the other
+    /// warn** that it was exceeded, so the one that says which maps can is
+    /// the converter. One cannot be generated from the other
     /// —the BSS `.res` and the converter's cutoff share nothing—, so they
     /// are compared; and the table is two words per pair, keys and values in
     /// parallel arrays, which is how `cell_replaced` walks them.

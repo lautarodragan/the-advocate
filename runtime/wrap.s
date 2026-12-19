@@ -929,16 +929,20 @@ ready:
 .i16
     ldy sub_n
     beq ready
+    phx
+    tyx
 seek:
-    dey
-    dey
-    cmp sub_key, y
+    dex
+    dex
+    cmp f:sub_key, x
     beq found
-    cpy #$0000
+    cpx #$0000
     bne seek
+    plx
     rts
 found:
-    lda sub_value, y
+    lda f:sub_value, x
+    plx
 ready:
     rts
 .endproc

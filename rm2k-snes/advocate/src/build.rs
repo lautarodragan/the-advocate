@@ -161,6 +161,10 @@ pub fn run(matches: &ArgMatches) -> Result<(), String> {
     let written = crate::file::write(&cartridges, &given)?;
     for name in &names {
         println!("{}", room(name, &written));
+        let degradations = cartridges.rom_of(name)?.with_file_name("degradations.json");
+        for line in maps_left_out(&degradations) {
+            println!("{name}: {line}");
+        }
     }
     if let Some(stale) = written["patches"]["stale"]
         .as_array()
@@ -212,10 +216,49 @@ fn room(name: &str, written: &Value) -> String {
     )
 }
 
+/// The maps the cartridge goes without because the console has no room for
+/// them, a line each, from the `degradations.json` beside its ROM: whoever
+/// builds has to see that here and not a thousand lines up the converter's
+/// log, since the build does not stop for it. None without the file.
+fn maps_left_out(degradations: &Path) -> Vec<String> {
+    let Some(said) = std::fs::read(degradations)
+        .ok()
+        .and_then(|text| serde_json::from_slice::<Value>(&text).ok())
+    else {
+        return Vec::new();
+    };
+    let losses = said["losses"].as_array();
+    losses
+        .into_iter()
+        .flatten()
+        .filter(|loss| loss["kind"] == "map-left-out")
+        .filter_map(|loss| loss["text"].as_str())
+        .map(|text| text.trim().to_string())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::room;
+    use super::{maps_left_out, room};
     use serde_json::json;
+
+    /// What a build ends with about the maps it left out: theirs, and no
+    /// other loss; and nothing without the file.
+    #[test]
+    fn the_maps_left_out_are_said_at_the_end() {
+        let dir = std::env::temp_dir().join(format!("left-out-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("degradations.json");
+        assert!(maps_left_out(&file).is_empty());
+        let losses = json!({"losses": [
+            {"map": 7, "kind": "veil-left-out", "text": "map 7: a veil"},
+            {"map": 9, "kind": "map-left-out", "text": "map 9: WARNING, it is left out: no room"},
+        ]});
+        std::fs::write(&file, losses.to_string()).unwrap();
+        let said = maps_left_out(&file);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(said, ["map 9: WARNING, it is left out: no room"]);
+    }
 
     #[test]
     fn a_cartridge_says_its_free_banks_and_its_tightest_one() {

@@ -215,11 +215,10 @@ fn pictures_of(entries: &[request::Picture], whose: &str) -> Result<Pictures> {
                 texture,
                 ..
             } => {
-                // A byte, and $FF is the runtime's PIC_NONE: a number past
-                // it would show another picture, so it is refused.
-                if image == 0xFF {
+                // $FFFF is the runtime's none, which no picture is.
+                if image == u16::MAX {
                     return Err(Bad::new(format!(
-                        "{whose}: big picture {image}, and OP_BIG_SHOW's byte names 255"
+                        "{whose}: big picture {image}, which is the runtime's none"
                     )));
                 }
                 pictures.big.push(BigPicture {

@@ -18,6 +18,7 @@ pub struct Version {
 }
 
 /// A package's quality sound effects.
+#[derive(Clone)]
 pub struct PackageEffects {
     pub name: String,
     /// Its sound effects in the order of their place in the directory

@@ -48,7 +48,7 @@
     phx
     phy
     phb
-    lda #$7E                    ; `sub_key` and the party read from any bank
+    lda #$7E                    ; `sub_n` and the party read from any bank
     pha                         ; with low RAM; $7E is the one this is sure of
     plb
     jsl f:hero_terrain
@@ -198,16 +198,20 @@ next:
     and cell_mask
     ldy sub_n
     beq replaced
+    phx
+    tyx
 seek:
-    dey
-    dey
-    cmp sub_key, y
+    dex
+    dex
+    cmp f:sub_key, x
     beq found
-    cpy #$0000
+    cpx #$0000
     bne seek
-    bra replaced
+    bra looked_up
 found:
-    lda sub_value, y
+    lda f:sub_value, x
+looked_up:
+    plx
 replaced:
     tay
     lda f:map_table + M_PTR_BLOCK_TERRAIN, x

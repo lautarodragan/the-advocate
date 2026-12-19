@@ -289,7 +289,7 @@ bytecode! {
     /// `x` is the centre's on RM2k's screen, where it is shown: the console
     /// scrolls the layer sideways from where the conversion drew it.
     OP_BIG_SHOW = 0x3D (
-        number: byte, image: byte, red: byte, green: byte, blue: byte,
+        number: byte, image: word, red: byte, green: byte, blue: byte,
         transparency: byte, saturation: byte, wave: byte, x: signed word,
     );
 
