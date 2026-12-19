@@ -1,0 +1,54 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Weaver",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowPicture", "string": "Digit1", "parameters": [1, 0, 60, 40, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "ShowPicture", "string": "Digit2", "parameters": [2, 0, 60, 80, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "ShowPicture", "string": "Digit3", "parameters": [3, 0, 60, 120, 0, 100, 100, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "Wait", "parameters": [3]},
+            {"code": "MovePicture", "parameters": [1, 0, 260, 70, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 5, 0]},
+            {"code": "MovePicture", "parameters": [2, 0, 260, 80, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 20, 0]},
+            {"code": "MovePicture", "parameters": [3, 0, 60, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 10, 0]},
+            {"code": "ControlVars", "parameters": [0, 3050, 3050, 0, 0, 1, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlVars", "parameters": [0, 3050, 3050, 0, 0, 2, 0]},
+            {"code": "MovePicture", "parameters": [1, 0, 60, 40, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 10, 0]},
+            {"code": "MovePicture", "parameters": [2, 0, 60, 80, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 5, 0]},
+            {"code": "ControlVars", "parameters": [0, 3050, 3050, 0, 0, 3, 0]},
+            {"code": "Wait", "parameters": [15]},
+            {"code": "ControlVars", "parameters": [0, 3050, 3050, 0, 0, 4, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "MovePicture", "parameters": [1, 0, 260, 70, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 0, 0]},
+            {"code": "MovePicture", "parameters": [2, 0, 260, 80, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 3050, 3050, 0, 0, 5, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlVars", "parameters": [0, 3050, 3050, 0, 0, 6, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "MovePicture", "parameters": [1, 0, 60, 40, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 0, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlVars", "parameters": [0, 3050, 3050, 0, 0, 7, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2810, 2810, 0]}
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2810},
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    }
+  ]
+}

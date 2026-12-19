@@ -1,4 +1,4 @@
-.segment "FAR"
+.segment "FAR4"
 
 ; --- End Game ----------------------------------------------------------------
 ;
@@ -23,13 +23,17 @@
 ;              screen's, and for the same reason it does not care about the
 ;              stack or VRAM: the boot restores everything.
 ;
+; In `FAR4` since 2026-12-19, as the Game Over screen and for its reason, and
+; with the data bank at 0 too: see game_over.s.
+;
 ; `title_sel` is the highlighted command while it is shown: the menu puts it
 ; back on End Game on return, as it does with the other screens.
 .proc ending_screen
 .a8
 .i16
     phb
-    phk
+    lda #$00                    ; not `phk`: $FF has no registers
+    pha
     plb
     lda #$80
     sta INIDISP                 ; forced blank: VRAM is only touched this way
@@ -150,7 +154,8 @@ leave:
 .a8
 .i16
     phb
-    phk
+    lda #$00                    ; not `phk`: $FF has no registers
+    pha
     plb
     ; The song fades like a 400 ms `FadeOutBGM` —`Scene_End`'s `BgmFade`—,
     ; with the same guard as `op_fade_bgm`: with the song off there is
