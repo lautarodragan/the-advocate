@@ -159,7 +159,7 @@ ready:
     tax
     sep #$20
 .a8
-    jsl f:msu_track_pick        ; Y the track, by `BGM_NOW`'s tempo
+    jsl f:msu_track_pick        ; Y the track, by `BGM_NOW`
     bcs no
     ; **Before writing the track, wait for the MSU-1 to be free.** With
     ; `AUDIO_BUSY` set the hardware ignores writes to the audio registers —in

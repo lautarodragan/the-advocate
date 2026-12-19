@@ -143,6 +143,11 @@ pub struct Bounds {
     pub tempo_bytes: Vec<usize>,
     /// Whether one of them is at tick 0.
     pub sets_the_tempo_at_the_start: bool,
+    /// Where each CC10 keeps its value, and where each SysEx that puts every
+    /// channel back as it powers on ends: what [`at_balance`] writes over,
+    /// and after.
+    pub pan_bytes: Vec<usize>,
+    pub resets: Vec<usize>,
 }
 
 /// A delta of more than four bytes: where it is in the file, how long it
@@ -285,6 +290,9 @@ fn track(
             }
             let (length, p) = varlen(data, pos)?;
             pos = p + length as usize;
+            if status == 0xF0 && data.get(p..pos).is_some_and(is_reset) {
+                bounds.resets.push(pos);
+            }
         } else if kind == NOTE_ON || kind == NOTE_OFF {
             let (pitch, velocity) = (at(data, pos)?, at(data, pos + 1)?);
             pos += 2;
@@ -316,6 +324,9 @@ fn track(
             if number == LOOP_CONTROLLER {
                 mark(time, Mark::Loop, bounds);
                 bounds.loop_tick = Some(bounds.loop_tick.map_or(time, |t| t.max(time)));
+            }
+            if number as u16 == PAN && pos + 1 < data.len() {
+                bounds.pan_bytes.push(pos + 1);
             }
             if RAW_CONTROLLERS.contains(&number) {
                 raw.push((time, channel, number as u16, at(data, pos + 1)? as i64));
@@ -584,6 +595,63 @@ pub fn at_tempo(data: &[u8], midi: &Midi, tempo: i64) -> std::result::Result<Vec
         change.extend(scaled(500_000)?);
         out[body - 4..body].copy_from_slice(&(length + change.len() as u32).to_be_bytes());
         out.splice(body..body, change);
+    }
+    Ok(out)
+}
+
+/// Whether a SysEx —what follows its `F0` and its length— makes a synthesizer
+/// start over, pans included: GM's system on, GS's reset and XG's. They are
+/// the ones fluidsynth obeys.
+fn is_reset(sysex: &[u8]) -> bool {
+    matches!(
+        sysex,
+        [0x7E, _, 0x09, 0x01 | 0x03, ..]
+            | [0x41, _, 0x42, 0x12, 0x40, 0x00, 0x7F, 0x00, ..]
+            | [0x43, _, 0x4C, 0x00, 0x00, 0x7E, 0x00, ..]
+    )
+}
+
+/// The MIDI played at RM2k's `balance`, 50 being as written: every channel's
+/// pan moved by twice what the balance is from the middle, and held inside
+/// its 0 to 127. **It is what RPG_RT sends**, measured on 2026-12-19 with the
+/// 2000 runtime and a MIDI device that writes down its messages: a CC10 of 64
+/// plus that to the sixteen channels as the song starts, and the same added to
+/// each one the song says. `AudioDecoderMidi::ChannelPan` in easyrpg-player
+/// is the same sum. `midi` is `data`, parsed.
+pub fn at_balance(data: &[u8], midi: &Midi, balance: i64) -> std::result::Result<Vec<u8>, String> {
+    let moved = |pan: i64| (pan + 2 * (balance - 50)).clamp(0, 127) as u8;
+    let mut out = data.to_vec();
+    for &at in &midi.bounds.pan_bytes {
+        out[at] = moved(data[at].into());
+    }
+    // With a delta of zero, before the first track's first event, and after
+    // each reset, which would undo them.
+    let starts: Vec<u8> = (0..16)
+        .flat_map(|channel| [0, CONTROL | channel, PAN as u8, moved(64)])
+        .collect();
+    let mut body = 8 + u32_be(data, 4).map_err(|e| e.to_string())? as usize + 8;
+    let mut places = midi.bounds.resets.clone();
+    places.push(body);
+    // From the last chunk to the first, so that each length is still where it
+    // was; `body` is where a chunk's events start.
+    let mut chunks = Vec::new();
+    while body <= data.len() {
+        let length = u32_be(data, body - 4).map_err(|e| e.to_string())? as usize;
+        chunks.push((body, length));
+        body += length + 8;
+    }
+    for (body, length) in chunks.into_iter().rev() {
+        let mut here: Vec<usize> = places
+            .iter()
+            .copied()
+            .filter(|&at| at >= body && at <= body + length)
+            .collect();
+        here.sort_unstable();
+        for &at in here.iter().rev() {
+            out.splice(at..at, starts.iter().copied());
+        }
+        let longer = (length + here.len() * starts.len()) as u32;
+        out[body - 4..body].copy_from_slice(&longer.to_be_bytes());
     }
     Ok(out)
 }
@@ -988,6 +1056,59 @@ mod tests {
         let scaled = at_tempo(&late, &parse(&late, "t.mid").unwrap(), 50).unwrap();
         let m = parse(&scaled, "t.mid").unwrap();
         assert_eq!(m.tempos, [(0, 1_000_000), (96, 600_000)]);
+    }
+
+    /// What RPG_RT was seen sending for a song that says 30 and then 100 on
+    /// its channel 0, at 40 and at 100: 44, 10 and 80, and 127 all along.
+    #[test]
+    fn a_midi_at_a_balance_moves_every_pan() {
+        let data = midi(&[
+            (0, &[0xB0, 10, 30]),
+            (0, &[0x90, 60, 100]),
+            (96, &[0xB0, 10, 100]),
+            (96, &[0x80, 60, 0]),
+        ]);
+        let whole = parse(&data, "t.mid").unwrap();
+        for (balance, at_the_start, first, then) in [
+            (40, 44.0, 10.0, 80.0),
+            (100, 127.0, 127.0, 127.0),
+            (0, 0.0, 0.0, 0.0),
+        ] {
+            let m = parse(&at_balance(&data, &whole, balance).unwrap(), "t.mid").unwrap();
+            let pans = |channel| -> Vec<(i64, f64)> {
+                let of = m
+                    .controls
+                    .iter()
+                    .filter(|c| c.number == PAN && c.channel == channel);
+                of.map(|c| (c.start, c.value)).collect()
+            };
+            assert_eq!(pans(0), [(0, at_the_start), (0, first), (96, then)]);
+            assert_eq!(pans(15), [(0, at_the_start)]);
+            assert_eq!(m.notes, whole.notes);
+            assert_eq!(m.rm2k_loop(), whole.rm2k_loop());
+        }
+    }
+
+    /// A GM reset puts every pan back in the middle, so they are said again
+    /// after it; another SysEx is let be.
+    #[test]
+    fn a_reset_in_the_song_does_not_undo_the_balance() {
+        let data = midi(&[
+            (0, &[0xF0, 5, 0x7E, 0x7F, 0x09, 0x01, 0xF7]),
+            (0, &[0xF0, 3, 0x7D, 0x00, 0xF7]),
+            (0, &[0x90, 60, 100]),
+            (96, &[0x80, 60, 0]),
+        ]);
+        let whole = parse(&data, "t.mid").unwrap();
+        let out = at_balance(&data, &whole, 40).unwrap();
+        assert_eq!(out.len(), data.len() + 2 * 16 * 4);
+        let reset = out
+            .windows(4)
+            .position(|w| w == [0x7E, 0x7F, 0x09, 0x01])
+            .unwrap();
+        assert_eq!(out[reset + 5..reset + 9], [0, 0xB0, 10, 44]);
+        let m = parse(&out, "t.mid").unwrap();
+        assert_eq!(m.notes, whole.notes);
     }
 
     /// A beat of 16.7 seconds is the slowest a MIDI can say.

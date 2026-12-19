@@ -1,0 +1,93 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Soundman",
+      "x": 10,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowChoice", "string": "Centre/Left/Slow left/Right", "parameters": [5]},
+            {"code": "ShowChoiceOption", "string": "Centre", "parameters": [0]},
+            {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Estro4-2", "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "Left", "parameters": [1]},
+            {"code": "PlayBGM", "parameters": [0, 100, 100, 10], "string": "Estro4-2", "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "Slow left", "parameters": [2]},
+            {"code": "PlayBGM", "parameters": [0, 100, 80, 10], "string": "Estro4-2", "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "Right", "parameters": [3]},
+            {"code": "PlayBGM", "parameters": [0, 100, 100, 90], "string": "Estro4-2", "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceEnd"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Fader",
+      "x": 9,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "FadeOutBGM", "parameters": [500]},
+            {"code": "Wait", "parameters": [10]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Pest",
+      "x": 11,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "Encore! Encore!"},
+            {"code": "ChangePartyMembers", "parameters": [0, 0, 7]},
+            {"code": "EnemyEncounter", "string": "", "parameters": [0, 10, 0, 0, 0, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Save Point",
+      "x": 10,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "OpenSaveMenu"}
+          ]
+        }
+      ]
+    }
+  ]
+}

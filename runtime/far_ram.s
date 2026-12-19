@@ -989,19 +989,19 @@ FADE_BEFORE = FADE_N + $02            ; word
 
 ; How loud and how fast the song plays, which is what a `PlayBGM` asks for
 ; besides the song: see `bgm_level_set`, in bgm_level.s. Each level is four
-; bytes, as `OP_BGM` carries them: the gain of the left and the right side in
-; 128ths, and the music frames per video frame in 256ths. 128, 128 and 256 is
+; bytes, as `OP_BGM` carries them: the volume as a gain in 128ths, RM2k's
+; balance, and the music frames per video frame in 256ths. 128, 50 and 256 is
 ; the song as written.
 ;
 ;   BGM_ASK     the one the next `music_play` puts on
 ;   BGM_NOW     the one playing; `irq_music` reads its step
 ;   BGM_BEFORE_BATTLE  the map's, put back when the battle ends
 ;   BGM_REMEMBERED     `MemorizeBGM`'s, next to `REMEMBERED_SONG`
-;   SONG_GAIN   BGM_NOW's two gains as `song_gain_scale` multiplies them,
+;   SONG_GAIN   the gain of each side, which `song_gain_scale` multiplies by,
 ;               from 0 to 256 (word each, left first)
 ;   TEMPO_ACC   the music frames owed, in 256ths: see `music_tempo`
 ;   MSU_BASE    the MSU-1 volume at that gain (word, high byte at zero)
-;   SONG_SCALED whether the gains are not both 128: without it, no multiply
+;   SONG_SCALED whether it is not as written: without it, no multiply
 ;   GAIN_DIRTY  the gain changed with the song playing: `irq_music` rewrites
 ;               the volume of every voice
 ;

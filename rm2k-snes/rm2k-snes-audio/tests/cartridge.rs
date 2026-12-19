@@ -157,14 +157,14 @@ fn a_maps_level_and_the_titles_go_into_the_job() {
     let plan = cartridge::plan(&c).unwrap();
     let levels = plan.job["emit"]["map_level"].as_array().unwrap();
     assert_eq!(levels.len(), c.maps.len());
-    assert_eq!(levels[1], serde_json::json!([63, 63, 0, 1, 0, 0]));
+    assert_eq!(levels[1], serde_json::json!([63, 50, 0, 1, 0, 0]));
     assert_eq!(levels[2], serde_json::json!(Level::WHOLE.bytes()));
     assert!(plan.job["emit"].get("title_level").is_none());
     c.title_level = Level::new(0, 90, 130, 50);
     let plan = cartridge::plan(&c).unwrap();
     assert_eq!(
         plan.job["emit"]["title_level"],
-        serde_json::json!([104, 104, 77, 1, 0, 0])
+        serde_json::json!([104, 50, 77, 1, 0, 0])
     );
 }
 

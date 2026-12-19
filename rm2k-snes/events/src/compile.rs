@@ -11583,21 +11583,20 @@ mod tests {
     fn a_play_bgms_level_in_the_consoles_units() {
         let level = |v, t, b| {
             let l = Level::new(0, v, t, b);
-            (l.left, l.right, l.step)
+            (l.volume, l.balance, l.step)
         };
-        assert_eq!(level(100, 100, 50), (128, 128, 256));
-        assert_eq!(level(50, 150, 50), (32, 32, 384));
-        assert_eq!(level(40, 80, 50), (20, 20, 205));
-        assert_eq!(level(0, 50, 50), (0, 0, 128));
-        assert_eq!(level(100, 300, 50), (128, 128, 384));
-        // the balance: the opposite side drops, 6 dB every 10
-        assert_eq!(level(100, 100, 100), (4, 128, 256));
-        assert_eq!(level(100, 100, 40), (128, 64, 256));
+        assert_eq!(level(100, 100, 50), (128, 50, 256));
+        assert_eq!(level(50, 150, 50), (32, 50, 384));
+        assert_eq!(level(40, 80, 50), (20, 50, 205));
+        assert_eq!(level(0, 50, 50), (0, 50, 128));
+        assert_eq!(level(100, 300, 50), (128, 50, 384));
+        assert_eq!(level(100, 100, 100), (128, 100, 256));
+        assert_eq!(level(100, 100, 40), (128, 40, 256));
         let page = [cmd(PLAY_BGM, &[0, 50, 150, 50], "K")];
         let mut songs = Songs::default();
         assert_eq!(
             with_songs(&page, &mut songs, &|_| None),
-            Some(vec![OP_BGM, 0, 32, 32, 0x80, 1, 0, 0, OP_DONE])
+            Some(vec![OP_BGM, 0, 32, 50, 0x80, 1, 0, 0, OP_DONE])
         );
     }
 
@@ -11610,7 +11609,7 @@ mod tests {
         let mut songs = Songs::default();
         assert_eq!(
             with_songs(&page, &mut songs, &|_| None),
-            Some(vec![OP_BGM, 0, 128, 128, 0, 1, 0x45, 0x04, OP_DONE])
+            Some(vec![OP_BGM, 0, 128, 50, 0, 1, 0x45, 0x04, OP_DONE])
         );
         let (_, losses) = losses_on_a_map(&Game::default(), &page);
         assert!(losses.is_empty(), "{losses:?}");

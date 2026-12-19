@@ -34,8 +34,8 @@ SONG, OTHER = "Estro4-2", "Rv540-1"
 # The conductor's options, and the prompter's.
 PLAY, FADE, STOP, ANOTHER = range(4)
 REMEMBER, RECALL, SLEEP = range(3)
-# (70/100)² in 128ths, the gain of each side: `Level` in rm2k-snes-bytecode.
-AT_70 = (63, 63, 256)
+# (70/100)² in 128ths, centred: `Level` in rm2k-snes-bytecode.
+AT_70 = (63, 50, 256)
 
 
 def at_the_encore(tmp_path, core, msu):

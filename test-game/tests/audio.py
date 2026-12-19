@@ -152,8 +152,9 @@ def stream_advance(sess):
 
 
 def level(sess):
-    """`BGM_NOW`: the gain of each side, in 128ths —(volume/100)² × 128, see
-    `Level` in rm2k-snes-bytecode— and the tempo's step, 256 as written.
+    """`BGM_NOW`: the volume as a gain, in 128ths —(volume/100)² × 128, see
+    `Level` in rm2k-snes-bytecode—, the balance and the tempo's step, 50 and
+    256 as written.
     See `runtime/bgm_level.s`."""
     raw = sess.console.ram(sess._ram("BGM_NOW"), 4)
     return raw[0], raw[1], raw[2] | raw[3] << 8
