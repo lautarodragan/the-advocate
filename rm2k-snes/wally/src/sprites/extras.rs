@@ -579,6 +579,10 @@ pub fn picture_of_image(
     }
     if previous_base == 0 && image.tiles <= NARROW_TILES {
         if let Some(base) = beside_blocks(tiles.len() / 32, NARROW_COLUMNS) {
+            // `beside_blocks` says the columns are free, not that the bank
+            // reaches the last of their rows: it ends with its last block.
+            let last = image.cells.iter().map(|(n, _)| narrow(*n)).max();
+            grow(tiles, base + last.map_or(0, |n| n + 1));
             for (number, cell) in &image.cells {
                 put(tiles, base + narrow(*number), cell);
             }
@@ -912,6 +916,18 @@ mod tests {
             assert_eq!(tiles[32 * at..32 * (at + 1)], want[..]);
         }
         assert_eq!(narrow(8), 2 * 16);
+        // More than twelve reach the block's last row, past the end of a bank
+        // that stops at its last block's: the bank grows for them.
+        let sixteen = Image {
+            tiles: 16,
+            cells: (0..16).map(|n| (n, cell(n as u8 % 15 + 1))).collect(),
+        };
+        let mut tiles = vec![0; 32 * eleven];
+        assert_eq!(
+            picture_of_image(&sixteen, &mut tiles, &p, 0, 1, false),
+            Some((128 + 12, 1, true))
+        );
+        assert_eq!(tiles.len(), 32 * 192);
         // Twelve blocks: the row is whole.
         let mut tiles = vec![0; 32 * 192];
         assert_eq!(

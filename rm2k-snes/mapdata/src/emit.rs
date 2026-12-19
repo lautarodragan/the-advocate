@@ -1439,6 +1439,11 @@ pub const PICTURE_ENTRY: usize = 16;
 /// picture_far.s, which builds the object's attributes with it.
 pub const PICTURE_BEHIND: u8 = 0x10;
 
+/// The bits of an entry's palette byte that send the picture behind the map
+/// itself, so that it only hides what it is in front of: `PIC_MASK` in the
+/// runtime, with PICTURE_BEHIND's because the two make priority 0.
+pub const PICTURE_MASK: u8 = 0x18;
+
 /// The bit of an entry's palette byte that shows the picture as a band of
 /// BG2 and not as objects: `PIC_BAND` in the runtime's band.s. Its palette
 /// is then a background one, its objects its cells and its entry's bytes 12
@@ -1465,7 +1470,8 @@ pub const PICTURE_LENT: u8 = 0x40;
 ///     byte  how many objects
 ///     byte  its sprite palette, counted from the top: 0 is palette 7;
 ///           and PICTURE_BEHIND if it goes at the characters' priority,
-///           behind what the map draws above the hero —`behind_map`—
+///           behind what the map draws above the hero —`behind_map`—, or
+///           PICTURE_MASK if it goes behind the map —`mask`—
 ///     word  where its objects are: per object dx and dy from its corner,
 ///           and a word with its tile from the first one in the low nine
 ///           bits and bit 15 for an 8x8 object instead of a 32x32
@@ -1571,6 +1577,7 @@ pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>,
                     &mut colors_of,
                     palette
                         | if image.behind_map { PICTURE_BEHIND } else { 0 }
+                        | if image.mask { PICTURE_MASK } else { 0 }
                         | if image.lent { PICTURE_LENT } else { 0 },
                     [base[0], base[1], 0, 0, number(image)?, 0],
                     &whose,
@@ -5727,6 +5734,7 @@ mod tests {
             palette: vec![[31, 0, 0]],
             palette_index,
             behind_map: false,
+            mask: false,
             band: None,
             lent: false,
             number: 7,

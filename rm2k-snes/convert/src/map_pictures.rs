@@ -39,17 +39,25 @@
 //!   transparency it stays at;
 //! * **whether it stays**: one its own page erases further on, from the
 //!   show's branch or one further out, was part of a scene and not of the
-//!   map. It is
-//!   not drawn into it, and its commands are accepted without being done, as
-//!   before: the scene loses it while it plays. Desert Nightmare's warehouse,
-//!   map 21, opens on a piece of wall shown over its door and erased when the
-//!   scene ends; drawn into the map, it stayed in front of the hero for good.
+//!   map, and is not drawn into it. Desert Nightmare's warehouse, map 21,
+//!   opens on a piece of wall shown over its window and erased when the scene
+//!   ends; drawn into the map, it stayed in front of the hero for good;
+//! * **whether it is the only one**: the map has one drawing under each
+//!   number, so of a number shown in several ways —another file, place,
+//!   transparency or tone— it can have only one. Until 2026-12-18 it had the
+//!   one shown most and the rest were lost without a word, as a scene's were:
+//!   the figure that stops at the warehouse's window, map 21 again, is under
+//!   the number that later is the room's light.
+//!
+//! So what the map cannot have goes as a picture if it is a small one by what
+//! it draws —[`MapPictures::as_objects`]—, and is listed as lost if not
+//! —[`MapPictures::lost`]—.
 
 use crate::fail::{Result, Stop};
 use crate::game::{Command, GameMap};
 use rm2k_snes_events::codes::{
-    COND_BRANCH, COND_ELSE, DEFEAT_HANDLER, ERASE_PICTURE, ESCAPE_HANDLER, MOVE_PICTURE,
-    SHOW_CHOICE, SHOW_CHOICE_OPTION, SHOW_PICTURE, TELEPORT, VICTORY_HANDLER,
+    CHANGE_PBG, COND_BRANCH, COND_ELSE, DEFEAT_HANDLER, ERASE_PICTURE, ESCAPE_HANDLER,
+    MOVE_PICTURE, SHOW_CHOICE, SHOW_CHOICE_OPTION, SHOW_PICTURE, TELEPORT, VICTORY_HANDLER,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -74,6 +82,13 @@ const EFFECT_WAVE: i32 = 2;
 /// to be part of the map and not a card over it: Sunset's roofs leave 52 to
 /// 99 % of themselves transparent; its test map's card, 0.
 pub const OPAQUE_HOLES_MIN: f64 = 0.25;
+
+/// The colours an object has, besides the transparent one.
+const OBJECT_COLOURS: usize = 15;
+
+/// From this transparency up the objects let half of what is under through,
+/// and below it nothing: `PIC_HALF` in the runtime's picture.s.
+const HALF_SEEN: i32 = 25;
 
 /// One picture of a map, as `wally` draws it: see `map_pictures` in its
 /// request.
@@ -130,6 +145,28 @@ pub struct MapPictures {
     /// door's take the dark's number. See `Extra::instead` in Wally.
     pub replacing: BTreeMap<i32, Vec<OnMap>>,
     pub done_from: BTreeMap<i32, BTreeSet<String>>,
+    /// By the map, the number and the name, lowercase, the ones the rule
+    /// would take and the map cannot have —see the module—, small by what they
+    /// draw: shown as pictures, if the map has room for them besides its own.
+    /// And whether it goes with the map though its `ShowPicture` says the
+    /// screen: on a map RM2k never scrolls the two are the same, and the
+    /// console scales the screen's and not the map's. Sunset's flags hang
+    /// from the towers of its map 30. Not on a map that also shows a card, a
+    /// big picture with the screen, which is scaled and has its small ones
+    /// over it: Desert Nightmare's safe, map 115.
+    pub as_objects: BTreeMap<(i32, i32, String), bool>,
+    /// What the map has drawn of those if they do not fit, as before they
+    /// were shown: one for each number, the one shown most.
+    pub fallback: BTreeMap<i32, Vec<OnMap>>,
+    /// [`still`]'s answer.
+    pub still: BTreeMap<i32, Vec<OnMap>>,
+    /// By the map, the number and the lowercase name of the ones whose
+    /// commands are accepted without being done, drawn or lost: showing one
+    /// takes down what was up under its number. For the compiler.
+    pub accepted: BTreeMap<i32, BTreeSet<(i32, String)>>,
+    /// And the ones too big for that, whose commands are accepted without
+    /// being done. For the degradations.
+    pub lost: Vec<Lost>,
     /// The translucent big ones the rule could not take, which stay big
     /// pictures: shown over black, with the map hidden. For the
     /// degradations.
@@ -155,7 +192,33 @@ pub struct Hidden {
     pub why: &'static str,
 }
 
+/// A `ShowPicture` the map does not have and nothing else shows: the map its
+/// page is on, its event and cell, the picture, its number, and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lost {
+    pub map: i32,
+    pub event: i32,
+    pub at: (i32, i32),
+    pub number: i32,
+    pub name: String,
+    pub why: String,
+    /// Whether the map has this drawing, but not this way.
+    pub one_way: bool,
+}
+
 impl MapPictures {
+    /// Whether `name` under `number` is one of [`MapPictures::as_objects`]:
+    /// then its commands are done, though its name is [`done`](Self::done).
+    pub fn as_object(&self, map: i32, number: i32, name: &str) -> bool {
+        self.as_objects
+            .contains_key(&(map, number, name.to_lowercase()))
+    }
+
+    /// Whether that one goes with the map though it says the screen.
+    pub fn object_on_map(&self, map: i32, number: i32, name: &str) -> bool {
+        self.as_objects.get(&(map, number, name.to_lowercase())) == Some(&true)
+    }
+
     /// The file `name` is shown from under `number` on `map`, if it is one
     /// of several drawings under that number: see [`Parts`]. Such a show is
     /// done, though its name is [`done`](Self::done) under another number.
@@ -203,6 +266,8 @@ struct File {
     size: (i32, i32),
     holes: f64,
     drawn: (i32, i32),
+    /// Whether it draws in no more colours than an object has.
+    flat: bool,
 }
 
 /// How much of the picture at `path` is its transparent colour, index 0: 0
@@ -230,10 +295,11 @@ fn read_file(path: &Path) -> Result<File> {
         .map_err(|e| Stop::new(format!("{}: {e}", path.display())))?;
     let (w, h) = (frame.width as usize, frame.height as usize);
     // Only an indexed picture has an index 0; any other has no holes.
-    let (holes, drawn) = if frame.color_type == png::ColorType::Indexed {
+    let (holes, drawn, flat) = if frame.color_type == png::ColorType::Indexed {
         let bits = frame.bit_depth as usize;
         let per_byte = 8 / bits;
         let mut zeros = 0usize;
+        let mut used = [false; 256];
         let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
         for (y, row) in buf[..frame.buffer_size()]
             .chunks(frame.line_size)
@@ -242,7 +308,9 @@ fn read_file(path: &Path) -> Result<File> {
             for x in 0..w {
                 let byte = row[x / per_byte];
                 let shift = 8 - bits * (x % per_byte + 1);
-                if (byte >> shift) & ((1 << bits) - 1) as u8 == 0 {
+                let index = (byte >> shift) & ((1 << bits) - 1) as u8;
+                used[usize::from(index)] = true;
+                if index == 0 {
                     zeros += 1;
                 } else {
                     (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x + 1), y1.max(y + 1));
@@ -254,14 +322,20 @@ fn read_file(path: &Path) -> Result<File> {
         } else {
             (0, 0)
         };
-        (zeros as f64 / (w * h).max(1) as f64, drawn)
+        let colours = used[1..].iter().filter(|&&u| u).count();
+        (
+            zeros as f64 / (w * h).max(1) as f64,
+            drawn,
+            colours <= OBJECT_COLOURS,
+        )
     } else {
-        (0.0, (w as i32, h as i32))
+        (0.0, (w as i32, h as i32), false)
     };
     Ok(File {
         size: (w as i32, h as i32),
         holes,
         drawn,
+        flat,
     })
 }
 
@@ -278,6 +352,9 @@ struct Shown {
     name: String,
     /// Its centre on the map, if RM2k's camera is known; or on the screen.
     on_map: bool,
+    /// Whether its `ShowPicture` fixes it to the map, and it is not only that
+    /// the map is one screen.
+    fixed: bool,
     centre: Option<(i32, i32)>,
     zoom: i32,
     by_variable: bool,
@@ -301,15 +378,16 @@ struct Shown {
 
 impl Shown {
     /// The key the scan would answer for it, as [`crate::pictures`] reads
-    /// one: its file, where its `ShowPicture` puts it, and how.
-    fn key(&self) -> crate::pictures::Key {
+    /// one: its file, where its `ShowPicture` puts it, and how; and whether it
+    /// goes `with_map`, unscaled.
+    fn key(&self, with_map: bool) -> crate::pictures::Key {
         crate::pictures::Key::from(rm2k_snes_events::registry::PictureKey {
             number: self.number,
             name: self.name.clone(),
             at: Some(self.screen),
             zoom: self.zoom,
             transparent_color: self.transparent_color,
-            map_fixed: self.on_map,
+            map_fixed: with_map,
             ..Default::default()
         })
     }
@@ -364,6 +442,7 @@ fn walk(
     sizes: &HashMap<i32, (i32, i32)>,
     out: &mut Vec<Shown>,
 ) {
+    let first = out.len();
     let mut seen = from;
     let mut cam = sizes.get(&from).filter(|s| one_screen(**s)).map(|_| (0, 0));
     // The page's last `ShowPicture` under each number, which its moves act on.
@@ -419,6 +498,7 @@ fn walk(
                     number: p[0],
                     name: c.string.clone(),
                     on_map,
+                    fixed: p[4] != 0,
                     centre,
                     zoom: p[5],
                     by_variable: p[1] != 0,
@@ -438,6 +518,17 @@ fn walk(
                 if let Some(&k) = last.get(&p[0]) {
                     if out[k].branch.starts_with(&heads) {
                         out[k].erased = true;
+                    }
+                }
+                // And the ones it was shown as before on the same map, in the
+                // page: they ended when the next took its number, and none
+                // stayed. Desert Nightmare's warehouse, map 21, has the two
+                // lights of its scene under 5 and the room's under 1; until
+                // 2026-12-18 the scene's first was drawn into the map too,
+                // and the room was darker for good.
+                for s in &mut out[first..] {
+                    if s.number == p[0] && s.seen == seen && s.branch.starts_with(&heads) {
+                        s.erased = true;
                     }
                 }
             }
@@ -720,6 +811,11 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
     // part of its map.
     let mut all_in: BTreeMap<(i32, String), bool> = BTreeMap::new();
     let mut hidden = Vec::new();
+    // The maps where a big picture is shown with the screen and is not the
+    // map's: see `MapPictures::as_objects`.
+    let mut cards: BTreeSet<i32> = BTreeSet::new();
+    // The (map, number)s with some show the rule does not take.
+    let mut not_taken: BTreeSet<(i32, i32)> = BTreeSet::new();
     // The (map, number)s some of whose shows come from another map's page,
     // after a `Teleport`: those are not split into parts, since the part
     // is given to the pages of the map it is seen on.
@@ -732,7 +828,15 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
     // Their names: one that is a scene's in some page, or goes elsewhere,
     // does not take the place of the map's. See `MapPictures::replacing`.
     let mut unplaced_names: BTreeSet<(i32, i32, String)> = BTreeSet::new();
-    for s in shown(maps) {
+    // Every show the rule takes, a scene's or not, to see at the end which
+    // of them the map has.
+    let mut taken: Vec<Taken> = Vec::new();
+    let every = shown(maps);
+    // The numbers some card is shown under, and the names the rule takes
+    // under each number.
+    let mut card_numbers: BTreeSet<(i32, i32)> = BTreeSet::new();
+    let mut names: BTreeMap<(i32, i32), BTreeSet<String>> = BTreeMap::new();
+    for s in &every {
         let lower = s.name.to_lowercase();
         if !files.contains_key(&lower) {
             let found = match crate::pictures::path_of(game_dir, &s.name) {
@@ -741,15 +845,43 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
             };
             files.insert(lower.clone(), found);
         }
+        let (Some((path, file)), Some(&size)) = (&files[&lower], sizes.get(&s.seen)) else {
+            continue;
+        };
+        let at = (s.seen, s.number);
+        if placed(s, file, size).is_ok() {
+            names.entry(at).or_default().insert(lower);
+        } else if !s.fixed
+            && (file.size.0 > SMALL.0 || file.size.1 > SMALL.1)
+            && !crate::pictures::draws_little(path, &s.key(false))?
+        {
+            cards.insert(s.seen);
+            card_numbers.insert(at);
+        }
+    }
+    for s in every {
+        let lower = s.name.to_lowercase();
+        // **One more card**: the only drawing of its number that stays still,
+        // where the others come as cards. The last of Desert Nightmare's
+        // credits, map 185, fades in at its place after six that scroll past;
+        // drawn into the map, its "End" was there from the first.
+        let at = (s.seen, s.number);
+        let one_more = !s.fixed
+            && s.transparency <= 0
+            && card_numbers.contains(&at)
+            && names.get(&at).is_some_and(|n| n.len() == 1);
         let place = match (&files[&lower], sizes.get(&s.seen)) {
             (Some((path, file)), Some(&size)) => match placed(&s, file, size) {
+                Ok(_) if one_more => None,
                 Ok(p) => Some((path.clone(), p)),
                 Err(why) => {
                     // One that draws little goes in the objects whatever the
                     // size of its file, over the map, or is left out: it
                     // hides nothing. See `sparse` in `crate::pictures`.
                     let why = match why {
-                        Some(why) if !crate::pictures::draws_little(path, &s.key())? => Some(why),
+                        Some(why) if !crate::pictures::draws_little(path, &s.key(s.on_map))? => {
+                            Some(why)
+                        }
                         _ => None,
                     };
                     if let Some(why) = why {
@@ -767,10 +899,30 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
             },
             _ => None,
         };
+        if place.is_none() {
+            not_taken.insert((s.seen, s.number));
+        }
         let entry = all_in.entry((s.from, lower.clone())).or_insert(true);
         *entry &= place.is_some();
-        // Part of a scene: its commands are accepted without being done, and
-        // the map does not keep it. See the module.
+        if let Some((path, (corner, _))) = &place {
+            // A light of many colours is none: the objects blend by half
+            // and have fifteen. Nor one they would draw whole, because it
+            // lets less than a quarter through: a dark at 90 % that shows
+            // the room's shapes would hide them, Desert Nightmare's map 26.
+            let with_map = s.fixed || s.on_map && !cards.contains(&s.seen);
+            let small = s.from == s.seen
+                && crate::pictures::draws_little(path, &s.key(with_map))?
+                && (s.transparency <= 0
+                    || s.transparency >= HALF_SEEN
+                        && files[&lower].as_ref().is_some_and(|f| f.1.flat));
+            taken.push(Taken {
+                small,
+                corner: *corner,
+                scene: s.erased,
+                shown: s.clone(),
+            });
+        }
+        // Part of a scene: the map does not keep it. See the module.
         let place = place.filter(|_| !s.erased);
         // After the scene's rule, not before: a number one of whose shows is
         // a scene's is not split into parts —see `Parts`—, since that show
@@ -801,6 +953,38 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
         }
     }
     let mut out = MapPictures::default();
+    for ((from, name), all) in all_in {
+        if all {
+            out.done_from.entry(from).or_default().insert(name);
+        }
+    }
+    // **A number shown in several ways, or in a scene, leaves its small ones
+    // to the objects**, the one the map would have had too: drawn into it, the
+    // others would go over it.
+    let mut ways: BTreeMap<(i32, i32), Vec<&Taken>> = BTreeMap::new();
+    for t in &taken {
+        ways.entry((t.shown.seen, t.shown.number))
+            .or_default()
+            .push(t);
+    }
+    // And of those, the ones whose name is also shown in a way the rule does
+    // not take, moved: pictures already, and not the map's besides.
+    let mut already: BTreeSet<(i32, i32, String)> = BTreeSet::new();
+    for (&(map, number), shows) in &ways {
+        let several = not_taken.contains(&(map, number))
+            || shows.iter().any(|t| t.scene || !t.same_drawing(shows[0]));
+        for t in shows.iter().filter(|t| several && t.small) {
+            let name = t.shown.name.to_lowercase();
+            if out.done(map, &name) {
+                let on_map = !t.shown.fixed && t.shown.on_map && !cards.contains(&map);
+                out.as_objects.insert((map, number, name), on_map);
+            } else {
+                already.insert((map, number, name));
+            }
+        }
+    }
+    // The numbers split into parts, which have every drawing.
+    let mut split: BTreeSet<(i32, i32)> = BTreeSet::new();
     for ((map, number), shows) in per {
         // Under one number a map can show several: a door with its ceiling
         // and another with a second one. The one shown most stays, and of
@@ -815,10 +999,6 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
                 None => counts.push((1, s)),
             }
         }
-        let best = counts
-            .iter()
-            .max_by(|a, b| a.0.cmp(&b.0).then(std::cmp::Ordering::Greater))
-            .map(|(_, o)| (*o).clone());
         let drawings: Vec<&OnMap> = counts.iter().map(|(_, o)| *o).collect();
         if !crossed.contains(&(map, number))
             && !unplaced.contains(&(map, number))
@@ -832,9 +1012,45 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
                         .into_iter()
                         .map(|(name, path)| ((map, number, name), path)),
                 );
+                out.as_objects
+                    .retain(|(m, n, _), _| (*m, *n) != (map, number));
+                split.insert((map, number));
                 continue;
             }
         }
+        let best = counts
+            .iter()
+            .max_by(|a, b| a.0.cmp(&b.0).then(std::cmp::Ordering::Greater))
+            .map(|(_, o)| (*o).clone());
+        let objects = &out.as_objects;
+        let is_small = |o: &OnMap| {
+            let key = (map, number, o.name.to_lowercase());
+            objects.contains_key(&key) || already.contains(&key)
+        };
+        // The map's was a small one: the light its number also is, if it is
+        // one, and not any other of its pictures, which would be one more for
+        // good. Desert Nightmare's shrine, map 161, whose number 2 is its
+        // lock's plate too.
+        let best = match best {
+            Some(best) if is_small(&best) => {
+                let light = counts
+                    .iter()
+                    .filter(|(_, o)| !is_small(o) && o.transparency > 0)
+                    .max_by(|a, b| a.0.cmp(&b.0).then(std::cmp::Ordering::Greater))
+                    .map(|(_, o)| (*o).clone());
+                let key = (map, number, best.name.to_lowercase());
+                if light.is_none() && objects.contains_key(&key) {
+                    out.fallback.entry(map).or_default().push(best);
+                }
+                light
+            }
+            best => best,
+        };
+        let drawings: Vec<&OnMap> = counts
+            .iter()
+            .map(|(_, o)| *o)
+            .filter(|o| !is_small(o))
+            .collect();
         if let Some(best) = best {
             // By its name alone is how a page is read to have put one up, so
             // each has to be shown one way only.
@@ -857,13 +1073,177 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
             out.per_map.entry(map).or_default().push(best);
         }
     }
-    for ((from, name), all) in all_in {
-        if all {
-            out.done_from.entry(from).or_default().insert(name);
+    for t in &taken {
+        let (s, name) = (&t.shown, t.shown.name.to_lowercase());
+        if s.from == s.seen
+            && out.done(s.from, &name)
+            && !out.as_object(s.from, s.number, &name)
+            && !split.contains(&(s.from, s.number))
+        {
+            let accepted = out.accepted.entry(s.from).or_default();
+            accepted.insert((s.number, name));
         }
     }
     out.hidden = hidden;
+    // What a `ChangePBG` brings in with it is drawn, in that panorama: see
+    // `MapPictures::replacing`.
+    let swapping: BTreeSet<i32> = maps
+        .iter()
+        .filter(|m| m.all_commands().any(|c| c.code == CHANGE_PBG))
+        .map(|m| m.id)
+        .collect();
+    for t in &taken {
+        let s = &t.shown;
+        let at = (s.seen, s.number);
+        let drawn = |list: &BTreeMap<i32, Vec<OnMap>>| {
+            list.get(&s.seen)
+                .is_some_and(|on| on.iter().any(|o| t.is_drawn_as(o)))
+        };
+        // Not one of a name some other show keeps a picture, nor one the
+        // page shows as it jumps to a map whose own pages show it small.
+        if split.contains(&at)
+            || !out.done(s.from, &s.name)
+            || out.as_object(s.seen, s.number, &s.name)
+            || drawn(&out.per_map)
+            || swapping.contains(&s.seen) && drawn(&out.replacing)
+        {
+            continue;
+        }
+        let other = out
+            .of(s.seen)
+            .iter()
+            .find(|o| o.number == s.number)
+            .map(|o| format!("'{}' at {} %", o.name, 100 - o.transparency));
+        let on = if s.from == s.seen {
+            String::new()
+        } else {
+            format!(" on map {}", s.seen)
+        };
+        // The same drawing at another place, transparency or tone loses
+        // little next to another drawing.
+        let same = out
+            .of(s.seen)
+            .iter()
+            .any(|o| o.number == s.number && o.name.eq_ignore_ascii_case(&s.name));
+        let why = match other {
+            Some(other) if same => format!(
+                "the map has {other} drawn{on}, one way only, and here it is at another place, \
+                 transparency or tone"
+            ),
+            Some(other) => format!("the map has {other} drawn{on} under that number"),
+            None if t.scene => format!("its page erases it, so it is not drawn into the map{on}"),
+            None => format!("its number is also shown small{on}"),
+        };
+        let lost = Lost {
+            map: s.from,
+            event: s.event,
+            at: s.at,
+            number: s.number,
+            name: s.name.clone(),
+            why,
+            one_way: same,
+        };
+        if !out.lost.contains(&lost) {
+            out.lost.push(lost);
+        }
+    }
     Ok(out)
+}
+
+/// The opaque small pictures that stay still over their map and go as
+/// objects, by the map: Wally says which of them are the map's own pixels, a
+/// mask —its `map_pictures::alike`—. Those `decided` draws into the map are
+/// none, nor one a page shows in more than one way. In every game, with or
+/// without `map_pictures`.
+pub fn still(
+    maps: &[&GameMap],
+    game_dir: &Path,
+    decided: &MapPictures,
+) -> Result<BTreeMap<i32, Vec<OnMap>>> {
+    // By the map, the number and the name: the one way it is shown.
+    let mut ways: BTreeMap<(i32, i32, String), Option<OnMap>> = BTreeMap::new();
+    for s in shown(maps) {
+        let lower = s.name.to_lowercase();
+        if s.from != s.seen
+            || decided.done(s.from, &lower) && !decided.as_object(s.from, s.number, &lower)
+        {
+            continue;
+        }
+        // One with the screen is scaled as an object, and would not stand
+        // over the same pixels.
+        let with_map = s.fixed || decided.object_on_map(s.from, s.number, &lower);
+        let stays = with_map
+            && s.transparency <= 0
+            && s.tone == [100; 4]
+            && s.zoom == 100
+            && s.effect == EFFECT_NONE
+            && !s.moves_place
+            && !s.moves_size;
+        let mut this = None;
+        if let (true, Some((cx, cy)), Some(path)) =
+            (stays, s.centre, crate::pictures::path_of(game_dir, &s.name))
+        {
+            let (w, h) = read_file(&path)?.size;
+            if w <= SMALL.0 && h <= SMALL.1 || crate::pictures::draws_little(&path, &s.key(true))? {
+                this = Some(OnMap {
+                    number: s.number,
+                    name: s.name.clone(),
+                    path,
+                    corner: (cx - w / 2, cy - h / 2),
+                    transparency: 0,
+                    tone: s.tone,
+                    transparent_color: s.transparent_color,
+                    repeat: false,
+                    derived: false,
+                });
+            }
+        }
+        ways.entry((s.from, s.number, lower))
+            .and_modify(|way| {
+                if *way != this {
+                    *way = None;
+                }
+            })
+            .or_insert(this);
+    }
+    let mut out: BTreeMap<i32, Vec<OnMap>> = BTreeMap::new();
+    for ((map, _, _), way) in ways {
+        if let Some(way) = way {
+            out.entry(map).or_default().push(way);
+        }
+    }
+    Ok(out)
+}
+
+/// A show the rule takes, for [`decide`]: where its corner is on the map,
+/// whether it is small by what it draws and shown on its own page's map, and
+/// whether its page erases it.
+struct Taken {
+    shown: Shown,
+    corner: (i32, i32),
+    small: bool,
+    scene: bool,
+}
+
+impl Taken {
+    /// Whether the two put the same pixels in the same place.
+    fn same_drawing(&self, other: &Taken) -> bool {
+        let (a, b) = (&self.shown, &other.shown);
+        a.name.eq_ignore_ascii_case(&b.name)
+            && self.corner == other.corner
+            && a.transparency == b.transparency
+            && a.tone == b.tone
+    }
+
+    /// Whether `drawn` is this show, as its map has it: under its number or
+    /// another, as the room's light of a scene that shows it too.
+    fn is_drawn_as(&self, drawn: &OnMap) -> bool {
+        let s = &self.shown;
+        drawn.name.eq_ignore_ascii_case(&s.name)
+            && drawn.corner == self.corner
+            && drawn.transparency == s.transparency.max(0)
+            && drawn.tone == s.tone
+    }
 }
 
 #[cfg(test)]
@@ -879,6 +1259,7 @@ mod tests {
             number: 3,
             name: "Mask".to_string(),
             on_map,
+            fixed: on_map,
             centre: Some((160, 120)),
             zoom: 100,
             by_variable: false,
@@ -899,6 +1280,7 @@ mod tests {
         size: (320, 240),
         holes: 0.5,
         drawn: (320, 240),
+        flat: false,
     };
     const SCROLLS: (i32, i32) = (20, 19);
 
@@ -1029,6 +1411,7 @@ mod tests {
             size: (64, 64),
             holes: 0.5,
             drawn: (64, 64),
+            flat: false,
         };
         assert_eq!(placed(&shown(true, true), &small, SCROLLS), Err(None));
         let mut invisible = shown(true, false);
@@ -1115,6 +1498,39 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// A map of one screen with one event, whose page has `commands`.
+    fn a_map(id: i32, commands: Vec<Command>, trigger: i32) -> GameMap {
+        use crate::game::{Event, Page};
+        GameMap {
+            id,
+            chipset_id: 1,
+            width: 20,
+            height: 15,
+            scroll_type: 0,
+            events: vec![Event {
+                id: 1,
+                x: 0,
+                y: 0,
+                pages: vec![Page {
+                    id: 1,
+                    character_name: String::new(),
+                    dump_name: String::new(),
+                    character_index: 0,
+                    direction: 2,
+                    pattern: 1,
+                    layer: 0,
+                    animation_type: 0,
+                    translucent: false,
+                    trigger,
+                    commands,
+                    switches_off: Vec::new(),
+                    switches_on: Vec::new(),
+                }],
+            }],
+            twins: Vec::new(),
+        }
+    }
+
     /// The two rules over one number: three drawings of a menu are split
     /// into parts on the map that keeps them, and not on one whose page
     /// erases the number at its end —the scene's rule wins over the number,
@@ -1122,16 +1538,16 @@ mod tests {
     /// the player starts.
     #[test]
     fn a_scene_s_drawings_are_not_split_into_parts() {
-        use crate::game::{Event, Page};
         let dir = std::env::temp_dir().join(format!("convert-parts-scene-{}", std::process::id()));
         let pictures = dir.join("Picture");
         std::fs::create_dir_all(&pictures).unwrap();
         let (w, h) = (320usize, 240usize);
         for lit in 0..3 {
             let mut pixels = vec![[0u8; 4]; w * h];
-            for y in 0..30 {
-                for x in 0..100 {
-                    let on = y / 10 == lit;
+            // Too much drawn for the objects: see `sparse` in `pictures`.
+            for y in 0..90 {
+                for x in 0..300 {
+                    let on = y / 30 == lit;
                     pixels[y * w + x] = if on {
                         [250, 200, 0, 255]
                     } else {
@@ -1154,34 +1570,7 @@ mod tests {
             if erase {
                 commands.push(c(ERASE_PICTURE, 0, "", &[1]));
             }
-            GameMap {
-                id,
-                chipset_id: 1,
-                width: 20,
-                height: 15,
-                scroll_type: 0,
-                events: vec![Event {
-                    id: 1,
-                    x: 0,
-                    y: 0,
-                    pages: vec![Page {
-                        id: 1,
-                        character_name: String::new(),
-                        dump_name: String::new(),
-                        character_index: 0,
-                        direction: 2,
-                        pattern: 1,
-                        layer: 0,
-                        animation_type: 0,
-                        translucent: false,
-                        trigger,
-                        commands,
-                        switches_off: Vec::new(),
-                        switches_on: Vec::new(),
-                    }],
-                }],
-                twins: Vec::new(),
-            }
+            a_map(id, commands, trigger)
         };
         // Autostart, as Desert Nightmare's map 1; and the same from a page
         // the action key starts, as its locks.
@@ -1228,17 +1617,102 @@ mod tests {
         assert!(decided.part(1, 1, "Menu_1").is_some());
         assert_eq!(decided.of(1).len(), 1);
         assert!(decided.of(1)[0].derived);
-        // Only the last show is the one the erase reaches —a picture shown
-        // again under its number is not taken as erased, see `walk`—, so the
-        // other two stay as before the parts: the one shown first is drawn.
+        // The erase ends all three, which only follow one another: none is the
+        // map's.
         assert!(decided.part(2, 1, "Menu_1").is_none());
-        assert_eq!(decided.of(2).len(), 1);
-        assert!(!decided.of(2)[0].derived);
+        assert!(decided.of(2).is_empty());
         assert!(decided.done(2, "Menu_2"));
         // On demand: not split, the one shown first drawn, as before.
         assert!(decided.part(3, 1, "Menu_1").is_none());
         assert_eq!(decided.of(3).len(), 1);
         assert!(!decided.of(3)[0].derived);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Desert Nightmare's warehouse, map 21, shrunk: a scene's wall, and a
+    /// figure under the number that is later the room's light. The small ones
+    /// go as pictures; the light, which the scene had under another number, is
+    /// drawn; and what is neither, the scene's dimmer light, is listed.
+    #[test]
+    fn what_the_map_cannot_have_goes_as_a_small_picture_or_is_listed() {
+        let dir = std::env::temp_dir().join(format!("convert-several-{}", std::process::id()));
+        let pictures = dir.join("Picture");
+        std::fs::create_dir_all(&pictures).unwrap();
+        let (w, h) = (320usize, 240usize);
+        let art = |name: &str, (bw, bh): (usize, usize)| {
+            let mut pixels = vec![[0u8; 4]; w * h];
+            for y in 60..60 + bh {
+                for x in 10..10 + bw {
+                    pixels[y * w + x] = [90, 40, 0, 255];
+                }
+            }
+            let path = pictures.join(format!("{name}.png"));
+            assert!(write_indexed(&path, w, h, &pixels).unwrap());
+        };
+        art("Figure", (12, 7));
+        art("Wall", (40, 30));
+        art("Dim", (300, 160));
+        art("Bright", (300, 161));
+        let show = |number: i32, name: &str, transparency: i32| {
+            c(
+                SHOW_PICTURE,
+                0,
+                name,
+                &[
+                    number,
+                    0,
+                    160,
+                    120,
+                    1,
+                    100,
+                    transparency,
+                    1,
+                    100,
+                    100,
+                    100,
+                    100,
+                    0,
+                    0,
+                ],
+            )
+        };
+        let page = vec![
+            show(5, "Dim", 55),
+            show(2, "Wall", 0),
+            show(1, "Figure", 50),
+            show(5, "Bright", 55),
+            c(ERASE_PICTURE, 0, "", &[5]),
+            c(ERASE_PICTURE, 0, "", &[2]),
+            show(1, "Bright", 55),
+        ];
+        // A small one that is all its number shows, and stays, is the map's.
+        let alone = vec![show(1, "Figure", 50)];
+        let map = |id: i32, commands: Vec<Command>| a_map(id, commands, 3);
+        let (scene, still) = (map(1, page), map(2, alone));
+        let decided = decide(&[&scene, &still], &dir, &dir.join("out")).unwrap();
+        let of = |map: i32| -> Vec<(i32, &str)> {
+            let of = decided.of(map).iter();
+            of.map(|p| (p.number, p.name.as_str())).collect()
+        };
+        assert_eq!(of(1), [(1, "Bright")]);
+        assert!(decided.as_object(1, 1, "Figure"));
+        assert!(decided.as_object(1, 2, "Wall"));
+        assert_eq!(decided.as_objects.len(), 2);
+        assert_eq!(of(2), [(1, "Figure")]);
+        let lost: Vec<_> = decided
+            .lost
+            .iter()
+            .map(|l| (l.map, l.number, l.name.as_str(), l.why.as_str()))
+            .collect();
+        assert_eq!(
+            lost,
+            [(
+                1,
+                5,
+                "Dim",
+                "its page erases it, so it is not drawn into the map"
+            )]
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 }

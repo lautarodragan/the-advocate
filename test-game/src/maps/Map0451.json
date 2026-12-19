@@ -1,0 +1,63 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "parallax_flag": true,
+  "parallax_name": "Mural",
+  "events": [
+    {
+      "id": 1,
+      "name": "Lodger",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowPicture", "string": "Night", "parameters": [3, 0, 160, 120, 1, 100, 35, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "ShowPicture", "string": "Casement", "parameters": [2, 0, 160, 120, 1, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "ShowPicture", "string": "Marquee", "parameters": [4, 0, 160, 200, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "MovePicture", "parameters": [4, 0, 160, 205, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 2, 1]},
+            {"code": "ShowPicture", "string": "Passer", "parameters": [1, 0, 160, 120, 1, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "Wait", "parameters": [3]},
+            {"code": "ControlVars", "parameters": [0, 2941, 2941, 0, 0, 1, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "MovePicture", "parameters": [1, 0, 136, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 20, 1]},
+            {"code": "ControlVars", "parameters": [0, 2941, 2941, 0, 0, 2, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ShowPicture", "string": "Watcher", "parameters": [1, 0, 160, 120, 1, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "Wait", "parameters": [3]},
+            {"code": "ControlVars", "parameters": [0, 2941, 2941, 0, 0, 3, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ShowPicture", "string": "Passer", "parameters": [1, 0, 136, 120, 1, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "MovePicture", "parameters": [1, 0, 112, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 20, 1]},
+            {"code": "ControlVars", "parameters": [0, 2941, 2941, 0, 0, 4, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ErasePicture", "parameters": [1]},
+            {"code": "ErasePicture", "parameters": [2]},
+            {"code": "Wait", "parameters": [3]},
+            {"code": "ControlVars", "parameters": [0, 2941, 2941, 0, 0, 5, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ShowPicture", "string": "Passer", "parameters": [1, 0, 136, 120, 1, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "Wait", "parameters": [3]},
+            {"code": "ControlVars", "parameters": [0, 2941, 2941, 0, 0, 6, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ErasePicture", "parameters": [3]},
+            {"code": "ShowPicture", "string": "Night", "parameters": [1, 0, 160, 120, 1, 100, 35, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "Wait", "parameters": [3]},
+            {"code": "ControlVars", "parameters": [0, 2941, 2941, 0, 0, 7, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2701, 2701, 0]}
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2701},
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    }
+  ]
+}

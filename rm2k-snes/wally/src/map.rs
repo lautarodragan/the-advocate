@@ -113,15 +113,23 @@ pub struct MapRequest {
     /// map anything. None when there are no such copies; `Some(None)` when
     /// the map has no pictures of its own.
     pub picture_own: Option<Option<PictureAsked>>,
+    /// The map's with the ones that stay still over it and are not part of
+    /// it, which the converter's `map_pictures` leaves to the objects: with
+    /// the copies' too, if there are some, and then without them. The first
+    /// that costs the map nothing goes in instead of `picture` —and the one
+    /// without the copies', only where the copies' do not go in by
+    /// themselves—. Empty when there are none. See [`convert`].
+    pub picture_tries: Vec<PictureAsked>,
     /// The map's place titles alone —those of `picture` that go as bands
     /// of BG2—, when it has other pictures too: what goes in when all of
     /// them do not fit, before none. See [`convert_fitting_as_asked`].
     pub picture_title: Option<PictureAsked>,
     /// `picture` and, besides, the ones the background layer carries if
     /// they do not go in here, with the map hidden: what goes in only if it
-    /// costs the map nothing. None when there are no such ones. See
-    /// [`convert`].
-    pub picture_over_map: Option<PictureAsked>,
+    /// costs the map nothing. Empty when there are no such ones. With
+    /// `picture_tries`, two: with those too, and without them, which goes in
+    /// only where they did not. See [`convert`].
+    pub picture_over_map: Vec<PictureAsked>,
     /// Whether some page of the map can draw a battle animation.
     pub battle_animation: bool,
     /// Whether some page of the map opens an inn's gold window, which takes
@@ -1534,12 +1542,13 @@ pub struct Whole {
     /// Whether the pictures that went in are `picture_own` and not
     /// `picture`: see [`MapRequest::picture_own`].
     pub own_pictures: bool,
+    /// Or the one of [`MapRequest::picture_tries`] that went in.
+    pub pictures_tried: Option<usize>,
     /// Whether the pictures that went in are `picture_title` and not
     /// `picture`: see [`MapRequest::picture_title`].
     pub title_pictures: bool,
-    /// Whether the pictures that went in are `picture_over_map`: see
-    /// [`MapRequest::picture_over_map`].
-    pub over_map_pictures: bool,
+    /// Which of [`MapRequest::picture_over_map`] went in, if one did.
+    pub over_map_pictures: Option<usize>,
     /// The events that got a row only because a route dresses them, by
     /// RM2k id: see `dressed_by_routes`.
     pub dressed: Vec<i32>,
@@ -1583,57 +1592,153 @@ pub struct Final {
 /// drawn and nothing is lost that was not. The background layer still has
 /// them if not, so they are not worth a character's colours, an event that
 /// waits for its slot, nor a picture that fits today.
+///
+/// **On a map that also has small still ones to try** —`picture_tries`—, the
+/// two sets go together first; if that costs the map something, the small
+/// ones are settled alone, and the ones over the map are tried again only
+/// where those did not go in: neither takes out the other.
 pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
     // What the last map's conversion worked out of its reach is not this
     // one's: see `Memos` in `layers`.
     stage_layers::forget();
     forget();
-    let Some(all) = &request.picture_over_map else {
-        return convert_dressed(game, request);
-    };
-    let mut without = convert_dressed(
-        game,
-        &MapRequest {
-            picture_over_map: None,
-            ..request.clone()
-        },
-    )?;
-    let mut with = convert_dressed(
-        game,
-        &MapRequest {
-            picture: Some(all.clone()),
-            picture_own: None,
-            picture_title: None,
-            picture_over_map: None,
-            ..request.clone()
-        },
-    )?;
-    let more = if with.objects.as_ref().is_none_or(|o| o.image.0 == 0) {
-        Some(format!(
-            "they don't fit, {} tiles in {} palette(s)",
-            all.image.tiles, all.palettes
-        ))
-    } else if with.fused > without.fused {
-        Some("with them more of its background is fused".to_string())
-    } else if waiting(&with) > waiting(&without) {
-        Some("with them more events wait for a slot".to_string())
-    } else {
-        loses_more(&with, &without, &BTreeSet::new(), request.rain_falls)
-            .map(|what| format!("with them the map loses {what}"))
-    };
-    if let Some(why) = more {
-        without.notes.push(note(format!(
+    let (drawn, mut done) = convert_still(game, request)?;
+    // With the still ones the map does not have, if there are some, and then
+    // without them. See `MapRequest::picture_over_map`.
+    let mut why = None;
+    for (k, all) in request.picture_over_map.iter().enumerate() {
+        let stills = k == 0 && !request.picture_tries.is_empty();
+        // The small ones that went in are not given up for these.
+        if !stills && done.pictures_tried.is_some() {
+            break;
+        }
+        stage_layers::forget();
+        forget();
+        let mut with = convert_dressed(
+            if stills { game } else { &drawn },
+            &MapRequest {
+                picture: Some(all.clone()),
+                picture_own: None,
+                picture_tries: Vec::new(),
+                picture_title: None,
+                picture_over_map: Vec::new(),
+                ..request.clone()
+            },
+        )?;
+        why = if with.objects.as_ref().is_none_or(|o| o.image.0 == 0) {
+            Some(format!(
+                "they don't fit, {} tiles in {} palette(s)",
+                all.image.tiles, all.palettes
+            ))
+        } else if with.fused > done.fused {
+            Some("with them more of its background is fused".to_string())
+        } else if waiting(&with) > waiting(&done) {
+            Some("with them more events wait for a slot".to_string())
+        } else {
+            loses_more(&with, &done, &BTreeSet::new(), request.rain_falls)
+                .map(|what| format!("with them the map loses {what}"))
+        };
+        if why.is_none() {
+            if !stills {
+                let lost = |n: &Note| n.text.contains(STILLS_LEFT);
+                with.notes.extend(done.notes.into_iter().filter(lost));
+            }
+            with.over_map_pictures = Some(k);
+            return Ok(with);
+        }
+    }
+    if let Some(why) = why {
+        done.notes.push(note(format!(
             "  map {}: the pictures that could be drawn over the map go in the background layer, \
              which hides it: {why}",
             request.map
         )));
-        return Ok(without);
     }
-    with.over_map_pictures = true;
-    Ok(with)
+    Ok(done)
 }
 
-/// [`convert`] without the pictures that would hide the map: whether the
+/// [`convert`] without the pictures that would hide the map: with the still
+/// ones that are not part of it as objects, if it loses nothing for them
+/// —[`MapRequest::picture_tries`]—, or with one of each number drawn. And the
+/// game it was converted with, which says which of the two.
+fn convert_still(game: &Game, request: &MapRequest) -> Result<(Game, Whole)> {
+    let done = convert_dressed(game, request)?;
+    if request.picture_tries.is_empty() {
+        return Ok((game.clone(), done));
+    }
+    let own = request
+        .picture_own
+        .clone()
+        .unwrap_or_else(|| request.picture.clone());
+    for (k, asked) in request.picture_tries.iter().enumerate() {
+        // Without the copies', only if they are lost anyway.
+        if k > 0 && !done.own_pictures {
+            break;
+        }
+        let with = MapRequest {
+            picture: Some(asked.clone()),
+            picture_own: Some(own.clone()),
+            picture_tries: Vec::new(),
+            ..request.clone()
+        };
+        let mut with = convert_dressed(game, &with)?;
+        if !with.own_pictures {
+            with.pictures_tried = Some(k);
+            if k > 0 {
+                let lost = |n: &Note| n.text.contains(THEIRS);
+                with.notes.extend(done.notes.into_iter().filter(lost));
+            }
+            return Ok((game.clone(), with));
+        }
+    }
+    // None went in: the map has one of each number drawn, as it had before
+    // they were tried.
+    let mine: Vec<&str> = own
+        .as_ref()
+        .map_or(Vec::new(), |p| p.name.split(", ").collect());
+    let last = &request.picture_tries[request.picture_tries.len() - 1].name;
+    let left: Vec<&str> = last.split(", ").filter(|n| !mine.contains(n)).collect();
+    let note = lost(
+        "pictures-not-drawn",
+        vec![],
+        format!(
+            "  map {}: WARNING, the pictures {} {STILLS_LEFT}: the map has no \
+             room for them besides its own{}",
+            request.map,
+            quoted(&left.join(", ")),
+            if game.fallback_pictures.is_empty() {
+                ""
+            } else {
+                ", and one is drawn into it for good"
+            }
+        ),
+    );
+    let (game, mut done) = if game.fallback_pictures.is_empty() {
+        (game.clone(), done)
+    } else {
+        stage_layers::forget();
+        forget();
+        let mut drawn = Game {
+            fallback_pictures: Vec::new(),
+            ..game.clone()
+        };
+        drawn
+            .map_pictures
+            .extend(game.fallback_pictures.iter().cloned());
+        drawn.map_pictures.sort_by_key(|p| p.number);
+        let done = convert_dressed(&drawn, request)?;
+        (drawn, done)
+    };
+    done.notes.push(note);
+    Ok((game, done))
+}
+
+/// What the note of the copies' pictures says, to find it.
+const THEIRS: &str = "the common events' pictures";
+/// And that of the still ones that found no room as objects.
+const STILLS_LEFT: &str = "aren't drawn as they come and go";
+
+/// [`convert_still`] with the pictures it is asked and no others: whether the
 /// rows a route dresses cost the map something, and [`convert_fitting`].
 fn convert_dressed(game: &Game, request: &MapRequest) -> Result<Whole> {
     let with = convert_fitting(game, request)?;
@@ -1932,12 +2037,16 @@ fn convert_fitting_as_asked(game: &Game, request: &MapRequest) -> Result<Whole> 
         if theirs.is_empty() {
             theirs = full.split(", ").collect();
         }
-        done.notes.push(lost("pictures-not-drawn", vec![], format!(
-            "  map {}: WARNING, the common events' pictures {} aren't drawn here: the map has no room \
+        done.notes.push(lost(
+            "pictures-not-drawn",
+            vec![],
+            format!(
+                "  map {}: WARNING, {THEIRS} {} aren't drawn here: the map has no room \
              for them besides its own",
-            request.map,
-            quoted(&theirs.join(", "))
-        )));
+                request.map,
+                quoted(&theirs.join(", "))
+            ),
+        ));
         done.own_pictures = true;
         return Ok(done);
     }
@@ -3776,8 +3885,9 @@ fn convert_with(
         start,
         moves: who.clone(),
         own_pictures: false,
+        pictures_tried: None,
         title_pictures: false,
-        over_map_pictures: false,
+        over_map_pictures: None,
         substitutions: substituted,
         dressed: dressed_ids,
         painted_trimmed: extra
@@ -5083,6 +5193,7 @@ pub fn files(done: &Whole) -> Result<Files> {
             .map(|(e, keys)| (*e, keys.iter().cloned().collect()))
             .collect(),
         pictures_own: done.own_pictures,
+        pictures_tried: done.pictures_tried,
         pictures_title: done.title_pictures,
         pictures_over_map: done.over_map_pictures,
         groups: done.groups.clone(),

@@ -507,6 +507,14 @@ to = [421, 10, 12, 3]
 [[guide.map]]
 label = "Noticeboard"
 to = [440, 10, 7, 3]
+# Pictures that go with the map, moved while the camera pans, and a piece of
+# wall with a hole over a figure that walks: each one's event runs on arrival.
+[[guide.map]]
+label = "Drift"
+to = [450, 12, 10, 3]
+[[guide.map]]
+label = "Casement"
+to = [451, 10, 13, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
