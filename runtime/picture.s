@@ -357,8 +357,8 @@ copy:
 .proc big_back_far
 .a8
 .i16
+    jsr npc_poses_forget        ; before: see `cache_load`
     jsr load_sprite             ; the pose bank, the object palette and OBSEL
-    jsr npc_poses_forget
     jsr load_window
     jsr fill_window
     jsr back_to_map
