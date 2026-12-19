@@ -14,7 +14,7 @@
 //! request as [`ScannedPage`]s, what the converter keeps of the compiler's;
 //! what they draw is read here, from the map.
 
-use crate::events::{page_graphic, unbaked, Event};
+use crate::events::{page_graphic, unbaked, Event, Page};
 use crate::sprites::character::Key;
 use crate::sprites::npc::Npc;
 use crate::sprites::split::TILE_PREFIX;
@@ -41,8 +41,18 @@ pub struct ScannedPage {
     /// no step, no jump, no graphic.
     #[serde(default)]
     pub route_turns: Vec<usize>,
+    /// What those routes can make each of their events show, in bits. Each
+    /// group has one per facing —up, right, down, left, the order of the rows
+    /// of a CharSet—: 0 to 3 the ones it walks, 4 to 7 the ones it is turned
+    /// to, 8 to 11 the same once the route has given it another graphic; and
+    /// 12, every column.
+    #[serde(default)]
+    pub route_poses: Vec<(usize, u16)>,
     /// Whether it walks a route of its own.
     pub own_route: bool,
+    /// And what that one can make it show, as `route_poses`.
+    #[serde(default)]
+    pub own_poses: u16,
     /// Whether it turns toward the hero when triggered.
     pub turns: bool,
 }
@@ -291,6 +301,82 @@ pub fn moves(
     }
 }
 
+/// The poses RM2k can show of a moving event's character, page by page:
+/// what its colours are chosen from. The console carries the twelve of
+/// whoever moves all the same.
+///
+/// * A page that fixes the direction —types 2 to 4— faces its own, whatever
+///   way it walks, and what a route turns it to with it on: `IsFacingLocked`
+///   stops `UpdateFacing` and not the face commands. With the graphic fixed
+///   too, 4, it shows one column.
+/// * Any other can face what some page of the event faces, since a page that
+///   comes mid-step keeps the facing, and what any route that reaches it
+///   walks or turns it to; the four if a page turns toward the hero.
+/// * The columns are the three if some route walks or some page animates.
+///
+/// `None` where it is not known: one a test page walks, whose route is not
+/// the map's, and one that spins.
+pub fn seen_poses(
+    event: &Event,
+    number: usize,
+    pages: &[ScannedPage],
+    landed: &[(usize, u16)],
+    also_walk: &BTreeSet<usize>,
+) -> Vec<Option<BTreeSet<i32>>> {
+    if also_walk.contains(&number) {
+        return vec![None; event.pages.len()];
+    }
+    let sent = |routes: &[(usize, u16)]| {
+        let here = routes.iter().filter(|(e, _)| *e == number);
+        here.fold(0, |all, (_, poses)| all | poses)
+    };
+    let mut routes = sent(landed);
+    let mut facings = 0;
+    for p in pages {
+        if p.compiles {
+            routes |= sent(&p.route_poses);
+        }
+        if p.event == number {
+            routes |= p.own_poses;
+            if p.turns {
+                facings = 0x0F;
+            }
+        }
+    }
+    let turned = routes >> 4 & 0x0F;
+    facings |= routes & 0x0F | turned | routes >> 8 & 0x0F;
+    let steps = routes & 1 << 12 != 0 || event.pages.iter().any(|p| matches!(p.animation, 1 | 3));
+    let rows = |facings: u16| (0..4).filter(move |d| facings & 1 << d != 0);
+    let facing = |p: &Page| 1 << (p.pose / 3);
+    facings |= event.pages.iter().fold(0, |all, p| all | facing(p));
+    let columns: BTreeSet<i32> = if steps {
+        (0..3).collect()
+    } else {
+        event.pages.iter().map(|p| p.pose % 3).chain([1]).collect()
+    };
+    event
+        .pages
+        .iter()
+        .map(|p| match p.animation {
+            4 => Some(
+                rows(turned | facing(p))
+                    .map(|d| d * 3 + p.pose % 3)
+                    .collect(),
+            ),
+            0..=3 => {
+                let fixed = p.animation >= 2;
+                let seen = if fixed { turned | facing(p) } else { facings };
+                Some(
+                    rows(seen)
+                        .flat_map(|d| columns.iter().map(move |c| d * 3 + c))
+                        .collect(),
+                )
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 /// The still ones that routes only turn, in a map with a cache of slots:
 /// every compiled page that sends one a route only turns it —see
 /// `route_turns`—, it walks no route of its own nor a test page's, and
@@ -346,7 +432,7 @@ fn turners(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::events::{collect_npcs, follow_steps, Page};
+    use crate::events::{collect_npcs, follow_steps};
 
     fn page(name: &str, animation: i32) -> Page {
         Page {
@@ -423,6 +509,69 @@ mod tests {
             ..scanned(0, 3, false)
         };
         assert_eq!(who(&[own], &events).movable, [0].into());
+    }
+
+    #[test]
+    fn the_poses_seen_are_those_of_the_pages_and_the_routes() {
+        let facing = |pose: i32, animation: i32| Page {
+            pose,
+            ..page("A", animation)
+        };
+        let rows = |facings: &[i32]| -> BTreeSet<i32> {
+            let row = |d: &i32| d * 3..d * 3 + 3;
+            facings.iter().flat_map(row).collect()
+        };
+        let sends = |shown: u16| ScannedPage {
+            route_targets: vec![1],
+            route_poses: vec![(1, shown)],
+            ..scanned(0, 3, true)
+        };
+        let nobody = BTreeSet::new();
+        let seen = |pages: Vec<Page>, scan: &[ScannedPage], landed: &[(usize, u16)]| {
+            seen_poses(&event(2, pages), 1, scan, landed, &nobody)
+        };
+        // Two pages of a fixed graphic, facing up, and a route that walks it
+        // every way; and one that turns it down, before and after giving it
+        // another graphic.
+        let two = || vec![facing(1, 4), facing(0, 4)];
+        let one_each = [Some([1].into()), Some([0].into())];
+        assert_eq!(seen(two(), &[sends(0x100F)], &[]), one_each);
+        assert_eq!(seen(two(), &[sends(0x400)], &[]), one_each);
+        let turned = seen(two(), &[sends(0x40)], &[]);
+        assert_eq!(turned, [Some([1, 7].into()), Some([0, 6].into())]);
+        // One whose direction is fixed steps in its row; any other faces its
+        // page and where the route turns it, and steps if the route walks.
+        let walked = seen(vec![facing(1, 2), facing(4, 0)], &[sends(0x1008)], &[]);
+        let either = rows(&[0, 1, 3]);
+        assert_eq!(walked, [Some(rows(&[0])), Some(either)]);
+        let turned = seen(vec![facing(4, 0)], &[sends(0x10)], &[]);
+        assert_eq!(turned, [Some([1, 4].into())]);
+        // A route that did not compile counts nothing; one another map's
+        // page gives, its own, and a page that turns toward the hero do.
+        let dead = ScannedPage {
+            compiles: false,
+            ..sends(0x100F)
+        };
+        assert_eq!(seen(vec![facing(4, 0)], &[dead], &[]), [Some([4].into())]);
+        let landed = seen(vec![facing(4, 0)], &[], &[(0, 0x100F), (1, 0x400)]);
+        assert_eq!(landed, [Some([4, 7].into())]);
+        let own = ScannedPage {
+            own_route: true,
+            own_poses: 0x1005,
+            ..scanned(1, 3, false)
+        };
+        let vertical = rows(&[0, 2]);
+        assert_eq!(seen(vec![facing(7, 0)], &[own], &[]), [Some(vertical)]);
+        let talks = ScannedPage {
+            turns: true,
+            ..scanned(1, 0, true)
+        };
+        let facings: BTreeSet<i32> = [1, 4, 7, 10].into();
+        assert_eq!(seen(vec![facing(7, 0)], &[talks], &[]), [Some(facings)]);
+        // One that spins, and one a test page walks, can be in any.
+        assert_eq!(seen(vec![facing(7, 5)], &[], &[]), [None]);
+        let pages = event(2, vec![facing(7, 4)]);
+        assert_eq!(seen_poses(&pages, 1, &[], &[], &[1].into()), [None]);
     }
 
     #[test]

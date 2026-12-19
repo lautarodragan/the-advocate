@@ -80,6 +80,9 @@ pub struct Landings {
     /// Those of them a route gives an event and not the hero: see
     /// [`Graphics::on_events`].
     on_events: BTreeMap<i32, BTreeSet<Pair>>,
+    /// By map and event id, what the routes given there after a jump can make
+    /// the event show: see [`Landings::routes`].
+    routes: BTreeMap<i32, BTreeMap<i32, u16>>,
 }
 
 /// What a walk gathers besides the graphics: which common events run where.
@@ -282,6 +285,11 @@ impl Landings {
             let Ok(route) = route::decode(&p[4..]) else {
                 continue;
             };
+            // "This event" is nobody on the other side.
+            if let (Some(to), true) = (there, (1..ROUTE_HERO).contains(&(p[0] as i64))) {
+                let shown = route::poses(route.iter().map(|(code, _)| *code));
+                *self.routes.entry(to).or_default().entry(p[0]).or_default() |= shown;
+            }
             for (code, extras) in route {
                 if code != ROUTE_CHANGE_GRAPHIC || extras.len() < 2 {
                     continue;
@@ -346,6 +354,21 @@ impl Landings {
             graphics.on_events.extend(on.iter().cloned());
         }
         graphics
+    }
+
+    /// The events of `map` that pages of other maps send on a route after
+    /// jumping to it, by index in its table, and what those routes can make
+    /// each show, as [`crate::route::poses`]. The map's own pages say
+    /// nothing of them.
+    pub fn routes(&self, map: &Map) -> Vec<(usize, u16)> {
+        let Some(routes) = self.routes.get(&map.id) else {
+            return Vec::new();
+        };
+        map.events
+            .iter()
+            .enumerate()
+            .filter_map(|(k, e)| Some((k, *routes.get(&e.id)?)))
+            .collect()
     }
 
     /// The index of a graphic in the table of the map a page jumped to, if
@@ -785,6 +808,32 @@ mod tests {
         assert!(
             l.graphics(1).on_events.is_empty(),
             "the hero's: only he shows it"
+        );
+    }
+
+    /// A route after a jump is for the event with that id on the other map,
+    /// and says what it can make it show there; before the jump, or on the
+    /// hero, nothing.
+    #[test]
+    fn a_route_after_a_jump_is_the_destination_s_event_s() {
+        let walk =
+            |who: i32, command: i32| Command::new(MOVE_EVENT, 0, "", vec![who, 8, 0, 0, command]);
+        let maps = [
+            map(
+                1,
+                vec![page(
+                    0,
+                    vec![walk(1, 0), teleport(2), walk(1, 2), walk(10001, 1), call(5)],
+                )],
+            ),
+            map(2, vec![page(0, vec![])]),
+        ];
+        let commons = BTreeMap::from([(5, body(vec![walk(1, 15), walk(9, 12)]))]);
+        let l = Landings::gather(&maps, &commons, &[], &BTreeSet::new(), |_| true);
+        assert_eq!(l.routes(&maps[0]), []);
+        assert_eq!(
+            l.routes(&maps[1]),
+            [(0, 0b0100 | 0b1000 << 4 | route::POSES_STEPS)]
         );
     }
 

@@ -104,6 +104,9 @@ pub struct Page {
     pub route_targets: Vec<usize>,
     pub route_graphics: Vec<[usize; 2]>,
     pub route_turns: Vec<usize>,
+    /// What the routes the page sends each event can make it show: see
+    /// [`crate::route::poses`].
+    pub route_poses: Vec<(usize, u16)>,
     /// None if it does not compile.
     pub code: Option<Hex>,
     pub own_route: Option<OwnRoute>,
@@ -191,6 +194,9 @@ pub struct ScanMap {
     /// Which of `graphics` a route gives an event.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub graphics_on_events: Vec<(String, i64)>,
+    /// What the routes other maps' pages give its events after jumping here
+    /// can make each show: see [`crate::landings::Landings::routes`].
+    pub routes_landed: Vec<(usize, u16)>,
 }
 
 /// The pictures a common event that runs anywhere can show.

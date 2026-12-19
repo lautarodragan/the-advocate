@@ -803,6 +803,7 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
                 route_targets: code.as_deref().map(route_targets).unwrap_or_default(),
                 route_graphics: code.as_deref().map(route_graphics).unwrap_or_default(),
                 route_turns: code.as_deref().map(route_turns).unwrap_or_default(),
+                route_poses: code.as_deref().map(route_poses).unwrap_or_default(),
                 code: code.map(answer::Hex),
                 own_route: route::own(page, ctx.indices).map(|own| answer::OwnRoute {
                     family: families[page_number],
@@ -1124,6 +1125,20 @@ fn route_turns(code: &[u8]) -> Vec<usize> {
         }
     }
     turned.difference(&other).copied().collect()
+}
+
+/// What the routes a compiled page sends each event can make it show, as
+/// `(event index, [`route::poses`])`, sorted. Wally reads it to choose a
+/// character's colours from the poses some route or page can show.
+fn route_poses(code: &[u8]) -> Vec<(usize, u16)> {
+    let mut out: BTreeMap<usize, u16> = BTreeMap::new();
+    for at in instructions(code).filter(|&at| code[at] == OP_ROUTE && code[at + 1] != 0) {
+        let target = code[at + 1] as usize - 1;
+        let path = &code[at + 4..at + 4 + code[at + 3] as usize];
+        let commands = route::path_commands(path).map(|(command, _)| command);
+        *out.entry(target).or_default() |= route::poses(commands);
+    }
+    out.into_iter().collect()
 }
 
 /// A page condition's variable has a slot always: the sweep saw it. And
