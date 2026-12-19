@@ -7,5 +7,7 @@
   {"id": 2740, "name": "Parade halts"},
   {"id": 2741, "name": "Parade joins"},
   {"id": 2770, "name": "Race is on"},
-  {"id": 2771, "name": "Costumes change"}
+  {"id": 2771, "name": "Costumes change"},
+  {"id": 2800, "name": "Detour changes"},
+  {"id": 2801, "name": "Detour is ordered"}
 ]
