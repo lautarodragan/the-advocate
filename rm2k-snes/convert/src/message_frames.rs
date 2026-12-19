@@ -900,8 +900,8 @@ fn rewrite(list: &mut Value, edits: &BTreeMap<usize, Edit>) {
 }
 
 /// The dump at `dump` with those common events and maps, as a directory of
-/// its own below `into` named by what it changes: as `start::with_start`,
-/// made once and by a rename.
+/// its own below `into` named by what it changes and by which files it has:
+/// as `start::with_start`, made once and by a rename.
 fn written(
     dump: &Path,
     game: &Dump,
@@ -917,6 +917,19 @@ fn written(
     for (id, map) in maps {
         parts.push(id.to_string().into_bytes());
         parts.push(map.to_string().into_bytes());
+    }
+    // The rest is a link a file, and not one to its folder, where one of the
+    // folder's is written: so a map added to the game since is in none, and
+    // the dump of before would not have it.
+    for folder in ["", "db", "maps"] {
+        let folder = dump.join(folder);
+        let entries = std::fs::read_dir(&folder).map_err(|e| crate::fail::io(&folder, e))?;
+        let mut names: Vec<String> = entries
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .collect();
+        names.sort();
+        parts.push(names.join("\n").into_bytes());
     }
     let key = rm2k_project::cache::key(&parts);
     let target = into.join(format!("frames-{}", &key[..16]));

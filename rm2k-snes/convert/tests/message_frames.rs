@@ -317,6 +317,28 @@ fn a_command_over_different_fills_is_left_alone() {
         .contains("over different pictures each time"));
 }
 
+/// A map the game gains after its dump with the frames was made is in the
+/// next one: the test game's, on 2026-12-19, kept the maps it had when it was
+/// first built, and every cartridge stopped at the new one.
+#[test]
+fn a_map_added_since_is_in_the_dump() {
+    let game = Scratch::new(
+        "added",
+        json!({}),
+        vec![json!([
+            options(1, 2),
+            show("Box", 10, 200),
+            says("in it"),
+            erase(10)
+        ])],
+    );
+    let (before, _) = game.find(&[]);
+    std::fs::write(game.0.join("data/maps/Map0002.json"), "{}").unwrap();
+    let (after, _) = game.find(&[]);
+    assert!(Dump::open(&before).unwrap().map_json(2).is_err());
+    assert!(Dump::open(&after).unwrap().map_json(2).is_ok());
+}
+
 /// Common events that call each other, which is how a game loops: the walk
 /// ends, however many ways through them there are.
 #[test]
