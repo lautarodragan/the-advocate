@@ -125,6 +125,8 @@ once:
     stz route_ev + 9, x         ; and no wait in progress: the first command runs right away
     lda route_freq_op
     sta route_ev + 16, x
+    lda pair_ev
+    sta f:ROUTE_BY              ; see `parallel_sent`
     rts
 .endproc
 

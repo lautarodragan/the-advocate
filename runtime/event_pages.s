@@ -540,6 +540,7 @@ no_route:
     jmp next
 :
     jsl f:page_pose_into_slot   ; while +20 still names the old page
+    jsl f:page_stands
     jsl f:remove_page_from_slot
     jmp next
 .a16
@@ -638,7 +639,14 @@ no_auto:
     ; before the foreground. That is, a parallel event keeps running with a
     ; text box open and with another page in progress, which is exactly what
     ; it exists for.
-    jmp parallel_tick
+    jsr parallel_tick
+    ; And what they wrote, refreshed now if one of them sent an event on a
+    ; route: see `parallel_sent`. Otherwise at the start of the next frame.
+    jsl f:parallel_sent
+    bcc sent_nobody
+    jmp refresh_owed
+sent_nobody:
+    rts
 .endproc
 
 ; The refresh owed, if any: `Game_Map::Refresh` when `GetNeedRefresh`. The
@@ -1938,6 +1946,35 @@ forced:
 
 .pushseg
 .segment "FAR4"
+; The page just read, which does not walk by itself, comes to the event in slot
+; X, and what `RefreshPage` sets with any page goes to the slot, which a forced
+; route may be walking: the layer, the facing lock and the frequency. It is
+; `page_into_slot`'s `came`, for a page with nothing to walk. Until 2026-12-19
+; the slot kept the route's frequency, and the old page's layer and lock, for
+; that route and for the next ones. Keeps X.
+.proc page_stands
+.a8
+.i16
+    lda f:PAGE_CAME
+    beq same                    ; the page it already had
+    lda pg_layer
+    sta route_ev + 31, x
+    lda pg_flags
+    eor route_ev + 18, x
+    and #$08
+    eor route_ev + 18, x
+    sta route_ev + 18, x
+    lda route_ev + 4, x
+    beq no_route                ; nobody walks it: the next route brings its own
+    lda route_ev + 5, x
+    beq same                    ; forced on this same tick, after the page: see
+no_route:                       ; `page_into_slot`
+    lda pg_freq
+    sta route_ev + 16, x
+same:
+    rtl
+.endproc
+
 ; The new page of the event in slot X has no route: it is left with no
 ; commands and no page to go back to.
 .proc remove_page_from_slot
@@ -2000,6 +2037,15 @@ ready:
     and #$10
     eor route_ev + 18, x
     sta route_ev + 18, x
+    ; A page that always faces the same way turns it there, in the middle of a
+    ; step too, whatever it faced and whoever walks it: `if (IsFacingLocked())
+    ; SetFacing(page->character_direction)`.
+    lda f:PAGE_CAME
+    beq not_locked
+    lda pg_flags
+    and #$08
+    bne faces
+not_locked:
     rep #$20
 .a16
     lda route_ev + 20, x
@@ -2023,7 +2069,9 @@ ready:
     eor pg_pose
     and #$0F                    ; direction times three plus column
     beq ready                   ; the same: it keeps facing where it does
+faces:
     lda pg_pose
+    bpl ready                   ; it draws nothing, for who comes from above
     and #$0F
     phx
     rep #$20
@@ -2886,6 +2934,34 @@ same:
     rtl
 .endproc
 
+; C=1 if a parallel sent an event on a route on this tick, for `map_events`.
+; What sends it may have turned on the switch of its next page just before, as
+; a scene does, and RM2k sets the page up there: its speed, its lock, its
+; graphic, and then the route's commands over them. The foreground's comes
+; right, for the refresh at the start of the next frame goes before the
+; routes'; a parallel's started on this same frame, and the page then undid
+; what its first commands had done. The Way, map 7: a beast jumps at the party
+; one speed faster and with its facing locked, by a parallel page that brings
+; it. Until 2026-12-19 its page took the speed back. Clobbers A.
+.pushseg
+.segment "FARBSS"
+ROUTE_BY: .res 1                ; `pair_ev` of who sent the last one
+.popseg
+.proc parallel_sent
+.a8
+.i16
+    lda f:ROUTE_BY
+    cmp #$FF
+    beq foreground
+    lda #$FF
+    sta f:ROUTE_BY
+    sec
+    rtl
+foreground:
+    clc
+    rtl
+.endproc
+
 ; The parallels of the list whose page is not the active one any more forget
 ; where they were: RM2k's `Game_Event::RefreshPage` clears the interpreter when
 ; the active page is another than it was, and one that comes back from none is.
@@ -3311,7 +3387,8 @@ ready:
     rtl
 .endproc
 
-; Every event, without a page set up. Clobbers A and X.
+; Every event, without a page set up, and nobody sent on a route. Clobbers A
+; and X.
 .proc applied_forget
 .a8
 .i16
@@ -3326,6 +3403,7 @@ each:
     bpl each
     sep #$20
 .a8
+    sta f:ROUTE_BY              ; $FF: see `parallel_sent`
     rtl
 .endproc
 .popseg
