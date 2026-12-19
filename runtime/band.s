@@ -927,10 +927,7 @@ tables_done:
     ora #HDMA_WINDOW
     ora f:PANO_HDMA
     ora f:SHARE_CH5
-    bit HVBJOY
-    bpl on
-    sta HDMAEN
-on:
+    jsl f:hdma_on               ; if the vblank has room left for it: vblank.s
     ply
     plx
     sec
