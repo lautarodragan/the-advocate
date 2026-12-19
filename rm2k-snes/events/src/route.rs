@@ -281,6 +281,17 @@ pub fn on_hero(command: i32) -> i32 {
     }
 }
 
+/// Whether a route command leaves an event on its cell and drawn with the
+/// same character: the faces and the turns, which change only its pose,
+/// and what changes no drawing —a wait, the facing lock, the speed and the
+/// frequency, a switch, a sound—. Liblcf's codes: 12 to 22 face and turn,
+/// 23 waits and 26 to 33 lock, speed, frequency and switch.
+pub fn in_place(command: i32) -> bool {
+    (ROUTE_FACE_UP..=ROUTE_WAIT).contains(&command)
+        || (ROUTE_LOCK_DIR..=ROUTE_SWITCH_OFF).contains(&command)
+        || command == ROUTE_SOUND
+}
+
 /// The moves whose direction is decided while walking —toward or away from
 /// the hero, at random, forward—, which inside a jump would have to be
 /// decided in the middle of the sum: no route of the eight games does it, so

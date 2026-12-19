@@ -194,9 +194,25 @@ pub struct ScanMap {
     /// Which of `graphics` a route gives an event.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub graphics_on_events: Vec<(String, i64)>,
-    /// What the routes other maps' pages give its events after jumping here
-    /// can make each show: see [`crate::landings::Landings::routes`].
-    pub routes_landed: Vec<(usize, u16)>,
+    /// The events other maps' pages send on a route after jumping here: see
+    /// [`crate::landings::Landings::routes`].
+    pub routes_landed: Vec<Landed>,
+}
+
+/// What the routes pages of other maps give one of a map's events, after
+/// jumping there, do to it: for each of them, what a [`Page`] says of its
+/// own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Landed {
+    /// Its index in the map's table.
+    pub event: usize,
+    /// What they can make it show, as [`Page::route_poses`].
+    pub poses: u16,
+    /// Whether all of them only turn it, as [`Page::route_turns`].
+    pub only_turns: bool,
+    /// The graphics they give it, by index in the map's
+    /// [`MapScan::graphics`], as [`Page::route_graphics`].
+    pub graphics: Vec<usize>,
 }
 
 /// The pictures a common event that runs anywhere can show.

@@ -98,9 +98,6 @@ pub struct MapRequest {
     /// The events someone other than the map's pages sends walking: a test
     /// page's route.
     pub also_walk: BTreeSet<usize>,
-    /// The events another map's page sends on a route after jumping here,
-    /// and what it can make them show, as [`ScannedPage::route_poses`].
-    pub routes_landed: Vec<(usize, u16)>,
     /// The System picture, if the cartridge carries the timer in this map.
     pub timer: Option<PathBuf>,
     pub rain: bool,
@@ -640,6 +637,18 @@ pub const GROUND_LOST_MAX: u64 = 4 * 16 * 16 / 3;
 
 /// The events baked into the map: by event, its cell and its tile id.
 type Baked = BTreeMap<usize, (usize, i32)>;
+
+/// The ids of the map's `events` something names, so none of them is only a
+/// drawing: [`decor::named`], and those another map's page sends on a route
+/// after jumping here, which no command of this one says.
+fn named_in(events: &[Event], common: &[(i32, Vec<i32>)], request: &MapRequest) -> BTreeSet<i32> {
+    let mut named = decor::named(events, common, &request.test_commands);
+    let elsewhere = |p: &&ScannedPage| p.event == ScannedPage::ELSEWHERE;
+    let sent = request.pages.iter().filter(elsewhere);
+    let sent = sent.flat_map(|p| &p.route_targets);
+    named.extend(sent.filter_map(|&e| events.get(e)).map(|e| e.id));
+    named
+}
 
 /// The scanned pages [`moves`] reads to know who walks. A decoration's go:
 /// it is no event any more and its pages do not run. A still one drawn into
@@ -2795,7 +2804,7 @@ fn convert_with(
         .map_err(|b| Bad::new(format!("map {id}: {b}")))?;
     let wanted_decor = if request.decorative {
         let common = game.common_commands()?;
-        let named = decor::named(&events, &common, &request.test_commands);
+        let named = named_in(&events, &common, request);
         let mut wanted = decor::select(
             &mut drawer,
             &events,
@@ -3312,7 +3321,7 @@ fn convert_with(
     // anything counts poses, slots or palettes, so what is not drawn costs
     // nothing in the sprite bank either.
     if npcs0.len() > NPC_MAX {
-        let named = decor::named(&events, &game.common_commands()?, &request.test_commands);
+        let named = named_in(&events, &game.common_commands()?, request);
         let out = over_the_table(&mut npcs0, &events, &named, &request.also_walk);
         let ids: Vec<i32> = out.iter().map(|e| events[*e].id).collect();
         notes.push(lost("events-not-drawn", ids, format!(
@@ -3464,7 +3473,7 @@ fn convert_with(
         BTreeSet::new()
     } else {
         let common = game.common_commands()?;
-        let named = decor::named(&events, &common, &request.test_commands);
+        let named = named_in(&events, &common, request);
         let still = |n: &Npc| {
             !request.also_walk.contains(&n.event) && decor::only_a_drawing(&events[n.event], &named)
         };
@@ -3502,13 +3511,7 @@ fn convert_with(
         &who.animates_still,
         &|npc, key| {
             let event = &events[npc.event];
-            let by_page = seen_poses(
-                event,
-                npc.event,
-                &pages,
-                &request.routes_landed,
-                &request.also_walk,
-            );
+            let by_page = seen_poses(event, npc.event, &pages, &request.also_walk);
             seen_by(npc, key, event, &by_page)
         },
     );

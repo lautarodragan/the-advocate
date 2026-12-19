@@ -43,6 +43,7 @@
 //!
 //! [`MapEvents::after_jump`]: crate::pages::MapEvents::after_jump
 
+use crate::answer::Landed;
 use crate::codes::{
     CALL_EVENT, MEMORIZE_LOCATION, MOVE_EVENT, RECALL_TO_LOCATION, ROUTE_CHANGE_GRAPHIC, TELEPORT,
     TRIGGER_PARALLEL,
@@ -80,9 +81,19 @@ pub struct Landings {
     /// Those of them a route gives an event and not the hero: see
     /// [`Graphics::on_events`].
     on_events: BTreeMap<i32, BTreeSet<Pair>>,
-    /// By map and event id, what the routes given there after a jump can make
-    /// the event show: see [`Landings::routes`].
-    routes: BTreeMap<i32, BTreeMap<i32, u16>>,
+    /// By map and event id, what the routes given there after a jump do to
+    /// the event: see [`Landings::routes`].
+    routes: BTreeMap<i32, BTreeMap<i32, Sent>>,
+}
+
+/// What the routes given to an event after a jump do to it.
+#[derive(Debug, Clone, Default)]
+struct Sent {
+    /// What they can make it show: see [`route::poses`].
+    poses: u16,
+    /// Whether one does more than turning it: see [`route::in_place`].
+    moved: bool,
+    graphics: BTreeSet<Pair>,
 }
 
 /// What a walk gathers besides the graphics: which common events run where.
@@ -287,14 +298,22 @@ impl Landings {
             };
             // "This event" is nobody on the other side.
             if let (Some(to), true) = (there, (1..ROUTE_HERO).contains(&(p[0] as i64))) {
-                let shown = route::poses(route.iter().map(|(code, _)| *code));
-                *self.routes.entry(to).or_default().entry(p[0]).or_default() |= shown;
+                let sent = self.routes.entry(to).or_default();
+                let sent = sent.entry(p[0]).or_default();
+                sent.poses |= route::poses(route.iter().map(|(code, _)| *code));
+                sent.moved |= route.iter().any(|(code, _)| !route::in_place(*code));
+                sent.graphics.extend(
+                    route
+                        .iter()
+                        .filter(|(code, extras)| *code == ROUTE_CHANGE_GRAPHIC && extras.len() >= 2)
+                        .map(|(_, extras)| graphic_of(extras)),
+                );
             }
             for (code, extras) in route {
                 if code != ROUTE_CHANGE_GRAPHIC || extras.len() < 2 {
                     continue;
                 }
-                let graphic = (extras[0].text().to_string(), extras[1].int() as i32);
+                let graphic = graphic_of(&extras);
                 match (there, place) {
                     (Some(to), _) => self.note(to, graphic, on_event),
                     // A page's own, numbered in its map as always.
@@ -357,17 +376,27 @@ impl Landings {
     }
 
     /// The events of `map` that pages of other maps send on a route after
-    /// jumping to it, by index in its table, and what those routes can make
-    /// each show, as [`crate::route::poses`]. The map's own pages say
-    /// nothing of them.
-    pub fn routes(&self, map: &Map) -> Vec<(usize, u16)> {
+    /// jumping to it, by index in its table, and what those routes do to
+    /// each. The map's own pages say nothing of them. One that does not
+    /// compile counts too: this is asked before any page is compiled.
+    pub fn routes(&self, map: &Map) -> Vec<Landed> {
         let Some(routes) = self.routes.get(&map.id) else {
             return Vec::new();
+        };
+        let landed = |event: usize, sent: &Sent| Landed {
+            event,
+            poses: sent.poses,
+            only_turns: !sent.moved,
+            graphics: sent
+                .graphics
+                .iter()
+                .filter_map(|(charset, index)| self.index(map.id, charset, *index))
+                .collect(),
         };
         map.events
             .iter()
             .enumerate()
-            .filter_map(|(k, e)| Some((k, *routes.get(&e.id)?)))
+            .filter_map(|(k, e)| Some(landed(k, routes.get(&e.id)?)))
             .collect()
     }
 
@@ -406,6 +435,11 @@ impl Landings {
             .chain(&self.bodies)
             .position(|(c, i)| c == charset && *i == index)
     }
+}
+
+/// The graphic a command 34 gives, from its operands.
+fn graphic_of(extras: &[route::Extra]) -> Pair {
+    (extras[0].text().to_string(), extras[1].int() as i32)
 }
 
 /// The commands of a common event, by number.
@@ -831,10 +865,53 @@ mod tests {
         let commons = BTreeMap::from([(5, body(vec![walk(1, 15), walk(9, 12)]))]);
         let l = Landings::gather(&maps, &commons, &[], &BTreeSet::new(), |_| true);
         assert_eq!(l.routes(&maps[0]), []);
-        assert_eq!(
-            l.routes(&maps[1]),
-            [(0, 0b0100 | 0b1000 << 4 | route::POSES_STEPS)]
-        );
+        let there = Landed {
+            event: 0,
+            poses: 0b0100 | 0b1000 << 4 | route::POSES_STEPS,
+            only_turns: false,
+            graphics: vec![],
+        };
+        assert_eq!(l.routes(&maps[1]), [there]);
+    }
+
+    /// It says the graphics too, as the destination's table numbers them,
+    /// and whether they only turn it.
+    #[test]
+    fn the_routes_after_a_jump_say_their_graphics_and_who_is_only_turned() {
+        let turn = |who: i32| Command::new(MOVE_EVENT, 0, "", vec![who, 8, 0, 0, 12, 23, 13]);
+        let maps = [
+            map(
+                1,
+                vec![page(
+                    0,
+                    vec![
+                        teleport(2),
+                        graphic(10001, "A", 0),
+                        graphic(1, "B", 3),
+                        turn(2),
+                    ],
+                )],
+            ),
+            Map {
+                events: [1, 2, 3]
+                    .map(|id| Event {
+                        id,
+                        x: 0,
+                        y: 0,
+                        pages: vec![page(0, vec![])],
+                        starting: None,
+                    })
+                    .into(),
+                ..map(2, vec![])
+            },
+        ];
+        let l = Landings::gather(&maps, &BTreeMap::new(), &[], &BTreeSet::new(), |_| true);
+        let said = l.routes(&maps[1]);
+        let said: Vec<_> = said
+            .iter()
+            .map(|s| (s.event, s.only_turns, &s.graphics[..]))
+            .collect();
+        assert_eq!(said, [(0, false, &[1][..]), (1, true, &[][..])]);
     }
 
     #[test]
