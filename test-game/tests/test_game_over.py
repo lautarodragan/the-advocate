@@ -199,4 +199,4 @@ def test_the_song_a_change_system_bgm_gave_it(core):
     assert set(audio.song_samples(sess, song)) <= audio.samples_in_aram(sess), (
         "the song plays without its samples in ARAM")
     # Volume 70: (70/100)² × 128, rounded; the tempo as written.
-    assert audio.level(sess) == (63, 63, 256)
+    assert audio.level(sess) == (63, 50, 256)

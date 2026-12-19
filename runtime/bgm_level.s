@@ -26,28 +26,32 @@
 ;
 ; `bgm_level_set` takes the fade-in out of `BGM_ASK_FADE` each time, so a
 ; caller that does not write it gets none. What plays —to put it back
-; later, as the battle does with `BGM_BEFORE_BATTLE`— is `song_current`, or
-; nothing if `music_off` is set and no MSU-1 track plays, and its level
-; `BGM_NOW`. The Game Over and End Game screens play theirs as written,
+; later, as the battle does with `BGM_BEFORE_BATTLE`— is what `song_named`
+; says, and its level `BGM_NOW`. The Game Over and End Game screens play theirs as written,
 ; through `ba_t_bgm`.
 ;
 ; Without MSU-1 the gain scales each music voice's volume, which is
 ; `song_gain_scale`, and the step is how many music frames `music_tempo` runs
 ; per video frame. With MSU-1 the gain is the track's volume, and **the tempo
-; picks the track when the song starts**: a track plays at one speed, so a
-; song has one per tempo the game asks for —`msu_track_pick`—. **A song
+; and the balance pick the track when the song starts**: a track plays at one
+; speed, and has one volume for its two sides, so a song has one per tempo and
+; balance the game asks for —`msu_track_pick`—. **A song
 ; already playing keeps its track**, on purpose: the MSU-1 starts a track only
 ; from its beginning, and a chase whose song starts over at each step of its
 ; tempo is worse than one that does not speed up (taro's, 2026-12-17, having
-; heard it). So a `PlayBGM` that only changes its tempo changes `BGM_NOW` and
-; nothing that is heard, until the song starts again: after another one, a
-; battle, an inn or a save.
-; Neither does the MSU-1 have a balance: it takes the louder side. The
+; heard it). So a `PlayBGM` that only changes its tempo or its balance changes
+; `BGM_NOW` and nothing that is heard, until the song starts again: after
+; another one, a battle, an inn or a save. The
 ; fade-in is `bgm_fade_tick` going up instead of down —`bgm_fade` at 2—,
 ; over the voices or over the track.
 ;
 ; All of it is outside bank 0 for space, like `remembered_song`, and in
 ; FAR3 —bank $C1—, where there is room.
+
+; The song as written, the volume and the balance: `Level::WHOLE` in
+; rm2k-snes-bytecode's level.rs.
+SONG_CENTRED = 50
+SONG_WHOLE = SONG_CENTRED << 8 | 128
 
 .pushseg
 .segment "FARBSS"
@@ -83,20 +87,20 @@ SYS_SONGS: .res 3 * 7
     lda f:BGM_NOW + 2
     sta f:BGM_REMEMBERED + 2
     sta f:BGM_BEFORE_BATTLE + 2
-    lda #BA_SONG_GAINS
+    lda #BA_SONG_LEVEL
     sta f:SYS_SONGS + 1
     lda #BA_SONG_STEP
     sta f:SYS_SONGS + 3
     lda #BA_SONG_FADE
     sta f:SYS_SONGS + 5
-    lda #BA_SONG_END_GAINS
+    lda #BA_SONG_END_LEVEL
     sta f:SYS_SONGS + SYS_SONG_BYTES + 1
     lda #BA_SONG_END_STEP
     sta f:SYS_SONGS + SYS_SONG_BYTES + 3
     lda #BA_SONG_END_FADE
     sta f:SYS_SONGS + SYS_SONG_BYTES + 5
     ; The Game Over's as written, as the screen always played it.
-    lda #$8080
+    lda #SONG_WHOLE
     sta f:SYS_SONGS + 2 * SYS_SONG_BYTES + 1
     lda #$0100
     sta f:SYS_SONGS + 2 * SYS_SONG_BYTES + 3
@@ -134,7 +138,7 @@ SYS_SONGS: .res 3 * 7
     rep #$20
 .a16
     pha
-    lda #$8080
+    lda #SONG_WHOLE
     sta f:BGM_ASK
     lda #$0100
     sta f:BGM_ASK + 2
@@ -142,6 +146,21 @@ SYS_SONGS: .res 3 * 7
     sta f:BGM_ASK_FADE
     pla
     plp
+    rtl
+.endproc
+
+; The song to give back later, in A: `song_current`, or $FF for `(OFF)`. It is
+; what RM2k notes before a battle and an inn, and with `MemorizeBGM`: the name
+; of the last song asked for, **even if a `FadeOutBGM` has cut it**, which
+; then comes back from its start. Until 2026-12-19 each of them asked whether
+; anything sounded, and a map whose song had faded out stayed silent after
+; its battle: `test_song_named.py` in the test game. Whatever the data bank.
+.proc song_named
+.a8
+    lda f:song_current + 1
+    bne off                     ; $FF, the only other thing it holds
+    lda f:song_current
+off:
     rtl
 .endproc
 
@@ -176,25 +195,48 @@ SYS_SONGS: .res 3 * 7
     sta f:BGM_ASK_FADE          ; and none for whoever does not ask again
     lda f:BGM_ASK
     and #$00FF
-    asl a
-    sta f:SONG_GAIN             ; from 128ths to the 256ths of the multiply
+    asl a                       ; from 128ths to the 256ths of the multiply
+    sta f:SONG_GAIN
+    sta f:SONG_GAIN + 2
+    ; The balance: the side away from it drops, by `side_drops`, which is
+    ; `sides` in rm2k-snes-bytecode's level.rs. With the CPU's multiplier,
+    ; which here is free: this is the main code, and `irq_music` does not use
+    ; it.
     lda f:BGM_ASK + 1
     and #$00FF
-    asl a
-    sta f:SONG_GAIN + 2
-    ; The track's: MSU_VOLUME_MAX times the louder side, over 128. With the
-    ; CPU's multiplier, which here is free: this is the main code, and
-    ; `irq_music` does not use it.
-    tax                         ; the right one, times two
-    cmp f:SONG_GAIN
-    bcs louder
-    lda f:SONG_GAIN
+    sec
+    sbc #SONG_CENTRED
+    beq centred
+    ldx #0                      ; to the right: the left one drops
+    bcs away
+    eor #$FFFF
+    inc a
+    ldx #2                      ; to the left: the right one
+away:
+    phx
     tax
-louder:
-    txa
-    lsr a                       ; back to 128ths: at most 128, it fits
     sep #$20
 .a8
+    lda f:BGM_ASK
+    sta f:WRMPYA
+    lda f:side_drops, x
+    sta f:WRMPYB                ; the product takes eight cycles
+    rep #$21                    ; and carry at zero
+.a16
+    plx
+    nop
+    lda f:RDMPYL
+    adc #64                     ; rounded
+    asl a
+    xba
+    and #$00FF                  ; over 128
+    sta f:SONG_GAIN, x
+centred:
+    ; The track's: MSU_VOLUME_MAX times the volume, over 128. Its balance is
+    ; in the track: see `msu_track_pick`.
+    sep #$20
+.a8
+    lda f:BGM_ASK
     sta f:WRMPYA
     lda #MSU_VOLUME_MAX
     sta f:WRMPYB                ; the product takes eight cycles
@@ -209,7 +251,7 @@ louder:
     and #$00FF                  ; over 128
     sta f:MSU_BASE
     lda f:BGM_ASK
-    cmp #$8080
+    cmp #SONG_WHOLE
     sep #$20
 .a8
     beq whole                   ; `sep` does not touch Z
@@ -240,13 +282,13 @@ ready:
 .endproc
 
 ; The MSU-1 track song X starts with: Y, and C clear; C set if it has none.
-; By `song_msu`, unless the song has tracks at several tempos. Those have
-; rows in `song_msu_tempos`, one per track from the slowest: the song, the
-; first step that is no longer the track's, and the track, five bytes; the
-; last one's step is past any there is, and an $FF ends the table. Every
-; tempo the game asks for has its row; one without it, which only a save
-; made with another build brings, falls to the nearest. rm2k-snes-audio's
-; tempos.rs writes them.
+; By `song_msu`, unless the song has several tracks. Those have rows in
+; `song_msu_tempos`, one per track: the song, the first balance that is no
+; longer the track's, the first step that is not, and the track, six bytes.
+; They go by balance and then by tempo, the first row past both is the level's,
+; and an $FF ends the table. What the game asks for has its row; a level
+; without it, which only a save made with another build brings, falls to the
+; nearest. rm2k-snes-audio's tempos.rs writes them.
 ;
 ; `BGM_NOW` is already the level of the song that starts: `bgm_level_set`
 ; runs before every start. Keeps X. In FAR4, which has room on every
@@ -273,12 +315,15 @@ row:
     beq picked                  ; no rows: the track it has
     cmp 1, s
     bne next
+    lda f:BGM_NOW + 1
+    cmp f:song_msu_tempos + 1, x
+    bcs next
     rep #$20
 .a16
     lda f:BGM_NOW + 2
-    cmp f:song_msu_tempos + 1, x
+    cmp f:song_msu_tempos + 2, x
     bcs faster
-    lda f:song_msu_tempos + 3, x
+    lda f:song_msu_tempos + 4, x
     tay
     sep #$20
 .a8
@@ -289,6 +334,7 @@ picked:
 faster:
     sep #$20
 next:
+    inx
     inx
     inx
     inx
@@ -543,7 +589,7 @@ SYS_COUNT: .res 1               ; `system_bgm_set`'s bytes left to copy
     rep #$20
 .a16
     pha
-    lda #SONG_TITLE_GAINS
+    lda #SONG_TITLE_LEVEL
     sta f:BGM_ASK
     lda #SONG_TITLE_STEP
     sta f:BGM_ASK + 2

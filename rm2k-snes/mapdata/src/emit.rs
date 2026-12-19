@@ -5516,8 +5516,8 @@ impl Rest<'_> {
                 },
             ),
         );
-        // And the levels the two songs start a game with —gains, step and
-        // fade-in, as `OP_BGM` carries them—, which a `ChangeSystemBGM`
+        // And the levels the two songs start a game with —volume and
+        // balance, step and fade-in, as `OP_BGM` carries them—, which a `ChangeSystemBGM`
         // changes: see `bgm_level_reset` in runtime/bgm_level.s. A request
         // without them is the song as written.
         let levels: [(fn(&BattleAudio) -> [u8; 6], &str); 2] = [
@@ -5525,11 +5525,11 @@ impl Rest<'_> {
             (|a| a.battle_end_music_level, "BA_SONG_END"),
         ];
         for (which, prefix) in levels {
-            let level = audio.map_or([128, 128, 0, 1, 0, 0], which);
+            let level = audio.map_or([128, 50, 0, 1, 0, 0], which);
             let word = |i: usize| u16::from(level[i]) | u16::from(level[i + 1]) << 8;
             out.push_str(&format!(
                 "{:<18}= ${:04X}\n{:<18}= ${:04X}\n{:<18}= ${:04X}\n",
-                format!("{prefix}_GAINS"),
+                format!("{prefix}_LEVEL"),
                 word(0),
                 format!("{prefix}_STEP"),
                 word(2),

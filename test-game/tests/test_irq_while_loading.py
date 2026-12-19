@@ -83,7 +83,7 @@ def test_an_irq_at_any_call_of_the_load(tmp_path, core, msu):
         sess.until("control after loading", sess.has_control, 600)
         assert sess.map_() == BANDSTAND
         assert sess.word("song_current") == audio.song_index(sess, OWN)
-        assert audio.level(sess) == (AT_80, AT_80, 256)
+        assert audio.level(sess) == (AT_80, 50, 256)
         if msu:
             assert far(sess, "MSU_PLAYING")[0], "the save's track does not play"
         else:

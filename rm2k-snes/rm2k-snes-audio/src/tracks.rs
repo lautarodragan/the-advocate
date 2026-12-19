@@ -39,6 +39,12 @@
 //! everything else through `audio_resampler.cpp`, whose ratio is the rate
 //! times `pitch / 100`—.
 //!
+//! **And one at each balance**, because the MSU-1 has one volume for the two
+//! sides. A MIDI's is rendered with the pan of every channel moved, as RPG_RT
+//! does it —`at_balance` in `midi.rs`—, and normalized like the others, so its
+//! louder side is as loud as the centred track's. A recording's has the side
+//! away from the balance lowered: `sides` in rm2k-snes-bytecode's `level.rs`.
+//!
 //! **Only a MIDI's track is normalized.** A recording's keeps the level it
 //! was recorded at, as RM2k plays it: a game's ambience loops are quiet on
 //! purpose. taro's, 2026-12-16; until then they were raised to [`PEAK`] like
@@ -62,6 +68,8 @@ use crate::fail::{Bad, Result};
 use crate::game::Game;
 use crate::midi;
 use rm2k_project::cache;
+use rm2k_snes_bytecode::level::{sides, CENTRED};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -227,13 +235,40 @@ pub fn followed_link(path: &Path) -> Option<PathBuf> {
     here.is_file().then_some(here)
 }
 
+/// What a track is rendered at: RM2k's balance, 0 to 100 with 50 in the
+/// middle, and its tempo. In the order `tempos::rows` needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct At {
+    pub balance: i64,
+    pub tempo: i64,
+}
+
+impl At {
+    /// The song as written.
+    pub const WRITTEN: At = At {
+        balance: CENTRED,
+        tempo: 100,
+    };
+}
+
+/// "130", or "90 at balance 10" when it is not centred.
+impl std::fmt::Display for At {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{}", self.tempo)?;
+        if self.balance != CENTRED {
+            write!(f, " at balance {}", self.balance)?;
+        }
+        Ok(())
+    }
+}
+
 /// One track to make: the song's name, the N of its `<rom>-N.pcm` and the
-/// tempo it plays at.
+/// tempo and the balance it plays at.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wanted {
     pub name: String,
     pub number: i64,
-    pub tempo: i64,
+    pub at: At,
 }
 
 /// The tracks of the cartridge's songs, in order of number: from the
@@ -258,10 +293,9 @@ pub fn cartridge_tracks(rom: &Path) -> Result<Vec<Wanted>> {
     for t in songs {
         let name = t["name"].as_str().unwrap_or_default();
         for track in t["tracks"].as_array().into_iter().flatten() {
-            let (Some(number), Some(tempo)) = (track["track"].as_i64(), track["tempo"].as_i64())
-            else {
+            let (Some(number), Ok(at)) = (track["track"].as_i64(), At::deserialize(track)) else {
                 return Err(Bad::new(format!(
-                    "{}: {name}'s tracks are not a number and a tempo each",
+                    "{}: {name}'s tracks are not a number, a tempo and a balance each",
                     path.display()
                 )));
             };
@@ -270,7 +304,7 @@ pub fn cartridge_tracks(rom: &Path) -> Result<Vec<Wanted>> {
                 Wanted {
                     name: name.to_string(),
                     number,
-                    tempo,
+                    at,
                 },
             );
         }
@@ -337,18 +371,18 @@ pub fn scale_to(samples: &[i16], peak: f64) -> f64 {
 }
 
 /// The samples of a WAV as an MSU-1 track —the signature, the loop point
-/// and the audio—, times `scale`.
+/// and the audio—, times each side's scale, the left one first.
 ///
 /// The product in double precision, truncated towards zero and clipped. A
 /// scale close enough to one is left out, and the audio goes as it came.
-pub fn track(samples: &[i16], loop_point: u32, scale: f64) -> Vec<u8> {
+pub fn track(samples: &[i16], loop_point: u32, scales: [f64; 2]) -> Vec<u8> {
     let mut out = Vec::with_capacity(8 + samples.len() * 2);
     out.extend_from_slice(b"MSU1");
     out.extend_from_slice(&loop_point.to_le_bytes());
-    let rescale = !(1.0..=1.02).contains(&scale);
-    for &s in samples {
-        let v = if rescale {
-            (s as f64 * scale).trunc().clamp(-32768.0, 32767.0) as i16
+    let rescale = scales.map(|scale| !(1.0..=1.02).contains(&scale));
+    for (i, &s) in samples.iter().enumerate() {
+        let v = if rescale[i % 2] {
+            (s as f64 * scales[i % 2]).trunc().clamp(-32768.0, 32767.0) as i16
         } else {
             s
         };
@@ -489,7 +523,7 @@ impl Tracks {
     /// sample, only the file name.
     /// The SoundFont goes in by content and not by path: a bank can change
     /// without changing its name.
-    pub fn midi_key(&self, midi: &Path, tempo: i64) -> Result<String> {
+    pub fn midi_key(&self, midi: &Path, at: At) -> Result<String> {
         let own = self.once(&self.own, own_version)?;
         let synth = self.once(&self.fluidsynth, || {
             program_fingerprint(
@@ -508,7 +542,8 @@ impl Tracks {
             synth.as_bytes(),
             font.as_bytes(),
             scaling.as_bytes(),
-            &tempo.to_le_bytes(),
+            &at.tempo.to_le_bytes(),
+            &at.balance.to_le_bytes(),
             &raw,
         ]))
     }
@@ -516,7 +551,7 @@ impl Tracks {
     /// The same, for a track that comes from an audio file: a replacement,
     /// or a song that in the game is a recording. The peak does not go in:
     /// its level is not touched.
-    pub fn audio_key(&self, audio: &Path, tempo: i64) -> Result<String> {
+    pub fn audio_key(&self, audio: &Path, at: At) -> Result<String> {
         let own = self.once(&self.own, own_version)?;
         let decoder = self.once(&self.ffmpeg, || {
             program_fingerprint(
@@ -526,10 +561,12 @@ impl Tracks {
             )
         })?;
         let raw = std::fs::read(audio).map_err(|e| io(audio, e))?;
+        let scaling = format!("{:?}", sides(at.balance));
         Ok(cache::key(&[
             own.as_bytes(),
             decoder.as_bytes(),
-            &tempo.to_le_bytes(),
+            &at.tempo.to_le_bytes(),
+            scaling.as_bytes(),
             &raw,
         ]))
     }
@@ -559,12 +596,8 @@ impl Tracks {
 
     /// One track: `<base>-<number>.pcm`.
     pub fn one(&self, base: &str, wanted: &Wanted) -> Result<Outcome> {
-        let Wanted {
-            name,
-            number,
-            tempo,
-        } = wanted;
-        let tempo = *tempo;
+        let Wanted { name, number, at } = wanted;
+        let At { tempo, balance } = *at;
         let out_path = PathBuf::from(format!("{base}-{number}.pcm"));
         let mut audio = replacement(self.replacements.as_deref(), name);
         let mut midi = None;
@@ -580,8 +613,8 @@ impl Tracks {
             }
         }
         let key = match (&audio, &midi) {
-            (Some(a), _) => self.audio_key(a, tempo)?,
-            (None, Some(m)) => self.midi_key(m, tempo)?,
+            (Some(a), _) => self.audio_key(a, *at)?,
+            (None, Some(m)) => self.midi_key(m, *at)?,
             (None, None) => unreachable!(),
         };
         // The track that is already there, if this same program wrote it
@@ -627,6 +660,17 @@ impl Tracks {
                             data = scaled;
                         }
                         Err(why) => warnings.push(format!("{shown}: {why}: rendered at tempo 100")),
+                    }
+                }
+                if let (Ok(centred), true) = (&parsed, balance != CENTRED) {
+                    match midi::at_balance(&data, centred, balance) {
+                        Ok(moved) => {
+                            std::fs::write(&tmp_mid, &moved).map_err(|e| io(&tmp_mid, e))?;
+                            source = tmp_mid.clone();
+                            parsed = midi::parse(&moved, &shown);
+                            data = moved;
+                        }
+                        Err(why) => warnings.push(format!("{shown}: {why}: rendered centred")),
                     }
                 }
                 match parsed {
@@ -680,14 +724,14 @@ impl Tracks {
         } else {
             frames
         };
-        let (scale, level) = if midi.is_some() {
+        let (scales, level) = if midi.is_some() {
             let scale = scale_to(&samples, PEAK);
-            (scale, format!("normalized x{scale:.2}"))
+            ([scale; 2], format!("normalized x{scale:.2}"))
         } else {
             let peak = loudest(&samples) as f64 / 32768.0;
-            (1.0, format!("as recorded, peak {peak:.2}"))
+            (sides(balance), format!("as recorded, peak {peak:.2}"))
         };
-        let bytes = track(&samples, loop_point, scale);
+        let bytes = track(&samples, loop_point, scales);
         // Written alongside and renamed, instead of overwriting the `.pcm`
         // in place: truncating it would change the content for whoever has
         // it open —an emulator playing it— or linked under another name.
@@ -716,7 +760,7 @@ impl Tracks {
             .map(|w| format!("\n  warning: {w}"))
             .collect();
         Ok(Outcome::Made(format!(
-            "track {number}: {name:<22} at {tempo:3} {:6.1} s{looped}, {} MB, {level} -> {}{from}{warned}",
+            "track {number}: {name:<22} at {at} {:6.1} s{looped}, {} MB, {level} -> {}{from}{warned}",
             frames as f64 / 44100.0,
             bytes.len() >> 20,
             out_path.display()
@@ -825,11 +869,7 @@ impl Tracks {
             for (i, outcome) in rx {
                 pending.insert(i, outcome);
                 while let Some(outcome) = pending.remove(&at) {
-                    let Wanted {
-                        name,
-                        number,
-                        tempo,
-                    } = &tracks[at];
+                    let wanted = &tracks[at];
                     at += 1;
                     if first_error.is_some() {
                         continue;
@@ -838,7 +878,8 @@ impl Tracks {
                         Ok(Outcome::Already) => {
                             already += 1;
                             if verbose {
-                                print(&format!("track {number}: {name:<22} at {tempo:3} already there -> {base}-{number}.pcm"));
+                                let Wanted { name, number, at } = wanted;
+                                print(&format!("track {number}: {name:<22} at {at} already there -> {base}-{number}.pcm"));
                             }
                         }
                         Ok(Outcome::Made(line)) => {
@@ -1037,7 +1078,7 @@ mod tests {
         let song = Wanted {
             name: "Song".into(),
             number: 1,
-            tempo: 100,
+            at: At::WRITTEN,
         };
         assert!(matches!(
             tracks().one(&base("one"), &song).unwrap(),
@@ -1093,36 +1134,40 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    /// Every tempo of a song is a file to make, and a song with nothing to
+    /// Every tempo and balance of a song is a file to make, and a song with nothing to
     /// come from, none.
     #[test]
-    fn a_song_gives_one_track_per_tempo() {
+    fn a_song_gives_one_track_per_tempo_and_balance() {
         let root =
             std::env::temp_dir().join(format!("rm2k-snes-audio-per-tempo-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(
             root.join("music.json"),
             r#"{"songs": [
-                {"name": "b", "track": 2, "tracks": [{"tempo": 80, "track": 7}, {"tempo": 110, "track": 2}]},
+                {"name": "b", "track": 2, "tracks": [
+                    {"tempo": 80, "balance": 10, "track": 7}, {"tempo": 110, "balance": 50, "track": 2}]},
                 {"name": "", "track": null, "tracks": []},
-                {"name": "a", "track": 1, "tracks": [{"tempo": 130, "track": 1}]}]}"#,
+                {"name": "a", "track": 1, "tracks": [{"tempo": 130, "balance": 50, "track": 1}]}]}"#,
         )
         .unwrap();
         let made = cartridge_tracks(&root.join("game.sfc")).unwrap();
         std::fs::remove_dir_all(&root).unwrap();
-        let of = |name: &str, number, tempo| Wanted {
+        let of = |name: &str, number, tempo, balance| Wanted {
             name: name.into(),
             number,
-            tempo,
+            at: At { balance, tempo },
         };
-        assert_eq!(made, [of("a", 1, 130), of("b", 2, 110), of("b", 7, 80)]);
+        assert_eq!(
+            made,
+            [of("a", 1, 130, 50), of("b", 2, 110, 50), of("b", 7, 80, 10)]
+        );
     }
 
     #[test]
     fn a_quiet_track_is_raised_to_the_peak() {
         let quiet = [100, -200, 50, 0];
         let scale = scale_to(&quiet, PEAK);
-        let bytes = track(&quiet, 7, scale);
+        let bytes = track(&quiet, 7, [scale; 2]);
         assert_eq!(&bytes[..4], b"MSU1");
         assert_eq!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()), 7);
         let samples: Vec<i16> = bytes[8..]
@@ -1137,7 +1182,7 @@ mod tests {
     #[test]
     fn a_scale_close_to_one_leaves_the_audio_as_it_came() {
         let top = (0.97f64 * 32767.0 / 1.01) as i16;
-        let bytes = track(&[top, -3], 0, scale_to(&[top, -3], PEAK));
+        let bytes = track(&[top, -3], 0, [scale_to(&[top, -3], PEAK); 2]);
         assert_eq!(
             &bytes[8..],
             &[top.to_le_bytes(), (-3i16).to_le_bytes()].concat()[..]
@@ -1151,7 +1196,8 @@ mod tests {
     }
 
     /// A quiet recording's track is as quiet at every tempo, and a mono one's
-    /// is whole on both sides: ffmpeg's own stereo is 3 dB down.
+    /// is whole on both sides: ffmpeg's own stereo is 3 dB down. At a balance,
+    /// the side away from it drops: 6 dB at 40, 24 at 90.
     #[test]
     fn a_recording_keeps_its_level() {
         let root =
@@ -1197,18 +1243,25 @@ mod tests {
         );
         let base = root.join("rom").display().to_string();
         for name in ["Stereo", "Mono"] {
-            for tempo in [50, 100, 150] {
+            for (tempo, balance, peaks) in [
+                (50, 50, [1000u16, 1000]),
+                (100, 50, [1000, 1000]),
+                (150, 50, [1000, 1000]),
+                (100, 40, [1000, 501]),
+                (150, 90, [63, 1000]),
+            ] {
+                let at = At { balance, tempo };
                 let wanted = Wanted {
                     name: name.into(),
                     number: 1,
-                    tempo,
+                    at,
                 };
                 let Outcome::Made(line) = tracks.one(&base, &wanted).unwrap() else {
-                    panic!("{name} at {tempo} was already there");
+                    panic!("{name} at {at} was already there");
                 };
                 assert!(line.contains("as recorded, peak 0.03"), "{line}");
                 let pcm = std::fs::read(root.join("rom-1.pcm")).unwrap();
-                for side in 0..2 {
+                for (side, expected) in peaks.into_iter().enumerate() {
                     // Away from the ends, where the resampling rings.
                     let peak = pcm[8..]
                         .chunks_exact(4)
@@ -1218,8 +1271,8 @@ mod tests {
                         .max()
                         .unwrap();
                     assert!(
-                        peak.abs_diff(1000) <= 5,
-                        "{name} at {tempo}, side {side}: its peak is {peak}, and not 1000"
+                        peak.unsigned_abs().abs_diff(expected) <= 5,
+                        "{name} at {at}, side {side}: its peak is {peak}, and not {expected}"
                     );
                 }
             }

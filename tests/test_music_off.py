@@ -6,8 +6,8 @@ own: a stream that ended leaves it one byte past its end —`music_frame`'s
 `mute`—, and with an MSU-1 track playing it may never have been written. So
 `music_off` reaches zero in one place, the one that writes the pointer and
 `song_current` in the same breath with interrupts off; everything else
-either silences, with a 1, or keeps its answer somewhere else, as the saved
-game does in `saved_music_off`.
+either silences, with a 1, or asks something else, as the saved game, which
+keeps the song's name: see `song_current` in `low_ram.s`.
 
 Until 2026-12-17 the title gave the flag back as the save had it before the
 save's song had its stream, and a load could hang.
@@ -63,8 +63,7 @@ def test_the_saved_game_does_not_carry_it():
     still the one there is."""
     carried = [number for number, _, code
                in _code(os.path.join(RUNTIME, "bank1.s"))
-               if re.match(r"\.word\b.*\bmusic_off\b", code)
-               and "saved_music_off" not in code]
+               if re.match(r"\.word\b.*\bmusic_off\b", code)]
     assert not carried, (
         "`save_table`, bank1.s:%s, loads `music_off` over the one that "
         "plays" % carried)

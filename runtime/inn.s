@@ -31,7 +31,7 @@
 INN_WAIT:   .res 1              ; 1 while the inn's music is waited for
 INN_FRAMES: .res 2              ; how many frames it has left, at most
 INN_LAPS:   .res 1              ; `SONG_LAPS` when it started
-INN_SONG:   .res 1              ; the song before, or $FF for silence
+INN_SONG:   .res 1              ; the song before, or $FF for `(OFF)`
 INN_LEVEL:  .res 4              ; and its level, as `BGM_NOW` carries it
 .popseg
 
@@ -60,17 +60,8 @@ staging:
     cmp #1
     beq wait
     bcs put
-    ; 0: which song is playing, and at what level.
-    lda f:MSU_PLAYING
-    bne playing
-    lda f:music_off
-    bne silent
-playing:
-    lda f:song_current
-    bra noted
-silent:
-    lda #$FF
-noted:
+    ; 0: the song that is on, one a fade cut too, and at what level.
+    jsl f:song_named
     sta f:INN_SONG
     rep #$20
 .a16
@@ -187,6 +178,8 @@ no_track:
     lda #$FF
     ldx #SE_KOF
     jsl f:dsp_pair_l            ; the eight voices release
+    lda #$FF
+    sta f:song_current + 1      ; `(OFF)`: see there
     plp
     lda #0
     rtl

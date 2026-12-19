@@ -989,19 +989,19 @@ FADE_BEFORE = FADE_N + $02            ; word
 
 ; How loud and how fast the song plays, which is what a `PlayBGM` asks for
 ; besides the song: see `bgm_level_set`, in bgm_level.s. Each level is four
-; bytes, as `OP_BGM` carries them: the gain of the left and the right side in
-; 128ths, and the music frames per video frame in 256ths. 128, 128 and 256 is
+; bytes, as `OP_BGM` carries them: the volume as a gain in 128ths, RM2k's
+; balance, and the music frames per video frame in 256ths. 128, 50 and 256 is
 ; the song as written.
 ;
 ;   BGM_ASK     the one the next `music_play` puts on
 ;   BGM_NOW     the one playing; `irq_music` reads its step
 ;   BGM_BEFORE_BATTLE  the map's, put back when the battle ends
 ;   BGM_REMEMBERED     `MemorizeBGM`'s, next to `REMEMBERED_SONG`
-;   SONG_GAIN   BGM_NOW's two gains as `song_gain_scale` multiplies them,
+;   SONG_GAIN   the gain of each side, which `song_gain_scale` multiplies by,
 ;               from 0 to 256 (word each, left first)
 ;   TEMPO_ACC   the music frames owed, in 256ths: see `music_tempo`
 ;   MSU_BASE    the MSU-1 volume at that gain (word, high byte at zero)
-;   SONG_SCALED whether the gains are not both 128: without it, no multiply
+;   SONG_SCALED whether it is not as written: without it, no multiply
 ;   GAIN_DIRTY  the gain changed with the song playing: `irq_music` rewrites
 ;               the volume of every voice
 ;
@@ -1546,14 +1546,13 @@ TRANSITION_SHOW = TRANSITION_ERASE + $01
 ; --- the memorized song -------------------------------------------------------
 ;
 ; `MemorizeBGM` records here
-; which song was playing —its index in `Songs`, or $FF if none— and
+; which song was on —its index in `Songs`, or $FF for `(OFF)`— and
 ; `PlayMemorizedBGM` plays it again: see `op_memorized_bgm`. Reset leaves it
 ; at $FF.
 ;
-; **It does not travel in the save**, and in RM2k it does (`memorized_bgm`,
-; in the system part). The two commands always go together in the same
-; autorun page —the game's four tutorials, 58 and 162 to 164—, with no menu
-; in between, so there is nowhere to save between one and the other.
+; **It travels in the save**, with its level, `BGM_REMEMBERED`, as RM2k's
+; `memorized_bgm` does: a page may memorize and another, maps later, play it.
+; Until 2026-12-19 it did not, and playing it after a load did nothing.
 .pushseg
 .segment "FARBSS"
 REMEMBERED_SONG: .res 1
