@@ -2255,14 +2255,7 @@ look:
     inx
     bra look
 missing:
-    php
-    sei
-    lda #1
-    sta music_off
-    lda #$FF
-    ldx #SE_KOF
-    jsl f:dsp_pair_l            ; all voices release
-    plp
+    jsl f:music_mute            ; all voices release
     lda temp + 1
     sta f:PKG_EXTRA
     pha

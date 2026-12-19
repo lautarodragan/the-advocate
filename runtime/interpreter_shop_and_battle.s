@@ -300,7 +300,7 @@ in_battle:
     jsl f:bgm_level_battle_in   ; the map's level, kept; the battle's song in A
     pha
     ldx #BA_PACKAGE
-    jsr battle_audio_load
+    jsl f:battle_audio_load
     jsl f:battle_extra_clear
     pla
     jsr battle_bgm
@@ -333,7 +333,7 @@ in_battle:
     ; the map, as in RM2k.
     jsl f:game_over_if_lost
     ldx map_current             ; and the map's audio goes back to the SPC700
-    jsr battle_audio_load
+    jsl f:battle_audio_load
     lda f:BAT_LENGTH + BA_SONG_PREV
     jsl f:bgm_level_battle_out  ; at the level it had
     jsr battle_bgm              ; the map's song, or the silence there was

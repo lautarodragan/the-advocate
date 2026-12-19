@@ -819,3 +819,102 @@ ready:
     plp
     rtl
 .endproc
+
+; --- what of it lives in FAR4 -------------------------------------------------
+;
+; Bank 0's until 2026-12-19, and here for its room: nothing of it is called
+; more than once per song or per battle.
+.pushseg
+.segment "FAR4"
+; C at 1 if song A is the one playing and is not fading out; A is kept. It is
+; the question `Game_System::BgmPlay` asks before touching anything: with the
+; same name and no `FadeOutBGM` in between —its `music_stopping`— the song
+; goes on where it was. One fading **in** goes on too:
+; `bgm_fade` at 2. A `FadeOutBGM` that already reached zero left `music_off`
+; at 1, so that one starts over too, as in RM2k.
+;
+; "Is playing" is not only `music_off` at zero: with an MSU-1 track the
+; SPC700 is silent on purpose and `music_off` is 1. That is why `MSU_PLAYING`
+; is checked first, which is the same thing `op_fade_bgm` does.
+; Whatever the data bank.
+.proc song_playing
+.a8
+.i16
+    pha
+    lda f:bgm_fade
+    cmp #1
+    beq no                      ; it was fading out: it starts over
+    lda f:MSU_PLAYING
+    bne plays
+    lda f:music_off
+    bne no
+plays:
+    lda f:song_current + 1
+    bne no
+    pla
+    cmp f:song_current
+    bne other                   ; C is not the answer when they differ
+    rtl                         ; equal: `cmp` left C at 1
+no:
+    pla
+other:
+    clc
+    rtl
+.endproc
+
+; The SPC700's music, silent: the stream stops and the eight voices release.
+; **The MSU-1's track is not stopped**: who wants that too asks `battle_bgm`
+; for `(OFF)`. Keeps Y.
+.proc music_mute
+.a8
+.i16
+    php
+    sei
+    lda #1
+    sta f:music_off
+    lda #$FF
+    ldx #SE_KOF
+    jsl f:dsp_pair_l            ; all eight voices release
+    plp
+    rtl
+.endproc
+
+; Audio package X —the battle's on entering, the map's on leaving—, with the
+; music silenced first.
+;
+; Silencing first is not a detail: `package_load` leaves **in place** the
+; samples of the song it says is playing, and those are exactly the ones that
+; have to be evicted to make room for the new package. It is the same thing
+; `song_ensure` does before rebuilding. The SPC700 alone: a track needs no
+; samples, and **it is not stopped**: a battle whose song is the map's lets it
+; go on, as `BgmPlay` does, and stopped for the load it would start over,
+; into the battle and back.
+;
+; The index comes in **X and 16 bits wide**, not in A: the battle package goes
+; after the maps' ones, so with all 328 of the whole game it does not fit in a
+; byte —and neither does `map_current`, which is what is passed on leaving—.
+;
+; With `BA_PACKAGE` at $FFFF —a ROM with no battles— there is nothing to load;
+; it cannot happen, because this is reached from `op_battle`, but the opcode
+; exists in every ROM's bytecode.
+;
+; With the data bank at 0: `package_load_done` reads low RAM with it.
+.proc battle_audio_load
+.a8
+.i16
+    cpx #$FFFF
+    beq ready
+    phx
+    jsl music_mute              ; silence, so nothing stays pinned
+    plx
+    rep #$20
+.a16
+    txa
+    sta f:PKG_MAP
+    sep #$20
+.a8
+    jsl f:package_load_done_l
+ready:
+    rtl
+.endproc
+.popseg
