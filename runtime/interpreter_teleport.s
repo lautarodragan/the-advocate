@@ -9,6 +9,10 @@
 ; with `jmp run_code::other` or ends the frame with `rts`.
 
 .proc op_teleport
+    jsr scene_waits::box        ; a parallel's, with a box up
+    beq goes
+    rts
+goes:
 .ifdef TELEPORT_FACING
     ; A `Teleport` that keeps the facing writes so, and does not leave the
     ; byte as it finds it: a jump replaces the one pending in the frame,
@@ -69,6 +73,10 @@ ends_the_frame:
 ; with Y already on the map. It is not turned here but on the black frame the
 ; hero is placed in: see `teleport_face`.
 .proc op_teleport_facing
+    jsr scene_waits::box
+    beq goes
+    rts
+goes:
     lda [code_ptr], y
     iny
     inc a
@@ -118,8 +126,17 @@ op_teleport_facing = page_ends
 ; `MemorizeLocation` and `RecallToLocation`: like `op_heal`, only the entry
 ; point. The body is `remembered_place`, outside bank 0, and it returns with
 ; carry set if there is a transfer to do, with the destination already in
-; `jump_*`: the transfer finishes here, like the one in `op_teleport`.
+; `jump_*`: the transfer finishes here, like the one in `op_teleport`. Only
+; going back waits for a box, as `CommandMemorizeLocation` asks for none: the
+; mode's bit 0 says which of the two it is.
 .proc op_location
+    lda [code_ptr], y
+    lsr a
+    bcc now
+    jsr scene_waits::box
+    beq now
+    rts
+now:
     jsl f:remembered_place
     bcs jump
     jmp run_code::written

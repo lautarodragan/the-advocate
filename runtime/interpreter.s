@@ -89,15 +89,35 @@ written:
 ; shown yet —the pass in the black, `black_pass` in enter_map.s—, with the
 ; cursor put back on it. The handler returns then, and the page goes on from
 ; it on the first tick.
+;
+; And if it is a parallel's and a box is open, whoever's, which is all that
+; `box` asks: RM2k's `if (Game_Message::IsMessageActive()) return false;`, with
+; which every command that opens a scene or leaves the map starts, and by which
+; it is tried again each frame until the box closes. Not the foreground nor a
+; battle's page, which do not run with one open: `events_tick` does not call
+; them. Until 2026-12-19 a parallel's went ahead, and the map changed, or the
+; screen opened, under a box nobody had answered.
 .proc scene_waits
 .a8
 .i16
     lda f:BLACK_PASS
-    beq now
+    bne waits
+box:
+    lda pair_ev
+    cmp #PAIR_BATTLE
+    bcs now                     ; whose Z says nothing
+    lda msg_open
+    ora msg_state
+    ora pick_active
+    beq ready
+waits:
     dey
     sty ev_cur
     cmp #0                      ; `dey` left its own flags
+ready:
+    rts
 now:
+    lda #0
     rts
 .endproc
 
