@@ -40,6 +40,8 @@ STOPS, GOES_ON, GOES_ON_TOO, HELD, WALKER, STARTS, STANDS, DRILLED = range(8)
 DANCERS = range(14)
 HALTED, JOINED = 2740, 2741
 NPC_BYTES = 16
+STEPS = 0x80                        # in a row's +13: `row_steps`
+ROUTE_SLOTS, ROUTE_SLOT_BYTES, NO_EVENT = 12, 32, 0xFF
 MIDDLE, LEFT = 1, 0
 UP, DOWN = 0, 2
 
@@ -55,6 +57,13 @@ def rows(sess):
 def pose(sess, event):
     """The direction and the column it is drawn with."""
     return divmod(rows(sess)[event][12], 3)
+
+
+def slots(sess):
+    """The events that have a route slot."""
+    table = bytes(sess.console.ram(sess.symbol("route_ev") & 0x1FFFF,
+                                   ROUTE_SLOTS * ROUTE_SLOT_BYTES))
+    return set(table[::ROUTE_SLOT_BYTES]) - {NO_EVENT}
 
 
 def drawing(sess, image, event):
@@ -175,3 +184,16 @@ def test_more_than_fit_stop_and_take_a_route(core):
     after, _ = shown(sess, DANCERS)
     assert min(after.values()) >= 3, (
         "who gave its route slot up stopped stepping: %s" % after)
+    # Once more with the slots taken: the page stops and starts who has one
+    # too, and it steps from its slot alone, not from its row as well, which
+    # would ask for two poses on the same frame.
+    pull(sess, "up", HALTED)
+    halted, _ = shown(sess, DANCERS)
+    assert set(halted.values()) == {1}, "someone did not stop: %s" % halted
+    pull(sess, "up", HALTED)
+    again, _ = shown(sess, DANCERS)
+    assert min(again.values()) >= 3, "someone does not dance: %s" % again
+    slotted = slots(sess)
+    by_row = {k for k in DANCERS if rows(sess)[k][13] & STEPS}
+    assert len(slotted) == ROUTE_SLOTS and by_row == set(DANCERS) - slotted, (
+        "with a slot: %s; stepping by their row: %s" % (slotted, by_row))
