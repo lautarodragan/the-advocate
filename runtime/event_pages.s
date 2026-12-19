@@ -574,17 +574,6 @@ next:
 end16:
     sep #$20
 .a8
-    ; And after a battle or a big picture, the poses it took: see `row_owed`.
-rows:
-    jsl f:row_owed
-    bcc no_rows
-    bmi turned
-    jsr upload_npc_pose
-    bra rows
-turned:
-    jsr turn_apply
-    bra rows
-no_rows:
     rts
 .endproc
 
@@ -2898,17 +2887,15 @@ page_by_key: .res 1
 ; `change_graphic` calls `page_shown`. RM2k's `Game_Event::RefreshPage` does nothing
 ; for an event whose page did not change, so this is nearer to it. Neither does
 ; it after a battle or a big picture, whose poses go up again by the rows and
-; not by the pages: `row_owed`.
+; not by the pages, and before the screen comes back: `poses_back` in oam.s.
 .pushseg
 .segment "FARBSS"
 applied_page: .res EV_MAX * 2
 ; What `row_owed` is at: 0 nothing, 1 from `npc_poses_forget` until it starts,
-; 2 while it goes over the rows, and 3 if the queue had no room and the next
-; frame goes on.
+; 2 while it goes over the rows.
 rows_owed: .res 1
-; The row it looks at next, in bytes, and the pose of the one before.
+; The row it looks at next, in bytes.
 rows_next: .res 2
-rows_pose: .res 1
 ; In a row's +12, its pose, and not in VRAM: a battle or a big picture took it.
 POSE_OWED = $80
 .popseg
@@ -3515,7 +3502,7 @@ no_page:
 .endproc
 
 ; The next pose that a battle or a big picture took from the sprites, for
-; `apply_pages` to upload. C=1 with the row in `npc_row` and Y and its pose in
+; `poses_back` to upload. C=1 with the row in `npc_row` and Y and its pose in
 ; A, or, with N, the still row that has turned to the hero, for `turn_apply`;
 ; C=0 when there is none left.
 ;
@@ -3533,21 +3520,20 @@ no_page:
 ; clothes, or came back at all if the route had undressed it; and a row whose
 ; pages the refresh does not look at was left with the bank's: who turned to
 ; the hero to start the battle had somebody else's drawing until its page
-; ended.
-;
-; The queue may have no room for all: the one that did not go up is marked
-; again, and waits with the rest for the next frame, which refreshes too. X is
-; lost.
+; ended. X is lost.
 .proc row_owed
 .a8
 .i16
     lda f:rows_owed
-    beq none                    ; almost every refresh
-    cmp #2
-    beq going_on
+    lsr a
+    beq first                   ; 1: 2 is what is left of it from here on
+    rep #$20
+.a16
+    bra seek
+first:
+.a8
     lda #2
-    sta f:rows_owed             ; keeps C: whether it was 3
-    bcs seek
+    sta f:rows_owed
     rep #$20
 .a16
     lda #$0000
@@ -3556,51 +3542,19 @@ no_page:
 .a8
     lda f:TURN_EV
     cmp #$FF
-    beq seek
+    beq rows
     jsl f:event_npc_far
     cpy #$FFFF
-    beq seek
+    beq rows
     lda npc_buf + 9, y
     cmp #NPC_STILL
-    bne seek                    ; it walks: below, with the rest
+    bne rows                    ; it walks: below, with the rest
     sec
     lda #$FF
     rtl
-going_on:
-    ; The last one, if it did not go up. There is none after the turned one,
-    ; and `turn_apply` gives the turn up by itself.
+rows:
     rep #$20
-.a16
-    lda f:rows_next
-    beq seek16
-    tay
-    sep #$20
-.a8
-    lda npc_buf + 12 - NPC_STRIDE, y
-    cmp #$FF
-    bne seek
-    lda f:rows_pose
-    ora #POSE_OWED
-    sta npc_buf + 12 - NPC_STRIDE, y
-    rep #$20
-.a16
-    tya
-    sec
-    sbc #NPC_STRIDE
-    sta f:rows_next
-    sep #$20
-.a8
-    lda #3
-    sta f:rows_owed
-    sta refresh_frame
-none:
-    clc
-    rtl
-seek16:
-    sep #$20
-.a8
 seek:
-    rep #$20
 .a16
     lda f:rows_next
     tay
@@ -3611,18 +3565,17 @@ seek:
     sep #$20
 .a8
     lda npc_buf + 12, y
-    bpl seek                    ; nobody took its pose
+    bpl rows                    ; nobody took its pose
     cmp #$FF
-    beq seek                    ; or somebody is asking for another
+    beq rows                    ; or somebody is asking for another
     lda npc_buf + 14, y
-    beq seek                    ; hidden: what shows it uploads one
+    beq rows                    ; hidden: what shows it uploads one
     lda npc_buf + 13, y
-    bmi seek                    ; it steps in place
+    bmi rows                    ; it steps in place
     sty npc_row
     sec
     lda npc_buf + 12, y
     and #<~POSE_OWED
-    sta f:rows_pose
     rtl
 over:
 .a16

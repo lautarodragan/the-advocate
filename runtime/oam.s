@@ -171,9 +171,28 @@ no_claim:
 ; of them —cache_slots.s, bit 7 of `SHARE_N`— the rows whose pose is not up
 ; are left out of the OAM, so the queue is uploaded now and the OAM built
 ; again until nobody is missing. Every other map builds it once, as always.
+;
+; And after a battle or a big picture, the poses it took go first: see
+; `poses_back`.
+;
+; Not under another big picture, whose the sprites' VRAM is: nobody is drawn, and
+; the one that takes it down brings the poses.
 .proc build_oam_settled
 .a8
 .i16
+    lda f:BIG_FLAGS
+    lsr a                       ; BIG_ON
+    bcc the_map
+    jmp build_oam
+the_map:
+    lda f:rows_owed
+    beq settle
+    jsr poses_back
+    lda f:SHARE_N
+    bpl again
+    jsl f:cache_kept            ; the slots are whose they were
+    bra again
+settle:
     lda f:SHARE_N
     bpl again
     jsl f:cache_settle + FAST   ; every slot can be taken: see there
@@ -190,16 +209,103 @@ queued:
     lda vq_n
     beq ready
 drain:
-    lda #VQ_PER_FRAME
-    sta vq_cap
-    ; With the screen off every pose fits wherever the beam is: without
-    ; this `vram_drain` would ask the clock, find it on the screen's lines,
-    ; upload nothing, and this would loop for ever.
-    inc vb_forced
-    jsl f:vram_drain + FAST
-    stz vb_forced
+    jsr drain_dark
     bra again
 ready:
+    rts
+.endproc
+
+; The main loop's OAM: `build_oam`, unless a big picture went in this tick, or a
+; menu that overwrote the sprites. Then it is a map's first frame: with the
+; poses they took, before the vblank that turns the screen back on.
+.proc build_oam_of_tick
+.a8
+.i16
+    lda f:rows_owed
+    bne build_oam_settled
+    jmp build_oam
+.endproc
+
+; The poses a battle or a big picture took from the sprites' VRAM, all of them,
+; with the screen off: what a cache of slots held —`cache_back`—, each row's
+; —`row_owed`—, and the column of each still one that animates. The bank that came
+; back has the converter's, and until 2026-12-19 the rows asked for theirs
+; through the queue, with the screen already on: five a frame, or fewer, so the
+; map came back with its characters as somebody else, or not there, for as long
+; as that took, and after a battle for the whole way up from black too, where
+; nothing asks.
+;
+; In the tick that brought the map back, at its end: nothing the rest of the tick
+; does to a row is lost, and the screen is still off, because only
+; `flush_video` turns it on. So it waits for nothing that was not waited for
+; already: what it costs is the uploads, two to seven lines each.
+;
+; One at a time: the queue is empty at every step, so none is refused.
+.proc poses_back
+.a8
+.i16
+    lda #$80
+    sta INIDISP                 ; off already: whoever marked the rows did it
+    jsr drain_dark              ; what the tick queued before
+    lda f:SHARE_N
+    bpl rows
+    ; A cache of slots: what each one held. Those a title borrows are past the
+    ; count, and it uploads its own: `lend_reload`.
+    lda f:CACHE_N
+slots:
+    dec a
+    bmi rows
+    pha
+    jsl f:cache_back
+    bcc held_none
+    jsr vram_queue
+    jsr drain_dark
+held_none:
+    pla
+    bra slots
+rows:
+    jsl f:row_owed
+    bcc stills
+    bmi turned
+    jsr upload_npc_pose
+    bra up
+turned:
+    jsr turn_apply
+up:
+    jsr drain_dark
+    bra rows
+stills:
+    ; `still_dirty` says the queue refused one, and `npc_poses_forget` sets it.
+    jsr animate_still
+    jsr drain_dark
+    lda still_dirty
+    bne stills
+    rts
+.endproc
+
+; The upload queue, whole, with the screen off; and what is left of a common
+; events' set of pictures, which goes up a piece a vblank and is not drawn until
+; it is all there: see picture_common.s.
+.proc drain_dark
+.a8
+.i16
+    inc vb_forced               ; every pose fits wherever the beam is: without
+                                ; this `vram_drain` would ask the clock, find it
+                                ; on the screen's lines, upload nothing, and this
+                                ; would loop for ever
+other:
+    lda vq_n
+    ora f:PICC_LEFT
+    ora f:PICC_LEFT + 1
+    beq ready
+    lda #VQ_PER_FRAME
+    sta vq_cap
+    jsl f:vram_drain + FAST
+    bra other
+ready:
+    stz vb_forced
+    lda #VQ_PER_FRAME
+    sta vq_cap                  ; and the vblank to come starts with everything
     rts
 .endproc
 

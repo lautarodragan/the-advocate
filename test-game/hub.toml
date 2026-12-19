@@ -639,6 +639,13 @@ to = [630, 10, 7, 1]
 [[guide.map]]
 label = "Dojo"
 to = [631, 10, 7, 3]
+# Between the Challenger, the Photographer and the Call, both.
+[[guide.map]]
+label = "Courtyard"
+to = [640, 10, 7, 1]
+[[guide.map]]
+label = "Grandstand"
+to = [641, 10, 7, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

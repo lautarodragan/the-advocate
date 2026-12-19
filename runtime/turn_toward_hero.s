@@ -50,12 +50,15 @@ TURN_DIR   = TURN_EV + 8
 PICK_K     = TURN_EV + 9
 PICK_POSE  = TURN_EV + 10
 
-; No turn. On reset and when loading a map: the rows are different ones.
+; No turn, and no pose owed: see `row_owed`. On reset and when loading a map:
+; the rows are different ones.
 .proc turn_clear
 .a8
 .i16
     lda #$FF
     sta f:TURN_EV
+    inc a
+    sta f:rows_owed
     rts
 .endproc
 

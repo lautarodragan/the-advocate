@@ -99,6 +99,14 @@ CACHE_WAS: .res CACHE_WAS_SIZE * CACHE_WAS_MAX
 
 ; From `load_sprite`, after `share_load`: the loaded map's cache, and nobody
 ; holds anything.
+;
+; Unless it is the same map that comes back, after a battle or a big picture
+; —`npc_poses_forget` goes before `load_sprite` there, and has marked
+; `rows_owed`—: then what each slot held stays noted, and `cache_back` uploads
+; it again. So the map comes back with who was on it, and in one pass of
+; `build_oam`: with the slots empty it took one per slot handed to a nearer row
+; —see "who waits"—, twelve more frames of black on The Longing Ribbon's
+; waterfall, forty-three rows for eleven slots.
 .proc cache_load
 .a8
 .i16
@@ -118,6 +126,9 @@ CACHE_WAS: .res CACHE_WAS_SIZE * CACHE_WAS_MAX
     sta f:CACHE_N
     lda #$80
     sta f:SHARE_N               ; `place_npc` asks the cache
+    jsr cache_was_forget
+    lda f:rows_owed
+    bne none                    ; the map that was: what its slots held
     lda #$FF
     ldx #CACHE_MAX - 1
 slots:
@@ -130,14 +141,97 @@ events:
     sta f:CACHE_EV, x
     dex
     bpl events
-    jsr cache_was_forget
 none:
     rtl
 .endproc
 
+.pushseg
+.segment "FAR4"
+; What slot A of the cache held before a battle or a big picture took it, from
+; `poses_back`: carry set with its pose in `vq_src` and `vq_dest`, for
+; `vram_queue`, whose queue is empty. Carry clear if it held nothing, or the
+; own pose of an event that has no row. X and Y are lost.
+.proc cache_back
+.a8
+.i16
+    sta f:CACHE_T_SLOT
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda f:CACHE_KEY, x
+    cmp #$FF
+    beq nothing
+    sta f:CACHE_T_KEY
+    bpl still                   ; the key alone says which pose
+    and #$7F
+    sta f:CACHE_T_EV
+    phx
+    jsl f:event_npc_far
+    plx
+    cpy #$FFFF
+    beq gone
+    rep #$20
+.a16
+    tya
+    sta f:CACHE_T_ROW
+    sep #$20
+.a8
+    lda f:CACHE_T_SLOT
+    jsl f:cache_upload + FAST
+    jsl f:cache_took + FAST     ; the pose is up, and its row's: not owed
+    sec
+    rtl
+still:
+    lda f:CACHE_T_SLOT
+    jsl f:cache_upload + FAST
+    sec
+    rtl
+gone:
+    lda #$FF
+    sta f:CACHE_KEY, x
+nothing:
+    clc
+    rtl
+.endproc
+
+; And from `build_oam_settled` right after, instead of `cache_settle`: the
+; slots are whose they were, and not free. With all of them free, a row that
+; waited took one before its own asked for it, and it all had to be settled
+; again, a slot a pass. Who changed places meanwhile is seen all the same: this
+; first pass measures, and one that waits with a slot nobody drew gets another
+; —`cache_settled`—.
+.proc cache_kept
+.a8
+.i16
+    jsl f:cache_waits_forget
+    rep #$20
+.a16
+    lda f:CACHE_N
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    bra test
+each:
+    lda #0
+    sta f:CACHE_AGE, x
+    dec a
+    sta f:CACHE_DIST, x
+test:
+    dex
+    bpl each
+    lda #1
+    sta f:CACHE_MEASURE
+    rtl
+.endproc
+.popseg
+
 ; Every slot free, keeping what it holds: from `build_oam_settled`, before a
-; frame that draws the screen anew —entering the map, a teleport within it,
-; coming back from a battle—. What the last frame drew is no reason to keep
+; frame that draws the screen anew —entering the map, a teleport within it—;
+; after a battle or a big picture it is `cache_kept`. What the last frame drew is no reason to keep
 ; a slot from whoever is on screen now, and without this the settled frame
 ; ended with some rows waiting: everything drawn just before the teleport
 ; was too recent to be taken.
@@ -550,6 +644,8 @@ drawn:
     rtl
 
 upload:
+::cache_upload:                 ; and `cache_back`, with slot A, its key in
+                                ; `CACHE_T_KEY` and its row in `CACHE_T_ROW`
     ; Where it goes: the slot's tile times sixteen words from the sprites'
     ; base, which is the map's.
     jsr cache_a_to_x
@@ -1243,7 +1339,27 @@ forget:
 .i16
     lda f:CACHE_RES_SLOT
     cmp #$FF
+    bne more
+    ; Or if someone waited —it goes on measuring— with a slot nobody drew in
+    ; the pass, which it can take in the next: only after `cache_kept`.
+    lda f:CACHE_MEASURE
     beq none
+    rep #$20
+.a16
+    lda f:CACHE_N
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    bra test
+each:
+    lda f:CACHE_AGE, x
+    bne more
+test:
+    dex
+    bpl each
+    bra none
+more:
     lda f:CACHE_SETTLE_N
     inc a
     sta f:CACHE_SETTLE_N

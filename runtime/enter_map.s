@@ -430,8 +430,8 @@ tint_later:
     lda #$80
     sta INIDISP                 ; what follows writes VRAM by DMA
     jsl f:scene_cgram_restore   ; the palettes the battlers took
+    jsr npc_poses_forget        ; before: see `cache_load`
     jsr load_sprite             ; the pose bank, the object palette and OBSEL
-    jsr npc_poses_forget
     jsr load_window
     ; The grid, which the battle overwrote: its half of bank $7E holds the
     ; troop's battlers —`SCN_BATTLERS`—, and in the middle of bank $7F is
