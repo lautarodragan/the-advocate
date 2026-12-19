@@ -20,6 +20,11 @@
 [guide]
 x = 7
 y = 10
+# The maps a step from one the guide goes to, and which: the meadow's bytecode
+# has no room behind its grid for an entry more —past that it runs from the
+# cartridge, and then no page is carried from it, which
+# `tests/test_panorama_swap.py` looks at—.
+beyond = { 451 = 450 }
 
 [[guide.map]]
 label = "Garden"
@@ -496,14 +501,11 @@ to = [383, 10, 7, 3]
 [[guide.map]]
 label = "Stand"
 to = [384, 10, 7, 3]
-# Pictures that go with the map, moved while the camera pans, and a piece of
-# wall with a hole over a figure that walks: each one's event runs on arrival.
+# Pictures that go with the map, moved while the camera pans: its event runs on
+# arrival. The casement, map 451, is a step down from there: see `beyond`.
 [[guide.map]]
 label = "Drift"
 to = [450, 12, 10, 3]
-[[guide.map]]
-label = "Casement"
-to = [451, 10, 13, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

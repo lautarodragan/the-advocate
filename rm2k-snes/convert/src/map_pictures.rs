@@ -378,15 +378,16 @@ struct Shown {
 
 impl Shown {
     /// The key the scan would answer for it, as [`crate::pictures`] reads
-    /// one: its file, where its `ShowPicture` puts it, and how.
-    fn key(&self) -> crate::pictures::Key {
+    /// one: its file, where its `ShowPicture` puts it, and how; and whether it
+    /// goes `with_map`, unscaled.
+    fn key(&self, with_map: bool) -> crate::pictures::Key {
         crate::pictures::Key::from(rm2k_snes_events::registry::PictureKey {
             number: self.number,
             name: self.name.clone(),
             at: Some(self.screen),
             zoom: self.zoom,
             transparent_color: self.transparent_color,
-            map_fixed: self.on_map,
+            map_fixed: with_map,
             ..Default::default()
         })
     }
@@ -830,7 +831,12 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
     // Every show the rule takes, a scene's or not, to see at the end which
     // of them the map has.
     let mut taken: Vec<Taken> = Vec::new();
-    for s in shown(maps) {
+    let every = shown(maps);
+    // The numbers some card is shown under, and the names the rule takes
+    // under each number.
+    let mut card_numbers: BTreeSet<(i32, i32)> = BTreeSet::new();
+    let mut names: BTreeMap<(i32, i32), BTreeSet<String>> = BTreeMap::new();
+    for s in &every {
         let lower = s.name.to_lowercase();
         if !files.contains_key(&lower) {
             let found = match crate::pictures::path_of(game_dir, &s.name) {
@@ -839,15 +845,43 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
             };
             files.insert(lower.clone(), found);
         }
+        let (Some((path, file)), Some(&size)) = (&files[&lower], sizes.get(&s.seen)) else {
+            continue;
+        };
+        let at = (s.seen, s.number);
+        if placed(s, file, size).is_ok() {
+            names.entry(at).or_default().insert(lower);
+        } else if !s.fixed
+            && (file.size.0 > SMALL.0 || file.size.1 > SMALL.1)
+            && !crate::pictures::draws_little(path, &s.key(false))?
+        {
+            cards.insert(s.seen);
+            card_numbers.insert(at);
+        }
+    }
+    for s in every {
+        let lower = s.name.to_lowercase();
+        // **One more card**: the only drawing of its number that stays still,
+        // where the others come as cards. The last of Desert Nightmare's
+        // credits, map 185, fades in at its place after six that scroll past;
+        // drawn into the map, its "End" was there from the first.
+        let at = (s.seen, s.number);
+        let one_more = !s.fixed
+            && s.transparency <= 0
+            && card_numbers.contains(&at)
+            && names.get(&at).is_some_and(|n| n.len() == 1);
         let place = match (&files[&lower], sizes.get(&s.seen)) {
             (Some((path, file)), Some(&size)) => match placed(&s, file, size) {
+                Ok(_) if one_more => None,
                 Ok(p) => Some((path.clone(), p)),
                 Err(why) => {
                     // One that draws little goes in the objects whatever the
                     // size of its file, over the map, or is left out: it
                     // hides nothing. See `sparse` in `crate::pictures`.
                     let why = match why {
-                        Some(why) if !crate::pictures::draws_little(path, &s.key())? => Some(why),
+                        Some(why) if !crate::pictures::draws_little(path, &s.key(s.on_map))? => {
+                            Some(why)
+                        }
                         _ => None,
                     };
                     if let Some(why) = why {
@@ -865,12 +899,6 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
             },
             _ => None,
         };
-        if let (None, false, Some((path, file))) = (&place, s.fixed, &files[&lower]) {
-            let big = file.size.0 > SMALL.0 || file.size.1 > SMALL.1;
-            if big && !crate::pictures::draws_little(path, &s.key())? {
-                cards.insert(s.seen);
-            }
-        }
         if place.is_none() {
             not_taken.insert((s.seen, s.number));
         }
@@ -881,8 +909,9 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
             // and have fifteen. Nor one they would draw whole, because it
             // lets less than a quarter through: a dark at 90 % that shows
             // the room's shapes would hide them, Desert Nightmare's map 26.
+            let with_map = s.fixed || s.on_map && !cards.contains(&s.seen);
             let small = s.from == s.seen
-                && crate::pictures::draws_little(path, &s.key())?
+                && crate::pictures::draws_little(path, &s.key(with_map))?
                 && (s.transparency <= 0
                     || s.transparency >= HALF_SEEN
                         && files[&lower].as_ref().is_some_and(|f| f.1.flat));
@@ -1155,7 +1184,7 @@ pub fn still(
             (stays, s.centre, crate::pictures::path_of(game_dir, &s.name))
         {
             let (w, h) = read_file(&path)?.size;
-            if w <= SMALL.0 && h <= SMALL.1 || crate::pictures::draws_little(&path, &s.key())? {
+            if w <= SMALL.0 && h <= SMALL.1 || crate::pictures::draws_little(&path, &s.key(true))? {
                 this = Some(OnMap {
                     number: s.number,
                     name: s.name.clone(),

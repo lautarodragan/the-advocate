@@ -51,6 +51,22 @@
           "event_commands": []
         }
       ]
+    },
+    {
+      "id": 2,
+      "name": "Way",
+      "x": 12,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "touched",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Teleport", "parameters": [451, 10, 13, 3]}
+          ]
+        }
+      ]
     }
   ]
 }
