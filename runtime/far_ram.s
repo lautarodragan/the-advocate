@@ -417,7 +417,7 @@ MED_R:        .res 2            ; word: the remainder
 ; them by number; the battle, which reads them since 2026-09-26, by name.
 MED_KO_ONLY   = $01             ; only on a fallen one
 MED_RAISES    = $02             ; removes the dead state: revives the fallen one
-MED_PARTY     = $04             ; `entire_party`: on everyone, from the menu
+MED_PARTY     = $04             ; `entire_party`: on everyone
 MED_MATERIAL  = $08             ; a material: it raises parameters, see `FAR_GROWTH`
 
 ; --- what the materials added: its state in far RAM ---------------------------

@@ -30,6 +30,9 @@
 .pushseg
 .segment "BATTLETOP"
 ba_item_cast: .res BA_PARTY_MAX
+; Who the item in use goes on next, one for the whole party, counting from the
+; first; 0 if it goes on nobody else. See `ba_item_others`.
+ba_item_next: .res 1
 .popseg
 
 ; The list: one `k` per word in `BA_ITEM_LIST` and how many in `BA_ITEM_N`. It
@@ -457,8 +460,11 @@ if:
 ;
 ; * standing and `ko_only`: nothing, `SetIsSuccess` with no effect;
 ; * standing: the heal from `ba_item_heal` and the SP from `ba_item_sp`;
-; * fallen and the item does not remove death: nothing, because
-;   `ApplyHpEffect` does not touch a dead actor;
+; * the item's `actor_set` leaves it out: nothing, as the one before —only
+;   one for the whole party gets here with it, see `ba_item_usable_on`—;
+; * fallen and the item does not remove death: no HP, because `ApplyHpEffect`
+;   does not touch a dead actor, but the SP, because `ApplySpEffect` does not
+;   ask;
 ; * fallen and it removes it: the `SetHp(1)` of `RemoveStates` and then the
 ;   `ChangeHp(hp - 1)` of `ApplyStateEffect`, that is `max(1, heal)` with the
 ;   heal capped against the whole maximum, and the SP. It is the same thing
@@ -501,6 +507,12 @@ if:
     sta BA_S2                   ; its flags
     lda BA_MTGT
     jsr ba_x
+    lda BA_ONE + BA_NUMBER, x
+    ldx BA_MITEM
+    jsr ba_item_actor_can
+    beq none
+    lda BA_MTGT
+    jsr ba_x
     rep #$20
 .a16
     lda BA_ONE + BA_HP, x
@@ -531,13 +543,18 @@ none:
     rts                         ; it takes no effect: no condition goes either
 fallen:
 .a8
-    lda BA_S2
-    and #MED_RAISES
-    beq none
     ldx BA_MITEM
     jsr ba_item_heal            ; with zero HP, the cap is the whole maximum
 .a16
-    cmp #0
+    tay
+    sep #$20
+.a8
+    lda BA_S2
+    and #MED_RAISES
+    beq stays_down
+    rep #$20
+.a16
+    tya
     bne raises
     lda #1                      ; the `SetHp(1)`, even if the item heals nothing
 raises:
@@ -550,6 +567,11 @@ raises:
     sta BA_MREVIVED
     lda BA_MTGT
     jsr ba_attr_unshift         ; it gets up without its shifted ranks
+    bra sp
+stays_down:
+    lda BA_S2
+    and #MED_KO_ONLY
+    bne none
 sp:
     jsr ba_item_sp
 .a16
@@ -606,5 +628,72 @@ each:
     bra each
 nothing:
 .a8
+    rts
+.endproc
+
+; The item actor `BA_MWHO` chose, whose turn has come: on `BA_MTGT`, or, one for
+; the whole party, on its first member it shows something of. Leaves the
+; message ready.
+.proc ba_item_start
+.a8
+.i16
+    stz .loword(ba_item_next)
+    lda BA_MWHO
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    tax
+    lda BA_ACC_ITEM, x
+    tax
+    sep #$20
+.a8
+    lda f:item_medicine, x
+    and #MED_PARTY
+    beq one
+    lda #0
+    jmp ba_item_from
+one:
+    jmp ba_item_use
+.endproc
+
+; An item for the whole party, on the members left, once the lines of the one
+; before are shown: `TargetNext` in `ProcessBattleActionFinished`. Z=0 if there
+; is one with something to show, and then the message is ready.
+.proc ba_item_others
+.a8
+.i16
+    lda .loword(ba_item_next)
+    bne ba_item_from
+    rts
+.endproc
+
+; The same from the member in A8 on. **Each one's own lines, in its own
+; messages, and only then the next one's item**, so that the party's window
+; fills as RM2k's does. One it does nothing to has no message: RM2k goes on to
+; the next with no wait, the item's line still up. If it does nothing to
+; anybody, the last one's empty result is the item's line alone, the message
+; RM2k leaves too.
+.proc ba_item_from
+.a8
+.i16
+    cmp BA_NACTORS
+    bcs nobody
+    sta BA_MTGT
+    inc a
+    sta .loword(ba_item_next)
+    jsr ba_item_use
+    lda BA_MHPLINE
+    ora BA_MREVIVED
+    ora BA_MSP                  ; its sixteen bits: any point of either byte
+    ora BA_MSP + 1
+    ora .loword(ba_res_n)
+    bne shows
+    lda .loword(ba_item_next)
+    bra ba_item_from
+nobody:
+    stz .loword(ba_item_next)
+    lda #0
+shows:
     rts
 .endproc
