@@ -26,9 +26,8 @@
 ;
 ; `bgm_level_set` takes the fade-in out of `BGM_ASK_FADE` each time, so a
 ; caller that does not write it gets none. What plays —to put it back
-; later, as the battle does with `BGM_BEFORE_BATTLE`— is `song_current`, or
-; nothing if `music_off` is set and no MSU-1 track plays, and its level
-; `BGM_NOW`. The Game Over and End Game screens play theirs as written,
+; later, as the battle does with `BGM_BEFORE_BATTLE`— is what `song_named`
+; says, and its level `BGM_NOW`. The Game Over and End Game screens play theirs as written,
 ; through `ba_t_bgm`.
 ;
 ; Without MSU-1 the gain scales each music voice's volume, which is
@@ -142,6 +141,21 @@ SYS_SONGS: .res 3 * 7
     sta f:BGM_ASK_FADE
     pla
     plp
+    rtl
+.endproc
+
+; The song to give back later, in A: `song_current`, or $FF for `(OFF)`. It is
+; what RM2k notes before a battle and an inn, and with `MemorizeBGM`: the name
+; of the last song asked for, **even if a `FadeOutBGM` has cut it**, which
+; then comes back from its start. Until 2026-12-19 each of them asked whether
+; anything sounded, and a map whose song had faded out stayed silent after
+; its battle: `test_song_named.py` in the test game. Whatever the data bank.
+.proc song_named
+.a8
+    lda f:song_current + 1
+    bne off                     ; $FF, the only other thing it holds
+    lda f:song_current
+off:
     rtl
 .endproc
 

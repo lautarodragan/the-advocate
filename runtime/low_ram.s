@@ -653,8 +653,15 @@ facing_abs: .res 2
 ; `music` points at, and a stream that ended left that one past its end. The
 ; root's `tests/test_music_off.py` guards it.
 music_off: .res 1
-; Which song is playing, in two bytes with the high one at zero because it is
-; used as an index into the three pointer tables and X is sixteen-bit.
+; Which song RM2k would say it is on, `Game_System`'s `current_music`, in two
+; bytes: an index into the three pointer tables with the high one at zero, or
+; the high one at $FF for `(OFF)`. **It says the name and not whether anything
+; sounds**: a `FadeOutBGM` that reached zero leaves the name there, and a
+; battle, an inn, a `MemorizeBGM` or a save after it give that song back, from
+; its start. Only what RM2k does with `BgmStop` writes the $FF —`battle_bgm`,
+; the end of the inn's, a map that boots silent—, and always after
+; `music_off`: `irq_music` reads it as the index while the stream runs. Who
+; has to note the song asks `song_named`.
 song_current: .res 2
 ; The jump's offset with the sign already extended to sixteen bits, which is
 ; how it is added to the cell.

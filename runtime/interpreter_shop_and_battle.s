@@ -268,31 +268,18 @@ in_battle:
 .i16
     ; The map's song is saved and comes back at the end, which is RM2k's
     ; `before_battle_music` —`Scene_Battle` records it when constructed and
-    ; `Game_Map` restores it on return—. $FF means "nothing was playing", and
-    ; it is a real case: the game's first maps have no music.
+    ; `Game_Map` restores it on return—. $FF is `(OFF)`, and
+    ; it is a real case: the game's first maps have no music. A song that a
+    ; `FadeOutBGM` cut is noted and comes back: see `song_named`.
     ; **With the data bank at 0**, which here is still the bytecode's:
-    ; `music_off` and `song_current` are absolute BSS addresses and without
-    ; this they would be read from the cartridge bank where the page is. It is
-    ; the same trap as the `ba_t_*` bridges on the other side, and it cost
-    ; exactly the same.
+    ; what `battle_audio_load` and `battle_bgm` read are absolute BSS addresses
+    ; and without this they would be read from the cartridge bank where the
+    ; page is. It is the same trap as the `ba_t_*` bridges on the other side,
+    ; and it cost exactly the same.
     phb
     phk
     plb
-    ; **The MSU-1 first.** With a CD track playing, `music_start` leaves the
-    ; SPC700 silent on purpose —`music_off` at 1— and looking only at that
-    ; recorded $FF: at the end of the battle `battle_bgm` silenced the map's
-    ; music instead of restoring it. It is the same question as
-    ; `map_song_mute`, and it is answered the same way.
-    lda f:MSU_PLAYING
-    bne was_playing_before
-    lda music_off
-    bne muted_before
-was_playing_before:
-    lda song_current
-    bra recorded
-muted_before:
-    lda #$FF
-recorded:
+    jsl f:song_named
     sta f:BAT_LENGTH + BA_SONG_PREV
     ; The battle's audio package: its song and its sound effects. It goes apart
     ; from the map's package and not inside it, and that is measured: the battle

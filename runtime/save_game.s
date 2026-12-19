@@ -93,7 +93,7 @@ SRAM_DATA = SRAM_BUILD + BUILD_ID_BYTES
 ; Where the HP land, `FAR_HP`, which the slot screen reads for the leader's:
 ; the sum cut at that line, and the whole one goes on from it, so the two
 ; cannot disagree.
-SAVE_HP = 2 + 2 + 1 + 2 + 2 + 2 + 6 + 3 + 1 + TINT_FADE_BYTES + 5 + 3 + SWITCH_BYTES + FG_SAVED_BYTES + 3 * SYS_SONG_BYTES + 4 + 1 + 2 + 1 + 1 + 1 + 1 + VARIABLES_N * 2 + 1 + ITEMS_N + ITEMS_N + 1 + 1 + ACTORS_N * 10
+SAVE_HP = 2 + 2 + 1 + 2 + 2 + 2 + 6 + 3 + 1 + TINT_FADE_BYTES + 5 + 3 + SWITCH_BYTES + FG_SAVED_BYTES + 3 * SYS_SONG_BYTES + 4 + 2 + 1 + 1 + 1 + 1 + VARIABLES_N * 2 + 1 + ITEMS_N + ITEMS_N + 1 + 1 + ACTORS_N * 10
 SAVE_BYTES = SAVE_HP + ACTORS_N * 2 + ACTORS_N * 2 + ACTORS_N + ACTORS_N * 8 + 4 + SKILL_BYTES + EXP_K * GROWTH_BYTES + 4 + 6 + WINDOW_SAVE_BYTES + NAME_SCREEN * TYPED_BYTES + FACE_ACTORS_N + NAME_SLOTS + EXP_K * 4
 ; Where the party lands inside the saved game: after the position, the
 ; direction, the cell and the map. The slot screen reads it from the SRAM to
@@ -248,34 +248,19 @@ crc16_table:
 .endrepeat
 .popseg
 
-.pushseg
-.segment "BSS"
-; The `music_off` of a saved game: 1 if it was saved with no song playing.
-; `save_game` writes it and `load_game` brings it; `music_boot_done` reads it.
-saved_music_off: .res 1
-.popseg
-
 ; Saves the game. It is what `OP_SAVE` does, that is, the `OpenSaveMenu` of
 ; the Lashe City save point.
 .proc save_game
 .a8
 .i16
-    ; **What gets saved is "is no song playing?", and not `music_off`.** With
-    ; an MSU-1 track playing the SPC700 is silent on purpose and `music_off`
-    ; is 1, so saved as is the game loaded mute: `music_boot_done` reads it as
-    ; "saved without music". It is the same question as `map_song_mute`, and
-    ; so the saved game does not say where it was playing from: on loading it,
-    ; `music_start` picks the track or the SPC700 depending on whether there
-    ; is an MSU-1. In a variable of its own, so `music_off` never says that a
-    ; stream plays when none does: see there. It is caught by
+    ; **What gets saved of the music is `song_current`, and not what sounds**:
+    ; it says neither `music_off`, which is 1 with an MSU-1 track playing, nor
+    ; where it was playing from, so on loading `music_start` picks the track or
+    ; the SPC700 depending on whether there is an MSU-1. It is caught by
     ; `test_the_saved_game_comes_back_with_its_song`.
 .if ::DEBUG_SCREEN
     jsl f:dbg_unforce          ; the game's tint and timer, not the debug
 .endif                          ; screen's: see debug_switches.s
-    lda f:MSU_PLAYING           ; 1 or 0
-    eor #1
-    and music_off
-    sta saved_music_off
     lda #$80                    ; from the WRAM window to the SRAM
     jsr save_copy
 .if ::DEBUG_SCREEN

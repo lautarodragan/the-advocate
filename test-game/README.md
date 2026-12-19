@@ -289,6 +289,9 @@ And the rehearsal, map 150, the kiosk's bare room with a song of its
 own at tempo 130: a conductor asks for it at three others, a page-turner
 starts it over or offers a night, a pest brings a battle, and there is a
 save point.
+And the encore, map 600, the same room with no song of its own: a conductor
+plays a song, fades it out or stops it, a prompter remembers the one that is
+on, and a pest, the prompter's night and a save point give it back.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
