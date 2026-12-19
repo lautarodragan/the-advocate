@@ -208,7 +208,8 @@ route slots, a Bell changes everyone's page and a Pest is a battle to come
 back from. And the detour, another field, whose Order sends four people over
 it and changes their pages on the way, and whose Spur speeds up who walks
 by its page. And the hourglass, whose parallel pages a Cloud and a Curtain take
-away and bring back. And `nobody`, a cartridge of the clearing alone that starts
+away and bring back. And the milestone, where an Order sends five people
+whose new pages lend the route another frequency, facing lock or layer. And `nobody`, a cartridge of the clearing alone that starts
 led by Nobody: a map where nobody is drawn.
 And the vigil, the mill's bare field, where a bell brings six mourners and
 takes them away —one switch, each drawn past its cell, so they go into
@@ -1152,6 +1153,11 @@ cloister, the chapel and the wings, maps 56 to 58, and on `nobody`:
                         a parallel page that goes and comes back starts over,
                         and the menu, a battle and a teleport to the same map
                         do not make it
+    test_page_under_a_route.py
+                        a page that does not walk by itself, coming under a
+                        forced route, brings its frequency, its facing lock
+                        and its layer, and a route sent on the same tick
+                        starts after it
     test_touch_in_front.py
                         a touch page on the hero's layer, triggered with A
                         and by bumping, from the cell in front
