@@ -1,0 +1,30 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Caller",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "event_commands": []
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2560},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlSwitches", "parameters": [0, 2560, 2560, 1]},
+            {"code": "ControlSwitches", "parameters": [0, 1349, 1349, 0]}
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -51,6 +51,7 @@ mod scan;
 mod scene;
 mod screens;
 mod settings;
+mod shared_copies;
 pub mod stage;
 mod stages;
 pub mod start;

@@ -479,6 +479,23 @@ to = [231, 10, 12, 3]
 label = "Belvedere"
 to = [240, 9, 12, 3]
 on = [2200]
+# Five maps alike, that carry the same copy of the Postcard: see
+# `tests/test_shared_copies.py`.
+[[guide.map]]
+label = "Card Rack"
+to = [380, 10, 7, 3]
+[[guide.map]]
+label = "Newsstand"
+to = [381, 10, 7, 3]
+[[guide.map]]
+label = "Booth"
+to = [382, 10, 7, 3]
+[[guide.map]]
+label = "Stall"
+to = [383, 10, 7, 3]
+[[guide.map]]
+label = "Stand"
+to = [384, 10, 7, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -686,6 +703,11 @@ cases = ["faces-everyone", "faces-saved", "actor-face-changed"]
 label = "Names"
 cases = ["name-typed", "name-there-already", "name-of-two", "name-saved",
          "name-in-battle"]
+# The Postcard on a map that carries a copy of it. After the names, for the
+# same reason.
+[[tester.group]]
+label = "Copies"
+cases = ["postcard-rack"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same
