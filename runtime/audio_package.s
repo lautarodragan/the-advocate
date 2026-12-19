@@ -51,9 +51,12 @@ PKG_MAP     = APU_READY + $0E           ; the package's map, in a word since the
 INT_N       = APU_READY + $10           ; how many are occupied, in bytes: two for each
 .pushseg
 .segment "FARBSS"
-PKG_PARTIAL: .res $1           ; 1 if something of the package did not fit: see
+PKG_PARTIAL: .res $1           ; 1 if something of the package did not fit, 2
+                                ; if it all did but the songs an exit or a
+                                ; separate one goes up without: see
+                                ; `song_ensure` and `battle_audio_load`
 .popseg
-                                ; `song_ensure`. What follows is MSU_HAS
+                                ; What follows is MSU_HAS
 .pushseg
 .segment "FARBSS"
 ; The uploads a teleport leaves for its fade's frozen ticks: see
@@ -1887,8 +1890,11 @@ upload:
     jsr extra_separate
     bcc ready
 partial:
-    lda #1
+    lda f:PKG_PARTIAL
+    bne left_out                ; and something did not fit besides
+    lda #2                      ; on purpose: see `battle_audio_load`
     sta f:PKG_PARTIAL
+left_out:
     rts
 ready:
     ; Whole, if nothing was left out and no extra song went first: the same

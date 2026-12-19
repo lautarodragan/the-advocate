@@ -296,6 +296,10 @@ plays a song, fades it out or stops it, a prompter remembers the one that is
 on, and a pest, the prompter's night and a save point give it back. And the side stage, map 601,
 the same room again: a soundman plays a song in the middle, on the left, on
 the left and slower, or on the right.
+And the reprise, map 620, the same room with no song of its own: a conductor
+gives the battle the song he plays, fades it out or ends the game to it, and
+a pest brings the battle. And its backstage, map 621, which plays that song: the
+pest again, and an understudy whose song fills the ARAM beside it.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json

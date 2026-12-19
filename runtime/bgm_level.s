@@ -879,16 +879,26 @@ other:
     rtl
 .endproc
 
-; Audio package X —the battle's on entering, the map's on leaving—, with the
-; music silenced first.
+; Audio package X —the battle's on entering, the map's on leaving—, for song
+; A, which is asked for next: $FF is silence.
 ;
-; Silencing first is not a detail: `package_load` leaves **in place** the
-; samples of the song it says is playing, and those are exactly the ones that
-; have to be evicted to make room for the new package. It is the same thing
-; `song_ensure` does before rebuilding. The SPC700 alone: a track needs no
-; samples, and **it is not stopped**: a battle whose song is the map's lets it
-; go on, as `BgmPlay` does, and stopped for the load it would start over,
-; into the battle and back.
+; **The song that plays is silenced first, unless it is A.** `package_load`
+; leaves in place the samples of the song it says is playing, and those are
+; the ones that have to be evicted to make room for the new package, as in
+; `song_ensure`. But RM2k asks for the battle's song, and for the map's on the
+; way back, with `BgmPlay`, which lets the same name go on; so if it is A it
+; plays through the load, with its samples where they are and the package
+; around them. Until 2026-12-19 it was silenced always, and started over into
+; the battle and back: `test_shared_song.py` in the test game. The Game Over's
+; comes the same way.
+;
+; **If something did not fit around the song, it is silenced and the package
+; loaded again**: the gaps its samples leave may be too small for what would
+; fit without them, and a sound effect is not worth less than a song that
+; goes on. Then it starts over. `PKG_PARTIAL` at 2 is not that: see
+; `package_load_done`.
+;
+; The SPC700 alone: a track needs no samples, and is not stopped here.
 ;
 ; The index comes in **X and 16 bits wide**, not in A: the battle package goes
 ; after the maps' ones, so with all 328 of the whole game it does not fit in a
@@ -904,9 +914,14 @@ other:
 .i16
     cpx #$FFFF
     beq ready
+    jsl song_playing
+    bcs load                    ; it goes on
+silenced:
     phx
     jsl music_mute              ; silence, so nothing stays pinned
     plx
+load:
+    phx
     rep #$20
 .a16
     txa
@@ -914,6 +929,12 @@ other:
     sep #$20
 .a8
     jsl f:package_load_done_l
+    plx
+    lda f:PKG_PARTIAL
+    cmp #1
+    bne ready                   ; nothing was left out
+    lda f:music_off
+    beq silenced                ; around the song: again without it
 ready:
     rtl
 .endproc

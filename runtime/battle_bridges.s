@@ -118,8 +118,8 @@ ba_t_play:
 ba_t_victory_bgm:
     jsl f:bgm_level_victory
     bra ba_t_play
-; And the audio package in X, which is `battle_audio_load`: the Game Over
-; screen uses it, which uploads its own. See runtime/game_over.s.
+; And the audio package in X for the song in A, which is
+; `battle_audio_load`: the Game Over screen uses it, which uploads its own. See runtime/game_over.s.
 ba_t_audio:
     phb
     phk

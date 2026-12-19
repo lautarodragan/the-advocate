@@ -612,6 +612,12 @@ to = [600, 10, 9, 3]
 [[guide.map]]
 label = "Side stage"
 to = [601, 10, 9, 3]
+[[guide.map]]
+label = "Reprise"
+to = [620, 10, 9, 3]
+[[guide.map]]
+label = "Backstage"
+to = [621, 10, 9, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
