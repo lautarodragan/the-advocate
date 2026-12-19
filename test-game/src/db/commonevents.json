@@ -883,5 +883,14 @@
       {"code": "MessageOptions", "parameters": [0, 2, 1, 0]},
       {"code": "ErasePicture", "parameters": [10]}
     ]
+  },
+  {
+    "id": 610,
+    "name": "Trapdoor opens",
+    "trigger": "call",
+    "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 3067, 3067, 0, 0, 1, 0]},
+      {"code": "ControlVars", "parameters": [0, 3068, 3068, 1, 0, 1, 0]}
+    ]
   }
 ]

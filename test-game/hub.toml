@@ -567,6 +567,10 @@ to = [550, 10, 7, 1]
 [[guide.map]]
 label = "Turnstile"
 to = [551, 10, 7, 1]
+# Beside the Order.
+[[guide.map]]
+label = "Trapdoor"
+to = [552, 10, 7, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
