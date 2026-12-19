@@ -1736,8 +1736,8 @@ no_has:
     rts
 .endproc
 
-; Slot X, fresh, for the event in `rp_ev`, whose page's route the caller
-; loads. Keeps X.
+; Slot X, fresh, for the event in `rp_ev`, whose page, already read, has a
+; route the caller loads. It goes at the page's speed. Keeps X.
 .proc take_slot
 .a8
 .i16
@@ -1756,6 +1756,9 @@ no_has:
     stz route_ev + 11, x
     stz route_ev + 22, x
     stz route_ev + 23, x
+    lda pg_speed
+    and #$07
+    sta route_ev + 17, x
     rts
 .endproc
 
@@ -1765,8 +1768,8 @@ no_has:
 .a8
 .i16
     jsr release_slot
-    jsr take_slot
     jsr read_page               ; keeps X
+    jsr take_slot
     phx
     lda rp_ev
     jsr turn_per_route          ; as when its page came: see `apply_pages`
@@ -2879,7 +2882,7 @@ same:
 .endproc
 
 ; The page just read, with a route of its own, into slot X: its route and what
-; it walks it with to +24 to +29, where `resume_page` takes it from, its flags
+; it walks it with to +24 to +28, where `resume_page` takes it from, its flags
 ; and its layer. C=0 if it has to start now; C=1 if a forced route walks, which
 ; goes on. Keeps X.
 ;
@@ -2887,7 +2890,7 @@ same:
 ; ends, and then the page's walks. Until 2026-12-19 the page's was written over
 ; it, and the `ProceedWithMovement` that waited for it went on early. What the
 ; page does bring at once is its animation type and its frequency; the speed is
-; `page_applied`'s. But a route that has given no command yet was forced on this
+; `page_applied`'s, or `take_slot`'s. But a route that has given no command yet was forced on this
 ; same tick, which the refresh comes a tick after: if its page turned the
 ; switch on before, as a scene does, RM2k had the new page first, and the
 ; frequency is the route's.
@@ -2908,9 +2911,6 @@ PAGE_CAME: .res 1               ; `page_applied` found another page than it had
     sta route_ev + 27, x
     lda pg_freq
     sta route_ev + 28, x
-    lda pg_speed
-    and #$07                    ; bits 4 to 7 are the spin's, below
-    sta route_ev + 29, x
     lda pg_layer
     sta route_ev + 31, x        ; its layer, for colliding with the others
     rep #$20

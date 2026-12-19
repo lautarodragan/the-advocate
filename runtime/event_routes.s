@@ -906,7 +906,9 @@ no:
 ; The page's own move route, saved at +24 to +29, into slot X from the start and
 ; with the turn's wait, `SetMaxStopCountForTurn`: its page has just come, or the
 ; move route forced on its event ended. RM2k resumes that one where it was;
-; here it starts over. See `page_into_slot`.
+; here it starts over. Its frequency comes back and its speed does not, as in
+; `CancelMoveRoute`: what the forced one's 28 and 29 did stays until the next
+; page. Until 2026-12-19 the page's came back too. See `page_into_slot`.
 .proc resume_page
 .a8
 .i16
@@ -921,8 +923,6 @@ no:
     stz route_ev + 5, x
     lda route_ev + 28, x
     sta route_ev + 16, x
-    lda route_ev + 29, x
-    sta route_ev + 17, x
     lda route_ev + 18, x
     ora #$01
     sta route_ev + 18, x
