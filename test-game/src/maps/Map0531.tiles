@@ -1,4 +1,4 @@
-# The sundial's two tile layers, the clearing's without its trees. Its parallel pages go
+# The hourglass's two tile layers, the clearing's without its trees. Its parallel pages go
 # away and come back. See `tests/test_parallel_starts_over.py`.
 
 # 20x15, 300 tiles per layer

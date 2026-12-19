@@ -65,16 +65,22 @@ const EQUIPMENT_SLOTS: i64 = rm2k_rules::actor::EQUIPMENT_SLOTS as i64;
 /// the slot was a byte, and Vampires Dawn lost every page that named one of
 /// its variables past the 256th.
 pub const VAR_SLOT_MAX: usize = 0x1FFF;
-/// How many frames a `MovePicture` can last to fit in `OP_PICTURE_MOVE`'s
+/// How many steps a `MovePicture` can have to fit in `OP_PICTURE_MOVE`'s
 /// byte. The two of the "1 year earlier" page —see `compile_picture`— last
-/// 210 and 120.
-const PICTURE_FRAMES_MAX: i64 = 255;
-/// And a big picture's, whose ramp steps every second frame past 255: see
-/// `big_move` in the runtime's `big_picture.s`. A longer one is done in
-/// this many frames, arriving early —its wait is still the page's—:
-/// Vampires Dawn's portraits slide in for five seconds, 300 frames, and
-/// until 2026-12-07 a big picture's move past 255 was left out whole.
-const BIG_FRAMES_MAX: i64 = 2 * PICTURE_FRAMES_MAX;
+/// 210 and 120 frames, a step each.
+const PICTURE_STEPS_MAX: i64 = 255;
+/// And how many frames it can last: past 255 its ramp steps every second one,
+/// [`PICTURE_SLOW`]. Vampires Dawn's map 88 fades its sentences in for five
+/// seconds, 300 frames; until 2026-12-19 a small picture's move past 255 was
+/// left out whole, and one shown transparent never appeared. One past this is
+/// still left out, and said.
+const PICTURE_FRAMES_MAX: i64 = 2 * PICTURE_STEPS_MAX;
+/// And a big picture's, whose ramp steps the same way: see `big_move` in the
+/// runtime's `big_picture.s`. A longer one is done in this many frames,
+/// arriving early —its wait is still the page's—: Vampires Dawn's portraits
+/// slide in for five seconds, 300 frames, and until 2026-12-07 a big
+/// picture's move past 255 was left out whole.
+const BIG_FRAMES_MAX: i64 = 2 * PICTURE_STEPS_MAX;
 
 /// `OP_PANORAMA`'s picture that keeps the one there is: `PANO_KEEP_IMAGE`
 /// in `pano.s`.
@@ -4184,6 +4190,9 @@ pub const PICTURE_MAP_FIXED: u8 = 0x02;
 pub const PICTURE_SCREEN: u8 = 0x04;
 /// `OP_PICTURE_MOVE`'s `mode`: the centre goes to its x and y.
 pub const PICTURE_MOVES: u8 = 0x80;
+/// And its ramp steps every second frame: `frames` are the steps, half of what
+/// it lasts. See [`PICTURE_FRAMES_MAX`].
+pub const PICTURE_SLOW: u8 = 0x40;
 
 /// Whether the parameters of a `ShowPicture` or a `MovePicture` fall within
 /// what the console's pictures know how to do: no rotation nor waves, the
@@ -4266,8 +4275,9 @@ pub fn picture_key(cmd: &Command) -> Option<PictureKey> {
 ///                   the image up in the slot, centred at (x, y) of RM2k's
 ///                   screen —or of two variables—, with that tone.
 /// OP_PICTURE_MOVE   slot, the tone and transparency it goes to in how
-///                   many frames (byte), the mode and where its centre goes,
-///                   as OP_PICTURE's. It does not cut the frame: if the
+///                   many frames (byte; every second one with PICTURE_SLOW
+///                   in the mode), the mode and where its centre goes, as
+///                   OP_PICTURE's. It does not cut the frame: if the
 ///                   page waits, an OP_DELAY goes after it, as with
 ///                   `FlashScreen` and the shake.
 /// OP_PICTURE_ERASE  slot: takes it down.
@@ -4492,8 +4502,12 @@ pub fn compile_picture(
     }
     let mut out = vec![OP_PICTURE_MOVE, slot];
     out.extend(tone);
-    out.push(frames as u8);
-    out.push(mode);
+    // A tenth is six frames, so half of them is exact.
+    if frames > PICTURE_STEPS_MAX {
+        out.extend([(frames / 2) as u8, mode | PICTURE_SLOW]);
+    } else {
+        out.extend([frames as u8, mode]);
+    }
     out.extend(x.to_le_bytes());
     out.extend(y.to_le_bytes());
     // `options.wait`: the page waits as long as it lasts, like `FlashScreen`.
@@ -14649,6 +14663,20 @@ mod tests {
                 OP_DONE
             ]
         );
+        // Past a byte of frames it steps every second one: half the steps. And
+        // past a byte of those it is left out.
+        let long = |tenths| {
+            with_pictures(
+                &table,
+                &Indices::default(),
+                &[moving(3, (100, 175), 100, 50, tenths, false)],
+            )
+        };
+        assert_eq!(long(42)[6..8], [252, 0]);
+        assert_eq!(long(43)[6..8], [129, PICTURE_SLOW]);
+        assert_eq!(long(50)[6..8], [150, PICTURE_SLOW]);
+        assert_eq!(long(85)[6..8], [255, PICTURE_SLOW]);
+        assert_eq!(long(86), [OP_DONE]);
         // At another zoom it does not: the console does not zoom small
         // pictures.
         let zooms = moving(3, (100, 175), 50, 0, 10, false);

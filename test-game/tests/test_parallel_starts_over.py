@@ -6,7 +6,7 @@ page starts again from its first command. Until 2026-12-19 the console did it
 only if the event ran another parallel page in between, and otherwise went on
 from the middle of the wait it had left.
 
-The sundial, map 531. Three events with a parallel page each, that waits a
+The hourglass, map 531. Three events with a parallel page each, that waits a
 second, counts in one variable, waits another and counts in the next:
 
 * *Noon* has only that page, on 2802, which the Cloud in front of the hero
@@ -25,7 +25,7 @@ leads to the detour, whose way back is beside where it leaves the hero.
 from battle import Fight, until_the_battle
 from play import INSIST, boot, go_to
 
-SUNDIAL, DETOUR = 531, 530
+HOURGLASS, DETOUR = 531, 530
 NOON, DUSK, ALWAYS = 3041, 3043, 3045
 CLOUD, CURTAIN = 2802, 2803
 SECOND = 60
@@ -36,8 +36,8 @@ SLACK = 4
 
 def arrive(core):
     sess = boot(core)
-    go_to(sess, "Sundial")
-    sess.until("control", lambda: sess.map_() == SUNDIAL and sess.has_control(), 600)
+    go_to(sess, "Hourglass")
+    sess.until("control", lambda: sess.map_() == HOURGLASS and sess.has_control(), 600)
     return sess
 
 
@@ -186,6 +186,6 @@ def test_another_map_does(core):
     press_until(sess, "right", lambda: sess.map_() == DETOUR or sess.byte("fade"))
     sess.until("the detour", lambda: sess.map_() == DETOUR and sess.has_control(), 600)
     press_until(sess, "right", lambda: sess.byte("fade"))
-    sess.until("the sundial again", lambda: sess.map_() == SUNDIAL, 600)
+    sess.until("the hourglass again", lambda: sess.map_() == HOURGLASS, 600)
     ticks, counted = next_count(sess, ALWAYS, 600)
     assert counted == 0, "the page went on where the other visit left it"

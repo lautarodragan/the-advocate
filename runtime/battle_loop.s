@@ -545,6 +545,13 @@ no_sp_line:
     sta .loword(ba_res_show)
     jmp ba_show
 no_result:
+    ; An item for the whole party, on the next one: see `ba_item_from`.
+    jsr ba_item_others
+    beq nobody_else
+    lda #BA_MSG_ITEM
+    sta BA_MTYPE
+    jmp ba_show
+nobody_else:
     ; A condition the hit released says so after it, in a message of its own:
     ; `ProcessBattleActionDamage` writes it below the damage. See
     ; `ba_st_by_damage`.
@@ -715,7 +722,7 @@ other_skill:
 uses_item:
     ; An item does not miss and nobody dodges it, so it rolls no dice; and a
     ; dead target **is not retargeted**, which is the opposite of an attack.
-    jsr ba_item_use
+    jsr ba_item_start
     lda #BA_MSG_ITEM
     sta BA_MTYPE
     jsr ba_show

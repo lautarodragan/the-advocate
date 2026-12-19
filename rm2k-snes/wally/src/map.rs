@@ -1145,7 +1145,8 @@ fn stills(
     // Baked draws the panorama under the extension's rows at *their* place,
     // not at the event's cell, which an opaque cell never lets through; but
     // a substitution's rows there would carry the wrong stretch of it, so
-    // a baked map with them keeps its events as objects —see
+    // a baked map with them keeps its events as objects, unless the panorama
+    // is of one colour, which has no wrong stretch —see
     // `convert_ways` in `layers.rs`—. Painted builds no blocks in BG1, and
     // black is a fallback with no panorama to hide.
     use crate::background::panorama::Way;
@@ -1153,7 +1154,9 @@ fn stills(
     let seen = layers.drawn.panorama.is_some() && way != Some(Way::Hidden);
     let over = match way {
         Some(Way::Mode3 | Way::Flattened | Way::Mode1) => true,
-        Some(Way::Baked) => extra.rows.is_empty(),
+        Some(Way::Baked) => {
+            extra.rows.is_empty() || layers.drawn.panorama.as_ref().is_some_and(|p| p.flat())
+        }
         _ => false,
     };
     if !request.posed

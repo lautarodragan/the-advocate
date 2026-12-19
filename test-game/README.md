@@ -94,7 +94,12 @@ gallery's grass again, where a caption grows out of a point and a gondola
 is shown at 300 % over a screen tinted black. And the drift, the same grass,
 where two digits that go with the map are moved while the camera pans; and the
 casement, the mural on one screen under the lantern's night, where somebody
-walks behind a piece of the mural shown over it with a hole. And a common event that shows a box with escapes the console
+walks behind a piece of the mural shown over it with a hole. And the scree, a
+pad of grass among one cell of each of many tiles under a sky of one colour,
+which its event tints; and the canteen, the
+clearing's field, where the arena's team starts a battle hurt and with three
+medicines for the whole party; and the sundial, the same field, where digits
+fade and slide for as long as eight seconds. And a common event that shows a box with escapes the console
 cannot show, which it drops and the build lists, one that changes the
 map's ChipSet, which it drops too, and one with letters outside ASCII,
 which it draws or shows plain. And a case that puts six small pictures
@@ -202,7 +207,7 @@ undress and turn four people, a Call sends eighteen ushers' routes for their
 route slots, a Bell changes everyone's page and a Pest is a battle to come
 back from. And the detour, another field, whose Order sends four people over
 it and changes their pages on the way, and whose Spur speeds up who walks
-by its page. And the sundial, whose parallel pages a Cloud and a Curtain take
+by its page. And the hourglass, whose parallel pages a Cloud and a Curtain take
 away and bring back. And `nobody`, a cartridge of the clearing alone that starts
 led by Nobody: a map where nobody is drawn.
 And the vigil, the mill's bare field, where a bell brings six mourners and

@@ -852,6 +852,84 @@ fn a_still_event_goes_into_the_background_over_a_panorama_that_shows_if_asked() 
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// A panorama that scrolls on its own gets a layer, and one of a single colour
+/// at the console's 15 bits does not: it is the same wherever it moves, so it
+/// is baked into the background, though its layer would have fitted.
+#[test]
+fn a_panorama_of_one_colour_takes_no_layer() {
+    let dir = scratch("flat-panorama");
+    let (dump, pictures) = game(&dir);
+    // Lower tile 5001 and upper tile 10000 draw nothing.
+    let empty = [common_origin(144), common_origin(1)];
+    let tiles = picture_of(480, 256, |x, y| {
+        let (x, y) = (x as i32, y as i32);
+        let within = |o: i32, at: i32| (o..o + 16).contains(&at);
+        if empty.iter().any(|&(ox, oy)| within(ox, x) && within(oy, y)) {
+            [0, 0, 0, 0]
+        } else {
+            [(x / 4 % 7 * 36) as u8, 40, 200, 255]
+        }
+    });
+    write(&pictures.join("ChipSet/tiles.png"), &tiles);
+    let lower: Vec<String> = (0..4)
+        .map(|y| [["  5001", "  5000"][y % 2]; 6].concat())
+        .collect();
+    let upper: Vec<String> = (0..4).map(|_| [" 10000"; 6].concat()).collect();
+    std::fs::write(
+        dump.join("maps/Map0007.tiles"),
+        format!(
+            "# 6x4\n# lower\n{}\n# upper\n{}\n",
+            lower.join("\n"),
+            upper.join("\n")
+        ),
+    )
+    .unwrap();
+    let path = dump.join("maps/Map0007.json");
+    let mut map: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    for (key, value) in [
+        ("parallax_flag", json!(true)),
+        ("parallax_name", json!("pano")),
+        ("parallax_loop_x", json!(true)),
+        ("parallax_auto_loop_x", json!(true)),
+        ("parallax_sx", json!(3)),
+        ("events", json!([])),
+    ] {
+        map[key] = value;
+    }
+    std::fs::write(&path, map.to_string()).unwrap();
+    std::fs::write(dump.join("db/commonevents.json"), "[]").unwrap();
+    let way = |green: fn(usize) -> u8| -> Value {
+        write(
+            &pictures.join("Panorama/pano.png"),
+            &picture_of(320, 240, |x, _| [164, green(x), 0, 255]),
+        );
+        let body = json!({
+            "map": 7, "names": [],
+            "test_event": false, "leaders": [1],
+            "pages": [], "route_graphics": [], "also_walk": [],
+            "timer": null, "rain": false, "picture": null,
+            "battle_animation": false, "singles": [], "palette_weight": {},
+            "dither": "five_of_eight", "substitutions": [], "common_substitutions": [],
+            "layouts": [], "window_colors": 13,
+            "panorama": {"layouts": [[3, 256, 384, 1, 576]], "baked_tiles": 544},
+        });
+        let request = dir.join("request.json");
+        std::fs::write(&request, body.to_string()).unwrap();
+        let out = dir.join("out");
+        let _ = std::fs::remove_dir_all(&out);
+        common::map(&dump, &pictures, &request, &out);
+        let layers: Value =
+            serde_json::from_str(&std::fs::read_to_string(out.join("layers.json")).unwrap())
+                .unwrap();
+        layers["panorama_way"].clone()
+    };
+    assert_eq!(way(|_| 0), json!("baked"));
+    // Two shades that are one at 15 bits.
+    assert_eq!(way(|x| (x % 2) as u8), json!("baked"));
+    assert_eq!(way(|x| (x % 2 * 8) as u8), json!("mode3"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// `baked_events_nudge`: a still event whose poses are drawn a pixel right
 /// and two up of its cell —A Blurred Line's chests, `BLObjs` character 2—
 /// goes into the background moved back into its cell when the request

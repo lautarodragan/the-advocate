@@ -534,13 +534,26 @@ to = [500, 10, 7, 1]
 [[guide.map]]
 label = "Costumes"
 to = [501, 10, 7, 1]
+# A sky of one colour over more tiles than a panorama's layouts leave: its event
+# tints it on arrival, and says a box.
+[[guide.map]]
+label = "Scree"
+to = [520, 20, 15, 3]
+# The team hurt, with the medicines for the whole party, and the Sentry on arrival.
+[[guide.map]]
+label = "Canteen"
+to = [521, 10, 7, 3]
+# Small pictures moved for more than 255 frames, on arrival.
+[[guide.map]]
+label = "Sundial"
+to = [522, 10, 7, 3]
 # Between the Whistle, the Order, the Nudge and the Spur.
 [[guide.map]]
 label = "Detour"
 to = [530, 10, 7, 1]
 # Between the Cloud, the Curtain and the Quarrel.
 [[guide.map]]
-label = "Sundial"
+label = "Hourglass"
 to = [531, 10, 7, 1]
 
 # The tester, the board right below where the hero starts: every case of

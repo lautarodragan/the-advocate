@@ -354,7 +354,10 @@ mode:
 ; The PPU for the map: mode 1 and BG3 if its panorama goes there, and mode 3
 ; back if the one before was. From `ppu_init` —which every return to the map
 ; goes through— and at the end of loading one. A map without a panorama after
-; another without one writes nothing.
+; another without one writes nothing. In `FAR4`: FAR2 is full on the test game's
+; `study`.
+.pushseg
+.segment "FAR4"
 .proc pano_ppu
 .a8
 .i16
@@ -484,6 +487,7 @@ no_paint:
     plp
     rtl
 .endproc
+.popseg
 
 ; Mode 3 for a screen that opens over the map or the title: they all draw in
 ; mode 3, and `back_to_map` puts mode 1 back through `ppu_init`. And no mask on BG1: the
