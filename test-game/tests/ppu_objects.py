@@ -2,8 +2,10 @@
 
 The console draws at most **32 objects** on a line —range over, bit 6 of
 `STAT77`, `$213E`— and fetches at most **34 slivers** of 8 pixels for them
-—time over, bit 7—. What goes past is not drawn: the objects with the
-highest OAM index first, which in this runtime are the ones further back.
+—time over, bit 7—. What goes past is not drawn: past 32 objects, the ones
+with the highest OAM index, which in this runtime are the ones further back;
+but past 34 slivers, the ones **in front**, since the fetch goes from the last
+of those 32 to the first and stops.
 No emulator the suite's goldens use hides that, but it is not something
 the goldens can be asked: what they freeze is what was drawn.
 

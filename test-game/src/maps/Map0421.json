@@ -1,0 +1,32 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Title",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowPicture", "string": "Tapestry", "parameters": [5, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ShowPicture", "string": "Marquee", "parameters": [10, 0, 160, 120, 0, 100, 100, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "MovePicture", "parameters": [10, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 10, 1]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "MovePicture", "parameters": [10, 0, 160, 136, 0, 100, 100, 0, 100, 100, 100, 100, 0, 0, 10, 1]},
+            {"code": "ErasePicture", "parameters": [10]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ErasePicture", "parameters": [5]},
+            {"code": "EraseEvent", "parameters": []}
+          ]
+        }
+      ]
+    }
+  ]
+}
