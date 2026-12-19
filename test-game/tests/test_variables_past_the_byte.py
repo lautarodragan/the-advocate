@@ -5,7 +5,9 @@ not compile until 2026-12-07. See
 `tasks/variables-are-capped-at-256-slots.md` in the tasks repository.
 
 The case `variables-past-the-byte` sets 150 variables, 3500 to 3649, one
-`ControlVars` each —a range does not compile, and the converter gives a
+`ControlVars` each, in common event 505: on the meadow's board they took a
+kilobyte of the 19,968 bytes its bytecode has in WRAM, and it was 18 short
+of them —a range does not compile, and the converter gives a
 slot only to the variables a command or a page names—, so the test game
 names more than 256 and the last ones' slots do not fit in a byte —they
 were one until then—, and reads:

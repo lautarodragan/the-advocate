@@ -205,5 +205,6 @@ def test_two_common_events_with_the_same_pictures_share_a_set(core):
 def test_the_cartridge_carries_the_sets_something_shows(core):
     """The Postcard's, the Snapshot's and the Tag's: not the Locket's,
     common event 460, whose switch only the Locket turns on, item 302, which
-    nothing gives; and the Tag's once. Five, seen red, with neither."""
-    assert Session(core).symbol("PICTURE_SETS") == 3
+    nothing gives; and the Tag's once. Five, seen red, with neither. The
+    fourth is the Ticket's, which is called: see `test_big_pictures.py`."""
+    assert Session(core).symbol("PICTURE_SETS") == 4

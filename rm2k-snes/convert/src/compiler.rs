@@ -177,7 +177,7 @@ pub struct Compiler<'a> {
     /// The automatic common events copied into the maps, and into which:
     /// see [`crate::common_pages`]. None in a cartridge without them.
     pub common_pages: Option<request::CommonPages>,
-    /// The common events whose switch nothing turns on: see
+    /// The common events that wait for a switch and nothing can run: see
     /// [`crate::switches`].
     pub never_run: BTreeSet<i32>,
     /// The pictures the common events without a map can show: the big

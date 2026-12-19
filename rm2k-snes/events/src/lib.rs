@@ -101,8 +101,8 @@ pub struct Request {
     /// see [`with_test_event`]. Empty in a cartridge that has none.
     pub common_pages: Vec<i32>,
     pub common_page_maps: BTreeSet<i32>,
-    /// The automatic and parallel common events whose switch nothing in the
-    /// cartridge turns on: their small pictures are in no set. See
+    /// The automatic and parallel common events nothing in the cartridge
+    /// can run: their small pictures are in no set. See
     /// [`commons::picture_sets`].
     pub never_run: BTreeSet<i32>,
     // What only `compile` reads.
