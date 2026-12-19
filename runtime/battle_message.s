@@ -153,16 +153,18 @@ item:
     ; The second line, the result: RM2k writes one after the other in the
     ; same place —see `ba_item_use`—, and here each is a message. The SP one
     ; goes alone when there is no HP line, and after it when there is.
-    lda BA_MTYPE
-    cmp #BA_MSG_ITEM_SP
-    beq sp_line
-    ; A result of the queue —a special item's skill, or a condition a
-    ; medicine removed—: the HP and SP lines were already shown.
+    ;
+    ; First a result of the queue —a special item's skill, or a condition a
+    ; medicine removed—: the HP and SP lines were already shown, and the type
+    ; is still that of the last one.
     lda .loword(ba_res_show)
     beq own_lines
     jsr ba_mnext
     jmp result
 own_lines:
+    lda BA_MTYPE
+    cmp #BA_MSG_ITEM_SP
+    beq sp_line
     lda BA_MREVIVED
     bne revived
     lda BA_MHPLINE

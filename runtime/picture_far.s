@@ -381,6 +381,37 @@ constant:
     rtl
 .endproc
 
+; From `pic_move`: slot X's ramp steps every second frame if the move in
+; `pic_mode` says PIC_SLOW. After its signs, which clear it. Keeps X.
+.proc pic_pace
+.a8
+.i16
+    lda pic_mode
+    and #PIC_SLOW
+    beq paced
+    lda f:PIC_R_SIGN, x
+    ora #PIC_R_SLOW
+    sta f:PIC_R_SIGN, x
+paced:
+    rtl
+.endproc
+
+; From `pic_tick`: Z=0 if this is a frame slot X's ramp skips. The first of a
+; slow one is, so that its last step falls on the move's last frame. Keeps X.
+.proc pic_skips
+.a8
+.i16
+    lda f:PIC_R_SIGN, x
+    bpl every
+    eor #PIC_R_SKIP
+    sta f:PIC_R_SIGN, x
+    and #PIC_R_SKIP
+    rtl
+every:
+    lda #0
+    rtl
+.endproc
+
 .segment "FAR"
 
 ; Slot X's corner from a centre: `temp` and `temp + 2` are RM2k's x and y,
@@ -874,6 +905,10 @@ pic_rm_y: .res 2
 ; picture that goes with the map goes is `pic_move_with_map`'s; not one with
 ; PIC_SCREEN, whose `ShowPicture` says the screen: see the top.
 ;
+; **One of more than 255 frames comes with PIC_SLOW and half of them**: the ramp
+; steps every second frame, so that its arithmetic stays a byte's, as the big
+; one's does —`big_move_fx`—. See `PICTURE_FRAMES_MAX` in the event compiler.
+;
 ; A `Move` on a slot with nothing shown writes the target to something that
 ; is not drawn: the operands are consumed anyway —the stream has to stay on
 ; the same byte on both sides— and nothing else happens.
@@ -1055,6 +1090,7 @@ walk:
     sta f:PIC_R_SIGN, x
     plx
 placed:
+    jsl f:pic_pace
     lda f:PIC_R_STEPS, x
     bne going
     jsr pic_arrive              ; no frames: it is there already
@@ -1200,6 +1236,8 @@ slot:
 each:
     lda f:PIC_R_STEPS, x
     beq next
+    jsl f:pic_skips
+    bne next
     phx
     jsr pic_ramp_step
     plx
