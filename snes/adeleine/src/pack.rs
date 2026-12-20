@@ -158,6 +158,34 @@ pub fn reduce_colors_by(
     per_palette: usize,
     distance: Distance,
 ) -> Result<Reduced> {
+    reduce_colors_over(counts, tiles, limit, per_palette, distance, None)
+}
+
+/// [`reduce_colors_by`] for tiles that all show the one colour `beneath`
+/// where they draw nothing: the screen's backdrop, behind a layer with
+/// nothing else under it. Every tile has that colour whatever its palette,
+/// so a colour nearer to it than to its palette's becomes it —and the
+/// caller draws nothing there—, what falls on it is not counted as lost
+/// when the palettes are chosen, and none of them spends an entry near it
+/// for nothing.
+///
+/// The tiles do not name `beneath`: its own pixels are holes already. It is
+/// in no palette of the answer, only in the mappings and the merges.
+///
+/// taro's, 2026-12-19: on The Frozen World's bridge every cell had a lilac
+/// for free and the clouds' lilacs one step away went to greens and whites.
+pub fn reduce_colors_over(
+    counts: &[(Color, u64)],
+    tiles: &[Colors],
+    limit: usize,
+    per_palette: usize,
+    distance: Distance,
+    beneath: Option<Color>,
+) -> Result<Reduced> {
+    debug_assert!(
+        beneath.is_none_or(|b| tiles.iter().all(|t| !t.contains(&b))),
+        "a tile names the colour beneath it"
+    );
     let nonempty: Vec<Colors> = tiles.iter().filter(|t| !t.is_empty()).cloned().collect();
     if nonempty.is_empty() {
         return Ok(Reduced {
@@ -222,6 +250,7 @@ pub fn reduce_colors_by(
             per_palette,
             start,
             distance,
+            beneath,
             &mut seen,
         ) else {
             continue;
@@ -229,7 +258,7 @@ pub fn reduce_colors_by(
         let cost: u128 = active
             .iter()
             .zip(&assigned)
-            .map(|(&i, &g)| tile_cost(&weights[i], &palettes[g], distance))
+            .map(|(&i, &g)| tile_cost(&weights[i], &palettes[g], distance, beneath))
             .sum();
         if best.as_ref().is_none_or(|(b, _, _)| cost < *b) {
             best = Some((cost, assigned, palettes));
@@ -265,7 +294,7 @@ pub fn reduce_colors_by(
         };
         let mapping: Vec<Color> = tile
             .iter()
-            .map(|&color| nearest(color, &compact[palette], distance))
+            .map(|&color| nearest(color, &compact[palette], distance, beneath))
             .collect();
         for ((&victim, &target), pixels) in tile.iter().zip(&mapping).zip(weights[i].values()) {
             if victim != target {
@@ -333,6 +362,7 @@ fn refine(
     per_palette: usize,
     start: usize,
     distance: Distance,
+    beneath: Option<Color>,
     seen: &mut BTreeSet<Vec<usize>>,
 ) -> Option<(Vec<usize>, Vec<Colors>)> {
     let mut assigned = initial_groups(tiles, weights, active, groups, start);
@@ -350,6 +380,7 @@ fn refine(
         groups,
         per_palette,
         distance,
+        beneath,
     );
     for _ in 0..12 {
         let mut next: Vec<usize> = active
@@ -358,13 +389,15 @@ fn refine(
                 palettes
                     .iter()
                     .enumerate()
-                    .min_by_key(|(g, palette)| (tile_cost(&weights[i], palette, distance), *g))
+                    .min_by_key(|(g, palette)| {
+                        (tile_cost(&weights[i], palette, distance, beneath), *g)
+                    })
                     .map(|(g, _)| g)
                     .expect("there is at least one palette")
             })
             .collect();
         fill_empty_groups(
-            &mut next, active, tiles, weights, &palettes, groups, distance,
+            &mut next, active, tiles, weights, &palettes, groups, distance, beneath,
         );
         if next == assigned {
             break;
@@ -384,6 +417,7 @@ fn refine(
             groups,
             per_palette,
             distance,
+            beneath,
         );
     }
     seen.extend(path);
@@ -403,6 +437,7 @@ fn relabelled(assigned: &[usize]) -> Vec<usize> {
         .collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn fill_empty_groups(
     assigned: &mut [usize],
     active: &[usize],
@@ -411,6 +446,7 @@ fn fill_empty_groups(
     palettes: &[Colors],
     groups: usize,
     distance: Distance,
+    beneath: Option<Color>,
 ) {
     let mut sizes = vec![0usize; groups];
     for &group in assigned.iter() {
@@ -423,8 +459,14 @@ fn fill_empty_groups(
         let move_at = (0..assigned.len())
             .filter(|&k| sizes[assigned[k]] > 1)
             .max_by(|&a, &b| {
-                let cost =
-                    |k: usize| tile_cost(&weights[active[k]], &palettes[assigned[k]], distance);
+                let cost = |k: usize| {
+                    tile_cost(
+                        &weights[active[k]],
+                        &palettes[assigned[k]],
+                        distance,
+                        beneath,
+                    )
+                };
                 cost(a)
                     .cmp(&cost(b))
                     .then_with(|| tiles[active[b]].cmp(&tiles[active[a]]))
@@ -640,6 +682,7 @@ fn drawn_centres(tiles: &[Colors], active: &[usize], groups: usize, start: usize
     centres
 }
 
+#[allow(clippy::too_many_arguments)]
 fn choose_palettes(
     tiles: &[Colors],
     weights: &[BTreeMap<Color, u64>],
@@ -648,6 +691,7 @@ fn choose_palettes(
     groups: usize,
     per_palette: usize,
     distance: Distance,
+    beneath: Option<Color>,
 ) -> Vec<Colors> {
     (0..groups)
         .map(|group| {
@@ -666,7 +710,7 @@ fn choose_palettes(
                     *totals.entry(color).or_default() += pixels;
                 }
             }
-            select_colors(&candidates, &totals, per_palette, distance)
+            select_colors(&candidates, &totals, per_palette, distance, beneath)
         })
         .collect()
 }
@@ -687,33 +731,33 @@ fn select_colors(
     weights: &BTreeMap<Color, u64>,
     keep: usize,
     distance: Distance,
+    beneath: Option<Color>,
 ) -> Colors {
     let candidates: Vec<Color> = candidates.iter().copied().collect();
     let weighted: Vec<(Color, u64)> = weights
         .iter()
         .map(|(&color, &pixels)| (color, pixels.max(1)))
         .collect();
-    let distances: Vec<Vec<u32>> = candidates
-        .iter()
-        .map(|&candidate| {
-            weighted
-                .iter()
-                .map(|&(color, _)| {
-                    u32::try_from(distance(color, candidate))
-                        .expect("a distance between two colours fits in 32 bits")
-                })
-                .collect()
-        })
-        .collect();
+    let to = |candidate: Color| -> Vec<u32> {
+        weighted
+            .iter()
+            .map(|&(color, _)| {
+                u32::try_from(distance(color, candidate))
+                    .expect("a distance between two colours fits in 32 bits")
+            })
+            .collect()
+    };
+    let distances: Vec<Vec<u32>> = candidates.iter().map(|&c| to(c)).collect();
+    let under = beneath.map_or_else(|| vec![FAR; weighted.len()], to);
     // The cost in u64 when no sum can overflow it, which is any picture a
     // console shows: the sums vectorise in u64 and not in u128.
     let worst = distances.iter().flatten().copied().max().unwrap_or(0);
     let pixels: u128 = weighted.iter().map(|&(_, w)| u128::from(w)).sum();
     let weights: Vec<u64> = weighted.iter().map(|&(_, w)| w).collect();
     let chosen = if pixels * u128::from(worst) <= u128::from(u64::MAX) {
-        best_colors::<u64>(&weights, &distances, keep)
+        best_colors::<u64>(&weights, &distances, &under, keep)
     } else {
-        best_colors::<u128>(&weights, &distances, keep)
+        best_colors::<u128>(&weights, &distances, &under, keep)
     };
     candidates
         .iter()
@@ -749,8 +793,14 @@ impl Cost for u128 {
 const FAR: u32 = u32::MAX;
 
 /// [`select_colors`] over indices: `distances[k][c]` is from candidate `k`
-/// to weighted colour `c`, and the answer is which candidates stay.
-fn best_colors<T: Cost>(weights: &[u64], distances: &[Vec<u32>], keep: usize) -> Vec<bool> {
+/// to weighted colour `c`, `under[c]` from it to the colour every tile has
+/// beneath, [`FAR`] if none, and the answer is which candidates stay.
+fn best_colors<T: Cost>(
+    weights: &[u64],
+    distances: &[Vec<u32>],
+    under: &[u32],
+    keep: usize,
+) -> Vec<bool> {
     let weights: Vec<T> = weights.iter().map(|&w| T::from(w)).collect();
     // The cost of the palette whose distances are `nearest`, plus candidate
     // k. A distance is FAR only to an empty palette, and then `d` is less.
@@ -770,7 +820,7 @@ fn best_colors<T: Cost>(weights: &[u64], distances: &[Vec<u32>], keep: usize) ->
     };
 
     let mut chosen = vec![false; distances.len()];
-    let mut nearest = vec![FAR; weights.len()];
+    let mut nearest = under.to_vec();
     let rounds = keep.min(distances.len());
     if rounds > 0 {
         // Candidates go in colour order, so the first of equal cost wins, as
@@ -847,7 +897,8 @@ fn best_colors<T: Cost>(weights: &[u64], distances: &[Vec<u32>], keep: usize) ->
                     .filter(|&(s, _)| s != slot)
                     .map(|(_, &m)| distances[m][c])
                     .min()
-                    .unwrap_or(FAR);
+                    .unwrap_or(FAR)
+                    .min(under[c]);
                 owned[slot].push((c, others));
             }
         }
@@ -877,7 +928,7 @@ fn best_colors<T: Cost>(weights: &[u64], distances: &[Vec<u32>], keep: usize) ->
             Some((cost, victim, k)) if cost < current => {
                 chosen[victim] = false;
                 chosen[k] = true;
-                nearest = vec![FAR; weights.len()];
+                nearest = under.to_vec();
                 let kept: Vec<usize> = (0..distances.len()).filter(|&m| chosen[m]).collect();
                 for m in kept {
                     take(m, &mut chosen, &mut nearest);
@@ -889,7 +940,12 @@ fn best_colors<T: Cost>(weights: &[u64], distances: &[Vec<u32>], keep: usize) ->
     chosen
 }
 
-fn tile_cost(weights: &BTreeMap<Color, u64>, palette: &Colors, distance: Distance) -> u128 {
+fn tile_cost(
+    weights: &BTreeMap<Color, u64>,
+    palette: &Colors,
+    distance: Distance,
+    beneath: Option<Color>,
+) -> u128 {
     if palette.is_empty() {
         return u128::MAX;
     }
@@ -897,15 +953,18 @@ fn tile_cost(weights: &BTreeMap<Color, u64>, palette: &Colors, distance: Distanc
         .iter()
         .map(|(&color, &pixels)| {
             u128::from(pixels.max(1))
-                * u128::try_from(distance(color, nearest(color, palette, distance))).unwrap_or(0)
+                * u128::try_from(distance(color, nearest(color, palette, distance, beneath)))
+                    .unwrap_or(0)
         })
         .sum()
 }
 
-fn nearest(color: Color, palette: &Colors, distance: Distance) -> Color {
-    *palette
+fn nearest(color: Color, palette: &Colors, distance: Distance, beneath: Option<Color>) -> Color {
+    palette
         .iter()
-        .min_by_key(|&&candidate| (distance(color, candidate), candidate))
+        .copied()
+        .chain(beneath)
+        .min_by_key(|&candidate| (distance(color, candidate), candidate))
         .expect("a used palette is not empty")
 }
 
@@ -924,6 +983,7 @@ mod tests {
         candidates: &Colors,
         weights: &BTreeMap<Color, u64>,
         keep: usize,
+        beneath: Option<Color>,
     ) -> Colors {
         let mut chosen = Colors::new();
         while chosen.len() < keep.min(candidates.len()) {
@@ -933,14 +993,17 @@ mod tests {
                 .min_by_key(|&&candidate| {
                     let mut trial = chosen.clone();
                     trial.insert(candidate);
-                    (tile_cost(weights, &trial, luma_distance), candidate)
+                    (
+                        tile_cost(weights, &trial, luma_distance, beneath),
+                        candidate,
+                    )
                 })
                 .copied()
                 .expect("a candidate remains");
             chosen.insert(next);
         }
         for _ in 0..2 {
-            let current = tile_cost(weights, &chosen, luma_distance);
+            let current = tile_cost(weights, &chosen, luma_distance, beneath);
             let best = chosen
                 .iter()
                 .flat_map(|&victim| {
@@ -954,7 +1017,7 @@ mod tests {
                     trial.remove(&victim);
                     trial.insert(replacement);
                     (
-                        tile_cost(weights, &trial, luma_distance),
+                        tile_cost(weights, &trial, luma_distance, beneath),
                         victim,
                         replacement,
                         trial,
@@ -1027,11 +1090,15 @@ mod tests {
             }
             let candidates: Colors = weights.keys().copied().collect();
             let keep = 1 + dice.roll(16) as usize;
-            assert_eq!(
-                select_colors(&candidates, &weights, keep, luma_distance),
-                select_colors_by_trial(&candidates, &weights, keep),
-                "case {case}: {colours} colours of {levels} levels, keeping {keep}"
-            );
+            let beneath = [0, 0, 0].map(|_: u8| dice.roll(levels) as u8);
+            for beneath in [None, Some(beneath)] {
+                assert_eq!(
+                    select_colors(&candidates, &weights, keep, luma_distance, beneath),
+                    select_colors_by_trial(&candidates, &weights, keep, beneath),
+                    "case {case}: {colours} colours of {levels} levels, keeping {keep}, \
+                     over {beneath:?}"
+                );
+            }
         }
     }
 
@@ -1071,6 +1138,26 @@ mod tests {
         .collect();
         let palettes = try_pack(&tiles, 8, 15).expect("36 colours fit in 8 palettes");
         assert_eq!(palettes.len(), 3, "{palettes:?}");
+    }
+
+    /// What lies beneath every tile is a colour of every tile: what is near
+    /// it becomes it, and no palette spends an entry there.
+    #[test]
+    fn the_colour_beneath_is_every_tiles_for_nothing() {
+        let counts: Vec<(Color, u64)> = [1, 9, 11, 20, 30]
+            .into_iter()
+            .map(|v| (grey(v), 10))
+            .collect();
+        let tile: Colors = counts.iter().map(|&(c, _)| c).collect();
+        let reduce = |beneath| {
+            let tiles = std::slice::from_ref(&tile);
+            reduce_colors_over(&counts, tiles, 1, 3, luma_distance, beneath).unwrap()
+        };
+        let alone = reduce(None);
+        assert!(alone.palettes[0].contains(&grey(9)) || alone.palettes[0].contains(&grey(11)));
+        let over = reduce(Some(grey(10)));
+        assert_eq!(over.palettes, [[1, 20, 30].map(grey).into()]);
+        assert_eq!(over.tiles[0].mapping, [1, 10, 10, 20, 30].map(grey));
     }
 
     #[test]
@@ -1153,7 +1240,7 @@ mod tests {
                 active
                     .iter()
                     .zip(assigned)
-                    .map(|(&i, &g)| tile_cost(&weights[i], &palettes[g], luma_distance))
+                    .map(|(&i, &g)| tile_cost(&weights[i], &palettes[g], luma_distance, None))
                     .sum()
             };
             let (assigned, palettes) = refine(
@@ -1164,6 +1251,7 @@ mod tests {
                 per,
                 0,
                 luma_distance,
+                None,
                 &mut BTreeSet::new(),
             )
             .unwrap();
