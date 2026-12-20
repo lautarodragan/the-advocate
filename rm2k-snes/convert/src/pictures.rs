@@ -1421,6 +1421,90 @@ pub fn screen_on_map(map: &GameMap) -> BTreeSet<(i64, String)> {
     &same - &other
 }
 
+/// Whether the picture of `key` is one **RM2k draws over its map on a map
+/// it never scrolls**, though its `ShowPicture` says the screen: placed by
+/// a constant and with the screen, a file of RM2k's whole screen or more
+/// that draws little over its colour key —[`sparse`]—, on a map of one
+/// screen or less, not looping, where no page shows a picture that covers
+/// the screen —[`screen_covers`]—. The author drew it over the room:
+/// RPG_RT's screen there is the map.
+///
+/// The console's screen is narrower and scrolls such a room, and scaled
+/// four fifths across, such a picture landed beside what it was drawn over:
+/// Desert Nightmare's roof scene, map 28, drops the warehouse monster's
+/// silhouette, three 320x240 files of a 14x19 shape, on the skylight, and it
+/// came down some twenty pixels to its left, on the floor. Such a one goes
+/// with the map, as [`screen_on_map`]'s do. One shown over a picture that
+/// covers the screen is drawn on that picture, which is scaled: a safe's
+/// digits, a shrine's cursor, the credits' lines over their painting; it
+/// stays with the screen, as everything on a map with one does.
+pub fn drawn_on_map(
+    game_dir: &Path,
+    map: &GameMap,
+    key: &Key,
+    cropped: &Cropped,
+    covered: bool,
+) -> Result<bool> {
+    let one_screen =
+        i64::from(map.width) * 16 <= RM_WIDTH && i64::from(map.height) * 16 <= RM_HEIGHT;
+    if covered || !one_screen || map.scroll_type != 0 {
+        return Ok(false);
+    }
+    if key.by_variable || key.map_fixed || key.with_map || cropped.of(&key.name).is_some() {
+        return Ok(false);
+    }
+    let Some(path) = file_of(game_dir, key) else {
+        return Ok(false);
+    };
+    let (w, h) = png_size(&path)?;
+    if w < RM_WIDTH || h < RM_HEIGHT {
+        return Ok(false);
+    }
+    sparse(&path, key, cropped.for_console(&key.name))
+}
+
+/// Whether some page of `events` —a map's own, not the copies of the
+/// common events, whose menus cover the screen at their own moment: Desert
+/// Nightmare's world map, `Karte1`, is on every map— shows a picture that
+/// **covers RM2k's
+/// screen**: placed by a constant and with the screen, a file of the whole
+/// screen or more whose drawing spans a quarter of it or more —a fade to
+/// black, a shrine's lock, the ending's painting, a season's roofs—, at
+/// any transparency, since such a one is often faded in. The console
+/// scales it to its screen, and what is shown with it has to scale too, or
+/// the two part: see [`drawn_on_map`].
+pub fn screen_covers(game_dir: &Path, events: &[crate::game::Event]) -> Result<bool> {
+    let mut seen: HashMap<String, bool> = HashMap::new();
+    for c in events
+        .iter()
+        .flat_map(|e| &e.pages)
+        .flat_map(|p| &p.commands)
+    {
+        let p = &c.parameters;
+        if c.code != SHOW_PICTURE || p.len() < 5 || p[1] != 0 || p[4] != 0 {
+            continue;
+        }
+        let name = c.string.to_lowercase();
+        if !seen.contains_key(&name) {
+            let covers = match path_of(game_dir, &c.string) {
+                Some(path) => {
+                    let (w, h) = png_size(&path)?;
+                    let (dw, dh) = crate::map_pictures::drawn(&path)?;
+                    w >= RM_WIDTH
+                        && h >= RM_HEIGHT
+                        && 4 * i64::from(dw) * i64::from(dh) >= RM_WIDTH * RM_HEIGHT
+                }
+                None => false,
+            };
+            seen.insert(name.clone(), covers);
+        }
+        if seen[&name] {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Whether the key, as the scan answers it, is one of `on_map`'s, as
 /// [`screen_on_map`] answers them: placed by variables and with the screen.
 pub fn screen_on_map_in(key: &Key, on_map: &BTreeSet<(i64, String)>) -> bool {
@@ -2747,7 +2831,13 @@ fn cut_for_map(
             }
             slots.push(number);
         }
-        if let Some((cx, cy)) = key.at.map(wide).filter(|_| !key.with_map) {
+        // One that goes with the map though it says the screen is not
+        // scaled: see `drawn_on_map`.
+        if let Some((cx, cy)) = key
+            .at
+            .map(wide)
+            .filter(|_| !key.with_map && !key.screen_on_map)
+        {
             // The corner the console computes from the centre and the half
             // size —`pic_show`— has to be the one the picture was converted
             // at: the same floor of four fifths and fourteen fifteenths.

@@ -501,6 +501,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // And the one with the copies of the automatic common events, last:
     // see [`crate::common_pages`]. Wally does not know it, as it does not
     // know a page the compiler adds: it has no graphic and walks nowhere.
+    let own_events = map.events.len();
     if let Some(event) = c.common_pages.event(game, &map) {
         map.events.push(event);
     }
@@ -666,6 +667,37 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     let on_map = pictures::screen_on_map(&map);
     every_key(&mut keys, &mut own_keys, &mut tries, &|k| {
         if pictures::screen_on_map_in(k, &on_map) {
+            k.screen_on_map = true;
+        }
+    });
+    // And the ones RM2k draws over its map though they say the screen:
+    // see [`pictures::drawn_on_map`].
+    let covered = pictures::screen_covers(&game.game_dir, &map.events[..own_events])?;
+    let black = pictures::over_black(&map);
+    let mut drawn = std::collections::BTreeSet::new();
+    for k in keys
+        .iter()
+        .chain(own_keys.iter().flatten())
+        .chain(tries.iter().flatten())
+    {
+        if !pictures::shown_in(k, &black)
+            && pictures::drawn_on_map(&game.game_dir, &map, k, &game.cropped, covered)?
+        {
+            drawn.insert((k.number, k.name.to_lowercase()));
+        }
+    }
+    if !drawn.is_empty() {
+        let names: Vec<String> = drawn
+            .iter()
+            .map(|(n, name)| format!("'{name}' under {n}"))
+            .collect();
+        outln!(
+            "  map {map_id}: drawn over the room though shown with the screen, so with the map: {}",
+            names.join(", ")
+        );
+    }
+    every_key(&mut keys, &mut own_keys, &mut tries, &|k| {
+        if drawn.contains(&(k.number, k.name.to_lowercase())) {
             k.screen_on_map = true;
         }
     });
