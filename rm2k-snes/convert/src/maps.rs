@@ -670,37 +670,28 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             k.screen_on_map = true;
         }
     });
-    // And the ones RM2k draws over its map though they say the screen:
-    // see [`pictures::drawn_on_map`].
-    let covered = pictures::screen_covers(&game.game_dir, &map.events[..own_events])?;
+    // And the ones RM2k may draw over its room though they say the
+    // screen, which the converter only points out: see
+    // [`pictures::over_the_room`].
     let black = pictures::over_black(&map);
-    let mut drawn = std::collections::BTreeSet::new();
+    let mut over_room = std::collections::BTreeSet::new();
     for k in keys
         .iter()
         .chain(own_keys.iter().flatten())
         .chain(tries.iter().flatten())
     {
         if !pictures::shown_in(k, &black)
-            && pictures::drawn_on_map(&game.game_dir, &map, k, &game.cropped, covered)?
+            && pictures::over_the_room(&game.game_dir, &map, k, &game.cropped)?
         {
-            drawn.insert((k.number, k.name.to_lowercase()));
+            over_room.insert((k.number, k.name.to_lowercase()));
         }
     }
-    if !drawn.is_empty() {
-        let names: Vec<String> = drawn
-            .iter()
-            .map(|(n, name)| format!("'{name}' under {n}"))
-            .collect();
-        outln!(
-            "  map {map_id}: drawn over the room though shown with the screen, so with the map: {}",
-            names.join(", ")
-        );
-    }
-    every_key(&mut keys, &mut own_keys, &mut tries, &|k| {
-        if drawn.contains(&(k.number, k.name.to_lowercase())) {
-            k.screen_on_map = true;
+    if !over_room.is_empty() {
+        let file = game.dump.join("maps").join(format!("Map{map_id:04}.json"));
+        for line in pictures::where_shown(&file, &map.events[..own_events], &over_room)? {
+            outln!("  NOTE, map {map_id}: {line}");
         }
-    });
+    }
     // And the numbers the map tones, which do not share a palette.
     let tinted = &scanned.tinted;
     // And the ones it draws half transparent, which no character's palette
