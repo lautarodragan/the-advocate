@@ -228,7 +228,10 @@ pub fn bake(map: &mut Map, text: &Text, reserved: usize) -> Result<Option<Baked>
             }
         }
     }
-    let room = COLORS_PER_PALETTE - 1 - text.entries.len();
+    // A System whose text takes all fifteen entries leaves the layer none
+    // of its own: only copies can hold it, and merging into nothing is not
+    // an answer. Desert Nightmare's and The Way's, with their colours.
+    let room = (COLORS_PER_PALETTE - 1).saturating_sub(text.entries.len());
     let fits =
         (0..palettes).all(|p| used(map, &palette_of, p).iter().filter(|&&u| u).count() <= room);
     // The copies go right under the layer's palettes, where the background
@@ -238,6 +241,12 @@ pub fn bake(map: &mut Map, text: &Text, reserved: usize) -> Result<Option<Baked>
     let in_place = fits || !copies;
     let mut merged = 0;
     let mut farthest = 0;
+    if !fits && !copies && room == 0 {
+        return Err(format!(
+            "the text takes all of a palette's {} colours and the map has no room for copies",
+            text.entries.len()
+        ));
+    }
     if !fits && !copies {
         let plans: Vec<(Vec<usize>, usize, u32)> = (0..palettes)
             .map(|p| merge_plan(map, &palette_of, p, &weight[p], room))

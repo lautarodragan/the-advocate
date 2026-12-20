@@ -116,6 +116,16 @@ fn panorama_dither(project: &Project) -> Result<bool> {
     Ok(project.boolean(&key)?)
 }
 
+/// `[graphics] layer_under_text`, see [`Game::layer_under_text`]: on when
+/// the key is missing.
+fn layer_under_text(project: &Project) -> Result<bool> {
+    let key = ["graphics", "layer_under_text"];
+    if project.value(&key).is_err() {
+        return Ok(true);
+    }
+    Ok(project.boolean(&key)?)
+}
+
 /// `[graphics] baked_events_nudge` when the project does not say: see
 /// [`Game::nudge`]. On by default, taro's; 2 because it is where a drawing
 /// that is only misaligned stops: on A Blurred Line, on 2026-11-16, 1 lets
@@ -440,6 +450,12 @@ pub struct Game {
     /// looked at on two televisions. `false` is for who plays without a
     /// tube or its filter and would rather have the bands than the grain.
     pub panorama_dither: bool,
+    /// `[graphics] layer_under_text`: whether a message without its
+    /// background keeps the map's layer above on its lines —see `layer_text`
+    /// in rm2k-snes-mapdata—. On when the key is missing. `false` for a game
+    /// whose far RAM has not the two hundred and some bytes it takes: its
+    /// lines lose the layer, as all did until 2026-11-14.
+    pub layer_under_text: bool,
     /// `[graphics] baked_events_nudge`: how many pixels, in x and in y, the
     /// poses of one of those may be moved to fit its 16x16 cell when they
     /// are drawn a little past it —see `posed::shift_into_the_cell` in
@@ -632,6 +648,7 @@ impl Game {
             veil_over_mode1: veil_over_mode1(project)?,
             veil_dither: veil_dither(project)?,
             panorama_dither: panorama_dither(project)?,
+            layer_under_text: layer_under_text(project)?,
             map_pictures: match project.value(&["graphics", "map_pictures"]) {
                 Err(_) => false,
                 Ok(_) => project.boolean(&["graphics", "map_pictures"])?,

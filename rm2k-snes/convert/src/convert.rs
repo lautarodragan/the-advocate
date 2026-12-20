@@ -2209,7 +2209,8 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         // Whether some `MessageOptions` takes the window's background away,
         // which bakes the maps' layers above for it: see
         // `scan::transparent_messages`.
-        transparent_messages: scan::transparent_messages(everything),
+        // Unless the project leaves the layer out under them.
+        transparent_messages: game.layer_under_text && scan::transparent_messages(everything),
         // How many windows the game's `ShowWindow`s name, which the runtime
         // keeps a slot for each: see `scan::window_slots`.
         window_slots: scan::window_slots(everything),

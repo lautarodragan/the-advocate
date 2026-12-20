@@ -109,7 +109,7 @@ LAYER_WAS:    .res 2            ; `LAYER_STEP` and `LAYER_FETCH` before them
 .assert LAYER_BOTTOM = LAYER_ROWS + TEXT_WINDOW_COLS * 2 * 2, error, "the bottom row is read as a third row of `LAYER_ROWS`"
 
 .pushseg
-.segment "FAR3"
+.segment "FAR4"                 ; FAR3 had no room for it in Zounds
 .a8
 .i16
 
