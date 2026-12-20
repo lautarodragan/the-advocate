@@ -1,0 +1,419 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Gate",
+      "x": 7,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 42,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Gate",
+      "x": 8,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 43,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Gate",
+      "x": 9,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 44,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Gate",
+      "x": 10,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 42,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Gate",
+      "x": 11,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 43,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Gate",
+      "x": 12,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 44,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Gate",
+      "x": 7,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Gate",
+      "x": 8,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Gate",
+      "x": 9,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Gate",
+      "x": 10,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Gate",
+      "x": 11,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Gate",
+      "x": 12,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Keeper",
+      "x": 1,
+      "y": 1,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "trigger": "auto_start",
+          "event_commands": [
+            {
+              "code": "Wait",
+              "parameters": [
+                20
+              ]
+            },
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                1,
+                8,
+                0,
+                0,
+                36,
+                3,
+                3,
+                3,
+                37
+              ]
+            },
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                2,
+                8,
+                0,
+                0,
+                36,
+                3,
+                3,
+                3,
+                37
+              ]
+            },
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                3,
+                8,
+                0,
+                0,
+                36,
+                3,
+                3,
+                3,
+                37
+              ]
+            },
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                4,
+                8,
+                0,
+                0,
+                36,
+                1,
+                1,
+                1,
+                37
+              ]
+            },
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                5,
+                8,
+                0,
+                0,
+                36,
+                1,
+                1,
+                1,
+                37
+              ]
+            },
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                6,
+                8,
+                0,
+                0,
+                36,
+                1,
+                1,
+                1,
+                37
+              ]
+            },
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                7,
+                8,
+                0,
+                0,
+                36,
+                3,
+                3,
+                3,
+                37
+              ]
+            },
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                8,
+                8,
+                0,
+                0,
+                36,
+                3,
+                3,
+                3,
+                37
+              ]
+            },
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                9,
+                8,
+                0,
+                0,
+                36,
+                3,
+                3,
+                3,
+                37
+              ]
+            },
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                10,
+                8,
+                0,
+                0,
+                36,
+                1,
+                1,
+                1,
+                37
+              ]
+            },
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                11,
+                8,
+                0,
+                0,
+                36,
+                1,
+                1,
+                1,
+                37
+              ]
+            },
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                12,
+                8,
+                0,
+                0,
+                36,
+                1,
+                1,
+                1,
+                37
+              ]
+            },
+            {
+              "code": "ProceedWithMovement"
+            },
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                10001,
+                8,
+                0,
+                0,
+                2,
+                2
+              ]
+            },
+            {
+              "code": "ProceedWithMovement"
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                10
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                2930,
+                2930,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "move_type": "stationary",
+          "event_commands": [],
+          "condition": {
+            "flags": {
+              "switch_a": true
+            },
+            "switch_a_id": 2930
+          }
+        }
+      ]
+    }
+  ]
+}
