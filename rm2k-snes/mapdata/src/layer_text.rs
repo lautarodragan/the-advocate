@@ -55,18 +55,24 @@ pub struct Text {
 
 impl Text {
     /// From the screens' answer: the window's `color`, `shadow` and `cgram`.
-    /// `None` in a cartridge whose boxes type colours: a colour's glyph rows
-    /// take other entries of the window's —its ink, its nearest—, which the
-    /// layer's palettes would not hold, so its windows keep the old look and
-    /// nothing is baked for them.
+    ///
+    /// In a cartridge whose boxes type colours, also every entry a colour's
+    /// glyph rows can take: the box's **ink**, whose word each box sets —
+    /// the runtime writes it into the copies too, `layer_ink`—, and the
+    /// window's nearest of the colours that do not have it. Until 2026-12-20
+    /// such a cartridge baked nothing, and seven games lost the layer above
+    /// on every line of text: taro saw The Longing Ribbon's walls go.
     pub fn of(screens: &rm2k_snes_screens::answer::Answer) -> Option<Text> {
         let window = &screens.window.system;
-        if window.ink > 0 {
-            return None;
-        }
         let cgram = &window.cgram;
         let mut indices: Vec<usize> = window.color.iter().map(|&c| c.into()).collect();
         indices.push(window.shadow.into());
+        if window.ink > 0 {
+            indices.push(window.ink.into());
+            for ink in &window.inks {
+                indices.extend(ink.inked.iter().chain(&ink.plain).map(|&c| usize::from(c)));
+            }
+        }
         indices.sort_unstable();
         indices.dedup();
         let entries = indices
@@ -86,6 +92,14 @@ impl Text {
 /// The byte of `layer_texts` for a map whose layer keeps the text in its
 /// own palettes: no copies.
 pub const IN_PLACE: u8 = 0x80;
+
+/// And for one whose palettes have no room for the text, where the window
+/// carries the layer in the cells without letters alone: a letter goes over
+/// nothing, in the window's palette, and the rest of its line keeps the
+/// roofs and the walls. The runtime's `LAYER_TILES_ONLY`. Until 2026-12-20
+/// such a map lost the layer on the whole line: The Longing Ribbon's walls
+/// beside "You wish to enter", taro saw.
+pub const TILES_ONLY: u8 = 0x40;
 
 /// What [`bake`] did to a map.
 #[derive(Debug, PartialEq, Eq)]
@@ -129,11 +143,14 @@ pub fn bake_all(request: &mut Emit) -> Vec<String> {
                 map.id
             )),
             Ok(_) => {}
-            Err(why) => notes.push(format!(
-                "  map {}: a message without its background keeps the layer above off its \
-                 letters: {why}",
-                map.id
-            )),
+            Err(why) => {
+                map.layer_text = TILES_ONLY;
+                notes.push(format!(
+                    "  map {}: a message without its background keeps the layer above beside its \
+                     letters and not under them: {why}",
+                    map.id
+                ))
+            }
         }
     }
     notes

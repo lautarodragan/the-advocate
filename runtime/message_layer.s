@@ -71,11 +71,16 @@
 
 .ifdef layer_text_on
 
+; Bit 6 of a map's `layer_texts`: its layer is carried in the cells without
+; letters alone. `TILES_ONLY` in rm2k-snes-mapdata's `layer_text.rs`.
+LAYER_TILES_ONLY = $40
+
 .pushseg
 .segment "FARBSS"
 LAYER_ON:     .res 1            ; 1 while the line being composed carries it
 LAYER_STEP:   .res 1            ; see above
 LAYER_K:      .res 2            ; how many palettes down the text's copies are
+LAYER_ONLY:   .res 1            ; `LAYER_TILES_ONLY` if its letters go over nothing
 LAYER_DIRTY:  .res 1            ; 1: `LAYER_ROWS` changed since they went up
 LAYER_USED:   .res 1            ; the lines whose rows carry the layer, as `line_band`
 LAYER_NEXT:   .res 1            ; the line the next step is for
@@ -131,7 +136,6 @@ LAYER_LATEST = VBLANK_WRITES_END - 1
     lda #0
     sta f:LAYER_OWED            ; a box's first line: the last box owes nothing
 owing:
-.if ::TEXT_INK_ENTRY = 0
     lda f:MSG_TYPE
     cmp #TYPE_TYPING
     bne off
@@ -163,13 +167,16 @@ owing:
 .a8
     lda f:layer_texts, x
     beq off
-    and #$7F                    ; bit 7: the layer's own palettes keep it
-    sta f:LAYER_K
+    pha
+    and #LAYER_TILES_ONLY
+    sta f:LAYER_ONLY
+    pla
+    and #$3F                    ; bit 7: the layer's own palettes keep it;
+    sta f:LAYER_K               ; bit 6: no palette for its letters
     lda #0
     sta f:LAYER_K + 1
     jsr setup
     bra done
-.endif
 off:
     ; The line's rows carry a copy of another box's: they go back to the
     ; window's own.
@@ -359,7 +366,6 @@ layer_camera:
 .proc msg_layer_ahead
 .a8
 .i16
-.if ::TEXT_INK_ENTRY = 0
     php
     phx
     phy
@@ -422,7 +428,6 @@ done:
     ply
     plx
     plp
-.endif
     rtl
 .endproc
 
@@ -571,6 +576,12 @@ top:
     sta f:LAYER_ROWS, x
     rts
 has_tile:
+    ; A map whose palettes have no room for the text's colours carries the
+    ; layer in the cells without letters alone: none is read, as a flipped
+    ; one, and a letter goes over nothing, in the window's palette.
+    lda f:LAYER_ONLY
+    and #$00FF
+    bne flipped
     lda f:LAYER_ROWS, x
     and #$C000
     bne flipped
@@ -1384,7 +1395,10 @@ layer_rows_up = msg_layer_vblank::rows_up_l
     sep #$20
 .a8
     lda f:layer_texts, x
+    beq none
+    cmp #LAYER_TILES_ONLY
     bne some
+none:
     rtl
 some:
     rep #$20
@@ -1425,6 +1439,17 @@ each:
     plx
     and #LAYER_TEXT_ENTRIES
     beq layer
+.if ::TEXT_INK_ENTRY > 0
+    ; The ink's entry takes the box's ink while a colour has it.
+    cpy #2 * TEXT_INK_ENTRY
+    bne window
+    lda f:MSG_INK
+    and #$0080
+    bne window
+    lda f:MSG_INK_WORD
+    bra put
+window:
+.endif
     lda [tint_ptr], y           ; the window's, untinted
     bra put
 layer:
@@ -1457,6 +1482,73 @@ put:
     rtl
 .endproc
 
+.if ::TEXT_INK_ENTRY > 0
+; The box's ink, `MSG_INK_WORD`, into the text's copies of the layer's
+; palettes —or into the layer's own, when they keep the text—, in CGRAM and
+; in `cgram_shadow`: a coloured letter over the layer takes it there as it
+; does in the window's palette. From the vblank that writes it into the
+; window's, `msg_pace_vblank`. Keeps nothing; A8 in and out.
+.proc layer_ink
+.a8
+.i16
+    rep #$20
+.a16
+    lda map_current
+    tax
+    sep #$20
+.a8
+    lda f:layer_texts, x
+    beq done
+    cmp #LAYER_TILES_ONLY
+    beq done
+    and #$3F
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    asl a
+    asl a
+    asl a
+    sta f:LAYER_T               ; how far down the copies are, in entries
+    ldx map_ofs
+    lda f:map_table + M_ABOVE_FIRST, x
+    and #$00FF
+    sec
+    sbc f:LAYER_T
+    clc
+    adc #TEXT_INK_ENTRY
+    tax                         ; the first copy's ink entry
+each:
+    txa
+    sep #$20
+.a8
+    sta f:CGADD
+    lda f:MSG_INK_WORD
+    sta f:CGDATA
+    lda f:MSG_INK_WORD + 1
+    sta f:CGDATA
+    rep #$20
+.a16
+    phx
+    txa
+    asl a
+    tax
+    lda f:MSG_INK_WORD
+    sta f:cgram_shadow, x
+    plx
+    txa
+    clc
+    adc #16                     ; a palette's entries
+    tax
+    cpx #128                    ; up to the sprites'
+    bcc each
+    sep #$20
+.a8
+done:
+    rtl
+.endproc
+.endif
+
 ; Each entry of a palette's bit, by its byte.
 entry_bits:
     .word $0001, $0002, $0004, $0008, $0010, $0020, $0040, $0080
@@ -1475,8 +1567,8 @@ entry_bits:
     sep #$20
 .a8
     lda f:layer_texts, x
-    and #$7F                    ; no copies: the layer's own went up already
-    beq done
+    and #$3F                    ; no copies: the layer's own went up already,
+    beq done                    ; or no palette is the text's
     rep #$20
 .a16
     and #$00FF
