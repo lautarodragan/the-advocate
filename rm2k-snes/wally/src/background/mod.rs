@@ -94,6 +94,14 @@ pub(crate) fn reduce_colors(
 
 /// [`reduce_colors`] for tiles that all show the colour `beneath` where they
 /// draw nothing: `adeleine::reduce_colors_over`, remembered too.
+///
+/// With a colour beneath, distances are in **CIE Lab** and not by luma. Only
+/// a panorama in mode 1 has one, a whole painting in twelve colours and the
+/// backdrop, and there the luma distance, which barely sees blue, turned a
+/// golden stone white and a lilac cloud green. taro's, 2026-12-20, on a
+/// television; the measurements, against Oklab too, are in
+/// `tasks/a-panorama-s-cells-do-not-know-the-backdrop-is-theirs-too.md` of
+/// the-advocate-work.
 pub(crate) fn reduce_colors_over(
     counts: &[(adeleine::Color, u64)],
     tiles: &[adeleine::Colors],
@@ -120,7 +128,10 @@ pub(crate) fn reduce_colors_over(
         tiles,
         limit,
         per_palette,
-        adeleine::luma_distance,
+        match beneath {
+            Some(_) => adeleine::lab_distance,
+            None => adeleine::luma_distance,
+        },
         beneath,
     )?;
     let key = (counts.to_vec(), tiles.to_vec(), limit, per_palette, beneath);
