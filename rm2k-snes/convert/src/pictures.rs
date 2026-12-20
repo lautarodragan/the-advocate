@@ -1421,33 +1421,28 @@ pub fn screen_on_map(map: &GameMap) -> BTreeSet<(i64, String)> {
     &same - &other
 }
 
-/// Whether the picture of `key` is one **RM2k draws over its map on a map
-/// it never scrolls**, though its `ShowPicture` says the screen: placed by
-/// a constant and with the screen, a file of RM2k's whole screen or more
-/// that draws little over its colour key —[`sparse`]—, on a map of one
-/// screen or less, not looping, where no page shows a picture that covers
-/// the screen —[`screen_covers`]—. The author drew it over the room:
-/// RPG_RT's screen there is the map.
-///
-/// The console's screen is narrower and scrolls such a room, and scaled
-/// four fifths across, such a picture landed beside what it was drawn over:
+/// Whether the picture of `key` **may be drawn over the room** of a map
+/// RPG_RT never scrolls, though its `ShowPicture` says the screen: placed
+/// by a constant and with the screen, a file of RM2k's whole screen or more
+/// that draws little over its colour key —[`sparse`]—, on a map of 20x15
+/// or less that does not loop. There RPG_RT's screen is the map
+/// —easyrpg-player's `Game_Map::SetPositionX` clamps such a map's display to
+/// 0, never centring it—, so the author may have drawn it over the room:
 /// Desert Nightmare's roof scene, map 28, drops the warehouse monster's
-/// silhouette, three 320x240 files of a 14x19 shape, on the skylight, and it
-/// came down some twenty pixels to its left, on the floor. Such a one goes
-/// with the map, as [`screen_on_map`]'s do. One shown over a picture that
-/// covers the screen is drawn on that picture, which is scaled: a safe's
-/// digits, a shrine's cursor, the credits' lines over their painting; it
-/// stays with the screen, as everything on a map with one does.
-pub fn drawn_on_map(
-    game_dir: &Path,
-    map: &GameMap,
-    key: &Key,
-    cropped: &Cropped,
-    covered: bool,
-) -> Result<bool> {
+/// silhouette on the skylight. The console, narrower, scrolls that room and
+/// scales a screen picture four fifths across, so such a one lands beside
+/// what it was drawn over.
+///
+/// Or it may be drawn over another picture that covers the screen —a
+/// shrine's digits, the credits over a painting—, which scales with it and
+/// has to stay with the screen. Which one it is, the converter does not
+/// guess: it says where the picture is shown —[`where_shown`]—, and a port
+/// whose picture goes over the room shows it with the map in its `data/`,
+/// which on such a map RPG_RT draws the same.
+pub fn over_the_room(game_dir: &Path, map: &GameMap, key: &Key, cropped: &Cropped) -> Result<bool> {
     let one_screen =
         i64::from(map.width) * 16 <= RM_WIDTH && i64::from(map.height) * 16 <= RM_HEIGHT;
-    if covered || !one_screen || map.scroll_type != 0 {
+    if !one_screen || map.scroll_type != 0 {
         return Ok(false);
     }
     if key.by_variable || key.map_fixed || key.with_map || cropped.of(&key.name).is_some() {
@@ -1463,46 +1458,65 @@ pub fn drawn_on_map(
     sparse(&path, key, cropped.for_console(&key.name))
 }
 
-/// Whether some page of `events` —a map's own, not the copies of the
-/// common events, whose menus cover the screen at their own moment: Desert
-/// Nightmare's world map, `Karte1`, is on every map— shows a picture that
-/// **covers RM2k's
-/// screen**: placed by a constant and with the screen, a file of the whole
-/// screen or more whose drawing spans a quarter of it or more —a fade to
-/// black, a shrine's lock, the ending's painting, a season's roofs—, at
-/// any transparency, since such a one is often faded in. The console
-/// scales it to its screen, and what is shown with it has to scale too, or
-/// the two part: see [`drawn_on_map`].
-pub fn screen_covers(game_dir: &Path, events: &[crate::game::Event]) -> Result<bool> {
-    let mut seen: HashMap<String, bool> = HashMap::new();
-    for c in events
-        .iter()
-        .flat_map(|e| &e.pages)
-        .flat_map(|p| &p.commands)
-    {
-        let p = &c.parameters;
-        if c.code != SHOW_PICTURE || p.len() < 5 || p[1] != 0 || p[4] != 0 {
-            continue;
-        }
-        let name = c.string.to_lowercase();
-        if !seen.contains_key(&name) {
-            let covers = match path_of(game_dir, &c.string) {
-                Some(path) => {
-                    let (w, h) = png_size(&path)?;
-                    let (dw, dh) = crate::map_pictures::drawn(&path)?;
-                    w >= RM_WIDTH
-                        && h >= RM_HEIGHT
-                        && 4 * i64::from(dw) * i64::from(dh) >= RM_WIDTH * RM_HEIGHT
+/// Where `events` show the pictures of `shown` —number and name in
+/// lowercase, as [`over_the_room`] found them— by a constant and with the
+/// screen: one line each to say how to show it with the map instead, with
+/// the line of `file`, the map's dump, its parameters are on.
+pub fn where_shown(
+    file: &Path,
+    events: &[crate::game::Event],
+    shown: &BTreeSet<(i32, String)>,
+) -> Result<Vec<String>> {
+    let text = std::fs::read_to_string(file).map_err(|e| crate::fail::io(file, e))?;
+    let lines: Vec<&str> = text.lines().collect();
+    // By name, as the game writes it: the lines and the events.
+    let mut found: BTreeMap<String, (BTreeSet<usize>, BTreeSet<i32>)> = BTreeMap::new();
+    for event in events {
+        for c in event.pages.iter().flat_map(|p| &p.commands) {
+            let q = &c.parameters;
+            if c.code != SHOW_PICTURE || q.len() < 5 || q[1] != 0 || q[4] != 0 {
+                continue;
+            }
+            if !shown.contains(&(q[0], c.string.to_lowercase())) {
+                continue;
+            }
+            // The dump writes a command's parameters on one line, with its
+            // string on it or on the next one.
+            let params = format!(
+                "\"parameters\": [{}]",
+                q.iter().map(i32::to_string).collect::<Vec<_>>().join(", ")
+            );
+            let name = format!("\"string\": {}", serde_json::Value::from(c.string.as_str()));
+            let entry = found.entry(c.string.clone()).or_default();
+            entry.1.insert(event.id);
+            for i in 0..lines.len() {
+                if lines[i].contains(&params)
+                    && lines[i..(i + 2).min(lines.len())]
+                        .iter()
+                        .any(|l| l.contains(&name))
+                {
+                    entry.0.insert(i + 1);
                 }
-                None => false,
-            };
-            seen.insert(name.clone(), covers);
-        }
-        if seen[&name] {
-            return Ok(true);
+            }
         }
     }
-    Ok(false)
+    let list = |xs: Vec<String>| xs.join(", ");
+    Ok(found
+        .into_iter()
+        .filter(|(_, (at, _))| !at.is_empty())
+        .map(|(name, (at, events))| {
+            format!(
+                "{} is shown with the screen on a map RPG_RT never scrolls, from a file of its \
+                 whole screen that draws little: the console scales it to its narrower screen. If \
+                 it is drawn over the room, show it with the map, which RPG_RT draws the same \
+                 here: in {}, the ShowPicture on line {} (event {}), its fifth parameter from 0 to 1",
+                crate::text::quoted(&name),
+                file.display(),
+                list(at.iter().map(usize::to_string).collect()),
+                list(events.iter().map(i32::to_string).collect()),
+            )
+        })
+        .collect())
 }
 
 /// Whether the key, as the scan answers it, is one of `on_map`'s, as
@@ -2831,13 +2845,7 @@ fn cut_for_map(
             }
             slots.push(number);
         }
-        // One that goes with the map though it says the screen is not
-        // scaled: see `drawn_on_map`.
-        if let Some((cx, cy)) = key
-            .at
-            .map(wide)
-            .filter(|_| !key.with_map && !key.screen_on_map)
-        {
+        if let Some((cx, cy)) = key.at.map(wide).filter(|_| !key.with_map) {
             // The corner the console computes from the centre and the half
             // size —`pic_show`— has to be the one the picture was converted
             // at: the same floor of four fifths and fourteen fifteenths.
