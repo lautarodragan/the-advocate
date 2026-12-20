@@ -29,8 +29,8 @@ use crate::sprites::character::{
 };
 use crate::sprites::extras::{
     first_place, lend_pictures, map_animation, picture_of_image, rain_drops, sand_grains,
-    tile_looks, timer_colors, timer_digits, timer_mask, Image, BLOCK_ROW, RAIN_COLORS, RAIN_TILES,
-    TIMER_GLYPHS,
+    spare_squares, tile_looks, timer_colors, timer_digits, timer_mask, Image, BLOCK_ROW,
+    RAIN_COLORS, RAIN_TILES, TIMER_GLYPHS,
 };
 use crate::sprites::npc::{
     map_poses, map_poses_walking, pin_walkers, pose_facings, Graphic, Npc, NPC_MAX,
@@ -4927,6 +4927,9 @@ fn extras(
     mixing: bool,
     looks: &[[Vec<u8>; 4]],
 ) -> std::result::Result<Extras, Note> {
+    // The bank's length before them: where the looks find the blocks'
+    // spare columns, last of all.
+    let blocks = tiles.len() / 32;
     let mut notes = Vec::new();
     // On a map the colour math mixes, the timer, the rain and the sand stay
     // out of 4 to 7, which are mixed while it is on, and open no palette,
@@ -5148,14 +5151,24 @@ fn extras(
     }
     // The looks of the events drawn with a tile, last: see
     // [`crate::tiled`].
-    // Beside the last blocks only if no strip or picture went there: see
-    // `squares`.
-    let nothing_beside = timer_at.is_none()
-        && rain.0 == 0
-        && sand.is_none_or(|s| s.0 == 0)
-        && image.0 == 0
-        && animation.is_none();
-    let tiled_at = tile_looks(&mut tiles, looks, nothing_beside);
+    // Beside the blocks and the strips first, where nothing else went: see
+    // `spare_squares`. Pictures that go narrow take those columns.
+    let mut strips = Vec::new();
+    if let Some((at, _)) = timer_at.filter(|t| t.0 != 0) {
+        strips.push((at, TIMER_GLYPHS));
+    }
+    if rain.0 != 0 {
+        strips.push((rain.0, RAIN_TILES));
+    }
+    if let Some((at, ..)) = sand.filter(|s| s.0 != 0) {
+        strips.push((at, 2));
+    }
+    let spare = if image_narrow {
+        Vec::new()
+    } else {
+        spare_squares(blocks, &strips)
+    };
+    let tiled_at = tile_looks(&mut tiles, looks, &spare);
     Ok(Extras {
         tiles,
         palettes,

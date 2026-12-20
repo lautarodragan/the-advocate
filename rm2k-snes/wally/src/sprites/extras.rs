@@ -631,48 +631,90 @@ fn beside_blocks(tiles: usize, width: usize) -> Option<usize> {
     None
 }
 
-/// Where the `count` looks of the events drawn with a tile go —see
-/// `tiled.rs` in the crate—, after a bank `tiles` long: each a square of
-/// 2x2 tiles, whose quarters are its first tile, `+1`, `+16` and `+17`.
-/// First in the columns the last row of blocks leaves free, in both pairs
-/// of its rows, if the bank ends with blocks —see [`strip_base`]— and
-/// `beside` says no other extra went there; then in whole rows of blocks
-/// past the bank, sixteen squares to a row.
+/// The squares of 2x2 tiles the extras leave free beside the blocks, for
+/// the looks of the events drawn with a tile —see `tiled.rs` in the crate—,
+/// each by its first tile: its quarters are it, `+1`, `+16` and `+17`.
 ///
-/// `beside` is the caller's to say because the bank's length cannot: a
-/// strip beside the blocks —the timer's, the drops'— does not make it
-/// longer, and the looks went over Vampires Dawn's rain on its world map.
+/// `blocks` is the bank's length before the extras, and `strips` the
+/// strips two tiles tall they put in it —the timer's, the drops', the
+/// sand's—, `(first tile, width)`. In each row of blocks a strip is in, or
+/// in the last one if there is none: the columns the blocks leave free
+/// —see [`strip_base`]—, in its top pair of rows past the strips, and in
+/// its bottom pair whole. A strip does not lengthen the bank when it goes
+/// beside the blocks, so its length alone cannot say this: the looks went
+/// over Vampires Dawn's rain on its world map, and a row of blocks of their
+/// own took four of the cache's slots on its Shannar for two looks.
+pub fn spare_squares(blocks: usize, strips: &[(usize, usize)]) -> Vec<usize> {
+    let last = blocks / BLOCK_ROW * BLOCK_ROW;
+    let used = blocks - last;
+    // The first column the blocks leave free in row of blocks `row`.
+    let free_from = |row: usize| -> Option<usize> {
+        if row > last {
+            Some(0)
+        } else if row == last && used >= 3 * 16 + 4 && (used - 3 * 16).is_multiple_of(4) {
+            Some(used - 3 * 16)
+        } else {
+            None
+        }
+    };
+    let mut rows: Vec<usize> = strips
+        .iter()
+        .map(|(at, _)| at / BLOCK_ROW * BLOCK_ROW)
+        .collect();
+    if rows.is_empty() {
+        rows.push(last);
+    }
+    rows.sort_unstable();
+    rows.dedup();
+    let mut out = Vec::new();
+    for row in rows {
+        // An empty last row is free only with a strip in it: without one,
+        // the pictures and the animation's box start there.
+        let with_strip = strips
+            .iter()
+            .any(|(at, _)| at / BLOCK_ROW * BLOCK_ROW == row);
+        let first = match free_from(row) {
+            None if row == last && used == 0 && with_strip => 0,
+            None => continue,
+            Some(first) => first,
+        };
+        let past_strips = strips
+            .iter()
+            .filter(|(at, _)| at / BLOCK_ROW * BLOCK_ROW == row)
+            .map(|(at, width)| at % 16 + width)
+            .max()
+            .unwrap_or(first)
+            .max(first);
+        for c in (past_strips.next_multiple_of(2)..16).step_by(2) {
+            out.push(row + c);
+        }
+        for c in (first..16).step_by(2) {
+            out.push(row + 32 + c);
+        }
+    }
+    out
+}
+
+/// The looks' tiles —four each, in the order of their quarters— in the
+/// `spare` squares first, and the rest in whole rows of blocks past the
+/// bank and past those, sixteen squares to a row: the first tile of each.
 ///
 /// Last of the extras: a map without such events keeps its bank as it was.
-pub fn squares(tiles: usize, count: usize, beside: bool) -> Vec<usize> {
-    let mut out = Vec::with_capacity(count);
-    let row = tiles / BLOCK_ROW * BLOCK_ROW;
-    let mut next = rounded_to_row(tiles);
-    if let Some(first) = beside_blocks(tiles, 2).filter(|_| beside) {
-        let column = first - row;
-        for pair in [0, 32] {
-            for c in (column..16).step_by(2) {
-                out.push(row + pair + c);
-            }
-        }
-        next = row + BLOCK_ROW;
+pub fn tile_looks(tiles: &mut Vec<u8>, looks: &[[Vec<u8>; 4]], spare: &[usize]) -> Vec<usize> {
+    let mut at: Vec<usize> = spare.iter().copied().take(looks.len()).collect();
+    let mut next = rounded_to_row(tiles.len() / 32);
+    if let Some(&most) = spare.iter().max() {
+        next = next.max(most / BLOCK_ROW * BLOCK_ROW + BLOCK_ROW);
     }
-    while out.len() < count {
+    while at.len() < looks.len() {
         for pair in [0, 32] {
             for c in (0..16).step_by(2) {
-                out.push(next + pair + c);
+                at.push(next + pair + c);
             }
         }
         next += BLOCK_ROW;
     }
-    out.truncate(count);
-    out
-}
-
-/// The looks' tiles —four each, in the order of their quarters— at the
-/// end of `tiles`, where [`squares`] says: the first tile of each.
-pub fn tile_looks(tiles: &mut Vec<u8>, looks: &[[Vec<u8>; 4]], beside: bool) -> Vec<usize> {
-    let at = squares(tiles.len() / 32, looks.len(), beside);
+    at.truncate(looks.len());
     for (base, quarters) in at.iter().zip(looks) {
         for (k, tile) in quarters.iter().enumerate() {
             let number = base + [0, 1, 16, 17][k];
@@ -705,29 +747,44 @@ mod tests {
     use super::*;
 
     /// Beside a last row of two blocks, eight columns are free: four
-    /// squares in its top pair of rows and four in its bottom one, and the
-    /// rest in the next row of blocks.
+    /// squares in its top pair of rows and four in its bottom one.
     #[test]
-    fn the_looks_go_beside_the_last_blocks_and_then_in_rows_of_blocks() {
+    fn the_looks_go_beside_the_last_blocks() {
         let two_blocks = 64 + 3 * 16 + 8;
-        let at = squares(two_blocks, 10, true);
-        assert_eq!(at, [72, 74, 76, 78, 104, 106, 108, 110, 128, 130]);
-        // Unless a strip went there, which leaves the bank as long.
-        assert_eq!(squares(two_blocks, 1, false), [128]);
-        // A bank that ends in a strip, or exactly on a row, starts a row.
-        assert_eq!(squares(64 + 16 + 3, 2, true), [128, 130]);
         assert_eq!(
-            squares(128, 9, true),
-            [128, 130, 132, 134, 136, 138, 140, 142, 160]
+            spare_squares(two_blocks, &[]),
+            [72, 74, 76, 78, 104, 106, 108, 110]
         );
-        assert!(squares(128, 0, true).is_empty());
+        // The drops beside them take three columns of the top pair.
+        assert_eq!(
+            spare_squares(two_blocks, &[(72, 3)]),
+            [76, 78, 104, 106, 108, 110]
+        );
+        // A strip in a row of its own leaves the rest of it.
+        let strip = spare_squares(64 + 16 + 3, &[(128, 14)]);
+        assert_eq!(strip[..2], [142, 160]);
+        assert_eq!(strip.len(), 9);
+        // A bank that ends on a row has none, unless a strip starts it.
+        assert!(spare_squares(128, &[]).is_empty());
+        assert_eq!(spare_squares(128, &[(128, 3)]).len(), 6 + 8);
+        assert!(spare_squares(64 + 20, &[]).is_empty());
+    }
+
+    #[test]
+    fn the_looks_past_the_spare_squares_go_in_rows_of_blocks() {
+        let mut tiles = vec![0u8; 128 * 32];
+        let look = [vec![1u8; 32], vec![2u8; 32], vec![3u8; 32], vec![4u8; 32]];
+        let at = tile_looks(&mut tiles, &vec![look; 3], &[70, 102]);
+        assert_eq!(at, [70, 102, 128]);
+        assert_eq!(tiles[71 * 32], 2);
+        assert_eq!(tiles[118 * 32], 3);
     }
 
     #[test]
     fn a_look_writes_its_four_quarters_in_its_square() {
         let mut tiles = vec![0u8; 128 * 32];
         let look = [vec![1u8; 32], vec![2u8; 32], vec![3u8; 32], vec![4u8; 32]];
-        let at = tile_looks(&mut tiles, &[look], true);
+        let at = tile_looks(&mut tiles, &[look], &[]);
         assert_eq!(at, [128]);
         assert_eq!(tiles.len(), 146 * 32);
         for (k, number) in [128, 129, 144, 145].into_iter().enumerate() {
