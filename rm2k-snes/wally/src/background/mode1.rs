@@ -161,17 +161,21 @@ pub fn convert(layers: &Layers, window_colors: usize, ask: &PanoramaAsk) -> Resu
                 .collect()
         })
         .collect();
+    let dither = |picture: &rm2k_render::Picture| {
+        let painted = ask.checkered && panorama::is_a_painting(picture);
+        ask.dither.or(painted.then_some(adeleine::Dither::Ordered))
+    };
     let (mut pano, pano_picture) = if ask.shade {
         panorama::veil(ask.picture, ask.tiles, None)?
     } else {
-        panorama::mode1(ask.picture, ask.tiles, ask.dither)?
+        panorama::mode1(ask.picture, ask.tiles, dither(ask.picture))?
     };
     // The others in the same palettes of BG3, each with its own colours.
     pano.extras = ask
         .extras
         .iter()
         .map(|e| {
-            panorama::mode1(e, ask.tiles, ask.dither)
+            panorama::mode1(e, ask.tiles, dither(e))
                 .map(|(q, _)| q)
                 .map_err(|e| e.to_string())
         })

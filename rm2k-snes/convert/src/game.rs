@@ -106,6 +106,16 @@ fn veil_dither(project: &Project) -> Result<wally::request::VeilDither> {
     }
 }
 
+/// `[graphics] panorama_dither`, see [`Game::panorama_dither`]: on when the
+/// key is missing.
+fn panorama_dither(project: &Project) -> Result<bool> {
+    let key = ["graphics", "panorama_dither"];
+    if project.value(&key).is_err() {
+        return Ok(true);
+    }
+    Ok(project.boolean(&key)?)
+}
+
 /// `[graphics] baked_events_nudge` when the project does not say: see
 /// [`Game::nudge`]. On by default, taro's; 2 because it is where a drawing
 /// that is only misaligned stops: on A Blurred Line, on 2026-11-16, 1 lets
@@ -424,6 +434,12 @@ pub struct Game {
     /// the whole project, so that every fog of a game looks alike. Off when
     /// the key is missing.
     pub veil_dither: wally::request::VeilDither,
+    /// `[graphics] panorama_dither`: whether the panoramas at 2 bits that
+    /// are paintings are dithered, in checkers: `panorama_dither` in
+    /// Wally's request. On when the key is missing, taro's, 2026-12-19:
+    /// looked at on two televisions. `false` is for who plays without a
+    /// tube or its filter and would rather have the bands than the grain.
+    pub panorama_dither: bool,
     /// `[graphics] baked_events_nudge`: how many pixels, in x and in y, the
     /// poses of one of those may be moved to fit its 16x16 cell when they
     /// are drawn a little past it —see `posed::shift_into_the_cell` in
@@ -615,6 +631,7 @@ impl Game {
             nudge: nudge(project)?,
             veil_over_mode1: veil_over_mode1(project)?,
             veil_dither: veil_dither(project)?,
+            panorama_dither: panorama_dither(project)?,
             map_pictures: match project.value(&["graphics", "map_pictures"]) {
                 Err(_) => false,
                 Ok(_) => project.boolean(&["graphics", "map_pictures"])?,
@@ -1146,6 +1163,15 @@ mod tests {
         );
         assert!(read("[graphics]\nveil_over_mode1 = true").is_err());
         assert!(read("[graphics]\nveil_over_mode1 = 8").is_err());
+    }
+
+    #[test]
+    fn panorama_dither_is_on_unless_the_project_says_no() {
+        let read =
+            |text: &str| panorama_dither(&Project::from_text(Path::new("/nowhere"), text).unwrap());
+        assert!(read("").unwrap());
+        assert!(!read("[graphics]\npanorama_dither = false").unwrap());
+        assert!(read("[graphics]\npanorama_dither = \"ordered\"").is_err());
     }
 
     /// Off when the key is missing; one of three names, and nothing else.

@@ -67,6 +67,15 @@ const LEVELS: usize = SIDE * SIDE;
 /// rather than a coarse speckle of both.
 const PAIR_PENALTY: f64 = 0.1;
 
+/// How far apart, in Lab, a pair can be and still be mixed by position.
+/// Past it the grain is not blended but seen, loose specks: where a
+/// palette had nothing between a tan and a near black, the edge of The
+/// Longing Ribbon's light on the sea was drawn with black dots, and the
+/// lake of Vampires Dawn's valley with white ones. Of 40, 30 and 20, tried
+/// on seventeen panoramas on 2026-12-20, 30 is the first that takes them
+/// all out, and it keeps most of what the dithering gains; 20 keeps little.
+const FARTHEST_PAIR: f64 = 30.0;
+
 /// The tile drawn with `palette` alone, dithered `how`. A pixel that draws
 /// nothing stays so. An empty palette leaves the tile as it is.
 pub fn dither_tile(tile: &Tile, palette: &[Color], how: Dither) -> Tile {
@@ -93,9 +102,10 @@ fn mix(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
 }
 
 /// For a colour, the pair of the palette and how many of the 64 places go
-/// to the second: the mix nearest it, penalised by the pair's spread. On a
-/// tie the first pair met, in the palette's order.
-fn plan(c: Color, palette: &[Color]) -> (Color, Color, usize) {
+/// to the second: the mix nearest it, penalised by the pair's spread, of
+/// the pairs no farther apart than `farthest`. On a tie the first pair met,
+/// in the palette's order.
+fn plan(c: Color, palette: &[Color], farthest: f64) -> (Color, Color, usize) {
     let want = lab_linear(linear(c));
     let lin: Vec<[f64; 3]> = palette.iter().map(|&p| linear(p)).collect();
     let labs: Vec<[f64; 3]> = lin.iter().map(|&l| lab_linear(l)).collect();
@@ -103,6 +113,9 @@ fn plan(c: Color, palette: &[Color]) -> (Color, Color, usize) {
     for i in 0..palette.len() {
         for j in i..palette.len() {
             let spread = lab_dist(labs[i], labs[j]);
+            if spread > farthest * farthest {
+                continue;
+            }
             for n in 0..=LEVELS {
                 if i == j && n > 0 {
                     break;
@@ -124,7 +137,7 @@ fn ordered(tile: &Tile, palette: &[Color]) -> Tile {
     for (y, row) in out.iter_mut().enumerate() {
         for (x, pixel) in row.iter_mut().enumerate() {
             if let Some(c) = *pixel {
-                let (a, b, n) = plan(c, palette);
+                let (a, b, n) = plan(c, palette, FARTHEST_PAIR);
                 *pixel = Some(if usize::from(BAYER[y][x]) < n { b } else { a });
             }
         }
@@ -152,8 +165,13 @@ fn diffused(tile: &Tile, palette: &[Color]) -> Tile {
             // Between the pair its own colour would be mixed of, as in the
             // ordered way: free among the whole palette, the error a tile's
             // last pixels could not pass on picked a far colour, a dark
-            // speck in a light fog.
-            let (a, b, _) = plan(tile[y][x].expect("drawn where wanted"), palette);
+            // speck in a light fog. Any pair: a far one's specks are spread
+            // by the diffusion, and the fog this is for was looked at so.
+            let (a, b, _) = plan(
+                tile[y][x].expect("drawn where wanted"),
+                palette,
+                f64::INFINITY,
+            );
             let pair = [a, b].map(|c| palette.iter().position(|&p| p == c).unwrap());
             let k = if lab_dist(lw, labs[pair[1]]) < lab_dist(lw, labs[pair[0]]) {
                 pair[1]
@@ -204,10 +222,10 @@ mod tests {
 
     #[test]
     fn a_grey_between_two_is_drawn_with_both() {
-        let palette = [[8, 8, 8], [24, 24, 24]];
+        let palette = [[12, 12, 12], [20, 20, 20]];
         for how in [Dither::Ordered, Dither::Diffused] {
             let out = dither_tile(&flat([16, 16, 16]), &palette, how);
-            let (dark, light) = (count(&out, [8, 8, 8]), count(&out, [24, 24, 24]));
+            let (dark, light) = (count(&out, [12, 12, 12]), count(&out, [20, 20, 20]));
             assert_eq!(dark + light, 64);
             // Mixed in linear light, the middle grey takes more dark than
             // light: the light one weighs more to the eye.
@@ -216,6 +234,16 @@ mod tests {
                 "{how:?}: {dark} dark, {light} light"
             );
         }
+    }
+
+    /// A grey between black and white is not a grain of both: the specks
+    /// would be seen. It goes whole to the nearer.
+    #[test]
+    fn a_far_pair_is_not_mixed_by_position() {
+        let palette = [[0, 0, 0], [31, 31, 31]];
+        let out = dither_tile(&flat([14, 14, 14]), &palette, Dither::Ordered);
+        let blacks = count(&out, [0, 0, 0]);
+        assert!(blacks == 0 || blacks == 64, "{blacks} blacks");
     }
 
     #[test]

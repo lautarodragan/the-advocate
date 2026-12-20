@@ -147,6 +147,11 @@ pub struct PanoramaBudget {
     pub under_the_veil: UnderTheVeil,
     /// How a veil in BG3, at 2 bits, is dithered: see [`VeilDither`].
     pub veil_dither: VeilDither,
+    /// Whether a panorama of the map's own in BG3, at 2 bits, that is a
+    /// painting is dithered by Bayer's matrix: see
+    /// `panorama::is_a_painting`. The project's, `[graphics]
+    /// panorama_dither` in rm2k-snes-convert.
+    pub panorama_dither: bool,
     /// What the pages of other maps ask for once they jump to this one.
     pub landed: Vec<LandedPanorama>,
 }
@@ -464,6 +469,10 @@ pub struct Panorama {
     /// request that does not ask is the one it always was.
     #[serde(default, skip_serializing_if = "VeilDither::is_off")]
     pub veil_dither: VeilDither,
+    /// [`PanoramaBudget::panorama_dither`]: left out when it is not asked,
+    /// so that such a request is the one it always was.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub panorama_dither: bool,
     /// [`PanoramaBudget::landed`]: left out when nobody does, so that a
     /// request without one is the one it always was.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -534,6 +543,7 @@ impl Panorama {
             veil_tiles: self.veil_tiles,
             under_the_veil: self.under_the_veil,
             veil_dither: self.veil_dither,
+            panorama_dither: self.panorama_dither,
             landed: self.landed.clone(),
         })
     }
@@ -733,6 +743,7 @@ mod tests {
                 veil_tiles: 0,
                 under_the_veil: UnderTheVeil::Mode1,
                 veil_dither: VeilDither::Ordered,
+                panorama_dither: true,
                 landed: vec![LandedPanorama {
                     name: "night".to_string(),
                     loops: (true, false),

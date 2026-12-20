@@ -479,11 +479,24 @@ fn four_bits(
     Ok((done, picture))
 }
 
+/// The most colours, at 15 bits, of a picture drawn by hand: each is there
+/// on purpose, and a grain between two of them is dirt. Over the panoramas
+/// at 2 bits of the thirteen games and the test game, on 2026-12-20, the
+/// pixel art has from 6 to 17 and the paintings, photographs and skies from
+/// 31 up.
+const DRAWN_BY_HAND: usize = 24;
+
+/// Whether a panorama is a painting, which is better dithered than in
+/// bands, and not pixel art: by how many colours it has.
+pub fn is_a_painting(picture: &rm2k_render::Picture) -> bool {
+    counts(&[&Grid::quantize(picture)]).len() > DRAWN_BY_HAND
+}
+
 /// The panorama in mode 1: BG3 at 2 bits, palettes 4 to 7, the colour it
 /// draws most on the backdrop, and `budget` tiles.
 ///
-/// A panorama that is a veil can ask for its colours `dither`ed between the
-/// ones its palettes keep: see [`dithered_palettes`].
+/// Its colours can be `dither`ed between the ones its palettes keep: see
+/// [`dithered_palettes`].
 pub fn mode1(
     picture: &rm2k_render::Picture,
     budget: usize,
@@ -820,6 +833,20 @@ mod tests {
             let (was, now) = (error(&flat_picture, &source), error(&picture, &source));
             assert!(now < was * 0.6, "{how:?}: {now} against {was}");
         }
+    }
+
+    /// A gradient of many colours is a painting, and the same one in four
+    /// greys is drawn by hand.
+    #[test]
+    fn a_painting_is_told_from_pixel_art_by_its_colours() {
+        let painting = gradient();
+        assert!(is_a_painting(&painting));
+        let mut drawn = painting;
+        for pixel in drawn.rgba.chunks_exact_mut(4) {
+            let grey = pixel[0] & 0xC0;
+            pixel[..3].copy_from_slice(&[grey; 3]);
+        }
+        assert!(!is_a_painting(&drawn));
     }
 
     /// In mode 1 the backdrop is a fourth colour of every cell, and the
