@@ -27,6 +27,7 @@
 //! float.
 
 use crate::Color;
+use std::sync::LazyLock;
 
 /// A channel of five bits, linear light from 0 to 1.
 pub(crate) fn linear(v: u8) -> f64 {
@@ -41,9 +42,26 @@ pub(crate) fn linear(v: u8) -> f64 {
 
 /// The colour in CIE Lab, in tenths: lightness from 0 to 1000, and the two
 /// hue axes around 0.
+///
+/// Out of a table of the console's 32,768 colours, worked out once: a
+/// palette reduction asks for the same few hundred millions of times, and
+/// the three cube roots of each were nearly all its time —42 seconds on A
+/// Blurred Line's map 3—.
 pub fn lab(color: Color) -> [i64; 3] {
-    lab_linear([linear(color[0]), linear(color[1]), linear(color[2])])
-        .map(|v| (v * 10.0).round() as i64)
+    static TABLE: LazyLock<Vec<[i64; 3]>> = LazyLock::new(|| {
+        (0..1 << 15)
+            .map(|at: u16| {
+                lab_linear([10, 5, 0].map(|k| linear((at >> k & 31) as u8)))
+                    .map(|v| (v * 10.0).round() as i64)
+            })
+            .collect()
+    });
+    debug_assert!(
+        color.iter().all(|&v| v < 32),
+        "a 15-bit colour has five bits a channel: {color:?}"
+    );
+    let [r, g, b] = color.map(usize::from);
+    TABLE[r << 10 | g << 5 | b]
 }
 
 /// A colour in linear light, each channel from 0 to 1, in CIE Lab: what
@@ -92,6 +110,15 @@ mod tests {
             "the luma distance's mistake"
         );
         assert!(lab_distance(grey, other) < lab_distance(grey, olive));
+    }
+
+    /// The table answers for each colour what its own channels give.
+    #[test]
+    fn every_colour_is_its_own_entry() {
+        for (r, g, b) in [(0, 0, 1), (0, 1, 0), (1, 0, 0), (3, 20, 7), (31, 30, 29)] {
+            let own = lab_linear([linear(r), linear(g), linear(b)]);
+            assert_eq!(lab([r, g, b]), own.map(|v| (v * 10.0).round() as i64));
+        }
     }
 
     #[test]
