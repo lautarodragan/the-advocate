@@ -503,17 +503,8 @@ pub fn mode1(
     dither: Option<Dither>,
 ) -> Result<(Panorama, Picture)> {
     let grid = Grid::quantize(picture);
-    let totals = counts(&[&grid]);
-    let colors_before = totals.len();
-    // The most drawn colour, the first of them on a tie.
-    let backdrop = totals
-        .iter()
-        .fold(None::<(Color, u64)>, |best, &(c, n)| match best {
-            Some((_, m)) if m >= n => best,
-            _ => Some((c, n)),
-        })
-        .map(|(c, _)| c)
-        .ok_or_else(|| Bad::new("the panorama draws nothing"))?;
+    let colors_before = counts(&[&grid]).len();
+    let backdrop = most_drawn(&grid)?;
     let (done, decided, palettes, merges, distinct) = fitted(&grid, budget, |g| {
         // The backdrop's pixels draw nothing: the screen's backdrop shows.
         let holed = without(g, backdrop);
@@ -524,28 +515,151 @@ pub fn mode1(
         let (done, picture) = two_bits(&holed, &palettes, backdrop)?;
         Ok((done, picture, palettes, merges, holed))
     })?;
+    Ok((
+        in_mode1(done, &palettes, backdrop, merges, distinct, colors_before),
+        decided,
+    ))
+}
+
+/// The colour a grid draws most, the first of them on a tie: what goes on
+/// the screen's backdrop in mode 1.
+fn most_drawn(grid: &Grid) -> Result<Color> {
+    counts(&[grid])
+        .iter()
+        .fold(None::<(Color, u64)>, |best, &(c, n)| match best {
+            Some((_, m)) if m >= n => best,
+            _ => Some((c, n)),
+        })
+        .map(|(c, _)| c)
+        .ok_or_else(|| Bad::new("the panorama draws nothing"))
+}
+
+/// A converted panorama in mode 1, as the map carries it.
+fn in_mode1(
+    done: voodoo::Converted,
+    palettes: &[Vec<Color>],
+    backdrop: Color,
+    merges: Vec<Merge>,
+    distinct: usize,
+    colors: usize,
+) -> Panorama {
     let first = MODE1_FIRST_PALETTE * MODE1_ENTRIES;
     let cgram = (first..first + MODE1_PALETTES * MODE1_ENTRIES)
         .map(|e| u16::from_le_bytes([done.cgram[2 * e], done.cgram[2 * e + 1]]))
         .collect();
     let mut kept: BTreeSet<Color> = palettes.iter().flatten().copied().collect();
     kept.insert(backdrop);
+    Panorama {
+        mode: Mode::One,
+        tiles: done.tiles,
+        tilemap: done.tilemap,
+        first,
+        cgram,
+        backdrop: Some(voodoo::cgram_word((backdrop[0], backdrop[1], backdrop[2]))),
+        distinct,
+        colors,
+        kept: kept.len(),
+        merges,
+        extras: Vec::new(),
+    }
+}
+
+/// [`mode1`] for a painting —see [`is_a_painting`]—: dithered by Bayer's
+/// matrix, and **the colours first and the tiles after**. The palettes are
+/// chosen over the whole picture, every cell is drawn with its own, and
+/// only then the tiles that are missed least are taken out, until `budget`
+/// are left: Adeleine's `thin_tiles`.
+///
+/// [`mode1`] goes the other way round, [`grouped`] and then the colours,
+/// which is right for flat drawings but not here: it made alike cells of
+/// the original for a budget the grain then broke, so they were grouped
+/// tighter still, and what was flattened no grain brought back. Over
+/// fourteen paintings, in the same tiles, the mean distance from afar went
+/// from 1.82 to 1.72 in CIEDE2000, and the jump from a cell to the next
+/// from 1.98 to 1.80 (2026-12-20, the task
+/// `a-palette-could-reach-the-next-cell-s-colour` of the-advocate-work).
+pub fn painting(picture: &rm2k_render::Picture, budget: usize) -> Result<(Panorama, Picture)> {
+    let grid = Grid::quantize(picture);
+    let colors_before = counts(&[&grid]).len();
+    let backdrop = most_drawn(&grid)?;
+    let distinct: BTreeSet<Cell> = grid.cells.iter().map(|c| canonical(c).0).collect();
+    let holed = without(&grid, backdrop);
+    let (drawn, palettes, merges) =
+        dithered_palettes(&grid, &holed, Some(backdrop), Dither::Ordered)?;
+    // Tile 0 is the blank one.
+    let fits = thinned(&drawn, &palettes, backdrop, budget - 1);
+    let (done, decided) = two_bits(&fits, &palettes, backdrop)?;
+    if done.report.tiles > budget {
+        return Err(Bad::new(format!(
+            "the panorama does not fit in {budget} tiles: {} are left",
+            done.report.tiles
+        )));
+    }
     Ok((
-        Panorama {
-            mode: Mode::One,
-            tiles: done.tiles,
-            tilemap: done.tilemap,
-            first,
-            cgram,
-            backdrop: Some(voodoo::cgram_word((backdrop[0], backdrop[1], backdrop[2]))),
-            distinct,
-            colors: colors_before,
-            kept: kept.len(),
+        in_mode1(
+            done,
+            &palettes,
+            backdrop,
             merges,
-            extras: Vec::new(),
-        },
+            distinct.len(),
+            colors_before,
+        ),
         decided,
     ))
+}
+
+/// The grid with at most `max` distinct cells, mirrors counted as one, each
+/// drawn with another of its palette that looks like it. A cell that draws
+/// nothing stays so, and is not counted: it is the blank tile.
+fn thinned(grid: &Grid, palettes: &[Vec<Color>], backdrop: Color, max: usize) -> Grid {
+    let mut index: HashMap<Cell, usize> = HashMap::new();
+    let mut tiles: Vec<Cell> = Vec::new();
+    let mut groups = Vec::new();
+    let mut of_cell: Vec<Option<(usize, usize)>> = Vec::with_capacity(grid.cells.len());
+    for cell in &grid.cells {
+        let drawn = colors(cell);
+        if drawn.is_empty() {
+            of_cell.push(None);
+            continue;
+        }
+        let (canon, turn) = canonical(cell);
+        let tile = *index.entry(canon).or_insert_with(|| {
+            tiles.push(canon);
+            // The first palette that has it, as `two_bits` paints it.
+            groups.push(
+                palettes
+                    .iter()
+                    .position(|p| drawn.iter().all(|c| p.contains(c)))
+                    .expect("drawn with one of the palettes"),
+            );
+            tiles.len() - 1
+        });
+        of_cell.push(Some((tile, turn)));
+    }
+    let mut weights = vec![0; tiles.len()];
+    for &place in &grid.at {
+        if let Some((tile, _)) = of_cell[place] {
+            weights[tile] += 1;
+        }
+    }
+    let left = adeleine::thin_tiles(&tiles, &groups, &weights, max, backdrop);
+    let cells = of_cell
+        .iter()
+        .map(|place| match *place {
+            None => [[None; CELL]; CELL],
+            Some((tile, turn)) => {
+                let to = left[tile];
+                let turned = adeleine::fuse::flipped(&tiles[to.tile], to.flip_x, to.flip_y);
+                flipped(&turned, turn)
+            }
+        })
+        .collect();
+    Grid {
+        columns: grid.columns,
+        rows: grid.rows,
+        at: grid.at.clone(),
+        cells,
+    }
 }
 
 /// A veil in BG3 —see [`Way::Veiled`]—: at 2 bits in BG3's palettes 4 to 7,
@@ -874,6 +988,25 @@ mod tests {
             })
             .count();
         assert!(mixed > 0);
+    }
+
+    /// A painting gets in whatever tiles it is given, drawn with its own
+    /// palettes, which the budget does not move: they are chosen before.
+    #[test]
+    fn a_painting_fits_by_its_tiles_and_not_by_its_colours() {
+        let source = gradient();
+        let (whole, whole_picture) = painting(&source, 1024).unwrap();
+        let (tight, tight_picture) = painting(&source, 24).unwrap();
+        let tiles = |p: &Panorama| p.tiles.len() / 16;
+        assert!(tiles(&whole) > 24, "{} tiles", tiles(&whole));
+        assert!(tiles(&tight) <= 24, "{} tiles", tiles(&tight));
+        assert_eq!(whole.cgram, tight.cgram);
+        assert_eq!(whole.backdrop, tight.backdrop);
+        // And nearer the source than grouped before its colours.
+        let (_, before) = mode1(&source, 24, Some(Dither::Ordered)).unwrap();
+        let (was, now) = (error(&before, &source), error(&tight_picture, &source));
+        assert!(now < was, "{now} against {was}");
+        assert!(error(&whole_picture, &source) <= now);
     }
 
     /// In mode 1 every cell has the backdrop too, so a colour nearer to it
