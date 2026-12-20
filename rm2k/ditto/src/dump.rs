@@ -459,7 +459,8 @@ impl Dump {
         read_json(&self.map_path(id))
     }
 
-    fn map_path(&self, id: u32) -> PathBuf {
+    /// Where map `id` is kept: for whoever points a person at a line of it.
+    pub fn map_path(&self, id: u32) -> PathBuf {
         self.dir.join(MAPS).join(format!("Map{id:04}.json"))
     }
 

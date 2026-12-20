@@ -687,7 +687,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         }
     }
     if !over_room.is_empty() {
-        let file = game.dump.join("maps").join(format!("Map{map_id:04}.json"));
+        let file = ditto::dump::Dump::open(&game.dump)?.map_path(map_id as u32);
         for line in pictures::where_shown(&file, &map.events[..own_events], &over_room)? {
             outln!("  NOTE, map {map_id}: {line}");
         }
