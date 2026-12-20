@@ -26,6 +26,17 @@
 .proc route_for_event
 .a8
 .i16
+    ; A route without commands only stops the one its target walks: who has
+    ; no slot walks none, and does not take one for it.
+    lda route_count
+    bne walks
+    lda route_target
+    dec a
+    jsr event_slot
+    cpx #$FFFF
+    bne walks
+    rts
+walks:
     phy
     lda route_target
     dec a

@@ -130,6 +130,89 @@
           ]
         }
       ]
+    },
+    {
+      "id": 4,
+      "name": "Stopper",
+      "x": 18,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                1,
+                8,
+                1,
+                0,
+                1,
+                1,
+                3,
+                3
+              ]
+            },
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                10001,
+                8,
+                1,
+                0,
+                2,
+                0
+              ]
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                30
+              ]
+            },
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                1,
+                8,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "MoveEvent",
+              "parameters": [
+                10001,
+                8,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "Wait",
+              "parameters": [
+                10
+              ]
+            },
+            {
+              "code": "ControlVars",
+              "parameters": [
+                0,
+                3170,
+                3170,
+                0,
+                0,
+                1,
+                0
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

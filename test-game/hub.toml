@@ -700,7 +700,7 @@ cases = ["garden", "showcase", "empty-map", "lantern", "big-narrow-map",
          "forbidden-and-teleported", "forbidden-and-teleported-same",
          "parallels", "big-over-a-panorama", "big-over-a-veil", "keys",
          "keys-call", "keys-mat", "lock", "repeats",
-         "repeats-hero"]
+         "repeats-hero", "repeats-empty"]
 
 [[tester.group]]
 label = "Hero and keys"
