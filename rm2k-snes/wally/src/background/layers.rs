@@ -223,6 +223,9 @@ pub struct PanoramaAsk<'a> {
     /// its palettes keep: see `request::VeilDither`. `None` for any other
     /// panorama.
     pub dither: Option<adeleine::Dither>,
+    /// Whether the pictures that are paintings are dithered in checkers, in
+    /// mode 1, with no `dither` of their own: see `panorama::is_a_painting`.
+    pub checkered: bool,
     /// Whether `picture` is no panorama but the map's shades, in mode 1:
     /// see [`Converted::shade`].
     pub shade: bool,
@@ -829,6 +832,7 @@ mod tests {
             tiles: 64,
             extras: vec![&many],
             dither: None,
+            checkered: false,
             shade: false,
         };
         let done = convert_with(&layers, 0, Some(&ask)).unwrap();

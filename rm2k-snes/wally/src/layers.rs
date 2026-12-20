@@ -1399,6 +1399,7 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
                                 tiles: layout.panorama,
                                 extras: extras.clone(),
                                 dither: None,
+                                checkered: budget.panorama_dither,
                                 shade: false,
                             };
                             let done = crate::background::convert_with(layers, wc, Some(&ask))
@@ -1563,6 +1564,7 @@ fn veil_way(
                 extras: Vec::new(),
                 // At 4 bits in BG2, where a dither has fifteen colours.
                 dither: None,
+                checkered: false,
                 shade: false,
             };
             let done =
@@ -1644,6 +1646,7 @@ fn veil_over_mode1(
             tiles: layout.panorama,
             extras: Vec::new(),
             dither: budget.veil_dither.how(),
+            checkered: false,
             shade: false,
         };
         let done = crate::background::convert_with(layers, request.window_colors, Some(&ask))
@@ -1782,6 +1785,7 @@ fn shaded(
             tiles: layout.shade,
             extras: Vec::new(),
             dither: None,
+            checkered: false,
             shade: true,
         };
         let done = crate::background::convert_with(layers, request.window_colors, Some(&ask))

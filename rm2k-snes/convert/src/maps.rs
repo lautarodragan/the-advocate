@@ -1047,6 +1047,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
                 } else {
                     wally::request::VeilDither::Off
                 },
+                panorama_dither: game.panorama_dither,
                 landed: c.landed.get(&map_id).cloned().unwrap_or_default(),
             }),
             // Where the background starts: after the backdrop and the window.
