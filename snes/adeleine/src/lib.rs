@@ -31,7 +31,8 @@ pub use lab::{lab, lab_distance};
 pub use merge::{luma_distance, merge_least_visible, merge_until, Merge, Merged, Progress};
 pub use most_used::{keep_most_used, Kept};
 pub use pack::{
-    reduce_colors, reduce_colors_by, try_pack, Colors, Distance, PaletteMerge, Reduced, ReducedTile,
+    reduce_colors, reduce_colors_by, reduce_colors_over, try_pack, Colors, Distance, PaletteMerge,
+    Reduced, ReducedTile,
 };
 pub use tiles::{group_tiles, Tile};
 

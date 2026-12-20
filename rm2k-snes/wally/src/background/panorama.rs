@@ -44,12 +44,23 @@ pub(crate) fn reduce(
     limit: usize,
     per: usize,
 ) -> Result<(Vec<Grid>, Vec<Vec<Color>>, Vec<Merge>)> {
+    reduce_over(grids, limit, per, None)
+}
+
+/// [`reduce`] for grids whose cells all show the colour `beneath` where they
+/// draw nothing: what becomes it is drawn with it, not taken out.
+fn reduce_over(
+    grids: &[&Grid],
+    limit: usize,
+    per: usize,
+    beneath: Option<Color>,
+) -> Result<(Vec<Grid>, Vec<Vec<Color>>, Vec<Merge>)> {
     let totals = counts(grids);
     let tiles: Vec<BTreeSet<Color>> = grids
         .iter()
         .flat_map(|g| g.at.iter().map(|&i| colors(&g.cells[i])))
         .collect();
-    let reduced = super::reduce_colors(&totals, &tiles, limit, per)?;
+    let reduced = super::reduce_colors_over(&totals, &tiles, limit, per, beneath)?;
     let mappings: Vec<HashMap<Color, Color>> = tiles
         .iter()
         .zip(&reduced.tiles)
@@ -492,18 +503,9 @@ pub fn mode1(
         .ok_or_else(|| Bad::new("the panorama draws nothing"))?;
     let (done, decided, palettes, merges, distinct) = fitted(&grid, budget, |g| {
         // The backdrop's pixels draw nothing: the screen's backdrop shows.
-        let holed = Grid {
-            columns: g.columns,
-            rows: g.rows,
-            at: g.at.clone(),
-            cells: g
-                .cells
-                .iter()
-                .map(|cell| cell.map(|row| row.map(|p| p.filter(|c| *c != backdrop))))
-                .collect(),
-        };
+        let holed = without(g, backdrop);
         let (holed, palettes, merges) = match dither {
-            None => two_bit_palettes(&holed)?,
+            None => two_bit_palettes(&holed, Some(backdrop))?,
             Some(how) => dithered_palettes(g, &holed, Some(backdrop), how)?,
         };
         let (done, picture) = two_bits(&holed, &palettes, backdrop)?;
@@ -547,7 +549,7 @@ pub fn veil(
     let colors_before = counts(&[&grid]).len();
     let (done, decided, palettes, merges, distinct) = fitted(&grid, budget, |g| {
         let (g, palettes, merges) = match dither {
-            None => two_bit_palettes(g)?,
+            None => two_bit_palettes(g, None)?,
             Some(how) => dithered_palettes(g, g, None, how)?,
         };
         let (done, picture) = two_bits(&g, &palettes, [0, 0, 0])?;
@@ -575,14 +577,38 @@ pub fn veil(
     ))
 }
 
-/// The 2-bit palettes: three colours each, merging the colour that shows
-/// least until the cells fit.
-fn two_bit_palettes(grid: &Grid) -> Result<(Grid, Vec<Vec<Color>>, Vec<Merge>)> {
+/// The grid with the pixels of `color` drawing nothing.
+fn without(grid: &Grid, color: Color) -> Grid {
+    Grid {
+        columns: grid.columns,
+        rows: grid.rows,
+        at: grid.at.clone(),
+        cells: grid
+            .cells
+            .iter()
+            .map(|cell| cell.map(|row| row.map(|p| p.filter(|c| *c != color))))
+            .collect(),
+    }
+}
+
+/// The 2-bit palettes: three colours each, and the `backdrop` in mode 1,
+/// which every cell has besides: what is nearer to it than to its
+/// palette's three draws nothing, as its own pixels do.
+fn two_bit_palettes(
+    grid: &Grid,
+    backdrop: Option<Color>,
+) -> Result<(Grid, Vec<Vec<Color>>, Vec<Merge>)> {
     if grid.cells.iter().all(|c| colors(c).is_empty()) {
         return Ok((grid.clone(), Vec::new(), Vec::new()));
     }
-    let (mut grids, palettes, merges) = reduce(&[grid], MODE1_PALETTES, MODE1_COLORS)?;
-    Ok((grids.remove(0), palettes, merges))
+    let (mut grids, palettes, merges) =
+        reduce_over(&[grid], MODE1_PALETTES, MODE1_COLORS, backdrop)?;
+    let drawn = grids.remove(0);
+    let drawn = match backdrop {
+        Some(color) => without(&drawn, color),
+        None => drawn,
+    };
+    Ok((drawn, palettes, merges))
 }
 
 /// [`two_bit_palettes`], each place then drawn from `source` —the grid
@@ -607,7 +633,8 @@ fn dithered_palettes(
     }
     let totals = counts(&[holed]);
     let tiles: Vec<BTreeSet<Color>> = holed.at.iter().map(|&i| colors(&holed.cells[i])).collect();
-    let reduced = super::reduce_colors(&totals, &tiles, MODE1_PALETTES, MODE1_COLORS)?;
+    let reduced =
+        super::reduce_colors_over(&totals, &tiles, MODE1_PALETTES, MODE1_COLORS, backdrop)?;
     let palettes: Vec<Vec<Color>> = reduced
         .palettes
         .into_iter()
@@ -820,6 +847,34 @@ mod tests {
             })
             .count();
         assert!(mixed > 0);
+    }
+
+    /// In mode 1 every cell has the backdrop too, so a colour nearer to it
+    /// than to its palette's three is drawn with it: more of the gradient
+    /// than the one level that is the backdrop's own.
+    #[test]
+    fn what_is_near_the_backdrop_in_mode1_is_drawn_with_it() {
+        let source = gradient();
+        let (panorama, picture) = mode1(&source, 1024, None).unwrap();
+        let word = panorama.backdrop.unwrap();
+        let own = Grid::quantize(&source);
+        let pixels = |c: Color| {
+            counts(&[&own])
+                .iter()
+                .find(|(d, _)| *d == c)
+                .map_or(0, |&(_, n)| n as usize)
+        };
+        let backdrop = [0, 5, 10].map(|k| (word >> k & 31) as u8);
+        let holes = picture
+            .pixels
+            .iter()
+            .filter(|&&p| p % MODE1_ENTRIES as u8 == 0)
+            .count();
+        assert!(
+            pixels(backdrop) > 0 && holes > pixels(backdrop),
+            "{holes} pixels of the backdrop's, {} its own",
+            pixels(backdrop)
+        );
     }
 
     /// The same cell mirrored is one tile dithered as it was flat: each

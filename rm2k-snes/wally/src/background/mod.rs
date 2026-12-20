@@ -65,6 +65,7 @@ type Reduction = (
     Vec<adeleine::Colors>,
     usize,
     usize,
+    Option<adeleine::Color>,
 );
 
 thread_local! {
@@ -88,18 +89,41 @@ pub(crate) fn reduce_colors(
     limit: usize,
     per_palette: usize,
 ) -> adeleine::Result<adeleine::Reduced> {
+    reduce_colors_over(counts, tiles, limit, per_palette, None)
+}
+
+/// [`reduce_colors`] for tiles that all show the colour `beneath` where they
+/// draw nothing: `adeleine::reduce_colors_over`, remembered too.
+pub(crate) fn reduce_colors_over(
+    counts: &[(adeleine::Color, u64)],
+    tiles: &[adeleine::Colors],
+    limit: usize,
+    per_palette: usize,
+    beneath: Option<adeleine::Color>,
+) -> adeleine::Result<adeleine::Reduced> {
     let known = REDUCED.with_borrow(|memo| {
         memo.iter()
-            .find(|((c, t, l, p), _)| {
-                *l == limit && *p == per_palette && c.as_slice() == counts && t.as_slice() == tiles
+            .find(|((c, t, l, p, b), _)| {
+                *l == limit
+                    && *p == per_palette
+                    && *b == beneath
+                    && c.as_slice() == counts
+                    && t.as_slice() == tiles
             })
             .map(|(_, reduced)| reduced.clone())
     });
     if let Some(reduced) = known {
         return Ok(reduced);
     }
-    let reduced = adeleine::reduce_colors(counts, tiles, limit, per_palette)?;
-    let key = (counts.to_vec(), tiles.to_vec(), limit, per_palette);
+    let reduced = adeleine::reduce_colors_over(
+        counts,
+        tiles,
+        limit,
+        per_palette,
+        adeleine::luma_distance,
+        beneath,
+    )?;
+    let key = (counts.to_vec(), tiles.to_vec(), limit, per_palette, beneath);
     REDUCED.with_borrow_mut(|memo| memo.push((key, reduced.clone())));
     Ok(reduced)
 }
