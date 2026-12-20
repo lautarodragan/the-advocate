@@ -8819,12 +8819,16 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
         return cannot();
     }
     if path.is_empty() {
-        // A route left without commands —only a sound that does not play,
-        // or what a jump drops— is not emitted: in RM2k
-        // `UpdateMoveRoute` consumes it whole on the same frame and considers
-        // it finished, so it neither costs frames nor leaves anything to wait
-        // for in `ProceedWithMovement`.
-        return Ok(vec![]);
+        // A route without commands —written so, or left so when all it had
+        // was a sound that does not play or what a jump drops— is emitted,
+        // and without its repeat: **it stops the one its target walks**.
+        // `ForceMoveRoute` replaces whatever there was and, with nothing to
+        // walk, cancels: it costs no frame and leaves nothing to wait for in
+        // `ProceedWithMovement`. It is how a page ends a route that
+        // repeats. Until 2026-12-20 it was dropped, and The Longing
+        // Ribbon's heroine, stopped so behind the camera of the gate's
+        // scene, walked on to the edge of the map.
+        return Ok(vec![OP_ROUTE, target, p[1] as u8, 0]);
     }
     // "Repeat" rides in the frequency's top bit: the ROM walks the route lap
     // after lap and `ProceedWithMovement` waits for the first, as RPG_RT's

@@ -19,9 +19,17 @@ The laps, map 133:
   for all movement and sets variable 2188 to 1; waits three seconds; halts
   all movement, waits for it, and sets 2189 to 1. The case `repeats-hero`
   lands below Walker, facing him.
+* Stopper, (18, 6): sends both, Pacer and the hero, round and round, and
+  after three seconds gives each **a route without commands**; a second
+  later, variable 3170 to 1. `ForceMoveRoute` replaces the route there was
+  and, with nothing to walk, cancels. The case `repeats-empty` lands below
+  Stopper, facing him. Until 2026-12-20 the compiler dropped such a route
+  and nothing stopped: see
+  tasks/an-empty-route-does-not-stop-the-one-that-walks.md.
 
 Seen red with the tools before the change: Pacer walks one lap, and the
-hero stands still through the three seconds.
+hero stands still through the three seconds. And with those before the
+third's: both walk on after the empty route.
 """
 
 from play import playing
@@ -29,6 +37,7 @@ from play import playing
 LAPS = 133
 PACER = 0
 EVENT_DONE, HERO_LAPPED, HERO_HALTED = 2187, 2188, 2189
+BOTH_STOPPED = 3170
 
 
 def arrive(core, case, cell):
@@ -80,3 +89,28 @@ def test_the_heros_repeating_route_walks_until_it_is_halted(core):
     for _ in range(40):
         sess.advance("left")
     assert sess.cell() != here, "the hero does not walk after the halt"
+
+
+def test_a_route_without_commands_stops_the_one_that_repeats(core):
+    sess = arrive(core, "repeats-empty", (18, 7))
+    sess.press("a")
+    cells = set()
+    for _ in range(900):
+        if sess.variable(BOTH_STOPPED):
+            break
+        sess.advance()
+        cells.add((sess.cell(), sess.event(PACER)))
+    assert sess.variable(BOTH_STOPPED) == 1
+    assert len({hero for hero, _ in cells}) == 2 and len({p for _, p in cells}) == 3, (
+        "they did not walk before the empty route: %s" % sorted(cells))
+    sess.until("control", sess.has_control, 600)
+    stopped = sess.cell(), sess.event(PACER)
+    for _ in range(300):
+        sess.advance()
+        assert (sess.cell(), sess.event(PACER)) == stopped, (
+            "%s walked on after a route without commands"
+            % ("the hero" if sess.cell() != stopped[0] else "Pacer"))
+    # And the pad has the hero again.
+    for _ in range(40):
+        sess.advance("left")
+    assert sess.cell() != stopped[0], "the hero does not walk after it"

@@ -1059,13 +1059,20 @@ fn page_losses(ctx: &mut Ctx, page: &Page) {
     }
 }
 
+/// Where the routes a compiled page gives the map's events are in its code.
+/// Not the hero's, who is not an event, nor one without commands: that one
+/// stops whoever walks and sends nobody anywhere, so an event that only
+/// gets those can still be drawn into the background.
+fn event_routes(code: &[u8]) -> impl Iterator<Item = usize> + '_ {
+    instructions(code).filter(|&at| code[at] == OP_ROUTE && code[at + 1] != 0 && code[at + 3] != 0)
+}
+
 /// The events a compiled page sends a route to, by index in the map's
 /// table, sorted. The bytecode is walked and not the commands, which is what
 /// makes it the truth and not a guess: what counts is what ended up emitted.
 /// Target 0 is the hero, who is not an event.
 fn route_targets(code: &[u8]) -> Vec<usize> {
-    let mut targets: Vec<usize> = instructions(code)
-        .filter(|&at| code[at] == OP_ROUTE && code[at + 1] != 0)
+    let mut targets: Vec<usize> = event_routes(code)
         .map(|at| code[at + 1] as usize - 1)
         .collect();
     targets.sort();
@@ -1081,7 +1088,7 @@ fn route_targets(code: &[u8]) -> Vec<usize> {
 /// `change_graphic` has nowhere to put the graphic.
 fn route_graphics(code: &[u8]) -> Vec<[usize; 2]> {
     let mut out: Vec<[usize; 2]> = Vec::new();
-    for at in instructions(code).filter(|&at| code[at] == OP_ROUTE && code[at + 1] != 0) {
+    for at in event_routes(code) {
         let target = code[at + 1] as usize - 1;
         let path = &code[at + 4..at + 4 + code[at + 3] as usize];
         for (command, operands) in route::path_commands(path) {
@@ -1104,7 +1111,7 @@ fn route_graphics(code: &[u8]) -> Vec<[usize; 2]> {
 fn route_turns(code: &[u8]) -> Vec<usize> {
     let mut turned = BTreeSet::new();
     let mut other = BTreeSet::new();
-    for at in instructions(code).filter(|&at| code[at] == OP_ROUTE && code[at + 1] != 0) {
+    for at in event_routes(code) {
         let target = code[at + 1] as usize - 1;
         let path = &code[at + 4..at + 4 + code[at + 3] as usize];
         let only_turns = route::path_commands(path).all(|(command, _)| route::in_place(command));
@@ -1122,7 +1129,7 @@ fn route_turns(code: &[u8]) -> Vec<usize> {
 /// character's colours from the poses some route or page can show.
 fn route_poses(code: &[u8]) -> Vec<(usize, u16)> {
     let mut out: BTreeMap<usize, u16> = BTreeMap::new();
-    for at in instructions(code).filter(|&at| code[at] == OP_ROUTE && code[at + 1] != 0) {
+    for at in event_routes(code) {
         let target = code[at + 1] as usize - 1;
         let path = &code[at + 4..at + 4 + code[at + 3] as usize];
         let commands = route::path_commands(path).map(|(command, _)| command);
@@ -1320,5 +1327,16 @@ mod tests {
         ];
         assert_eq!(route_turns(&code), Vec::<usize>::new());
         assert_eq!(route_targets(&code), vec![0, 1]);
+    }
+
+    #[test]
+    fn a_route_without_commands_sends_nobody() {
+        let code = [
+            OP_ROUTE, 1, 8, 0, //
+            OP_ROUTE, 2, 8, 1, 2, //
+            OP_DONE,
+        ];
+        assert_eq!(route_targets(&code), vec![1]);
+        assert_eq!(route_turns(&code), Vec::<usize>::new());
     }
 }
