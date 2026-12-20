@@ -983,6 +983,14 @@ no:
     bcs outside
     sep #$20
 .a8
+.ifdef tiled_rows
+    ; Drawn with a tile: its quarters as 8x8 objects, and no slot. See
+    ; tiled_rows.s.
+    lda npc_buf + 7, x
+    bpl a_character
+    jmp tiled_npc
+a_character:
+.endif
     ; A slot that still events take turns in: see shared_poses.s. If it
     ; holds another pose, this one goes up in the next vblank and the row is
     ; drawn from the frame after.

@@ -37,6 +37,7 @@ pub mod scene;
 pub mod snes;
 pub mod stage;
 pub mod text;
+pub mod tiled;
 pub mod vram;
 
 pub use fail::{Bad, Result};

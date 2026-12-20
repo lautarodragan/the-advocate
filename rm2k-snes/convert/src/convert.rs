@@ -1458,6 +1458,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
                 key: None,
                 palette: 0,
                 posed: None,
+                tiled: None,
                 pose: graphic.2 as u32,
                 tile_pass: page.tile_pass.map(|t| t as u32),
                 translucent: page.translucent,
@@ -1477,6 +1478,29 @@ pub fn run(options: Options) -> Result<timings::Timings> {
                     })?;
                 page.draws = Some(request::Draws {
                     posed: Some([*p as u32, g as u32]),
+                    ..drawn
+                });
+                continue;
+            }
+            // Drawn with a tile, as 8x8 objects: the page carries its look and
+            // its palette, and the console draws its quarters. See `tiled` in
+            // Wally.
+            if let Some(tiled) = m
+                .sprite
+                .tiled
+                .as_ref()
+                .filter(|t| t.events.contains(&(page.event as usize)))
+            {
+                let key = (graphic.0.clone(), graphic.1 as i32);
+                let look = tiled.look(&key).ok_or_else(|| {
+                    Stop::new(format!(
+                        "map {}: {graphic:?} is not among the looks of event {}, drawn with a tile",
+                        m.id, page.event
+                    ))
+                })?;
+                page.draws = Some(request::Draws {
+                    tiled: Some(look as u32),
+                    palette: tiled.looks[look].2 as u32,
                     ..drawn
                 });
                 continue;

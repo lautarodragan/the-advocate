@@ -186,6 +186,9 @@ mask:
 no_tiles:
     jsl f:share_load + FAST     ; and nobody knows what the shared slots hold
     jsl f:cache_load + FAST     ; nor what the cache's do
+.ifdef tiled_rows
+    jsl f:tiled_load            ; and where its looks are: see tiled_rows.s
+.endif
     jsr still_touched           ; nor what the still ones that animate show
     jsl f:picc_reload           ; and the common events' pictures go up again
 .ifdef BAND_PICTURES

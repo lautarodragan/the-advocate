@@ -942,6 +942,10 @@ pub struct Sprite {
     /// math, as `wally` answered it: the map's byte of `mixed_table`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mixed: bool,
+    /// The events drawn with a tile, as 8x8 objects, and their looks, as
+    /// `wally` answered them: see `tiled` there and [`crate::tiled`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tiled: Option<wally::answer::Tiled>,
 }
 
 /// A character's twelve poses, `[CharSet, index, the poses in hex, which
@@ -1006,6 +1010,10 @@ pub struct Npc {
     /// an event, at object priority 0. See wally's `Decoration::mask`.
     #[serde(default)]
     pub mask: bool,
+    /// Drawn with a tile, as 8x8 objects: which of [`Sprite::tiled`]'s
+    /// looks it starts with. See [`crate::tiled`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tiled: Option<i64>,
 }
 
 /// An event page, compiled.
@@ -1068,6 +1076,10 @@ pub struct Draws {
     /// characters, instead of the block. See [`crate::posed`].
     #[serde(default)]
     pub posed: Option<[u32; 2]>,
+    /// Drawn with a tile, as 8x8 objects: which look, instead of the
+    /// block, with its palette in `palette`. See [`crate::tiled`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tiled: Option<u32>,
     /// The pose it shows, and the passage its tile imposes on its cell.
     pub pose: u32,
     pub tile_pass: Option<u32>,

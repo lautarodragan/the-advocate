@@ -95,17 +95,27 @@ pub fn page_oam(draws: &Draws, layer: i64) -> [u8; 4] {
     if let Some([p, g]) = draws.posed {
         return [p as u8, crate::posed::attributes(g as u8), pose, passage];
     }
+    let priority = if layer == LAYER_ABOVE {
+        OBJ_PRIORITY_ABOVE
+    } else {
+        OBJ_PRIORITY
+    };
+    // Drawn with a tile, as 8x8 objects: its look in the tile byte, and
+    // bit 7 of the attributes. See [`crate::tiled`].
+    if let Some(look) = draws.tiled {
+        return [
+            look as u8,
+            crate::tiled::attributes(priority, draws.palette),
+            pose,
+            passage,
+        ];
+    }
     // A map's cache of slots: the row carries the still pose, and the
     // console finds it a slot when it comes into view.
     let tile = match (draws.key, draws.block) {
         (Some(key), _) => key,
         (None, Some(block)) => block_tile(block),
         (None, None) => return [0, 0, pose, passage],
-    };
-    let priority = if layer == LAYER_ABOVE {
-        OBJ_PRIORITY_ABOVE
-    } else {
-        OBJ_PRIORITY
     };
     [
         (tile & 0xFF) as u8,
@@ -148,6 +158,7 @@ mod tests {
             block,
             key: None,
             posed: None,
+            tiled: None,
             palette: 3,
             pose: 7,
             tile_pass,
@@ -172,6 +183,7 @@ mod tests {
         use super::*;
         let draws = Draws {
             posed: None,
+            tiled: None,
             block: None,
             key: Some(9),
             palette: 3,
@@ -190,6 +202,7 @@ mod tests {
         use super::*;
         let draws = Draws {
             posed: Some([4, 2]),
+            tiled: None,
             block: None,
             key: None,
             palette: 3,
@@ -200,6 +213,25 @@ mod tests {
         assert_eq!(page_oam(&draws, LAYER_SAME), [4, 0x34, 0x8A, 0xFF]);
     }
 
+    /// Drawn with a tile: its look in the tile byte, and bit 7 of the
+    /// attributes over its priority and palette. See `crate::tiled`.
+    #[test]
+    fn a_page_drawn_with_a_tile_carries_its_look() {
+        use super::*;
+        let draws = Draws {
+            posed: None,
+            tiled: Some(5),
+            block: None,
+            key: None,
+            palette: 3,
+            pose: 1,
+            tile_pass: Some(2),
+            translucent: false,
+        };
+        assert_eq!(page_oam(&draws, LAYER_SAME), [5, 0x96, 0x81, 2]);
+        assert_eq!(page_oam(&draws, LAYER_ABOVE), [5, 0xA6, 0x81, 2]);
+    }
+
     /// A translucent page's pose carries bit 6: the console starts the
     /// event's transparency at 3 with it. See `page_graphic`.
     #[test]
@@ -207,6 +239,7 @@ mod tests {
         use super::*;
         let draws = Draws {
             posed: None,
+            tiled: None,
             block: Some(17),
             key: None,
             palette: 3,

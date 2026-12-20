@@ -148,6 +148,7 @@ pub fn sprite(s: &answer::Sprite, tiles: Vec<u8>, banks: Vec<request::Bank>) -> 
         shared: s.shared.clone(),
         cache: s.cache.clone(),
         mixed: s.mixed,
+        tiled: s.tiled.clone(),
     }
 }
 
@@ -215,6 +216,7 @@ fn npc(row: &answer::Row) -> request::Npc {
         tile_pass: n.tile_pass.map(i64::from),
         posed: row.posed.map(|(p, g)| [p as i64, g as i64]),
         mask: false,
+        tiled: None,
     }
 }
 
@@ -261,6 +263,14 @@ pub fn map_record(m: &MapInfo, access: u8) -> Result<request::Map> {
             .iter()
             .map(|r| request::Npc {
                 mask: m.masks.contains(&(r.npc.event as i64)),
+                // Drawn with a tile, as 8x8 objects: the look it starts with.
+                tiled: m
+                    .sprite
+                    .tiled
+                    .as_ref()
+                    .filter(|t| t.events.contains(&r.npc.event))
+                    .and_then(|t| t.look(&(r.npc.charset.clone(), r.npc.index)))
+                    .map(|k| k as i64),
                 ..npc(r)
             })
             .collect(),

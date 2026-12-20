@@ -14,7 +14,8 @@
 //! [`sprites`] the upper half and the objects —`tests/halves.rs` keeps
 //! them apart—. What needs both halves at once —baking an event, which takes a
 //! sprite into a layer— is this crate's, and so is reading the map's events
-//! ([`events`]), who among them moves ([`moves`]), and drawing the sheets its characters are cut from
+//! ([`events`]), who among them moves ([`moves`]), which of them go as 8x8
+//! objects for being drawn with a tile ([`tiled`]), and drawing the sheets its characters are cut from
 //! ([`sheets`]).
 
 pub mod answer;
@@ -36,6 +37,7 @@ pub mod sheets;
 pub mod sprites;
 pub mod stage;
 pub mod substitutions;
+pub mod tiled;
 
 pub use fail::{Bad, Result};
 pub use game::Game;

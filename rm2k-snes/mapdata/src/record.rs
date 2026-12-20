@@ -245,6 +245,9 @@ pub struct NpcRow {
     /// A mask behind BG1: a decoration painted below the hero and kept as
     /// an event, at object priority 0. See wally's `Decoration::mask`.
     pub mask: bool,
+    /// Drawn with a tile, as 8x8 objects: its tile byte is its look, and
+    /// bit 7 of its attributes says so. See [`crate::tiled`].
+    pub tiled: bool,
 }
 
 /// The drawn events ready for the console, already sorted the way RM2k draws
@@ -300,6 +303,41 @@ pub fn npc_table(map: &Map) -> Result<Vec<NpcRow>> {
                 tile_pass: npc.tile_pass,
                 posed: Some((p, g)),
                 mask: false,
+                tiled: false,
+            });
+            continue;
+        }
+        // Drawn with a tile, as 8x8 objects: no slot and no poses; its
+        // tile byte says which look, and the console draws its quarters.
+        // See [`crate::tiled`].
+        let looks = sprite.and_then(|s| s.tiled.as_ref());
+        if looks.is_some_and(|t| t.events.contains(&(npc.event as usize))) {
+            let (Some(look), Some(looks)) = (npc.tiled, looks) else {
+                return Err(Bad::new(format!(
+                    "map {}: event {} is drawn with a tile and its row has no look",
+                    map.id, npc.event
+                )));
+            };
+            rows.push(NpcRow {
+                x: npc.x * 16,
+                y: npc.y * 16,
+                tile: look as u32,
+                palette: looks.looks[look as usize].2 as u32,
+                layer: npc.layer,
+                event: npc.event,
+                dir: npc.pose / 3,
+                pose: npc.pose,
+                poses: None,
+                speed: npc.speed,
+                animates: false,
+                can_step: false,
+                leads: false,
+                visible: npc.visible,
+                translucent: npc.translucent,
+                tile_pass: npc.tile_pass,
+                posed: None,
+                mask: false,
+                tiled: true,
             });
             continue;
         }
@@ -409,6 +447,7 @@ pub fn npc_table(map: &Map) -> Result<Vec<NpcRow>> {
             tile_pass: npc.tile_pass,
             posed: None,
             mask: npc.mask,
+            tiled: false,
         });
     }
     if rows.len() > NPC_MAX {
@@ -453,6 +492,8 @@ pub fn npc_bytes(rows: &[NpcRow]) -> Vec<u8> {
         };
         out.push(match npc.posed {
             Some((_, g)) => crate::posed::attributes(g as u8),
+            // Its look in the tile byte, and bit 7: see [`crate::tiled`].
+            None if npc.tiled => crate::tiled::attributes(priority, npc.palette),
             None => (priority | ((npc.palette & 0x07) << 1) | ((npc.tile >> 8) & 0x01)) as u8,
         });
         // The event's index goes always: it is the last tie-breaker of the
@@ -2915,6 +2956,16 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
     if maps.iter().any(|m| !m.groups.is_empty()) {
         tables.line("");
         crate::posed::group_table(&mut tables, maps)?;
+    }
+    // And the looks of the events drawn with a tile, only in a cartridge
+    // that has some: see `tiled_rows.s`, which assembles nothing without
+    // `tiled_rows`.
+    if maps
+        .iter()
+        .any(|m| m.sprite.as_ref().is_some_and(|s| s.tiled.is_some()))
+    {
+        tables.line("");
+        crate::tiled::tiled_table(&mut tables, maps)?;
     }
     // Only in a cartridge that shows some panorama, or has a map with
     // shades, which go with the veils: one that does not gets the same
