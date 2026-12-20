@@ -5148,7 +5148,14 @@ fn extras(
     }
     // The looks of the events drawn with a tile, last: see
     // [`crate::tiled`].
-    let tiled_at = tile_looks(&mut tiles, looks);
+    // Beside the last blocks only if no strip or picture went there: see
+    // `squares`.
+    let nothing_beside = timer_at.is_none()
+        && rain.0 == 0
+        && sand.is_none_or(|s| s.0 == 0)
+        && image.0 == 0
+        && animation.is_none();
+    let tiled_at = tile_looks(&mut tiles, looks, nothing_beside);
     Ok(Extras {
         tiles,
         palettes,

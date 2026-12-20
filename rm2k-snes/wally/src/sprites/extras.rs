@@ -635,15 +635,20 @@ fn beside_blocks(tiles: usize, width: usize) -> Option<usize> {
 /// `tiled.rs` in the crate—, after a bank `tiles` long: each a square of
 /// 2x2 tiles, whose quarters are its first tile, `+1`, `+16` and `+17`.
 /// First in the columns the last row of blocks leaves free, in both pairs
-/// of its rows, if the bank ends with blocks —see [`strip_base`]—; then in
-/// whole rows of blocks past the bank, sixteen squares to a row.
+/// of its rows, if the bank ends with blocks —see [`strip_base`]— and
+/// `beside` says no other extra went there; then in whole rows of blocks
+/// past the bank, sixteen squares to a row.
+///
+/// `beside` is the caller's to say because the bank's length cannot: a
+/// strip beside the blocks —the timer's, the drops'— does not make it
+/// longer, and the looks went over Vampires Dawn's rain on its world map.
 ///
 /// Last of the extras: a map without such events keeps its bank as it was.
-pub fn squares(tiles: usize, count: usize) -> Vec<usize> {
+pub fn squares(tiles: usize, count: usize, beside: bool) -> Vec<usize> {
     let mut out = Vec::with_capacity(count);
     let row = tiles / BLOCK_ROW * BLOCK_ROW;
     let mut next = rounded_to_row(tiles);
-    if let Some(first) = beside_blocks(tiles, 2) {
+    if let Some(first) = beside_blocks(tiles, 2).filter(|_| beside) {
         let column = first - row;
         for pair in [0, 32] {
             for c in (column..16).step_by(2) {
@@ -666,8 +671,8 @@ pub fn squares(tiles: usize, count: usize) -> Vec<usize> {
 
 /// The looks' tiles —four each, in the order of their quarters— at the
 /// end of `tiles`, where [`squares`] says: the first tile of each.
-pub fn tile_looks(tiles: &mut Vec<u8>, looks: &[[Vec<u8>; 4]]) -> Vec<usize> {
-    let at = squares(tiles.len() / 32, looks.len());
+pub fn tile_looks(tiles: &mut Vec<u8>, looks: &[[Vec<u8>; 4]], beside: bool) -> Vec<usize> {
+    let at = squares(tiles.len() / 32, looks.len(), beside);
     for (base, quarters) in at.iter().zip(looks) {
         for (k, tile) in quarters.iter().enumerate() {
             let number = base + [0, 1, 16, 17][k];
@@ -705,22 +710,24 @@ mod tests {
     #[test]
     fn the_looks_go_beside_the_last_blocks_and_then_in_rows_of_blocks() {
         let two_blocks = 64 + 3 * 16 + 8;
-        let at = squares(two_blocks, 10);
+        let at = squares(two_blocks, 10, true);
         assert_eq!(at, [72, 74, 76, 78, 104, 106, 108, 110, 128, 130]);
+        // Unless a strip went there, which leaves the bank as long.
+        assert_eq!(squares(two_blocks, 1, false), [128]);
         // A bank that ends in a strip, or exactly on a row, starts a row.
-        assert_eq!(squares(64 + 16 + 3, 2), [128, 130]);
+        assert_eq!(squares(64 + 16 + 3, 2, true), [128, 130]);
         assert_eq!(
-            squares(128, 9),
+            squares(128, 9, true),
             [128, 130, 132, 134, 136, 138, 140, 142, 160]
         );
-        assert!(squares(128, 0).is_empty());
+        assert!(squares(128, 0, true).is_empty());
     }
 
     #[test]
     fn a_look_writes_its_four_quarters_in_its_square() {
         let mut tiles = vec![0u8; 128 * 32];
         let look = [vec![1u8; 32], vec![2u8; 32], vec![3u8; 32], vec![4u8; 32]];
-        let at = tile_looks(&mut tiles, &[look]);
+        let at = tile_looks(&mut tiles, &[look], true);
         assert_eq!(at, [128]);
         assert_eq!(tiles.len(), 146 * 32);
         for (k, number) in [128, 129, 144, 145].into_iter().enumerate() {

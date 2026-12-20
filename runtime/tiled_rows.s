@@ -65,9 +65,30 @@ TILED_REC: .res 2               ; where the map's looks start in `tiled_data`
     clc
     adc #SPRITE_OFF_Y
     sta obj_y
+    ; The usual case, written straight to OAM: all four quarters draw, the
+    ; whole tile is on screen and there is room for four objects. Each
+    ; `emit_object` checks and packs one by one, and four of them a tile
+    ; took Zounds' map 96, ten such events beside its switches, past a tick
+    ; per frame.
+    cmp #(224 - 16 + 1)
+    bcs one_by_one
+    lda obj_x
+    cmp #(256 - 16 + 1)
+    bcs one_by_one
+    lda oam_slot
+    cmp #(128 - 3)
+    bcs one_by_one
     sep #$20
 .a8
     lda f:tiled_data + 2, x
+    cmp #$0F
+    bne quarters
+    jmp whole
+one_by_one:
+    sep #$20
+.a8
+    lda f:tiled_data + 2, x
+quarters:
     sta temp + 2
     stz obj_big                 ; 8x8
     lsr temp + 2                ; top left: +0
@@ -122,6 +143,75 @@ bottom_right:
 done:
     lda #$02                    ; 32x32 again, the characters'
     sta obj_big
+    rts
+
+    ; The four at once: the same objects, in the same order, that the
+    ; quarters one by one would write.
+whole:
+    ; In mode 1 the objects go a step up: see `oam_step_of_frame`. A tile's
+    ; priority is 1 or 2, never 3.
+    lda f:oam_step
+    beq stepped
+    lda temp + 1
+    clc
+    adc #$10
+    sta temp + 1
+stepped:
+    rep #$20
+.a16
+    lda oam_slot
+    asl a
+    asl a
+    tax
+    lda temp                    ; +0, +1, +16 and +17, with the attributes
+    sta oam + 2, x
+    inc a
+    sta oam + 6, x
+    clc
+    adc #15
+    sta oam + 10, x
+    inc a
+    sta oam + 14, x
+    ; Each corner's X and Y as one word, both below 256: the check above.
+    lda obj_y
+    xba
+    ora obj_x                   ; Y's high byte, X's low one: zero
+    sta oam, x                  ; top left
+    clc
+    adc #8
+    sta oam + 4, x              ; top right
+    adc #$0800                  ; the carry is clear: X is at most 248
+    sta oam + 12, x             ; bottom right
+    sbc #8 - 1                  ; and clear again: minus eight
+    sta oam + 8, x              ; bottom left
+    sep #$20
+.a8
+    ; Their two bits in the small table, each: X below 256 and small, so
+    ; zeros. Four pairs always close the byte being gathered, which has
+    ; `oam_slot & 3` pairs in it, and leave the next one with as many
+    ; zeros: that one is `high_acc` at zero, its pairs coming in from the
+    ; top as `emit_object` rolls them. So the byte goes down by the pairs
+    ; it lacks, and is stored.
+    rep #$20
+.a16
+    lda oam_slot
+    and #$0003
+    eor #$0003                  ; the pairs it lacks, less one
+    tay                         ; at sixteen bits: no stale high byte in Y
+    sep #$20
+.a8
+    lda high_acc
+shift:
+    lsr a
+    lsr a
+    dey
+    bpl shift
+    sta high_acc
+    jsr store_high              ; and leaves `high_acc` at zero
+    lda oam_slot
+    clc
+    adc #4
+    sta oam_slot
     rts
 .endproc
 
