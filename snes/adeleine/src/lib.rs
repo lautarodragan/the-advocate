@@ -22,6 +22,7 @@ pub mod merge;
 pub mod most_used;
 pub mod pack;
 mod search;
+pub mod thin;
 pub mod tiles;
 
 pub use dither::{dither_tile, Dither};
@@ -34,6 +35,7 @@ pub use pack::{
     reduce_colors, reduce_colors_by, reduce_colors_over, try_pack, Colors, Distance, PaletteMerge,
     Reduced, ReducedTile,
 };
+pub use thin::thin_tiles;
 pub use tiles::{group_tiles, Tile};
 
 /// A colour: red, green and blue, in whatever depth the caller works in —the
