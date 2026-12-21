@@ -5481,7 +5481,6 @@ impl Rest<'_> {
             ("BA_PAGE_MSG_DX", bs.n("BA_PAGE_MSG_COL") * 2),
             ("BA_PAGE_MSG_WIDTH", bs.n("BA_PAGE_MSG_WIDTH")),
             ("BA_ROW_BYTES", 2 * 64),
-            ("BA_HP_ENEMIES", i64::from(r.enemy_hp)),
         ] {
             out.push_str(&format!("{name:<17} = {value}\n"));
         }

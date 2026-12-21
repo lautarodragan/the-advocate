@@ -270,7 +270,7 @@ cases = []
 [cartridges.lint]
 start_map = 1
 maps = "game"
-flags = ["--title-4bpp", "--debug-screen", "--phasing", "--enemy-hp",
+flags = ["--title-4bpp", "--debug-screen", "--phasing",
          "--msu-everything", "--vblank-probe", "--slot-text-last"]
 cases = []
 

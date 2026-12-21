@@ -826,6 +826,22 @@ no_weapon:
     ; hit, and otherwise the source's conditions lower its chance before the
     ; agility —`reduce_hit_ratio`, in integers—. Without conditions the
     ; chance is the same `hit` as always. See battle_states.s.
+.if ::DEBUG_SCREEN
+    ; With the debug screen's `Invincible` on, a member of the party is
+    ; never hit: the chance at 0 —see debug_switches.s—.
+    lda BA_MTGT
+    cmp #BA_PARTY_MAX
+    bcs mortal
+    lda f:dbg_off
+    and #DBG_ON_INVINCIBLE
+    beq mortal
+    rep #$20
+.a16
+    lda #0
+    jmp hit_ready
+mortal:
+.a8
+.endif
     lda BA_MTGT
     jsr ba_st_restr
     cmp #1
@@ -1505,8 +1521,9 @@ sorted:
     rts
 .endproc
 
-; An enemy's line in the list to attack: its name, and its HP only with
-; `BA_HP_ENEMIES`. A8 = the combatant, `BA_T1` = where its line starts.
+; An enemy's line in the list to attack: its name, and its HP only with the
+; debug screen's `Enemy HP` on —see debug_switches.s—. A8 = the combatant,
+; `BA_T1` = where its line starts.
 .proc ba_line
 .a8
 .i16
@@ -1528,14 +1545,21 @@ sorted:
     lda #1
     sta TL_BY_REF
     jsl f:ba_t_text
-.if ::BA_HP_ENEMIES = 0
     ; An enemy does not show its HP, as in RM2k: the line is only its name.
-    ; With `[debug] enemy_hp` in the project file they show, for debugging,
-    ; where the party's go —the list leaves them out then—. The `::` is not
-    ; redundant: inside a `.proc`, `ca65` does not give a constant value to a
-    ; bare name, which could be defined further down in the same `.proc`.
+    ; With the debug screen's `Enemy HP` on they show, for debugging, where
+    ; the party's go. The converter's `--enemy-hp` until 2026-12-20, a
+    ; `.if`; a byte since, so a cartridge without the debug screen has
+    ; nothing of it. The `::` is not redundant: inside a `.proc`, `ca65`
+    ; does not give a constant value to a bare name, which could be defined
+    ; further down in the same `.proc`.
+.if ::DEBUG_SCREEN
+    lda f:dbg_off
+    and #DBG_ON_ENEMY_HP
+    bne its_hp
+.endif
     rts
-.else
+.if ::DEBUG_SCREEN
+its_hp:
     rep #$20
 .a16
     lda #BA_HP_DX

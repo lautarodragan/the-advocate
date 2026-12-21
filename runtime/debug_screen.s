@@ -14,9 +14,10 @@
 ; right —ten rows of `0001: Name` and `[ON]` or `[OFF]`, or a variable's
 ; value right-aligned—. In the ranges up and down go round the page's ten,
 ; left and right flip pages of ten ranges, round, and after the switches'
-; pages come the variables', and after them one that is not RPG_RT's: the
-; switches of the state the game keeps across maps —the tint, the timer and
-; the weather—, see debug_switches.s; L and R, ours too, jump to the first
+; pages come the variables', and after them one that is not RPG_RT's: its
+; `Settings` —the switches of the state the game keeps across maps, the
+; tint, the timer and the weather, and two for debugging a battle— and its
+; `Info`, see debug_switches.s; L and R, ours too, jump to the first
 ; page of a section —the switches', the variables', the state's—, round; A
 ; goes into the list, on its first row, and B leaves. In the list up and
 ; down go round its rows, A turns a switch on or off, and B goes back to the
@@ -409,13 +410,14 @@ ranges_no_b:
     beq ranges_no_a
     lda pad_a_prev
     bne ranges_no_a             ; it was already held: not an edge
-    ; On the state's page, past its word, an action: it leaves, and
+    ; On the state's page, past its words, an action: it leaves, and
     ; `dbg_keys` does it —see "The actions" in debug_switches.s—.
     lda f:DBG_KIND
     cmp #DBG_KIND_OFF
     bne into_the_list
     lda f:DBG_RANGE
-    beq into_the_list
+    cmp #DBG_STATE_LABELS
+    bcc into_the_list
     jsr dbg_action
     jmp leave
 into_the_list:
@@ -648,12 +650,13 @@ changed:
 in_range:
     cmp #DBG_PAGES
     bne the_game_s
-    ; The last one, the state's: a range of `DBG_STATE_ROWS`, from 1, and
-    ; no names to load —they are in the ROM—; and under it in the ranges'
-    ; window its actions, which show the same rows.
+    ; The last one, the state's: its words, `Settings` and `Info`, each a
+    ; range of its rows —see `range_set`—, and no names to load —they are
+    ; in the ROM—; and under them in the ranges' window its actions, which
+    ; show `Info`'s rows.
     lda #DBG_KIND_OFF
     sta f:DBG_KIND
-    lda #1 + DBG_STATE_ACTIONS
+    lda #DBG_STATE_LABELS + DBG_STATE_ACTIONS
     sta f:DBG_RANGES
     lda #0
     sta f:DBG_RANGE
@@ -855,10 +858,26 @@ no:
 .i16
     lda f:DBG_KIND
     cmp #DBG_KIND_OFF
-    lda #0                      ; the state's page: its actions show its rows
-    bcs first
+    bcc the_game_s
+    ; The state's page: `Settings` its switches, its rows from 1; `Info`,
+    ; and the actions, the counts after them —taro's, 2026-12-20—.
     lda f:DBG_RANGE
-first:
+    rep #$20
+.a16
+    beq settings                ; `rep` leaves Z alone
+    lda #DBG_OFF_ROWS + 1
+    ldx #DBG_COUNT_ROWS
+    bra state_first
+settings:
+    lda #1
+    ldx #DBG_OFF_ROWS
+state_first:
+    sta f:DBG_FIRST
+    txa
+    bra few
+the_game_s:
+.a8
+    lda f:DBG_RANGE
     jsr range_first
 .a16
     sta f:DBG_FIRST
@@ -929,7 +948,10 @@ none:
     lda f:DBG_KIND
     cmp #DBG_KIND_OFF
     bne the_game_s
-    lda f:DBG_ROW
+    jsr cursor_number           ; the state's row, from 1
+    sep #$20
+.a8
+    dec a
     jmp dbg_off_flip
 the_game_s:
     jsr cursor_number
@@ -1223,8 +1245,8 @@ range_shown:
     lda #'V'
     bra kind
 state_kind:
-    ; The state's: a word, not a range —its rows carry no number, see
-    ; `state_row`—, and under it its actions —see "The actions" in
+    ; The state's: words, not ranges —its rows carry no number, see
+    ; `state_row`—, and under them its actions —see "The actions" in
     ; debug_switches.s—. Their names follow the rows' in `dbg_off_names`.
     lda 1, s
     clc
@@ -1269,11 +1291,13 @@ list:
 row:
     cmp f:DBG_COUNT
     bcc row_shown
-    ; And under the state's rows, which build this is, the map the hero is
-    ; on and his cell.
+    ; And under `Info`'s rows, which build this is, the map the hero is
+    ; on and his cell; not under `Settings`'.
     lda f:DBG_KIND
     cmp #DBG_KIND_OFF
     bne list_done
+    lda f:DBG_RANGE
+    beq list_done
     jsr dbg_build_rows
     jmp dbg_map_row
 list_done:
@@ -1433,23 +1457,25 @@ done:
 state_row:
     ; A row of the state's: its name from the ROM, copied, at the number's
     ; column —it has none, since 2026-12-13: here it would name only the
-    ; row's place—, and for a switch `[ON]` while the game has its way
-    ; —see debug_switches.s—.
-    lda 3, s                    ; the row, under the number
+    ; row's place—, and for a switch `[ON]` or `[OFF]` —see
+    ; debug_switches.s—. The number is the state's row from 1: from 0, it
+    ; goes over the screen's row on the stack.
+    rep #$20
+.a16
+    pla
+    sep #$20
+.a8
+    dec a
+    pha
     jsr dbg_off_name
     jsr name_letters
-    lda 3, s
+    lda 1, s
     cmp #DBG_OFF_ROWS
     bcs a_count
     lda f:DBG_SROW
     ldy #DBG_ONOFF_COL
     jsr at
-    rep #$20
-.a16
-    pla                         ; the number
-    sep #$20
-.a8
-    lda 1, s                    ; and the row
+    pla                         ; the state's row
     jsr dbg_off_is
     bcs state_off_row
     jmp on
@@ -1460,12 +1486,7 @@ a_count:
     lda f:DBG_SROW
     ldy #DBG_VALUE_COL
     jsr at
-    rep #$20
-.a16
-    pla                         ; the number
-    sep #$20
-.a8
-    lda 1, s                    ; and the row
+    pla                         ; the state's row
     sec
     jsr dbg_count_at
 .a16
@@ -2073,7 +2094,7 @@ owner:
 .i16
     lda f:DBG_KIND
     cmp #DBG_KIND_OFF
-    lda #0                      ; the state's page: one block for its word
+    lda #0                      ; the state's page: one block for its words
     bcs keyed                   ; and its actions, read once
     lda f:DBG_RANGE
 keyed:

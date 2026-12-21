@@ -72,10 +72,14 @@ const GAP: usize = 4;
 /// runtime—: its switches and its counts, in its rows' order. The runtime
 /// writes them from these, which the emission gives it as
 /// `DBG_STATE_NAME_0` on, so the range's block —see [`block`]— has the
-/// letters the page shows.
-pub const STATE_SWITCHES: [&str; 3] = ["Tint", "Timer", "Weather"];
+/// letters the page shows. The switches are `Settings`' rows and the counts
+/// `Info`'s —see [`STATE_LABELS`]—: the first three force the game's state
+/// off, the last two turn on what only debugging wants —the enemies' HP in
+/// the target window, and the party missed by every attack—, taro's on
+/// 2026-12-20.
+pub const STATE_SWITCHES: [&str; 5] = ["Tint", "Timer", "Weather", "Enemy HP", "Invincible"];
 pub const STATE_COUNTS: [&str; 2] = ["Range over", "Time over"];
-/// And its actions, which go in the ranges' window under [`STATE_LABEL`],
+/// And its actions, which go in the ranges' window under [`STATE_LABELS`],
 /// one a row: A on one does it at once and leaves the screen, in the
 /// runtime's order —`dbg_action`—. `Save now`, the slot screen in save
 /// mode whatever the game allows —taro's, on 2026-12-13, so that a bug
@@ -88,8 +92,11 @@ pub const STATE_ACTIONS: [&str; 2] = ["Save now", "Open menu"];
 /// Its rows carry no number, since 2026-12-13: on the other pages the
 /// number is the switch's or the variable's id, and here it would name
 /// only the row's place —taro's—. So the names go where the others' numbers
-/// do, and the ranges' window reads this word instead of a range.
-pub const STATE_LABEL: &str = "State";
+/// do, and the ranges' window reads these words instead of ranges:
+/// `Settings`, the switches, and `Info`, the counts and the rows under them
+/// —one word, `State`, until 2026-12-20, taro's—. The emission gives them
+/// as `DBG_STATE_LABEL_0` on.
+pub const STATE_LABELS: [&str; 2] = ["Settings", "Info"];
 /// And under them, on the list's last row but one and out of the cursor's
 /// reach, the map the hero is on: this, its RM2k id in four digits, `: `
 /// and its name in the map tree —taro's, on 2026-12-09—. The runtime writes the
@@ -132,8 +139,9 @@ impl Geometry {
         let cells = |px: usize| (SCR_TEXT_X + px.div_ceil(WIDE)).div_ceil(CELL);
         // As wide as a range's label, or the state's word or an action if
         // one were wider.
-        let widest = [RANGE_TEXT, STATE_LABEL]
+        let widest = [RANGE_TEXT]
             .iter()
+            .chain(&STATE_LABELS)
             .chain(&STATE_ACTIONS)
             .map(|text| font.width(text))
             .max()
@@ -751,8 +759,9 @@ fn pages(
     // And the build's and the save's labels: see [`BUILD_LABEL`].
     list.push(run_at(geometry.number_col, BUILD_LABEL.as_bytes()));
     list.push(run_at(geometry.number_col, SAVE_LABEL.as_bytes()));
-    // And the ranges' window: its word and its actions.
-    let labels: Vec<Run> = std::iter::once(&STATE_LABEL)
+    // And the ranges' window: its words and its actions.
+    let labels: Vec<Run> = STATE_LABELS
+        .iter()
         .chain(&STATE_ACTIONS)
         .map(|label| run_at(1, label.as_bytes()))
         .collect();

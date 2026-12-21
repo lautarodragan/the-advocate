@@ -2198,7 +2198,6 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             .collect::<Result<_>>()?,
         start: start_index as i64,
         speed_keys: !options.no_speed_keys,
-        enemy_hp: options.enemy_hp,
         // Whether Select walks the hero through everything, for debugging.
         phasing: options.phasing,
         // Whether the ROM leaves the vblank's last line in RAM, for a test.
