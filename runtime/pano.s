@@ -892,17 +892,26 @@ wrapped:
     jmp axis
 both_axes:
 
-    ; The rows first: a column is built for the ring's rows as they are.
-    ldy #2
-    jsr pano_follow
-    bcc no_row
-    jsr pano_row
-no_row:
+    ; The column first, and the row after, for the ring's columns as they
+    ; are after the column's step: the two cross at one cell, and
+    ; `pano_vblank` uploads the row last, so the row is the one that has to
+    ; be right there. The column, built for the rows before their step, has
+    ; there the row that left, which the row covers. Until 2026-12-20 the
+    ; row went first, "a column is built for the ring's rows as they are",
+    ; and its cell at the new column's slot was the panorama's column that
+    ; had just left the ring, uploaded over the column's right one: a
+    ; staircase of wrong cells while it scrolled on both axes, which taro
+    ; saw in Vampires Dawn's map 66 (`test_carousel.py` in the test game).
     ldy #0
     jsr pano_follow
     bcc no_column
     jsr pano_column
 no_column:
+    ldy #2
+    jsr pano_follow
+    bcc no_row
+    jsr pano_row
+no_row:
     plb
     plp
     rtl

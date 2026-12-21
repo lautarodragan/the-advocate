@@ -1,0 +1,7 @@
+{
+  "event_commands": [
+    {"code": "Teleport", "parameters": [13, 50, 50, 0]},
+    {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 36, 28, 28, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7]},
+    {"code": "ProceedWithMovement"}
+  ]
+}

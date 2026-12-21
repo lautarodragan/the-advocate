@@ -681,10 +681,25 @@ done:
     ; Two calls and not a loop with a counter: `build_row` and `build_column`
     ; use Y to read the blocks, so the counter would have to live in RAM, and
     ; "two per tick" reads better here than in a constant.
-    jsr one_row
-    jsr one_row
+    ;
+    ; **The columns before the rows**, because a row and a column that
+    ; come in on the same tick —the camera going diagonally, which crosses
+    ; both on the same frame— share one cell, and the strip uploaded last
+    ; is the one that stays there: `push_strips` uploads the rows last, so
+    ; the row has to be the one right at that cell. Built after the
+    ; columns, it is built for the window's columns after their step; the
+    ; column, built for the rows before theirs, has the row that left at
+    ; that slot, which the row then covers. Until 2026-12-20 the rows went
+    ; first, so each row had, at the slot of a column coming in on the
+    ; left, the cell 64 columns to the right —past the map's edge, black—
+    ; and covered the column's right one: a staircase of wrong cells, one a
+    ; row, that taro saw in The Frozen World's intro and nothing rewrote
+    ; until the window came round again (`test_camera.py` in the test
+    ; game, going up and to the left).
     jsr one_column
     jsr one_column
+    jsr one_row
+    jsr one_row
     ; A `TileSubstitution` this tick: what the screen shows of the window,
     ; for the next vblank. After the camera's strips, so that it is built
     ; around the window this frame shows: see `sub_bulk`.
