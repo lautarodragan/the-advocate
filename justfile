@@ -27,7 +27,7 @@ set positional-arguments
 
 # The Rust projects, in the order they are installed. `ditto`, `project`,
 # `rules`, `gunter`, `adeleine`, `voodoo`, `lz2`, `spc-dsp`, `rm2k-render`,
-# `bytecode` and `text` are libraries, and they go into the binaries that use
+# `xyz`, `bytecode` and `text` are libraries, and they go into the binaries that use
 # them, which are compiled with them. So a branch that changes a library reinstalls the
 # binaries that link it, not the library —its dependents in `cargo
 # metadata` that have one: `advocate`, for `gunter` and `spc-dsp` through
@@ -49,7 +49,7 @@ set positional-arguments
 # and one `target/`, but each is still tested and installed on its own:
 # `crate-test` runs `cargo test` standing in the project, which tests only
 # that one, and `cargo install --locked --path` takes the workspace's lock.
-rust_projects := "gunter goombario ditto rules adeleine voodoo lz2 spc-dsp fxpak rm2k-render project bytecode cartridge patches rm2k-snes-audio battle events wally text screens images mapdata convert advocate"
+rust_projects := "gunter goombario ditto rules adeleine voodoo lz2 spc-dsp fxpak rm2k-render xyz project bytecode cartridge patches rm2k-snes-audio battle events wally text screens images mapdata convert advocate"
 
 # The directories the projects live in, one per layer: each project is
 # `<layer>/<name>`, and the recipes find it by its name.
