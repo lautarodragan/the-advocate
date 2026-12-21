@@ -601,7 +601,7 @@ impl Game {
             tree.rules.insert(node);
         }
         let opaque = project
-            .strings(&["graphics", "opaque"])?
+            .strings_or_empty(&["graphics", "opaque"])?
             .into_iter()
             .map(|s| s.to_lowercase())
             .collect();

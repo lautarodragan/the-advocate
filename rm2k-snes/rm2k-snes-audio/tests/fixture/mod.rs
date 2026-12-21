@@ -463,12 +463,7 @@ fn soundfont() -> Vec<u8> {
     chunk(b"RIFF", &body)
 }
 
-pub const PROJECT: &str = r#"[paths]
-data = "data"
-patches = "patches"
-cases = "cases"
-
-[sound_effects]
+pub const PROJECT: &str = r#"[sound_effects]
 paid_by_music = ["Boom@big"]
 
 [sound_effects.whole]

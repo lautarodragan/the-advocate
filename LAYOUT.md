@@ -280,6 +280,10 @@ leaves, instead of reading the file.
   with it without a warning. The library's tests enforce it, and on
   ABL's side `test_perillas_repetidas.py`, which fails if a `.py` here
   —since 2026-10-02 only `tests/`— writes a value from the file again.
+  **Except what is "none" when it is missing**: a list or a table whose
+  absence means nothing to do —the maps a cartridge leaves out, the CharSets
+  drawn opaque, the sound effects that go whole— and a knob at rest. Until
+  2026-12-20 every project wrote each of those, mostly empty.
 * **What the runtime needs** —the title, the SRAM signature— reaches it as a
   `.define` in the `mapdata.inc` the converter emits: the runtime does not
   read TOML.
@@ -297,15 +301,16 @@ finds its `Cargo.toml`. They look for `advocate.toml` from the current
 directory upwards, or receive it through `--project <directory>`; if they do
 not find it, they stop and say where they searched from.
 
-**How the game is laid out inside is declared by its file**, in `[paths]`,
-relative to it: the dump (`data`) —the game's data and images, with what
-the port edited in them—, what the converter decided (`patches`) and the
-suite's cases (`cases`). What gets built goes in `build/`, beside the
-file, always, the way Cargo's `target/` is, so whoever reads what a build
-left finds it without reading the file; until 2026-11-25 `[paths] build`
-said where. What goes inside —`auto/` in the decided part, one directory
-per cartridge and `advocate.json` in the built part— is the shape the
-tools give it. Until 2026-12-12 the decided part also held `manual/`,
+**How the game is laid out inside is fixed**, beside the file, the way
+Cargo's `target/` is: the dump in `data/` —the game's data and images,
+with what the port edited in them—, what the converter decided in
+`patches/`, the suite's cases, in a project that has any, in `cases/`, and
+what gets built in `build/`. So whoever reads what a build left finds it
+without reading the file. Until 2026-11-25 `[paths] build` said where the
+build went, and until 2026-12-20 `[paths]` the rest, which every project
+wrote the same. What goes inside —`auto/` in the decided part, one
+directory per cartridge and `advocate.json` in the built part— is the shape
+the tools give it. Until 2026-12-12 the decided part also held `manual/`,
 what a person changed in the game; it is edited in the dump now. What only the game's tests read —their
 goldens, what they leave to look at— does not go there: they know it by
 their location.

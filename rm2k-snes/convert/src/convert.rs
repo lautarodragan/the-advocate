@@ -457,7 +457,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         .collect();
     if !options.no_timer {
         let never: BTreeSet<i32> = project
-            .ints(&["graphics", "timer_never_runs_in"])?
+            .ints_or_empty(&["graphics", "timer_never_runs_in"])?
             .into_iter()
             .map(|m| m as i32)
             .collect();

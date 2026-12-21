@@ -1172,7 +1172,7 @@ fn own_poses(own: &OwnRoute) -> u16 {
 /// `[graphics] palette_weight`: how much each CharSet weighs when Wally
 /// splits the object palettes, by name.
 fn palette_weights(settings: &Settings) -> Result<BTreeMap<String, i64>> {
-    let table = settings.table(&["graphics", "palette_weight"])?;
+    let table = settings.table_or_empty(&["graphics", "palette_weight"])?;
     let Value::Object(table) = table else {
         return Ok(BTreeMap::new());
     };
