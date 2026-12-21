@@ -4,7 +4,7 @@
 //! colours are.
 
 use rm2k_snes_mapdata::emit::{
-    picture_tables, PICTURE_BAND, PICTURE_BEHIND, PICTURE_ENTRY, PICTURE_MASK,
+    picture_tables, PICTURE_BAND, PICTURE_BEHIND, PICTURE_ENTRY, PICTURE_MASK, PICTURE_SHADOW,
 };
 use rm2k_snes_mapdata::request::{self, MapPictures, Maps, PictureImage};
 use std::path::Path;
@@ -34,6 +34,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 band: None,
                 lent: false,
                 number: 3,
+                shadow: None,
             },
             PictureImage {
                 half: [-1, 4],
@@ -45,6 +46,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 band: None,
                 lent: false,
                 number: 2,
+                shadow: None,
             },
             // A third that shares the first one's palette.
             PictureImage {
@@ -57,6 +59,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 band: None,
                 lent: false,
                 number: 1,
+                shadow: None,
             },
         ],
         lent: None,
@@ -112,6 +115,41 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
     );
 }
 
+/// A shadow's entry: no objects, PICTURE_SHADOW for its palette, its rows'
+/// spans where the objects would be and how many rows in byte 12. The
+/// runtime's shadow.s reads it so.
+#[test]
+fn a_shadow_s_entry_points_at_its_spans() {
+    let mut maps = maps().maps;
+    maps[0].pictures = Some(MapPictures {
+        base: 128,
+        images: vec![PictureImage {
+            half: [70, 64],
+            objects: vec![],
+            palette: vec![],
+            palette_index: 0,
+            behind_map: false,
+            mask: false,
+            band: None,
+            lent: false,
+            number: 17,
+            shadow: Some(vec![[3, 9], [255, 0], [0, 139]]),
+        }],
+        lent: None,
+    });
+    let (starts, data, _) = picture_tables(&maps).unwrap();
+    let entry = word(&starts, 0) as usize + 3;
+    assert_eq!((data[entry + 4], data[entry + 5]), (0, PICTURE_SHADOW));
+    assert_eq!((word(&data, entry), word(&data, entry + 2)), (70, 64));
+    assert_eq!(
+        (data[entry + 12], data[entry + 14]),
+        (3, 17),
+        "its rows and its number"
+    );
+    let spans = word(&data, entry + 6) as usize;
+    assert_eq!(&data[spans..spans + 6], &[3, 9, 255, 0, 0, 139]);
+}
+
 #[test]
 fn a_band_that_borrows_the_cache_s_slots_says_how_many_and_whose_tiles() {
     let mut maps = maps().maps;
@@ -128,6 +166,7 @@ fn a_band_that_borrows_the_cache_s_slots_says_how_many_and_whose_tiles() {
             band: Some([12, 2]),
             lent: false,
             number: 0,
+            shadow: None,
         }],
         lent: Some(request::Lent {
             slots: 2,
@@ -175,6 +214,7 @@ fn the_same_picture_on_two_maps_is_in_the_table_once() {
             band: None,
             lent: false,
             number: 45,
+            shadow: None,
         }],
         lent: None,
     };

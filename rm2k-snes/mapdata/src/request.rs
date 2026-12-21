@@ -401,6 +401,13 @@ pub struct PictureImage {
     /// runtime's big_picture.s—. Absent, 0, under every big one.
     #[serde(default)]
     pub number: i64,
+    /// For a shadow, each of its rows' first and last drawn column, from its
+    /// corner, or `[255, 0]` for a row with nothing: the console draws none
+    /// of it, and darkens what is under it with a window of the PPU —see
+    /// shadow.s in the runtime—. Its objects and its palette are empty. See
+    /// `picture_tables`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<Vec<[i64; 2]>>,
 }
 
 /// `emit`: everything the cartridge carries, from every domain.

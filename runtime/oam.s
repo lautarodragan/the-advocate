@@ -153,6 +153,8 @@ last:
     bne close
     jsr place_hero
 close:
+    jsl f:pic_oam_late + FAST   ; the translucent ones with the map, behind
+                                ; the characters: see `pic_pass`
     lda f:SHARE_N
     bpl no_claim
     jsl f:cache_claim           ; who waits next pass: see cache_slots.s

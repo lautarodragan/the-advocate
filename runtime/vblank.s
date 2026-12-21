@@ -407,6 +407,9 @@ no_finished:
 .ifdef VBLANK_PROBE
     jsl f:vblank_edge           ; only in a test cartridge: see below
 .endif
+.ifdef SHADOW_PICTURES
+    jsl f:shadow_hdma           ; and a shadow's window: see shadow.s
+.endif
     jsl f:hdma_on               ; if the vblank has room left for it
     bra on
 no_window:
@@ -430,10 +433,17 @@ no_window:
     bpl not_traded
     lda f:BIG_FLAGS
     and #BIG_WAVE_ON
+.ifdef SHADOW_PICTURES
+    jsl f:shadow_hdma           ; and a shadow's window: see shadow.s
+.endif
     sta HDMAEN
     ; Without HDMA the object mask stays as the last line left it, which is
     ; on: it is turned off by hand, like BG2SC down here.
+.ifdef SHADOW_PICTURES
+    jsl f:shadow_wobjsel        ; with a shadow's math window, if one is up
+.else
     stz WOBJSEL
+.endif
     stz W12SEL                  ; and BG1's, in a flattened map
     ; BG2SC has to be restored by hand: the HDMA left it with the window's
     ; tilemap on the last line it wrote, and without HDMA nobody touches it
