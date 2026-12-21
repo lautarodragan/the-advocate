@@ -516,8 +516,10 @@ pub fn cartridge(flags: &Flags, request: &Request) -> Result<Answer> {
             system.title_music.tempo.into(),
             system.title_music.balance.into(),
         ),
-        apart: cartridge::apart_themes(project.list(&["music", "apart_themes"])?)?,
-        not_given: cartridge::never_happen(project.list(&["music", "jumps_that_never_happen"])?)?,
+        apart: cartridge::apart_themes(project.list_or_empty(&["music", "apart_themes"])?)?,
+        not_given: cartridge::never_happen(
+            project.list_or_empty(&["music", "jumps_that_never_happen"])?,
+        )?,
         system_songs: system_songs.into_iter().collect(),
         named_songs: named_songs.into_iter().collect(),
         song_tempos,

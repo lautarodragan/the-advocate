@@ -22,6 +22,22 @@ const OLD_FILENAME: &str = "rm2k-snes.toml";
 /// said `build` (taro's, that day).
 pub const BUILD: &str = "build";
 
+/// Where the game is dumped to JSON, beside the project file: what the
+/// converter reads, and what `advocate import` writes. Fixed, like
+/// [`BUILD`], since 2026-12-20, when `[paths]` went (taro's): every project
+/// said `data = "data"`, and the test game's `build/data` moved to `data/`.
+pub const DATA: &str = "data";
+
+/// Where the versioned patches are, beside the project file: see
+/// [`Project::patches`]. Every project said `patches = "patches"` until
+/// `[paths]` went.
+pub const PATCHES: &str = "patches";
+
+/// Where the test cases are, beside the project file, in a project that has
+/// them: see [`Project::cases`]. Every project that had any said `cases =
+/// "cases"` until `[paths]` went.
+pub const CASES: &str = "cases";
+
 /// What stops a tool before it does anything: no project, a setting that is
 /// missing or has the wrong type, a machine value nobody passed. What fixes
 /// it is how the tool was run or what the game declares, never the tool's
@@ -120,16 +136,13 @@ impl Project {
         let settings: Table = text
             .parse()
             .map_err(|e| Error(format!("{}: {e}", directory.join(FILENAME).display())))?;
-        // Refused, not ignored: a project that still moves its build
-        // elsewhere would be built where it does not say.
-        if settings
-            .get("paths")
-            .and_then(|paths| paths.get("build"))
-            .is_some()
-        {
+        // Refused, not ignored: a project that still says where its game is
+        // would be read from where it does not say.
+        if settings.get("paths").is_some() {
             return Err(Error(format!(
-                "{}: [paths] build is gone since 2026-11-25: the build is always {BUILD}/ \
-                 beside {FILENAME}; remove the key",
+                "{}: [paths] is gone since 2026-12-20: the dump is always {DATA}/, the \
+                 versioned patches {PATCHES}/ and the cases, if any, {CASES}/, beside \
+                 {FILENAME}, and the build {BUILD}/; remove the table",
                 directory.join(FILENAME).display()
             )));
         }
@@ -252,6 +265,54 @@ impl Project {
             .ok_or_else(|| self.wrong_type(keys, "a list of str", self.value(keys).unwrap()))
     }
 
+    /// Whether the setting at `keys` is there.
+    pub fn has(&self, keys: &[&str]) -> bool {
+        self.value(keys).is_ok()
+    }
+
+    /// A list setting that may be missing, and then is empty. Only for a
+    /// list whose absence means "none" —the maps a cartridge leaves out, the
+    /// CharSets drawn opaque—: there with another type, it is an error.
+    /// Until 2026-12-20 every project wrote each of these, mostly as `[]`.
+    pub fn list_or_empty(&self, keys: &[&str]) -> Result<&[Value], Error> {
+        if self.has(keys) {
+            self.list(keys)
+        } else {
+            Ok(&[])
+        }
+    }
+
+    /// [`Project::ints`], empty when it is missing: see
+    /// [`Project::list_or_empty`].
+    pub fn ints_or_empty(&self, keys: &[&str]) -> Result<Vec<i64>, Error> {
+        if self.has(keys) {
+            self.ints(keys)
+        } else {
+            Ok(Vec::new())
+        }
+    }
+
+    /// [`Project::strings`], empty when it is missing: see
+    /// [`Project::list_or_empty`].
+    pub fn strings_or_empty(&self, keys: &[&str]) -> Result<Vec<String>, Error> {
+        if self.has(keys) {
+            self.strings(keys)
+        } else {
+            Ok(Vec::new())
+        }
+    }
+
+    /// A table setting that may be missing, and then is empty, as
+    /// [`Project::list_or_empty`] says of a list.
+    pub fn table_or_empty(&self, keys: &[&str]) -> Result<&Table, Error> {
+        static EMPTY: std::sync::LazyLock<Table> = std::sync::LazyLock::new(Table::new);
+        if self.has(keys) {
+            self.table(keys)
+        } else {
+            Ok(&EMPTY)
+        }
+    }
+
     /// A text setting that ends up in the ROM as is: printable ASCII without
     /// quotes —it goes between quotes in an assembler file—, exactly
     /// `length` characters long or at most `max_length`.
@@ -290,12 +351,7 @@ impl Project {
         Ok(text)
     }
 
-    // --- How the game is laid out: `[paths]` -----------------------------
-
-    /// A path from `[paths]`: the file declares it, relative to itself.
-    pub fn path(&self, key: &str) -> Result<PathBuf, Error> {
-        Ok(absolute(self.directory.join(self.string(&["paths", key])?)))
-    }
+    // --- How the game is laid out -----------------------------------------
 
     /// [`BUILD`], beside the project file: everything that gets built, and
     /// nothing versioned.
@@ -303,16 +359,17 @@ impl Project {
         self.directory.join(BUILD)
     }
 
-    /// `[paths] data`: the game dumped to JSON.
+    /// [`DATA`], beside the project file: the game dumped to JSON.
     pub fn data(&self) -> Result<PathBuf, Error> {
-        self.path("data")
+        Ok(self.directory.join(DATA))
     }
 
-    /// `[paths] patches`: what the converter decided about the game and is
-    /// versioned. Until 2026-12-12 it held, in `manual/`, what a person
-    /// decided too; that is edited in the dump now, `[paths] data`.
+    /// [`PATCHES`], beside the project file: what the converter decided
+    /// about the game and is versioned. Until 2026-12-12 it held, in
+    /// `manual/`, what a person decided too; that is edited in the dump now,
+    /// [`Project::data`].
     pub fn patches(&self) -> Result<PathBuf, Error> {
-        self.path("patches")
+        Ok(self.directory.join(PATCHES))
     }
 
     /// What the converter decided and is versioned, inside the patches.
@@ -320,14 +377,12 @@ impl Project {
         Ok(self.patches()?.join("auto"))
     }
 
-    /// `[paths] cases`: the test cases, one JSON per case. **Optional**: a
-    /// project whose tests play the game carries none, and then none of
-    /// what names them —`[cases]`, a cartridge's `cases`— either. ABL left
-    /// its last two on 2026-12-02.
+    /// [`CASES`], beside the project file, if it is there: the test cases,
+    /// one JSON per case. **Optional**: a project whose tests play the game
+    /// has no such directory, and then none of what names cases —`[cases]`,
+    /// a cartridge's `cases`— either. ABL left its last two on 2026-12-02.
     pub fn cases(&self) -> Result<Option<PathBuf>, Error> {
-        if self.value(&["paths", "cases"]).is_err() {
-            return Ok(None);
-        }
-        self.path("cases").map(Some)
+        let cases = self.directory.join(CASES);
+        Ok(cases.is_dir().then_some(cases))
     }
 }

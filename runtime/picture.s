@@ -202,6 +202,13 @@ PIC_HALF = 25
 .proc pic_blend
 .a8
 .i16
+.ifdef SHADOW_PICTURES
+    ; A shadow up has the colour math, inside its window: see shadow.s.
+    jsl f:shadow_blend
+    bcc no_shadow
+    rts
+no_shadow:
+.endif
 .ifdef veil_maps
     ; A veil up has the colour math: see veil.s.
     jsl f:veil_blend

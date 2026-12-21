@@ -1,9 +1,10 @@
-//! `[debug] start`: **where "New Game" lands while the debug map is in the
-//! cartridge**, the party's map and cell.
+//! `[maps] debug_start`: **where "New Game" lands in a cartridge that
+//! carries the debug map**, the party's map and cell.
 //!
 //! ```toml
-//! [debug]
-//! start = { map = 1000, x = 13, y = 9 }
+//! [maps]
+//! added = [1000]
+//! debug_start = { map = 1000, x = 13, y = 9 }
 //! ```
 //!
 //! The build writes it over the game's start position —RM2k's, the tree's,
@@ -18,7 +19,8 @@
 //! In the project file and not in the debug map's JSON since 2026-12-13
 //! (taro's, in the task `the-debug-map-s-start-does-not-go-through-rpg-maker`):
 //! until then it was a `start` in that map's file, which `advocate export`
-//! could not write into a `.lmu`. Which map it may name, and that it is not
+//! could not write into a `.lmu`; and `[debug] start` until 2026-12-20, when
+//! `[debug]` went. Which map it may name, and that it is not
 //! there beside a page that teleports to the map, is checked by whoever
 //! knows the debug map: `rm2k-snes-cartridge`.
 
@@ -35,9 +37,9 @@ pub struct Start {
 }
 
 impl Project {
-    /// `[debug] start`, or None when the project has none.
+    /// `[maps] debug_start`, or None when the project has none.
     pub fn debug_start(&self) -> Result<Option<Start>, Error> {
-        const KEYS: [&str; 2] = ["debug", "start"];
+        const KEYS: [&str; 2] = ["maps", "debug_start"];
         let Ok(value) = self.value(&KEYS) else {
             return Ok(None);
         };

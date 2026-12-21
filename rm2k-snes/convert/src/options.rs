@@ -106,12 +106,6 @@ fn command() -> clap::Command {
             ),
     )
     .arg(
-        Arg::new("enemy_hp")
-            .long("enemy-hp")
-            .action(ArgAction::SetTrue)
-            .help("the battle shows the enemies' HP, which RM2k never shows: for debugging"),
-    )
-    .arg(
         Arg::new("debug_screen")
             .long("debug-screen")
             .action(ArgAction::SetTrue)
@@ -247,7 +241,6 @@ pub struct Options {
     pub title_4bpp: bool,
     pub msu_everything: bool,
     pub msu_versions: bool,
-    pub enemy_hp: bool,
     pub debug_screen: bool,
     pub phasing: bool,
     /// Which build this is: `--build-tools` and `--build-game`.
@@ -337,7 +330,6 @@ pub fn parse(argv: Vec<String>) -> Result<Options> {
         title_4bpp: matches.get_flag("title_4bpp"),
         msu_everything: matches.get_flag("msu_everything"),
         msu_versions: matches.get_flag("msu_versions"),
-        enemy_hp: matches.get_flag("enemy_hp"),
         debug_screen: matches.get_flag("debug_screen"),
         phasing: matches.get_flag("phasing"),
         build: {

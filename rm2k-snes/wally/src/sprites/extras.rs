@@ -732,9 +732,18 @@ pub fn map_animation(
     tiles: &mut Vec<u8>,
     palettes: &[Vec<Color>],
     top: usize,
+    high: bool,
 ) -> Option<(usize, usize)> {
-    let which = palettes.len();
-    if which + top >= OBJ_PALETTES {
+    // On a map whose characters went to 4 to 7 —`deal_high`—, the first of
+    // 0 to 3 nobody took.
+    let low = high
+        .then(|| {
+            (0..crate::sprites::split::MIXED_FIRST)
+                .find(|&n| palettes.get(n).is_some_and(Vec::is_empty))
+        })
+        .flatten();
+    let which = low.unwrap_or(palettes.len());
+    if low.is_none() && which + top >= OBJ_PALETTES {
         return None;
     }
     let base = rounded_to_row(tiles.len() / 32);

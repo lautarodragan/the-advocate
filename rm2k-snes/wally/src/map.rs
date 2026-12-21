@@ -37,8 +37,8 @@ use crate::sprites::npc::{
 };
 use crate::sprites::share::{share_slots, Sharer, SHARED_MAX};
 use crate::sprites::split::{
-    deal_mixed, drawable_npcs, fit_mixed, join_two, palette_mixed, poses_that_help, Ask, Joined,
-    MIXED_FIRST, TILE_PREFIX,
+    deal_high, deal_mixed, drawable_npcs, fit_mixed, join_two, palette_mixed, poses_that_help, Ask,
+    Joined, MIXED_FIRST, TILE_PREFIX,
 };
 use crate::stage::Files;
 use crate::substitutions::{substitute, Answer as SubstitutionAnswer, Triple};
@@ -66,6 +66,9 @@ pub struct PictureAsked {
     /// Whether some of them go as a band of BG2: see
     /// [`crate::request::Picture::bands`].
     pub bands: bool,
+    /// Whether one of them is a shadow: see
+    /// [`crate::request::Picture::shadow`].
+    pub shadow: bool,
 }
 
 /// What the cartridge decided about a map, and what other domains answered
@@ -3662,6 +3665,44 @@ fn convert_with(
             names.join(", ")
         )));
     }
+    // **A shadow's map puts its characters in 4 to 7**, the palettes the
+    // colour math reaches, so the shadow darkens them with the ground under
+    // it, as RM2k's 50 % of black does —shadow.s in the runtime—: if they
+    // fit in four, and nothing else wants those —the pictures drawn as
+    // objects, which go from the top; the gold window, above everything; the
+    // translucent events the math mixes, `mixing`—. Otherwise the shadow
+    // darkens the map alone, and the log says so.
+    let high = !mixing && request.picture.as_ref().is_some_and(|p| p.shadow) && {
+        let pictures = request.picture.as_ref().map_or(0, |p| p.palettes);
+        let fits = split.palettes.len() <= OBJ_PALETTES - MIXED_FIRST
+            && pictures == 0
+            && !request.gold_window;
+        if !fits {
+            notes.push(lost(
+                "shadow-over-the-map-alone",
+                vec![],
+                format!(
+                    "  map {id}: WARNING, its shadow darkens the map and not its characters: they \
+                     take {} sprite palettes and want 4 to 7{}",
+                    split.palettes.len(),
+                    if pictures > 0 {
+                        ", where its pictures go"
+                    } else if request.gold_window {
+                        ", and the inn's gold window one above them"
+                    } else {
+                        ""
+                    }
+                ),
+            ));
+        }
+        fits
+    };
+    if high {
+        deal_high(&mut split);
+        notes.push(note(format!(
+            "  map {id}: its characters in sprite palettes 4 to 7, where its shadow darkens them"
+        )));
+    }
     // An inn's gold window wants a sprite palette above everything else's
     // —see `arrow_obj` in rm2k-snes-mapdata—: the characters', the timer's,
     // the rain's and the sand's, the battle animation's box and the
@@ -4557,6 +4598,7 @@ fn convert_with(
                 extras_cap,
                 mixing,
                 &look_tiles,
+                high,
             )
             .is_ok_and(|e| {
                 fits_in(
@@ -4614,6 +4656,7 @@ fn convert_with(
         extras_cap,
         mixing,
         &look_tiles,
+        high,
     ) {
         Ok(e) => e,
         Err(stop) => {
@@ -4926,6 +4969,7 @@ fn extras(
     palette_cap: usize,
     mixing: bool,
     looks: &[[Vec<u8>; 4]],
+    high: bool,
 ) -> std::result::Result<Extras, Note> {
     // The bank's length before them: where the looks find the blocks'
     // spare columns, last of all.
@@ -4937,7 +4981,9 @@ fn extras(
     // none has room. See `fit_mixed`.
     let mut avoid = leader_owned.clone();
     let mut small_cap = palette_cap;
-    if mixing {
+    // And on a shadow's map, whose characters are in 4 to 7 (`deal_high`),
+    // the same: what is left is 0 to 3.
+    if mixing || high {
         avoid.extend(MIXED_FIRST..palettes.len());
         small_cap = palettes.len();
     }
@@ -5075,7 +5121,8 @@ fn extras(
         });
         let own = asked.palettes - lent.as_ref().map_or(0, |_| needed);
         let mut trial = tiles.clone();
-        let placed = if palettes.len() + box_palette + own <= OBJ_PALETTES {
+        // A map's shadows alone take no palette and no tile: see `deal_high`.
+        let placed = if palettes.len() + box_palette + own <= OBJ_PALETTES || asked.palettes == 0 {
             picture_of_image(
                 lent.as_ref().map_or(&asked.image, |l| &l.image),
                 &mut trial,
@@ -5138,7 +5185,7 @@ fn extras(
     let mut animation = None;
     if request.battle_animation {
         let mut trial = tiles.clone();
-        match map_animation(&mut trial, &palettes, image.1) {
+        match map_animation(&mut trial, &palettes, image.1, high) {
             None => notes.push(lost("battle-animations-not-drawn", vec![], format!(
                 "  map {id}: WARNING, battle animations aren't drawn here: the map already uses the \
                  {OBJ_PALETTES} sprite palettes and the box needs a whole one"

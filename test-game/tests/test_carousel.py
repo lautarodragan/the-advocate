@@ -45,13 +45,26 @@ screen, 266 or 269 as the probe counts them, and its second on 254 to
 256—, and the audit counted 192 or 352 VRAM writes lost on 20 frames,
 every turn's first.
 
+And, since 2026-12-20, that the panorama's ring holds the panorama: with a
+row and a column in every vblank, the two cross at one cell each time,
+and `pano_tick` built the row before the column, for the columns the ring
+held before their step, so at the new column's slot it had the panorama's
+column that just left; `pano_vblank` uploaded it after the column, over
+its right cell, and a staircase of wrong cells stayed until the ring came
+round again. taro saw it in Vampires Dawn's map 66 (the task
+`a-diagonal-of-wrong-tiles-crosses-the-first-background-layer`). Red
+before the fix, at the-advocate `cb9c33a0`: 31 wrong cells after `FRAMES`,
+one a row of the ring, a step to the right each.
+
 What it does not cover: the console's own timing and an FX Pak's hooks,
 only the emulators'; a window's line in the same vblank, which
 `test_terrace.py` and `test_grove.py` measure; and a camera that moves,
 whose map strips would go up beside the panorama's.
 """
 
-from rm2k_snes_harness import ACCURATE, AUDIT, Session, golden, require
+from rm2k_snes_harness import ACCURATE, AUDIT, SNES9X, Session, golden, require
+
+from battle import in_the_rom, in_the_wram
 
 CAROUSEL = 85
 PROBE = "test-vblank"
@@ -111,3 +124,72 @@ def test_what_it_looks_like(core):
                    lambda: (not sess.byte("vq_n")) == empty, 4 * TURN,
                    seen=True)
     golden("carousel", sess.image(), core)
+
+
+# The fields of a `pano_table` record this reads: see `PT_*` in pano.s.
+PT_CELLS, PT_TILEMAP, PT_VRAM_MAP = 24, 28, 44
+
+
+def wrong_ring_cells(sess):
+    """The cells of the panorama's ring in VRAM that are not the
+    panorama's cell they stand for, as `(column, row)` in lines of the
+    running position. The ring holds the 64 columns and 32 rows from
+    `PANO_WX`, a line in slot `line mod 64` across and `line mod 32` down,
+    and each is the panorama's tilemap word at `line mod` its cells, which
+    `pano_column` and `pano_row` copy as they are. The column and the row
+    still waiting for the vblank —`PANO_COLV`, `PANO_ROWV`— are left out:
+    they are not up yet."""
+    with open(sess.cartridge.rom, "rb") as file:
+        rom = file.read()
+    record = in_the_rom(sess.symbol("pano_table") + sess.word("PANO_ENT"))
+
+    def word(at):
+        return rom[record + at] | (rom[record + at + 1] << 8)
+
+    cols, rows = word(PT_CELLS), word(PT_CELLS + 2)
+    tilemap = word(PT_TILEMAP) | (rom[record + PT_TILEMAP + 2] << 16)
+    vram_map = word(PT_VRAM_MAP)
+    size = 2 * cols * rows
+    if tilemap >> 17 == 0x7E >> 1:
+        cells = bytes(sess.console.ram(in_the_wram(tilemap), size))
+    else:
+        cells = rom[in_the_rom(tilemap):in_the_rom(tilemap) + size]
+    ring = sess.console.vram(vram_map, 2048)
+
+    def slot(column, row):
+        return (column & 31) + (0x400 if column & 32 else 0) + (row & 31) * 32
+
+    first_col = sess.word("PANO_WX")
+    first_row = sess.console.ram(sess._ram("PANO_WX") + 2, 2)
+    first_row = first_row[0] | (first_row[1] << 8)
+    pending_col = pending_row = None
+    if sess.word("PANO_COLV"):
+        at = sess.word("PANO_COLV") - vram_map
+        pending_col = (at & 31) + (32 if at & 0x400 else 0)
+    if sess.word("PANO_ROWV"):
+        pending_row = ((sess.word("PANO_ROWV") - vram_map) >> 5) & 31
+    wrong = []
+    for i in range(64):
+        column = first_col + i
+        if column & 63 == pending_col:
+            continue
+        for j in range(32):
+            row = first_row + j
+            if row & 31 == pending_row:
+                continue
+            at = 2 * ((row % rows) * cols + column % cols)
+            if ring[slot(column, row)] != cells[at] | (cells[at + 1] << 8):
+                wrong.append((column, row))
+    return wrong
+
+
+def test_the_panorama_s_ring_holds_the_panorama():
+    """On snes9x alone: bsnes's libretro core exposes no VRAM, which is
+    what this reads (`test_camera.py` says the same)."""
+    sess = Session(require(SNES9X), case="carousel", on=PROBE)
+    arrive(sess)
+    sess.console.run(FRAMES)
+    wrong = wrong_ring_cells(sess)
+    assert not wrong, (
+        "%d cells of the panorama's ring are another cell of it, the first "
+        "ones, as (column, row) in lines: %s" % (len(wrong), wrong[:6]))

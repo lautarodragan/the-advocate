@@ -647,6 +647,24 @@ all_ready:
 .i16
     stz .loword(ba_res_ok)
     stz .loword(ba_res_killed)
+.if ::DEBUG_SCREEN
+    ; With the debug screen's `Invincible` on, a skill against the party's
+    ; side fails on a member of the party before rolling anything: no
+    ; damage and no state —see debug_switches.s—.
+    lda BA_MTGT
+    cmp #BA_PARTY_MAX
+    bcs mortal
+    lda f:dbg_off
+    and #DBG_ON_INVINCIBLE
+    beq mortal
+    lda BA_MSKILL
+    jsr ba_ax
+    lda f:skill_affects, x
+    and #$40
+    beq mortal
+    jmp returned
+mortal:
+.endif
     jsr ba_skill_effect
     ; the variance, with the skill's `variance`
     lda BA_MSKILL

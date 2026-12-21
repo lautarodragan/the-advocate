@@ -794,7 +794,7 @@ def test_the_state_s_page_shows_the_counts_and_a_zeroes_one():
     # and a count played to would move with every frame of timing.
     for name, value in (("dbg_range_over", 123), ("dbg_time_over", 4567)):
         c.write_ram(in_the_wram(s.symbol(name)), [value & 0xFF, value >> 8])
-    step(c, "start", "left", "a", "down", "down", "down", "down")
+    step(c, "start", "left", "down", "a", "down")
     golden("debug-screen-state-counts", c.image(), SNES9X)
     step(c, "a")
     assert counts(s) == (123, 0)
@@ -873,15 +873,22 @@ def map_name_read(s, length):
     return bytes(s.console.ram(0x10000 + s.symbol("DBG_MAP_NAME_AT"), length))
 
 
+# The state's page's words in the ranges' window: `STATE_LABELS` in
+# rm2k-snes-screens.
+SETTINGS, INFO = 0, 1
+
+
 def the_state_s_page(s):
-    """START, the debug screen, and left to its last page. The
-    PPU's counts zeroed first: snes9x flags the boot's first frames and
-    bsnes does not —see `test_the_frames_the_ppu_drops_objects_are_counted`—,
-    and the goldens are the same for both."""
+    """START, the debug screen, left to its last page and down to `Info`,
+    where the build, the map and the hero's cell are. The PPU's counts
+    zeroed first: snes9x flags the boot's first frames and bsnes does not
+    —see `test_the_frames_the_ppu_drops_objects_are_counted`—, and the
+    goldens are the same for both."""
     for name in ("dbg_range_over", "dbg_time_over"):
         s.console.write_ram(in_the_wram(s.symbol(name)), [0, 0])
     step(s.console, "start")
     to_page(s, s.symbol("DBG_PAGES"))
+    to_range(s, INFO)
 
 
 def cell(s):
@@ -963,13 +970,24 @@ def test_the_state_s_page_reads_its_letters_with_four_seeks():
         seeks += sum(1 for a in c.msu_accesses()
                      if a.kind == retro.MsuAccess.WRITE and a.reg == 3)
     assert byte(s, "DBG_PAGE") == s.symbol("DBG_PAGES")
-    # And five for the hero's cell, `Hero at (10, 7)` —since 2026-12-13—:
-    # its numbers move with the cell, so their letters are in no block and
-    # go through the ring, as a variable's value does; five of them are
-    # not in the cache at the phases this cell puts them. Three until the
-    # page's rows lost their numbers, the same day: `0001:` to `0006:` put
-    # digits in its block, two of which this cell's happened to match.
-    assert seeks == 4 + 5, "into the state's page, %d seeks" % seeks
+    assert byte(s, "DBG_RANGE") == SETTINGS
+    assert seeks == 4, "into the state's page, %d seeks" % seeks
+    # And down to `Info`, five for the hero's cell, `Hero at (10, 7)`
+    # —since 2026-12-13—, which `Settings` does not show (since
+    # 2026-12-20): its numbers move with the cell, so their letters are in
+    # no block and go through the ring, as a variable's value does; five of
+    # them are not in the cache at the phases this cell puts them. Three
+    # until the page's rows lost their numbers, the same day: `0001:` to
+    # `0006:` put digits in its block, two of which this cell's happened to
+    # match. The page's blocks are read once for all its ranges: none more.
+    seeks = 0
+    for n in range(SETTLE):
+        c.hold(*(("down",) if n < 2 else ()))
+        c.run(1)
+        seeks += sum(1 for a in c.msu_accesses()
+                     if a.kind == retro.MsuAccess.WRITE and a.reg == 3)
+    assert byte(s, "DBG_RANGE") == INFO
+    assert seeks == 5, "down to Info, %d seeks" % seeks
 
 
 # --- which build the ROM is ------------------------------------------------------
@@ -1074,9 +1092,10 @@ def forbidden(s):
                 & NO_SAVE)
 
 
-# The state's page's actions, in the ranges' window under `State`, in the
-# converter's order —`STATE_ACTIONS` in rm2k-snes-screens—: range 1 on.
-SAVE_NOW, OPEN_MENU_NOW = 1, 2
+# The state's page's actions, in the ranges' window under `Settings` and
+# `Info`, in the converter's order —`STATE_ACTIONS` in rm2k-snes-screens—:
+# range 2 on.
+SAVE_NOW, OPEN_MENU_NOW = 2, 3
 # `Open menu`'s request in `dbg_off`, which `dbg_keys` serves once the
 # screen has closed and the map is back.
 DBG_MENU_NOW = 0x20
@@ -1235,3 +1254,77 @@ def test_open_menu_inside_a_page_and_the_page_goes_on():
             lambda: s.switch(THE_HOURGLASS_S_SWITCH), 600)
     s.until_control()
     assert s.cell() == ABOVE_THE_HOURGLASS
+
+
+# --- the two settings for a battle ----------------------------------------------
+#
+# `Enemy HP` and `Invincible`, under `Settings` with the tint, the timer and
+# the weather, `[OFF]` until A turns them on —taro's, on 2026-12-20: see
+# `tasks/the-enemies-hp-as-a-switch-of-the-debug-screen.md` in
+# the-advocate-work, and debug_switches.s in the runtime—. On the `lint`
+# cartridge, the one with the debug screen and the whole game: the arena's
+# Warden calls the Drake, which both attacks and throws Flame Field, a skill
+# against the whole party —`test_the_drake_chooses_by_rating`—.
+
+WARDEN = 5
+LINT = "lint"
+
+
+def test_enemy_hp_and_invincible_from_settings():
+    """A on `Enemy HP` and `Invincible` turns them on; in the Warden's
+    battle the target window writes the Drake's HP after its name, and
+    neither the Drake's attacks nor its Flame Field take a point from the
+    party: an attack misses, the skill fails. Tried seed by seed until the
+    Drake has done both."""
+    from battle import (Fight, talk as arena_talk, to_the_arena,
+                        until_it_happens, until_the_battle)
+    from play import boot
+    s = boot(SNES9X, on=LINT, msu=True)
+    to_the_arena(s)
+    c = s.console
+    step(c, "start", "left", "a", "down", "down", "down", "a", "down", "a")
+    golden("debug-screen-settings-on", c.image(), SNES9X)
+    assert state(s)[0] == (s.symbol("DBG_ON_ENEMY_HP")
+                           | s.symbol("DBG_ON_INVINCIBLE"))
+    step(c, "b")
+    run_hardware(c, 90, ("b:2",))
+    assert not s.byte("menu_open")
+    arena_talk(s, WARDEN)
+    until_the_battle(s)
+    f = Fight(s)
+    f.wait("COMMAND")
+    g = s.symbol("BA_PARTY_MAX")
+    # The first actor's attack: its target window, the Drake's HP after
+    # its name.
+    for _ in range(5):
+        f.play_frames("up")
+    f.play_frames()
+    for _ in range(400):
+        if f.mode() == "TARGET":
+            break
+        c.run(1)
+    c.run(SETTLE)
+    golden("battle-target-enemy-hp", c.image(), SNES9X)
+    f.play_frames("b")
+    f.wait("COMMAND")
+
+    def play():
+        kinds = set()
+        for _ in range(5):
+            if f.mode() != "COMMAND":
+                break
+            alive = [k for k in range(g)
+                     if k < f.byte("BA_NACTORS") and f.combatant_hp(k)]
+            party = f.hps()[:g]
+            turn = f.play_turn([("defend",)] * len(alive))
+            for a in turn:
+                if a.who == g:
+                    kinds.add(a.kind)
+                    if a.kind == "ATTACK":
+                        assert a.damage is None, a
+            assert f.hps()[:g] == party, (
+                "the party lost HP while Invincible: %s to %s"
+                % (party, f.hps()[:g]))
+        return kinds
+    kinds, _ = until_it_happens(s, play, lambda k: {"ATTACK", "SKILL"} <= k)
+    assert {"ATTACK", "SKILL"} <= kinds
