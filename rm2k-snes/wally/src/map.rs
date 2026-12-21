@@ -11,6 +11,7 @@ use crate::answer::{self, Kind};
 use crate::background::blocks::Blocks;
 use crate::background::Converted;
 use crate::baking::{self, bakeable};
+use crate::bands::{band_palette, BandColors};
 use crate::decor::{self, Decoration};
 use crate::events::{
     changes_graphic, collect_npcs, dressed_by_routes, events, follow_facing, follow_steps, Event,
@@ -2022,7 +2023,54 @@ fn convert_fitting(game: &Game, request: &MapRequest) -> Result<Whole> {
 }
 
 /// [`convert_fitting`] without trying the pictures' join.
+///
+/// **A map whose background leaves its bands no palette goes without its
+/// pictures**, as when they fit no layout: which palettes the ground takes is
+/// known only now, and the emission has no words for a band without one
+/// —`band_words` in rm2k-snes-convert, which leaves the whole map out—.
+/// All of them go, those that are no band too: they are one bank of tiles,
+/// all or none, until the task `a-map-s-small-pictures-go-in-all-or-none`.
+/// Vampires Dawn's ice forest, map 399, whose trees' shades take palettes 0
+/// and 1 and its ground the rest: once its bank had room for its title,
+/// "eiswald", the map was missing from the cartridge (2026-12-21).
 fn convert_fitting_as_asked(game: &Game, request: &MapRequest) -> Result<Whole> {
+    let done = convert_as_they_fit(game, request)?;
+    let Some(asked) = &request.picture else {
+        return Ok(done);
+    };
+    let drawn = done.objects.as_ref().is_some_and(|o| o.image.0 != 0);
+    // Its own alone, or its titles alone, were asked on their own already.
+    if !drawn || done.own_pictures || done.title_pictures || bands_coloured(&done, asked) {
+        return Ok(done);
+    }
+    let without = MapRequest {
+        picture: None,
+        picture_title: None,
+        ..request.clone()
+    };
+    let mut done = convert_fitting(game, &without)?;
+    done.notes.push(lost(
+        "pictures-not-drawn",
+        vec![],
+        format!(
+            "  map {}: WARNING, the pictures {} aren't drawn here: some go as a band of BG2, \
+             and the map's background leaves it no palette",
+            request.map,
+            quoted(&asked.name)
+        ),
+    ));
+    Ok(done)
+}
+
+/// Whether `asked`, the pictures `done` was converted with, get their
+/// colours: either none is a band of BG2, or the background leaves the bands
+/// a palette. See [`crate::bands::band_palette`].
+fn bands_coloured(done: &Whole, asked: &PictureAsked) -> bool {
+    !asked.bands || band_palette(&BandColors::of(&done.layers.converted)).is_some()
+}
+
+/// [`convert_fitting_as_asked`] without looking at the bands' palette.
+fn convert_as_they_fit(game: &Game, request: &MapRequest) -> Result<Whole> {
     // The pictures of the common events' copies go in only if they cost
     // nothing: the map as it is, with them placed and fitting a layout.
     // Otherwise the map is converted with its own, as if it had no copies,
@@ -2046,6 +2094,7 @@ fn convert_fitting_as_asked(game: &Game, request: &MapRequest) -> Result<Whole> 
             kinds
         };
         if placed
+            && (request.picture.as_ref()).is_none_or(|asked| bands_coloured(&plain, asked))
             && (request.layouts.is_empty()
                 || fits(&plain, &layouts_for(&plain.layers.converted, request)))
             && losses(&plain) == losses(&done)

@@ -21,6 +21,7 @@
 pub mod answer;
 pub mod background;
 pub mod baking;
+pub mod bands;
 pub mod decor;
 pub mod events;
 pub mod fail;
