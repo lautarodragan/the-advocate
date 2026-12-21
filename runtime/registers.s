@@ -247,6 +247,8 @@ HDMA_WINDOW = $0E       ; channels 1, 2 and 3 on at once
 WOBJSEL  = $2125        ; which PPU windows mask objects
 WH0      = $2126        ; window 1's left edge
 WH1      = $2127        ; and the right one
+WH2      = $2128        ; window 2's left edge
+WH3      = $2129        ; and the right one
 TMW      = $212E        ; which main-screen layers it applies to
 
 ; The WRAM port. It is for what plain DMA cannot do on its own: copy from ROM

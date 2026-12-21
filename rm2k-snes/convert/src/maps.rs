@@ -897,6 +897,27 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             .get(&map_id)
             .cloned()
             .unwrap_or_default();
+        // The inn's gold window takes a sprite palette of its own: from the
+        // compiler's first call, as the routes' graphics. The emission checks
+        // it got one, with the pages of the real compilation.
+        let gold_window = scanned
+            .compiled
+            .iter()
+            .map(|(_, _, code)| crate::bytecode::opens_gold_window(&code.0))
+            .collect::<Result<Vec<bool>>>()?
+            .contains(&true);
+        // A shadow's table takes the gold window's rows in RAM, `GOLD_BUF`:
+        // see shadow.s in the runtime.
+        if gold_window
+            && pictures
+                .as_ref()
+                .is_some_and(|p| p.images.iter().any(|i| i.shadow.is_some()))
+        {
+            return Err(Stop::new(format!(
+                "map {map_id}: a shadow and the inn's gold window take the same RAM, and a map \
+                 does not get both: leave its picture out of `[graphics] shadow_pictures`"
+            )));
+        }
         let request = wally::request::Asked {
             map: map_id,
             dropped_events: game
@@ -968,15 +989,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             picture: pictures.as_ref().map(ForMap::asked),
             // Asked of the animations after, in order: see `Preparing::finish`.
             battle_animation: false,
-            // The inn's gold window takes a sprite palette of its own: from the
-            // compiler's first call, as the routes' graphics. The emission
-            // checks it got one, with the pages of the real compilation.
-            gold_window: scanned
-                .compiled
-                .iter()
-                .map(|(_, _, code)| crate::bytecode::opens_gold_window(&code.0))
-                .collect::<Result<Vec<bool>>>()?
-                .contains(&true),
+            gold_window,
             singles,
             palette_weight: palette_weights(c.settings)?,
             dither: std::env::var("DITHER_PATTERN").unwrap_or_else(|_| "five_of_eight".to_string()),
