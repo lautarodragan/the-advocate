@@ -3732,7 +3732,7 @@ mod tests {
     }
 
     #[test]
-    fn a_crop_is_two_numbers_and_the_table_is_declared() {
+    fn a_crop_is_two_numbers_and_a_missing_table_crops_none() {
         for bad in [
             "{ PhotoA = [8] }",
             "{ PhotoA = [8, \"16\"] }",
@@ -3744,8 +3744,9 @@ mod tests {
                 "{e}"
             );
         }
-        let e = Cropped::read(&project("opaque = []")).unwrap_err();
-        assert!(e.to_string().contains("graphics.cropped_pictures"), "{e}");
+        // Missing, it is none: since 2026-12-20 no project writes it empty.
+        let none = Cropped::read(&project("opaque = []")).unwrap();
+        assert!(none.crops.is_empty());
     }
 
     #[test]
