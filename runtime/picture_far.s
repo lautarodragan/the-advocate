@@ -1574,33 +1574,14 @@ low:
 
 ; The pictures' objects, slot by slot: slot 0 first, which is the highest
 ; RM2k number, in front. Called from `build_oam` with `jsl`; leaves
-; `obj_big` at the characters' 32x32, as the timer leaves it.
+; `obj_big` at the characters' 32x32, as the timer leaves it. All but the
+; ones that go after the characters, which `pic_oam_late` draws: see
+; `pic_pass`.
 .proc pic_oam
 .a8
 .i16
     jsl f:pic_under
-    ldx #$0000
-    bra test
-each:
-    lda f:PIC_IMG, x
-    cmp #PIC_NONE
-    beq next
-    lda f:PIC_TRANS, x
-    cmp #PIC_HIDDEN
-    bcs next
-.ifdef BAND_PICTURES
-    lda f:PIC_PAL, x
-    and #PIC_BAND
-    bne next                    ; a band's: no objects. band.s
-.endif
-    phx
-    jsr pic_draw
-    plx
-next:
-    inx
-test:
-    cpx pic_last
-    bne each
+    jsr pic_slots
     lda #$02
     sta obj_big
     ; With a big picture up, nothing of the map: `build_oam` walks the rows
@@ -1622,6 +1603,93 @@ test:
 map:
     rtl
 .endproc
+
+; The pictures that go after the characters, from `build_oam` once they are
+; drawn, with `jsl`: see `pic_pass`. Leaves `obj_big` as `pic_oam` does.
+.proc pic_oam_late
+.a8
+.i16
+    lda #1
+    sta f:PIC_PASS
+    jsr pic_slots
+    lda #0
+    sta f:PIC_PASS
+    lda #$02
+    sta obj_big
+    rtl
+.endproc
+
+; The slots' objects in this pass, `PIC_PASS`'s, up to `pic_last`.
+.proc pic_slots
+.a8
+.i16
+    ldx #$0000
+    bra test
+each:
+    lda f:PIC_IMG, x
+    cmp #PIC_NONE
+    beq next
+    lda f:PIC_TRANS, x
+    cmp #PIC_HIDDEN
+    bcs next
+.ifdef BAND_PICTURES
+    lda f:PIC_PAL, x
+    and #PIC_BAND
+    bne next                    ; a band's: no objects. band.s
+.endif
+    jsl f:pic_pass              ; not in this pass
+    bcs next
+    phx
+    jsr pic_draw
+    plx
+next:
+    inx
+test:
+    cpx pic_last
+    bne each
+    rts
+.endproc
+
+; **A translucent picture that goes with the map goes after the
+; characters** in OAM, so they are drawn whole over it: the console mixes
+; an object with the background layers and never with another object
+; —`pic_blend`, in picture.s—, and where a character stood under such a
+; picture the picture's pixel won and the character was lost. RM2k draws
+; every picture over every event, and at 50 % they show through it,
+; darkened: here they are drawn whole, over it. taro's, 2026-12-20:
+; "Dibujarlos sin oscurecer es mejor que no dibujarlos". A Blurred Line's
+; agents under the hover tram's shadow, on map 311 (the task
+; `abl-the-tram-s-shadow-hides-the-agents-under-it`). One that goes with
+; the screen stays in front: it is a screen's, over everything.
+;
+; `PIC_PASS`: 0 while `pic_oam` draws, 1 while `pic_oam_late` does.
+.pushseg
+.segment "FARBSS"
+PIC_PASS: .res 1
+.popseg
+.pushseg
+.segment "FAR4"                 ; FAR is full on the test game's `lint`
+; Slot X's picture: the carry set if it is not drawn in this pass. A8,
+; keeps X.
+.proc pic_pass
+.a8
+.i16
+    lda f:PIC_TRANS, x
+    cmp #PIC_HALF               ; under it, opaque: with the rest
+    bcc early
+    lda f:PIC_FLAGS, x
+    and #PIC_MAP_FIXED
+    beq early
+    lda f:PIC_PASS              ; a late one: left out when the pass is 0
+    eor #1
+    cmp #1
+    rtl
+early:
+    lda f:PIC_PASS              ; an early one: left out when it is 1
+    cmp #1
+    rtl
+.endproc
+.popseg
 
 ; **Under a message without its window**, a game's own box: in RPG_RT
 ; the message window is above every picture, and a transparent message
