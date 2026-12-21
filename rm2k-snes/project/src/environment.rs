@@ -205,18 +205,17 @@ impl Environment {
         // The game with the dump's images in place of its own: see
         // `images`. One that already is one, because whoever ran this tool
         // built it, is kept as it comes; and so is the game of a project
-        // without a dump, which has nothing to convert.
-        if let Ok(data) = project.data() {
-            if !images::is_built(&game) {
-                let identity = self
-                    .archives
-                    .get("game_dir")
-                    .map(|(_, hash)| hash.clone())
-                    .unwrap_or_default();
-                let built =
-                    images::game(&game, &identity, &data, &self.cache(project)?.join("game"))?;
-                self.values.insert("game_dir", built);
-            }
+        // without a dump yet, which has nothing to convert: until `[paths]`
+        // went, on 2026-12-20, a project without `data` said so.
+        let data = project.data()?;
+        if data.is_dir() && !images::is_built(&game) {
+            let identity = self
+                .archives
+                .get("game_dir")
+                .map(|(_, hash)| hash.clone())
+                .unwrap_or_default();
+            let built = images::game(&game, &identity, &data, &self.cache(project)?.join("game"))?;
+            self.values.insert("game_dir", built);
         }
         Ok(())
     }
@@ -279,14 +278,17 @@ impl Environment {
     }
 
     /// Where the cartridge `name` is built: `release` in the project's
-    /// build, the others with the test cartridges, without their `test-`.
-    ///
-    /// Here and not with the cartridges' builder because the patches'
-    /// `--check` asks it too, and the builder's crate links the converter,
-    /// which links the patches.
-    pub fn cartridge(&self, project: &Project, name: &str) -> Result<PathBuf, Error> {
+    /// build, in the directory of the `profile` it is built with —`debug/`
+    /// or `release/`, as Cargo's `target/`—, the others with the test
+    /// cartridges, without their `test-`.
+    pub fn cartridge(
+        &self,
+        project: &Project,
+        name: &str,
+        profile: Profile,
+    ) -> Result<PathBuf, Error> {
         if name == RELEASE {
-            return Ok(project.build().join(RELEASE));
+            return Ok(project.build().join(profile.name()));
         }
         Ok(self
             .test_cartridges(project)?
@@ -298,3 +300,30 @@ impl Environment {
 /// game's name, its MSU-1 tracks, and all the cases. The project file has
 /// to declare it.
 pub const RELEASE: &str = "release";
+
+/// Which of its two builds a game's cartridges are, as Cargo's profiles:
+/// **`debug`, by default, with every debugging aid on** —the debug map and
+/// its start, the debug screen on START, walking through walls on Select—,
+/// which the suites run and taro plays; and **`release`, the clean one**,
+/// with none of them and without the maps each cartridge's `exclude_maps`
+/// names, built only when asked for, `advocate build --release`, for a
+/// public delivery. taro's, on 2026-12-20, "como `cargo build -r`": until
+/// then a project's `[debug]` turned each aid on or off for every build,
+/// and the clean delivery was the same cartridge with them off, which
+/// nobody built.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Profile {
+    #[default]
+    Debug,
+    Release,
+}
+
+impl Profile {
+    /// Its name, which is also its directory in the project's build.
+    pub fn name(self) -> &'static str {
+        match self {
+            Profile::Debug => "debug",
+            Profile::Release => "release",
+        }
+    }
+}

@@ -89,7 +89,7 @@ pub fn names<'a>(maps: impl IntoIterator<Item = &'a GameMap>) -> Vec<(i32, i32, 
 /// one opcode each instead of their bodies.
 pub fn counters(settings: &Settings) -> Result<Vec<Counter>> {
     settings
-        .list(&["events", "counters"])?
+        .list_or_empty(&["events", "counters"])?
         .iter()
         .map(|c| Counter::deserialize(c).map_err(|e| Stop::new(format!("[events] counters: {e}"))))
         .collect()
@@ -459,7 +459,7 @@ impl<'a> Compiler<'a> {
     fn sound_effects(&self) -> Result<request::SoundEffects> {
         fn read<T: DeserializeOwned>(settings: &Settings, name: &str) -> Result<Vec<T>> {
             settings
-                .list(&["sound_effects", name])?
+                .list_or_empty(&["sound_effects", name])?
                 .into_iter()
                 .map(|v| {
                     serde_json::from_value(v)

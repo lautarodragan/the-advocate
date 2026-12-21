@@ -130,9 +130,6 @@ pub const USES_FILE: &str = "patches/uses.json";
 /// The origin a test page is written as in [`USES_FILE`].
 const TEST_PAGE: &str = "case";
 
-/// The cartridge whose decisions are versioned: the playable ROM.
-pub const PLAYABLE: &str = "release";
-
 /// The kinds of decision that are written, each with its directory, the key
 /// that identifies it —which is always something **of the game**— and how
 /// what changed is told. Adding a kind is adding a variant here and its text:
@@ -519,19 +516,15 @@ pub fn has_patches(build: &Path) -> bool {
 }
 
 /// Whether `which` is in the cartridge built in `build` only for a test
-/// suite: a test map, or an animation or a battler that only the test maps
-/// and the test pages ask for. `tests` are the project's test maps.
+/// suite: an animation or a battler that only the test pages ask for. A map
+/// never is: until 2026-12-20 a project could list maps that existed only
+/// for its suite, `[maps] test`, and none had listed one since 2026-12-01.
 ///
 /// Without [`USES_FILE`], or without a known origin, **no**: doubt goes to
 /// the side of asking for the patch, which is the complaint that shows.
-pub fn only_for_tests(
-    build: &Path,
-    kind: Kind,
-    which: &Key,
-    tests: &BTreeSet<i64>,
-) -> Result<bool, String> {
+pub fn only_for_tests(build: &Path, kind: Kind, which: &Key) -> Result<bool, String> {
     if kind == Kind::Map {
-        return Ok(matches!(which, Key::Number(n) if tests.contains(n)));
+        return Ok(false);
     }
     let path = build.join(USES_FILE);
     let text = match std::fs::read_to_string(&path) {
@@ -545,9 +538,9 @@ pub fn only_for_tests(
         .and_then(|k| k.get(which.to_string()))
         .and_then(|o| o.as_array());
     Ok(match origins {
-        Some(origins) if !origins.is_empty() => origins.iter().all(|o| {
-            o.as_str() == Some(TEST_PAGE) || o.as_i64().is_some_and(|n| tests.contains(&n))
-        }),
+        Some(origins) if !origins.is_empty() => {
+            origins.iter().all(|o| o.as_str() == Some(TEST_PAGE))
+        }
         _ => false,
     })
 }
@@ -557,12 +550,7 @@ pub fn only_for_tests(
 /// carries only for the tests. The files are copied as they are: the build's
 /// are already the text that goes to version control. Returns how many and
 /// how many bytes, and the files it removed.
-pub fn copy(
-    auto: &Path,
-    build: &Path,
-    kind: Kind,
-    tests: &BTreeSet<i64>,
-) -> Result<(usize, usize, Vec<PathBuf>), String> {
+pub fn copy(auto: &Path, build: &Path, kind: Kind) -> Result<(usize, usize, Vec<PathBuf>), String> {
     let dest = auto.join(kind.directory());
     std::fs::create_dir_all(&dest).map_err(io(&dest))?;
     let folder = build.join(kind.in_build());
@@ -572,7 +560,7 @@ pub fn copy(
         for name in toml_files(&folder)? {
             let path = folder.join(&name);
             let which = check::key_of(&check::read(&path)?, kind, &path)?;
-            if only_for_tests(build, kind, &which, tests)? {
+            if only_for_tests(build, kind, &which)? {
                 continue;
             }
             let content = std::fs::read(&path).map_err(io(&path))?;

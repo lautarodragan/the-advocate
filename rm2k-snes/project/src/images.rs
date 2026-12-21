@@ -1,4 +1,4 @@
-//! **The game's images live in the project's dump**, `[paths] data`, beside
+//! **The game's images live in the project's dump**, `data/`, beside
 //! its maps and its database: `advocate import` copies them there from the
 //! game —[`import`]—, and the build reads them from there alone —[`game`]—;
 //! `advocate export` writes them back into a game for RPG Maker —[`export`]—.
