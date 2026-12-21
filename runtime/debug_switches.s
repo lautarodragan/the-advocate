@@ -1,8 +1,13 @@
 ; --- the debug screen's switches for the global state -------------------------
 ;
 ; The last page of the debug screen —left from its first page— is not the
-; game's: three switches, `Tint`, `Timer` and `Weather`, each `[ON]` while the
-; game has its way and `[OFF]` while A forced it off. They are for
+; game's. Its ranges' window reads `Settings`, `Info` and the actions —see
+; "The actions" below—; until 2026-12-20 it was one word, `State`, and the
+; list all its rows (taro's).
+;
+; Under `Settings`, five switches. Three, `Tint`, `Timer` and `Weather`,
+; each `[ON]` while the game has its way and `[OFF]` while A forced it off.
+; They are for
 ; bisecting lag and other bugs in a game as it is played: the state the game
 ; leaves on across maps, which a test's jump clears and a played game keeps.
 ; taro asked for it on 2026-11-17, after the opening's tint —saturation 40,
@@ -16,14 +21,31 @@
 ;   Weather   the rain and the sandstorm: forced off, `weather_set` with no
 ;             weather, so no drops, no grains and no sand overlay
 ;
-; And two rows that are not switches but counts, `Range over` and `Time
+; And two the other way round, `[OFF]` until A turns them on, for what only
+; debugging wants —taro's, on 2026-12-20—:
+;
+;   Enemy HP    the battle's target window writes each enemy's HP after
+;               its name, which RM2k never shows: `ba_line` in battle.s.
+;               The converter's `--enemy-hp` until 2026-12-20
+;   Invincible  every attack and every skill against the party's side
+;               aimed at a member of the party misses: a physical attack
+;               with its hit chance at 0, a skill as one that failed,
+;               before its rolls —see battle.s and `ba_skill_one`—. So no
+;               damage and no state from them. **Not covered**: the
+;               states' slip damage and what the troop's or the map's
+;               events take away —`ChangeHP`, a damage floor—, which are
+;               the game's, not attacks
+;
+; Under `Info`, two rows that are not switches but counts, `Range over` and `Time
 ; over`: the frames the PPU dropped objects on some line, more than 32 on it
 ; or more than 34 slivers of 8 pixels, since the map was entered or since A
 ; zeroed the row —see "The PPU's flags" below; taro asked for it on 2026-11-17, after
 ; the Hover-Tram—.
 ;
+; And under them the build, the map and the hero's cell —below—.
+;
 ; And two actions, which are not rows of the list but go in the ranges'
-; window under its word, `State`: A on one leaves the screen and does it
+; window under its words: A on one leaves the screen and does it
 ; —see "The actions" below—. `Save now` opens the slot screen in save mode,
 ; whatever the game allows —see "Saving from here"; taro asked for it on
 ; 2026-12-13, so that a bug report carries a `.srm` from where the game
@@ -32,8 +54,8 @@
 ; and the equipment as the engine holds them in games that bring their own
 ; menu—.
 ;
-; Its rows carry no number, and its entry on the left reads `State`, not a
-; range: on the game's pages the number is the switch's or the variable's
+; Its rows carry no number, and its entries on the left read `Settings`
+; and `Info`, not ranges: on the game's pages the number is the switch's or the variable's
 ; id, and here it would name only the row's place —taro's, on 2026-12-13—.
 ;
 ; **Forcing one off keeps what the game wants**, and gives it back when the
@@ -44,7 +66,8 @@
 ; commands—, and a save made meanwhile saves the game's, not the forced one
 ; —`dbg_unforce` and `dbg_force` around the copy, in `save_game`—. So
 ; turning a switch off and on again changes nothing the game sees. A reset
-; —End Game, a Game Over— turns them all on again: `dbg_off_boot`.
+; —End Game, a Game Over— turns them all on again, and `Enemy HP` and
+; `Invincible` off: `dbg_off_boot`.
 ;
 ; **What is not here, and why**:
 ;
@@ -67,11 +90,16 @@
 
 .if ::DEBUG_SCREEN
 
-; The switches' bits in `dbg_off`, a row each, in the page's order.
+; The switches' bits in `dbg_off`, a row each, in the page's order: the
+; first `DBG_OFF_FORCED` force the game's state off while set, and the
+; rest turn something on while set —`dbg_off_is`—.
 DBG_OFF_TINT    = $01
 DBG_OFF_TIMER   = $02
 DBG_OFF_WEATHER = $04
-DBG_OFF_ROWS    = 3
+DBG_OFF_FORCED  = 3
+DBG_ON_ENEMY_HP   = $08
+DBG_ON_INVINCIBLE = $10
+DBG_OFF_ROWS    = 5
 ; And not a switch: START asked for the screen and the hero has not stopped
 ; on a cell yet —`dbg_keys` in debug_screen.s—. Here because `dbg_off_boot`
 ; already zeroes this byte, and the bank it lives in has no four bytes for
@@ -82,8 +110,8 @@ DBG_WANT        = $80
 ; —see "The actions"—. In this byte for the same reason.
 DBG_SAVE_NOW    = $40
 DBG_MENU_NOW    = $20
-; And after them the PPU's two counts, `Range over` and `Time over`: the
-; page's rows.
+; And after them the PPU's two counts, `Range over` and `Time over`:
+; `Info`'s rows, as the switches are `Settings`'.
 DBG_COUNT_ROWS  = 2
 DBG_STATE_ROWS  = DBG_OFF_ROWS + DBG_COUNT_ROWS
 
@@ -378,6 +406,8 @@ a_switch:
     lda f:dbg_off
     eor temp
     sta f:dbg_off
+    cpx #DBG_OFF_FORCED
+    bcs done                    ; `Enemy HP` or `Invincible`: only its bit
     and temp
     beq back                    ; it was off, and goes back
     cpx #1
@@ -415,15 +445,16 @@ tint_now_back:
     rts
 timer_now_back:
     jsl f:dbg_timer_back
+done:
     rts
 .endproc
 
 ; --- the actions ----------------------------------------------------------------
 ;
-; **Under `State`, in the ranges' window, go the actions**: A on one leaves
-; the screen as B does and leaves its request in `dbg_off`, and `dbg_keys`
-; serves it once the screen has closed. On them the list shows the
-; state's rows as on `State`. They were rows of the list until 2026-12-14,
+; **Under `Settings` and `Info`, in the ranges' window, go the actions**: A
+; on one leaves the screen as B does and leaves its request in `dbg_off`,
+; and `dbg_keys` serves it once the screen has closed. On them the list
+; shows `Info`'s rows. They were rows of the list until 2026-12-14,
 ; when `Open menu` came and the page, ten rows with the build's, the
 ; map's and the hero's, had none left: taro's choice, see
 ; `the-debug-screen-opens-the-pause-menu` in the tasks.
@@ -445,7 +476,7 @@ timer_now_back:
 ;               Menu` —`DoOpenMenu`, `Scene_Menu` in its place, with no map
 ;               in between—, which RPG_RT 2000's F9 does not have.
 ;
-; From the ranges' A, with A the range: 1 on.
+; From the ranges' A, with A the range: `DBG_STATE_LABELS` on.
 .proc dbg_action
 .a8
 .i16
@@ -456,7 +487,7 @@ timer_now_back:
     sep #$20
 .a8
     lda f:dbg_off
-    ora f:dbg_action_bits - 1, x
+    ora f:dbg_action_bits - DBG_STATE_LABELS, x
     sta f:dbg_off
     rts
 .endproc
@@ -534,7 +565,8 @@ no_page:
 .endproc
 .assert dbg_time_over = dbg_range_over + 2, error, "dbg_count_at takes the two counts as two words in a row"
 
-; Carry set if row A is forced off. Clobbers A and X.
+; Carry set if row A shows `[OFF]`: one of the first `DBG_OFF_FORCED` with
+; its bit, forced off, or one of the rest without it. Clobbers A and X.
 .proc dbg_off_is
     rep #$20
 .a16
@@ -544,6 +576,10 @@ no_page:
 .a8
     lda f:dbg_off_bits, x
     and f:dbg_off
+    cpx #DBG_OFF_FORCED
+    bcc forced
+    eor f:dbg_off_bits, x       ; one that turns on: off without its bit
+forced:
     cmp #1                      ; a bit at all: carry set
     rts
 .endproc
@@ -575,7 +611,7 @@ no_page:
 
 DBG_HERO_ROW = DBG_ROW0 + 2 * (DBG_ROWS - 1)
 DBG_MAP_ROW = DBG_HERO_ROW - 2
-.assert DBG_STATE_ROWS < DBG_ROWS - 2, error, "the map's row is not below the state's"
+.assert DBG_COUNT_ROWS < DBG_ROWS - 2, error, "the map's row is not below Info's"
 
 ; The map's record: its name into `DBG_MAP_NAME`, and its block into the
 ; cache from `DBG_B0`, which the state's goes after. If the `.msu` does
@@ -634,7 +670,8 @@ none:
 ; How each half is written, at `id_letters`.
 DBG_BUILD_ROW = DBG_MAP_ROW - 4
 DBG_SAVE_ROW  = DBG_MAP_ROW - 2
-.assert DBG_ROW0 + 2 * DBG_STATE_ROWS <= DBG_BUILD_ROW, error, "the build's rows are not below the state's"
+.assert DBG_ROW0 + 2 * DBG_COUNT_ROWS <= DBG_BUILD_ROW, error, "the build's rows are not below Info's"
+.assert DBG_OFF_ROWS <= DBG_ROWS, error, "Settings has more rows than the list"
 
 ; From `compose`, A8; clobbers A, X and Y.
 ; The id at `source` as `BuildId::shown` writes it, in mapdata's
@@ -875,6 +912,7 @@ dbg_hero_label: .byte DBG_HERO_LABEL
 .segment "FAR4"
 dbg_off_bits:
     .byte DBG_OFF_TINT, DBG_OFF_TIMER, DBG_OFF_WEATHER
+    .byte DBG_ON_ENEMY_HP, DBG_ON_INVINCIBLE
 .assert * - dbg_off_bits = DBG_OFF_ROWS, error, "a switch of the state without its bit"
 ; The names, in the screen's letters: an ASCII letter is its own byte —see
 ; `Glyphs::encode` in rm2k-snes-screens—, and the console's glyphs are
@@ -884,26 +922,31 @@ dbg_off_bits:
 ; letters they compose into the page's block in the `.msu`: see
 ; `block_load`.
 .assert DBG_STATE_SWITCHES = DBG_OFF_ROWS && DBG_STATE_COUNTS = DBG_COUNT_ROWS && DBG_STATE_NAMES = DBG_STATE_ROWS, error, "the state's page's rows are not the converter's names"
-; And after the rows' names, the ranges' window's: `State` and the actions,
-; `STATE_LABEL` and `STATE_ACTIONS` there —`compose` writes them as range
-; `DBG_STATE_ROWS` on—.
+; And after the rows' names, the ranges' window's: `Settings`, `Info` and
+; the actions, `STATE_LABELS` and `STATE_ACTIONS` there —`compose` writes
+; them as range `DBG_STATE_ROWS` on—.
 dbg_off_names:
 dbg_off_name_tint:    .byte .strlen(DBG_STATE_NAME_0), DBG_STATE_NAME_0
 dbg_off_name_timer:   .byte .strlen(DBG_STATE_NAME_1), DBG_STATE_NAME_1
 dbg_off_name_weather: .byte .strlen(DBG_STATE_NAME_2), DBG_STATE_NAME_2
-dbg_off_name_range:   .byte .strlen(DBG_STATE_NAME_3), DBG_STATE_NAME_3
-dbg_off_name_time:    .byte .strlen(DBG_STATE_NAME_4), DBG_STATE_NAME_4
-dbg_off_name_state:   .byte .strlen(DBG_STATE_LABEL), DBG_STATE_LABEL
+dbg_off_name_enemy:   .byte .strlen(DBG_STATE_NAME_3), DBG_STATE_NAME_3
+dbg_off_name_invin:   .byte .strlen(DBG_STATE_NAME_4), DBG_STATE_NAME_4
+dbg_off_name_range:   .byte .strlen(DBG_STATE_NAME_5), DBG_STATE_NAME_5
+dbg_off_name_time:    .byte .strlen(DBG_STATE_NAME_6), DBG_STATE_NAME_6
+dbg_off_name_set:     .byte .strlen(DBG_STATE_LABEL_0), DBG_STATE_LABEL_0
+dbg_off_name_info:    .byte .strlen(DBG_STATE_LABEL_1), DBG_STATE_LABEL_1
 dbg_off_name_save:    .byte .strlen(DBG_ACTION_NAME_0), DBG_ACTION_NAME_0
 dbg_off_name_menu:    .byte .strlen(DBG_ACTION_NAME_1), DBG_ACTION_NAME_1
 dbg_off_name_at:
     .byte dbg_off_name_tint - dbg_off_names, dbg_off_name_timer - dbg_off_names
     .byte dbg_off_name_weather - dbg_off_names
+    .byte dbg_off_name_enemy - dbg_off_names, dbg_off_name_invin - dbg_off_names
     .byte dbg_off_name_range - dbg_off_names, dbg_off_name_time - dbg_off_names
 .assert * - dbg_off_name_at = DBG_STATE_ROWS, error, "a row of the state's page without its name"
-    .byte dbg_off_name_state - dbg_off_names
+    .byte dbg_off_name_set - dbg_off_names, dbg_off_name_info - dbg_off_names
+.assert * - dbg_off_name_at = DBG_STATE_ROWS + DBG_STATE_LABELS, error, "a word of the state's page without its name"
     .byte dbg_off_name_save - dbg_off_names, dbg_off_name_menu - dbg_off_names
-.assert * - dbg_off_name_at = DBG_STATE_ROWS + 1 + DBG_STATE_ACTIONS, error, "an action of the state's page without its name"
+.assert * - dbg_off_name_at = DBG_STATE_ROWS + DBG_STATE_LABELS + DBG_STATE_ACTIONS, error, "an action of the state's page without its name"
 ; Each action's request, in its order: see "The actions".
 dbg_action_bits:
     .byte DBG_SAVE_NOW, DBG_MENU_NOW
