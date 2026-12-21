@@ -274,9 +274,6 @@ flags = ["--title-4bpp", "--debug-screen", "--phasing", "--enemy-hp",
          "--msu-everything", "--vblank-probe", "--slot-text-last"]
 cases = []
 
-[cases]
-real_game = "nothing"
-
 [graphics]
 # The lantern's night mask, map 5, drawn into the map: see
 # `tests/test_map_picture.py`.

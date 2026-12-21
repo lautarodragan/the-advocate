@@ -263,6 +263,35 @@ fn release_carries_every_case_with_its_first_page_first() {
     assert_eq!(teleports, [true, true, false]);
 }
 
+/// Page 0 needs no file and no key: without `[cases] real_game` it is the
+/// built-in `nothing`, a page that does nothing, which the build writes
+/// beside the cartridges for the converter and the stamp to read.
+#[test]
+fn the_real_game_is_built_in() {
+    let dir = game("built-in-real-game", &(RELEASE.to_string() + SMALL));
+    fs::remove_file(dir.join("cases/nothing.json")).unwrap();
+    let text = fs::read_to_string(dir.join("advocate.toml")).unwrap();
+    fs::write(
+        dir.join("advocate.toml"),
+        text.replace("real_game = \"nothing\"\n", ""),
+    )
+    .unwrap();
+    let c = load_release(&dir).unwrap();
+    assert_eq!(c.real_game.as_deref(), Some("nothing"));
+    assert_eq!(c.cases("release").unwrap(), ["nothing", "both"]);
+    // Among the rest where its file was, where a cartridge that boots on the
+    // debug map carries it.
+    assert_eq!(
+        load(&dir).unwrap().cases("release").unwrap(),
+        ["to-debug", "both", "nothing"]
+    );
+    assert_eq!(c.manifest("release").unwrap().1, [false, true]);
+    assert_eq!(
+        fs::read_to_string(dir.join("build/cases/nothing.json")).unwrap(),
+        cartridge::cartridges::REAL_GAME_PAGE
+    );
+}
+
 /// The small game without cases —no `cases/`, no `[cases]`, no
 /// cartridge naming any— whose tree starts on map 4, and whose
 /// `[debug] start` is on the debug map.

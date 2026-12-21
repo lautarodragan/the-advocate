@@ -146,8 +146,8 @@ pub struct Cartridges {
     pub rom_name: String,
     pub cartridges: Vec<Cartridge>,
     excluded_cases: BTreeSet<String>,
-    /// `[cases] real_game`, which a project with cases has: page 0 without
-    /// the debug map, or with a `[maps] debug_start`.
+    /// `[cases] real_game`, or the built-in [`REAL_GAME`], in a project with
+    /// cases: page 0 without the debug map, or with a `[maps] debug_start`.
     pub real_game: Option<String>,
     /// `[cases] debug_map_entry`: page 0 with a debug map and no
     /// `[maps] debug_start`, a page that teleports there.
@@ -219,6 +219,26 @@ fn new_maps(dump: &Dump, tree: &TreeMap) -> Result<BTreeSet<i64>, String> {
         found.insert(id);
     }
     Ok(found)
+}
+
+/// **Page 0 of a project with cases, when its `[cases] real_game` names
+/// none**: the game as it boots, a page that does nothing, by this name. It
+/// is built in since 2026-12-20, when every project with cases had a
+/// `cases/nothing.json` with exactly [`REAL_GAME_PAGE`] in it and named it
+/// there (taro's: "`nothing.json` es necesario para qué?"). A project's own
+/// case by that name is read instead.
+pub const REAL_GAME: &str = "nothing";
+
+/// What the built-in [`REAL_GAME`] says: no command.
+pub const REAL_GAME_PAGE: &str = "{\n  \"event_commands\": []\n}\n";
+
+/// Where the built-in [`REAL_GAME`] is written, so that the converter and
+/// the stamp read it as they read any case: in the project's build.
+fn built_in_real_game(project: &Project) -> PathBuf {
+    project
+        .build()
+        .join("cases")
+        .join(format!("{REAL_GAME}.json"))
 }
 
 /// A value of a cartridge's table that is either a word or a list.
@@ -316,9 +336,23 @@ impl Cartridges {
                 Ok(_) => Ok(Some(p.string(keys)?.to_string())),
             }
         };
-        let (real_game, debug_map_entry) = if cases_dir.is_some() {
+        let (real_game, debug_map_entry) = if let Some(dir) = &cases_dir {
+            let real_game = optional(&["cases", "real_game"])?;
+            // The built-in page 0, unless the project has a case by its
+            // name: written into the build, where `case_path` finds it.
+            if real_game.is_none() && !dir.join(format!("{REAL_GAME}.json")).is_file() {
+                let path = built_in_real_game(&project);
+                let write = || -> std::io::Result<()> {
+                    std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
+                    if std::fs::read(&path).ok().as_deref() != Some(REAL_GAME_PAGE.as_bytes()) {
+                        std::fs::write(&path, REAL_GAME_PAGE)?;
+                    }
+                    Ok(())
+                };
+                write().map_err(|e| format!("{}: {e}", path.display()))?;
+            }
             (
-                Some(p.string(&["cases", "real_game"])?.to_string()),
+                Some(real_game.unwrap_or_else(|| REAL_GAME.to_string())),
                 optional(&["cases", "debug_map_entry"])?,
             )
         } else {
@@ -660,8 +694,8 @@ impl Cartridges {
         out
     }
 
-    /// Every case: one JSON per case in the cases directory, and none in a
-    /// project without one.
+    /// Every case: one JSON per case in the cases directory, and the
+    /// built-in page 0; none in a project without one.
     pub fn all_cases(&self) -> Result<Vec<String>, String> {
         let Some(directory) = &self.cases_dir else {
             return Ok(Vec::new());
@@ -670,6 +704,12 @@ impl Cartridges {
             .into_iter()
             .filter_map(|n| n.strip_suffix(".json").map(str::to_string))
             .collect();
+        // The built-in page 0 is one more, where its file was: a cartridge
+        // that boots on the debug map carries it among the rest, and the
+        // harness chooses it to play the real game.
+        if self.real_game.as_deref() == Some(REAL_GAME) && !out.iter().any(|n| n == REAL_GAME) {
+            out.push(REAL_GAME.to_string());
+        }
         out.sort();
         Ok(out)
     }
@@ -727,10 +767,15 @@ impl Cartridges {
     /// A case's file. Only asked for the cases a cartridge carries, and a
     /// project without a cases directory carries none.
     fn case_path(&self, case: &str) -> PathBuf {
-        self.cases_dir
+        let path = self
+            .cases_dir
             .as_deref()
             .unwrap_or(Path::new(""))
-            .join(format!("{case}.json"))
+            .join(format!("{case}.json"));
+        if case == REAL_GAME && !path.is_file() {
+            return built_in_real_game(&self.project);
+        }
+        path
     }
 
     /// (the cases, whether each one starts with a `Teleport`), per page: the

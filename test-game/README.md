@@ -355,10 +355,12 @@ pest again, and an understudy whose song fills the ARAM beside it.
     tester/             the cases the tester runs, one JSON each, in a
                         case's format: the commands of a page
     cases/              the test pages the harness still injects, like a
-                        port's: `nothing`, the game as it boots, and the
-                        probe cartridge's `terrace`
+                        port's: the probe cartridge's `terrace` and the
+                        rest; page 0, `nothing`, the game as it boots, is
+                        the tools' own
     justfile            making it, building it, testing it, delivering it
     tests/              its tests, in pytest, and their goldens
+    data/               the dump `just game` makes: not versioned
     build/              what is made: not versioned
 
 ## Playing it
