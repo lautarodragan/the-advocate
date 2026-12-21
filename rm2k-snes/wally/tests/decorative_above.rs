@@ -545,3 +545,64 @@ fn a_mask_is_drawn_over_the_chipset_s_tiles_above_the_hero() {
     assert_eq!(on_red["masks"], json!([0]));
     assert_eq!(on_red_bg, bare_bg);
 }
+
+/// A place title as wide as the screen goes as a band of BG2, with a palette
+/// of the background's. On a map whose shades take palettes 0 and 1 and
+/// whose ground takes all the others there is none: the map goes without its
+/// title, and says so, instead of with a band the emission has no palette
+/// for, which left the whole map out. With a ground of few colours the title
+/// goes in.
+#[test]
+fn a_title_with_no_background_palette_leaves_the_map_without_it() {
+    let dir = scratch("title");
+    let placed = json!([{"id": 1, "x": 2, "y": 2, "pages": [page("Shade", 0, 2, 0)]}]);
+    let (dump, pictures) = game(&dir, placed);
+    let title = json!({"name": "eiswald", "objects": 2, "tiles": 2, "bands": true,
+                       "cells": [[0, vec![1u8; 64]], [1, vec![2u8; 64]]]});
+    let extra = json!({"decorative": true, "names": [[1, 1, "Shade~horneado:7:2:2"]],
+                       "shade_layouts": shade_layouts(), "picture": title});
+    let not_drawn = |map: &Value| -> Vec<String> {
+        let notes = map["notes"].as_array().unwrap();
+        let texts = notes.iter().map(|n| n["text"].as_str().unwrap());
+        (texts.filter(|t| t.contains("eiswald") && t.contains("aren't drawn")))
+            .map(str::to_string)
+            .collect()
+    };
+    let (map, ..) = convert(&dir, &dump, &pictures, extra.clone());
+    assert_ne!(map["sprite"]["image"][0], json!(0), "{:?}", map["sprite"]);
+    assert_eq!(not_drawn(&map), Vec::<String>::new());
+
+    // The same map over tiles of fifteen colours each, no two alike.
+    write(&pictures.join("ChipSet/tiles.png"), 480, 256, |x, y| {
+        if (x >= 288 && y >= 128) || x >= 384 {
+            return [0, 0, 0, 0];
+        }
+        let (tile, step) = (x / 16 + y / 16 * 30, (x % 16 + y % 16) % 15);
+        let hue = [tile * 72 % 256, tile * 40 % 256, tile * 136 % 256];
+        hue.map(|c| ((c / 2 + step * 8) & 0xF8) as u8)
+            .into_iter()
+            .chain([255])
+            .collect::<Vec<u8>>()
+            .try_into()
+            .unwrap()
+    });
+    let lower: Vec<String> = (0..4)
+        .map(|y| (0..8).map(|x| format!("  {}", 5000 + y * 8 + x)).collect())
+        .collect();
+    let upper = vec![[" 10000"; 8].concat(); 4];
+    std::fs::write(
+        dump.join("maps/Map0007.tiles"),
+        format!(
+            "# 8x4\n# lower\n{}\n# upper\n{}\n",
+            lower.join("\n"),
+            upper.join("\n")
+        ),
+    )
+    .unwrap();
+    let (map, ..) = convert(&dir, &dump, &pictures, extra);
+    let said = not_drawn(&map);
+    assert_eq!(map["sprite"]["image"][0], json!(0), "{said:?}");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("leaves it no palette"), "{said:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
