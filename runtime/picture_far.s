@@ -773,6 +773,12 @@ negative:
     and #PIC_BAND
     bne none
 .endif
+.ifdef SHADOW_PICTURES
+    ; Nor a shadow's, which has none: its palette byte names none, and
+    ; palette 7 is a character's on its map. See shadow.s.
+    lda f:PIC_PAL, x
+    bmi none
+.endif
 .ifdef pic_lent_table
     ; Nor a character's, whose colours this would write over with the
     ; picture's sixteen: the map's palette already has the picture's in its
@@ -1581,6 +1587,9 @@ low:
 .a8
 .i16
     jsl f:pic_under
+.ifdef SHADOW_PICTURES
+    jsl f:shadow_frame          ; a shadow is not drawn: shadow.s
+.endif
     jsr pic_slots
     lda #$02
     sta obj_big
@@ -1636,6 +1645,10 @@ each:
     lda f:PIC_PAL, x
     and #PIC_BAND
     bne next                    ; a band's: no objects. band.s
+.endif
+.ifdef SHADOW_PICTURES
+    lda f:PIC_PAL, x
+    bmi next                    ; a shadow's: not drawn. shadow.s
 .endif
     jsl f:pic_pass              ; not in this pass
     bcs next

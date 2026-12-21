@@ -390,6 +390,9 @@ tint_later:
     ; And for the same reason the bytecode of a page that goes on from
     ; another map: see `code_carry_after`.
     jsl f:code_carry_after + FAST
+.ifdef SHADOW_PICTURES
+    jsl f:shadow_lost           ; its tables were in what the battle took
+.endif
     rts
 .endproc
 

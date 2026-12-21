@@ -797,6 +797,18 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
         .iter()
         .filter_map(|m| m.pictures.as_ref())
         .any(|p| p.images.iter().any(|i| i.band.is_some()));
+    // Only in a cartridge with some shadow: one without gets the same `.inc`
+    // and runtime as before. See shadow.s.
+    let shadows = r
+        .maps
+        .iter()
+        .filter_map(|m| m.pictures.as_ref())
+        .any(|p| p.images.iter().any(|i| i.shadow.is_some()));
+    if shadows {
+        out.line("; Some picture is a shadow. See shadow.s.");
+        out.constant("SHADOW_PICTURES", 1);
+        out.line("");
+    }
     if bands {
         if r.window_slots > 0 {
             return Err(Bad::new(
@@ -1485,6 +1497,14 @@ pub const PICTURE_MASK: u8 = 0x18;
 /// and 13 its first row and how many: see [`picture_tables`].
 pub const PICTURE_BAND: u8 = 0x20;
 
+/// The bit of an entry's palette byte that says the picture is a shadow:
+/// none of it is drawn, and its entry's objects are its rows' spans, two
+/// bytes each —the first and the last drawn column from its corner, or
+/// $FF and 0 for a row with nothing—, its count of objects 0 and its byte
+/// 12 how many rows. `PIC_SHADOW` in the runtime's shadow.s. See
+/// [`crate::request::PictureImage::shadow`].
+pub const PICTURE_SHADOW: u8 = 0x80;
+
 /// The bit of an entry's palette byte that says its palette is a
 /// character's, which its colours went into —`lend_pictures` in Wally—:
 /// `PIC_LENT` in the runtime's far_ram.s. Showing it writes no palette:
@@ -1528,6 +1548,11 @@ pub const PICTURE_LENT: u8 = 0x40;
 /// are how many slots and which of the third answer's blobs their tiles
 /// are, which `picture_lent` points at: per slot a pose as the console
 /// uploads one, every tile of its 4x4. Zero slots on every other.
+///
+/// A shadow —`PictureImage::shadow`— has PICTURE_SHADOW in its palette
+/// byte and nothing else of it is a sprite's: no objects, so drawing it
+/// draws nothing; where its objects would be, its rows' spans; and the
+/// first of the four bytes of nothing, how many rows.
 ///
 /// All in one `.block` each, so the offsets are sixteen bits and a colour
 /// pointer never crosses a bank.
@@ -1587,10 +1612,40 @@ pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>,
                         image.palette_index
                     ))
                 })?;
-            let entry = match image.band {
+            let entry = match (&image.shadow, image.band) {
+                (Some(spans), _) => {
+                    let rows = u8::try_from(spans.len())
+                        .map_err(|_| whose(format!("a shadow of {} rows", spans.len())))?;
+                    let mut bytes = Vec::with_capacity(2 * spans.len());
+                    for &[l, r] in spans {
+                        let byte = |v: i64| {
+                            u8::try_from(v).map_err(|_| whose(format!("a shadow's column {v}")))
+                        };
+                        bytes.push(byte(l)?);
+                        bytes.push(byte(r)?);
+                    }
+                    let spans_at = put_once(&mut data, &mut shared, bytes);
+                    let mut own = image.clone();
+                    own.objects.clear();
+                    let mut entry = picture_entry(
+                        &mut data,
+                        &mut shared,
+                        &own,
+                        &mut colors_of,
+                        PICTURE_SHADOW,
+                        [base[0], base[1], rows, 0, number(image)?, 0],
+                        &whose,
+                    )?;
+                    entry[6..8].copy_from_slice(
+                        &u16::try_from(spans_at)
+                            .map_err(|_| whose("the pictures' table passes 64 KB".into()))?
+                            .to_le_bytes(),
+                    );
+                    entry
+                }
                 // A band's colours are a background palette's: never shared
                 // with a sprite palette of the same number.
-                Some([top, rows]) => {
+                (None, Some([top, rows])) => {
                     let byte =
                         |v: i64| u8::try_from(v).map_err(|_| whose(format!("a band's row {v}")));
                     let mut own = image.clone();
@@ -1605,7 +1660,7 @@ pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>,
                         &whose,
                     )?
                 }
-                None => picture_entry(
+                (None, None) => picture_entry(
                     &mut data,
                     &mut shared,
                     image,
@@ -5780,6 +5835,7 @@ mod tests {
             band: None,
             lent: false,
             number: 7,
+            shadow: None,
         };
         let set = |name: &str, images| crate::request::CommonSet {
             name: name.into(),
