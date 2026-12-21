@@ -57,6 +57,11 @@ def window_after(core, case):
     sess.until("on the patchwork", lambda: sess.map_() == 13
                and not sess.byte("fade"), 300)
     sess.until_control()
+    # One tick more: the strips the last tick built go up in the vblank
+    # after it, and control can come back on that same tick —a hero whose
+    # last diagonal step brings in a row—, which read before then is the
+    # row the window held 32 rows away.
+    sess.advance()
     return sess.wrongly_drawn_cells()
 
 
@@ -73,6 +78,22 @@ def test_the_window_follows_the_camera_going_right_fast(core):
     """The same along the other axis: `MARGIN_COLS` covers four columns of
     lag, but a sustained pan uses them up in four frames."""
     wrong, cells = window_after(core, "camera-fast-x")
+    assert not wrong, (
+        "%d of the %d visible cells have another map cell drawn on them; the "
+        "first ones: %s" % (len(wrong), len(cells), wrong[:6]))
+
+
+def test_the_window_follows_the_camera_going_up_and_left(core):
+    """Both axes on the same tick, which a hero walking diagonally does on
+    every cell: a row and a column come in together and cross at one cell.
+    The row was built for the columns the window held before the step, so
+    at the new column's slot it had the cell 64 columns to the right, and
+    it went up after the column: one wrong cell per row, a staircase that
+    stayed until the window came round again. taro saw it in The Frozen
+    World's intro, black past the map's right edge, and in Vampires Dawn's
+    panorama, which streams the same way (`pano_tick` in pano.s; this
+    covers the map's window, not the panorama's)."""
+    wrong, cells = window_after(core, "camera-fast-diagonal")
     assert not wrong, (
         "%d of the %d visible cells have another map cell drawn on them; the "
         "first ones: %s" % (len(wrong), len(cells), wrong[:6]))
