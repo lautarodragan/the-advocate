@@ -7,7 +7,6 @@
 use rm2k_snes_patches::{
     check, copy, only_for_tests, put, report, stage, Checked, Key, Kind, Request,
 };
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 fn scratch(name: &str) -> PathBuf {
@@ -20,11 +19,6 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
-/// The project's test maps, in every test here.
-fn tests() -> BTreeSet<i64> {
-    [52].into()
-}
-
 /// Writes `build`'s decisions over `dir`'s `patches/auto/`, and says what it
 /// wrote, a line per kind, as `advocate build --write-patches` prints it.
 fn write(dir: &Path, build: &str) -> String {
@@ -32,7 +26,7 @@ fn write(dir: &Path, build: &str) -> String {
     Kind::ALL
         .into_iter()
         .map(|kind| {
-            let (count, bytes, removed) = copy(&auto, &dir.join(build), kind, &tests()).unwrap();
+            let (count, bytes, removed) = copy(&auto, &dir.join(build), kind).unwrap();
             assert!(removed.is_empty(), "{removed:?}");
             format!(
                 "{count} patch(es) in patches/auto/{}, {bytes} B\n",
@@ -45,7 +39,8 @@ fn write(dir: &Path, build: &str) -> String {
 /// `dir`'s `patches/auto/` against what the `builds` decided.
 fn checked(dir: &Path, builds: &[&str]) -> Checked {
     let builds: Vec<PathBuf> = builds.iter().map(|b| dir.join(b)).collect();
-    check(&dir.join("patches/auto"), &builds, &tests(), dir).unwrap()
+    let playable = dir.join("build/release");
+    check(&dir.join("patches/auto"), &builds, &playable, dir).unwrap()
 }
 
 /// What only some cartridge decided, by kind, with its keys.
@@ -127,7 +122,6 @@ fn what_is_copied_is_checked_and_what_is_touched_fails() {
     assert_eq!(
         own(&matching),
         [
-            (Kind::Map, vec!["52".to_string()]),
             (Kind::Animation, vec!["91".to_string()]),
             (Kind::Battler, vec!["ghost".to_string()]),
         ]
@@ -190,24 +184,23 @@ fn a_window_that_lost_colours_is_written_and_checked() {
 
 #[test]
 fn what_only_the_tests_ask_for_needs_no_patch() {
-    // The ROM that is played also carries the maps and the pages of the
-    // tests, and that is not versioned: a test map, and an animation or a
-    // battler that only the test maps or the test pages ask for. What a map
-    // of the game also asks for, or what says nothing of who asked, is.
+    // The ROM that is played also carries the pages of the tests, and that
+    // is not versioned: an animation or a battler that only the test pages
+    // ask for. What a map of the game also asks for, or what says nothing of
+    // who asked, is; and a map always is.
     let dir = scratch("uses");
     std::fs::create_dir_all(dir.join("patches")).unwrap();
     std::fs::write(
         dir.join("patches/uses.json"),
         r#"{"animation": {"91": ["case"], "92": [52, "case"], "93": [3, 52]},
-            "battler": {"only-test": [52], "both": ["case", 3]}}"#,
+            "battler": {"only-test": ["case"], "both": ["case", 3]}}"#,
     )
     .unwrap();
-    let tests: BTreeSet<i64> = [52].into();
-    let of_tests = |kind, which| only_for_tests(&dir, kind, &which, &tests).unwrap();
-    assert!(of_tests(Kind::Map, Key::Number(52)));
+    let of_tests = |kind, which| only_for_tests(&dir, kind, &which).unwrap();
+    assert!(!of_tests(Kind::Map, Key::Number(52)));
     assert!(!of_tests(Kind::Map, Key::Number(3)));
     assert!(of_tests(Kind::Animation, Key::Number(91)));
-    assert!(of_tests(Kind::Animation, Key::Number(92)));
+    assert!(!of_tests(Kind::Animation, Key::Number(92)));
     assert!(!of_tests(Kind::Animation, Key::Number(93)));
     assert!(
         !of_tests(Kind::Animation, Key::Number(94)),
@@ -216,5 +209,5 @@ fn what_only_the_tests_ask_for_needs_no_patch() {
     assert!(of_tests(Kind::Battler, Key::Text("only-test".into())));
     assert!(!of_tests(Kind::Battler, Key::Text("both".into())));
     let nowhere = dir.join("without-uses");
-    assert!(!only_for_tests(&nowhere, Kind::Animation, &Key::Number(91), &tests).unwrap());
+    assert!(!only_for_tests(&nowhere, Kind::Animation, &Key::Number(91)).unwrap());
 }

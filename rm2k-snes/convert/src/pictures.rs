@@ -112,6 +112,7 @@ pub fn zoomed(side: i64, zoom: i64) -> i64 {
 pub struct Cropped {
     crops: HashMap<String, (i64, i64)>,
     for_console: BTreeSet<String>,
+    shadows: BTreeSet<String>,
 }
 
 impl Cropped {
@@ -120,7 +121,7 @@ impl Cropped {
     pub fn read(project: &Project) -> Result<Cropped> {
         let keys = ["graphics", "cropped_pictures"];
         let mut out = HashMap::new();
-        for (name, at) in project.table(&keys)? {
+        for (name, at) in project.table_or_empty(&keys)? {
             let pair = at
                 .as_array()
                 .filter(|a| a.len() == 2)
@@ -145,10 +146,29 @@ impl Cropped {
                 .map(|n| n.to_lowercase())
                 .collect(),
         };
+        // **A shadow** is a picture the console does not draw: what it covers
+        // is darkened instead, background and characters alike, with a
+        // window of the PPU shaped line by line —see [`shadow_spans`] and
+        // the runtime's shadow.s—. The game says which, by name: whether a
+        // picture is one is the game's to know, not the converter's.
+        let shadows = match project.value(&["graphics", "shadow_pictures"]) {
+            Err(_) => BTreeSet::new(),
+            Ok(_) => project
+                .strings(&["graphics", "shadow_pictures"])?
+                .into_iter()
+                .map(|n| n.to_lowercase())
+                .collect(),
+        };
         Ok(Cropped {
             crops: out,
             for_console,
+            shadows,
         })
+    }
+
+    /// Whether `name` is a shadow: see [`shadow_spans`].
+    pub fn shadow(&self, name: &str) -> bool {
+        self.shadows.contains(&name.to_lowercase())
     }
 
     /// Where the console's screen is cut from `name`, if it is cropped.
@@ -376,7 +396,7 @@ fn on_console(path: &Path, key: &Key, for_console: bool) -> Result<(i64, i64)> {
 /// objects, and either with the screen or covering it whole; or cropped,
 /// which is the screen.
 fn is_big(path: &Path, key: &Key, cropped: &Cropped) -> Result<bool> {
-    if key.by_variable || key.with_map || key.over_map {
+    if key.by_variable || key.with_map || key.over_map || cropped.shadow(&key.name) {
         return Ok(false);
     }
     let name = key.name.as_str();
@@ -692,7 +712,8 @@ pub fn big_for_map(
         let Some(path) = file_of(game_dir, key) else {
             continue;
         };
-        if !is_big(&path, key, cropped)? && !small(key) {
+        // A shadow is never drawn: see [`shadow_spans`].
+        if cropped.shadow(name) || !is_big(&path, key, cropped)? && !small(key) {
             continue;
         }
         let (cx, cy) = big_center(key);
@@ -1421,6 +1442,104 @@ pub fn screen_on_map(map: &GameMap) -> BTreeSet<(i64, String)> {
     &same - &other
 }
 
+/// Whether the picture of `key` **may be drawn over the room** of a map
+/// RPG_RT never scrolls, though its `ShowPicture` says the screen: placed
+/// by a constant and with the screen, a file of RM2k's whole screen or more
+/// that draws little over its colour key —[`sparse`]—, on a map of 20x15
+/// or less that does not loop. There RPG_RT's screen is the map
+/// —easyrpg-player's `Game_Map::SetPositionX` clamps such a map's display to
+/// 0, never centring it—, so the author may have drawn it over the room:
+/// Desert Nightmare's roof scene, map 28, drops the warehouse monster's
+/// silhouette on the skylight. The console, narrower, scrolls that room and
+/// scales a screen picture four fifths across, so such a one lands beside
+/// what it was drawn over.
+///
+/// Or it may be drawn over another picture that covers the screen —a
+/// shrine's digits, the credits over a painting—, which scales with it and
+/// has to stay with the screen. Which one it is, the converter does not
+/// guess: it says where the picture is shown —[`where_shown`]—, and a port
+/// whose picture goes over the room shows it with the map in its `data/`,
+/// which on such a map RPG_RT draws the same.
+pub fn over_the_room(game_dir: &Path, map: &GameMap, key: &Key, cropped: &Cropped) -> Result<bool> {
+    let one_screen =
+        i64::from(map.width) * 16 <= RM_WIDTH && i64::from(map.height) * 16 <= RM_HEIGHT;
+    if !one_screen || map.scroll_type != 0 {
+        return Ok(false);
+    }
+    if key.by_variable || key.map_fixed || key.with_map || cropped.of(&key.name).is_some() {
+        return Ok(false);
+    }
+    let Some(path) = file_of(game_dir, key) else {
+        return Ok(false);
+    };
+    let (w, h) = png_size(&path)?;
+    if w < RM_WIDTH || h < RM_HEIGHT {
+        return Ok(false);
+    }
+    sparse(&path, key, cropped.for_console(&key.name))
+}
+
+/// Where `events` show the pictures of `shown` —number and name in
+/// lowercase, as [`over_the_room`] found them— by a constant and with the
+/// screen: one line each to say how to show it with the map instead, with
+/// the line of `file`, the map's dump, its parameters are on.
+pub fn where_shown(
+    file: &Path,
+    events: &[crate::game::Event],
+    shown: &BTreeSet<(i32, String)>,
+) -> Result<Vec<String>> {
+    let text = std::fs::read_to_string(file).map_err(|e| crate::fail::io(file, e))?;
+    let lines: Vec<&str> = text.lines().collect();
+    // By name, as the game writes it: the lines and the events.
+    let mut found: BTreeMap<String, (BTreeSet<usize>, BTreeSet<i32>)> = BTreeMap::new();
+    for event in events {
+        for c in event.pages.iter().flat_map(|p| &p.commands) {
+            let q = &c.parameters;
+            if c.code != SHOW_PICTURE || q.len() < 5 || q[1] != 0 || q[4] != 0 {
+                continue;
+            }
+            if !shown.contains(&(q[0], c.string.to_lowercase())) {
+                continue;
+            }
+            // The dump writes a command's parameters on one line, with its
+            // string on it or on the next one.
+            let params = format!(
+                "\"parameters\": [{}]",
+                q.iter().map(i32::to_string).collect::<Vec<_>>().join(", ")
+            );
+            let name = format!("\"string\": {}", serde_json::Value::from(c.string.as_str()));
+            let entry = found.entry(c.string.clone()).or_default();
+            entry.1.insert(event.id);
+            for i in 0..lines.len() {
+                if lines[i].contains(&params)
+                    && lines[i..(i + 2).min(lines.len())]
+                        .iter()
+                        .any(|l| l.contains(&name))
+                {
+                    entry.0.insert(i + 1);
+                }
+            }
+        }
+    }
+    let list = |xs: Vec<String>| xs.join(", ");
+    Ok(found
+        .into_iter()
+        .filter(|(_, (at, _))| !at.is_empty())
+        .map(|(name, (at, events))| {
+            format!(
+                "{} is shown with the screen on a map RPG_RT never scrolls, from a file of its \
+                 whole screen that draws little: the console scales it to its narrower screen. If \
+                 it is drawn over the room, show it with the map, which RPG_RT draws the same \
+                 here: in {}, the ShowPicture on line {} (event {}), its fifth parameter from 0 to 1",
+                crate::text::quoted(&name),
+                file.display(),
+                list(at.iter().map(usize::to_string).collect()),
+                list(events.iter().map(i32::to_string).collect()),
+            )
+        })
+        .collect())
+}
+
 /// Whether the key, as the scan answers it, is one of `on_map`'s, as
 /// [`screen_on_map`] answers them: placed by variables and with the screen.
 pub fn screen_on_map_in(key: &Key, on_map: &BTreeSet<(i64, String)>) -> bool {
@@ -1640,6 +1759,7 @@ impl ForMap {
             palettes: self.palettes,
             lend: self.lend.clone(),
             bands: self.images.iter().any(|i| i.band.is_some()),
+            shadow: self.images.iter().any(|i| i.shadow.is_some()),
         }
     }
 }
@@ -1747,6 +1867,8 @@ struct Shown {
     /// As a band of BG2, its first row on the screen and how many: see
     /// [`BAND_SLIVERS`]. None as objects.
     band: Option<[i64; 2]>,
+    /// As a shadow, each row's span: see [`shadow_spans`].
+    shadow: Option<Vec<[i64; 2]>>,
 }
 
 /// How far a colour of a picture may land from its own when it shares a
@@ -1774,8 +1896,9 @@ fn share_palettes(shown: &mut [Shown], tinted: &[i64]) -> Vec<Vec<[u8; 3]>> {
     // Whose each palette is: None for anyone's, or a toned number's.
     let mut owners: Vec<Option<i64>> = Vec::new();
     for s in shown.iter_mut() {
-        if s.band.is_some() {
+        if s.band.is_some() || s.shadow.is_some() {
             // Its own colours, in a background palette: see `band_words`.
+            // Or none, a shadow's.
             continue;
         }
         let own = s.info.palette.clone();
@@ -1830,6 +1953,10 @@ fn lend_of(
     let mut owners: BTreeMap<i64, BTreeSet<usize>> = BTreeMap::new();
     let mut lendable = vec![true; palettes.len()];
     for (s, cut) in shown.iter().zip(cuts) {
+        if s.shadow.is_some() {
+            // No palette and no tiles.
+            continue;
+        }
         let owner = match s.band {
             Some(_) => usize::MAX,
             None => s.palette,
@@ -2578,6 +2705,56 @@ pub const LINE_SLIVERS: i64 = 34;
 
 /// How many slivers the busiest line of a picture cut as [`Bank::cut`] cuts
 /// it takes: four on each line of a 32x32 object, one on each of an 8x8.
+/// The most lines a shadow takes: what the runtime's table holds of them,
+/// `SHADOW_ROWS` in shadow.s, in the half of `GOLD_BUF` each of its two
+/// buffers takes.
+pub const SHADOW_ROWS_MAX: usize = 160;
+
+/// A shadow's window, line by line: for each row of the picture as the
+/// console shows it, the first and the last column it draws on, or
+/// `[255, 0]` for a row with nothing —a window whose left edge is past its
+/// right one is empty, which is what the PPU does with it—. A pixel is
+/// drawn or not, and its colour is not looked at: the console darkens what
+/// is under it by half, which is what RM2k's 50 % of black does, measured
+/// under Wine on A Blurred Line's map 311 (the task
+/// `abl-the-tram-s-shadow-hides-the-agents-under-it`).
+///
+/// **One window, one stretch a line**: the PPU has two windows, and the
+/// other is the message window's mask of the objects. A row with gaps is
+/// darkened from its first drawn pixel to its last, and the answer's
+/// second value says how many stretches the worst row has, for the log to
+/// warn. `Err` with why if it cannot be one: taller than the runtime's
+/// table, or wider than the screen.
+fn shadow_spans(info: &Converted) -> std::result::Result<(Vec<[i64; 2]>, usize), String> {
+    if info.indices.len() > SHADOW_ROWS_MAX {
+        return Err(format!(
+            "{} lines on the console, and a shadow takes {SHADOW_ROWS_MAX}",
+            info.indices.len()
+        ));
+    }
+    if info.width > WIDTH {
+        return Err(format!("{} pixels wide, more than the screen", info.width));
+    }
+    let mut most = 0;
+    let spans = info
+        .indices
+        .iter()
+        .map(|row| {
+            let drawn: Vec<i64> = (0..row.len() as i64)
+                .filter(|&x| row[x as usize] != 0)
+                .collect();
+            let stretches = drawn.windows(2).filter(|w| w[1] != w[0] + 1).count()
+                + usize::from(!drawn.is_empty());
+            most = most.max(stretches);
+            match (drawn.first(), drawn.last()) {
+                (Some(&l), Some(&r)) => [l, r],
+                _ => [255, 0],
+            }
+        })
+        .collect();
+    Ok((spans, most))
+}
+
 fn widest(cut: &[(i64, i64, Piece)]) -> i64 {
     let mut lines = BTreeMap::new();
     for &(_, dy, piece) in cut {
@@ -2728,7 +2905,40 @@ fn cut_for_map(
             continue;
         }
         let info = convert(&path, key, cropped.for_console(name))?;
-        if !takes(&info, key) {
+        let shadow = if cropped.shadow(name) {
+            match shadow_spans(&info) {
+                Ok((spans, most)) => {
+                    if log {
+                        outln!(
+                            "  {whose}: the picture {} is a shadow: {} lines of a window, \
+                             nothing drawn",
+                            crate::text::quoted(name),
+                            spans.len()
+                        );
+                        if most > 1 {
+                            outln!(
+                                "  {whose}: WARNING, the shadow {} has {most} stretches on a line \
+                                 and the window draws one: what is between them is darkened too",
+                                crate::text::quoted(name)
+                            );
+                        }
+                    }
+                    Some(spans)
+                }
+                Err(why) => {
+                    if log {
+                        outln!(
+                            "  {whose}: WARNING, the picture {} is not a shadow: {why}",
+                            crate::text::quoted(name)
+                        );
+                    }
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        if shadow.is_none() && !takes(&info, key) {
             outln!(
                 "  {whose}: the picture {} is {}x{} on the console: bigger than the plane of objects",
                 crate::text::quoted(name),
@@ -2774,6 +2984,7 @@ fn cut_for_map(
             info,
             grid: FROM_ITS_CORNER,
             band: None,
+            shadow,
         });
     }
     if fitted {
@@ -2814,7 +3025,7 @@ fn cut_for_map(
     // Each one as objects, or, if it is too wide for them and can, as a band:
     // see [`BAND_SLIVERS`]. Before the palettes are shared: a band's colours
     // go in a background palette of their own, and take no sprite one.
-    for s in shown.iter_mut() {
+    for s in shown.iter_mut().filter(|s| s.shadow.is_none()) {
         let slivers = widest(&Bank::default().cut(&s.info, s.grid));
         let band = Bank::default().cut_band(&s.info);
         let rows = band.iter().map(|c| c.1);
@@ -2845,9 +3056,10 @@ fn cut_for_map(
     let mut bank = Bank::default();
     let cuts: Vec<Vec<(i64, i64, Piece)>> = shown
         .iter()
-        .map(|s| match s.band {
-            Some(_) => bank.cut_band(&s.info),
-            None => bank.cut(&s.info, s.grid),
+        .map(|s| match (&s.band, &s.shadow) {
+            (_, Some(_)) => Vec::new(),
+            (Some(_), None) => bank.cut_band(&s.info),
+            (None, None) => bank.cut(&s.info, s.grid),
         })
         .collect();
     let cell_tiles = bank.cell_tiles();
@@ -2879,9 +3091,10 @@ fn cut_for_map(
                 .iter()
                 .map(|&(dx, dy, piece)| [dx, dy, bank.word(piece, &cell_tiles)])
                 .collect(),
-            palette: match s.band {
-                Some(_) => s.info.palette.clone(),
-                None => palettes[palette].clone(),
+            palette: match (&s.band, &s.shadow) {
+                (_, Some(_)) => Vec::new(),
+                (Some(_), None) => s.info.palette.clone(),
+                (None, None) => palettes[palette].clone(),
             },
             palette_index: palette as i64,
             behind_map: s.key.behind_map,
@@ -2889,6 +3102,7 @@ fn cut_for_map(
             band: s.band,
             lent: false,
             number: s.number,
+            shadow: s.shadow.clone(),
         });
         objects += cut.len();
     }
@@ -3634,7 +3848,7 @@ mod tests {
     }
 
     #[test]
-    fn a_crop_is_two_numbers_and_the_table_is_declared() {
+    fn a_crop_is_two_numbers_and_a_missing_table_crops_none() {
         for bad in [
             "{ PhotoA = [8] }",
             "{ PhotoA = [8, \"16\"] }",
@@ -3646,8 +3860,9 @@ mod tests {
                 "{e}"
             );
         }
-        let e = Cropped::read(&project("opaque = []")).unwrap_err();
-        assert!(e.to_string().contains("graphics.cropped_pictures"), "{e}");
+        // Missing, it is none: since 2026-12-20 no project writes it empty.
+        let none = Cropped::read(&project("opaque = []")).unwrap();
+        assert!(none.crops.is_empty());
     }
 
     #[test]
@@ -3811,6 +4026,37 @@ mod tests {
         assert_eq!(block_tile(5), 68);
     }
 
+    /// A shadow's rows: each from its first drawn pixel to its last, an
+    /// empty one past its right edge, and the worst row's stretches counted
+    /// for the log, whatever colour each pixel is.
+    #[test]
+    fn a_shadow_is_a_stretch_a_line() {
+        let three = info(
+            4,
+            3,
+            vec![[0, 0, 0], [9, 9, 9]],
+            &[(1, 0, 1), (2, 0, 2), (0, 2, 1), (2, 2, 1)],
+        );
+        let (spans, most) = shadow_spans(&three).unwrap();
+        assert_eq!(spans, vec![[1, 2], [255, 0], [0, 2]]);
+        assert_eq!(most, 2);
+        let tall = info(4, SHADOW_ROWS_MAX as i64 + 1, vec![[0, 0, 0]], &[]);
+        assert!(shadow_spans(&tall).unwrap_err().contains("lines"));
+        let wide = info(WIDTH + 1, 2, vec![[0, 0, 0]], &[]);
+        assert!(shadow_spans(&wide).unwrap_err().contains("wide"));
+    }
+
+    /// `[graphics] shadow_pictures`, by name without minding case, and none
+    /// without the key.
+    #[test]
+    fn the_shadows_are_found_without_minding_case() {
+        let p = project("cropped_pictures = {}\nshadow_pictures = [\"HoverShadow\"]");
+        let c = Cropped::read(&p).unwrap();
+        assert!(c.shadow("hovershadow") && !c.shadow("hovertram1"));
+        let none = Cropped::read(&project("cropped_pictures = {}")).unwrap();
+        assert!(!none.shadow("hovershadow"));
+    }
+
     fn info(
         width: i64,
         height: i64,
@@ -3957,6 +4203,7 @@ mod tests {
             band: Some([12, 1]),
             lent: false,
             number: 1,
+            shadow: None,
         };
         // The window to 16, the map's colours 40 of them, the layer above
         // from palette 6: palette 4 is free. BG2 at $6000 reaches the
@@ -4001,6 +4248,7 @@ mod tests {
             info: info(8, 8, palette, &[(0, 0, 1), (1, 0, 2)]),
             grid: FROM_ITS_CORNER,
             band: None,
+            shadow: None,
         };
         let fifteen = || (0..15).map(|k| [k, 0, 0]).collect::<Vec<_>>();
         let mut pictures = vec![

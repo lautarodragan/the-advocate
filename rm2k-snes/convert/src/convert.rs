@@ -457,7 +457,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         .collect();
     if !options.no_timer {
         let never: BTreeSet<i32> = project
-            .ints(&["graphics", "timer_never_runs_in"])?
+            .ints_or_empty(&["graphics", "timer_never_runs_in"])?
             .into_iter()
             .map(|m| m as i32)
             .collect();
@@ -2198,7 +2198,6 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             .collect::<Result<_>>()?,
         start: start_index as i64,
         speed_keys: !options.no_speed_keys,
-        enemy_hp: options.enemy_hp,
         // Whether Select walks the hero through everything, for debugging.
         phasing: options.phasing,
         // Whether the ROM leaves the vblank's last line in RAM, for a test.

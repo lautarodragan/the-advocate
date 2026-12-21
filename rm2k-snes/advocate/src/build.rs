@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use cartridge::cartridges::{Cartridges, FROM_ENVIRONMENT, RELEASE};
+use cartridge::cartridges::{Cartridges, Profile, FROM_ENVIRONMENT, RELEASE};
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use rm2k_project::cache::{self, Eviction};
 use rm2k_project::environment::{arguments, Environment};
@@ -38,6 +38,13 @@ pub fn command() -> Command {
                 .value_name("DIR")
                 .conflicts_with("list")
                 .help("convert and assemble the one cartridge named into DIR, without a stamp, even if it is up to date, and without touching build/advocate.json; what follows `--` goes to the converter"),
+        )
+        .arg(
+            Arg::new("release")
+                .short('r')
+                .long("release")
+                .action(ArgAction::SetTrue)
+                .help("the clean cartridges, as `cargo build --release`: without the debug screen, phasing or the maps each cartridge's exclude_maps names —the debug map—, into build/release/. Without this, the debug ones, with every debugging aid, into build/debug/: what the suites run and taro plays"),
         )
         .arg(
             Arg::new("force")
@@ -102,7 +109,19 @@ pub fn run(matches: &ArgMatches) -> Result<(), String> {
             }
         }
     }
-    let mut cartridges = Cartridges::load(project, given.clone())?;
+    let profile = if matches.get_flag("release") {
+        Profile::Release
+    } else {
+        Profile::Debug
+    };
+    if profile == Profile::Release && matches.get_flag("write_patches") {
+        return Err(
+            "--write-patches writes the debug build's decisions, which is the one the \
+                    suites run: build without --release"
+                .into(),
+        );
+    }
+    let mut cartridges = Cartridges::load(project, given.clone(), profile)?;
     if let Some(half) = matches.get_one::<String>("game_commit") {
         cartridges.game_commit(half)?;
     }

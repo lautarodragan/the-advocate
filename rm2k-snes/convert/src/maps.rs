@@ -501,6 +501,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // And the one with the copies of the automatic common events, last:
     // see [`crate::common_pages`]. Wally does not know it, as it does not
     // know a page the compiler adds: it has no graphic and walks nowhere.
+    let own_events = map.events.len();
     if let Some(event) = c.common_pages.event(game, &map) {
         map.events.push(event);
     }
@@ -669,6 +670,28 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             k.screen_on_map = true;
         }
     });
+    // And the ones RM2k may draw over its room though they say the
+    // screen, which the converter only points out: see
+    // [`pictures::over_the_room`].
+    let black = pictures::over_black(&map);
+    let mut over_room = std::collections::BTreeSet::new();
+    for k in keys
+        .iter()
+        .chain(own_keys.iter().flatten())
+        .chain(tries.iter().flatten())
+    {
+        if !pictures::shown_in(k, &black)
+            && pictures::over_the_room(&game.game_dir, &map, k, &game.cropped)?
+        {
+            over_room.insert((k.number, k.name.to_lowercase()));
+        }
+    }
+    if !over_room.is_empty() {
+        let file = ditto::dump::Dump::open(&game.dump)?.map_path(map_id as u32);
+        for line in pictures::where_shown(&file, &map.events[..own_events], &over_room)? {
+            outln!("  NOTE, map {map_id}: {line}");
+        }
+    }
     // And the numbers the map tones, which do not share a palette.
     let tinted = &scanned.tinted;
     // And the ones it draws half transparent, which no character's palette
@@ -874,6 +897,27 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             .get(&map_id)
             .cloned()
             .unwrap_or_default();
+        // The inn's gold window takes a sprite palette of its own: from the
+        // compiler's first call, as the routes' graphics. The emission checks
+        // it got one, with the pages of the real compilation.
+        let gold_window = scanned
+            .compiled
+            .iter()
+            .map(|(_, _, code)| crate::bytecode::opens_gold_window(&code.0))
+            .collect::<Result<Vec<bool>>>()?
+            .contains(&true);
+        // A shadow's table takes the gold window's rows in RAM, `GOLD_BUF`:
+        // see shadow.s in the runtime.
+        if gold_window
+            && pictures
+                .as_ref()
+                .is_some_and(|p| p.images.iter().any(|i| i.shadow.is_some()))
+        {
+            return Err(Stop::new(format!(
+                "map {map_id}: a shadow and the inn's gold window take the same RAM, and a map \
+                 does not get both: leave its picture out of `[graphics] shadow_pictures`"
+            )));
+        }
         let request = wally::request::Asked {
             map: map_id,
             dropped_events: game
@@ -945,15 +989,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             picture: pictures.as_ref().map(ForMap::asked),
             // Asked of the animations after, in order: see `Preparing::finish`.
             battle_animation: false,
-            // The inn's gold window takes a sprite palette of its own: from the
-            // compiler's first call, as the routes' graphics. The emission
-            // checks it got one, with the pages of the real compilation.
-            gold_window: scanned
-                .compiled
-                .iter()
-                .map(|(_, _, code)| crate::bytecode::opens_gold_window(&code.0))
-                .collect::<Result<Vec<bool>>>()?
-                .contains(&true),
+            gold_window,
             singles,
             palette_weight: palette_weights(c.settings)?,
             dither: std::env::var("DITHER_PATTERN").unwrap_or_else(|_| "five_of_eight".to_string()),
@@ -1149,7 +1185,7 @@ fn own_poses(own: &OwnRoute) -> u16 {
 /// `[graphics] palette_weight`: how much each CharSet weighs when Wally
 /// splits the object palettes, by name.
 fn palette_weights(settings: &Settings) -> Result<BTreeMap<String, i64>> {
-    let table = settings.table(&["graphics", "palette_weight"])?;
+    let table = settings.table_or_empty(&["graphics", "palette_weight"])?;
     let Value::Object(table) = table else {
         return Ok(BTreeMap::new());
     };

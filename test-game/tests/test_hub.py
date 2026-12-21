@@ -46,8 +46,9 @@ def test_the_tester_offers_every_case_once():
 
 
 def test_the_harness_cases_are_only_the_boot_and_the_probe():
-    """What stays in `cases/` is what the harness still injects: `nothing`,
-    the game as it boots, and the probe cartridge's `terrace` and `grove`,
+    """What stays in `cases/` is what the harness still injects —`nothing`,
+    the game as it boots, is the tools' own since 2026-12-20—: the probe
+    cartridge's `terrace` and `grove`,
     each the guide's teleport to the same cell —keeping the facing the hero
     boots with, where the guide's turns them, which the scenes do not
     look at—, and its `face-sides`, three boxes on the clearing it starts
@@ -58,7 +59,7 @@ def test_the_harness_cases_are_only_the_boot_and_the_probe():
     that name, which `release` cannot be: led by Nobody."""
     cases = sorted(os.listdir(os.path.join(GAME, "cases")))
     assert cases == ["carousel.json", "face-sides.json", "grove.json",
-                     "nobody-dressed.json", "nothing.json", "storm.json",
+                     "nobody-dressed.json", "storm.json",
                      "terrace.json"]
     for name, label in [("terrace", "Terrace"), ("grove", "Grove"),
                         ("storm", "Storm"), ("carousel", "Carousel")]:

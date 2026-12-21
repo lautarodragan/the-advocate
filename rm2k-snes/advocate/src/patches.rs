@@ -10,21 +10,9 @@
 //! tests (taro, 2026-11-25: neither a command of its own nor a
 //! subcommand).
 
-use std::collections::BTreeSet;
-
-use cartridge::cartridges::{Cartridges, RELEASE};
+use cartridge::cartridges::{Cartridges, Profile, RELEASE};
 use rm2k_snes_patches::{check, copy, has_patches, versioned, Kind};
 use serde_json::{json, Map, Value};
-
-/// The project's test maps: what `release` carries only for the suite is
-/// not versioned.
-fn test_maps(cartridges: &Cartridges) -> Result<BTreeSet<i64>, String> {
-    Ok(cartridges
-        .project
-        .ints(&["maps", "test"])?
-        .into_iter()
-        .collect())
-}
 
 /// Writes `release`'s decisions over the versioned ones, and says what it
 /// wrote and what it removed, the paths relative to the project.
@@ -38,9 +26,8 @@ pub fn write(cartridges: &Cartridges) -> Result<(), String> {
             build.display()
         ));
     }
-    let tests = test_maps(cartridges)?;
     for kind in Kind::ALL {
-        let (count, bytes, removed) = copy(&auto, &build, kind, &tests)?;
+        let (count, bytes, removed) = copy(&auto, &build, kind)?;
         for path in removed {
             println!(
                 "  {}: the game no longer carries it, removing it",
@@ -60,11 +47,17 @@ pub fn write(cartridges: &Cartridges) -> Result<(), String> {
 /// `compared`, the cartridges whose decisions were looked at; `versioned`,
 /// how many there are of each kind; and `own`, what only some cartridge
 /// decided and is not versioned, by kind and key, with the cartridges that
-/// did. `null` when the game versions no patches, or no cartridge is
-/// built with them.
+/// did. `null` when the game versions no patches, when no cartridge is
+/// built with them, or in the clean build.
 pub fn compare(cartridges: &Cartridges) -> Result<Value, String> {
     let project = &cartridges.project;
     let auto = project.auto_patches()?;
+    // **They are the debug build's**, the one the suites run, which carries
+    // every map: the clean one leaves out what its `exclude_maps` names,
+    // and each of those would be a complaint.
+    if cartridges.profile == Profile::Release {
+        return Ok(Value::Null);
+    }
     // A game that versions none —every port but ABL, today— has nothing to
     // compare against, and every decision would be a complaint on every
     // build. `--write-patches` is how one starts.
@@ -83,7 +76,8 @@ pub fn compare(cartridges: &Cartridges) -> Result<Value, String> {
     if builds.is_empty() {
         return Ok(Value::Null);
     }
-    let checked = check(&auto, &builds, &test_maps(cartridges)?, project.directory())?;
+    let playable = cartridges.directory(RELEASE)?;
+    let checked = check(&auto, &builds, &playable, project.directory())?;
     let mut counts = Map::new();
     for kind in Kind::ALL {
         counts.insert(kind.plural().into(), json!(versioned(&auto, kind)?.len()));

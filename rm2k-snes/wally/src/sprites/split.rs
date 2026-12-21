@@ -1048,6 +1048,32 @@ pub fn deal_mixed(split: &mut Split) {
     split.leader_owned = split.leader_owned.iter().map(|&n| to[n]).collect();
 }
 
+/// A shadow's map's characters, from 4: their palettes renumbered one by
+/// one past four empty ones, so the colour math reaches them where the
+/// shadow darkens —shadow.s in the runtime—. The caller checked they are
+/// four or fewer. What goes in 0 to 3 is what is left: the timer, the rain,
+/// the battle animation's box.
+pub fn deal_high(split: &mut Split) {
+    let count = split.palettes.len();
+    let mut palettes = vec![Vec::new(); MIXED_FIRST];
+    palettes.extend(std::mem::take(&mut split.palettes));
+    split.palettes = palettes;
+    let renumbered: Vec<(Key, usize)> = split
+        .palette_of
+        .iter()
+        .map(|(k, n)| (k.clone(), n + MIXED_FIRST))
+        .collect();
+    for (k, n) in renumbered {
+        split.palette_of.set(k, n);
+    }
+    split.leader_owned = split
+        .leader_owned
+        .iter()
+        .map(|&n| n + MIXED_FIRST)
+        .collect();
+    debug_assert!(count <= MIXED_FIRST);
+}
+
 /// Stops if anyone but a leader candidate —or a look only the hero shows—
 /// went into a leader's palette. It is a bug in the split, not a limit of
 /// the map, so there is no loss to declare.
@@ -1083,6 +1109,26 @@ fn hold(ask: &Ask, split: &Split) -> Result<()> {
 mod tests {
     use super::*;
     use rm2k_render::Picture;
+
+    /// A shadow's map's characters move to 4 to 7 whole —colours, who is in
+    /// which, the leaders' palette—, and 0 to 3 are left empty for the rest.
+    #[test]
+    fn a_shadow_s_characters_go_from_four() {
+        let mut split = Split {
+            palettes: vec![vec![[1, 1, 1]], vec![[2, 2, 2]], vec![[3, 3, 3]]],
+            ..Default::default()
+        };
+        split.palette_of.set(("Hero".into(), 0), 0);
+        split.palette_of.set(("Agents".into(), 1), 2);
+        split.leader_owned.insert(0);
+        deal_high(&mut split);
+        assert_eq!(split.palettes.len(), 7);
+        assert!(split.palettes[..MIXED_FIRST].iter().all(Vec::is_empty));
+        assert_eq!(split.palettes[6], vec![[3, 3, 3]]);
+        assert_eq!(split.palette_of.get(&("Hero".into(), 0)), Some(4));
+        assert_eq!(split.palette_of.get(&("Agents".into(), 1)), Some(6));
+        assert_eq!(split.leader_owned, BTreeSet::from([4]));
+    }
 
     /// A sheet of eight characters, each drawing `colours[k]` in stripes
     /// over every pose, in 5-bit colour.

@@ -366,8 +366,7 @@ pub struct Checked {
 /// `own`, which is information about how much the cartridges resemble the
 /// game and not an error. For the playable ROM, on the other hand,
 /// everything has to be versioned **except what it carries only for the
-/// tests** —see [`only_for_tests`], with the project's test maps in
-/// `tests`—, which also comes out in `own`.
+/// tests** —see [`only_for_tests`]—, which also comes out in `own`.
 ///
 /// What **is** versioned is compared against what is committed in every
 /// cartridge that carries it. For today's kinds that cannot differ —none of
@@ -375,17 +374,22 @@ pub struct Checked {
 /// differ, what broke is that independence, and it is better to find out
 /// here than when the converter starts reading these files.
 ///
+/// `playable` is the playable ROM's build directory, one of `builds`: the
+/// debug build's `release`, since 2026-12-20, in a directory named after
+/// its build and not after it; until then the cartridge was found by its
+/// directory's name.
+///
 /// The paths in the messages are relative to `base`, the directory the
 /// caller runs in.
 pub fn check(
     auto: &Path,
     builds: &[PathBuf],
-    tests: &BTreeSet<i64>,
+    playable: &Path,
     base: &Path,
 ) -> Result<Checked, String> {
     let mut checked = Checked::default();
     for kind in Kind::ALL {
-        let mine = check_kind(kind, auto, builds, tests, base, &mut checked.complaints)?;
+        let mine = check_kind(kind, auto, builds, playable, base, &mut checked.complaints)?;
         if !mine.is_empty() {
             checked.own.insert(kind, mine);
         }
@@ -397,7 +401,7 @@ fn check_kind(
     kind: Kind,
     auto: &Path,
     builds: &[PathBuf],
-    tests: &BTreeSet<i64>,
+    playable: &Path,
     base: &Path,
     complaints: &mut Vec<String>,
 ) -> Result<BTreeMap<Key, Vec<String>>, String> {
@@ -424,7 +428,7 @@ fn check_kind(
             let doc = read(&path)?;
             let which = key_of(&doc, kind, &path)?;
             if !have.contains(&which) {
-                if cartridge == crate::PLAYABLE && !only_for_tests(build, kind, &which, tests)? {
+                if build.as_path() == playable && !only_for_tests(build, kind, &which)? {
                     // What the playable ROM converts **has** to be versioned:
                     // otherwise the game loses something somewhere and it is
                     // not written down. In a test cartridge, on the other

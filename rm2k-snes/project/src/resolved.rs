@@ -16,8 +16,8 @@ use crate::{suite, Error, Project};
 /// One object with three keys:
 ///
 /// * `project`: where the game is and how it is laid out —its root, its
-///   file, each `[paths]` entry resolved against the file, and the two
-///   folders the tools look for inside the patches—;
+///   file, and the fixed folders beside it: the build, the dump, the
+///   patches and their `auto/`, and the cases, null when there are none—;
 /// * `suite`: where this suite's own files are —its `directory`, the one
 ///   that holds the tools; the `root` above it; the `runtime`; and the
 ///   `harness`, the directory of the tests' generic Python package—, for the
@@ -25,8 +25,8 @@ use crate::{suite, Error, Project};
 /// * `settings`: the whole project file, keys in the order the file writes
 ///   them.
 ///
-/// It checks what every tool checks —the file parses, `[paths]` declares
-/// what it has to— and nothing a single tool asks of one setting: that a
+/// It checks what every tool checks —the file parses, and has no `[paths]`
+/// any more— and nothing a single tool asks of one setting: that a
 /// setting fits in the ROM is said by the tool that puts it there.
 pub fn resolved(project: &Project) -> Result<Value, Error> {
     let paths: [(&str, Option<PathBuf>); 7] = [

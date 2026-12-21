@@ -9,7 +9,7 @@
 //!                                     a copy, somewhere else, with more flags
 //!     advocate import --game-dir GAME the game's .ldb, .lmt and .lmu, and
 //!                                     its images, into the dump in
-//!                                     [paths] data
+//!                                     data/
 //!     advocate export DUMP GAME       a dump —a port's data/, or an exact
 //!                                     one— back as RPG Maker's files, and
 //!                                     its images, into the game unzipped

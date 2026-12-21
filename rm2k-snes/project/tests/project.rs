@@ -18,11 +18,6 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 const SETTINGS: &str = r#"
-[paths]
-data = "data"
-patches = "decided"
-cases = "tests/cases"
-
 [rom]
 name = "game"
 title = "A GAME"
@@ -129,30 +124,44 @@ fn ascii_settings_refuse_what_the_rom_cannot_carry() {
 }
 
 #[test]
-fn the_paths_are_relative_to_the_file() {
-    let p = project();
-    assert_eq!(p.data().unwrap(), PathBuf::from("/games/one/data"));
-    assert_eq!(p.build(), PathBuf::from("/games/one/build"));
-    assert_eq!(
-        p.auto_patches().unwrap(),
-        PathBuf::from("/games/one/decided/auto")
-    );
-    assert_eq!(
-        p.cases().unwrap(),
-        Some(PathBuf::from("/games/one/tests/cases"))
-    );
-}
-
-#[test]
-fn a_project_without_cases_says_none_and_resolves_them_as_null() {
-    let p = Project::from_text(
-        Path::new("/games/one"),
-        "[paths]\ndata = \"data\"\npatches = \"decided\"\n",
-    )
-    .unwrap();
+fn the_layout_is_fixed_beside_the_file() {
+    let root = scratch("layout");
+    let p = Project::from_text(&root, SETTINGS).unwrap();
+    assert_eq!(p.data().unwrap(), root.join("data"));
+    assert_eq!(p.build(), root.join("build"));
+    assert_eq!(p.auto_patches().unwrap(), root.join("patches/auto"));
+    // The cases only if their directory is there.
     assert_eq!(p.cases().unwrap(), None);
     let out = rm2k_project::resolved(&p).unwrap();
     assert!(out["project"]["cases"].is_null());
+    fs::create_dir_all(root.join("cases")).unwrap();
+    assert_eq!(p.cases().unwrap(), Some(root.join("cases")));
+}
+
+#[test]
+fn a_list_or_a_table_whose_absence_means_none_may_be_missing() {
+    let p = project();
+    assert_eq!(p.ints_or_empty(&["maps", "excluded"]).unwrap(), vec![3, 4]);
+    assert!(p.ints_or_empty(&["maps", "added"]).unwrap().is_empty());
+    assert!(p
+        .strings_or_empty(&["graphics", "opaque"])
+        .unwrap()
+        .is_empty());
+    assert!(p
+        .list_or_empty(&["music", "apart_themes"])
+        .unwrap()
+        .is_empty());
+    assert!(p
+        .table_or_empty(&["windows", "background"])
+        .unwrap()
+        .is_empty());
+    // There with another type, it is still an error.
+    let error = p.ints_or_empty(&["rom", "name"]).unwrap_err().to_string();
+    assert!(
+        error.ends_with("rom.name must be list and is \"game\""),
+        "{error}"
+    );
+    assert!(p.table_or_empty(&["rom", "name"]).is_err());
 }
 
 #[test]
@@ -236,8 +245,7 @@ fn resolved_has_the_paths_the_suite_and_every_setting_in_order() {
     assert_eq!(out["project"]["file"], "/games/one/advocate.toml");
     assert_eq!(out["project"]["build"], "/games/one/build");
     assert!(out["project"].get("manual_patches").is_none());
-    assert_eq!(out["project"]["auto_patches"], "/games/one/decided/auto");
-    assert_eq!(out["project"]["cases"], "/games/one/tests/cases");
+    assert_eq!(out["project"]["auto_patches"], "/games/one/patches/auto");
     assert!(out["suite"]["runtime"]
         .as_str()
         .unwrap()
@@ -258,23 +266,13 @@ fn resolved_has_the_paths_the_suite_and_every_setting_in_order() {
 }
 
 #[test]
-fn resolved_refuses_a_project_without_its_paths() {
-    let p = Project::from_text(Path::new("/g"), "[paths]\ndata = \"d\"\n").unwrap();
-    let error = rm2k_project::resolved(&p).unwrap_err().to_string();
-    assert!(error.ends_with("missing key paths.patches"), "{error}");
-}
-
-#[test]
-fn a_project_that_still_says_where_its_build_goes_is_refused() {
-    let error = Project::from_text(Path::new("/g"), "[paths]\nbuild = \"out\"\n")
+fn a_project_that_still_says_where_its_game_is_is_refused() {
+    let error = Project::from_text(Path::new("/g"), "[paths]\ndata = \"data\"\n")
         .unwrap_err()
         .to_string();
     assert!(
-        error.starts_with("/g/advocate.toml: [paths] build is gone"),
+        error.starts_with("/g/advocate.toml: [paths] is gone since 2026-12-20"),
         "{error}"
     );
-    assert!(
-        error.contains("always build/ beside advocate.toml"),
-        "{error}"
-    );
+    assert!(error.contains("the dump is always data/"), "{error}");
 }

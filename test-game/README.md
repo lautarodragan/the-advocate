@@ -355,10 +355,12 @@ pest again, and an understudy whose song fills the ARAM beside it.
     tester/             the cases the tester runs, one JSON each, in a
                         case's format: the commands of a page
     cases/              the test pages the harness still injects, like a
-                        port's: `nothing`, the game as it boots, and the
-                        probe cartridge's `terrace`
+                        port's: the probe cartridge's `terrace` and the
+                        rest; page 0, `nothing`, the game as it boots, is
+                        the tools' own
     justfile            making it, building it, testing it, delivering it
     tests/              its tests, in pytest, and their goldens
+    data/               the dump `just game` makes: not versioned
     build/              what is made: not versioned
 
 ## Playing it
@@ -398,7 +400,7 @@ taro plays it; see the recipe.
 ## Making it, building it
 
     SOUNDFONT=<a .sf2> just test     # makes it, builds it and tests it
-    just game                        # only makes it: build/game/, build/data/
+    just game                        # only makes it: build/game/, data/
 
 The tests run in several processes, with `pytest-xdist`: half the machine's
 threads, or what `PROCESSES` says —`PROCESSES=0 just test` is in series,
@@ -410,12 +412,13 @@ first.
 
 `just game` makes the RM2k files out of `src/` into `build/game/` with
 `advocate export` —with the pictures beside them: that folder opens in RPG
-Maker 2000 or in EasyRPG Player— and imports them back into `build/data/`
-with `advocate import`, which is what the converter reads, the same path as
-a port's dump. That they come back byte for byte is a test of `advocate`'s,
+Maker 2000 or in EasyRPG Player— and imports them back into `data/`
+with `advocate import`, which is what the converter reads, beside
+`advocate.toml` like a port's dump; unlike a port's it is made, so it is not
+versioned. Until 2026-12-20 it was `build/data/`, which `[paths] data` said. That they come back byte for byte is a test of `advocate`'s,
 `the_test_game_comes_back_through_the_editor`. The editor can be used to
 draw: what it saves, `advocate import --game-dir build/game` turns back into
-`build/data/`, whose files are copied into `src/` by hand. They are the
+`data/`, whose files are copied into `src/` by hand. They are the
 resolved view, with every field written, and Ditto reads them the same as the
 exact dump's: what is at its default can be taken out by hand, to keep `src/`
 short. A map's `.tiles` loses the comment that says what it is for, which the
@@ -425,7 +428,7 @@ editor does not keep.
 it, and RPG_RT does not open a database whose lists have holes: `advocate
 export` writes every list contiguous and in order of id, each hole an entry
 as the editor leaves an untouched one. So what the editor saves, and what
-comes back in `build/data/`, has them written out.
+comes back in `data/`, has them written out.
 
 **The SoundFont** belongs to the machine and comes in `SOUNDFONT`, with no
 default. Its samples go into the cartridge, so for the cartridge to be ours

@@ -439,6 +439,12 @@ pub struct Picture {
     /// `bands_reached` in [`crate::map`]. Left out when none does.
     #[serde(default, skip_serializing_if = "is_false")]
     pub bands: bool,
+    /// Whether one of them is a shadow, which the console does not draw but
+    /// darkens what is under it with, the characters too if they are in
+    /// sprite palettes 4 to 7: then the map's characters go there, if they
+    /// fit —see `deal_high` in the split—. Left out when none is.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub shadow: bool,
 }
 
 /// A request's `picture.lend`, the sprites' half's: see [`Picture::lend`].
@@ -582,6 +588,7 @@ impl Picture {
             palettes: self.palettes,
             lend: self.lend.clone(),
             bands: self.bands,
+            shadow: self.shadow,
         })
     }
 }

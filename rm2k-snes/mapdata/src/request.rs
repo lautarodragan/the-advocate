@@ -401,6 +401,13 @@ pub struct PictureImage {
     /// runtime's big_picture.s—. Absent, 0, under every big one.
     #[serde(default)]
     pub number: i64,
+    /// For a shadow, each of its rows' first and last drawn column, from its
+    /// corner, or `[255, 0]` for a row with nothing: the console draws none
+    /// of it, and darkens what is under it with a window of the PPU —see
+    /// shadow.s in the runtime—. Its objects and its palette are empty. See
+    /// `picture_tables`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<Vec<[i64; 2]>>,
 }
 
 /// `emit`: everything the cartridge carries, from every domain.
@@ -410,11 +417,11 @@ pub struct Emit {
     pub maps: Vec<Map>,
     /// The map the cartridge boots in, by its index.
     pub start: i64,
-    /// Whether L and R change the hero's speed; whether the battle draws
-    /// the enemies' HP; whether Select walks the hero through everything,
-    /// for debugging.
+    /// Whether L and R change the hero's speed; whether Select walks the
+    /// hero through everything, for debugging. The battle drew the
+    /// enemies' HP with `enemy_hp` until 2026-12-20: now the debug
+    /// screen's `Enemy HP` turns it on, see `ba_line` in the runtime.
     pub speed_keys: bool,
-    pub enemy_hp: bool,
     pub phasing: bool,
     /// Whether the ROM leaves in RAM the line on which each vblank's work
     /// ended —`vblank_probe` in vblank.s—, which only a test cartridge

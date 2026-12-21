@@ -18,7 +18,6 @@
 
 use rm2k_snes_patches::{check, copy, versioned, write, Key, Kind, Request};
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 /// The kinds this game has. The message window's it has none of: it is
@@ -56,7 +55,6 @@ fn every_stale_patch_is_told_once_and_with_what_changed() {
     let special = root.join("build/tests/special");
     let encounter = root.join("build/tests/encounter");
     let auto = root.join("patches/auto");
-    let tests: BTreeSet<i64> = [52].into();
 
     write(&release, &request("game/release.json")).unwrap();
     write(&special, &request("game/special.json")).unwrap();
@@ -69,7 +67,7 @@ fn every_stale_patch_is_told_once_and_with_what_changed() {
     std::fs::write(auto.join("maps/0500.toml"), "map = 500\n").unwrap();
     let mut copied = Vec::new();
     for kind in KINDS {
-        let (count, bytes, removed) = copy(&auto, &release, kind, &tests).unwrap();
+        let (count, bytes, removed) = copy(&auto, &release, kind).unwrap();
         for path in removed {
             copied.push(format!(
                 "  {}: the game no longer carries it, removing it",
@@ -120,7 +118,7 @@ fn every_stale_patch_is_told_once_and_with_what_changed() {
         PathBuf::from("build/tests/encounter"),
     ];
     let builds: Vec<PathBuf> = builds.iter().map(|b| root.join(b)).collect();
-    let checked = check(&auto, &builds, &tests, &root).unwrap();
+    let checked = check(&auto, &builds, &builds[0], &root).unwrap();
     assert_eq!(
         checked.complaints,
         [
@@ -144,7 +142,7 @@ fn every_stale_patch_is_told_once_and_with_what_changed() {
     // maps, animations and battlers the check lets decide on their own.
     assert_eq!(
         Value::Object(own),
-        json!({"map": {"52": ["release"], "99": ["special", "encounter"]}, "animation": {"82": ["special", "encounter"], "91": ["release"]}, "battler": {"ghost": ["release"]}})
+        json!({"map": {"99": ["special", "encounter"]}, "animation": {"82": ["special", "encounter"], "91": ["release"]}, "battler": {"ghost": ["release"]}})
     );
     std::fs::remove_dir_all(&root).unwrap();
 }

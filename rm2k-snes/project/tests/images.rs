@@ -27,7 +27,7 @@ fn read(path: &Path) -> String {
 }
 
 fn project(dir: &Path) -> Project {
-    Project::from_text(dir, "[paths]\ndata = \"data\"\n").unwrap()
+    Project::from_text(dir, "").unwrap()
 }
 
 fn listing(dir: &Path) -> Vec<String> {

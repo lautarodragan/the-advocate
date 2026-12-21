@@ -6,11 +6,7 @@ use rm2k_project::windows::{color_text, WindowBackground};
 use rm2k_project::Project;
 
 fn project(windows: &str) -> Project {
-    Project::from_text(
-        Path::new("/games/one"),
-        &format!("[paths]\ndata = \"data\"\n{windows}"),
-    )
-    .unwrap()
+    Project::from_text(Path::new("/games/one"), windows).unwrap()
 }
 
 #[test]
