@@ -1114,8 +1114,10 @@ mod tests {
     /// which, the leaders' palette—, and 0 to 3 are left empty for the rest.
     #[test]
     fn a_shadow_s_characters_go_from_four() {
-        let mut split = Split::default();
-        split.palettes = vec![vec![[1, 1, 1]], vec![[2, 2, 2]], vec![[3, 3, 3]]];
+        let mut split = Split {
+            palettes: vec![vec![[1, 1, 1]], vec![[2, 2, 2]], vec![[3, 3, 3]]],
+            ..Default::default()
+        };
         split.palette_of.set(("Hero".into(), 0), 0);
         split.palette_of.set(("Agents".into(), 1), 2);
         split.leader_owned.insert(0);
