@@ -4,13 +4,8 @@
 #
 # Unlike a port, the game is not somebody else's: `src/` is written by hand,
 # `just game` makes the RM2k files out of it into `build/game/` —that is the
-# `--game-dir`— and dumps them back to `build/data/`, which is what the
+# `--game-dir`— and dumps them back to `data/`, which is what the
 # converter reads, the same path as a port's dump. See `README.md`.
-
-[paths]
-data = "build/data"
-patches = "patches"
-cases = "cases"
 
 [rom]
 name = "test-game"
@@ -26,7 +21,6 @@ fixed_build_id = ["0123abcd+", "456789ef"]
 
 [maps]
 below = 91
-excluded = []
 # The gate, the keys, the lock and the laps, past `below` because the
 # maps up to it are handed out: every cartridge of the game carries them.
 # And the relay, the vespers and the aviary, 146, 147 and 149, handed out
@@ -49,7 +43,6 @@ excluded = []
 # 612. And the reprise and its backstage, 620 and 621, and the gatehouse and the
 # dojo, 630 and 631, and the courtyard and the grandstand, 640 and 641.
 added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 500, 501, 510, 520, 521, 522, 530, 531, 540, 550, 551, 552, 560, 561, 562, 570, 571, 590, 591, 592, 593, 600, 601, 610, 611, 612, 620, 621, 630, 631, 640, 641]
-test = []
 
 # The tools demand a cartridge called `release` with every case: here only
 # `nothing`, the game as it boots. What used to be cases is played, from the
@@ -63,10 +56,7 @@ test = []
 # picture was `lint`'s alone, and the title's tests were A Blurred Line's.
 [cartridges.release]
 start_map = 1
-party = []
 maps = "game"
-test_graphics = []
-flags = []
 cases = "all"
 excluded_cases = ["terrace", "grove", "face-sides", "storm", "carousel", "nobody-dressed"]
 
@@ -87,12 +77,9 @@ excluded_cases = ["terrace", "grove", "face-sides", "storm", "carousel", "nobody
 # of: `tests/test_edge.py`.
 [cartridges.test-vblank]
 start_map = 4
-party = []
 maps = [4, 9, 43, 85]
-test_graphics = []
 flags = ["--no-title", "--vblank-probe"]
 cases = ["terrace", "grove", "face-sides", "carousel"]
-excluded_cases = []
 
 # The storm, map 76, with `--vblank-probe` too, so that `VBLANK_STALL` can
 # hold `flush_video` until the band's and the window's vblank work lands
@@ -102,12 +89,9 @@ excluded_cases = []
 # under its boxes —see above—. The clearing, map 4, is where it boots.
 [cartridges.test-storm]
 start_map = 4
-party = []
 maps = [4, 76]
-test_graphics = []
 flags = ["--no-title", "--vblank-probe"]
 cases = ["storm"]
-excluded_cases = []
 
 # A port that turns L and R's speed off, `--no-speed-keys`: the hero always
 # walks at the game's speed, as in RM2k. It is a port's choice and not a
@@ -118,12 +102,9 @@ excluded_cases = []
 # See `tests/test_no_speed_keys.py`.
 [cartridges.no-speed-keys]
 start_map = 4
-party = []
 maps = [4]
-test_graphics = []
 flags = ["--no-title", "--no-speed-keys"]
 cases = []
-excluded_cases = []
 
 # A game where nobody is drawn: it starts led by Nobody, actor 14, whose
 # CharSet has not one opaque pixel, on the clearing, which has no events,
@@ -136,10 +117,8 @@ excluded_cases = []
 start_map = 4
 party = [14]
 maps = [4]
-test_graphics = []
 flags = ["--no-title"]
 cases = []
-excluded_cases = []
 
 # Led by Nobody too, but given a graphic on a map with walkers: its one
 # case sends the hero to the workshop, map 29, where the director's route
@@ -151,10 +130,8 @@ excluded_cases = []
 start_map = 4
 party = [14]
 maps = [4, 29]
-test_graphics = []
 flags = ["--no-title"]
 cases = ["nobody-dressed"]
-excluded_cases = []
 
 # Everything that can travel in the `.msu`, travelling there even if it
 # fits in the ROM —`--msu-everything`—: the path of a game that needs MSU-1
@@ -170,23 +147,17 @@ excluded_cases = []
 # `tests/test_msu_load.py`.
 [cartridges.test-msu]
 start_map = 1
-party = []
 maps = [1, 6, 9, 15, 17, 41]
-test_graphics = []
 flags = ["--no-title", "--msu-everything"]
 cases = []
-excluded_cases = []
 
 # Its twin, with everything in the ROM: what `test-msu` draws and plays has
 # to be the same as this. Only where it reads from changes.
 [cartridges.test-msu-rom]
 start_map = 1
-party = []
 maps = [1, 6, 9, 15, 17, 41]
-test_graphics = []
 flags = ["--no-title"]
 cases = []
-excluded_cases = []
 
 # Each audio package's own version of its music's samples, in the `.msu`
 # —`--msu-versions`, what `[music] samples_per_package_in_msu` turns on for
@@ -196,12 +167,9 @@ excluded_cases = []
 # packages are full. See `tests/test_msu_versions.py`.
 [cartridges.test-msu-versions]
 start_map = 1
-party = []
 maps = [1, 41, 42, 44, 45]
-test_graphics = []
 flags = ["--no-title", "--msu-versions"]
 cases = []
-excluded_cases = []
 
 # The reading room, map 21, alone: a cartridge whose boxes type no colour
 # and that changes no System. It is the other side of what `release`
@@ -214,12 +182,9 @@ excluded_cases = []
 # lands in the reading room.
 [cartridges.no-ink]
 start_map = 21
-party = []
 maps = [21]
-test_graphics = []
 flags = ["--no-title"]
 cases = []
-excluded_cases = []
 
 # The reading room, map 21, and the outfitter's, drawn with `Dusk` from the start
 # —`system`—: a System whose window is one colour, so every line of a box
@@ -239,13 +204,10 @@ excluded_cases = []
 # `tests/test_shop_party.py`.
 [cartridges.plain-window]
 start_map = 54
-party = []
 maps = [21]
 system = "Dusk"
-test_graphics = []
 flags = ["--no-title"]
 cases = []
-excluded_cases = []
 
 # The study, map 100, alone: a list of RPG Maker 2000 PLUS's `ShowWindow`
 # —`@window … cursor <variable>`— under a title window, drawn with
@@ -259,12 +221,9 @@ excluded_cases = []
 # `tests/test_show_window_screens.py`.
 [cartridges.study]
 start_map = 100
-party = []
 maps = [100]
-test_graphics = []
 flags = ["--no-title", "--debug-screen"]
 cases = []
-excluded_cases = []
 
 # The debug screen, RM2k's F9, which START opens from the map,
 # `--debug-screen`: a debugging flag a port turns on while it is being
@@ -279,12 +238,9 @@ excluded_cases = []
 # `tests/test_debug_screen.py`.
 [cartridges.debug]
 start_map = 54
-party = []
 maps = [53, 33]
-test_graphics = []
 flags = ["--no-title", "--debug-screen"]
 cases = []
-excluded_cases = []
 
 # Every flag the runtime assembles code on, at once, for the root's `just
 # lint`: Goombario only sees what was assembled, and the other cartridges
@@ -313,31 +269,15 @@ excluded_cases = []
 # the-advocate-work, says which it lacks.
 [cartridges.lint]
 start_map = 1
-party = []
 maps = "game"
-test_graphics = []
 flags = ["--title-4bpp", "--debug-screen", "--phasing", "--enemy-hp",
          "--msu-everything", "--vblank-probe", "--slot-text-last"]
 cases = []
-excluded_cases = []
-
-[debug]
-debug_map = false
-enemy_hp = false
-# The debug screen, RM2k's F9, on START: off, so that one project of the
-# tools builds without it.
-debug_screen = false
-# Select walks the hero through walls and events, RPG_RT's test play's
-# Ctrl: off, like the debug screen.
-phasing = false
 
 [cases]
 real_game = "nothing"
-debug_map_entry = "debug-map"
 
 [graphics]
-opaque = []
-timer_never_runs_in = []
 # The lantern's night mask, map 5, drawn into the map: see
 # `tests/test_map_picture.py`.
 map_pictures = true
@@ -366,15 +306,10 @@ veil_over_mode1 = [70]
 # such an event. And on the quay, whose Crate another map's page walks.
 decorative_events = [71, 592]
 
-[graphics.palette_weight]
-
-[graphics.cropped_pictures]
-
 [text]
 font = "low-variable"
 
 [music]
-jumps_that_never_happen = []
 # The musicians' theme is apart on the lawn, map 42: the piper's `PlayBGM`
 # uploads it alone with the lawn's effects, and the bandstand's theme,
 # which the lawn plays, goes until the next `PlayBGM`. Both themes fill
@@ -384,7 +319,6 @@ jumps_that_never_happen = []
 apart_themes = [
     { map = 42, themes = ["Rv540-1"] },
 ]
-effect_slots_of_first_copies = 0
 
 [events]
 # The parlour's scoreboard, map 46: common event 11 draws variable 2102
@@ -405,9 +339,6 @@ kept_variables = ["2531-2532"]
 journal = "menus/journal.toml"
 
 [sound_effects]
-paid_by_music = []
-per_map = []
-route_effects_left_out = []
 troop_effects_in_package = ["Knock"]
 
 [sound_effects.whole]

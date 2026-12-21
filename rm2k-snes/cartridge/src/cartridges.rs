@@ -35,7 +35,7 @@ use rm2k_snes_audio::tempos;
 use rm2k_snes_audio::tracks::{Tracks, GAIN};
 use rm2k_snes_convert::timings::{self, Timings};
 
-pub use rm2k_project::environment::RELEASE;
+pub use rm2k_project::environment::{Profile, RELEASE};
 
 /// What the converter needs from the machine, which it receives as flags,
 /// as its binary did until 2026-11-25; and what the builder adds: where the
@@ -78,6 +78,10 @@ pub fn variables_stamp(lookup: impl Fn(&str) -> Option<String>) -> String {
 /// another extension adds it here.
 pub const GAME_EXTENSIONS: &[&str] = &["png", "bmp", "xyz", "mid", "wav", "mp3"];
 
+/// The converter's flags of the debugging aids the debug build puts in
+/// every cartridge, in this order: see `read_cartridge`.
+pub const DEBUG_AIDS: &[&str] = &["--debug-screen", "--phasing"];
+
 /// The file beside each built cartridge's ROM with what it has left: see
 /// [`Cartridges::measure_space`].
 pub const SPACE: &str = "space.json";
@@ -99,6 +103,9 @@ pub struct Cartridge {
     pub flags: Vec<String>,
     /// Its cases, or None if it is all of them.
     pub cases: Option<Vec<String>>,
+    /// Every map it carries, the one it boots on first: what its flags say,
+    /// kept to tell whether it carries the debug map.
+    pub maps: Vec<i64>,
 }
 
 /// Everything the project file says about the cartridges, read once.
@@ -108,21 +115,27 @@ pub struct Cartridges {
     /// Where the suite's runtime and the converter's sources are.
     pub root: PathBuf,
     pub runtime: PathBuf,
-    /// `[paths] cases`, or None in a project without cases: then every
-    /// cartridge carries none, and `[cases]` and a cartridge's `cases` and
-    /// `excluded_cases` are not there either.
+    /// `cases/` beside the project file, or None in a project without one:
+    /// then every cartridge carries none, and `[cases]` and a cartridge's
+    /// `cases` and `excluded_cases` are not there either.
     pub cases_dir: Option<PathBuf>,
     pub maps_below: i64,
     pub excluded_maps: Vec<i64>,
-    /// The file's `added`, and the debug map after them when it goes in.
+    /// The file's `added`: the debug map is one of them, like any other map
+    /// of `data/`, since 2026-12-20.
     pub added_maps: Vec<i64>,
+    /// Which build these are: [`Profile::Debug`], with every debugging aid,
+    /// or [`Profile::Release`], the clean one.
+    pub profile: Profile,
+    /// Whether `release`, as this profile builds it, carries the debug map:
+    /// what decides page 0 of the cartridges that carry every case.
     pub with_debug_map: bool,
     /// None in a game that has no debug map.
     pub debug_map: Option<i64>,
-    /// Whether the project has a `[debug] start`, the start position on the
-    /// debug map: then, with the map in, the cartridges that start where the
-    /// game does boot on it —see `read_cartridge`— and no page takes the
-    /// hero there.
+    /// Whether the project has a `[maps] debug_start`, the start position
+    /// on the debug map: then the cartridges that carry the map and start
+    /// where the game does boot on it —see `read_cartridge`— and no page
+    /// takes the hero there.
     pub debug_map_starts: bool,
     /// The tree's start position, `(map, x, y)`: where a new game of the
     /// game starts, as the clean delivery does. The harness takes the hero
@@ -130,16 +143,14 @@ pub struct Cartridges {
     /// on the debug map.
     pub game_start: (i64, i64, i64),
     pub game_maps: Vec<i64>,
-    /// The ones that only exist for the test cases.
-    pub test_maps: Vec<i64>,
     pub rom_name: String,
     pub cartridges: Vec<Cartridge>,
     excluded_cases: BTreeSet<String>,
     /// `[cases] real_game`, which a project with cases has: page 0 without
-    /// the debug map, or with a `[debug] start`.
+    /// the debug map, or with a `[maps] debug_start`.
     pub real_game: Option<String>,
     /// `[cases] debug_map_entry`: page 0 with a debug map and no
-    /// `[debug] start`, a page that teleports there.
+    /// `[maps] debug_start`, a page that teleports there.
     pub debug_map_entry: Option<String>,
     /// The program that builds: the converter, the bank packing and the
     /// assembler are its code, so the fingerprint hashes it. The running
@@ -217,28 +228,42 @@ enum WordOrList<'a> {
 }
 
 impl Cartridges {
-    /// Reads the project file, the map tree and the new maps.
-    pub fn load(project: Project, mut environment: Environment) -> Result<Cartridges, String> {
+    /// Reads the project file, the map tree and the new maps, for the
+    /// cartridges of `profile`.
+    pub fn load(
+        project: Project,
+        mut environment: Environment,
+        profile: Profile,
+    ) -> Result<Cartridges, String> {
         // A `.zip` game or RTP, as a directory from here on —and for the
         // tools this runs—: see `unpack`.
         environment.unpack(&project)?;
         let p = &project;
+        // Refused, not ignored: a project that still turns an aid off would
+        // get it anyway.
+        if p.has(&["debug"]) {
+            return Err(format!(
+                "{}: [debug] is gone since 2026-12-20: `advocate build` builds every \
+                 debugging aid in —the debug map, the debug screen, phasing—, and \
+                 `advocate build --release` none. The debug map goes in [maps] added \
+                 like any other map, its start in [maps] debug_start, and the maps the \
+                 clean cartridge leaves out in its exclude_maps; remove the table",
+                p.file().display()
+            ));
+        }
         let maps_below = p.int(&["maps", "below"])?;
-        let excluded_maps = p.ints(&["maps", "excluded"])?;
-        let mut added_maps = p.ints(&["maps", "added"])?;
-        let test_maps = p.ints(&["maps", "test"])?;
+        let excluded_maps = p.ints_or_empty(&["maps", "excluded"])?;
+        let added_maps = p.ints_or_empty(&["maps", "added"])?;
 
-        // The debug map is the only new map: it comes from there and not from
-        // the project file so as not to write the number twice (`[debug] start`
-        // names it too, and is checked against it below). A game that
-        // has none has no new maps at all, and then it cannot ask for it.
-        // The tree comes from Ditto's reader, into the schema's types: this
-        // crate keeps no model of the dump.
+        // The debug map is the only new map, the only one of the dump from
+        // FIRST_NEW_MAP on; it goes in by `[maps] added`, as any other, and
+        // `[maps] debug_start` names it too, which is checked against it
+        // below. The tree comes from Ditto's reader, into the schema's
+        // types: this crate keeps no model of the dump.
         let dump = Dump::open(&p.data()?).map_err(|e| e.0)?;
         let game_tree = dump.tree().map_err(|e| e.0)?;
         let new = new_maps(&dump, &game_tree)?;
-        let with_debug_map = p.boolean(&["debug", "debug_map"])?;
-        if new.len() > 1 || (with_debug_map && new.is_empty()) {
+        if new.len() > 1 {
             return Err(format!(
                 "the debug map is the only map of the dump in {} from {FIRST_NEW_MAP} on, and there are {}: {:?}",
                 p.data()?.display(),
@@ -247,9 +272,9 @@ impl Cartridges {
             ));
         }
         let debug_map = new.first().copied();
-        // Where "New Game" lands while the debug map is in: `[debug] start`,
-        // which only the debug map may be —it is the one map the game has not
-        // got, and the release boots on it—. Its map is written beside the
+        // Where "New Game" lands in a cartridge that carries the debug map:
+        // `[maps] debug_start`, which only the debug map may be —it is the
+        // one map the game has not got—. Its map is written beside the
         // map's own number on purpose, in RM2k's shape of a start position,
         // and this keeps the two the same.
         let debug_start = p.debug_start()?;
@@ -257,14 +282,14 @@ impl Cartridges {
             if Some(start.map) != debug_map {
                 return Err(match debug_map {
                     Some(m) => format!(
-                        "{}: [debug] start is on map {}, and only the debug map, {m}, can start \
-                         the game while it is in the cartridge",
+                        "{}: [maps] debug_start is on map {}, and only the debug map, {m}, can \
+                         start the game in a cartridge that carries it",
                         p.file().display(),
                         start.map
                     ),
                     None => format!(
-                        "{}: [debug] start, and the game has no debug map: a map of {} from \
-                         {FIRST_NEW_MAP} on",
+                        "{}: [maps] debug_start, and the game has no debug map: a map of {} \
+                         from {FIRST_NEW_MAP} on",
                         p.file().display(),
                         p.data()?.display()
                     ),
@@ -272,17 +297,6 @@ impl Cartridges {
             }
         }
         let debug_map_starts = debug_start.is_some();
-        if let (true, Some(m)) = (with_debug_map, debug_map) {
-            added_maps.push(m);
-        }
-        // The enemies' HP in battle, in every cartridge.
-        let with_enemy_hp = p.boolean(&["debug", "enemy_hp"])?;
-        // And the debug screen on START, in every cartridge too.
-        let with_debug_screen = p.boolean(&["debug", "debug_screen"])?;
-        // And Select walking the hero through everything, RPG_RT's test
-        // play's Ctrl: its own key and not the debug screen's, because every
-        // port has that one on and this changes how the hero walks.
-        let with_phasing = p.boolean(&["debug", "phasing"])?;
 
         let s = &game_tree.start;
         let game_start = (
@@ -292,7 +306,7 @@ impl Cartridges {
         );
         let tree = Tree::from(&game_tree);
 
-        // The cases, all or nothing: with `[paths] cases`, what names them
+        // The cases, all or nothing: with a `cases/` directory, what names them
         // is asked for as it always was; without it, none of it may be
         // there, as a key nobody reads would look like it does something.
         let cases_dir = p.cases()?;
@@ -311,29 +325,30 @@ impl Cartridges {
             if p.value(&["cases"]).is_ok() {
                 return Err(format!(
                     "{}: [cases] names the cases, and the project has none: without \
-                     [paths] cases it goes too",
+                     a cases/ directory it goes too",
                     p.file().display()
                 ));
             }
             (None, None)
         };
-        // How "New Game" reaches the debug map: `[debug] start`, or a page 0
-        // that teleports there. Both would take it there twice; neither, not
-        // at all.
-        if with_debug_map {
+        // How "New Game" reaches the debug map: `[maps] debug_start`, or a
+        // page 0 that teleports there. Both would take it there twice;
+        // neither, not at all.
+        if debug_map.is_some_and(|m| added_maps.contains(&m)) {
             match (debug_map_starts, &debug_map_entry) {
                 (true, Some(entry)) => {
                     return Err(format!(
-                        "{}: [debug] start is on the debug map, and [cases] debug_map_entry = \
-                         {entry:?} would take the hero there a second time: one of the two",
+                        "{}: [maps] debug_start is on the debug map, and [cases] \
+                         debug_map_entry = {entry:?} would take the hero there a second \
+                         time: one of the two",
                         p.file().display()
                     ))
                 }
                 (false, None) => {
                     return Err(format!(
-                        "{}: the debug map has no way in: [debug] start = {{ map = M, x = X, \
-                         y = Y }}, where \"New Game\" lands while it is in, or [cases] \
-                         debug_map_entry, a page that teleports there",
+                        "{}: the debug map has no way in: [maps] debug_start = {{ map = M, \
+                         x = X, y = Y }}, where \"New Game\" lands in a cartridge that \
+                         carries it, or [cases] debug_map_entry, a page that teleports there",
                         p.file().display()
                     ))
                 }
@@ -367,12 +382,13 @@ impl Cartridges {
             maps_below,
             excluded_maps,
             added_maps,
-            with_debug_map,
+            profile,
+            // Known once `release` is read, below.
+            with_debug_map: false,
             debug_map,
             debug_map_starts,
             game_start,
             game_maps: Vec::new(),
-            test_maps,
             rom_name: p.string(&["rom", "name"])?.to_string(),
             cartridges: Vec::new(),
             // Read once `release` is known to be there, below.
@@ -396,8 +412,7 @@ impl Cartridges {
             .cloned()
             .collect();
         for name in names {
-            let c =
-                cartridges.read_cartridge(&name, with_enemy_hp, with_debug_screen, with_phasing)?;
+            let c = cartridges.read_cartridge(&name)?;
             cartridges.cartridges.push(c);
         }
         if !cartridges
@@ -410,12 +425,16 @@ impl Cartridges {
                 cartridges.project.file().display()
             ));
         }
+        cartridges.with_debug_map = match (debug_map, cartridges.get(RELEASE)) {
+            (Some(m), Some(release)) => release.maps.contains(&m),
+            _ => false,
+        };
         // The cases `release` does not carry, because there they would
         // change the others' images.
         if cartridges.cases_dir.is_some() {
             cartridges.excluded_cases = cartridges
                 .project
-                .strings(&["cartridges", RELEASE, "excluded_cases"])?
+                .strings_or_empty(&["cartridges", RELEASE, "excluded_cases"])?
                 .into_iter()
                 .collect();
         }
@@ -441,19 +460,13 @@ impl Cartridges {
         }
     }
 
-    fn read_cartridge(
-        &self,
-        name: &str,
-        with_enemy_hp: bool,
-        with_debug_screen: bool,
-        with_phasing: bool,
-    ) -> Result<Cartridge, String> {
+    fn read_cartridge(&self, name: &str) -> Result<Cartridge, String> {
         let p = &self.project;
         let key = |k: &'static str| ["cartridges", name, k];
         let start_map = p.int(&key("start_map"))?;
-        let party = p.ints(&key("party"))?;
+        let party = p.ints_or_empty(&key("party"))?;
         let maps: Vec<i64> = match self.word_or_list(&key("maps"))? {
-            WordOrList::Word("game") => self.all_maps(),
+            WordOrList::Word("game") => self.game_maps.clone(),
             WordOrList::Word(other) => {
                 return Err(format!(
                     "{}: maps of {name} is a list or \"game\", and it is {other:?}",
@@ -462,14 +475,31 @@ impl Cartridges {
             }
             WordOrList::List => p.ints(&key("maps"))?,
         };
-        // Without `[paths] cases` a cartridge carries none, and says nothing
+        // **The clean cartridge goes without the maps its `exclude_maps`
+        // names**: the debug map, in a game that has one. The debug build
+        // carries them all. taro's, on 2026-12-20: until then `[debug]
+        // debug_map` added the map, for every cartridge.
+        let maps: Vec<i64> = match self.profile {
+            Profile::Debug => maps,
+            Profile::Release => {
+                let excluded = p.ints_or_empty(&key("exclude_maps"))?;
+                if excluded.contains(&start_map) {
+                    return Err(format!(
+                        "{}: exclude_maps of {name} names {start_map}, the map it starts on",
+                        p.file().display()
+                    ));
+                }
+                maps.into_iter().filter(|m| !excluded.contains(m)).collect()
+            }
+        };
+        // Without `cases/` a cartridge carries none, and says nothing
         // about them: "all" of none.
         let cases = if self.cases_dir.is_none() {
             for k in ["cases", "excluded_cases"] {
                 if p.value(&key(k)).is_ok() {
                     return Err(format!(
                         "{}: {k} of {name} names cases, and the project has none: without \
-                         [paths] cases it goes too",
+                         a cases/ directory it goes too",
                         p.file().display()
                     ));
                 }
@@ -487,20 +517,18 @@ impl Cartridges {
                 WordOrList::List => Some(p.strings(&key("cases"))?),
             }
         };
-        // **`[debug] start` is the game's start position**, as in
-        // RM2k's editor, where moving the party's start is how one plays
-        // from a room of one's own: so a cartridge that starts where the
-        // game does, and carries the map, boots on it, and the map it
-        // started on goes with the others. One that starts elsewhere is a
-        // test's, and keeps its map. Until 2026-12-02 the way in was a test
-        // page, `[cases] debug_map_entry`, a `Teleport` on page 0, and a
-        // project had to carry cases for it.
+        // **`[maps] debug_start` is the game's start position** in a
+        // cartridge that carries the debug map, as in RM2k's editor, where
+        // moving the party's start is how one plays from a room of one's
+        // own: so a cartridge that starts where the game does, and carries
+        // the map, boots on it, and the map it started on goes with the
+        // others. One that starts elsewhere is a test's, and keeps its map.
+        // Until 2026-12-02 the way in was a test page, `[cases]
+        // debug_map_entry`, a `Teleport` on page 0, and a project had to
+        // carry cases for it.
         let (start_map, maps) = match self.debug_map {
             Some(m)
-                if self.with_debug_map
-                    && self.debug_map_starts
-                    && start_map == self.game_start.0
-                    && maps.contains(&m) =>
+                if self.debug_map_starts && start_map == self.game_start.0 && maps.contains(&m) =>
             {
                 let mut maps = maps;
                 if !maps.contains(&start_map) {
@@ -526,7 +554,7 @@ impl Cartridges {
             flags.push("--maps".to_string());
             flags.extend(others);
         }
-        for graphic in p.list(&key("test_graphics"))? {
+        for graphic in p.list_or_empty(&key("test_graphics"))? {
             let pair = graphic
                 .as_array()
                 .and_then(|a| Some((a.first()?.as_str()?, a.get(1)?.as_str()?)))
@@ -549,20 +577,26 @@ impl Cartridges {
                 p.string(&key("system"))?.to_string(),
             ]);
         }
-        flags.extend(p.strings(&key("flags"))?);
-        if with_enemy_hp {
-            flags.push("--enemy-hp".to_string());
+        flags.extend(p.strings_or_empty(&key("flags"))?);
+        // **The debug build has every aid**: the debug screen on START and
+        // phasing on Select, in every cartridge —a test cartridge that asks
+        // for one in its own `flags` already has it—. The clean one, only
+        // what each cartridge's `flags` asks for: the test game's that try
+        // the screen.
+        if self.profile == Profile::Debug {
+            for aid in DEBUG_AIDS {
+                if !flags.iter().any(|f| f == aid) {
+                    flags.push(aid.to_string());
+                }
+            }
         }
-        if with_debug_screen {
-            flags.push("--debug-screen".to_string());
-        }
-        if with_phasing {
-            flags.push("--phasing".to_string());
-        }
+        let mut carried = vec![start_map];
+        carried.extend(maps.iter().filter(|&&m| m != start_map));
         Ok(Cartridge {
             name: name.to_string(),
             flags,
             cases,
+            maps: carried,
         })
     }
 
@@ -585,20 +619,6 @@ impl Cartridges {
             .ok()
             .and_then(|id| self.tree.get(id))
             .is_some_and(|n| n.r#type == TreeMapMapType::Map)
-    }
-
-    /// The game's maps and the test ones: what "game" means in a cartridge.
-    /// A test map the game already carries goes once, where the game has
-    /// it: ABL's are below its `below`, and are listed as test maps so
-    /// that their patches are not versioned —see `patches` in advocate—.
-    pub fn all_maps(&self) -> Vec<i64> {
-        let mut maps = self.game_maps.clone();
-        maps.extend(
-            self.test_maps
-                .iter()
-                .filter(|m| !self.game_maps.contains(m)),
-        );
-        maps
     }
 
     pub fn get(&self, name: &str) -> Option<&Cartridge> {
@@ -736,7 +756,9 @@ impl Cartridges {
     /// The cartridge's directory: `release` in the project's build, the
     /// others with the test cartridges.
     pub fn directory(&self, name: &str) -> Result<PathBuf, String> {
-        Ok(self.environment.cartridge(&self.project, name)?)
+        Ok(self
+            .environment
+            .cartridge(&self.project, name, self.profile)?)
     }
 
     /// The ROM. `release`'s carries the game's name, because the MSU-1 looks
@@ -1332,6 +1354,7 @@ impl Cartridges {
             "project": self.project.directory(),
             "cases_dir": self.cases_dir,
             "release": RELEASE,
+            "profile": self.profile.name(),
             "rom_name": self.rom_name,
             "real_game": self.real_game,
             "debug_map_entry": self.debug_map_entry,
@@ -1345,8 +1368,6 @@ impl Cartridges {
                 "excluded": self.excluded_maps,
                 "added": self.added_maps,
                 "game": self.game_maps,
-                "test": self.test_maps,
-                "all": self.all_maps(),
                 "by_the_rule_alone": self.rule_maps(&[], &[]),
             },
             "release_cases": {

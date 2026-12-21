@@ -238,7 +238,7 @@ impl Game {
     /// free in each package it is in, except for those in
     /// [`Self::paid_by_music`].
     pub fn whole_effects(&self) -> Result<BTreeMap<String, i64>> {
-        let table = self.project.table(&["sound_effects", "whole"])?;
+        let table = self.project.table_or_empty(&["sound_effects", "whole"])?;
         table
             .iter()
             .map(|(name, rate)| {
@@ -257,7 +257,7 @@ impl Game {
     pub fn paid_by_music(&self) -> Result<BTreeSet<String>> {
         Ok(self
             .project
-            .strings(&["sound_effects", "paid_by_music"])?
+            .strings_or_empty(&["sound_effects", "paid_by_music"])?
             .into_iter()
             .collect())
     }
@@ -268,7 +268,7 @@ impl Game {
     pub fn effect_slots_of_first_copies(&self) -> Result<i64> {
         Ok(self
             .project
-            .int(&["music", "effect_slots_of_first_copies"])?)
+            .int_or(&["music", "effect_slots_of_first_copies"], 0)?)
     }
 
     /// Whether each audio package gets its own version of its music's

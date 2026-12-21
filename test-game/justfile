@@ -45,7 +45,7 @@ xdist := if processes == "0" { "" } else { "-n " + processes + " --dist workstea
 
 # The game out of `src/`, into `build/game/` —the RM2k files, with the
 # assets beside them, which is what RPG Maker or EasyRPG open— and imported
-# back into `build/data/`, the dump the converter reads, as a port's `just
+# back into `data/`, the dump the converter reads, as a port's `just
 # dump` imports its game.
 #
 # `src/` is a Ditto exact dump written by hand, the maps' tile layers too,
@@ -64,11 +64,11 @@ xdist := if processes == "0" { "" } else { "-n " + processes + " --dist workstea
 # run, from an exact dump it left in `build/exact/`, which nothing else read
 # (taro's, that day: a test, and no exact dump).
 #
-# Makes the RM2k game out of src/ and imports it to build/data/.
+# Makes the RM2k game out of src/ and imports it to data/.
 game:
   #!/usr/bin/env sh
   set -eu
-  rm -rf build/game build/data
+  rm -rf build/game data
   mkdir -p build
   advocate export src build/game
   cp src/RPG_RT.ini build/game/
@@ -87,6 +87,13 @@ game:
 # 2026-11-30 it built `--without-tracks`, and the MSU-1 tracks' tests were
 # A Blurred Line's.
 #
+# **The clean build, `--release`**, and not the debug one ports build: the
+# test game's cartridges ask for the debugging aids one by one in their own
+# `flags` —the debug screen's tests in `study` and `debug`, every one in
+# `lint`—, and the others go without, so that the tools build and run
+# without them too. The debug build would put the screen and phasing in
+# every cartridge. Until 2026-12-20 its `[debug]` said they were off.
+#
 # Makes the game and builds its cartridges, with release's MSU-1 tracks.
 build *args: game
   #!/usr/bin/env sh
@@ -96,7 +103,7 @@ build *args: game
     exit 1
   fi
   mkdir -p build/no-rtp
-  advocate build --game-dir build/game --rtp-dir build/no-rtp --soundfont "$SOUNDFONT" {{args}}
+  advocate build --release --game-dir build/game --rtp-dir build/no-rtp --soundfont "$SOUNDFONT" {{args}}
 
 # If xdist is missing it stops here, before building anything, and says what
 # to install. **It does not fall back to series**, on purpose: the suite in

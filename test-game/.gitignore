@@ -1,2 +1,5 @@
 build/
 tests/snapshots/
+# The dump, which `just game` makes from `src/`: see the README. A port's
+# `data/` is versioned; this one is made.
+/data/

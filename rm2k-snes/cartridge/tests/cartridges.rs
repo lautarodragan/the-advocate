@@ -6,31 +6,19 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use cartridge::assemble::sources;
-use cartridge::cartridges::{variables_stamp, Cartridges};
+use cartridge::cartridges::{variables_stamp, Cartridges, Profile};
 use rm2k_project::environment::Environment;
 use rm2k_project::Project;
 
 /// The file of a small game, with `{cartridges}` where the cartridges go.
 const SETTINGS: &str = r#"
-[paths]
-data = "data"
-patches = "patches"
-cases = "cases"
-
 [rom]
 name = "game"
 
 [maps]
 below = 8
 excluded = [3]
-added = [20]
-test = [30]
-
-[debug]
-debug_map = true
-enemy_hp = true
-debug_screen = true
-phasing = true
+added = [20, 1000]
 
 [cases]
 real_game = "nothing"
@@ -44,6 +32,7 @@ const RELEASE: &str = r#"
 start_map = 4
 party = [10]
 maps = "game"
+exclude_maps = [1000]
 test_graphics = [["Hero", "0"]]
 flags = []
 cases = "all"
@@ -119,36 +108,30 @@ fn game(name: &str, cartridges: &str) -> PathBuf {
     dir
 }
 
+/// The debug build's cartridges, `advocate build`'s.
 fn load(dir: &Path) -> Result<Cartridges, String> {
+    load_as(dir, Profile::Debug)
+}
+
+/// The clean build's, `advocate build --release`'s.
+fn load_release(dir: &Path) -> Result<Cartridges, String> {
+    load_as(dir, Profile::Release)
+}
+
+fn load_as(dir: &Path, profile: Profile) -> Result<Cartridges, String> {
     Cartridges::load(
         Project::open(dir).map_err(String::from)?,
         Environment::default(),
+        profile,
     )
 }
 
 #[test]
-fn the_maps_are_the_rule_the_added_ones_the_debug_map_and_the_test_ones() {
+fn the_maps_are_the_rule_the_added_ones_and_the_debug_map() {
     let c = load(&game("maps", &(RELEASE.to_string() + SMALL))).unwrap();
     // Below 8, real maps, not excluded; then the added ones and the debug map.
     assert_eq!(c.game_maps, [1, 2, 4, 6, 7, 20, 1000]);
-    assert_eq!(c.all_maps(), [1, 2, 4, 6, 7, 20, 1000, 30]);
     assert_eq!(c.rule_maps(&[], &[]), [1, 2, 3, 4, 6, 7]);
-}
-
-/// A test map the rule already brings is not carried twice: ABL's five
-/// test maps are below its `below`, and until 2026-11-29 `release` and the
-/// converter's requests carried each of them twice.
-#[test]
-fn a_test_map_that_is_a_game_map_goes_once() {
-    let dir = game("test-in-game", &(RELEASE.to_string() + SMALL));
-    let text = fs::read_to_string(dir.join("advocate.toml")).unwrap();
-    fs::write(
-        dir.join("advocate.toml"),
-        text.replace("test = [30]", "test = [6, 30]"),
-    )
-    .unwrap();
-    let c = load(&dir).unwrap();
-    assert_eq!(c.all_maps(), [1, 2, 4, 6, 7, 20, 1000, 30]);
 }
 
 /// A game that is not ABL has no debug map: without new maps and with
@@ -160,18 +143,15 @@ fn a_game_without_a_debug_map_loads() {
     let text = fs::read_to_string(dir.join("advocate.toml")).unwrap();
     fs::write(
         dir.join("advocate.toml"),
-        text.replace("debug_map = true", "debug_map = false"),
+        text.replace("added = [20, 1000]", "added = [20]")
+            .replace("exclude_maps = [1000]\n", ""),
     )
     .unwrap();
-    let c = load(&dir).unwrap();
-    assert_eq!(c.debug_map, None);
-    assert_eq!(c.game_maps, [1, 2, 4, 6, 7, 20]);
-    // With the debug map asked for and none to give, it says so.
-    fs::write(dir.join("advocate.toml"), text).unwrap();
-    let e = load(&dir)
-        .err()
-        .expect("debug_map = true without a debug map");
-    assert!(e.contains("debug map"), "{e}");
+    for c in [load(&dir).unwrap(), load_release(&dir).unwrap()] {
+        assert_eq!(c.debug_map, None);
+        assert!(!c.with_debug_map);
+        assert_eq!(c.game_maps, [1, 2, 4, 6, 7, 20]);
+    }
 }
 
 /// The debug map is a map of the dump from 1000 on, and its node is in the
@@ -197,14 +177,7 @@ fn a_cartridge_of_one_map_passes_no_maps() {
     let c = load(&game("one-map", &(RELEASE.to_string() + &one))).unwrap();
     assert_eq!(
         c.get("test-small").unwrap().flags,
-        [
-            "--map-id",
-            "6",
-            "--no-title",
-            "--enemy-hp",
-            "--debug-screen",
-            "--phasing"
-        ]
+        ["--map-id", "6", "--no-title", "--debug-screen", "--phasing"]
     );
 }
 
@@ -225,7 +198,6 @@ fn a_cartridge_s_system_goes_as_system() {
             "--system",
             "Dusk",
             "--no-title",
-            "--enemy-hp",
             "--debug-screen",
             "--phasing"
         ]
@@ -256,11 +228,9 @@ fn the_flags_come_out_in_the_usual_order() {
             "7",
             "20",
             "1000",
-            "30",
             "--test-graphic",
             "Hero",
             "0",
-            "--enemy-hp",
             "--debug-screen",
             "--phasing"
         ]
@@ -274,7 +244,6 @@ fn the_flags_come_out_in_the_usual_order() {
             "--maps",
             "1",
             "--no-title",
-            "--enemy-hp",
             "--debug-screen",
             "--phasing"
         ]
@@ -294,7 +263,7 @@ fn release_carries_every_case_with_its_first_page_first() {
     assert_eq!(teleports, [true, true, false]);
 }
 
-/// The small game without cases —no `[paths] cases`, no `[cases]`, no
+/// The small game without cases —no `cases/`, no `[cases]`, no
 /// cartridge naming any— whose tree starts on map 4, and whose
 /// `[debug] start` is on the debug map.
 fn without_cases(name: &str) -> PathBuf {
@@ -307,7 +276,10 @@ fn without_cases(name: &str) -> PathBuf {
             "",
         )
         .replace("cases = \"all\"\nexcluded_cases = [\"only-small\"]\n", "")
-        .replace("debug_map = true\n", &format!("debug_map = true\n{START}"));
+        .replace(
+            "added = [20, 1000]\n",
+            &format!("added = [20, 1000]\n{START}"),
+        );
     fs::write(dir.join("advocate.toml"), text).unwrap();
     fs::remove_dir_all(dir.join("cases")).unwrap();
     let tree = fs::read_to_string(dir.join("data/maps.json")).unwrap();
@@ -323,11 +295,11 @@ fn without_cases(name: &str) -> PathBuf {
     dir
 }
 
-/// Where "New Game" lands while the debug map is in.
-const START: &str = "start = { map = 1000, x = 13, y = 9 }\n";
+/// Where "New Game" lands in a cartridge that carries the debug map.
+const START: &str = "debug_start = { map = 1000, x = 13, y = 9 }\n";
 
 /// A project whose tests play the game needs no cases: and with a
-/// `[debug] start` on the debug map, the cartridge that starts where the game
+/// `[maps] debug_start` on the debug map, the cartridge that starts where the game
 /// does boots on it, with the game's start map among the others.
 #[test]
 fn without_cases_the_debug_map_s_start_is_where_release_boots() {
@@ -353,13 +325,11 @@ fn without_cases_the_debug_map_s_start_is_where_release_boots() {
     fs::write(dir.join("advocate.toml"), text.clone() + &small).unwrap();
     let c = load(&dir).unwrap();
     assert_eq!(c.get("test-small").unwrap().flags[..2], ["--map-id", "6"]);
-    // And the clean delivery starts where the game does, without the map.
-    fs::write(
-        dir.join("advocate.toml"),
-        text.replace("debug_map = true", "debug_map = false"),
-    )
-    .unwrap();
-    let flags = load(&dir).unwrap().get("release").unwrap().flags.clone();
+    // And the clean build starts where the game does, without the map.
+    fs::write(dir.join("advocate.toml"), text).unwrap();
+    let c = load_release(&dir).unwrap();
+    assert!(!c.with_debug_map);
+    let flags = c.get("release").unwrap().flags.clone();
     assert_eq!(flags[..4], ["--party", "10", "--map-id", "4"]);
     assert!(!flags.iter().any(|f| f == "1000"));
 }
@@ -386,20 +356,23 @@ fn the_cases_are_all_or_nothing_and_the_debug_map_has_one_way_in() {
     assert!(e.contains("only the debug map, 1000"), "{e}");
     // Of another shape.
     let e = refused(text.replace("y = 9", "y = \"9\""));
-    assert!(e.contains("debug.start"), "{e}");
+    assert!(e.contains("maps.debug_start"), "{e}");
     // And with cases, a `start` and an entry page both.
     let dir = game("two-ways-in", RELEASE);
     let text = fs::read_to_string(dir.join("advocate.toml")).unwrap();
     fs::write(
         dir.join("advocate.toml"),
-        text.replace("debug_map = true\n", &format!("debug_map = true\n{START}")),
+        text.replace(
+            "added = [20, 1000]\n",
+            &format!("added = [20, 1000]\n{START}"),
+        ),
     )
     .unwrap();
     let e = load(&dir).err().unwrap();
     assert!(e.contains("a second time"), "{e}");
 }
 
-/// `[debug] start` in a game that has no debug map has nowhere to land.
+/// `[maps] debug_start` in a game that has no debug map has nowhere to land.
 #[test]
 fn a_start_without_a_debug_map_is_refused() {
     let dir = game("start-without-debug-map", RELEASE);
@@ -407,7 +380,7 @@ fn a_start_without_a_debug_map_is_refused() {
     let text = fs::read_to_string(dir.join("advocate.toml")).unwrap();
     fs::write(
         dir.join("advocate.toml"),
-        text.replace("debug_map = true\n", &format!("debug_map = false\n{START}")),
+        text.replace("added = [20, 1000]\n", &format!("added = [20]\n{START}")),
     )
     .unwrap();
     let e = load(&dir).err().expect("a start without a debug map");
@@ -437,11 +410,16 @@ fn each_one_has_its_directory_and_its_rom() {
     let c = load(&dir).unwrap();
     assert_eq!(
         c.rom_of("release").unwrap(),
-        dir.join("build/release/game.sfc")
+        dir.join("build/debug/game.sfc")
     );
     assert_eq!(
         c.msu_of("release").unwrap(),
-        dir.join("build/release/game.msu")
+        dir.join("build/debug/game.msu")
+    );
+    // The clean build's, beside it, as Cargo's `target/release/`.
+    assert_eq!(
+        load_release(&dir).unwrap().rom_of("release").unwrap(),
+        dir.join("build/release/game.sfc")
     );
     assert_eq!(
         c.rom_of("test-small").unwrap(),
@@ -449,12 +427,104 @@ fn each_one_has_its_directory_and_its_rom() {
     );
     let mut moved = Environment::default();
     moved.set("test_cartridges", "/elsewhere");
-    let c = Cartridges::load(Project::open(&dir).unwrap(), moved).unwrap();
+    let c = Cartridges::load(Project::open(&dir).unwrap(), moved, Profile::Debug).unwrap();
     assert_eq!(
         c.directory("test-small").unwrap(),
         PathBuf::from("/elsewhere/small")
     );
-    assert_eq!(c.directory("release").unwrap(), dir.join("build/release"));
+    assert_eq!(c.directory("release").unwrap(), dir.join("build/debug"));
+}
+
+/// **The clean build has none of the debugging aids**, and goes without
+/// what `exclude_maps` names; a test cartridge keeps what its own `flags`
+/// ask for. The debug build gives every cartridge both aids, once.
+#[test]
+fn the_clean_build_has_no_aid_and_leaves_out_what_it_excludes() {
+    let own = SMALL.replace(
+        "flags = [\"--no-title\"]",
+        "flags = [\"--no-title\", \"--phasing\"]",
+    );
+    let dir = game("profiles", &(RELEASE.to_string() + &own));
+    let c = load_release(&dir).unwrap();
+    assert_eq!(c.profile, Profile::Release);
+    assert!(!c.with_debug_map);
+    assert_eq!(
+        c.get("release").unwrap().flags,
+        [
+            "--party",
+            "10",
+            "--map-id",
+            "4",
+            "--maps",
+            "1",
+            "2",
+            "6",
+            "7",
+            "20",
+            "--test-graphic",
+            "Hero",
+            "0"
+        ]
+    );
+    assert_eq!(
+        c.get("test-small").unwrap().flags,
+        ["--map-id", "6", "--maps", "1", "--no-title", "--phasing"]
+    );
+    // Without the debug map, page 0 is the real game's and its entry goes.
+    assert_eq!(c.cases("release").unwrap(), ["nothing", "both"]);
+    let c = load(&dir).unwrap();
+    assert!(c.with_debug_map);
+    assert_eq!(
+        c.get("test-small").unwrap().flags,
+        [
+            "--map-id",
+            "6",
+            "--maps",
+            "1",
+            "--no-title",
+            "--phasing",
+            "--debug-screen"
+        ]
+    );
+    assert_eq!(c.cases("release").unwrap(), ["to-debug", "both", "nothing"]);
+}
+
+/// A project that still has `[debug]` is refused: it would get every aid
+/// in the debug build whatever it says.
+#[test]
+fn a_project_with_debug_is_refused() {
+    let dir = game("old-debug", RELEASE);
+    let text = fs::read_to_string(dir.join("advocate.toml")).unwrap();
+    fs::write(
+        dir.join("advocate.toml"),
+        text + "\n[debug]\ndebug_screen = false\n",
+    )
+    .unwrap();
+    let e = load(&dir).err().expect("[debug] should be refused");
+    assert!(e.contains("[debug] is gone since 2026-12-20"), "{e}");
+}
+
+/// What a cartridge leaves unsaid is none: no party but the database's,
+/// no test graphics, no flags of its own. Until 2026-12-20 every cartridge
+/// wrote them, mostly empty.
+#[test]
+fn a_cartridge_s_lists_may_be_missing() {
+    let bare = SMALL
+        .replace("party = []\n", "")
+        .replace("test_graphics = []\n", "")
+        .replace("flags = [\"--no-title\"]\n", "");
+    let c = load(&game("bare", &(RELEASE.to_string() + &bare))).unwrap();
+    assert_eq!(
+        c.get("test-small").unwrap().flags,
+        [
+            "--map-id",
+            "6",
+            "--maps",
+            "1",
+            "--debug-screen",
+            "--phasing"
+        ]
+    );
 }
 
 #[test]
@@ -465,12 +535,12 @@ fn a_game_without_release_is_refused() {
 
 #[test]
 fn a_missing_setting_names_its_key() {
-    let broken = SMALL.replace("party = []\n", "");
-    let error = load(&game("no_party", &(RELEASE.to_string() + &broken)))
+    let broken = SMALL.replace("start_map = 6\n", "");
+    let error = load(&game("no_start", &(RELEASE.to_string() + &broken)))
         .err()
         .unwrap();
     assert!(
-        error.ends_with("missing key cartridges.test-small.party"),
+        error.ends_with("missing key cartridges.test-small.start_map"),
         "{error}"
     );
     let broken = SMALL.replace("maps = [6, 1]", "maps = \"all\"");
@@ -593,7 +663,8 @@ fn everything_that_builds_the_rom_is_in_the_fingerprint() {
         e.set("soundfont", dir.join("bank.sf2"));
         e
     };
-    let mut c = Cartridges::load(Project::open(&dir).unwrap(), machine("rtp")).unwrap();
+    let mut c =
+        Cartridges::load(Project::open(&dir).unwrap(), machine("rtp"), Profile::Debug).unwrap();
     // The running binary is the test's: the builder, by a stand-in.
     c.builder = bin.join("builder");
     let files = c.fingerprint_files(&runtime).unwrap();
@@ -644,8 +715,12 @@ fn everything_that_builds_the_rom_is_in_the_fingerprint() {
     fs::write(original.join("ChipSet/Town.png"), "retouched").unwrap();
     assert_eq!(c.fingerprint().unwrap(), recorded);
     // The RTP, by its path.
-    let mut elsewhere =
-        Cartridges::load(Project::open(&dir).unwrap(), machine("other-rtp")).unwrap();
+    let mut elsewhere = Cartridges::load(
+        Project::open(&dir).unwrap(),
+        machine("other-rtp"),
+        Profile::Debug,
+    )
+    .unwrap();
     elsewhere.builder = c.builder.clone();
     assert_ne!(elsewhere.fingerprint().unwrap(), sung);
 }

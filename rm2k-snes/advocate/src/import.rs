@@ -1,5 +1,5 @@
 //! `advocate import`: an RPG Maker game in its own format —its `.ldb`,
-//! `.lmt` and every `.lmu`— into the project's, the dump in `[paths] data`
+//! `.lmt` and every `.lmu`— into the project's, the dump in `data/`
 //! the converter reads. **And the game's images, into the same dump**,
 //! each of RM2k's image folders as the game spells it —see `images` in
 //! `rm2k-project`—: the build reads them from there and not from the game,
@@ -38,7 +38,7 @@ const MACHINE: &[&str] = &["game_dir", "cache"];
 
 pub fn command() -> Command {
     Command::new("import")
-        .about("Imports the game's .ldb, .lmt and .lmu into the dump in [paths] data, and its images beside them")
+        .about("Imports the game's .ldb, .lmt and .lmu into the dump in data/, and its images beside them")
         .arg(
             Arg::new("project")
                 .long("project")
@@ -50,7 +50,7 @@ pub fn command() -> Command {
             Arg::new("data")
                 .long("data")
                 .value_name("DIR")
-                .help("where the dump goes, Ditto's resolved view. Without this, the project's [paths] data"),
+                .help("where the dump goes, Ditto's resolved view. Without this, the project's data/, beside its advocate.toml"),
         )
 }
 
@@ -70,7 +70,7 @@ fn run_from(matches: &ArgMatches, here: &Path) -> Result<(), String> {
         .ok_or("missing --game-dir: the original RM2k game, a directory or a .zip of one")?;
     let zip = archive::is_zip(&game);
     let data = matches.get_one::<String>("data").map(absolute);
-    // **The project only gives defaults** —`[paths] data`, its cache—, so it
+    // **The project only gives defaults** —`data/`, its cache—, so it
     // is looked up only when a flag that stands in for one is missing: an
     // import somewhere else, to look at a game, needs no `advocate.toml`
     // around it. taro's, 2026-12-12.

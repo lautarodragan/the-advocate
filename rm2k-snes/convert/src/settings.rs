@@ -2,7 +2,9 @@
 //! game declared it.
 //!
 //! A missing key is an error that names it, never a default: a default
-//! here would be some other game's value.
+//! here would be some other game's value. Except a list or a table whose
+//! absence means "none" —`list_or_empty`, `table_or_empty`—, which no
+//! project has to write empty.
 
 use crate::fail::{Result, Stop};
 use rm2k_project::Project;
@@ -165,9 +167,27 @@ fn to_json(value: &toml::Value) -> Value {
 }
 
 impl<'a> Settings<'a> {
-    /// A list setting.
-    pub fn list(&self, keys: &[&str]) -> Result<Vec<Value>> {
-        Ok(self.project.list(keys)?.iter().map(to_json).collect())
+    /// A list setting that may be missing, and then is empty: see
+    /// `Project::list_or_empty`, which says which settings may.
+    pub fn list_or_empty(&self, keys: &[&str]) -> Result<Vec<Value>> {
+        Ok(self
+            .project
+            .list_or_empty(keys)?
+            .iter()
+            .map(to_json)
+            .collect())
+    }
+
+    /// A table setting that may be missing, and then is empty, as
+    /// [`Settings::list_or_empty`].
+    pub fn table_or_empty(&self, keys: &[&str]) -> Result<Value> {
+        Ok(Value::Object(
+            self.project
+                .table_or_empty(keys)?
+                .iter()
+                .map(|(k, v)| (k.clone(), to_json(v)))
+                .collect(),
+        ))
     }
 
     /// A table setting, as an object in the file's order.

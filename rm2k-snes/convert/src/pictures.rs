@@ -120,7 +120,7 @@ impl Cropped {
     pub fn read(project: &Project) -> Result<Cropped> {
         let keys = ["graphics", "cropped_pictures"];
         let mut out = HashMap::new();
-        for (name, at) in project.table(&keys)? {
+        for (name, at) in project.table_or_empty(&keys)? {
             let pair = at
                 .as_array()
                 .filter(|a| a.len() == 2)
