@@ -860,7 +860,7 @@ cases = ["name-typed", "name-there-already", "name-of-two", "name-saved",
 # same reason.
 [[tester.group]]
 label = "Copies"
-cases = ["postcard-rack"]
+cases = ["postcard-rack", "postcard-not-called"]
 # The jump to the map the converter leaves out, the kaleidoscope. After the
 # copies, for the same reason.
 [[tester.group]]
