@@ -16,11 +16,14 @@
 ; **Showing one takes the screen off**: 30 KB of tiles do not go up in a
 ; vblank. `big_load` turns the screen off and sends the tiles to VRAM by DMA
 ; straight from the cartridge —they are stored raw: see
-; `big_pictures_section` in rm2k-snes-mapdata—, and decompresses the
-; tilemap; the screen comes back on in the next vblank, the brightness as it
-; was. The game's big pictures go up over a screen tinted black or after a
-; white flash, so the black frames do not show; over a visible map —the
-; photo of map 212— they are a blink.
+; `big_pictures_section` in rm2k-snes-mapdata—, and the tilemap, already
+; decompressed; the screen comes back on in the next vblank, the brightness
+; as it was. **One frame of black, if it all fits in one**: so what does not
+; need the screen off goes before it, `big_dark` turns it off in a vblank
+; and not wherever the beam is, and a picture that takes another's place
+; leaves alone what that one already put in place, BIG_SET. Ib's storybook
+; is 76 of them, one after another; until 2026-12-22 each was two to four
+; black frames.
 ;
 ; **Where it lives is the same in every VRAM layout**: its tiles from word
 ; 0 to $3FFF —the 1024 a tilemap entry names—, over the sprites and the
@@ -255,7 +258,9 @@ no_ramp:
 .a8
     bne load
     jsr big_m7_again            ; one with a texture may have to go up again
-    bcc loaded
+    bcs load
+    jsr big_palette             ; its tone
+    bra loaded
 load:
     rep #$20
 .a16
@@ -266,7 +271,6 @@ load:
     jsr big_load
 loaded:
     jsr big_wave_flag
-    jsr big_palette
     ply
     jsl f:big_show_x            ; the x, now that the image is known
     pla                         ; the image
@@ -367,8 +371,8 @@ still:
     rts
 .endproc
 
-; Picture BIG_IMG into the layer, with the screen off: its tiles and its
-; tilemap to VRAM, the window's tilemap moved, the layer above emptied, and
+; Picture BIG_IMG into the layer, with the tone it has and the screen off:
+; its tiles and its tilemap to VRAM, the window's tilemap moved, the layer above emptied, and
 ; the registers. Leaves BIG_ON set; the screen comes back on in the next
 ; vblank, from `brightness`.
 .proc big_load
@@ -376,8 +380,9 @@ still:
 .i16
     jsl f:tail_now              ; in the pass before a map shows, its window
                                 ; first: see `black_pass`
-    lda #$80
-    sta INIDISP                 ; what follows writes VRAM by DMA
+    jsl f:big_ahead             ; the tilemap, and the palette after it:
+    jsr big_palette             ; what does not need the screen off
+    jsl f:big_dark              ; what follows writes VRAM by DMA
     jsr big_m7_leave            ; what one with a texture took, back
     lda #$80
     sta VMAIN
@@ -386,13 +391,26 @@ still:
     rep #$20
 .a16
     lda f:big_table + BE_M7_BYTES, x
+    beq plain
     sep #$20
 .a8
-    jsl f:big_keep              ; what it leaves of the sprites
-    beq plain                   ; `big_keep` keeps Z
+    jsl f:big_keep              ; what it leaves of the sprites: nothing
     jmp big_load_hybrid
 plain:
+.a16
     phx
+    ; The tilemap first: `big_keep` moves the sprites through LZ2_BUFFER,
+    ; where it is.
+    lda #$1000                  ; two screens of 32x32
+    sta DAS0L
+    lda #BIG_VRAM_MAP
+    sta VMADDL
+    sep #$20
+.a8
+    jsr big_to_vram
+    plx                         ; its entry: `big_to_vram` takes X
+    phx
+    jsl f:big_keep              ; what it leaves of the sprites
     ; The tiles, from the cartridge to word 0, or past the sprites' for one
     ; that keeps them: BIG_TILES, which `big_keep` answered.
     rep #$20
@@ -408,28 +426,11 @@ plain:
     lda f:big_table + BE_TILES + 2, x
     sta A1B0
     jsr big_dma_vram
-    ; The tilemap, the same way, to its place.
-    plx
-    phx
-    lda f:big_table + BE_MAP + 2, x
-    pha
-    rep #$20
-.a16
-    lda f:big_table + BE_MAP, x
-    tax
-    sep #$20
-.a8
-    pla
-    jsr big_unpack
-    rep #$20
-.a16
-    lda #$1000                  ; two screens of 32x32
-    sta DAS0L
-    lda #BIG_VRAM_MAP
-    sta VMADDL
-    sep #$20
-.a8
-    jsr big_to_vram
+    ; With another big picture up, the window and the layer above are as
+    ; that one left them: see BIG_SET.
+    lda f:BIG_FLAGS
+    and f:BIG_SET               ; BIG_ON
+    bne registers
     ; The window's tilemap where the layer does not reach, and HDMA's table
     ; pointing at it from the window's line down; `load_window` puts both
     ; back when the map returns.
@@ -480,6 +481,7 @@ fill:
 .a8
     lda #$01
     sta MDMAEN
+registers:
     ; The registers: mode 1, BG1's tiles from BIG_TILES and BG2's where the
     ; map has them, BG1's tilemap at its place and size, and the two layers
     ; without the sprites —or with them, for one that keeps them—.
@@ -510,25 +512,10 @@ layers:
     ; back when the picture goes.
     lda #$10
     sta TMW
-    lda f:BIG_FLAGS
-    ora #BIG_ON
+    lda #BIG_ON
+    sta f:BIG_SET
+    ora f:BIG_FLAGS
     sta f:BIG_FLAGS
-    rts
-.endproc
-
-; Stream X:A into LZ2_BUFFER. A tilemap, and no more: above it, from
-; `CODE_CARRY`, is the bytecode a page carries from another map, which may
-; be the one showing the picture.
-.assert LZ2_BUFFER + $1000 <= CODE_CARRY, error, "a big picture's tilemap would overwrite the carried bytecode"
-.proc big_unpack
-.a8
-.i16
-    pha
-    lda #^LZ2_BUFFER
-    sta f:LZ2_BANK
-    pla
-    ldy #.loword(LZ2_BUFFER)
-    jsl f:lz2_decompress + FAST
     rts
 .endproc
 
@@ -670,8 +657,7 @@ tone:
     sta f:BIG_Y + 1
     jsl f:big_x_home
     jsr big_load
-    jsr big_wave_flag
-    jmp big_palette
+    jmp big_wave_flag
 .endproc
 
 ; `OP_BIG_MOVE`: number, r, g, b, transparency, frames (word), x, y, wave,
@@ -1225,6 +1211,13 @@ BIG_SPRITES: .res 1
 ; The small pictures of this number or lower are not drawn over the layer:
 ; BIG_NUM, or 0 for one that lets them be seen, BIG_LOWER_SEEN.
 BIG_COVER:   .res 1
+; BIG_ON while the window's tilemap, its HDMA's table and the layer above are
+; as `big_load` left them, for the next big picture that takes the place of
+; the one up; 0 once anything put the map's back —`anim_buf_clear`, which
+; everything that loads it again calls: a battle, a shop, another ChipSet
+; under the picture— or one with a texture took their place. It says
+; nothing with no big picture up.
+BIG_SET:     .res 1
 ; With BIG_SPRITES_MOVED, the tile the pictures were moved down from: what
 ; was there is in object tile 0.
 BIG_SHIFT:   .res 2
@@ -1242,6 +1235,69 @@ BIG_STILL = $8000
 .segment "FAR4"
 .a8
 .i16
+
+; From `big_load`, before anything of it: the tilemap of picture BIG_IMG
+; into LZ2_BUFFER, with the screen still as it is, and BIG_OWN, which its
+; palette asks for. A tilemap, and no more: above it, from `CODE_CARRY`, is
+; the bytecode a page carries from another map, which may be the one showing
+; the picture.
+.assert LZ2_BUFFER + $1000 <= CODE_CARRY, error, "a big picture's tilemap would overwrite the carried bytecode"
+.proc big_ahead
+.a8
+.i16
+    lda #^LZ2_BUFFER
+    sta f:LZ2_BANK
+    rep #$20
+.a16
+.ifdef BIG_PIECE_COUNT
+    lda f:BIG_IMG
+    asl a
+    tax
+    lda f:big_own_colors, x
+    sta f:BIG_OWN
+.endif
+    lda f:BIG_IMG
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a                       ; BIG_ENTRY bytes each, as `big_entry`
+    tax
+    sep #$20
+.a8
+    lda f:big_table + BE_MAP + 2, x
+    pha
+    rep #$20
+.a16
+    lda f:big_table + BE_MAP, x
+    tax
+    sep #$20
+.a8
+    pla
+    ldy #.loword(LZ2_BUFFER)
+    jsl f:lz2_decompress + FAST
+    rtl
+.endproc
+
+; The screen off, in a vblank, for what `big_load` writes to VRAM. **It
+; waits for one**: from its first line the DMAs have the vblank and the whole
+; frame after it, which is what a picture of the usual size takes, and the
+; screen is off for that one frame. Off wherever what goes before ended, the
+; frame would be cut there and the next one black too. With the screen
+; already black —a fade's—, nothing shows and nothing waits.
+.proc big_dark
+.a8
+.i16
+    lda f:brightness
+    beq off
+drawn:
+    lda f:HVBJOY
+    bpl drawn
+off:
+    lda #$80
+    sta f:INIDISP
+    rtl
+.endproc
 
 ; From `big_show`: the x at Y, past it, as the scroll of the picture up.
 .proc big_show_x
@@ -1658,7 +1714,7 @@ BIG_SPRITES_MAP   = 0
 BIG_SPRITES_MOVED = 1
 BIG_SPRITES_LOST  = $FF
 ; What `big_move_pictures` moves at a time, through LZ2_BUFFER below the
-; big picture's tilemap, which goes there after: 128 tiles, twice.
+; big picture's tilemap, which is up by then: 128 tiles, twice.
 BIG_MOVE_BYTES = $1000
 .assert BIG_MOVE_BYTES * 2 = 256 * 32, error, "big_move_pictures moves the first 256 object tiles' worth"
 ; The last object tile a moved 32x32 object can start at and still be in
@@ -1675,19 +1731,6 @@ PIC_ENTRY_NUMBER = 14
 .a8
 .i16
     php
-.ifdef BIG_PIECE_COUNT
-    phx
-    rep #$20
-.a16
-    lda f:BIG_IMG
-    asl a
-    tax
-    lda f:big_own_colors, x
-    sta f:BIG_OWN
-    sep #$20
-.a8
-    plx
-.endif
     lda f:BIG_FLAGS
     lsr a
     bcs up                      ; another layer was up: as it left them

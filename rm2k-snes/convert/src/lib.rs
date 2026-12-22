@@ -59,6 +59,7 @@ pub mod start;
 mod switches;
 mod systems;
 mod text;
+mod threads;
 pub mod timings;
 mod trim;
 mod variants;

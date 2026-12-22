@@ -114,18 +114,6 @@ BE_M7_Y         = 30
     jsr big_dma_vram
     ; Its tilemap's left screen, which is the picture: the right one is
     ; what a wave brings in past the sides, and there is no room for it.
-    plx
-    phx
-    lda f:big_table + BE_MAP + 2, x
-    pha
-    rep #$20
-.a16
-    lda f:big_table + BE_MAP, x
-    tax
-    sep #$20
-.a8
-    pla
-    jsr big_unpack
     rep #$20
 .a16
     lda #$0800                  ; one screen of 32x32
@@ -154,6 +142,8 @@ BE_M7_Y         = 30
     lda #$10                    ; and no mask on BG1, which is the picture:
     sta TMW                     ; see `big_load`
     plx
+    lda #0
+    sta f:BIG_SET               ; the window's tilemap is not in place yet
     ; Still, at its size, with the texture to go up from the first piece.
     lda #BIG_M7_STILL
     sta f:BIG_M7_SHOW
