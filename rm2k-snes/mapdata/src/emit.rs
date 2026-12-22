@@ -5666,7 +5666,8 @@ impl Rest<'_> {
         // And the entries the text takes, which a cell with letters over
         // the layer above finds in the text's copy of the layer's palette:
         // see `layer_text`.
-        let mask = crate::layer_text::Text::of(self.screens).map_or(0, |t| t.mask());
+        let mask = crate::layer_text::Text::of(self.screens, r.layer_under_coloured_text)
+            .map_or(0, |t| t.mask());
         out.constant("LAYER_TEXT_ENTRIES", hex(4, mask));
         out.line("");
         // A game can start with the party empty, as RM2k allows: the label

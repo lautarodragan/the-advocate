@@ -1,0 +1,49 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Orchard sign",
+      "x": 12,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "MessageOptions", "parameters": [1, 1, 0, 0]},
+            {"code": "ShowMessage", "string": "\\c[2]The orchard\\c[0] is \\c[4]all in leaf\\c[0] today"},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "MessageOptions", "parameters": [1, 2, 0, 0]},
+            {"code": "ShowMessage", "string": ""},
+            {"code": "ShowMessage_2", "string": ""},
+            {"code": "ShowMessage_2", "string": ""},
+            {"code": "ShowMessage_2", "string": "and every leaf of it stays in place"},
+            {"code": "MessageOptions", "parameters": [1, 0, 0, 0]},
+            {"code": "ShowMessage", "string": "wherever the words go."},
+            {"code": "MessageOptions", "parameters": [0, 2, 0, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Path to the bazaar",
+      "x": 8,
+      "y": 7,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "Teleport", "parameters": [741, 10, 7, 3]}
+          ]
+        }
+      ]
+    }
+  ]
+}
