@@ -1462,7 +1462,6 @@ row:
     sta temp                    ; the face's palette
     sep #$20
 .a8
-    ldy #0                      ; the face's colours, two bytes each
 .ifdef face_palettes_on
     rep #$20
 .a16
@@ -1475,13 +1474,16 @@ row:
     asl a
     asl a
     inc a                       ; the palette's first colour
+    ldx #0                      ; the data, in bytes
+    ldy #0                      ; the face's colours, two bytes each
     sep #$20
 .a8
 .else
+    ldx #0                      ; the data, in bytes
+    ldy #0                      ; the face's colours, two bytes each
     lda #FACE_CGADD
 .endif
     sta f:MSG_FACE_STEP
-    ldx #0                      ; the data, in bytes
 face_each:
     lda f:MSG_FACE_STEP
     sta f:MSG_FACE_DATA, x

@@ -112,6 +112,9 @@ EXCEPTIONS.add("test-game/src/maps/Map0089.json")
 # And the costumes, map 501, whose rows of ushers wear People3's among the
 # others', so that a drawing that is not theirs shows.
 EXCEPTIONS.add("test-game/src/maps/Map0501.json")
+# And the full house, map 762, whose crowd wears four sets to take the
+# sprite palettes, People3's among them.
+EXCEPTIONS.add("test-game/src/maps/Map0762.json")
 
 # Files that are not text, or that are not ours: the pictures, the test
 # game's music and sounds, and the lock.
