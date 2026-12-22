@@ -56,8 +56,8 @@
 ; arrow's two cells give them back when it blinks off —`msg_layer_arrow`—.
 ;
 ; Step 1 is done ahead when it can be: in the vblank the line before goes
-; up —`msg_layer_ahead`—, so a line starts at step 2 and waits one frame,
-; not two. Meanwhile the composer waits —`msg_layer_wait`— and the HDMA
+; up —`msg_layer_ahead`—, so a line past the box's first starts at step 2
+; and waits one frame, not two. Meanwhile the composer waits —`msg_layer_wait`— and the HDMA
 ; keeps the line's band the map's —`msg_layer_vblank`—, so the band never
 ; shows the window's plane before it carries the layer. **And the frames it
 ; waits are owed to the box** —`LAYER_OWED`—: the waits of RPG_RT's pace
@@ -110,7 +110,7 @@ LAYER_WAS:    .res 2            ; `LAYER_STEP` and `LAYER_FETCH` before them
 .assert LAYER_BOTTOM = LAYER_ROWS + TEXT_WINDOW_COLS * 2 * 2, error, "the bottom row is read as a third row of `LAYER_ROWS`"
 
 .pushseg
-.segment "FAR4"                 ; FAR3 had no room for it in Zounds
+.segment "FAR4"                 ; Zounds' FAR3 had no room for it, asked to
 .a8
 .i16
 
@@ -372,6 +372,13 @@ layer_camera:
     phy
     sep #$20
 .a8
+    ; Not after the box's last line: the next one is the first of a box that
+    ; may open elsewhere on the screen, or over cells changed meanwhile, and
+    ; it reads its rows itself. Until 2026-12-21 they were read here too, and
+    ; a box at the top after one at the bottom carried the bottom's.
+    lda f:msg_line
+    cmp #WINDOW_TEXT_LINES
+    bcs done
     lda f:LAYER_STEP
     beq free
     cmp #4
@@ -411,7 +418,6 @@ free:
     sta f:LAYER_DIRTY
 clean:
     lda f:msg_line
-    and #WINDOW_TEXT_LINES - 1
     sta f:LAYER_NEXT
     inc a
     sta f:LAYER_PRE
