@@ -38,6 +38,7 @@
 use crate::fail::{Result, Stop};
 use crate::game::{Command, GameMap};
 use crate::images;
+use crate::threads;
 use rm2k_project::outln;
 use rm2k_project::Project;
 use rm2k_snes_events::codes::{
@@ -703,18 +704,17 @@ pub fn big_for_map(
     slides: &[(i32, i32)],
     whose: &str,
     cropped: &Cropped,
-    small: &dyn Fn(&Key) -> bool,
+    small: &(dyn Fn(&Key) -> bool + Sync),
     under: Option<(&Path, &BTreeSet<(i64, String)>)>,
 ) -> Result<Vec<Big>> {
-    let mut out = Vec::new();
-    for key in keys {
+    let one = |key: &Key| -> Result<Option<Big>> {
         let name = key.name.as_str();
         let Some(path) = file_of(game_dir, key) else {
-            continue;
+            return Ok(None);
         };
         // A shadow is never drawn: see [`shadow_spans`].
         if cropped.shadow(name) || !is_big(&path, key, cropped)? && !small(key) {
-            continue;
+            return Ok(None);
         }
         let (cx, cy) = big_center(key);
         let zoom = i64::from(key.zoom);
@@ -777,7 +777,7 @@ pub fn big_for_map(
                 "  {whose}: the picture {} doesn't fit the background layer even cut to the screen",
                 crate::text::quoted(name)
             );
-            continue;
+            return Ok(None);
         };
         if let Some(panorama) = panorama {
             outln!(
@@ -786,7 +786,7 @@ pub fn big_for_map(
                 crate::text::quoted(&panorama.file_stem().unwrap_or_default().to_string_lossy())
             );
         }
-        out.push(Big {
+        Ok(Some(Big {
             key: key.clone(),
             layer: BigLayer {
                 drawn: layer,
@@ -799,7 +799,14 @@ pub fn big_for_map(
                 keeps_objects: false,
                 pieces: None,
             },
-        });
+        }))
+    };
+    // Each on a thread of its own, while there are any: one of the whole
+    // screen takes seconds, and until 2026-12-22 a map's went one after
+    // another. Ib's map 28 has seventy, a quarter of an hour.
+    let mut out = Vec::new();
+    for done in threads::each(keys.len(), |k| one(&keys[k])) {
+        out.extend(done.said()?);
     }
     Ok(out)
 }
