@@ -176,6 +176,7 @@ jobs:
           --skip every_voice_is_in_tune_at_its_root
           --skip the_piano_decays_differently_per_key_until_silent
           --skip the_kit_is_spread_out_and_the_piano_is_not
+          --skip the_six_toms_are_six
 
       - name: Python tests
         run: just test

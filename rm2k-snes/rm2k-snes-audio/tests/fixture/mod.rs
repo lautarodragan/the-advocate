@@ -385,7 +385,8 @@ fn soundfont() -> Vec<u8> {
             vec![
                 vec![range(35, 36), (53, 3)],
                 vec![range(38, 40), (38, signed(2000)), (53, 4)],
-                vec![range(42, 46), (58, 70), (53, 5)],
+                // One pitch for all its keys: no cents between them.
+                vec![range(42, 46), (56, 0), (58, 70), (53, 5)],
             ],
         ),
         // The bass drum as the standard's, at another pitch; the snare with

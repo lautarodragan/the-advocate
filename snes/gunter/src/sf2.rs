@@ -61,6 +61,7 @@ pub const GEN_COARSE_TUNE: u16 = 51;
 pub const GEN_FINE_TUNE: u16 = 52;
 pub const GEN_SAMPLE_ID: u16 = 53;
 pub const GEN_SAMPLE_MODES: u16 = 54;
+pub const GEN_SCALE_TUNING: u16 = 56;
 pub const GEN_ROOT_KEY: u16 = 58;
 
 /// Offsets arrive split across two generators, one fine and one in units of

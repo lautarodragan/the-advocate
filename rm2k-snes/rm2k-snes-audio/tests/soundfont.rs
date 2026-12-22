@@ -5,7 +5,7 @@
 //! (taro's, 2026-12-05). CI has no such SoundFont —the one the games were
 //! composed with is not free— and leaves them out by name.
 
-use rm2k_snes_audio::bank::Samples;
+use rm2k_snes_audio::bank::{Samples, NATIVE};
 use rm2k_snes_audio::samples::SoundFontSamples;
 use rm2k_snes_audio::sdsp;
 
@@ -142,4 +142,23 @@ fn the_kit_is_spread_out_and_the_piano_is_not() {
         "{toms:?}"
     );
     assert_eq!(s.font.pan(false, 0, 60), 0.0);
+}
+
+/// The six toms of the standard kit are one sample, and each key plays it at
+/// its own pitch, from the lowest to the highest, going round while it fades:
+/// until 2026-12-22 a roll down them was the highest one six times.
+#[test]
+fn the_six_toms_are_six() {
+    let s = samples();
+    let zone = |key: u8| s.font.hit_zone(0, key).unwrap();
+    let toms: Vec<f64> = [41, 43, 45, 47, 48, 50]
+        .map(|k| zone(k).transposed)
+        .to_vec();
+    assert_eq!(toms, [-16.0, -12.0, -9.0, -5.0, -2.0, 2.0]);
+    let native = |key: u8| s.font.drum(0, key, NATIVE).unwrap().unwrap();
+    assert_eq!(native(41).data, native(50).data, "in the ARAM they are one");
+    assert!(native(41).loop_block > 0);
+    assert!(zone(41).looped && zone(41).dies_out.unwrap() > 1.0);
+    // And a bass drum is as it was recorded.
+    assert_eq!((zone(36).transposed, zone(36).looped), (0.0, false));
 }

@@ -11,7 +11,7 @@
 
 use crate::fail::Result;
 use crate::midi::{self, Control, Note, TICKS_PER_SECOND};
-use crate::samples::KitHit;
+use crate::samples::HitZone;
 use crate::sdsp;
 use crate::stream::{Frames, NoteSetup};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -33,8 +33,8 @@ pub trait Instruments {
     /// The sample of a melodic program, if it has one.
     fn melodic(&self, program: u8) -> Option<usize>;
     /// The sample of a percussion key of a kit, if it has one, and how it
-    /// plays it if it is not the standard kit's.
-    fn hit(&self, kit: u8, key: u8) -> Option<(usize, Option<KitHit>)>;
+    /// plays it.
+    fn hit(&self, kit: u8, key: u8) -> Option<(usize, HitZone)>;
     /// (ADSR1, ADSR2, release GAIN) of a melodic note.
     fn envelope(&self, program: u8, key: u8) -> Result<(u8, u8, u8)>;
     /// Where the SoundFont places a melodic note, or with `drums` a
@@ -352,16 +352,14 @@ pub fn build_events(
     };
     let pitch = |state: &HashMap<u8, HashMap<u16, f64>>, note: &Note, drums: bool| -> i64 {
         if drums {
-            // In General MIDI the note picks the instrument, not the pitch, so
-            // each hit has its own sample and is played at its original
-            // rate: transposing it would turn a bass drum into something
-            // else. That is why the bend does not move it either. The other
-            // kits' hits share samples, and their zones say how far each one
-            // is from its own.
+            // In General MIDI the note picks the instrument, not the pitch,
+            // and that is why the bend does not move it. But several keys
+            // share a sample —the six toms are one—, and each one's zone says
+            // how far from it it plays. Until 2026-12-22 every hit of the
+            // standard kit was played as its sample was recorded.
             let (drum, how) = bank.hit(note.kit, note.pitch).unwrap();
             let drum = bank.sample(drum);
-            let transposed = how.map_or(0.0, |h| h.transposed);
-            return sdsp::pitch_for(drum.root + transposed, drum.root, drum.rate);
+            return sdsp::pitch_for(drum.root + how.transposed, drum.root, drum.rate);
         }
         let instrument = bank.sample(bank.melodic(program_of(note)).unwrap());
         sdsp::pitch_for(
@@ -462,11 +460,11 @@ pub fn build_events(
             // and if it took the voice it would take the place of one that
             // does.
             let source = if drums {
-                bank.hit(note.kit, note.pitch)
+                bank.hit(note.kit, note.pitch).map(|(s, h)| (s, Some(h)))
             } else {
                 bank.melodic(program).map(|s| (s, None))
             };
-            let Some((source, kit_hit)) = source else {
+            let Some((source, hit)) = source else {
                 continue;
             };
 
@@ -474,42 +472,34 @@ pub fn build_events(
             let (left, right) = sides(&state, note, drums);
             let loud = level(&state, note, drums);
             let (adsr1, adsr2, gain, end, tail);
-            if drums {
-                // Instant attack and no decay: the hit already carries its own
-                // shape, the envelope only shuts it off at the end. It has no
-                // release, so no GAIN either: it is heard until the sample
-                // runs out. But the voice holds it only until the note's end
-                // in the MIDI, and what follows is like a release tail:
-                // another note can take it.
+            if let Some(hit) = hit {
+                // The voice holds a hit only until the note's end in the
+                // MIDI, and what follows is like a release tail: another note
+                // can take it.
                 let sample = bank.sample(source);
-                let per_second = TICKS_PER_SECOND as f64;
-                let runs_out = note.start
-                    + ((sample.frames * TICKS_PER_SECOND) as f64
-                        / (sample.rate * kit_hit.map_or(1.0, |h| 2f64.powf(h.transposed / 12.0))))
-                    .ceil() as i64;
-                let dies_out = kit_hit
-                    .and_then(|h| h.dies_out)
-                    .map_or(i64::MAX, |s| note.start + (s * per_second).ceil() as i64);
-                match kit_hit {
+                let after =
+                    |seconds: f64| note.start + (seconds * TICKS_PER_SECOND as f64).ceil() as i64;
+                let dies_out = hit.dies_out.map_or(i64::MAX, after);
+                if hit.looped {
                     // It goes round until its envelope ends it, as a melodic
-                    // note: its kit's, or its release from the note's end.
-                    Some(h) if h.looped => {
-                        let (a1, a2, g) = h.envelope;
-                        (adsr1, adsr2, gain) = (a1, a2, Some(g));
-                        end = dies_out.min(note.end);
-                        tail = dies_out.min(note.end + release_frames(g));
-                    }
-                    // And one that fades before its sample runs out.
-                    Some(h) if h.dies_out.is_some() => {
-                        (adsr1, adsr2, gain) = (h.envelope.0, h.envelope.1, None);
-                        tail = runs_out.min(dies_out);
-                        end = tail.min(note.end);
-                    }
-                    _ => {
-                        (adsr1, adsr2, gain) = (0x8F, 0xE0, None);
-                        tail = runs_out;
-                        end = tail.min(note.end);
-                    }
+                    // note: its zone's, or its release from the note's end.
+                    let (a1, a2, g) = hit.envelope;
+                    (adsr1, adsr2, gain) = (a1, a2, Some(g));
+                    end = dies_out.min(note.end);
+                    tail = dies_out.min(note.end + release_frames(g));
+                } else {
+                    // It has no release, so no GAIN either: it is heard until
+                    // its sample runs out, or until it fades if that comes
+                    // before. With no fade, instant attack and no decay: the
+                    // hit already carries its own shape.
+                    (adsr1, adsr2) = match hit.dies_out {
+                        Some(_) => (hit.envelope.0, hit.envelope.1),
+                        None => (0x8F, 0xE0),
+                    };
+                    gain = None;
+                    let rate = sample.rate * 2f64.powf(hit.transposed / 12.0);
+                    tail = after(sample.frames as f64 / rate).min(dies_out);
+                    end = tail.min(note.end);
                 }
             } else {
                 let (a1, a2, g) = bank.envelope(program, note.pitch)?;

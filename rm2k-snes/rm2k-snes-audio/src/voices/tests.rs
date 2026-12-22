@@ -20,8 +20,8 @@ struct Bank {
     samples: Vec<SampleInfo>,
     melodic: HashMap<u8, usize>,
     hits: HashMap<u8, usize>,
-    /// How a kit that is not the standard one plays a key.
-    kit_hits: HashMap<(u8, u8), KitHit>,
+    /// How a kit plays a key; the rest, as its sample was recorded.
+    zones: HashMap<(u8, u8), HitZone>,
     /// Where each one is, by whether it is a drum, its program or kit, and
     /// its key; the rest, centred.
     pans: HashMap<(bool, u8, u8), f64>,
@@ -38,7 +38,7 @@ impl Bank {
             samples: vec![one, one],
             melodic: HashMap::from([(PIANO, 0)]),
             hits: HashMap::from([(BASS_DRUM, 1)]),
-            kit_hits: HashMap::new(),
+            zones: HashMap::new(),
             pans: HashMap::new(),
         }
     }
@@ -61,8 +61,13 @@ impl Instruments for Bank {
     fn melodic(&self, program: u8) -> Option<usize> {
         self.melodic.get(&program).copied()
     }
-    fn hit(&self, kit: u8, key: u8) -> Option<(usize, Option<KitHit>)> {
-        let how = self.kit_hits.get(&(kit, key)).copied();
+    fn hit(&self, kit: u8, key: u8) -> Option<(usize, HitZone)> {
+        let how = self.zones.get(&(kit, key)).copied().unwrap_or(HitZone {
+            transposed: 0.0,
+            looped: false,
+            envelope: (0x8F, 0xE0, 0xA0),
+            dies_out: None,
+        });
         self.hits.get(&key).map(|&sample| (sample, how))
     }
     fn pan(&self, drums: bool, program: u8, key: u8) -> f64 {
@@ -588,18 +593,17 @@ fn of_kit(kit: u8, start: i64, end: i64, key: u8) -> Note {
     }
 }
 
-/// A hit of another kit is as far from its sample as its zone says, and the
-/// same key of the standard one plays as it was recorded.
+/// A hit is as far from its sample as the zone of its kit says.
 #[test]
-fn a_kits_hit_is_transposed_and_the_standards_is_not() {
+fn a_hit_is_transposed_as_its_zone_says() {
     let mut bank = Bank::new();
-    let hit = KitHit {
+    let hit = HitZone {
         transposed: -12.0,
         looped: false,
         envelope: (0x8F, 0xE0, 0xA0),
         dies_out: None,
     };
-    bank.kit_hits.insert((48, BASS_DRUM), hit);
+    bank.zones.insert((48, BASS_DRUM), hit);
     let notes = [of_kit(48, 0, 10, BASS_DRUM), of_kit(0, 50, 60, BASS_DRUM)];
     let mut allotted = Vec::new();
     let frames = build_events(
@@ -626,13 +630,13 @@ fn a_kits_hit_is_transposed_and_the_standards_is_not() {
 fn a_kits_hit_ends_with_its_envelope() {
     let play = |looped: bool| {
         let mut bank = Bank::new();
-        let hit = KitHit {
+        let hit = HitZone {
             transposed: 0.0,
             looped,
             envelope: (0x8F, 0xF5, 0xA9),
             dies_out: Some(0.5),
         };
-        bank.kit_hits.insert((25, BASS_DRUM), hit);
+        bank.zones.insert((25, BASS_DRUM), hit);
         let mut allotted = Vec::new();
         let frames = build_events(
             &[

@@ -209,9 +209,21 @@ impl Samples {
         }
     }
 
-    fn native(&self, key: &Key) -> Result<Rc<Voice>> {
-        self.sample(key, NATIVE)?
-            .ok_or_else(|| Bad::new(format!("the SoundFont has no {key}")))
+    /// What a key's sample takes whole, in BRR bytes, and at what rate: what
+    /// the room is shared out by. None if the SoundFont does not have it.
+    ///
+    /// **A standard hit's counts without its loop**, whose length is rounded
+    /// to a block and moves these by one or two: the copies [`copies`] makes
+    /// hang on the last byte, and counted with it instruments of songs that
+    /// play no such hit lost up to a third of their rate —Dooms 2's
+    /// `Spookydance`, 2026-12-22—. The rounding is for the margin, as the
+    /// others'.
+    pub fn whole(&self, key: &Key) -> Result<Option<(i64, f64)>> {
+        if key.is_hit() && !key.is_of_a_kit() {
+            return Ok(self.font.whole_hit(key.number));
+        }
+        let voice = self.sample(key, NATIVE)?;
+        Ok(voice.map(|v| (v.data.len() as i64, v.rate)))
     }
 
     /// (ADSR1, ADSR2, release GAIN) of a melodic note: the envelope of the
@@ -504,10 +516,11 @@ pub fn copies(
         if let Some(&n) = natives.get(key) {
             return Ok(n);
         }
-        let voice = samples.native(key)?;
-        natives.insert(key.clone(), voice.data.len() as i64);
-        rates.insert(key.clone(), voice.rate / 1000.0);
-        Ok(voice.data.len() as i64)
+        let (bytes, rate) =
+            (samples.whole(key)?).ok_or_else(|| Bad::new(format!("the SoundFont has no {key}")))?;
+        natives.insert(key.clone(), bytes);
+        rates.insert(key.clone(), rate / 1000.0);
+        Ok(bytes)
     };
     let users = |asg: &Assignment, key: &Key| -> Vec<usize> {
         asg.iter()
@@ -820,8 +833,8 @@ impl Bank {
         let mut present = BTreeSet::new();
         let mut natives = HashMap::new();
         for k in keys {
-            if let Some(v) = samples.sample(k, NATIVE)? {
-                natives.insert(k.clone(), v.data.len() as i64);
+            if let Some((bytes, _)) = samples.whole(k)? {
+                natives.insert(k.clone(), bytes);
                 present.insert(k.clone());
             }
         }

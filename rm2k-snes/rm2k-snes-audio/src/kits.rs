@@ -19,7 +19,7 @@
 use crate::bank::{self, Assignment, Bank, Constraint, Group, Key, Samples};
 use crate::effects::SE_RATE;
 use crate::fail::Result;
-use crate::samples::{KitHit, SoundFontSamples, Voice, BLOCK_BYTES};
+use crate::samples::{HitZone, SoundFontSamples, Voice, BLOCK_BYTES};
 use crate::song::Parsed;
 use rm2k_project::outln;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -29,18 +29,18 @@ use std::rc::Rc;
 pub const MARGIN: i64 = 8 * BLOCK_BYTES as i64;
 
 /// The sample of kit `kit`'s `key` among a song's `hits` —by kit and key—,
-/// and how it plays it. The standard kit's if the song did not get the kit's;
-/// None if the kit has nothing at that key.
+/// and how it plays it. The standard kit's hit if the song did not get the
+/// kit's; None if the kit has nothing at that key.
 pub fn hit(
     font: &SoundFontSamples,
     hits: &BTreeMap<(u8, u8), usize>,
     kit: u8,
     key: u8,
-) -> Option<(usize, Option<KitHit>)> {
+) -> Option<(usize, HitZone)> {
     let source = font.hit_source(kit, key)?;
     match hits.get(&source) {
-        Some(&sample) => Some((sample, font.kit_hit(kit, key))),
-        None => hits.get(&(0, key)).map(|&sample| (sample, None)),
+        Some(&sample) => Some((sample, font.hit_zone(kit, key)?)),
+        None => Some((*hits.get(&(0, key))?, font.hit_zone(0, key)?)),
     }
 }
 

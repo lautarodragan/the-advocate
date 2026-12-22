@@ -554,23 +554,28 @@ fn a_song_plays_the_kit_its_program_change_asks_for() {
 
 /// How each hit of a kit plays its sample: its zone's root key says how far
 /// from it, its envelope when it ends, and one whose pitch falls is heard near
-/// where it starts. One that has the standard's sample plays as the
-/// standard's, whatever its zone says.
+/// where it starts. The standard kit's do too, and one that has the
+/// standard's sample plays it as its own kit's zone says.
 #[test]
 fn a_kits_zones_say_how_its_hits_play() {
     let dir = scratch("zones");
     let (_, samples) = game(&dir, &[]);
     let _ = std::fs::remove_dir_all(&dir);
     let font = &samples.font;
-    assert_eq!(font.kit_hit(16, 36), None, "the standard's bass drum");
-    let snare = font.kit_hit(16, 38).unwrap();
+    assert_eq!(font.hit_source(16, 36), Some((0, 36)), "the standard's");
+    let high = |kit| font.hit_zone(kit, 36).unwrap().transposed;
+    assert_eq!(high(0) - font.hit_zone(0, 35).unwrap().transposed, 1.0);
+    assert_eq!((high(16), high(99)), (-12.0, high(0)));
+    let hat = |key| font.hit_zone(0, key).unwrap().transposed;
+    assert_eq!((hat(42), hat(46)), (0.0, 0.0), "no cents between its keys");
+    let snare = font.hit_zone(16, 38).unwrap();
     assert_eq!((snare.transposed, snare.looped), (-6.0, false));
     assert_eq!(font.hit_source(16, 45), Some((16, 41)), "one tom");
-    let tom = font.kit_hit(16, 45).unwrap();
+    let tom = font.hit_zone(16, 45).unwrap();
     assert_eq!((tom.transposed, tom.looped), (-2.0, true));
     // 100 dB in a second, so 40 in 0.4.
     assert!((tom.dies_out.unwrap() - 0.4).abs() < 1e-9, "{tom:?}");
-    let low = font.kit_hit(16, 41).unwrap().transposed;
+    let low = font.hit_zone(16, 41).unwrap().transposed;
     assert!((0.0..1.5).contains(&low), "nine down and the fall: {low}");
     assert_eq!(font.hit_source(16, 42), None);
     assert_eq!(font.hit_source(99, 42), Some((0, 42)));

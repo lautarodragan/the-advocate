@@ -263,10 +263,10 @@ pub struct SoundFontSamples {
     sources: RefCell<HashMap<(u8, u8), Option<(u8, u8)>>>,
 }
 
-/// How a hit of another kit than the standard one plays the sample
-/// [`SoundFontSamples::hit_source`] gives it.
+/// How a hit plays the sample [`SoundFontSamples::hit_source`] gives it: what
+/// its zone in the SoundFont says.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct KitHit {
+pub struct HitZone {
     /// How far from the sample's own rate, in semitones.
     pub transposed: f64,
     /// Whether the sample loops: if it does, the envelope is all that ends it.
@@ -477,7 +477,7 @@ impl SoundFontSamples {
     /// **A kit plays the same sample at several pitches**: the Orchestra's
     /// thirteen timpani are one, the Electronic's six toms another, and its
     /// snare is the Power kit's. So each sample goes to the ARAM once, as the
-    /// first hit of those kits that plays it, and [`Self::kit_hit`] says how
+    /// first hit of those kits that plays it, and [`Self::hit_zone`] says how
     /// far from it each key is. Not as one of the standard kit's, which the
     /// bank gives its room to first: see [`crate::kits`].
     pub fn hit_source(&self, kit: u8, key: u8) -> Option<(u8, u8)> {
@@ -509,25 +509,36 @@ impl SoundFontSamples {
         }
     }
 
-    /// How kit `kit` plays `key` over its source's sample; None for the
-    /// standard kit's hits, which play as they were recorded, and for a kit's
-    /// that has the standard's sample there, whatever its zone says about the
-    /// pitch: what a hit of the standard kit sounds like does not depend on
-    /// who asks for it.
-    pub fn kit_hit(&self, kit: u8, key: u8) -> Option<KitHit> {
-        self.kits_up_to(kit)?;
-        if self.is_the_standards(kit, key) {
-            return None;
-        }
+    /// Whether the sample of a hit is stored with its loop: a TR-808's bass
+    /// drum is six thousandths of a second of a wave that goes round while it
+    /// fades. One of the standard kit's only if it is stored whole anyway:
+    /// what the rest of the bank gets depends on what those take, and the end
+    /// of a long one does not go in for its loop. The other kits' go in what
+    /// is left, see [`crate::kits`].
+    fn goes_round(kit: u8, sample: &Contract) -> bool {
+        let frames = (sample.sample.end - sample.sample.start) as f64;
+        sample.loops() && (kit != 0 || frames <= DRUM_SECONDS * sample.rate as f64)
+    }
+
+    /// How kit `kit` plays `key` over its source's sample; None if it has
+    /// nothing there. In the ports' SoundFont the standard kit's six toms are
+    /// one sample too, each key's zone with its own pitch and envelope.
+    pub fn hit_zone(&self, kit: u8, key: u8) -> Option<HitZone> {
+        let (from, at) = self.hit_source(kit, key)?;
+        let source = self.contract(&Self::hit(from, at))?;
+        // A kit the SoundFont does not have is the standard one.
+        let kit = self.kits_up_to(kit).map_or(0, |_| kit);
         let c = self.contract(&Self::hit(kit, key))?;
         let envelope = c.envelope?;
         let dies_out = crate::sdsp::dies_out(&envelope, key as i64);
         let falls = c
             .pitch_fall
             .map_or(0.0, |f| crate::sdsp::heard_fall(&f, dies_out));
-        Some(KitHit {
-            transposed: key as f64 - c.root_key as f64 + (c.tuning_cents as f64 + falls) / 100.0,
-            looped: c.loops(),
+        let from_root = key as i32 - c.root_key as i32;
+        let cents = from_root * c.cents_per_key + c.tuning_cents;
+        Some(HitZone {
+            transposed: (cents as f64 + falls) / 100.0,
+            looped: Self::goes_round(from, &source),
             envelope: crate::sdsp::envelope(&envelope, key as i64),
             dies_out,
         })
@@ -538,7 +549,8 @@ impl SoundFontSamples {
     ///
     /// In General MIDI percussion lives in bank 128 and each key is a
     /// different instrument, and each program another kit, the standard one
-    /// being 0. The sample is stored to play at its original rate.
+    /// being 0. How far from the sample's own rate each key plays it, says
+    /// [`Self::hit_zone`].
     pub fn drum(&self, kit: u8, note: u8, budget: i64) -> Result<Option<Rc<Voice>>> {
         if let Some(v) = self.drums.borrow().get(&(kit, note, budget)) {
             return Ok(v.clone());
@@ -550,13 +562,31 @@ impl SoundFontSamples {
         Ok(v)
     }
 
+    /// How a hit is stored without its loop, in `budget` bytes: how many
+    /// frames of the source, at what rate and in how many samples.
+    fn cut(sample: &Contract, budget: i64) -> (usize, i64, i64) {
+        let source_rate = sample.rate as i64;
+        let frames = (sample.frames() as usize).min((DRUM_SECONDS * source_rate as f64) as usize);
+        let rate = plan_rate(frames, 0, source_rate, budget);
+        let out = ((frames as f64 * rate as f64 / source_rate as f64).round() as i64 as f64
+            / BLOCK as f64) as i64
+            * BLOCK as i64;
+        (frames, rate, out)
+    }
+
+    /// What a hit of the standard kit takes whole, in BRR bytes, and at what
+    /// rate, not counting its loop: see [`crate::bank::Samples::whole`].
+    pub fn whole_hit(&self, key: u8) -> Option<(i64, f64)> {
+        let (_, rate, out) = Self::cut(&self.contract(&Self::hit(0, key))?, crate::bank::NATIVE);
+        let blocks = out / BLOCK as i64;
+        (blocks > 0).then_some((blocks * BLOCK_BYTES as i64, rate as f64))
+    }
+
     fn build_drum(&self, kit: u8, note: u8, budget: i64) -> Result<Option<Voice>> {
         let Some((sample, pcm)) = self.extract(&Self::hit(kit, note))? else {
             return Ok(None);
         };
-        // A hit of another kit keeps its loop: a TR-808's bass drum is six
-        // thousandths of a second of a wave that goes round while it fades.
-        if kit != 0 && sample.loops() {
+        if Self::goes_round(kit, &sample) {
             let pcm: Vec<i64> = pcm.iter().map(|&s| s as i64).collect();
             let (data, rate, loop_block, frames) = Self::store(&sample, &pcm, budget)?;
             return Ok(Some(Voice {
@@ -569,12 +599,7 @@ impl SoundFontSamples {
                 frames,
             }));
         }
-        let source_rate = sample.rate as i64;
-        let frames = pcm.len().min((DRUM_SECONDS * source_rate as f64) as usize);
-        let rate = plan_rate(frames, 0, source_rate, budget);
-        let out = ((frames as f64 * rate as f64 / source_rate as f64).round() as i64 as f64
-            / BLOCK as f64) as i64
-            * BLOCK as i64;
+        let (frames, rate, out) = Self::cut(&sample, budget);
         if out < BLOCK as i64 {
             return Ok(None);
         }

@@ -13,7 +13,7 @@ use crate::game::Game;
 use crate::kits;
 use crate::midi::{self, TICKS_PER_SECOND};
 use crate::relief::{self, Loss, Sizes};
-use crate::samples::{KitHit, BLOCK_BYTES};
+use crate::samples::{HitZone, BLOCK_BYTES};
 use crate::sdsp;
 use crate::song::{self, Parsed};
 use crate::spc700;
@@ -183,7 +183,7 @@ impl Instruments for SongBank<'_> {
     fn melodic(&self, program: u8) -> Option<usize> {
         self.melodic.get(&program).copied()
     }
-    fn hit(&self, kit: u8, key: u8) -> Option<(usize, Option<KitHit>)> {
+    fn hit(&self, kit: u8, key: u8) -> Option<(usize, HitZone)> {
         kits::hit(&self.samples.font, &self.hits, kit, key)
     }
     fn pan(&self, drums: bool, program: u8, key: u8) -> f64 {
@@ -427,13 +427,11 @@ pub fn build_per_key(job: &Job, game: &Game, samples: &Samples) -> Result<Music>
         if sizes.contains_key(k) {
             continue;
         }
-        let (Some(least), Some(native)) = (
-            samples.sample(k, bank::FLOOR)?,
-            samples.sample(k, bank::NATIVE)?,
-        ) else {
+        let (Some(least), Some(native)) = (samples.sample(k, bank::FLOOR)?, samples.whole(k)?)
+        else {
             continue;
         };
-        let floor = relief::floor_bytes(native.data.len() as i64, native.rate);
+        let floor = relief::floor_bytes(native.0, native.1);
         sizes.insert(
             k.clone(),
             Sizes {

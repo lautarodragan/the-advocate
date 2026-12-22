@@ -27,6 +27,9 @@ pub struct Contract {
     /// The tuning on top of the root key, from all three places a font
     /// keeps it.
     pub tuning_cents: i32,
+    /// How far apart two keys are: a semitone, or less where the font says
+    /// so. A drum kit with one zone for several keys says 0.
+    pub cents_per_key: i32,
     /// The loop, relative to the extracted audio, if the zone repeats.
     pub loop_start: Option<u32>,
     pub loop_end: Option<u32>,
@@ -86,11 +89,16 @@ pub fn contract(font: &SoundFont, selector: &Selector) -> Option<Contract> {
                 .as_ref()
                 .map_or(0, |z| z.get_or(sf2::GEN_COARSE_TUNE, 0));
 
+    let cents_per_key = zone
+        .as_ref()
+        .map_or(100, |z| z.get_or(sf2::GEN_SCALE_TUNING, 100));
+
     Some(Contract {
         name: sample.name.clone(),
         rate: sample.rate,
         root_key,
         tuning_cents,
+        cents_per_key,
         loop_start,
         loop_end,
         envelope,
