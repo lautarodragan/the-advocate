@@ -703,6 +703,7 @@ high:
     sta OAMDATA
     dex
     bne high
+    jsl f:pano_mode3            ; the pause menu is in mode 2: menu_lines.s
     lda #(CM_BG1_VRAM / $1000)  ; BG2 from word 0, BG1 from its tiles
     sta BG12NBA
     lda #(CM_BG1_MAP / 1024 * 4)

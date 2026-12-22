@@ -772,7 +772,8 @@ which only that game had:
                         barrel's gold: its goldens, the clock stopped,
                         saving from it, the night watch's permissions, B
                         halfway through a step, the HP the fire-eater left,
-                        and End Game, "Yes" back to the title
+                        a map with a panorama in BG3 as it was after it, and
+                        End Game, "Yes" back to the title
     test_items_screen.py
                         the items screen with the camp's stores: its
                         goldens, the Way Home used and not used up, the

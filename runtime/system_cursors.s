@@ -4,8 +4,9 @@
 ; --- the System's cursor on the pause menu's commands and on the slots -------
 ;
 ; `Window_Command`'s and `Window_SaveFile`'s cursor: the System's
-; rectangle, on BG1 at 8bpp with the actor choice's tiles and colours, like
-; the menu's bar over the party —see `menu_bar` in `actor_choice.s`—. Both
+; rectangle, on BG1: the menu's, with the tiles and colours of its bar over
+; the party —see `menu_bar` in menu_list.s and menu_lines.s—, and the
+; slots', at 8bpp with the actor choice's. Both
 ; screens have nothing else on BG1, so erasing it is writing zeros. Their
 ; text, on BG2, goes over it: the bank of the slots and the menu carries the
 ; priority bit. The geometry is `MENU_CMD_BAR` and `slot_bar` in

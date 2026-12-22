@@ -678,23 +678,19 @@ in:
     rtl
 .endproc
 
-; --- the bar on the pause menu -----------------------------------------------
+; --- the slot cursor's tiles ------------------------------------------------
 ;
-; `Scene_Menu` chooses whom a command is for over its own party panel: the
-; commands stay on the left with their cursor, and the red bar goes over
-; the row's text —`UpdateActorSelection`—. It is the actor choice's bar,
-; with its tiles and colours, but over nothing: the menu has no windows, so
-; outside the bar BG1 is empty and erasing it is writing zeros. The geometry
-; is `MENU_BAR` of `rm2k-snes-screens`.
+; The slot screen's cursor is the System's, with the actor choice's tiles and
+; colours, but over nothing: outside it BG1 is empty and erasing it is
+; writing zeros. See `slot_cursor` in system_cursors.s.
 ;
-; Its colours go in 128..143, the sprites' palette 0: that is why the
-; menu's experience goes in palette 1 —see `menu_exp_paint`—. Everything is
-; in what `load_map` and `menu_exp_close` restore when the menu closes, as
-; with the actor choice.
+; Its colours go in 128..143, the sprites' palette 0, which `load_map` and
+; `menu_exp_close` restore, as with the actor choice.
 
-; The tiles, the colours and an empty BG1, from `menu_upload`: with the
-; screen off. BG1 is turned on by `menu_exp_paint`, with the rest.
-.proc menu_bar_upload
+; The tiles, the colours and an empty BG1: with the screen off, and BG1
+; turned on by `target_ppu_on`. Until 2026-12-22 the pause menu's too, which
+; has its own since: see `menu_bars_upload` in menu_lines.s.
+.proc slot_bar_upload
 .a8
 .i16
     lda #$80
@@ -717,6 +713,35 @@ in:
     sta BBAD0
     lda #$01
     sta MDMAEN
+    lda #TARGET_CGRAM
+    sta CGADD
+    rep #$20
+.a16
+    lda #(TARGET_COLORS * 2)
+    sta DAS0L
+    lda #.loword(target_cgram)
+    sta A1T0L
+    sep #$20
+.a8
+    lda #^(target_cgram)
+    sta A1B0
+    stz DMAP0
+    lda #$22
+    sta BBAD0
+    lda #$01
+    sta MDMAEN
+    ; And on, with an empty BG1.
+.endproc
+
+; BG1 empty, with its tilemap at `TARGET_MAP` and no scroll: for a screen
+; that has only a bar on it. With the screen off and the data bank at 0.
+.proc bg1_blank
+.a8
+.i16
+    lda #$80
+    sta VMAIN
+    lda #$18
+    sta BBAD0
     ; The tilemap, all zeros: a fixed source —`zero`, in `bank1.s`— writes
     ; the same byte to both halves of each word.
     rep #$20
@@ -733,23 +758,6 @@ in:
     sta A1B0
     lda #$09
     sta DMAP0
-    lda #$01
-    sta MDMAEN
-    lda #TARGET_CGRAM
-    sta CGADD
-    rep #$20
-.a16
-    lda #(TARGET_COLORS * 2)
-    sta DAS0L
-    lda #.loword(target_cgram)
-    sta A1T0L
-    sep #$20
-.a8
-    lda #^(target_cgram)
-    sta A1B0
-    stz DMAP0
-    lda #$22
-    sta BBAD0
     lda #$01
     sta MDMAEN
     lda #(TARGET_MAP / 1024 * 4)

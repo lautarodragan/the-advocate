@@ -289,29 +289,48 @@ pub const MENU_LEVEL_ROW: usize = LINE / CELL;
 pub const MENU_MAX_COL: usize = MENU_MAX_X / CELL;
 /// The slash and up to three digits: "/168".
 pub const MENU_MAX_DIGITS: usize = 4;
+/// How far apart a member's lines go on the pause menu: the name, the
+/// level, the HP, the SP and the experience, **all the same**. In the
+/// tilemap the four in cells go every [`LINE`], two cells each, with the
+/// tiles and the texts of the slot screen and the actor choice; on screen
+/// each is raised over the one before it by the blank rows a line has above
+/// its glyphs, `GLYPH_DY`, which nothing is drawn on. So this is the least
+/// that cuts no glyph, and the five lines and the bar's margins fill the
+/// row —see `MENU_BAR`—.
+///
+/// The faces, the commands and the gold are on the same layer and do not
+/// move: the menu is in mode 2, where BG3 is no layer but each column's
+/// scroll —"offset per tile"—, and an HDMA says at which line the text's
+/// columns take the next one. See `menu_lines.s` in the runtime. Until
+/// 2026-12-22 the four went at the tilemap's 16 and the experience, in
+/// sprites, 11 under the SP: five at 16 are 80 lines and the row has 72.
+pub const MENU_LINE_STEP: usize = LINE - GLYPH_DY;
+/// The lines of a member that go in cells: all but the experience's.
+pub const MENU_CELL_LINES: usize = 4;
+/// The tilemap row from which the menu keeps the offsets of its text's
+/// columns: a blank row, another that does not move them, and one per line
+/// after the first. The panel, the gold and the commands end above it.
+pub const MENU_OFFSETS_ROW: usize = HEIGHT / CELL - 1;
+const _: () = assert!(
+    MENU_OFFSETS_ROW + 1 + MENU_CELL_LINES <= 32
+        && MENU_SHOWN * MENU_LIST_ROWS <= MENU_OFFSETS_ROW
+        && (MENU_GOLD_Y + LINE).div_ceil(CELL) <= MENU_OFFSETS_ROW,
+    "the menu's column offsets are on rows of its tilemap that show"
+);
+/// What the last line in cells is raised; the blank lines a row has under
+/// it have to be as many, for the next one to start unraised.
+pub const MENU_RAISED: usize = (MENU_CELL_LINES - 1) * (LINE - MENU_LINE_STEP);
+const _: () = assert!(MENU_CELL_LINES * LINE + MENU_RAISED <= MENU_LIST_ROWS * CELL);
 /// The experience, the third line of `Window_MenuStatus`: the term in
 /// colour 1, and the current one and the next level's, six digits each with
 /// the slash in between, `"%6d/%6d"` like `DrawActorExp`.
 ///
-/// **It goes in sprites, not in the tilemap**, and it is the only line on
-/// this screen that is not on the grid: RM2k's two columns do not fit in 256
-/// pixels, and a fifth line of cells does not fit in the row. In sprites it
-/// goes eleven pixels below the SP, at the font's six pixels, and its ink
-/// ends on the row's last line. The tiles are the bank's own glyphs.
-///
-/// **So the row's five lines are not evenly spaced, and on this grid they
-/// cannot be**: the four in cells go every 16 lines —two cells each, the
-/// glyphs `GLYPH_DY` into the first, the same glyphs and slot texts as the
-/// slot screen and the actor choice—, and five at that pitch are 80 lines
-/// of the row's 72. The experience, the one free line, goes as low as the
-/// bar lets it —`MENU_BAR`'s two lines of red and its edge under its ink,
-/// the line before the next row's name—, so it is 11 under the SP and not
-/// 16. Evenly they would go every 14.75 lines, off the cells: taro saw it
-/// on 2026-12-14, and what it would take is the draft
-/// `the-menu-s-rows-cannot-be-evenly-spaced-on-the-cell-grid` in the
-/// tasks repository.
+/// **It goes in sprites, not in the tilemap**: RM2k's two columns do not
+/// fit in 256 pixels, and a fifth line of cells does not fit in the row. In
+/// sprites it goes at the font's six pixels, on the next line's height. The
+/// tiles are the bank's own glyphs.
 pub const MENU_EXP_X: usize = MENU_TEXT_X;
-pub const MENU_EXP_Y: usize = 2 + 3 * LINE + 11;
+pub const MENU_EXP_Y: usize = GLYPH_DY + MENU_CELL_LINES * MENU_LINE_STEP;
 pub const MENU_EXP_NUM_DX: usize = 12;
 pub const MENU_EXP_DIGITS: usize = 6;
 pub const MENU_EXP_LETTERS: usize = 2 * MENU_EXP_DIGITS + 1;
@@ -528,23 +547,23 @@ const _: () = assert!(BAR_CELL_ROWS == TARGET_ROW_CELLS);
 /// The bar on the pause menu, where `Scene_Menu` chooses whom to equip
 /// over its own party panel —there are no windows under it, so it is drawn
 /// over nothing—: four pixels left of the text to the screen's edge, its
-/// top on the face's, like `TARGET_BAR`, and its rows are nine cells, so it
-/// goes from y = 0 to y = 74: two lines of red over the name and two under
-/// the experience, whose ink ends at y = 71. It reaches three lines into
-/// the next row, which has no bar then and whose name starts at its y = 3.
-/// Until 2026-12-14 it started at y = 1, a line under the face's top.
+/// top on the face's, like `TARGET_BAR`, and as tall as the row, as
+/// RPG_RT's: two lines of red over the name, whose ink starts at y = 3, and
+/// two under the experience, whose ink ends at y = 68. Until 2026-12-22 it
+/// reached three lines into the next row, and until 2026-12-14 it started
+/// at y = 1, a line under the face's top.
 pub const MENU_BAR: Rect = (
     MENU_TEXT_X - 4,
     0,
     WIDTH - MENU_TEXT_X,
-    MENU_LIST_ROWS * CELL + 3,
+    MENU_LIST_ROWS * CELL,
 );
 /// The command cursor on the pause menu, on the first command:
 /// `Window_Command`'s, four pixels left of the text and the window's width
 /// minus eight —the column's plus eight—, one command tall. Measured against
 /// RPG_RT 2015 under Wine on 2026-10-16: on a command window at x = 0 its
 /// red goes from x = 5 to 82, inside the System's dark pixel of edge. It
-/// goes on BG1 with the actor choice's tiles, like `MENU_BAR`, and stays on
+/// goes on BG1 with `MENU_BAR`'s tiles, and stays on
 /// the command while that bar chooses an actor, as in RM2k. Until
 /// 2026-10-16 it was a ">" of the menu's text in the column before.
 pub const MENU_CMD_BAR: Rect = (
@@ -553,8 +572,13 @@ pub const MENU_CMD_BAR: Rect = (
     MENU_OPT_COLS * CELL + 8,
     MENU_OPT_STEP,
 );
-/// BG1's colours: those of sprite palette 0, which on this screen are off
-/// and on the pause menu are not used: the experience goes in palette 1.
+/// The pause menu's bars —[`MENU_BAR`] and [`MENU_CMD_BAR`]— have tiles of
+/// their own, at 4bpp, because mode 2 has no layer of 8bpp; they go where
+/// the actor choice's, and their colours in the first palette the menu's
+/// faces leave.
+pub const MENU_BARS_PALETTE: usize = face_slot_palette(MENU_FACE_SLOTS);
+pub const MENU_BARS_TILES_MAX: usize = (TARGET_MAP - TARGET_VRAM) / 16;
+/// BG1's colours: those of sprite palette 0, which on this screen are off.
 /// There is no room in 0..127: they are the menu bank's palettes.
 pub const TARGET_CGRAM: usize = 128;
 pub const TARGET_COLORS_MAX: usize = 16;
@@ -1159,6 +1183,10 @@ pub fn publish(cost_digits: usize) -> Value {
         MENU_LIST_ROWS,
         MENU_SHOWN,
         MENU_SP_ROW,
+        MENU_LINE_STEP,
+        MENU_CELL_LINES,
+        MENU_OFFSETS_ROW,
+        MENU_BARS_PALETTE,
         MENU_ARROW_X,
         MENU_ARROW_Y,
         MENU_TEXT_X,

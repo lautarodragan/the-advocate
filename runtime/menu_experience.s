@@ -12,17 +12,16 @@
 ; --- experience in the menu -------------------------------------------------
 ;
 ; The third line of `Window_MenuStatus`: "Ex", the current experience and the
-; one the next level asks for, `"%6d/%6d"`. **It goes in sprites**, eleven
-; pixels below the SP and at the font's six-pixel pitch: in the cell grid
+; one the next level asks for, `"%6d/%6d"`. **It goes in sprites**, a line
+; under the SP and at the font's six-pixel pitch: in the cell grid
 ; there was no room. The why and the geometry are in `MENU_EXP_X`, in
 ; `rm2k-snes-screens`. Only the rows the
 ; menu shows have theirs —see `menu_list.s`—, and under them goes the arrow
 ; that says there are more, in sprites too.
 ;
 ; Sprites read their tiles from `SLOT_VRAM`, so a glyph's tile in the bank
-; is the same number, and their palette 1 is a copy of the text's: palette
-; 0, colors 128 to 143, is the menu bar's —see `menu_bar_upload`—, and
-; palette 2 is the arrows'. What this changes from the map —OBSEL and
+; is the same number, and their palette 1 is a copy of the text's; palette
+; 0, colors 128 to 143, is not used, and palette 2 is the arrows'. What this changes from the map —OBSEL and
 ; colors 128 to 175— is restored by `menu_exp_close` on the way back.
 ;
 ; It is built in `oam`, the map's OAM in RAM, and goes up whole with
@@ -109,6 +108,7 @@ MENU_EXP_SPRITES = 128
     sta BG12NBA
     lda #$13                    ; and the sprites on top
     sta TM
+    jsl f:menu_lines_on         ; mode 2, and the lines at their heights
     plb
     rtl
 .endproc
@@ -439,7 +439,7 @@ powers:
 ; When closing the menu, before `back_to_map`: what `menu_exp_paint`
 ; changed on the map and the map does not restore by itself. OBSEL, which
 ; `back_to_map` does not touch, and the colors of sprite palettes 0 to 2
-; —the bar's, the experience's and the arrows'—, from
+; —on the slot screen its cursor's, the experience's and the arrows'—, from
 ; `cgram_shadow`, which has the map's even if the tint or a picture changed
 ; them. It turns the screen off, which `back_to_map` turns off anyway.
 .proc menu_exp_close
@@ -451,6 +451,7 @@ powers:
     plb
     lda #$80
     sta INIDISP
+    stz HDMAEN                  ; the lines': see menu_lines.s
     ldx map_ofs
     lda f:map_table + M_OBSEL_VALUE, x
     sta OBSEL

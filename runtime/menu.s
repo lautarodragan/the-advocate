@@ -436,7 +436,7 @@ other_option:
     jsr slot_rect_upload
 
     jsl f:menu_list_paint       ; the party, three rows: see menu_list.s
-    jsl f:menu_bar_upload       ; BG1, empty, for the cursor and the bar
+    jsl f:menu_bars_upload      ; BG1, empty, for the cursor and the bar
     ; --- the cursor, the System's on BG1: see `system_cursors.s` ---
     lda #1
     sta temp + 3
