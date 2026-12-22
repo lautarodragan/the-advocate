@@ -61,6 +61,10 @@ have layers of their own, one folder each:
                  battles are drawn with —animation cells, backdrops,
                  enemies—, and the faces, windows and pictures of the
                  screens, as pictures, the way RM2k draws them
+      xyz/       `rm2k-xyz`, a library: RPG Maker's own image format,
+                 `.xyz`, into the PNG with its palette and its indices.
+                 `advocate import` is the only one that uses it, through
+                 `rm2k-project`
 
     rm2k-snes/   what joins the two: an RPG Maker game made into a cartridge
       project/   `rm2k-project`, the library: which game, its settings, the
@@ -160,7 +164,7 @@ running the conversion, `advocate`, so any change to any stage, or to the
 builder, expired every stage's answers. Now each answer is keyed by the
 sources of its stage's crate and of every one it is compiled with, which
 `convert/build.rs` hashes (`key` in `convert/src/stage.rs`). Everything else is a library, compiled into the commands that use it: Adeleine, Voodoo,
-LZ2, Gunter, `spc-dsp`, `rm2k-rules`, `rm2k-render`, `rm2k-project`,
+LZ2, Gunter, `spc-dsp`, `rm2k-rules`, `rm2k-render`, `rm2k-xyz`, `rm2k-project`,
 `rm2k-snes-bytecode`, `rm2k-snes-text`, and Ditto. Until 2026-11-23
 Adeleine, Voodoo, LZ2, Gunter and `rm2k-render` were commands too, from when
 the converter was Python and could only reach Rust through a process; and

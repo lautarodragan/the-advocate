@@ -19,6 +19,7 @@ members = [
     "rm2k/ditto/xtask",
     "rm2k/rules",
     "rm2k/rm2k-render",
+    "rm2k/xyz",
     "rm2k-snes/advocate",
     "rm2k-snes/battle",
     "rm2k-snes/bytecode",
