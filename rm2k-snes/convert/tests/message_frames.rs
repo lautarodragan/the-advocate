@@ -80,7 +80,15 @@ impl Scratch {
         let data = self.0.join("data");
         let left_out: Vec<String> = left_out.iter().map(|s| s.to_string()).collect();
         let into = self.0.join("made");
-        find(&data, &data, &Default::default(), &left_out, &as_faces.iter().copied().collect(), &into).unwrap()
+        find(
+            &data,
+            &data,
+            &Default::default(),
+            &left_out,
+            &as_faces.iter().copied().collect(),
+            &into,
+        )
+        .unwrap()
     }
 
     /// The same, where nothing is a frame: the dump is the game's own.

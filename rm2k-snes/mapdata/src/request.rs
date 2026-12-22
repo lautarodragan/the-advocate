@@ -140,6 +140,10 @@ pub struct Map {
     /// decides it.
     #[serde(default)]
     pub layer_text: u8,
+    /// The background palette a message's face takes on it. It is not in
+    /// the request: [`crate::face_palette::choose_all`] decides it.
+    #[serde(default)]
+    pub face_palette: u8,
     /// The ChipSets its pages swap in with `ChangeMapTileset`, each
     /// converted over its grid, in the order the bytecode numbers them from
     /// 1. Missing, none. See [`Variant`].

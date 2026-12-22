@@ -1713,6 +1713,27 @@ pub fn layer_texts_table(out: &mut Inc, maps: &[Map]) {
     out.bytes("layer_texts", or_zero(bytes));
 }
 
+/// [`Map::face_palette`] for every map, a byte each in the order of
+/// `map_table`: `face_palettes`. Only if some map's is not the usual one,
+/// which is all the runtime knows otherwise.
+pub fn face_palettes_table(out: &mut Inc, maps: &[Map]) {
+    if maps
+        .iter()
+        .all(|m| m.face_palette == crate::face_palette::USUAL)
+    {
+        return;
+    }
+    out.line("face_palettes_on = 1");
+    out.line(".segment \"RODATA\"");
+    out.line(
+        "; The background palette a message's face takes on each map: see `face_palette.rs` in rm2k-snes-mapdata.",
+    );
+    out.bytes(
+        "face_palettes",
+        maps.iter().map(|m| m.face_palette.to_string()),
+    );
+}
+
 /// Each block's mask, from the sprite bank's tiles as they are uploaded:
 /// a tile beyond the bank holds whatever VRAM had.
 fn block_masks(tiles: &[u8]) -> Vec<u16> {
@@ -2937,6 +2958,7 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
     arrow_objs_table(&mut tables, maps)?;
     tables.line("");
     layer_texts_table(&mut tables, maps);
+    face_palettes_table(&mut tables, maps);
     // And `ChangeMapTileset`'s, only in a cartridge with a map that swaps its
     // ChipSet: see `tileset.s`, which assembles nothing without
     // `tileset_variants`.

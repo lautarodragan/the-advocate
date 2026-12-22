@@ -55,7 +55,11 @@ const PORTRAIT_KEYED: &str = "@portrait-keyed:";
 
 /// The FaceSet name of the picture `name` as a face, whose only one is 0.
 pub fn portrait_name(name: &str, transparent: bool) -> String {
-    let prefix = if transparent { PORTRAIT_KEYED } else { PORTRAIT };
+    let prefix = if transparent {
+        PORTRAIT_KEYED
+    } else {
+        PORTRAIT
+    };
     format!("{prefix}{name}")
 }
 

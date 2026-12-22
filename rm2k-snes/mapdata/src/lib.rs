@@ -22,6 +22,7 @@ pub mod cgram;
 pub mod compress;
 pub mod emit;
 pub mod engine;
+pub mod face_palette;
 pub mod fail;
 pub mod hex;
 pub mod json;
