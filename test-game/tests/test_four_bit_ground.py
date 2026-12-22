@@ -25,11 +25,15 @@ from rm2k_snes_harness import cartridge, core_name, golden
 from arrival import at, guided
 from play import open_the_pause_menu, step, tap
 from test_dressed_through_a_battle import win
+from test_promenade import animation_ticks
 
 EMPORIUM, ARCADE = 780, 781
 STEP = 3320
 SETTLED = 10
 LIMIT = 900
+# The ticks the pond's water and the animated tiles beside it take to come
+# round together.
+POND = 96
 MENU_SETTLED = 40
 
 
@@ -40,11 +44,18 @@ def bought(sess, number):
     sess.until("step %d" % number, lambda: sess.variable(STEP) == number, LIMIT, seen=True)
 
 
-def looks(sess, name, core):
+def looks(sess, name, core, pond=False):
     """Against the golden, each core its own: the Ghost is mixed at half, and
-    snes9x keeps a bit bsnes drops —see `test_shades.py`—."""
+    snes9x keeps a bit bsnes drops —see `test_shades.py`—. The pond is
+    blanked unless asked: which of its drawings is up depends on how long the
+    way there through the guide's menus is."""
     suffix = "" if core_name(core) == "snes9x" else "-" + core_name(core)
-    golden(name + suffix, sess.image(), core)
+    image = sess.image().convert("RGB")
+    if not pond:
+        left, top = -sess.word("camera_x"), -sess.word("camera_y")
+        image.paste((0, 0, 0), tuple(
+            max(0, v) for v in (left + 2 * 16, top + 4 * 16, left + 6 * 16, top + 9 * 16)))
+    golden(name + suffix, image, core)
 
 
 def test_the_emporium_is_drawn_whole(core):
@@ -52,7 +63,9 @@ def test_the_emporium_is_drawn_whole(core):
     at(sess, SETTLED)
     assert sess.byte("GROUND4_ON"), "the emporium's ground is not at 4 bits"
     assert not sess.byte("PANO_ON"), "the emporium shows a panorama"
-    looks(sess, "emporium", core)
+    sess.until("the pond's first drawing",
+               lambda: animation_ticks(sess) % POND == 0, POND + 1, seen=True)
+    looks(sess, "emporium", core, pond=True)
     open_the_pause_menu(sess)
     tap(sess, "b")
     sess.console.run(MENU_SETTLED)
@@ -62,10 +75,12 @@ def test_the_emporium_is_drawn_whole(core):
 def test_the_hero_walks_behind_a_crown_and_over_every_tile(core):
     sess = guided(core, "Emporium", EMPORIUM)
     step(sess, "right", 2)
+    sess.run(SETTLED)
     looks(sess, "emporium-behind-a-crown", core)
     # Down between the stall's tiles, whose columns and rows come in.
     step(sess, "right", 4)
     step(sess, "down", 14)
+    sess.run(SETTLED)
     looks(sess, "emporium-far", core)
 
 
@@ -74,6 +89,14 @@ def still(sess):
     image = sess.image().convert("RGB")
     left = 7 * 16 - sess.word("camera_x")
     return image.crop((left, 0, image.width, image.height))
+
+
+def crown(sess):
+    """The middle of the crown beside the Merchant, which nothing else is
+    over."""
+    left = 12 * 16 - sess.word("camera_x")
+    top = 7 * 16 - sess.word("camera_y")
+    return sess.image().convert("RGB").crop((left + 8, top + 8, left + 24, top + 24))
 
 
 def test_what_shares_the_ground_s_palettes_and_its_mode(core):
@@ -122,10 +145,10 @@ def test_what_shares_the_ground_s_palettes_and_its_mode(core):
     sess.run(SETTLED)
     assert still(sess) == before, "the digit left something of itself"
     bought(sess, 10)
-    sess.until_control()
-    sess.run(SETTLED)
-    looks(sess, "emporium-rain", core)
-
+    # In front of the crown, which is the layer above: drawn where mode 3 has
+    # them, the drops would be behind it.
+    dry = crown(sess)
+    sess.until("a drop over the crown", lambda: crown(sess) != dry, LIMIT, seen=True)
 
 
 def test_a_battle_gives_the_emporium_back(core):
