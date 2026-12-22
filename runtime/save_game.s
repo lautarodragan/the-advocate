@@ -528,7 +528,7 @@ cancelled:
     lda #0
     sta f:FG_ACTIVE             ; it was the save's: see above
     ; The cursor's colours went in the sprites' palette 0, as on the pause
-    ; menu, which puts them back the same way: see `menu_bar_upload`.
+    ; menu, which puts them back the same way: see `slot_bar_upload`.
     jsl f:menu_exp_close
     jsl f:screen_unerase        ; the map comes back even if an event erased it
     rtl

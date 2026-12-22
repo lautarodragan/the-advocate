@@ -842,7 +842,7 @@ none:
     jsr slot_bank_upload
     lda #SLOT_FACE_SLOTS        ; and the slot screen's face slots
     sta f:face_slots
-    jsl f:menu_bar_upload       ; BG1, empty, for the cursor
+    jsl f:slot_bar_upload       ; BG1, empty, for the cursor
 
     ; --- the header, according to the mode ---
     pla

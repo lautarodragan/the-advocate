@@ -809,6 +809,14 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
         TARGET_CGRAM + TARGET_COLORS_MAX,
     )?;
     request.vram.target(target.tiles.len())?;
+    let (fitted, fused) = fit::skin_for(game, &skin, fit::Screen::Menu, 0)?;
+    lose(
+        &mut says,
+        &mut losses,
+        "window-tiles-fused",
+        fused_windows("the pause menu's", fused),
+    );
+    let menu_bars = borders::menu_bars(&fitted)?;
     let inks = items::text_inks(
         &skin,
         &game.font,
@@ -1015,7 +1023,7 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
         Some(screen)
     };
     let target_compact = compact_target(&target.maps)?;
-    let skill_target = borders::compact_target_skill(&target.maps[0], &target.maps[2])?;
+    let skill_target = borders::compact_target_skill(&target.maps[0], &target.maps[1])?;
     let shop_compact = compact_shop(&shop_border.maps)?;
 
     // What the cartridge composes as text: each actor's three strips, each
@@ -1208,6 +1216,7 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
             colors: target.colors.clone(),
             compact: target_compact,
             skill: skill_target,
+            menu: menu_bars,
         },
         name_screen,
         end_game: answer::EndGame {
@@ -1228,7 +1237,7 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
             carried: game.term(TI_TERM_CARRIED)?,
             currency: game.term("gold")?,
         },
-        layout: layout::publish(),
+        layout: layout::publish(game.cost_digits),
         says,
         losses,
     })

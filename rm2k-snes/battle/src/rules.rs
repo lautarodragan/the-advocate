@@ -51,7 +51,7 @@ pub fn param_of(actor: &Actor, which: &str, level: Option<i64>) -> Result<i64> {
 
 /// Whether this battle knows how to offer this skill: of any of RM2k 2000's
 /// four types —`subskill` is RM2k3's, listed under a command of its own—,
-/// and with a cost of two digits, which is what the list writes. All five
+/// and with a cost the console holds —[`SKILL_COST_MAX`]—. All five
 /// scopes are in. RM2k 2000's `Window_Skill::CheckInclude` takes every skill
 /// the actor knows in battle, so a `teleport` or `escape` one is there too,
 /// grey: offering it is not letting it be chosen, see [`usable_in_battle`].
@@ -59,7 +59,29 @@ pub fn skill_usable(skill: &Skill) -> bool {
     matches!(
         skill.r#type.to_i32(),
         SKILL_NORMAL | SKILL_TELEPORT | SKILL_ESCAPE | SKILL_SWITCH
-    ) && skill.sp_cost <= 99
+    ) && skill.sp_cost <= SKILL_COST_MAX
+}
+
+/// The highest cost a skill can have on the console, which keeps it in a
+/// byte: `skill_sp`. RPG Maker 2000's editor lets one cost 200.
+pub const SKILL_COST_MAX: i32 = u8::MAX as i32;
+
+/// The places a cost has at least: two, as a count of items.
+pub const COST_DIGITS_MIN: usize = 2;
+
+/// How many places the lists give a skill's cost: as many as the most
+/// expensive of `skills` takes, the ones the game's actors can have. **It is
+/// one number for the whole cartridge**, which the converter works out once,
+/// and every place that writes a cost takes its columns from it: the
+/// battle's list —[`crate::screen::list_columns`]—, the skills screen's and
+/// the actor choice's. Until 2026-12-22 they were always two, and a skill of
+/// 100 SP or more was left out of the cartridge.
+pub fn cost_digits<'a>(skills: impl IntoIterator<Item = &'a Skill>) -> usize {
+    skills
+        .into_iter()
+        .filter(|s| skill_usable(s))
+        .map(|s| s.sp_cost.to_string().len())
+        .fold(COST_DIGITS_MIN, usize::max)
 }
 
 /// Whether the battle lets it be chosen at all, whoever uses it and with

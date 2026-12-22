@@ -1685,6 +1685,16 @@
               ]
             },
             {
+              "code": "ChangeSkills",
+              "parameters": [
+                1,
+                8,
+                0,
+                0,
+                74
+              ]
+            },
+            {
               "code": "EnemyEncounter",
               "string": "",
               "parameters": [
