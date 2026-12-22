@@ -243,13 +243,20 @@ def test_with_another_builds_msu_the_effects_come_from_the_rom(tmp_path, core):
                                                    recordings["other"])
     assert new_other == new_empty
     # From the first sample that sounds: bsnes powers on with garbage in
-    # the WRAM, and the frame the effect starts on moves with it.
-    empty, from_other = (a[numpy.flatnonzero(a)[0]:] for a in (empty,
-                                                                from_other))
+    # the WRAM, and the frame the effect starts on moves with it. The voice
+    # does too, by less than a sample or two of the recording, and then the
+    # core's resampling gives other values for the same sound. So what is
+    # asked is not the same samples but the same sound no further away than
+    # **the recording is from itself one sample later**, the finest step it
+    # can tell; another effect's samples are not that near.
+    empty, from_other = _sounding(empty), _sounding(from_other)
+    step = numpy.abs(numpy.diff(empty)).max()
     n = min(len(empty), len(from_other))
-    assert numpy.array_equal(from_other[:n], empty[:n]), (
+    apart = numpy.abs(from_other[:n] - empty[:n]).max()
+    assert apart <= step, (
         "with another build's .msu Attack1 does not sound as with an empty "
-        "one: the ROM uploaded something from there")
+        "one, %d away where a sample of delay is %d: the ROM uploaded "
+        "something from there" % (apart, step))
     cartridge_bytes = _rom(sess)
     row = (in_the_rom(sess.symbol("sound_table"))
            + 7 * _sounds(sess).index(QUALITY))
