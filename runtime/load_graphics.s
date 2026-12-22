@@ -232,6 +232,9 @@ no_palette:
     rts
 .endproc
 
+;
+; The address it leaves is the object in front of all, with the bit that says
+; so in its high byte: the PPU's priority rotation, `rain_oam`'s.
 .proc push_oam
 .a8
 .i16
@@ -249,6 +252,12 @@ no_palette:
     sta BBAD0                   ; destination: OAMDATA
     lda #$01
     sta MDMAEN
+    lda f:OAM_FIRST
+    beq from_zero               ; what the DMA's own zero says already
+    sta OAMADDL
+    lda #$80
+    sta OAMADDL + 1
+from_zero:
     rts
 .endproc
 

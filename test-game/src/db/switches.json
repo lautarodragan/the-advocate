@@ -51,5 +51,7 @@
   {"id": 2905, "name": "Whistle is blown"},
   {"id": 2906, "name": "Dojo is done"},
   {"id": 2910, "name": "Marker is relieved"},
-  {"id": 2930, "name": "Wicket is open"}
+  {"id": 2930, "name": "Wicket is open"},
+  {"id": 3060, "name": "Pen is wet"},
+  {"id": 3061, "name": "Pen is timed"}
 ]

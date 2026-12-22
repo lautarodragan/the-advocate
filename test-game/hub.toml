@@ -650,6 +650,10 @@ to = [641, 10, 7, 1]
 [[guide.map]]
 label = "Wicket"
 to = [660, 10, 4, 3]
+# Between the two fences, where it starts to rain.
+[[guide.map]]
+label = "Pen"
+to = [720, 10, 7, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

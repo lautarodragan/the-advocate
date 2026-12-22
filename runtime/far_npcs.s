@@ -190,9 +190,13 @@ go_back:
 ; loop that was in bank 0 took fifteen lines of every frame, on every map: a
 ; quarter of what the race had to spare. This way it is about four. See
 ; tasks/race-2-at-60-frames.md.
+;
+; And object 0 is in front again: who hides them all starts from it.
 .proc oam_hide
 .a8
 .i16
+    lda #0
+    sta f:OAM_FIRST
     ldx #$0000
 big:
     lda #248

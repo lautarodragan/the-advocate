@@ -1,0 +1,457 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Fence",
+      "x": 4,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Fence",
+      "x": 5,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Fence",
+      "x": 6,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Fence",
+      "x": 7,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Fence",
+      "x": 8,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Fence",
+      "x": 9,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Fence",
+      "x": 10,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Fence",
+      "x": 11,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Fence",
+      "x": 12,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Fence",
+      "x": 13,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Fence",
+      "x": 14,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Fence",
+      "x": 15,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Fence",
+      "x": 4,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Fence",
+      "x": 5,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "Fence",
+      "x": 6,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "Fence",
+      "x": 7,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "Fence",
+      "x": 8,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "Fence",
+      "x": 9,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "name": "Fence",
+      "x": 10,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "name": "Fence",
+      "x": 11,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "name": "Fence",
+      "x": 12,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "name": "Fence",
+      "x": 13,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "name": "Fence",
+      "x": 14,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "name": "Fence",
+      "x": 15,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 25,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "name": "Rainmaker",
+      "x": 1,
+      "y": 1,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "trigger": "auto_start",
+          "event_commands": [
+            {
+              "code": "WeatherEffects",
+              "parameters": [
+                1,
+                2
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                3060,
+                3060,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "trigger": "parallel",
+          "move_type": "stationary",
+          "event_commands": [
+            {
+              "code": "Wait",
+              "parameters": [
+                30
+              ]
+            },
+            {
+              "code": "TimerOperation",
+              "parameters": [
+                0,
+                0,
+                600,
+                0,
+                0
+              ]
+            },
+            {
+              "code": "TimerOperation",
+              "parameters": [
+                1,
+                0,
+                0,
+                1,
+                0
+              ]
+            },
+            {
+              "code": "ControlSwitches",
+              "parameters": [
+                0,
+                3061,
+                3061,
+                0
+              ]
+            }
+          ],
+          "condition": {
+            "flags": {
+              "switch_a": true
+            },
+            "switch_a_id": 3060
+          }
+        },
+        {
+          "id": 3,
+          "move_type": "stationary",
+          "event_commands": [],
+          "condition": {
+            "flags": {
+              "switch_a": true
+            },
+            "switch_a_id": 3061
+          }
+        }
+      ]
+    }
+  ]
+}

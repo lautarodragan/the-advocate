@@ -60,6 +60,12 @@ no_arrow:
     jsr anim_drawing_oam        ; and the battle animation behind the picture:
                                 ; `Priority_BattleAnimation` is 110 against
                                 ; `Priority_PictureOld`'s 120
+    rep #$20
+.a16
+    lda oam_slot                ; whether anything stays in front of the rain:
+    sta f:OAM_FRONT             ; see `rain_oam`
+    sep #$20
+.a8
 
 walk:
     ; Each row, with X on it. `place_hero`, `place_npc` and `posed_row`
@@ -159,7 +165,8 @@ close:
     bpl no_claim
     jsl f:cache_claim           ; who waits next pass: see cache_slots.s
 no_claim:
-    jsr rain_oam                ; the drops, at the very end
+    jsr rain_oam                ; the drops, in what is left of the OAM, and
+                                ; in front: see there
 .ifdef sand_table
     jsl f:sand_oam              ; and the sandstorm's grains after them
 .endif
@@ -1314,6 +1321,12 @@ no_step:
 .pushseg
 .segment "FARBSS"
 oam_step: .res 1                ; nonzero: the objects go a step up
+; Twice the object the PPU takes for the first, the one in front of all: a word
+; address, for `push_oam`. Zero but while it rains: see `rain_oam`.
+OAM_FIRST: .res 1
+; How many objects go in front of every character and of the rain: the timer's,
+; the message arrow's, the counter's, the pictures', the battle animation's.
+OAM_FRONT: .res 2
 .popseg
 
 ; Puts A's two low bits on top of `high_acc` and shifts it. After four
