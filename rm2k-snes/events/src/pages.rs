@@ -508,15 +508,17 @@ impl MapEvents {
         self.shared.known
     }
 
-    /// Each event's RM2k id, by its index in the ROM's table; None on a map
-    /// the compiler does not know.
+    /// Each event's RM2k id, by its index in the ROM's table, or 0, nobody,
+    /// for the ones the cartridge added —the test pages' and the copies' of
+    /// the common events, [`crate::COPY_EVENT`]—; None on a map the compiler
+    /// does not know.
     pub fn ids(&self) -> Option<Vec<i32>> {
         if !self.shared.known {
             return None;
         }
         let mut ids = vec![0; self.shared.indices.len()];
         for (&id, &k) in &self.shared.indices {
-            ids[k] = id;
+            ids[k] = id.max(0);
         }
         Some(ids)
     }

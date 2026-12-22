@@ -2610,8 +2610,11 @@ fn compile_call_by(ctx: &mut Ctx, cmd: &Command, me: &MapEvents) -> Step<Vec<u8>
         return skipped("is after a jump, on a map that is not known");
     };
     let mut runs: Vec<(i32, usize, usize)> = Vec::new();
-    for (index, id) in ids.into_iter().enumerate() {
+    // The cartridge's own events, 0 in the list, are nobody a variable names.
+    for (index, id) in ids.into_iter().enumerate().filter(|&(_, id)| id > 0) {
         match runs.last_mut() {
+            // Ids one after the other whose indices are too: only the test
+            // pages' event, first, and the copies', last, are left out.
             Some((first, _, n)) if *first + *n as i32 == id => *n += 1,
             _ => runs.push((id, index, 1)),
         }
@@ -12535,6 +12538,137 @@ mod tests {
         for nowhere in [Some(me.pasting()), Some(me.after_jump(None)), None] {
             assert_eq!(code(nowhere), (vec![OP_DONE], 1));
         }
+    }
+
+    /// The event with the copies of the common events is nobody a command
+    /// names: on a map with it, whatever names an event of the map by number
+    /// compiles, and loses, what it does on the map without it. Frozen
+    /// World's map 76 calls event 15 and has fourteen, and until 2026-12-21
+    /// the copy took the id after the highest, so the call ran it. By a
+    /// variable it cannot be reached either: `OP_CALL_BY` does not carry it,
+    /// nor the test pages' event, 0, and `StoreEventID` stores 0 for it.
+    #[test]
+    fn a_copy_of_the_common_events_answers_to_no_number() {
+        let page = |trigger: i32, commands: Vec<Command>| crate::game::Page {
+            trigger,
+            commands,
+            ..page_with(0, vec![])
+        };
+        let mut game = Game::default();
+        game.common_events.insert(
+            15,
+            crate::game::CommonEvent {
+                trigger: TRIGGER_AUTOSTART,
+                switch_flag: true,
+                switch_id: 220,
+                commands: vec![cmd(CONTROL_SWITCHES, &[0, 7, 7, 0], "")],
+            },
+        );
+        game.animations.insert(
+            1,
+            crate::game::Animation {
+                timings: vec![],
+                frames: 2,
+                scope: 0,
+            },
+        );
+        let indices = Indices {
+            variables: BTreeMap::from([(1, 0), (2, 1)]),
+            ..Default::default()
+        };
+        let own = map_of(
+            5,
+            vec![
+                (1, vec![page(TRIGGER_ACTION, vec![])]),
+                (3, vec![page(TRIGGER_ACTION, vec![])]),
+            ],
+        );
+        let with = |tested: bool| {
+            let request = crate::Request {
+                common_pages: vec![15],
+                common_page_maps: [5].into_iter().collect(),
+                test_event_map: tested.then_some(5),
+                ..Default::default()
+            };
+            crate::with_test_event(own.clone(), &request, &game)
+        };
+        let copied = with(false);
+        assert_eq!(copied.events.len(), 3);
+        assert_eq!(copied.events[2].pages.len(), 1);
+
+        let code = |map: &crate::game::Map, named: &[Command]| {
+            let sound = SoundSettings::default();
+            let mut ctx = Ctx {
+                game: &game,
+                indices: &indices,
+                sound: &sound,
+                map_index: &|_| Some(1),
+                messages: None,
+                songs: None,
+                graphics: None,
+                pictures: None,
+                troops: None,
+                commons: None,
+                shared: None,
+                losses: Losses::default(),
+                face: None,
+                landings: None,
+                jump: None,
+                decision_key: DecisionKey::Unknown,
+            };
+            let me = MapEvents::new(map, None).for_event(1);
+            let code = compile_page(&mut ctx, named, Some(me), 0, 0).unwrap();
+            let losses: Vec<_> = ctx
+                .losses
+                .take()
+                .into_iter()
+                .map(|l| (l.kind, l.text))
+                .collect();
+            (code, losses)
+        };
+        for who in 0..=300 {
+            let facing = COND_FACING as i32;
+            for named in [
+                vec![cmd(CALL_EVENT, &[1, who, 1], "")],
+                vec![cmd(MOVE_EVENT, &[who, 8, 0, 0, 2], "")],
+                vec![cmd(CHANGE_EVENT_LOCATION, &[who, 0, 15, 5], "")],
+                vec![cmd(CHANGE_EVENT_LOCATION, &[who, 1, 1, 2], "")],
+                vec![cmd(TRADE_EVENT_LOCATIONS, &[1, who], "")],
+                vec![cmd(TRADE_EVENT_LOCATIONS, &[who, 1], "")],
+                vec![cmd(FLASH_SPRITE, &[who, 31, 0, 0, 31, 10, 1], "")],
+                vec![cmd(SHOW_BATTLE_ANIMATION, &[1, who, 0, 0], "")],
+                vec![cmd(CONTROL_VARS, &[0, 1, 1, 0, 6, who, 1], "")],
+                vec![
+                    cmd(COND_BRANCH, &[facing, who, 2, 0, 0, 0], ""),
+                    cmd(CONTROL_SWITCHES, &[0, 7, 7, 0], ""),
+                    cmd(COND_END, &[], ""),
+                ],
+            ] {
+                assert_eq!(code(&copied, &named), code(&own, &named), "{named:?}");
+            }
+        }
+
+        // By a variable: the two events the game has and no more, at their
+        // indices, which the test pages' event puts off by one.
+        let by = [cmd(CALL_EVENT, &[2, 1, 2], "")];
+        assert_eq!(code(&copied, &by), code(&own, &by));
+        #[rustfmt::skip]
+        let called = vec![
+            OP_CALL_BY, 0, 0, 1, 0, 2,
+            1, 0, 1, 1,
+            3, 0, 2, 1,
+            OP_DONE,
+        ];
+        assert_eq!(code(&with(true), &by), (Some(called), vec![]));
+        // And whose cell it is: one word per event of the map, 0 for ours.
+        let at = [cmd(STORE_EVENT_ID, &[0, 0, 0, 1], "")];
+        #[rustfmt::skip]
+        let stored = vec![
+            OP_EVENT_AT, 0, 0, 0, 0, 0, 0, 0,
+            4, 0, 0, 1, 0, 3, 0, 0, 0,
+            OP_DONE,
+        ];
+        assert_eq!(code(&with(true), &at), (Some(stored), vec![]));
     }
 
     /// Compiles a page of event 1 of map 20 and gives the target of each
