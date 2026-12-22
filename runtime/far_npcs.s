@@ -195,8 +195,7 @@ go_back:
 .proc oam_hide
 .a8
 .i16
-    lda #0
-    sta f:OAM_FIRST
+    stz OAM_FIRST
     ldx #$0000
 big:
     lda #248

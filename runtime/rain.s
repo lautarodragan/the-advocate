@@ -447,7 +447,7 @@ ready:
     asl a                       ; below 256: they are 128
     sep #$20
 .a8
-    sta f:OAM_FIRST
+    sta OAM_FIRST
 behind:
     sep #$20
 .a8

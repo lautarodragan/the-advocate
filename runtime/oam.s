@@ -1321,12 +1321,16 @@ no_step:
 .pushseg
 .segment "FARBSS"
 oam_step: .res 1                ; nonzero: the objects go a step up
-; Twice the object the PPU takes for the first, the one in front of all: a word
-; address, for `push_oam`. Zero but while it rains: see `rain_oam`.
-OAM_FIRST: .res 1
 ; How many objects go in front of every character and of the rain: the timer's,
 ; the message arrow's, the counter's, the pictures', the battle animation's.
 OAM_FRONT: .res 2
+.popseg
+.pushseg
+.segment "BSS"
+; Twice the object the PPU takes for the first, the one in front of all: a word
+; address, for `push_oam`. Zero but while it rains: see `rain_oam`. In low RAM
+; because every vblank reads it.
+OAM_FIRST: .res 1
 .popseg
 
 ; Puts A's two low bits on top of `high_acc` and shifts it. After four

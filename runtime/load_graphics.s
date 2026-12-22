@@ -242,22 +242,21 @@ no_palette:
     stz OAMADDL + 1
     ldx #.loword(oam)
     stx A1T0L
-    lda #^oam
-    sta A1B0
+.assert ^oam = 0, error, "the shadow OAM is not in bank 0"
+    stz A1B0
     ldy #544                    ; the 512 of the big table plus the 32 small ones
     sty DAS0L
-    lda #$00
-    sta DMAP0
-    lda #$04
-    sta BBAD0                   ; destination: OAMDATA
+    ldx #$0400                  ; DMAP0 at 0, and BBAD0, the destination: OAMDATA
+    stx DMAP0
     lda #$01
     sta MDMAEN
-    lda f:OAM_FIRST
-    beq from_zero               ; what the DMA's own zero says already
+    lda OAM_FIRST               ; and what this asks the two stores above save
+    bne rotated
+    rts                         ; the DMA's own address, zero, is right already
+rotated:
     sta OAMADDL
     lda #$80
     sta OAMADDL + 1
-from_zero:
     rts
 .endproc
 
