@@ -137,9 +137,11 @@ medicine:
     rts
 .endproc
 
-; How many are left of the medicine in `item_sel`, in two digits —the tens
-; digit blank if it is zero—, next to "Owned Items". In the vblank after using
-; it, or with the screen off when opening. Without a medicine, nothing.
+; How many are left of the medicine in `item_sel`, next to "Owned Items", or
+; what the skill costs, in as many digits as the game's costs take
+; —`TARGET_COST_DIGITS`—, the ones to the left blank while they are zero.
+; In the vblank after using it, or with the screen off when opening. Without
+; a medicine, nothing.
 .proc target_count
 .a8
 .i16
@@ -174,6 +176,21 @@ item:
     lda WMDATA
 count:
     ldx #0
+.if ::TARGET_COST_DIGITS > 2
+    .assert ::TARGET_COST_DIGITS = 3, error, "a byte has three digits at most"
+hundred:
+    cmp #100
+    bcc hundreds
+    sbc #100
+    inx
+    bra hundred
+hundreds:
+    pha
+    txa
+    sta temp + 3
+    pla
+    ldx #0
+.endif
 ten:
     cmp #10
     bcc units
@@ -206,8 +223,22 @@ units:
     rtl
 
 two:
+.if ::TARGET_COST_DIGITS > 2
+    lda temp + 3
+    beq no_hundreds
+    clc
+    adc #('0' - ITEM_FIRST_CHAR)
+no_hundreds:
+    jsr glyph
+    lda temp + 3
+    beq no_zeros
+    lda temp                    ; after a hundred, the tens go even if zero
+    bra tens
+no_zeros:
+.endif
     lda temp
     beq target
+tens:
     clc
     adc #('0' - ITEM_FIRST_CHAR)
 target:                         ; the space is the first glyph

@@ -60,6 +60,10 @@ pub struct Game {
     /// converter asks for it, with `--text-ink`, when the cartridge's
     /// messages use one. See `message_window::inks`.
     pub text_ink: bool,
+    /// How many places a skill's cost has: the converter's, two unless a
+    /// request says more. See `cost_digits` in the battle's `rules`, which
+    /// says why it is one number.
+    pub cost_digits: usize,
     /// The database's switches and variables, by number from 1: their
     /// names, which only the debug screen shows.
     pub switch_names: Vec<String>,
@@ -122,6 +126,7 @@ impl Game {
             system_file: None,
             window_background: None,
             text_ink: false,
+            cost_digits: rm2k_snes_battle::rules::COST_DIGITS_MIN,
             switch_names: by_number(switches.into_iter().map(|s| (s.id, s.name)).collect()),
             variable_names: by_number(variables.into_iter().map(|v| (v.id, v.name)).collect()),
         })

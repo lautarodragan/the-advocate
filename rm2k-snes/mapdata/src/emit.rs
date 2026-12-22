@@ -3613,9 +3613,13 @@ impl Rest<'_> {
             "TARGET_NAME_VRAM",
             vram_cell(t.n("TARGET_NAME_ROW"), t.n("TARGET_NAME_COL")),
         );
+        t.consts(out, &["TARGET_COST_DIGITS"]);
         out.constant(
             "TARGET_COUNT_VRAM",
-            vram_cell(t.n("TARGET_COUNT_ROW"), t.n("TARGET_COUNT_COL")),
+            vram_cell(
+                t.n("TARGET_COUNT_ROW"),
+                t.n("TARGET_COUNT_END") - t.n("TARGET_COST_DIGITS"),
+            ),
         );
         out.constant("TARGET_BAR_ROW0", compact.row0);
         out.constant("TARGET_BAR_ROWS", compact.rows);
@@ -5623,7 +5627,9 @@ impl Rest<'_> {
         out.constant("BA_ITEM_POS0", pos(bs.n("BA_ITEM_ROW0"), 0));
         out.constant("BA_ITEM_ROWS", bs.n("BA_ITEM_ROWS"));
         out.constant("BA_ITEM_NAME_WIDTH", bs.n("BA_ITEM_NAME_WIDTH"));
+        out.constant("BA_ITEM_MARK_DX", bs.n("BA_ITEM_MARK_COL") * 2);
         out.constant("BA_ITEM_COUNT_DX", bs.n("BA_ITEM_COUNT_COL") * 2);
+        out.constant("BA_ITEM_COUNT_DIGITS", bs.n("BA_ITEM_COUNT_DIGITS"));
         out.constant("BA_COMMAND_USE", bs.n("BA_COMMAND_USE"));
         out.constant("BA_COMMAND_ESCAPE", bs.n("BA_COMMAND_ESCAPE"));
         out.constant("BA_COMMAND_ATTACK", bs.n("BA_COMMAND_ATTACK"));

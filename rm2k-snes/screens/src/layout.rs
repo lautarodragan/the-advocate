@@ -14,6 +14,7 @@
 //! things, how a window is drawn— comes from the game.
 
 use crate::cells::{CELL, COLS, HEIGHT, WIDTH};
+use rm2k_snes_battle::screen::list_columns;
 use rm2k_snes_text::font;
 use serde_json::{json, Map, Value};
 
@@ -465,8 +466,11 @@ pub const TARGET_NAME_ROW: usize = TARGET_HEADER_ROW;
 /// icon's two halves, both with room for them. Thirty are the window's
 /// cells past the name's column, so the strip never leaves the line.
 pub const TARGET_NAME_WIDTH: usize = COLS - 2;
-/// The count: two digits, the window's last cells before its frame.
-pub const TARGET_COUNT_COL: usize = COLS - 4;
+/// The count, or a skill's cost: its last digit goes in the window's last
+/// cell before its frame, this is the one after it.
+pub const TARGET_COUNT_END: usize = COLS - 2;
+/// The places of a count of items.
+pub const TARGET_COUNT_DIGITS: usize = 2;
 pub const TARGET_COUNT_ROW: usize = TARGET_HEADER_ROW;
 /// The term ends this far left of the count, and the name this far left of
 /// the term: the term is right-aligned to the count, so a longer one leaves
@@ -600,9 +604,9 @@ pub const SK_HP_COL: usize = 15;
 pub const SK_HP_NUM_COL: usize = 17;
 pub const SK_SP_COL: usize = 23;
 pub const SK_SP_NUM_COL: usize = 25;
-/// The list: the battle's two columns —the name cut at eleven cells, a dash
-/// and the cost in two places, see `BA_SKILL_*` in `rm2k-snes-battle`—, in
-/// eight rows that scroll. **The dash and the cost are one run**, from the
+/// The list: the battle's two columns —the name cut at its cells, a dash
+/// and the cost, `list_columns` in `rm2k-snes-battle` by the places the
+/// game's costs take—, in eight rows that scroll. **The dash and the cost are one run**, from the
 /// dash's cell: the cartridge writes the number where the dash left the
 /// pen, and the text layer continues a write that starts there in the same
 /// colour, as the battle's list does.
@@ -611,9 +615,7 @@ pub const SK_ROWS: usize = 8;
 pub const SK_COLUMNS: usize = 2;
 pub const SK_COLUMN_DX: usize = 16;
 pub const SK_NAME_DX: usize = 1;
-pub const SK_NAME_CELLS: usize = 11;
-pub const SK_DASH_DX: usize = 12;
-pub const SK_COST_DIGITS: usize = 2;
+const _: () = assert!(SK_NAME_DX as i64 == rm2k_snes_battle::screen::BA_SKILL_NAME_COL);
 /// The bar, per column: x and width, the battle's lists'. Each column's
 /// stays in its half of the screen —cells 0 to 15 and 16 to 31—, which is
 /// what lets the cartridge keep a bar as half a row of BG1's tilemap.
@@ -1089,9 +1091,14 @@ fn rects(rects: &[Rect]) -> Value {
 }
 
 /// The geometry the cartridge's emission writes, by name: numbers, lists
-/// of numbers, and texts.
-pub fn publish() -> Value {
+/// of numbers, and texts. `cost_digits` are the places a skill's cost has.
+pub fn publish(cost_digits: usize) -> Value {
     let mut m = Map::new();
+    let list = list_columns(cost_digits);
+    m.insert("SK_NAME_CELLS".to_string(), json!(list.name_cells));
+    m.insert("SK_DASH_DX".to_string(), json!(list.mark_col));
+    m.insert("SK_COST_DIGITS".to_string(), json!(list.digits));
+    m.insert("TARGET_COST_DIGITS".to_string(), json!(cost_digits));
     macro_rules! put {
         ($($name:ident),* $(,)?) => {
             $( m.insert(stringify!($name).to_string(), json!($name)); )*
@@ -1221,7 +1228,7 @@ pub fn publish() -> Value {
         TARGET_NAME_ROW,
         TARGET_NAME_WIDTH,
         TARGET_COUNT_ROW,
-        TARGET_COUNT_COL,
+        TARGET_COUNT_END,
         TARGET_CGRAM,
         TARGET_COLORS_MAX,
         TARGET_VRAM,
@@ -1321,9 +1328,6 @@ pub fn publish() -> Value {
         SK_COLUMNS,
         SK_COLUMN_DX,
         SK_NAME_DX,
-        SK_NAME_CELLS,
-        SK_DASH_DX,
-        SK_COST_DIGITS,
         SK_HALF_COLS,
         BORDER,
         END_YES,

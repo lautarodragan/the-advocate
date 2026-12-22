@@ -144,7 +144,12 @@ pub fn target_windows(game: &Game, skin: &Skin, cursor: Option<usize>) -> Result
 /// (`Window_TargetStatus`)—: its x, and the pixels it takes.
 pub fn target_term_x(game: &Game, term: &str) -> Result<(usize, usize)> {
     let width = game.font.width(&game.term(term)?);
-    let right = TARGET_COUNT_COL * CELL - TARGET_TERM_GAP;
+    let digits = if term == TARGET_TERM_COST {
+        game.cost_digits
+    } else {
+        TARGET_COUNT_DIGITS
+    };
+    let right = (TARGET_COUNT_END - digits) * CELL - TARGET_TERM_GAP;
     Ok((right.saturating_sub(width), width))
 }
 

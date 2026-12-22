@@ -195,7 +195,6 @@ pub const BA_SKILL_COLUMNS: i64 = 2;
 pub const BA_SKILL_COLUMN_DX: i64 = 16;
 /// Relative to the start of the column.
 pub const BA_SKILL_NAME_COL: i64 = 1;
-pub const BA_SKILL_NAME_WIDTH: usize = 11;
 /// **The cartridge keeps a skill's name whole**, and an enemy's: the
 /// console cuts them at their cells, in pixels, with the font's advances.
 /// What made it keep fewer was a row's record in the text layer
@@ -215,7 +214,7 @@ const TL_RECORD: usize = 56;
 // `text_layer.s`): clippy's simplification would hide both.
 #[allow(clippy::int_plus_one)]
 const _: () = assert!(
-    1 + 2 * ((3 + 3) + (3 + 1) + (3 + 2)) <= TL_RECORD - 1,
+    1 + 2 * ((3 + 3) + (3 + 1) + (3 + 3)) <= TL_RECORD - 1,
     "a row of the skill list does not fit in its record"
 );
 /// The party's line: name, state, the HP's run with "HP" copied and seven
@@ -226,19 +225,40 @@ const _: () = assert!(
     1 + (3 + 3) + (3 + 3) + (3 + 2 + 7) + (3 + 2 + 3) + (3 + 3) <= TL_RECORD - 1,
     "a line of the party and the commands does not fit in its record"
 );
-pub const BA_SKILL_DASH_COL: i64 = 12;
-/// **Two digits and not three**, which is what lets the two columns fit in
-/// the window. No cost the battle offers reaches 100: see `skill_usable`.
-pub const BA_SKILL_COST_COL: i64 = 13;
-pub const BA_SKILL_COST_DIGITS: i64 = 2;
+/// The cell after the number that ends each column of a list, the last one
+/// of its half of the window.
+pub const BA_LIST_NUMBER_END: i64 = 15;
+
+/// Where a column of a list of two puts what follows the name, relative to
+/// its start, for a number of `digits` places: the number ends at
+/// [`BA_LIST_NUMBER_END`], the mark —a skill's dash, an item's colon— goes
+/// in the cell before it, and the name has the cells that are left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ListColumns {
+    pub digits: usize,
+    pub name_cells: usize,
+    pub mark_col: i64,
+    pub number_col: i64,
+}
+
+pub const fn list_columns(digits: usize) -> ListColumns {
+    let number_col = BA_LIST_NUMBER_END - digits as i64;
+    let mark_col = number_col - 1;
+    ListColumns {
+        digits,
+        name_cells: (mark_col - BA_SKILL_NAME_COL) as usize,
+        mark_col,
+        number_col,
+    }
+}
 
 /// The item list, the skill list's twin —`Potion  : 99`—: the same two
 /// columns and five rows, the colon where the dash goes and the count where
 /// the cost.
 pub const BA_ITEM_ROW0: i64 = BA_BAND_ROW0;
 pub const BA_ITEM_ROWS: i64 = BA_BAND_LINES;
-pub const BA_ITEM_NAME_WIDTH: usize = BA_SKILL_NAME_WIDTH;
-pub const BA_ITEM_COUNT_COL: i64 = BA_SKILL_COST_COL;
+/// The item list's columns: a count is 99 at most, whatever a skill costs.
+pub const BA_ITEM_COLUMNS: ListColumns = list_columns(2);
 
 /// How many lines the victory term may take: the first page is the term
 /// and the experience, in the window's four.
@@ -477,7 +497,8 @@ pub const COMMAND_SKILL: i64 = 4;
 
 /// The geometry, by the names the caller emits it with, and the battle's
 /// constants the console reads as equates.
-pub fn layout() -> Value {
+pub fn layout(cost_digits: usize) -> Value {
+    let skills = list_columns(cost_digits);
     let mut out = Map::new();
     for (name, value) in [
         ("BA_BAND_ROW0", BA_BAND_ROW0),
@@ -520,14 +541,16 @@ pub fn layout() -> Value {
         ("BA_SKILL_COLUMNS", BA_SKILL_COLUMNS),
         ("BA_SKILL_COLUMN_DX", BA_SKILL_COLUMN_DX),
         ("BA_SKILL_NAME_COL", BA_SKILL_NAME_COL),
-        ("BA_SKILL_NAME_WIDTH", BA_SKILL_NAME_WIDTH as i64),
-        ("BA_SKILL_DASH_COL", BA_SKILL_DASH_COL),
-        ("BA_SKILL_COST_COL", BA_SKILL_COST_COL),
-        ("BA_SKILL_COST_DIGITS", BA_SKILL_COST_DIGITS),
+        ("BA_SKILL_NAME_WIDTH", skills.name_cells as i64),
+        ("BA_SKILL_DASH_COL", skills.mark_col),
+        ("BA_SKILL_COST_COL", skills.number_col),
+        ("BA_SKILL_COST_DIGITS", skills.digits as i64),
         ("BA_ITEM_ROW0", BA_ITEM_ROW0),
         ("BA_ITEM_ROWS", BA_ITEM_ROWS),
-        ("BA_ITEM_NAME_WIDTH", BA_ITEM_NAME_WIDTH as i64),
-        ("BA_ITEM_COUNT_COL", BA_ITEM_COUNT_COL),
+        ("BA_ITEM_NAME_WIDTH", BA_ITEM_COLUMNS.name_cells as i64),
+        ("BA_ITEM_MARK_COL", BA_ITEM_COLUMNS.mark_col),
+        ("BA_ITEM_COUNT_COL", BA_ITEM_COLUMNS.number_col),
+        ("BA_ITEM_COUNT_DIGITS", BA_ITEM_COLUMNS.digits as i64),
         ("BA_PAGE_MSG_ROW0", BA_PAGE_MSG_ROW0),
         ("BA_PAGE_MSG_COL", BA_PAGE_MSG_COL),
         ("BA_PAGE_MSG_WIDTH", BA_PAGE_MSG_WIDTH as i64),

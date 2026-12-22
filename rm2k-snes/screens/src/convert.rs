@@ -1228,7 +1228,7 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
             carried: game.term(TI_TERM_CARRIED)?,
             currency: game.term("gold")?,
         },
-        layout: layout::publish(),
+        layout: layout::publish(game.cost_digits),
         says,
         losses,
     })

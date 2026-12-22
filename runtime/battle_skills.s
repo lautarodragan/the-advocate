@@ -1647,7 +1647,7 @@ column_zero:
 .a16
     lda BA_S5
     clc
-    adc #BA_SKILL_DASH_DX
+    adc #BA_ITEM_MARK_DX
     jsr ba_go
     sep #$20
 .a8
@@ -1675,7 +1675,7 @@ column_zero:
     sta comp_dup
     sep #$20
 .a8
-    lda #2
+    lda #BA_ITEM_COUNT_DIGITS
     sta comp_dup + 2
     lda BA_S2
     sta temp + 1
