@@ -47,9 +47,8 @@ The keys of a table come back in the order the file writes them.
 
 ## Where the machine keeps things: `environment`
 
-The original game, the RTP, the SoundFont, the replacements for the MSU-1
-tracks, the cache, the test cartridges and where builds are delivered belong
-to the machine and not to the project. **They arrive by flags**
+The original game, the RTP, the SoundFont, the cache, the test cartridges
+and where builds are delivered belong to the machine and not to the project. **They arrive by flags**
 —`--game-dir`, `--rtp-dir`, `--soundfont`…—, never by environment variables:
 
 * `environment::arguments(&["game_dir", "cache"])` gives the flags to add to
