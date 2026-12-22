@@ -9,9 +9,8 @@
 //! third place to keep in mind.
 //!
 //! **Music and sounds stay in the game**, and the build reads them from
-//! there: no port has changed one, they weigh several times what the
-//! images do —tens of megabytes in a game—, and the MSU-1 tracks have
-//! their own way of replacing a song, `--replacements`.
+//! there: no port has changed one, and they weigh several times what the
+//! images do —tens of megabytes in a game—.
 //!
 //! **Nobody looks an image up here.** The lookups are three functions in
 //! three crates and a few paths joined by hand —see `game_files` in

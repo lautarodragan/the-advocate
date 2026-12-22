@@ -447,6 +447,16 @@ impl Request {
 /// a `CallEvent` of its event 15.
 pub const COPY_EVENT: i32 = -1;
 
+/// The cell it stands on: **off the map**, where nobody is. The console
+/// looks an event up by its cell for `StoreEventID`, the action key, a step
+/// and a touch, over every event of the map, the last one first: on a cell
+/// of the map the copy would hide the game's event there from the first of
+/// them, as at (0, 0) until 2026-12-21. Only its cell is compared: it has no
+/// graphic, so nothing is placed from it, and no route or variable names it
+/// —not even "this event" in its own pages, see [`pages::MapEvents::for_event`]—.
+/// Not (-1, -1), the cell a diagonal step off the corner asks about.
+pub const COPY_CELL: (i32, i32) = (-2, -2);
+
 /// The map with the events the cartridge adds to it, if any.
 ///
 /// **The map the test pages boot in** gets one without pages at index 0: it
@@ -455,7 +465,8 @@ pub const COPY_EVENT: i32 = -1;
 /// run before the game's. The caller puts the test pages on it.
 ///
 /// **A map of `common_page_maps`** gets one **last**, with an id no command
-/// names —see [`COPY_EVENT`]—, whose pages are the automatic common
+/// names —see [`COPY_EVENT`]— and off the map —[`COPY_CELL`]—, whose pages
+/// are the automatic common
 /// events of `common_pages`, each an automatic page on the common event's
 /// switch: last, so no event of the game changes its index. RM2k runs an automatic common event on whatever map, and
 /// the cartridge already does, from the shared body —see [`commons`]—; but a
@@ -486,8 +497,8 @@ fn with_test_event(mut map: Map, request: &Request, game: &Game) -> Map {
     if request.common_page_maps.contains(&map.id) {
         map.events.push(Event {
             id: COPY_EVENT,
-            x: 0,
-            y: 0,
+            x: COPY_CELL.0,
+            y: COPY_CELL.1,
             pages: common_pages(game, &request.common_pages),
             starting: None,
         });
@@ -1511,6 +1522,8 @@ mod common_page_tests {
         assert_eq!(three.events.len(), 2);
         assert_eq!((three.events[0].id, three.events[1].id), (1, COPY_EVENT));
         assert_eq!(copy_event(&three, &request), Some(COPY_EVENT));
+        assert_eq!((three.events[1].x, three.events[1].y), COPY_CELL);
+        assert!(COPY_CELL.0 < 0 && COPY_CELL.1 < 0, "off every map");
         let switches: Vec<Option<i32>> = three.events[1]
             .pages
             .iter()

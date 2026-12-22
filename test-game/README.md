@@ -235,7 +235,8 @@ a gate of twelve events drawn with the ChipSet's tiles, a lintel over a fence,
 that its keeper slides open for the hero to walk into: each is up to four 8x8
 objects; and the pen, two fences of such events under a heavy rain, which are
 more objects than the console has, and where a clock starts after a while. And
-`nobody`, a
+the orchard and the bazaar, whose signs show boxes in colours without a window
+over crowns and over roofs, in a cartridge of their own. And `nobody`, a
 cartridge of the clearing alone that starts led by Nobody: a map where nobody is
 drawn.
 And the vigil, the mill's bare field, where a bell brings six mourners and
@@ -345,7 +346,9 @@ pest again, and an understudy whose song fills the ARAM beside it.
                         `no-speed-keys` without L and R, `test-msu`
                         with everything in the `.msu` and `test-msu-rom`,
                         its twin, `no-ink` with the reading room alone,
-                        whose boxes type no colour, `plain-window` with it
+                        whose boxes type no colour, `coloured-over-layer`
+                        with the orchard and the bazaar, whose boxes do
+                        and keep the layer above, `plain-window` with it
                         drawn with `Dusk`, a window over one colour, and
                         the outfitter's, whose shop has room for its
                         party, `debug` with the debug screen on START,

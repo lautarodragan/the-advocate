@@ -12671,6 +12671,74 @@ mod tests {
         assert_eq!(code(&with(true), &at), (Some(stored), vec![]));
     }
 
+    /// In a copy of a common event, "this event" is nobody, as in RM2k's
+    /// frame of an automatic common event: its cell is 0, wherever the copy
+    /// stands, and moving, flashing or erasing it does nothing. Until
+    /// 2026-12-21 it was the copy, and `EraseEvent` took it off the map.
+    #[test]
+    fn this_event_is_nobody_in_a_copy_of_the_common_events() {
+        let mut game = Game::default();
+        game.common_events.insert(
+            15,
+            crate::game::CommonEvent {
+                trigger: TRIGGER_AUTOSTART,
+                switch_flag: true,
+                switch_id: 220,
+                commands: vec![cmd(CONTROL_SWITCHES, &[0, 7, 7, 0], "")],
+            },
+        );
+        let request = crate::Request {
+            common_pages: vec![15],
+            common_page_maps: [5].into_iter().collect(),
+            ..Default::default()
+        };
+        let map = crate::with_test_event(map_of(5, vec![(1, vec![])]), &request, &game);
+        let indices = Indices {
+            variables: BTreeMap::from([(1, 0)]),
+            ..Default::default()
+        };
+        let sound = SoundSettings::default();
+        let code = |c: Command| {
+            let mut ctx = Ctx {
+                game: &game,
+                indices: &indices,
+                sound: &sound,
+                map_index: &|_| Some(1),
+                messages: None,
+                songs: None,
+                graphics: None,
+                pictures: None,
+                troops: None,
+                commons: None,
+                shared: None,
+                losses: Losses::default(),
+                face: None,
+                landings: None,
+                jump: None,
+                decision_key: DecisionKey::Unknown,
+            };
+            let me = MapEvents::new(&map, None).for_event(crate::COPY_EVENT);
+            compile_page(&mut ctx, &[c], Some(me), 0, 0).unwrap()
+        };
+        const ME: i32 = ROUTE_THIS_EVENT as i32;
+        let nothing = Some(vec![OP_DONE]);
+        for c in [
+            cmd(MOVE_EVENT, &[ME, 8, 0, 0, 2], ""),
+            cmd(CHANGE_EVENT_LOCATION, &[ME, 0, 15, 5], ""),
+            cmd(FLASH_SPRITE, &[ME, 31, 0, 0, 31, 10, 0], ""),
+            cmd(ERASE_EVENT, &[], ""),
+        ] {
+            assert_eq!(code(c.clone()), nothing, "{c:?}");
+        }
+        // The two halves of its cell, and its map: the same constant, 0.
+        let zero = code(cmd(CONTROL_VARS, &[0, 1, 1, 0, 6, ME, 0], ""));
+        assert!(zero.is_some());
+        for half in [1, 2] {
+            let cell = cmd(CONTROL_VARS, &[0, 1, 1, 0, 6, ME, half], "");
+            assert_eq!(code(cell), zero, "{half}");
+        }
+    }
+
     /// Compiles a page of event 1 of map 20 and gives the target of each
     /// `ChangeEventLocation` to (7, 8) it was left with, or none if it does
     /// not compile, and what the log says. Map 20 has events 1, 33 and 2,
