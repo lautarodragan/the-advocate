@@ -68,6 +68,7 @@ pub const FADE_OUT_BGM: i32 = 11520;
 pub const MEMORIZE_BGM: i32 = 11530;
 pub const PLAY_MEMORIZED_BGM: i32 = 11540;
 pub const PLAY_SOUND: i32 = 11550;
+pub const PLAY_MOVIE: i32 = 11560;
 pub const KEY_INPUT_PROC: i32 = 11610;
 pub const CHANGE_MAP_TILESET: i32 = 11710;
 pub const CHANGE_PBG: i32 = 11720;
@@ -251,6 +252,7 @@ mod tests {
             (MEMORIZE_BGM, C::MemorizeBGM),
             (PLAY_MEMORIZED_BGM, C::PlayMemorizedBGM),
             (PLAY_SOUND, C::PlaySound),
+            (PLAY_MOVIE, C::PlayMovie),
             (KEY_INPUT_PROC, C::KeyInputProc),
             (CHANGE_MAP_TILESET, C::ChangeMapTileset),
             (CHANGE_PBG, C::ChangePBG),
