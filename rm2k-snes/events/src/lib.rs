@@ -435,6 +435,18 @@ impl Request {
     }
 }
 
+/// The id of the event with the copies of the automatic common events: see
+/// [`with_test_event`], and `common_pages.rs` in rm2k-snes-convert, which
+/// adds the same one. RM2k numbers a map's events from 1, so no command of
+/// the game names it, and one that names an event the map does not have
+/// goes on finding nobody. **It never reaches the console**, which knows
+/// its events by index: what a variable names, it looks up among the
+/// numbers from 1 that `CallEvent`'s and `StoreEventID`'s bytecode carries
+/// —see [`pages::MapEvents::ids`]—. Until 2026-12-21 it was the one after
+/// the map's highest, and Frozen World's map 76, with fourteen events, has
+/// a `CallEvent` of its event 15.
+pub const COPY_EVENT: i32 = -1;
+
 /// The map with the events the cartridge adds to it, if any.
 ///
 /// **The map the test pages boot in** gets one without pages at index 0: it
@@ -442,8 +454,8 @@ impl Request {
 /// same, and the console walks the events from the lowest, so its pages
 /// run before the game's. The caller puts the test pages on it.
 ///
-/// **A map of `common_page_maps`** gets one **last**, with the id after the
-/// highest —see [`copy_event`]—, whose pages are the automatic common
+/// **A map of `common_page_maps`** gets one **last**, with an id no command
+/// names —see [`COPY_EVENT`]—, whose pages are the automatic common
 /// events of `common_pages`, each an automatic page on the common event's
 /// switch: last, so no event of the game changes its index. RM2k runs an automatic common event on whatever map, and
 /// the cartridge already does, from the shared body —see [`commons`]—; but a
@@ -472,9 +484,8 @@ fn with_test_event(mut map: Map, request: &Request, game: &Game) -> Map {
         );
     }
     if request.common_page_maps.contains(&map.id) {
-        let id = map.events.iter().map(|e| e.id).max().unwrap_or(0) + 1;
         map.events.push(Event {
-            id,
+            id: COPY_EVENT,
             x: 0,
             y: 0,
             pages: common_pages(game, &request.common_pages),
@@ -485,13 +496,12 @@ fn with_test_event(mut map: Map, request: &Request, game: &Game) -> Map {
 }
 
 /// The id of the event with the copies of the common events, on a map
-/// [`with_test_event`] gave one: the last.
+/// [`with_test_event`] gave one.
 fn copy_event(map: &Map, request: &Request) -> Option<i32> {
     request
         .common_page_maps
         .contains(&map.id)
-        .then(|| map.events.last().map(|e| e.id))
-        .flatten()
+        .then_some(COPY_EVENT)
 }
 
 /// The automatic common events `numbers` as pages of a map's event: see
@@ -1499,8 +1509,8 @@ mod common_page_tests {
         };
         let three = with_test_event(map(3), &request, &game);
         assert_eq!(three.events.len(), 2);
-        assert_eq!((three.events[0].id, three.events[1].id), (1, 2));
-        assert_eq!(copy_event(&three, &request), Some(2));
+        assert_eq!((three.events[0].id, three.events[1].id), (1, COPY_EVENT));
+        assert_eq!(copy_event(&three, &request), Some(COPY_EVENT));
         let switches: Vec<Option<i32>> = three.events[1]
             .pages
             .iter()
@@ -1515,7 +1525,7 @@ mod common_page_tests {
         let ids: Vec<i32> = four.events.iter().map(|e| e.id).collect();
         assert_eq!(
             ids,
-            [0, 1, 2],
+            [0, 1, COPY_EVENT],
             "the test pages' event first, the copies' last"
         );
         assert!(four.events[0].pages.is_empty());
