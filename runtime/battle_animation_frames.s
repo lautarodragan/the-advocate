@@ -55,6 +55,9 @@ erase:
     sep #$20
 .a8
     sta f:ANIMB_PREV + 2        ; A is zero: no frame built
+    sta f:BIG_SET               ; nor what a big picture put in place: whoever
+                                ; loads the map's VRAM again calls this, and
+                                ; the rest pay a longer load
     plp
     rtl
 .endproc

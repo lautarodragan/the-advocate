@@ -19,7 +19,7 @@ use crate::pictures::{self, Big, ForMap};
 use crate::settings::Settings;
 use crate::stage;
 use crate::stages::{self, WALLY_MAP};
-use rm2k_project::log::Log;
+use crate::threads;
 use rm2k_project::outln;
 use rm2k_snes_events::answer::{Landed, OwnRoute, Page, Scan};
 use rm2k_snes_events::codes::{FLASH_SPRITE, MOVE_EVENT, TILE_SUBSTITUTION};
@@ -329,11 +329,7 @@ pub struct Prepared {
 /// A map [`prepare`]d on a thread of its own, but for whether it shows a
 /// battle animation, which the conversion's [`Animations`] answers: see
 /// [`prepare_all`].
-pub struct Preparing {
-    /// What its preparation said, to say in the conversion's log in order.
-    said: Log,
-    done: std::thread::Result<Result<Pending>>,
-}
+pub struct Preparing(threads::Done<Result<Pending>>);
 
 /// What [`prepare`] answers: all of it but the animations.
 struct Pending {
@@ -353,19 +349,7 @@ impl Preparing {
     /// asked for, so the order says which call converts which, and that is
     /// a key of the cache.
     pub fn finish(self, game: &Game, animations: &mut Animations) -> Result<Prepared> {
-        rm2k_project::log::out(format_args!(
-            "{}",
-            String::from_utf8_lossy(&self.said.out())
-        ));
-        rm2k_project::log::err(format_args!(
-            "{}",
-            String::from_utf8_lossy(&self.said.err())
-        ));
-        // A panic said its message into `said`, from the hook: see
-        // `rm2k_project::log::panics_into_logs`.
-        let pending = self
-            .done
-            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
+        let pending = self.0.said()?;
         let shows = animations.map_shows_animation(game, &pending.animations)?;
         let mut prepared = pending.rest?;
         prepared.request.battle_animation = shows;
@@ -380,36 +364,9 @@ impl Preparing {
 /// Dawn that was a minute on one core. A map that stops the conversion does
 /// not stop the others being prepared: what they did is only not said.
 pub fn prepare_all(c: &Cartridge, order: &[i32]) -> Vec<Preparing> {
-    let workers = std::thread::available_parallelism()
-        .map_or(1, |n| n.get())
-        .min(order.len())
-        .max(1);
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let done: Vec<std::sync::Mutex<Option<Preparing>>> =
-        order.iter().map(|_| std::sync::Mutex::new(None)).collect();
-    // Each worker prepares for this conversion: its cache, its count of
-    // calls; but each map says its lines into a log of its own.
-    let carried = stage::carried();
-    std::thread::scope(|scope| {
-        for _ in 0..workers {
-            scope.spawn(|| loop {
-                let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                if k >= order.len() {
-                    break;
-                }
-                let said = Log::new();
-                let prepared = carried.saying_into(said.clone()).within(|| {
-                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| prepare(c, order[k])))
-                });
-                *done[k].lock().unwrap() = Some(Preparing {
-                    said,
-                    done: prepared,
-                });
-            });
-        }
-    });
-    done.into_iter()
-        .map(|d| d.into_inner().unwrap().unwrap())
+    threads::each(order.len(), |k| prepare(c, order[k]))
+        .into_iter()
+        .map(Preparing)
         .collect()
 }
 

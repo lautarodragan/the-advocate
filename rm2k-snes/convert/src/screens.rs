@@ -203,6 +203,8 @@ pub struct Menus {
     /// `debug`.
     pub maps: Vec<(i32, String)>,
     pub slot_text_last: bool,
+    /// The places a skill's cost has: `rm2k_snes_battle::rules::cost_digits`.
+    pub cost_digits: usize,
 }
 
 /// What the cartridge carries of its screens, for `members` —the actors
@@ -275,6 +277,7 @@ pub fn convert(
         // compose at run time: those go after them, and the screens write
         // both. See `letters.rs`.
         screen_letters: screen_letters.to_vec(),
+        cost_digits: menus.cost_digits,
         vram: rm2k_snes_screens::checks::Vram {
             slot_vram: vram::SLOT_VRAM as usize,
             slot_map: vram::SLOT_MAP as usize,
