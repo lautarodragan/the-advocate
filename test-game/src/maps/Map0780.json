@@ -45,12 +45,12 @@
          ]},
         {"id": 8, "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 3320, "variable_value": 7}, "character_name": "People1", "character_index": 2, "character_direction": "up", "move_type": "stationary", "layer": "same", "trigger": "action",
          "event_commands": [
-           {"code": "ShowPicture", "string": "Digit1", "parameters": [2, 0, 160, 120, 0, 100, 50, 1, 100, 100, 100, 100, 0, 0]},
+           {"code": "ShowPicture", "string": "Digit1", "parameters": [8, 0, 160, 120, 0, 100, 50, 1, 100, 100, 100, 100, 0, 0]},
            {"code": "ControlVars", "parameters": [0, 3320, 3320, 0, 0, 8, 0]}
          ]},
         {"id": 9, "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 3320, "variable_value": 8}, "character_name": "People1", "character_index": 2, "character_direction": "up", "move_type": "stationary", "layer": "same", "trigger": "action",
          "event_commands": [
-           {"code": "ErasePicture", "parameters": [2]},
+           {"code": "ErasePicture", "parameters": [8]},
            {"code": "ControlVars", "parameters": [0, 3320, 3320, 0, 0, 9, 0]}
          ]},
         {"id": 10, "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 3320, "variable_value": 9}, "character_name": "People1", "character_index": 2, "character_direction": "up", "move_type": "stationary", "layer": "same", "trigger": "action",
