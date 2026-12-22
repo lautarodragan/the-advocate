@@ -46,9 +46,9 @@ def test_the_copy_five_maps_share(core):
 def test_a_call_to_an_event_the_map_does_not_have_is_not_the_copy(core):
     """`postcard-not-called`: the map's only event is number 1, and its page
     calls event 2, by its number and by a variable, and asks which event
-    stands at (0, 0), where the converter puts the copy. RM2k skips the
-    calls and stores 0; until 2026-12-21 the copy was event 2, and each call
-    showed the Postcard."""
+    stands at (0, 0), its own cell. RM2k skips the calls and stores 1; until
+    2026-12-21 the copy was event 2, and each call showed the Postcard, and
+    it stood at (0, 0) too, last, so the answer was the copy's."""
     sess = arrived(core, "postcard-not-called", CARD_RACK)
     shown = 0
     for _ in range(40):
@@ -58,6 +58,6 @@ def test_a_call_to_an_event_the_map_does_not_have_is_not_the_copy(core):
         sess.advance()
     assert sess.variable(GOT_TO) == 3, "the page did not get past its calls"
     assert shown == 0, "a call to nobody ran something"
-    assert sess.variable(STORED) == 0, "the copy is somebody"
+    assert sess.variable(STORED) == 1, "the copy stands on the map"
     sess.until("control back", sess.has_control, 60)
     assert not sess.switch(POSTCARD)
