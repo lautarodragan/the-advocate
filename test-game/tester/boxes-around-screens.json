@@ -1,0 +1,32 @@
+{
+  "event_commands": [
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 7]},
+    {"code": "ShowMessage", "string": ""},
+    {"code": "ShowMessage", "string": "MMMMMMMMMMMM a battle"},
+    {"code": "ShowMessage_2", "string": "MMMMMMMMMMMM of one blow,"},
+    {"code": "ShowMessage_2", "string": "MMMMMMMMMMMM and a box"},
+    {"code": "ShowMessage_2", "string": "MMMMMMMMMMMM after it."},
+    {"code": "EnemyEncounter", "parameters": [0, 10, 0, 0, 1, 0]},
+    {"code": "VictoryHandler", "string": ""},
+    {"code": "END", "indent": 1},
+    {"code": "DefeatHandler", "string": ""},
+    {"code": "END", "indent": 1},
+    {"code": "EndBattle", "string": ""},
+    {"code": "ShowMessage", "string": "After the battle. A shop:"},
+    {"code": "ShowMessage_2", "string": "MMMMMMMMMMMM its line two."},
+    {"code": "ShowMessage_2", "string": "MMMMMMMMMMMM its line three."},
+    {"code": "ShowMessage_2", "string": "MMMMMMMMMMMM its line four."},
+    {"code": "OpenShop", "parameters": [0, 0, 0, 0, 2, 1]},
+    {"code": "ShowMessage", "string": "After the shop. The save menu:"},
+    {"code": "ShowMessage_2", "string": "MMMMMMMMMMMM its line two."},
+    {"code": "ShowMessage_2", "string": "MMMMMMMMMMMM its line three."},
+    {"code": "ShowMessage_2", "string": "MMMMMMMMMMMM its line four."},
+    {"code": "OpenSaveMenu"},
+    {"code": "ShowMessage", "string": "After the save menu. A name:"},
+    {"code": "ShowMessage_2", "string": "MMMMMMMMMMMM its line two."},
+    {"code": "ShowMessage_2", "string": "MMMMMMMMMMMM its line three."},
+    {"code": "ShowMessage_2", "string": "MMMMMMMMMMMM its line four."},
+    {"code": "EnterHeroName", "parameters": [3, 0, 1]},
+    {"code": "ShowMessage", "string": "After the name."}
+  ]
+}

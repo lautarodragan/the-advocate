@@ -54,7 +54,7 @@ touch:
     cmp #3
     bne goes_on
 begins:
-    jsr scene_waits
+    jsr scene_waits::begins
     bne held
 goes_on:
     jsl f:inn_phase

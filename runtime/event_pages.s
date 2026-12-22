@@ -2205,31 +2205,19 @@ animates:
     stz found_flags
     lda #0
     sta f:FOUND_SPEED
-    ldx map_ofs
     rep #$20
 .a16
-    lda f:map_table + M_PAGE_COUNT, x
-    beq no_pages
-    sta pages_left
-    lda f:map_table + M_PTR_PAGES, x
-    sta page_ptr
-    stz page_ofs
-    sep #$20
-.a8
-    lda f:map_table + M_PTR_PAGES + 2, x
-    sta page_ptr + 2
+    lda layer_ev
+    jsl f:pages_of              ; see action_key.s
+    beq done
 walk:
-    ; Only the event being looked for: of the other pages only the event is
-    ; read and nothing else. Reading them whole cost, with a droid pushing
-    ; against the hero frame after frame, more than a frame every so often.
-    rep #$20
 .a16
     ldy page_ofs
     lda [page_ptr], y           ; +0 which event it belongs to
     cmp layer_ev
+    bne done                    ; its pages come together
     sep #$20
 .a8
-    bne next
     jsr read_page
     jsr conditions_ok
     beq next
@@ -2251,20 +2239,13 @@ next:
     adc #PAGE_BYTES
     sta page_ofs
     dec pages_left
-    sep #$20
-.a8
     bne walk
-    lda found_layer
-    ply
-    plx
-    rts
-no_pages:
-.a16
+done:
     sep #$20
 .a8
-    lda #$FF
     ply
     plx
+    lda found_layer
     rts
 .endproc
 
