@@ -175,6 +175,10 @@ pub struct Sprite {
     /// [`crate::sprites::extras::lend_pictures`]. Left out when none did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture_lent: Option<PictureLent>,
+    /// Which of the request's `fewer` went in, if the map did not leave the
+    /// pictures the palettes they asked for. Left out when it did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture_fewer: Option<usize>,
     pub animation: Option<Animation>,
     pub characters: usize,
     pub shared: Option<crate::map::SharedObjects>,

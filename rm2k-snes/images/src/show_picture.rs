@@ -9,8 +9,8 @@
 //! edge starts off the screen, and that is what the game shows.
 //!
 //! Its colours are the fifteen of a sprite palette —index 0 is the one not
-//! drawn—, kept by use: the picture's fade is a tone, and the console tones
-//! the palette, so no colour of it can be shared.
+//! drawn—, merging what shows the least; [`crate::together`] puts a map's in
+//! the palettes it leaves them.
 //!
 //! Two more things a `ShowPicture` can ask for, and [`convert_shown`] does
 //! them:
@@ -37,11 +37,11 @@
 //! the scaled alpha reaches half, as with a battler.
 
 use crate::enlarge;
-use crate::pixels::{most_used, rgb_to_15_bits, scaled_rgb, scaled_rgba, to_15_bits};
-use adeleine::Color;
+use crate::pixels::{least_visible, rgb_to_15_bits, scaled_rgb, scaled_rgba, to_15_bits, BLACK};
+use adeleine::{merge_least_visible, Color};
 use rm2k_render::Picture;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// The screens the picture goes between: RM2k's and the console's.
 #[derive(Clone, Copy, Debug)]
@@ -141,7 +141,7 @@ pub fn convert(
     }
     let (width, height) = (w as usize, h as usize);
     let pixels = rgb_to_15_bits(&scaled_rgb(picture, width, height));
-    let (palette, mapping) = most_used(&pixels, colors);
+    let (palette, mapping) = down_to(&pixels, colors)?;
     let slot: HashMap<Color, usize> = palette
         .iter()
         .enumerate()
@@ -159,6 +159,40 @@ pub fn convert(
         palette,
         indices,
     })
+}
+
+/// The picture's colours down to `keep`, **merging what shows the least**
+/// —its pixels times how far it goes—, and where each one went. Until
+/// 2026-12-21 the most used ones stayed and the rest went to the nearest,
+/// and what is small lost its hue whatever it was: Ib's portraits their
+/// blue eyes, Zounds' Unamë her green hair, and a blue face of Vampires
+/// Dawn's came out red (taro's, seeing nine of them side by side).
+///
+/// It is a picture by itself: a map's pictures, which share the palettes its
+/// characters leave, are [`crate::together`]'s, and it asks this for the ones
+/// that get a palette each.
+///
+/// A picture with nothing drawn answers black, which no pixel uses: whoever
+/// reads the palette finds one colour at least.
+fn down_to(colors: &[Color], keep: usize) -> crate::Result<(Vec<Color>, HashMap<Color, Color>)> {
+    if colors.is_empty() {
+        return Ok((vec![BLACK], HashMap::new()));
+    }
+    let reduced = least_visible(colors, keep)?;
+    Ok((reduced.palette, reduced.mapping))
+}
+
+/// Where [`down_to`] sends each colour of a picture, by its `pixels` of each.
+pub(crate) fn own_colors(
+    pixels: &BTreeMap<Color, u64>,
+    keep: usize,
+) -> crate::Result<BTreeMap<Color, Color>> {
+    if pixels.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let counts: Vec<(Color, u64)> = pixels.iter().map(|(&c, &n)| (c, n)).collect();
+    let merged = merge_least_visible(&counts, keep)?;
+    Ok(pixels.keys().copied().zip(merged.mapping).collect())
 }
 
 /// How a `ShowPicture` shows its picture, besides where.
@@ -270,7 +304,7 @@ pub fn convert_shown(
         .map(|p| (p[3] >= shown.alpha_min).then(|| to_15_bits(p[0], p[1], p[2])))
         .collect();
     let opaque_pixels: Vec<Color> = pixels.iter().flatten().copied().collect();
-    let (palette, mapping) = most_used(&opaque_pixels, colors);
+    let (palette, mapping) = down_to(&opaque_pixels, colors)?;
     let slot: HashMap<Color, usize> = palette
         .iter()
         .enumerate()
@@ -325,6 +359,29 @@ mod tests {
         p
     }
 
+    /// Sixteen greys of many pixels and one green of a few: the green is
+    /// far from everything and stays, and two greys that nobody tells apart
+    /// are what goes. By use, the green was the first to go.
+    #[test]
+    fn a_small_spot_of_another_hue_keeps_it() {
+        let mut p = Picture::transparent(16, 16);
+        for (i, px) in p.rgba.chunks_mut(4).enumerate() {
+            let v = 8 * (i / 16) as u8;
+            px.copy_from_slice(&if i == 3 {
+                [0, 248, 0, 255]
+            } else {
+                [v, v, v, 255]
+            });
+        }
+        let shown = Shown {
+            for_console: true,
+            ..Shown::PLAIN
+        };
+        let c = convert_shown(&p, 160, 120, SCREENS, 15, shown).unwrap();
+        assert_eq!(c.palette.len(), 15);
+        assert!(c.palette.contains(&[0, 31, 0]), "{:?}", c.palette);
+    }
+
     #[test]
     fn what_is_transparent_is_index_zero() {
         let shown = Shown {
@@ -337,8 +394,8 @@ mod tests {
             assert_eq!(&row[..2], &[0, 0]);
             assert!(row[2] > 0 && row[3] > 0 && row[2] != row[3]);
         }
-        // Black first, as in every palette `most_used` makes, and the two.
-        assert_eq!(c.palette.len(), 3);
+        // The two it draws, and no entry for a black it does not.
+        assert_eq!(c.palette.len(), 2);
     }
 
     /// With the map, the picture keeps its pixels —only its zoom— and its
@@ -442,7 +499,7 @@ mod tests {
         };
         let c = convert_shown(&p, 160, 120, SCREENS, 15, shown).unwrap();
         assert_eq!((c.x, c.y, c.width, c.height), (-36, -48, 72, 96));
-        assert_eq!(c.palette.len(), 3, "black, red and blue, nothing between");
+        assert_eq!(c.palette.len(), 2, "red and blue, nothing between");
         // And past the highest zoom it is a mistake.
         let shown = Shown {
             zoom: ZOOM_MAX + 1,

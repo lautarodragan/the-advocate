@@ -425,6 +425,9 @@ pub struct Asked {
     /// [`Game::chipsets`]: a variant of the map, read with another ChipSet.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub chipsets: BTreeMap<i32, i32>,
+    /// [`MapRequest::common_sets`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub common_sets: Vec<(usize, usize)>,
 }
 
 /// A request's `picture`: the map's pictures already cut by whoever
@@ -456,6 +459,11 @@ pub struct Picture {
     /// fit —see `deal_high` in the split—. Left out when none is.
     #[serde(default, skip_serializing_if = "is_false")]
     pub shadow: bool,
+    /// The same pictures in fewer palettes, from the most to the fewest, for
+    /// a map that leaves no more: see `picture_way` in [`crate::map`]. Left
+    /// out when there is no such way.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fewer: Vec<Picture>,
 }
 
 /// A request's `picture.lend`, the sprites' half's: see [`Picture::lend`].
@@ -600,6 +608,9 @@ impl Picture {
             lend: self.lend.clone(),
             bands: self.bands,
             shadow: self.shadow,
+            fewer: (self.fewer.iter())
+                .map(|p| p.asked(whose))
+                .collect::<Result<_>>()?,
         })
     }
 }
@@ -672,6 +683,7 @@ impl Asked {
             picture_over_map: (self.picture_over_map.iter())
                 .map(|p| p.asked(whose))
                 .collect::<Result<_>>()?,
+            common_sets: self.common_sets.clone(),
             battle_animation: self.battle_animation,
             gold_window: self.gold_window,
             singles: self.singles.iter().cloned().collect(),

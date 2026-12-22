@@ -239,6 +239,9 @@ pub struct Cartridge<'a> {
     /// `scan::others_dressed`.
     pub others_dressed: BTreeSet<(String, i64)>,
     pub timer_maps: BTreeSet<i32>,
+    /// What each set of the common events' small pictures goes up in, tiles
+    /// and palettes: see `CommonPictures::least`.
+    pub common_sets: Vec<(usize, usize)>,
     pub with_rain: bool,
     /// The maps where it can rain —see `scan::rain_reach`—: empty without
     /// `with_rain`.
@@ -1083,6 +1086,12 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
                 .map(ForMap::asked)
                 .collect(),
             chipsets: BTreeMap::new(),
+            // Only a map with pictures can take the palettes from them.
+            common_sets: if pictures.is_some() || pictures_over_map.iter().any(Option::is_some) {
+                c.common_sets.clone()
+            } else {
+                Vec::new()
+            },
         };
         Ok(Prepared {
             map,
@@ -1686,6 +1695,8 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
     };
     let pictures = match went_in {
         Some(f) if s.image.0 != 0 => {
+            // In as many palettes as the map left them.
+            let f = s.picture_fewer.map_or(f, |k| &f.fewer[k]);
             let mut images = f.images.clone();
             // The ones that are the map's own pixels: see `PIC_MASK` in the
             // runtime.

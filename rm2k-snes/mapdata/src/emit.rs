@@ -16,7 +16,7 @@ use crate::record::{
     FLASH_MAX, MAP_STRIDE, NPC_MAX, NPC_STILL, NPC_STRIDE, PAGE_BYTES, PARALLEL_MAX, ROUTE_EV_MAX,
     TURN_NONE, TWIN_STRIDE,
 };
-use crate::request::{Emit, MessageFace, MsuData};
+use crate::request::{CommonSet, Emit, MessageFace, MsuData};
 use crate::snes::{
     cgram_bytes, cgram_word, entry, pack_tile, words_le, Color, BYTES_PER_TILE, COLORS_PER_PALETTE,
 };
@@ -1814,7 +1814,7 @@ fn put_once(data: &mut Vec<u8>, shared: &mut HashMap<Vec<u8>, usize>, bytes: Vec
 /// common one, at byte 13, and its number at byte 14, as a map's.
 /// Answers where the first is, which the console finds as `PICTURE_COMMON`;
 /// 0 without any.
-pub fn common_entries(sets: &[crate::request::CommonSet], data: &mut Vec<u8>) -> Result<usize> {
+pub fn common_entries(sets: &[&CommonSet], data: &mut Vec<u8>) -> Result<usize> {
     let count: usize = sets.iter().map(|s| s.images.len()).sum();
     if count == 0 {
         return Ok(0);
@@ -1857,6 +1857,40 @@ pub fn common_entries(sets: &[crate::request::CommonSet], data: &mut Vec<u8>) ->
     Ok(entries)
 }
 
+/// Whether `set` goes up on a map with `room` left: see
+/// [`picture_common_section`].
+fn common_fits(set: &CommonSet, room: &crate::record::CommonRoom) -> bool {
+    set.tiles <= room.tiles && set.palettes <= room.palettes
+}
+
+/// The way each set of the common pictures is drawn, out of its own and those
+/// with `fewer` palettes: **the one that goes up on the most maps**, and of
+/// those the one with the most palettes, whose pictures are the nearest to
+/// their own. The cartridge carries a set once, so it is one way for all of
+/// them, and a map where a set does not fit shows none of it.
+fn common_ways<'a>(
+    sets: &'a [CommonSet],
+    rooms: &[crate::record::CommonRoom],
+) -> Vec<&'a CommonSet> {
+    let maps = |set: &CommonSet| rooms.iter().filter(|r| common_fits(set, r)).count();
+    sets.iter()
+        .map(|set| {
+            std::iter::once(set)
+                .chain(&set.fewer)
+                .fold(
+                    set,
+                    |best, way| {
+                        if maps(way) > maps(best) {
+                            way
+                        } else {
+                            best
+                        }
+                    },
+                )
+        })
+        .collect()
+}
+
 /// How many sets of common pictures a map's mask names: see
 /// [`picture_common_section`].
 pub const COMMON_SETS: usize = 8;
@@ -1888,8 +1922,13 @@ const COMMON_TILE: usize = 32;
 /// pictures and the arrow take and over its characters': see
 /// [`crate::record::common_room`]. Only one set is in VRAM at a time, so
 /// each is judged alone. The log says on how many maps each one fits.
-fn picture_common_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> Result<()> {
-    let sets = &r.common_pictures;
+fn picture_common_section(
+    out: &mut Inc,
+    r: &Emit,
+    sets: &[&CommonSet],
+    rooms: &[crate::record::CommonRoom],
+    notes: &mut Vec<String>,
+) -> Result<()> {
     out.constant("PICTURE_SETS", sets.len());
     if sets.is_empty() {
         out.block("picture_sets", &[0]);
@@ -1914,12 +1953,11 @@ fn picture_common_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> R
     out.push('\n');
     let mut maps = Vec::with_capacity(COMMON_MAP_ENTRY * r.maps.len());
     let mut fits = vec![0usize; sets.len()];
-    for map in &r.maps {
-        let room = crate::record::common_room(map)?;
+    for (map, room) in r.maps.iter().zip(rooms) {
         let layout = crate::record::layout_of(map)?;
         let mut mask = 0u8;
         for (k, set) in sets.iter().enumerate() {
-            if set.tiles <= room.tiles && set.palettes <= room.palettes {
+            if common_fits(set, room) {
                 mask |= 1 << k;
                 fits[k] += 1;
             }
@@ -1977,7 +2015,11 @@ fn picture_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> Result<(
     );
     out.constant("PICTURE_ENTRY", PICTURE_ENTRY);
     let (maps, mut data, lent) = picture_tables(&r.maps)?;
-    let common = common_entries(&r.common_pictures, &mut data)?;
+    let rooms = (r.maps.iter())
+        .map(crate::record::common_room)
+        .collect::<Result<Vec<_>>>()?;
+    let sets = common_ways(&r.common_pictures, &rooms);
+    let common = common_entries(&sets, &mut data)?;
     out.constant("PICTURE_COMMON", common);
     out.block("picture_maps", &maps);
     out.block("picture_data", &data);
@@ -1995,7 +2037,7 @@ fn picture_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> Result<(
             out.block(format!("picture_lent_{k}"), blob);
         }
     }
-    picture_common_section(out, r, notes)?;
+    picture_common_section(out, r, &sets, &rooms, notes)?;
     // The screen flash's products, `d * level // 31`, so the console does not
     // multiply and divide for each of its 96 entries every odd frame.
     let products: Vec<u8> = (0..32u32)
@@ -5905,6 +5947,33 @@ mod tests {
     /// set's first, and the set and $80 in bytes 12 and 13: the console adds
     /// the loaded map's base and palette, and tells it from a map's by the
     /// $80. See `runtime/picture_common.s`.
+    /// A set goes in the palettes that fit on the most maps, and no fewer.
+    #[test]
+    fn a_common_set_goes_in_the_palettes_that_fit_on_the_most_maps() {
+        let way = |palettes, fewer| CommonSet {
+            name: "a".into(),
+            tiles: 4,
+            cells: vec![],
+            palettes,
+            images: vec![],
+            fewer,
+        };
+        let sets = [way(3, vec![way(2, vec![]), way(1, vec![])])];
+        let room = |tiles, palettes| crate::record::CommonRoom {
+            base: 0,
+            tiles,
+            palette: 0,
+            palettes,
+        };
+        let chosen = |rooms: &[_]| common_ways(&sets, rooms)[0].palettes;
+        assert_eq!(chosen(&[room(9, 5), room(9, 3)]), 3);
+        assert_eq!(chosen(&[room(9, 5), room(9, 2)]), 2);
+        assert_eq!(chosen(&[room(9, 2), room(9, 1)]), 1);
+        // A map without the tiles is not worth a palette.
+        assert_eq!(chosen(&[room(9, 2), room(3, 1)]), 2);
+        assert_eq!(chosen(&[]), 3);
+    }
+
     #[test]
     fn a_common_picture_s_entry_says_its_set() {
         let image = |palette_index| crate::request::PictureImage {
@@ -5925,8 +5994,10 @@ mod tests {
             cells: vec![],
             palettes: 2,
             images,
+            fewer: vec![],
         };
         let sets = [set("a", vec![image(0)]), set("b", vec![image(1), image(1)])];
+        let sets = [&sets[0], &sets[1]];
         let mut data = vec![0u8; 5];
         let first = common_entries(&sets, &mut data).unwrap();
         assert_eq!(first, 5);

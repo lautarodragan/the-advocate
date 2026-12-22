@@ -467,7 +467,7 @@ pub struct Pictures {
     /// transparency of [`HALF_TRANSPARENT`] or more —a fade out too, which
     /// passes through the half—: the console mixes only the objects of
     /// sprite palettes 4 to 7, so the caller never puts their pictures in a
-    /// character's palette, which may be under 4. See `share_palettes` in
+    /// character's palette, which may be under 4. See `lend_of` in
     /// rm2k-snes-convert.
     pub translucent: Vec<i32>,
     /// The small pictures of the cartridge's table of the common events

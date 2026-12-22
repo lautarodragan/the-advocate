@@ -53,6 +53,14 @@ pub struct CommonPictures {
     pub emit: Vec<CommonSet>,
 }
 
+impl CommonPictures {
+    /// The least each set goes up in: how many tiles and sprite palettes.
+    pub fn least(&self) -> Vec<(usize, usize)> {
+        let last = |s: &CommonSet| s.fewer.last().map_or(s.palettes, |w| w.palettes);
+        self.emit.iter().map(|s| (s.tiles, last(s))).collect()
+    }
+}
+
 /// A set cut, with what makes it the same as another.
 struct Cut {
     bodies: request::CommonSet,
@@ -202,13 +210,21 @@ pub fn sets(game: &Game, scan: &Scan, in_the_layer: &BTreeSet<i32>) -> Result<Co
             cut.palettes
         );
         out.sets.push(bodies);
-        out.emit.push(CommonSet {
-            name: whose,
-            tiles: cut.tiles as usize,
-            cells: cut.cells,
-            palettes: cut.palettes,
-            images: cut.images,
-        });
+        out.emit.push(emitted(&whose, cut));
     }
     Ok(out)
+}
+
+/// The set `cut` as the emission takes it, with the ways of fewer palettes it
+/// chooses among: a set is one for the whole cartridge, and how many maps
+/// each way fits on is known with their banks laid out.
+fn emitted(whose: &str, cut: pictures::ForMap) -> CommonSet {
+    CommonSet {
+        name: whose.to_string(),
+        tiles: cut.tiles as usize,
+        cells: cut.cells,
+        palettes: cut.palettes,
+        images: cut.images,
+        fewer: cut.fewer.into_iter().map(|w| emitted(whose, w)).collect(),
+    }
 }

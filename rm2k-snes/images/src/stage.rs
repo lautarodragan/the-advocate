@@ -1,6 +1,6 @@
-//! The pictures as a stage of a converter: what each of the seven commands
-//! answers. The converter calls the seven as functions —`fullscreen`,
-//! `picture`, `background`, `pieces`, `backdrops`, `battlers` and
+//! The pictures as a stage of a converter: what each of the eight commands
+//! answers. The converter calls the eight as functions —`fullscreen`,
+//! `picture`, `together`, `background`, `pieces`, `backdrops`, `battlers` and
 //! `animations`—.
 //! Until 2026-11-27 a binary was a `main` over the last three, which a
 //! game's tests asked; it went when they stopped.
@@ -13,9 +13,9 @@
 use crate::fail::{Bad, Result};
 use crate::request::{
     Animations, BackdropAnswer, Backdrops, Background, Battlers, Fullscreen, Layer, Over, Pieces,
-    PiecesAnswer, ShowPicture,
+    PiecesAnswer, ShowPicture, Together,
 };
-use crate::{animation, background, fullscreen, mode7, pieces, scene, show_picture};
+use crate::{animation, background, fullscreen, mode7, pieces, scene, show_picture, together};
 use ditto::dump::Dump;
 use ditto::schema::Animation;
 use rm2k_render::{battle, picture, show_picture as rm2k_picture};
@@ -37,6 +37,25 @@ pub fn fullscreen(r: &Fullscreen) -> Result<fullscreen::Screen> {
 /// `picture`: the picture of a `ShowPicture`, where it lands and its
 /// colours.
 pub fn picture(r: &ShowPicture) -> Result<show_picture::Converted> {
+    picture_in(r, r.colors)
+}
+
+/// `together`: a map's small pictures in the palettes they share, for each
+/// number of them the map may leave.
+pub fn together(r: &Together) -> Result<Vec<together::Way>> {
+    let pictures = r
+        .pictures
+        .iter()
+        .map(|p| picture_in(p, EVERY_COLOR))
+        .collect::<Result<Vec<_>>>()?;
+    together::ways(&pictures, &r.owners, &r.first, r.colors, r.most)
+}
+
+/// The colours fifteen bits have: a picture brought down to this many keeps
+/// all of its own.
+const EVERY_COLOR: usize = 1 << 15;
+
+fn picture_in(r: &ShowPicture, colors: usize) -> Result<show_picture::Converted> {
     let drawn = rm2k_picture::picture(
         &picture::read_unkeyed(&r.file)?,
         &picture::read_rm2k(&r.file)?,
@@ -53,7 +72,7 @@ pub fn picture(r: &ShowPicture) -> Result<show_picture::Converted> {
         for_console: r.for_console,
         ..show_picture::Shown::PLAIN
     };
-    show_picture::convert_shown(&drawn, r.x, r.y, screens, r.colors, shown)
+    show_picture::convert_shown(&drawn, r.x, r.y, screens, colors, shown)
 }
 
 /// `background`: the picture of a `ShowPicture` too big for the sprites,

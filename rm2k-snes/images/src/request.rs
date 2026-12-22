@@ -9,6 +9,7 @@
 use crate::{animation, background, mode7, scene};
 use adeleine::Color;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 /// `fullscreen`: one picture, the screen's size and the cell's, and the
@@ -26,7 +27,7 @@ pub struct Fullscreen {
 /// `picture`: the file and what the `ShowPicture` says of it —its
 /// transparent colour, its transparency, its centre on RM2k's screen—,
 /// the two screens, and how many colours.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct ShowPicture {
     pub file: PathBuf,
     #[serde(default)]
@@ -49,6 +50,19 @@ pub struct ShowPicture {
     /// scaled. See [`crate::show_picture`].
     #[serde(default)]
     pub for_console: bool,
+}
+
+/// `together`: a map's small pictures —their `colors` do not count—, whose
+/// each one is —only the same owner's share a palette—, the owners whose
+/// palettes go first, how many colours a palette has, and the most palettes
+/// there can be. See [`crate::together::ways`].
+#[derive(Serialize, Deserialize)]
+pub struct Together {
+    pub pictures: Vec<ShowPicture>,
+    pub owners: Vec<usize>,
+    pub first: BTreeSet<usize>,
+    pub colors: usize,
+    pub most: usize,
 }
 
 /// `background`: the file and what the `ShowPicture` says of it, the two

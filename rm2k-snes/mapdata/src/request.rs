@@ -613,6 +613,10 @@ pub struct CommonSet {
     pub cells: Vec<(usize, Vec<u8>)>,
     pub palettes: usize,
     pub images: Vec<PictureImage>,
+    /// The same pictures in fewer palettes, from the most to the fewest, for
+    /// the maps that leave no more: see `common_ways` in `emit.rs`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fewer: Vec<CommonSet>,
 }
 
 /// A `ShowPicture` picture too big for the sprites, as `rm2k-snes-images
