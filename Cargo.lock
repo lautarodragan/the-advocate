@@ -435,6 +435,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "flate2",
+ "rm2k-xyz",
  "serde_json",
  "sha2",
  "toml",
@@ -608,6 +609,14 @@ dependencies = [
  "rm2k-render",
  "rm2k-rules",
  "serde_json",
+]
+
+[[package]]
+name = "rm2k-xyz"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "png",
 ]
 
 [[package]]

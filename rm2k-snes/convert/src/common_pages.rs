@@ -41,6 +41,7 @@ use crate::game::{Command, Event, Game, GameMap, Page};
 use rm2k_rules::switches::turned_on_by;
 use rm2k_snes_events::answer::Scan;
 use rm2k_snes_events::codes::{CALL_EVENT, SHOW_PICTURE};
+use rm2k_snes_events::COPY_EVENT;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Which common events are copied, and into which maps.
@@ -193,14 +194,13 @@ impl CommonPages {
         })
     }
 
-    /// The event with the copies that `map` gets, if it gets one: with the
-    /// id after its highest, as the event compiler gives it —see
-    /// `with_test_event` there—, to go last.
+    /// The event with the copies that `map` gets, if it gets one, to go last:
+    /// with [`COPY_EVENT`], the id the event compiler gives it too, which no
+    /// command names.
     pub fn event(&self, game: &Game, map: &GameMap) -> Option<Event> {
         if !self.maps.contains(&map.id) {
             return None;
         }
-        let id = map.events.iter().map(|e| e.id).max().unwrap_or(0) + 1;
         let pages = self
             .commons
             .iter()
@@ -224,7 +224,7 @@ impl CommonPages {
             })
             .collect();
         Some(Event {
-            id,
+            id: COPY_EVENT,
             x: 0,
             y: 0,
             pages,

@@ -142,7 +142,7 @@ pub fn scale(value: i64) -> i64 {
 /// the battle with no picture at all, without a word in the log.
 fn find_file(game: &Game, rtp: &Path, folder: &str, name: &str) -> Option<PathBuf> {
     let places = [game.game_dir.clone(), rtp.to_path_buf()];
-    resources::find(&places, folder, name, &[".png", ".bmp", ".xyz"]).map(rm2k_project::absolute)
+    resources::find(&places, folder, name, &[".png", ".bmp"]).map(rm2k_project::absolute)
 }
 
 /// The battle backdrop of an `EnemyEncounter`: the name it carries, the
@@ -244,7 +244,7 @@ pub fn game_backdrops(game: &Game, rtp: &Path, named: &BTreeSet<String>) -> Vec<
             &[&game.game_dir, &rtp.to_path_buf()],
             "Backdrop",
             name,
-            &[".png", ".bmp", ".xyz"],
+            &[".png", ".bmp"],
         )
         .is_none()
         {

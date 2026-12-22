@@ -40,6 +40,29 @@ fn listing(dir: &Path) -> Vec<String> {
     out
 }
 
+/// A 2x1 `.xyz` with the indices 0 and `index`. Its zlib stream is made by
+/// hand, one stored block, so that this needs no zlib of its own.
+fn xyz(index: u8) -> Vec<u8> {
+    let mut data: Vec<u8> = (0..=255u8).flat_map(|i| [i, 0, 255 - i]).collect();
+    data.extend([0, index]);
+    let (mut a, mut b) = (1u32, 0u32);
+    for byte in &data {
+        a = (a + u32::from(*byte)) % 65521;
+        b = (b + a) % 65521;
+    }
+    let length = data.len() as u16;
+    let mut out = b"XYZ1\x02\x00\x01\x00\x78\x01\x01".to_vec();
+    out.extend(length.to_le_bytes());
+    out.extend((!length).to_le_bytes());
+    out.extend(data);
+    out.extend((b << 16 | a).to_be_bytes());
+    out
+}
+
+fn as_png(xyz: &[u8]) -> Vec<u8> {
+    rm2k_xyz::Xyz::read(xyz).unwrap().to_png().unwrap()
+}
+
 /// A game below `dir`, with images, music and its files.
 fn game(dir: &Path) -> PathBuf {
     let game = dir.join("game");
@@ -47,13 +70,14 @@ fn game(dir: &Path) -> PathBuf {
     write(&game.join("picture/Menu.bmp"), "theirs, as a BMP");
     write(&game.join("picture/Thumbs.db"), "Windows'");
     write(&game.join("CharSet/Hero.png"), "hero");
-    write(&game.join("Panorama/Sky.XYZ"), "RM2k's own");
+    fs::create_dir_all(game.join("Panorama")).unwrap();
+    fs::write(game.join("Panorama/Sky.XYZ"), xyz(3)).unwrap();
     write(&game.join("Music/Song.mid"), "song");
     game
 }
 
 #[test]
-fn import_copies_the_image_folders_as_the_game_spells_them() {
+fn import_brings_the_image_folders_as_the_game_spells_them() {
     let dir = scratch("import");
     let game = game(&dir);
     let data = dir.join("data");
@@ -66,15 +90,54 @@ fn import_copies_the_image_folders_as_the_game_spells_them() {
         listing(&data),
         ["CharSet", "Panorama", "README.md", "picture"]
     );
-    // Only what RM2k reads as an image, `.xyz` too; no music.
+    // Only what RM2k reads as an image; no music.
     assert_eq!(listing(&data.join("picture")), ["Menu.bmp"]);
-    assert_eq!(read(&data.join("Panorama/Sky.XYZ")), "RM2k's own");
     assert_eq!(read(&data.join("CharSet/Hero.png")), "hero");
+    // The `.xyz` is its PNG, and is not there itself.
+    assert_eq!(listing(&data.join("Panorama")), ["Sky.png"]);
+    assert_eq!(
+        fs::read(data.join("Panorama/Sky.png")).unwrap(),
+        as_png(&xyz(3))
+    );
+}
+
+/// Of the images with one name, the dump gets the one RM2k shows: it looks
+/// for a `.bmp`, then a `.png`, then an `.xyz`, without regard to case.
+#[test]
+fn import_takes_the_image_rm2k_finds_first() {
+    let dir = scratch("first");
+    let game = dir.join("game");
+    write(&game.join("Picture/All.png"), "png");
+    write(&game.join("Picture/ALL.BMP"), "bmp");
+    // Not read, so what is wrong with them does not matter.
+    write(&game.join("Picture/all.xyz"), "damaged");
+    write(&game.join("Picture/Two.XYZ"), "damaged");
+    write(&game.join("Picture/two.png"), "png");
+    // The same name in another folder is another image.
+    write(&game.join("Title/Two.bmp"), "title");
+    let data = dir.join("data");
+    images::import(&game, &data).unwrap();
+    assert_eq!(listing(&data.join("Picture")), ["ALL.BMP", "two.png"]);
+    assert_eq!(listing(&data.join("Title")), ["Two.bmp"]);
+}
+
+#[test]
+fn a_damaged_xyz_stops_the_import_with_its_name() {
+    let dir = scratch("damaged");
+    let game = dir.join("game");
+    write(&game.join("Picture/Broken.xyz"), "XYZ1");
+    let error = images::import(&game, &dir.join("data"))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("Picture/Broken.xyz: a damaged XYZ image"),
+        "{error}"
+    );
 }
 
 /// Export is import's way back: the game's image folders end up holding the
 /// dump's images and nothing else, so importing the game again gives the
-/// dump back —a port's converted `.xyz` and a folder in another case
+/// dump back —an `.xyz` that is a PNG in the dump and a folder in another case
 /// included—, and what is not an image stays.
 #[test]
 fn export_leaves_the_game_s_images_as_the_dump_has_them() {
@@ -82,10 +145,8 @@ fn export_leaves_the_game_s_images_as_the_dump_has_them() {
     let game = game(&dir);
     let data = dir.join("data");
     images::import(&game, &data).unwrap();
-    // The port's edits: the panorama converted to a PNG, a new picture in
-    // the dump's own spelling of the folder, the hero repainted.
-    fs::remove_file(data.join("Panorama/Sky.XYZ")).unwrap();
-    write(&data.join("Panorama/Sky.png"), "converted");
+    // The port's edits: a new picture in the dump's own spelling of the
+    // folder, the hero repainted.
     fs::rename(data.join("picture"), data.join("Picture")).unwrap();
     write(&data.join("Picture/Title.png"), "new");
     write(&data.join("CharSet/Hero.png"), "repainted");
@@ -118,8 +179,8 @@ fn export_leaves_the_game_s_images_as_the_dump_has_them() {
         ("CharSet", "Hero.png"),
     ] {
         assert_eq!(
-            read(&again.join(folder).join(file)),
-            read(&data.join(folder).join(file))
+            fs::read(again.join(folder).join(file)).unwrap(),
+            fs::read(data.join(folder).join(file)).unwrap()
         );
     }
     assert_eq!(listing(&again), ["CharSet", "Panorama", "Picture"]);

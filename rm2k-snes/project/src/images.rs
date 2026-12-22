@@ -1,5 +1,5 @@
 //! **The game's images live in the project's dump**, `data/`, beside
-//! its maps and its database: `advocate import` copies them there from the
+//! its maps and its database: `advocate import` brings them there from the
 //! game —[`import`]—, and the build reads them from there alone —[`game`]—;
 //! `advocate export` writes them back into a game for RPG Maker —[`export`]—.
 //! A port that changes a picture, a ChipSet or a System changes it in
@@ -27,16 +27,18 @@
 //! directory. The game's own image folders are not in it at all: an image
 //! the dump lacks is the RTP's, or missing, as it would be in the game.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use rm2k_xyz::Xyz;
 use sha2::{Digest, Sha256};
 
 use crate::cache;
 use crate::Error;
 
 /// RM2k's image folders —2000's, and 2003's after them—: what
-/// [`import`] copies into the dump. Not `Music/`, `Sound/` nor `Movie/`:
+/// [`import`] brings into the dump. Not `Music/`, `Sound/` nor `Movie/`:
 /// see the top of this module.
 pub const FOLDERS: &[&str] = &[
     "Backdrop",
@@ -81,12 +83,22 @@ pub const RESOURCES: &[&str] = &[
     "System2",
 ];
 
-/// The extensions of the files an image folder can hold that RM2k reads:
-/// what [`import`] copies. A `Thumbs.db` Windows left is not the game's.
-/// `.xyz`, RM2k's own format, goes too although the tools do not read it
-/// —taro's, 2026-10-15: a port converts those once to PNG, in its dump—, so
-/// that the dump is the game and the conversion shows in its diff.
-pub const EXTENSIONS: &[&str] = &["png", "bmp", "xyz"];
+/// The extensions of the files a game's image folder can hold that RM2k
+/// reads, **in the order it looks for them**: of two images with the same
+/// name, the first one here is the game's, and the other is never seen. It
+/// is easyrpg-player's `IMG_TYPES`, in `filefinder.h`. A `Thumbs.db` Windows
+/// left is not the game's.
+const GAME: &[&str] = &["bmp", "png", XYZ];
+
+/// RPG Maker's own format. **[`import`] writes it as PNG, and nothing after
+/// it knows it exists**: the PNG has the same palette and the same indices,
+/// so nothing is lost and there is nothing to choose (taro's, 2026-12-20).
+/// From 2026-10-15 until then the import copied it as it was, and a port
+/// converted it by hand in its dump.
+const XYZ: &str = "xyz";
+
+/// The extensions of the images in a dump: what every lookup reads.
+const DUMP: &[&str] = &["bmp", "png"];
 
 /// The sound folders, where the dump holds only what the port adds to the
 /// game —see the top of this module—, and the files of theirs the build
@@ -131,9 +143,14 @@ pub fn is_folder(name: &str) -> bool {
     FOLDERS.iter().any(|f| f.eq_ignore_ascii_case(name))
 }
 
-fn is_image(file: &str) -> bool {
-    file.rsplit_once('.')
-        .is_some_and(|(_, e)| EXTENSIONS.iter().any(|x| x.eq_ignore_ascii_case(e)))
+/// `file`'s name without its extension, and where in `extensions` that
+/// extension is; None if it is not one of them.
+fn split<'a>(file: &'a str, extensions: &[&str]) -> Option<(&'a str, usize)> {
+    let (name, extension) = file.rsplit_once('.')?;
+    let at = extensions
+        .iter()
+        .position(|x| x.eq_ignore_ascii_case(extension))?;
+    Some((name, at))
 }
 
 /// The image folders right below `directory`, as they are spelled there.
@@ -200,13 +217,14 @@ fn lay_audio(audio: &[(&'static str, PathBuf)], game: &Path) -> Result<Vec<PathB
     Ok(written)
 }
 
-/// `(folder, file)` of every image below `directory`'s image folders, with
-/// the spelling they have there.
-fn images_in(directory: &Path) -> Result<Vec<(String, String)>, Error> {
+/// `(folder, file)` of every image below `directory`'s image folders —a
+/// file with one of `extensions`, [`GAME`] or [`DUMP`]—, with the spelling
+/// they have there.
+fn images_in(directory: &Path, extensions: &[&str]) -> Result<Vec<(String, String)>, Error> {
     let mut out = Vec::new();
     for folder in folders_in(directory)? {
         for file in names(&directory.join(&folder))? {
-            if is_image(&file) && directory.join(&folder).join(&file).is_file() {
+            if split(&file, extensions).is_some() && directory.join(&folder).join(&file).is_file() {
                 out.push((folder.clone(), file));
             }
         }
@@ -214,9 +232,28 @@ fn images_in(directory: &Path) -> Result<Vec<(String, String)>, Error> {
     Ok(out)
 }
 
-/// **Copies the game's images into the dump**, `data`: every file of
-/// [`EXTENSIONS`] in each of the game's [`FOLDERS`], with the folder's and
-/// the file's names as the game spells them. Every image folder `data`
+/// The game's images RM2k can show: of the ones with the same name in one
+/// folder, only the one it finds first, by the order of [`GAME`].
+fn seen(game: &Path) -> Result<Vec<(String, String)>, Error> {
+    let key = |folder: &str, file: &str| {
+        split(file, GAME).map(|(name, at)| ((folder.to_lowercase(), name.to_lowercase()), at))
+    };
+    let mut every = images_in(game, GAME)?;
+    let mut first: HashMap<(String, String), usize> = HashMap::new();
+    for (image, at) in every.iter().filter_map(|(d, f)| key(d, f)) {
+        let best = first.entry(image).or_insert(at);
+        *best = at.min(*best);
+    }
+    every.retain(|(d, f)| key(d, f).is_some_and(|(image, at)| first[&image] == at));
+    Ok(every)
+}
+
+/// **Brings the game's images into the dump**, `data`: those of each of the
+/// game's [`FOLDERS`], with the folder's and the file's names as the game
+/// spells them. Each is copied as it is but an `.xyz`, which is written as
+/// its PNG, `<name>.png`; a damaged one stops the import. Of several with
+/// the same name, only the one RM2k shows: the lookups after this take
+/// either extension, so the other one could be drawn instead. Every image folder `data`
 /// already had goes first, whatever its case, as the dump's `maps/` and
 /// `db/` do: a picture left over from another import would otherwise stay
 /// in the game. Returns the files written.
@@ -228,11 +265,26 @@ pub fn import(game: &Path, data: &Path) -> Result<Vec<PathBuf>, Error> {
         }
     }
     let mut written = Vec::new();
-    for (folder, file) in images_in(game)? {
+    for (folder, file) in seen(game)? {
         let into = data.join(&folder);
         fs::create_dir_all(&into).map_err(|e| io(&into, e))?;
-        let to = into.join(&file);
-        copy(&game.join(&folder).join(&file), &to)?;
+        let from = game.join(&folder).join(&file);
+        let to = match split(&file, &[XYZ]) {
+            Some((name, _)) => {
+                let to = into.join(format!("{name}.png"));
+                let bytes = fs::read(&from).map_err(|e| io(&from, e))?;
+                let png = Xyz::read(&bytes)
+                    .and_then(|image| image.to_png())
+                    .map_err(|e| Error(format!("{}: {e}", from.display())))?;
+                fs::write(&to, png).map_err(|e| io(&to, e))?;
+                to
+            }
+            None => {
+                let to = into.join(&file);
+                copy(&from, &to)?;
+                to
+            }
+        };
         written.push(to);
     }
     Ok(written)
@@ -252,16 +304,16 @@ pub struct Exported {
 /// dump back. Every image of `data` is copied into `game`, folder and file
 /// spelled as the dump spells them —a game folder in another case is
 /// renamed to the dump's—; and every image in `game`'s image folders that
-/// the dump does not have is removed: a `.xyz` the dump converted to a
-/// `.png`, a picture a port took out, the same file in another case. What
-/// is not an image —music, sounds, a `Thumbs.db`— is not touched, but for
-/// the songs and sounds the port adds —[`AUDIO`]—, which go in too.
+/// the dump does not have is removed: an `.xyz`, which is a `.png` in the
+/// dump, a picture a port took out, the same file in another case. What
+/// is not an image —music, sounds, a `Thumbs.db`— is not touched, but for the
+/// songs and sounds the port adds —[`AUDIO`]—, which go in too.
 ///
 /// **A dump without images leaves the game's alone**: an exact dump never
 /// carries them, nor does one written by hand, and taking that to mean the
 /// game has no pictures would empty every folder.
 pub fn export(data: &Path, game: &Path) -> Result<Exported, Error> {
-    let ours = images_in(data)?;
+    let ours = images_in(data, DUMP)?;
     let mut done = Exported::default();
     let audio = audio_in(data)?;
     if !audio.is_empty() {
@@ -283,7 +335,7 @@ pub fn export(data: &Path, game: &Path) -> Result<Exported, Error> {
             for file in names(&dir)? {
                 let path = dir.join(&file);
                 let kept = spelled.as_ref().is_some_and(|f| has(f, &file));
-                if is_image(&file) && path.is_file() && !kept {
+                if split(&file, GAME).is_some() && path.is_file() && !kept {
                     fs::remove_file(&path).map_err(|e| io(&path, e))?;
                     done.removed.push(path);
                 }
@@ -336,11 +388,11 @@ pub fn is_built(directory: &Path) -> bool {
 /// would draw every picture from the RTP, or none, without a word.
 pub fn game(game: &Path, identity: &str, data: &Path, into: &Path) -> Result<PathBuf, Error> {
     let ours = if data.is_dir() {
-        images_in(data)?
+        images_in(data, DUMP)?
     } else {
         Vec::new()
     };
-    if ours.is_empty() && !images_in(game)?.is_empty() {
+    if ours.is_empty() && !images_in(game, GAME)?.is_empty() {
         return Err(Error(format!(
             "{}: the dump has no images and the game has: it was imported before `advocate \
              import` brought them into it. Import it again —`just dump`— and commit the images",

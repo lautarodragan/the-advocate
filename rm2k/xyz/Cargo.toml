@@ -1,0 +1,17 @@
+[package]
+name = "rm2k-xyz"
+version = "0.1.0"
+edition = "2021"
+description = "Reads RPG Maker's own image format, .xyz, and writes it as the PNG with the same palette and the same indices"
+license.workspace = true
+
+[lib]
+name = "rm2k_xyz"
+path = "src/lib.rs"
+
+[dependencies]
+flate2 = "1"
+png = "0.17"
+
+[lints]
+workspace = true
