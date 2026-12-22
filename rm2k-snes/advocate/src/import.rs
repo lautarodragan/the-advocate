@@ -1,8 +1,8 @@
 //! `advocate import`: an RPG Maker game in its own format —its `.ldb`,
 //! `.lmt` and every `.lmu`— into the project's, the dump in `data/`
 //! the converter reads. **And the game's images, into the same dump**,
-//! each of RM2k's image folders as the game spells it —see `images` in
-//! `rm2k-project`—: the build reads them from there and not from the game,
+//! each of RM2k's image folders as the game spells it, its `.xyz` images as
+//! PNG —see `images` in `rm2k-project`—: the build reads them from there and not from the game,
 //! so a port edits a picture in its dump as it edits a map. Music and
 //! sounds are not imported: the build reads them from the untouched game.
 //!

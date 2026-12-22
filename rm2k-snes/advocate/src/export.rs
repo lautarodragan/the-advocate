@@ -20,8 +20,9 @@
 //! second database beside it would be two on a case-sensitive disk—; a map
 //! the dump does not have is removed; and when the dump carries images, the
 //! game's image folders end up holding exactly those (`images::export` in
-//! `rm2k-project`): a `.xyz` the port converted to a `.png` would otherwise
-//! come back on the next import. The music, the sounds and the rest of the
+//! `rm2k-project`): a picture the port took out would otherwise come
+//! back on the next import, and an `.xyz` that is a `.png` in the dump
+//! would stay beside it. The music, the sounds and the rest of the
 //! game are not touched.
 //!
 //! **The database's lists come out contiguous and in order of id**: a

@@ -10,6 +10,8 @@ name = "rm2k_project"
 path = "src/lib.rs"
 
 [dependencies]
+# The `.xyz` images `advocate import` writes as PNG: see `src/images.rs`.
+rm2k-xyz = { path = "../../rm2k/xyz" }
 clap = "4"
 # `preserve_order`, like `toml`'s: the settings come out in the order the
 # file writes them.
