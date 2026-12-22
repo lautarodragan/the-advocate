@@ -69,14 +69,14 @@ pub fn variables_stamp(lookup: impl Fn(&str) -> Option<String>) -> String {
 }
 
 /// The extensions of what the stages read from the original game, in lower
-/// case: the graphics —`.xyz` too, which the battle's lookups accept— and
-/// the songs and sounds, an `.mp3` song's too, which only its MSU-1 track
+/// case: the graphics —no `.xyz`, which `advocate import` writes into the
+/// dump as PNG— and the songs and sounds, an `.mp3` song's too, which only its MSU-1 track
 /// carries. What else a game ships is not read, or reaches
 /// the ROM some other way: the `.lmu`, `.ldb` and `.lmt` through the dump;
 /// the saves, which change every time someone plays the original, the
 /// executable and the videos, never. A lookup that starts accepting
 /// another extension adds it here.
-pub const GAME_EXTENSIONS: &[&str] = &["png", "bmp", "xyz", "mid", "wav", "mp3"];
+pub const GAME_EXTENSIONS: &[&str] = &["png", "bmp", "mid", "wav", "mp3"];
 
 /// The converter's flags of the debugging aids the debug build puts in
 /// every cartridge, in this order: see `read_cartridge`.
