@@ -56,6 +56,10 @@ pub struct Line {
     pub columns: usize,
 }
 
+fn cost_digits_min() -> usize {
+    rm2k_snes_battle::rules::COST_DIGITS_MIN
+}
+
 fn is_zero(n: &usize) -> bool {
     *n == 0
 }
@@ -151,6 +155,9 @@ pub struct Convert {
     pub letters: Vec<char>,
     #[serde(default)]
     pub screen_letters: Vec<char>,
+    /// The places a skill's cost has: two unless the converter says more.
+    #[serde(default = "cost_digits_min")]
+    pub cost_digits: usize,
     pub vram: Vram,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text_rows: Option<crate::message_window::TextRows>,

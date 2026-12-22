@@ -812,11 +812,11 @@ letter:
 ;
 ; `Scene_Menu` chooses whom a command is for over its own party panel: the
 ; commands stay on the left with their cursor, and the red bar goes over
-; the row's text —`UpdateActorSelection`—. It is the actor choice's bar,
-; with its tiles and colours, but over nothing: the menu has no windows, so
+; the row's text —`UpdateActorSelection`—. It is like the actor choice's
+; bar, but over nothing: the menu has no windows, so
 ; outside the bar BG1 is empty and erasing it is writing zeros. The geometry
 ; is `MENU_BAR` of `rm2k-snes-screens`. Its tiles and colours are uploaded
-; by `menu_bar_upload`, in `actor_choice.s`.
+; by `menu_bars_upload`, in menu_lines.s.
 
 ; The bar on panel row A —0 to `MENU_SHOWN - 1`, a row seen, not a
 ; member—: `temp + 3` at 1 paints it and at 0 erases it. One DMA per row of

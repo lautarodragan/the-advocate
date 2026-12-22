@@ -121,12 +121,13 @@ pub fn game_with_font(
 /// `convert`: every screen a cartridge carries, as `screens.json`.
 pub fn convert(place: &Place, request: &request::Convert) -> Result<Files> {
     let _fresh = Fresh::start();
-    let game = game_with_font(
+    let mut game = game_with_font(
         place,
         &request.font,
         &request.letters,
         &request.screen_letters,
     )?;
+    game.cost_digits = request.cost_digits;
     let answer = screens::convert(&game, &request.read()?)?;
     Ok(one("screens.json", &answer))
 }

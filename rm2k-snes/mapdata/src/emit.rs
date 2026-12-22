@@ -3502,7 +3502,8 @@ impl Rest<'_> {
             "menu_cmd_order",
             menu_order(db.menu_commands.as_deref(), |n| t.n(n)),
         );
-        let cmd_at = compact.menu_cmd_at;
+        let bars_on = &target.menu;
+        let cmd_at = bars_on.cmd_at;
         out.words(
             "menu_cursor_vram",
             (0..t.n("MENU_OPTIONS") + custom_n).map(|n| {
@@ -3559,30 +3560,47 @@ impl Rest<'_> {
         out.block("target_tiles", &packed(obj_tiles, 8));
         out.block("target_map", &words(&compact.map));
         out.block("target_bars", &bars(&compact.bars));
-        out.block("menu_bar_cells", &words(&compact.menu_bar));
-        let bar_at = compact.menu_bar_at;
-        out.constant("MENU_BAR_ROW0", bar_at.0);
-        out.constant("MENU_BAR_ROWS", bar_at.1);
-        out.constant("MENU_BAR_COL0", bar_at.2);
-        out.constant("MENU_BAR_COLS", bar_at.3);
-        // The pause menu's command cursor and the slot cursor, each on its
-        // first row and over nothing, like the bar: see `alone` in
+        // The pause menu's bar and command cursor, 4bpp tiles of their own
+        // in a palette of BG2's, and the slot cursor, of the actor choice's:
+        // each on its first row and over nothing. See `alone` in
         // `rm2k-snes-screens`.
+        out.block("menu_bars_tiles", &packed(&bars_on.tiles, 4));
+        out.block("menu_bars_cgram", &cgram_bytes(&bars_on.colors));
+        out.constant("MENU_BARS_TILES", bars_on.tiles.len());
+        out.constant("MENU_BARS_COLORS", bars_on.colors.len());
+        // Its first entry is the transparent one, which has no colour.
+        out.constant(
+            "MENU_BARS_CGRAM",
+            t.n("MENU_BARS_PALETTE") * t.n("MENU_CGRAM") + 1,
+        );
+        let palette = (t.n("MENU_BARS_PALETTE") as u16) << 10;
+        let on_the_menu = |cells: &[u16]| -> Vec<u16> {
+            cells
+                .iter()
+                .map(|&w| if w == 0 { 0 } else { w | palette })
+                .collect()
+        };
         for (cells, bar_at, name, prefix) in [
             (
-                &compact.menu_cmd,
-                compact.menu_cmd_at,
+                on_the_menu(&bars_on.bar),
+                bars_on.bar_at,
+                "menu_bar_cells",
+                "MENU_BAR",
+            ),
+            (
+                on_the_menu(&bars_on.cmd),
+                bars_on.cmd_at,
                 "menu_cmd_cells",
                 "MENU_CMD",
             ),
             (
-                &compact.slot_bar,
+                compact.slot_bar.clone(),
                 compact.slot_bar_at,
                 "slot_bar_cells",
                 "SLOT_BAR",
             ),
         ] {
-            out.block(name, &words(cells));
+            out.block(name, &words(&cells));
             out.constant(&format!("{prefix}_ROW0"), bar_at.0);
             out.constant(&format!("{prefix}_ROWS"), bar_at.1);
             out.constant(&format!("{prefix}_COL0"), bar_at.2);
@@ -3655,9 +3673,13 @@ impl Rest<'_> {
             "TARGET_NAME_VRAM",
             vram_cell(t.n("TARGET_NAME_ROW"), t.n("TARGET_NAME_COL")),
         );
+        t.consts(out, &["TARGET_COST_DIGITS"]);
         out.constant(
             "TARGET_COUNT_VRAM",
-            vram_cell(t.n("TARGET_COUNT_ROW"), t.n("TARGET_COUNT_COL")),
+            vram_cell(
+                t.n("TARGET_COUNT_ROW"),
+                t.n("TARGET_COUNT_END") - t.n("TARGET_COST_DIGITS"),
+            ),
         );
         out.constant("TARGET_BAR_ROW0", compact.row0);
         out.constant("TARGET_BAR_ROWS", compact.rows);
@@ -3698,7 +3720,8 @@ impl Rest<'_> {
             "MENU_SP_NUM_OFS",
             t.n("MENU_SP_ROW") * 32 + t.n("MENU_HP_COL") - t.n("MENU_ACTOR_COL"),
         );
-        t.consts(out, &["MENU_ARROW_X", "MENU_ARROW_Y"]);
+        t.consts(out, &["MENU_ARROW_X", "MENU_ARROW_Y", "MENU_CELL_LINES"]);
+        self.menu_lines(out, t);
         self.menu_states(out, t, &slots.states)?;
         // Each actor's text, in ASCII: the name with trailing spaces, the
         // two digits of the level and max HP, in one row per actor.
@@ -3860,6 +3883,63 @@ struct ItemTexts<'a> {
 }
 
 impl Rest<'_> {
+    /// What raises the text of the pause menu's rows: `menu_line_offsets`,
+    /// the tilemap rows with each column's scroll, one per line after the
+    /// first; and `menu_line_hdma`, BG3's vertical scroll per stretch of
+    /// lines, which picks the row. See `MENU_LINE_STEP` in
+    /// `rm2k-snes-screens` and `menu_lines.s` in the runtime.
+    fn menu_lines(&self, out: &mut Inc, t: &Geometry) {
+        let cell = CELL;
+        let (step, lines) = (t.n("MENU_LINE_STEP"), t.n("MENU_CELL_LINES"));
+        let raised = |line: i64| line * (t.n("LINE") - step);
+        let blank_row = t.n("MENU_OFFSETS_ROW");
+        // In mode 2 the PPU takes a column's vertical scroll, instead of
+        // BG2VOFS, from the word of the column before it: the leftmost
+        // column cannot have one. Bit 14 is "for BG2". The PPU shows line
+        // vofs + 1 on the first one.
+        const FOR_BG2: i64 = 0x4000;
+        let first = t.n("MENU_NAME_COL") - 1;
+        out.words(
+            "menu_line_offsets",
+            (1..lines).flat_map(|line| {
+                (0..32).map(move |col| {
+                    if (first..31).contains(&col) {
+                        FOR_BG2 | (raised(line) - 1)
+                    } else {
+                        0
+                    }
+                })
+            }),
+        );
+        out.constant(
+            "MENU_LINE_OFFSETS_VRAM",
+            i64::from(SLOT_MAP) + (blank_row + 2) * 32,
+        );
+        // BG3's scroll says which row has the horizontal scrolls and, the
+        // next one, the vertical ones. So line `n`'s are the row of the
+        // line before it, whose words are vertical scrolls under 8, no
+        // horizontal one: that takes whole cells.
+        let mut table = Vec::new();
+        let mut stretch = |at: &mut i64, end: i64, line: i64| {
+            let scroll = (blank_row + line) * cell;
+            table.extend([end - *at, scroll & 0xFF, scroll >> 8]);
+            *at = end;
+        };
+        let row = t.n("MENU_LIST_ROWS") * cell;
+        let mut at = 0;
+        for n in 0..t.n("MENU_SHOWN") {
+            // A line's first two rows, blank, are what the raise skips.
+            for line in 0..lines - 1 {
+                stretch(&mut at, n * row + (line + 1) * step + t.n("GLYPH_DY"), line);
+            }
+            // The last one until its row's blank lines are over.
+            stretch(&mut at, (n + 1) * row - raised(lines - 1), lines - 1);
+        }
+        stretch(&mut at, (blank_row + 1) * cell, 0);
+        table.push(0);
+        out.bytes("menu_line_hdma", table);
+    }
+
     /// The party's conditions where the menu's rows and the skills screen
     /// say "Normal" —`menu_state_paint` and `sk_status`—, from the screens
     /// stage's `states`: by LDB number from 0, each name in ASCII padded to
@@ -5665,7 +5745,9 @@ impl Rest<'_> {
         out.constant("BA_ITEM_POS0", pos(bs.n("BA_ITEM_ROW0"), 0));
         out.constant("BA_ITEM_ROWS", bs.n("BA_ITEM_ROWS"));
         out.constant("BA_ITEM_NAME_WIDTH", bs.n("BA_ITEM_NAME_WIDTH"));
+        out.constant("BA_ITEM_MARK_DX", bs.n("BA_ITEM_MARK_COL") * 2);
         out.constant("BA_ITEM_COUNT_DX", bs.n("BA_ITEM_COUNT_COL") * 2);
+        out.constant("BA_ITEM_COUNT_DIGITS", bs.n("BA_ITEM_COUNT_DIGITS"));
         out.constant("BA_COMMAND_USE", bs.n("BA_COMMAND_USE"));
         out.constant("BA_COMMAND_ESCAPE", bs.n("BA_COMMAND_ESCAPE"));
         out.constant("BA_COMMAND_ATTACK", bs.n("BA_COMMAND_ATTACK"));

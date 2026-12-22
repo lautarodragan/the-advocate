@@ -1719,6 +1719,15 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     items_all.extend(scan::drop_items(&game.db, &troops.ids));
     let items_all: Vec<i32> = items_all.into_iter().collect();
     let font = FontChoice::of(&settings)?;
+    // The places a skill's cost has in every list of the cartridge, by the
+    // skills its party can come to have.
+    let cost_digits = rm2k_snes_battle::rules::cost_digits(
+        indices
+            .skills
+            .iter()
+            .filter(|&&(a, _, _)| members.contains(&(a as i32)))
+            .filter_map(|&(_, h, _)| game.db.skills.get(&(h as i32))),
+    );
     let menus_request = screens::Menus {
         menus: custom_menus
             .iter()
@@ -1765,6 +1774,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         // And the menu's bank with the slot screen's text last, which a
         // full bank does on its own: only a cartridge that lints asks.
         slot_text_last: options.slot_text_last,
+        cost_digits,
     };
     // The battle terms the project gives over the database's, if any: a
     // knob at rest when missing. See `battle_term` in the mapdata stage.
@@ -2068,6 +2078,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
             .iter()
             .map(|&(a, h, _)| (a as i32, h as i32))
             .collect(),
+        cost_digits,
         item_name_width: rm2k_snes_screens::layout::ITEM_NAME_WIDTH,
         // The letters the text screens carry: an item's name in a
         // victory line keeps them.

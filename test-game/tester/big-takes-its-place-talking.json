@@ -1,0 +1,10 @@
+{
+  "event_commands": [
+    {"code": "ControlSwitches", "parameters": [0, 3100, 3100, 0]},
+    {"code": "Wait", "parameters": [15]},
+    {"code": "ShowMessage", "string": "The chart moves under this box."},
+    {"code": "ControlSwitches", "parameters": [0, 3100, 3100, 1]},
+    {"code": "Wait", "parameters": [30]},
+    {"code": "ErasePicture", "parameters": [1]}
+  ]
+}

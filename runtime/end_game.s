@@ -96,6 +96,7 @@
     jsr ending_palette
 
     ; --- the PPU: BG2 alone, like `slot_ppu_on` ---
+    jsl f:pano_mode3            ; the pause menu is in mode 2: menu_lines.s
     lda #(SLOT_MAP / 1024 * 4)
     sta BG2SC
     lda #(SLOT_VRAM / 4096 * 16)

@@ -9,7 +9,7 @@
 //! went; a geometry is a list of numbers by name, which the emission writes
 //! out by name.
 
-use crate::borders::{CompactShop, CompactTarget, CompactTargetSkill};
+use crate::borders::{CompactShop, CompactTarget, CompactTargetSkill, MenuBars};
 use crate::cells::Color;
 use crate::message_window::{FontInk, Ink};
 use crate::slots::MenuBlocks;
@@ -327,6 +327,8 @@ pub struct Target {
     #[serde(flatten)]
     pub compact: CompactTarget,
     pub skill: CompactTargetSkill,
+    /// The pause menu's bar and command cursor, which go in the same VRAM.
+    pub menu: MenuBars,
 }
 
 /// End Game's screen: see `end_game::EndGame`.

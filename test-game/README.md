@@ -142,7 +142,7 @@ Smith, who arms the team with weapons of an attribute against the Golem;
 the Warden, who leaves Kael alone with Heat Barrier against the Drake's
 Flame Field; the Tinker, with special items; the Mason, whose Bulwark no
 attack gets through; the Herald, who teaches a switch skill for the map
-and one for battle; the Armorer, with a weapon past the 255th item; and
+and one for battle, and Mira one that costs 100 SP; the Armorer, with a weapon past the 255th item; and
 the Lamplighter, whose Wisp has 1 HP; the Bard, who plays a song before
 his battle, the Piper, who gives the battle another, and the Drainer, who
 leaves Kael short with no battle at all; the Oracle, whose Aura troop
@@ -772,7 +772,8 @@ which only that game had:
                         barrel's gold: its goldens, the clock stopped,
                         saving from it, the night watch's permissions, B
                         halfway through a step, the HP the fire-eater left,
-                        and End Game, "Yes" back to the title
+                        a map with a panorama in BG3 as it was after it, and
+                        End Game, "Yes" back to the title
     test_items_screen.py
                         the items screen with the camp's stores: its
                         goldens, the Way Home used and not used up, the
@@ -1092,6 +1093,8 @@ for them.
                         the line under an attack's: a miss, a hit of zero
     test_battle_switch_skills.py
                         a map's switch skill grey in battle, and not chosen
+    test_skill_costs.py a skill of 100 SP or more, with its three digits, in
+                        the battle's list, the menu's and the actor choice
     test_battle_weapon_past_255.py
                         a weapon past the 255th item hits as RM2k says
     test_battle_audio.py
