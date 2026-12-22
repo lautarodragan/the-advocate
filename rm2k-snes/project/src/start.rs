@@ -20,9 +20,8 @@
 //! (taro's, in the task `the-debug-map-s-start-does-not-go-through-rpg-maker`):
 //! until then it was a `start` in that map's file, which `advocate export`
 //! could not write into a `.lmu`; and `[debug] start` until 2026-12-20, when
-//! `[debug]` went. Which map it may name, and that it is not
-//! there beside a page that teleports to the map, is checked by whoever
-//! knows the debug map: `rm2k-snes-cartridge`.
+//! `[debug]` went. Which map it may name is checked by whoever knows the
+//! debug map: `rm2k-snes-cartridge`.
 
 use toml::Value;
 

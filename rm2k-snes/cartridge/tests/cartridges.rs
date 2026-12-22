@@ -19,10 +19,10 @@ name = "game"
 below = 8
 excluded = [3]
 added = [20, 1000]
+debug_start = { map = 1000, x = 13, y = 9 }
 
 [cases]
 real_game = "nothing"
-debug_map_entry = "to-debug"
 
 {cartridges}
 "#;
@@ -96,7 +96,7 @@ fn game(name: &str, cartridges: &str) -> PathBuf {
     fs::write(dir.join("data/maps/Map0002.json"), "{}").unwrap();
     for (case, text) in [
         ("nothing", r#"{"event_commands": []}"#),
-        ("to-debug", r#"{"event_commands": [{"code": "Teleport"}]}"#),
+        ("arrives", r#"{"event_commands": [{"code": "Teleport"}]}"#),
         (
             "both",
             r#"{"event_commands": [{"code": "Teleport"}, {"code": "Wait"}]}"#,
@@ -144,6 +144,7 @@ fn a_game_without_a_debug_map_loads() {
     fs::write(
         dir.join("advocate.toml"),
         text.replace("added = [20, 1000]", "added = [20]")
+            .replace(START, "")
             .replace("exclude_maps = [1000]\n", ""),
     )
     .unwrap();
@@ -255,12 +256,10 @@ fn the_flags_come_out_in_the_usual_order() {
 #[test]
 fn release_carries_every_case_with_its_first_page_first() {
     let c = load(&game("cases", &(RELEASE.to_string() + SMALL))).unwrap();
-    assert_eq!(c.cases("release").unwrap(), ["to-debug", "both", "nothing"]);
-    // The clean delivery: without the debug map, not its entry either.
-    assert_eq!(c.cases_of("release", false).unwrap(), ["nothing", "both"]);
+    assert_eq!(c.cases("release").unwrap(), ["nothing", "arrives", "both"]);
     let (cases, teleports) = c.manifest("release").unwrap();
     assert_eq!(cases.len(), teleports.len());
-    assert_eq!(teleports, [true, true, false]);
+    assert_eq!(teleports, [false, true, true]);
 }
 
 /// Page 0 needs no file and no key: without `[cases] real_game` it is the
@@ -278,14 +277,8 @@ fn the_real_game_is_built_in() {
     .unwrap();
     let c = load_release(&dir).unwrap();
     assert_eq!(c.real_game.as_deref(), Some("nothing"));
-    assert_eq!(c.cases("release").unwrap(), ["nothing", "both"]);
-    // Among the rest where its file was, where a cartridge that boots on the
-    // debug map carries it.
-    assert_eq!(
-        load(&dir).unwrap().cases("release").unwrap(),
-        ["to-debug", "both", "nothing"]
-    );
-    assert_eq!(c.manifest("release").unwrap().1, [false, true]);
+    assert_eq!(c.cases("release").unwrap(), ["nothing", "arrives", "both"]);
+    assert_eq!(c.manifest("release").unwrap().1, [false, true, true]);
     assert_eq!(
         fs::read_to_string(dir.join("build/cases/nothing.json")).unwrap(),
         cartridge::cartridges::REAL_GAME_PAGE
@@ -294,21 +287,14 @@ fn the_real_game_is_built_in() {
 
 /// The small game without cases —no `cases/`, no `[cases]`, no
 /// cartridge naming any— whose tree starts on map 4, and whose
-/// `[debug] start` is on the debug map.
+/// `[maps] debug_start` is on the debug map.
 fn without_cases(name: &str) -> PathBuf {
     let dir = game(name, RELEASE);
     let text = fs::read_to_string(dir.join("advocate.toml"))
         .unwrap()
         .replace("cases = \"cases\"\n", "")
-        .replace(
-            "[cases]\nreal_game = \"nothing\"\ndebug_map_entry = \"to-debug\"\n",
-            "",
-        )
-        .replace("cases = \"all\"\nexcluded_cases = [\"only-small\"]\n", "")
-        .replace(
-            "added = [20, 1000]\n",
-            &format!("added = [20, 1000]\n{START}"),
-        );
+        .replace("[cases]\nreal_game = \"nothing\"\n", "")
+        .replace("cases = \"all\"\nexcluded_cases = [\"only-small\"]\n", "");
     fs::write(dir.join("advocate.toml"), text).unwrap();
     fs::remove_dir_all(dir.join("cases")).unwrap();
     let tree = fs::read_to_string(dir.join("data/maps.json")).unwrap();
@@ -336,7 +322,6 @@ fn without_cases_the_debug_map_s_start_is_where_release_boots() {
     let c = load(&dir).unwrap();
     assert_eq!(c.cases("release").unwrap(), Vec::<String>::new());
     assert_eq!(c.all_cases().unwrap(), Vec::<String>::new());
-    assert_eq!(c.first_case(true), None);
     assert!(c.debug_map_starts);
     assert_eq!(c.game_start, (4, 10, 12));
     assert_eq!(
@@ -364,7 +349,7 @@ fn without_cases_the_debug_map_s_start_is_where_release_boots() {
 }
 
 /// Without cases, what names them is refused rather than left unread; and
-/// the debug map needs one way in, not none and not two.
+/// the debug map needs its way in, and has only the one.
 #[test]
 fn the_cases_are_all_or_nothing_and_the_debug_map_has_one_way_in() {
     let dir = without_cases("no-cases-refused");
@@ -386,19 +371,13 @@ fn the_cases_are_all_or_nothing_and_the_debug_map_has_one_way_in() {
     // Of another shape.
     let e = refused(text.replace("y = 9", "y = \"9\""));
     assert!(e.contains("maps.debug_start"), "{e}");
-    // And with cases, a `start` and an entry page both.
-    let dir = game("two-ways-in", RELEASE);
+    // The page that teleported there, the other way until 2026-12-21.
+    let dir = game("entry-page", RELEASE);
     let text = fs::read_to_string(dir.join("advocate.toml")).unwrap();
-    fs::write(
-        dir.join("advocate.toml"),
-        text.replace(
-            "added = [20, 1000]\n",
-            &format!("added = [20, 1000]\n{START}"),
-        ),
-    )
-    .unwrap();
+    let text = text.replace("[cases]\n", "[cases]\ndebug_map_entry = \"arrives\"\n");
+    fs::write(dir.join("advocate.toml"), text).unwrap();
     let e = load(&dir).err().unwrap();
-    assert!(e.contains("a second time"), "{e}");
+    assert!(e.contains("debug_map_entry is gone"), "{e}");
 }
 
 /// `[maps] debug_start` in a game that has no debug map has nowhere to land.
@@ -409,7 +388,7 @@ fn a_start_without_a_debug_map_is_refused() {
     let text = fs::read_to_string(dir.join("advocate.toml")).unwrap();
     fs::write(
         dir.join("advocate.toml"),
-        text.replace("added = [20, 1000]\n", &format!("added = [20]\n{START}")),
+        text.replace("added = [20, 1000]\n", "added = [20]\n"),
     )
     .unwrap();
     let e = load(&dir).err().expect("a start without a debug map");
@@ -499,8 +478,8 @@ fn the_clean_build_has_no_aid_and_leaves_out_what_it_excludes() {
         c.get("test-small").unwrap().flags,
         ["--map-id", "6", "--maps", "1", "--no-title", "--phasing"]
     );
-    // Without the debug map, page 0 is the real game's and its entry goes.
-    assert_eq!(c.cases("release").unwrap(), ["nothing", "both"]);
+    // The cases are the same in both.
+    assert_eq!(c.cases("release").unwrap(), ["nothing", "arrives", "both"]);
     let c = load(&dir).unwrap();
     assert!(c.with_debug_map);
     assert_eq!(
@@ -515,7 +494,7 @@ fn the_clean_build_has_no_aid_and_leaves_out_what_it_excludes() {
             "--debug-screen"
         ]
     );
-    assert_eq!(c.cases("release").unwrap(), ["to-debug", "both", "nothing"]);
+    assert_eq!(c.cases("release").unwrap(), ["nothing", "arrives", "both"]);
 }
 
 /// A project that still has `[debug]` is refused: it would get every aid
