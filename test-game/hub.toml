@@ -874,6 +874,12 @@ cases = ["postcard-rack", "postcard-not-called"]
 [[tester.group]]
 label = "Left out"
 cases = ["map-left-out"]
+# A big picture that takes another's place. After the one left out, for the
+# same reason.
+[[tester.group]]
+label = "In its place"
+cases = ["big-takes-its-place", "big-takes-its-place-talking",
+         "big-takes-its-place-after-a-screen"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same
