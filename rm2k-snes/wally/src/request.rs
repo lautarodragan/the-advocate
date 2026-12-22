@@ -59,6 +59,11 @@ pub struct LayersRequest {
     /// If set, the background is drawn with at most this many tiles, the
     /// cells that look most alike fused: see [`crate::background::fuse`].
     pub fuse_tiles: Option<usize>,
+    /// Whether a map that ends with nothing in BG3 and no panorama in BG2
+    /// goes in mode 1, with its ground at 4 bits: see
+    /// `background::mode1::ground`. Not from the request: the map's
+    /// conversion tries it, see [`crate::map::convert`].
+    pub four_bits: bool,
     /// The decorative events painted into the lower layer: see
     /// [`crate::decor`]. Not from the request: the map's conversion picks
     /// them.
@@ -380,6 +385,12 @@ pub struct Asked {
     /// request that does not have them is the one it always was.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shade_layouts: Vec<ShadeLayout>,
+    /// [`MapRequest::four_bit_layouts`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub four_bit_layouts: Vec<(usize, usize, usize)>,
+    /// [`MapRequest::four_bits_asked`].
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub four_bits_asked: bool,
     #[serde(default)]
     pub panorama: Option<Panorama>,
     pub window_colors: usize,
@@ -685,6 +696,9 @@ impl Asked {
             window_colors: self.window_colors,
             panorama: budget(&self.panorama, whose)?,
             fuse_tiles: None,
+            four_bit_layouts: self.four_bit_layouts.clone(),
+            four_bits_asked: self.four_bits_asked,
+            four_bits: false,
             no_masks: false,
             join_for_pictures: false,
             pictures_first: false,

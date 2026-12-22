@@ -654,6 +654,13 @@ to = [660, 10, 4, 3]
 [[guide.map]]
 label = "Pen"
 to = [720, 10, 7, 3]
+# In front of the Merchant.
+[[guide.map]]
+label = "Emporium"
+to = [780, 10, 8, 3]
+[[guide.map]]
+label = "Arcade"
+to = [781, 10, 8, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

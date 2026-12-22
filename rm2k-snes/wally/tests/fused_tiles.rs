@@ -117,8 +117,25 @@ fn game(dir: &Path) -> (PathBuf, PathBuf) {
 /// The map with these layouts: its notes and how many background tiles it
 /// spends.
 fn convert(dir: &Path, dump: &Path, pictures: &Path, layouts: Value) -> (Vec<String>, usize) {
+    let (notes, answer) = convert_asking(dir, dump, pictures, layouts, &[]);
+    (
+        notes,
+        answer["layers"]["background"]["tiles"].as_u64().unwrap() as usize,
+    )
+}
+
+/// [`convert`] with `more` in the request, true, or the same layouts for
+/// `four_bit_layouts`; answers `map.json` whole,
+/// with `layers.json` in `layers`.
+fn convert_asking(
+    dir: &Path,
+    dump: &Path,
+    pictures: &Path,
+    layouts: Value,
+    more: &[&str],
+) -> (Vec<String>, Value) {
     let request = dir.join("request.json");
-    let body = json!({
+    let mut body = json!({
         "map": 7, "names": [],
         "test_event": false, "leaders": [1], "pages": [],
         "route_graphics": [], "also_walk": [],
@@ -127,22 +144,28 @@ fn convert(dir: &Path, dump: &Path, pictures: &Path, layouts: Value) -> (Vec<Str
         "dither": "five_of_eight", "substitutions": [], "common_substitutions": [],
         "layouts": layouts, "window_colors": 13,
     });
+    for key in more {
+        body[key] = match *key {
+            "four_bit_layouts" => body["layouts"].clone(),
+            _ => json!(true),
+        };
+    }
     std::fs::write(&request, body.to_string()).unwrap();
     let out = dir.join("out");
     let _ = std::fs::remove_dir_all(&out);
     common::map(dump, pictures, &request, &out);
-    let answer: Value =
-        serde_json::from_str(&std::fs::read_to_string(out.join("map.json")).unwrap()).unwrap();
+    let read = |name: &str| -> Value {
+        serde_json::from_str(&std::fs::read_to_string(out.join(name)).unwrap()).unwrap()
+    };
+    let mut answer = read("map.json");
+    answer["layers"] = read("layers.json");
     let notes = answer["notes"]
         .as_array()
         .unwrap()
         .iter()
         .map(|n| n["text"].as_str().unwrap().to_string())
         .collect();
-    (
-        notes,
-        std::fs::read(out.join("background.bin")).unwrap().len() / 64,
-    )
+    (notes, answer)
 }
 
 #[test]
@@ -194,4 +217,53 @@ fn the_same_background_is_converted_once() {
             "{layouts}: {asked} asked, {distinct} different, {converted} converted"
         );
     }
+}
+
+/// A map that has to fuse its ground to fit stays so, and the log says how
+/// far it is from the game's drawing both ways; at 4 bits, in mode 1, half
+/// the bytes a tile, only if its project lists it. One that fits whole does
+/// not change, listed or not, nor says the numbers.
+#[test]
+fn a_ground_goes_at_4_bits_where_the_project_asks_instead_of_fused() {
+    let dir = scratch("four");
+    let (dump, pictures) = game(&dir);
+    // Half its tiles are enough, and the fusion's time grows with their
+    // square.
+    let lower: Vec<usize> = (0..12 * 6).map(|n| 5000 + n).collect();
+    std::fs::write(
+        dump.join("maps/Map0007.json"),
+        json!({"chipset_id": 2, "width": 12, "height": 6, "events": [],
+               "lower_layer": lower, "upper_layer": vec![10000; 12 * 6]})
+        .to_string(),
+    )
+    .unwrap();
+    let asked = |layouts: Value, more: &[&str]| {
+        let (notes, answer) = convert_asking(&dir, &dump, &pictures, layouts, more);
+        let ground = &answer["layers"]["background"];
+        let (bpp, tiles) = (ground["bpp"].clone(), ground["tiles"].as_u64().unwrap());
+        (notes.join("\n"), bpp, tiles)
+    };
+    let (_, _, whole) = asked(json!([[1000, 1000, 1000]]), &[]);
+    let room = json!([[whole / 2 + 1, 1000, 1000]]);
+    let (notes, bpp, _) = asked(room.clone(), &["four_bit_layouts"]);
+    assert_eq!(bpp, json!(8), "{notes}");
+    assert!(notes.contains("were fused"), "{notes}");
+    assert!(
+        notes.contains("its ground stays at 8 bits, and `[graphics] four_bit_ground`"),
+        "{notes}"
+    );
+    let (notes, bpp, tiles) = asked(room, &["four_bit_layouts", "four_bits_asked"]);
+    assert_eq!(bpp, json!(4), "{notes}");
+    assert!(tiles <= whole / 2 + 1, "{tiles} units of {whole} tiles");
+    assert!(!notes.contains("were fused"), "{notes}");
+    assert!(notes.contains("in mode 1, as the project asks"), "{notes}");
+    let (notes, bpp, tiles) = asked(
+        json!([[1000, 1000, 1000]]),
+        &["four_bit_layouts", "four_bits_asked"],
+    );
+    assert_eq!((bpp, tiles), (json!(8), whole), "{notes}");
+    assert!(
+        notes.contains("WARNING, the project asks for its ground at 4 bits"),
+        "{notes}"
+    );
 }

@@ -9,6 +9,7 @@
 
 use crate::answer::{self, Kind};
 use crate::background::blocks::Blocks;
+use crate::background::layers::MAX_TILES;
 use crate::background::Converted;
 use crate::baking::{self, bakeable};
 use crate::bands::{band_palette, BandColors};
@@ -194,6 +195,14 @@ pub struct MapRequest {
     /// Set by the conversion itself, never by the caller: the background
     /// is drawn with at most this many tiles. See [`convert`].
     pub fuse_tiles: Option<usize>,
+    /// The layouts for the map with its ground at 4 bits, in mode 1, if it
+    /// does not fit [`MapRequest::layouts`] at 8, its background in the same
+    /// units of 64 bytes; empty, it may not go so. See [`four_bits`].
+    pub four_bit_layouts: Vec<(usize, usize, usize)>,
+    /// Whether the project asks it so where it would fit by fusing.
+    pub four_bits_asked: bool,
+    /// Set by the conversion itself, never by the caller: it has it so.
+    pub four_bits: bool,
     /// Set by the conversion itself, never by the caller: the decorations
     /// above the hero are painted into the layer above even where it shares
     /// BG1, with no masks. See [`convert_fitting`].
@@ -379,6 +388,7 @@ fn layered(
         spills: extra.spills.clone(),
         pieces: extra.pieces.clone(),
         shade: extra.shade.clone(),
+        four_bits: extra.four_bits,
     };
     // A map's conversion asks for the same layers again and again: once for
     // each way of laying out its slots and each count of still events
@@ -449,6 +459,8 @@ struct Extra {
     pieces: Option<Vec<crate::pieces::Piece>>,
     /// The layouts for the shades in BG3: [`MapRequest::shade`].
     shade: Vec<crate::request::ShadeLayout>,
+    /// [`MapRequest::four_bits`].
+    four_bits: bool,
 }
 
 /// What drawing the tiles above the hero nobody can cover below costs the
@@ -543,8 +555,7 @@ fn decor_fits(
             }
             _ => {
                 request.layouts.is_empty()
-                    || request
-                        .layouts
+                    || layouts_for(c, request)
                         .iter()
                         .any(|&(b, _, a)| b >= background && a >= above)
             }
@@ -1657,6 +1668,113 @@ pub struct Final {
 /// ones are settled alone, and the ones over the map are tried again only
 /// where those did not go in: neither takes out the other.
 ///
+/// **And one that does not fit, or only with its ground fused, is converted
+/// again with its ground at 4 bits**: see [`four_bits`].
+pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
+    let done = convert_at_its_depth(game, request)?;
+    four_bits(game, request, done)
+}
+
+/// Whether the ground of a converted map is at 4 bits with nothing in BG3
+/// and no panorama in BG2: `background::mode1::ground`.
+fn ground_at_four_bits(converted: &Converted) -> bool {
+    converted.background.bpp == 4 && converted.panorama.is_none() && converted.shade.is_none()
+}
+
+/// `done`, or the map with its ground at 4 bits, in mode 1, where a tile
+/// takes half the VRAM and its colours go in palettes of fifteen instead of
+/// one table.
+///
+/// Only a map `done` leaves out of every layout or with its ground fused is
+/// asked: one that fits whole is not touched. And not one with something in
+/// BG3 or a panorama in BG2, whose ways are others —see `Way`—.
+///
+/// **One that fits no layout goes at 4 bits if it fits so.** One that fits
+/// by fusing goes **only if its project lists it**
+/// —[`MapRequest::four_bits_asked`]—, and the log says of each how far both
+/// are from the game's own drawing, by the same measure, for whoever
+/// decides. Not by those numbers here (taro's, 2026-12-21: no number tuned
+/// for these maps, and the project's word if there is no rule without one):
+/// a fusion is a few cells very wrong and the palettes many a little, and no
+/// plain mean weighs one against the other as the eye does. Of the ports'
+/// forty-five, the mean of the squares sends three to 4 bits that look worse
+/// so —a lake gone speckled, a wallpaper that loses its pink—, and the mean
+/// of the distances, which keeps those, keeps one whose ruins the fusion
+/// turns green.
+fn four_bits(game: &Game, request: &MapRequest, mut done: Whole) -> Result<Whole> {
+    let id = request.map;
+    let listed = request.four_bits_asked;
+    let left = |mut done: Whole, why: &str| {
+        if listed {
+            done.notes.push(note(format!(
+                "  map {id}: WARNING, the project asks for its ground at 4 bits, and it stays at \
+                 8: {why}"
+            )));
+        }
+        Ok(done)
+    };
+    let converted = &done.layers.converted;
+    if converted.panorama.is_some() || converted.shade.is_some() {
+        return left(done, "its panorama, its veil or its shades decide its mode");
+    }
+    if request.four_bit_layouts.is_empty() || request.layouts.is_empty() {
+        return left(done, "its pages swap its ChipSet");
+    }
+    let fit = |w: &Whole| fits(w, &layouts_for(&w.layers.converted, request));
+    let fitted = fit(&done);
+    if fitted && done.fused == 0 {
+        return left(done, "it fits there with nothing fused");
+    }
+    let asked = MapRequest {
+        four_bits: true,
+        ..request.clone()
+    };
+    let mut with = match convert_at_its_depth(game, &asked) {
+        Ok(with) => with,
+        Err(e) => return left(done, &e.to_string()),
+    };
+    if !ground_at_four_bits(&with.layers.converted) || !fit(&with) {
+        done.notes.push(note(format!(
+            "  map {id}: with its ground at 4 bits it fits no VRAM layout either"
+        )));
+        return left(done, "at 4 it fits no VRAM layout");
+    }
+    if !fitted {
+        with.notes.push(note(format!(
+            "  map {id}: its ground goes at 4 bits, in mode 1: at 8 it fits no VRAM layout"
+        )));
+        return Ok(with);
+    }
+    let far = |w: &Whole| w.layers.converted.seen_loss.unwrap_or_default();
+    let numbers = format!(
+        "{:.2} from the game's own drawing at 8 bits, {} tiles fused, and {:.2} at 4{} (the mean \
+         over the map of the squared distance in CIE Lab)",
+        far(&done),
+        done.fused,
+        far(&with),
+        match with.fused {
+            0 => String::new(),
+            n => format!(", {n} fused"),
+        }
+    );
+    let other = loses_more(&with, &done, &BTreeSet::new(), request.rain_falls)
+        .map_or(String::new(), |what| format!("; at 4 it also loses {what}"));
+    if listed {
+        with.notes.push(note(format!(
+            "  map {id}: its ground goes at 4 bits, in mode 1, as the project asks: \
+             {numbers}{other}"
+        )));
+        return Ok(with);
+    }
+    done.notes.push(note(format!(
+        "  map {id}: its ground stays at 8 bits, and `[graphics] four_bit_ground` would put it at \
+         4: {numbers}{other}"
+    )));
+    Ok(done)
+}
+
+/// [`convert`] at the depth it is asked, and no other.
+///
 /// **Its events drawn with a ChipSet tile stay 32x32 objects unless the map
 /// needs them small** —[`crate::tiled`]—: with them as 32x32, a line can go
 /// past the slivers the PPU draws, events wait for a slot of the cache, or
@@ -1665,7 +1783,7 @@ pub struct Final {
 /// per frame. The log says which way each map went, and why (taro's,
 /// 2026-12-21, in the task
 /// `a-tile-event-as-four-objects-costs-zounds-map-96-its-tick-per-frame`).
-pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
+fn convert_at_its_depth(game: &Game, request: &MapRequest) -> Result<Whole> {
     // What the last map's conversion worked out of its reach is not this
     // one's: see `Memos` in `layers`.
     stage_layers::forget();
@@ -2498,11 +2616,12 @@ fn fused_to_fit(
         if fits(&done, &layouts_for(&done.layers.converted, request)) {
             return Ok(Some(done));
         }
+        let bytes = tile_bytes(&done.layers.converted);
         // The count the fusion aims at is not the console's to the
         // tile —the animated families' come after it, and Voodoo
         // keeps a blank one—: it asks for as many fewer as it was
         // over by.
-        let spent = done.layers.converted.background.tiles.len() / 64;
+        let spent = done.layers.converted.background.tiles.len() / bytes;
         if spent <= room || cap <= spent - room {
             break;
         }
@@ -2677,8 +2796,13 @@ fn fusable(done: &Whole, request: &MapRequest) -> Option<usize> {
     layouts_for(converted, request)
         .into_iter()
         .filter(|&(_, s, a)| sprites <= s && above <= a)
-        .map(|(b, _, _)| b)
+        .map(|(b, _, _)| b * 64 / tile_bytes(converted))
         .max()
+}
+
+/// Bytes of a tile of the map's ground: at 4 bits two go in a layout's unit.
+fn tile_bytes(converted: &Converted) -> usize {
+    converted.background.bpp * 8
 }
 
 /// How a conversion lays out the slots: one per pose or walker, as always;
@@ -2739,6 +2863,12 @@ fn layouts_for(converted: &Converted, request: &MapRequest) -> Vec<(usize, usize
                 .map(|l| (l.background, l.sprites, l.above))
                 .collect()
         }
+        // A tilemap entry names 1024 tiles, 512 units of two at 4 bits.
+        _ if ground_at_four_bits(converted) => request
+            .four_bit_layouts
+            .iter()
+            .map(|&(b, s, a)| (b.min(MAX_TILES / 2), s, a))
+            .collect(),
         _ => request.layouts.clone(),
     }
 }
@@ -3061,6 +3191,7 @@ fn convert_with(
         groups: Vec::new(),
         pieces,
         shade: request.shade.clone(),
+        four_bits: request.four_bits,
         needed: !beyond.is_empty(),
         rows,
         below: match &request.reach {

@@ -3012,6 +3012,19 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
         tables.line("");
         crate::panorama::paint_table(&mut tables, maps)?;
     }
+    // And the ones with their ground at 4 bits and nothing in BG3, only in a
+    // cartridge that has some: see `ground4_find` in `pano.s`.
+    let at_four_bits: Vec<String> = maps
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.ground_at_four_bits())
+        .map(|(number, _)| format!("    .word {number}"))
+        .collect();
+    if !at_four_bits.is_empty() {
+        tables.line("");
+        tables.line("; The maps with their ground at 4 bits and nothing in BG3: see `pano.s`.");
+        tables.ended("ground4_maps", 2, &at_four_bits);
+    }
     Ok(Written {
         offsets: offsets(),
         maps: text.into_text(),

@@ -188,6 +188,10 @@ pub struct Converted {
     /// Which of the pictures that stay still over the map are masks: see
     /// `map_pictures::alike` at the crate's top. Empty without any.
     pub alike: Vec<bool>,
+    /// How far what the map shows is from the game's own drawing of it, in a
+    /// conversion that has to say so: see `seen_loss` in `layers.rs`, at the
+    /// crate's top.
+    pub seen_loss: Option<f64>,
     /// Why the map carries none of the other pictures its `ChangePBG`s
     /// name, if it has some and carries none: see `convert_ways` in
     /// `layers.rs`, at the crate's top.
@@ -409,6 +413,7 @@ pub fn convert_with(
         above_lost: 0,
         in_front: None,
         alike: Vec::new(),
+        seen_loss: None,
         extras_left: None,
         dropped: Vec::new(),
         unseen: false,
@@ -430,9 +435,23 @@ pub(crate) fn split_above(
     grid: &Grid,
     limit: usize,
 ) -> Result<(Grid, Vec<Vec<Color>>, Vec<Merge>)> {
+    split_above_by(grid, limit, super::reduce_colors)
+}
+
+/// [`split_above`], its colours reduced by `reduce`.
+pub(crate) fn split_above_by(
+    grid: &Grid,
+    limit: usize,
+    reduce: fn(
+        &[(Color, u64)],
+        &[adeleine::Colors],
+        usize,
+        usize,
+    ) -> adeleine::Result<adeleine::Reduced>,
+) -> Result<(Grid, Vec<Vec<Color>>, Vec<Merge>)> {
     let totals = counts(&[grid]);
     let tiles: Vec<BTreeSet<Color>> = grid.at.iter().map(|&i| colors(&grid.cells[i])).collect();
-    let reduced = super::reduce_colors(&totals, &tiles, limit, adeleine::USABLE_COLORS)?;
+    let reduced = reduce(&totals, &tiles, limit, adeleine::USABLE_COLORS)?;
     let mappings: Vec<HashMap<Color, Color>> = tiles
         .iter()
         .zip(&reduced.tiles)
