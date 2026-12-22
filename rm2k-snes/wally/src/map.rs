@@ -2653,15 +2653,9 @@ fn fusable(done: &Whole, request: &MapRequest) -> Option<usize> {
         .max()
 }
 
-/// Bytes of a tile of the map's ground, for the fusion's counts: at 4 bits
-/// two go in a layout's unit. With a panorama in mode 1 it counts them as
-/// the units they are not, as it always did.
+/// Bytes of a tile of the map's ground: at 4 bits two go in a layout's unit.
 fn tile_bytes(converted: &Converted) -> usize {
-    if ground_at_four_bits(converted) {
-        32
-    } else {
-        64
-    }
+    converted.background.bpp * 8
 }
 
 /// How a conversion lays out the slots: one per pose or walker, as always;
