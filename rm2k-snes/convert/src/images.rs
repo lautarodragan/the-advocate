@@ -13,19 +13,21 @@ use crate::stage;
 use rm2k_snes_images::request::{
     AnimationWanted, Animations, BackdropAnswer, BackdropWanted, Backdrops, Background,
     BattlerWanted, Battlers, Fullscreen, Layer, Mode7Room, Over, Pieces, PiecesAnswer, Scene,
-    ShowPicture,
+    ShowPicture, Together,
 };
-use rm2k_snes_images::{animation, fullscreen, scene, show_picture, stage as the_stage};
+use rm2k_snes_images::{animation, fullscreen, scene, show_picture, stage as the_stage, together};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-/// The seven commands the converter asks, each a function of the stage's
+/// The eight commands the converter asks, each a function of the stage's
 /// crate. This file is in their keys, like `stages.rs`, and for the same
 /// reason calls nothing of another module's in [`answer`]: see `build.rs`.
 const FULLSCREEN: stage::Stage = images("fullscreen");
 const PICTURE: stage::Stage = images("picture");
+const TOGETHER: stage::Stage = images("together");
 const BACKGROUND: stage::Stage = images("background");
 const PIECES: stage::Stage = images("pieces");
 const BACKDROPS: stage::Stage = images("backdrops");
@@ -88,10 +90,10 @@ pub fn fullscreen(
     answer(FULLSCREEN, &request, &[], the_stage::fullscreen)
 }
 
-/// The picture of a `ShowPicture` centred at `(cx, cy)` of RM2k's screen,
-/// at `zoom` percent and with the map or with the screen.
+/// The request for the picture of a `ShowPicture` centred at `(cx, cy)` of
+/// RM2k's screen, at `zoom` percent and with the map or with the screen.
 #[allow(clippy::too_many_arguments)]
-pub fn picture(
+pub fn asked_picture(
     path: &Path,
     use_transparent_color: bool,
     top_trans: i32,
@@ -101,8 +103,8 @@ pub fn picture(
     zoom: i64,
     map_fixed: bool,
     for_console: bool,
-) -> Result<show_picture::Converted> {
-    let request = ShowPicture {
+) -> ShowPicture {
+    ShowPicture {
         file: file(path),
         use_transparent_color,
         top_trans,
@@ -114,8 +116,34 @@ pub fn picture(
         zoom,
         map_fixed,
         for_console,
+    }
+}
+
+/// The picture [`asked_picture`] asks for.
+pub fn picture(request: &ShowPicture) -> Result<show_picture::Converted> {
+    answer(PICTURE, request, &[], the_stage::picture)
+}
+
+/// A map's small `pictures` in the palettes they share, from the most
+/// palettes to the fewest: see [`together::ways`].
+pub fn together(
+    pictures: Vec<ShowPicture>,
+    owners: Vec<usize>,
+    first: BTreeSet<usize>,
+    colors: i64,
+    most: usize,
+) -> Result<Vec<together::Way>> {
+    if pictures.is_empty() {
+        return Ok(Vec::new());
+    }
+    let request = Together {
+        pictures,
+        owners,
+        first,
+        colors: colors as usize,
+        most,
     };
-    answer(PICTURE, &request, &[], the_stage::picture)
+    answer(TOGETHER, &request, &[], the_stage::together)
 }
 
 /// The picture of a `ShowPicture` too big for the sprites, as a 4bpp

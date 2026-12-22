@@ -29,7 +29,7 @@ use crate::sprites::character::{
 };
 use crate::sprites::extras::{
     first_place, lend_pictures, map_animation, picture_of_image, rain_drops, sand_grains,
-    timer_colors, timer_digits, timer_mask, Image, BLOCK_ROW, RAIN_COLORS, RAIN_TILES,
+    timer_colors, timer_digits, timer_mask, Image, Lent, BLOCK_ROW, RAIN_COLORS, RAIN_TILES,
     TIMER_GLYPHS,
 };
 use crate::sprites::npc::{
@@ -69,6 +69,22 @@ pub struct PictureAsked {
     /// Whether one of them is a shadow: see
     /// [`crate::request::Picture::shadow`].
     pub shadow: bool,
+    /// The same pictures in fewer palettes, from the most to the fewest: see
+    /// [`picture_way`].
+    pub fewer: Vec<PictureAsked>,
+}
+
+impl PictureAsked {
+    /// The fewest palettes they can be drawn in: what the rest of the map
+    /// leaves them, if it can choose. What it leaves over that is theirs too.
+    fn fewest(&self) -> usize {
+        self.fewer.last().unwrap_or(self).palettes
+    }
+
+    /// Whether some of them, in some way, may go in a character's palette.
+    fn lends(&self) -> bool {
+        self.lend.is_some() || self.fewer.iter().any(PictureAsked::lends)
+    }
 }
 
 /// What the cartridge decided about a map, and what other domains answered
@@ -137,6 +153,10 @@ pub struct MapRequest {
     /// `picture_tries`, two: with those too, and without them, which goes in
     /// only where they did not. See [`convert`].
     pub picture_over_map: Vec<PictureAsked>,
+    /// The sets of the common events' small pictures, which go up beside the
+    /// map's bank when they are shown: how many tiles and sprite palettes each
+    /// needs at the least. See [`palettes_kept`].
+    pub common_sets: Vec<(usize, usize)>,
     /// Whether some page of the map can draw a battle animation.
     pub battle_animation: bool,
     /// Whether some page of the map opens an inn's gold window, which takes
@@ -1477,11 +1497,15 @@ pub struct Objects {
     pub sand: Option<(usize, usize, usize)>,
     pub turn_block: Option<usize>,
     pub image: (usize, usize),
+    /// How many tiles the pictures reserve from there.
+    pub image_tiles: usize,
     /// Whether the pictures went narrow: see `picture_of_image`.
     pub image_narrow: bool,
     /// The characters' palette some of the pictures' went into, which of
     /// them, and the entries they took: see `lend_pictures`.
     pub picture_lent: Option<(usize, Vec<bool>, u16)>,
+    /// Which of [`PictureAsked::fewer`] went in, if one did.
+    pub picture_fewer: Option<usize>,
     pub animation: Option<(usize, usize, usize)>,
     pub characters: usize,
     /// The still events that take turns in shared slots, if the map needed
@@ -1838,6 +1862,18 @@ fn loses_more(
     (!more.is_empty()).then(|| more.join(", "))
 }
 
+/// The loss a note says, when two tries of a map are compared by what they
+/// lose: all but the pictures sharing colours, which is what being drawn
+/// costs them where the map leaves few palettes —out of the map they lose
+/// all of them— and takes nothing from the rest.
+fn weighed(note: &Note) -> Option<&'static str> {
+    note.loss.filter(|&kind| kind != PICTURES_TOGETHER)
+}
+
+/// The loss of pictures drawn in fewer palettes than they asked for: see
+/// [`picture_way`].
+const PICTURES_TOGETHER: &str = "pictures-share-colors";
+
 /// The losses `notes` say that [`loses_more`] weighs, by kind and event: not
 /// the `dressed` events' own, nor a palette lent —[`lent_more`] weighs
 /// those—, nor the raindrops' colours lent where they do not count.
@@ -1857,7 +1893,7 @@ fn losses(
 ) -> BTreeSet<(&'static str, Option<i32>)> {
     let mut out = BTreeSet::new();
     for n in notes {
-        let Some(kind) = n.loss else { continue };
+        let Some(kind) = weighed(n) else { continue };
         if kind == "palette-lent" {
             continue;
         }
@@ -1992,7 +2028,7 @@ fn convert_fitting(game: &Game, request: &MapRequest) -> Result<Whole> {
     let kinds = |w: &Whole| -> BTreeSet<&'static str> {
         w.notes
             .iter()
-            .filter_map(|n| n.loss)
+            .filter_map(weighed)
             .filter(|k| !matches!(*k, "palette-shared" | "pictures-not-drawn" | "palette-lent"))
             .collect()
     };
@@ -2038,7 +2074,7 @@ fn convert_fitting_as_asked(game: &Game, request: &MapRequest) -> Result<Whole> 
         let plain = convert_with(game, request, Mode::Plain, None)?;
         let placed = plain.objects.as_ref().is_some_and(|o| o.image.0 != 0);
         let losses = |w: &Whole| {
-            let mut kinds: Vec<&str> = w.notes.iter().filter_map(|n| n.loss).collect();
+            let mut kinds: Vec<&str> = w.notes.iter().filter_map(weighed).collect();
             kinds.sort_unstable();
             kinds
         };
@@ -2161,7 +2197,7 @@ fn convert_fitting_as_asked(game: &Game, request: &MapRequest) -> Result<Whole> 
                     let kinds = |w: &Whole| -> BTreeSet<&'static str> {
                         w.notes
                             .iter()
-                            .filter_map(|n| n.loss)
+                            .filter_map(weighed)
                             .filter(|k| {
                                 !matches!(*k, "pictures-not-drawn" | "background-tiles-fused")
                             })
@@ -2170,8 +2206,7 @@ fn convert_fitting_as_asked(game: &Game, request: &MapRequest) -> Result<Whole> 
                     // Drawn, and within BG2's reach if some are bands.
                     let drawn = |w: &Whole| {
                         w.objects.as_ref().is_some_and(|o| {
-                            o.image.0 != 0
-                                && bands_reached(w, o.image.0 + asked.image.tiles, request)
+                            o.image.0 != 0 && bands_reached(w, o.image.0 + o.image_tiles, request)
                         })
                     };
                     if drawn(&fused)
@@ -2200,7 +2235,7 @@ fn convert_fitting_as_asked(game: &Game, request: &MapRequest) -> Result<Whole> 
             };
             let mut kept = convert_fitting(game, &alone)?;
             if kept.objects.as_ref().is_some_and(|o| {
-                o.image.0 != 0 && bands_reached(&kept, o.image.0 + title.image.tiles, request)
+                o.image.0 != 0 && bands_reached(&kept, o.image.0 + o.image_tiles, request)
             }) {
                 let titles: Vec<&str> = title.name.split(", ").collect();
                 let rest: Vec<&str> = asked
@@ -2413,13 +2448,13 @@ fn first_if_unreached(
     mode: Mode,
     taken: impl Fn(&Whole) -> bool,
 ) -> Result<Whole> {
-    let Some(asked) = request.picture.as_ref().filter(|p| p.bands) else {
+    if !request.picture.as_ref().is_some_and(|p| p.bands) {
         return Ok(done);
-    };
+    }
     let reached = |w: &Whole| {
-        w.objects.as_ref().is_some_and(|o| {
-            o.image.0 != 0 && bands_reached(w, o.image.0 + asked.image.tiles, request)
-        })
+        w.objects
+            .as_ref()
+            .is_some_and(|o| o.image.0 != 0 && bands_reached(w, o.image.0 + o.image_tiles, request))
     };
     let drawn = done.objects.as_ref().is_some_and(|o| o.image.0 != 0);
     if request.pictures_first || !drawn || reached(&done) {
@@ -2431,7 +2466,7 @@ fn first_if_unreached(
     };
     let first = convert_with(game, &first_request, mode, None)?;
     let kinds =
-        |w: &Whole| -> BTreeSet<&'static str> { w.notes.iter().filter_map(|n| n.loss).collect() };
+        |w: &Whole| -> BTreeSet<&'static str> { w.notes.iter().filter_map(weighed).collect() };
     if reached(&first) && taken(&first) && kinds(&first).is_subset(&kinds(&done)) {
         return Ok(first);
     }
@@ -3670,7 +3705,7 @@ fn convert_with(
     // translucent events the math mixes, `mixing`—. Otherwise the shadow
     // darkens the map alone, and the log says so.
     let high = !mixing && request.picture.as_ref().is_some_and(|p| p.shadow) && {
-        let pictures = request.picture.as_ref().map_or(0, |p| p.palettes);
+        let pictures = request.picture.as_ref().map_or(0, PictureAsked::fewest);
         let fits = split.palettes.len() <= OBJ_PALETTES - MIXED_FIRST
             && pictures == 0
             && !request.gold_window;
@@ -3711,7 +3746,7 @@ fn convert_with(
     // while the characters alone leave none, the pair of theirs that loses
     // least becomes one.
     let box_palette = usize::from(request.battle_animation);
-    let pictures = request.picture.as_ref().map_or(0, |p| p.palettes);
+    let pictures = request.picture.as_ref().map_or(0, PictureAsked::fewest);
     let leaves_room = |palettes: usize| {
         let used = palettes + box_palette;
         let top = if used + pictures <= OBJ_PALETTES {
@@ -4493,7 +4528,7 @@ fn convert_with(
 
     // The palettes a flash can reach, which no picture lends: only read
     // when the pictures may lend one.
-    let lend_closed = if request.picture.as_ref().is_some_and(|p| p.lend.is_some()) {
+    let lend_closed = if request.picture.as_ref().is_some_and(PictureAsked::lends) {
         flashed_palettes(
             &events,
             &game.common_commands()?,
@@ -4578,8 +4613,10 @@ fn convert_with(
         rain,
         sand,
         image,
+        image_tiles,
         image_narrow,
         picture_lent,
+        picture_fewer,
         animation,
         notes: extra_notes,
     } = match extras(
@@ -4755,8 +4792,10 @@ fn convert_with(
         sand,
         turn_block,
         image,
+        image_tiles,
         image_narrow,
         picture_lent,
+        picture_fewer,
         animation,
         characters: characters.len(),
         shared,
@@ -4800,12 +4839,126 @@ struct Extras {
     rain: (usize, usize),
     sand: Option<(usize, usize, usize)>,
     image: (usize, usize),
+    /// How many tiles the pictures reserve from there.
+    image_tiles: usize,
     image_narrow: bool,
     /// The characters' palette some of the pictures' went into, which of
     /// them, and the entries they took: see `lend_pictures`.
     picture_lent: Option<(usize, Vec<bool>, u16)>,
+    /// Which of [`PictureAsked::fewer`] went in, if one did.
+    picture_fewer: Option<usize>,
     animation: Option<(usize, usize, usize)>,
     notes: Vec<Note>,
+}
+
+/// How a map's pictures go in: the way of [`PictureAsked::fewer`] or as they
+/// asked, how many whole palettes of their own they take, and, if the rest
+/// went in a character's, that and the map's palettes with their colours.
+struct PictureWay<'a> {
+    asked: &'a PictureAsked,
+    fewer: Option<usize>,
+    own: usize,
+    lent: Option<Lent>,
+    palettes: Vec<Vec<Color>>,
+}
+
+/// How many palettes the pictures `asked` leave for what is drawn beside them
+/// and would not be: a picture with other colours is nearer to RM2k's than
+/// something else missing.
+///
+/// * **The inn's gold window**, one: the characters already made room for
+///   both, for the pictures at their fewest.
+/// * **A set of the common events' small pictures**, the ones it needs at the
+///   least and the message arrow's, which goes before them: see `common_room`
+///   in rm2k-snes-mapdata. Of the sets with tiles left past the bank and
+///   palettes left with the pictures at their fewest, the one that needs the
+///   most. None beside the battle animation's box, which goes right under the
+///   pictures and leaves them nothing.
+fn palettes_kept(
+    request: &MapRequest,
+    asked: &PictureAsked,
+    characters: usize,
+    tiles: usize,
+) -> usize {
+    let gold = usize::from(request.gold_window);
+    if request.battle_animation {
+        return gold;
+    }
+    let bank = request.layouts.iter().map(|l| l.1).max().unwrap_or(0);
+    let row = |n: usize| n.div_ceil(BLOCK_ROW) * BLOCK_ROW;
+    let room = bank.saturating_sub(row(row(tiles) + asked.image.tiles));
+    request
+        .common_sets
+        .iter()
+        .filter(|(tiles, _)| *tiles <= room)
+        .map(|(_, palettes)| palettes + 1)
+        .filter(|kept| characters + asked.fewest() + kept <= OBJ_PALETTES)
+        .chain([gold])
+        .max()
+        .unwrap_or(0)
+}
+
+/// How the pictures `asked` go in with the characters' `palettes` and, if
+/// there is one, the battle animation's box: **the first way that fits, and
+/// they go from what loses nothing on**. As they asked; with some of their
+/// palettes in the entries a character's leaves free —[`lend_pictures`], which
+/// keeps every colour—; in fewer palettes, the most the map leaves, their
+/// colours chosen for those; and in fewer and lending. `None` if not even so.
+///
+/// Before that, the first way that leaves whole the `kept` palettes that
+/// something else would lose to them: see [`palettes_kept`].
+fn picture_way<'a>(
+    asked: &'a PictureAsked,
+    palettes: &[Vec<Color>],
+    closed: &BTreeSet<usize>,
+    box_palette: usize,
+    kept: usize,
+) -> Option<PictureWay<'a>> {
+    let ways: Vec<(Option<usize>, &PictureAsked)> = std::iter::once((None, asked))
+        .chain(asked.fewer.iter().enumerate().map(|(k, w)| (Some(k), w)))
+        .collect();
+    let whole = |&(fewer, asked): &(Option<usize>, &'a PictureAsked), left: usize| {
+        // A map's shadows alone take no palette and no tile: see `deal_high`.
+        (asked.palettes <= left || asked.palettes == 0).then(|| PictureWay {
+            asked,
+            fewer,
+            own: asked.palettes,
+            lent: None,
+            palettes: palettes.to_vec(),
+        })
+    };
+    let lending = |&(fewer, asked): &(Option<usize>, &'a PictureAsked), left: usize| {
+        let needed = asked.palettes.saturating_sub(left);
+        let mut grown = palettes.to_vec();
+        let lent = lend_pictures(
+            asked.lend.as_ref()?,
+            &asked.image,
+            &mut grown,
+            closed,
+            needed,
+        )?;
+        Some(PictureWay {
+            asked,
+            fewer,
+            own: asked.palettes - needed,
+            lent: Some(lent),
+            palettes: grown,
+        })
+    };
+    let (first, fewer) = ways.split_first()?;
+    let Some(left) = OBJ_PALETTES.checked_sub(palettes.len() + box_palette) else {
+        // Not even the box has one: only what takes none goes in.
+        return whole(first, 0);
+    };
+    [left.checked_sub(kept), Some(left)]
+        .into_iter()
+        .flatten()
+        .find_map(|left| {
+            whole(first, left)
+                .or_else(|| lending(first, left))
+                .or_else(|| fewer.iter().find_map(|w| whole(w, left)))
+                .or_else(|| fewer.iter().find_map(|w| lending(w, left)))
+        })
 }
 
 /// `FlashSprite` and `ShowBattleAnimation`, liblcf's codes: the first
@@ -4984,7 +5137,7 @@ fn extras(
         } else {
             timer_at.filter(|t| t.0 != 0).map(|t| (t.0, TIMER_GLYPHS))
         };
-        let above = request.picture.as_ref().map_or(0, |p| p.palettes)
+        let above = request.picture.as_ref().map_or(0, PictureAsked::fewest)
             + usize::from(request.battle_animation);
         let cap = small_cap.min(OBJ_PALETTES.saturating_sub(above));
         match sand_grains(&mut tiles, &mut palettes, leader_owned, after, cap) {
@@ -5009,9 +5162,11 @@ fn extras(
     // leave room for one of the two keeps the animation, and its pictures
     // are not drawn —the caller sees `image` at zero and compiles none—.
     let mut image = (0, 0);
+    let mut image_tiles = 0;
     let mut image_narrow = false;
     let mut picture_lent = None;
-    if let Some(asked) = &request.picture {
+    let mut picture_fewer = None;
+    if let Some(whole) = &request.picture {
         let previous = if let Some(base) = own_strip {
             base
         } else if rain.0 != 0 {
@@ -5020,39 +5175,38 @@ fn extras(
             timer_at.map_or(0, |t| t.0)
         };
         let box_palette = usize::from(request.battle_animation);
-        // When the characters leave too few whole palettes, those of the
-        // pictures that may go in one of theirs: see `lend_pictures`.
-        let needed = (palettes.len() + box_palette + asked.palettes).saturating_sub(OBJ_PALETTES);
-        let mut grown = palettes.clone();
-        let lent = asked.lend.as_ref().and_then(|lend| {
-            let mut closed = lend_closed.clone();
-            closed.extend(leader_owned);
-            lend_pictures(lend, &asked.image, &mut grown, &closed, needed)
-        });
-        let own = asked.palettes - lent.as_ref().map_or(0, |_| needed);
+        let way = picture_way(
+            whole,
+            &palettes,
+            &lend_closed.union(leader_owned).copied().collect(),
+            box_palette,
+            palettes_kept(request, whole, palettes.len(), tiles.len() / 32),
+        );
         let mut trial = tiles.clone();
-        // A map's shadows alone take no palette and no tile: see `deal_high`.
-        let placed = if palettes.len() + box_palette + own <= OBJ_PALETTES || asked.palettes == 0 {
-            picture_of_image(
-                lent.as_ref().map_or(&asked.image, |l| &l.image),
+        let placed = way.and_then(|w| {
+            let at = picture_of_image(
+                w.lent.as_ref().map_or(&w.asked.image, |l| &l.image),
                 &mut trial,
                 &palettes,
                 previous,
-                own,
+                w.own,
                 request.pictures_first,
-            )
-        } else {
-            None
-        };
+            )?;
+            Some((w, at))
+        });
         match placed {
-            Some(at) => {
+            Some((way, at)) => {
+                let asked = way.asked;
                 image = (at.0, at.1);
+                image_tiles = asked.image.tiles;
                 image_narrow = at.2;
+                picture_fewer = way.fewer;
                 tiles = trial;
-                let lent_note = match &lent {
+                let lent_note = match &way.lent {
                     Some(l) => format!(
-                        ", and {needed} in the free entries of the characters' palette {}, \
+                        ", and {} in the free entries of the characters' palette {}, \
                          {} colour(s) the screen's tint leaves alone",
+                        asked.palettes - way.own,
                         l.palette,
                         l.mask.count_ones()
                     ),
@@ -5073,8 +5227,21 @@ fn extras(
                     },
                     at.1
                 )));
-                if let Some(l) = lent {
-                    palettes = grown;
+                if way.fewer.is_some() {
+                    notes.push(lost(
+                        PICTURES_TOGETHER,
+                        vec![],
+                        format!(
+                            "  map {id}: the pictures {} share {} sprite palette(s), their colours \
+                             chosen together: apart they take {}",
+                            quoted(&asked.name),
+                            asked.palettes,
+                            whole.palettes
+                        ),
+                    ));
+                }
+                if let Some(l) = way.lent {
+                    palettes = way.palettes;
                     picture_lent = Some((l.palette, l.which, l.mask));
                 }
             }
@@ -5084,10 +5251,10 @@ fn extras(
                 format!(
                 "  map {id}: WARNING, the pictures {} aren't drawn here: the map uses {} sprite \
                  palettes{} and they need {} more",
-                quoted(&asked.name),
+                quoted(&whole.name),
                 palettes.len(),
                 if box_palette != 0 { " and the battle animation's box one" } else { "" },
-                asked.palettes
+                whole.fewest()
             ),
             )),
         }
@@ -5113,8 +5280,10 @@ fn extras(
         rain,
         sand,
         image,
+        image_tiles,
         image_narrow,
         picture_lent,
+        picture_fewer,
         animation,
         notes,
     })
@@ -5260,6 +5429,7 @@ pub fn files(done: &Whole) -> Result<Files> {
                     mask,
                 }
             }),
+            picture_fewer: o.picture_fewer,
             animation: o.animation.map(|(count, base, palette)| answer::Animation {
                 count,
                 base,
@@ -5353,6 +5523,67 @@ mod tests {
         // Weg's river, which the limit is set on: opaque in, blended out.
         assert!(seen_at_once(204, 3) <= GROUND_LOST_MAX);
         assert!(seen_at_once(1557, 3) > GROUND_LOST_MAX);
+    }
+
+    /// Pictures that ask for `palettes`, and can do with fewer, down to one.
+    fn pictures(palettes: usize) -> PictureAsked {
+        let way = |palettes| PictureAsked {
+            palettes,
+            ..PictureAsked::default()
+        };
+        PictureAsked {
+            fewer: (1..palettes).rev().map(way).collect(),
+            ..way(palettes)
+        }
+    }
+
+    /// The palettes each way that goes in takes, with `characters` of theirs.
+    fn taken(asked: &PictureAsked, characters: usize, kept: usize) -> Option<(usize, usize)> {
+        let palettes = vec![vec![[1, 1, 1]; 14]; characters];
+        picture_way(asked, &palettes, &BTreeSet::new(), 0, kept).map(|w| (w.asked.palettes, w.own))
+    }
+
+    #[test]
+    fn pictures_take_the_most_palettes_the_map_leaves() {
+        assert_eq!(taken(&pictures(3), 5, 0), Some((3, 3)));
+        assert_eq!(taken(&pictures(3), 6, 0), Some((2, 2)));
+        assert_eq!(taken(&pictures(3), 7, 0), Some((1, 1)));
+        assert_eq!(taken(&pictures(3), 8, 0), None);
+        // Something else's palette is left whole, while that leaves them one.
+        assert_eq!(taken(&pictures(3), 5, 1), Some((2, 2)));
+        assert_eq!(taken(&pictures(3), 7, 1), Some((1, 1)));
+    }
+
+    /// The palettes left for a set of the common events' pictures: what it
+    /// needs and the message arrow's, if it would go up at all.
+    #[test]
+    fn a_common_set_that_would_go_up_keeps_its_palettes() {
+        let request = MapRequest {
+            layouts: vec![(0, 512, 0)],
+            common_sets: vec![(64, 1), (128, 2), (400, 1)],
+            ..MapRequest::default()
+        };
+        let kept = |characters, tiles| palettes_kept(&request, &pictures(3), characters, tiles);
+        assert_eq!(kept(4, 192), 3);
+        // Not the one of two: with the arrow and the pictures' one, it is nine.
+        assert_eq!(kept(5, 192), 2);
+        assert_eq!(kept(6, 192), 0);
+        // Nor one without tiles past the bank.
+        assert_eq!(kept(4, 448), 2);
+        assert_eq!(kept(4, 512), 0);
+    }
+
+    /// A palette of one colour goes in the entry a character's leaves free
+    /// before the pictures lose any of theirs.
+    #[test]
+    fn lending_a_palette_goes_before_choosing_the_colours_again() {
+        let mut asked = pictures(2);
+        asked.lend = Some(crate::request::PictureLend {
+            colors: vec![vec![[2, 2, 2]; 15], vec![[3, 3, 3]]],
+            lendable: vec![true, true],
+            cell_palettes: Vec::new(),
+        });
+        assert_eq!(taken(&asked, 7, 0), Some((2, 1)));
     }
 
     fn keys(names: &[(&str, i32)]) -> BTreeSet<Key> {

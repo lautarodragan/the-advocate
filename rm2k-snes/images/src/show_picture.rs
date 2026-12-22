@@ -9,8 +9,8 @@
 //! edge starts off the screen, and that is what the game shows.
 //!
 //! Its colours are the fifteen of a sprite palette —index 0 is the one not
-//! drawn—, kept by use: the picture's fade is a tone, and the console tones
-//! the palette, so no colour of it can be shared.
+//! drawn—, merging what shows the least; [`crate::together`] puts a map's in
+//! the palettes it leaves them.
 //!
 //! Two more things a `ShowPicture` can ask for, and [`convert_shown`] does
 //! them:
@@ -38,10 +38,10 @@
 
 use crate::enlarge;
 use crate::pixels::{least_visible, rgb_to_15_bits, scaled_rgb, scaled_rgba, to_15_bits, BLACK};
-use adeleine::Color;
+use adeleine::{merge_least_visible, Color};
 use rm2k_render::Picture;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// The screens the picture goes between: RM2k's and the console's.
 #[derive(Clone, Copy, Debug)]
@@ -168,6 +168,10 @@ pub fn convert(
 /// blue eyes, Zounds' Unamë her green hair, and a blue face of Vampires
 /// Dawn's came out red (taro's, seeing nine of them side by side).
 ///
+/// It is a picture by itself: a map's pictures, which share the palettes its
+/// characters leave, are [`crate::together`]'s, and it asks this for the ones
+/// that get a palette each.
+///
 /// A picture with nothing drawn answers black, which no pixel uses: whoever
 /// reads the palette finds one colour at least.
 fn down_to(colors: &[Color], keep: usize) -> crate::Result<(Vec<Color>, HashMap<Color, Color>)> {
@@ -176,6 +180,19 @@ fn down_to(colors: &[Color], keep: usize) -> crate::Result<(Vec<Color>, HashMap<
     }
     let reduced = least_visible(colors, keep)?;
     Ok((reduced.palette, reduced.mapping))
+}
+
+/// Where [`down_to`] sends each colour of a picture, by its `pixels` of each.
+pub(crate) fn own_colors(
+    pixels: &BTreeMap<Color, u64>,
+    keep: usize,
+) -> crate::Result<BTreeMap<Color, Color>> {
+    if pixels.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let counts: Vec<(Color, u64)> = pixels.iter().map(|(&c, &n)| (c, n)).collect();
+    let merged = merge_least_visible(&counts, keep)?;
+    Ok(pixels.keys().copied().zip(merged.mapping).collect())
 }
 
 /// How a `ShowPicture` shows its picture, besides where.

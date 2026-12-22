@@ -677,6 +677,79 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         crate::map_pictures::MapPictures::default()
     };
     map_pictures.still = crate::map_pictures::still(&every_refs, &game.game_dir, &map_pictures)?;
+    // The big pictures, which the cartridge carries once whatever map shows
+    // them. And last, so no map's numbers move, the ones the common events
+    // without a map show —the automatic and parallel ones, which run on any
+    // map—: a big picture is the same on every map, so their bodies show it
+    // wherever they run. See `common_pictures` in `rm2k-snes-events`.
+    //
+    // **Only a common event that shows one big picture at a time**: the
+    // layer holds one, and each one it shows takes the screen off to load.
+    // A body that stacks several —Desert Nightmare's picture menus, dozens
+    // under as many numbers, redrawn at every key— would show the last one
+    // alone, over black, after a run of black frames; it stays as it was,
+    // with its pictures not shown and the map under its keys. That is
+    // judged by the numbers: big pictures under two numbers can be up
+    // together, under one they cannot. But one whose backdrop stays still
+    // with the rest over it is drawn, taken apart into pieces: see
+    // `pieces.rs`. Not one copied into the maps, whose copies show it.
+    //
+    // **And not one nothing can run**: A Blurred Line carried six, a whole
+    // bank, for a menu only common events nobody calls turn on. One the
+    // debug screen starts all the same shows none: its `ShowPicture` finds
+    // no picture and compiles to nothing.
+    let mut common_bigs = Vec::new();
+    let mut piece_screens = Vec::new();
+    let mut for_nothing = Vec::new();
+    for c in &scan_answer.commons_pictures {
+        let n = c.common;
+        if never_run.contains(&n) {
+            for_nothing.push(n);
+            continue;
+        }
+        // A common event's run over any map: over 100 %, none —see
+        // `pictures::big_anywhere`—.
+        let anywhere: Vec<pictures::Key> = pictures::keys(&c.pictures)
+            .into_iter()
+            .filter(pictures::big_anywhere)
+            .collect();
+        let bigs = pictures::big_for_map(
+            &game.game_dir,
+            &anywhere,
+            &c.zooms,
+            &c.slides,
+            &format!("common event {n}"),
+            &game.cropped,
+            &|_| false,
+            None,
+        )?;
+        let numbers: BTreeSet<i64> = bigs.iter().map(|b| i64::from(b.key.number)).collect();
+        if numbers.len() > 1 {
+            outln!(
+                "  common event {n}: its {} big pictures are not shown: they are under {} \
+                 numbers, so they can be up together, and the layer holds one",
+                bigs.len(),
+                numbers.len()
+            );
+            if !common_pages.commons.contains(&n) {
+                piece_screens.extend(crate::pieces::decide(&game, &every_refs, n, &c.pictures)?);
+            }
+            continue;
+        }
+        common_bigs.extend(bigs);
+    }
+    if !for_nothing.is_empty() {
+        outln!(
+            "  common events {}: nothing can run them, so the cartridge carries none of their \
+             pictures",
+            join(&for_nothing, ", ")
+        );
+    }
+    let in_the_layer: BTreeSet<i32> = piece_screens.iter().map(|s| s.common).collect();
+    // And their small ones, in the cartridge's common table, after the big
+    // ones: see [`crate::common_pictures`]. Before the maps, whose pictures
+    // leave them the palettes they need.
+    let common_small = crate::common_pictures::sets(&game, &scan_answer, &in_the_layer)?;
     let cartridge = Cartridge {
         game: &game,
         settings: &settings,
@@ -717,6 +790,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         window_colors,
         common_pages: common_pages.clone(),
         arrivals,
+        common_sets: common_small.least(),
         landed: crate::landed::panoramas(&every_refs, &case_pairs, &game.db.common_events),
     };
     clock.next("preparing the maps");
@@ -867,74 +941,6 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         .iter()
         .position(|&m| m == boot_map)
         .expect("the boot map stays");
-    // The big pictures, which the cartridge carries once whatever map shows
-    // them. And last, so no map's numbers move, the ones the common events
-    // without a map show —the automatic and parallel ones, which run on any
-    // map—: a big picture is the same on every map, so their bodies show it
-    // wherever they run. See `common_pictures` in `rm2k-snes-events`.
-    //
-    // **Only a common event that shows one big picture at a time**: the
-    // layer holds one, and each one it shows takes the screen off to load.
-    // A body that stacks several —Desert Nightmare's picture menus, dozens
-    // under as many numbers, redrawn at every key— would show the last one
-    // alone, over black, after a run of black frames; it stays as it was,
-    // with its pictures not shown and the map under its keys. That is
-    // judged by the numbers: big pictures under two numbers can be up
-    // together, under one they cannot. But one whose backdrop stays still
-    // with the rest over it is drawn, taken apart into pieces: see
-    // `pieces.rs`. Not one copied into the maps, whose copies show it.
-    //
-    // **And not one nothing can run**: A Blurred Line carried six, a whole
-    // bank, for a menu only common events nobody calls turn on. One the
-    // debug screen starts all the same shows none: its `ShowPicture` finds
-    // no picture and compiles to nothing.
-    let mut common_bigs = Vec::new();
-    let mut piece_screens = Vec::new();
-    let mut for_nothing = Vec::new();
-    for c in &scan_answer.commons_pictures {
-        let n = c.common;
-        if never_run.contains(&n) {
-            for_nothing.push(n);
-            continue;
-        }
-        // A common event's run over any map: over 100 %, none —see
-        // `pictures::big_anywhere`—.
-        let anywhere: Vec<pictures::Key> = pictures::keys(&c.pictures)
-            .into_iter()
-            .filter(pictures::big_anywhere)
-            .collect();
-        let bigs = pictures::big_for_map(
-            &game.game_dir,
-            &anywhere,
-            &c.zooms,
-            &c.slides,
-            &format!("common event {n}"),
-            &game.cropped,
-            &|_| false,
-            None,
-        )?;
-        let numbers: BTreeSet<i64> = bigs.iter().map(|b| i64::from(b.key.number)).collect();
-        if numbers.len() > 1 {
-            outln!(
-                "  common event {n}: its {} big pictures are not shown: they are under {} \
-                 numbers, so they can be up together, and the layer holds one",
-                bigs.len(),
-                numbers.len()
-            );
-            if !common_pages.commons.contains(&n) {
-                piece_screens.extend(crate::pieces::decide(&game, &every_refs, n, &c.pictures)?);
-            }
-            continue;
-        }
-        common_bigs.extend(bigs);
-    }
-    if !for_nothing.is_empty() {
-        outln!(
-            "  common events {}: nothing can run them, so the cartridge carries none of their \
-             pictures",
-            join(&for_nothing, ", ")
-        );
-    }
     let mut bigs: Vec<&[pictures::Big]> = infos.iter().map(|m| m.big_pictures.as_slice()).collect();
     bigs.push(&common_bigs);
     let (mut big_layers, mut big_tables) = pictures::number_big(&bigs);
@@ -969,15 +975,12 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         bigs.push(&kept);
         (big_layers, big_tables) = pictures::number_big(&bigs);
     }
-    let in_the_layer: BTreeSet<i32> = piece_screens.iter().map(|s| s.common).collect();
     let (piece_sets, big_pieces) = crate::pieces::number(piece_screens, &mut big_layers);
     compiler.common_pieces = piece_sets;
     pictures::keep_objects(&mut big_layers);
     pictures::say_big(&big_layers);
     compiler.common_pictures = big_tables.pop().unwrap_or_default();
-    // And their small ones, in the cartridge's common table, after the big
-    // ones: see [`crate::common_pictures`].
-    let common_small = crate::common_pictures::sets(&game, &scan_answer, &in_the_layer)?;
+    // And their small ones, after the big ones.
     compiler
         .common_pictures
         .extend(common_small.entries.iter().cloned());

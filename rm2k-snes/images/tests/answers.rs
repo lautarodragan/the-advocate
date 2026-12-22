@@ -27,8 +27,8 @@ use std::path::{Path, PathBuf};
 const ANSWERS: &[(&str, &str)] = &[
     ("fullscreen-0-256", "d6105484a678a8de22f0ba02265284fe760581f43555fba1751ef4c78745b9ed"),
     ("fullscreen-16-200", "b50aaf2bafef1b8d854e7610d312f3482839709a3fe59a6fb5c81a260222f0ba"),
-    ("picture-100-175", "999e751796914d4346c3bf2b6864109084f45200736f3cb442f809055e819551"),
-    ("picture-160-120", "04a005f9ab724de2acb474c8a0ad03e7e5044d21a7731206bc5515f968a25065"),
+    ("picture-100-175", "34ba9ed97ba7a63b860c9aad306a758a2a4e910200562237a73399f452dbc484"),
+    ("picture-160-120", "e54a191a94ecd1e141c67ea7657f3af48b5f870f82f7cfca3067b1c9cdc4bf33"),
     ("backdrop-quality", "b5167f454e0b3284148987e160ea3ec50586d4802e716425e9a190baabaff3c7"),
     ("backdrop-light", "65757b8db67f09329fe37ad003af3820b5e5d9aa5633b5b39cf4f619386d0e8d"),
     ("battler-0", "b759310b7fdb2c78ce5a2dabd0747b6fcf122a909e6fc045ccb5c66b22696daf"),

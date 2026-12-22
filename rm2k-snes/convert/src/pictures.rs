@@ -250,6 +250,7 @@ pub fn keys(pictures: &[PictureKey]) -> Vec<Key> {
 
 /// A picture converted, as the stage answers it plus half its size in
 /// RM2k's pixels.
+#[derive(Clone)]
 struct Converted {
     x: i64,
     y: i64,
@@ -258,6 +259,9 @@ struct Converted {
     half: (i64, i64),
     palette: Vec<[u8; 3]>,
     indices: Vec<Vec<i64>>,
+    /// What the stage was asked, for [`ways`] to ask for it with the rest of
+    /// the map's.
+    asked: rm2k_snes_images::request::ShowPicture,
 }
 
 fn convert(path: &Path, key: &Key, for_console: bool) -> Result<Converted> {
@@ -280,7 +284,7 @@ fn convert(path: &Path, key: &Key, for_console: bool) -> Result<Converted> {
         .at
         .map(wide)
         .unwrap_or((zw.div_euclid(2), zh.div_euclid(2)));
-    let a = images::picture(
+    let asked = images::asked_picture(
         path,
         key.transparent_color,
         0,
@@ -290,7 +294,8 @@ fn convert(path: &Path, key: &Key, for_console: bool) -> Result<Converted> {
         zoom,
         goes_with_map(key),
         for_console,
-    )?;
+    );
+    let a = images::picture(&asked)?;
     let row = |r: Vec<usize>| r.into_iter().map(|v| v as i64).collect();
     Ok(Converted {
         x: a.x,
@@ -300,6 +305,7 @@ fn convert(path: &Path, key: &Key, for_console: bool) -> Result<Converted> {
         half: (rw.div_euclid(2), rh.div_euclid(2)),
         palette: a.palette,
         indices: a.indices.into_iter().map(row).collect(),
+        asked,
     })
 }
 
@@ -1746,6 +1752,10 @@ pub struct ForMap {
     pub images: Vec<PictureImage>,
     /// What lets their palettes go in a character's: see [`lend_of`].
     pub lend: Option<wally::request::PictureLend>,
+    /// The same pictures in fewer palettes, from the most to the fewest, their
+    /// colours chosen for those: what goes in where the map leaves no more.
+    /// See [`ways`].
+    pub fewer: Vec<ForMap>,
 }
 
 impl ForMap {
@@ -1760,6 +1770,7 @@ impl ForMap {
             lend: self.lend.clone(),
             bands: self.images.iter().any(|i| i.band.is_some()),
             shadow: self.images.iter().any(|i| i.shadow.is_some()),
+            fewer: self.fewer.iter().map(ForMap::asked).collect(),
         }
     }
 }
@@ -1853,9 +1864,10 @@ pub fn lent(images: &mut [PictureImage], lent: &wally::answer::PictureLent) {
 }
 
 /// One converted picture of the map, before its tiles are placed.
+#[derive(Clone)]
 struct Shown {
     key: Key,
-    /// Its slot, its number, and the palette [`share_palettes`] put it in:
+    /// Its slot, its number, and the palette [`ways`] put it in:
     /// all but the number go on to the compiler, in its entry.
     slot: u8,
     number: i64,
@@ -1871,61 +1883,70 @@ struct Shown {
     shadow: Option<Vec<[i64; 2]>>,
 }
 
-/// How far a colour of a picture may land from its own when it shares a
-/// palette that has no room left for it: two steps of the console's 31 in
-/// each channel. The blends a picture's scaling leaves at its edges are
-/// what it catches —Zounds' ten digits, three colours each in the file,
-/// come out with more between them than a palette holds—.
-pub const NEAR: i64 = 2;
+/// The most sprite palettes a map's pictures are given: all of the
+/// console's, with no character on the map.
+const PALETTES_MOST: usize = wally::sprites::character::OBJ_PALETTES;
 
-/// The pictures' palettes: each picture goes in the first one that takes
-/// its colours —those it has, the ones that fit in what is left of fifteen,
-/// and the rest within [`NEAR`] of one it has—, or in a new one. Its
-/// colours are tried in the order the picture uses them most, so what is
-/// approximated is the least used. Each palette is a sprite palette from
-/// the top, so how many there are is what the map's characters have to
-/// leave. Answers the palettes, with each picture's indices moved to its
-/// own and its `palette` in its entry.
+/// The map's pictures in the sprite palettes they share, from the most to
+/// the fewest: `shown` as [`cut_for_map`] made it, with each one's indices
+/// in its palette, and the palettes. How many of them the map's characters
+/// leave is Wally's to say, and it takes the first way that goes in: see
+/// `rm2k_snes_images::together`, which chooses the colours.
 ///
 /// **A number the map tones** —`tinted`, as the scan wrote it down— shares
 /// only with itself: the console tones a picture by toning its palette, and
 /// a picture beside it in the same palette would take the tone too. Its
 /// pictures are never up at the same time, since a number holds one.
-fn share_palettes(shown: &mut [Shown], tinted: &[i64]) -> Vec<Vec<[u8; 3]>> {
-    let mut palettes: Vec<Vec<[u8; 3]>> = Vec::new();
-    // Whose each palette is: None for anyone's, or a toned number's.
-    let mut owners: Vec<Option<i64>> = Vec::new();
-    for s in shown.iter_mut() {
-        if s.band.is_some() || s.shadow.is_some() {
-            // Its own colours, in a background palette: see `band_words`.
-            // Or none, a shadow's.
-            continue;
-        }
-        let own = s.info.palette.clone();
-        let owner = tinted.contains(&s.number).then_some(s.number);
-        let found = palettes
-            .iter()
-            .enumerate()
-            .filter(|&(at, _)| owners[at] == owner)
-            .find_map(|(at, p)| fit(p, &own).map(|(t, a)| (at, t, a)));
-        let (at, to, added) = match found {
-            Some(found) => found,
-            None => {
-                palettes.push(Vec::new());
-                owners.push(owner);
-                let (to, added) = fit(&[], &own).unwrap_or_default();
-                (palettes.len() - 1, to, added)
-            }
-        };
-        palettes[at].extend(added);
-        for row in s.info.indices.iter_mut() {
-            for v in row.iter_mut() {
-                *v = to.get(*v as usize).copied().unwrap_or(0);
-            }
-        }
-        s.palette = at;
+///
+/// **The numbers drawn half transparent** —`translucent`— have their
+/// palettes first from the top, which the console mixes: 4 to 7.
+///
+/// A band's colours go in a background palette, see [`band_words`], and a
+/// shadow has none: neither takes a palette here, and with nothing else there
+/// is one way, of no palettes. None at all if the toned numbers alone are
+/// more than the console's palettes.
+fn ways(
+    shown: &[Shown],
+    tinted: &[i64],
+    translucent: &[i64],
+) -> Result<Vec<(Vec<Shown>, Vec<Vec<[u8; 3]>>)>> {
+    let objects: Vec<usize> = (0..shown.len())
+        .filter(|&k| shown[k].band.is_none() && shown[k].shadow.is_none())
+        .collect();
+    if objects.is_empty() {
+        return Ok(vec![(shown.to_vec(), Vec::new())]);
     }
-    palettes
+    // Owner 0 is anyone's, and then one for each toned number.
+    let owner = |number: i64| {
+        tinted
+            .iter()
+            .position(|&t| t == number)
+            .map_or(0, |k| k + 1)
+    };
+    let owners = objects.iter().map(|&k| owner(shown[k].number)).collect();
+    let first = objects
+        .iter()
+        .map(|&k| shown[k].number)
+        .filter(|n| translucent.contains(n))
+        .map(owner)
+        .collect();
+    let asked = objects
+        .iter()
+        .map(|&k| shown[k].info.asked.clone())
+        .collect();
+    let ways = images::together(asked, owners, first, COLORS, PALETTES_MOST)?;
+    Ok(ways
+        .into_iter()
+        .map(|way| {
+            let mut out = shown.to_vec();
+            for (&k, (palette, rows)) in objects.iter().zip(way.pictures) {
+                let row = |r: Vec<usize>| r.into_iter().map(|v| v as i64).collect();
+                out[k].palette = palette;
+                out[k].info.indices = rows.into_iter().map(row).collect();
+            }
+            (out, way.palettes)
+        })
+        .collect())
 }
 
 /// What lets the pictures' palettes go in a character's when the map's
@@ -1999,43 +2020,6 @@ fn lend_of(
         lendable,
         cell_palettes,
     })
-}
-
-/// How far apart two colours are: the most any channel differs.
-fn far(a: &[u8; 3], b: &[u8; 3]) -> i64 {
-    a.iter()
-        .zip(b)
-        .map(|(&x, &y)| (i64::from(x) - i64::from(y)).abs())
-        .max()
-        .unwrap_or(i64::MAX)
-}
-
-/// Where the colours `own` go in `palette`: each one's index from one —0
-/// is the transparent—, and the colours it adds; None if one is too far
-/// from every colour of a palette without room.
-fn fit(palette: &[[u8; 3]], own: &[[u8; 3]]) -> Option<(Vec<i64>, Vec<[u8; 3]>)> {
-    let mut added: Vec<[u8; 3]> = Vec::new();
-    let mut to = vec![0i64];
-    for c in own {
-        let all: Vec<&[u8; 3]> = palette.iter().chain(added.iter()).collect();
-        if let Some(k) = all.iter().position(|p| *p == c) {
-            to.push(k as i64 + 1);
-        } else if all.len() < COLORS as usize {
-            to.push(all.len() as i64 + 1);
-            added.push(*c);
-        } else {
-            let (k, d) = all
-                .iter()
-                .enumerate()
-                .map(|(k, p)| (k, far(p, c)))
-                .min_by_key(|&(_, d)| d)?;
-            if d > NEAR {
-                return None;
-            }
-            to.push(k as i64 + 1);
-        }
-    }
-    Some((to, added))
 }
 
 /// The 8x8 cell of `info` at (`x`, `y`), its 64 indices; past the image,
@@ -3052,7 +3036,32 @@ fn cut_for_map(
             );
         }
     }
-    let palettes = share_palettes(&mut shown, tinted);
+    // Once for each number of palettes the map may leave them: Wally takes the
+    // most that goes in.
+    let ways = ways(&shown, tinted, translucent)?;
+    let mut laid = ways
+        .into_iter()
+        .map(|(shown, palettes)| lay_out(shown, palettes, tinted, translucent));
+    let Some(mut all) = laid.next() else {
+        // More toned numbers than palettes the console has: Wally draws none,
+        // and says how many they need.
+        let numbers: BTreeSet<i64> = shown.iter().map(|s| s.number).collect();
+        let mut none = lay_out(shown, vec![Vec::new(); numbers.len()], tinted, translucent);
+        none.lend = None;
+        return Ok(Some(none));
+    };
+    all.fewer = laid.collect();
+    Ok(Some(all))
+}
+
+/// The map's pictures in their `palettes`, cut and numbered: what Wally is
+/// asked and what the emission writes, but for the ways with fewer palettes.
+fn lay_out(
+    shown: Vec<Shown>,
+    palettes: Vec<Vec<[u8; 3]>>,
+    tinted: &[i64],
+    translucent: &[i64],
+) -> ForMap {
     let mut bank = Bank::default();
     let cuts: Vec<Vec<(i64, i64, Piece)>> = shown
         .iter()
@@ -3121,7 +3130,7 @@ fn cut_for_map(
             },
         })
         .collect();
-    Ok(Some(ForMap {
+    ForMap {
         name,
         objects,
         tiles,
@@ -3130,7 +3139,8 @@ fn cut_for_map(
         table,
         images,
         lend,
-    }))
+        fewer: Vec::new(),
+    }
 }
 
 #[cfg(test)]
@@ -4075,6 +4085,17 @@ mod tests {
             half: (width / 2, height / 2),
             palette,
             indices,
+            asked: images::asked_picture(
+                Path::new("/nowhere"),
+                false,
+                0,
+                0,
+                0,
+                COLORS,
+                100,
+                false,
+                false,
+            ),
         }
     }
 
@@ -4235,61 +4256,6 @@ mod tests {
         assert_eq!(bank.cell_tiles(), [BLOCK_ROW, BLOCK_ROW + 1]);
         bank.blocks.clear();
         assert_eq!(bank.cell_tiles(), [0, 1]);
-    }
-
-    #[test]
-    fn pictures_whose_colours_fit_together_share_a_palette() {
-        let shown = |palette: Vec<[u8; 3]>| Shown {
-            key: Key::default(),
-            slot: 0,
-            number: 0,
-            palette: 0,
-            name: String::new(),
-            info: info(8, 8, palette, &[(0, 0, 1), (1, 0, 2)]),
-            grid: FROM_ITS_CORNER,
-            band: None,
-            shadow: None,
-        };
-        let fifteen = || (0..15).map(|k| [k, 0, 0]).collect::<Vec<_>>();
-        let mut pictures = vec![
-            shown(vec![[1, 1, 1], [2, 2, 2]]),
-            shown(vec![[2, 2, 2], [3, 3, 3]]),
-            shown(fifteen()),
-        ];
-        let palettes = share_palettes(&mut pictures, &[]);
-        assert_eq!(palettes.len(), 2);
-        assert_eq!(palettes[0], [[1, 1, 1], [2, 2, 2], [3, 3, 3]]);
-        assert_eq!(pictures[1].palette, 0);
-        assert_eq!(pictures[2].palette, 1);
-        // The second one's indices are the shared palette's: its first
-        // colour is the first one's second.
-        assert_eq!(pictures[1].info.indices[0][..2], [2, 3]);
-        // A full palette takes a colour within two steps of one it has.
-        let mut near = fifteen();
-        near[1] = [16, 2, 1];
-        let mut pictures = vec![shown(fifteen()), shown(near)];
-        assert_eq!(share_palettes(&mut pictures, &[]).len(), 1);
-        assert_eq!(
-            pictures[1].info.indices[0][..2],
-            [1, 15],
-            "[16, 2, 1] drawn as [14, 0, 0]"
-        );
-        let mut pictures = vec![shown(fifteen()), shown(vec![[0, 0, 0], [20, 20, 20]])];
-        assert_eq!(
-            share_palettes(&mut pictures, &[]).len(),
-            2,
-            "but not one three steps away or more"
-        );
-        // A toned number has its own, which its other pictures share.
-        let numbered = |number: i64| {
-            let mut s = shown(vec![[1, 1, 1]]);
-            s.number = number;
-            s
-        };
-        let mut pictures = vec![numbered(1), numbered(3), numbered(2), numbered(3)];
-        assert_eq!(share_palettes(&mut pictures, &[3]).len(), 2);
-        let palettes: Vec<usize> = pictures.iter().map(|p| p.palette).collect();
-        assert_eq!(palettes, [0, 1, 0, 1]);
     }
 
     /// A map's background for [`band_words`]: its colours, its budget and

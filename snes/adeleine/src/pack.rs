@@ -6,7 +6,7 @@ use crate::search::{search, Search};
 use crate::Bad;
 use crate::Color;
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap};
 
 /// A palette as it is being built, or a tile's colours: which colours, in
 /// order.
@@ -186,6 +186,77 @@ pub fn reduce_colors_over(
         beneath.is_none_or(|b| tiles.iter().all(|t| !t.contains(&b))),
         "a tile names the colour beneath it"
     );
+    if tiles.iter().any(|t| !t.is_empty()) && (limit == 0 || per_palette == 0) {
+        return Err(Bad::answer("The palette could not be reduced enough."));
+    }
+    let weights = tile_weights(counts, tiles)?;
+    reduce_weighed(
+        tiles,
+        tiles,
+        &weights,
+        limit,
+        per_palette,
+        distance,
+        beneath,
+        &mut Chosen::new(),
+    )
+}
+
+/// [`reduce_colors_by`] for a few drawings whose own pixels are known, each
+/// with many colours —pictures shown whole, not a screen's tiles—: `pixels`
+/// has, for each drawing, how many of its pixels each colour has. Of a
+/// screen's tiles only the total is known, and shared out among the tiles
+/// that have the colour; here a colour that fills one drawing and dots
+/// another weighs in each what it shows there.
+///
+/// `candidates` are the colours of each drawing a palette can have: a photo
+/// has thousands, and choosing fifteen out of all of them for every group
+/// that is tried takes minutes.
+///
+/// An answer for each of `limits`, in their order: the palettes of a group of
+/// drawings are the same whatever the limit, and are chosen once.
+pub fn reduce_drawings(
+    pixels: &[BTreeMap<Color, u64>],
+    candidates: &[Colors],
+    limits: impl IntoIterator<Item = usize>,
+    per_palette: usize,
+    distance: Distance,
+) -> Result<Vec<Reduced>> {
+    let tiles: Vec<Colors> = pixels.iter().map(|p| p.keys().copied().collect()).collect();
+    let mut chosen = Chosen::new();
+    limits
+        .into_iter()
+        .map(|limit| {
+            reduce_weighed(
+                &tiles,
+                candidates,
+                pixels,
+                limit,
+                per_palette,
+                distance,
+                None,
+                &mut chosen,
+            )
+        })
+        .collect()
+}
+
+/// The palettes already chosen, by the tiles of their group: the starts and
+/// the rounds of a reduction come back to the same groups, and with few tiles
+/// they do most of the time.
+type Chosen = HashMap<Vec<usize>, Colors>;
+
+#[allow(clippy::too_many_arguments)]
+fn reduce_weighed(
+    tiles: &[Colors],
+    candidates: &[Colors],
+    weights: &[BTreeMap<Color, u64>],
+    limit: usize,
+    per_palette: usize,
+    distance: Distance,
+    beneath: Option<Color>,
+    chosen: &mut Chosen,
+) -> Result<Reduced> {
     let nonempty: Vec<Colors> = tiles.iter().filter(|t| !t.is_empty()).cloned().collect();
     if nonempty.is_empty() {
         return Ok(Reduced {
@@ -204,7 +275,6 @@ pub fn reduce_colors_over(
         return Err(Bad::answer("The palette could not be reduced enough."));
     }
 
-    let weights = tile_weights(counts, tiles)?;
     if let Some(palettes) = try_pack(&nonempty, limit, per_palette) {
         let decided = tiles
             .iter()
@@ -244,7 +314,8 @@ pub fn reduce_colors_over(
     for start in 0..starts(active.len(), groups) {
         let Some((assigned, palettes)) = refine(
             tiles,
-            &weights,
+            candidates,
+            weights,
             &active,
             groups,
             per_palette,
@@ -252,6 +323,7 @@ pub fn reduce_colors_over(
             distance,
             beneath,
             &mut seen,
+            chosen,
         ) else {
             continue;
         };
@@ -356,6 +428,7 @@ fn starts(tiles: usize, groups: usize) -> usize {
 #[allow(clippy::too_many_arguments)]
 fn refine(
     tiles: &[Colors],
+    candidates: &[Colors],
     weights: &[BTreeMap<Color, u64>],
     active: &[usize],
     groups: usize,
@@ -364,6 +437,7 @@ fn refine(
     distance: Distance,
     beneath: Option<Color>,
     seen: &mut BTreeSet<Vec<usize>>,
+    chosen: &mut Chosen,
 ) -> Option<(Vec<usize>, Vec<Colors>)> {
     let mut assigned = initial_groups(tiles, weights, active, groups, start);
     let mut path = vec![relabelled(&assigned)];
@@ -373,7 +447,7 @@ fn refine(
     // The palettes of the groups as they are now: choosing them is most of
     // the time, so it is done once per assignment, the last one included.
     let mut palettes = choose_palettes(
-        tiles,
+        candidates,
         weights,
         active,
         &assigned,
@@ -381,6 +455,7 @@ fn refine(
         per_palette,
         distance,
         beneath,
+        chosen,
     );
     for _ in 0..12 {
         let mut next: Vec<usize> = active
@@ -410,7 +485,7 @@ fn refine(
         path.push(key);
         assigned = next;
         palettes = choose_palettes(
-            tiles,
+            candidates,
             weights,
             active,
             &assigned,
@@ -418,6 +493,7 @@ fn refine(
             per_palette,
             distance,
             beneath,
+            chosen,
         );
     }
     seen.extend(path);
@@ -684,7 +760,7 @@ fn drawn_centres(tiles: &[Colors], active: &[usize], groups: usize, start: usize
 
 #[allow(clippy::too_many_arguments)]
 fn choose_palettes(
-    tiles: &[Colors],
+    candidates: &[Colors],
     weights: &[BTreeMap<Color, u64>],
     active: &[usize],
     assigned: &[usize],
@@ -692,6 +768,7 @@ fn choose_palettes(
     per_palette: usize,
     distance: Distance,
     beneath: Option<Color>,
+    chosen: &mut Chosen,
 ) -> Vec<Colors> {
     (0..groups)
         .map(|group| {
@@ -700,9 +777,12 @@ fn choose_palettes(
                 .zip(assigned)
                 .filter_map(|(&i, &g)| (g == group).then_some(i))
                 .collect();
+            if let Some(palette) = chosen.get(&members) {
+                return palette.clone();
+            }
             let candidates: Colors = members
                 .iter()
-                .flat_map(|&i| tiles[i].iter().copied())
+                .flat_map(|&i| candidates[i].iter().copied())
                 .collect();
             let mut totals = BTreeMap::new();
             for &i in &members {
@@ -710,7 +790,9 @@ fn choose_palettes(
                     *totals.entry(color).or_default() += pixels;
                 }
             }
-            select_colors(&candidates, &totals, per_palette, distance, beneath)
+            let palette = select_colors(&candidates, &totals, per_palette, distance, beneath);
+            chosen.insert(members, palette.clone());
+            palette
         })
         .collect()
 }
@@ -1245,6 +1327,7 @@ mod tests {
             };
             let (assigned, palettes) = refine(
                 &tiles,
+                &tiles,
                 &weights,
                 &active,
                 limit,
@@ -1253,6 +1336,7 @@ mod tests {
                 luma_distance,
                 None,
                 &mut BTreeSet::new(),
+                &mut Chosen::new(),
             )
             .unwrap();
             let first = cost(&assigned, &palettes);
