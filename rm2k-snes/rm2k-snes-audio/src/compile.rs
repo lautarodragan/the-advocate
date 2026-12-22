@@ -186,6 +186,9 @@ impl Instruments for SongBank<'_> {
     fn hit(&self, kit: u8, key: u8) -> Option<(usize, Option<KitHit>)> {
         kits::hit(&self.samples.font, &self.hits, kit, key)
     }
+    fn pan(&self, drums: bool, program: u8, key: u8) -> f64 {
+        self.samples.font.pan(drums, program, key)
+    }
     fn envelope(&self, program: u8, key: u8) -> Result<(u8, u8, u8)> {
         if let Some(e) = self.envelopes.borrow().get(&(program, key)) {
             return Ok(*e);
