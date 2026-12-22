@@ -53,6 +53,6 @@ def test_the_rain_goes_behind_with_a_clock_on_screen(core):
     sess = guided(core, "Pen", PEN)
     sess.until("the clock starts", lambda: sess.switch(TIMED), 400)
     sess.run(20)
-    assert sess.word("OAM_FRONT"), "the clock draws nothing"
+    assert sess.byte("OAM_FRONT"), "the clock draws nothing"
     assert sess.byte("OAM_FIRST") == 0
     golden("rain-behind-a-clock", sess.image(), core)

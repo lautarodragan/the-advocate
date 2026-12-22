@@ -303,17 +303,17 @@ past:
 .proc rain_oam
 .a8
 .i16
+    lda f:WEATHER_L + 2         ; the weather first: it seldom rains
+    bne raining
+    rts
+raining:
+    sta comp_col                ; how many
     ldx map_ofs
     lda f:map_table + M_RAIN_BASE, x
     ora f:map_table + M_RAIN_BASE + 1, x
-    bne with_drops
-    rts
-with_drops:
-    lda f:WEATHER_L + 2
     bne has
     rts
 has:
-    sta comp_col                ; how many
     rep #$20
 .a16
     lda f:map_table + M_RAIN_BASE, x
@@ -441,7 +441,8 @@ ready:
     sta oam_slot
     cmp f:RAIN_FIRST
     beq behind                  ; not one went in
-    lda f:OAM_FRONT
+    lda OAM_FRONT - 1           ; its byte, on top
+    and #$FF00
     bne behind
     lda f:RAIN_FIRST
     asl a                       ; below 256: they are 128

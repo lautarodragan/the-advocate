@@ -60,12 +60,8 @@ no_arrow:
     jsr anim_drawing_oam        ; and the battle animation behind the picture:
                                 ; `Priority_BattleAnimation` is 110 against
                                 ; `Priority_PictureOld`'s 120
-    rep #$20
-.a16
     lda oam_slot                ; whether anything stays in front of the rain:
-    sta f:OAM_FRONT             ; see `rain_oam`
-    sep #$20
-.a8
+    sta OAM_FRONT               ; see `rain_oam`
 
 walk:
     ; Each row, with X on it. `place_hero`, `place_npc` and `posed_row`
@@ -992,19 +988,19 @@ no:
     bcs outside
     sep #$20
 .a8
-.ifdef tiled_rows
-    ; Drawn with a tile: its quarters as 8x8 objects, and no slot. See
-    ; tiled_rows.s.
-    lda npc_buf + 7, x
-    bpl a_character
-    jmp tiled_npc
-a_character:
-.endif
     ; A slot that still events take turns in: see shared_poses.s. If it
     ; holds another pose, this one goes up in the next vblank and the row is
     ; drawn from the frame after.
     lda f:SHARE_N
     beq own
+.ifdef tiled_rows
+    ; Drawn with a tile: it takes no slot. Asked here, and in `own` for the
+    ; rest, where the row's word says it in passing: a map with none of them
+    ; pays two cycles a row for it.
+    lda npc_buf + 7, x
+    bmi with_a_tile
+    lda f:SHARE_N
+.endif
     bmi cached                  ; $80: a cache of slots, see cache_slots.s
     jsl f:share_want + FAST
     bcc own
@@ -1034,6 +1030,9 @@ own:
     rep #$20
 .a16
     lda npc_buf + 6, x          ; the tile and, above it, the attributes
+.ifdef tiled_rows
+    bmi with_a_tile             ; bit 7 of the attributes: see tiled_rows.s
+.endif
     sta obj_tile                ; and `obj_attr`, the byte after
     sep #$20
 .a8
@@ -1041,6 +1040,11 @@ draw:
     ; Both halves of the discard are done: `emit_object`'s are not asked
     ; again.
     jmp emit_object_checked
+.ifdef tiled_rows
+with_a_tile:                    ; its quarters as 8x8 objects
+    sep #$20                    ; `own` comes with A at sixteen bits
+    jmp tiled_npc
+.endif
 .a16
 outside:
     sep #$20
@@ -1321,9 +1325,6 @@ no_step:
 .pushseg
 .segment "FARBSS"
 oam_step: .res 1                ; nonzero: the objects go a step up
-; How many objects go in front of every character and of the rain: the timer's,
-; the message arrow's, the counter's, the pictures', the battle animation's.
-OAM_FRONT: .res 2
 .popseg
 .pushseg
 .segment "BSS"
@@ -1331,6 +1332,9 @@ OAM_FRONT: .res 2
 ; address, for `push_oam`. Zero but while it rains: see `rain_oam`. In low RAM
 ; because every vblank reads it.
 OAM_FIRST: .res 1
+; How many objects go in front of every character and of the rain: the timer's,
+; the message arrow's, the counter's, the pictures', the battle animation's.
+OAM_FRONT: .res 1
 .popseg
 
 ; Puts A's two low bits on top of `high_acc` and shifts it. After four
