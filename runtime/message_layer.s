@@ -34,8 +34,9 @@
 ; (2026-10-19).
 ;
 ; Nor with a face, a choice, the digits of a number, a big picture —which
-; moves the window's tilemap— or a cartridge whose boxes type colours: their
-; cells are the window's, as before.
+; moves the window's tilemap—: their cells are the window's, as before. Nor
+; in a cartridge whose boxes type colours, unless its project asks for it
+; —`[graphics] layer_under_coloured_text`—: then this file is not assembled.
 ;
 ; A line, from its start to its letters, in `LAYER_STEP`:
 ;

@@ -56,14 +56,20 @@ pub struct Text {
 impl Text {
     /// From the screens' answer: the window's `color`, `shadow` and `cgram`.
     ///
-    /// In a cartridge whose boxes type colours, also every entry a colour's
-    /// glyph rows can take: the box's **ink**, whose word each box sets —
-    /// the runtime writes it into the copies too, `layer_ink`—, and the
-    /// window's nearest of the colours that do not have it. Until 2026-12-20
-    /// such a cartridge baked nothing, and seven games lost the layer above
-    /// on every line of text: taro saw The Longing Ribbon's walls go.
-    pub fn of(screens: &rm2k_snes_screens::answer::Answer) -> Option<Text> {
+    /// In a cartridge whose boxes type colours, `None` unless its project
+    /// asks for the layer there —`coloured`, `[graphics]
+    /// layer_under_coloured_text`—: the runtime's side of it takes room not
+    /// every game has (taro's, 2026-12-21). And if it asks, also every entry
+    /// a colour's glyph rows can take: the box's **ink**, whose word each box
+    /// sets —the runtime writes it into the copies too, `layer_ink`—, and
+    /// the window's nearest of the colours that do not have it. Until
+    /// 2026-12-20 no such cartridge baked anything: taro saw The Longing
+    /// Ribbon's walls go on every line of text.
+    pub fn of(screens: &rm2k_snes_screens::answer::Answer, coloured: bool) -> Option<Text> {
         let window = &screens.window.system;
+        if window.ink > 0 && !coloured {
+            return None;
+        }
         let cgram = &window.cgram;
         let mut indices: Vec<usize> = window.color.iter().map(|&c| c.into()).collect();
         indices.push(window.shadow.into());
@@ -125,7 +131,7 @@ pub fn bake_all(request: &mut Emit) -> Vec<String> {
     if !request.transparent_messages {
         return notes;
     }
-    let Some(text) = Text::of(&request.screens) else {
+    let Some(text) = Text::of(&request.screens, request.layer_under_coloured_text) else {
         return notes;
     };
     let reserved = crate::cgram::cgram_reserved(request.window_colors) as usize;

@@ -438,6 +438,11 @@ pub struct Emit {
     /// —see [`crate::layer_text`]—. Absent, none.
     #[serde(default)]
     pub transparent_messages: bool,
+    /// Whether they are baked for in a cartridge whose boxes type colours
+    /// too: the project's `[graphics] layer_under_coloured_text`. Absent,
+    /// no.
+    #[serde(default)]
+    pub layer_under_coloured_text: bool,
     /// How many window ids the cartridge's `ShowWindow`s name —RPG Maker
     /// 2000 PLUS's—: the slots the runtime keeps, and with none it
     /// assembles nothing of them. Absent, none.
