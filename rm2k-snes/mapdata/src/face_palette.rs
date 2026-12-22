@@ -27,13 +27,13 @@ const DEEP_TILE: usize = 64;
 /// bits are flags.
 const COPIES: u8 = 0x3F;
 
-/// Every map's [`Map::face_palette`], and a line of the log for each one
-/// where the best palette is still seen.
-pub fn choose_all(r: &mut Emit) -> Vec<String> {
+/// Every map's [`Map::face_palette`], and a line of the log with the maps
+/// where the best palette is still seen, and by how many pixels.
+pub fn choose_all(r: &mut Emit) -> Option<String> {
     let framed = r.window_systems.iter().any(|s| s.frame.is_some());
     let faces = !r.faces.is_empty();
     let reserved = crate::cgram::cgram_reserved(r.window_colors) as usize;
-    let mut notes = Vec::new();
+    let mut showing = Vec::new();
     for map in &mut r.maps {
         map.face_palette = USUAL;
         if !(framed && faces) {
@@ -42,14 +42,16 @@ pub fn choose_all(r: &mut Emit) -> Vec<String> {
         let (palette, seen) = choose(&seen(map, reserved));
         map.face_palette = palette;
         if seen > 0 {
-            notes.push(format!(
-                "message faces: map {} lends them palette {palette}, which {seen} of its pixels \
-                 are drawn with: beside a frame, they show in the face's colours",
-                map.id
-            ));
+            showing.push(format!("{} ({seen})", map.id));
         }
     }
-    notes
+    (!showing.is_empty()).then(|| {
+        format!(
+            "message faces: beside a frame, these maps show some pixels in the face's colours, \
+             having no palette free to lend: {}",
+            showing.join(", ")
+        )
+    })
 }
 
 /// The palette least seen, `None` for one that cannot be lent, with how much
@@ -75,7 +77,7 @@ fn seen(map: &Map, reserved: usize) -> [Option<u64>; PALETTES] {
         }
     }
     // The ground is 8 bits a pixel, and each says its entry, only in mode 3.
-    let deep = map.shade.is_none() && map.panorama.as_ref().map_or(true, |p| p.mode == 3);
+    let deep = map.shade.is_none() && map.panorama.as_ref().is_none_or(|p| p.mode == 3);
     if deep {
         let in_tile: Vec<[u64; PALETTES]> = map
             .tiles
