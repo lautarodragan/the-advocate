@@ -68,8 +68,8 @@ pub fn counts<'a>(colors: impl IntoIterator<Item = &'a Color>) -> Vec<(Color, u6
 }
 
 /// Colours kept by use, with black first: the palette and where each
-/// colour went. It is how the title, the pictures, the quality backdrops
-/// and the animations are reduced; see `adeleine::keep_most_used`.
+/// colour went. It is how the title, the quality backdrops and the
+/// animations are reduced; see `adeleine::keep_most_used`.
 pub fn most_used(colors: &[Color], keep: usize) -> (Vec<Color>, HashMap<Color, Color>) {
     let counts = counts(colors);
     let kept = keep_most_used(&counts, keep, BLACK);
@@ -80,7 +80,7 @@ pub fn most_used(colors: &[Color], keep: usize) -> (Vec<Color>, HashMap<Color, C
 /// Colours merged by what shows the least —`adeleine::merge_least_visible`—
 /// down to `keep`: the palette, most used first and ties by the colour; where
 /// each colour went; how many colours there were; and the merges. It is how
-/// the light backdrops and the battlers are reduced.
+/// the light backdrops, the battlers and the small pictures are reduced.
 pub struct LeastVisible {
     pub palette: Vec<Color>,
     pub mapping: HashMap<Color, Color>,
