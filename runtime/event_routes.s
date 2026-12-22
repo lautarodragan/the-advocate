@@ -746,6 +746,14 @@ change_graphic:
     sta npc_buf + 14, y
     bra ready_gfx
 with_graphic:
+.ifdef tiled_rows
+    ; One drawn with a tile has no slot to upload poses into, and keeps its
+    ; look: Wally gives no such event a route's graphic. See tiled_rows.s.
+    xba
+    lda npc_buf + 7, y
+    bmi ready_gfx
+    xba
+.endif
     sta npc_buf + 9, y          ; which character its poses come from
     lda npc_buf + 7, y
     and #$F1                    ; the palette lives in bits 1 to 3 of vhoopppN

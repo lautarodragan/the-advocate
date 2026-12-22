@@ -688,6 +688,7 @@ impl Asked {
             no_masks: false,
             join_for_pictures: false,
             pictures_first: false,
+            small_tiles: false,
             decorative: self.decorative,
             test_commands: self.test_commands.clone(),
             reach: self.reach.clone(),
