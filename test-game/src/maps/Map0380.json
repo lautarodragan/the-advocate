@@ -6,7 +6,7 @@
     {
       "id": 1,
       "name": "Caller",
-      "x": 0,
+      "x": 1,
       "y": 0,
       "pages": [
         {
@@ -22,6 +22,24 @@
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 2560, 2560, 1]},
             {"code": "ControlSwitches", "parameters": [0, 1349, 1349, 0]}
+          ]
+        },
+        {
+          "id": 3,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 3020},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlSwitches", "parameters": [0, 3020, 3020, 1]},
+            {"code": "ControlVars", "parameters": [0, 3260, 3260, 0, 0, 2, 0]},
+            {"code": "ControlVars", "parameters": [0, 3261, 3261, 0, 0, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 3262, 3262, 0, 0, 99, 0]},
+            {"code": "CallEvent", "parameters": [1, 2, 1]},
+            {"code": "ControlVars", "parameters": [0, 3263, 3263, 0, 0, 1, 0]},
+            {"code": "CallEvent", "parameters": [2, 3260, 3261]},
+            {"code": "ControlVars", "parameters": [0, 3263, 3263, 0, 0, 2, 0]},
+            {"code": "StoreEventID", "parameters": [0, 0, 0, 3262]},
+            {"code": "ControlVars", "parameters": [0, 3263, 3263, 0, 0, 3, 0]}
           ]
         }
       ]

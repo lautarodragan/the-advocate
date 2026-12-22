@@ -2679,9 +2679,12 @@
             {"code": "ShowChoiceEnd", "indent": 9},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "Copies", "parameters": [1]},
-            {"code": "ShowChoice", "indent": 9, "string": "postcard-rack", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 9, "string": "postcard-rack/postcard-not-called", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 9, "string": "postcard-rack", "parameters": [0]},
             {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 340]},
+            {"code": "END", "indent": 10},
+            {"code": "ShowChoiceOption", "indent": 9, "string": "postcard-not-called", "parameters": [1]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 341]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "", "parameters": [4]},
             {"code": "END", "indent": 10},
@@ -2690,7 +2693,7 @@
             {"code": "ShowChoiceOption", "indent": 8, "string": "Left out", "parameters": [2]},
             {"code": "ShowChoice", "indent": 9, "string": "map-left-out", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 9, "string": "map-left-out", "parameters": [0]},
-            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 341]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 342]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "", "parameters": [4]},
             {"code": "END", "indent": 10},
@@ -6828,6 +6831,14 @@
         },
         {
           "id": 341,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlSwitches", "parameters": [0, 3020, 3020, 0]},
+            {"code": "Teleport", "parameters": [380, 10, 7, 3]}
+          ]
+        },
+        {
+          "id": 342,
           "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [561, 5, 5, 0]},
