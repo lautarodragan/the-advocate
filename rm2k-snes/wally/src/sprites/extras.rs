@@ -631,6 +631,100 @@ fn beside_blocks(tiles: usize, width: usize) -> Option<usize> {
     None
 }
 
+/// The squares of 2x2 tiles the extras leave free beside the blocks, for
+/// the looks of the events drawn with a tile —see `tiled.rs` in the crate—,
+/// each by its first tile: its quarters are it, `+1`, `+16` and `+17`.
+///
+/// `blocks` is the bank's length before the extras, and `strips` the
+/// strips two tiles tall they put in it —the timer's, the drops', the
+/// sand's—, `(first tile, width)`. In each row of blocks a strip is in, or
+/// in the last one if there is none: the columns the blocks leave free
+/// —see [`strip_base`]—, in its top pair of rows past the strips, and in
+/// its bottom pair whole. A strip does not lengthen the bank when it goes
+/// beside the blocks, so its length alone cannot say this: the looks went
+/// over Vampires Dawn's rain on its world map, and a row of blocks of their
+/// own took four of the cache's slots on its Shannar for two looks.
+pub fn spare_squares(blocks: usize, strips: &[(usize, usize)]) -> Vec<usize> {
+    let last = blocks / BLOCK_ROW * BLOCK_ROW;
+    let used = blocks - last;
+    // The first column the blocks leave free in row of blocks `row`.
+    let free_from = |row: usize| -> Option<usize> {
+        if row > last {
+            Some(0)
+        } else if row == last && used >= 3 * 16 + 4 && (used - 3 * 16).is_multiple_of(4) {
+            Some(used - 3 * 16)
+        } else {
+            None
+        }
+    };
+    let mut rows: Vec<usize> = strips
+        .iter()
+        .map(|(at, _)| at / BLOCK_ROW * BLOCK_ROW)
+        .collect();
+    if rows.is_empty() {
+        rows.push(last);
+    }
+    rows.sort_unstable();
+    rows.dedup();
+    let mut out = Vec::new();
+    for row in rows {
+        // An empty last row is free only with a strip in it: without one,
+        // the pictures and the animation's box start there.
+        let with_strip = strips
+            .iter()
+            .any(|(at, _)| at / BLOCK_ROW * BLOCK_ROW == row);
+        let first = match free_from(row) {
+            None if row == last && used == 0 && with_strip => 0,
+            None => continue,
+            Some(first) => first,
+        };
+        let past_strips = strips
+            .iter()
+            .filter(|(at, _)| at / BLOCK_ROW * BLOCK_ROW == row)
+            .map(|(at, width)| at % 16 + width)
+            .max()
+            .unwrap_or(first)
+            .max(first);
+        for c in (past_strips.next_multiple_of(2)..16).step_by(2) {
+            out.push(row + c);
+        }
+        for c in (first..16).step_by(2) {
+            out.push(row + 32 + c);
+        }
+    }
+    out
+}
+
+/// The looks' tiles —four each, in the order of their quarters— in the
+/// `spare` squares first, and the rest in whole rows of blocks past the
+/// bank and past those, sixteen squares to a row: the first tile of each.
+///
+/// Last of the extras: a map without such events keeps its bank as it was.
+pub fn tile_looks(tiles: &mut Vec<u8>, looks: &[[Vec<u8>; 4]], spare: &[usize]) -> Vec<usize> {
+    let mut at: Vec<usize> = spare.iter().copied().take(looks.len()).collect();
+    let mut next = rounded_to_row(tiles.len() / 32);
+    if let Some(&most) = spare.iter().max() {
+        next = next.max(most / BLOCK_ROW * BLOCK_ROW + BLOCK_ROW);
+    }
+    while at.len() < looks.len() {
+        for pair in [0, 32] {
+            for c in (0..16).step_by(2) {
+                at.push(next + pair + c);
+            }
+        }
+        next += BLOCK_ROW;
+    }
+    at.truncate(looks.len());
+    for (base, quarters) in at.iter().zip(looks) {
+        for (k, tile) in quarters.iter().enumerate() {
+            let number = base + [0, 1, 16, 17][k];
+            grow(tiles, number + 1);
+            tiles[number * 32..(number + 1) * 32].copy_from_slice(tile);
+        }
+    }
+    at
+}
+
 /// The battle animation's box at the end of the bank: its tiles, left
 /// blank —the console uploads each frame—, and a whole palette, the first
 /// free one under the `top` the pictures took. `None` without a palette.
@@ -660,6 +754,52 @@ pub fn map_animation(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Beside a last row of two blocks, eight columns are free: four
+    /// squares in its top pair of rows and four in its bottom one.
+    #[test]
+    fn the_looks_go_beside_the_last_blocks() {
+        let two_blocks = 64 + 3 * 16 + 8;
+        assert_eq!(
+            spare_squares(two_blocks, &[]),
+            [72, 74, 76, 78, 104, 106, 108, 110]
+        );
+        // The drops beside them take three columns of the top pair.
+        assert_eq!(
+            spare_squares(two_blocks, &[(72, 3)]),
+            [76, 78, 104, 106, 108, 110]
+        );
+        // A strip in a row of its own leaves the rest of it.
+        let strip = spare_squares(64 + 16 + 3, &[(128, 14)]);
+        assert_eq!(strip[..2], [142, 160]);
+        assert_eq!(strip.len(), 9);
+        // A bank that ends on a row has none, unless a strip starts it.
+        assert!(spare_squares(128, &[]).is_empty());
+        assert_eq!(spare_squares(128, &[(128, 3)]).len(), 6 + 8);
+        assert!(spare_squares(64 + 20, &[]).is_empty());
+    }
+
+    #[test]
+    fn the_looks_past_the_spare_squares_go_in_rows_of_blocks() {
+        let mut tiles = vec![0u8; 128 * 32];
+        let look = [vec![1u8; 32], vec![2u8; 32], vec![3u8; 32], vec![4u8; 32]];
+        let at = tile_looks(&mut tiles, &vec![look; 3], &[70, 102]);
+        assert_eq!(at, [70, 102, 128]);
+        assert_eq!(tiles[71 * 32], 2);
+        assert_eq!(tiles[118 * 32], 3);
+    }
+
+    #[test]
+    fn a_look_writes_its_four_quarters_in_its_square() {
+        let mut tiles = vec![0u8; 128 * 32];
+        let look = [vec![1u8; 32], vec![2u8; 32], vec![3u8; 32], vec![4u8; 32]];
+        let at = tile_looks(&mut tiles, &[look], &[]);
+        assert_eq!(at, [128]);
+        assert_eq!(tiles.len(), 146 * 32);
+        for (k, number) in [128, 129, 144, 145].into_iter().enumerate() {
+            assert_eq!(tiles[number * 32], k as u8 + 1);
+        }
+    }
 
     /// The timer's eleven glyphs in two colours, black and pure red, like
     /// the System's.

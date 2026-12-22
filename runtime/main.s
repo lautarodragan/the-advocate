@@ -196,6 +196,7 @@ TEXT_BUF_BYTES = WINDOW_TEXT_COLS * 2 * 32
 .include "hero.s"
 .include "timer.s"
 .include "oam.s"
+.include "tiled_rows.s"
 .include "control.s"
 .include "spc700.s"
 .include "low_ram.s"

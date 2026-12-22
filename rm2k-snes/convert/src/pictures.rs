@@ -53,6 +53,7 @@ use rm2k_snes_mapdata::request::{self, PictureImage};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use wally::bands::{band_palette, BandColors};
 
 /// RM2k's screen and the console's.
 pub const RM_WIDTH: i64 = 320;
@@ -2509,64 +2510,15 @@ impl Bands {
     }
 }
 
-/// What a band's palette depends on, of the map's background: see
-/// [`band_palette`].
-#[derive(Clone, Copy, Debug)]
-pub struct BandColors {
-    /// The background's colours in CGRAM, and how many it had room for.
-    pub used: i64,
-    pub budget: i64,
-    /// The first of the layer above's palettes.
-    pub above_first: i64,
-    /// One past the highest palette the background's cells use below the
-    /// layer above's.
-    pub cells_top: i64,
-    /// Whether BG3 has the map's shades: in mode 1 its 2-bit palettes are
-    /// CGRAM's first 32 colours, the 4-bit palettes 0 and 1.
-    pub shades: bool,
-}
-
-impl BandColors {
-    /// Where the window's colours end: the map's start there.
-    fn window_end(&self) -> i64 {
-        self.above_first * 16 - self.budget
-    }
-
-    /// The first palette past the map's: past its colours counted from the
-    /// window's end, and past every palette its cells use. The count alone
-    /// is not enough, because the palettes repeat colours of one another:
-    /// Vampires Dawn's ice forest, map 399, puts 47 colours in five
-    /// palettes, and its title, a band in the sixth by the count, drew the
-    /// trees' trunks red (2026-12-09).
-    fn top(&self) -> i64 {
-        ((self.window_end() + self.used + 15).div_euclid(16)).max(self.cells_top)
-    }
-}
-
-/// **A band's background palette**: the first past the map's
-/// —[`BandColors::top`]—, if the layer above's leave it, or else 0, the
-/// window's, if the window leaves it all fifteen colours: `CGRAM_BASE` at
-/// 16. Neither 0 nor 1 on a map with shades, whose BG3 takes them. `None`
-/// if there is none.
-pub fn band_palette(colors: &BandColors) -> Option<i64> {
-    let free = colors.top();
-    let palette = if free < colors.above_first {
-        free
-    } else if colors.window_end() == 16 {
-        0
-    } else {
-        return None;
-    };
-    (!colors.shades || palette >= 2).then_some(palette)
-}
-
 /// A band's cells to the words BG2 shows: each its tile in the map's
 /// sprite bank —from `base`, after [`narrow`]—, reached past BG2's base,
 /// which wraps at 32K words, with its palette and the layer above's
 /// priority; and the palette, into each band's `palette_index`: see
 /// [`band_palette`]. A map that gives a band none, or whose layout leaves
 /// its tiles out of BG2's reach, does not fit: [`BAND_SLIVERS`] says which
-/// pictures want one.
+/// pictures want one. Wally asks the same palette of a map before it lets its
+/// pictures in, and leaves them out if there is none, so the first is no map
+/// it answers.
 pub fn band_words(
     images: &mut [PictureImage],
     base: i64,
@@ -2580,15 +2532,13 @@ pub fn band_words(
     let Some(palette) = band_palette(&colors) else {
         return Err(Stop::unfit(format!(
             "{whose}: a picture as a band of BG2 and no background palette for it: \
-             the map's cells take up to palette {}, the layer above's start at {}, \
-             the window leaves palette 0 {} colours{}",
+             the map takes up to palette {}, the layer above's start at {}{}",
             colors.top() - 1,
             colors.above_first,
-            colors.window_end() - 1,
             if colors.shades {
                 ", and its shades take 0 and 1"
             } else {
-                ""
+                ", and the window leaves palette 0 fewer than fifteen colours"
             }
         )));
     };
@@ -4293,60 +4243,13 @@ mod tests {
     }
 
     /// A map's background for [`band_words`]: its colours, its budget and
-    /// the layer above's first palette, its cells within its colours.
+    /// the layer above's first palette.
     fn colors(used: i64, budget: i64, above_first: i64) -> BandColors {
         BandColors {
             used,
             budget,
             above_first,
-            cells_top: 0,
             shades: false,
         }
-    }
-
-    /// A band's palette is past every palette the map's cells use, not only
-    /// past its colours counted: Vampires Dawn's ice forest, map 399, with
-    /// 47 colours from 37 that its cells spread over palettes 2 to 6, and
-    /// the layer above from 7, has none to give; with its cells up to 5 it
-    /// gets 6. And palette 0, the window's, never on a map with shades.
-    #[test]
-    fn a_band_s_palette_is_past_the_palettes_the_cells_use() {
-        let ice = BandColors {
-            used: 47,
-            budget: 75,
-            above_first: 7,
-            cells_top: 7,
-            shades: true,
-        };
-        assert_eq!(band_palette(&ice), None);
-        assert_eq!(
-            band_palette(&BandColors {
-                cells_top: 6,
-                ..ice
-            }),
-            Some(6)
-        );
-        assert_eq!(
-            band_palette(&BandColors {
-                cells_top: 0,
-                ..ice
-            }),
-            Some(6)
-        );
-        let full = BandColors {
-            used: 90,
-            budget: 96,
-            above_first: 7,
-            cells_top: 7,
-            shades: false,
-        };
-        assert_eq!(band_palette(&full), Some(0));
-        assert_eq!(
-            band_palette(&BandColors {
-                shades: true,
-                ..full
-            }),
-            None
-        );
     }
 }
