@@ -7,7 +7,7 @@
 //! map has to have room for them, and `wally` says whether it did; the one
 //! that did not is accepted without being done. The console keeps up to
 //! [`SLOTS`] at a time, one per RM2k picture number of the map; they share
-//! sprite palettes when their colours fit together, and their tiles when
+//! sprite palettes —see `together` in rm2k-snes-images—, and their tiles when
 //! they are the same, and a sparse block goes as 8x8 objects.
 //!
 //! **The big ones go in BG1, in mode 1, while they are shown**, with the
