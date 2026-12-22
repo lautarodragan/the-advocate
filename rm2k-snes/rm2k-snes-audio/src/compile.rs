@@ -10,9 +10,10 @@ use crate::ceilings;
 use crate::effects::{self, SoundEffect};
 use crate::fail::{Bad, Result};
 use crate::game::Game;
+use crate::kits;
 use crate::midi::{self, TICKS_PER_SECOND};
 use crate::relief::{self, Loss, Sizes};
-use crate::samples::BLOCK_BYTES;
+use crate::samples::{HitZone, BLOCK_BYTES};
 use crate::sdsp;
 use crate::song::{self, Parsed};
 use crate::spc700;
@@ -166,7 +167,7 @@ struct SongBank<'a> {
     bank: &'a Bank,
     samples: &'a Samples,
     melodic: BTreeMap<u8, usize>,
-    hits: BTreeMap<u8, usize>,
+    hits: BTreeMap<(u8, u8), usize>,
     envelopes: &'a RefCell<HashMap<(u8, u8), (u8, u8, u8)>>,
 }
 
@@ -182,8 +183,11 @@ impl Instruments for SongBank<'_> {
     fn melodic(&self, program: u8) -> Option<usize> {
         self.melodic.get(&program).copied()
     }
-    fn hit(&self, key: u8) -> Option<usize> {
-        self.hits.get(&key).copied()
+    fn hit(&self, kit: u8, key: u8) -> Option<(usize, HitZone)> {
+        kits::hit(&self.samples.font, &self.hits, kit, key)
+    }
+    fn pan(&self, drums: bool, program: u8, key: u8) -> f64 {
+        self.samples.font.pan(drums, program, key)
     }
     fn envelope(&self, program: u8, key: u8) -> Result<(u8, u8, u8)> {
         if let Some(e) = self.envelopes.borrow().get(&(program, key)) {
@@ -423,13 +427,11 @@ pub fn build_per_key(job: &Job, game: &Game, samples: &Samples) -> Result<Music>
         if sizes.contains_key(k) {
             continue;
         }
-        let (Some(least), Some(native)) = (
-            samples.sample(k, bank::FLOOR)?,
-            samples.sample(k, bank::NATIVE)?,
-        ) else {
+        let (Some(least), Some(native)) = (samples.sample(k, bank::FLOOR)?, samples.whole(k)?)
+        else {
             continue;
         };
-        let floor = relief::floor_bytes(native.data.len() as i64, native.rate);
+        let floor = relief::floor_bytes(native.0, native.1);
         sizes.insert(
             k.clone(),
             Sizes {
@@ -584,6 +586,7 @@ pub fn build_per_key(job: &Job, game: &Game, samples: &Samples) -> Result<Music>
         usual,
         &real,
         job.aram_end,
+        bank::ARAM_MARGIN,
     )?;
     let all_keys: BTreeSet<Key> = assignment
         .iter()
@@ -591,7 +594,14 @@ pub fn build_per_key(job: &Job, game: &Game, samples: &Samples) -> Result<Music>
         .collect();
     let free = bank::free_for(all_keys.len() as i64, places as i64, job.aram_end);
     let constraints = bank::constraints_for(&assignment, &real, free);
-    let bank = Bank::new(samples, &all_keys, constraints, free, assignment)?;
+    let bank = Bank::new(
+        samples,
+        &all_keys,
+        constraints,
+        free,
+        assignment,
+        bank::ARAM_MARGIN,
+    )?;
     whole_effects_fit(
         &bank,
         &packages,
@@ -602,6 +612,13 @@ pub fn build_per_key(job: &Job, game: &Game, samples: &Samples) -> Result<Music>
         &whole,
         &paid,
     )?;
+    let bank = kits::fit(bank, samples, &parsed, &real, places as i64, job.aram_end)?;
+    if bank.keys.len() as i64 > bank::DIRECTORY_MAX {
+        return Err(Bad::new(format!(
+            "the bank has {} samples and a song names them with a byte",
+            bank.keys.len()
+        )));
+    }
 
     let numbers = game.track_numbers(&job.system_songs, &job.named_songs)?;
     let tracks = tempos::tracks(&numbers, &job.song_tempos);
@@ -673,7 +690,7 @@ pub fn build_per_key(job: &Job, game: &Game, samples: &Samples) -> Result<Music>
             }
             total += 1;
             let has = if note.channel == midi::DRUM_CHANNEL {
-                hits.contains_key(&note.pitch)
+                kits::hit(&samples.font, &hits, note.kit, note.pitch).is_some()
             } else {
                 melodic.contains_key(&parsed.program(note.channel))
             };
@@ -1019,7 +1036,9 @@ pub fn report(music: &Music, boot: Option<usize>) -> Vec<String> {
             name,
             voice.rate / 1000.0,
             voice.data.len(),
-            if key.is_hit() {
+            if key.is_of_a_kit() {
+                format!(", kit {}", key.kit_and_key().0)
+            } else if key.is_hit() {
                 String::new()
             } else {
                 format!(", root {}", voice.root)

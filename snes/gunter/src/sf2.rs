@@ -39,8 +39,11 @@ pub const GEN_END_OFFSET: u16 = 1;
 pub const GEN_STARTLOOP_OFFSET: u16 = 2;
 pub const GEN_ENDLOOP_OFFSET: u16 = 3;
 pub const GEN_START_COARSE: u16 = 4;
+pub const GEN_MOD_TO_PITCH: u16 = 7;
 pub const GEN_END_COARSE: u16 = 12;
 pub const GEN_PAN: u16 = 17;
+pub const GEN_MOD_DECAY: u16 = 28;
+pub const GEN_MOD_SUSTAIN: u16 = 29;
 pub const GEN_DELAY: u16 = 33;
 pub const GEN_ATTACK: u16 = 34;
 pub const GEN_HOLD: u16 = 35;
@@ -51,12 +54,14 @@ pub const GEN_KEY_TO_HOLD: u16 = 39;
 pub const GEN_KEY_TO_DECAY: u16 = 40;
 pub const GEN_INSTRUMENT: u16 = 41;
 pub const GEN_KEY_RANGE: u16 = 43;
+pub const GEN_VEL_RANGE: u16 = 44;
 pub const GEN_STARTLOOP_COARSE: u16 = 45;
 pub const GEN_ENDLOOP_COARSE: u16 = 50;
 pub const GEN_COARSE_TUNE: u16 = 51;
 pub const GEN_FINE_TUNE: u16 = 52;
 pub const GEN_SAMPLE_ID: u16 = 53;
 pub const GEN_SAMPLE_MODES: u16 = 54;
+pub const GEN_SCALE_TUNING: u16 = 56;
 pub const GEN_ROOT_KEY: u16 = 58;
 
 /// Offsets arrive split across two generators, one fine and one in units of
@@ -69,7 +74,7 @@ const COARSE: [(u16, u16); 4] = [
 ];
 
 /// Generators whose amount is a signed value rather than a plain number.
-const SIGNED: [u16; 11] = [
+const SIGNED: [u16; 14] = [
     GEN_COARSE_TUNE,
     GEN_FINE_TUNE,
     GEN_DELAY,
@@ -81,6 +86,9 @@ const SIGNED: [u16; 11] = [
     GEN_KEY_TO_HOLD,
     GEN_KEY_TO_DECAY,
     GEN_PAN,
+    GEN_MOD_TO_PITCH,
+    GEN_MOD_DECAY,
+    GEN_MOD_SUSTAIN,
 ];
 
 const OFFSETS: [u16; 4] = [
@@ -223,6 +231,46 @@ impl Found {
     pub fn envelope(&self) -> VolumeEnvelope {
         VolumeEnvelope::resolve(&self.preset, &self.zone)
     }
+
+    /// How its pitch falls as the note goes on, if it does.
+    pub fn pitch_fall(&self) -> Option<PitchFall> {
+        let sum = |operator| {
+            self.zone
+                .get(operator)
+                .map(|v| v + self.preset.get_or(operator, 0))
+        };
+        let cents = sum(GEN_MOD_TO_PITCH).filter(|c| *c != 0)?;
+        let decay = sum(GEN_MOD_DECAY).filter(|d| *d > -12000)?;
+        let left = 1000 - sum(GEN_MOD_SUSTAIN).unwrap_or(0).clamp(0, 1000);
+        Some(PitchFall {
+            from: cents,
+            to: cents * left / 1000,
+            decay,
+        })
+    }
+}
+
+/// The modulation envelope on the pitch: where it starts and where it ends,
+/// in cents over the note's, and how long it takes, in timecents and in a
+/// straight line. A synthesizer's tom is this more than its sample. The
+/// envelope's attack is not here: what rises is left at where it starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PitchFall {
+    pub from: i32,
+    pub to: i32,
+    pub decay: i32,
+}
+
+/// The pan of the zones one note plays: see [`SoundFont::pan_for`].
+fn pan_of(found: &[Found]) -> Option<i32> {
+    let velocities = |f: &Found| (f.preset.get(GEN_VEL_RANGE), f.zone.get(GEN_VEL_RANGE));
+    let first = velocities(found.first()?);
+    let pans: Vec<i32> = found
+        .iter()
+        .filter(|f| velocities(f) == first)
+        .map(|f| (f.zone.get_or(GEN_PAN, 0) + f.preset.get_or(GEN_PAN, 0)).clamp(-500, 500))
+        .collect();
+    Some(pans.iter().sum::<i32>() / pans.len() as i32)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -494,7 +542,28 @@ impl SoundFont {
     /// one wins, which in the common banks is the softest and the one with the
     /// least attack noise.
     pub fn zone_for(&self, program: u16, key: u8, bank: u16) -> Option<Found> {
-        let preset = self.find_preset(program, bank)?;
+        self.zones_for(program, key, bank).into_iter().next()
+    }
+
+    /// Where a note sits between the speakers, in tenths of a percent from
+    /// the middle: -500 is the left one and 500 the right one. It is the pan
+    /// of the zone [`zone_for`](Self::zone_for) finds, the preset's on top of
+    /// the instrument's.
+    ///
+    /// A stereo sample is two zones over the same keys and velocities, one
+    /// panned to each side, and whoever plays only the first would put the
+    /// whole instrument on its side: so it is the mean of the zones that
+    /// sound together with the first.
+    pub fn pan_for(&self, program: u16, key: u8, bank: u16) -> Option<i32> {
+        pan_of(&self.zones_for(program, key, bank))
+    }
+
+    /// Every instrument zone covering that note, in the font's order.
+    fn zones_for(&self, program: u16, key: u8, bank: u16) -> Vec<Found> {
+        let mut out = Vec::new();
+        let Some(preset) = self.find_preset(program, bank) else {
+            return out;
+        };
         for zone in self.preset_zones(preset) {
             let Some(instrument) = zone.get(GEN_INSTRUMENT) else {
                 continue;
@@ -518,14 +587,14 @@ impl SoundFont {
                     continue;
                 }
                 let sample = self.samples[id].clone();
-                return Some(Found {
-                    preset: zone,
+                out.push(Found {
+                    preset: zone.clone(),
                     zone: inner,
                     sample,
                 });
             }
         }
-        None
+        out
     }
 
     /// The shdr entry with that exact name, if the font has one.
@@ -688,5 +757,47 @@ mod tests {
         assert!(!zone.covers(49));
         // No range at all means every key, which is what the format says.
         assert!(Zone::default().covers(0) && Zone::default().covers(127));
+    }
+
+    /// A zone panned to `pan`, for the velocities in `velocity`, under a
+    /// preset panned to `preset`.
+    fn panned(pan: i32, velocity: i32, preset: i32) -> Found {
+        let mut found = Found {
+            preset: Zone::default(),
+            zone: Zone::default(),
+            sample: Sample {
+                name: String::new(),
+                start: 0,
+                end: 0,
+                loop_start: 0,
+                loop_end: 0,
+                rate: 0,
+                root_key: 60,
+                correction: 0,
+            },
+        };
+        found.zone.gens.insert(GEN_PAN, pan);
+        found.zone.gens.insert(GEN_VEL_RANGE, velocity);
+        found.preset.gens.insert(GEN_PAN, preset);
+        found
+    }
+
+    #[test]
+    fn a_stereo_sample_is_in_the_middle_and_not_where_its_first_half_is() {
+        let (soft, hard) = (63 << 8, 64 | 127 << 8);
+        assert_eq!(pan_of(&[]), None);
+        assert_eq!(pan_of(&[panned(-430, soft, 0)]), Some(-430));
+        assert_eq!(
+            pan_of(&[panned(-500, soft, 0), panned(500, soft, 0)]),
+            Some(0)
+        );
+        // Another velocity's zone does not sound with the first.
+        assert_eq!(
+            pan_of(&[panned(-200, soft, 0), panned(400, hard, 0)]),
+            Some(-200)
+        );
+        // The preset's is added, and the sum is what clamps.
+        assert_eq!(pan_of(&[panned(100, soft, 50)]), Some(150));
+        assert_eq!(pan_of(&[panned(400, soft, 300)]), Some(500));
     }
 }
