@@ -256,6 +256,68 @@ none:
 .endproc
 .endif
 
+.ifdef ground4_maps
+; A map with its ground at 4 bits and nothing in BG3: one whose tiles do not
+; fit VRAM at 8, which the converter lists in `ground4_maps` —see `four_bits`
+; in Wally's `map.rs`—. Its tiles, its palettes and the palette in each of its
+; cells come in what every map loads; what the console does for it is the
+; mode: `ground4_ppu` and the objects' step up, `oam_step_of_frame`.
+.pushseg
+.segment "FARBSS"
+GROUND4_ON: .res 1              ; 1 on one: from `ground4_find`
+.popseg
+
+; Whether the map being entered is one, with `map_current` set: from
+; `pano_find`. A8, I16; X is spent.
+.pushseg
+.segment "FAR4"
+.proc ground4_find
+.a8
+.i16
+    ldx #0
+other:
+    rep #$20
+.a16
+    lda f:ground4_maps, x
+    inx
+    inx
+    cmp #$FFFF
+    beq none
+    cmp map_current
+    bne other
+    sep #$20
+.a8
+    lda #1
+    bra found
+none:
+    sep #$20
+.a8
+    lda #0
+found:
+    sta f:GROUND4_ON
+    rtl
+.endproc
+
+; The PPU for one: mode 1, the map and the characters on the main screen,
+; and nothing in BG3. From `pano_ppu`, with the carry set if the map is one.
+.proc ground4_ppu
+.a8
+.i16
+    clc
+    lda f:GROUND4_ON
+    beq off
+    lda #$01
+    sta BGMODE
+    sta f:PANO_WAS1
+    lda #$13                    ; BG1, BG2 and the sprites
+    sta TM
+    sec
+off:
+    rtl
+.endproc
+.popseg
+.endif
+
 ; Looks the map being entered up in `pano_table`, with `map_current` set: its
 ; record, and what scrolls on its own back to zero, which is what entering a
 ; map does in RM2k; and how it loops and scrolls as the map says, which
@@ -266,6 +328,9 @@ none:
 .a8
 .i16
     php
+.ifdef ground4_maps
+    jsl f:ground4_find
+.endif
     rep #$30
 .a16
     ldx #0
@@ -436,6 +501,11 @@ not_painted:
     sta f:PANO_WAS1
     bra done
 not_shaded:
+.endif
+.ifdef ground4_maps
+    ; And one with its ground at 4 bits, with nothing in BG3.
+    jsl f:ground4_ppu
+    bcs done
 .endif
     lda f:PANO_WAS1
     beq done
@@ -1465,6 +1535,9 @@ done:
     sta f:PANO_LIVE + 1
 .ifdef paint_table
     sta f:PAINT_ON              ; and a painted map's: see painted.s
+.endif
+.ifdef ground4_maps
+    sta f:GROUND4_ON
 .endif
     rtl
 .endproc

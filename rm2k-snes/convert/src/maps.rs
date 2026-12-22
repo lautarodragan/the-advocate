@@ -848,7 +848,11 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         // lowering if the project does not ask for it; and the pieces painted,
         // for what goes in front of the hero.
         let reach = game.unreachable_above_below || game.posed.on(map_id) || painting;
-        let without_layer = || vram::LAYOUTS.iter().filter(|l| l.panorama.is_none());
+        let without_layer = || {
+            vram::LAYOUTS
+                .iter()
+                .filter(|l| l.panorama.is_none() && l.name != vram::LAYOUT_GROUND4.name)
+        };
         let still = c
             .map_pictures
             .still
@@ -987,6 +991,24 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             } else {
                 Vec::new()
             },
+            // And the ones for its ground at 4 bits, if it does not fit at 8:
+            // none on a map that swaps ChipSets, whose drawings have to go at
+            // one depth and are each converted alone —see
+            // `variants::refused`—.
+            four_bit_layouts: if crate::variants::asked(game, &map).is_empty() {
+                vram::plain_layouts(true)
+                    .map(|l| {
+                        (
+                            l.tiles.count as usize,
+                            l.sprites.count as usize,
+                            l.above.count as usize,
+                        )
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            },
+            four_bits_asked: game.four_bit_ground.contains(&map_id),
             panorama: Some(wally::request::Panorama {
                 // A map whose veil goes over mode 1 is sent the layouts for
                 // it instead of mode 1's; any other, none of those —see
@@ -1606,7 +1628,13 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
                 layers.shade.as_ref().map_or(0, |s| s.tiles as u32),
             )
             .ok(),
-            None => vram::vram_layout(tiles_count as u32, count as u32, above_count as u32).ok(),
+            None => vram::plain_layout(
+                bg.bpp == 4,
+                tiles_count as u32,
+                count as u32,
+                above_count as u32,
+            )
+            .ok(),
             Some(pano) => vram::panorama_layout(
                 pano.mode,
                 pano.veil && pano.mode == 1,
@@ -1867,7 +1895,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         let above = (above_tiles.len() / 32) as u32;
         Ok(match &layers.shade {
             Some(shade) => vram::shade_layout(count, sprites, above, shade.tiles as u32).ok(),
-            None => vram::vram_layout(count, sprites, above).ok(),
+            None => vram::plain_layout(bg.bpp == 4, count, sprites, above).ok(),
         })
     };
     let lending = match (&pictures, &p.pictures_lend, &s.cache) {
@@ -2097,8 +2125,13 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
             );
             layout
         }
-        None => vram::vram_layout(tiles_count as u32, sprite_count, above_count as u32)
-            .map_err(|refused| Stop::unfit(format!("map {map_id}: {}", refused.message())))?,
+        None => vram::plain_layout(
+            bg.bpp == 4,
+            tiles_count as u32,
+            sprite_count,
+            above_count as u32,
+        )
+        .map_err(|refused| Stop::unfit(format!("map {map_id}: {}", refused.message())))?,
         Some(pano) => {
             let layout = vram::panorama_layout(
                 pano.mode,

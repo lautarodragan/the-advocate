@@ -1293,6 +1293,10 @@ emit_object_checked = emit_object::checked
     lda f:SHADE_ON              ; and a map with shades: see shade.s
     bne step
 .endif
+.ifdef ground4_maps
+    lda f:GROUND4_ON            ; and one with its ground at 4 bits: pano.s
+    bne step
+.endif
     lda f:PANO_ON
     cmp #1
 .ifdef veil_bg3_maps
