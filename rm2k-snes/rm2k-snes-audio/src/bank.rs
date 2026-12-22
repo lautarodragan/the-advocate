@@ -77,7 +77,7 @@ pub struct Key {
     /// `b'g'` for a hit, `b'p'` for a program.
     kind: u8,
     number: u8,
-    /// The key that picks the zone; 0 for a hit.
+    /// The key that picks the zone; for a hit, its kit's program.
     root: u8,
     copies: Vec<String>,
 }
@@ -101,8 +101,26 @@ impl Key {
         }
     }
 
+    /// A hit of another kit than the standard one, which is kit 0.
+    pub fn hit_of(kit: u8, key: u8) -> Key {
+        Key {
+            root: kit,
+            ..Key::hit(key)
+        }
+    }
+
+    /// A hit's kit and key.
+    pub fn kit_and_key(&self) -> (u8, u8) {
+        (self.root, self.number)
+    }
+
     pub fn is_hit(&self) -> bool {
         self.kind == b'g'
+    }
+
+    /// Whether it is a hit of another kit than the standard one.
+    pub fn is_of_a_kit(&self) -> bool {
+        self.is_hit() && self.root != 0
     }
 
     /// The program, or the hit's key.
@@ -147,6 +165,7 @@ impl Key {
         let mut key = match fields.as_slice() {
             ["p", program, root] => Key::program(program.parse().ok()?, root.parse().ok()?),
             ["g", hit] => Key::hit(hit.parse().ok()?),
+            ["g", hit, kit] => Key::hit_of(kit.parse().ok()?, hit.parse().ok()?),
             _ => return None,
         };
         key.copies = copies;
@@ -154,12 +173,16 @@ impl Key {
     }
 }
 
-/// `p:0:60` for program 0 at key 60, `g:36` for hit 36, and a copy with the
-/// names of its groups after an `@` each: `p:0:60@3`.
+/// `p:0:60` for program 0 at key 60, `g:36` for hit 36, `g:36:16` for the one
+/// of kit 16, and a copy with the names of its groups after an `@` each:
+/// `p:0:60@3`.
 impl fmt::Display for Key {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.is_hit() {
             write!(f, "g:{}", self.number)?;
+            if self.root != 0 {
+                write!(f, ":{}", self.root)?;
+            }
         } else {
             write!(f, "p:{}:{}", self.number, self.root)?;
         }
@@ -180,7 +203,7 @@ impl Samples {
     /// SoundFont does not have it.
     pub fn sample(&self, key: &Key, budget: i64) -> Result<Option<Rc<Voice>>> {
         if key.is_hit() {
-            self.font.drum(key.number, budget)
+            self.font.drum(key.root, key.number, budget)
         } else {
             self.font.voice(key.number, budget, key.root)
         }
@@ -213,7 +236,8 @@ impl Samples {
 }
 
 /// The samples a song asks for: `root_keys` are the ones from
-/// [`most_used_zones`]; without one, middle C.
+/// [`most_used_zones`]; without one, middle C. Its hits, as the standard
+/// kit's: what another kit changes goes after, in [`crate::kits`].
 pub fn song_keys(parsed: Option<&Parsed>, root_keys: &BTreeMap<u8, u8>) -> BTreeSet<Key> {
     let Some(parsed) = parsed else {
         return BTreeSet::new();
@@ -223,7 +247,7 @@ pub fn song_keys(parsed: Option<&Parsed>, root_keys: &BTreeMap<u8, u8>) -> BTree
         .into_iter()
         .map(|p| Key::program(p, *root_keys.get(&p).unwrap_or(&REFERENCE_KEY)))
         .collect();
-    keys.extend(parsed.hits().into_iter().map(Key::hit));
+    keys.extend(parsed.hits().into_iter().map(|(_, key)| Key::hit(key)));
     keys
 }
 
@@ -463,6 +487,7 @@ pub fn copies(
     usual: i64,
     real: &[Group],
     aram_end: i64,
+    margin: i64,
 ) -> Result<Assignment> {
     let cap = DIRECTORY_MAX;
     let until = COPY_UNTIL;
@@ -523,7 +548,7 @@ pub fn copies(
         for k in &keys {
             native(k, &mut natives, &mut rates)?;
         }
-        let (budget, limited_by) = allocate(&keys, &rs, ARAM_MARGIN, &natives);
+        let (budget, limited_by) = allocate(&keys, &rs, margin, &natives);
         // (fraction to three decimals, -outside, key, name, inside)
         let mut worst: Option<(f64, i64, Key, String, Vec<usize>)> = None;
         for (key, name) in &limited_by {
@@ -577,12 +602,7 @@ pub fn copies(
         for k in &keys {
             native(k, natives, rates)?;
         }
-        let (budget, _) = allocate(
-            &keys,
-            &constraints_for(asg, real, free),
-            ARAM_MARGIN,
-            natives,
-        );
+        let (budget, _) = allocate(&keys, &constraints_for(asg, real, free), margin, natives);
         let raised = asg
             .iter()
             .map(|a| {
@@ -795,6 +815,7 @@ impl Bank {
         constraints: Vec<Constraint>,
         free: i64,
         assignment: Assignment,
+        margin: i64,
     ) -> Result<Bank> {
         let mut present = BTreeSet::new();
         let mut natives = HashMap::new();
@@ -804,7 +825,7 @@ impl Bank {
                 present.insert(k.clone());
             }
         }
-        let (mut budget, limited_by) = allocate(&present, &constraints, ARAM_MARGIN, &natives);
+        let (mut budget, limited_by) = allocate(&present, &constraints, margin, &natives);
         let mut voice: BTreeMap<Key, Rc<Voice>> = BTreeMap::new();
         let build = |k: &Key, b: i64| -> Result<Rc<Voice>> {
             samples
@@ -903,27 +924,27 @@ impl Bank {
             .collect()
     }
 
-    /// And from percussion key to index; hits go after the melodic ones, so
+    /// And from kit and percussion key to index; hits go after the melodic ones, so
     /// the DSP does not tell percussion from anything else.
-    pub fn hits(&self) -> BTreeMap<u8, usize> {
+    pub fn hits(&self) -> BTreeMap<(u8, u8), usize> {
         self.keys
             .iter()
             .enumerate()
             .filter(|(_, k)| k.is_hit() && !k.is_copy())
-            .map(|(i, k)| (k.number, i))
+            .map(|(i, k)| (k.kit_and_key(), i))
             .collect()
     }
 
     /// The bank as song `t` sees it: its programs and its hits point to the
     /// samples it was given, copies included.
-    pub fn for_song(&self, t: usize) -> (BTreeMap<u8, usize>, BTreeMap<u8, usize>) {
+    pub fn for_song(&self, t: usize) -> (BTreeMap<u8, usize>, BTreeMap<(u8, u8), usize>) {
         let index: HashMap<&Key, usize> =
             self.keys.iter().enumerate().map(|(i, k)| (k, i)).collect();
         let (mut melodic, mut hits) = (BTreeMap::new(), BTreeMap::new());
         for (base, k) in &self.assignment[t] {
             if let Some(&i) = index.get(k) {
                 if base.is_hit() {
-                    hits.insert(base.number, i);
+                    hits.insert(base.kit_and_key(), i);
                 } else {
                     melodic.insert(base.number, i);
                 }
@@ -980,13 +1001,25 @@ mod tests {
     fn keys_sort_as_the_bank_numbers_them_and_print_as_they_parse() {
         let mut keys = [
             Key::hit(36),
+            Key::hit_of(16, 36),
+            Key::hit_of(16, 36).copy_for("3"),
             Key::program(0, 60).copy_for("3"),
             Key::program(0, 60),
             Key::program(0, 72),
         ];
         keys.sort();
         let text: Vec<String> = keys.iter().map(|k| k.to_string()).collect();
-        assert_eq!(text, ["g:36", "p:0:60", "p:0:60@3", "p:0:72"]);
+        assert_eq!(
+            text,
+            [
+                "g:36",
+                "g:36:16",
+                "g:36:16@3",
+                "p:0:60",
+                "p:0:60@3",
+                "p:0:72"
+            ]
+        );
         for k in &keys {
             assert_eq!(Key::parse(&k.to_string()).as_ref(), Some(k));
         }

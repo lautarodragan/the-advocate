@@ -5,7 +5,7 @@
 //! audio is, the root key, the tuning, the loop relative to the extracted
 //! audio, and the zone's volume envelope.
 
-use crate::sf2::{self, SoundFont, VolumeEnvelope};
+use crate::sf2::{self, PitchFall, SoundFont, VolumeEnvelope};
 
 /// Which sample: a program's zone at a key, or a raw sample by name.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -33,6 +33,8 @@ pub struct Contract {
     /// The zone's volume envelope; `None` for a `sample:NAME`, which has no
     /// zone.
     pub envelope: Option<VolumeEnvelope>,
+    /// How the zone lets the pitch fall, if it does.
+    pub pitch_fall: Option<PitchFall>,
 }
 
 impl Contract {
@@ -48,16 +50,17 @@ impl Contract {
 
 /// What the selector picks in the font, or `None` if nothing covers it.
 pub fn contract(font: &SoundFont, selector: &Selector) -> Option<Contract> {
-    let (zone, envelope, sample) = match selector {
+    let (zone, envelope, pitch_fall, sample) = match selector {
         Selector::Program { program, bank, key } => {
             let found = font.zone_for(*program, *key, *bank)?;
             (
                 Some(found.zone.clone()),
                 Some(found.envelope()),
+                found.pitch_fall(),
                 found.sample,
             )
         }
-        Selector::Named(name) => (None, None, font.find_sample(name)?.clone()),
+        Selector::Named(name) => (None, None, None, font.find_sample(name)?.clone()),
     };
 
     // The loop is reported relative to the extracted audio, because that is
@@ -91,6 +94,7 @@ pub fn contract(font: &SoundFont, selector: &Selector) -> Option<Contract> {
         loop_start,
         loop_end,
         envelope,
+        pitch_fall,
         sample,
     })
 }

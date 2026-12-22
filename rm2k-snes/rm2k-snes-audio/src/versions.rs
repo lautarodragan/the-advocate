@@ -35,8 +35,10 @@
 
 use crate::bank::{self, Constraint, Key, Samples, ARAM_MARGIN, FLOOR, NATIVE};
 use crate::compile::Music;
+use crate::effects::SE_RATE;
 use crate::emit::{self, Emit};
 use crate::fail::{Bad, Result};
+use crate::kits;
 use crate::samples::Voice;
 use crate::stream::SAMPLES_ADDR;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -135,6 +137,101 @@ fn step_down(budget: i64, native: i64) -> i64 {
     step(step_of(budget, native) + 1, native)
 }
 
+/// What has to fit together, by directory entry, and in how many bytes.
+type Room = (BTreeSet<usize>, i64);
+type Voices = BTreeMap<usize, Rc<Voice>>;
+
+fn unit(entry: usize) -> Key {
+    Key::hit(0).copy_for(&format!("entry{entry}"))
+}
+
+fn takes(voices: &Voices, entries: &BTreeSet<usize>) -> i64 {
+    let own = entries.iter().filter_map(|e| voices.get(e));
+    own.map(|v| v.data.len() as i64).sum()
+}
+
+/// Every entry of `rooms` at the rate its rooms allow, and None if they do
+/// not fit even at the minimum.
+fn share(
+    rooms: &[Room],
+    margin: i64,
+    natives: &HashMap<Key, i64>,
+    build: &mut impl FnMut(usize, i64) -> Result<Rc<Voice>>,
+) -> Result<Option<Voices>> {
+    let rooms: Vec<&Room> = rooms.iter().filter(|(es, _)| !es.is_empty()).collect();
+    let all: BTreeSet<usize> = rooms
+        .iter()
+        .flat_map(|(es, _)| es.iter().copied())
+        .collect();
+    let constraints: Vec<Constraint> = rooms
+        .iter()
+        .enumerate()
+        .map(|(i, (es, room))| Constraint {
+            name: format!("{i}"),
+            keys: es.iter().map(|&e| unit(e)).collect(),
+            free: *room,
+        })
+        .collect();
+    let keys: BTreeSet<Key> = all.iter().map(|&e| unit(e)).collect();
+    let (budget, _) = bank::allocate(&keys, &constraints, margin, natives);
+    let mut asked: BTreeMap<usize, i64> = all
+        .iter()
+        .map(|&e| (e, stepped(budget[&unit(e)], natives[&unit(e)])))
+        .collect();
+    // As in `Bank::new`: the budget is a guide, the BRR blocks round it
+    // up, and a group that goes over its room loses a step on each of
+    // its samples until it fits.
+    let mut voices = Voices::new();
+    for (&e, &b) in &asked {
+        voices.insert(e, build(e, b)?);
+    }
+    let mut rounds = 0;
+    while let Some((es, _)) = rooms.iter().find(|(es, room)| takes(&voices, es) > *room) {
+        rounds += 1;
+        if rounds > 200 {
+            return Ok(None);
+        }
+        for &e in es {
+            let b = step_down(asked[&e], natives[&unit(e)]);
+            asked.insert(e, b);
+            voices.insert(e, build(e, b)?);
+        }
+    }
+    Ok(Some(voices))
+}
+
+/// As the bank does, see [`crate::kits`]: `standard` is what the same songs
+/// would play without their kits, which is shared out first and gives every
+/// other sample its rate, and the kits go in what it leaves. None if there one
+/// would go below the floor rate.
+fn kits_last(
+    rooms: &[Room],
+    standard: &[Room],
+    is_kit: impl Fn(usize) -> bool,
+    natives: &HashMap<Key, i64>,
+    build: &mut impl FnMut(usize, i64) -> Result<Rc<Voice>>,
+) -> Result<Option<Voices>> {
+    let Some(mut voices) = share(standard, ARAM_MARGIN, natives, build)? else {
+        return Ok(None);
+    };
+    let left: Vec<Room> = rooms
+        .iter()
+        .map(|(es, room)| {
+            let (kits, rest): (BTreeSet<usize>, _) = es.iter().partition(|&&e| is_kit(e));
+            (kits, room - takes(&voices, &rest))
+        })
+        .collect();
+    let Some(kits) = share(&left, kits::MARGIN, natives, build)? else {
+        return Ok(None);
+    };
+    if kits.values().any(|v| v.rate < SE_RATE as f64) {
+        return Ok(None);
+    }
+    voices.extend(kits);
+    voices.retain(|e, _| rooms.iter().any(|(es, _)| es.contains(e)));
+    Ok(Some(voices))
+}
+
 /// Each ROM package's versions.
 ///
 /// A package's music is allocated as the bank allocates the whole
@@ -162,30 +259,56 @@ pub fn plan(music: &Music, emit: &Emit, samples: &Samples) -> Result<Versions> {
             source[e] = Some(k.base());
         }
     }
-    let source: Vec<Key> = source
+    let mut source: Vec<Key> = source
         .into_iter()
         .enumerate()
         .map(|(e, k)| k.ok_or_else(|| Bad::new(format!("directory entry {e} has no key"))))
         .collect::<Result<_>>()?;
-    let mut natives: HashMap<Key, i64> = HashMap::new();
-    let unit = |e: usize| Key::hit(0).copy_for(&format!("entry{e}"));
-    for (e, k) in source.iter().enumerate() {
-        let native = samples
-            .sample(k, NATIVE)?
-            .ok_or_else(|| Bad::new(format!("the SoundFont has no {k}")))?;
-        natives.insert(unit(e), native.data.len() as i64);
-    }
     // The ARAM the ROM has for samples: from behind the directory and the
     // silence to the end.
     let free = music.aram_end
         - (i64::from(SAMPLES_ADDR)
             + 4 * (music_n + music.places) as i64
             + bank::SILENCE.len() as i64);
-    let song_entries: Vec<Vec<usize>> = music
+    let song_entries: Vec<BTreeSet<usize>> = music
         .songs
         .iter()
         .map(|s| Ok(s.samples()?.into_iter().map(usize::from).collect()))
         .collect::<Result<_>>()?;
+    // The standard hits each song's kit replaces, numbered after the entries:
+    // see `kits_last`.
+    let mut replaced: Vec<BTreeSet<usize>> = Vec::new();
+    for (song, own) in music.songs.iter().zip(&bank.assignment) {
+        let mut hits = BTreeSet::new();
+        if own.keys().any(Key::is_of_a_kit) {
+            hits.extend(song.parsed.iter().flat_map(|p| p.hits()).map(|h| h.1));
+        }
+        let mut numbers = BTreeSet::new();
+        for key in hits.into_iter().map(Key::hit) {
+            if own.contains_key(&key) || samples.sample(&key, NATIVE)?.is_none() {
+                continue;
+            }
+            let after = source[music_n..].iter().position(|k| *k == key);
+            numbers.insert(music_n + after.unwrap_or(source.len() - music_n));
+            if after.is_none() {
+                source.push(key);
+            }
+        }
+        replaced.push(numbers);
+    }
+    // Whether two of them are one sample: the toms are.
+    let mut pcm: Vec<Vec<u8>> = Vec::new();
+    for k in &source {
+        let native = samples.sample(k, NATIVE)?;
+        pcm.push(native.map_or_else(Vec::new, |v| v.data.clone()));
+    }
+    let mut natives: HashMap<Key, i64> = HashMap::new();
+    for (e, k) in source.iter().enumerate() {
+        let native = samples
+            .sample(k, NATIVE)?
+            .ok_or_else(|| Bad::new(format!("the SoundFont has no {k}")))?;
+        natives.insert(unit(e), native.data.len() as i64);
+    }
     let rom = emit::rom_packages(music, emit);
 
     let mut built: HashMap<(usize, i64), Rc<Voice>> = HashMap::new();
@@ -211,59 +334,43 @@ pub fn plan(music: &Music, emit: &Emit, samples: &Samples) -> Result<Versions> {
             .iter()
             .map(|&&i| music.effects[i].data.len() as i64)
             .sum();
-        let of = |ts: &[usize]| -> BTreeSet<usize> {
-            ts.iter()
-                .flat_map(|&t| song_entries[t].iter().copied())
-                .collect()
+        // Each group's songs, and what it has for their samples.
+        let mut groups: Vec<(&[usize], i64)> = vec![(songs, free - effect_bytes)];
+        groups.extend(exits.iter().map(|t| (std::slice::from_ref(t), free)));
+        let separate_room = free - effect_bytes;
+        groups.extend((separate.iter()).map(|t| (std::slice::from_ref(t), separate_room)));
+        let of = |ts: &[usize], all: &[BTreeSet<usize>]| -> BTreeSet<usize> {
+            ts.iter().flat_map(|&t| all[t].iter().copied()).collect()
         };
-        let mut groups: Vec<(BTreeSet<usize>, i64)> = vec![(of(songs), free - effect_bytes)];
-        groups.extend(exits.iter().map(|&t| (of(&[t]), free)));
-        groups.extend(separate.iter().map(|&t| (of(&[t]), free - effect_bytes)));
-        groups.retain(|(es, _)| !es.is_empty());
-        let all: BTreeSet<usize> = groups
-            .iter()
-            .flat_map(|(es, _)| es.iter().copied())
+        let rooms: Vec<Room> = (groups.iter())
+            .map(|&(ts, room)| (of(ts, &song_entries), room))
             .collect();
-        let constraints: Vec<Constraint> = groups
-            .iter()
-            .enumerate()
-            .map(|(i, (es, room))| Constraint {
-                name: format!("{i}"),
-                keys: es.iter().map(|&e| unit(e)).collect(),
-                free: *room,
-            })
-            .collect();
-        let keys: BTreeSet<Key> = all.iter().map(|&e| unit(e)).collect();
-        let (budget, _) = bank::allocate(&keys, &constraints, ARAM_MARGIN, &natives);
-        let mut asked: BTreeMap<usize, i64> = all
-            .iter()
-            .map(|&e| (e, stepped(budget[&unit(e)], natives[&unit(e)])))
-            .collect();
-        // As in `Bank::new`: the budget is a guide, the BRR blocks round it
-        // up, and a group that goes over its room loses a step on each of
-        // its samples until it fits.
-        let mut voice: BTreeMap<usize, Rc<Voice>> = BTreeMap::new();
-        for (&e, &b) in &asked {
-            voice.insert(e, build(e, b)?);
+        let is_kit = |e: usize| source[e].is_of_a_kit();
+        let mut voice = None;
+        if rooms.iter().any(|(es, _)| es.iter().any(|&e| is_kit(e))) {
+            let standard: Vec<Room> = (groups.iter())
+                .map(|&(ts, room)| {
+                    let mut es = of(ts, &song_entries);
+                    es.retain(|&e| !is_kit(e));
+                    for hit in of(ts, &replaced) {
+                        if !es.iter().any(|&e| pcm[e] == pcm[hit]) {
+                            es.insert(hit);
+                        }
+                    }
+                    (es, room)
+                })
+                .collect();
+            voice = kits_last(&rooms, &standard, is_kit, &natives, &mut build)?;
         }
-        let takes = |voice: &BTreeMap<usize, Rc<Voice>>, es: &BTreeSet<usize>| -> i64 {
-            es.iter().map(|e| voice[e].data.len() as i64).sum()
-        };
-        let mut rounds = 0;
-        while let Some((es, _)) = groups.iter().find(|(es, room)| takes(&voice, es) > *room) {
-            rounds += 1;
-            if rounds > 200 {
-                return Err(Bad::new(format!(
+        let voice = match voice {
+            Some(voice) => voice,
+            None => share(&rooms, ARAM_MARGIN, &natives, &mut build)?.ok_or_else(|| {
+                Bad::new(format!(
                     "package {} does not fit in the ARAM even at the minimum",
                     music.packages[p].name
-                )));
-            }
-            for &e in es {
-                let b = step_down(asked[&e], natives[&unit(e)]);
-                asked.insert(e, b);
-                voice.insert(e, build(e, b)?);
-            }
-        }
+                ))
+            })?,
+        };
         let mut ids = Vec::new();
         for (&e, v) in &voice {
             let bank_voice = entries[e];
