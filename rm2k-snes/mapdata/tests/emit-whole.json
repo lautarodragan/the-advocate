@@ -338,6 +338,8 @@
       "BA_HELP_WIDTH": 30,
       "BA_HP_COL": 11,
       "BA_ITEM_COUNT_COL": 13,
+      "BA_ITEM_COUNT_DIGITS": 2,
+      "BA_ITEM_MARK_COL": 12,
       "BA_ITEM_NAME_WIDTH": 11,
       "BA_ITEM_ROW0": 17,
       "BA_ITEM_ROWS": 5,
@@ -6035,6 +6037,10 @@
       "MENU_ACTOR_COLS": 20,
       "MENU_ACTOR_ROWS": 7,
       "MENU_ARROW_X": 168,
+      "MENU_BARS_PALETTE": 6,
+      "MENU_CELL_LINES": 4,
+      "MENU_LINE_STEP": 14,
+      "MENU_OFFSETS_ROW": 27,
       "MENU_ARROW_Y": 216,
       "MENU_CGRAM": 16,
       "MENU_CURRENCY_COL": 9,
@@ -6132,7 +6138,8 @@
       "TARGET_ACTOR_COL": 12,
       "TARGET_CGRAM": 128,
       "TARGET_COLORS_MAX": 16,
-      "TARGET_COUNT_COL": 10,
+      "TARGET_COST_DIGITS": 2,
+      "TARGET_COUNT_END": 12,
       "TARGET_COUNT_HEIGHT": 32,
       "TARGET_COUNT_ROW": 7,
       "TARGET_LEFT": 104,
@@ -12401,25 +12408,123 @@
         2,
         3
       ],
-      "menu_bar": [
-        7,
-        8
-      ],
-      "menu_bar_at": [
-        1,
-        2,
-        3,
-        4
-      ],
-      "menu_cmd": [
-        1
-      ],
-      "menu_cmd_at": [
-        1,
-        1,
-        1,
-        1
-      ],
+      "menu": {
+        "bar": [
+          7,
+          8
+        ],
+        "bar_at": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "cmd": [
+          1
+        ],
+        "cmd_at": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "colors": [
+          [
+            31,
+            0,
+            0
+          ],
+          [
+            0,
+            31,
+            0
+          ]
+        ],
+        "tiles": [
+          [
+            [
+              0,
+              1,
+              2,
+              0,
+              1,
+              2,
+              0,
+              1
+            ],
+            [
+              1,
+              2,
+              0,
+              1,
+              2,
+              0,
+              1,
+              2
+            ],
+            [
+              2,
+              0,
+              1,
+              2,
+              0,
+              1,
+              2,
+              0
+            ],
+            [
+              0,
+              1,
+              2,
+              0,
+              1,
+              2,
+              0,
+              1
+            ],
+            [
+              1,
+              2,
+              0,
+              1,
+              2,
+              0,
+              1,
+              2
+            ],
+            [
+              2,
+              0,
+              1,
+              2,
+              0,
+              1,
+              2,
+              0
+            ],
+            [
+              0,
+              1,
+              2,
+              0,
+              1,
+              2,
+              0,
+              1
+            ],
+            [
+              1,
+              2,
+              0,
+              1,
+              2,
+              0,
+              1,
+              2
+            ]
+          ]
+        ]
+      },
       "row0": 3,
       "rows": 4,
       "skill": {

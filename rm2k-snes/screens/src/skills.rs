@@ -22,6 +22,7 @@ use crate::render::{Grid, SYSTEM_INK};
 use crate::texts::{self, description_spans};
 use ditto::schema::State;
 use rm2k_render::picture::Picture;
+use rm2k_snes_battle::screen::list_columns;
 use std::collections::BTreeMap;
 
 /// The most 8bpp tiles the windows take: from `CM_BG1_VRAM`, word $4000,
@@ -172,6 +173,7 @@ pub fn page_text(
     top: usize,
 ) -> Result<Grid> {
     let font = &game.font;
+    let columns = list_columns(game.cost_digits);
     let mut t = Grid::default();
     if let Some(k) = under {
         let text = game.skill_description(k)?;
@@ -220,9 +222,9 @@ pub fn page_text(
         let row = SK_LIST_ROW0 + 2 * (p / SK_COLUMNS);
         let col = SK_COLUMN_DX * (p % SK_COLUMNS);
         let variant = if grey[k] { ITEM_GRAY } else { ITEM_WHITE };
-        let name = texts::fit_cells(font, &game.skill_name(skill)?, SK_NAME_CELLS);
+        let name = texts::fit_cells(font, &game.skill_name(skill)?, columns.name_cells);
         t.write(row, col + SK_NAME_DX, &name, variant);
-        let cost: String = texts::right(game.skill(skill)?.sp_cost.into(), SK_COST_DIGITS)
+        let cost: String = texts::right(game.skill(skill)?.sp_cost.into(), columns.digits)
             .chars()
             .map(|c| {
                 if c == ' ' {
@@ -232,7 +234,12 @@ pub fn page_text(
                 }
             })
             .collect();
-        t.write(row, col + SK_DASH_DX, &format!("-{cost}"), variant);
+        t.write(
+            row,
+            col + columns.mark_col as usize,
+            &format!("-{cost}"),
+            variant,
+        );
     }
     Ok(t)
 }
@@ -258,8 +265,7 @@ fn capped_pair((now, max): (i64, i64)) -> String {
 
 /// The most pairs a page can ask of the text layer: the widest
 /// description of the database's skills that a list can show —any of RM2k
-/// 2000's four types, costing up to 99, `skill_usable` in
-/// `rm2k-snes-battle`—, the
+/// 2000's four types, `skill_usable` in `rm2k-snes-battle`—, the
 /// status line with actor `actor`, and the sixteen widest names, all white.
 /// A bound over the whole database, which no actor's page reaches: the
 /// converter warns against [`SK_TEXT_PAIRS`] with it.
@@ -267,7 +273,7 @@ pub fn worst_page_pairs(game: &Game, actor: i32) -> Result<usize> {
     let listable: Vec<i32> = game
         .skills
         .values()
-        .filter(|s| matches!(s.r#type.to_i32(), 0..=3) && s.sp_cost <= 99)
+        .filter(|s| rm2k_snes_battle::rules::skill_usable(s))
         .map(|s| s.id)
         .collect();
     if listable.is_empty() {
@@ -280,7 +286,7 @@ pub fn worst_page_pairs(game: &Game, actor: i32) -> Result<usize> {
             game.font.width(&texts::fit_cells(
                 &game.font,
                 &game.skill_name(k)?,
-                SK_NAME_CELLS,
+                list_columns(game.cost_digits).name_cells,
             )),
             k,
         ));

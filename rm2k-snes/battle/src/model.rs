@@ -10,10 +10,7 @@
 use crate::db::Db;
 use crate::fail::{Bad, Result};
 use crate::rules::{self, ACTIONS_MAX};
-use crate::screen::{
-    self, BA_ENEMY_NAME_WIDTH, BA_ITEM_NAME_WIDTH, BA_NAME_WIDTH, BA_SKILL_NAME_WIDTH,
-    BA_STATE_WIDTH,
-};
+use crate::screen::{self, BA_ENEMY_NAME_WIDTH, BA_ITEM_COLUMNS, BA_NAME_WIDTH, BA_STATE_WIDTH};
 use rm2k_snes_text::cells;
 use rm2k_snes_text::font::Font;
 use serde::{Deserialize, Serialize};
@@ -39,6 +36,9 @@ pub struct ModelRequest {
     pub items: Vec<i32>,
     /// Every (actor, skill) the compiler gave a slot, in the slots' order.
     pub skill_pairs: Vec<(i32, i32)>,
+    /// How many places the skill list gives a cost: [`rules::cost_digits`].
+    #[serde(default = "cost_digits_min")]
+    pub cost_digits: usize,
     /// How much of an item's name the item screens write, which is theirs.
     pub item_name_width: usize,
     /// The letters the text screens carry, which an item's name in a
@@ -54,6 +54,10 @@ pub struct ModelRequest {
     pub letter_spacing: Option<i64>,
     #[serde(default)]
     pub exfont: Option<String>,
+}
+
+fn cost_digits_min() -> usize {
+    rules::COST_DIGITS_MIN
 }
 
 impl ModelRequest {
@@ -160,6 +164,7 @@ pub fn model(db: &Db, request: &ModelRequest) -> Result<Model> {
     let items = request.items.clone();
     let name_width = request.item_name_width;
     let pairs = request.skill_pairs.clone();
+    let skill_columns = screen::list_columns(request.cost_digits);
 
     // The troops the database has, in the cartridge's order, and the
     // enemies that form them.
@@ -346,13 +351,13 @@ pub fn model(db: &Db, request: &ModelRequest) -> Result<Model> {
                     "skill names in the battle",
                     &skill_names,
                     WHOLE,
-                    BA_SKILL_NAME_WIDTH,
+                    skill_columns.name_cells,
                 ),
                 (
                     "item names in the battle",
                     &usable,
                     name_width,
-                    BA_ITEM_NAME_WIDTH,
+                    BA_ITEM_COLUMNS.name_cells,
                 ),
                 (
                     "commands in the battle",
@@ -368,7 +373,10 @@ pub fn model(db: &Db, request: &ModelRequest) -> Result<Model> {
                     cut_in_cells(&font, place, names, *letters, *cells)
                 })
                 .collect();
-            let lists = BusiestLists { font: &font };
+            let lists = BusiestLists {
+                font: &font,
+                skills: skill_columns,
+            };
             let mut skills_asked = (0, 0, 0);
             for (&a, theirs) in &known {
                 let names: Vec<(String, String)> = theirs
@@ -472,7 +480,7 @@ pub fn model(db: &Db, request: &ModelRequest) -> Result<Model> {
         command_kinds.insert(a, rows.iter().map(|&(k, _)| k).collect());
     }
     Ok(Model {
-        layout: screen::layout(),
+        layout: screen::layout(request.cost_digits),
         enemies,
         actions,
         skills,
@@ -564,6 +572,8 @@ fn shown_in_cells(font: &Font, text: &str, letters: usize, cells: usize) -> Stri
 /// upper bound, since what shows at once is never all the widest.
 struct BusiestLists<'a> {
     font: &'a Font,
+    /// The skill list's columns, by the digits of the game's costs.
+    skills: screen::ListColumns,
 }
 
 /// Where a run starts inside its cell: the text layer's, `SCR_TEXT_X` of
@@ -580,8 +590,8 @@ impl BusiestLists<'_> {
     }
 
     /// A list of two columns as the band shows it: per row, each column's
-    /// cursor, name, mark —the dash or the colon— and two digits.
-    fn two_columns(names: &[String], mark: &str) -> Vec<Row> {
+    /// cursor, name, mark —the dash or the colon— and number.
+    fn two_columns(names: &[String], mark: &str, columns: screen::ListColumns) -> Vec<Row> {
         let per_row = screen::BA_SKILL_COLUMNS as usize;
         names
             .chunks(per_row)
@@ -591,8 +601,11 @@ impl BusiestLists<'_> {
                 for (c, name) in chunk.iter().enumerate() {
                     let x0 = c as i64 * screen::BA_SKILL_COLUMN_DX;
                     row.push(Self::at(x0 + screen::BA_SKILL_NAME_COL, name));
-                    row.push(Self::at(x0 + screen::BA_SKILL_DASH_COL, mark));
-                    row.push(Self::at(x0 + screen::BA_SKILL_COST_COL, "99"));
+                    row.push(Self::at(x0 + columns.mark_col, mark));
+                    row.push(Self::at(
+                        x0 + columns.number_col,
+                        &"9".repeat(columns.digits),
+                    ));
                 }
                 row
             })
@@ -604,7 +617,7 @@ impl BusiestLists<'_> {
     fn skill_list(&self, skills: &[(String, String)]) -> usize {
         let mut names: Vec<String> = skills
             .iter()
-            .map(|(n, _)| shown_in_cells(self.font, n, WHOLE, BA_SKILL_NAME_WIDTH))
+            .map(|(n, _)| shown_in_cells(self.font, n, WHOLE, self.skills.name_cells))
             .collect();
         names.sort_by_key(|n| std::cmp::Reverse(self.font.width(n)));
         let description = skills
@@ -618,7 +631,7 @@ impl BusiestLists<'_> {
             vec![Self::at(screen::BA_SKILL_DESC_COL, &description)],
             vec![Self::at(screen::BA_SKILL_DESC_COL, &description)],
         ];
-        rows.extend(Self::two_columns(&names, "-"));
+        rows.extend(Self::two_columns(&names, "-", self.skills));
         cells::pairs(self.font, rows.iter().map(Vec::as_slice))
     }
 
@@ -627,7 +640,7 @@ impl BusiestLists<'_> {
     fn item_list(&self, usable: &[String], name_width: usize) -> usize {
         let mut names: Vec<String> = usable
             .iter()
-            .map(|n| shown_in_cells(self.font, n, name_width, BA_ITEM_NAME_WIDTH))
+            .map(|n| shown_in_cells(self.font, n, name_width, BA_ITEM_COLUMNS.name_cells))
             .collect();
         names.sort_by_key(|n| std::cmp::Reverse(self.font.width(n)));
         let wide = "W".repeat(screen::BA_HELP_WIDTH);
@@ -635,7 +648,7 @@ impl BusiestLists<'_> {
             vec![Self::at(screen::BA_HELP_COL, &wide)],
             vec![Self::at(screen::BA_HELP_COL, &wide)],
         ];
-        rows.extend(Self::two_columns(&names, ":"));
+        rows.extend(Self::two_columns(&names, ":", BA_ITEM_COLUMNS));
         cells::pairs(self.font, rows.iter().map(Vec::as_slice))
     }
 }

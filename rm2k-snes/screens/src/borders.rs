@@ -144,7 +144,12 @@ pub fn target_windows(game: &Game, skin: &Skin, cursor: Option<usize>) -> Result
 /// (`Window_TargetStatus`)—: its x, and the pixels it takes.
 pub fn target_term_x(game: &Game, term: &str) -> Result<(usize, usize)> {
     let width = game.font.width(&game.term(term)?);
-    let right = TARGET_COUNT_COL * CELL - TARGET_TERM_GAP;
+    let digits = if term == TARGET_TERM_COST {
+        game.cost_digits
+    } else {
+        TARGET_COUNT_DIGITS
+    };
+    let right = (TARGET_COUNT_END - digits) * CELL - TARGET_TERM_GAP;
     Ok((right.saturating_sub(width), width))
 }
 
@@ -191,7 +196,6 @@ pub fn target_windows_for(
 }
 
 /// The pause menu's bar, over nothing: with `cursor`, on that party row.
-/// It shares the actor choice's tiles and colours —see `MENU_BAR`—.
 pub fn menu_bar(skin: &Skin, cursor: Option<usize>) -> Picture {
     let mut out = cells::layer();
     if let Some(k) = cursor {
@@ -210,8 +214,7 @@ pub fn menu_bar(skin: &Skin, cursor: Option<usize>) -> Picture {
 }
 
 /// The pause menu's bar as one more screen for `borders`: the same on
-/// every row, so only the first one's, with every cell row it reaches
-/// —one more than the party row's, see `MENU_BAR`—.
+/// every row, so only the first one's, with every cell row it reaches.
 pub fn menu_bar_layer(skin: &Skin) -> Screen {
     let (_, y, _, height) = MENU_BAR;
     Screen {
@@ -221,8 +224,7 @@ pub fn menu_bar_layer(skin: &Skin) -> Screen {
 }
 
 /// The pause menu's command cursor, over nothing: with `cursor`, on that
-/// command. It shares the actor choice's tiles and colours —see
-/// `MENU_CMD_BAR`—.
+/// command.
 pub fn menu_cmd_bar(skin: &Skin, cursor: Option<usize>) -> Picture {
     let mut out = cells::layer();
     if let Some(k) = cursor {
@@ -317,16 +319,20 @@ pub fn target_skill_layer(game: &Game, skin: &Skin) -> Result<Screen> {
 
 /// Every screen that uploads the actor choice's tiles and colours, in the
 /// order `compact_target` reads their maps: the actor choice for a
-/// medicine, the pause menu's bar, the choice for a skill, the menu's
-/// command cursor and the slot cursor. The last three go over nothing.
+/// medicine, the choice for a skill, and the slot cursor, which goes over
+/// nothing.
 pub fn target_screens(game: &Game, skin: &Skin) -> Result<Vec<Screen>> {
     Ok(vec![
         target_layer(game, skin)?,
-        menu_bar_layer(skin),
         target_skill_layer(game, skin)?,
-        menu_cmd_layer(skin),
         slot_bar_layer(game, skin)?,
     ])
+}
+
+/// What the pause menu has on BG1, in the order `compact_menu_bars` reads
+/// its maps: the bar over the party and the command cursor.
+pub fn menu_bars_screens(skin: &Skin) -> Vec<Screen> {
+    vec![menu_bar_layer(skin), menu_cmd_layer(skin)]
 }
 
 /// The windows of several screens as the cartridge uploads them.
@@ -445,19 +451,52 @@ pub struct CompactTarget {
     pub rows: usize,
     pub col0: usize,
     pub cols: usize,
-    /// The pause menu's bar: its rectangle on the first party row, as
-    /// `(row0, rows, col0, cols)`, and its words row by row. Outside it
-    /// BG1 is empty, so erasing it is writing zeros.
-    pub menu_bar: Vec<u16>,
-    pub menu_bar_at: (usize, usize, usize, usize),
-    /// The pause menu's command cursor on the first command, the same way:
-    /// its row is counted on the screen, and the others go one command
-    /// further down each.
-    pub menu_cmd: Vec<u16>,
-    pub menu_cmd_at: (usize, usize, usize, usize),
-    /// The slot cursor on the first slot, the same way.
+    /// The slot cursor on the first slot: its rectangle, as `(row0, rows,
+    /// col0, cols)` counted on the screen, and its words row by row; the
+    /// others go one slot further down each. Outside it BG1 is empty, so
+    /// erasing it is writing zeros.
     pub slot_bar: Vec<u16>,
     pub slot_bar_at: (usize, usize, usize, usize),
+}
+
+/// What the cartridge stores of the pause menu's two bars: their 4bpp
+/// tiles, their colours after the transparent one, and each one's rectangle
+/// and words, as `CompactTarget::slot_bar`'s.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct MenuBars {
+    pub tiles: Vec<Indices>,
+    pub colors: Vec<Color>,
+    /// The bar over the party, on the first row.
+    pub bar: Vec<u16>,
+    pub bar_at: (usize, usize, usize, usize),
+    /// The command cursor, on the first command.
+    pub cmd: Vec<u16>,
+    pub cmd_at: (usize, usize, usize, usize),
+}
+
+/// The pause menu's bars drawn with `skin`: see [`MenuBars`].
+pub fn menu_bars(skin: &Skin) -> Result<MenuBars> {
+    let made = borders(&menu_bars_screens(skin), 0, 1, MENU_CGRAM)?;
+    if made.tiles.len() > MENU_BARS_TILES_MAX {
+        return Err(Bad::new(format!(
+            "the pause menu's bars take {} tiles and there is room for {MENU_BARS_TILES_MAX}",
+            made.tiles.len()
+        )));
+    }
+    let (bar, bar_at) = alone(&made.maps[0], 0, "the pause menu's bar")?;
+    let (cmd, cmd_at) = alone(
+        &made.maps[1],
+        MENU_CMD_BAR.1 / CELL,
+        "the pause menu's command cursor",
+    )?;
+    Ok(MenuBars {
+        tiles: made.tiles,
+        colors: made.colors,
+        bar,
+        bar_at,
+        cmd,
+        cmd_at,
+    })
 }
 
 /// The actor choice's windows as the cartridge stores them: `maps` are
@@ -486,13 +525,7 @@ pub fn compact_target(maps: &[(Vec<u16>, Vec<Vec<u16>>)]) -> Result<CompactTarge
             .collect()
     };
     let bars: Vec<Vec<u16>> = bars_with.iter().map(clip).collect();
-    let (menu_bar, menu_bar_at) = alone(&maps[1], 0, "the pause menu's bar")?;
-    let (menu_cmd, menu_cmd_at) = alone(
-        &maps[3],
-        MENU_CMD_BAR.1 / CELL,
-        "the pause menu's command cursor",
-    )?;
-    let (slot_bar, slot_bar_at) = alone(&maps[4], SLOT_Y / CELL, "the slot cursor")?;
+    let (slot_bar, slot_bar_at) = alone(&maps[2], SLOT_Y / CELL, "the slot cursor")?;
     Ok(CompactTarget {
         map: with_map.clone(),
         bars,
@@ -501,10 +534,6 @@ pub fn compact_target(maps: &[(Vec<u16>, Vec<Vec<u16>>)]) -> Result<CompactTarge
         rows,
         col0,
         cols,
-        menu_bar,
-        menu_bar_at,
-        menu_cmd,
-        menu_cmd_at,
         slot_bar,
         slot_bar_at,
     })

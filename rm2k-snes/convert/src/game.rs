@@ -275,6 +275,7 @@ pub struct Troop {
 pub struct Database {
     pub actors: BTreeMap<i32, schema::Actor>,
     pub items: BTreeMap<i32, schema::Item>,
+    pub skills: BTreeMap<i32, schema::Skill>,
     pub enemies: BTreeMap<i32, schema::Enemy>,
     /// Fit to what a battle holds: see `rm2k_snes_battle::fit`.
     pub troops: BTreeMap<i32, Troop>,
@@ -1106,6 +1107,9 @@ fn database(dump: &Dump, pictures: &PictureSizes) -> Result<Database> {
     }
     for c in dump.section::<Vec<schema::Chipset>>("chipsets")? {
         db.chipsets.insert(c.id, c);
+    }
+    for s in dump.section::<Vec<schema::Skill>>("skills")? {
+        db.skills.insert(s.id, s);
     }
     let system: schema::System = dump.section("system")?;
     db.party = system.party.iter().map(|&a| a as i32).collect();
