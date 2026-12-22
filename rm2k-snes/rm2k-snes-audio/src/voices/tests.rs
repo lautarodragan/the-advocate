@@ -20,6 +20,11 @@ struct Bank {
     samples: Vec<SampleInfo>,
     melodic: HashMap<u8, usize>,
     hits: HashMap<u8, usize>,
+    /// How a kit plays a key; the rest, as its sample was recorded.
+    zones: HashMap<(u8, u8), HitZone>,
+    /// Where each one is, by whether it is a drum, its program or kit, and
+    /// its key; the rest, centred.
+    pans: HashMap<(bool, u8, u8), f64>,
 }
 
 impl Bank {
@@ -33,6 +38,8 @@ impl Bank {
             samples: vec![one, one],
             melodic: HashMap::from([(PIANO, 0)]),
             hits: HashMap::from([(BASS_DRUM, 1)]),
+            zones: HashMap::new(),
+            pans: HashMap::new(),
         }
     }
 
@@ -54,8 +61,17 @@ impl Instruments for Bank {
     fn melodic(&self, program: u8) -> Option<usize> {
         self.melodic.get(&program).copied()
     }
-    fn hit(&self, key: u8) -> Option<usize> {
-        self.hits.get(&key).copied()
+    fn hit(&self, kit: u8, key: u8) -> Option<(usize, HitZone)> {
+        let how = self.zones.get(&(kit, key)).copied().unwrap_or(HitZone {
+            transposed: 0.0,
+            looped: false,
+            envelope: (0x8F, 0xE0, 0xA0),
+            dies_out: None,
+        });
+        self.hits.get(&key).map(|&sample| (sample, how))
+    }
+    fn pan(&self, drums: bool, program: u8, key: u8) -> f64 {
+        *self.pans.get(&(drums, program, key)).unwrap_or(&0.0)
     }
     fn envelope(&self, _program: u8, _key: u8) -> Result<(u8, u8, u8)> {
         Ok((0x8F, 0xE0, sdsp::GAIN_EXP_DECREASE | 12))
@@ -567,4 +583,174 @@ fn a_control_touches_no_other_channels_voice_nor_the_drums() {
     assert_eq!(frames_of(0, sdsp::V_VOL_L), [0, 40]);
     assert_eq!(frames_of(1, sdsp::V_VOL_L), [0]);
     assert_eq!(frames_of(6, sdsp::V_PITCH_L), [0]);
+}
+
+/// A kit's hit, on the bass drum's sample.
+fn of_kit(kit: u8, start: i64, end: i64, key: u8) -> Note {
+    Note {
+        kit,
+        ..note(start, end, midi::DRUM_CHANNEL, key)
+    }
+}
+
+/// A hit is as far from its sample as the zone of its kit says.
+#[test]
+fn a_hit_is_transposed_as_its_zone_says() {
+    let mut bank = Bank::new();
+    let hit = HitZone {
+        transposed: -12.0,
+        looped: false,
+        envelope: (0x8F, 0xE0, 0xA0),
+        dies_out: None,
+    };
+    bank.zones.insert((48, BASS_DRUM), hit);
+    let notes = [of_kit(48, 0, 10, BASS_DRUM), of_kit(0, 50, 60, BASS_DRUM)];
+    let mut allotted = Vec::new();
+    let frames = build_events(
+        &notes,
+        &voices_of(&[(midi::DRUM_CHANNEL, &[6])]),
+        &BTreeMap::new(),
+        &bank,
+        &[],
+        Some(&mut allotted),
+        sdsp::HEADROOM,
+    )
+    .unwrap();
+    let at = |f: i64| &frames[&f].setup[0];
+    assert_eq!(at(0).pitch as i64, sdsp::pitch_for(48.0, 60.0, 16000.0));
+    assert_eq!(at(50).pitch as i64, sdsp::pitch_for(60.0, 60.0, 16000.0));
+    // Neither is released: their samples run out.
+    assert_eq!((at(0).adsr1, at(0).adsr2, at(0).gain), (0x8F, 0xE0, None));
+}
+
+/// A looped hit goes round until its kit's envelope ends it: it plays with
+/// it, and the note's end releases it as a melodic one's. One that only fades
+/// plays with the envelope and is not released.
+#[test]
+fn a_kits_hit_ends_with_its_envelope() {
+    let play = |looped: bool| {
+        let mut bank = Bank::new();
+        let hit = HitZone {
+            transposed: 0.0,
+            looped,
+            envelope: (0x8F, 0xF5, 0xA9),
+            dies_out: Some(0.5),
+        };
+        bank.zones.insert((25, BASS_DRUM), hit);
+        let mut allotted = Vec::new();
+        let frames = build_events(
+            &[
+                of_kit(25, 0, 20, BASS_DRUM),
+                of_kit(25, 100, 200, BASS_DRUM),
+            ],
+            &voices_of(&[(midi::DRUM_CHANNEL, &[6])]),
+            &BTreeMap::new(),
+            &bank,
+            &[],
+            Some(&mut allotted),
+            sdsp::HEADROOM,
+        )
+        .unwrap();
+        (frames, allotted)
+    };
+    let (frames, allotted) = play(true);
+    let first = &frames[&0].setup[0];
+    assert_eq!((first.adsr1, first.adsr2), (0x8F, 0xF5));
+    assert_eq!(frames[&20].release, [(6, 0xA9)]);
+    // Half a second is thirty frames: it lets go of its voice there.
+    assert_eq!((allotted[0].end, allotted[1].end), (20, 130));
+    let (frames, allotted) = play(false);
+    let first = &frames[&0].setup[0];
+    assert_eq!((first.adsr1, first.adsr2, first.gain), (0x8F, 0xF5, None));
+    assert!(!frames.contains_key(&20), "a hit is not released");
+    assert_eq!((allotted[0].end, allotted[1].end), (20, 130));
+}
+
+/// The closed hi-hat and the open one are one instrument, and the Orchestra
+/// kit's timpani on those keys are two.
+#[test]
+fn the_orchestras_timpani_are_not_a_hi_hat() {
+    assert_eq!(hit_family(0, 46), hit_family(0, 42));
+    assert_eq!(hit_family(25, 46), hit_family(25, 42));
+    assert_ne!(hit_family(48, 46), hit_family(48, 42));
+    assert_eq!(hit_family(48, 40), hit_family(48, 38));
+}
+
+/// Where the SoundFont places a drum is added to its channel's pan: a tom
+/// two thirds to the right goes there, and its channel panned to the left
+/// brings it back.
+#[test]
+fn a_drum_goes_where_the_soundfont_places_it_over_its_channel() {
+    let d = midi::DRUM_CHANNEL;
+    let mut bank = Bank::with_drums();
+    bank.pans.insert((true, 0, 40), 42.0);
+    let notes = [note(0, 30, d, 40), note(50, 80, d, 40)];
+    let frames = build_events(
+        &notes,
+        &voices_of(&[(d, &[0])]),
+        &BTreeMap::new(),
+        &bank,
+        &[control(40, midi::PAN, 22.0, d)],
+        None,
+        sdsp::HEADROOM,
+    )
+    .unwrap();
+    let top = sdsp::ceiling_drum() as f64;
+    let at = |pan: f64| sdsp::volume(100.0, top, 100.0, 127.0, pan);
+    let of = |frame: i64| {
+        let p = frames[&frame].setup[0];
+        (p.left as i64, p.right as i64)
+    };
+    assert_eq!(of(0), at(106.0));
+    assert!(of(0).1 > 2 * of(0).0, "{:?}", of(0));
+    assert_eq!(of(50), at(64.0));
+
+    // And where the kit the note asks for places it, not the standard one.
+    bank.pans.insert((true, 48, 40), -30.0);
+    let frames = build_events(
+        &[of_kit(48, 0, 30, 40)],
+        &voices_of(&[(d, &[0])]),
+        &BTreeMap::new(),
+        &bank,
+        &[],
+        None,
+        sdsp::HEADROOM,
+    )
+    .unwrap();
+    let p = frames[&0].setup[0];
+    assert_eq!((p.left as i64, p.right as i64), at(34.0));
+}
+
+/// And it does not change which notes play: a drum at a side, whose two
+/// volumes add up to less than in the middle, steals and is stolen as if it
+/// were there.
+#[test]
+fn where_a_drum_is_placed_does_not_decide_who_plays() {
+    let d = midi::DRUM_CHANNEL;
+    let notes = [
+        note(0, 100, d, 38),
+        note(0, 100, 0, 60),
+        note(10, 100, 1, 64),
+        note(20, 100, d, 42),
+    ];
+    let group = [0u8, 1];
+    let who = |bank: &Bank| {
+        let mut allotted = Vec::new();
+        build_events(
+            &notes,
+            &voices_of(&[(d, &group), (0, &group), (1, &group)]),
+            &BTreeMap::from([(0, PIANO), (1, PIANO)]),
+            bank,
+            &[],
+            Some(&mut allotted),
+            sdsp::HEADROOM,
+        )
+        .unwrap();
+        allotted
+    };
+    let middle = Bank::with_drums();
+    let mut sides = Bank::with_drums();
+    sides.pans.insert((true, 0, 38), -64.0);
+    sides.pans.insert((true, 0, 42), 63.0);
+    assert_eq!(who(&middle), who(&sides));
 }
