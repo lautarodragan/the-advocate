@@ -81,6 +81,9 @@ pub struct Note {
     pub channel: u8,
     pub pitch: u8,
     pub velocity: u8,
+    /// The program its channel had when it started, if it is a hit: which
+    /// drum kit it belongs to. 0, the standard one, for a melodic note.
+    pub kit: u8,
 }
 
 impl Note {
@@ -91,6 +94,7 @@ impl Note {
             channel,
             pitch,
             velocity,
+            kit: 0,
         }
     }
 }
@@ -229,6 +233,7 @@ fn track(
     notes: &mut Vec<Note>,
     tempos: &mut Vec<(i64, i64)>,
     programs: &mut BTreeMap<u8, u8>,
+    kits: &mut Vec<(i64, u8)>,
     raw: &mut Vec<Raw>,
     bounds: &mut Bounds,
 ) -> Result<()> {
@@ -316,6 +321,9 @@ fn track(
             // The first one of each channel.
             let program = at(data, pos)?;
             programs.entry(channel).or_insert(program);
+            if channel == DRUM_CHANNEL {
+                kits.push((time, program));
+            }
             pos += 1;
         } else if kind == 0xD0 {
             pos += 1; // channel aftertouch
@@ -489,6 +497,7 @@ pub fn parse(data: &[u8], name: &str) -> Result<Midi> {
 
     let (mut notes, mut tempos, mut programs, mut raw) =
         (Vec::new(), Vec::new(), BTreeMap::new(), Vec::new());
+    let mut kits: Vec<(i64, u8)> = Vec::new();
     let mut bounds = Bounds::default();
     let mut pos = 8 + header;
     for _ in 0..tracks {
@@ -503,6 +512,7 @@ pub fn parse(data: &[u8], name: &str) -> Result<Midi> {
             &mut notes,
             &mut tempos,
             &mut programs,
+            &mut kits,
             &mut raw,
             &mut bounds,
         )
@@ -511,6 +521,14 @@ pub fn parse(data: &[u8], name: &str) -> Result<Midi> {
     }
 
     let controls = controls(raw, &mut notes);
+    // Every track's together, as the controllers: the program may change on
+    // one track and the hits be on another. Unlike a melodic channel's, every
+    // change counts and not only the first: a medley changes its kit halfway.
+    kits.sort_by_key(|k| k.0);
+    for n in notes.iter_mut().filter(|n| n.channel == DRUM_CHANNEL) {
+        let before = kits.partition_point(|k| k.0 <= n.start);
+        n.kit = before.checked_sub(1).map_or(0, |i| kits[i].1);
+    }
     notes.sort_by_key(|n| (n.start, n.pitch));
     if tempos.is_empty() {
         tempos.push((0, 500000));
@@ -858,6 +876,38 @@ mod tests {
 
     /// CC64: the note released with the pedal down goes on until the pedal
     /// comes up.
+    /// A hit is of the kit its channel has when it starts, whichever track the
+    /// program change is on, and a change halfway counts. A melodic channel's
+    /// programs are not a kit.
+    #[test]
+    fn a_hit_is_of_the_kit_its_channel_has_when_it_starts() {
+        let drum = |key: u8| [0x99, key, 100];
+        let mut data = midi(&[
+            (0, &drum(36)),
+            (0, &[0x90, 60, 100]),
+            (96, &drum(38)),
+            (96, &drum(36)),
+            (96, &drum(38)),
+        ]);
+        let changes = midi(&[(0, &[0xC0, 5]), (96, &[0xC9, 16]), (120, &[0xC9, 0])]);
+        // Two tracks: the second MIDI's, after the first's.
+        data[9] = 1;
+        data[11] = 2;
+        data.extend(&changes[14..]);
+        let m = parse(&data, "t.mid").unwrap();
+        let kits: Vec<(i64, u8, u8)> = m.notes.iter().map(|n| (n.start, n.pitch, n.kit)).collect();
+        assert_eq!(
+            kits,
+            [
+                (0, 36, 0),
+                (0, 60, 0),
+                (96, 38, 16),
+                (192, 36, 16),
+                (288, 38, 0)
+            ]
+        );
+    }
+
     #[test]
     fn a_note_released_with_the_pedal_down_lasts_until_it_comes_up() {
         let data = midi(&[

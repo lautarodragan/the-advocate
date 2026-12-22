@@ -11,6 +11,7 @@
 
 use crate::fail::Result;
 use crate::midi::{self, Control, Note, TICKS_PER_SECOND};
+use crate::samples::HitZone;
 use crate::sdsp;
 use crate::stream::{Frames, NoteSetup};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -31,10 +32,15 @@ pub trait Instruments {
     fn sample(&self, index: usize) -> SampleInfo;
     /// The sample of a melodic program, if it has one.
     fn melodic(&self, program: u8) -> Option<usize>;
-    /// The sample of a percussion key, if it has one.
-    fn hit(&self, key: u8) -> Option<usize>;
+    /// The sample of a percussion key of a kit, if it has one, and how it
+    /// plays it.
+    fn hit(&self, kit: u8, key: u8) -> Option<(usize, HitZone)>;
     /// (ADSR1, ADSR2, release GAIN) of a melodic note.
     fn envelope(&self, program: u8, key: u8) -> Result<(u8, u8, u8)>;
+    /// Where the SoundFont places a melodic note, or with `drums` a
+    /// percussion key of the kit `program`: what it adds to the channel's pan
+    /// (CC10).
+    fn pan(&self, drums: bool, program: u8, key: u8) -> f64;
 }
 
 /// Which voices each channel may take: all eight, every channel. It still
@@ -90,13 +96,22 @@ fn release_frames(gain: u8) -> i64 {
     ((steps * period * TICKS_PER_SECOND) as f64 / sdsp::SAMPLE_RATE as f64) as i64 + 1
 }
 
+/// The programs of the GS kits whose keys are not the standard one's.
+const ORCHESTRA_KIT: u8 = 48;
+const SFX_KIT: u8 = 56;
+
 /// The General MIDI hits that are the same instrument played another way:
 /// two bass drums, two snares, the hi-hat closed, pedaled and open, two crash
 /// cymbals, two rides. A MIDI asking for them together is thickening the
 /// hit, not playing two. Not the toms: they are different drums and a roll
 /// brings them together.
-fn hit_family(key: u8) -> u8 {
+///
+/// The Orchestra kit has timpani where the others have the hi-hat, the toms
+/// and the cymbals, and the sound effects' has nothing in common with them:
+/// there each key is its own.
+fn hit_family(kit: u8, key: u8) -> u8 {
     match key {
+        _ if kit == SFX_KIT || (kit == ORCHESTRA_KIT && (41..=53).contains(&key)) => key,
         35 | 36 => 35,
         38 | 40 => 38,
         42 | 44 | 46 => 42,
@@ -136,7 +151,7 @@ fn frame_order(notes: &[usize], all: &[Note], levels: &HashMap<usize, i64>) -> V
             ns.sort_by_key(|&n| (-levels[&n], all[n].pitch));
             let mut seen = HashSet::new();
             for n in ns {
-                let family = hit_family(all[n].pitch);
+                let family = hit_family(all[n].kit, all[n].pitch);
                 let rank = if seen.contains(&family) { 2 } else { 0 };
                 place.insert(n, (rank, -levels[&n] as f64));
                 seen.insert(family);
@@ -304,7 +319,13 @@ pub fn build_events(
     pending.sort_by_key(|c| c.start);
     let mut next_control = 0;
 
-    let sides = |state: &HashMap<u8, HashMap<u16, f64>>, note: &Note, drums: bool| -> (i64, i64) {
+    // `place` is where the SoundFont puts the note, on top of its channel's
+    // pan, as fluidsynth adds them.
+    let volume = |state: &HashMap<u8, HashMap<u16, f64>>,
+                  note: &Note,
+                  drums: bool,
+                  place: f64|
+     -> (i64, i64) {
         let top = if drums {
             sdsp::ceiling_drum()
         } else {
@@ -315,17 +336,30 @@ pub fn build_events(
             ceiling * top,
             get(state, note.channel, midi::VOLUME),
             get(state, note.channel, midi::EXPRESSION),
-            get(state, note.channel, midi::PAN),
+            get(state, note.channel, midi::PAN) + place,
         )
+    };
+    let sides = |state: &HashMap<u8, HashMap<u16, f64>>, note: &Note, drums: bool| -> (i64, i64) {
+        let program = if drums { note.kit } else { program_of(note) };
+        volume(state, note, drums, bank.pan(drums, program, note.pitch))
+    };
+    // How loud a note is, to decide which ones play: without its place, which
+    // would have the same drum count for less at a side, where its two
+    // volumes add up to less than in the middle.
+    let level = |state: &HashMap<u8, HashMap<u16, f64>>, note: &Note, drums: bool| -> i64 {
+        let (left, right) = volume(state, note, drums, 0.0);
+        left + right
     };
     let pitch = |state: &HashMap<u8, HashMap<u16, f64>>, note: &Note, drums: bool| -> i64 {
         if drums {
-            // In General MIDI the note picks the instrument, not the pitch, so
-            // each hit has its own sample and is played at its original
-            // rate: transposing it would turn a bass drum into something
-            // else. That is why the bend does not move it either.
-            let drum = bank.sample(bank.hit(note.pitch).unwrap());
-            return sdsp::pitch_for(drum.root, drum.root, drum.rate);
+            // In General MIDI the note picks the instrument, not the pitch,
+            // and that is why the bend does not move it. But several keys
+            // share a sample —the six toms are one—, and each one's zone says
+            // how far from it it plays. Until 2026-12-22 every hit of the
+            // standard kit was played as its sample was recorded.
+            let (drum, how) = bank.hit(note.kit, note.pitch).unwrap();
+            let drum = bank.sample(drum);
+            return sdsp::pitch_for(drum.root + how.transposed, drum.root, drum.rate);
         }
         let instrument = bank.sample(bank.melodic(program_of(note)).unwrap());
         sdsp::pitch_for(
@@ -411,8 +445,8 @@ pub fn build_events(
         let levels: HashMap<usize, i64> = in_frame
             .iter()
             .map(|&n| {
-                let (l, r) = sides(&state, &notes[n], notes[n].channel == midi::DRUM_CHANNEL);
-                (n, l + r)
+                let drums = notes[n].channel == midi::DRUM_CHANNEL;
+                (n, level(&state, &notes[n], drums))
             })
             .collect();
         for n in frame_order(in_frame, notes, &levels) {
@@ -426,27 +460,47 @@ pub fn build_events(
             // and if it took the voice it would take the place of one that
             // does.
             let source = if drums {
-                bank.hit(note.pitch)
+                bank.hit(note.kit, note.pitch).map(|(s, h)| (s, Some(h)))
             } else {
-                bank.melodic(program)
+                bank.melodic(program).map(|s| (s, None))
             };
-            let Some(source) = source else { continue };
+            let Some((source, hit)) = source else {
+                continue;
+            };
 
             let step = pitch(&state, note, drums);
             let (left, right) = sides(&state, note, drums);
+            let loud = level(&state, note, drums);
             let (adsr1, adsr2, gain, end, tail);
-            if drums {
-                // Instant attack and no decay: the hit already carries its own
-                // shape, the envelope only shuts it off at the end. It has no
-                // release, so no GAIN either: it is heard until the sample
-                // runs out. But the voice holds it only until the note's end
-                // in the MIDI, and what follows is like a release tail:
-                // another note can take it.
-                (adsr1, adsr2, gain) = (0x8F, 0xE0, None);
+            if let Some(hit) = hit {
+                // The voice holds a hit only until the note's end in the
+                // MIDI, and what follows is like a release tail: another note
+                // can take it.
                 let sample = bank.sample(source);
-                tail = note.start
-                    + ((sample.frames * TICKS_PER_SECOND) as f64 / sample.rate).ceil() as i64;
-                end = tail.min(note.end);
+                let after =
+                    |seconds: f64| note.start + (seconds * TICKS_PER_SECOND as f64).ceil() as i64;
+                let dies_out = hit.dies_out.map_or(i64::MAX, after);
+                if hit.looped {
+                    // It goes round until its envelope ends it, as a melodic
+                    // note: its zone's, or its release from the note's end.
+                    let (a1, a2, g) = hit.envelope;
+                    (adsr1, adsr2, gain) = (a1, a2, Some(g));
+                    end = dies_out.min(note.end);
+                    tail = dies_out.min(note.end + release_frames(g));
+                } else {
+                    // It has no release, so no GAIN either: it is heard until
+                    // its sample runs out, or until it fades if that comes
+                    // before. With no fade, instant attack and no decay: the
+                    // hit already carries its own shape.
+                    (adsr1, adsr2) = match hit.dies_out {
+                        Some(_) => (hit.envelope.0, hit.envelope.1),
+                        None => (0x8F, 0xE0),
+                    };
+                    gain = None;
+                    let rate = sample.rate * 2f64.powf(hit.transposed / 12.0);
+                    tail = after(sample.frames as f64 / rate).min(dies_out);
+                    end = tail.min(note.end);
+                }
             } else {
                 let (a1, a2, g) = bank.envelope(program, note.pitch)?;
                 (adsr1, adsr2, gain) = (a1, a2, Some(g));
@@ -465,7 +519,7 @@ pub fn build_events(
                     .copied()
                     .min_by_key(|&v| free_order(v, t, &holders, note, notes, drums))
             } else {
-                victim(note, t, group, &holders, notes, left + right)
+                victim(note, t, group, &holders, notes, loud)
             };
             let Some(voice) = voice else {
                 if let Some(a) = allocation.as_deref_mut() {
@@ -499,7 +553,7 @@ pub fn build_events(
                     note: n,
                     end,
                     tail,
-                    level: left + right,
+                    level: loud,
                 },
             );
             match owner.iter_mut().find(|(v, _)| *v == voice) {
