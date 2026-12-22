@@ -81,11 +81,23 @@ fn baked_events(project: &Project) -> Result<OnMaps> {
 /// [`Game::veil_over_mode1`]. A list and nothing else: `true` would ask it
 /// of every map, and every map without a veil would refuse.
 fn veil_over_mode1(project: &Project) -> Result<BTreeSet<i32>> {
-    let key = ["graphics", "veil_over_mode1"];
+    listed_maps(project, "veil_over_mode1")
+}
+
+/// `[graphics] four_bit_ground`: see [`Game::four_bit_ground`]. A list too:
+/// each map is somebody's look at both.
+fn four_bit_ground(project: &Project) -> Result<BTreeSet<i32>> {
+    listed_maps(project, "four_bit_ground")
+}
+
+/// `[graphics] <name>`, a list of maps and nothing else; none if it is
+/// missing.
+fn listed_maps(project: &Project, name: &str) -> Result<BTreeSet<i32>> {
+    let key = ["graphics", name];
     match project.value(&key) {
         Err(_) => Ok(BTreeSet::new()),
         Ok(v) if v.is_array() => Ok(project.ints(&key)?.into_iter().map(|m| m as i32).collect()),
-        Ok(_) => crate::stop!("[graphics] veil_over_mode1 is a list of maps"),
+        Ok(_) => crate::stop!("[graphics] {name} is a list of maps"),
     }
 }
 
@@ -439,6 +451,14 @@ pub struct Game {
     /// 2026-12-05). A listed map that cannot go so stops the build. None
     /// when the key is missing.
     pub veil_over_mode1: BTreeSet<i32>,
+    /// `[graphics] four_bit_ground`: the maps whose ground goes at 4 bits, in
+    /// mode 1, instead of at 8 with its tiles fused, of the ones that have to
+    /// be one or the other to fit VRAM. By the project, map by map, and not
+    /// by how far each way is from the game's drawing, which the log says of
+    /// every such map: `four_bits` in Wally's `map.rs` says why. One that
+    /// fits neither way at 8 goes at 4 without being listed. None when the
+    /// key is missing.
+    pub four_bit_ground: BTreeSet<i32>,
     /// `[graphics] veil_dither`: how every veil drawn in BG3 at 2 bits —a
     /// veil over mode 1, or over a panorama of the map's own— is dithered
     /// between the colours its palettes keep: `VeilDither` in Wally. For
@@ -663,6 +683,7 @@ impl Game {
             )?,
             nudge: nudge(project)?,
             veil_over_mode1: veil_over_mode1(project)?,
+            four_bit_ground: four_bit_ground(project)?,
             veil_dither: veil_dither(project)?,
             panorama_dither: panorama_dither(project)?,
             layer_under_coloured_text: layer_under_coloured_text(project)?,
@@ -1200,6 +1221,18 @@ mod tests {
         );
         assert!(read("[graphics]\nveil_over_mode1 = true").is_err());
         assert!(read("[graphics]\nveil_over_mode1 = 8").is_err());
+    }
+
+    #[test]
+    fn four_bit_ground_is_a_list_of_maps() {
+        let read =
+            |text: &str| four_bit_ground(&Project::from_text(Path::new("/nowhere"), text).unwrap());
+        assert!(read("").unwrap().is_empty());
+        assert_eq!(
+            read("[graphics]\nfour_bit_ground = [148, 7]").unwrap(),
+            BTreeSet::from([7, 148])
+        );
+        assert!(read("[graphics]\nfour_bit_ground = true").is_err());
     }
 
     #[test]

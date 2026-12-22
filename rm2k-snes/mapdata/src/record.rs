@@ -2436,6 +2436,19 @@ pub fn check_counts(map: &Map) -> Result<()> {
             map.pages.len()
         )));
     }
+    // By event, counted from the first page's and round past the last one:
+    // the console halves the table to find an event's pages, which come
+    // together —`pages_of` in the runtime's action_key.s—. The test pages,
+    // event 0's behind the rest, are why it may go round.
+    if let Some(first) = map.pages.first() {
+        let from_first = |p: &Page| (p.event - first.event) as u16;
+        if !map.pages.is_sorted_by_key(from_first) {
+            return Err(Bad::new(format!(
+                "map {}: its event pages are not in the order of their events",
+                map.id
+            )));
+        }
+    }
     if let Some(sprite) = &map.sprite {
         if sprite.route_gfx.len() > ROUTE_GFX_MAX {
             return Err(Bad::new(format!(
@@ -3020,6 +3033,19 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
     {
         tables.line("");
         crate::panorama::paint_table(&mut tables, maps)?;
+    }
+    // And the ones with their ground at 4 bits and nothing in BG3, only in a
+    // cartridge that has some: see `ground4_find` in `pano.s`.
+    let at_four_bits: Vec<String> = maps
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.ground_at_four_bits())
+        .map(|(number, _)| format!("    .word {number}"))
+        .collect();
+    if !at_four_bits.is_empty() {
+        tables.line("");
+        tables.line("; The maps with their ground at 4 bits and nothing in BG3: see `pano.s`.");
+        tables.ended("ground4_maps", 2, &at_four_bits);
     }
     Ok(Written {
         offsets: offsets(),
@@ -3613,6 +3639,34 @@ mod tests {
         map.pages = test_pages(MAX_PAGES as i64 + 1);
         let error = check_counts(&map).unwrap_err().to_string();
         assert!(error.contains("2049 event pages and 2048 fit"), "{error}");
+    }
+
+    #[test]
+    fn the_pages_come_by_event_with_the_test_pages_first_or_last() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/maps.json");
+        let mut map = crate::request::read::<crate::request::Maps>(&path)
+            .unwrap()
+            .maps
+            .remove(0);
+        let mut check = |events: &[i64]| {
+            map.pages = events
+                .iter()
+                .map(|&event| Page {
+                    event,
+                    ..Page::default()
+                })
+                .collect();
+            check_counts(&map).map_err(|e| e.to_string())
+        };
+        check(&[0, 0, 1, 4]).unwrap();
+        check(&[1, 4, 4, 0, 0]).unwrap();
+        for apart in [&[1, 4, 1][..], &[0, 1, 0], &[4, 1, 0]] {
+            let error = check(apart).unwrap_err();
+            assert!(
+                error.contains("not in the order of their events"),
+                "{error}"
+            );
+        }
     }
 
     #[test]

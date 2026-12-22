@@ -54,6 +54,9 @@ pub struct Drawn {
     /// How many distinct cells of the background were fused into others to
     /// fit `request.fuse_tiles`; zero if it was not asked or already fit.
     pub fused: usize,
+    /// The ground as it was before the fusion, if it was asked: what
+    /// [`seen_loss`] compares with.
+    pub unfused: Option<picture::Picture>,
     pub panorama: Option<Panorama>,
     /// The map with rows added below it that draw the `(lower, upper)`
     /// pairs a `TileSubstitution` will need and the map does not draw, if
@@ -780,6 +783,7 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
     if veil {
         (layers, veil_upper, veil_layers) = under_a_veil(layers, over_mode1);
     }
+    let unfused = request.fuse_tiles.map(|_| layers.lower.clone());
     let fused = request.fuse_tiles.map_or(0, |max| {
         crate::background::fuse::fuse_lower(&mut layers, max)
     });
@@ -845,6 +849,7 @@ fn draw_with(game: &Game, request: &LayersRequest, named: bool, own: bool) -> Re
         chipset,
         layers,
         fused,
+        unfused,
         panorama,
         extended,
         blocked,
@@ -1218,7 +1223,10 @@ fn on_a_layer(done: &Converted) -> bool {
 /// in [`convert`], which sees a map whose own panorama goes hidden first
 /// with that panorama, and only then without it, under the veil.
 pub fn draw_converted(game: &Game, request: &LayersRequest) -> Result<(Drawn, Converted)> {
-    let (drawn, done) = draw_converted_ways(game, request)?;
+    let (drawn, mut done) = draw_converted_ways(game, request)?;
+    if request.fuse_tiles.is_some() || request.four_bits {
+        done.seen_loss = seen_loss(&drawn, &done);
+    }
     let asked = request
         .panorama
         .as_ref()
@@ -1230,6 +1238,55 @@ pub fn draw_converted(game: &Game, request: &LayersRequest) -> Result<(Drawn, Co
         )));
     }
     Ok((drawn, done))
+}
+
+/// How far what the player sees of the map is from the game's own drawing of
+/// it: over its pixels, the mean of the squared distance in CIE Lab
+/// (CIE76), the layer above over the ground. What the ground is without the
+/// fusion is the game's, so it counts what the fusion loses as it counts
+/// what the palettes do, by the same measure. `None` for a map with
+/// something on a third layer or a panorama in BG2, which is not compared.
+///
+/// Only the map as it stands: not the rows of its extension, nor the
+/// animation's other drawings. A pixel the ground leaves to a panorama is
+/// not counted.
+fn seen_loss(drawn: &Drawn, done: &Converted) -> Option<f64> {
+    if done.panorama.is_some() || done.shade.is_some() {
+        return None;
+    }
+    let shown = |name: &str| done.pictures.iter().find(|p| p.name == name);
+    let (ground, above) = (&shown("background")?.picture, &shown("above")?.picture);
+    let lower = drawn.unfused.as_ref().unwrap_or(&drawn.layers.lower);
+    let upper = &drawn.layers.upper;
+    let (mut sum, mut pixels) = (0i64, 0u64);
+    // The rows are the map's first ones, as wide.
+    for (i, (low, up)) in lower
+        .rgba
+        .chunks_exact(4)
+        .zip(upper.rgba.chunks_exact(4))
+        .enumerate()
+    {
+        let own = if up[3] != 0 { up } else { low };
+        if own[3] == 0 {
+            continue;
+        }
+        let picture = if above.pixels[i] != 0 { above } else { ground };
+        let (r, g, b) = picture.colors[picture.pixels[i] as usize].unwrap_or_default();
+        sum += adeleine::lab_distance([own[0] >> 3, own[1] >> 3, own[2] >> 3], [r, g, b]);
+        pixels += 1;
+    }
+    // `lab_distance` counts in tenths, squared.
+    (pixels > 0).then(|| sum as f64 / 100.0 / pixels as f64)
+}
+
+/// The map's two layers with no panorama on a layer of its own: in mode 3,
+/// or, if the request says so, in mode 1 with the ground at 4 bits.
+fn plain(layers: &Layers, request: &LayersRequest) -> crate::background::Result<Converted> {
+    if request.four_bits {
+        crate::background::mode1::ground(layers, request.window_colors)
+    } else {
+        crate::background::convert_with(layers, request.window_colors, None)
+    }
 }
 
 /// [`draw_converted`], each way.
@@ -1311,10 +1368,9 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
     let (Some(p), Some(budget)) = (&drawn.panorama, &request.panorama) else {
         // With the rows its substitutions need, if it has them: they are cut
         // off again in `blocks`.
-        return Ok(crate::background::convert_with(
+        return Ok(plain(
             drawn.extended.as_ref().map_or(&drawn.layers, |(_, l)| l),
-            request.window_colors,
-            None,
+            request,
         )?);
     };
     let wc = request.window_colors;
@@ -1325,12 +1381,11 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
         let done = match way {
             // Hidden, the map is drawn as one without a panorama, with the
             // rows of its extension: they are cut off again in `blocks`.
-            Way::Hidden => crate::background::convert_with(
+            Way::Hidden => plain(
                 &on_black(drawn.extended.as_ref().map_or(&drawn.layers, |(_, l)| l)),
-                wc,
-                None,
+                request,
             ),
-            Way::Black => crate::background::convert_with(&on_black(&drawn.layers), wc, None),
+            Way::Black => plain(&on_black(&drawn.layers), request),
             // Only with a veil, which `draw_converted` decides.
             Way::Veiled => {
                 return Err("it goes veiled only under a veil: see `draw_converted`".to_string())
@@ -1353,8 +1408,7 @@ fn convert_ways(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
                     .as_ref()
                     .filter(|_| p.flat() || (!request.posed.is_empty() && request.extra.is_empty()))
                     .map_or(&drawn.layers, |(_, l)| l);
-                let done = crate::background::convert_with(&baked(rows, &p.whole), wc, None)
-                    .map_err(|e| e.to_string())?;
+                let done = plain(&baked(rows, &p.whole), request).map_err(|e| e.to_string())?;
                 if done.background.tiles.len() / 64 > budget.baked {
                     return Err(format!(
                         "baked, the background spends {} tiles and the most it can get is {}",

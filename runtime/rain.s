@@ -335,6 +335,10 @@ has:
     lda f:SHADE_ON              ; and a map with shades: see shade.s
     bne rain_shade_step
 .endif
+.ifdef ground4_maps
+    lda f:GROUND4_ON            ; and one with its ground at 4 bits: pano.s
+    bne rain_ground4_step
+.endif
     lda f:PANO_ON
     cmp #1
     bne rain_priority
@@ -343,6 +347,9 @@ rain_step:
 .endif
 .ifdef shade_maps
 rain_shade_step:
+.endif
+.ifdef ground4_maps
+rain_ground4_step:
 .endif
     lda #$10
     clc

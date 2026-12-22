@@ -97,9 +97,20 @@ written:
 ; battle's page, which do not run with one open: `events_tick` does not call
 ; them. Until 2026-12-19 a parallel's went ahead, and the map changed, or the
 ; screen opened, under a box nobody had answered.
+;
+; **And at `opens`, the box the page closed on this tick no longer holds the
+; window**: what opens is a screen, and the scene takes the window off, as in
+; RM2k. No tick runs inside a screen, so `msg_held` —see low_ram.s— would
+; still be set on the way back, and the page's next box would keep a window
+; that is not up: it showed at once, over the battle's drawings or the text of
+; the box before, while its lines were blanked one a frame. `op_inn` does not
+; come in here: its choice opens in the window of the box before it.
 .proc scene_waits
 .a8
 .i16
+opens:
+    stz msg_held
+begins:
     lda f:BLACK_PASS
     bne waits
 box:

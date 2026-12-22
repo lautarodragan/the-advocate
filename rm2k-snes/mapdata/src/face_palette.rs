@@ -76,8 +76,8 @@ fn seen(map: &Map, reserved: usize) -> [Option<u64>; PALETTES] {
             *n += 1;
         }
     }
-    // The ground is 8 bits a pixel, and each says its entry, only in mode 3.
-    let deep = map.shade.is_none() && map.panorama.as_ref().is_none_or(|p| p.mode == 3);
+    // At 8 bits a pixel each says its entry: mode 3.
+    let deep = map.bpp == 8;
     if deep {
         let in_tile: Vec<[u64; PALETTES]> = map
             .tiles
@@ -107,7 +107,7 @@ fn seen(map: &Map, reserved: usize) -> [Option<u64>; PALETTES] {
         // What moves in place —the water— is in tiles written over the
         // ground's, so its palettes are the ones of the first drawing.
     } else {
-        // In the other modes a cell names its palette, and which layer has
+        // At 4 bits a cell names its palette, and which layer has
         // which depends on the mode: the palettes with colours of the
         // ground are all taken as seen by the whole map.
         let whole = map.cells.len() as u64 / 2 * 256;

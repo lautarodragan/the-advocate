@@ -236,7 +236,10 @@ that its keeper slides open for the hero to walk into: each is up to four 8x8
 objects; and the pen, two fences of such events under a heavy rain, which are
 more objects than the console has, and where a clock starts after a while. And
 the orchard and the bazaar, whose signs show boxes in colours without a window
-over crowns and over roofs, in a cartridge of their own. And `nobody`, a
+over crowns and over roofs, in a cartridge of their own. And the emporium, one
+of each of the Exterior's tiles, more than VRAM holds at 8 bits, so its ground
+goes at 4, whose Merchant tints it, paves it, covers it and makes it rain, a
+sale at a time; and the arcade, the same on a map that loops. And `nobody`, a
 cartridge of the clearing alone that starts led by Nobody: a map where nobody is
 drawn.
 And the vigil, the mill's bare field, where a bell brings six mourners and

@@ -42,9 +42,9 @@ below = 91
 # and 601. And the barracks, 610, the reception, 611, and the waiting room,
 # 612. And the reprise and its backstage, 620 and 621, and the gatehouse and the
 # dojo, 630 and 631, and the courtyard and the grandstand, 640 and 641. And
-# the wicket, 660, and the pen, 720. And the footlights and the full house, 761
-# and 762.
-added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 500, 501, 510, 520, 521, 522, 530, 531, 540, 550, 551, 552, 560, 561, 562, 570, 571, 590, 591, 592, 593, 600, 601, 610, 611, 612, 620, 621, 630, 631, 640, 641, 660, 720, 761, 762]
+# the wicket, 660, the pen, 720, and the emporium and the arcade, 780 and 781. And the
+# footlights and the full house, 761 and 762.
+added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 500, 501, 510, 520, 521, 522, 530, 531, 540, 550, 551, 552, 560, 561, 562, 570, 571, 590, 591, 592, 593, 600, 601, 610, 611, 612, 620, 621, 630, 631, 640, 641, 660, 720, 761, 762, 780, 781]
 
 # The tools demand a cartridge called `release` with every case: here only
 # `nothing`, the game as it boots. What used to be cases is played, from the
@@ -315,6 +315,10 @@ baked_events = [15, 19, 52, 56, 57, 69, 592]
 # grove whose trees go above the hero, the layer above in BG2 instead of
 # flattened with the ground —`tests/test_veil_over_mode1.py`—.
 veil_over_mode1 = [70]
+# The ground at 4 bits, in mode 1: on the emporium, map 780, one of each of
+# its ChipSet's tiles, more than VRAM holds at 8, and on the arcade, 781, the
+# same that loops —`tests/test_four_bit_ground.py`—.
+four_bit_ground = [780, 781]
 # The events that are only a drawing, drawn into the map and no longer
 # events: on the shadows, map 71, whose translucent ones above the hero are
 # its shades, in BG3 and blended by the colour math —`tests/test_shades.py`—.
