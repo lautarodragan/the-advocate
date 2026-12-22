@@ -229,34 +229,22 @@ none:
 .proc seek_event_page
 .a8
 .i16
-    ldx map_ofs
+    stz chosen_any
     rep #$20
 .a16
-    lda f:map_table + M_PAGE_COUNT, x
-    beq no_pages
-    sta pages_left
-    lda f:map_table + M_PTR_PAGES, x
-    sta page_ptr
-    stz page_ofs
-    sep #$20
-.a8
-    lda f:map_table + M_PTR_PAGES + 2, x
-    sta page_ptr + 2
-    stz chosen_any
-
+    lda ev_sought
+    jsl f:pages_of
+    beq done
 walk:
-    ; The event first, from +0, and the page only if it is the one: reading
-    ; every page of the map whole cost more than a frame on a map of four
-    ; hundred pages, each time A was pressed. Not stopping past it: the test
-    ; cartridges' pages of event 0 go at the end of the table.
-    rep #$20
+    ; The event first, from +0: its pages come together, and another's ends
+    ; them.
 .a16
     ldy page_ofs
     lda [page_ptr], y
     cmp ev_sought
+    bne done
     sep #$20
 .a8
-    bne next                    ; not the event we are looking at
     jsr read_page_head
     jsr conditions_ok
     beq next
@@ -297,18 +285,103 @@ next:
     adc #PAGE_BYTES
     sta page_ofs
     dec pages_left
-    sep #$20
-.a8
     bne walk
-
-    rts
-no_pages:
-.a16                            ; reached in sixteen bits; the `sep` narrows it
+done:
     sep #$20
 .a8
-    stz chosen_any
     rts
 .endproc
+
+; Where event A's pages start in the map's table, for the two walks that ask
+; for one event's active page, `seek_event_page` and `active_layer`:
+; `page_ptr` at the table, `page_ofs` at the first page that is not of an
+; event before it, and `pages_left` how many there are from there on, with Z
+; set if none. Whether that one is the event's is the caller's to look at.
+; Sixteen bits in and out; clobbers A, X and Y.
+;
+; It halves the table, which carries the pages by event. Until 2026-12-22
+; both walks went through all of it, and a hero pushing against an event
+; takes the two of them on every tick —whether what is in front stops him,
+; and whether it answers—: on The Longing Ribbon's gates, map 7, a third of
+; a frame, which walking pays only when a step starts.
+;
+; **By event counted from the first page's**, and round past the last one: a
+; cartridge with cases puts its test pages, event 0's, at the end of the
+; boot map's table, whose own event 0 is empty. Counted so, they are the
+; last ones there and event 0's pages the first ones anywhere else.
+; `check_counts` in rm2k-snes-mapdata refuses a table in another order.
+.pushseg
+.segment "FAR4"
+.proc pages_of
+.a16
+.i16
+    pha                         ; the event, at 3,s once the next is pushed
+    ldx map_ofs
+    lda f:map_table + M_PTR_PAGES, x
+    sta page_ptr
+    sep #$20
+.a8
+    lda f:map_table + M_PTR_PAGES + 2, x
+    sta page_ptr + 2
+    rep #$20
+.a16
+    stz page_ofs                ; from here, in pages, up to
+    lda f:map_table + M_PAGE_COUNT, x
+    sta pages_left              ; here
+    beq none
+    lda [page_ptr]              ; the first page's event
+    pha
+    lda 3, s
+    sec
+    sbc 1, s
+    sta 3, s                    ; the one looked for, counted from it
+half:
+    lda page_ofs
+    clc
+    adc pages_left              ; twice MAX_PAGES at most
+    lsr a
+    tax                         ; the page in the middle
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a                       ; times PAGE_BYTES
+.assert PAGE_BYTES = 32, error, "pages_of multiplies by thirty-two by hand"
+    tay
+    lda [page_ptr], y           ; +0, its event
+    sec
+    sbc 1, s
+    cmp 3, s
+    bcs before
+    inx                         ; an event before: past this page
+    stx page_ofs
+    bra closer
+before:
+    stx pages_left              ; it or one after: here at the latest
+closer:
+    lda page_ofs
+    cmp pages_left
+    bcc half
+    pla
+    ldx map_ofs
+    lda f:map_table + M_PAGE_COUNT, x
+    sec
+    sbc page_ofs
+    tax
+    lda page_ofs
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    sta page_ofs
+    stx pages_left
+none:
+    pla
+    lda pages_left              ; Z for the caller: the `pla` left its own
+    rtl
+.endproc
+.popseg
 
 ; The firing by action button or by touch: looks up the event's active page
 ; and, if it has the requested trigger and it compiled, flags the event.
