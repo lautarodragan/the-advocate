@@ -230,7 +230,10 @@ dojo, a battle whose items heal nothing or turn a switch on; and the
 courtyard and the grandstand, whose ushers a Call turns around, and whose
 Photographer puts a picture over the screen and whose Challenger starts a
 battle, for them to be seen turned as soon as the map comes back: in the second
-the onlookers are more than the console has sprite slots for. And `nobody`, a
+the onlookers are more than the console has sprite slots for. And the
+emporium, one of each of the Exterior's tiles, more than VRAM holds at 8 bits,
+so its ground goes at 4, whose Merchant tints it, paves it, covers it and makes
+it rain, a sale at a time; and the arcade, the same on a map that loops. And `nobody`, a
 cartridge of the clearing alone that starts led by Nobody: a map where nobody is
 drawn.
 And the vigil, the mill's bare field, where a bell brings six mourners and
