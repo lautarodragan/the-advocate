@@ -124,7 +124,8 @@ msg_owner:   .res 1
 ; `window_message.h`; the `SetOpenAnimation(0)` of a window still visible in
 ; `StartMessageProcessing`). `events_tick` clears it on entering and
 ; `msg_keep`, in message_place.s, reads it. Not the parallels': theirs is
-; `CanShowMessage(false)`, which never takes a closing window.
+; `CanShowMessage(false)`, which never takes a closing window. And a screen
+; the page opens on that tick clears it: `scene_waits::opens`.
 msg_held:    .res 1
 
 ; The compositor's state. A message does not appear on the frame it is asked

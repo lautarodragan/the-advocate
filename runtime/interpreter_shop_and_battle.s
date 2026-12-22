@@ -16,7 +16,7 @@
 .proc op_shop
 .a8
 .i16
-    jsr scene_waits
+    jsr scene_waits::opens
     beq opens
     rts
 opens:
@@ -90,7 +90,7 @@ after_the_screen:               ; `op_enter_name`'s too
 .proc op_enter_name
 .a8
 .i16
-    jsr scene_waits
+    jsr scene_waits::opens
     beq opens
     rts
 opens:
@@ -122,7 +122,7 @@ BATTLE_NO_ESCAPE = $FFFE
 .proc op_battle
 .a8
 .i16
-    jsr scene_waits
+    jsr scene_waits::opens
     beq opens
     rts
 opens:

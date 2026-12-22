@@ -874,6 +874,11 @@ cases = ["postcard-rack", "postcard-not-called"]
 [[tester.group]]
 label = "Left out"
 cases = ["map-left-out"]
+# A box right after a battle, a shop, the save menu and the name screen.
+# After the one before, for the same reason.
+[[tester.group]]
+label = "After a screen"
+cases = ["boxes-around-screens"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same
