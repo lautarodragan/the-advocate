@@ -592,7 +592,14 @@ impl Game {
     }
 
     /// The game in `game_dir`, for a cartridge that boots on map `boot`.
-    pub fn read(game_dir: &Path, project: &Project, boot: i32) -> Result<Game> {
+    /// The portraits of the maps of `as_faces` are the messages' faces: see
+    /// `message_frames/portraits.rs`.
+    pub fn read(
+        game_dir: &Path,
+        project: &Project,
+        boot: i32,
+        as_faces: &BTreeSet<i32>,
+    ) -> Result<Game> {
         let dump_path = dump_dir(game_dir, project)?;
         let this_game = dump_path == project.data()?;
         // `[debug] start`, when the cartridge boots on its map, goes in a
@@ -610,8 +617,14 @@ impl Game {
             Ok(_) => project.strings(&["graphics", "not_message_frames"])?,
         };
         let into = project.build().join("start");
-        let (dump_path, frames) =
-            crate::message_frames::find(&dump_path, game_dir, &cropped, &not_frames, &into)?;
+        let (dump_path, frames) = crate::message_frames::find(
+            &dump_path,
+            game_dir,
+            &cropped,
+            &not_frames,
+            as_faces,
+            &into,
+        )?;
         let dump_path = crate::start::with_start(&dump_path, start.as_ref(), &into)?;
         let dump = Dump::open(&dump_path)?;
         let picture_sizes = crate::pictures::sizes(game_dir);

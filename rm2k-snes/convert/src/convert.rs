@@ -26,6 +26,7 @@ use crate::stages;
 use crate::text::quoted;
 use crate::timings::{self, Clock};
 use crate::variants;
+use rm2k_project::log::Log;
 use rm2k_project::outln;
 use rm2k_project::Project;
 use rm2k_snes_bytecode::events::{OP_FLASH, OP_ROUTE, OP_TELEPORT, OP_TELEPORT_FACING};
@@ -171,7 +172,85 @@ fn join<T: ToString>(items: impl IntoIterator<Item = T>, sep: &str) -> String {
         .join(sep)
 }
 
+/// The conversion, once, or once more for the maps whose portraits it found
+/// no room for: those are drawn as the messages' faces, which changes the
+/// game every stage reads —see `message_frames/portraits.rs`—. A map that
+/// lost its room is not asked again whether it got it back, so it ends.
+/// What a try that is not the last one said is not in the log.
 pub fn run(options: Options) -> Result<timings::Timings> {
+    let mut as_faces = BTreeSet::new();
+    let mut before = Vec::new();
+    loop {
+        let said = Said(Some(Log::new()));
+        let log = said.0.clone();
+        match rm2k_project::log::within(log, || attempt(&options, &as_faces))? {
+            Attempt::Done(mut timings) => {
+                timings.phases.splice(0..0, before);
+                return Ok(timings);
+            }
+            Attempt::Undrawn(maps, timings) => {
+                said.forget();
+                as_faces.extend(maps);
+                before.extend(timings.phases);
+            }
+        }
+    }
+}
+
+/// How a try ended: with everything written, or with the maps where some
+/// portrait of a message is not drawn.
+enum Attempt {
+    Done(timings::Timings),
+    Undrawn(BTreeSet<i32>, timings::Timings),
+}
+
+/// What a try says, passed on when it ends however it ends, unless it is
+/// forgotten.
+struct Said(Option<Log>);
+
+impl Said {
+    fn forget(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for Said {
+    fn drop(&mut self) {
+        if let Some(log) = self.0.take() {
+            let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).into_owned();
+            rm2k_project::log::out(format_args!("{}", text(log.out())));
+            rm2k_project::log::err(format_args!("{}", text(log.err())));
+        }
+    }
+}
+
+/// The maps with some portrait of a message that the map asked for and that
+/// is neither among its objects nor in the background layer nor drawn into
+/// it.
+fn undrawn_portraits(game: &Game, cartridge: &Cartridge, infos: &[MapInfo]) -> BTreeSet<i32> {
+    let portraits = &game.frames.portraits;
+    let undrawn = |m: &&MapInfo| {
+        let Some(shown) = portraits.maps.get(&m.id) else {
+            return false;
+        };
+        let same = |a: &PictureKey, number: i32, name: &str| {
+            a.number == number && a.name.eq_ignore_ascii_case(name)
+        };
+        let asked = cartridge.scan.map(m.id);
+        shown.keys().any(|(number, name)| {
+            let objects = m.pictures.iter().flat_map(|(_, table, _)| table);
+            let mut drawn = objects
+                .map(|p| &p.key.key)
+                .chain(m.big_pictures.iter().map(|b| &b.key.key));
+            asked.is_some_and(|a| a.pictures.iter().any(|k| same(k, *number, name)))
+                && !drawn.any(|k| same(k, *number, name))
+                && !cartridge.map_pictures.done(m.id, name)
+        })
+    };
+    infos.iter().filter(undrawn).map(|m| m.id).collect()
+}
+
+fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     // Where the time goes, phase by phase: see `timings`.
     let _counting = stage::count_calls();
     let mut clock = Clock::start("reading and scanning the game");
@@ -218,7 +297,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     let case_pairs: Vec<(i32, Vec<Command>)> =
         cases.iter().map(|(_, c, m)| (*m, c.clone())).collect();
 
-    let mut game = Game::read(&game_dir, &project, order[start_index])?;
+    let mut game = Game::read(&game_dir, &project, order[start_index], as_faces)?;
     game.rtp_dir = Some(rtp_dir.clone());
     // A cartridge's own System, its `system` key, over the project's: a
     // name, looked for as the database's is.
@@ -813,6 +892,25 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     }
     if !stops.is_empty() {
         maps::every_map_that_stops(stops)?;
+    }
+    let mut undrawn = undrawn_portraits(&game, &cartridge, &infos);
+    undrawn.retain(|m| !as_faces.contains(m));
+    if !undrawn.is_empty() {
+        return Ok(Attempt::Undrawn(undrawn, clock.finish()));
+    }
+    // The portraits that are faces: a loss of size, of colours and of place.
+    for (map, shown) in &game.frames.portraits.maps {
+        if !as_faces.contains(map) || !order.contains(map) {
+            continue;
+        }
+        for ((number, name), events) in shown {
+            let text = format!(
+                "the portrait '{name}', picture {number} beside a message, does not fit on the map and is \
+                 the message's face: 48x48, in 15 colours"
+            );
+            let events: Vec<i64> = events.iter().map(|&e| i64::from(e)).collect();
+            degradations.map(i64::from(*map), "portrait-as-face", &text, &events);
+        }
     }
     // **A map that does not fit the console is left out, and the others go
     // on**: one no VRAM layout holds, one whose background passes the tiles
@@ -2521,7 +2619,7 @@ pub fn run(options: Options) -> Result<timings::Timings> {
     degradations.write(&directory)?;
     // The bank packing is not decided here: both files send everything to
     // RODATA, and the assembling spreads it into banks.
-    Ok(clock.finish())
+    Ok(Attempt::Done(clock.finish()))
 }
 
 /// The file beside the ROM that says where each RM2k variable and each

@@ -1,0 +1,31 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Prompter",
+      "x": 10,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "CallEvent", "parameters": [0, 570, 0]},
+            {"code": "ShowPicture", "string": "SpeakerAda", "parameters": [11, 0, 40, 200, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0]},
+            {"code": "ShowMessage", "string": ""},
+            {"code": "ShowMessage_2", "string": "I open the show."},
+            {"code": "ShowPicture", "string": "SpeakerBo", "parameters": [11, 0, 40, 200, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0]},
+            {"code": "ShowMessage", "string": ""},
+            {"code": "ShowMessage_2", "string": "And I close it."},
+            {"code": "CallEvent", "parameters": [0, 571, 0]},
+            {"code": "ShowMessage", "string": "Nobody is on stage."}
+          ]
+        }
+      ]
+    }
+  ]
+}

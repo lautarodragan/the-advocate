@@ -75,6 +75,7 @@ this file: the RTP's `COPYING`, unchanged.
 | `Picture/Backcloth.png` | 2026 | this project | CC0 | none | ours: a blue pattern, 320x80, 5 colours, to go under the one above, drawn by a script for `tests/test_message_frames.py` |
 | `Picture/CueCard.png` | 2026 | this project | CC0 | none | ours: a ruled card, 160x58, 3 colours, drawn by a script for `tests/test_message_frames.py` |
 | `FaceSet/Blank.png` | 2026 | this project | CC0 | none | ours: 192x192 of the transparent colour, a FaceSet that draws nothing, drawn by a script for `tests/test_message_frames.py` |
+| `Picture/SpeakerAda.png`, `Picture/SpeakerBo.png` | 2026 | this project, from Garakuta's `FaceSet/Actor1.png` | CC0 | none | ours: faces 0 and 2 of `Actor1.png` half as big again, on a slate gradient with a gilt edge, 72x71, some 200 colours, made by a script for `tests/test_message_portraits.py` |
 | `Picture/Tally.png` | 2026 | this project | CC0 | none | ours: a 40x16 red tally light and bar, one colour over a transparent one, drawn by a script for `tests/test_picture_lent.py` |
 | `Picture/Rec.png` | 2026 | this project | CC0 | none | ours: a 48x20 red "REC" badge, 4 colours, drawn by a script for `tests/test_gallery.py` |
 | `Picture/Static.png` | 2026 | this project | CC0 | none | ours: a 320x240 landscape under noise, so every 8x8 cell is its own, 95 colours after an unused magenta key, drawn by a script for `tests/test_big_pictures.py` |

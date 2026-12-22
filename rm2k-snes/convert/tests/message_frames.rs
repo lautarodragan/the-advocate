@@ -30,7 +30,7 @@ impl Scratch {
         let name = format!("convert-frames-{name}-{}", std::process::id());
         let dir = std::env::temp_dir().join(name);
         let _ = std::fs::remove_dir_all(&dir);
-        for folder in ["maps", "db", "Picture"] {
+        for folder in ["maps", "db", "Picture", "FaceSet"] {
             std::fs::create_dir_all(dir.join("data").join(folder)).unwrap();
         }
         let write = |path: &str, value: &Value| {
@@ -59,14 +59,28 @@ impl Scratch {
         picture("Box", boxed(80, (80, 18, 316, 77)));
         picture("Fill", boxed(80, (0, 0, 320, 80)));
         picture("Half", boxed(80, (80, 18, 240, 77)));
+        // Portraits, as big as Ib's, and one that stops short of the face;
+        // and a FaceSet with one face, the first.
+        for name in ["Ana", "Leo"] {
+            picture(name, Picture::filled(72, 71, [200, 90, 60, 255]));
+        }
+        picture("Small", Picture::filled(40, 40, [200, 90, 60, 255]));
+        let mut faces = Picture::transparent(192, 192);
+        faces.put(0, 0, &Picture::filled(48, 48, [9, 9, 9, 255]));
+        write_png(&dir.join("data/FaceSet/Faces.png"), &faces).unwrap();
         Scratch(dir)
     }
 
     fn find(&self, left_out: &[&str]) -> (PathBuf, Frames) {
+        self.find_with_faces(left_out, &[])
+    }
+
+    /// With the portraits of the maps of `as_faces` turned into faces.
+    fn find_with_faces(&self, left_out: &[&str], as_faces: &[i32]) -> (PathBuf, Frames) {
         let data = self.0.join("data");
         let left_out: Vec<String> = left_out.iter().map(|s| s.to_string()).collect();
         let into = self.0.join("made");
-        find(&data, &data, &Default::default(), &left_out, &into).unwrap()
+        find(&data, &data, &Default::default(), &left_out, &as_faces.iter().copied().collect(), &into).unwrap()
     }
 
     /// The same, where nothing is a frame: the dump is the game's own.
@@ -348,4 +362,156 @@ fn common_events_that_call_each_other_are_walked_once() {
         (1..9).map(|k| (k.to_string(), all.clone())).collect();
     let game = Scratch::new("loop", json!(commons), vec![json!([call(1)])]);
     assert_eq!(game.finds_none(&[]), "");
+}
+
+/// `ChangeFaceGraphic`: `Faces` has something to draw in its first face
+/// alone.
+fn face(name: &str, index: i32, right: i32) -> Value {
+    json!({"code": "ChangeFaceGraphic", "string": name, "parameters": [index, right, 0]})
+}
+
+/// A portrait, where Ib shows them: the face's square is inside it.
+fn portrait(name: &str, x: i32) -> Value {
+    json!({"code": "ShowPicture", "string": name,
+           "parameters": [11, 0, x, 200, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0]})
+}
+
+/// Ib's two common events, the one that makes the room for the portrait and
+/// the one that takes it all away.
+fn ib() -> Value {
+    json!({
+        "2": [face("Faces", 3, 0), options(1, 2), show("Box", 10, 200)],
+        "3": [face("", 0, 0), options(0, 2), erase(10), erase(11)],
+    })
+}
+
+/// Each portrait of a page is the face of its messages, and the common
+/// events that every map calls are left as they are: 2 sets its blank face
+/// over the portrait's, so it is given again, and 3 clears it itself.
+#[test]
+fn a_portrait_with_no_room_is_the_message_s_face() {
+    let game = Scratch::new(
+        "portraits",
+        ib(),
+        vec![json!([
+            call(2),
+            portrait("Ana", 40),
+            says("one"),
+            portrait("Leo", 40),
+            says("two"),
+            call(2),
+            says("two again"),
+            call(3),
+            says("nobody"),
+        ])],
+    );
+    // Which are portraits is known from the start, and nothing is touched
+    // until the conversion says they do not fit.
+    let (dump, frames) = game.find(&[]);
+    let shown: Vec<&(i32, String)> = frames.portraits.maps[&1].keys().collect();
+    assert_eq!(shown, [&(11, "ana".into()), &(11, "leo".into())]);
+    assert!(frames.portraits.as_faces.is_empty());
+    assert_eq!(page(&dump, 0)[1], "ShowPicture Ana");
+
+    let (dump, frames) = game.find_with_faces(&[], &[1]);
+    assert_eq!(frames.portraits.as_faces, [1].into());
+    assert_eq!(
+        page(&dump, 0),
+        [
+            "CallEvent 0",
+            "ChangeFaceGraphic @portrait:ana",
+            "ShowMessage one",
+            "ChangeFaceGraphic @portrait:leo",
+            "ShowMessage two",
+            "CallEvent 0",
+            "ChangeFaceGraphic @portrait:leo",
+            "ShowMessage two again",
+            "CallEvent 0",
+            "ShowMessage nobody",
+        ]
+    );
+    assert_eq!(common(&dump, 3)[3], "ErasePicture 11");
+}
+
+/// The face goes when the picture does, and the blank one comes back, in
+/// both sides of a branch and after a common event that only erases.
+#[test]
+fn the_blank_face_comes_back_when_the_portrait_goes() {
+    let game = Scratch::new(
+        "portraits-erased",
+        json!({"4": [erase(11)]}),
+        vec![json!([
+            face("Faces", 3, 0),
+            options(1, 2),
+            portrait("Ana", 40),
+            says("one"),
+            erase(11),
+            erase(11),
+            portrait("Ana", 40),
+            call(4),
+            says("nobody"),
+        ])],
+    );
+    let (dump, _) = game.find_with_faces(&[], &[1]);
+    assert_eq!(
+        page(&dump, 0)[2..],
+        [
+            "ChangeFaceGraphic @portrait:ana",
+            "ShowMessage one",
+            "ErasePicture 11",
+            "ChangeFaceGraphic Faces",
+            "ErasePicture 11",
+            "ChangeFaceGraphic Faces",
+            "ChangeFaceGraphic @portrait:ana",
+            "CallEvent 0",
+            "ChangeFaceGraphic Faces",
+            "ShowMessage nobody",
+        ]
+    );
+}
+
+/// What is no portrait: with no blank face there is no place kept for it,
+/// nor with one that draws something; nor at the other side of the window,
+/// nor one that does not cover the face's square, nor one under the text.
+#[test]
+fn a_picture_where_no_face_would_go_is_no_portrait() {
+    let bare = |face: Value, shown: Value| json!([face, options(1, 2), shown, says("a line")]);
+    for (n, page) in [
+        bare(face("", 0, 0), portrait("Ana", 40)),
+        bare(face("Faces", 0, 0), portrait("Ana", 40)),
+        bare(face("Missing", 3, 0), portrait("Ana", 40)),
+        bare(face("Faces", 3, 1), portrait("Ana", 40)),
+        bare(face("Faces", 3, 0), portrait("Ana", 280)),
+        bare(face("Faces", 3, 0), portrait("Small", 40)),
+        bare(face("Faces", 3, 0), portrait("Ana", 60)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let game = Scratch::new(&format!("no-portrait-{n}"), json!({}), vec![page]);
+        let (dump, frames) = game.find_with_faces(&[], &[1]);
+        assert!(frames.portraits.maps.is_empty(), "{n}");
+        assert_eq!(dump, game.0.join("data"), "{n}");
+    }
+    // And the right face's is one.
+    let page = bare(face("Faces", 3, 1), portrait("Ana", 280));
+    let game = Scratch::new("right-portrait", json!({}), vec![page]);
+    let (dump, _) = game.find_with_faces(&[], &[1]);
+    let map = Dump::open(&dump).unwrap().map_json(1).unwrap();
+    let c = &map["events"][0]["pages"][0]["event_commands"][2];
+    assert_eq!(c["string"], "@portrait:ana");
+    assert_eq!(c["parameters"], json!([0, 1, 0]));
+}
+
+/// A portrait a common event shows is of whatever map it runs on: a
+/// picture, and said.
+#[test]
+fn a_common_event_s_portrait_stays_a_picture() {
+    let mut commons = ib();
+    commons["24"] = json!([call(2), portrait("Ana", 40), says("one"), call(3)]);
+    let game = Scratch::new("portrait-common", commons, vec![json!([says("a line")])]);
+    let (dump, frames) = game.find_with_faces(&[], &[1]);
+    assert_eq!(common(&dump, 24)[1], "ShowPicture Ana");
+    assert!(frames.portraits.maps.is_empty());
+    assert!(frames.says.iter().any(|l| l.contains("common events 24")));
 }
