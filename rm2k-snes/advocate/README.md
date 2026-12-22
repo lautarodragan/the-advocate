@@ -12,8 +12,8 @@ directory or naming it with `--project`, where its `advocate.toml` is.
     advocate build --write-patches  and release's decisions to patches/auto/
 
 It takes the machine's values by flags —`--game-dir`, `--rtp-dir`,
-`--soundfont`, `--cache`, `--test-cartridges`, `--replacements`—, which a
-game's `justfile` translates from its variables.
+`--soundfont`, `--cache`, `--test-cartridges`—, which a game's
+`justfile` translates from its variables.
 
 **It runs no tool of ours.** The converter and its stages, the bank packing
 and the assembler, and the MSU-1 tracks are libraries it calls:

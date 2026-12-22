@@ -1,6 +1,6 @@
 //! What belongs to the machine and not to the project: where the original
-//! game is, the RTP, the SoundFont, the replacements for the MSU-1 tracks,
-//! the cache, the test cartridges and where builds are delivered.
+//! game is, the RTP, the SoundFont, the cache, the test cartridges and where
+//! builds are delivered.
 //!
 //! **It arrives by flags, not by environment variables.** Each executable
 //! adds the flags it uses —[`arguments`]—, reads them back into an
@@ -47,12 +47,6 @@ pub const FLAGS: &[Flag] = &[
         name: "soundfont",
         flag: "--soundfont",
         help: "the bank the SPC700 samples and the MSU-1 tracks come from",
-    },
-    Flag {
-        name: "replacements",
-        flag: "--replacements",
-        help: "where to look for a <song>.mp3 —or .ogg, .flac, .wav— that replaces that \
-               song's MIDI in the MSU-1 tracks",
     },
     Flag {
         name: "cache",
@@ -251,12 +245,6 @@ impl Environment {
 
     pub fn shared(&self) -> Result<&Path, Error> {
         self.require("shared")
-    }
-
-    /// Where the MSU-1 track replacements are looked up, or None: without
-    /// replacements each track comes from its MIDI.
-    pub fn msu_replacements(&self) -> Option<&Path> {
-        self.values.get("replacements").map(PathBuf::as_path)
     }
 
     /// The converter's disk cache: `--cache`, or `cache/` in the project's

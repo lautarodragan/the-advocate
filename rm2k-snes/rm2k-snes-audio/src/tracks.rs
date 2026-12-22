@@ -18,7 +18,7 @@
 //! SoundFont the samples come from**: the idea is not to change the
 //! arrangement but to stop synthesizing it with eight voices and trimmed
 //! samples. A song that in the game is a WAV or an MP3 —the SPC700 plays
-//! neither— gets a track anyway, decoded with `ffmpeg` like a replacement;
+//! neither— gets a track anyway, decoded with `ffmpeg`;
 //! and one that is both, a recording and a MIDI for the SPC700, gets the
 //! recording's.
 //!
@@ -26,10 +26,6 @@
 //! in the `music.json` next to the ROM, with each song's number. A
 //! `<rom>-N.pcm` that no longer belongs to any song is deleted: whoever
 //! copies the tracks to a card copies every one it finds.
-//!
-//! **A track can come from an audio file instead of the MIDI**: if the
-//! replacements directory has a `<song>.mp3`, `.ogg`, `.flac` or `.wav`,
-//! the track is that audio, decoded with `ffmpeg`.
 //!
 //! **A song has a track at each tempo the game asks for**
 //! —`tempos.rs`—, because the MSU-1 plays at one rate. A MIDI's
@@ -86,9 +82,6 @@ use std::sync::{mpsc, Mutex, OnceLock};
 /// Only for the renders: a recording keeps its level.
 pub const GAIN: f64 = 0.6;
 pub const PEAK: f64 = 0.97;
-
-/// Which extensions the replacements are looked for with, in this order.
-pub const EXTENSIONS: [&str; 4] = [".mp3", ".ogg", ".flac", ".wav"];
 
 /// The disk cache's category: each track's sha256, under its key.
 const CATEGORY: &str = "msu";
@@ -189,15 +182,6 @@ fn own_version() -> Result<String> {
         h.update([0]);
     }
     Ok(cache::hex(&h.finalize()))
-}
-
-/// The audio file that replaces this song's MIDI, or None.
-pub fn replacement(directory: Option<&Path>, name: &str) -> Option<PathBuf> {
-    let directory = directory?;
-    EXTENSIONS
-        .iter()
-        .map(|ext| directory.join(format!("{name}{ext}")))
-        .find(|p| p.is_file())
 }
 
 /// The audio a `<song>.link.wav` points to, or None if `path` is not one.
@@ -460,7 +444,6 @@ pub struct Tracks {
     pub game: Game,
     pub soundfont: PathBuf,
     pub gain: f64,
-    pub replacements: Option<PathBuf>,
     /// The disk cache, or None with `NO_CACHE=1`.
     pub cache: Option<PathBuf>,
     own: OnceLock<String>,
@@ -480,18 +463,11 @@ pub enum Outcome {
 }
 
 impl Tracks {
-    pub fn new(
-        game: Game,
-        soundfont: PathBuf,
-        gain: f64,
-        replacements: Option<PathBuf>,
-        cache: Option<PathBuf>,
-    ) -> Tracks {
+    pub fn new(game: Game, soundfont: PathBuf, gain: f64, cache: Option<PathBuf>) -> Tracks {
         Tracks {
             game,
             soundfont,
             gain,
-            replacements,
             cache,
             own: OnceLock::new(),
             fluidsynth: OnceLock::new(),
@@ -548,9 +524,8 @@ impl Tracks {
         ]))
     }
 
-    /// The same, for a track that comes from an audio file: a replacement,
-    /// or a song that in the game is a recording. The peak does not go in:
-    /// its level is not touched.
+    /// The same, for a song that in the game is a recording. The peak does
+    /// not go in: its level is not touched.
     pub fn audio_key(&self, audio: &Path, at: At) -> Result<String> {
         let own = self.once(&self.own, own_version)?;
         let decoder = self.once(&self.ffmpeg, || {
@@ -599,19 +574,15 @@ impl Tracks {
         let Wanted { name, number, at } = wanted;
         let At { tempo, balance } = *at;
         let out_path = PathBuf::from(format!("{base}-{number}.pcm"));
-        let mut audio = replacement(self.replacements.as_deref(), name);
-        let mut midi = None;
-        if audio.is_none() {
-            let source = self
-                .game
-                .track_source(name)
-                .ok_or_else(|| Bad::new(format!("cannot find the music for {name}")))?;
-            if source.to_string_lossy().to_lowercase().ends_with(".mid") {
-                midi = Some(source);
-            } else {
-                audio = Some(followed_link(&source).unwrap_or(source));
-            }
-        }
+        let source = self
+            .game
+            .track_source(name)
+            .ok_or_else(|| Bad::new(format!("cannot find the music for {name}")))?;
+        let (audio, midi) = if source.to_string_lossy().to_lowercase().ends_with(".mid") {
+            (None, Some(source))
+        } else {
+            (Some(followed_link(&source).unwrap_or(source)), None)
+        };
         let key = match (&audio, &midi) {
             (Some(a), _) => self.audio_key(a, *at)?,
             (None, Some(m)) => self.midi_key(m, *at)?,
@@ -1045,7 +1016,7 @@ mod tests {
 
     /// Two worktrees that share the cache build the same track once: the
     /// second one finds the first one's `.pcm` in the cache and links it,
-    /// instead of rendering it again. With a replacement, which ffmpeg
+    /// instead of rendering it again. With a recording, which ffmpeg
     /// decodes, so that it does not need a SoundFont.
     #[test]
     fn a_track_another_build_made_comes_from_the_cache() {
@@ -1056,10 +1027,10 @@ mod tests {
         let root =
             std::env::temp_dir().join(format!("rm2k-snes-audio-shared-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        for dir in ["game", "replacements", "one", "two"] {
+        for dir in ["game/Music", "one", "two"] {
             std::fs::create_dir_all(root.join(dir)).unwrap();
         }
-        std::fs::write(root.join("replacements").join("Song.wav"), wav(4410)).unwrap();
+        std::fs::write(root.join("game/Music/Song.wav"), wav(4410)).unwrap();
         // Each one a `Tracks` of its own, as two processes would be.
         let tracks = || {
             Tracks::new(
@@ -1070,7 +1041,6 @@ mod tests {
                 },
                 root.join("none.sf2"),
                 GAIN,
-                Some(root.join("replacements")),
                 Some(root.join("cache")),
             )
         };
@@ -1203,7 +1173,7 @@ mod tests {
         let root =
             std::env::temp_dir().join(format!("rm2k-snes-audio-level-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("replacements")).unwrap();
+        std::fs::create_dir_all(root.join("game/Music")).unwrap();
         // A second of a 441 Hz sine with its peak at 1000.
         let sine: Vec<i16> = (0..44100)
             .map(|n| ((n as f64 * std::f64::consts::TAU / 100.0).sin() * 1000.0).round() as i16)
@@ -1228,8 +1198,8 @@ mod tests {
             out.extend(sine.iter().flat_map(|v| v.to_le_bytes()));
             out
         };
-        std::fs::write(root.join("replacements/Stereo.wav"), stereo).unwrap();
-        std::fs::write(root.join("replacements/Mono.wav"), mono).unwrap();
+        std::fs::write(root.join("game/Music/Stereo.wav"), stereo).unwrap();
+        std::fs::write(root.join("game/Music/Mono.wav"), mono).unwrap();
         let tracks = Tracks::new(
             Game {
                 game_dir: root.join("game"),
@@ -1238,7 +1208,6 @@ mod tests {
             },
             root.join("none.sf2"),
             GAIN,
-            Some(root.join("replacements")),
             None,
         );
         let base = root.join("rom").display().to_string();

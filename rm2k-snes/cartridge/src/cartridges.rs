@@ -39,7 +39,7 @@ pub use rm2k_project::environment::{Profile, RELEASE};
 
 /// What the converter needs from the machine, which it receives as flags,
 /// as its binary did until 2026-11-25; and what the builder adds: where the
-/// test cartridges go, and the replacements for the MSU-1 tracks.
+/// test cartridges go.
 pub const TO_CONVERTER: &[&str] = &["game_dir", "rtp_dir", "soundfont", "cache"];
 pub const FROM_ENVIRONMENT: &[&str] = &[
     "game_dir",
@@ -47,7 +47,6 @@ pub const FROM_ENVIRONMENT: &[&str] = &[
     "soundfont",
     "cache",
     "test_cartridges",
-    "replacements",
 ];
 
 /// The variables the converter reads by itself, which no flag carries: they
@@ -1339,13 +1338,12 @@ impl Cartridges {
             .soundfont()
             .map_err(|e| failed(e.to_string()))?
             .to_path_buf();
-        let replacements = e.msu_replacements().map(Path::to_path_buf);
         let cache_dir = if cache::disabled() {
             None
         } else {
             Some(e.cache(&self.project).map_err(|e| failed(e.to_string()))?)
         };
-        let tracks = Tracks::new(game, soundfont, GAIN, replacements, cache_dir);
+        let tracks = Tracks::new(game, soundfont, GAIN, cache_dir);
         // The tracks it makes, as they come; not the ones already there.
         let (made, already) = tracks
             .build(&self.rom_of(RELEASE)?, false, &mut |line| {
