@@ -1488,7 +1488,9 @@ put:
 ; palettes —or into the layer's own, when they keep the text—, in CGRAM and
 ; in `cgram_shadow`: a coloured letter over the layer takes it there as it
 ; does in the window's palette. From the vblank that writes it into the
-; window's, `msg_pace_vblank`. Keeps nothing; A8 in and out.
+; window's, `msg_pace_vblank`. Only into the copies when there are some: the
+; layer's own palettes, right over them, draw the whole map with a colour of
+; the layer's in that entry. Keeps nothing; A8 in and out.
 .proc layer_ink
 .a8
 .i16
@@ -1514,11 +1516,19 @@ put:
     ldx map_ofs
     lda f:map_table + M_ABOVE_FIRST, x
     and #$00FF
+    sta f:LAYER_COL             ; the copies end where the layer's own start
     sec
     sbc f:LAYER_T
+    cmp f:LAYER_COL
+    bne copies
+    pha
+    lda #128                    ; and those, up to the sprites'
+    sta f:LAYER_COL
+    pla
+copies:
     clc
     adc #TEXT_INK_ENTRY
-    tax                         ; the first copy's ink entry
+    tax                         ; the first one's ink entry
 each:
     txa
     sep #$20
@@ -1541,7 +1551,7 @@ each:
     clc
     adc #16                     ; a palette's entries
     tax
-    cpx #128                    ; up to the sprites'
+    cmp f:LAYER_COL
     bcc each
     sep #$20
 .a8

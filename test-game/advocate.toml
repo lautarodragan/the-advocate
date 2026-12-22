@@ -175,15 +175,32 @@ cases = []
 # and that changes no System. It is the other side of what `release`
 # assembles on its content —`TEXT_INK_ENTRY` 0 and not the ink's entry,
 # `WINDOW_SYSTEMS` 1 and not 2—, and the one where a box without its window
-# over the layer above carries the layer —`layer_text_on`—, which a
-# cartridge whose boxes type a colour does not: the letters' colours would
-# not fit the layer's palettes (`layer_text.rs` in rm2k-snes-mapdata). So
+# over the layer above carries the layer —`layer_text_on`— without being
+# asked to, which a cartridge whose boxes type a colour does not: its
+# project has to ask (`layer_text.rs` in rm2k-snes-mapdata). So
 # `tests/test_message_layer_above.py` runs here. It starts where the guide
 # lands in the reading room.
 [cartridges.no-ink]
 start_map = 21
 maps = [21]
 flags = ["--no-title"]
+cases = []
+
+# The orchard and the bazaar, maps 740 and 741: boxes without their window
+# whose texts change colour, over the layer above, in a game that asks for
+# the layer under them —`--layer-under-coloured-text`, what `[graphics]
+# layer_under_coloured_text` turns on for a whole game—. The orchard's
+# palettes have room for the text's, so its crowns stay under the letters
+# too; the bazaar's roofs and arches take too many, and there the layer
+# stays beside the letters alone. A flag and not the project's key, and a
+# cartridge apart, because `lint` carries every feature at once and the
+# layer's code beside an ink's does not fit in its banks: this is also where
+# the root's `just lint` sees that code. The orchard is where it boots. See
+# `tests/test_coloured_text_over_the_layer.py`.
+[cartridges.coloured-over-layer]
+start_map = 740
+maps = [740, 741]
+flags = ["--no-title", "--layer-under-coloured-text"]
 cases = []
 
 # The reading room, map 21, and the outfitter's, drawn with `Dusk` from the start
