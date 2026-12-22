@@ -606,3 +606,48 @@ fn a_title_with_no_background_palette_leaves_the_map_without_it() {
     assert!(said[0].contains("leaves it no palette"), "{said:?}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// An event drawn with a tile stays a 32x32 object on a map where nothing
+/// runs short, and the log says so; two rows of eight, whose lines would take
+/// all sixteen, go as 8x8 ones: see `convert` in `map.rs`. The first tile
+/// is a sliver off the left edge.
+#[test]
+fn tile_events_go_small_only_where_a_line_would_run_out() {
+    let dir = scratch("small-tiles");
+    let gate = |events: usize| -> Value {
+        (0..events)
+            .map(|k| {
+                json!({"id": k + 1, "x": k % 8, "y": 1 + k / 8,
+                       "pages": [page("", 5, 1, 0)]})
+            })
+            .collect()
+    };
+    let said = |map: &Value| -> Vec<String> {
+        notes(map)
+            .iter()
+            .filter(|n| n.contains("drawn with a tile"))
+            .map(|n| n.to_string())
+            .collect()
+    };
+    let (dump, pictures) = game(&dir, gate(3));
+    let (map, ..) = convert(&dir, &dump, &pictures, json!({}));
+    assert_eq!(map["sprite"].get("tiled"), None, "{:?}", map["sprite"]);
+    assert_eq!(
+        said(&map),
+        [
+            "  map 7: its 3 event(s) drawn with a tile stay 32x32 objects: a line takes 15 \
+          slivers at most with the hero, and nobody waits for a slot"
+        ]
+    );
+    let (dump, pictures) = game(&dir, gate(16));
+    let (map, ..) = convert(&dir, &dump, &pictures, json!({}));
+    let tiled = map["sprite"]["tiled"]["events"].as_array().unwrap();
+    assert_eq!(tiled.len(), 16);
+    let said = said(&map);
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(
+        said[1].contains("go as 8x8 objects: as 32x32 ones a line would take"),
+        "{said:?}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
