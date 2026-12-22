@@ -195,7 +195,9 @@ static VERSIONS: Mutex<BTreeMap<(PathBuf, Reads), String>> = Mutex::new(BTreeMap
 /// What goes into a key in place of a path: its content, so two checkouts
 /// with the same dump give the same key. A directory the cache itself made
 /// —a game unpacked from its `.zip`, the game with the dump's images— is
-/// already named by its content, so its name is enough.
+/// already named by its content, so its name is enough. **But a file in one
+/// goes by its own**: the directory's name changes with any image or song of
+/// the game, and until 2026-12-22 one picture edited drew all of them again.
 fn version(path: &Path, reads: Reads, cache_dir: &Path) -> Result<String> {
     let mut versions = VERSIONS.lock().unwrap_or_else(|e| e.into_inner());
     let memo = (path.to_path_buf(), reads);
@@ -205,10 +207,10 @@ fn version(path: &Path, reads: Reads, cache_dir: &Path) -> Result<String> {
     let made_by_the_cache = ["zip", "game"]
         .iter()
         .find_map(|c| path.strip_prefix(cache_dir.join(c)).ok().map(|r| (c, r)));
-    let v = if let Some((category, name)) = made_by_the_cache {
-        format!("cache {category}/{}", name.display())
-    } else if !path.is_dir() {
+    let v = if !path.is_dir() {
         format!("file {}", cache::version_of(Path::new("/"), &[path])?)
+    } else if let Some((category, name)) = made_by_the_cache {
+        format!("cache {category}/{}", name.display())
     } else if reads == Reads::Resources {
         format!("resources {}", resources_version(path)?)
     } else {
@@ -511,6 +513,24 @@ mod tests {
             version(&unpacked, Reads::Everything, &root).unwrap(),
             "cache zip/game-0123456789abcdef"
         );
+    }
+
+    /// A file in a directory the cache made goes by what it holds: another
+    /// image of the game edited gives the directory another name, and has to
+    /// leave this one's answers where they were.
+    #[test]
+    fn a_file_the_cache_unpacked_goes_by_its_content() {
+        let root = scratch("unpacked");
+        let version_in = |directory: &str, held: &str| {
+            let folder = root.join("game").join(directory).join("Picture");
+            std::fs::create_dir_all(&folder).unwrap();
+            let file = folder.join("Sign.png");
+            std::fs::write(&file, held).unwrap();
+            version(&file, Reads::Everything, &root).unwrap()
+        };
+        let sign = version_in("game-0123456789abcdef", "a sign");
+        assert_eq!(sign, version_in("game-fedcba9876543210", "a sign"));
+        assert_ne!(sign, version_in("game-0011223344556677", "another sign"));
     }
 
     /// A folder searched has files no lookup opens —a game's saves, its
