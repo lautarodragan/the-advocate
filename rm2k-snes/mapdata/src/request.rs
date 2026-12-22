@@ -196,6 +196,12 @@ pub struct Shade {
 }
 
 impl Map {
+    /// Whether its ground goes at 4 bits with nothing in BG3: in mode 1,
+    /// for being too big for VRAM at 8. See `four_bits` in Wally's `map.rs`.
+    pub fn ground_at_four_bits(&self) -> bool {
+        self.bpp == 4 && self.panorama.is_none() && self.shade.is_none()
+    }
+
     /// What lives in WRAM behind its grid before the bytecode: the block
     /// table, the passability and the shades' cells. See
     /// [`crate::materials::map_ram`].

@@ -245,6 +245,7 @@ pub fn convert(
         above_lost: 0,
         in_front: None,
         alike: Vec::new(),
+        seen_loss: None,
         extras_left: None,
         dropped: Vec::new(),
         unseen: false,

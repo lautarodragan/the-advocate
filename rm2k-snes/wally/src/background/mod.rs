@@ -66,6 +66,7 @@ type Reduction = (
     usize,
     usize,
     Option<adeleine::Color>,
+    bool,
 );
 
 thread_local! {
@@ -89,7 +90,19 @@ pub(crate) fn reduce_colors(
     limit: usize,
     per_palette: usize,
 ) -> adeleine::Result<adeleine::Reduced> {
-    reduce_colors_over(counts, tiles, limit, per_palette, None)
+    reduce_remembered(counts, tiles, limit, per_palette, None, false)
+}
+
+/// [`reduce_colors`] with distances in CIE Lab, for a map's ground at 4
+/// bits with no panorama: see `mode1::ground`. The other grounds in mode 1
+/// keep the luma distance they always had.
+pub(crate) fn reduce_colors_in_lab(
+    counts: &[(adeleine::Color, u64)],
+    tiles: &[adeleine::Colors],
+    limit: usize,
+    per_palette: usize,
+) -> adeleine::Result<adeleine::Reduced> {
+    reduce_remembered(counts, tiles, limit, per_palette, None, true)
 }
 
 /// [`reduce_colors`] for tiles that all show the colour `beneath` where they
@@ -109,12 +122,26 @@ pub(crate) fn reduce_colors_over(
     per_palette: usize,
     beneath: Option<adeleine::Color>,
 ) -> adeleine::Result<adeleine::Reduced> {
+    let in_lab = beneath.is_some();
+    reduce_remembered(counts, tiles, limit, per_palette, beneath, in_lab)
+}
+
+/// The two above, by which distance.
+fn reduce_remembered(
+    counts: &[(adeleine::Color, u64)],
+    tiles: &[adeleine::Colors],
+    limit: usize,
+    per_palette: usize,
+    beneath: Option<adeleine::Color>,
+    in_lab: bool,
+) -> adeleine::Result<adeleine::Reduced> {
     let known = REDUCED.with_borrow(|memo| {
         memo.iter()
-            .find(|((c, t, l, p, b), _)| {
+            .find(|((c, t, l, p, b, lab), _)| {
                 *l == limit
                     && *p == per_palette
                     && *b == beneath
+                    && *lab == in_lab
                     && c.as_slice() == counts
                     && t.as_slice() == tiles
             })
@@ -128,13 +155,21 @@ pub(crate) fn reduce_colors_over(
         tiles,
         limit,
         per_palette,
-        match beneath {
-            Some(_) => adeleine::lab_distance,
-            None => adeleine::luma_distance,
+        if in_lab {
+            adeleine::lab_distance
+        } else {
+            adeleine::luma_distance
         },
         beneath,
     )?;
-    let key = (counts.to_vec(), tiles.to_vec(), limit, per_palette, beneath);
+    let key = (
+        counts.to_vec(),
+        tiles.to_vec(),
+        limit,
+        per_palette,
+        beneath,
+        in_lab,
+    );
     REDUCED.with_borrow_mut(|memo| memo.push((key, reduced.clone())));
     Ok(reduced)
 }

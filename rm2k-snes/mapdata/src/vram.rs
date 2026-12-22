@@ -690,10 +690,40 @@ pub const LAYOUT_SHADE_SPRITE: Layout = Layout {
     }),
 };
 
+/// A map whose ground goes at 4 bits with nothing in BG3 —`four_bits` in
+/// Wally's `map.rs`— gets the same six as any other, whose background is
+/// counted in 64-byte units, and this one after them: as many sprites as the
+/// OAM names **and** 256 upper tiles, which leaves a ground of 704 4-bit
+/// tiles. At 8 bits those are 352, too few for the maps that ask for both:
+/// Unterwegs in Düsterburg's inn draws 40 events and 170 upper tiles. Not a
+/// word is left over. Only a ground at 4 bits gets it: see [`ground4_layout`].
+///
+/// ```text
+///   sprites     $0000  16 KB  512 4bpp tiles      OBJ base at 0
+///   tiles       $2000  22 KB  704 4bpp tiles
+///   window_map  $4C00   2 KB
+///   above       $5000   8 KB  256 tiles           <- the BG2 base
+///   window      $6000   8 KB  256 tiles           <- indices 256..511
+///   map         $7000   4 KB
+///   (the upper tilemap at $7800)
+/// ```
+pub const LAYOUT_GROUND4: Layout = Layout {
+    name: "WINDOW_GROUND4",
+    sprites: piece(0x0000, 512),
+    map: piece(0x7000, 1),
+    tiles: piece(0x2000, 352),
+    above: piece(0x5000, 256),
+    window: piece(0x6000, 256),
+    window_map: piece(0x4C00, 1),
+    panorama: None,
+    veil: None,
+    shade: None,
+};
+
 /// In the order `vram_layout` tries them, and then the panorama's, which
 /// it never gives: a map gets one of those only by showing its panorama,
 /// and the first of its mode it fits in —[`panorama_layout`]—.
-pub const LAYOUTS: [Layout; 16] = [
+pub const LAYOUTS: [Layout; 17] = [
     LAYOUT_WINDOW,
     LAYOUT_WINDOW_BG,
     LAYOUT_WINDOW_SPRITE,
@@ -710,7 +740,17 @@ pub const LAYOUTS: [Layout; 16] = [
     LAYOUT_PANORAMA_MODE1_VEIL,
     LAYOUT_SHADE,
     LAYOUT_SHADE_SPRITE,
+    LAYOUT_GROUND4,
 ];
+
+/// The layouts for a map with nothing on a third layer nor a panorama in
+/// BG2, in the order they are tried: the six, and with its ground at
+/// `four_bits`, [`LAYOUT_GROUND4`] after them.
+pub fn plain_layouts(four_bits: bool) -> impl Iterator<Item = &'static Layout> {
+    LAYOUTS.iter().filter(move |l| {
+        l.panorama.is_none() && l.shade.is_none() && (four_bits || l.name != LAYOUT_GROUND4.name)
+    })
+}
 
 /// The layouts for a map with shades, in the order they are tried.
 pub fn shade_layouts() -> impl Iterator<Item = &'static Layout> {
@@ -823,9 +863,23 @@ pub const WINDOW_BASES: [u32; 2] = [
 /// Which VRAM layout a map gets, according to what it spends: the first
 /// one where the three numbers fit.
 pub fn vram_layout(tiles: u32, sprites: u32, above: u32) -> Result<&'static Layout> {
-    LAYOUTS
-        .iter()
-        .filter(|l| l.panorama.is_none() && l.shade.is_none())
+    plain_layout(false, tiles, sprites, above)
+}
+
+/// [`vram_layout`] for a map whose ground goes at 4 bits, `units` of 64
+/// bytes.
+pub fn ground4_layout(units: u32, sprites: u32, above: u32) -> Result<&'static Layout> {
+    plain_layout(true, units, sprites, above)
+}
+
+/// The first of [`plain_layouts`] where the three numbers fit.
+pub fn plain_layout(
+    four_bits: bool,
+    tiles: u32,
+    sprites: u32,
+    above: u32,
+) -> Result<&'static Layout> {
+    plain_layouts(four_bits)
         .find(|l| tiles <= l.tiles.count && sprites <= l.sprites.count && above <= l.above.count)
         .ok_or_else(|| {
             Bad::new(format!(
@@ -1041,9 +1095,7 @@ mod tests {
     fn each_map_takes_the_first_layout_it_fits() {
         for background in (0..545).step_by(16) {
             for sprites in (0..513).step_by(16) {
-                let fitting: Vec<&Layout> = LAYOUTS
-                    .iter()
-                    .filter(|l| l.panorama.is_none() && l.shade.is_none())
+                let fitting: Vec<&Layout> = plain_layouts(false)
                     .filter(|l| background <= l.tiles.count && sprites <= l.sprites.count)
                     .collect();
                 if let Some(first) = fitting.first() {
@@ -1074,9 +1126,20 @@ mod tests {
                 "WINDOW_PANORAMA_VEIL",
                 "WINDOW_PANORAMA_M1_VEIL",
                 "WINDOW_SHADE",
-                "WINDOW_SHADE_SPRITE"
+                "WINDOW_SHADE_SPRITE",
+                "WINDOW_GROUND4"
             ]
         );
+    }
+
+    /// A ground at 4 bits gets the first of the six it fits, as any, and
+    /// the one for it only past them; no ground at 8 gets that one.
+    #[test]
+    fn only_a_ground_at_4_bits_gets_its_layout() {
+        assert_eq!(ground4_layout(300, 300, 100).unwrap(), &LAYOUT_WINDOW);
+        assert_eq!(ground4_layout(300, 480, 200).unwrap(), &LAYOUT_GROUND4);
+        assert!(vram_layout(300, 480, 200).is_err());
+        assert!(ground4_layout(353, 480, 200).is_err());
     }
 
     /// The veil's layout holds Vampires Dawn's mountains and its peak —the
