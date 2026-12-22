@@ -32,9 +32,11 @@ use std::rc::Rc;
 /// The screens whose windows can be redrawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
-    /// The actor choice, with the pause menu's bar: their tiles go from
+    /// The actor choice, with the slot cursor: their tiles go from
     /// `TARGET_VRAM` up to their tilemap.
     Target,
+    /// The pause menu's bar and command cursor, in the same place.
+    Menu,
     /// The item and equipment screens, which share their windows.
     Items,
     /// The shop's three layouts.
@@ -89,6 +91,7 @@ impl Redrawn {
 fn layers(game: &Game, skin: &Skin, screen: Screen) -> Result<Vec<Layer>> {
     Ok(match screen {
         Screen::Target => borders::target_screens(game, skin)?,
+        Screen::Menu => borders::menu_bars_screens(skin),
         Screen::Items => vec![borders::item_layers(skin), borders::equipment_layers(skin)],
         Screen::Shop => borders::shop_layers(skin),
         Screen::Battle => crate::battle::layers(skin),
@@ -100,6 +103,7 @@ fn layers(game: &Game, skin: &Skin, screen: Screen) -> Result<Vec<Layer>> {
 fn tiles_max(screen: Screen) -> usize {
     match screen {
         Screen::Target => TARGET_TILES_MAX,
+        Screen::Menu => MENU_BARS_TILES_MAX,
         Screen::Items => ITEMS_TILES_MAX,
         Screen::Shop | Screen::Name => SHOP_TILES_MAX,
         Screen::Battle => crate::battle::BATTLE_WINDOW_TILES_MAX,

@@ -452,3 +452,71 @@ fn each_map_carries_what_it_forbids_in_its_order() {
     let table = format!(".block {n}\nmap_access:\n    .byte {}\n", want.join(", "));
     assert!(text.contains(&table), "{table}");
 }
+
+/// The pause menu's lines: what the HDMA and the offsets of the text's
+/// columns raise, followed line by line as the PPU does in mode 2. In the
+/// tilemap a member's lines go every 16 and its row takes 72; on screen
+/// every 14, none of their glyph rows is skipped, and each row starts where
+/// the tilemap's does.
+#[test]
+fn the_menu_s_lines_go_every_fourteen_and_lose_no_glyph_row() {
+    let text = rm2k_snes_mapdata::emit::emit(&emit_request("whole"), &db())
+        .unwrap()
+        .text;
+    let numbers = |label: &str| -> Vec<i64> {
+        text.split(&format!("{label}:\n"))
+            .nth(1)
+            .unwrap()
+            .lines()
+            .take_while(|l| l.trim_start().starts_with('.'))
+            .flat_map(|l| {
+                let (_, list) = l.trim_start().split_once(' ').unwrap();
+                list.split(", ")
+                    .map(|n| match n.strip_prefix('$') {
+                        Some(hex) => i64::from_str_radix(hex, 16).unwrap(),
+                        None => n.parse().unwrap(),
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    };
+    let offsets = numbers("menu_line_offsets");
+    let table = numbers("menu_line_hdma");
+    // Per line of the screen, BG3's scroll.
+    let mut scroll = Vec::new();
+    for entry in table.chunks_exact(3) {
+        scroll.extend(vec![entry[1] | entry[2] << 8; entry[0] as usize]);
+    }
+    assert_eq!((scroll.len(), table.last()), (224, Some(&0)));
+    // The offsets' rows go up at row 29, after two blank ones.
+    let word = |row: i64, col: i64| {
+        let at = (row - 29) * 32 + col;
+        usize::try_from(at).map_or(0, |at| offsets[at])
+    };
+    // The line of the tilemap that shows in column `col` of line `y`.
+    let shows = |y: usize, col: i64| -> i64 {
+        let row = scroll[y] / 8;
+        let (across, down) = (word(row, col - 1), word(row + 1, col - 1));
+        assert_eq!(across & 0x3F8 & if across >> 14 == 1 { !0 } else { 0 }, 0);
+        let base = if down & 0x4000 != 0 { down & 0x3FF } else { -1 };
+        y as i64 + 1 + base
+    };
+    const TEXT: i64 = 19;
+    const ROW: i64 = 72;
+    const STEP: i64 = 14;
+    const LINE: i64 = 16;
+    for y in 0..224 {
+        assert_eq!(shows(y, TEXT - 1), y as i64, "the face's columns moved");
+    }
+    for col in [TEXT, 31] {
+        let seen: Vec<i64> = (0..216).map(|y| shows(y, col)).collect();
+        for row in 0..3 {
+            for line in 0..4 {
+                for glyph in 2..LINE {
+                    let at = (row * ROW + line * STEP + glyph) as usize;
+                    assert_eq!(seen[at], row * ROW + line * LINE + glyph);
+                }
+            }
+        }
+    }
+}
