@@ -388,18 +388,24 @@ all:
     rtl
 .endproc
 
+; Where the face is on the screen's columns, first or last, and on the
+; window's lines: its cells, whose text area starts at the ninth pixel.
+FACE_MASK_LEFT = 8 + MSG_FACE_COL_LEFT * 8
+FACE_MASK_RIGHT = 8 + MSG_FACE_COL_RIGHT * 8 + 47
+FACE_MASK_TOP = 8 + MSG_FACE_ROW * 8
+
 ; From `msg_hdma_build`, with the window's mask set: a frame hides the
 ; objects —and BG1 on a flattened map— only where it is, its lines and its
-; columns, and not edge to edge. With a face drawn, edge to edge as ever:
-; it may be beside the frame. A8; keeps X and Y.
+; columns, and not edge to edge. With a face drawn, the rectangle of both,
+; since it may be beside the frame: a character that stands further out is
+; seen, as it is beside the portrait of Ib's that is a picture. Until
+; 2026-12-22 a face hid them edge to edge, and a door of Ib's map 60 was
+; cut at the window's first line. A8; keeps X and Y.
 .proc frame_mask
 .a8
 .i16
     lda f:MSG_PLACE
-    bpl no
-    lda f:MSG_FACE_DRAW
-    beq narrow
-no:
+    bmi narrow
     rtl
 narrow:
     phx
@@ -408,6 +414,21 @@ narrow:
     sta WH0
     lda f:message_frames + 1, x
     sta WH1
+    lda f:MSG_FACE_DRAW
+    beq columns
+    dec a
+    bne right
+    lda #FACE_MASK_LEFT
+    cmp f:message_frames + 0, x
+    bcs columns
+    sta WH0
+    bra columns
+right:
+    lda #FACE_MASK_RIGHT
+    cmp f:message_frames + 1, x
+    bcc columns
+    sta WH1
+columns:
     ; Its lines: the window's first, plus its own.
     phx
     lda f:MSG_PLACE
@@ -421,11 +442,37 @@ narrow:
 .a8
     lda f:place_rows, x
     plx
+    pha                         ; the window's first line
+    lda f:MSG_FACE_DRAW
+    beq alone
+    lda f:message_frames + 2, x ; whichever starts first
+    cmp #FACE_MASK_TOP
+    bcc starts
+    lda #FACE_MASK_TOP
+starts:
+    pha
+    lda f:message_frames + 2, x ; to whichever ends last
     clc
-    adc f:message_frames + 2, x
-    pha                         ; the lines above it, at 1,s
+    adc f:message_frames + 3, x
+    cmp #FACE_MASK_TOP + 48
+    bcs ends
+    lda #FACE_MASK_TOP + 48
+ends:
+    sec
+    sbc 1, s
+    bra both
+alone:
+    lda f:message_frames + 2, x
+    pha
     lda f:message_frames + 3, x
-    pha                         ; its own: at 1,s, and the ones above at 2,s
+both:
+    pha                         ; how many: 1,s; from which: 2,s; the window's: 3,s
+    lda 2, s
+    clc
+    adc 3, s
+    sta 3, s
+    pla
+    sta 1, s                    ; its own: at 1,s, and the ones above at 2,s
     ldx #0
     lda 2, s
     jsr clear_lines

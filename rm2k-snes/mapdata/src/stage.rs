@@ -9,7 +9,7 @@
 use crate::answer::{self, Answer, Loss};
 use crate::fail::{Bad, Result};
 use crate::materials;
-use crate::{animation, layer_text, record, request};
+use crate::{animation, face_palette, layer_text, record, request};
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -53,6 +53,7 @@ pub fn emit(data: &Path, mut request: request::Emit) -> Result<Files> {
     }
     let mut notes: Vec<String> = cut.into_iter().map(|(_, note)| note).collect();
     notes.extend(layer_text::bake_all(&mut request));
+    notes.extend(face_palette::choose_all(&mut request));
     let db = rm2k_snes_battle::db::Db::from_dump(data, true)
         .map_err(|b| Bad::new(b.message().to_string()))?;
     let emitted = crate::emit::emit(&request, &db)?;

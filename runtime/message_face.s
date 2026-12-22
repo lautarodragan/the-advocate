@@ -24,7 +24,11 @@
 ;   after the face ends on 63. Over a window with its background nothing of
 ;   the map shows on those lines, so nothing shows the swap; see "What faces
 ;   do not model" in the book for the bare window. No CGRAM beyond the
-;   window's.
+;   window's. **A cartridge with frames drawn by the game's own pictures
+;   borrows another palette on each map**, the one fewest of its pixels are
+;   drawn with, because beside such a frame the map does show: `face_palettes`,
+;   from `face_palette.rs` in rm2k-snes-mapdata. "Palette 1" is that one
+;   below.
 ; * **The face's cells say palette 1 in the tilemap** while a face is up:
 ;   `msg_face_vblank` flips the palette bits of the 36 cells, in both planes,
 ;   when the side changes, over the vblanks of the box's first lines, and
@@ -283,7 +287,19 @@ no_clear:
     beq no_set
     rep #$20
 .a16
+.ifdef face_palettes_on
+    phx
+    lda map_current
+    tax
+    lda f:face_palettes, x
+    and #7
+    xba
+    asl a
+    asl a                       ; the palette's bits of a tilemap entry
+    plx
+.else
     lda #FACE_PALETTE_BIT
+.endif
     sta f:MSG_FACE_BITS
     sep #$20
 .a8
@@ -1446,9 +1462,27 @@ row:
     sta temp                    ; the face's palette
     sep #$20
 .a8
+.ifdef face_palettes_on
+    rep #$20
+.a16
+    lda map_current
+    tax
+    lda f:face_palettes, x
+    and #7
+    asl a
+    asl a
+    asl a
+    asl a
+    inc a                       ; the palette's first colour
+    ldx #0                      ; the data, in bytes
+    ldy #0                      ; the face's colours, two bytes each
+    sep #$20
+.a8
+.else
     ldx #0                      ; the data, in bytes
     ldy #0                      ; the face's colours, two bytes each
     lda #FACE_CGADD
+.endif
     sta f:MSG_FACE_STEP
 face_each:
     lda f:MSG_FACE_STEP
@@ -1470,8 +1504,23 @@ face_each:
     cpy #30
     bcc face_each
     ; The map's back, from the shadow.
+.ifdef face_palettes_on
+    rep #$20
+.a16
+    lda f:MSG_FACE_STEP
+    and #$00FF
+    sec
+    sbc #15
+    pha
+    asl a
+    tay                         ; its place in the shadow
+    pla
+    sep #$20
+.a8
+.else
     ldy #FACE_SHADOW
     lda #FACE_CGADD
+.endif
     sta f:MSG_FACE_STEP
 map_each:
     lda f:MSG_FACE_STEP
@@ -1490,8 +1539,13 @@ map_each:
     lda f:MSG_FACE_STEP
     inc a
     sta f:MSG_FACE_STEP
+.ifdef face_palettes_on
+    and #15                     ; past the palette's last
+    bne map_each
+.else
     cpy #FACE_SHADOW + 30
     bcc map_each
+.endif
     rts
 .endproc
 

@@ -44,6 +44,12 @@
 //! whether there is one and where; a transparent window where the frame is
 //! is the frame's, and one elsewhere is bare, as it always was. See
 //! `runtime/window_system.s`.
+//!
+//! **And the portraits beside the text**, which are the same walk: a picture
+//! where a blank face keeps the text away. What is one, and what is done
+//! with it on a map that has no room for its pictures, is [`portraits`]'.
+
+pub mod portraits;
 
 use crate::fail::Result;
 use crate::game::Command;
@@ -117,6 +123,13 @@ struct State {
     /// The top of the rectangle the window takes: 0, 80 or 160.
     top: i64,
     up: BTreeMap<i32, Up>,
+    /// The face the messages have, if it is one that draws nothing.
+    blank: Option<portraits::Blank>,
+    /// Whether the face on the console is a portrait's, and not the game's
+    /// own; and whether it is not the one it should be. Only while the
+    /// portraits are being turned: see [`portraits`].
+    lent: bool,
+    owed: bool,
 }
 
 impl State {
@@ -125,6 +138,9 @@ impl State {
             bare: false,
             top: 2 * HEIGHT,
             up: BTreeMap::new(),
+            blank: None,
+            lent: false,
+            owed: false,
         }
     }
 }
@@ -152,6 +168,8 @@ pub struct FrameWindow {
 #[derive(Debug, Clone, Default)]
 pub struct Frames {
     pub windows: Vec<FrameWindow>,
+    /// The portraits, and the maps where they are faces.
+    pub portraits: portraits::Portraits,
     /// What the build's log says about it.
     pub says: Vec<String>,
 }
@@ -169,6 +187,8 @@ struct Seen {
     /// The ones that cover too little, by name: the most one covers, and
     /// where.
     small: BTreeMap<String, (i64, BTreeSet<Place>)>,
+    /// The portraits, and whether the face they stand for is the right one.
+    portraits: BTreeMap<Placed, bool>,
 }
 
 /// What the second walk notes about each command that names a picture.
@@ -195,9 +215,15 @@ struct Finder<'a> {
     game_dir: &'a Path,
     commons: BTreeMap<i32, Vec<Command>>,
     pages: Vec<(List, Vec<Command>)>,
+    /// The id of each event, by its map and its place in the map's JSON.
+    event_ids: BTreeMap<(i32, usize), i32>,
     /// What each picture draws on: its size and the box of its opaque
     /// pixels, by name and whether index 0 is transparent.
     boxes: HashMap<(String, bool), Option<(i64, i64, Box4)>>,
+    /// Whether each face of a FaceSet draws nothing, by its name and index.
+    blanks: HashMap<(String, i32), bool>,
+    /// The portraits being turned into faces: none in the walks that look.
+    turning: portraits::Turning,
 }
 
 impl Finder<'_> {
@@ -337,6 +363,10 @@ impl Finder<'_> {
                     state.bare = p(0) != 0;
                     state.top = HEIGHT * i64::from(p(1).clamp(0, 2));
                 }
+                CHANGE_FACE_GRAPHIC => {
+                    state.blank = self.blank(c);
+                    self.turning.face_changed(state);
+                }
                 SHOW_PICTURE => {
                     let before = state.up.remove(&p(0));
                     if !after_a_window(commands, i) {
@@ -344,6 +374,7 @@ impl Finder<'_> {
                             state.up.insert(p(0), up);
                         }
                     }
+                    self.turning.picture_changed(p(0), before.as_ref(), state);
                     note(self, Step::Picture { at, before, state });
                 }
                 MOVE_PICTURE => {
@@ -362,17 +393,22 @@ impl Finder<'_> {
                             state.up.insert(p(0), moved);
                         }
                     }
+                    self.turning.picture_changed(p(0), before.as_ref(), state);
                     note(self, Step::Picture { at, before, state });
                 }
                 ERASE_PICTURE => {
                     let before = state.up.remove(&p(0));
+                    self.turning.picture_changed(p(0), before.as_ref(), state);
                     note(self, Step::Picture { at, before, state });
                 }
                 SHOW_MESSAGE | SHOW_CHOICE | INPUT_NUMBER => {
                     note(self, Step::Message { place, state });
                 }
                 // RM2k erases the pictures on a map change.
-                TELEPORT | RECALL_TO_LOCATION => state.up.clear(),
+                TELEPORT | RECALL_TO_LOCATION => {
+                    state.up.clear();
+                    state.owed = state.lent;
+                }
                 CALL_EVENT if p(0) == 0 && depth < DEPTH => {
                     let Some(body) = commons.get(&p(1)) else {
                         continue;
@@ -380,22 +416,29 @@ impl Finder<'_> {
                     let call = (p(1), state.clone());
                     if let Some(left) = followed.get(&call) {
                         *state = left.clone();
-                        continue;
+                    } else {
+                        let called = List::Common(p(1));
+                        self.list(
+                            called,
+                            body,
+                            commons,
+                            state,
+                            followed,
+                            place,
+                            note,
+                            depth + 1,
+                        );
+                        followed.insert(call, state.clone());
                     }
-                    let called = List::Common(p(1));
-                    self.list(
-                        called,
-                        body,
-                        commons,
-                        state,
-                        followed,
-                        place,
-                        note,
-                        depth + 1,
-                    );
-                    followed.insert(call, state.clone());
                 }
                 _ => {}
+            }
+            // The page itself is what is written over, and not the bodies it
+            // calls, which other maps call too: what one of those leaves
+            // owed is paid after the call.
+            if depth == 0 && std::mem::take(&mut state.owed) {
+                let face = self.turning.face_now(state);
+                note(self, Step::Face { at, face });
             }
         }
     }
@@ -423,6 +466,10 @@ impl Finder<'_> {
                         if let Some(why) = up.never {
                             seen.refused.entry(placed.clone()).or_insert(why);
                         }
+                    }
+                    Some(_) if finder.beside_the_text(up, state) => {
+                        let right = state.blank.as_ref().is_some_and(|b| b.right);
+                        seen.portraits.insert(placed.clone(), right);
                     }
                     Some(n) => {
                         let small = seen.small.entry(placed.name.clone()).or_default();
@@ -475,6 +522,7 @@ impl Finder<'_> {
                     }
                 }
             }
+            Step::Face { .. } => {}
         });
         out
     }
@@ -492,6 +540,12 @@ enum Step<'s> {
         at: (List, usize),
         before: Option<Up>,
         state: &'s State,
+    },
+    /// The face the messages should have after a page's command, which is not
+    /// the one they have: see [`portraits`].
+    Face {
+        at: (List, usize),
+        face: portraits::Face,
     },
 }
 
@@ -547,12 +601,15 @@ fn commands_of(list: &Value) -> Result<Vec<Command>> {
 
 /// The frames of the game in the dump at `dump`, and the dump to read it
 /// from: one of its own below `into`, with the commands rewritten, or `dump`
-/// itself if it has none. `left_out` is `[graphics] not_message_frames`.
+/// itself if it has nothing to write. `left_out` is `[graphics]
+/// not_message_frames`, and `as_faces` the maps whose portraits are faces:
+/// none until the conversion has asked which of them do not fit.
 pub fn find(
     dump: &Path,
     game_dir: &Path,
     cropped: &Cropped,
     left_out: &[String],
+    as_faces: &BTreeSet<i32>,
     into: &Path,
 ) -> Result<(PathBuf, Frames)> {
     let game = Dump::open(dump)?;
@@ -563,6 +620,7 @@ pub fn find(
         commons.insert(id, commands_of(&c["event_commands"])?);
     }
     let mut pages = Vec::new();
+    let mut event_ids = BTreeMap::new();
     for path in game.map_files()? {
         let stem = path.file_stem().map(|s| s.to_string_lossy().to_string());
         let id = stem.as_deref().and_then(|s| s.strip_prefix("Map"));
@@ -571,6 +629,7 @@ pub fn find(
         };
         let map = game.map_json(id as u32)?;
         for (e, event) in map["events"].as_array().into_iter().flatten().enumerate() {
+            event_ids.insert((id, e), event["id"].as_i64().unwrap_or(0) as i32);
             for (p, page) in event["pages"].as_array().into_iter().flatten().enumerate() {
                 pages.push((List::Page(id, e, p), commands_of(&page["event_commands"])?));
             }
@@ -580,7 +639,10 @@ pub fn find(
         game_dir,
         commons,
         pages,
+        event_ids,
         boxes: HashMap::new(),
+        blanks: HashMap::new(),
+        turning: Default::default(),
     };
     let mut seen = finder.look();
     for placed in seen.frames.keys() {
@@ -684,6 +746,7 @@ pub fn find(
         .small
         .iter()
         .filter(|(name, _)| !taken.contains(name.as_str()))
+        .filter(|(name, _)| !seen.portraits.keys().any(|p| p.name == **name))
         .collect();
     if !small.is_empty() {
         let each: Vec<String> = small
@@ -699,12 +762,15 @@ pub fn find(
             each.join(", ")
         ));
     }
-    if out.windows.is_empty() {
+    out.portraits = finder.portraits(&seen.portraits, as_faces);
+    out.says.extend(out.portraits.says());
+    if out.windows.is_empty() && out.portraits.as_faces.is_empty() {
         return Ok((dump.to_path_buf(), out));
     }
 
-    let (edits, elsewhere) = finder.edits(&frames, &seen.by, &reached, &named);
+    let (mut edits, elsewhere) = finder.edits(&frames, &seen.by, &reached, &named);
     out.says.extend(elsewhere);
+    finder.turn(&seen.portraits, as_faces, &mut edits);
     let mut maps: BTreeMap<i32, Value> = BTreeMap::new();
     for (list, commands) in edits {
         match list {
@@ -732,12 +798,13 @@ pub fn find(
     Ok((target, out))
 }
 
-/// What a list's command is turned into: what goes before it and what goes
-/// in its place, if it does not stay.
+/// What a list's command is turned into: what goes before it, what goes in
+/// its place, if it does not stay, and what goes after it.
 #[derive(Debug, Default, Clone)]
 struct Edit {
     before: Option<Value>,
     instead: Option<Value>,
+    after: Option<Value>,
 }
 
 impl Finder<'_> {
@@ -828,8 +895,8 @@ impl Finder<'_> {
                     json!({"code": "Comment", "indent": c.indent, "string": "", "parameters": []});
                 let edit = match c.code {
                     SHOW_PICTURE if is_frame.contains(&(*list, i)) => Edit {
-                        before: None,
                         instead: Some(if to.is_empty() { nothing } else { next }),
+                        ..Edit::default()
                     },
                     // Another picture where a frame may be up.
                     SHOW_PICTURE if at.frame => {
@@ -841,25 +908,18 @@ impl Finder<'_> {
                         continue;
                     }
                     ERASE_PICTURE if only_frames => Edit {
-                        before: None,
                         instead: Some(next),
+                        ..Edit::default()
                     },
                     ERASE_PICTURE if at.frame || !at.other => Edit {
                         before: Some(next),
-                        instead: None,
+                        ..Edit::default()
                     },
                     // A fade, in or out: the time it made the page wait.
-                    MOVE_PICTURE if only_frames || (at.frame && !at.other) => {
-                        let p = |k: usize| c.parameters.get(k).copied().unwrap_or(0);
-                        Edit {
-                            before: None,
-                            instead: Some(if p(15) != 0 && p(14) > 0 {
-                                json!({"code": "Wait", "indent": c.indent, "string": "", "parameters": [p(14)]})
-                            } else {
-                                nothing
-                            }),
-                        }
-                    }
+                    MOVE_PICTURE if only_frames || (at.frame && !at.other) => Edit {
+                        instead: Some(time_of(c)),
+                        ..Edit::default()
+                    },
                     _ => continue,
                 };
                 out.entry(*list).or_default().insert(i, edit);
@@ -875,6 +935,17 @@ impl Finder<'_> {
             })
             .collect();
         (out, says)
+    }
+}
+
+/// What is left of a `MovePicture` with no picture to move: the wait it
+/// made, or nothing.
+fn time_of(c: &Command) -> Value {
+    let p = |k: usize| c.parameters.get(k).copied().unwrap_or(0);
+    if p(15) != 0 && p(14) > 0 {
+        json!({"code": "Wait", "indent": c.indent, "string": "", "parameters": [p(14)]})
+    } else {
+        json!({"code": "Comment", "indent": c.indent, "string": "", "parameters": []})
     }
 }
 
@@ -895,6 +966,7 @@ fn rewrite(list: &mut Value, edits: &BTreeMap<usize, Edit>) {
         let edit = edits.get(&i).cloned().unwrap_or_default();
         out.extend(edit.before);
         out.push(edit.instead.unwrap_or(c));
+        out.extend(edit.after);
     }
     *commands = out;
 }

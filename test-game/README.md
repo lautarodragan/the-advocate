@@ -569,6 +569,10 @@ cannot be done or would take absurdly long, which it says on that line.
                         with the frame down, and the frame again; a frame
                         over its fill at the middle; one over a big picture;
                         and a box too small to be one, which stays a picture
+    test_message_portraits.py
+                        a speaker's portrait beside those messages: a picture
+                        in the footlights, and the message's face in the full
+                        house, whose crowd leaves it no palette
     test_variable_in_text.py
                         `\V[n]` in a box and in a choice against the number
                         written, and `\\` drawn

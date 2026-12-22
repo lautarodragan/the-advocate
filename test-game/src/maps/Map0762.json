@@ -1,0 +1,255 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Prompter",
+      "x": 10,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "CallEvent", "parameters": [0, 570, 0]},
+            {"code": "ShowPicture", "string": "SpeakerAda", "parameters": [11, 0, 40, 200, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0]},
+            {"code": "ShowMessage", "string": ""},
+            {"code": "ShowMessage_2", "string": "I open the show."},
+            {"code": "ShowPicture", "string": "SpeakerBo", "parameters": [11, 0, 40, 200, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0]},
+            {"code": "ShowMessage", "string": ""},
+            {"code": "ShowMessage_2", "string": "And I close it."},
+            {"code": "CallEvent", "parameters": [0, 571, 0]},
+            {"code": "ShowMessage", "string": "Nobody is on stage."}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Seat 1",
+      "x": 2,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "animation_type": "fixed_graphic",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Seat 2",
+      "x": 4,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "animation_type": "fixed_graphic",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Seat 3",
+      "x": 6,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "animation_type": "fixed_graphic",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Seat 4",
+      "x": 8,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "animation_type": "fixed_graphic",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Seat 5",
+      "x": 12,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People2",
+          "character_index": 0,
+          "animation_type": "fixed_graphic",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Seat 6",
+      "x": 14,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People2",
+          "character_index": 1,
+          "animation_type": "fixed_graphic",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Seat 7",
+      "x": 16,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People2",
+          "character_index": 2,
+          "animation_type": "fixed_graphic",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Seat 8",
+      "x": 2,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People2",
+          "character_index": 3,
+          "animation_type": "fixed_graphic",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Seat 9",
+      "x": 4,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 0,
+          "animation_type": "fixed_graphic",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Seat 10",
+      "x": 6,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 1,
+          "animation_type": "fixed_graphic",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Seat 11",
+      "x": 8,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 2,
+          "animation_type": "fixed_graphic",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Seat 12",
+      "x": 12,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People3",
+          "character_index": 3,
+          "animation_type": "fixed_graphic",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Seat 13",
+      "x": 14,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Menagerie",
+          "character_index": 0,
+          "animation_type": "fixed_graphic",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "Seat 14",
+      "x": 16,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Menagerie",
+          "character_index": 1,
+          "animation_type": "fixed_graphic",
+          "move_type": "stationary",
+          "layer": "same"
+        }
+      ]
+    }
+  ]
+}
