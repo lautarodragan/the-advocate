@@ -30,6 +30,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use wally::answer;
+use wally::bands::BandColors;
 
 /// `MoveEvent`'s targets that are not an event: the hero, and "this
 /// event", the page's owner.
@@ -1896,21 +1897,8 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
     // while one shows, if it has a cache: see [`pictures::lend`].
     let mut pictures_lent = None;
     let mut lent_order = None;
-    // What a band's palette depends on: see [`pictures::band_palette`].
-    let band_colors = pictures::BandColors {
-        used: bg.used as i64,
-        budget: bg.budget as i64,
-        above_first: above.first as i64,
-        cells_top: bg
-            .tilemap
-            .iter()
-            .flatten()
-            .map(|&word| i64::from((word >> 10) & 7))
-            .filter(|&palette| palette < above.first as i64)
-            .max()
-            .map_or(0, |palette| palette + 1),
-        shades: layers.shade.is_some(),
-    };
+    // What a band's palette depends on: see [`wally::bands::band_palette`].
+    let band_colors = BandColors::answered(&layers);
     // The layout it will get, which the bands' reach depends on, as it is
     // chosen below: no map with a panorama shows a band, since BG2 is its.
     let plain_layout = || -> Result<Option<&vram::Layout>> {

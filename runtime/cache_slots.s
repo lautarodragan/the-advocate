@@ -336,6 +336,10 @@ free:
     cmp #$30
     beq done
 .endif
+.ifdef tiled_rows
+    lda npc_buf + 7, y          ; nor one drawn with a tile, whose tile byte
+    bmi done                    ; is its look: tiled_rows.s
+.endif
     ; A row whose look changes again while it still shows the kept one
     ; —noted this frame, or drawn by the last— keeps that one: it is the one
     ; on screen. If the last frame did not draw it, the row showed its own.
@@ -850,6 +854,18 @@ none:
     sta npc_buf + 12, y
     rtl
 an_object:
+    pla
+.endif
+.ifdef tiled_rows
+    ; One drawn with a tile shows the same look in every pose, and its
+    ; tile byte is that look: see tiled_rows.s.
+    pha
+    lda npc_buf + 7, y
+    bpl a_character
+    pla
+    sta npc_buf + 12, y
+    rtl
+a_character:
     pla
 .endif
     sta f:CACHE_T_POSE          ; the new pose

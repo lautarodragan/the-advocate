@@ -11,6 +11,7 @@ use crate::answer::{self, Kind};
 use crate::background::blocks::Blocks;
 use crate::background::Converted;
 use crate::baking::{self, bakeable};
+use crate::bands::{band_palette, BandColors};
 use crate::decor::{self, Decoration};
 use crate::events::{
     changes_graphic, collect_npcs, dressed_by_routes, events, follow_facing, follow_steps, Event,
@@ -24,13 +25,13 @@ use crate::sheets::Drawer;
 use crate::sprites::bank::{build_characters, pose_bank, Slot, SlotPose};
 use crate::sprites::cache::{peak, Wants, BLOCKS, CACHE_MAX, STILLS_MAX};
 use crate::sprites::character::{
-    all_poses, block_tile, character_palette, nearest, slot_block, sprite_colors, Key,
-    INITIAL_POSE, OBJ_PALETTES, OBJ_ROW, SPRITE_POSES,
+    all_poses, block_tile, character_palette, nearest, pose_tiles, sheet, slot_block,
+    sprite_colors, Key, INITIAL_POSE, OBJ_PALETTES, OBJ_ROW, SPRITE_POSES,
 };
 use crate::sprites::extras::{
     first_place, lend_pictures, map_animation, picture_of_image, rain_drops, sand_grains,
-    timer_colors, timer_digits, timer_mask, Image, BLOCK_ROW, RAIN_COLORS, RAIN_TILES,
-    TIMER_GLYPHS,
+    spare_squares, tile_looks, timer_colors, timer_digits, timer_mask, Image, BLOCK_ROW,
+    RAIN_COLORS, RAIN_TILES, TIMER_GLYPHS,
 };
 use crate::sprites::npc::{
     map_poses, map_poses_walking, pin_walkers, pose_facings, Graphic, Npc, NPC_MAX,
@@ -187,6 +188,10 @@ pub struct MapRequest {
     /// For a band BG2 only reaches in the bank's first tiles: see
     /// [`bands_reached`] and [`convert_fitting_as_asked`].
     pub pictures_first: bool,
+    /// Set by the conversion itself, never by the caller: the events drawn
+    /// with a ChipSet tile go as 8x8 objects, and not as 32x32 ones. See
+    /// [`convert`] and [`crate::tiled`].
+    pub small_tiles: bool,
     /// Whether the events that are only a drawing are painted into the
     /// background: see [`crate::decor`]. A project's choice, off unless it
     /// says so.
@@ -1493,6 +1498,9 @@ pub struct Objects {
     /// math: they are in palettes 4 to 7 and nobody opaque is. See
     /// `fit_mixed` in the split.
     pub mixed: bool,
+    /// The events drawn with a tile and their looks, if it has some: see
+    /// [`crate::tiled`].
+    pub tiled: Option<answer::Tiled>,
 }
 
 /// The cache of slots, as the console reads it: see
@@ -1571,6 +1579,11 @@ pub struct Whole {
     pub title_pictures: bool,
     /// Which of [`MapRequest::picture_over_map`] went in, if one did.
     pub over_map_pictures: Option<usize>,
+    /// The events drawn with a ChipSet tile that can go as 8x8 objects,
+    /// whether or not they do: see [`crate::tiled::select`].
+    pub tile_events: BTreeSet<usize>,
+    /// The map's width, in cells.
+    pub width: i32,
     /// The events that got a row only because a route dresses them, by
     /// RM2k id: see `dressed_by_routes`.
     pub dressed: Vec<i32>,
@@ -1619,11 +1632,62 @@ pub struct Final {
 /// two sets go together first; if that costs the map something, the small
 /// ones are settled alone, and the ones over the map are tried again only
 /// where those did not go in: neither takes out the other.
+///
+/// **Its events drawn with a ChipSet tile stay 32x32 objects unless the map
+/// needs them small** —[`crate::tiled`]—: with them as 32x32, a line can go
+/// past the slivers the PPU draws, events wait for a slot of the cache, or
+/// the map fits no layout. Elsewhere the small ones only cost: four objects
+/// a tile took Zounds' map 96, ten of them beside its switches, past a tick
+/// per frame. The log says which way each map went, and why (taro's,
+/// 2026-12-21, in the task
+/// `a-tile-event-as-four-objects-costs-zounds-map-96-its-tick-per-frame`).
 pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
     // What the last map's conversion worked out of its reach is not this
     // one's: see `Memos` in `layers`.
     stage_layers::forget();
     forget();
+    let id = request.map;
+    let mut big = convert_whole(game, request)?;
+    if big.tile_events.is_empty() {
+        return Ok(big);
+    }
+    let count = big.tile_events.len();
+    let slivers = crate::tiled::busiest_line(&big.npcs, &big.baked, &big.tile_events, big.width);
+    let waits = waiting(&big);
+    let why = if slivers > crate::tiled::LINE_SLIVERS {
+        format!(
+            "as 32x32 ones a line would take {slivers} slivers with the hero, of the {} the PPU \
+             draws",
+            crate::tiled::LINE_SLIVERS
+        )
+    } else if waits > 0 {
+        format!("as 32x32 ones {waits} events could wait for a slot of the cache")
+    } else if !request.layouts.is_empty()
+        && !fits(&big, &layouts_for(&big.layers.converted, request))
+    {
+        "as 32x32 ones the map fits no VRAM layout".to_string()
+    } else {
+        big.notes.push(note(format!(
+            "  map {id}: its {count} event(s) drawn with a tile stay 32x32 objects: a line takes \
+             {slivers} slivers at most with the hero, and nobody waits for a slot"
+        )));
+        return Ok(big);
+    };
+    let mut small = convert_whole(
+        game,
+        &MapRequest {
+            small_tiles: true,
+            ..request.clone()
+        },
+    )?;
+    small.notes.push(note(format!(
+        "  map {id}: its {count} event(s) drawn with a tile go as 8x8 objects: {why}"
+    )));
+    Ok(small)
+}
+
+/// [`convert`], with the events drawn with a tile as `request` says.
+fn convert_whole(game: &Game, request: &MapRequest) -> Result<Whole> {
     let (drawn, mut done) = convert_still(game, request)?;
     // With the still ones the map does not have, if there are some, and then
     // without them. See `MapRequest::picture_over_map`.
@@ -2019,7 +2083,54 @@ fn convert_fitting(game: &Game, request: &MapRequest) -> Result<Whole> {
 }
 
 /// [`convert_fitting`] without trying the pictures' join.
+///
+/// **A map whose background leaves its bands no palette goes without its
+/// pictures**, as when they fit no layout: which palettes the ground takes is
+/// known only now, and the emission has no words for a band without one
+/// —`band_words` in rm2k-snes-convert, which leaves the whole map out—.
+/// All of them go, those that are no band too: they are one bank of tiles,
+/// all or none, until the task `a-map-s-small-pictures-go-in-all-or-none`.
+/// Vampires Dawn's ice forest, map 399, whose trees' shades take palettes 0
+/// and 1 and its ground the rest: once its bank had room for its title,
+/// "eiswald", the map was missing from the cartridge (2026-12-21).
 fn convert_fitting_as_asked(game: &Game, request: &MapRequest) -> Result<Whole> {
+    let done = convert_as_they_fit(game, request)?;
+    let Some(asked) = &request.picture else {
+        return Ok(done);
+    };
+    let drawn = done.objects.as_ref().is_some_and(|o| o.image.0 != 0);
+    // Its own alone, or its titles alone, were asked on their own already.
+    if !drawn || done.own_pictures || done.title_pictures || bands_coloured(&done, asked) {
+        return Ok(done);
+    }
+    let without = MapRequest {
+        picture: None,
+        picture_title: None,
+        ..request.clone()
+    };
+    let mut done = convert_fitting(game, &without)?;
+    done.notes.push(lost(
+        "pictures-not-drawn",
+        vec![],
+        format!(
+            "  map {}: WARNING, the pictures {} aren't drawn here: some go as a band of BG2, \
+             and the map's background leaves it no palette",
+            request.map,
+            quoted(&asked.name)
+        ),
+    ));
+    Ok(done)
+}
+
+/// Whether `asked`, the pictures `done` was converted with, get their
+/// colours: either none is a band of BG2, or the background leaves the bands
+/// a palette. See [`crate::bands::band_palette`].
+fn bands_coloured(done: &Whole, asked: &PictureAsked) -> bool {
+    !asked.bands || band_palette(&BandColors::of(&done.layers.converted)).is_some()
+}
+
+/// [`convert_fitting_as_asked`] without looking at the bands' palette.
+fn convert_as_they_fit(game: &Game, request: &MapRequest) -> Result<Whole> {
     // The pictures of the common events' copies go in only if they cost
     // nothing: the map as it is, with them placed and fitting a layout.
     // Otherwise the map is converted with its own, as if it had no copies,
@@ -2043,6 +2154,7 @@ fn convert_fitting_as_asked(game: &Game, request: &MapRequest) -> Result<Whole> 
             kinds
         };
         if placed
+            && (request.picture.as_ref()).is_none_or(|asked| bands_coloured(&plain, asked))
             && (request.layouts.is_empty()
                 || fits(&plain, &layouts_for(&plain.layers.converted, request)))
             && losses(&plain) == losses(&done)
@@ -3984,6 +4096,8 @@ fn convert_with(
         pictures_tried: None,
         title_pictures: false,
         over_map_pictures: None,
+        tile_events: BTreeSet::new(),
+        width: raw.width,
         substitutions: substituted,
         dressed: dressed_ids,
         painted_trimmed: extra
@@ -4038,6 +4152,38 @@ fn convert_with(
         }
     }
 
+    // The events drawn with a ChipSet tile go as 8x8 objects out of their
+    // looks' tiles, past the extras, and take no slot nor pose bank: see
+    // [`crate::tiled`]. They keep their palette.
+    let baked_set: BTreeSet<usize> = baked.keys().copied().collect();
+    done.tile_events = crate::tiled::select(
+        &npcs,
+        &who,
+        &request.pages,
+        &mask_events,
+        &baked_set,
+        &split.palette_of,
+    );
+    let tiled = if request.small_tiles {
+        done.tile_events.clone()
+    } else {
+        BTreeSet::new()
+    };
+    let tiled_looks = crate::tiled::looks(&npcs, &tiled);
+    if tiled_looks.len() > crate::tiled::LOOKS_MAX {
+        done.notes.push(Note {
+            kind: Kind::Stop,
+            text: format!(
+                "map {id}: its events drawn with a tile show {} tiles, and a row names {}",
+                tiled_looks.len(),
+                crate::tiled::LOOKS_MAX
+            ),
+            stop: true,
+            ..Default::default()
+        });
+        return Ok(done);
+    }
+
     // Who changes pose, and carries their twelve to the cartridge: the
     // leader candidates with a graphic —the first leader first— and the
     // events that walk; the graphics routes change to; and the ones that
@@ -4070,7 +4216,10 @@ fn convert_with(
     animated.sort_by_key(|k| Some(k) != first.as_ref());
     for npc in &npcs {
         let key = (npc.charset.clone(), npc.index);
-        if who.movable.contains(&npc.event) && !animated.contains(&key) {
+        if who.movable.contains(&npc.event)
+            && !tiled.contains(&npc.event)
+            && !animated.contains(&key)
+        {
             animated.push(key);
         }
     }
@@ -4101,7 +4250,10 @@ fn convert_with(
     // that wait to be taken and stand still on the one after: on maps 16 and
     // 24 that one came out as a white cell of the spinning one's CharSet.
     // Last, so that the banks of the maps without one keep their numbers.
-    for npc in npcs.iter().filter(|n| who.movable.contains(&n.event)) {
+    for npc in npcs
+        .iter()
+        .filter(|n| who.movable.contains(&n.event) && !tiled.contains(&n.event))
+    {
         for key in npc.keys() {
             let opaque = sheets
                 .get(&key.0)
@@ -4147,6 +4299,7 @@ fn convert_with(
             Some(placed) => {
                 let mut taken = who.movable.clone();
                 taken.extend(who.follows.keys());
+                taken.extend(&tiled);
                 plan_sharing(&npcs, &taken, &baked, &placed)
             }
         }
@@ -4196,6 +4349,11 @@ fn convert_with(
         });
     }
     for npc in npcs.iter_mut() {
+        if tiled.contains(&npc.event) {
+            // Its looks go past the extras, and its row follows its page
+            // as a still one's does, walking or not.
+            continue;
+        }
         if who.movable.contains(&npc.event) {
             if npc.changes {
                 // Its row walks in one slot, with its own pose bank; each
@@ -4336,10 +4494,11 @@ fn convert_with(
                 .collect()
         };
         let mut stills = BTreeSet::new();
-        for npc in npcs
-            .iter()
-            .filter(|n| !who.movable.contains(&n.event) && !who.follows.contains_key(&n.event))
-        {
+        for npc in npcs.iter().filter(|n| {
+            !who.movable.contains(&n.event)
+                && !who.follows.contains_key(&n.event)
+                && !tiled.contains(&n.event)
+        }) {
             stills.extend(can_show(npc));
             // Of those twelve the cartridge carries the four facings of the
             // columns it can turn with: its pages' and the middle one, which
@@ -4370,7 +4529,7 @@ fn convert_with(
             }
             let mut events = Vec::new();
             let mut wants = Vec::new();
-            for npc in &npcs {
+            for npc in npcs.iter().filter(|n| !tiled.contains(&n.event)) {
                 // A twin animates in its leader's slot —see `moves`—: it
                 // asks the cache for that one, which whoever of them comes
                 // into view first gets, and the leader keeps up to date.
@@ -4415,6 +4574,11 @@ fn convert_with(
         let key = (s.charset.clone(), s.index);
         if !characters.contains(&key) {
             characters.push(key);
+        }
+    }
+    for key in &tiled_looks {
+        if !characters.contains(key) {
+            characters.push(key.clone());
         }
     }
     let mut seen_names = HashSet::new();
@@ -4465,6 +4629,19 @@ fn convert_with(
         return Ok(done);
     }
     let banks = pose_bank(&sheets, &animated, &bank.colors).map_err(|b| Bad::new(b.0))?;
+    // Each look's four quarters, with its palette's indices, and which of
+    // them draw something.
+    let mut look_tiles = Vec::with_capacity(tiled_looks.len());
+    let mut look_masks = Vec::with_capacity(tiled_looks.len());
+    for key in &tiled_looks {
+        let (lookup, mapping) = &bank.colors[key];
+        let pose = sheet(&sheets, &key.0)
+            .and_then(|image| pose_tiles(image, key.1, 0, lookup, mapping))
+            .map_err(|b| Bad::new(b.0))?;
+        let (tiles, mask) = crate::tiled::quarters(&pose);
+        look_tiles.push(tiles);
+        look_masks.push(mask);
+    }
     let shows = cartridge_poses(&animated, &poses, &turned, &shared_poses);
     let animated_index: HashMap<Key, usize> = animated
         .iter()
@@ -4536,6 +4713,7 @@ fn convert_with(
                 &lend_closed,
                 extras_cap,
                 mixing,
+                &look_tiles,
                 high,
             )
             .is_ok_and(|e| {
@@ -4581,6 +4759,7 @@ fn convert_with(
         image_narrow,
         picture_lent,
         animation,
+        tiled_at,
         notes: extra_notes,
     } = match extras(
         id,
@@ -4592,6 +4771,7 @@ fn convert_with(
         &lend_closed,
         extras_cap,
         mixing,
+        &look_tiles,
         high,
     ) {
         Ok(e) => e,
@@ -4739,6 +4919,25 @@ fn convert_with(
         route_gfx_colored.push((k, palette, words));
     }
     let route_gfx = route_gfx_colored;
+    let tiled = (!tiled.is_empty()).then(|| {
+        let looks: Vec<(Key, usize, usize, u8)> = tiled_looks
+            .iter()
+            .zip(&tiled_at)
+            .zip(&look_masks)
+            .map(|((key, &at), &mask)| (key.clone(), at, split.palette_of.get(key).unwrap_or(0), mask))
+            .collect();
+        done.notes.push(note(format!(
+            "  map {id}: {} events drawn with a tile go as 8x8 objects and take no slot, {} tiles of \
+             theirs from sprite tile {}",
+            tiled.len(),
+            looks.len(),
+            tiled_at.first().copied().unwrap_or(0)
+        )));
+        answer::Tiled {
+            looks,
+            events: tiled.clone(),
+        }
+    });
     done.objects = Some(Objects {
         tiles,
         palettes,
@@ -4762,6 +4961,7 @@ fn convert_with(
         shared,
         cache,
         mixed: mixing,
+        tiled,
     });
     Ok(done)
 }
@@ -4805,6 +5005,8 @@ struct Extras {
     /// them, and the entries they took: see `lend_pictures`.
     picture_lent: Option<(usize, Vec<bool>, u16)>,
     animation: Option<(usize, usize, usize)>,
+    /// The first tile of each look of the events drawn with a tile.
+    tiled_at: Vec<usize>,
     notes: Vec<Note>,
 }
 
@@ -4882,8 +5084,12 @@ fn extras(
     lend_closed: &BTreeSet<usize>,
     palette_cap: usize,
     mixing: bool,
+    looks: &[[Vec<u8>; 4]],
     high: bool,
 ) -> std::result::Result<Extras, Note> {
+    // The bank's length before them: where the looks find the blocks'
+    // spare columns, last of all.
+    let blocks = tiles.len() / 32;
     let mut notes = Vec::new();
     // On a map the colour math mixes, the timer, the rain and the sand stay
     // out of 4 to 7, which are mixed while it is on, and open no palette,
@@ -5106,6 +5312,26 @@ fn extras(
             }
         }
     }
+    // The looks of the events drawn with a tile, last: see
+    // [`crate::tiled`].
+    // Beside the blocks and the strips first, where nothing else went: see
+    // `spare_squares`. Pictures that go narrow take those columns.
+    let mut strips = Vec::new();
+    if let Some((at, _)) = timer_at.filter(|t| t.0 != 0) {
+        strips.push((at, TIMER_GLYPHS));
+    }
+    if rain.0 != 0 {
+        strips.push((rain.0, RAIN_TILES));
+    }
+    if let Some((at, ..)) = sand.filter(|s| s.0 != 0) {
+        strips.push((at, 2));
+    }
+    let spare = if image_narrow {
+        Vec::new()
+    } else {
+        spare_squares(blocks, &strips)
+    };
+    let tiled_at = tile_looks(&mut tiles, looks, &spare);
     Ok(Extras {
         tiles,
         palettes,
@@ -5116,6 +5342,7 @@ fn extras(
         image_narrow,
         picture_lent,
         animation,
+        tiled_at,
         notes,
     })
 }
@@ -5267,6 +5494,7 @@ pub fn files(done: &Whole) -> Result<Files> {
             }),
             characters: o.characters,
             mixed: o.mixed,
+            tiled: o.tiled.clone(),
             shared: o.shared.clone(),
             cache: o.cache.as_ref().map(|c| answer::Cache {
                 events: c.events.clone(),

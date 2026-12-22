@@ -230,9 +230,13 @@ dojo, a battle whose items heal nothing or turn a switch on; and the
 courtyard and the grandstand, whose ushers a Call turns around, and whose
 Photographer puts a picture over the screen and whose Challenger starts a
 battle, for them to be seen turned as soon as the map comes back: in the second
-the onlookers are more than the console has sprite slots for. And the orchard
-and the bazaar, whose signs show boxes in colours without a window over crowns
-and over roofs, in a cartridge of their own. And `nobody`, a
+the onlookers are more than the console has sprite slots for; and the wicket,
+a gate of twelve events drawn with the ChipSet's tiles, a lintel over a fence,
+that its keeper slides open for the hero to walk into: each is up to four 8x8
+objects; and the pen, two fences of such events under a heavy rain, which are
+more objects than the console has, and where a clock starts after a while. And
+the orchard and the bazaar, whose signs show boxes in colours without a window
+over crowns and over roofs, in a cartridge of their own. And `nobody`, a
 cartridge of the clearing alone that starts led by Nobody: a map where nobody is
 drawn.
 And the vigil, the mill's bare field, where a bell brings six mourners and

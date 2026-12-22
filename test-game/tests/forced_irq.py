@@ -68,10 +68,14 @@ class Forced:
         with open(rom, "rb") as f:
             data = bytearray(f.read())
         # What a long call in this stretch can name: a routine, at its own
-        # address or at its fast mirror's.
+        # address or at its fast mirror's. Never a variable, in the WRAM's
+        # banks: the code is read byte by byte, and `ldx #$005C` and the
+        # `jsr` after it read as a `jml $7E2000`, which the day a variable
+        # was put there got a stub written over them (2026-12-21).
         names = {}
         for name, value in symbols.items():
-            if "::" not in name and value >= 0x8000:
+            if "::" not in name and value >= 0x8000 \
+                    and value >> 16 not in (0x7E, 0x7F):
                 names.setdefault(value | FAST, name)
         written = {symbols[name]: name for name in stores}
         self.stubs = []             # (name, its bytes in the WRAM)

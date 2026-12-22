@@ -277,10 +277,24 @@ sees:
 past:
 .endmacro
 
-; The drops in OAM: two 8x8 objects per live drop, with priority 2, at the
-; very end —any character covers them— and until the OAM fills up. A map
-; with no room for their colors has `M_RAIN_BASE` at zero and draws no
-; rain.
+; The drops in OAM: two 8x8 objects per live drop, with priority 2, after
+; every character and until the OAM fills up: when a screen asks for more than
+; the 128, what is left out is drops, never a character. A map with no room
+; for their colors has `M_RAIN_BASE` at zero and draws no rain.
+;
+; **And yet in front of the characters**, as RM2k draws the weather over the
+; events (`Priority_Weather`): the PPU is told that the first object, the one
+; in front of all, is the first drop —its priority rotation, `OAM_FIRST`—, and
+; from the last it goes on with object 0, the characters. Writing them first in
+; the table would give the drops the room, and holding room back for the
+; characters would take knowing how many they are before drawing them. taro's,
+; 2026-12-21, in the task
+; `the-rain-is-the-first-to-go-when-a-screen-runs-out-of-objects`.
+;
+; Not while the timer, the message's arrow, the counter, a picture or a battle
+; animation is drawn, which RM2k draws over the weather and here go first in
+; the table —`OAM_FRONT`—: then the drops go behind everything, as they always
+; did until then.
 ;
 ; It does not go through `emit_object`, which for 150 objects was more than
 ; half a screen: a drop's X always stays between 0 and 255 —the ninth bit and
@@ -289,17 +303,17 @@ past:
 .proc rain_oam
 .a8
 .i16
+    lda f:WEATHER_L + 2         ; the weather first: it seldom rains
+    bne raining
+    rts
+raining:
+    sta comp_col                ; how many
     ldx map_ofs
     lda f:map_table + M_RAIN_BASE, x
     ora f:map_table + M_RAIN_BASE + 1, x
-    bne with_drops
-    rts
-with_drops:
-    lda f:WEATHER_L + 2
     bne has
     rts
 has:
-    sta comp_col                ; how many
     rep #$20
 .a16
     lda f:map_table + M_RAIN_BASE, x
@@ -351,6 +365,7 @@ rain_priority:
     ; Y is the object's place in the OAM, times four, for the whole loop;
     ; `oam_slot` gets it back at the end.
     lda oam_slot
+    sta f:RAIN_FIRST
     asl a
     asl a
     tay
@@ -424,9 +439,25 @@ ready:
     lsr a
     lsr a
     sta oam_slot
+    cmp f:RAIN_FIRST
+    beq behind                  ; not one went in
+    lda OAM_FRONT - 1           ; its byte, on top
+    and #$FF00
+    bne behind
+    lda f:RAIN_FIRST
+    asl a                       ; below 256: they are 128
+    sep #$20
+.a8
+    sta OAM_FIRST
+behind:
     sep #$20
 .a8
     rts
 .endproc
+
+.pushseg
+.segment "FARBSS"
+RAIN_FIRST: .res 2              ; the first drop's object, this frame's
+.popseg
 
 
