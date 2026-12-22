@@ -29,6 +29,7 @@
 //!   layer's colours nearest the text's go there, and inside those cells
 //!   they show as the text's: taro's rule, "the text keeps its exact
 //!   colours and the nearest entries of the layer give way" (2026-10-19).
+//!   Never onto the box's ink, which each box sets to a colour of its own.
 //!   It is a permutation of each palette, and of the pixels of the tiles
 //!   drawn with it: outside the cells with letters nothing changes.
 //! * **Which BG palettes the text's copies go in**: as many as the layer
@@ -51,22 +52,37 @@ const BLOCK_ABOVE: usize = 8;
 /// glyph's rows' and the shadow's, as the composer's tables index them.
 pub struct Text {
     pub entries: Vec<(usize, u16)>,
+    /// The one of them that is the box's ink, if its boxes type colours:
+    /// its word is each box's, so no colour of the layer is near it.
+    pub ink: Option<usize>,
 }
 
 impl Text {
     /// From the screens' answer: the window's `color`, `shadow` and `cgram`.
-    /// `None` in a cartridge whose boxes type colours: a colour's glyph rows
-    /// take other entries of the window's —its ink, its nearest—, which the
-    /// layer's palettes would not hold, so its windows keep the old look and
-    /// nothing is baked for them.
-    pub fn of(screens: &rm2k_snes_screens::answer::Answer) -> Option<Text> {
+    ///
+    /// In a cartridge whose boxes type colours, `None` unless its project
+    /// asks for the layer there —`coloured`, `[graphics]
+    /// layer_under_coloured_text`—: the runtime's side of it takes room not
+    /// every game has (taro's, 2026-12-21). And if it asks, also every entry
+    /// a colour's glyph rows can take: the box's **ink**, whose word each box
+    /// sets —the runtime writes it into the copies too, `layer_ink`—, and
+    /// the window's nearest of the colours that do not have it. Until
+    /// 2026-12-20 no such cartridge baked anything: taro saw The Longing
+    /// Ribbon's walls go on every line of text.
+    pub fn of(screens: &rm2k_snes_screens::answer::Answer, coloured: bool) -> Option<Text> {
         let window = &screens.window.system;
-        if window.ink > 0 {
+        if window.ink > 0 && !coloured {
             return None;
         }
         let cgram = &window.cgram;
         let mut indices: Vec<usize> = window.color.iter().map(|&c| c.into()).collect();
         indices.push(window.shadow.into());
+        if window.ink > 0 {
+            indices.push(window.ink.into());
+            for ink in &window.inks {
+                indices.extend(ink.inked.iter().chain(&ink.plain).map(|&c| usize::from(c)));
+            }
+        }
         indices.sort_unstable();
         indices.dedup();
         let entries = indices
@@ -74,7 +90,10 @@ impl Text {
             .filter(|&i| (1..COLORS_PER_PALETTE).contains(&i))
             .map(|i| (i, cgram.get(i).copied().unwrap_or(0)))
             .collect();
-        Some(Text { entries })
+        Some(Text {
+            entries,
+            ink: (window.ink > 0).then_some(window.ink.into()),
+        })
     }
 
     /// The indices as a bit mask, the runtime's `LAYER_TEXT_ENTRIES`.
@@ -87,6 +106,14 @@ impl Text {
 /// own palettes: no copies.
 pub const IN_PLACE: u8 = 0x80;
 
+/// And for one whose palettes have no room for the text, where the window
+/// carries the layer in the cells without letters alone: a letter goes over
+/// nothing, in the window's palette, and the rest of its line keeps the
+/// roofs and the walls. The runtime's `LAYER_TILES_ONLY`. Until 2026-12-20
+/// such a map lost the layer on the whole line: The Longing Ribbon's walls
+/// beside "You wish to enter", taro saw.
+pub const TILES_ONLY: u8 = 0x40;
+
 /// What [`bake`] did to a map.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Baked {
@@ -95,8 +122,8 @@ pub enum Baked {
     InPlace,
     /// The text's copies, under the layer's palettes; `gave` colours of
     /// the layer sit at the text's entries and show as the text's inside
-    /// the cells with letters.
-    Copies { gave: usize },
+    /// the cells with letters, `far` apart at most as [`distance`] says.
+    Copies { gave: usize, far: u32 },
     /// No room for copies: `merged` colours of the layer were merged into
     /// their nearest to leave the text's entries to the text, in the
     /// layer's own palettes.
@@ -111,15 +138,16 @@ pub fn bake_all(request: &mut Emit) -> Vec<String> {
     if !request.transparent_messages {
         return notes;
     }
-    let Some(text) = Text::of(&request.screens) else {
+    let Some(text) = Text::of(&request.screens, request.layer_under_coloured_text) else {
         return notes;
     };
     let reserved = crate::cgram::cgram_reserved(request.window_colors) as usize;
     for map in &mut request.maps {
         match bake(map, &text, reserved) {
-            Ok(Some(Baked::Copies { gave })) if gave > 0 => notes.push(format!(
+            Ok(Some(Baked::Copies { gave, far })) if gave > 0 => notes.push(format!(
                 "  map {}: under a message without its background, {gave} colour(s) of the \
-                 layer above give way to the text's inside the cells with letters",
+                 layer above give way to the text's inside the cells with letters, {far} apart \
+                 at most",
                 map.id
             )),
             Ok(Some(Baked::Merged { merged, far })) => notes.push(format!(
@@ -129,11 +157,14 @@ pub fn bake_all(request: &mut Emit) -> Vec<String> {
                 map.id
             )),
             Ok(_) => {}
-            Err(why) => notes.push(format!(
-                "  map {}: a message without its background keeps the layer above off its \
-                 letters: {why}",
-                map.id
-            )),
+            Err(why) => {
+                map.layer_text = TILES_ONLY;
+                notes.push(format!(
+                    "  map {}: a message without its background keeps the layer above beside its \
+                     letters and not under them: {why}",
+                    map.id
+                ))
+            }
         }
     }
     notes
@@ -211,7 +242,10 @@ pub fn bake(map: &mut Map, text: &Text, reserved: usize) -> Result<Option<Baked>
             }
         }
     }
-    let room = COLORS_PER_PALETTE - 1 - text.entries.len();
+    // A System whose text takes all fifteen entries leaves the layer none
+    // of its own: only copies can hold it, and merging into nothing is not
+    // an answer. Desert Nightmare's and The Way's, with their colours.
+    let room = (COLORS_PER_PALETTE - 1).saturating_sub(text.entries.len());
     let fits =
         (0..palettes).all(|p| used(map, &palette_of, p).iter().filter(|&&u| u).count() <= room);
     // The copies go right under the layer's palettes, where the background
@@ -221,6 +255,12 @@ pub fn bake(map: &mut Map, text: &Text, reserved: usize) -> Result<Option<Baked>
     let in_place = fits || !copies;
     let mut merged = 0;
     let mut farthest = 0;
+    if !fits && !copies && room == 0 {
+        return Err(format!(
+            "the text takes all of a palette's {} colours and the map has no room for copies",
+            text.entries.len()
+        ));
+    }
     if !fits && !copies {
         let plans: Vec<(Vec<usize>, usize, u32)> = (0..palettes)
             .map(|p| merge_plan(map, &palette_of, p, &weight[p], room))
@@ -248,12 +288,34 @@ pub fn bake(map: &mut Map, text: &Text, reserved: usize) -> Result<Option<Baked>
         }
         farthest = far;
     }
+    // A copy with more colours than entries off the text and on it, the ink
+    // aside, would have one on the ink, which is whatever colour each box
+    // types: The Longing Ribbon's black ceilings came out lilac under the
+    // letters (2026-12-21).
+    if !in_place && text.ink.is_some() {
+        let off_the_ink = COLORS_PER_PALETTE - 2;
+        for p in 0..palettes {
+            let colours = used(map, &palette_of, p).iter().filter(|&&u| u).count();
+            if colours > off_the_ink {
+                return Err(format!(
+                    "its layer's palette {} has {colours} colours, and in a copy one would sit \
+                     at the box's ink",
+                    first + p
+                ));
+            }
+        }
+    }
     let mut gave = 0;
     for p in 0..palettes {
         let used = used(map, &palette_of, p);
         let words = palette_words(map, p);
         let (to, n) = arrange(&used, &words, text);
         gave += n;
+        for &(i, word) in &text.entries {
+            if let Some(k) = (1..COLORS_PER_PALETTE).find(|&k| used[k] && to[k] == i) {
+                farthest = farthest.max(distance(words[k], word));
+            }
+        }
         for (t, tile) in map.above_tiles.chunks_exact_mut(TILE_BYTES).enumerate() {
             if palette_of[t] == Some(p) {
                 remap(tile, &to);
@@ -287,7 +349,10 @@ pub fn bake(map: &mut Map, text: &Text, reserved: usize) -> Result<Option<Baked>
         }))
     } else {
         map.layer_text = palettes as u8;
-        Ok(Some(Baked::Copies { gave }))
+        Ok(Some(Baked::Copies {
+            gave,
+            far: farthest,
+        }))
     }
 }
 
@@ -394,7 +459,8 @@ fn merge_plan(
 }
 
 /// Where each entry of a palette goes: off the text's slots if there is
-/// room, and otherwise the colours nearest the text's onto them. Returns
+/// room, and otherwise the colours nearest the text's onto them, the ink's
+/// aside. Returns
 /// the mapping, which leaves every unused entry where it is when it can,
 /// and how many colours landed on a text slot.
 fn arrange(used: &[bool; COLORS_PER_PALETTE], words: &[u16], text: &Text) -> (Vec<usize>, usize) {
@@ -406,7 +472,14 @@ fn arrange(used: &[bool; COLORS_PER_PALETTE], words: &[u16], text: &Text) -> (Ve
     // nearest, one at a time: those colours go to those slots.
     let mut on_text: Vec<(usize, usize)> = Vec::new();
     let mut left_colours = colours.clone();
-    let mut left_slots: Vec<(usize, u16)> = text.entries.clone();
+    // Never the ink's, whose colour each box sets: `bake` sees to it that
+    // the others are enough.
+    let mut left_slots: Vec<(usize, u16)> = text
+        .entries
+        .iter()
+        .copied()
+        .filter(|&(i, _)| Some(i) != text.ink)
+        .collect();
     for _ in 0..over {
         let mut best: Option<(u32, usize, usize)> = None;
         for (ci, &k) in left_colours.iter().enumerate() {
@@ -505,6 +578,7 @@ mod tests {
                 (11, 0x7BDE),
                 (12, 0x7FFF),
             ],
+            ink: None,
         }
     }
 
@@ -549,6 +623,22 @@ mod tests {
         let mut seen = to.clone();
         seen.sort_unstable();
         assert_eq!(seen, (0..16).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn no_colour_goes_to_the_ink() {
+        let mut used = [true; 16];
+        used[0] = false;
+        used[15] = false;
+        // Every colour of the layer the ink's own word, the nearest there is.
+        let words = [0x0C63; 16];
+        let text = Text {
+            ink: Some(2),
+            ..text()
+        };
+        let (to, n) = arrange(&used, &words, &text);
+        assert_eq!(n, 4);
+        assert_eq!(to[15], 2, "the entry nobody uses is the one left for it");
     }
 
     #[test]

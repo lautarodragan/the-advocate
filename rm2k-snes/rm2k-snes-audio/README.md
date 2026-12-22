@@ -132,8 +132,8 @@ variable they are skipped with a message.
   build` calls after building `release`: one `<rom>-N.pcm` per song of the
   cartridge and tempo the game asks for it at —`src/tempos.rs`, which also
   says when a song has many—, rendered from its MIDI with `fluidsynth` and the same
-  SoundFont, and normalized —or decoded with `ffmpeg`, from a replacement
-  or the game's own recording, at the level it was recorded—. Both programs are looked up on the PATH. A track made from
+  SoundFont, and normalized —or decoded with `ffmpeg`, from the game's
+  own recording, at the level it was recorded—. Both programs are looked up on the PATH. A track made from
   the same sources is not made again: the disk cache keeps the sha256 of
   each `.pcm` under a key that carries the MIDI, the SoundFont, both
   programs and the source of the code that writes a track —`OWN_SOURCES`

@@ -2209,6 +2209,10 @@ pub fn run(options: Options) -> Result<timings::Timings> {
         // which bakes the maps' layers above for it: see
         // `scan::transparent_messages`.
         transparent_messages: scan::transparent_messages(everything),
+        // And whether they are baked for in a cartridge whose boxes type
+        // colours too, which the project asks for.
+        layer_under_coloured_text: options.layer_under_coloured_text
+            || game.layer_under_coloured_text,
         // How many windows the game's `ShowWindow`s name, which the runtime
         // keeps a slot for each: see `scan::window_slots`.
         window_slots: scan::window_slots(everything),
