@@ -19,6 +19,10 @@
 //! `tiled_rows.s` reads the look's tiles and quarters in the map's
 //! `tiled_data`.
 //!
+//! **Only on a map that needs it**: four objects cost the CPU more than one,
+//! so where neither the lines nor the slots run short they stay 32x32. See
+//! [`crate::map::convert`], and [`busiest_line`].
+//!
 //! **Which ones** ([`select`]): every graphic of every page is a tile, drawn
 //! opaque —a translucent page's is blended against its cell, or mixed by
 //! the colour math, and keeps its object— and with a palette; nothing gives
@@ -33,7 +37,7 @@ use crate::moves::{Moves, ScannedPage};
 use crate::sprites::character::Key;
 use crate::sprites::npc::Npc;
 use crate::sprites::split::{PaletteOf, TILE_PREFIX};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How many looks the console names in a map: the row's tile byte.
 pub const LOOKS_MAX: usize = 256;
@@ -45,6 +49,54 @@ pub const LOOKS_MAX: usize = 256;
 /// bottom right: the order of a look's mask bits and of its tiles in the
 /// bank, `+0`, `+1`, `+16` and `+17`.
 pub const QUARTERS: [usize; 4] = [9, 10, 13, 14];
+
+/// The slivers —8-pixel columns of objects— the PPU draws on a line.
+pub const LINE_SLIVERS: usize = 34;
+/// Those of a 32x32 object, whatever it draws, and so the hero's.
+const OBJECT_SLIVERS: usize = 4;
+
+/// The most slivers a line with one of the `tiled` events on it takes with
+/// all of `npcs` as 32x32 objects, for some position of the camera, and the
+/// hero among them: where they stand as the map loads, on whatever page, as
+/// the cache's peak counts —[`crate::sprites::cache::peak`]—. The `baked`
+/// ones are the background's.
+///
+/// An object is as wide as two cells, half a one to each side of its own,
+/// and as high as two, its own the lower.
+pub fn busiest_line(
+    npcs: &[Npc],
+    baked: &BTreeMap<usize, (usize, i32)>,
+    tiled: &BTreeSet<usize>,
+    width: i32,
+) -> usize {
+    const SCREEN: i32 = 256 / 8;
+    let drawn: Vec<&Npc> = npcs
+        .iter()
+        .filter(|n| !baked.contains_key(&n.event))
+        .collect();
+    let rows: BTreeSet<i32> = drawn
+        .iter()
+        .filter(|n| tiled.contains(&n.event))
+        .flat_map(|n| [n.y - 1, n.y])
+        .collect();
+    let mut most = 0;
+    for row in rows {
+        let lefts: Vec<i32> = drawn
+            .iter()
+            .filter(|n| n.y == row || n.y - 1 == row)
+            .map(|n| 2 * n.x - 1)
+            .collect();
+        for camera in 0..=(2 * width - SCREEN).max(0) {
+            let slivers = lefts
+                .iter()
+                .flat_map(|&left| left..left + OBJECT_SLIVERS as i32)
+                .filter(|sliver| (camera..camera + SCREEN).contains(sliver))
+                .count();
+            most = most.max(slivers);
+        }
+    }
+    most + OBJECT_SLIVERS
+}
 
 /// Whether `name` is a tile drawn opaque: not blended against its cell nor
 /// mixed by the colour math.
@@ -224,5 +276,32 @@ mod tests {
         let (tiles, mask) = quarters(&pose);
         assert_eq!(mask, 0b1001);
         assert_eq!(tiles[3][31], 7);
+    }
+
+    /// Two rows of a gate six wide: the lines of the row between have the
+    /// twelve, at four slivers each. A gate one screen away does not count
+    /// with them, nor one painted into the map.
+    #[test]
+    fn a_line_counts_the_rows_that_reach_it_on_one_screen() {
+        let at = |event: usize, x: i32, y: i32| Npc {
+            x,
+            y,
+            ..npc(event, "tile~5", &[None])
+        };
+        let gate = |first: usize, x: i32| {
+            (0..12).map(move |k| at(first + k, x + (k % 6) as i32, 5 + (k / 6) as i32))
+        };
+        let near: Vec<Npc> = gate(0, 4).collect();
+        let tiled: BTreeSet<usize> = (0..24).collect();
+        let none = BTreeMap::new();
+        assert_eq!(busiest_line(&near, &none, &tiled, 60), 12 * 4 + 4);
+        let both: Vec<Npc> = gate(0, 4).chain(gate(12, 40)).collect();
+        assert_eq!(busiest_line(&both, &none, &tiled, 60), 12 * 4 + 4);
+        let painted = (0..6).map(|e| (e, (e, 5))).collect();
+        assert_eq!(busiest_line(&near, &painted, &tiled, 60), 6 * 4 + 4);
+        // Somebody who is no tile, on lines without one, is not looked at.
+        assert_eq!(busiest_line(&near, &none, &BTreeSet::from([0]), 60), 52);
+        let far = [at(0, 1, 1), at(1, 1, 9), at(2, 2, 9), at(3, 3, 9)];
+        assert_eq!(busiest_line(&far, &none, &BTreeSet::from([0]), 60), 8);
     }
 }

@@ -188,6 +188,10 @@ pub struct MapRequest {
     /// For a band BG2 only reaches in the bank's first tiles: see
     /// [`bands_reached`] and [`convert_fitting_as_asked`].
     pub pictures_first: bool,
+    /// Set by the conversion itself, never by the caller: the events drawn
+    /// with a ChipSet tile go as 8x8 objects, and not as 32x32 ones. See
+    /// [`convert`] and [`crate::tiled`].
+    pub small_tiles: bool,
     /// Whether the events that are only a drawing are painted into the
     /// background: see [`crate::decor`]. A project's choice, off unless it
     /// says so.
@@ -1575,6 +1579,11 @@ pub struct Whole {
     pub title_pictures: bool,
     /// Which of [`MapRequest::picture_over_map`] went in, if one did.
     pub over_map_pictures: Option<usize>,
+    /// The events drawn with a ChipSet tile that can go as 8x8 objects,
+    /// whether or not they do: see [`crate::tiled::select`].
+    pub tile_events: BTreeSet<usize>,
+    /// The map's width, in cells.
+    pub width: i32,
     /// The events that got a row only because a route dresses them, by
     /// RM2k id: see `dressed_by_routes`.
     pub dressed: Vec<i32>,
@@ -1623,11 +1632,62 @@ pub struct Final {
 /// two sets go together first; if that costs the map something, the small
 /// ones are settled alone, and the ones over the map are tried again only
 /// where those did not go in: neither takes out the other.
+///
+/// **Its events drawn with a ChipSet tile stay 32x32 objects unless the map
+/// needs them small** —[`crate::tiled`]—: with them as 32x32, a line can go
+/// past the slivers the PPU draws, events wait for a slot of the cache, or
+/// the map fits no layout. Elsewhere the small ones only cost: four objects
+/// a tile took Zounds' map 96, ten of them beside its switches, past a tick
+/// per frame. The log says which way each map went, and why (taro's,
+/// 2026-12-21, in the task
+/// `a-tile-event-as-four-objects-costs-zounds-map-96-its-tick-per-frame`).
 pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
     // What the last map's conversion worked out of its reach is not this
     // one's: see `Memos` in `layers`.
     stage_layers::forget();
     forget();
+    let id = request.map;
+    let mut big = convert_whole(game, request)?;
+    if big.tile_events.is_empty() {
+        return Ok(big);
+    }
+    let count = big.tile_events.len();
+    let slivers = crate::tiled::busiest_line(&big.npcs, &big.baked, &big.tile_events, big.width);
+    let waits = waiting(&big);
+    let why = if slivers > crate::tiled::LINE_SLIVERS {
+        format!(
+            "as 32x32 ones a line would take {slivers} slivers with the hero, of the {} the PPU \
+             draws",
+            crate::tiled::LINE_SLIVERS
+        )
+    } else if waits > 0 {
+        format!("as 32x32 ones {waits} events could wait for a slot of the cache")
+    } else if !request.layouts.is_empty()
+        && !fits(&big, &layouts_for(&big.layers.converted, request))
+    {
+        "as 32x32 ones the map fits no VRAM layout".to_string()
+    } else {
+        big.notes.push(note(format!(
+            "  map {id}: its {count} event(s) drawn with a tile stay 32x32 objects: a line takes \
+             {slivers} slivers at most with the hero, and nobody waits for a slot"
+        )));
+        return Ok(big);
+    };
+    let mut small = convert_whole(
+        game,
+        &MapRequest {
+            small_tiles: true,
+            ..request.clone()
+        },
+    )?;
+    small.notes.push(note(format!(
+        "  map {id}: its {count} event(s) drawn with a tile go as 8x8 objects: {why}"
+    )));
+    Ok(small)
+}
+
+/// [`convert`], with the events drawn with a tile as `request` says.
+fn convert_whole(game: &Game, request: &MapRequest) -> Result<Whole> {
     let (drawn, mut done) = convert_still(game, request)?;
     // With the still ones the map does not have, if there are some, and then
     // without them. See `MapRequest::picture_over_map`.
@@ -4036,6 +4096,8 @@ fn convert_with(
         pictures_tried: None,
         title_pictures: false,
         over_map_pictures: None,
+        tile_events: BTreeSet::new(),
+        width: raw.width,
         substitutions: substituted,
         dressed: dressed_ids,
         painted_trimmed: extra
@@ -4094,7 +4156,7 @@ fn convert_with(
     // looks' tiles, past the extras, and take no slot nor pose bank: see
     // [`crate::tiled`]. They keep their palette.
     let baked_set: BTreeSet<usize> = baked.keys().copied().collect();
-    let tiled = crate::tiled::select(
+    done.tile_events = crate::tiled::select(
         &npcs,
         &who,
         &request.pages,
@@ -4102,6 +4164,11 @@ fn convert_with(
         &baked_set,
         &split.palette_of,
     );
+    let tiled = if request.small_tiles {
+        done.tile_events.clone()
+    } else {
+        BTreeSet::new()
+    };
     let tiled_looks = crate::tiled::looks(&npcs, &tiled);
     if tiled_looks.len() > crate::tiled::LOOKS_MAX {
         done.notes.push(Note {
