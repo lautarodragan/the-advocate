@@ -493,6 +493,27 @@ impl Cartridges {
             }
             WordOrList::List => p.ints(&key("maps"))?,
         };
+        // A `[maps] debug_start` moves the start of a cartridge that starts
+        // where the tree does, below. The one that gets played would carry
+        // the debug map and never reach it from anywhere else, so that is
+        // refused; in the clean build too, which leaves the map out, since
+        // it is the same project file.
+        if let Some(m) = self.debug_map {
+            if name == RELEASE
+                && self.debug_map_starts
+                && maps.contains(&m)
+                && start_map != self.game_start.0
+            {
+                return Err(format!(
+                    "{}: [maps] debug_start is on map {m}, and \"New Game\" would never reach it: \
+                     {name} starts on map {start_map}, and the game's tree on {}. debug_start moves \
+                     the start of a cartridge that starts where the tree does: make start_map of \
+                     {name} and party_map_id in the dump's maps.json the same",
+                    p.file().display(),
+                    self.game_start.0
+                ));
+            }
+        }
         // **The clean cartridge goes without the maps its `exclude_maps`
         // names**: the debug map, in a game that has one. The debug build
         // carries them all. taro's, on 2026-12-20: until then `[debug]
@@ -540,7 +561,8 @@ impl Cartridges {
         // moving the party's start is how one plays from a room of one's
         // own: so a cartridge that starts where the game does, and carries
         // the map, boots on it, and the map it started on goes with the
-        // others. One that starts elsewhere is a test's, and keeps its map.
+        // others. One that starts elsewhere is a test's, and keeps its map;
+        // `release` may not, above.
         // It is the only way in since 2026-12-21; the other was a test
         // page, `[cases] debug_map_entry`, a `Teleport` on page 0, and a
         // project had to carry cases for it.

@@ -49,7 +49,8 @@ flags = ["--no-title"]
 cases = ["both", "only-small"]
 "#;
 
-/// A game on disk: the tree, the debug map, the cases.
+/// A game on disk: the tree, which starts on map 4 as `release` does, the
+/// debug map, the cases.
 fn game(name: &str, cartridges: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("cartridges")
@@ -87,7 +88,11 @@ fn game(name: &str, cartridges: &str) -> PathBuf {
     .unwrap();
     fs::write(
         dir.join("data/maps.json"),
-        format!("{{\"maps\": [{}]}}", nodes.join(", ")),
+        format!(
+            "{{\"start\": {{\"party_map_id\": 4, \"party_x\": 10, \"party_y\": 12}}, \
+             \"maps\": [{}]}}",
+            nodes.join(", ")
+        ),
     )
     .unwrap();
     // The debug map, which the port added to its dump with its node above;
@@ -221,14 +226,14 @@ fn the_flags_come_out_in_the_usual_order() {
             "--party",
             "10",
             "--map-id",
-            "4",
+            "1000",
             "--maps",
             "1",
             "2",
+            "4",
             "6",
             "7",
             "20",
-            "1000",
             "--test-graphic",
             "Hero",
             "0",
@@ -286,8 +291,7 @@ fn the_real_game_is_built_in() {
 }
 
 /// The small game without cases —no `cases/`, no `[cases]`, no
-/// cartridge naming any— whose tree starts on map 4, and whose
-/// `[maps] debug_start` is on the debug map.
+/// cartridge naming any—.
 fn without_cases(name: &str) -> PathBuf {
     let dir = game(name, RELEASE);
     let text = fs::read_to_string(dir.join("advocate.toml"))
@@ -297,16 +301,6 @@ fn without_cases(name: &str) -> PathBuf {
         .replace("cases = \"all\"\nexcluded_cases = [\"only-small\"]\n", "");
     fs::write(dir.join("advocate.toml"), text).unwrap();
     fs::remove_dir_all(dir.join("cases")).unwrap();
-    let tree = fs::read_to_string(dir.join("data/maps.json")).unwrap();
-    fs::write(
-        dir.join("data/maps.json"),
-        tree.replacen(
-            '{',
-            r#"{"start": {"party_map_id": 4, "party_x": 10, "party_y": 12}, "#,
-            1,
-        ),
-    )
-    .unwrap();
     dir
 }
 
@@ -378,6 +372,38 @@ fn the_cases_are_all_or_nothing_and_the_debug_map_has_one_way_in() {
     fs::write(dir.join("advocate.toml"), text).unwrap();
     let e = load(&dir).err().unwrap();
     assert!(e.contains("debug_map_entry is gone"), "{e}");
+}
+
+/// `[maps] debug_start` moves the start of the cartridge that starts where the
+/// tree does. A `release` that starts elsewhere would carry the debug map and
+/// never reach it, so it is refused, naming both maps; in the clean build
+/// too, which leaves the map out: it is the same project file.
+#[test]
+fn a_debug_start_release_would_never_reach_is_refused() {
+    let dir = game("start-elsewhere", RELEASE);
+    let tree = fs::read_to_string(dir.join("data/maps.json")).unwrap();
+    fs::write(
+        dir.join("data/maps.json"),
+        tree.replace("\"party_map_id\": 4", "\"party_map_id\": 7"),
+    )
+    .unwrap();
+    for loaded in [load(&dir), load_release(&dir)] {
+        let e = loaded.err().expect("a start nothing reaches");
+        assert!(e.contains("[maps] debug_start"), "{e}");
+        assert!(e.contains("starts on map 4"), "{e}");
+        assert!(e.contains("tree on 7"), "{e}");
+    }
+    // A `release` that does not carry the map has nothing to reach.
+    let text = fs::read_to_string(dir.join("advocate.toml")).unwrap();
+    let text = text
+        .replace(
+            "maps = \"game\"\nexclude_maps = [1000]\n",
+            "maps = [1, 2]\n",
+        )
+        .replace("start_map = 4\n", "start_map = 1\n");
+    fs::write(dir.join("advocate.toml"), text).unwrap();
+    let c = load(&dir).unwrap();
+    assert_eq!(c.get("release").unwrap().flags[2..4], ["--map-id", "1"]);
 }
 
 /// `[maps] debug_start` in a game that has no debug map has nowhere to land.
