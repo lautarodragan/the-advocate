@@ -106,6 +106,16 @@ fn command() -> clap::Command {
             ),
     )
     .arg(
+        Arg::new("layer_under_coloured_text")
+            .long("layer-under-coloured-text")
+            .action(ArgAction::SetTrue)
+            .help(
+                "a message without its background keeps the map's layer above on its lines \
+         also in a cartridge whose texts change colour: what `[graphics] \
+         layer_under_coloured_text` turns on for every cartridge of a game, for one cartridge",
+            ),
+    )
+    .arg(
         Arg::new("debug_screen")
             .long("debug-screen")
             .action(ArgAction::SetTrue)
@@ -241,6 +251,7 @@ pub struct Options {
     pub title_4bpp: bool,
     pub msu_everything: bool,
     pub msu_versions: bool,
+    pub layer_under_coloured_text: bool,
     pub debug_screen: bool,
     pub phasing: bool,
     /// Which build this is: `--build-tools` and `--build-game`.
@@ -330,6 +341,7 @@ pub fn parse(argv: Vec<String>) -> Result<Options> {
         title_4bpp: matches.get_flag("title_4bpp"),
         msu_everything: matches.get_flag("msu_everything"),
         msu_versions: matches.get_flag("msu_versions"),
+        layer_under_coloured_text: matches.get_flag("layer_under_coloured_text"),
         debug_screen: matches.get_flag("debug_screen"),
         phasing: matches.get_flag("phasing"),
         build: {

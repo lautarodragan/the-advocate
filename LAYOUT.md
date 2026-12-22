@@ -320,9 +320,8 @@ goldens, what they leave to look at— does not go there: they know it by
 their location.
 
 **What belongs to the machine arrives by flags**: `--game-dir`, `--rtp-dir`,
-`--soundfont`, `--replacements` (the MSU-1 tracks that come from an audio file
-and not from the MIDI), `--cache`, `--test-cartridges` and `--shared`, where
-a game delivers its builds. Each executable adds the ones it uses with
+`--soundfont`, `--cache`, `--test-cartridges` and `--shared`, where a game
+delivers its builds. Each executable adds the ones it uses with
 `environment::arguments` and reads them back with `Environment`, both in
 `rm2k-project`. **None has a default value**, except the cache and the test
 cartridges, which have their place in the project's `build/`: a machine's

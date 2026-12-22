@@ -828,6 +828,9 @@ in_vblank:
     sta f:CGDATA
     lda f:MSG_INK_WORD + 1
     sta f:CGDATA
+.ifdef layer_text_on
+    jsl f:layer_ink             ; and into the layer's copies
+.endif
 no_ink:
 .endif
     lda f:MSG_TYPED

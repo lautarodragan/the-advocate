@@ -184,6 +184,28 @@ pub struct Sprite {
     /// when it does not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mixed: bool,
+    /// The events drawn with a tile, as 8x8 objects: see
+    /// [`crate::sprites::tiled`]. Left out when the map has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tiled: Option<Tiled>,
+}
+
+/// [`Sprite::tiled`]: each look —a tile some of them show— and who.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tiled {
+    /// Its graphic, the first of its four tiles in the bank —the others
+    /// are `+1`, `+16` and `+17`—, its palette, and which of its quarters
+    /// draw something, one bit each in that order.
+    pub looks: Vec<(Key, usize, usize, u8)>,
+    /// The events, by index.
+    pub events: BTreeSet<usize>,
+}
+
+impl Tiled {
+    /// Which look `key` is.
+    pub fn look(&self, key: &Key) -> Option<usize> {
+        self.looks.iter().position(|(k, ..)| k == key)
+    }
 }
 
 /// [`Sprite::picture_lent`]: the characters' palette, from the bottom;

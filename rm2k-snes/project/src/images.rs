@@ -10,13 +10,12 @@
 //!
 //! **Music and sounds stay in the game**, and the build reads them from
 //! there: they weigh several times what the images do —tens of megabytes
-//! in a game—, and the MSU-1 tracks have their own way of replacing a
-//! song, `--replacements`. **What a port adds goes in the dump**, in its
-//! `Music/` and `Sound/` —[`AUDIO`]—: the build sees the game's files and
-//! those together, and one named like a game's takes its place, whatever
-//! their extensions, since RM2k names a song without one. An import does
-//! not touch them, so they are only ever the port's. Since 2026-12-21, for
-//! a movie rebuilt as pictures, whose sound is a song the game never had.
+//! in a game—. **What a port adds goes in the dump**, in its `Music/` and
+//! `Sound/` —[`AUDIO`]—: the build sees the game's files and those
+//! together, and one named like a game's takes its place, whatever their
+//! extensions, since RM2k names a song without one. An import does not
+//! touch them, so they are only ever the port's. Since 2026-12-21, for a
+//! movie rebuilt as pictures, whose sound is a song the game never had.
 //!
 //! **Nobody looks an image up here.** The lookups are three functions in
 //! three crates and a few paths joined by hand —see `game_files` in

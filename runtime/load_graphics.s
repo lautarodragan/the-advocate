@@ -186,6 +186,9 @@ mask:
 no_tiles:
     jsl f:share_load + FAST     ; and nobody knows what the shared slots hold
     jsl f:cache_load + FAST     ; nor what the cache's do
+.ifdef tiled_rows
+    jsl f:tiled_load            ; and where its looks are: see tiled_rows.s
+.endif
     jsr still_touched           ; nor what the still ones that animate show
     jsl f:picc_reload           ; and the common events' pictures go up again
 .ifdef BAND_PICTURES
@@ -229,6 +232,9 @@ no_palette:
     rts
 .endproc
 
+;
+; The address it leaves is the object in front of all, with the bit that says
+; so in its high byte: the PPU's priority rotation, `rain_oam`'s.
 .proc push_oam
 .a8
 .i16
@@ -236,16 +242,21 @@ no_palette:
     stz OAMADDL + 1
     ldx #.loword(oam)
     stx A1T0L
-    lda #^oam
-    sta A1B0
+.assert ^oam = 0, error, "the shadow OAM is not in bank 0"
+    stz A1B0
     ldy #544                    ; the 512 of the big table plus the 32 small ones
     sty DAS0L
-    lda #$00
-    sta DMAP0
-    lda #$04
-    sta BBAD0                   ; destination: OAMDATA
+    ldx #$0400                  ; DMAP0 at 0, and BBAD0, the destination: OAMDATA
+    stx DMAP0
     lda #$01
     sta MDMAEN
+    lda OAM_FIRST               ; and what this asks the two stores above save
+    bne rotated
+    rts                         ; the DMA's own address, zero, is right already
+rotated:
+    sta OAMADDL
+    lda #$80
+    sta OAMADDL + 1
     rts
 .endproc
 

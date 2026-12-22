@@ -81,7 +81,8 @@ struct Shared {
 #[derive(Debug, Clone)]
 pub struct MapEvents {
     shared: Rc<Shared>,
-    /// The event that owns the page: whom "this event" is.
+    /// The event that owns the page: whom "this event" is. None if nobody:
+    /// after a jump, and in the copies of the common events.
     pub owner: Option<i32>,
     /// Which variables some page condition of the map looks at: a write to
     /// one of them asks for the refresh. None is "not known" —after the page
@@ -413,10 +414,15 @@ impl MapEvents {
         self.shared.graphic.values().filter(|g| *g == which).count() > 1
     }
 
+    /// The same, for a page of `event`. **The copies of the common events
+    /// are common events still**: RM2k runs one on a frame with no event, so
+    /// "this event" is nobody there —a route does nothing, its cell is 0— and
+    /// `EraseEvent` erases nobody. Until 2026-12-21 it was the copy itself.
     pub fn for_event(&self, event: i32) -> MapEvents {
+        let copy = event == crate::COPY_EVENT;
         MapEvents {
-            owner: Some(event),
-            in_common: false,
+            owner: (!copy).then_some(event),
+            in_common: copy,
             faceless: false,
             ..self.clone()
         }
