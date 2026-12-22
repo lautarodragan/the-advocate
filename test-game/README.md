@@ -230,7 +230,9 @@ dojo, a battle whose items heal nothing or turn a switch on; and the
 courtyard and the grandstand, whose ushers a Call turns around, and whose
 Photographer puts a picture over the screen and whose Challenger starts a
 battle, for them to be seen turned as soon as the map comes back: in the second
-the onlookers are more than the console has sprite slots for. And `nobody`, a
+the onlookers are more than the console has sprite slots for. And the orchard
+and the bazaar, whose signs show boxes in colours without a window over crowns
+and over roofs, in a cartridge of their own. And `nobody`, a
 cartridge of the clearing alone that starts led by Nobody: a map where nobody is
 drawn.
 And the vigil, the mill's bare field, where a bell brings six mourners and
@@ -340,7 +342,9 @@ pest again, and an understudy whose song fills the ARAM beside it.
                         `no-speed-keys` without L and R, `test-msu`
                         with everything in the `.msu` and `test-msu-rom`,
                         its twin, `no-ink` with the reading room alone,
-                        whose boxes type no colour, `plain-window` with it
+                        whose boxes type no colour, `coloured-over-layer`
+                        with the orchard and the bazaar, whose boxes do
+                        and keep the layer above, `plain-window` with it
                         drawn with `Dusk`, a window over one colour, and
                         the outfitter's, whose shop has room for its
                         party, `debug` with the debug screen on START,

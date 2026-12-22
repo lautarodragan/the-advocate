@@ -537,12 +537,13 @@ const IGNORABLE: [i32; 0] = [];
 /// in there and not in this list: the command itself is no longer a whole
 /// debt. Neither is `PlayBGM`, which is done since the songs have a
 /// registry: see its arm.
-pub const ACCEPTED_UNDONE: [i32; 5] = [
+pub const ACCEPTED_UNDONE: [i32; 6] = [
     SHOW_PICTURE,
     MOVE_PICTURE,
     ERASE_PICTURE,
     CHANGE_SYSTEM_BGM,
     CHANGE_HERO_TITLE,
+    PLAY_MOVIE,
     // `ChangeActorFace` is not here since 2026-12-14: the menu and the slot
     // screen show the face it gives. See its arm.
     // `ChangeMapTileset` is not here since 2026-11-23: on a map the
@@ -6925,6 +6926,20 @@ fn command(
             );
             Ok(vec![])
         }
+        // A movie is a file of video, and the ROM plays none: the page goes
+        // on as if it had ended at once. Until 2026-12-21 its page was left
+        // out whole, and with it whatever the page did after: a
+        // game's storybook was what opened its room's door, and the player
+        // was shut in. A port that wants the movie seen rebuilds it in its data, out
+        // of pictures and a song.
+        PLAY_MOVIE => {
+            ctx.lose(
+                cmd,
+                "movie-not-played",
+                format!("the movie {:?} is not played", cmd.string),
+            );
+            Ok(vec![])
+        }
         // Only the message window changes: see
         // `divergences/what-changesystemgraphics-does-not-model.md` in the book.
         CHANGE_SYSTEM_GRAPHICS if cmd.string.starts_with(FRAME_PREFIX) => change_system(ctx, cmd),
@@ -9595,6 +9610,25 @@ mod tests {
         // One the indices do not know —it cannot happen with the game's—
         // stops the page.
         assert!(on_a_map_with(&indices, &[cmd(CHANGE_ACTOR_FACE, &[4, 1], "Jack")]).is_none());
+    }
+
+    /// `PlayMovie` leaves its page in: what comes after it is what lets the
+    /// player go on. What it does not do is a debt and a loss with its name.
+    #[test]
+    fn a_movie_is_not_played_and_its_page_goes_on() {
+        let movie = cmd(PLAY_MOVIE, &[0, 0, 0, 320, 240], "opening");
+        let page = [movie.clone(), cmd(CONTROL_SWITCHES, &[0, 1, 1, 0], "")];
+        let without = compile_with(&Game::default(), &page[1..]).unwrap();
+        assert!(without.is_some());
+        assert_eq!(
+            compile_with(&Game::default(), &page).unwrap(),
+            without,
+            "the page is not the same without the movie"
+        );
+        assert_eq!(
+            page_debts(&Game::default(), &Indices::default(), &page, None).unwrap(),
+            [PLAY_MOVIE]
+        );
     }
 
     #[test]
@@ -12669,6 +12703,74 @@ mod tests {
             OP_DONE,
         ];
         assert_eq!(code(&with(true), &at), (Some(stored), vec![]));
+    }
+
+    /// In a copy of a common event, "this event" is nobody, as in RM2k's
+    /// frame of an automatic common event: its cell is 0, wherever the copy
+    /// stands, and moving, flashing or erasing it does nothing. Until
+    /// 2026-12-21 it was the copy, and `EraseEvent` took it off the map.
+    #[test]
+    fn this_event_is_nobody_in_a_copy_of_the_common_events() {
+        let mut game = Game::default();
+        game.common_events.insert(
+            15,
+            crate::game::CommonEvent {
+                trigger: TRIGGER_AUTOSTART,
+                switch_flag: true,
+                switch_id: 220,
+                commands: vec![cmd(CONTROL_SWITCHES, &[0, 7, 7, 0], "")],
+            },
+        );
+        let request = crate::Request {
+            common_pages: vec![15],
+            common_page_maps: [5].into_iter().collect(),
+            ..Default::default()
+        };
+        let map = crate::with_test_event(map_of(5, vec![(1, vec![])]), &request, &game);
+        let indices = Indices {
+            variables: BTreeMap::from([(1, 0)]),
+            ..Default::default()
+        };
+        let sound = SoundSettings::default();
+        let code = |c: Command| {
+            let mut ctx = Ctx {
+                game: &game,
+                indices: &indices,
+                sound: &sound,
+                map_index: &|_| Some(1),
+                messages: None,
+                songs: None,
+                graphics: None,
+                pictures: None,
+                troops: None,
+                commons: None,
+                shared: None,
+                losses: Losses::default(),
+                face: None,
+                landings: None,
+                jump: None,
+                decision_key: DecisionKey::Unknown,
+            };
+            let me = MapEvents::new(&map, None).for_event(crate::COPY_EVENT);
+            compile_page(&mut ctx, &[c], Some(me), 0, 0).unwrap()
+        };
+        const ME: i32 = ROUTE_THIS_EVENT as i32;
+        let nothing = Some(vec![OP_DONE]);
+        for c in [
+            cmd(MOVE_EVENT, &[ME, 8, 0, 0, 2], ""),
+            cmd(CHANGE_EVENT_LOCATION, &[ME, 0, 15, 5], ""),
+            cmd(FLASH_SPRITE, &[ME, 31, 0, 0, 31, 10, 0], ""),
+            cmd(ERASE_EVENT, &[], ""),
+        ] {
+            assert_eq!(code(c.clone()), nothing, "{c:?}");
+        }
+        // The two halves of its cell, and its map: the same constant, 0.
+        let zero = code(cmd(CONTROL_VARS, &[0, 1, 1, 0, 6, ME, 0], ""));
+        assert!(zero.is_some());
+        for half in [1, 2] {
+            let cell = cmd(CONTROL_VARS, &[0, 1, 1, 0, 6, ME, half], "");
+            assert_eq!(code(cell), zero, "{half}");
+        }
     }
 
     /// Compiles a page of event 1 of map 20 and gives the target of each
