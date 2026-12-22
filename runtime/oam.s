@@ -988,27 +988,29 @@ no:
     bcs outside
     sep #$20
 .a8
+    ; Its tile and, above it, its attributes, in Y while nobody else wants
+    ; it: whoever keeps its own slot is drawn with that word as it is.
+    ldy npc_buf + 6, x
+.ifdef tiled_rows
+    bmi with_a_tile             ; bit 7 of the attributes: see tiled_rows.s
+.endif
     ; A slot that still events take turns in: see shared_poses.s. If it
     ; holds another pose, this one goes up in the next vblank and the row is
     ; drawn from the frame after.
     lda f:SHARE_N
     beq own
-.ifdef tiled_rows
-    ; Drawn with a tile: it takes no slot. Asked here, and in `own` for the
-    ; rest, where the row's word says it in passing: a map with none of them
-    ; pays two cycles a row for it.
-    lda npc_buf + 7, x
-    bmi with_a_tile
-    lda f:SHARE_N
-.endif
     bmi cached                  ; $80: a cache of slots, see cache_slots.s
     jsl f:share_want + FAST
-    bcc own
+    bcc own_after
     jsr vram_queue
     beq later                   ; the queue was full: it asks again next frame
     jsl f:share_took + FAST
 later:
     rts
+.ifdef tiled_rows
+with_a_tile:                    ; its quarters as 8x8 objects, and no slot
+    jmp tiled_npc
+.endif
 cached:
     ; It asks the cache for a slot: it may get one with its pose already up,
     ; get one whose pose goes up now and be drawn from the next frame, or
@@ -1026,25 +1028,14 @@ waits:
     jsl f:cache_was_draw + FAST
     bcc draw
     rts
+own_after:
+    ldy npc_buf + 6, x          ; `share_want` used it
 own:
-    rep #$20
-.a16
-    lda npc_buf + 6, x          ; the tile and, above it, the attributes
-.ifdef tiled_rows
-    bmi with_a_tile             ; bit 7 of the attributes: see tiled_rows.s
-.endif
-    sta obj_tile                ; and `obj_attr`, the byte after
-    sep #$20
-.a8
+    sty obj_tile                ; and `obj_attr`, the byte after
 draw:
     ; Both halves of the discard are done: `emit_object`'s are not asked
     ; again.
     jmp emit_object_checked
-.ifdef tiled_rows
-with_a_tile:                    ; its quarters as 8x8 objects
-    sep #$20                    ; `own` comes with A at sixteen bits
-    jmp tiled_npc
-.endif
 .a16
 outside:
     sep #$20
