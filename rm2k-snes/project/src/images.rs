@@ -9,9 +9,14 @@
 //! third place to keep in mind.
 //!
 //! **Music and sounds stay in the game**, and the build reads them from
-//! there: no port has changed one, they weigh several times what the
-//! images do —tens of megabytes in a game—, and the MSU-1 tracks have
-//! their own way of replacing a song, `--replacements`.
+//! there: they weigh several times what the images do —tens of megabytes
+//! in a game—, and the MSU-1 tracks have their own way of replacing a
+//! song, `--replacements`. **What a port adds goes in the dump**, in its
+//! `Music/` and `Sound/` —[`AUDIO`]—: the build sees the game's files and
+//! those together, and one named like a game's takes its place, whatever
+//! their extensions, since RM2k names a song without one. An import does
+//! not touch them, so they are only ever the port's. Since 2026-12-21, for
+//! a movie rebuilt as pictures, whose sound is a song the game never had.
 //!
 //! **Nobody looks an image up here.** The lookups are three functions in
 //! three crates and a few paths joined by hand —see `game_files` in
@@ -83,6 +88,12 @@ pub const RESOURCES: &[&str] = &[
 /// that the dump is the game and the conversion shows in its diff.
 pub const EXTENSIONS: &[&str] = &["png", "bmp", "xyz"];
 
+/// The sound folders, where the dump holds only what the port adds to the
+/// game —see the top of this module—, and the files of theirs the build
+/// reads.
+pub const AUDIO: &[&str] = &["Music", "Sound"];
+const AUDIO_EXTENSIONS: &[&str] = &["mid", "wav", "mp3"];
+
 /// The file inside the directory [`game`] builds that says it is one.
 /// Hidden: the fingerprint and the lookups skip it.
 pub const RECORD: &str = ".rm2k-game.json";
@@ -131,6 +142,62 @@ pub fn folders_in(directory: &Path) -> Result<Vec<String>, Error> {
         .into_iter()
         .filter(|n| is_folder(n) && directory.join(n).is_dir())
         .collect())
+}
+
+/// A file's name without its extension, in lowercase: what RM2k calls it.
+fn stem(file: &str) -> String {
+    file.rsplit_once('.')
+        .map_or(file, |(s, _)| s)
+        .to_lowercase()
+}
+
+/// `(folder, file)` of every song and sound the port adds in `data`, the
+/// folder as [`AUDIO`] spells it.
+fn audio_in(data: &Path) -> Result<Vec<(&'static str, PathBuf)>, Error> {
+    let mut out = Vec::new();
+    if !data.is_dir() {
+        return Ok(out);
+    }
+    for entry in names(data)? {
+        let Some(folder) = AUDIO.iter().find(|f| f.eq_ignore_ascii_case(&entry)) else {
+            continue;
+        };
+        let dir = data.join(&entry);
+        for file in names(&dir)? {
+            let ours = file
+                .rsplit_once('.')
+                .is_some_and(|(_, e)| AUDIO_EXTENSIONS.iter().any(|x| x.eq_ignore_ascii_case(e)));
+            if ours {
+                out.push((*folder, dir.join(file)));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// **Lays the port's songs and sounds over a game's folder of them**: each
+/// takes the place of the game's files of its name, if there are any.
+/// The folder is made if the game has none.
+fn lay_audio(audio: &[(&'static str, PathBuf)], game: &Path) -> Result<Vec<PathBuf>, Error> {
+    let mut written = Vec::new();
+    for (folder, from) in audio {
+        let dir = names(game)?
+            .into_iter()
+            .find(|n| n.eq_ignore_ascii_case(folder))
+            .map_or_else(|| game.join(folder), |n| game.join(n));
+        fs::create_dir_all(&dir).map_err(|e| io(&dir, e))?;
+        let file = from.file_name().unwrap_or_default().to_string_lossy();
+        for theirs in names(&dir)? {
+            if stem(&theirs) == stem(&file) {
+                let path = dir.join(theirs);
+                fs::remove_file(&path).map_err(|e| io(&path, e))?;
+            }
+        }
+        let to = dir.join(&*file);
+        copy(from, &to)?;
+        written.push(to);
+    }
+    Ok(written)
 }
 
 /// `(folder, file)` of every image below `directory`'s image folders, with
@@ -187,7 +254,8 @@ pub struct Exported {
 /// renamed to the dump's—; and every image in `game`'s image folders that
 /// the dump does not have is removed: a `.xyz` the dump converted to a
 /// `.png`, a picture a port took out, the same file in another case. What
-/// is not an image —music, sounds, a `Thumbs.db`— is not touched.
+/// is not an image —music, sounds, a `Thumbs.db`— is not touched, but for
+/// the songs and sounds the port adds —[`AUDIO`]—, which go in too.
 ///
 /// **A dump without images leaves the game's alone**: an exact dump never
 /// carries them, nor does one written by hand, and taking that to mean the
@@ -195,6 +263,11 @@ pub struct Exported {
 pub fn export(data: &Path, game: &Path) -> Result<Exported, Error> {
     let ours = images_in(data)?;
     let mut done = Exported::default();
+    let audio = audio_in(data)?;
+    if !audio.is_empty() {
+        fs::create_dir_all(game).map_err(|e| io(game, e))?;
+        done.written.extend(lay_audio(&audio, game)?);
+    }
     if ours.is_empty() {
         return Ok(done);
     }
@@ -247,11 +320,11 @@ pub fn is_built(directory: &Path) -> bool {
 /// **The game as the build reads it**, below `into`: built if it is not
 /// there. Everything of `game` but its image folders —its music, its
 /// sounds, its files—, through links, and the image folders of `data`,
-/// copied. `identity` says which game it is —the `.zip`'s hash, or nothing
+/// copied, with the songs and sounds the port adds there. `identity` says which game it is —the `.zip`'s hash, or nothing
 /// for a directory, whose listing goes into the name instead—.
 ///
 /// **Named by everything it depends on**, as an unpacked `.zip`: the game's
-/// identity and the dump's images, by name and content. So the stages'
+/// identity and the dump's images and sounds, by name and content. So the stages'
 /// cache can key on its name alone —see `version` in rm2k-snes-convert's
 /// `stage.rs`—, and the images are copied and not linked: a link would let
 /// an edit reach a directory named by the old content. Written aside and
@@ -292,6 +365,13 @@ pub fn game(game: &Path, identity: &str, data: &Path, into: &Path) -> Result<Pat
         h.update(format!("image {folder}/{file}\n"));
         h.update(fs::read(&path).map_err(|e| io(&path, e))?);
     }
+    // Only if there are: a game without any keeps the name it had.
+    let audio = audio_in(data)?;
+    for (folder, path) in &audio {
+        let file = path.file_name().unwrap_or_default().to_string_lossy();
+        h.update(format!("audio {folder}/{file}\n"));
+        h.update(fs::read(path).map_err(|e| io(path, e))?);
+    }
     let key = cache::hex(&h.finalize());
     let name = game
         .file_name()
@@ -305,7 +385,7 @@ pub fn game(game: &Path, identity: &str, data: &Path, into: &Path) -> Result<Pat
     fs::create_dir_all(into).map_err(|e| io(into, e))?;
     let aside = cache::aside(&target);
     let _ = fs::remove_dir_all(&aside);
-    let built = build(game, data, &ours, &aside);
+    let built = build(game, data, &ours, &audio, &aside);
     if let Err(e) = built {
         let _ = fs::remove_dir_all(&aside);
         return Err(e);
@@ -340,15 +420,32 @@ fn link(from: &Path, to: &Path) -> Result<(), Error> {
     copy(from, to)
 }
 
-fn build(game: &Path, data: &Path, ours: &[(String, String)], aside: &Path) -> Result<(), Error> {
+fn build(
+    game: &Path,
+    data: &Path,
+    ours: &[(String, String)],
+    audio: &[(&'static str, PathBuf)],
+    aside: &Path,
+) -> Result<(), Error> {
     fs::create_dir_all(aside).map_err(|e| io(aside, e))?;
     for entry in names(game)? {
         let path = game.join(&entry);
         if path.is_dir() && is_folder(&entry) {
             continue;
         }
+        // A folder the port adds to is a real one with a link per file: a
+        // link to the whole folder would let `lay_audio` write in the game.
+        if path.is_dir() && audio.iter().any(|(f, _)| f.eq_ignore_ascii_case(&entry)) {
+            let into = aside.join(&entry);
+            fs::create_dir_all(&into).map_err(|e| io(&into, e))?;
+            for file in names(&path)? {
+                link(&path.join(&file), &into.join(&file))?;
+            }
+            continue;
+        }
         link(&path, &aside.join(&entry))?;
     }
+    lay_audio(audio, aside)?;
     for (folder, file) in ours {
         let dir = aside.join(folder);
         fs::create_dir_all(&dir).map_err(|e| io(&dir, e))?;

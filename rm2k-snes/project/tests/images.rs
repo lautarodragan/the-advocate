@@ -227,3 +227,39 @@ fn a_dump_without_images_is_refused_when_the_game_has_them() {
     let error = e.unpack(&project(&dir)).unwrap_err().to_string();
     assert!(error.contains("the dump has no images"), "{error}");
 }
+
+/// A song or a sound in the dump is the port's: the build sees it with the
+/// game's, one of a name the game has takes its place, and the game itself
+/// is not written.
+#[test]
+fn the_songs_and_sounds_a_port_adds_go_with_the_game_s() {
+    let dir = scratch("audio");
+    let game = game(&dir);
+    write(&game.join("Music/Other.mid"), "other");
+    let data = dir.join("data");
+    images::import(&game, &data).unwrap();
+    let before = images::game(&game, "", &data, &dir.join("cache")).unwrap();
+    write(&data.join("Music/Movie.mp3"), "the movie's");
+    write(&data.join("Music/song.wav"), "the port's");
+    write(&data.join("Music/README.md"), "not a song");
+    write(&data.join("Sound/Bell.wav"), "bell");
+    let built = images::game(&game, "", &data, &dir.join("cache")).unwrap();
+    assert_ne!(before, built);
+    assert_eq!(
+        listing(&built.join("Music")),
+        ["Movie.mp3", "Other.mid", "song.wav"]
+    );
+    assert_eq!(read(&built.join("Music/song.wav")), "the port's");
+    assert_eq!(read(&built.join("Music/Other.mid")), "other");
+    assert_eq!(listing(&built.join("Sound")), ["Bell.wav"]);
+    assert_eq!(listing(&game.join("Music")), ["Other.mid", "Song.mid"]);
+
+    // An import leaves them, and an export writes them into the game.
+    images::import(&game, &data).unwrap();
+    assert_eq!(read(&data.join("Music/Movie.mp3")), "the movie's");
+    images::export(&data, &game).unwrap();
+    assert_eq!(
+        listing(&game.join("Music")),
+        ["Movie.mp3", "Other.mid", "song.wav"]
+    );
+}
