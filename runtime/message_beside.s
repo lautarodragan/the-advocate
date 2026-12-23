@@ -168,19 +168,17 @@ BESIDE_CEILING = 3
     rtl
 .endproc
 
-; Every vblank, from `flush_video`, after a box's line went up. A8; X and Y
-; are used.
+; Every vblank with a frame placed —`MSG_FRAMED`—, from `flush_video`, after
+; a box's line went up. A8; X and Y are used.
 .proc beside_vblank
 .a8
 .i16
-    lda f:MSG_PLACE
-    bmi framed                  ; MSG_FRAMED
-done:
-    rtl
-framed:
     lda f:msg_open
     ora f:msg_state
-    beq done
+    bne up
+done:
+    rtl
+up:
     lda f:WINDOW_SWAP
     bne done                    ; its stamp comes first
     lda f:BESIDE_STEP
@@ -662,15 +660,13 @@ word:
 .segment "FAR2"
 .a8
 .i16
-; From `flush_video`, with a box's lines up and the window about to turn
-; on: the carry set while it waits for what is beside it, `BESIDE_CEILING`
+; From `flush_video`, with a framed box's lines up and the window about to
+; turn on: the carry set while it waits for what is beside it, `BESIDE_CEILING`
 ; vblanks at most. One kept up from the box before does not wait. A8; keeps
 ; X and Y.
 .proc beside_wait
 .a8
 .i16
-    lda f:MSG_PLACE
-    bpl opens
     lda f:msg_open
     bne opens
     lda f:BESIDE_STEP
