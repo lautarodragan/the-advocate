@@ -18,8 +18,9 @@ use crate::game::Page;
 /// `ForWait` on a `wait`— and with 8 the first two give zero, which is why
 /// the model of "turning is free and steps go back to back" was exact
 /// without knowing it. The game uses 2, 3, 4, 7 and 8; 1 would give 256
-/// frames after each step, which do not fit in the ROM's wait byte, and
-/// nobody uses it: it is rejected.
+/// frames after each step, which do not fit in the ROM's wait byte: a
+/// MoveEvent that goes down to it is rejected, and a page's own route waits
+/// 255, see [`own`].
 pub const FREQUENCY: i32 = 8;
 pub const FREQUENCY_MIN: i32 = 2;
 
@@ -127,7 +128,9 @@ pub fn decode(params: &[i32]) -> Step<Vec<(i32, Vec<Extra>)>> {
 /// the wait after a step is 256 frames and the `route_after_step` byte
 /// cannot hold it, so a route that goes down that far is rejected whole.
 ///
-/// `commands` are bare codes, without operands: the two callers pass what
+/// It is a MoveEvent's; a page's own route may go down to 1, see [`own`].
+///
+/// `commands` are bare codes, without operands: the caller passes what
 /// [`decode`] returned, which already separated them. It is not the same as
 /// a compiled route, where 34 drags a byte along that has to be skipped.
 ///
@@ -374,12 +377,12 @@ pub fn own(page: &Page, indices: &Indices) -> Option<OwnRoute> {
         return None;
     }
     // Frequency 1 waits 256 frames after each step, which the ROM's wait
-    // byte does not hold: a route that goes down there is rejected, but a
-    // page that walks by a type waits 255 —see `route_after_step` in
+    // byte does not hold: here it waits 255 —see `route_after_step` in
     // rm2k-snes-mapdata—, a frame short, rather than stand still. Sunset
-    // over Imdahl's ravens walk at 1.
-    let lowest = if by_type { 1 } else { FREQUENCY_MIN };
-    if !(lowest..=FREQUENCY).contains(&page.move_frequency) {
+    // over Imdahl's ravens walk by a type at 1, and Ib's Mary, map 63,
+    // comes down to it to look at a wall for four seconds; until 2026-12-23
+    // hers was left out whole, as `min_frequency` still leaves a MoveEvent.
+    if !(1..=FREQUENCY).contains(&page.move_frequency) {
         return None;
     }
     if !(1..=6).contains(&page.move_speed) || !(0..=2).contains(&page.character_pattern) {
@@ -396,11 +399,8 @@ pub fn own(page: &Page, indices: &Indices) -> Option<OwnRoute> {
     } else {
         &page.route
     };
-    // The bytes, with the switches' operands, and the bare codes, which are
-    // what the frequency is looked at over: an operand could read as a 30
-    // or a 31.
+    // The bytes, with the switches' operands.
     let mut commands = Vec::new();
-    let mut codes = Vec::new();
     let mut switches = page.route_switches.iter();
     // Whether the cursor is between a `begin_jump` and its `end_jump`: there
     // the moves by looking are refused, as `compile_route` does in a forced
@@ -429,7 +429,6 @@ pub fn own(page: &Page, indices: &Indices) -> Option<OwnRoute> {
                 return None;
             }
             commands.extend([command, (number & 0xFF) as i32, (number >> 8) as i32]);
-            codes.push(command);
             continue;
         }
         if !known(command) || (in_jump && moves_by_looking(command)) {
@@ -444,11 +443,6 @@ pub fn own(page: &Page, indices: &Indices) -> Option<OwnRoute> {
             return None;
         }
         commands.push(command);
-        codes.push(command);
-    }
-    if !by_type && min_frequency(page.move_frequency, &codes, page.route_repeat) < FREQUENCY_MIN {
-        // Commands 30 and 31 would take it down to 1.
-        return None;
     }
     // Empty is fine for one that spins: the route is only its slot.
     if (commands.is_empty() && !spin) || commands.len() > 255 {
@@ -805,11 +799,6 @@ mod tests {
                 806 >> 8
             ]
         );
-        // An operand that reads as a 31 does not lower the frequency: switch
-        // 31 at frequency 2 goes in.
-        walker.move_frequency = FREQUENCY_MIN;
-        walker.route_switches = vec![31, 31];
-        assert!(own(&walker, &indices).is_some());
         // Inside a jump it is not run, as in RM2k, and its number is skipped.
         walker.route = vec![
             ROUTE_JUMP_START,
@@ -829,6 +818,23 @@ mod tests {
         assert!(own(&walker, &indices).is_none());
         walker.route_switches = vec![];
         assert!(own(&walker, &indices).is_none());
+    }
+
+    #[test]
+    fn an_own_route_goes_down_to_the_lowest_frequency() {
+        // Ib's map 63, event 63, Mary looking for a way out, shortened: from
+        // 8 down to 1, a turn that keeps her looking at the wall, and back
+        // up.
+        let mut route = vec![0];
+        route.extend([ROUTE_FREQ_DOWN; 7]);
+        route.push(ROUTE_FACE_UP);
+        route.extend([ROUTE_FREQ_UP; 7]);
+        let mut walker = spinning(MOVE_CUSTOM, route.clone());
+        walker.animation_type = 0;
+        walker.route_repeat = true;
+        assert_eq!(own(&walker, &Indices::default()).unwrap().commands, route);
+        walker.move_frequency = 1;
+        assert!(own(&walker, &Indices::default()).is_some());
     }
 
     #[test]
