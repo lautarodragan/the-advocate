@@ -18,16 +18,16 @@
           "event_commands": [
             {"code": "ShowChoice", "string": "Middle/Left/Low left/Slow", "parameters": [5]},
             {"code": "ShowChoiceOption", "string": "Middle", "parameters": [0]},
-            {"code": "PlayBGM", "indent": 1, "string": "Estro6-1", "parameters": [2000, 100, 100, 50]},
+            {"code": "PlayBGM", "indent": 1, "string": "Estro5-1", "parameters": [2000, 100, 100, 50]},
             {"code": "END", "indent": 1},
             {"code": "ShowChoiceOption", "string": "Left", "parameters": [1]},
-            {"code": "PlayBGM", "indent": 1, "string": "Estro6-1", "parameters": [0, 100, 100, 10]},
+            {"code": "PlayBGM", "indent": 1, "string": "Estro5-1", "parameters": [0, 100, 100, 10]},
             {"code": "END", "indent": 1},
             {"code": "ShowChoiceOption", "string": "Low left", "parameters": [2]},
-            {"code": "PlayBGM", "indent": 1, "string": "Estro6-1", "parameters": [0, 50, 100, 10]},
+            {"code": "PlayBGM", "indent": 1, "string": "Estro5-1", "parameters": [0, 50, 100, 10]},
             {"code": "END", "indent": 1},
             {"code": "ShowChoiceOption", "string": "Slow", "parameters": [3]},
-            {"code": "PlayBGM", "indent": 1, "string": "Estro6-1", "parameters": [0, 100, 60, 50]},
+            {"code": "PlayBGM", "indent": 1, "string": "Estro5-1", "parameters": [0, 100, 60, 50]},
             {"code": "END", "indent": 1},
             {"code": "ShowChoiceEnd"}
           ]

@@ -3,7 +3,7 @@ balance starts it over.
 
 A song that plays keeps its track —`test_msu_balances.py`—, so one asked for
 on another side stays where it was. A game may prefer it to start again on
-the side it asks for, song by song: the test game names `Estro6-1`. It is
+the side it asks for, song by song: the test game names `Estro5-1`. It is
 `starts_over`, inside `song_playing` in runtime/bgm_level.s.
 
 In the listening room, map 840: below the landing a soundman plays the song
@@ -13,8 +13,7 @@ den, 841, whose own song it is, on the left.
 
 Which track plays, and whether it started, is heard, with the card's tracks
 turned into tones as `test_msu_tempos.py` does: the first second is the
-same in all of them, and then each has its own. That another tempo alone
-still starts nothing over is asked there too, of the same song.
+same in all of them, and then each has its own.
 """
 
 import json
@@ -31,7 +30,7 @@ from test_msu_tempos import (START, START_SECONDS, TRACK_RATE, WINDOW, heard,
 from test_shared_song import Watch
 
 LISTENING_ROOM, DEN, LANDING = 840, 841, (10, 9)
-SONG = "Estro6-1"
+SONG = "Estro5-1"
 # The soundman's options, and the (tempo, balance) of each.
 MIDDLE, LEFT, LOW_LEFT, SLOW = range(4)
 ASKED = {MIDDLE: (100, 50), LEFT: (100, 10), LOW_LEFT: (100, 10),

@@ -374,9 +374,10 @@ apart_themes = [
 ]
 # The song that, with the MSU-1, starts over on the side it is asked for when
 # its balance changes while it plays: the listening room's soundman's, map 840.
-# The others keep the track they started with, as the side stage's does. See
-# `tests/test_msu_balance_starts_over.py`.
-balance_starts_over = ["Estro6-1"]
+# The others keep the track they started with, as the side stage's does. Not
+# `Estro6-1`, which a common event plays: every cartridge would carry it, and
+# none would be assembled without this. See `tests/test_msu_balance_starts_over.py`.
+balance_starts_over = ["Estro5-1"]
 
 [events]
 # The parlour's scoreboard, map 46: common event 11 draws variable 2102
