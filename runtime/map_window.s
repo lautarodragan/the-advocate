@@ -856,6 +856,9 @@ paint_checked:
     lda #SUB_ABOVE
 chosen:
     sta f:SUB_SEND
+.if ::MESSAGE_FRAMES > 0
+    jsl f:beside_stale          ; what is beside a frame, read again: keeps A
+.endif
     eor f:SUB_WANT
     sta f:SUB_WANT              ; the other one, if any, on the next tick
     lda f:ANIMB_PREV + 2
@@ -1384,6 +1387,9 @@ column:
     bne column
     sep #$20
 .a8
+.if ::MESSAGE_FRAMES > 0
+    jsl f:beside_stale          ; and what is beside a frame, read again
+.endif
     ; And the panorama's ring, if the map shows it: see pano.s.
     jsl f:pano_fill
 .ifdef paint_table
