@@ -94,7 +94,7 @@ SRAM_DATA = SRAM_BUILD + BUILD_ID_BYTES
 ; the sum cut at that line, and the whole one goes on from it, so the two
 ; cannot disagree.
 SAVE_HP = 2 + 2 + 1 + 2 + 2 + 2 + 6 + 3 + 1 + TINT_FADE_BYTES + 5 + 3 + SWITCH_BYTES + FG_SAVED_BYTES + 3 * SYS_SONG_BYTES + 4 + 1 + 4 + 2 + 1 + 1 + 1 + 1 + VARIABLES_N * 2 + 1 + ITEMS_N + ITEMS_N + 1 + 1 + ACTORS_N * 10
-SAVE_BYTES = SAVE_HP + ACTORS_N * 2 + ACTORS_N * 2 + ACTORS_N + ACTORS_N * 8 + 4 + SKILL_BYTES + EXP_K * GROWTH_BYTES + 4 + 6 + WINDOW_SAVE_BYTES + NAME_SCREEN * TYPED_BYTES + FACE_ACTORS_N + NAME_SLOTS + EXP_K * 4
+SAVE_BYTES = SAVE_HP + ACTORS_N * 2 + ACTORS_N * 2 + ACTORS_N + ACTORS_N * 8 + 4 + SKILL_BYTES + EXP_K * GROWTH_BYTES + 4 + 6 + WEATHER_SAVED + WINDOW_SAVE_BYTES + NAME_SCREEN * TYPED_BYTES + FACE_ACTORS_N + NAME_SLOTS + EXP_K * 4
 ; Where the party lands inside the saved game: after the position, the
 ; direction, the cell and the map. The slot screen reads it from the SRAM to
 ; show the leader's name and the faces. It is the same sum as above, cut at the
@@ -259,8 +259,8 @@ crc16_table:
     ; the SPC700 depending on whether there is an MSU-1. It is caught by
     ; `test_the_saved_game_comes_back_with_its_song`.
 .if ::DEBUG_SCREEN
-    jsl f:dbg_unforce          ; the game's tint and timer, not the debug
-.endif                          ; screen's: see debug_switches.s
+    jsl f:dbg_unforce          ; the game's tint, timer and weather, not
+.endif                          ; the debug screen's: see debug_switches.s
     lda #$80                    ; from the WRAM window to the SRAM
     jsr save_copy
 .if ::DEBUG_SCREEN
@@ -365,6 +365,16 @@ id:
     plb
     lda #$00                    ; from the SRAM to the WRAM window
     jsr save_copy
+    ; The weather's type and strength came with it, over the RAM: they are
+    ; asked for as a `WeatherEffects` would, with no such weather before, so
+    ; `weather_set` starts the drops, or the sandstorm.
+    lda f:WEATHER_L
+    sta temp
+    lda f:WEATHER_L + 1
+    sta temp + 1
+    lda #$FF
+    sta f:WEATHER_L
+    CALL0 weather_set
     ; The panorama's state came with it, and the map's load would put the
     ; map's back: see `pano_find`.
     lda #$01

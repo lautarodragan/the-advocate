@@ -1160,6 +1160,30 @@ def test_save_now_saves_where_the_game_forbids_it(core):
         forget_saves(s)
 
 
+def test_the_weather_forced_off_is_saved_as_the_game_has_it(core):
+    """The rain of the weathercock, forced off on the state's page and the
+    game saved like that: what is saved is the game's rain, and the map stays
+    dry after saving. Loaded, it rains: the switches are the session's, and
+    not the game's."""
+    s = on_the_map(core=core)
+    c = s.console
+    try:
+        walk_and_talk(s, "right")
+        close_the_boxes(s)
+        rain = (s.symbol("WEATHER_RAIN"), 0, s.symbol("RAIN_DROPS_0"))
+        step(c, "start", "left", "a", "down", "down", "a", "b")
+        run_hardware(c, 90, ("b:2",))
+        assert state(s)[0] == s.symbol("DBG_OFF_WEATHER")
+        assert live(s)[2] == (0, 0, 0)
+        save_through_the_menu(s)
+        assert live(s)[2] == (0, 0, 0), "saving gave the rain back"
+        loaded(s)
+        s.until_control()
+        assert live(s)[2] == rain
+    finally:
+        forget_saves(s)
+
+
 def test_save_now_inside_a_page_goes_on_with_it_when_loaded(core):
     """START while the hourglass waits: the page is saved with the game, as
     `OpenSaveMenu` saves its own, and loading it goes on with the command
