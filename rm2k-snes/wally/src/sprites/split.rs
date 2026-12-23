@@ -360,7 +360,7 @@ impl Splitter<'_> {
 /// **A leader candidate only a route gives an event** has a place among the
 /// map's characters, if nobody else loses theirs for it: in the leaders'
 /// palette it is drawn in the colours of whoever leads, as Ib's Mary was on
-/// map 73, white and red, until 2026-12-23. Where the map has none left it
+/// map 107, white and red, until 2026-12-23. Where the map has none left it
 /// stays there: on Vampires Dawn's map 6 a scene's Asgar would leave a bush
 /// of the town pale for the whole game.
 pub fn drawable_npcs(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
@@ -1366,7 +1366,7 @@ mod tests {
     }
 
     /// A leader candidate a route gives to an event that a page draws with
-    /// something else, Ib's Mary on map 73: it needs its colours in the
+    /// something else, Ib's Mary on map 107: it needs its colours in the
     /// map's palettes. In the leaders' it shows whoever leads's.
     #[test]
     fn a_leader_a_route_gives_an_event_is_not_drawn_in_the_leader_s_colours() {
