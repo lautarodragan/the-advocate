@@ -1985,12 +1985,7 @@ fn convert_dressed(game: &Game, request: &MapRequest) -> Result<Whole> {
         ..request.clone()
     };
     let mut without = convert_fitting(game, &bare)?;
-    let dressing: BTreeSet<Key> = with
-        .npcs
-        .iter()
-        .filter(|n| n.dressed())
-        .map(|n| (n.charset.clone(), n.index))
-        .collect();
+    let dressing = worn_when_dressed(&with.npcs, request);
     let Some(what) = loses_more(&with, &without, &dressing, request.rain_falls) else {
         return Ok(with);
     };
@@ -2005,6 +2000,41 @@ fn convert_dressed(game: &Game, request: &MapRequest) -> Result<Whole> {
     ),
     ));
     Ok(without)
+}
+
+/// The graphics only the rows a route dresses show: each one's first, which
+/// its row carries, and the rest its routes give it —one route stands Garry
+/// up and sits him down—, but those another event also shows, on a page or
+/// from a route, or the hero takes. Until 2026-12-23 it was only the first,
+/// and an event whose second graphic was lent a palette was left out of the
+/// map for its own cost.
+fn worn_when_dressed(npcs: &[Npc], request: &MapRequest) -> BTreeSet<Key> {
+    let dressed: BTreeSet<usize> = npcs
+        .iter()
+        .filter(|n| n.dressed())
+        .map(|n| n.event)
+        .collect();
+    let mut worn: BTreeSet<Key> = npcs
+        .iter()
+        .filter(|n| n.dressed())
+        .map(|n| (n.charset.clone(), n.index))
+        .collect();
+    let mut others: BTreeSet<Key> = request.hero_takes.clone();
+    others.extend(npcs.iter().filter(|n| !n.dressed()).flat_map(Npc::keys));
+    let given = (request.pages.iter().filter(|p| p.compiles)).flat_map(|p| &p.route_graphics);
+    for &(event, k) in given {
+        if let Some(key) = request.route_graphics.get(k) {
+            if dressed.contains(&event) {
+                worn.insert(key.clone());
+            } else {
+                others.insert(key.clone());
+            }
+        }
+    }
+    let first =
+        |k: &Key| (npcs.iter()).any(|n| n.dressed() && (&n.charset, n.index) == (&k.0, k.1));
+    worn.retain(|k| first(k) || !others.contains(k));
+    worn
 }
 
 /// What the map converted `with` the rows a route dresses loses that it does
@@ -6048,6 +6078,66 @@ mod tests {
             !who.turning.contains_key(&1),
             "the baked one turns toward nobody"
         );
+    }
+
+    // Ib's map 44: one route stands Garry up and sits him down, two graphics
+    // of the same sheet, and which of them is lent a palette is his own cost.
+    #[test]
+    fn what_a_route_dresses_an_event_with_is_its_own_cost() {
+        let page = |charset: &str| crate::events::Page {
+            name: charset.into(),
+            index: 0,
+            pose: 7,
+            layer: 1,
+            speed: 3,
+            animation: 0,
+            move_type: 0,
+            own_route: false,
+            hidden: None,
+            translucent: false,
+            conditions: Vec::new(),
+            commands: Vec::new(),
+        };
+        // 0 is dressed; 1 is a character with a graphic; 2 has one too, and
+        // a route changes it.
+        let events: Vec<Event> = ["", "Mary", "Rose"]
+            .iter()
+            .enumerate()
+            .map(|(k, charset)| Event {
+                id: k as i32 + 1,
+                x: 0,
+                y: 0,
+                pages: vec![page(charset)],
+            })
+            .collect();
+        let key = |n: &str, k: i32| (n.to_string(), k);
+        let worn = [key("Garry", 0), key("Garry", 4)];
+        let mut npcs = collect_npcs(&events, "tiles", &[0; 10200]);
+        npcs.extend(dressed_by_routes(
+            &events,
+            "tiles",
+            &[1, 2].into(),
+            &[(0, worn.to_vec())].into(),
+        ));
+        let request = MapRequest {
+            pages: vec![ScannedPage {
+                compiles: true,
+                route_graphics: vec![(0, 0), (0, 1), (0, 2), (0, 3), (2, 3), (0, 4)],
+                ..Default::default()
+            }],
+            route_graphics: vec![
+                key("Garry", 0),
+                key("Garry", 4),
+                key("Mary", 0),
+                key("Rose", 2),
+                key("Ib", 0),
+            ],
+            hero_takes: [key("Ib", 0)].into(),
+            ..Default::default()
+        };
+        // Mary's is another event's, the rose is given to 2 as well, and Ib
+        // is the hero's.
+        assert_eq!(worn_when_dressed(&npcs, &request), worn.into());
     }
 
     #[test]
