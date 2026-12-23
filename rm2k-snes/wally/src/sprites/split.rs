@@ -404,7 +404,22 @@ fn split_npcs(ask: &Ask, npcs: Vec<Npc>, yielding_last: bool) -> Result<Drawable
     let mut blended_joins = Vec::new();
     let held_back = |key: &Key| yielding_last && ask.yielding.contains(key);
 
-    let npc_keys: HashSet<Key> = npcs.iter().flat_map(Npc::keys).collect();
+    // The characters the map's events can show: what their rows draw, and
+    // what a route gives one of them, drawn by a page with something else or
+    // not at all. Until 2026-12-23 the second was missed when a page drew the
+    // event, and a leader candidate given so went to the leaders' palette,
+    // which has the colours of whoever leads: Ib's Mary, on map 73, turned
+    // white and red, which are Ib's, each time a route changed her drawing.
+    let npc_keys: HashSet<Key> = npcs
+        .iter()
+        .flat_map(Npc::keys)
+        .chain(
+            ask.route_graphics
+                .iter()
+                .filter(|k| !ask.hero_graphics.contains(*k))
+                .cloned(),
+        )
+        .collect();
     // The ones some page draws: a row only a route dresses waits for the
     // routes' graphics, after these. See `Npc::dressed`.
     let page_keys: HashSet<Key> = npcs
@@ -1317,5 +1332,50 @@ mod tests {
         // Nobody else, and nothing to pay.
         let alone = poses_that_help(&ask(1), &both[..1], &seen).unwrap();
         assert_eq!(alone[&c(0)], seen[&c(0)]);
+    }
+
+    /// A leader candidate a route gives to an event that a page draws with
+    /// something else, Ib's Mary on map 73: it needs its colours in the
+    /// map's palettes. In the leaders' it shows whoever leads's.
+    #[test]
+    fn a_leader_a_route_gives_an_event_is_not_drawn_in_the_leader_s_colours() {
+        let colours = vec![
+            ramp([31, 0, 0]),
+            ramp([0, 31, 0]),
+            ramp([0, 0, 31]),
+            ramp([31, 31, 0]),
+        ];
+        let sheets: Sheets = HashMap::from([("C".to_string(), Some(sheet_of(&colours)))]);
+        let c = |k: i32| ("C".to_string(), k);
+        let (none, here, weights) = (BTreeSet::new(), HashSet::new(), BTreeMap::new());
+        let (leaders, routes) = ([c(0), c(1)], [c(1), c(3)]);
+        let only_the_hero = BTreeSet::from([c(3)]);
+        let poses = BTreeMap::new();
+        let ask = |hero_graphics| Ask {
+            sheets: &sheets,
+            leaders: &leaders,
+            cap: OBJ_PALETTES,
+            route_graphics: &routes,
+            hero_graphics,
+            timer_colors: &[],
+            only_here: &here,
+            poses: &poses,
+            weights: &weights,
+            masks: &none,
+            yielding: &none,
+            mixed_apart: false,
+        };
+        let npcs = [walks(0, 2)];
+        let split = drawable_npcs(&ask(&only_the_hero), npcs.to_vec())
+            .unwrap()
+            .split;
+        assert_ne!(split.palette_of.get(&c(1)), split.palette_of.get(&c(0)));
+        assert!(!split.own.contains(&c(1)));
+        // The one only the hero is given stays a look of the leader's.
+        assert_eq!(split.palette_of.get(&c(3)), split.palette_of.get(&c(0)));
+        // And so does the candidate, where no route gives it to an event.
+        let both = BTreeSet::from([c(1), c(3)]);
+        let split = drawable_npcs(&ask(&both), npcs.to_vec()).unwrap().split;
+        assert!(split.own.contains(&c(1)));
     }
 }
