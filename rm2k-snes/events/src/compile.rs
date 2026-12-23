@@ -9281,7 +9281,18 @@ mod tests {
         let [low, high] = 300u16.to_le_bytes();
         assert_eq!(
             out.unwrap()[..10],
-            [OP_FLASH_SCREEN, 31, 31, 0, 31, low, high, OP_DELAY, low, high]
+            [
+                OP_FLASH_SCREEN,
+                31,
+                31,
+                0,
+                31,
+                low,
+                high,
+                OP_DELAY,
+                low,
+                high
+            ]
         );
         assert!(losses.is_empty());
     }
