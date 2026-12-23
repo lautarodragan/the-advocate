@@ -1,0 +1,48 @@
+{
+ "chipset_id": 1,
+ "width": 20,
+ "height": 15,
+ "events": [
+  {
+   "id": 1,
+   "name": "Catcher",
+   "x": 9,
+   "y": 8,
+   "pages": [
+    {
+     "id": 1,
+     "trigger": "collision",
+     "layer": "same",
+     "character_name": "People1",
+     "character_index": 2,
+     "move_type": "custom",
+     "move_frequency": 7,
+     "move_speed": 4,
+     "move_route": {
+      "move_commands": [
+       {
+        "command_id": "move_towards_hero"
+       }
+      ],
+      "repeat": true,
+      "skippable": false
+     },
+     "event_commands": [
+      {
+       "code": "ControlVars",
+       "parameters": [
+        0,
+        2650,
+        2650,
+        1,
+        0,
+        1,
+        0
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
