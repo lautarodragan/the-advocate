@@ -9,6 +9,7 @@ use crate::sprites::character::Key;
 use crate::sprites::npc::{Graphic, Npc};
 use crate::sprites::split::TILE_PREFIX;
 use ditto::schema::{Event as DumpEvent, EventPage};
+use rm2k_rules::event::looks_of;
 use rm2k_rules::passability::{ABOVE, ALL};
 use std::collections::BTreeMap;
 
@@ -76,7 +77,8 @@ fn conditions(page: &EventPage) -> Vec<&'static str> {
 
 /// The map's events: sorted by id, their pages too, each graphic with the
 /// name the port gives it —`names`, by `(event id, page id)`—, and an empty
-/// one first if a test starts here.
+/// one first if a test starts here. A page that can never show looks like the
+/// one that hides it: see [`looks_of`].
 pub fn events(
     dump: &[DumpEvent],
     names: &BTreeMap<(i32, i32), String>,
@@ -105,19 +107,20 @@ pub fn events(
             y: e.y,
             pages: pages
                 .into_iter()
-                .map(|p| Page {
+                .map(|p| (p, looks_of(e, p)))
+                .map(|(p, looks)| Page {
                     name: names
-                        .get(&(e.id, p.id))
+                        .get(&(e.id, looks.id))
                         .cloned()
-                        .unwrap_or_else(|| p.character_name.clone()),
-                    index: p.character_index,
-                    pose: rm2k_rules::charset::page_pose(p),
-                    layer: p.layer.to_i32(),
+                        .unwrap_or_else(|| looks.character_name.clone()),
+                    index: looks.character_index,
+                    pose: rm2k_rules::charset::page_pose(looks),
+                    layer: looks.layer.to_i32(),
                     speed: p.move_speed.to_i32(),
-                    animation: p.animation_type.to_i32(),
+                    animation: looks.animation_type.to_i32(),
                     move_type: p.move_type.to_i32(),
                     own_route: !p.move_route.move_commands.is_empty(),
-                    translucent: p.translucent,
+                    translucent: looks.translucent,
                     conditions: conditions(p),
                     commands: p
                         .event_commands
@@ -492,6 +495,42 @@ mod tests {
             y: 5,
             pages,
         }
+    }
+
+    /// The Frozen World's battle keeps each monster's blow in an event whose
+    /// first page wears a plate, under a second with no condition and no
+    /// graphic: RM2k never shows it. A plate each, they took the sprite
+    /// palettes the cursor's needed.
+    #[test]
+    fn a_page_under_one_with_no_condition_draws_nothing() {
+        let page = |id: i32, name: &str, index: i32, switch_a: bool| {
+            let mut page = EventPage {
+                id,
+                character_name: name.into(),
+                character_index: index,
+                ..EventPage::default()
+            };
+            page.condition.flags.switch_a = switch_a;
+            page
+        };
+        let of = |id: i32, pages: Vec<EventPage>| DumpEvent {
+            id,
+            pages,
+            ..DumpEvent::default()
+        };
+        let dump = [
+            of(1, vec![page(1, "Plates", 4, false), page(2, "", 0, false)]),
+            of(2, vec![page(1, "", 9, false), page(2, "Guard", 1, false)]),
+            of(3, vec![page(1, "Door", 0, false), page(2, "", 0, true)]),
+        ];
+        let names = BTreeMap::from([((1, 1), "Plates~aparte".to_string())]);
+        let events = events(&dump, &names, false);
+        let npcs = collect_npcs(&events, "tiles", &[0; 10200]);
+        assert_eq!(npcs.iter().map(|n| n.event).collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(npcs[0].keys(), [("Guard".to_string(), 1)]);
+        assert!(!npcs[0].changes);
+        // One that waits for its switch leaves the page under it.
+        assert!(npcs[1].visible && npcs[1].changes);
     }
 
     #[test]

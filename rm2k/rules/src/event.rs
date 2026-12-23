@@ -28,6 +28,19 @@ pub fn starting_page(event: &Event) -> Option<&EventPage> {
     pages.into_iter().rev().find(|p| !conditioned(&p.condition))
 }
 
+/// The page whose looks —its graphic, its layer, how it is animated— an event
+/// has where its table says `page`: that one, unless a later page has no
+/// condition, which always holds and hides it for good. Then the last such,
+/// [`starting_page`]: the commands of the hidden one still run, called from
+/// another page, but what it draws only the editor shows. The Frozen World's
+/// battle keeps each blow of a monster's in an event marked with a plate,
+/// under a page that draws nothing.
+pub fn looks_of<'a>(event: &'a Event, page: &'a EventPage) -> &'a EventPage {
+    starting_page(event)
+        .filter(|last| last.id > page.id)
+        .unwrap_or(page)
+}
+
 /// What a page draws.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Graphic {
