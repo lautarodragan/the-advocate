@@ -241,9 +241,11 @@ of each of the Exterior's tiles, more than VRAM holds at 8 bits, so its ground
 goes at 4, whose Merchant tints it, paves it, covers it and makes it rain, a
 sale at a time; and the arcade, the same on a map that loops. And the storeroom,
 a row of trees whose one gap is filled by a crate, an event drawn with a tile
-that blocks, until a porter pushes it out; and the belfry, where more flyers
+that blocks, until a porter pushes it out; and the rookery, where more flyers
 than the console walks at once go about above a row of trees, and a ringer
-sends down a bell from among them. And `nobody`, a
+sends down a bell from among them; and the causeway, where a Foreman sends
+twelve pavers one step on and then moves some of them again, and a Ledger
+counts as far as it is told on every tick. And `nobody`, a
 cartridge of the clearing alone that starts led by Nobody: a map where nobody is
 drawn.
 And the vigil, the mill's bare field, where a bell brings six mourners and

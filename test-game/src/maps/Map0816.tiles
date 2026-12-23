@@ -1,4 +1,4 @@
-# The belfry's two tile layers: grass, and a row of trees across it that keeps
+# The rookery's two tile layers: grass, and a row of trees across it that keeps
 # the flyers of `Map0816.json` above and the hero below. What is tested, in
 # `tests/test_a_forced_route_takes_a_walker_s_slot.py`.
 #

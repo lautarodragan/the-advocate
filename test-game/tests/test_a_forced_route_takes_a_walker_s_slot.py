@@ -8,7 +8,7 @@ the bats took them one by one, each time Sara's steps ended; the chest that
 falls from the wall did not, and the story stopped there. Now a walker gives
 its slot up, `walk_yields`, and stands until it finds another.
 
-The belfry, map 816: fourteen flyers at random at frequency 8, which never
+The rookery, map 816: fourteen flyers at random at frequency 8, which never
 stand. The Ringer sends twelve of them a route —a turn— and then the Bell three
 cells down, through whoever is there.
 """
@@ -16,7 +16,7 @@ cells down, through whoever is there.
 from arrival import event_cell, guided
 from play import walk_and_talk
 
-BELFRY = 816
+ROOKERY = 816
 SENT, FALLEN = 3141, 3142
 BELL = 1                        # the map's second event
 FLYERS = range(2, 16)
@@ -29,7 +29,7 @@ def slots(sess):
 
 
 def test_the_bell_falls_with_every_slot_taken_by_a_flyer(core):
-    sess = guided(core, "Belfry", BELFRY)
+    sess = guided(core, "Rookery", ROOKERY)
     sess.until_control()
     walk_and_talk(sess, "right")
     sess.until("the flyers sent", lambda: sess.switch(SENT), 600)

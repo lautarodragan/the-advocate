@@ -323,7 +323,8 @@ ev_pos_buf: .res EV_MAX * EV_STRIDE
 ;   +4  n          how many commands it has
 ;   +5  i          which one it is on
 ;   +6  moved      whether this frame was part of a step, which is what
-;                  advances the walk cycle
+;                  advances the walk cycle. `plant_event` sets it too, for
+;                  `slot_rests`
 ;   +7  frames     how many frames the current step has left
 ;   +8  facing     which way it faces, or $FF if the move route has not
 ;                  turned it yet: then the direction its page carries holds

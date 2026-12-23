@@ -674,8 +674,12 @@ to = [781, 10, 8, 3]
 label = "Storeroom"
 to = [815, 10, 8, 1]
 [[guide.map]]
-label = "Belfry"
+label = "Rookery"
 to = [816, 10, 9, 1]
+# Below the Foreman, who sends his twelve pavers.
+[[guide.map]]
+label = "Causeway"
+to = [820, 10, 7, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
