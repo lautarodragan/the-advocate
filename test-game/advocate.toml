@@ -277,18 +277,15 @@ maps = [53, 33]
 flags = ["--no-title", "--debug-screen"]
 cases = []
 
-# Every flag the runtime assembles code on, at once, for the root's `just
-# lint`: Goombario only sees what was assembled, and the other cartridges
-# leave out what each flag adds —the root's `lint` goes over them too, for
-# what each flag takes away—. Not in `release`: with `--msu-everything` the
-# ROM does not start without its `.msu`, the probe costs every vblank a few
-# lines, and the debug screen is a debugging flag a clean delivery leaves
-# out. No test runs this one, so it moves none. `--title-4bpp`, which the
-# title picture takes on its own anyway, is kept: the branch it forces adds
-# code, and this cartridge says so whatever picture the game has. And the
-# debug screen does not
-# assemble without a switch or a variable with a name, so the database
-# names switch 1 and variable 1, which nothing uses. `--slot-text-last`
+# The whole game with the flags that change what a player's cartridge
+# carries, at once, for the root's `just lint`: Goombario only sees what was
+# assembled, and the other cartridges leave out what each flag adds —the
+# root's `lint` goes over them too, for what each flag takes away—. Not in
+# `release`: with `--msu-everything` the ROM does not start without its
+# `.msu`, and the probe costs every vblank a few lines. No test runs this
+# one, so it moves none. `--title-4bpp`, which the title picture takes on its
+# own anyway, is kept: the branch it forces adds code, and this cartridge
+# says so whatever picture the game has. `--slot-text-last`
 # puts the slot screen's text last in the menu's bank, which only a bank
 # too full for the text in the order it is drawn does on its own —A Blurred
 # Line's `release`, by its leaders' names—. Until 2026-12-14 it forced the
@@ -297,16 +294,36 @@ cases = []
 # names past its own tiles —`tl_strip_menu`— and there is no branch, but
 # the order still moves where they start.
 #
+# **The debugging aids are not here**, since 2026-12-23, but in `lint-debug`:
+# with them this cartridge had more code than any game, nearly filled the
+# code banks, and was what stopped a branch from linking. What no cartridge
+# assembles is said by `tests/test_every_branch_is_assembled.py`, so a flag
+# or a content that leaves here has to be somewhere else.
+#
 # The runtime's `.if`s on the game's content rather than on a flag —a
 # parallel common event, a `ChangeSystem`, a box over the layer above…— are
 # the game's to have, in every cartridge: the task
 # `the-test-game-lacks-content-abl-s-runtime-branches-need`, in
-# the-advocate-work, says which it lacks.
+# the-advocate-work, says which it lacked.
 [cartridges.lint]
 start_map = 1
 maps = "game"
-flags = ["--title-4bpp", "--debug-screen", "--phasing",
-         "--msu-everything", "--vblank-probe", "--slot-text-last"]
+flags = ["--title-4bpp", "--msu-everything", "--vblank-probe",
+         "--slot-text-last"]
+cases = []
+
+# The debugging aids a port's debug build turns on, both at once: the debug
+# screen and phasing, whose START key is the screen's only where the two are.
+# From the meadow, map 1, whose guide leads to the arena, map 37: where
+# `tests/test_debug_screen.py` turns `Enemy HP` and `Invincible` on and
+# fights. The debug screen does not assemble without a switch or a variable
+# with a name, so the database names switch 1 and variable 1, which nothing
+# uses. `--msu-everything` as `lint` had them together, for the screen's font
+# and names read by a cartridge that needs its `.msu`.
+[cartridges.lint-debug]
+start_map = 1
+maps = [1, 37]
+flags = ["--debug-screen", "--phasing", "--msu-everything"]
 cases = []
 
 [graphics]

@@ -66,9 +66,10 @@
 ;   opened on 2026-11-20 for the font's composers —`compose_char_far`,
 ;   `tl_paint_scr`, `tl_paint_slot`: unrolled, a routine per writer, see
 ;   font_ink.s—, when bank 1 had 117 bytes left in Vampires Dawn, `FAR2` 70
-;   in Desert Nightmare and `FAR3` 90 in Zounds. **New cold code goes here
-;   first**: it is nearly empty, and the others are close to full in some
-;   cartridge.
+;   in Desert Nightmare and `FAR3` 90 in Zounds. **New cold code goes in
+;   the bank with most room in the fullest cartridge**, not here by default
+;   —until 2026-12-23 this said here first, and it filled up—: look at every
+;   cartridge of the test game and every port, not at the one being built.
 ;
 ; **A subsystem goes whole in one bank**: inside, its routines call each
 ; other with `jsr`, which does not change the program bank. Across banks it

@@ -243,9 +243,11 @@ put:
 .proc cm_from_menu
 .a8
 .i16
+.if ::CM_MENUS > 0
     jsr cm_screen
     lda #1
     sta f:CM_DIRTY
+.endif
     rtl
 .endproc
 
@@ -253,10 +255,12 @@ put:
 .proc cm_from_page
 .a8
 .i16
+.if ::CM_MENUS > 0
     jsr cm_screen
     lda #0
     sta f:CM_DIRTY
     jsl f:big_back_far + FAST
+.endif
     rtl
 .endproc
 
@@ -274,6 +278,13 @@ put:
                                 ; these, but the trap is not worth it
     rtl
 .endproc
+
+; **What follows is a menu's own, and only a game with one carries it**,
+; since 2026-12-23: this whole file was linked for every game, some three
+; kilobytes of the bank that was fullest. Outside the `.if`s is what the
+; others use: the pause menu's rows above, and `cm_at`, the two DMAs and
+; `cm_objects_back`, which are the skills screen's too.
+.if ::CM_MENUS > 0
 
 ; --- the data ---------------------------------------------------------------
 
@@ -549,6 +560,8 @@ none:
     rts
 .endproc
 
+.endif ; CM_MENUS
+
 ; --- writing ----------------------------------------------------------------
 ;
 ; Through the text layer, like the item screen: every write goes at
@@ -579,6 +592,8 @@ none:
 .a8
     rts
 .endproc
+
+.if ::CM_MENUS > 0
 
 ; The string at X, by reference, at `pick_table` in `temp + 1`. Keeps X.
 .proc cm_string
@@ -1428,6 +1443,8 @@ body_lines:
     jmp cm_lines
 .endproc
 
+.endif ; CM_MENUS
+
 ; --- the VRAM ---------------------------------------------------------------
 
 ; DMA channel 0 from A:X to VRAM word Y, `CM_T0` bytes. VMAIN by words.
@@ -1475,6 +1492,8 @@ body_lines:
     sta MDMAEN
     rts
 .endproc
+
+.if ::CM_MENUS > 0
 
 ; Arrangement A's windows: the whole BG1 tilemap. The bar goes with it.
 .proc cm_layout_upload
@@ -2057,6 +2076,8 @@ restore:
     rts
 .endproc
 
+.endif ; CM_MENUS
+
 ; What of the objects `big_back_far` does not put back, with the screen off:
 ; OBSEL, which is the map's, and the object palettes, which the windows'
 ; colours and the portrait's took —from `cgram_shadow`, as the pause menu's
@@ -2080,6 +2101,8 @@ restore:
     lda #^cgram_shadow
     jmp cm_dma_cgram
 .endproc
+
+.if ::CM_MENUS > 0
 
 ; Menu A, until the player leaves it with B from the subjects.
 .proc cm_screen
@@ -2308,3 +2331,5 @@ scrolled:
 page_wait:
     jmp wait
 .endproc
+
+.endif ; CM_MENUS

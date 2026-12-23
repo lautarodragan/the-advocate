@@ -139,7 +139,7 @@ BESIDE_WRITE_LINES = 5
 BESIDE_CEILING = 3
 
 .pushseg
-.segment "FAR2"                 ; FAR4 is full on the test game's `lint`
+.segment "FAR3"
 .a8
 .i16
 
@@ -657,7 +657,7 @@ word:
 
 .popseg
 .pushseg
-.segment "FAR2"
+.segment "FAR3"
 .a8
 .i16
 ; From `flush_video`, with a framed box's lines up and the window about to
