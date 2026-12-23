@@ -945,8 +945,10 @@ impl Game {
                     pages: pages
                         .into_iter()
                         .map(|p| {
-                            let mut name = p.character_name.clone();
-                            if p.translucent && !name.is_empty() {
+                            // As Wally's `events` reads it.
+                            let looks = rm2k_rules::event::looks_of(e, p);
+                            let mut name = looks.character_name.clone();
+                            if looks.translucent && !name.is_empty() {
                                 name = if mixed.contains(&e.id) {
                                     decorate_mixed(&self.translucent, &name, id, e.x, e.y)
                                 } else {
@@ -956,13 +958,13 @@ impl Game {
                             Page {
                                 id: p.id,
                                 character_name: name,
-                                dump_name: p.character_name.clone(),
-                                character_index: p.character_index,
-                                direction: p.character_direction.to_i32(),
-                                pattern: p.character_pattern.to_i32(),
-                                layer: p.layer.to_i32(),
-                                animation_type: p.animation_type.to_i32(),
-                                translucent: p.translucent,
+                                dump_name: looks.character_name.clone(),
+                                character_index: looks.character_index,
+                                direction: looks.character_direction.to_i32(),
+                                pattern: looks.character_pattern.to_i32(),
+                                layer: looks.layer.to_i32(),
+                                animation_type: looks.animation_type.to_i32(),
+                                translucent: looks.translucent,
                                 trigger: p.trigger.to_i32(),
                                 commands: commands(&p.event_commands, &self.picture_sizes),
                                 switches_off: rm2k_rules::reach::page_switches_off(p),

@@ -86,17 +86,17 @@ pub fn build_characters(
             split.caps.get(key).copied(),
             split.poses.get(key),
         )?;
-        let Some(number) = split.palette_of.get(key) else {
+        if !split.palette_of.contains(key) {
             return Err(Bad::new(format!(
                 "{}:{} is not in the palette split",
                 key.0, key.1
             )));
-        };
-        if split.own.contains(key) {
+        }
+        if split.own.contains(key) && !split.beside.contains(key) {
             colors.insert(key.clone(), (lookup, mapping));
             continue;
         }
-        let union = &split.palettes[number];
+        let union = &split.entries(key, &palette);
         let position = |c: &Color| union.iter().position(|u| u == c).unwrap() as u8 + 1;
         let lookup = palette
             .iter()

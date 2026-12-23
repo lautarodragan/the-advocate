@@ -20,9 +20,11 @@ with a route's command 34 —the tester's `graphic-hero-own`—. A
 the same block.
 
 What is compared is the silhouette, against the CharSet's cell —see
-`sheet.py`—: the colours are another matter. With no leader drawn there is
-no leaders' palette for `People3` to go in with its own colours, as it does
-in `release`, so it takes one of the map's.
+`sheet.py`—, and the colours in the golden. With no leader drawn there is no
+leaders' slot for `People3` to go in with its own colours, as it does in
+`release`: until 2026-12-23 it was lent one of the map's palettes, and now
+the graphics only the hero shows get a slot of theirs. See `Looks` in Wally's
+split.
 """
 
 import pytest

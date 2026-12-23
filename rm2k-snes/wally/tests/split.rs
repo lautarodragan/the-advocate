@@ -291,6 +291,7 @@ fn every_split_fits_the_console_and_keeps_the_leaders_apart() {
             masks: &Default::default(),
             yielding: &Default::default(),
             mixed_apart: false,
+            free_entries: false,
         };
         let d = drawable_npcs(&ask, npcs).unwrap();
         let s = &d.split;
@@ -454,6 +455,7 @@ fn a_mask_borrows_a_palette_instead_of_taking_one() {
             masks,
             yielding: &Default::default(),
             mixed_apart: false,
+            free_entries: false,
         };
         drawable_npcs(&ask, npcs.clone()).unwrap()
     };
@@ -520,6 +522,7 @@ fn a_join_of_two_palettes_does_not_weigh_the_masks_that_borrow_them() {
         masks: &masks,
         yielding: &Default::default(),
         mixed_apart: false,
+        free_entries: false,
     };
     let mut split = drawable_npcs(&ask, npcs.clone()).unwrap().split;
     let mut joins = 0;
@@ -590,6 +593,7 @@ fn the_mixed_graphics_go_apart_into_four_to_seven_and_the_rest_into_zero_to_thre
         masks: &masks,
         yielding: &yielding,
         mixed_apart: apart,
+        free_entries: false,
     };
     let mixed = |k: &Key| k.0.ends_with("~mixed");
     let holds = |split: &wally::sprites::split::Split, n: usize| -> Vec<Key> {
