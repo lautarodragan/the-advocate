@@ -170,6 +170,8 @@ with_slot:
     sta route_ev + 22, x
     sta route_ev + 23, x
     sta route_ev + 13, x        ; nor jump
+    lda #1                      ; and one at rest has to be drawn there: see
+    sta route_ev + 6, x         ; `slot_rests`
 ready:
     rts
 .endproc
