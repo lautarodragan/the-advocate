@@ -538,6 +538,12 @@ crossing: .res 2
 ; outside an event's move route they always say "the hero".
 walker:      .res 1
 walker_layer: .res 1
+; The passage bits that the tile `walker` is drawn with **blocks**, if it is on
+; the lower layer, and 0 for everyone else. It does not stop it from leaving its
+; cell, but going that way it collides with the hero's layer: `self_conflict`
+; in EasyRPG's `CheckOrMakeWayEx`. `prepare_walker` clears it and
+; `pass_with_event`, which finds it on its own cell, sets it.
+walker_blocks: .res 1
 ; Which layer the page `read_page` just read is on. It goes here and not
 ; with the other `pg_*` because the direct page is full —257 bytes in 256 with
 ; this one inside— and it is read with absolute addressing, which is enough.

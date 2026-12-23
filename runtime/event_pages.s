@@ -2289,8 +2289,7 @@ next:
 ; cell is the one in `ev_pos_buf`, which moves at the **start** of the step:
 ; it is `IsInPosition` on `GetX()`, that is, the destination while it walks;
 ; and the hero's is `tile_x`/`tile_y`, which `begin_step` moves the same way.
-; What is not modeled is `overlap_forbidden` —17 pages in the game— and the
-; conflict of an event with a tile graphic against its own block. Clobbers X
+; What is not modeled is `overlap_forbidden` —17 pages in the game—. Clobbers X
 ; and Y.
 .proc cell_blocked
 .a8
@@ -2367,7 +2366,12 @@ same_x:
     lda other_ev
     jsr active_layer
     cmp walker_layer
+    beq collides
+    cmp #HERO_LAYER_INDEX
     bne no_collides
+    jsr walker_conflicts
+    beq no_collides
+collides:
     ply
     lda #1
     rts
@@ -2379,13 +2383,17 @@ next8:
     bra next
 .a8
 events_all_ready:
-    ; And the hero, when whoever is moving is an event on his layer.
+    ; And the hero, when whoever is moving is an event on his layer, or one
+    ; whose own tile blocks.
     lda walker
     cmp #HERO_WALKER
     beq free
     lda walker_layer
     cmp #HERO_LAYER_INDEX
-    bne free
+    beq on_his_layer
+    jsr walker_conflicts
+    beq free
+on_his_layer:
     lda route_crosses
     bne free
     rep #$20
@@ -2409,6 +2417,19 @@ free:
     rts
 .endproc
 
+; Whether the tile `walker` is drawn with blocks the way it is going,
+; `cell_dir`: Z=0 if so. See `walker_blocks`. The hero may find an event's
+; there, and `cell_dir` stale: it only adds collisions with his own layer,
+; which he already has. Clobbers A and X.
+.proc walker_conflicts
+.a8
+.i16
+    ldx cell_dir
+    lda walker_blocks
+    and f:pass_exit, x
+    rts
+.endproc
+
 ; `cell_blocked` for the hero: the destination cell is already in dest_x/dest_y.
 ; And the twins, at the end of the bank: see `hero_blocked_rest`.
 .proc hero_blocked
@@ -2427,6 +2448,7 @@ free:
 .i16
     lda route_ev + 0, x
     sta walker
+    stz walker_blocks
     lda route_ev + 31, x        ; the layer the slot has carried since it was loaded
     sta walker_layer
     rts
