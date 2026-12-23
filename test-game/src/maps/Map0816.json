@@ -276,6 +276,43 @@
           "layer": "same"
         }
       ]
+    },
+    {
+      "id": 17,
+      "name": "Novice",
+      "x": 8,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "Abbot",
+      "x": 10,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [17, 8, 0, 0, 36]},
+            {"code": "Wait", "parameters": [3]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlSwitches", "parameters": [0, 3143, 3143, 0]}
+          ]
+        }
+      ]
     }
   ]
 }

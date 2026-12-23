@@ -11,14 +11,20 @@ its slot up, `walk_yields`, and stands until it finds another.
 The rookery, map 816: fourteen flyers at random at frequency 8, which never
 stand. The Ringer sends twelve of them a route —a turn— and then the Bell three
 cells down, through whoever is there.
+
+And what the one that loses its slot keeps: the Abbot tells the Novice to go
+through walls, a flyer takes that slot when the route ends, and the hero still
+walks through him, as in RM2k, where it lasts until the map is loaded again. In
+that same cave the bats of the battle stayed in the only way out, once dead,
+because the slot that said so was another's.
 """
 
 from arrival import event_cell, guided
 from play import walk_and_talk
 
 ROOKERY = 816
-SENT, FALLEN = 3141, 3142
-BELL = 1                        # the map's second event
+SENT, FALLEN, GIVES_WAY = 3141, 3142, 3143
+BELL, NOVICE = 1, 16            # the map's second event, and its 17th
 FLYERS = range(2, 16)
 
 
@@ -43,3 +49,17 @@ def test_the_bell_falls_with_every_slot_taken_by_a_flyer(core):
     sess.run(300)
     moved = sum(a != event_cell(sess, k) for a, k in zip(before, FLYERS))
     assert moved >= 8, "only %d of the 14 flyers moved" % moved
+
+
+def test_who_goes_through_walls_goes_on_without_its_slot(core):
+    sess = guided(core, "Rookery", ROOKERY)
+    sess.until_control()
+    sess.walk_until_blocked("left")
+    assert sess.cell() == (9, 9)        # the Novice is in the way until told
+    sess.walk_until_blocked("right")
+    walk_and_talk(sess, "down")
+    sess.until("the Novice told", lambda: sess.switch(GIVES_WAY), 600)
+    sess.until_control()
+    sess.until("his slot another's", lambda: NOVICE not in slots(sess), 600)
+    sess.walk_until_blocked("left")
+    assert sess.cell()[0] < 8, "the Novice is in the way"
