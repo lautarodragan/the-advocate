@@ -139,7 +139,7 @@ BESIDE_WRITE_LINES = 5
 BESIDE_CEILING = 3
 
 .pushseg
-.segment "FAR4"
+.segment "FAR2"                 ; FAR4 is full on the test game's `lint`
 .a8
 .i16
 
@@ -496,6 +496,11 @@ one_piece:
 .endproc
 .assert (VRAM_ABOVE_MAP & $07FF) = 0, error, "beside_read adds a row and a column to the tilemap's address with ora"
 
+.popseg
+.pushseg
+.segment "FAR4"                 ; where `frame_row` is, which it calls
+.a8
+.i16
 ; Step 3, from `message_tick`, out of the vblank: the frame's own cells over
 ; the map's. A8; X, Y and `temp` are used.
 .proc beside_tick
@@ -652,6 +657,11 @@ word:
     rts
 .endproc
 
+.popseg
+.pushseg
+.segment "FAR2"
+.a8
+.i16
 ; From `flush_video`, with a box's lines up and the window about to turn
 ; on: the carry set while it waits for what is beside it, `BESIDE_CEILING`
 ; vblanks at most. One kept up from the box before does not wait. A8; keeps
