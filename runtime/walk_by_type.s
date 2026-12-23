@@ -593,6 +593,9 @@ walk_left:   .res 1         ; how many are left this frame
 ; The walker out of sight whose slot is asked for and that is in the middle of
 ; a step, or $FF: it stands for a frame when the step ends.
 walk_giver:  .res 1
+; `walk_yields`'s: how much the best slot so far would be missed, and which.
+walk_best:      .res 1
+walk_best_slot: .res 2
 .popseg
 
 ; `in_sight` for the code below, which is in another bank.
@@ -885,5 +888,123 @@ next:
     ldx #$FFFF
 found:
     rts
+.endproc
+
+; The slot a forced route takes when all of them are moving: X, or $FFFF. One
+; whose page walks by a type and is walking it, the least missed: out of sight
+; before in sight, and between two steps before in the middle of one. Keeps Y
+; and `temp`.
+.proc walk_yields
+.a8
+.i16
+    phy
+    rep #$20
+.a16
+    lda temp
+    pha
+    lda cell_x
+    pha
+    lda cell_y
+    pha
+    lda page_ptr
+    pha
+    sep #$20
+.a8
+    lda page_ptr + 2
+    pha
+    ldx map_ofs
+    rep #$20
+.a16
+    lda f:map_table + M_PTR_PAGES, x
+    sta page_ptr
+    lda #$FFFF
+    sta f:walk_best_slot
+    sep #$20
+.a8
+    lda f:map_table + M_PTR_PAGES + 2, x
+    sta page_ptr + 2
+    lda #$FF
+    sta f:walk_best
+    ldx #$0000
+seek:
+    lda route_ev, x
+    cmp #ROUTE_EV_FREE
+    beq next
+    lda route_ev + 18, x
+    and #$01                    ; its page's own route, and no forced one on it
+    beq next
+    rep #$20
+.a16
+    lda route_ev + 20, x
+    clc
+    adc #15
+    tay
+    sep #$20
+.a8
+    lda [page_ptr], y           ; its page's speed byte
+    and #PAGE_BY_TYPE
+    beq next
+    lda route_ev + 0, x
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    asl a                       ; EV_STRIDE bytes per event
+    tay
+    lda ev_pos_buf, y
+    sta cell_x
+    lda ev_pos_buf + 2, y
+    sta cell_y
+    sep #$20
+.a8
+    jsl f:in_sight_far + FAST   ; keeps X
+    lda #0
+    rol a
+    asl a
+    sta temp                    ; 2 in sight
+    lda route_ev + 7, x
+    ora route_ev + 13, x
+    beq weighed
+    inc temp                    ; and 1 in the middle of a step
+weighed:
+    lda temp
+    cmp f:walk_best
+    bcs next
+    sta f:walk_best
+    rep #$20
+.a16
+    txa
+    sta f:walk_best_slot
+    sep #$20
+.a8
+next:
+    rep #$20
+.a16
+    txa
+    clc
+    adc #ROUTE_EV_STRIDE
+    tax
+    cmp #ROUTE_EV_MAX * ROUTE_EV_STRIDE
+    sep #$20
+.a8
+    bcc seek
+    pla
+    sta page_ptr + 2
+    rep #$20
+.a16
+    pla
+    sta page_ptr
+    pla
+    sta cell_y
+    pla
+    sta cell_x
+    pla
+    sta temp
+    lda f:walk_best_slot
+    tax
+    sep #$20
+.a8
+    ply
+    rtl
 .endproc
 .popseg

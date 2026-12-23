@@ -691,8 +691,12 @@ none:
 ; through walls, the one with the highest id wins, and if its tile is not one that goes above, it rules. The
 ; refresh left the bits in the NPC's row, +15, or $FF if it imposes nothing;
 ; so this is one walk of the NPC table per step and not a pass over the
-; pages. What is not modeled: the "conflict with itself" of a tile event that
-; walks, because none walks. It enters and leaves in sixteen bits.
+; pages. The one that walks, `walker`, does not impose on itself: `if (self ==
+; &ev) continue;`. Without that a tile event whose tile blocks never steps off
+; its own cell: until 2026-12-23, the chair Sara shoves aside on The Longing
+; Ribbon's map 36 stayed in the door, and the player could not go on. What its
+; tile blocks goes to `walker_blocks`, for `cell_blocked`. It enters and leaves
+; in sixteen bits.
 .proc pass_with_event
 .a16
 .i16
@@ -737,6 +741,8 @@ other:
     sep #$20
 .a8
     lda npc_buf + 8, y
+    cmp walker
+    beq itself                  ; the one that walks
     jsr event_crossable
     rep #$20
 .a16
@@ -745,6 +751,13 @@ other:
     xba
     and #$00FF                  ; the passage bits it imposes
     rts
+itself:
+.a8
+    lda npc_buf + 15, y
+    eor #$FF
+    sta walker_blocks
+    rep #$20
+.a16
 next:
     tya
     sec

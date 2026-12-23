@@ -7898,7 +7898,16 @@ fn command(
             if q(0) == ROUTE_HERO {
                 return cannot();
             }
-            if let Some(whom) = not_there(ctx, q(0), map_events) {
+            // Nor where the map is not known, after a `RecallToLocation`: the
+            // placement is lost and the page is not, as `MoveEvent` and
+            // `FlashSprite` do there. RM2k would place whoever has that id
+            // on the map it lands on. Until 2026-12-22 the page was left
+            // out whole, and in The Longing Ribbon it is the only way out
+            // of its coffee dream, map 106.
+            let unknown = map_events.filter(|m| m.jumped && !m.known());
+            let whom =
+                not_there(ctx, q(0), map_events).or_else(|| nobody(ctx, q(0), Some(unknown?)));
+            if let Some(whom) = whom {
                 ctx.lose(
                     cmd,
                     "placement-skipped",
@@ -13043,6 +13052,25 @@ mod tests {
         landed.sure = false;
         assert_eq!(code(&landed, 22), None);
         assert_eq!(code(&landed.in_a_common(), 22), None);
+    }
+
+    #[test]
+    fn a_placement_after_a_recall_is_skipped_and_its_page_is_not() {
+        // The Longing Ribbon's map 106, event 6: back to wherever the menu
+        // was opened, and the kitchen's barrel, event 1 there, put where it
+        // was pushed to.
+        let map = map_of(106, vec![(1, vec![]), (6, vec![])]);
+        let indices = Indices {
+            variables: BTreeMap::from([(1, 4), (2, 5), (3, 6)]),
+            ..Default::default()
+        };
+        let recall = cmd(RECALL_TO_LOCATION, &[1, 2, 3], "");
+        let place = cmd(CHANGE_EVENT_LOCATION, &[1, 0, 18, 8], "");
+        let switch = cmd(CONTROL_SWITCHES, &[0, 4, 4, 0], "");
+        let code = |commands: &[Command]| on_this_map(&Game::default(), &indices, &map, commands);
+        let without = code(&[recall.clone(), switch.clone()]);
+        assert!(without.is_some());
+        assert_eq!(code(&[recall, place, switch]), without);
     }
 
     #[test]

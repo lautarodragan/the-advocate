@@ -262,7 +262,7 @@ already_off:
     ; the opening cutscene that restarted the whole scene at frame 692.
     jsr unmark_waiting          ; the waiting one, with its count
     lda ev_flags, x             ; and the autostart one, whose count already went down;
-    and #FLAG_ERASED            ; the erased one is not the queue's, and stays
+    and #<~(FLAG_WAIT | FLAG_AUTO) ; the others are not the queue's, and stay
     sta ev_flags, x
     bra not_auto
 .a16
@@ -288,7 +288,7 @@ not_auto:
     dec auto_n
 continues_off:
     lda ev_flags, x
-    and #(FLAG_WAIT | FLAG_ERASED) ; cleared, and set again below if due
+    and #<~FLAG_AUTO            ; cleared, and set again below if due
     sta ev_flags, x
     lda pg_trigger
     cmp #TRIGGER_AUTO
@@ -1752,6 +1752,7 @@ no_has:
     lda pg_speed
     and #$07
     sta route_ev + 17, x
+    jsl f:kept_flags
     rts
 .endproc
 
@@ -1826,9 +1827,20 @@ already_was:
 ; Now the cap is twelve moving **at once**. Every map within the old cap
 ; never gets here.
 ;
+; And if every one is moving, the one that gives it up walks by its page's
+; type —at random, back and forth—, and stands on its cell until
+; `walk_rotate` finds it another: a story does not wait for a bat, and it does
+; for a chest. `walk_may_take` leaves the walkers eight, but the ended slot of a
+; forced route, which `walk_ended` hands to a walker, may be one of the other
+; four: The Longing Ribbon's cave, map 31, has fourteen bats, and each time
+; Sara's steps behind the hero ended one of them took her slot, until they had
+; the twelve. The chest that falls when she pulls at the rocks stayed on the
+; wall, out of reach.
+;
 ; What the event loses with the slot is what RM2k keeps after a move route:
-; its speed, frequency and flags go back to its page's. Which way it faces it
-; keeps, written to its row's +10, which is where a new slot reads it from.
+; its speed and frequency go back to its page's. Which way it faces it keeps,
+; written to its row's +10, which is where a new slot reads it from; and
+; whether it goes through walls or has its animation stopped, in `ev_flags`.
 ; See divergences/finished-routes-give-up-their-slot.md in the book.
 .proc reclaim_slot
 .a8
@@ -1847,8 +1859,54 @@ seek:
     sep #$20
 .a8
     bcc seek
-    ldx #$FFFF
+    jsl f:walk_yields
+    cpx #$FFFF
+    bne plants
     rts                         ; no room: the limit is not touched
+plants:
+    ; Its step ends at once, on the cell it was going to, and it stands there as
+    ; it faces: the last its slot does for it is its row. And a page that steps
+    ; in place goes on by its row: `release_slot` asks for one that walks no
+    ; route, and it no longer does.
+    phy
+    rep #$20
+.a16
+    lda temp
+    pha
+    lda cell_x
+    pha
+    lda cell_y
+    pha
+    stz route_ev + 22, x        ; the pixels left
+    sep #$20
+.a8
+    stz route_ev + 7, x
+    stz route_ev + 13, x        ; nor jump
+    lda route_ev + 12, x
+    bit #ROUTE_FIXED_GRAPHIC
+    bne drawn                   ; the column is its page's
+    lda #1
+    sta route_ev + 10, x        ; the middle one
+    stz route_ev + 11, x
+drawn:
+    phx
+    jsr refresh_npc
+    plx
+    lda route_ev + 18, x
+    and #$FE
+    sta route_ev + 18, x
+    rep #$20
+.a16
+    pla
+    sta cell_y
+    pla
+    sta cell_x
+    pla
+    sta temp
+    sep #$20
+.a8
+    ply
+    bra release_slot
 .endproc
 
 ; Slot X stops being its event's, which keeps where it faces in its row; the
@@ -1864,6 +1922,7 @@ seek:
     ; Where it faces, to its row.
     lda route_ev + 8, x
     sta temp + 1
+    jsl f:keep_flags
     lda route_ev + 0, x
     phx
     jsr event_npc               ; Y: its row, or $FFFF; `temp` is lost
@@ -2241,8 +2300,9 @@ done:
     rts
 .endproc
 
-; Whether the event whose index comes in A is walking through walls: it has a
-; move route slot and the slot carries the bit. Returns A nonzero if so.
+; Whether the event whose index comes in A is walking through walls: its move
+; route slot carries the bit, or, without one, its `ev_flags` do. Returns A
+; nonzero if so.
 ; Clobbers X.
 .proc event_crossable
 .a8
@@ -2267,7 +2327,15 @@ next:
     sep #$20
 .a8
     bcc seek
-    lda #0
+    lda other_ev                ; no slot: what a route left it, see
+    rep #$20                    ; `FLAG_THROUGH`
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda ev_flags, x
+    and #FLAG_THROUGH
     rts
 .endproc
 
@@ -2281,8 +2349,7 @@ next:
 ; cell is the one in `ev_pos_buf`, which moves at the **start** of the step:
 ; it is `IsInPosition` on `GetX()`, that is, the destination while it walks;
 ; and the hero's is `tile_x`/`tile_y`, which `begin_step` moves the same way.
-; What is not modeled is `overlap_forbidden` —17 pages in the game— and the
-; conflict of an event with a tile graphic against its own block. Clobbers X
+; What is not modeled is `overlap_forbidden` —17 pages in the game—. Clobbers X
 ; and Y.
 .proc cell_blocked
 .a8
@@ -2359,7 +2426,12 @@ same_x:
     lda other_ev
     jsr active_layer
     cmp walker_layer
+    beq collides
+    cmp #HERO_LAYER_INDEX
     bne no_collides
+    jsr walker_conflicts
+    beq no_collides
+collides:
     ply
     lda #1
     rts
@@ -2371,13 +2443,17 @@ next8:
     bra next
 .a8
 events_all_ready:
-    ; And the hero, when whoever is moving is an event on his layer.
+    ; And the hero, when whoever is moving is an event on his layer, or one
+    ; whose own tile blocks.
     lda walker
     cmp #HERO_WALKER
     beq free
     lda walker_layer
     cmp #HERO_LAYER_INDEX
-    bne free
+    beq on_his_layer
+    jsr walker_conflicts
+    beq free
+on_his_layer:
     lda route_crosses
     bne free
     rep #$20
@@ -2401,6 +2477,19 @@ free:
     rts
 .endproc
 
+; Whether the tile `walker` is drawn with blocks the way it is going,
+; `cell_dir`: Z=0 if so. See `walker_blocks`. The hero may find an event's
+; there, and `cell_dir` stale: it only adds collisions with his own layer,
+; which he already has. Clobbers A and X.
+.proc walker_conflicts
+.a8
+.i16
+    ldx cell_dir
+    lda walker_blocks
+    and f:pass_exit, x
+    rts
+.endproc
+
 ; `cell_blocked` for the hero: the destination cell is already in dest_x/dest_y.
 ; And the twins, at the end of the bank: see `hero_blocked_rest`.
 .proc hero_blocked
@@ -2419,6 +2508,7 @@ free:
 .i16
     lda route_ev + 0, x
     sta walker
+    stz walker_blocks
     lda route_ev + 31, x        ; the layer the slot has carried since it was loaded
     sta walker_layer
     rts
@@ -2722,7 +2812,7 @@ found:
     ; always runs. If the page did not compile, the event loses its turn; and
     ; if it is autostart, the next frame's sweep marks it again.
     lda ev_flags, x
-    and #(FLAG_AUTO | FLAG_ERASED) ; keeps the autostart one, and the erased one
+    and #<~FLAG_WAIT            ; keeps the others
     sta ev_flags, x
     dec waiting_n
     ; And whether the action button queued it, for the page's
@@ -2790,7 +2880,7 @@ seek_more:
     and #FLAG_WAIT
     beq no                      ; it was not: not discounted again
     lda ev_flags, x
-    and #(FLAG_AUTO | FLAG_ERASED) ; keeps the autostart one, and the erased one
+    and #<~FLAG_WAIT            ; keeps the others
     sta ev_flags, x
     dec waiting_n
 no:
@@ -3470,7 +3560,59 @@ no_row:
     beq no_page
     sta route_ev + 17, x
 no_page:
+    jsl f:kept_flags
     lda f:FOUND_SPEED
+    rtl
+.endproc
+
+; Slot X is about to stop being its event's: the flags that outlive a route
+; go to its `ev_flags`. Keeps X and Y.
+.proc keep_flags
+.a8
+.i16
+    phx
+    lda route_ev + 12, x
+    and #(FLAG_THROUGH | FLAG_STOPPED) >> 3
+    asl a
+    asl a
+    asl a
+    pha
+    lda route_ev + 0, x
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda ev_flags, x
+    and #<~(FLAG_THROUGH | FLAG_STOPPED)
+    ora 1, s
+    sta ev_flags, x
+    pla
+    plx
+    rtl
+.endproc
+
+; And slot X has just become its event's: they are its again. Keeps X and Y.
+.proc kept_flags
+.a8
+.i16
+    phx
+    lda route_ev + 0, x
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda ev_flags, x
+    plx
+    and #(FLAG_THROUGH | FLAG_STOPPED)
+    lsr a
+    lsr a
+    lsr a
+    ora route_ev + 12, x
+    sta route_ev + 12, x
     rtl
 .endproc
 

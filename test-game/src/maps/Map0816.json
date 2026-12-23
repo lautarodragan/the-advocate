@@ -1,0 +1,318 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Ringer",
+      "x": 11,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [3, 8, 0, 0, 12]},
+            {"code": "MoveEvent", "parameters": [4, 8, 0, 0, 12]},
+            {"code": "MoveEvent", "parameters": [5, 8, 0, 0, 12]},
+            {"code": "MoveEvent", "parameters": [6, 8, 0, 0, 12]},
+            {"code": "MoveEvent", "parameters": [7, 8, 0, 0, 12]},
+            {"code": "MoveEvent", "parameters": [8, 8, 0, 0, 12]},
+            {"code": "MoveEvent", "parameters": [9, 8, 0, 0, 12]},
+            {"code": "MoveEvent", "parameters": [10, 8, 0, 0, 12]},
+            {"code": "MoveEvent", "parameters": [11, 8, 0, 0, 12]},
+            {"code": "MoveEvent", "parameters": [12, 8, 0, 0, 12]},
+            {"code": "MoveEvent", "parameters": [13, 8, 0, 0, 12]},
+            {"code": "MoveEvent", "parameters": [14, 8, 0, 0, 12]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlSwitches", "parameters": [0, 3141, 3141, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "MoveEvent", "parameters": [2, 8, 0, 0, 36, 2, 2, 2, 37]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlSwitches", "parameters": [0, 3142, 3142, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Bell",
+      "x": 10,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_index": 38,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Flyer 1",
+      "x": 2,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "move_type": "random",
+          "move_frequency": 8,
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Flyer 2",
+      "x": 4,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "move_type": "random",
+          "move_frequency": 8,
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Flyer 3",
+      "x": 6,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "move_type": "random",
+          "move_frequency": 8,
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Flyer 4",
+      "x": 8,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "move_type": "random",
+          "move_frequency": 8,
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Flyer 5",
+      "x": 10,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "move_type": "random",
+          "move_frequency": 8,
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Flyer 6",
+      "x": 12,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "move_type": "random",
+          "move_frequency": 8,
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Flyer 7",
+      "x": 14,
+      "y": 2,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 6,
+          "move_type": "random",
+          "move_frequency": 8,
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Flyer 8",
+      "x": 2,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "move_type": "random",
+          "move_frequency": 8,
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Flyer 9",
+      "x": 4,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "move_type": "random",
+          "move_frequency": 8,
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Flyer 10",
+      "x": 6,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "move_type": "random",
+          "move_frequency": 8,
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Flyer 11",
+      "x": 8,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "move_type": "random",
+          "move_frequency": 8,
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Flyer 12",
+      "x": 16,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "move_type": "random",
+          "move_frequency": 8,
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "Flyer 13",
+      "x": 12,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 4,
+          "move_type": "random",
+          "move_frequency": 8,
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "Flyer 14",
+      "x": 14,
+      "y": 4,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "move_type": "random",
+          "move_frequency": 8,
+          "layer": "same"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "Novice",
+      "x": 8,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "Abbot",
+      "x": 10,
+      "y": 10,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [17, 8, 0, 0, 36]},
+            {"code": "Wait", "parameters": [3]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlSwitches", "parameters": [0, 3143, 3143, 0]}
+          ]
+        }
+      ]
+    }
+  ]
+}

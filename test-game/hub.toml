@@ -669,6 +669,13 @@ to = [780, 10, 8, 3]
 [[guide.map]]
 label = "Arcade"
 to = [781, 10, 8, 3]
+# Below the gap the crate fills, beside the Porter who moves it.
+[[guide.map]]
+label = "Storeroom"
+to = [815, 10, 8, 1]
+[[guide.map]]
+label = "Rookery"
+to = [816, 10, 9, 1]
 # Below the Foreman, who sends his twelve pavers.
 [[guide.map]]
 label = "Causeway"

@@ -217,10 +217,17 @@ STARTS_MAX = 8
 ; queue's and the refresh rebuilds them; `FLAG_ERASED` is not: it says that
 ; `EraseEvent` took the event out until the map is loaded again. Only
 ; `clear_waits` clears it, and everything that rewrites the other two has to
-; keep it.
+; keep it, and the ones after it.
 FLAG_WAIT = $01
 FLAG_AUTO   = $02
 FLAG_ERASED = $04
+; And the two of a route's flags that RM2k keeps until the map is loaded again,
+; whoever's page comes: going through walls, and the animation stopped. They
+; are bits 0 and 1 of the slot's +12, three places up. A slot has them while
+; its event has one; `release_slot` leaves them here, `event_crossable` looks
+; here for who has none, and `kept_flags` puts them on the next slot.
+FLAG_THROUGH = $08
+FLAG_STOPPED = $10
 ev_cur:      .res 2     ; the cursor inside the running page
 ; The parallel interpreters. The event list and each one's state live in bank
 ; 1 RAM; only what the loop needs at hand stays here.

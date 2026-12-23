@@ -239,9 +239,13 @@ the orchard and the bazaar, whose signs show boxes in colours without a window
 over crowns and over roofs, in a cartridge of their own. And the emporium, one
 of each of the Exterior's tiles, more than VRAM holds at 8 bits, so its ground
 goes at 4, whose Merchant tints it, paves it, covers it and makes it rain, a
-sale at a time; and the arcade, the same on a map that loops. And the causeway,
-where a Foreman sends twelve pavers one step on and then moves some of them
-again, and a Ledger counts as far as it is told on every tick. And `nobody`, a
+sale at a time; and the arcade, the same on a map that loops. And the storeroom,
+a row of trees whose one gap is filled by a crate, an event drawn with a tile
+that blocks, until a porter pushes it out; and the rookery, where more flyers
+than the console walks at once go about above a row of trees, and a ringer
+sends down a bell from among them; and the causeway, where a Foreman sends
+twelve pavers one step on and then moves some of them again, and a Ledger
+counts as far as it is told on every tick. And `nobody`, a
 cartridge of the clearing alone that starts led by Nobody: a map where nobody is
 drawn.
 And the vigil, the mill's bare field, where a bell brings six mourners and
@@ -1249,6 +1253,13 @@ cloister, the chapel and the wings, maps 56 to 58, and on `nobody`:
                         who only a page of another map moves, after jumping
                         to it, walks and turns with its own poses, wears what
                         the route gives it, and is not left in the background
+    test_a_forced_route_takes_a_walker_s_slot.py
+                        an event a page sends moves though every one the
+                        console walks at once is taken by who walks at random, and
+                        who goes through walls still does without its slot
+    test_a_tile_event_walks_off_its_cell.py
+                        an event drawn with a tile that blocks steps off its
+                        own cell, and not into someone on the hero's layer
     test_page_right_after_a_route.py
                         a page that comes right after a route, on the same
                         tick, gives it its frequency, and one that comes
