@@ -1006,5 +1006,18 @@
       {"code": "ShowPicture", "parameters": [1, 0, 160, 104, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Chart"},
       {"code": "Wait", "parameters": [10]}
     ]
+  },
+  {
+    "id": 850,
+    "name": "Bag closes",
+    "trigger": "parallel",
+    "switch_flag": true,
+    "switch_id": 3130,
+    "event_commands": [
+      {"code": "KeyInputProc", "parameters": [2670, 1, 0, 0, 1]},
+      {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 14]},
+      {"code": "Teleport", "parameters": [4, 10, 7]},
+      {"code": "ControlSwitches", "parameters": [0, 3130, 3130, 1]}
+    ]
   }
 ]

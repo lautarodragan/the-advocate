@@ -676,10 +676,23 @@ to = [815, 10, 8, 1]
 [[guide.map]]
 label = "Rookery"
 to = [816, 10, 9, 1]
+# Above the edge, with the hopper to the right.
+[[guide.map]]
+label = "Ledge"
+to = [810, 10, 4, 3]
 # Below the Foreman, who sends his twelve pavers.
 [[guide.map]]
 label = "Causeway"
 to = [820, 10, 7, 1]
+# The playground, map 800: a catcher whose page's own route walks up to the
+# hero, on his right. `tests/test_caught.py`.
+[[guide.map]]
+label = "Playground"
+to = [800, 5, 8, 3]
+# In front of the sitter; the critic is two cells to the right.
+[[guide.map]]
+label = "Easel"
+to = [825, 14, 12, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -742,7 +755,7 @@ label = "Hero and keys"
 cases = ["key-long-form", "key-wait-for-a", "key-wait-for-all",
          "key-wait-for-dir", "speed", "speed-saved", "screen-of-hero",
          "screen-of-events", "flash-leader", "autofire", "autofire-stand",
-         "shapeshift", "key-cancel-parallel"]
+         "shapeshift", "key-cancel-parallel", "bag-closes"]
 
 # On the parley, map 170: what a parallel asks.
 [[tester.group]]

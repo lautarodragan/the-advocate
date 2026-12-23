@@ -354,8 +354,8 @@ with_end:
     bne moves
     ; **In place it does not ask whether it can land**: `Jump` calls
     ; `MakeWay` only `if (dx != 0 || dy != 0)`, so a hop on the spot happens
-    ; on any cell, and `can_fall` wants the cell passable from all four
-    ; sides. Until 2026-11-18 it asked anyway, and whoever stood on a cell
+    ; on any cell, and `can_fall` wants the cell passable from some side.
+    ; Until 2026-11-18 it asked anyway, and whoever stood on a cell
     ; with no passage —the Hover-Tram's robbed passengers, map 13— hopped in
     ; RM2k and not here. The direction is still set, from `dy >= 0`: down.
     ; See `test_jump_in_place.py`.
@@ -894,8 +894,13 @@ no_moves:
 ; It is not the same as being able to step on it walking: it is
 ; `CheckOrMakeWayEx` with the character jumping, which **skips the face being
 ; left** —hence one can jump from a place one could not walk out of— and asks
-; for the target to be passable from all four sides, not only from the one
-; being entered.
+; for the target to be passable from **any** of the four sides, whichever one
+; it is entered from: `bit = Down | Up | Left | Right`, and `IsPassableTile`
+; refuses only if `(passages & bit) == 0`. Until 2026-12-23 it was read as all
+; four, and nobody could jump onto a ledge: LISA: The First's map 43 is a cave
+; of them with no other way on. RM2k asks the upper tile first and then the
+; lower one; the byte here has the two already joined by the converter, so a
+; cell each layer lets in by a different side would be refused.
 .proc can_fall
 .a8
 .i16
@@ -926,8 +931,7 @@ check_step:
     sep #$20
 .a8
     and #(PASS_UP | PASS_DOWN | PASS_LEFT | PASS_RIGHT)
-    cmp #(PASS_UP | PASS_DOWN | PASS_LEFT | PASS_RIGHT)
-    bne no
+    beq no
     ; And that nobody is standing there: the jump is also `MakeWay`, and it
     ; looks at the others the same as a step does.
     rep #$20

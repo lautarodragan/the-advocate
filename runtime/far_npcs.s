@@ -1032,7 +1032,7 @@ none:
 ; --- the slot at rest --------------------------------------------------------
 
 .pushseg
-.segment "FAR4"
+.segment "FAR3"                 ; FAR4 is full on the test game's `lint`
 
 ; Whether slot X has nothing to do on this tick: the carry. Its route ended,
 ; no step, jump or wait is left, its walk cycle has settled, and its row

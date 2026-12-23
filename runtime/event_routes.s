@@ -1007,6 +1007,13 @@ no:
 ; another layer that ends a step on the hero's cell. None of ABL's event-touch
 ; pages is on another layer.
 ;
+; **What fired waits its step's wait again before it bumps**, whatever it
+; walks by: there it is `SetStopCount(0)`. Without it a page's route that
+; retries its step bumped on every frame, and with its page starting on every
+; frame the hero never had one to walk away on: Ib's lady in blue, map 31,
+; held whoever she caught until the last petal. A movement type's wait is set
+; again by `walk_blocked`, which knows its kind.
+;
 ; Keeps X, the slot.
 .proc collide_with_hero
 .a8
@@ -1057,6 +1064,11 @@ no:
     ldx ev_sought
     jsr mark_waiting
     jsr turn_fire
+    plx
+    lda route_ev + 16, x        ; and its wait starts over
+    jsr after_step
+    sta route_ev + 9, x
+    rts
 no:
     plx
 done:
