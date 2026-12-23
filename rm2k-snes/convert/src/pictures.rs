@@ -43,7 +43,7 @@ use rm2k_project::outln;
 use rm2k_project::Project;
 use rm2k_snes_events::codes::{
     CHANGE_PBG, ERASE_PICTURE, INPUT_NUMBER, MOVE_PICTURE, SHOW_CHOICE, SHOW_MESSAGE, SHOW_PICTURE,
-    TINT_SCREEN,
+    TELEPORT, TINT_SCREEN,
 };
 use rm2k_snes_events::compile::PICTURE_ZOOM_MAX;
 use rm2k_snes_events::game::PictureSizes;
@@ -643,6 +643,9 @@ pub struct BigLayer {
     pub center: [i64; 2],
     pub half: [i64; 2],
     pub under: Option<String>,
+    /// Where the map is seen, of one the console does not draw but blacks
+    /// the screen around: see [`hole_lines`].
+    pub hole: Option<Vec<[u8; 2]>>,
     pub keeps_objects: bool,
     /// Of one with pieces over it, the palettes it was given, from the
     /// layer's first, and the tiles it takes with them: see
@@ -670,6 +673,7 @@ impl BigLayer {
             }),
             // Zounds' skill list, under the frame its holes clip it with.
             over_panorama: self.under.is_some(),
+            hole: self.hole,
             keeps_objects: self.keeps_objects,
             pieces: self
                 .pieces
@@ -700,6 +704,9 @@ fn moved_to_another_size(key: &Key, zooms: &[(i32, i32)]) -> bool {
 /// it: those are drawn over the panorama, which fills their holes, and
 /// their layer says so with `under`. See [`still_over`].
 ///
+/// `holes` is the map's [`holes_in_the_black`]: those are not drawn, and the
+/// console blacks the screen around the hole.
+///
 /// `slides` is where the moves of the map take each number sideways, as
 /// the scan wrote it down: one that the screen's sides cut where it is
 /// shown is drawn where one of them leaves it whole —see [`slid_center`]—.
@@ -713,6 +720,7 @@ pub fn big_for_map(
     cropped: &Cropped,
     small: &(dyn Fn(&Key) -> bool + Sync),
     under: Option<(&Path, &BTreeSet<(i64, String)>)>,
+    holes: &BTreeSet<(i64, String)>,
 ) -> Result<Vec<Big>> {
     let one = |key: &Key| -> Result<Option<Big>> {
         let name = key.name.as_str();
@@ -732,6 +740,18 @@ pub fn big_for_map(
             (width, height) = (
                 (width * RM_WIDTH).div_euclid(WIDTH),
                 (height * RM_HEIGHT).div_euclid(HEIGHT),
+            );
+        }
+        let hole =
+            if shown_in(key, holes) && cropped.of(name).is_none() && !cropped.for_console(name) {
+                hole_lines(&path, (cx, cy))?
+            } else {
+                None
+            };
+        if hole.is_some() {
+            outln!(
+                "  {whose}: the picture {} is black with a hole: the screen is blacked around it, nothing drawn",
+                crate::text::quoted(name)
             );
         }
         let shown = cx;
@@ -803,6 +823,7 @@ pub fn big_for_map(
                     zoomed(height, zoom).div_euclid(2),
                 ],
                 under: panorama.map(|p| p.to_string_lossy().into_owned()),
+                hole,
                 keeps_objects: false,
                 pieces: None,
             },
@@ -1400,6 +1421,141 @@ fn covers_in_black(path: &Path, keyed: bool) -> Result<bool> {
     Ok(art.rgba.chunks(4).all(|px| px == [0, 0, 0, 255]))
 }
 
+/// What a console's screen shows of RM2k's, unscaled, when both follow the
+/// hero: its first column and row on it. `PIC_RM_LEFT` and `PIC_RM_TOP` in
+/// the runtime's picture_far.s, which says where they come from.
+const RM_LEFT: i64 = 24;
+const RM_TOP: i64 = 8;
+
+/// The pictures `map`'s pages show **alone over the map**, by number and
+/// name in lowercase, each with where its centre is put: placed by a constant
+/// and with the screen, at their size, untoned, without an effect, never
+/// moved, opaque as the console draws one —a transparency its objects would
+/// not mix, `PIC_HALF` in the runtime's picture.s—, and with no other
+/// picture up in the page. What is seen around such a one is it, and
+/// through its holes, the map: see [`hole_lines`].
+fn alone_over_the_map(map: &GameMap) -> BTreeMap<(i64, String), BTreeSet<(i32, i32)>> {
+    let moved: BTreeSet<i32> = map
+        .all_commands()
+        .filter(|c| c.code == MOVE_PICTURE && !c.parameters.is_empty())
+        .map(|c| c.parameters[0])
+        .collect();
+    let mut out: BTreeMap<(i64, String), BTreeSet<(i32, i32)>> = BTreeMap::new();
+    let mut spoilt = BTreeSet::new();
+    for page in map.events.iter().flat_map(|e| &e.pages) {
+        let mut up: BTreeMap<i32, (i64, String)> = BTreeMap::new();
+        for c in &page.commands {
+            let p = &c.parameters;
+            match c.code {
+                SHOW_PICTURE if p.len() >= 13 => {
+                    let key = (i64::from(p[0]), c.string.to_lowercase());
+                    up.insert(p[0], key.clone());
+                    let whole = p[1] == 0
+                        && p[4] == 0
+                        && p[5] == 100
+                        && p[6] < MIXED_FROM
+                        && p[7] != 0
+                        && p[8..12] == [100, 100, 100, 100]
+                        && p[12] == 0
+                        && p.get(14).is_none_or(|&b| b < MIXED_FROM)
+                        && !moved.contains(&p[0]);
+                    if whole {
+                        out.entry(key).or_default().insert((p[2], p[3]));
+                    } else {
+                        spoilt.insert(key);
+                    }
+                    if up.len() > 1 {
+                        spoilt.extend(up.values().cloned());
+                    }
+                }
+                ERASE_PICTURE if !p.is_empty() => {
+                    up.remove(&p[0]);
+                }
+                // A map change erases them.
+                TELEPORT => up.clear(),
+                _ => {}
+            }
+        }
+    }
+    out.retain(|k, _| !spoilt.contains(k));
+    out
+}
+
+/// The pictures `map`'s pages show that are **a hole in the black**, by
+/// number and name in lowercase, as [`over_black`] answers them: alone over
+/// the map, and black with a hole wherever they are put. See [`hole_lines`].
+/// Nor are they part of their map, which [`crate::map_pictures`] would draw
+/// them into: the dark goes with the hero.
+pub fn holes_in_the_black(game_dir: &Path, map: &GameMap) -> Result<BTreeSet<(i64, String)>> {
+    let mut out = BTreeSet::new();
+    for (key, centers) in alone_over_the_map(map) {
+        let Some(path) = path_of(game_dir, &key.1) else {
+            continue;
+        };
+        let mut all = true;
+        for center in centers {
+            all &= hole_lines(&path, wide(center))?.is_some();
+        }
+        if all {
+            out.insert(key);
+        }
+    }
+    Ok(out)
+}
+
+/// The transparency from which the console mixes a picture half and half,
+/// and under which it draws it opaque: `PIC_HALF` in the runtime's
+/// picture.s.
+const MIXED_FROM: i32 = 25;
+
+/// Where the map is seen through a picture of the whole screen that is
+/// **black with a hole**: for each line of the console's screen, the first
+/// and the last column that are not blacked, `[255, 0]` on a line with
+/// none. `None` for any other picture, which is drawn: one that does not
+/// cover RM2k's screen from `center`, that draws any other colour, with two
+/// stretches of hole on a line, or with no hole on the console's screen.
+///
+/// Such a picture is a light in the dark: Ib's candle, on map 122. Drawn as
+/// a big picture it hides the map, and what is seen through its hole is
+/// black too. The console has it for nothing instead: its colour math
+/// blacks the screen outside a window, characters included, and a window's
+/// edges change line by line by HDMA —the runtime's screen_hole.s—. Only
+/// black, because that is what the math forces; and one stretch a line,
+/// because the other window is the message window's.
+///
+/// **It is not scaled** as the screen's pictures are: what is seen through
+/// it is the map, which is not. The hole is where RM2k has it from the
+/// hero, as a picture that goes with the map is placed.
+fn hole_lines(path: &Path, center: (i64, i64)) -> Result<Option<Vec<[u8; 2]>>> {
+    let art = rm2k_render::picture::read_rm2k(path)
+        .map_err(|e| crate::fail::Stop::new(format!("{}: {e}", path.display())))?;
+    let (w, h) = (art.width as i64, art.height as i64);
+    let (x0, y0) = (center.0 - w.div_euclid(2), center.1 - h.div_euclid(2));
+    if x0 > 0 || y0 > 0 || x0 + w < RM_WIDTH || y0 + h < RM_HEIGHT {
+        return Ok(None);
+    }
+    // Black on the console's fifteen bits.
+    let black = |px: &[u8]| px[..3].iter().all(|c| c >> 3 == 0);
+    if !art.rgba.chunks(4).all(|px| px[3] == 0 || black(px)) {
+        return Ok(None);
+    }
+    let mut lines = Vec::with_capacity(HEIGHT as usize);
+    for y in 0..HEIGHT {
+        let row = (y + RM_TOP - y0) * w;
+        let open: Vec<i64> = (0..WIDTH)
+            .filter(|x| art.rgba[(4 * (row + x + RM_LEFT - x0) + 3) as usize] == 0)
+            .collect();
+        if open.windows(2).any(|p| p[1] != p[0] + 1) {
+            return Ok(None);
+        }
+        lines.push(match (open.first(), open.last()) {
+            (Some(&l), Some(&r)) => [l as u8, r as u8],
+            _ => [255, 0],
+        });
+    }
+    Ok(lines.iter().any(|l| *l != [255, 0]).then_some(lines))
+}
+
 /// Whether the key, as the scan answers it, is one of `shown`'s, as
 /// [`over_black`] and [`still_over`] answer them: placed by a constant and
 /// with the screen.
@@ -1634,8 +1790,9 @@ pub fn still_over(map: &GameMap) -> BTreeSet<(i64, String)> {
 pub fn number_big(maps: &[&[Big]]) -> (Vec<BigLayer>, Vec<Vec<Picture>>) {
     let mut layers: Vec<BigLayer> = Vec::new();
     // What makes two the same layer: the picture, its zoom and colour key,
-    // where it is drawn, over which panorama, and whether it has a texture.
-    type Ident<'a> = (&'a str, i32, bool, [i64; 2], Option<&'a str>, bool);
+    // where it is drawn, over which panorama, whether it has a texture, and
+    // whether it is drawn or is a hole in the black.
+    type Ident<'a> = (&'a str, i32, bool, [i64; 2], Option<&'a str>, bool, bool);
     let mut index: HashMap<Ident, usize> = HashMap::new();
     let mut numbers: Vec<Vec<usize>> = Vec::new();
     for bigs in maps {
@@ -1648,6 +1805,7 @@ pub fn number_big(maps: &[&[Big]]) -> (Vec<BigLayer>, Vec<Vec<Picture>>) {
                 big.layer.center,
                 big.layer.under.as_deref(),
                 big.layer.drawn.mode7.is_some(),
+                big.layer.hole.is_some(),
             );
             let number = *index.entry(ident).or_insert_with(|| {
                 layers.push(big.layer.clone());
@@ -3104,6 +3262,131 @@ fn lay_out(
 mod tests {
     use super::*;
 
+    /// Of the pictures a map shows, the ones alone over it: with nothing
+    /// else up in their page, never moved, and opaque as the console draws
+    /// them. Ib's candle, at 5 %, past a teleport that erased the rest.
+    #[test]
+    fn a_picture_alone_over_the_map_is_with_no_other_and_never_moved() {
+        use crate::game::{Command, Event, Page};
+        let c = |code: i32, string: &str, parameters: &[i32]| Command {
+            code,
+            indent: 0,
+            string: string.to_string(),
+            parameters: parameters.to_vec(),
+        };
+        let show = |number: i32, name: &str, transparency: i32| {
+            let p = [
+                number,
+                0,
+                160,
+                120,
+                0,
+                100,
+                transparency,
+                1,
+                100,
+                100,
+                100,
+                100,
+                0,
+                60,
+            ];
+            c(SHOW_PICTURE, name, &p)
+        };
+        let page = |commands: Vec<Command>| Page {
+            id: 1,
+            character_name: String::new(),
+            dump_name: String::new(),
+            character_index: 0,
+            direction: 2,
+            pattern: 1,
+            layer: 0,
+            animation_type: 0,
+            translucent: false,
+            trigger: 0,
+            commands,
+            switches_off: Vec::new(),
+            switches_on: Vec::new(),
+        };
+        let map = GameMap {
+            id: 121,
+            chipset_id: 1,
+            width: 31,
+            height: 34,
+            scroll_type: 0,
+            events: vec![Event {
+                id: 1,
+                x: 0,
+                y: 0,
+                pages: vec![
+                    page(vec![
+                        show(3, "Old", 0),
+                        c(TELEPORT, "", &[122, 20, 26]),
+                        show(9, "Candle", 5),
+                    ]),
+                    page(vec![show(1, "Under", 0), show(2, "Over", 0)]),
+                    page(vec![
+                        show(4, "First", 0),
+                        c(ERASE_PICTURE, "", &[4]),
+                        show(5, "Second", 0),
+                    ]),
+                    page(vec![show(6, "Moved", 0), c(MOVE_PICTURE, "", &[6])]),
+                    page(vec![show(7, "Mixed", 25)]),
+                    page(vec![show(8, "Twice", 0)]),
+                    page(vec![show(8, "Twice", 50)]),
+                ],
+            }],
+            twins: Vec::new(),
+        };
+        let alone = alone_over_the_map(&map);
+        let names: BTreeSet<&str> = alone.keys().map(|(_, n)| n.as_str()).collect();
+        assert_eq!(names, BTreeSet::from(["old", "candle", "first", "second"]));
+    }
+
+    /// The lines of a hole in the black, on the console's screen: 24 columns
+    /// and 8 lines into RM2k's, unscaled. And what is not one: another
+    /// colour, two stretches on a line, a picture that leaves part of the
+    /// screen uncovered, and a hole the console's screen does not reach.
+    #[test]
+    fn a_hole_in_the_black_is_a_stretch_a_line() {
+        let dir = std::env::temp_dir().join(format!("convert-hole-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let lines = |paint: &dyn Fn(usize, usize) -> [u8; 4], width: usize| {
+            let mut art = rm2k_render::Picture::filled(width, 240, [0, 0, 0, 255]);
+            for y in 0..240 {
+                for x in 0..width {
+                    let at = 4 * (y * width + x);
+                    art.rgba[at..at + 4].copy_from_slice(&paint(x, y));
+                }
+            }
+            let path = dir.join("Hole.png");
+            rm2k_render::picture::write_png(&path, &art).unwrap();
+            hole_lines(&path, (160, 120)).unwrap()
+        };
+        let (none, black) = ([0, 0, 0, 0], [0, 0, 0, 255]);
+        let hole =
+            |x: usize, y: usize| (100..110).contains(&y) && (140..=150 + y - 100).contains(&x);
+        let found = lines(&|x, y| if hole(x, y) { none } else { black }, 320).unwrap();
+        assert_eq!(found.len(), 224);
+        assert_eq!(found[91], [255, 0]);
+        assert_eq!(found[92], [116, 126]);
+        assert_eq!(found[101], [116, 135]);
+        assert_eq!(found[102], [255, 0]);
+        // A black the console's fifteen bits cannot tell.
+        assert!(lines(&|x, y| if hole(x, y) { none } else { [7, 0, 7, 255] }, 320).is_some());
+        let blue = |x, y| if hole(x, y) { none } else { [0, 0, 8, 255] };
+        assert_eq!(lines(&blue, 320), None);
+        let two = |x, y| if hole(x, y) && x != 145 { none } else { black };
+        assert_eq!(lines(&two, 320), None);
+        assert_eq!(
+            lines(&|x, y| if hole(x, y) { none } else { black }, 300),
+            None
+        );
+        assert_eq!(lines(&|_, y| if y < 8 { none } else { black }, 320), None);
+        assert_eq!(lines(&|_, _| black, 320), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     fn project(graphics: &str) -> Project {
         Project::from_text(Path::new("/nowhere"), &format!("[graphics]\n{graphics}\n")).unwrap()
     }
@@ -3866,6 +4149,7 @@ mod tests {
             center: [160, 120],
             half: [8, 8],
             under: None,
+            hole: None,
             keeps_objects: false,
             pieces: None,
         };
@@ -3935,6 +4219,7 @@ mod tests {
             center: [160, 120],
             half: [8, 8],
             under: None,
+            hole: None,
             keeps_objects: false,
             pieces: None,
         };

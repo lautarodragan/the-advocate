@@ -530,6 +530,9 @@ pair:
     sta f:SHADOW_MASK, x
     beq copied
     lda a:$0001, y
+.ifdef SCREEN_HOLES
+    and #$0F                    ; without a hole's: MASK_WINDOW
+.endif
     ora #$80                    ; WOBJSEL: the math window is window 2
     sta f:SHADOW_MASK + 1, x
     iny

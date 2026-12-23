@@ -121,6 +121,7 @@ fn a_layer_with_the_same_tiles_tilemap_and_colours_shares_them() {
         }),
         keeps_objects: false,
         over_panorama: false,
+        hole: None,
         pieces: None,
     };
     let bigs = [
@@ -154,6 +155,7 @@ fn a_layer_slides_from_its_left_edge_unless_it_cannot() {
         mode7: None,
         keeps_objects: false,
         over_panorama: false,
+        hole: None,
         pieces: None,
     };
     assert_eq!(
@@ -199,4 +201,18 @@ fn a_layer_slides_from_its_left_edge_unless_it_cannot() {
     ] {
         assert_eq!(big_slide(&still).1, BIG_STILL);
     }
+}
+
+/// A hole in the black as the console's HDMA reads it: a count of seven bits
+/// and the window's two edges per stretch of lines alike, and a zero.
+#[test]
+fn a_hole_is_a_table_of_stretches() {
+    use rm2k_snes_mapdata::emit::hole_table;
+    let mut lines = vec![[255, 0]; 130];
+    lines.extend([[10, 20], [9, 21], [9, 21]]);
+    lines.push([255, 0]);
+    assert_eq!(
+        hole_table(&lines),
+        [127, 255, 0, 3, 255, 0, 1, 10, 20, 2, 9, 21, 1, 255, 0, 0]
+    );
 }

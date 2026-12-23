@@ -174,6 +174,9 @@ off:
     lda #0
     sta f:BIG_FLAGS
     sta f:BIG_UNDER_NUM
+.ifdef SCREEN_HOLES
+    sta f:HOLE_NUM              ; nor a hole in the black: screen_hole.s
+.endif
     lda #<BIG_NONE
     sta f:BIG_IMG
     sta f:BIG_IMG + 1
@@ -202,6 +205,14 @@ off:
 .proc big_show
 .a8
 .i16
+.ifdef SCREEN_HOLES
+    ; A hole in the black takes no layer: see screen_hole.s. And a big
+    ; picture up under its number goes, as if erased.
+    jsl f:hole_show
+    bcc drawn
+    jmp big_erase_layer
+drawn:
+.endif
     iny
     rep #$20
 .a16
@@ -585,6 +596,10 @@ big_blank_entry:
 .a8
 .i16
     and #$FF ^ PIC_BIG          ; the number
+.ifdef SCREEN_HOLES
+    jsl f:hole_erase            ; if it is the hole's: screen_hole.s
+the_layer:
+.endif
     cmp f:BIG_UNDER_NUM
     bne not_under
     lda #0
@@ -628,6 +643,10 @@ down:
 gone:
     rtl
 .endproc
+.ifdef SCREEN_HOLES
+; Past the hole's question, for `big_show`: A the number.
+big_erase_layer = big_erase::the_layer
+.endif
 
 ; The one under is the one up, as `big_show` would put it up: its tone,
 ; unscrolled, the wave starting over; and sideways where it was drawn,

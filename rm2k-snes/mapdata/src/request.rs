@@ -659,6 +659,12 @@ pub struct BigLayer {
     /// not slide, the panorama being part of it.
     #[serde(default)]
     pub over_panorama: bool,
+    /// Of one the console does not draw, but blacks the screen around the
+    /// hole of: for each line of the screen, the first and the last column
+    /// of the hole, `[255, 0]` on a line with none. See `hole_lines` in
+    /// rm2k-snes-convert and screen_hole.s in the runtime.
+    #[serde(default)]
+    pub hole: Option<Vec<[u8; 2]>>,
     /// What it leaves its pieces, if it has them: see [`WithPieces`].
     #[serde(default)]
     pub pieces: Option<WithPieces>,

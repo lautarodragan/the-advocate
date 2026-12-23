@@ -757,6 +757,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         &game.cropped,
         &|_| false,
         panorama.as_deref().map(|p| (p, &still)),
+        &pictures::holes_in_the_black(&game.game_dir, &map)?,
     )?;
     // And the small ones the map shows over a black screen, in the
     // background layer too: what goes in if the sprites have no room for
@@ -779,6 +780,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             &game.cropped,
             &|_| true,
             None,
+            &BTreeSet::new(),
         )?
     };
     // And the ones that would hide the map and could go over it, with the

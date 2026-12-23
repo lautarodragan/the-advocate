@@ -202,6 +202,13 @@ PIC_HALF = 25
 .proc pic_blend
 .a8
 .i16
+.ifdef SCREEN_HOLES
+    ; A hole in the black has it before all: see screen_hole.s.
+    jsl f:hole_blend
+    bcc no_hole
+    rts
+no_hole:
+.endif
 .ifdef SHADOW_PICTURES
     ; A shadow up has the colour math, inside its window: see shadow.s.
     jsl f:shadow_blend

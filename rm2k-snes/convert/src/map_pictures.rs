@@ -831,7 +831,18 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
     // Every show the rule takes, a scene's or not, to see at the end which
     // of them the map has.
     let mut taken: Vec<Taken> = Vec::new();
-    let every = shown(maps);
+    // Without the ones that are a hole in the black, which are no part of
+    // their map and hide none of it: see `pictures::holes_in_the_black`.
+    let mut holes: BTreeSet<(i32, i64, String)> = BTreeSet::new();
+    for map in maps {
+        for (number, name) in crate::pictures::holes_in_the_black(game_dir, map)? {
+            holes.insert((map.id, number, name));
+        }
+    }
+    let every: Vec<Shown> = shown(maps)
+        .into_iter()
+        .filter(|s| !holes.contains(&(s.from, s.number.into(), s.name.to_lowercase())))
+        .collect();
     // The numbers some card is shown under, and the names the rule takes
     // under each number.
     let mut card_numbers: BTreeSet<(i32, i32)> = BTreeSet::new();

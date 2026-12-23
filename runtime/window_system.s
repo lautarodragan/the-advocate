@@ -55,6 +55,22 @@ WS_BAR_BARE  = 21
 WS_ARROW_OBJ = 24
 WS_GOLD      = 27
 WS_SHOW      = 30               ; only with `ShowWindow`s: show_window.s
+
+; What a mask of the message window writes to WOBJSEL, and to W12SEL, by
+; HDMA: on its lines, window 1 for the objects, and for BG1; and on the
+; map's, nothing. **Where the game has a hole in the black** —screen_hole.s—
+; also which windows are the math's: window 2, the hole's, on every line, and
+; on the window's window 1 too, so that nothing of it is black. Those are
+; BG2's bits in W12SEL, which `TMW` never masks, and with no hole up nothing
+; asks for the math window.
+.ifdef SCREEN_HOLES
+MASK_WINDOW = $A2
+MASK_MAP    = $80
+.else
+MASK_WINDOW = $02
+MASK_MAP    = $00
+.endif
+
 .if ::WINDOW_SYSTEMS > 1
 .ifdef SHOW_WINDOW_SLOTS
 .assert WINDOW_SYSTEM_BYTES = WS_SHOW + 3, error, "window_systems has another number of pieces than WS_ says"
@@ -464,7 +480,7 @@ both:
     lda 1, s
     sta f:FRAME_MASK, x
     inx
-    lda #$02                    ; window 1 for the objects, or for BG1
+    lda #MASK_WINDOW            ; window 1 for the objects, or for BG1
     sta f:FRAME_MASK, x
     inx
     lda #<LINES
@@ -499,7 +515,7 @@ clear_lines:
 entry:
     sta f:FRAME_MASK, x
     inx
-    lda #0
+    lda #MASK_MAP
     sta f:FRAME_MASK, x
     inx
 none:

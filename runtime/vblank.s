@@ -428,6 +428,9 @@ no_finished:
 .ifdef SHADOW_PICTURES
     jsl f:shadow_hdma           ; and a shadow's window: see shadow.s
 .endif
+.ifdef SCREEN_HOLES
+    jsl f:hole_hdma             ; and a hole in the black: screen_hole.s
+.endif
     jsl f:hdma_on               ; if the vblank has room left for it
     bra on
 no_window:
@@ -435,13 +438,21 @@ no_window:
     ; Or a picture's band, which takes the window's HDMA when no message
     ; does: see band.s.
     jsl f:band_vblank
+.ifdef SCREEN_HOLES
+    bcs not_the_hole_s
+.else
     bcs on
+.endif
 .endif
 .ifdef SHOW_WINDOW_SLOTS
     ; Or the game's windows, which take the window's HDMA when no message
     ; does: see show_window.s.
     jsl f:sw_vblank
+.ifdef SCREEN_HOLES
+    bcs not_the_hole_s
+.else
     bcs on
+.endif
 .endif
     ; Only while the vblank lasts, as when the window turns on: turned off
     ; in the middle of a frame, a face's channel would leave its colours in
@@ -454,6 +465,9 @@ no_window:
 .ifdef SHADOW_PICTURES
     jsl f:shadow_hdma           ; and a shadow's window: see shadow.s
 .endif
+.ifdef SCREEN_HOLES
+    jsl f:hole_hdma             ; and a hole in the black: screen_hole.s
+.endif
     sta HDMAEN
     ; Without HDMA the object mask stays as the last line left it, which is
     ; on: it is turned off by hand, like BG2SC down here.
@@ -461,6 +475,9 @@ no_window:
     jsl f:shadow_wobjsel        ; with a shadow's math window, if one is up
 .else
     stz WOBJSEL
+.endif
+.ifdef SCREEN_HOLES
+    jsl f:hole_wobjsel          ; or a hole's: screen_hole.s
 .endif
     stz W12SEL                  ; and BG1's, in a flattened map
     ; BG2SC has to be restored by hand: the HDMA left it with the window's
@@ -486,6 +503,13 @@ no_window:
     lda f:map_table + M_BG12NBA_VALUE, x
     sta BG12NBA
     plx
+.ifdef SCREEN_HOLES
+    bra not_traded
+not_the_hole_s:
+    ; A band's or a ShowWindow's lines have the windows: no hole meanwhile.
+    jsl f:hole_off
+    bra on
+.endif
 not_traded:
 
     ; And last of all, the master brightness.
