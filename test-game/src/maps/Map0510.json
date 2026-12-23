@@ -111,6 +111,22 @@
           ]
         }
       ]
+    },
+    {
+      "id": 5,
+      "name": "Usher",
+      "x": 18,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "ShowMessage", "string": "Your ticket, please."}
+          ]
+        }
+      ]
     }
   ]
 }

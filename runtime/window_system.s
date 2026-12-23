@@ -274,15 +274,25 @@ done:
     rtl
 .endproc
 
-; Before `window_select` on a map's load: the System's, unless a box is up.
-; A8; keeps X and Y.
+; Before `window_select` in `load_map`: the System's, unless a box is up.
+; `load_map` brings its palette, and its tiles and cells come with
+; `load_window` on a map's load, which takes the swap back; but coming back
+; from a menu nothing sends them, and after a big picture or a battle
+; `load_window` has already run, with the frame's. So they go up in the next
+; vblank. Until 2026-12-23 they did not, and the next box without a frame was
+; typed in what the last frame left: Ib's hanged man, map 41, looked at
+; twice. A8; keeps X and Y.
 .proc window_at_load
 .a8
 .i16
     lda f:msg_open
     bne up
     lda f:WINDOW_SYSTEM
+    cmp f:WINDOW_SHOWN
+    beq up
     sta f:WINDOW_SHOWN
+    lda #1
+    sta f:WINDOW_SWAP
 up:
     rtl
 .endproc
