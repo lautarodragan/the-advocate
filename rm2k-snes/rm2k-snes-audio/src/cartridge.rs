@@ -175,6 +175,9 @@ pub struct Cartridge {
     pub named_songs: Vec<String>,
     /// At which tempos the game asks for each song: see [`crate::tempos`].
     pub song_tempos: Asks,
+    /// The songs another balance starts over, in lowercase: `[music]
+    /// balance_starts_over`. See [`crate::tempos::starts_over`].
+    pub starts_over: BTreeSet<String>,
     /// How many frames decompressing the boot map takes.
     pub decompress_frames: f64,
     /// Whether the samples may travel in the `.msu`: in a cartridge that
@@ -442,6 +445,13 @@ pub fn plan(c: &Cartridge) -> Result<Plan> {
     }
     if c.msu_versions {
         emit.insert("msu_versions".into(), json!(true));
+    }
+    // By the numbers of those this cartridge carries.
+    let starts_over: Vec<usize> = (0..names.len())
+        .filter(|&i| c.starts_over.contains(&names[i].to_lowercase()))
+        .collect();
+    if !starts_over.is_empty() {
+        emit.insert("starts_over".into(), json!(starts_over));
     }
     let mut job = Map::new();
     job.insert("songs".into(), json!(names));

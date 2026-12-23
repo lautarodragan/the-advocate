@@ -56,11 +56,14 @@ WINDOW = 12
 
 
 def tracks():
-    """{tempo: number} of the song's tracks, from what the build made."""
+    """{tempo: number} of the song's tracks in the middle, from what the
+    build made: the listening room asks for it on the left too, for
+    `test_msu_balance_starts_over.py`."""
     with open(os.path.join(cartridge("release").directory,
                            "music.json")) as f:
         song = next(s for s in json.load(f)["songs"] if s["name"] == SONG)
-    return {t["tempo"]: t["track"] for t in song["tracks"]}
+    return {t["tempo"]: t["track"] for t in song["tracks"]
+            if t["balance"] == 50}
 
 
 def tone(seconds, hertz):

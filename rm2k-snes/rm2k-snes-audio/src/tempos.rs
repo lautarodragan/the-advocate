@@ -136,6 +136,42 @@ pub fn rows(tracks: &[Track]) -> Vec<Row> {
         .collect()
 }
 
+/// What `[music] balance_starts_over` says, against what the game asks for:
+/// the songs, in lowercase, that another balance starts over, and a warning
+/// for each that nothing asks for at two, which is as if it were not named.
+///
+/// It is the whole game's, as [`Asks`]: a song this cartridge does not carry
+/// is fine. One the game never plays is a mistake in the list.
+pub fn starts_over(named: &[String], asks: &Asks) -> Result<(BTreeSet<String>, Vec<String>)> {
+    let (mut songs, mut warnings) = (BTreeSet::new(), Vec::new());
+    for name in named {
+        let song = name.to_lowercase();
+        let Some(ats) = asks.get(&song) else {
+            return Err(Bad::new(format!(
+                "[music] balance_starts_over: nothing in the game plays a song {name:?}"
+            )));
+        };
+        if sides(ats) < 2 {
+            let balance = ats.first().map_or(At::WRITTEN.balance, |at| at.balance);
+            warnings.push(format!(
+                "  [music] balance_starts_over: WARNING, {name:?} is only asked for at balance \
+                 {balance}: it never starts over for another"
+            ));
+        } else {
+            songs.insert(song);
+        }
+    }
+    Ok((songs, warnings))
+}
+
+/// How many balances there are among `ats`.
+fn sides<'a>(ats: impl IntoIterator<Item = &'a At>) -> usize {
+    ats.into_iter()
+        .map(|at| at.balance)
+        .collect::<BTreeSet<_>>()
+        .len()
+}
+
 /// What `advocate build` says of the tracks next to `rom`, once they are
 /// there: a warning per song with more than [`MANY`], and the cartridge's
 /// total. Empty if every song has one.
@@ -228,6 +264,32 @@ mod tests {
         ask(&mut asks, "SONG", 50, 50);
         ask(&mut asks, "song", 400, 120);
         assert_eq!(asks["song"], [at(50, 50), at(150, 100)].into());
+    }
+
+    #[test]
+    fn a_song_starts_over_if_the_game_plays_it_at_two_balances() {
+        let mut asks = Asks::new();
+        for (song, tempo, balance) in [("TV", 90, 10), ("TV", 100, 50), ("One", 90, 50)] {
+            ask(&mut asks, song, tempo, balance);
+        }
+        ask(&mut asks, "one", 100, 50);
+        let of = |names: &[&str]| {
+            let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+            starts_over(&names, &asks)
+        };
+        assert_eq!(of(&[]).unwrap(), (BTreeSet::new(), vec![]));
+        assert_eq!(of(&["tV"]).unwrap(), (["tv".to_string()].into(), vec![]));
+        let (songs, warnings) = of(&["One"]).unwrap();
+        assert!(songs.is_empty());
+        assert!(
+            warnings[0].contains("\"One\" is only asked for at balance 50"),
+            "{warnings:?}"
+        );
+        let said = of(&["TV", "Radio"]).unwrap_err().to_string();
+        assert!(
+            said.contains("balance_starts_over") && said.contains("\"Radio\""),
+            "{said}"
+        );
     }
 
     #[test]

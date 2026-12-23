@@ -686,7 +686,11 @@ LOAD_COUNTED_AT: .res 1         ; and `boot_frames` when it counted the last
     lda f:map_song, x
     cmp #SONG_TOTAL
     bcs nothing                 ; $FF, or one the cartridge does not carry
+.ifdef SONGS_STARTING_OVER
+    jsl f:map_song_playing      ; by its level too: another side starts it over
+.else
     jsl f:song_playing
+.endif
     bcs goes_on
     pha
     lda #$FF

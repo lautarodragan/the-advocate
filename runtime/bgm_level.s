@@ -39,10 +39,10 @@
 ; already playing keeps its track**, on purpose: the MSU-1 starts a track only
 ; from its beginning, and a chase whose song starts over at each step of its
 ; tempo is worse than one that does not speed up (taro's, 2026-12-17, having
-; heard it). So a `PlayBGM` that only changes its tempo or its balance changes
-; `BGM_NOW` and nothing that is heard, until the song starts again: after
-; another one, a battle, an inn or a save. The
-; fade-in is `bgm_fade_tick` going up instead of down —`bgm_fade` at 2—,
+; heard it), but for the songs the project says start over for another
+; balance: see `song_playing`. So a `PlayBGM` that only changes its tempo or
+; its balance changes `BGM_NOW` and nothing that is heard, until the song
+; starts again: after another one, a battle, an inn or a save. The fade-in is `bgm_fade_tick` going up instead of down —`bgm_fade` at 2—,
 ; over the voices or over the track.
 ;
 ; All of it is outside bank 0 for space, like `remembered_song`, and in
@@ -836,7 +836,24 @@ ready:
 ; "Is playing" is not only `music_off` at zero: with an MSU-1 track the
 ; SPC700 is silent on purpose and `music_off` is 1. That is why `MSU_PLAYING`
 ; is checked first, which is the same thing `op_fade_bgm` does.
-; Whatever the data bank.
+;
+; **And not if its track is on another side** than the balance in `BGM_ASK`,
+; for a song of the project's `[music] balance_starts_over`: it starts over
+; there, as if it were another (taro's, 2026-12-19, for LISA: The First's TV).
+; `BGM_NOW`'s balance is the track's, because every change of it comes
+; through here. The assembler has nothing of this in a cartridge without one
+; of those songs. Whatever the data bank.
+.ifdef SONGS_STARTING_OVER
+; The song of map X, with its level already in `BGM_ASK`, which the question
+; needs. Keeps X.
+.proc map_song_playing
+.a8
+.i16
+    jsl f:bgm_level_map
+    ; falls through into song_playing
+.endproc
+.endif
+
 .proc song_playing
 .a8
 .i16
@@ -854,7 +871,31 @@ plays:
     pla
     cmp f:song_current
     bne other                   ; C is not the answer when they differ
+.ifdef SONGS_STARTING_OVER
+    pha
+    lda f:MSU_PLAYING
+    beq same                    ; the SPC700 moves it as it plays
+    lda f:BGM_ASK + 1
+    cmp f:BGM_NOW + 1
+    beq same
+    phx
+    ldx #SONGS_STARTING_OVER - 1
+named:
+    lda f:songs_starting_over, x
+    cmp 3, s                    ; the song, under X
+    beq starts_over
+    dex
+    bpl named
+    plx
+same:
+    pla
+    sec
+    rtl
+starts_over:
+    plx
+.else
     rtl                         ; equal: `cmp` left C at 1
+.endif
 no:
     pla
 other:

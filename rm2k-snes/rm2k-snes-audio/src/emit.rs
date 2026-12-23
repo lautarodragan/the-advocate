@@ -79,6 +79,10 @@ pub struct Emit {
     /// when the `.msu` is its own and the tracks are not there: see
     /// [`crate::versions`].
     pub msu_versions: bool,
+    /// The songs another balance starts over with the MSU-1, by number: see
+    /// [`crate::tempos::starts_over`]. With none the runtime carries no code
+    /// for it.
+    pub starts_over: Vec<u8>,
 }
 
 /// A package as the ROM gets it: its songs, its sound effects by number, its
@@ -328,6 +332,24 @@ pub fn musicdata(music: &Music, emit: &Emit, versions: Option<&Versions>) -> Res
     }
     rows.push(0xFF);
     write!(far_songs, "\n{}", block("song_msu_tempos", &rows, true)).unwrap();
+    // And the songs another balance starts over, if there are any: see
+    // `starts_over` in the runtime's bgm_level.s.
+    let mut starts_over_head = String::new();
+    if !emit.starts_over.is_empty() {
+        starts_over_head = format!(
+            "\n; How many songs start over, with the MSU-1, when they are asked for\n\
+             ; at another balance: `[music] balance_starts_over` in the project\n\
+             ; file. Not there without any.\n\
+             SONGS_STARTING_OVER = {}\n",
+            emit.starts_over.len()
+        );
+        write!(
+            far_songs,
+            "\n{}",
+            block("songs_starting_over", &emit.starts_over, true)
+        )
+        .unwrap();
+    }
     // And how much a side drops with a balance: see `bgm_level_set`.
     write!(far_songs, "\n{}", block("side_drops", &side_drops(), true)).unwrap();
     // And each map's own song. Outside bank 0: it is read once per teleport.
@@ -695,7 +717,7 @@ pub fn musicdata(music: &Music, emit: &Emit, versions: Option<&Versions>) -> Res
          SE_REG           = ${:02X}\n\
          SE2_BIT          = ${:02X}\n\
          SE2_REG          = ${:02X}\n\
-         SOUNDS_N         = {}\n{}\n\
+         SOUNDS_N         = {}\n{}{}\n\
          ; The DSP prologue of the MSU-1 path, in bank 0 like everything\n\
          ; the CPU walks with `lda table, x`. Where each song starts and\n\
          ; its MSU-1 track are outside it, and are read with `f:`.\n\
@@ -729,6 +751,7 @@ pub fn musicdata(music: &Music, emit: &Emit, versions: Option<&Versions>) -> Res
         SE_VOICE2 as u32 * 16,
         emit.sounds.len(),
         versions_head,
+        starts_over_head,
         table,
         far_songs,
         se_table,

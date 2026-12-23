@@ -326,6 +326,9 @@ plays a song, fades it out or stops it, a prompter remembers the one that is
 on, and a pest, the prompter's night and a save point give it back. And the side stage, map 601,
 the same room again: a soundman plays a song in the middle, on the left, on
 the left and slower, or on the right.
+And the listening room and the den, maps 840 and 841, the same room twice: a
+soundman plays, in the middle or on the left, the song the project says starts
+over for another balance, and an usher leads to the den, whose own song it is.
 And the reprise, map 620, the same room with no song of its own: a conductor
 gives the battle the song he plays, fades it out or ends the game to it, and
 a pest brings the battle. And its backstage, map 621, which plays that song: the
@@ -1377,6 +1380,10 @@ And the rehearsal, map 150:
                         is asked for at, another tempo does not start it over,
                         and it comes back from a battle, a memorized song,
                         the inn and a save at the tempo last asked for
+    test_msu_balance_starts_over.py
+                        with MSU-1, a song the project names starts over when
+                        its balance changes, by a `PlayBGM` or by a map's own,
+                        and not when only its volume or its tempo does
 
 A capture with no golden is left in `tests/snapshots/golden/` and the test
 fails: it is looked at and, if it is right, copied to `tests/golden/` in a

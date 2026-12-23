@@ -72,6 +72,7 @@ fn cartridge(name: &str) -> Cartridge {
         // The fixture is older than them: none, which is what keeps its job.
         named_songs: Vec::new(),
         song_tempos: Default::default(),
+        starts_over: Default::default(),
         decompress_frames: c["decompress_frames"].as_f64().unwrap(),
         msu_samples: false,
         msu_versions: false,
@@ -87,6 +88,19 @@ fn the_job_is_one_compile_reads() {
             .unwrap_or_else(|e| panic!("{name}: {e:?}"));
         assert!(emit.is_some(), "{name}: the plan says what to emit");
     }
+}
+
+/// The songs that start over go to the job by their number in the cartridge,
+/// however the project spells them; one it does not carry, nowhere.
+#[test]
+fn the_songs_that_start_over_go_by_number() {
+    let mut c = cartridge("full");
+    let song = c.songs.names[1].to_lowercase();
+    c.starts_over = [song, "elsewhere".to_string()].into();
+    let plan = cartridge::plan(&c).unwrap();
+    let (_, emit) =
+        rm2k_snes_audio::job::parse(&plan.job, rm2k_snes_audio::bank::ARAM_END).unwrap();
+    assert_eq!(emit.unwrap().starts_over, [1]);
 }
 
 /// A song a troop page starts goes apart in the battle's package: not with

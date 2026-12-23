@@ -14,7 +14,8 @@
 //!                       its MSU-1 tracks
 //!   emit                {packages, boot, title, title_level, game_over,
 //!                       map_song, map_level, sounds, start,
-//!                       decompress_frames, msu_samples}: what goes into
+//!                       decompress_frames, msu_samples, msu_versions,
+//!                       starts_over}: what goes into
 //!                       `musicdata.inc` besides the music
 //! ```
 
@@ -204,6 +205,10 @@ pub fn parse(v: &Value, aram_end: i64) -> Result<(Job, Option<Emit>)> {
                     .get("msu_versions")
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
+                starts_over: indices(e.get("starts_over"), "starts_over")?
+                    .into_iter()
+                    .map(|song| u8::try_from(song).map_err(|_| bad_job("starts_over")))
+                    .collect::<Result<_>>()?,
             })
         }
     };

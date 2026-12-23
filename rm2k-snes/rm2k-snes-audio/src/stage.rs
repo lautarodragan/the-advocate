@@ -475,12 +475,20 @@ pub fn cartridge(flags: &Flags, request: &Request) -> Result<Answer> {
     let (named_songs, mut song_tempos) = named_songs(&dump)?;
     other_asks(&dump, &tree, &system, &mut song_tempos)?;
 
+    let project = &game.project;
+    let (starts_over, warnings) = tempos::starts_over(
+        &project.strings_or_empty(&["music", "balance_starts_over"])?,
+        &song_tempos,
+    )?;
+    for line in warnings {
+        outln!("{line}");
+    }
+
     let maps = request.maps.clone();
     let start = request.start;
     if start >= maps.len() {
         return Err(Bad::new("the request: `start` is not one of its maps"));
     }
-    let project = &game.project;
     let c = Cartridge {
         songs: request.songs.clone(),
         map_music: maps
@@ -525,6 +533,7 @@ pub fn cartridge(flags: &Flags, request: &Request) -> Result<Answer> {
         system_songs: system_songs.into_iter().collect(),
         named_songs: named_songs.into_iter().collect(),
         song_tempos,
+        starts_over,
         decompress_frames: request.decompress_frames,
         msu_samples: request.msu_samples,
         msu_versions: request.msu_versions || game.samples_per_package_in_msu()?,

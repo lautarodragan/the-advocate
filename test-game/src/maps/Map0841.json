@@ -1,0 +1,25 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Usher",
+      "x": 11,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Teleport", "parameters": [840, 10, 9, 3]}
+          ]
+        }
+      ]
+    }
+  ]
+}

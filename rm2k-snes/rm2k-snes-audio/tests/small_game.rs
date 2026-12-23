@@ -61,6 +61,16 @@ fn the_fixture_compiles_into_everything_a_cartridge_takes() {
     let (music, emit, game) = music_of(&dir, true);
     let inc = emit::musicdata(&music, &emit, None).unwrap();
     assert!(inc.contains("\n; Songs: "), "the line the tools read");
+    // A cartridge whose project names no song that starts over has nothing
+    // of it, and the runtime no code for it.
+    assert!(!inc.to_lowercase().contains("starting_over"));
+    let named = emit::Emit {
+        starts_over: vec![1],
+        ..emit.clone()
+    };
+    let inc = emit::musicdata(&music, &named, None).unwrap();
+    assert!(inc.contains("\nSONGS_STARTING_OVER = 1\n"));
+    assert!(inc.contains("\n.block 1\nsongs_starting_over:\n    .byte $01\n"));
     let songs = emit::songs_json(&music.songs);
     assert_eq!(
         songs["songs"].as_array().unwrap().len(),
