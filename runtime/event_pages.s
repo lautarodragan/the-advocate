@@ -262,7 +262,7 @@ already_off:
     ; the opening cutscene that restarted the whole scene at frame 692.
     jsr unmark_waiting          ; the waiting one, with its count
     lda ev_flags, x             ; and the autostart one, whose count already went down;
-    and #FLAG_ERASED            ; the erased one is not the queue's, and stays
+    and #<~(FLAG_WAIT | FLAG_AUTO) ; the others are not the queue's, and stay
     sta ev_flags, x
     bra not_auto
 .a16
@@ -288,7 +288,7 @@ not_auto:
     dec auto_n
 continues_off:
     lda ev_flags, x
-    and #(FLAG_WAIT | FLAG_ERASED) ; cleared, and set again below if due
+    and #<~FLAG_AUTO            ; cleared, and set again below if due
     sta ev_flags, x
     lda pg_trigger
     cmp #TRIGGER_AUTO
@@ -1752,6 +1752,7 @@ no_has:
     lda pg_speed
     and #$07
     sta route_ev + 17, x
+    jsl f:kept_flags
     rts
 .endproc
 
@@ -1837,8 +1838,9 @@ already_was:
 ; wall, out of reach.
 ;
 ; What the event loses with the slot is what RM2k keeps after a move route:
-; its speed, frequency and flags go back to its page's. Which way it faces it
-; keeps, written to its row's +10, which is where a new slot reads it from.
+; its speed and frequency go back to its page's. Which way it faces it keeps,
+; written to its row's +10, which is where a new slot reads it from; and
+; whether it goes through walls or has its animation stopped, in `ev_flags`.
 ; See divergences/finished-routes-give-up-their-slot.md in the book.
 .proc reclaim_slot
 .a8
@@ -1920,6 +1922,7 @@ drawn:
     ; Where it faces, to its row.
     lda route_ev + 8, x
     sta temp + 1
+    jsl f:keep_flags
     lda route_ev + 0, x
     phx
     jsr event_npc               ; Y: its row, or $FFFF; `temp` is lost
@@ -2297,8 +2300,9 @@ done:
     rts
 .endproc
 
-; Whether the event whose index comes in A is walking through walls: it has a
-; move route slot and the slot carries the bit. Returns A nonzero if so.
+; Whether the event whose index comes in A is walking through walls: its move
+; route slot carries the bit, or, without one, its `ev_flags` do. Returns A
+; nonzero if so.
 ; Clobbers X.
 .proc event_crossable
 .a8
@@ -2323,7 +2327,15 @@ next:
     sep #$20
 .a8
     bcc seek
-    lda #0
+    lda other_ev                ; no slot: what a route left it, see
+    rep #$20                    ; `FLAG_THROUGH`
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda ev_flags, x
+    and #FLAG_THROUGH
     rts
 .endproc
 
@@ -2800,7 +2812,7 @@ found:
     ; always runs. If the page did not compile, the event loses its turn; and
     ; if it is autostart, the next frame's sweep marks it again.
     lda ev_flags, x
-    and #(FLAG_AUTO | FLAG_ERASED) ; keeps the autostart one, and the erased one
+    and #<~FLAG_WAIT            ; keeps the others
     sta ev_flags, x
     dec waiting_n
     ; And whether the action button queued it, for the page's
@@ -2868,7 +2880,7 @@ seek_more:
     and #FLAG_WAIT
     beq no                      ; it was not: not discounted again
     lda ev_flags, x
-    and #(FLAG_AUTO | FLAG_ERASED) ; keeps the autostart one, and the erased one
+    and #<~FLAG_WAIT            ; keeps the others
     sta ev_flags, x
     dec waiting_n
 no:
@@ -3548,7 +3560,59 @@ no_row:
     beq no_page
     sta route_ev + 17, x
 no_page:
+    jsl f:kept_flags
     lda f:FOUND_SPEED
+    rtl
+.endproc
+
+; Slot X is about to stop being its event's: the flags that outlive a route
+; go to its `ev_flags`. Keeps X and Y.
+.proc keep_flags
+.a8
+.i16
+    phx
+    lda route_ev + 12, x
+    and #(FLAG_THROUGH | FLAG_STOPPED) >> 3
+    asl a
+    asl a
+    asl a
+    pha
+    lda route_ev + 0, x
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda ev_flags, x
+    and #<~(FLAG_THROUGH | FLAG_STOPPED)
+    ora 1, s
+    sta ev_flags, x
+    pla
+    plx
+    rtl
+.endproc
+
+; And slot X has just become its event's: they are its again. Keeps X and Y.
+.proc kept_flags
+.a8
+.i16
+    phx
+    lda route_ev + 0, x
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda ev_flags, x
+    plx
+    and #(FLAG_THROUGH | FLAG_STOPPED)
+    lsr a
+    lsr a
+    lsr a
+    ora route_ev + 12, x
+    sta route_ev + 12, x
     rtl
 .endproc
 

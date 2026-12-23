@@ -1255,7 +1255,8 @@ cloister, the chapel and the wings, maps 56 to 58, and on `nobody`:
                         the route gives it, and is not left in the background
     test_a_forced_route_takes_a_walker_s_slot.py
                         an event a page sends moves though every one the
-                        console walks at once is taken by who walks at random
+                        console walks at once is taken by who walks at random, and
+                        who goes through walls still does without its slot
     test_a_tile_event_walks_off_its_cell.py
                         an event drawn with a tile that blocks steps off its
                         own cell, and not into someone on the hero's layer
