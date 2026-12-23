@@ -3821,6 +3821,11 @@ fn convert_with(
         masks: &mask_keys,
         yielding: &yielding,
         mixed_apart: apart,
+        free_entries: timer.is_empty()
+            && !request.rain
+            && request.sand.is_none()
+            && request.picture.is_none()
+            && !request.gold_window,
     };
     let helped = poses_that_help(&everyones, &npcs0, &seen).map_err(|b| Bad::new(b.0))?;
     let ask = |cap: usize, apart: bool| Ask {

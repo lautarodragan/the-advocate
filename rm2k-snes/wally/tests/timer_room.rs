@@ -144,6 +144,7 @@ fn the_timer_is_lent_a_palette_when_every_one_lends_itself() {
         masks: &Default::default(),
         yielding: &Default::default(),
         mixed_apart: false,
+        free_entries: false,
     };
     let d = drawable_npcs(&ask, npcs).unwrap();
     let s = &d.split;

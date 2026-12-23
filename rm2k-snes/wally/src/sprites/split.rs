@@ -180,6 +180,10 @@ pub struct Ask<'a> {
     /// reaches, and nobody opaque may be in one of those. See
     /// [`fit_mixed`] and [`deal_mixed`], which bring them there.
     pub mixed_apart: bool,
+    /// Whether nothing but the characters wants the entries their palettes
+    /// leave free —the timer, the rain, the sand, a picture—: then they go to
+    /// the colours the lent ones miss most. See [`Splitter::fill`].
+    pub free_entries: bool,
 }
 
 /// The first sprite palette the colour math reaches.
@@ -315,6 +319,9 @@ impl Splitter<'_> {
     /// objects of its block, which the map never shows, missed fewer pixels
     /// there.
     fn lend(&mut self) -> Result<()> {
+        if self.ask.free_entries && !self.ask.mixed_apart {
+            self.fill()?;
+        }
         for key in std::mem::take(&mut self.pending) {
             let image = sheet(self.ask.sheets, &key.0)?;
             let (_, _, mapping) = character_palette(image, key.1, None, self.ask.poses.get(&key))?;
@@ -357,6 +364,102 @@ impl Splitter<'_> {
     }
 }
 
+impl Splitter<'_> {
+    /// Puts in the entries the map's palettes leave free the colours the
+    /// characters about to be lent one miss most: one at a time, the colour
+    /// and the palette that bring all of them, each in the palette it is then
+    /// drawn nearest with, closest to their CharSets. Nobody pays: an entry
+    /// more only brings somebody nearer.
+    fn fill(&mut self) -> Result<()> {
+        let s = &mut self.split;
+        let open: Vec<usize> = (0..s.palettes.len())
+            .filter(|n| !s.leader_owned.contains(n) && !s.palettes[*n].is_empty())
+            .collect();
+        let mut free: usize = open
+            .iter()
+            .map(|&n| OBJ_COLORS.saturating_sub(s.palettes[n].len()))
+            .sum();
+        let far = |a: Color, b: Color| (lab_distance(a, b) as u64).isqrt();
+        // Of each one its colours: the CharSet's, its own palette's and the
+        // pixels; and how far each lands in each of the palettes.
+        let mut lent: Vec<Vec<(Color, Color, u64)>> = Vec::new();
+        if free > 0 {
+            for key in self.pending.iter().filter(|k| !self.ask.masks.contains(k)) {
+                let image = sheet(self.ask.sheets, &key.0)?;
+                let poses = self.ask.poses.get(key);
+                let (_, _, mapping) = character_palette(image, key.1, None, poses)?;
+                lent.push(
+                    sprite_colors(image, key.1, poses)
+                        .into_iter()
+                        .map(|(c, n)| (c, mapping[&c], n))
+                        .collect(),
+                );
+            }
+        }
+        let wanted: BTreeSet<Color> = lent.iter().flatten().map(|&(_, own, _)| own).collect();
+        while free > 0 {
+            let lands: Vec<Vec<Vec<(u32, u64)>>> = lent
+                .iter()
+                .map(|colours| {
+                    open.iter()
+                        .map(|&p| {
+                            colours
+                                .iter()
+                                .map(|&(c, own, n)| {
+                                    let shown = nearest(&s.palettes[p], own);
+                                    (lab_distance(shown, own) as u32, n * far(c, shown))
+                                })
+                                .collect()
+                        })
+                        .collect()
+                })
+                .collect();
+            let costs: Vec<Vec<u64>> = lands
+                .iter()
+                .map(|of| of.iter().map(|l| l.iter().map(|x| x.1).sum()).collect())
+                .collect();
+            let least = |costs: &[u64]| costs.iter().copied().min().unwrap_or(0);
+            let now: u64 = costs.iter().map(|c| least(c)).sum();
+            let mut best: Option<(u64, usize, Color)> = None;
+            for (at, &p) in open.iter().enumerate() {
+                if s.palettes[p].len() >= OBJ_COLORS {
+                    continue;
+                }
+                for &new in wanted.iter().filter(|c| !s.palettes[p].contains(c)) {
+                    let after: u64 = lent
+                        .iter()
+                        .zip(&lands)
+                        .zip(&costs)
+                        .map(|((colours, lands), costs)| {
+                            let here: u64 = colours
+                                .iter()
+                                .zip(&lands[at])
+                                .map(|(&(c, own, n), &(d, cost))| {
+                                    if (lab_distance(new, own) as u32) < d {
+                                        n * far(c, new)
+                                    } else {
+                                        cost
+                                    }
+                                })
+                                .sum();
+                            least(costs).min(here)
+                        })
+                        .sum();
+                    if after < now && best.is_none_or(|(b, ..)| after < b) {
+                        best = Some((after, p, new));
+                    }
+                }
+            }
+            let Some((_, p, new)) = best else {
+                break;
+            };
+            s.palettes[p].push(new);
+            free -= 1;
+        }
+        Ok(())
+    }
+}
+
 /// The map's events that are drawn —every one with a CharSet, and those
 /// drawn with a tile **that fit**— and how the palettes are split.
 ///
@@ -394,6 +497,13 @@ impl Splitter<'_> {
 /// 2's map 1 with a leader candidate in none—; [`Drawable::blended_joins`]
 /// says what it cost.
 ///
+/// **The looks only the hero takes** go in the leaders' slot. Where there is
+/// none —every leader is an event too, and has a palette of the map's— each
+/// goes beside the colours of a leader that leaves it room, and the rest in a
+/// slot of their own, if nobody of the map is drawn farther from its colours
+/// for it than what is not seen; otherwise, with the map's, last. See
+/// [`Looks`].
+///
 /// **A leader candidate only a route gives an event** has a place among the
 /// map's characters, if nobody else loses theirs for it: in the leaders'
 /// palette it is drawn in the colours of whoever leads, as Ib's Mary was on
@@ -430,6 +540,12 @@ pub fn drawable_npcs(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
 /// count as the map's though no row draws them.
 fn split_looks(ask: &Ask, npcs: Vec<Npc>, given: &HashSet<Key>) -> Result<Drawable> {
     let first = split_yielding(ask, npcs.clone(), given, Looks::WithTheMap)?;
+    // Nor where the lights had to yield, or more palettes are open than there
+    // are: there is none to spare, and each try joins them all again —a
+    // minute on Vampires Dawn's map 95, with seventy-two—.
+    if !first.blended_joins.is_empty() || first.split.palettes.len() > ask.cap {
+        return Ok(first);
+    }
     // With a slot, or with every look's colours there, nothing to gain.
     let before = losses(ask, &first.split, ask.poses)?;
     let mut mine = BTreeMap::new();
@@ -446,7 +562,7 @@ fn split_looks(ask: &Ask, npcs: Vec<Npc>, given: &HashSet<Key>) -> Result<Drawab
         let after = losses(ask, &tried.split, ask.poses)?;
         let nobody_pays = before
             .iter()
-            .all(|(k, &loss)| after.get(k).is_some_and(|&a| a <= loss))
+            .all(|(k, &loss)| after.get(k).is_some_and(|&a| a <= loss + SEEN_PAID))
             && tried.discarded.iter().all(|d| first.discarded.contains(d))
             && tried.split.palettes.len() <= first.split.palettes.len()
             && tried.blended_joins.len() <= first.blended_joins.len();
@@ -948,6 +1064,13 @@ pub fn poses_that_help(
     npcs: &[Npc],
     seen: &BTreeMap<Key, BTreeSet<i32>>,
 ) -> Result<BTreeMap<Key, BTreeSet<i32>>> {
+    // The free entries are for whoever is lent a palette once the poses are
+    // settled: counted here, one that took an entry would pay for giving it
+    // back. Vampires Dawn's map 219.
+    let ask = &Ask {
+        free_entries: false,
+        ..*ask
+    };
     let mut poses = ask.poses.clone();
     let fewer: Vec<&Key> = seen
         .iter()
@@ -1356,6 +1479,7 @@ mod tests {
             masks: &Default::default(),
             yielding: &Default::default(),
             mixed_apart: false,
+            free_entries: false,
         };
         let c = |k: i32| ("C".to_string(), k);
 
@@ -1446,6 +1570,7 @@ mod tests {
             masks: &none,
             yielding: &none,
             mixed_apart: false,
+            free_entries: false,
         };
         let both = [walks(0, 0), walks(1, 1)];
         // A palette each: the first one's fifteen colours are its reds.
@@ -1500,6 +1625,7 @@ mod tests {
             masks: &none,
             yielding: &none,
             mixed_apart: false,
+            free_entries: false,
         };
         let npcs = [walks(0, 2)];
         let split = drawable_npcs(&ask(&only_the_hero), npcs.to_vec())
@@ -1545,6 +1671,7 @@ mod tests {
             masks: &none,
             yielding: &none,
             mixed_apart: false,
+            free_entries: false,
         };
         let mut bush = walks(1, 0);
         bush.charset = tile.0.clone();
@@ -1595,6 +1722,7 @@ mod tests {
             masks: &none,
             yielding: &none,
             mixed_apart: false,
+            free_entries: false,
         };
         let npcs: Vec<Npc> = (0..=others).map(|k| walks(k, k as i32)).collect();
         let split = drawable_npcs(&ask, npcs).unwrap().split;
@@ -1648,5 +1776,45 @@ mod tests {
         }
         assert_eq!(split.own, BTreeSet::new());
         assert_eq!(split.lent.len(), 3);
+    }
+
+    /// Two characters fill two palettes, one of them but for three entries; a
+    /// third, greens and a red, is lent one. With the entries free it gets its
+    /// three commonest there, and the other two do not change; if something
+    /// else may want them, they stay free.
+    #[test]
+    fn the_free_entries_go_to_the_one_that_is_lent_a_palette() {
+        let mut stranger = ramp([0, 31, 0])[..14].to_vec();
+        stranger.push([31, 0, 0]);
+        let colours = vec![ramp([31, 31, 0]), ramp([0, 0, 31])[3..].to_vec(), stranger];
+        let sheets: Sheets = HashMap::from([("C".to_string(), Some(sheet_of(&colours)))]);
+        let (none, here, weights) = (BTreeSet::new(), HashSet::new(), BTreeMap::new());
+        let poses = BTreeMap::new();
+        let ask = |free_entries: bool| Ask {
+            sheets: &sheets,
+            leaders: &[],
+            cap: 2,
+            route_graphics: &[],
+            hero_graphics: &none,
+            timer_colors: &[],
+            only_here: &here,
+            poses: &poses,
+            weights: &weights,
+            masks: &none,
+            yielding: &none,
+            mixed_apart: false,
+            free_entries,
+        };
+        let npcs = [walks(0, 0), walks(1, 1), walks(2, 2)];
+        let kept = drawable_npcs(&ask(false), npcs.to_vec()).unwrap().split;
+        let filled = drawable_npcs(&ask(true), npcs.to_vec()).unwrap().split;
+        assert_eq!((kept.palettes[1].len(), filled.palettes[1].len()), (12, 15));
+        assert_eq!(kept.palettes[0], filled.palettes[0]);
+        assert_eq!(kept.palettes[1], filled.palettes[1][..12]);
+        let loss = |split: &Split| losses(&ask(true), split, &poses).unwrap();
+        let (before, after) = (loss(&kept), loss(&filled));
+        let c = |k: i32| ("C".to_string(), k);
+        assert!(after[&c(2)] < before[&c(2)], "{after:?} against {before:?}");
+        assert_eq!((after[&c(0)], after[&c(1)]), (0, 0));
     }
 }
