@@ -232,9 +232,14 @@ const TRIGGER_PARALLEL: i32 = 4;
 /// a cell that leads to another's pages. It has pages that run, or it is
 /// an invisible wall —one that does nothing at all is better left out—;
 /// nobody names it, it draws nothing, it never moves, and no page of its
-/// own is autostart or parallel, erases itself or names "this event": all
+/// own runs by itself, erases itself or names "this event": all
 /// of that would be done on the one whose row it shares, and in RM2k it is
-/// its own.
+/// its own. An autostart page runs by itself, and a parallel one with a
+/// command. A parallel page without any runs nothing, and is how a strip of
+/// touch events is put out for good, by a switch and an empty second page:
+/// until 2026-12-22 it kept them from being twins, and The Longing Ribbon's
+/// map 77 lost the touch that starts its last scene for some thirty rows
+/// that did the same as their neighbours'.
 ///
 /// It may be on the hero's layer, since 2026-10-17: `hero_blocked` looks
 /// at the twins after the rows, with the active page of the one whose row
@@ -251,7 +256,11 @@ fn can_be_twin(e: &schema::Event, named: &BTreeSet<i32>) -> bool {
             && p.character_index == 0
             && p.move_type.to_i32() == 0
             && p.move_route.move_commands.is_empty()
-            && !matches!(p.trigger.to_i32(), TRIGGER_AUTOSTART | TRIGGER_PARALLEL)
+            && match p.trigger.to_i32() {
+                TRIGGER_AUTOSTART => false,
+                TRIGGER_PARALLEL => p.event_commands.iter().all(|c| c.code.to_i32() == 0),
+                _ => true,
+            }
             && p.event_commands.iter().all(|c| {
                 c.code.to_i32() != ERASE_EVENT
                     && !names(c.code.to_i32(), &c.parameters).contains(&THIS_EVENT)
@@ -720,5 +729,33 @@ mod tests {
             with_trigger(event(10, &wait, "", 0), 1),
         ];
         assert_eq!(twins(&events, &BTreeSet::new()), [(10, 9)]);
+    }
+
+    #[test]
+    fn a_strip_that_an_empty_parallel_page_puts_out_shares_a_row() {
+        // The Longing Ribbon's strips of touches: the first page calls the
+        // event of the scene, and the second, under the scene's switch, is
+        // parallel and empty, so the strip runs no more.
+        let strip = |id, second: &[(i32, Vec<i32>)], trigger| {
+            let mut e = event(id, &[(CALL_EVENT, vec![1, 9, 1])], "", 0);
+            let mut out = with_trigger(event(id, second, "", 0), trigger)
+                .pages
+                .remove(0);
+            out.id = 2;
+            out.condition.flags.switch_a = true;
+            e.pages.push(out);
+            e
+        };
+        let runs = [(11410, vec![5])];
+        let events = vec![
+            strip(1, &[], TRIGGER_PARALLEL),
+            strip(2, &[(0, vec![])], TRIGGER_PARALLEL),
+            strip(3, &[], TRIGGER_PARALLEL),
+            strip(4, &runs, TRIGGER_PARALLEL),
+            strip(5, &runs, TRIGGER_PARALLEL),
+            strip(6, &[], TRIGGER_AUTOSTART),
+            strip(7, &[], TRIGGER_AUTOSTART),
+        ];
+        assert_eq!(twins(&events, &BTreeSet::from([9])), [(3, 1)]);
     }
 }
