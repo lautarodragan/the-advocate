@@ -193,6 +193,17 @@ pub fn bake(map: &mut Map, text: &Text, reserved: usize) -> Result<Option<Baked>
     if tiles <= 1 {
         return Ok(None);
     }
+    // `layer_texts` is a byte per map, and this arranges the map's own
+    // colours: a ChipSet a page swaps in, which draws with colours of its own
+    // from an entry of its own, gets neither. The runtime would lay the text
+    // over them: until 2026-12-23 LISA: The First's deathland, map 39 with
+    // ChipSet 11, had the white of its tiles in the window's near black.
+    if map.variants.iter().any(|v| v.draws) {
+        return Err(
+            "a page of it swaps in another ChipSet, whose colours have no place for the text's"
+                .to_string(),
+        );
+    }
     let palettes = map.above_cgram.len() / (2 * COLORS_PER_PALETTE);
     let first = map.above_first as usize;
     if palettes == 0 || first + palettes != BG_PALETTES {
@@ -654,5 +665,69 @@ mod tests {
         for (b, a) in before.iter().zip(&after) {
             assert_eq!(to[*b], *a);
         }
+    }
+
+    /// A map with a layer above of one full palette, the last, and room for
+    /// its copy under it.
+    fn with_a_layer() -> Map {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/maps.json");
+        let mut map = crate::request::read::<crate::request::Maps>(&path)
+            .unwrap()
+            .maps
+            .remove(0);
+        map.panorama = None;
+        map.cgram = vec![0; 2 * 35];
+        map.above_first = 7;
+        map.above_cgram = (0..16u16)
+            .flat_map(|k| (k * 0x0421).to_le_bytes())
+            .collect();
+        // Tile 1, with every entry of the palette.
+        let mut tile = [0u8; TILE_BYTES];
+        for y in 0..8 {
+            tile[2 * y] = 0x55;
+            tile[2 * y + 1] = 0x33;
+            tile[16 + 2 * y] = 0x0F;
+            tile[17 + 2 * y] = if y % 2 == 0 { 0xFF } else { 0 };
+        }
+        map.above_tiles = [vec![0; TILE_BYTES], tile.to_vec()].concat();
+        let mut block = vec![0u8; crate::materials::BLOCK_BYTES];
+        block[BLOCK_ABOVE..BLOCK_ABOVE + 2].copy_from_slice(&(7u16 << 10 | 1).to_le_bytes());
+        map.blocks = block;
+        map
+    }
+
+    #[test]
+    fn a_map_that_swaps_its_chipset_keeps_the_text_off_the_layers_colours() {
+        let mut map = with_a_layer();
+        let baked = bake(&mut map, &text(), 16).unwrap();
+        assert!(
+            matches!(baked, Some(Baked::Copies { gave: 5, .. })),
+            "{baked:?}"
+        );
+
+        let variant = |draws| crate::request::Variant {
+            chipset: 11,
+            draws,
+            tiles: Vec::new(),
+            cgram: Vec::new(),
+            above_tiles: Vec::new(),
+            above_cgram: Vec::new(),
+            above_first: 5,
+            runs: Vec::new(),
+            blocks: Vec::new(),
+            block_pass: Vec::new(),
+            block_terrain: Vec::new(),
+            terrain_outside: 0,
+        };
+        // One that draws the same has the map's colours, and the copies serve.
+        let mut map = with_a_layer();
+        map.variants = vec![variant(false)];
+        assert!(bake(&mut map, &text(), 16).is_ok());
+        // One with its own does not: no colour of either moves.
+        let mut map = with_a_layer();
+        let before = (map.above_cgram.clone(), map.above_tiles.clone());
+        map.variants = vec![variant(false), variant(true)];
+        assert!(bake(&mut map, &text(), 16).is_err());
+        assert_eq!((map.above_cgram, map.above_tiles), before);
     }
 }
