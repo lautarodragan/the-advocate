@@ -271,6 +271,8 @@ save_table:
     ; party's steps, which decide when a poison hurts: see party_states.s.
     .word FAR_ACT_STATES, ACTORS_N * 8
     .word FAR_PARTY_STEPS, 4
+    ; And how many battles, how they ended, and how many saves, this one too.
+    .word .loword(far_battles), FAR_COUNTS_BYTES
     ; And which skills each actor knows: one bit per (actor, skill) pair, which
     ; `ChangeSkills` sets and clears. See `FAR_SKILL`.
     .word FAR_SKILL, SKILL_BYTES

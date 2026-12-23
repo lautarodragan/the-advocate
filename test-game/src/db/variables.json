@@ -10,5 +10,6 @@
   {"id": 2681, "name": "Battles"},
   {"id": 2682, "name": "Victories"},
   {"id": 2683, "name": "Defeats"},
-  {"id": 2684, "name": "Escapes"}
+  {"id": 2684, "name": "Escapes"},
+  {"id": 2685, "name": "Saves"}
 ]
