@@ -14,14 +14,12 @@
           "move_type": "stationary",
           "trigger": "auto_start",
           "event_commands": [
-            {"code": "ChangeHeroName", "parameters": [1], "string": "\\C[2]Not Lea"},
-            {"code": "ChangeHeroName", "parameters": [3], "string": "rned\\C[0]"},
-            {"code": "ChangeHeroName", "parameters": [18], "string": "\\C[2]+20% \\"},
-            {"code": "ChangeHeroName", "parameters": [19], "string": "C[0]Attack"},
+            {"code": "ChangeHeroName", "parameters": [1], "string": "\\C[2]Al\\C"},
+            {"code": "ChangeHeroName", "parameters": [3], "string": "[0]"},
             {"code": "Comment", "string": "@window 1 0 0 256 32"},
-            {"code": "Comment_2", "string": "\\c[2]Not Learned\\c[0]: \\c[2]+20% \\c[0]Attack"},
+            {"code": "Comment_2", "string": "\\c[2]Al\\c[0]: a plain word"},
             {"code": "Comment", "string": "@window 2 0 32 256 32"},
-            {"code": "Comment_2", "string": "\\N[1]\\N[3]: \\N[18]\\N[19]"},
+            {"code": "Comment_2", "string": "\\N[1]\\N[3]: a plain word"},
             {"code": "EraseEvent"}
           ]
         }

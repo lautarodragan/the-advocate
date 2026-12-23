@@ -683,7 +683,42 @@ open:
     xba
     lda f:MSG_ESCAPE
     cmp #ESCAPE_ARGUMENT
-    bcc which
+    bcs argument_or_digits
+    ; The letter after the backslash: which one it is.
+    lda #ESCAPE_NONE
+    sta f:MSG_ESCAPE
+    xba
+    phx
+    ldx #ESCAPES_N - 1
+other:
+    cmp f:escape_letters, x
+    beq known
+    dex
+    bpl other
+    plx
+    lda #ESCAPE_UNKNOWN
+    sec
+    rts
+known:
+    cpx #ESCAPES_ARGUMENT_N
+    bcs at_once
+    lda f:escape_answers, x
+    sta f:MSG_ESCAPE
+    plx
+    lda #ESCAPE_NOTHING
+    sec
+    rts
+at_once:
+    lda f:escape_answers, x
+    plx
+    cmp #'\' - ' '
+    bne control
+    clc                         ; `\\`: the letter
+    rts
+control:
+    sec
+    rts
+argument_or_digits:
     cmp #ESCAPE_DIGITS
     bcc argument
     xba
@@ -766,40 +801,6 @@ not_zero:
     lda #20
 speed_known:
     ora #CONTROL_SPEED
-    sec
-    rts
-
-which:
-    lda #ESCAPE_NONE
-    sta f:MSG_ESCAPE
-    xba
-    phx
-    ldx #ESCAPES_N - 1
-other:
-    cmp f:escape_letters, x
-    beq known
-    dex
-    bpl other
-    plx
-    lda #ESCAPE_UNKNOWN
-    sec
-    rts
-known:
-    cpx #ESCAPES_ARGUMENT_N
-    bcs at_once
-    lda f:escape_answers, x
-    sta f:MSG_ESCAPE
-    plx
-    bra nothing
-at_once:
-    cpx #ESCAPES_ARGUMENT_N + 1
-    lda f:escape_answers, x
-    plx
-    cmp #'\' - ' '
-    bne control
-    clc                         ; `\\`: the letter
-    rts
-control:
     sec
     rts
 .endproc

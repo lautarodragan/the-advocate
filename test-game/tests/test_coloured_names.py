@@ -17,7 +17,9 @@ page say two of them, plain, as the battle draws every box; and the labels,
 map 835, on the cartridge `study`, is two windows of RPG Maker 2000 PLUS's
 `ShowWindow`, one with each.
 
-What nobody checks: a name with an escape the box drops, `\\$` or `\\_`.
+What nobody checks: a name in a `ShowWindow` longer than the letter the
+converter measures it as, which is cut —the line's cells are the
+converter's—, and a name with an escape the box drops, `\\$` or `\\_`.
 
 Seen red with `NAME_ESCAPES` at 0, which is the runtime as it was.
 """
@@ -29,8 +31,9 @@ from play import playing
 
 STUDY, LABELS = 100, 835
 TYPING = 2
-# The message window at the bottom, and a one-line `ShowWindow`.
-WINDOW_TOP = 144
+# The message window, at the top so as not to cover the hero, and a one-line
+# `ShowWindow`.
+WINDOW = 80
 ROWS = 32
 
 
@@ -58,11 +61,11 @@ def rows(image, top, bottom):
 def test_a_box_with_the_names_is_the_box_with_their_text(core):
     sess = playing(core, "coloured-names")
     ticks = typed(sess)
-    written = rows(sess.image(), WINDOW_TOP, 224)
+    written = rows(sess.image(), 0, WINDOW)
     sess.press("a")
     assert typed(sess) == ticks, "the names' speed or their wait"
     image = sess.image()
-    assert rows(image, WINDOW_TOP, 224) == written
+    assert rows(image, 0, WINDOW) == written
     golden("coloured-names", image, core)
 
 
