@@ -95,7 +95,7 @@ ready:
 ; per entry so that one index reads both. Clobbers `BA_T0`, `BA_T2`, X and
 ; Y.
 .pushseg
-.segment "FARBSS"
+.segment "BATTLETOP"
 ba_nh_hi:       .res 2
 ba_exp_left:    .res 2          ; `ba_exp_give`'s halves of 65,536 to go
 .popseg

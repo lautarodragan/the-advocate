@@ -1285,13 +1285,13 @@ def test_open_menu_inside_a_page_and_the_page_goes_on():
 # `Enemy HP` and `Invincible`, under `Settings` with the tint, the timer and
 # the weather, `[OFF]` until A turns them on —taro's, on 2026-12-20: see
 # `tasks/the-enemies-hp-as-a-switch-of-the-debug-screen.md` in
-# the-advocate-work, and debug_switches.s in the runtime—. On the `lint`
-# cartridge, the one with the debug screen and the whole game: the arena's
+# the-advocate-work, and debug_switches.s in the runtime—. On the `lint-debug`
+# cartridge, the one with the debug screen and the arena, whose
 # Warden calls the Drake, which both attacks and throws Flame Field, a skill
 # against the whole party —`test_the_drake_chooses_by_rating`—.
 
 WARDEN = 5
-LINT = "lint"
+LINT = "lint-debug"
 
 
 def test_enemy_hp_and_invincible_from_settings():

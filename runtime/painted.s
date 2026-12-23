@@ -1,4 +1,4 @@
-.segment "FAR3"
+.segment "FAR4"
 .a8
 .i16
 
@@ -54,7 +54,10 @@
 ; `paint_table` in the `.inc` the file is empty, and so are the calls to it,
 ; so the cartridges without one come out byte for byte as before.
 ;
-; Everything here is reached with `jsl` and goes back with `rtl`.
+; Everything here is reached with `jsl` and goes back with `rtl`, and calls
+; nothing of its bank but its own, so it goes in whichever has room: `FAR4`
+; since 2026-12-23, when the test game's `release` had 319 bytes of `FAR3`
+; left and 5,682 here.
 
 
 .ifdef paint_table

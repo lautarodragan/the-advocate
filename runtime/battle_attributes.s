@@ -31,7 +31,8 @@
 ; when an actor gets up or comes in —easyrpg clears them when the dead state
 ; is added, which is the same seen from outside: a fallen one is neither hit
 ; nor shifted—, and for the target of a heal from the skills screen, which
-; borrows combatant 1 and must find no shift there.
+; borrows combatant 1 and must find no shift there: that is why they are in
+; the pool and not in `BATTLETOP`, which outside a battle is the map's grid.
 .pushseg
 .segment "FARBSS"
 ba_attr_shifts: .res BA_COMB_MAX * ATTR_SHIFT_N

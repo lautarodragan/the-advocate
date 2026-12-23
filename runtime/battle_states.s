@@ -45,8 +45,11 @@ ST_BYTES = ST_PLACES * 2
 ST_LAST = ST_BYTES - 2
 ST_DEAD = 1                     ; `State::kDeathID`
 
+; In the battle's own far RAM since 2026-12-23: nothing outside it asks for
+; them. What the party keeps on the map is in party_states.s, and a skill or
+; a medicine used from the menu writes that.
 .pushseg
-.segment "FARBSS"
+.segment "BATTLETOP"
 ba_states:      .res BA_COMB_MAX * ST_BYTES
 ba_st_resume:   .res 1          ; the action whose message is on screen is
                                 ; still to run: see `ba_execute`
@@ -566,6 +569,11 @@ same:
     iny
     sta BA_T1
     phy
+    ; Only in a troop's page, as `op_battle_abort`: on the map `ba_states`
+    ; is the map's grid, and RM2k's map interpreter does nothing with it.
+    lda pair_ev
+    cmp #PAIR_BATTLE
+    bne ready
     lda BA_T0
     cmp BA_KID
     bcs ready

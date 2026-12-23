@@ -12,57 +12,64 @@
 ; registers and the cartridge's tables all go with `f:`, and the state here
 ; is named with a sixteen-bit address, like `FAR_BATTLE`.
 
+; Of the scene's state only `SCN_ORIGIN` is in the pool, since 2026-12-23:
+; the map writes it before the battle —`encounter_test`, `op_battle`—. The
+; rest lives as long as the battle, and goes in the battle's own far RAM.
 .pushseg
 .segment "FARBSS"
-far_scene: .res $80 + 48
+far_scene_origin: .res 1
+.segment "BATTLETOP"
+far_scene: .res $7F + 48
 .popseg
-SCN_ORIGIN   = .loword(far_scene)    ; 1: a random encounter started the battle
+SCN_ORIGIN   = .loword(far_scene_origin) ; 1: a random encounter started the battle
+; Its offsets are the ones it had with the origin in front, from 1.
+SCN_STATE    = .loword(far_scene) - 1
 ; The number of this battle's background among the game's, or BACKDROP_PLAIN.
 ; It is the one read from the `.msu`; the ROM's is SCN_FALLBACK. See "Which
 ; backdrops there are" in rm2k-snes/convert/src/scene.rs.
-SCN_BACKDROP = SCN_ORIGIN + $01
-SCN_VIS      = SCN_ORIGIN + $02    ; one bit per enemy: still drawn
-SCN_PAL_N    = SCN_ORIGIN + $03    ; how many battler palettes were handed out
-SCN_PAL_BAT  = SCN_ORIGIN + $04    ; 8 bytes: which battler each one holds
-SCN_E_BAT    = SCN_ORIGIN + $10    ; 8 bytes: each enemy's battler, or $FF
-SCN_E_PAL    = SCN_ORIGIN + $18    ; 8 bytes: its palette, 0 to 7
-SCN_E_X      = SCN_ORIGIN + $20    ; 8 bytes: its corner in the scene
-SCN_E_Y      = SCN_ORIGIN + $28
+SCN_BACKDROP = SCN_STATE + $01
+SCN_VIS      = SCN_STATE + $02    ; one bit per enemy: still drawn
+SCN_PAL_N    = SCN_STATE + $03    ; how many battler palettes were handed out
+SCN_PAL_BAT  = SCN_STATE + $04    ; 8 bytes: which battler each one holds
+SCN_E_BAT    = SCN_STATE + $10    ; 8 bytes: each enemy's battler, or $FF
+SCN_E_PAL    = SCN_STATE + $18    ; 8 bytes: its palette, 0 to 7
+SCN_E_X      = SCN_STATE + $20    ; 8 bytes: its corner in the scene
+SCN_E_Y      = SCN_STATE + $28
 ; What is left to upload to VRAM of an enemy that was just erased: whole tile
 ; rows of the scene, `SCN_SUB_BUDGET` bytes per vblank.
-SCN_SUB_N    = SCN_ORIGIN + $30    ; word: how many tile rows are left; 0 is none
-SCN_SUB_ROW = SCN_ORIGIN + $32     ; word: the next one
-SCN_SUB_COL  = SCN_ORIGIN + $34    ; word: the first tile column
-SCN_SUB_LENGTH = SCN_ORIGIN + $36  ; word: how many bytes each row is
+SCN_SUB_N    = SCN_STATE + $30    ; word: how many tile rows are left; 0 is none
+SCN_SUB_ROW = SCN_STATE + $32     ; word: the next one
+SCN_SUB_COL  = SCN_STATE + $34    ; word: the first tile column
+SCN_SUB_LENGTH = SCN_STATE + $36  ; word: how many bytes each row is
 ; How many frames composing took, counted with `boot_frames`: the ROM does
 ; not read it; the tests read it, and so does whoever wants to measure it with
 ; the emulator.
-SCN_FRAMES   = SCN_ORIGIN + $38
-SCN_T0       = SCN_ORIGIN + $3A    ; scratch
-SCN_E        = SCN_ORIGIN + $3C    ; the enemy being placed or erased
-SCN_I        = SCN_ORIGIN + $3D
+SCN_FRAMES   = SCN_STATE + $38
+SCN_T0       = SCN_STATE + $3A    ; scratch
+SCN_E        = SCN_STATE + $3C    ; the enemy being placed or erased
+SCN_I        = SCN_STATE + $3D
 ; The rectangle a battler is clipped to when placed: pixel rows [Y0, Y1)
 ; and tile columns [C0, C1) of the scene, in words.
-SCN_CLIP_Y0  = SCN_ORIGIN + $40
-SCN_CLIP_Y1  = SCN_ORIGIN + $42
-SCN_CLIP_C0  = SCN_ORIGIN + $44
-SCN_CLIP_C1  = SCN_ORIGIN + $46
+SCN_CLIP_Y0  = SCN_STATE + $40
+SCN_CLIP_Y1  = SCN_STATE + $42
+SCN_CLIP_C0  = SCN_STATE + $44
+SCN_CLIP_C1  = SCN_STATE + $46
 ; Where the walk is in the drawing order. See `scn_by_command`. The byte
 ; after it kept where the troop starts in the `member_*` tables until
 ; 2026-10-10, when that became a word: `ba_member_x` reads it from
 ; `troop_init` each time, and the byte is free.
-SCN_K        = SCN_ORIGIN + $48
+SCN_K        = SCN_STATE + $48
 ; 1 if this battle's background comes from the MSU-1 and not from the
 ; cartridge: see `scn_fill`. The tests read it too, to know which path
 ; ran.
-SCN_MSU      = SCN_ORIGIN + $4A
+SCN_MSU      = SCN_STATE + $4A
 ; Which of the ROM's backgrounds is drawn without MSU-1: SCN_BACKDROP's if the
 ; cartridge carries it, the replacement if not. Only valid with SCN_BACKDROP
 ; set.
-SCN_FALLBACK = SCN_ORIGIN + $4B
+SCN_FALLBACK = SCN_STATE + $4B
 ; Where each palette slot's battler was decompressed, in bank $7E: one word
 ; per slot, in the order of `SCN_PAL_BAT`. See `scn_battlers_load`.
-SCN_BAT_PTR  = SCN_ORIGIN + $50            ; 8 words
+SCN_BAT_PTR  = SCN_STATE + $50            ; 8 words
 SCN_BAT_PTR_END = SCN_BAT_PTR + 16
 ; Where a troop's battlers are decompressed, when the battle starts: the
 ; grid's half of bank $7E. Before them, for a moment, the background's light
@@ -76,9 +83,9 @@ SCN_BATTLERS = GRID
 ; see `BATTLETOP` in far_ram.s.
 .assert SCN_BATTLERS + LZ2_CAP_BATTLERS <= __BATTLETOP_RUN__, error, "a troop's battlers reach the battle's own far RAM"
 ; What was on the direct page that gets borrowed: see `scn_dp_take`.
-SCN_DP_SAVE = SCN_ORIGIN + $80
+SCN_DP_SAVE = SCN_STATE + $80
 SCN_DP_BYTES = 48
-.assert SCN_DP_SAVE + SCN_DP_BYTES <= SCN_ORIGIN + $80 + 48, error, "the scene's state overflows its block"
+.assert SCN_DP_SAVE + SCN_DP_BYTES <= SCN_STATE + $80 + 48, error, "the scene's state overflows its block"
 
 ; The clean background and the composed scene, 32 KB each: the two halves
 ; of WRAM bank $7F, which the map lends while the battle lasts —the load
