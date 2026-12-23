@@ -59,5 +59,6 @@
   {"id": 3140, "name": "Crate is moved"},
   {"id": 3141, "name": "Flyers were sent"},
   {"id": 3142, "name": "Bell has fallen"},
-  {"id": 3143, "name": "Novice gives way"}
+  {"id": 3143, "name": "Novice gives way"},
+  {"id": 3180, "name": "Labels are read"}
 ]

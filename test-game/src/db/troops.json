@@ -71,6 +71,10 @@
     {"id": 2, "condition": {"flags": {"switch_a": true}, "switch_a_id": 2905}, "event_commands": [
       {"code": "ShowMessage", "string": "The whistle is answered.", "parameters": []},
       {"code": "ControlSwitches", "parameters": [0, 2905, 2905, 1]}
+    ]},
+    {"id": 3, "condition": {"flags": {"switch_a": true}, "switch_a_id": 3180}, "event_commands": [
+      {"code": "ShowMessage", "string": "\\N[1]\\N[3], \\N[18]\\N[19].", "parameters": []},
+      {"code": "TerminateBattle", "string": "", "parameters": []}
     ]}
   ]}
 ]

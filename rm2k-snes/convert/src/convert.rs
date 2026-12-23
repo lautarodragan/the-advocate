@@ -349,7 +349,13 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     };
     // Whether the message window keeps an entry for a box's ink, before
     // anything asks the screens for its colours.
-    game.text_ink = scan::types_a_colour(everything);
+    // The actors' names too: a box may write them.
+    game.text_ink = scan::types_a_colour(everything)
+        || game
+            .db
+            .actors
+            .values()
+            .any(|a| scan::names_a_colour(&a.name));
 
     // **The indices go before anything that compiles a page**: without the
     // variables' slots no `ControlVars` compiled in that pass, and the

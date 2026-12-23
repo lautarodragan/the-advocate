@@ -459,6 +459,9 @@ nothing:
     jml f:msg_letter
 blank:
     lda #0                      ; a space, which draws nothing: the line is over
+.if ::NAME_ESCAPES
+    sta f:MSG_ESCAPE            ; and no escape left open takes it
+.endif
     rtl
 .endproc
 
@@ -515,7 +518,307 @@ same_bank:
     sta msg_ptr + 2
 still:
     pla                         ; the letter: the flags are not looked at
+.if ::NAME_ESCAPES
+    jml f:msg_name_escape
+.else
+    rtl
+.endif
+.endproc
+
+; --- the escapes in a name ----------------------------------------------------
+;
+; RPG_RT writes the names into the text **before** it reads the text's
+; escapes —easyrpg's `ApplyTextInsertingCommands`, and then
+; `UpdateMessage`—, so a name's are the box's: The Longing Ribbon calls an
+; actor `\C[6]Not Lea` and the next one `rned`, twelve letters each, and
+; its menu's `\N[2]\N[3]` is a line in grey. And a code may be cut anywhere
+; between two names, `Rage \C` and `[0]Cost`. So a name's escapes are read
+; here, as its letters come out, and not by the converter: one that stays
+; open at a name's end goes on with whatever letter comes next, a name's or
+; the box's own. Only a name opens one: the box's own backslash is a letter,
+; `\\`, or was read by the converter.
+;
+; What the text screens and the battle's own lines draw is the name as it
+; is written, codes and all: RPG_RT draws those with no escapes.
+;
+; A cartridge none of whose names carries a backslash has none of this:
+; `NAME_ESCAPES`, from rm2k-snes-mapdata, and the ROM is what it was.
+;
+; Not as RPG_RT: `\C` or `\S` with no `[` does nothing, where there it is
+; the colour or the speed 0; one open at a line's end closes there; and an
+; argument's `\V[n]` is not read, as in a box's own.
+.if ::NAME_ESCAPES
+.pushseg
+.segment "FARBSS"
+; The escape open in the line, 0 none: see `escape_feed`. Cleared at each
+; line's start: `msg_line_start`, `sw_compose` and `ba_page_message`.
+MSG_ESCAPE:   .res 1
+MSG_ESCAPE_N: .res 1            ; its argument so far
+.popseg
+
+ESCAPE_NONE     = 0
+ESCAPE_OPEN     = 1             ; a backslash, and what comes says which
+ESCAPE_ARGUMENT = 2             ; `\C`, and its `[` is next; odd, `\S`
+ESCAPE_DIGITS   = 4             ; inside the brackets
+ESCAPE_REST     = 6             ; past the digits, up to the `]`
+; What `escape_feed` answers for an escape that does nothing, and for one
+; that is not over; what follows `MESSAGE_CONTROL` is below both.
+ESCAPE_UNKNOWN  = $FE
+ESCAPE_NOTHING  = $FF
+.assert CONTROL_INSTANT_OFF < ESCAPE_UNKNOWN, error, "an escape's answer is a control's byte"
+
+; A name's letter, from `msg_name_letter`: a backslash opens an escape,
+; unless one is open, which takes it.
+.proc msg_name_escape
+.a8
+.i16
+    cmp #'\' - ' '
+    bne letter
+    xba
+    lda f:MSG_ESCAPE
+    bne taken
+    lda #ESCAPE_OPEN
+    sta f:MSG_ESCAPE
+    lda f:msg_length            ; it is not a letter
+    dec a
+    sta f:msg_length
+    lda #MSG_CONTROLLED
+    rtl
+taken:
+    xba
+letter:
     rtl
 .endproc
+
+; `msg_letter` for who writes a line with names: the letter goes to the
+; escape a name left open, if there is one, which is done as a control of the
+; box's own —`msg_control`— when it closes. Answers like `msg_letter`.
+; Keeps X; clobbers B and Y.
+.proc msg_letter_escaped
+.a8
+.i16
+    jsl f:msg_letter
+    cmp #MSG_CONTROLLED
+    beq out
+    xba
+    lda f:MSG_ESCAPE
+    bne open
+    xba
+out:
+    rtl
+open:
+    xba
+    jsr escape_feed
+    bcc out
+    ; It is not a letter.
+    pha
+    lda f:msg_length
+    dec a
+    sta f:msg_length
+    pla
+    cmp #ESCAPE_NOTHING
+    beq nothing
+    cmp #ESCAPE_UNKNOWN
+    beq unknown
+    phx
+    jsl f:msg_control_does
+    plx
+    rtl
+unknown:
+    ; easyrpg's `default`: nothing is drawn, and it waits as a letter.
+    lda f:MSG_TYPE
+    cmp #TYPE_TYPING
+    bne nothing
+    lda f:MSG_SPEED
+    jsr nonprintable
+nothing:
+    lda #MSG_CONTROLLED
+    rtl
+.endproc
+
+; The same for a troop page's box, which the battle writes on its own
+; —`ba_page_message`— and plain, as it does the box's own escapes: these are
+; read and not done. A letter in A, a name's through `ba_name_escape` and any
+; other through `ba_letter_escape`; the carry set if it is not to be drawn.
+; Keep X and Y.
+.proc ba_name_escape
+.a8
+.i16
+    cmp #'\' - ' '
+    bne letter
+    xba
+    lda f:MSG_ESCAPE
+    bne taken
+    lda #ESCAPE_OPEN
+    sta f:MSG_ESCAPE
+    sec
+    rtl
+taken:
+    xba
+letter:
+    ; and on into `ba_letter_escape`
+.endproc
+.proc ba_letter_escape
+.a8
+.i16
+    xba
+    lda f:MSG_ESCAPE
+    bne open
+    xba
+    clc
+    rtl
+open:
+    xba
+    jsr escape_feed
+    rtl
+.endproc
+
+; A letter, in A as the font's index, for the escape that is open. The carry
+; clear: it is a letter to draw, in A. Set: it is the escape's, and A says
+; what to do: a control, as what follows `MESSAGE_CONTROL`;
+; `ESCAPE_UNKNOWN`, or `ESCAPE_NOTHING`. Keeps X and Y; clobbers B.
+.proc escape_feed
+.a8
+.i16
+    xba
+    lda f:MSG_ESCAPE
+    cmp #ESCAPE_ARGUMENT
+    bcc which
+    cmp #ESCAPE_DIGITS
+    bcc argument
+    xba
+    cmp #']' - ' '
+    beq close
+    xba
+    cmp #ESCAPE_REST
+    bcs nothing
+    xba
+    sec
+    sbc #'0' - ' '
+    cmp #10
+    bcs not_digit
+    pha
+    lda f:MSG_ESCAPE_N
+    cmp #20                     ; past any colour and any speed already: what
+    bcs past                    ; follows does not change it, nor fits a byte
+    asl a
+    sta f:MSG_ESCAPE_N
+    asl a
+    asl a
+    clc
+    adc f:MSG_ESCAPE_N          ; ten times it
+    clc
+    adc 1, s
+    sta f:MSG_ESCAPE_N
+past:
+    pla
+    bra nothing
+not_digit:
+    lda f:MSG_ESCAPE            ; the rest, up to the `]`, is not read
+    clc
+    adc #ESCAPE_REST - ESCAPE_DIGITS
+    sta f:MSG_ESCAPE
+nothing:
+    lda #ESCAPE_NOTHING
+    sec
+    rts
+
+argument:
+    xba
+    cmp #'[' - ' '
+    bne no_argument
+    lda #0
+    sta f:MSG_ESCAPE_N
+    lda f:MSG_ESCAPE
+    clc
+    adc #ESCAPE_DIGITS - ESCAPE_ARGUMENT
+    sta f:MSG_ESCAPE
+    bra nothing
+no_argument:
+    pha
+    lda #ESCAPE_NONE
+    sta f:MSG_ESCAPE
+    pla
+    clc                         ; a letter
+    rts
+
+close:
+    lda f:MSG_ESCAPE
+    lsr a                       ; the carry: a speed
+    lda #ESCAPE_NONE
+    sta f:MSG_ESCAPE
+    lda f:MSG_ESCAPE_N
+    bcs speed
+    cmp #INK_COLOURS
+    bcc colour_known
+    lda #0                      ; past the last, the first: easyrpg's
+colour_known:
+    ora #CONTROL_COLOUR
+    sec
+    rts
+speed:
+    cmp #0                      ; RPG_RT takes it to 1 to 20
+    bne not_zero
+    inc a
+not_zero:
+    cmp #20
+    bcc speed_known
+    lda #20
+speed_known:
+    ora #CONTROL_SPEED
+    sec
+    rts
+
+which:
+    lda #ESCAPE_NONE
+    sta f:MSG_ESCAPE
+    xba
+    phx
+    ldx #ESCAPES_N - 1
+other:
+    cmp f:escape_letters, x
+    beq known
+    dex
+    bpl other
+    plx
+    lda #ESCAPE_UNKNOWN
+    sec
+    rts
+known:
+    cpx #ESCAPES_ARGUMENT_N
+    bcs at_once
+    lda f:escape_answers, x
+    sta f:MSG_ESCAPE
+    plx
+    bra nothing
+at_once:
+    cpx #ESCAPES_ARGUMENT_N + 1
+    lda f:escape_answers, x
+    plx
+    cmp #'\' - ' '
+    bne control
+    clc                         ; `\\`: the letter
+    rts
+control:
+    sec
+    rts
+.endproc
+
+; The letters of the escapes a box does, and what `escape_feed` makes of
+; each: the state it opens for the first ones, which take an argument; the
+; backslash's own letter; and a control for the rest.
+escape_letters:
+    .byte 'C' - ' ', 'c' - ' ', 'S' - ' ', 's' - ' '
+    .byte '\' - ' ', '.' - ' ', '|' - ' ', '!' - ' ', '>' - ' ', '<' - ' '
+ESCAPES_N = * - escape_letters
+escape_answers:
+    .byte ESCAPE_ARGUMENT, ESCAPE_ARGUMENT, ESCAPE_ARGUMENT + 1, ESCAPE_ARGUMENT + 1
+    .byte '\' - ' ', CONTROL_QUARTER, CONTROL_SECOND, CONTROL_KEY
+    .byte CONTROL_INSTANT_ON, CONTROL_INSTANT_OFF
+ESCAPES_ARGUMENT_N = 4
+.assert * - escape_answers = ESCAPES_N, error, "an escape has no answer"
+.else
+msg_letter_escaped = msg_letter
+.endif
 
 .popseg

@@ -1,0 +1,28 @@
+{
+  "event_commands": [
+    {"code": "ShowMessage", "string": "\\c[2]Not Learned\\c[0] yet"},
+    {"code": "ShowMessage_2", "string": "\\c[2]Rage \\c[0]Cost"},
+    {"code": "ShowMessage_2", "string": "\\c[2]+20% \\c[0]Attack"},
+    {"code": "ShowMessage_2", "string": "\\c[2]a\\c[0], \\s[5]slow\\.er, \\\\"},
+    {"code": "ChangeHeroName", "parameters": [1], "string": "\\C[2]Not Lea"},
+    {"code": "ChangeHeroName", "parameters": [3], "string": "rned\\C[0]"},
+    {"code": "ChangeHeroName", "parameters": [6], "string": "\\C[2]Rage \\C"},
+    {"code": "ChangeHeroName", "parameters": [17], "string": "[0]Cost"},
+    {"code": "ChangeHeroName", "parameters": [18], "string": "\\C[2]+20% \\"},
+    {"code": "ChangeHeroName", "parameters": [19], "string": "C[0]Attack"},
+    {"code": "ChangeHeroName", "parameters": [20], "string": "\\C["},
+    {"code": "ChangeHeroName", "parameters": [21], "string": "\\s[5]slow\\.er"},
+    {"code": "ShowMessage", "string": "\\N[1]\\N[3] yet"},
+    {"code": "ShowMessage_2", "string": "\\N[6]\\N[17]"},
+    {"code": "ShowMessage_2", "string": "\\N[18]\\N[19]"},
+    {"code": "ShowMessage_2", "string": "\\N[20]2]a\\c[0], \\N[21], \\\\"},
+    {"code": "ShowChoice", "string": "\\N[1]\\N[3]/\\N[18]\\N[19]/Plain", "parameters": [0]},
+    {"code": "ShowChoiceOption", "string": "\\N[1]\\N[3]", "parameters": [0]},
+    {"code": "END", "indent": 1},
+    {"code": "ShowChoiceOption", "string": "\\N[18]\\N[19]", "parameters": [1]},
+    {"code": "END", "indent": 1},
+    {"code": "ShowChoiceOption", "string": "Plain", "parameters": [2]},
+    {"code": "END", "indent": 1},
+    {"code": "ShowChoiceEnd"}
+  ]
+}

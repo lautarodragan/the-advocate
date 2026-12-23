@@ -319,6 +319,9 @@ none:
     lda #0
     sta f:FAR_MSG_SECOND
     sta f:MSG_DIGITS_N
+.if ::NAME_ESCAPES
+    sta f:MSG_ESCAPE            ; nor an escape a name left open
+.endif
     sta f:MSG_TYPED
     sta f:MSG_DIRTY_HI
     lda #$FF
@@ -389,7 +392,7 @@ not_owed:
     sta f:MSG_WAIT
     bra stop
 go:
-    jsl f:msg_letter
+    jsl f:msg_letter_escaped    ; `msg_letter`, and the escapes in a name
     cmp #MSG_CONTROLLED
     bne letter
     lda f:msg_col
@@ -541,6 +544,9 @@ same_bank:
     dec a
     sta f:msg_length
     pla
+    ; From here, also `msg_letter_escaped`, with the control a name's escape
+    ; is, already off the line's length: see actor_names.s.
+does:
     cmp #CONTROL_COLOUR
     bcc a_wait
     cmp #CONTROL_SPEED
@@ -626,6 +632,9 @@ done:
     lda #MSG_CONTROLLED
     rtl
 .endproc
+; Its name from outside: actor_names.s is assembled before this, and ca65
+; does not resolve a scope's label ahead of the scope.
+msg_control_does = msg_control::does
 
 ; easyrpg's `SetWaitForNonPrintable` with the frames in A: at speed 1 a
 ; frame more on an odd count, none with the instant text; and the count

@@ -659,6 +659,10 @@ line:
     stz BA_T2                   ; and the pixels already written
     sep #$20
 .a8
+.if ::NAME_ESCAPES
+    lda #0
+    sta f:MSG_ESCAPE            ; no escape a name left open
+.endif
 letter:
     lda BA_T0
     beq end_line
@@ -669,7 +673,7 @@ letter:
     beq variable
     cmp #MESSAGE_NAME
     beq name
-    jsr put
+    jsr put_text
     bra letter
 end_line:
     rep #$20
@@ -738,7 +742,7 @@ put_digits:
     dex
     phx
     lda f:MSG_DIGITS, x
-    jsr put
+    jsr put_text
     plx
     cpx #0
     bne put_digits
@@ -790,9 +794,14 @@ name_letter:
     lda [msg_ptr], y
     sec
     sbc #' '
+.if ::NAME_ESCAPES
+    jsl f:ba_name_escape        ; a colour's code, and not a letter
+    bcs name_escape
+.endif
     phy
     jsr put
     ply
+name_escape:
     iny
     bra name_letter
 name_done:
@@ -809,6 +818,13 @@ no_name:
     ply
     jmp letter
 
+    ; A letter of the box itself, which an escape a name left open takes:
+    ; see `escape_feed` in actor_names.s.
+put_text:
+.if ::NAME_ESCAPES
+    jsl f:ba_letter_escape
+    bcs no_enters
+.endif
     ; A8: a letter, as its index in the font. Written if it fits in the
     ; line; past the edge, consumed and not drawn, and nothing after it.
     ; Keeps Y. Clobbers A and X.

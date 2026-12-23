@@ -238,10 +238,12 @@ cases = []
 # the hero back, under them: the pause menu with its items and its actor
 # choice, the debug screen —so `--debug-screen`— and the stationer's shop,
 # above the start, open over them and they come back after,
-# `tests/test_show_window_screens.py`.
+# `tests/test_show_window_screens.py`. And the labels, map 835, two windows
+# that say the same, one with the names of actors who carry colour codes:
+# `tests/test_coloured_names.py`.
 [cartridges.study]
 start_map = 100
-maps = [100]
+maps = [100, 835]
 flags = ["--no-title", "--debug-screen"]
 cases = []
 

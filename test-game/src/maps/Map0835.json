@@ -1,0 +1,31 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Labels",
+      "x": 10,
+      "y": 5,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "ChangeHeroName", "parameters": [1], "string": "\\C[2]Not Lea"},
+            {"code": "ChangeHeroName", "parameters": [3], "string": "rned\\C[0]"},
+            {"code": "ChangeHeroName", "parameters": [18], "string": "\\C[2]+20% \\"},
+            {"code": "ChangeHeroName", "parameters": [19], "string": "C[0]Attack"},
+            {"code": "Comment", "string": "@window 1 0 0 256 32"},
+            {"code": "Comment_2", "string": "\\c[2]Not Learned\\c[0]: \\c[2]+20% \\c[0]Attack"},
+            {"code": "Comment", "string": "@window 2 0 32 256 32"},
+            {"code": "Comment_2", "string": "\\N[1]\\N[3]: \\N[18]\\N[19]"},
+            {"code": "EraseEvent"}
+          ]
+        }
+      ]
+    }
+  ]
+}

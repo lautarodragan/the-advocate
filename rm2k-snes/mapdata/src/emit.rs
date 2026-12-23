@@ -3087,6 +3087,9 @@ impl Rest<'_> {
         let param_text: Vec<i64> = textos.params.iter().map(|t| texts.add(t)).collect();
         let slot_text: Vec<i64> = textos.equipment.iter().map(|t| texts.add(t)).collect();
         let mut actor_text: HashMap<i64, i64> = HashMap::new();
+        // Whether a name a message writes at run time carries an escape, which
+        // the runtime then reads: without one it carries none of that.
+        let mut name_escapes = r.names.iter().any(|(_, name)| name.contains('\\'));
         // The renamed actors too, who may never join: a message's `\N[n]`
         // writes the name from here. See the runtime's `actor_names.s`.
         let renamed = r.names.iter().map(|(a, _)| a);
@@ -3098,8 +3101,12 @@ impl Rest<'_> {
                 .actor(a as i32)
                 .map_err(|b| Bad::new(b.message().to_string()))?
                 .name;
+            name_escapes |= name.contains('\\');
             actor_text.insert(a, texts.add(&plain(&shown, name)));
         }
+        out.line("; Whether a message reads the escapes in an actor's name: some name");
+        out.line("; carries a backslash. See the runtime's actor_names.s.");
+        out.constant("NAME_ESCAPES", i64::from(name_escapes));
         // And each rename's, in the order `OP_CHANGE_NAME` counts them.
         let name_text: Vec<i64> = r
             .names
