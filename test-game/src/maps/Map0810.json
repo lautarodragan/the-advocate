@@ -1,0 +1,19 @@
+{
+  "chipset_id": 10,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {"id": 1, "name": "Edge", "x": 10, "y": 7, "pages": [
+        {"id": 1, "layer": "below", "trigger": "touched", "move_type": "stationary",
+         "event_commands": [
+           {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 24, 2, 2, 2, 25]}
+         ]}
+      ]},
+    {"id": 2, "name": "Hopper", "x": 13, "y": 5, "pages": [
+        {"id": 1, "character_name": "People1", "character_index": 2, "character_direction": "down", "layer": "same", "trigger": "action", "move_type": "stationary",
+         "event_commands": [
+           {"code": "MoveEvent", "parameters": [10005, 8, 0, 0, 24, 2, 2, 25]}
+         ]}
+      ]}
+  ]
+}
