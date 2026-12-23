@@ -14,7 +14,7 @@ one whole code, one cut before its bracket, one cut after its backslash, one
 whose other half is the box's own letters, and a speed and a wait. Then a
 choice with the names in its options. `coloured-names-battle` has a troop's
 page say two of them, plain, as the battle draws every box; and the labels,
-map 835, on the cartridge `study`, is two windows of RPG Maker 2000 PLUS's
+map 835, on a cartridge of its own, `labels`, is two windows of RPG Maker 2000 PLUS's
 `ShowWindow`, one with each.
 
 What nobody checks: a name in a `ShowWindow` longer than the letter the
@@ -29,7 +29,6 @@ from rm2k_snes_harness import MESSAGE_SHOWN, Session, engine, golden
 from battle import Fight, lines, until_the_battle
 from play import playing
 
-STUDY, LABELS = 100, 835
 TYPING = 2
 # The message window, at the top so as not to cover the hero, and a one-line
 # `ShowWindow`.
@@ -102,12 +101,7 @@ def test_a_troops_page_says_them_without_the_codes(core):
 
 
 def test_a_window_reads_them_too(core):
-    sess = Session(core, on="study")
-    sess.until("the study", lambda: sess.map_() == STUDY, 600)
-    sess.until("its windows", lambda: sess.byte("SW_SHOWN"), 600)
-    sess.press("b")
-    sess.until("the study left", sess.has_control, 600)
-    sess.go_to_map(LABELS, 10, 10)
+    sess = Session(core, on="labels")
     sess.until("the labels", lambda: sess.byte("SW_SHOWN")
                and sess.byte("SW_CUR") == 0xFF
                and not sess.byte("SW_UPLOAD"), 600)
