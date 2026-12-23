@@ -1739,6 +1739,15 @@ on:
     jsl f:beside_put
 not_carried:
 .endif
+.ifdef layer_text_on
+    sep #$20
+.a8
+    lda f:LAYER_USED            ; and the ones on the lines of a window
+    beq no_lines                ; without its background: message_layer.s
+    jsr live_wait
+    jsl f:msg_layer_drop
+no_lines:
+.endif
     ; Its colours, the backdrop in mode 1, and the layer back on, in the
     ; same vblank.
     sep #$20

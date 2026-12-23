@@ -111,7 +111,8 @@ pub const IN_PLACE: u8 = 0x80;
 /// nothing, in the window's palette, and the rest of its line keeps the
 /// roofs and the walls. The runtime's `LAYER_TILES_ONLY`. Until 2026-12-20
 /// such a map lost the layer on the whole line: The Longing Ribbon's walls
-/// beside "You wish to enter", taro saw.
+/// beside "You wish to enter", taro saw. And a map whose panorama is BG2, in
+/// mode 3, since 2026-12-22, where the panorama is what is carried.
 pub const TILES_ONLY: u8 = 0x40;
 
 /// What [`bake`] did to a map.
@@ -128,6 +129,9 @@ pub enum Baked {
     /// their nearest to leave the text's entries to the text, in the
     /// layer's own palettes.
     Merged { merged: usize, far: u32 },
+    /// Its panorama is what the window's lines cover: its cells beside the
+    /// letters, and nothing under them.
+    Panorama,
 }
 
 /// Every map of a cartridge that shows some message without its
@@ -182,9 +186,14 @@ pub fn bake_all(request: &mut Emit) -> Vec<String> {
 /// neither —see the module—.
 pub fn bake(map: &mut Map, text: &Text, reserved: usize) -> Result<Option<Baked>, String> {
     map.layer_text = 0;
-    // A panorama in mode 3 is BG2 itself, and a painted map trades BG1
-    // and BG2 on the window's lines: neither has a layer above there.
+    // A panorama in mode 3 is BG2 itself, and its cells are carried as the
+    // layer's are, where no letter is: its palettes are not arranged for the
+    // text. A veil is seen through, which a line of the window is not.
     if let Some(p) = &map.panorama {
+        if p.mode == 3 && !p.veil {
+            map.layer_text = TILES_ONLY;
+            return Ok(Some(Baked::Panorama));
+        }
         if p.mode != 1 {
             return Ok(None);
         }
