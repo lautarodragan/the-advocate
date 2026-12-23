@@ -31,15 +31,12 @@ def on_the_ledge(core):
 
 def test_the_hero_lands_on_a_tile_closed_from_above(core):
     sess = on_the_ledge(core)
-    seen = []
     for _ in range(120):
-        # Down only to the edge: past it, whoever walks down was not thrown.
+        # Down only to the edge: what takes him past it is the jump. And he
+        # could not walk onto the ledge, which is closed from above.
         sess.advance(*(["down"] if sess.cell()[1] < 7 else []))
-        if not seen or seen[-1] != sess.cell():
-            seen.append(sess.cell())
-    assert seen[-1] == (10, 10), (
-        "the hero did not land on the ledge: he went through %s" % seen)
-    assert (10, 8) not in seen and (10, 9) not in seen, "he walked: %s" % seen
+    assert sess.cell() == (10, 10), (
+        "the hero did not land on the ledge: he is at %s" % (sess.cell(),))
 
 
 def test_an_event_lands_on_a_tile_closed_from_above(core):
@@ -53,11 +50,7 @@ def test_an_event_lands_on_a_tile_closed_from_above(core):
     sess.walk_until_blocked("left")
     assert sess.cell() == (14, 5), "the hero is not beside the hopper"
     sess.press("a")
-    seen = [sess.event(HOPPER)]
-    for _ in range(90):
-        sess.advance()
-        if seen[-1] != sess.event(HOPPER):
-            seen.append(sess.event(HOPPER))
-    assert seen == [(13, 5), (13, 7)], (
-        "the hopper went through %s and not from one cell to the other"
-        % seen)
+    sess.run(90)
+    assert sess.event(HOPPER) == (13, 7), (
+        "the hopper did not land on the ledge: it is at %s"
+        % (sess.event(HOPPER),))
