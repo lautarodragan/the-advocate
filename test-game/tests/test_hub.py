@@ -80,8 +80,8 @@ def test_the_harness_cases_are_only_the_boot_and_the_probe():
 def test_the_guide_goes_to_every_map():
     """Every map `release` carries: those under `[maps] below`, and those
     of `added` —the gate, map 110—. A map past it and not added is on no
-    cartridge or on one of its own —the study, map 100, and Elsewhere, map
-    101, with a window `release` leaves out— and the guide cannot go where
+    cartridge or on one of its own —the study, map 100, Elsewhere, map
+    101, and the labels, map 835, with windows `release` leaves out— and the guide cannot go where
     `release` has no map. Nor to the kaleidoscope, which the converter
     leaves out: see test_map_left_out.py."""
     with open(os.path.join(GAME, "advocate.toml"), "rb") as file:

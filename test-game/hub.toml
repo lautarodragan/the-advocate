@@ -716,7 +716,8 @@ y = 11
 
 [[tester.group]]
 label = "Boxes"
-cases = ["close-on-its-own", "colours", "escapes", "faces",
+cases = ["close-on-its-own", "colours", "coloured-names",
+         "coloured-names-battle", "escapes", "faces",
          "face-after-a-system", "leader-name",
          "no-leader", "rename-saved", "plain-letters", "pictures",
          "big-fade-on", "big-under", "variable-in-text",

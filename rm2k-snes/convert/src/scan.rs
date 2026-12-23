@@ -175,14 +175,31 @@ pub fn types_a_colour(commands: Commands) -> bool {
     // boxes' ink —see rm2k-snes-events' `windows`—, and a comment that is
     // not one only costs the window an entry.
     commands.all().any(|c| {
-        matches!(c.code, SHOW_MESSAGE | SHOW_MESSAGE_2 | COMMENT_2)
-            && escape_tail(std::slice::from_ref(&c.string)).is_ok_and(|t| {
-                t.lines
-                    .iter()
-                    .flat_map(|l| l.chars())
-                    .any(|ch| matches!(control_of(ch), Some(Control::Colour(n)) if n > 0))
-            })
+        // And the names a `ChangeHeroName` gives, whose escapes a box reads.
+        c.code == CHANGE_HERO_NAME && names_a_colour(&c.string)
+            || matches!(c.code, SHOW_MESSAGE | SHOW_MESSAGE_2 | COMMENT_2)
+                && escape_tail(std::slice::from_ref(&c.string)).is_ok_and(|t| {
+                    t.lines
+                        .iter()
+                        .flat_map(|l| l.chars())
+                        .any(|ch| matches!(control_of(ch), Some(Control::Colour(n)) if n > 0))
+                })
     })
+}
+
+/// Whether an actor's name types a colour in the box that writes it: some
+/// `\c`, or a backslash at its end, which the name after it may make one
+/// —RPG_RT puts the names in the text before it reads its escapes, see the
+/// runtime's `actor_names.s`—. `\C[0]` alone counts too: it only costs the
+/// window an entry.
+pub fn names_a_colour(name: &str) -> bool {
+    let mut chars = name.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' && matches!(chars.next(), None | Some('c' | 'C')) {
+            return true;
+        }
+    }
+    false
 }
 
 /// How many window ids the `ShowWindow`s of these commands name —RPG Maker
@@ -897,6 +914,28 @@ mod tests {
     use super::*;
     use crate::game::{Event, Page};
     use rm2k_snes_events::answer::{Hex, ScanMap};
+
+    #[test]
+    fn a_name_types_a_colour_whole_or_cut() {
+        for name in ["\\C[6]Not Lea", "Heal \\c[0]1/", "Rage \\C", "Heal \\"] {
+            assert!(names_a_colour(name), "{name}");
+        }
+        // The other half of a cut one is counted by its backslash.
+        for name in ["Hero", "C[0]Attack", "\\\\C[1]", "\\S[3]Slow", ""] {
+            assert!(!names_a_colour(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_renames_colour_takes_the_ink() {
+        let none = BTreeMap::new();
+        let rename = |name: &str| Command {
+            string: name.to_string(),
+            ..cmd(CHANGE_HERO_NAME, &[1])
+        };
+        assert!(types_a_colour(sweep(&[], &none, &[rename("\\C[6]Not")])));
+        assert!(!types_a_colour(sweep(&[], &none, &[rename("Hiro")])));
+    }
 
     fn cmd(code: i32, parameters: &[i32]) -> Command {
         Command {

@@ -66,5 +66,6 @@
   {"id": 3172, "name": "Curtain over the glow"},
   {"id": 3173, "name": "Burrow is lit"},
   {"id": 3174, "name": "Duel is over"},
-  {"id": 3175, "name": "Out of the burrow"}
+  {"id": 3175, "name": "Out of the burrow"},
+  {"id": 3180, "name": "Labels are read"}
 ]

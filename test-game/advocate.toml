@@ -249,6 +249,16 @@ maps = [100]
 flags = ["--no-title", "--debug-screen"]
 cases = []
 
+# The labels, map 835, alone: two `ShowWindow`s that say the same, one with
+# the names of actors who carry colour codes, `tests/test_coloured_names.py`.
+# Not on `study`, because text in colours takes an entry of the window's
+# palette for its ink, and the study's window would lose one of its colours.
+[cartridges.labels]
+start_map = 835
+maps = [835]
+flags = ["--no-title"]
+cases = []
+
 # The debug screen, RM2k's F9, which START opens from the map,
 # `--debug-screen`: a debugging flag a port turns on while it is being
 # debugged and off for a clean delivery, so a cartridge apart and not

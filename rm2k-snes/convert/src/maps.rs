@@ -318,6 +318,9 @@ pub struct Prepared {
     /// what goes in the background layer if the sprites have no room for the
     /// map's pictures. See [`pictures::over_black`].
     pub big_over_black: Vec<Big>,
+    /// What the build says of the big ones shown outside the screen, if
+    /// some are: see [`pictures::lost_outside`].
+    pub big_outside: Option<String>,
     /// The map's veil, if it has one: see [`pictures::veil_for_map`].
     pub veil: Option<pictures::Veil>,
     /// Whether the map has a panorama of its own: then Wally draws the
@@ -783,6 +786,8 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             &BTreeSet::new(),
         )?
     };
+    let big_outside =
+        pictures::lost_outside(&big_pictures, &scanned.slides, &format!("map {map_id}"));
     // And the ones that would hide the map and could go over it, with the
     // rest: what goes in if the map loses nothing for them. Only the map's
     // own: what a common event shows its picture over is not known. Nor on a
@@ -1109,6 +1114,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             big_pictures,
             pictures_over_map,
             big_over_black,
+            big_outside,
             veil,
             own_panorama,
             panorama_landed: swapped_on_arrival,
@@ -1982,6 +1988,10 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
             });
         }
         big_pictures.extend(p.big_over_black);
+    }
+    if let Some(line) = p.big_outside {
+        outln!("{line}");
+        losses.push(("pictures-not-drawn".to_string(), line, Vec::new()));
     }
     // Where each still pose landed in the bank: the other slots are
     // someone's, not a graphic's.

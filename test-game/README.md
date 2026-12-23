@@ -365,8 +365,9 @@ pest again, and an understudy whose song fills the ARAM beside it.
                         and keep the layer above, `plain-window` with it
                         drawn with `Dusk`, a window over one colour, and
                         the outfitter's, whose shop has room for its
-                        party, `debug` with the debug screen on START,
-                        from the outfitter's, and `lint` with every
+                        party, `labels` with two windows of
+                        its own that write actors' names, `debug` with the
+                        debug screen on START, from the outfitter's, and `lint` with every
                         flag the runtime assembles code on, for the root's
                         `just lint`
     menus/              the custom menus `advocate.toml`'s `[menus]` names:

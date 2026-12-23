@@ -1965,6 +1965,9 @@ not_list:
     lda #0
     sta f:FAR_MSG_SECOND        ; no half of a pair, no digit waiting
     sta f:MSG_DIGITS_N
+.if ::NAME_ESCAPES
+    sta f:MSG_ESCAPE            ; nor an escape a name left open
+.endif
     jsr sw_colour_zero
     lda #1
     sta f:SW_PRIMED
@@ -1979,7 +1982,7 @@ other:
     beq paused
     dec a
     sta f:SW_V + 1
-    jsl f:msg_letter
+    jsl f:msg_letter_escaped    ; `msg_letter`, and the escapes in a name
     cmp #MSG_CONTROLLED
     beq other                   ; a colour: the length went down by one
     inc msg_col

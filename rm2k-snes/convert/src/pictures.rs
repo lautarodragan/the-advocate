@@ -617,6 +617,40 @@ pub fn slid_center(key: &Key, cx: i64, width: i64, slides: &[(i32, i32)]) -> i64
         .unwrap_or(cx)
 }
 
+/// Whether a big picture is lost whole without anything failing: it is
+/// drawn where its `ShowPicture` puts it, **outside the screen**, and the
+/// layer keeps only what is on it; and some move of its number —`slides`,
+/// `[number, x]`— would bring it in, as credits that start below the screen
+/// and go up. The layer is empty and the move scrolls nothing. One no move
+/// touches is not seen in RM2k either.
+pub fn moved_from_outside(big: &Big, slides: &[(i32, i32)]) -> bool {
+    let [x, y] = big.layer.center;
+    let [half_x, half_y] = big.layer.half;
+    let outside =
+        x + half_x <= 0 || x - half_x >= RM_WIDTH || y + half_y <= 0 || y - half_y >= RM_HEIGHT;
+    outside && slides.iter().any(|&(number, _)| number == big.key.number)
+}
+
+/// What the build says of the big pictures of `whose` that
+/// [`moved_from_outside`] finds, if there are some.
+pub fn lost_outside(bigs: &[Big], slides: &[(i32, i32)], whose: &str) -> Option<String> {
+    let mut names: Vec<&str> = bigs
+        .iter()
+        .filter(|b| moved_from_outside(b, slides))
+        .map(|b| b.key.name.as_str())
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    if names.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "  {whose}: WARNING, the pictures {} aren't drawn here: they are shown outside the \
+         screen, and the background layer has nothing of them for their move to bring in",
+        crate::text::quoted(&names.join(", "))
+    ))
+}
+
 /// Where the layer is drawn from: the key's centre, or the screen's for
 /// one that goes with the map, which covers it whole.
 fn big_center(key: &Key) -> (i64, i64) {
@@ -4260,6 +4294,49 @@ mod tests {
         // As wide as the screen it is whole at the middle alone: Desert
         // Nightmare's sandstorm, 320 wide, shown at -160 and at 160.
         assert_eq!(slid_center(&alaine, -160, 320, &[(1, 0), (1, 160)]), 160);
+    }
+
+    #[test]
+    fn a_big_picture_shown_outside_and_moved_in_is_said() {
+        // The Longing Ribbon's credits, 320x939, shown at (160, 720) and
+        // moved up under number 1.
+        let credits = |at: (i32, i32)| Big {
+            key: Key::from(PictureKey {
+                number: 1,
+                name: "CreditsFull".into(),
+                zoom: 100,
+                at: Some(at),
+                ..PictureKey::default()
+            }),
+            layer: BigLayer {
+                drawn: rm2k_snes_images::request::Layer {
+                    top: 0,
+                    rows: 1,
+                    columns: 1,
+                    wider: false,
+                    tile_count: 1,
+                    tiles: vec![0],
+                    tilemap: Vec::new(),
+                    palettes: Vec::new(),
+                    mode7: None,
+                },
+                center: [at.0.into(), at.1.into()],
+                half: [160, 469],
+                under: None,
+                keeps_objects: false,
+                pieces: None,
+            },
+        };
+        let below = [credits((160, 720))];
+        assert!(lost_outside(&below, &[(1, 160)], "map 40")
+            .is_some_and(|line| line.contains("map 40") && line.contains("CreditsFull")));
+        // Never moved, it is not seen in RM2k either; and one with a line on
+        // the screen is drawn, what there is of it.
+        assert_eq!(lost_outside(&below, &[(2, 160)], "map 40"), None);
+        assert_eq!(
+            lost_outside(&[credits((160, 700))], &[(1, 160)], "map 40"),
+            None
+        );
     }
 
     #[test]

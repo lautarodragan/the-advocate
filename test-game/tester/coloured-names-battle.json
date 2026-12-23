@@ -1,0 +1,16 @@
+{
+  "event_commands": [
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 7]},
+    {"code": "ChangeHeroName", "parameters": [1], "string": "\\C[2]Not Lea"},
+    {"code": "ChangeHeroName", "parameters": [3], "string": "rned\\C[0]"},
+    {"code": "ChangeHeroName", "parameters": [18], "string": "\\C[2]+20% \\"},
+    {"code": "ChangeHeroName", "parameters": [19], "string": "C[0]Attack"},
+    {"code": "ControlSwitches", "parameters": [0, 3180, 3180, 0]},
+    {"code": "EnemyEncounter", "parameters": [0, 63, 0, 0, 1, 0]},
+    {"code": "VictoryHandler", "string": ""},
+    {"code": "END", "indent": 1},
+    {"code": "DefeatHandler", "string": ""},
+    {"code": "END", "indent": 1},
+    {"code": "EndBattle", "string": ""}
+  ]
+}
