@@ -339,8 +339,9 @@ hidden:
 ; --- the save ------------------------------------------------------------------
 
 ; Around `save_game`'s copy: what is forced off goes back to the game's for
-; the copy —`dbg_unforce`— and off again after it —`dbg_force`—. The
-; weather is not saved, so it is not touched. Clobbers A and X.
+; the copy —`dbg_unforce`— and off again after it —`dbg_force`—. Of the
+; weather only the type and the strength, which is what is saved: no frame
+; goes by in between to see them without their drops. Clobbers A and X.
 .proc dbg_unforce
     lda f:dbg_off
     lsr a                       ; DBG_OFF_TINT
@@ -349,8 +350,16 @@ hidden:
 tint_done:
     lda f:dbg_off
     and #DBG_OFF_TIMER
-    beq done
+    beq timer_done
     jsl f:dbg_timer_back
+timer_done:
+    lda f:dbg_off
+    and #DBG_OFF_WEATHER
+    beq done
+    lda f:DBG_KEPT_WEATHER
+    sta f:WEATHER_L
+    lda f:DBG_KEPT_WEATHER + 1
+    sta f:WEATHER_L + 1
 done:
     rtl
 .endproc
@@ -363,8 +372,15 @@ done:
 tint_done:
     lda f:dbg_off
     and #DBG_OFF_TIMER
-    beq done
+    beq timer_done
     jsl f:dbg_timer_off
+timer_done:
+    lda f:dbg_off
+    and #DBG_OFF_WEATHER
+    beq done
+    lda #0
+    sta f:WEATHER_L
+    sta f:WEATHER_L + 1
 done:
     rtl
 .endproc

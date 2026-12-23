@@ -283,6 +283,9 @@ save_table:
     ; its panorama, where the load keeps it: see `PANO_KEEP` in pano.s.
     .word PANO_AX & $FFFF, 4
     .word PANO_FLAGS & $FFFF, 6 ; `PANO_FLAGS`, `PANO_AUTO` and `PANO_IMG`
+    ; And the weather, its type and its strength, which RM2k saves too. What
+    ; is in the air is not: `load_game` starts it over.
+    .word FAR_WEATHER, WEATHER_SAVED
 .if ::WINDOW_SYSTEMS > 1
     ; And the System the message window is drawn with, which RM2k saves too.
     .word .loword(WINDOW_SYSTEM), 1

@@ -27,8 +27,9 @@
 ; the weather changes— in `FAR_WEATHER`, and three bytes per drop —x, y and its
 ; life— in `FAR_RAIN`. The x and the y are on the 256x256 surface stuck to
 ; the map, so one byte is enough and each frame's step wraps around by
-; itself; on screen it is that minus the scroll. The weather does not travel
-; in the save: after loading it does not rain.
+; itself; on screen it is that minus the scroll. The type and the strength
+; travel in the save, `WEATHER_SAVED` bytes, as RM2k's do, and the drops do
+; not: `load_game` starts them again.
 ;
 ; `rain_tick` and `rain_oam` run on every frame it rains and read with
 ; long addressing, which is one instruction per byte: with the WMADD window
@@ -38,6 +39,7 @@
 far_weather: .res 5
 .popseg
 FAR_WEATHER = .loword(far_weather)
+WEATHER_SAVED = 2               ; of it, what `save_table` copies
 .pushseg
 .segment "FARBSS"
 far_rain: .res 3 * RAIN_DROPS_MAX
