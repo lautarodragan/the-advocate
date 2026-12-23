@@ -3294,6 +3294,9 @@ done:
     sta MDMAEN
     lda #0
     sta f:SW_PLANES
+.if ::MESSAGE_FRAMES > 0
+    jsl f:beside_none
+.endif
 done:
     lda #0
     sta f:SW_HIDE

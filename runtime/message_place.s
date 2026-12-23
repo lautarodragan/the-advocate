@@ -215,7 +215,8 @@ noted:
 ; the others BG2 is the map's layer above, and its roofs and treetops show
 ; between the lines of a message without a background. That is why the
 ; stretches are built here, band by band, and not taken from a table per
-; position.
+; position. A frame the game drew with pictures takes its own lines:
+; `around_frame`.
 ;
 ; Without the background the scroll goes eighty lines further down, to the
 ; plane without the frame —see `stamp_window`—, and the objects are not
@@ -320,16 +321,42 @@ framed:
     sta f:MSG_RUN_LINES
     pha                         ; at 1,s: where the window starts
     lda f:MSG_PLACE
+.if ::MESSAGE_FRAMES > 0
+    bmi around_frame            ; MSG_FRAMED
+.endif
     and #MSG_BARE
     beq every_band
     jsl f:msg_bands
     bra with_bands
-every_band:
 .if ::MESSAGE_FRAMES > 0
-    jsl f:frame_bands
-.else
-    lda #WINDOW_BANDS_ALL
+around_frame:
+    ; A frame drawn by the game's pictures takes its own lines and no other,
+    ; to the pixel: above and below it, inside the window's eighty, BG2 is
+    ; the map's. Until 2026-12-22 it took whole bands, and Ib's box had two
+    ; lines without the map's BG2 over it and three under.
+    lda #0
+    sta f:MSG_RUN_KIND
+    ldx #0
+    ldy #0
+    lda f:MSG_RUN_LINES
+    clc
+    adc f:FRAME_TOP
+    jsr run_emit
+    lda #1
+    sta f:MSG_RUN_KIND
+    lda f:FRAME_LINES
+    jsr run_emit
+    lda #0
+    sta f:MSG_RUN_KIND
+    lda #(TEXT_WINDOW_ROWS * 8)
+    sec
+    sbc f:FRAME_TOP
+    sbc f:FRAME_LINES           ; the carry stays set
+    sta f:MSG_RUN_LINES
+    bra below
 .endif
+every_band:
+    lda #WINDOW_BANDS_ALL
 with_bands:
     sta f:MSG_RUN_BANDS
     lda #0

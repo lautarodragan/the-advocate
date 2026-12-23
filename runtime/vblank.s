@@ -341,6 +341,17 @@ no_swap:
     jsl f:upload_line           ; and the face's step, if the line still fits
     VBLANK_WROTE 8
 no_upload:
+.if ::MESSAGE_FRAMES > 0
+    ; Asked here and not inside, twice: the vblank a box opens in, with its
+    ; last line going up in it, may end right at the last line `hdma_on`
+    ; takes, and two calls for nothing put some boxes without a frame past
+    ; it: the window came up a frame late, with letters already
+    ; (2026-12-23, `test_boxes_around_screens.py` on bsnes).
+    lda f:MSG_PLACE
+    bpl not_beside              ; MSG_FRAMED
+    jsl f:beside_vblank         ; the map's BG2 beside a frame: message_beside.s
+not_beside:
+.endif
     lda msg_state
     cmp #2
     bne no_finished
@@ -348,6 +359,13 @@ no_upload:
     bne no_finished
     jsl f:msg_face_put          ; a face changed in a window kept up goes
     bcs no_finished             ; in first: see message_face.s
+.if ::MESSAGE_FRAMES > 0
+    lda f:MSG_PLACE
+    bpl nothing_beside
+    jsl f:beside_wait           ; and what is beside a frame
+    bcs no_finished
+nothing_beside:
+.endif
     ; Only while the vblank lasts: what follows builds the tables the HDMA
     ; reads while it draws. If this vblank ran out the window appears on
     ; the next one. See the battle animation's frame, above. A window
