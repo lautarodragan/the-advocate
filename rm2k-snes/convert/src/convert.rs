@@ -802,6 +802,9 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             &|_| false,
             None,
         )?;
+        if let Some(line) = pictures::lost_outside(&bigs, &c.slides, &format!("common event {n}")) {
+            outln!("{line}");
+        }
         let numbers: BTreeSet<i64> = bigs.iter().map(|b| i64::from(b.key.number)).collect();
         if numbers.len() > 1 {
             outln!(
