@@ -53,6 +53,7 @@ this file: the RTP's `COPYING`, unchanged.
 | `Picture/Casement.png` | 2026 | this project | CC0 | none | ours: a 64x32 piece of `Panorama/Mural.png` with a 32x24 hole, where it is on the mural, on a transparent 320x240, cut by a script for `tests/test_mask.py` |
 | `Picture/Passer.png` | 2026 | this project | CC0 | none | ours: a 12x16 figure of one dark plum on a transparent 320x240, drawn by a script for `tests/test_mask.py` |
 | `Picture/Watcher.png` | 2026 | this project | CC0 | none | ours: the same figure with two pale eyes, drawn by a script for `tests/test_mask.py` |
+| `Picture/Glow.png` | 2026 | this project | CC0 | none | ours: 320x240 of black with a leaning oval of its transparent colour a little left of the middle, drawn by a script for `tests/test_screen_hole.py` |
 | `Picture/PortraitWren.png` | 2026 | this project, from Garakuta's `FaceSet/Actor1.png` | CC0 | none | ours: face 1 of `Actor1.png` doubled, on a 96x120 slate, 15 colours after a transparent key, made by a script for the camp journal's portrait, `menus/journal.toml` |
 | `Picture/Satchel.png` | 2026 | this project | CC0 | none | ours: a 320x240 leather frame with stitches over a dark lining, its title in Pillow's own font, drawn by a script for `tests/test_pieces.py` |
 | `Picture/SatchelStrap.png` | 2026 | this project | CC0 | none | ours: a 100x200 strap with a buckle, drawn by a script for `tests/test_pieces.py` |

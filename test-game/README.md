@@ -248,7 +248,9 @@ that blocks, until a porter pushes it out; and the rookery, where more flyers
 than the console walks at once go about above a row of trees, and a ringer
 sends down a bell from among them; and the causeway, where a Foreman sends
 twelve pavers one step on and then moves some of them again, and a Ledger
-counts as far as it is told on every tick. And `nobody`, a
+counts as far as it is told on every tick; and the cellar and the burrow under
+it, whose Lamplighter leaves in the dark all but a light round the hero.
+And `nobody`, a
 cartridge of the clearing alone that starts led by Nobody: a map where nobody is
 drawn.
 And the vigil, the mill's bare field, where a bell brings six mourners and
@@ -1268,6 +1270,9 @@ cloister, the chapel and the wings, maps 56 to 58, and on `nobody`:
                         an event a page sends moves though every one the
                         console walks at once is taken by who walks at random, and
                         who goes through walls still does without its slot
+    test_screen_hole.py a black picture with a hole shows the map through it and
+                        leaves the rest of the screen black, under a message, a
+                        big picture over it, the menu, a fight and a teleport
     test_a_tile_event_walks_off_its_cell.py
                         an event drawn with a tile that blocks steps off its
                         own cell, and not into someone on the hero's layer

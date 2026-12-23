@@ -1,0 +1,45 @@
+{
+  "chipset_id": 1,
+  "width": 40,
+  "height": 30,
+  "events": [
+    {
+      "id": 1,
+      "name": "Duelist",
+      "x": 21,
+      "y": 15,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "EnemyEncounter", "parameters": [0, 10, 0, 0, 1, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 3174, 3174, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Ladder",
+      "x": 19,
+      "y": 15,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 6,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "Teleport", "parameters": [830, 20, 15]},
+            {"code": "ControlSwitches", "parameters": [0, 3175, 3175, 0]}
+          ]
+        }
+      ]
+    }
+  ]
+}
