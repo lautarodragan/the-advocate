@@ -119,7 +119,10 @@ that puts a digit over a chart of parchment of more than 512 tiles, one
 that shows the chart after a sheet of parchment too big to leave the
 sprites alone, and one that types boxes in the System's colours and at
 three speeds, and two that put a big picture that does not cover the screen over the lookout's
-panorama and over the haze. The database has three
+panorama and over the haze, and six that darken what is there with a black
+picture over the whole screen: the workshop, with a message, with a flash and
+in a fade, the digits and the curtain, and the veils of the reverie and the
+haze. The database has three
 actors —the Hero, Alda and Bram, who is in no party— and one item, the
 Sword, for the cases that read an actor's stats; and Zoë Peña, the Poción
 Ácida and the Avispón, an actor, an item and the one enemy of the first

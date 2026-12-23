@@ -73,6 +73,9 @@ pic_dirty: .res 1
     pla
     ldx #.loword(table_b)
     jsr channel_table
+.ifdef SCREEN_DIMS
+    jsl f:dim_tables            ; under a black over the screen: screen_dim.s
+.endif
     rep #$20
 .a16
     lda #16
@@ -325,6 +328,9 @@ fade:
     pla
     ldx #.loword(table_b)
     jsr channel_table
+.ifdef SCREEN_DIMS
+    jsl f:dim_big_tables        ; under a black over the screen: screen_dim.s
+.endif
     rep #$20
 .a16
     lda #BIG_PALETTES * 16

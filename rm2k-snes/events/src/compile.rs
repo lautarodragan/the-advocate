@@ -3152,7 +3152,9 @@ fn big_fade_outs(
     let Some(pictures) = pictures else {
         return out;
     };
-    let big = |n: i32| pictures.numbered_big(n).next().is_some();
+    // Not the ones that darken what is under them, which hide no map: at 100
+    // they are not seen, as in RM2k.
+    let big = |n: i32| pictures.numbered_big(n).any(|b| !b.dims);
     let mut seen: BTreeSet<i32> = BTreeSet::new();
     let mut up: BTreeSet<i32> = BTreeSet::new();
     for (i, c) in commands.iter().enumerate() {
@@ -4465,7 +4467,15 @@ pub fn compile_picture(
         let (Ok(x), Ok(y)) = (i16::try_from(x), i16::try_from(y)) else {
             return Ok(None);
         };
-        let mut out = vec![OP_PICTURE, slot, image, mode];
+        // It takes the place of one that is black over the screen under its
+        // number, which is no slot's: see `BigPicture::dims`.
+        let mut out = match pictures.numbered_big(key.number).any(|b| b.dims) {
+            true if (1..=BIG_NUMBER_MAX).contains(&key.number) => {
+                vec![OP_PICTURE_ERASE, big_slot(key.number)]
+            }
+            _ => Vec::new(),
+        };
+        out.extend([OP_PICTURE, slot, image, mode]);
         out.extend(x.to_le_bytes());
         out.extend(y.to_le_bytes());
         out.extend(tone);
@@ -4667,6 +4677,7 @@ fn compile_piece(cmd: &Command, pictures: &Pictures) -> Step<Option<Vec<u8>>> {
                 image: set.image,
                 center: set.backdrop.at.unwrap_or_default(),
                 texture: false,
+                dims: false,
             }],
             ..Default::default()
         };
@@ -14354,12 +14365,14 @@ mod tests {
                 // As in the game, whose other pages zoom it: its moves are
                 // `OP_BIG_ZOOM`s.
                 texture: true,
+                dims: false,
             },
             BigPicture {
                 key: picture_key(&title).unwrap(),
                 image: 1,
                 center: (160, 120),
                 texture: false,
+                dims: false,
             },
         ];
         let erases = |code: &[u8]| {
@@ -14428,6 +14441,62 @@ mod tests {
         assert_eq!(erases(&before_the_title), 0);
     }
 
+    /// One that is black over the screen hides no map, so nothing takes it
+    /// down as it fades out; the title over it goes down on its own fade,
+    /// with the black still up. And a small picture under its number takes
+    /// its place.
+    #[test]
+    fn a_black_over_the_screen_is_not_taken_down() {
+        let show = |n: i32, name: &str| {
+            cmd(
+                SHOW_PICTURE,
+                &[n, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0],
+                name,
+            )
+        };
+        let fade = |n: i32| {
+            cmd(
+                MOVE_PICTURE,
+                &[
+                    n, 0, 160, 120, 0, 100, 100, 0, 100, 100, 100, 100, 0, 0, 30, 1,
+                ],
+                "",
+            )
+        };
+        let (black, title) = (show(1, "Schwarz"), show(2, "Introtext"));
+        let big = |c: &Command, image: u16, dims: bool| BigPicture {
+            key: picture_key(c).unwrap(),
+            image,
+            center: (160, 120),
+            texture: false,
+            dims,
+        };
+        let bigs = [big(&black, 0, true), big(&title, 1, false)];
+        let erased = |code: &[u8]| -> Vec<u8> {
+            code.windows(2)
+                .filter(|w| w[0] == OP_PICTURE_ERASE && w[1] & PICTURE_BIG != 0)
+                .map(|w| w[1] & !PICTURE_BIG)
+                .collect()
+        };
+        assert!(erased(&with_big(&bigs, &[black.clone(), fade(1)])).is_empty());
+        let both = [black.clone(), title, fade(2), fade(1)];
+        assert_eq!(erased(&with_big(&bigs, &both)), [2]);
+
+        let small = show(1, "Digit1");
+        let pictures = Pictures {
+            table: vec![(picture_key(&small).unwrap(), 3)],
+            big: bigs.to_vec(),
+            ..Default::default()
+        };
+        let code = compile_picture(&small, Some(&pictures), &Indices::default())
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            code[..4],
+            [OP_PICTURE_ERASE, PICTURE_BIG | 1, OP_PICTURE, 3]
+        );
+    }
+
     #[test]
     fn a_big_picture_s_move_lasts_as_long_as_it_says() {
         // Credits taller than four screens, shown below the screen and
@@ -14443,6 +14512,7 @@ mod tests {
             image: 0,
             center: (160, 720),
             texture: false,
+            dims: false,
         };
         let up = cmd(
             MOVE_PICTURE,
@@ -14482,6 +14552,7 @@ mod tests {
             image: 2,
             center: (160, 150),
             texture: false,
+            dims: false,
         };
         let up = cmd(
             MOVE_PICTURE,
@@ -14540,6 +14611,7 @@ mod tests {
             image: 0,
             center: (160, 120),
             texture: false,
+            dims: false,
         };
         let shrink = cmd(
             MOVE_PICTURE,
@@ -14595,6 +14667,7 @@ mod tests {
             image: 3,
             center: (160, 120),
             texture: true,
+            dims: false,
         };
         let shrink = cmd(
             MOVE_PICTURE,
@@ -14760,6 +14833,7 @@ mod tests {
             image: 5,
             center: (160, 80),
             texture: false,
+            dims: false,
         };
         let code = with_big(
             std::slice::from_ref(&big),
@@ -14827,6 +14901,7 @@ mod tests {
         // One with a texture stays where it is sideways: mode 7 places it.
         let textured = BigPicture {
             texture: true,
+            dims: false,
             ..big
         };
         assert_eq!(
@@ -16090,6 +16165,7 @@ mod tests {
                 image: 3,
                 center: (160, 120),
                 texture: false,
+                dims: false,
             }],
             ..Pictures::default()
         };
@@ -16166,6 +16242,7 @@ mod tests {
                 image: 0,
                 center: (160, 120),
                 texture: false,
+                dims: false,
             }],
             common: vec![entry(&bar, 0x80, 15), entry(&disc, 0x81, 14)],
             ..Pictures::default()
@@ -16231,6 +16308,7 @@ mod tests {
                 image: 0,
                 center: (160, 120),
                 texture: false,
+                dims: false,
             }],
             common: vec![crate::registry::CommonPicture {
                 key: picture_key(&small).unwrap(),
@@ -16507,6 +16585,7 @@ mod tests {
                 image: 3,
                 center: (160, 120),
                 texture: false,
+                dims: false,
             }],
             ..Pictures::default()
         };
@@ -16545,6 +16624,7 @@ mod tests {
             image,
             center: (160, 120),
             texture: false,
+            dims: false,
         };
         let (rec, sunset, night) = (show(1, "Rec"), show(2, "Sunset"), show(1, "Night"));
         let mut pictures = Pictures {
@@ -16615,6 +16695,7 @@ mod tests {
                 image: 3,
                 center: (160, 120),
                 texture: false,
+                dims: false,
             }],
             ..Pictures::default()
         };
@@ -17147,6 +17228,7 @@ mod tests {
             image,
             center: (160, 120),
             texture: false,
+            dims: false,
         };
         let mut pictures = Pictures {
             table: Vec::new(),

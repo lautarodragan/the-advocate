@@ -1,0 +1,18 @@
+{
+  "event_commands": [
+    {"code": "ControlVars", "parameters": [0, 2200, 2200, 0, 0, 0, 0]},
+    {"code": "Teleport", "parameters": [24, 20, 15, 0]},
+    {"code": "Wait", "parameters": [5]},
+    {"code": "ControlVars", "parameters": [0, 2200, 2200, 0, 0, 1, 0]},
+    {"code": "FlashScreen", "parameters": [31, 16, 4, 24, 10, 1]},
+    {"code": "Wait", "parameters": [5]},
+    {"code": "ShowPicture", "parameters": [5, 0, 160, 120, 0, 100, 50, 1, 100, 100, 100, 100, 0, 0], "string": "Blackout"},
+    {"code": "Wait", "parameters": [5]},
+    {"code": "ControlVars", "parameters": [0, 2200, 2200, 0, 0, 2, 0]},
+    {"code": "FlashScreen", "parameters": [31, 16, 4, 24, 10, 1]},
+    {"code": "Wait", "parameters": [5]},
+    {"code": "ControlVars", "parameters": [0, 2200, 2200, 0, 0, 3, 0]},
+    {"code": "ErasePicture", "parameters": [5]},
+    {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+  ]
+}

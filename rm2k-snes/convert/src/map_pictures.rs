@@ -839,6 +839,14 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
             holes.insert((map.id, number, name));
         }
     }
+    // Nor does one that is black over the screen, which darkens it.
+    let mut blacks: BTreeSet<(i32, i64, String)> = BTreeSet::new();
+    for map in maps {
+        let commands = map.all_commands();
+        for (number, name) in crate::pictures::blacks_over_the_screen(game_dir, commands)? {
+            blacks.insert((map.id, number, name));
+        }
+    }
     let every: Vec<Shown> = shown(maps)
         .into_iter()
         .filter(|s| !holes.contains(&(s.from, s.number.into(), s.name.to_lowercase())))
@@ -890,7 +898,15 @@ pub fn decide(maps: &[&GameMap], game_dir: &Path, out_dir: &Path) -> Result<MapP
                     // size of its file, over the map, or is left out: it
                     // hides nothing. See `sparse` in `crate::pictures`.
                     let why = match why {
-                        Some(why) if !crate::pictures::draws_little(path, &s.key(s.on_map))? => {
+                        Some(why)
+                            if !crate::pictures::draws_little(path, &s.key(s.on_map))?
+                                && (s.fixed
+                                    || !blacks.contains(&(
+                                        s.from,
+                                        s.number.into(),
+                                        lower.clone(),
+                                    ))) =>
+                        {
                             Some(why)
                         }
                         _ => None,

@@ -47,7 +47,13 @@ has:
     lda flash_remain
     and #$01
     beq phase_pair
+.ifdef SCREEN_DIMS
+    jsl f:dim_flash             ; toward a colour as dark as the map is
     jsr flash_tables
+    jsl f:dim_flash_back
+.else
+    jsr flash_tables
+.endif
     jsr flash_backdrop
     lda tint_ready
     beq ready                   ; the usual case: the sprites go next frame

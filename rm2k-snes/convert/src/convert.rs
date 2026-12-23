@@ -810,11 +810,20 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             None,
             // What is up with a common event's is not known.
             &BTreeSet::new(),
+            &match game.db.common_events.get(&n) {
+                Some(commands) => pictures::blacks_over_the_screen(&game.game_dir, commands)?,
+                None => BTreeSet::new(),
+            },
         )?;
         if let Some(line) = pictures::lost_outside(&bigs, &c.slides, &format!("common event {n}")) {
             outln!("{line}");
         }
-        let numbers: BTreeSet<i64> = bigs.iter().map(|b| i64::from(b.key.number)).collect();
+        // One that darkens what is under it takes no layer.
+        let numbers: BTreeSet<i64> = bigs
+            .iter()
+            .filter(|b| !b.layer.dims)
+            .map(|b| i64::from(b.key.number))
+            .collect();
         if numbers.len() > 1 {
             outln!(
                 "  common event {n}: its {} big pictures are not shown: they are under {} \

@@ -417,6 +417,10 @@ pub struct BigPicture {
     /// Whether the cartridge carries it with a mode 7 texture too, which is
     /// what lets a `MovePicture` zoom it: see [`Pictures::zooms`].
     pub texture: bool,
+    /// Whether it is black over the whole screen: the console darkens what
+    /// is under it by its transparency and puts up no layer —the runtime's
+    /// screen_dim.s—, so one faded out leaves the map to be seen by itself.
+    pub dims: bool,
 }
 
 /// The pictures of one map: which ones the caller put into its sprite bank,

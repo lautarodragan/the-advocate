@@ -213,6 +213,7 @@ fn pictures_of(entries: &[request::Picture], whose: &str) -> Result<Pictures> {
                 image,
                 center,
                 texture,
+                dims,
                 ..
             } => {
                 // $FFFF is the runtime's none, which no picture is.
@@ -226,6 +227,7 @@ fn pictures_of(entries: &[request::Picture], whose: &str) -> Result<Pictures> {
                     image,
                     center,
                     texture,
+                    dims,
                 });
             }
             request::Place::Common {
