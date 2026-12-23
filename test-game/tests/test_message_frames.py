@@ -16,7 +16,8 @@ The puppet theatre, map 510, from the guide, has one event for each way:
 * **the cue card**, which looks like one and is not: half as wide, it covers
   36 % of the window, and stays a picture under a bare message —with the
   booth's number, 10—;
-* **the curtain**, a big picture with the booth's frame over it.
+* **the curtain**, a big picture with the booth's frame over it;
+* **the usher**, who has no frame: the game's own window.
 
 Beside the box the map goes on, and who is on it: the hero stands left of it
 on the booth's first box, on the window's lines, and is seen. The tools
@@ -29,7 +30,10 @@ picture gone for the booth's.
 from rm2k_snes_harness import BSNES, MESSAGE_SHOWN, SNES9X, golden
 from rm2k_snes_harness.retro import fifteen_bits
 
-from play import boot, choose, go_to, walk_and_talk
+import pytest
+
+from play import (boot, choose, go_to, open_the_pause_menu, tap,
+                  walk_and_talk)
 
 BARE, FRAMED = 0x04, 0x80
 
@@ -47,7 +51,14 @@ def at(core, event):
     sess = boot(core)
     go_to(sess, "Puppet theatre")
     sess.until("control in the theatre", sess.has_control, 600)
-    x = {"booth": 3, "playbill": 8, "cue card": 12, "curtain": 16}[event]
+    walk_to(sess, event)
+    return sess
+
+
+def walk_to(sess, event):
+    """Along the row in front of them, rightwards, and talks to it."""
+    x = {"booth": 3, "playbill": 8, "cue card": 12, "curtain": 16,
+         "usher": 18}[event]
     for _ in range(200):
         if sess.cell()[0] == x:
             break
@@ -55,7 +66,6 @@ def at(core, event):
     sess.run(20)
     assert sess.cell()[0] == x, sess.cell()
     walk_and_talk(sess, "up")
-    return sess
 
 
 def test_a_frame_is_the_window(core):
@@ -120,6 +130,36 @@ def test_a_frame_over_a_big_picture(core):
     sess.until("the curtain over", sess.has_control, 600)
     sess.run(30)
     golden("frame-after-a-big-picture", sess.image(), core)
+
+
+@pytest.mark.parametrize("between", ["a big picture", "the menu"])
+def test_what_reloads_the_map_after_a_frame_leaves_the_games_window(
+        core, between):
+    """A box in a frame, something that loads the map again with no box up,
+    and a box without a frame: it is the one the game draws with no frame
+    before it, tile by tile. Until 2026-12-23 the window's tiles and cells
+    stayed the frame's, and the box was typed in them: Ib's hanged man, map
+    41, looked at twice."""
+    alone = at(core, "usher")
+    shown(alone)
+    want, place = fifteen_bits(alone.image()), alone.byte("MSG_PLACE")
+
+    if between == "a big picture":
+        sess = at(core, "curtain")      # goes with its frame's box closed
+        shown(sess)
+        sess.press("a")
+    else:
+        sess = at(core, "playbill")
+        shown(sess)
+        sess.press("a")
+        sess.until("the playbill over", sess.has_control, 300)
+        open_the_pause_menu(sess)
+        tap(sess, "b")
+    sess.until("control again", sess.has_control, 600)
+    walk_to(sess, "usher")
+    shown(sess)
+    assert sess.byte("MSG_PLACE") == place
+    assert fifteen_bits(sess.image()) == want
 
 
 def test_in_both_cores():

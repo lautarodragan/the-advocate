@@ -3340,9 +3340,14 @@ fn compile_number(
         Some(cmd) => {
             let mut lines = vec![cmd.string.clone()];
             lines.extend_from_slice(extra);
-            // The same escapes as the `ShowMessage` it stands for.
+            // The same escapes as the `ShowMessage` it stands for, and typed
+            // as one: `op_number` opens the box with `op_message`'s code, so
+            // its waits, colours and speeds are done where they are. Until
+            // 2026-12-23 they were dropped here, and Ib's password door,
+            // `X x X + X = ?` with each X in the colour of the number it
+            // stands for, asked for a number with nothing to work it out by.
             let lines = with_variables(&with_names(&lines, ctx.indices), ctx.indices)?;
-            let at = messages.add(&lines)?;
+            let at = messages.add_waiting(&lines)?;
             ctx.lose_dropped(cmd);
             at
         }
@@ -9912,7 +9917,12 @@ mod tests {
         tilesets: &[i32],
     ) -> (Option<Vec<u8>>, Vec<crate::losses::Loss>) {
         use crate::messages::{Messages, Window};
-        let (indices, sound) = (Indices::default(), SoundSettings::default());
+        let sound = SoundSettings::default();
+        // One variable, 7, for a page that needs one.
+        let indices = Indices {
+            variables: BTreeMap::from([(7, 1)]),
+            ..Default::default()
+        };
         let mut songs = Songs {
             current: Some(Package::Map(0)),
             ..Default::default()
@@ -11097,6 +11107,26 @@ mod tests {
         // The high word's slot is the variable's own: it is not wide.
         assert_eq!(code, [OP_NUMBER, 3, 0, 6, 3, 0, 0, 0, OP_DONE]);
         assert_eq!(instruction_size(&code, 0), 8);
+    }
+
+    /// The box of a number's message types its colours, waits and speeds as
+    /// a `ShowMessage` does: Ib's password door says with them which number
+    /// goes where.
+    #[test]
+    fn a_number_s_message_keeps_its_colours_and_waits() {
+        let number = |text: &str| {
+            losses_on_a_map(
+                &Game::default(),
+                &[cmd(SHOW_MESSAGE, &[], text), cmd(INPUT_NUMBER, &[3, 7], "")],
+            )
+        };
+        let (code, losses) = number("\\c[18]X\\c[0] x \\.\\s[3]X = ?");
+        assert_eq!(code.unwrap()[0], OP_NUMBER);
+        let dropped: Vec<&str> = losses.iter().map(|l| l.text.as_str()).collect();
+        assert!(dropped.is_empty(), "{dropped:?}");
+        // The gold window is still no message's here.
+        let (_, losses) = number("\\$How much?");
+        assert_eq!(losses.len(), 1);
     }
 
     #[test]

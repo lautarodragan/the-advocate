@@ -1,0 +1,13 @@
+{
+  "event_commands": [
+    {"code": "ShowPicture", "parameters": [1, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Sunrise"},
+    {"code": "Wait", "parameters": [10]},
+    {"code": "MessageOptions", "parameters": [0, 2, 0, 0]},
+    {"code": "ChangeFaceGraphic", "parameters": [0, 0, 0], "string": "Actor1"},
+    {"code": "ShowMessage", "string": "The face brings its colours,"},
+    {"code": "ShowMessage_2", "string": "and gives back the picture's."},
+    {"code": "ChangeFaceGraphic", "parameters": [0, 0, 0], "string": ""},
+    {"code": "MessageOptions", "parameters": [0, 2, 1, 0]},
+    {"code": "ErasePicture", "parameters": [1]}
+  ]
+}
