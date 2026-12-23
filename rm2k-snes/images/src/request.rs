@@ -100,6 +100,13 @@ pub struct Background {
     /// holes draw nothing.
     #[serde(default)]
     pub under: Option<PathBuf>,
+    /// Whether the console can feed the layer row by row: then a picture
+    /// that does not fit whole is not cut to the screen, and the answer
+    /// says so with [`Layer::fed`]. For one a `MovePicture` scrolls up or
+    /// down. Left out when not, so the request of the rest is the one it
+    /// was.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fed: bool,
 }
 
 /// What the console grants a layer that is also a mode 7 texture: the tiles
@@ -220,6 +227,11 @@ pub struct Layer {
     /// Only for a layer that was asked for one and leaves room for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode7: Option<LayerTexture>,
+    /// Of a layer the console feeds row by row —see
+    /// [`background::Background::fed`]—, how many tiles each row brings;
+    /// empty for any other.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fed: Vec<usize>,
 }
 
 /// A layer's mode 7 texture, and where on the screen a zoom shrinks it
@@ -252,6 +264,7 @@ impl Layer {
             tiles: b.tiles,
             tilemap: b.tilemap,
             palettes: b.palettes,
+            fed: b.fed,
         }
     }
 }

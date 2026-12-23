@@ -181,6 +181,9 @@ pub struct ScanMap {
     /// `Pictures::slides`. Left out when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub slides: Vec<(i32, i32)>,
+    /// `[number, y]` of the same moves: see `Pictures::rises`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rises: Vec<(i32, i32)>,
     /// The numbers it tones.
     pub tinted: Vec<i64>,
     /// The numbers it draws half transparent: see `Pictures::translucent`.
@@ -223,6 +226,8 @@ pub struct CommonPictures {
     pub zooms: Vec<(i32, i32)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub slides: Vec<(i32, i32)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rises: Vec<(i32, i32)>,
 }
 
 /// A set of the common events' small pictures: see

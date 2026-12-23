@@ -619,16 +619,46 @@ pub fn slid_center(key: &Key, cx: i64, width: i64, slides: &[(i32, i32)]) -> i64
 
 /// Whether a big picture is lost whole without anything failing: it is
 /// drawn where its `ShowPicture` puts it, **outside the screen**, and the
-/// layer keeps only what is on it; and some move of its number —`slides`,
-/// `[number, x]`— would bring it in, as credits that start below the screen
-/// and go up. The layer is empty and the move scrolls nothing. One no move
-/// touches is not seen in RM2k either.
+/// layer keeps nothing of it —it was cut to the screen, and that is empty—;
+/// and some move of its number —`slides`, `[number, x]`— would bring it in.
+/// The move scrolls nothing. One no move touches is not seen in RM2k
+/// either.
+///
+/// **One shown above or below the screen is not lost**: the layer keeps
+/// its canvas whole, the screen and the picture, in its 64 rows or fed row
+/// by row —see [`rises`]—, and the move scrolls it in, as credits that start
+/// below the screen and go up. What is left is one shown off a side, which
+/// [`slid_center`] does not bring in, or a cropped one. Until 2026-12-23
+/// this asked only whether it was shown outside, and said so of Desert
+/// Nightmare's credits, six screens that were in their layers.
 pub fn moved_from_outside(big: &Big, slides: &[(i32, i32)]) -> bool {
     let [x, y] = big.layer.center;
     let [half_x, half_y] = big.layer.half;
     let outside =
         x + half_x <= 0 || x - half_x >= RM_WIDTH || y + half_y <= 0 || y - half_y >= RM_HEIGHT;
-    outside && slides.iter().any(|&(number, _)| number == big.key.number)
+    let empty = big.layer.drawn.tiles.iter().all(|&b| b == 0);
+    outside && empty && slides.iter().any(|&(number, _)| number == big.key.number)
+}
+
+/// Whether a move of the map takes the picture `key` up or down: one under
+/// its number, to another y than the one it is shown at. `rises` is what
+/// the scan wrote down, `[number, y]` per move placed by a constant.
+///
+/// **Such a picture is kept whole however tall**: where the layer's 64 rows
+/// or its 1024 tiles do not hold its canvas, the console feeds it row by
+/// row as it scrolls —`Background::fed` in rm2k-snes-images, and "The layer
+/// fed row by row" in the runtime's `big_picture.s`—. The Longing Ribbon's
+/// credits are 939 lines that go up from below the screen. One no move
+/// scrolls is cut to the screen as before: nothing would bring the rest in,
+/// and a fed layer is alone on the screen —no small pictures over it, no
+/// slide, no texture—.
+fn rises(key: &Key, rises: &[(i32, i32)]) -> bool {
+    !key.map_fixed
+        && key.at.is_some_and(|(_, shown)| {
+            rises
+                .iter()
+                .any(|&(number, y)| number == key.number && y != shown)
+        })
 }
 
 /// What the build says of the big pictures of `whose` that
@@ -712,6 +742,7 @@ impl BigLayer {
             pieces: self
                 .pieces
                 .map(|(palettes, tiles)| request::WithPieces { palettes, tiles }),
+            fed: drawn.fed,
         }
     }
 }
@@ -744,12 +775,15 @@ fn moved_to_another_size(key: &Key, zooms: &[(i32, i32)]) -> bool {
 /// `slides` is where the moves of the map take each number sideways, as
 /// the scan wrote it down: one that the screen's sides cut where it is
 /// shown is drawn where one of them leaves it whole —see [`slid_center`]—.
+/// And `moved_up`, where they take it up or down: one of those is kept
+/// whole, fed row by row if it has to be —see [`rises`]—.
 #[allow(clippy::too_many_arguments)]
 pub fn big_for_map(
     game_dir: &Path,
     keys: &[Key],
     zooms: &[(i32, i32)],
     slides: &[(i32, i32)],
+    moved_up: &[(i32, i32)],
     whose: &str,
     cropped: &Cropped,
     small: &(dyn Fn(&Key) -> bool + Sync),
@@ -832,7 +866,22 @@ pub fn big_for_map(
             BIG_ROWS,
             moved_to_another_size(key, zooms),
             panorama,
+            // Not one that zooms, whose texture is of a layer that is all
+            // in VRAM; nor a cropped one, which is the screen; nor one over
+            // its panorama, which no move scrolls.
+            rises(key, moved_up)
+                && !moved_to_another_size(key, zooms)
+                && cropped.of(name).is_none()
+                && panorama.is_none()
+                && hole.is_none(),
         )?;
+        if layer.as_ref().is_some_and(|l| !l.fed.is_empty()) {
+            outln!(
+                "  {whose}: the picture {} is fed to the background layer row by row as it scrolls: its canvas is {} rows",
+                crate::text::quoted(name),
+                layer.as_ref().map_or(0, |l| l.rows)
+            );
+        }
         let Some(layer) = layer else {
             outln!(
                 "  {whose}: the picture {} doesn't fit the background layer even cut to the screen",
@@ -1824,9 +1873,19 @@ pub fn still_over(map: &GameMap) -> BTreeSet<(i64, String)> {
 pub fn number_big(maps: &[&[Big]]) -> (Vec<BigLayer>, Vec<Vec<Picture>>) {
     let mut layers: Vec<BigLayer> = Vec::new();
     // What makes two the same layer: the picture, its zoom and colour key,
-    // where it is drawn, over which panorama, whether it has a texture, and
-    // whether it is drawn or is a hole in the black.
-    type Ident<'a> = (&'a str, i32, bool, [i64; 2], Option<&'a str>, bool, bool);
+    // where it is drawn, over which panorama, whether it has a texture,
+    // whether it is drawn or is a hole in the black, and whether it is fed
+    // row by row.
+    type Ident<'a> = (
+        &'a str,
+        i32,
+        bool,
+        [i64; 2],
+        Option<&'a str>,
+        bool,
+        bool,
+        bool,
+    );
     let mut index: HashMap<Ident, usize> = HashMap::new();
     let mut numbers: Vec<Vec<usize>> = Vec::new();
     for bigs in maps {
@@ -1840,6 +1899,7 @@ pub fn number_big(maps: &[&[Big]]) -> (Vec<BigLayer>, Vec<Vec<Picture>>) {
                 big.layer.under.as_deref(),
                 big.layer.drawn.mode7.is_some(),
                 big.layer.hole.is_some(),
+                !big.layer.drawn.fed.is_empty(),
             );
             let number = *index.entry(ident).or_insert_with(|| {
                 layers.push(big.layer.clone());
@@ -1899,7 +1959,8 @@ pub fn keep_objects(layers: &mut [BigLayer]) {
             Some((_, tiles)) => tiles as i64,
             None => layer.drawn.tile_count as i64,
         };
-        if layer.drawn.mode7.is_some() {
+        // Nor one fed row by row, which takes every tile of the layer.
+        if layer.drawn.mode7.is_some() || !layer.drawn.fed.is_empty() {
             continue;
         }
         if tiles <= BIG_KEEP_TILES {
@@ -4179,6 +4240,7 @@ mod tests {
                     distinct: 1,
                     center: (160, 120),
                 }),
+                fed: Vec::new(),
             },
             center: [160, 120],
             half: [8, 8],
@@ -4249,6 +4311,7 @@ mod tests {
                     distinct: 1,
                     center: (160, 120),
                 }),
+                fed: Vec::new(),
             },
             center: [160, 120],
             half: [8, 8],
@@ -4319,6 +4382,7 @@ mod tests {
                     tilemap: Vec::new(),
                     palettes: Vec::new(),
                     mode7: None,
+                    fed: Vec::new(),
                 },
                 center: [at.0.into(), at.1.into()],
                 half: [160, 469],

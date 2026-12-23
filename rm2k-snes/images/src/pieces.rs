@@ -192,6 +192,7 @@ pub fn arrange(
             tiles: r.tiles,
             rows: (height / CELL) as usize,
             distance: adeleine::lab_distance,
+            fed: false,
         },
     )?
     else {
@@ -232,8 +233,9 @@ pub fn arrange(
                 tiles: r.tiles,
                 rows: rows as usize,
                 distance: adeleine::lab_distance,
+                fed: false,
             };
-            let Some(cells) = background::layer(&canvas, &colors, room)? else {
+            let Some(cells) = background::layer(&canvas, &colors, room, false)? else {
                 return refused("a piece's tiles do not fit the layer".into());
             };
             // Without its blank tile, which no cell of an opaque piece is:

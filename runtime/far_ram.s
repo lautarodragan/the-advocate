@@ -1124,15 +1124,15 @@ PIC_LENT        = $40
 .segment "FARBSS"
 BIG_IMG: .res $11          ; word: its entry of `big_table`, or BIG_NONE
 .popseg
-BIG_FLAGS     = BIG_IMG + $02          ; BIG_ON, BIG_DOWN, BIG_WAVE_ON, BIG_B, BIG_PENDING
+BIG_FLAGS     = BIG_IMG + $02          ; BIG_ON, BIG_WAVE_ON, BIG_B, BIG_PENDING
 BIG_TONE      = BIG_IMG + $03          ; r, g, b
 BIG_TRANS     = BIG_IMG + $06
 BIG_SAT       = BIG_IMG + $07
 BIG_WAVE      = BIG_IMG + $08          ; the wave's strength, 0 to 10
 BIG_PHASE     = BIG_IMG + $09          ; and where it is, 256 to a turn
 BIG_Y         = BIG_IMG + $0A          ; word: the scroll, in lines
-BIG_Y_FROM    = BIG_IMG + $0C          ; word: where the ramp's started
-BIG_DY        = BIG_IMG + $0E          ; how far it goes from there
+BIG_Y_TO      = BIG_IMG + $0C          ; word: where its scroll's ramp goes
+BIG_SLOW_AT   = BIG_IMG + $0E          ; the frames to the ramp's next step
 BIG_WAVE_FROM = BIG_IMG + $0F
 BIG_WAVE_TO   = BIG_IMG + $10
 ; Its number in RM2k, and the one under it: the big picture of a lower
@@ -1153,7 +1153,6 @@ BIG_NONE    = $FFFF
 ; is HDMA channel 4's bit, so it goes straight into HDMAEN; BIG_PENDING is
 ; bit 7, so `bpl` asks for it.
 BIG_ON      = $01                ; the layer is up: mode 1, the map hidden
-BIG_DOWN    = $02                ; the ramp's scroll goes down from BIG_Y_FROM
 BIG_TEXTURE = $04                ; it has a mode 7 texture: see big_picture_zoom.s
 BIG_M7      = $08                ; mode 7 is on screen: `irq_music` multiplies by hand
 BIG_ZOOMING = $40                ; the ramp moves its size too
