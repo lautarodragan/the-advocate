@@ -1,9 +1,10 @@
-; In `FAR3`, like the other bodies that came after bank 0 filled up: each
-; door in is a `jsl` from bank 0, and what it reads of far RAM and of the
-; cartridge goes with `f:`. Low RAM and the registers go plain: every door
-; but `sand_set` comes with the data bank at 0, and `sand_set` only touches
-; the zero page and far RAM.
-.segment "FAR3"
+; In `FAR4`, and until 2026-12-23 in `FAR3`, which Zounds, the only game
+; with a sandstorm, had nearly full: like the other bodies that came after
+; bank 0 filled up, each door in is a `jsl` from bank 0, and what it reads of
+; far RAM and of the cartridge goes with `f:`. Low RAM and the registers go
+; plain: every door but `sand_set` comes with the data bank at 0, and
+; `sand_set` only touches the zero page and far RAM.
+.segment "FAR4"
 .a8
 .i16
 
