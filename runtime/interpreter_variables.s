@@ -33,6 +33,9 @@ VAR_POINTED = 2
 ; And "other"'s party size, `ControlVariables::Other`'s 2: OTHER_PARTY_SIZE in
 ; the event compiler. Its 0 is the gold and 1 the timer.
 OTHER_PARTY_SIZE = 2
+; And from 3 how many saves, battles, victories, defeats and escapes: see
+; `far_battles`. OTHER_SAVES in the event compiler.
+OTHER_SAVES = 3
 .proc op_var
 .a8
 .i16
@@ -208,7 +211,8 @@ other_var:
     lda [code_ptr], y
     beq gold_var
     cmp #OTHER_PARTY_SIZE
-    bne timer_var
+    bcc timer_var
+    bne counted_var
     ; How many are in the party: `GetActors().size()`.
     rep #$20
 .a16
@@ -216,6 +220,9 @@ other_var:
     sta temp + 2
     sep #$20
 .a8
+    bra var_apply
+counted_var:
+    jsl f:var_count             ; outside bank 0: see game_over.s
     bra var_apply
 gold_var:
     ; The gold, capped at 32767: the variable is sixteen bits signed.

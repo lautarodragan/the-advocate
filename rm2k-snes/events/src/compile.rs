@@ -192,8 +192,9 @@ const ENEMY_STAT_AGILITY: i64 = 7;
 /// `COND_BATTLE_TARGET` can name.
 const BATTLE_ENEMIES_MAX: i64 = rm2k_snes_battle::db::ENEMIES_MAX as i64;
 const OTHER_GOLD: i64 = 0;
-const OTHER_TIMER: i64 = 1;
-const OTHER_PARTY_SIZE: i64 = 2;
+// From 3 to 7 how many saves, battles, victories, defeats and escapes. 8, where
+// the song is, and 9, RM2k 2003's second timer, are not there.
+const OTHER_ESCAPES: i64 = 7;
 const CHARACTER_MAP: i64 = 0;
 const CHARACTER_X: i64 = 1;
 const CHARACTER_Y: i64 = 2;
@@ -7716,7 +7717,7 @@ fn command(
                     return cannot();
                 }
             } else if operand_kind == VAR_OTHER {
-                if !matches!(a, OTHER_GOLD | OTHER_TIMER | OTHER_PARTY_SIZE) {
+                if !(OTHER_GOLD..=OTHER_ESCAPES).contains(&a) {
                     return cannot();
                 }
                 b = 0;
@@ -8218,29 +8219,25 @@ fn command(
         }
         FLASH_SCREEN => {
             // `CommandFlashScreen`, in its RM2k form: color, power, tenths and
-            // whether it waits. The game's 62 are of that form, and none lasts
-            // more than twenty tenths: the frames byte is enough, and the ROM
-            // divides the level by what is left with the hardware's eight-bit
-            // divider.
+            // whether it waits.
             //
             // OP_FLASH_SCREEN: r, g, b, power (a byte each, 0..31) and frames
-            // (byte): `FlashOnce`, the whole-screen flash. The math is
-            // `flash_tick` in runtime/screen_flash.s.
+            // (a word): `FlashOnce`, the whole-screen flash. The math is
+            // `flash_tick` in runtime/screen_flash.s. Until 2026-12-23 the
+            // frames were a byte, and a longer flash left its page out: on
+            // Vampires Dawn's map 140, the scene its story goes on with.
             if n < 6 || p[..4].iter().any(|&v| !(0..=31).contains(&v)) {
                 return cannot();
             }
             let frames = q(4) * FRAMES_PER_TENTH;
-            if frames > 0xFF {
-                return cannot();
-            }
             let mut out = vec![
                 OP_FLASH_SCREEN,
                 p[0] as u8,
                 p[1] as u8,
                 p[2] as u8,
                 p[3] as u8,
-                byte(frames)?,
             ];
+            out.extend(word(frames)?);
             if frames != 0 && q(5) != 0 {
                 out.push(OP_DELAY);
                 out.extend(word(frames)?);
@@ -9260,6 +9257,51 @@ mod tests {
 
     /// A flash longer than the byte the console counts it in fades out in
     /// 255 frames, noted as a loss; the page's wait keeps the whole time.
+    /// How many saves, battles, victories, defeats and escapes there were. What
+    /// follows them, the song's place and RM2k 2003's second timer, are not in
+    /// the ROM.
+    #[test]
+    fn a_variable_takes_the_counts_of_battles_and_saves() {
+        let game = Game::default();
+        let other = |which| {
+            let command = cmd(CONTROL_VARS, &[0, 48, 48, 0, 7, which, 0], "");
+            compile_with(&game, &[command]).unwrap()
+        };
+        for which in 3..=7 {
+            assert_eq!(
+                other(which.into()),
+                Some(vec![OP_VAR, 5, 0, 0x80, 7, which, 0, 0, 0, OP_DONE])
+            );
+        }
+        assert_eq!((other(8), other(9)), (None, None));
+    }
+
+    /// The whole screen's: five seconds of yellow, after Aysha's spell on
+    /// Vampires Dawn's map 140.
+    #[test]
+    fn a_screen_flash_may_last_more_than_255_frames() {
+        let game = Game::default();
+        let flash = cmd(FLASH_SCREEN, &[31, 31, 0, 31, 50, 1], "");
+        let (out, losses) = losses_on_a_map(&game, &[flash]);
+        let [low, high] = 300u16.to_le_bytes();
+        assert_eq!(
+            out.unwrap()[..10],
+            [
+                OP_FLASH_SCREEN,
+                31,
+                31,
+                0,
+                31,
+                low,
+                high,
+                OP_DELAY,
+                low,
+                high
+            ]
+        );
+        assert!(losses.is_empty());
+    }
+
     #[test]
     fn a_flash_past_255_frames_is_shortened_and_its_wait_is_not() {
         let game = Game::default();
@@ -12426,15 +12468,13 @@ mod tests {
     #[test]
     fn control_vars_from_the_partys_size() {
         // "Other" 2, `GetActors().size()`: Vampires Dawn's summons ask it
-        // before calling one. The saves, the battles and the rest of
-        // "other" the ROM does not count.
+        // before calling one.
         let game = Game::default();
         let one = |c: Command| compile_with(&game, &[c]).unwrap();
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 7, 2, 0], "")),
             Some(vec![OP_VAR, 5, 0, 0x80, 7, 2, 0, 0, 0, OP_DONE])
         );
-        assert_eq!(one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 7, 3, 0], "")), None);
     }
 
     #[test]

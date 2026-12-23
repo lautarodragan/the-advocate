@@ -401,6 +401,7 @@ party_ready:
     stz flash_level             ; RAM starts with garbage: without this the
     stz flash_level + 1         ; first frame comes out flashed
     stz flash_remain
+    stz flash_remain + 1
     stz flash_ready
     rep #$20
 .a16

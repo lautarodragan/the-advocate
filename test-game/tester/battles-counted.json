@@ -1,0 +1,6 @@
+{
+  "event_commands": [
+    {"code": "CallEvent", "parameters": [0, 855, 0]},
+    {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+  ]
+}

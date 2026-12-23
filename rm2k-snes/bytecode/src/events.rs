@@ -69,7 +69,7 @@ bytecode! {
     OP_SHAKE = 0x0E (power: byte, speed: byte, frames: word);
 
     OP_FLASH_SCREEN = 0x0F (
-        red: byte, green: byte, blue: byte, power: byte, frames: byte,
+        red: byte, green: byte, blue: byte, power: byte, frames: word,
     );
 
     OP_FADE_BGM = 0x10 (step: word);

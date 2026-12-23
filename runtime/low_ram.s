@@ -616,7 +616,7 @@ flash_ready: .res 1
 shadow_origin:  .res 2
 flash_rgb:      .res 3
 flash_level: .res 2     ; at scale 256: the high byte is what gets drawn
-flash_remain: .res 1
+flash_remain: .res 2    ; frames: a `FlashScreen` may ask for more than 255
 flash_tab_r: .res 32    ; the three tables, 32 bytes each
 flash_tab_g: .res 32
 flash_tab_b: .res 32

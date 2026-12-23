@@ -1,0 +1,12 @@
+{
+  "event_commands": [
+    {"code": "OpenSaveMenu"},
+    {"code": "ControlVars", "parameters": [0, 2685, 2685, 0, 7, 3, 0]},
+    {"code": "ControlVars", "parameters": [0, 2681, 2681, 0, 7, 4, 0]},
+    {"code": "ControlVars", "parameters": [0, 2682, 2682, 0, 7, 5, 0]},
+    {"code": "ControlVars", "parameters": [0, 2683, 2683, 0, 7, 6, 0]},
+    {"code": "ControlVars", "parameters": [0, 2684, 2684, 0, 7, 7, 0]},
+    {"code": "Wait", "parameters": [5]},
+    {"code": "ControlSwitches", "parameters": [0, 1980, 1980, 0]}
+  ]
+}
