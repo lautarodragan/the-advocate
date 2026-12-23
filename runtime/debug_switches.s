@@ -5,7 +5,7 @@
 ; "The actions" below—; until 2026-12-20 it was one word, `State`, and the
 ; list all its rows (taro's).
 ;
-; Under `Settings`, five switches. Three, `Tint`, `Timer` and `Weather`,
+; Under `Settings`, six switches. Three, `Tint`, `Timer` and `Weather`,
 ; each `[ON]` while the game has its way and `[OFF]` while A forced it off.
 ; They are for
 ; bisecting lag and other bugs in a game as it is played: the state the game
@@ -35,6 +35,14 @@
 ;               states' slip damage and what the troop's or the map's
 ;               events take away —`ChangeHP`, a damage floor—, which are
 ;               the game's, not attacks
+;
+; And the last says what Select is, taro's, on 2026-12-23:
+;
+;   Select is Shift   `[ON]`, a page that waits for RM2k's Shift gets it
+;                     from Select; `[OFF]`, Select is phasing. It is
+;                     `select_shift`, in phasing.s, and not a bit of
+;                     `dbg_off`, which has none left. It starts as the
+;                     project says, `[pad] debug_select`
 ;
 ; Under `Info`, two rows that are not switches but counts, `Range over` and `Time
 ; over`: the frames the PPU dropped objects on some line, more than 32 on it
@@ -67,7 +75,7 @@
 ; —`dbg_unforce` and `dbg_force` around the copy, in `save_game`—. So
 ; turning a switch off and on again changes nothing the game sees. A reset
 ; —End Game, a Game Over— turns them all on again, and `Enemy HP` and
-; `Invincible` off: `dbg_off_boot`.
+; `Invincible` off: `dbg_off_boot`; and Select, as it starts.
 ;
 ; **What is not here, and why**:
 ;
@@ -99,7 +107,8 @@ DBG_OFF_WEATHER = $04
 DBG_OFF_FORCED  = 3
 DBG_ON_ENEMY_HP   = $08
 DBG_ON_INVINCIBLE = $10
-DBG_OFF_ROWS    = 5
+DBG_SELECT_ROW  = 5             ; `Select is Shift`, after the ones with a bit
+DBG_OFF_ROWS    = 6
 ; And not a switch: START asked for the screen and the hero has not stopped
 ; on a cell yet —`dbg_keys` in debug_screen.s—. Here because `dbg_off_boot`
 ; already zeroes this byte, and the bank it lives in has no four bytes for
@@ -411,6 +420,17 @@ done:
 .a8
     rts
 a_switch:
+    cmp #DBG_SELECT_ROW
+    bne with_a_bit
+    lda f:select_shift
+    eor #PAD_SELECT
+    sta f:select_shift
+.if ::DEBUG_PHASING
+    lda #0                      ; whoever was walking through walls no longer
+    sta f:phasing               ; has the key that stops it: see phasing.s
+.endif
+    rts
+with_a_bit:
     rep #$20
 .a16
     and #$00FF
@@ -584,6 +604,14 @@ no_page:
 ; Carry set if row A shows `[OFF]`: one of the first `DBG_OFF_FORCED` with
 ; its bit, forced off, or one of the rest without it. Clobbers A and X.
 .proc dbg_off_is
+.a8
+.i16
+    cmp #DBG_SELECT_ROW
+    bne with_a_bit
+    lda f:select_shift
+    eor #PAD_SELECT
+    bra forced                  ; off without its bit
+with_a_bit:
     rep #$20
 .a16
     and #$00FF
@@ -929,7 +957,7 @@ dbg_hero_label: .byte DBG_HERO_LABEL
 dbg_off_bits:
     .byte DBG_OFF_TINT, DBG_OFF_TIMER, DBG_OFF_WEATHER
     .byte DBG_ON_ENEMY_HP, DBG_ON_INVINCIBLE
-.assert * - dbg_off_bits = DBG_OFF_ROWS, error, "a switch of the state without its bit"
+.assert * - dbg_off_bits = DBG_SELECT_ROW, error, "a switch of the state without its bit"
 ; The names, in the screen's letters: an ASCII letter is its own byte —see
 ; `Glyphs::encode` in rm2k-snes-screens—, and the console's glyphs are
 ; always there.
@@ -947,8 +975,9 @@ dbg_off_name_timer:   .byte .strlen(DBG_STATE_NAME_1), DBG_STATE_NAME_1
 dbg_off_name_weather: .byte .strlen(DBG_STATE_NAME_2), DBG_STATE_NAME_2
 dbg_off_name_enemy:   .byte .strlen(DBG_STATE_NAME_3), DBG_STATE_NAME_3
 dbg_off_name_invin:   .byte .strlen(DBG_STATE_NAME_4), DBG_STATE_NAME_4
-dbg_off_name_range:   .byte .strlen(DBG_STATE_NAME_5), DBG_STATE_NAME_5
-dbg_off_name_time:    .byte .strlen(DBG_STATE_NAME_6), DBG_STATE_NAME_6
+dbg_off_name_select:  .byte .strlen(DBG_STATE_NAME_5), DBG_STATE_NAME_5
+dbg_off_name_range:   .byte .strlen(DBG_STATE_NAME_6), DBG_STATE_NAME_6
+dbg_off_name_time:    .byte .strlen(DBG_STATE_NAME_7), DBG_STATE_NAME_7
 dbg_off_name_set:     .byte .strlen(DBG_STATE_LABEL_0), DBG_STATE_LABEL_0
 dbg_off_name_info:    .byte .strlen(DBG_STATE_LABEL_1), DBG_STATE_LABEL_1
 dbg_off_name_save:    .byte .strlen(DBG_ACTION_NAME_0), DBG_ACTION_NAME_0
@@ -957,6 +986,7 @@ dbg_off_name_at:
     .byte dbg_off_name_tint - dbg_off_names, dbg_off_name_timer - dbg_off_names
     .byte dbg_off_name_weather - dbg_off_names
     .byte dbg_off_name_enemy - dbg_off_names, dbg_off_name_invin - dbg_off_names
+    .byte dbg_off_name_select - dbg_off_names
     .byte dbg_off_name_range - dbg_off_names, dbg_off_name_time - dbg_off_names
 .assert * - dbg_off_name_at = DBG_STATE_ROWS, error, "a row of the state's page without its name"
     .byte dbg_off_name_set - dbg_off_names, dbg_off_name_info - dbg_off_names

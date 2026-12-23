@@ -104,7 +104,8 @@ other:
 ; The value `KeyInputProc` stores in the variable, in A, or 0 if there is no
 ; button yet. `temp + 1` carries the flags.
 ;
-; **All three things**: cancel, the action button and the D-pad. By edge in
+; **All four things**: Shift —Select—, cancel, the action button and the
+; D-pad. By edge in
 ; the form that waits and by held state in the one that does not —see
 ; below—. The order is that of `CheckInput` —from highest value to lowest,
 ; which is what "RPG processes keys from highest variable value to lowest"
@@ -148,7 +149,21 @@ other:
     ora arrows_repeated
     eor arrows_repeated
 joy_ready:
-    sta temp + 3                ; JOY1H: B and the four arrows
+    sta temp + 3                ; JOY1H: B, Select and the four arrows
+    ; Shift, the highest value: Select, unless a debug build has it as
+    ; phasing —see phasing.s—. The flag is Select's own bit, so one `and`
+    ; with the other asks for both things at once.
+    .assert KEY_SHIFT = PAD_SELECT, error, "key_value ands Shift's flag with Select's bit"
+    and temp + 1
+.if ::DEBUG_PHASING || ::DEBUG_SCREEN
+    and f:select_shift          ; Select's bit, or 0 while it is phasing
+.else
+    and #KEY_SHIFT
+.endif
+    beq no_shift
+    lda #KEY_VALUE_SHIFT
+    rts
+no_shift:
     lda temp + 1
     and #KEY_CANCEL
     beq no_cancel

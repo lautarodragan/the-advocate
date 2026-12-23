@@ -37,10 +37,12 @@ pub const KEY_DIRS: u32 = 0x02;
 pub const KEY_DECISION: u32 = 0x04;
 pub const KEY_CANCEL: u32 = 0x08;
 pub const KEY_START: u32 = 0x10;
+pub const KEY_SHIFT: u32 = 0x20;
 /// The value RM2k stores for each key; the order they are checked in is
 /// from highest to lowest.
 pub const KEY_VALUE_DECISION: u32 = 5;
 pub const KEY_VALUE_CANCEL: u32 = 6;
+pub const KEY_VALUE_SHIFT: u32 = 7;
 /// By the console's direction: up, right, down, left.
 pub const KEY_VALUE_DIR: [u32; 4] = [4, 3, 1, 2];
 /// The rain: drops per power, how long each one lives, the chance one is

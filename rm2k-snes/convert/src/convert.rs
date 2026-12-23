@@ -2348,6 +2348,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         speed_keys: !options.no_speed_keys,
         // Whether Select walks the hero through everything, for debugging.
         phasing: options.phasing,
+        select_is_shift: options.select_is_shift || !options.phasing,
         // Whether the ROM leaves the vblank's last line in RAM, for a test.
         vblank_probe: options.vblank_probe,
         // Whether some `Teleport` asks for a facing, which the runtime

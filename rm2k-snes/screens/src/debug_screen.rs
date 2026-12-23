@@ -74,10 +74,18 @@ const GAP: usize = 4;
 /// `DBG_STATE_NAME_0` on, so the range's block —see [`block`]— has the
 /// letters the page shows. The switches are `Settings`' rows and the counts
 /// `Info`'s —see [`STATE_LABELS`]—: the first three force the game's state
-/// off, the last two turn on what only debugging wants —the enemies' HP in
+/// off, the next two turn on what only debugging wants —the enemies' HP in
 /// the target window, and the party missed by every attack—, taro's on
-/// 2026-12-20.
-pub const STATE_SWITCHES: [&str; 5] = ["Tint", "Timer", "Weather", "Enemy HP", "Invincible"];
+/// 2026-12-20; and the last says what Select is, RM2k's Shift or, `[OFF]`,
+/// phasing, taro's on 2026-12-23.
+pub const STATE_SWITCHES: [&str; 6] = [
+    "Tint",
+    "Timer",
+    "Weather",
+    "Enemy HP",
+    "Invincible",
+    "Select is Shift",
+];
 pub const STATE_COUNTS: [&str; 2] = ["Range over", "Time over"];
 /// And its actions, which go in the ranges' window under [`STATE_LABELS`],
 /// one a row: A on one does it at once and leaves the screen, in the

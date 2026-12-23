@@ -757,6 +757,9 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
     out.line("; Whether Select walks the hero through everything: see `phasing.s`.");
     out.constant("DEBUG_PHASING", u8::from(r.phasing));
     out.line("");
+    out.line("; What Select starts as in a debug build, Shift or phasing: see `phasing.s`.");
+    out.constant("DEBUG_SELECT_SHIFT", u8::from(r.select_is_shift));
+    out.line("");
     // RM2k's event touch from another layer, which the runtime looks for on
     // every idle frame: only in a cartridge with some page that can fire it,
     // so one with none pays neither the bytes nor the frames.

@@ -315,6 +315,8 @@ const KEY_DIRS: i64 = 0x02;
 const KEY_DECISION: i64 = 0x04;
 const KEY_CANCEL: i64 = 0x08;
 const KEY_START: i64 = 0x10;
+/// Select's own bit in the pad on purpose: `key_value` ands one with the other.
+const KEY_SHIFT: i64 = 0x20;
 // The three permissions, and their bit in `FAR_ACCESS`. The bits mean
 // "forbidden" so that the reset's zero is "everything allowed", which is how
 // RM2k starts. $80 is the menu request —`menu_calling`— and it is not a
@@ -6056,7 +6058,7 @@ fn command(
             // In RM2k it is `CommandKeyInputProc` plus the piece of
             // `Game_Interpreter::Update` that handles it while it waits, and
             // the value it stores comes from `CheckInput`: 1 down, 2 left, 3
-            // right, 4 up, 5 the action key, 6 cancel. They are checked from
+            // right, 4 up, 5 the action key, 6 cancel, 7 shift. They are checked from
             // highest to lowest, which is what the comment "RPG processes
             // keys from highest variable value to lowest" says.
             //
@@ -6097,7 +6099,12 @@ fn command(
             //                   with fewer than 10, and one by one from 10
             //                   on, where 2 is not read (1.05+).
             //
-            // The pad has no shift, no number keys and no operators, so a
+            // Shift is the pad's Select, since 2026-12-23 (taro's; until
+            // then it was one more key the pad lacks): always in a clean
+            // build, and in a debug build unless it is phasing —see
+            // phasing.s in the runtime—.
+            //
+            // The pad has no number keys and no operators, so a
             // page asking for them waits for an edge that never comes
             // —which is also what RM2k does on a keyboard without them— and
             // they are noted as lost, not refused. Two things are another
@@ -6135,15 +6142,15 @@ fn command(
             let flags = (if at(1) { KEY_WAIT } else { 0 })
                 | (if dirs[0] { KEY_DIRS } else { 0 })
                 | (if at(3) { KEY_DECISION } else { 0 })
-                | (if at(4) { KEY_CANCEL } else { 0 });
-            if flags & (KEY_DIRS | KEY_DECISION | KEY_CANCEL) == 0 {
+                | (if at(4) { KEY_CANCEL } else { 0 })
+                | (if shift { KEY_SHIFT } else { 0 });
+            if flags & (KEY_DIRS | KEY_DECISION | KEY_CANCEL | KEY_SHIFT) == 0 {
                 // With no key asked for, the waiting form never comes out;
                 // and asking only for keys the pad does not have is the same
                 // wait.
                 return cannot();
             }
             for (asked, key) in [
-                (shift, "shift"),
                 (numbers, "the number keys"),
                 (operators, "the operator keys"),
             ] {
@@ -9346,11 +9353,12 @@ mod tests {
             |game: &Game, p: &[i32]| compile_with(game, &[cmd(KEY_INPUT_PROC, p, "")]).unwrap();
         let short = all(&game_2000, &[48, 1, 1, 1, 1]).unwrap();
         assert_eq!(short, [OP_KEY, 5, 0, 0x9F, OP_KEY, 5, 0, 0x8F, OP_DONE]);
-        // RM2k 1.50's ten, the four directions one by one and shift: the
-        // same program, and the shift is noted as a key the pad lacks.
+        // RM2k 1.50's ten, the four directions one by one and shift, which
+        // is one more flag.
+        let with_shift = [OP_KEY, 5, 0, 0xBF, OP_KEY, 5, 0, 0xAF, OP_DONE];
         assert_eq!(
             all(&game_2000, &[48, 1, 1, 1, 1, 1, 1, 1, 1, 1]).unwrap(),
-            short
+            with_shift
         );
         assert_eq!(
             all(&game_2000, &[48, 1, 0, 1, 1, 0, 1, 1, 1, 1]).unwrap(),
@@ -9360,11 +9368,11 @@ mod tests {
         // operators, the time variable, not timed, shift and the four.
         assert_eq!(
             all(&game_2003, &[48, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1]).unwrap(),
-            short
+            with_shift
         );
         assert_eq!(
             all(&game_2003, &[48, 1, 1, 1, 1, 0, 0, 1, 0, 1, 1, 1, 1, 1]).unwrap(),
-            short
+            with_shift
         );
         // And 2003's nine, before 1.05: the directions as a block.
         assert_eq!(
@@ -9391,8 +9399,36 @@ mod tests {
         assert!(all(&game_2000, &[48, 1, 0, 1, 1, 0, 1, 0, 0, 0]).is_none());
         assert!(all(&game_2003, &[48, 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0]).is_none());
         assert!(all(&game_2003, &[48, 1, 1, 1, 1, 0, 0, 7, 1, 1, 1, 1, 1, 1]).is_none());
-        assert!(all(&game_2003, &[48, 1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0]).is_none());
-        assert!(all(&game_2000, &[48, 1, 0, 0, 0, 1, 0, 0, 0, 0]).is_none());
+        assert!(all(&game_2003, &[48, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0]).is_none());
+        // Shift alone, as Ib's and LISA's pages ask for it: both engines,
+        // waiting and not; and with the numbers and the operators, which
+        // are the ones noted as lost.
+        let alone = [OP_KEY, 5, 0, 0xB0 | 1, OP_KEY, 5, 0, 0xA1, OP_DONE];
+        assert_eq!(
+            all(&game_2000, &[48, 1, 0, 0, 0, 1, 0, 0, 0, 0]).unwrap(),
+            alone
+        );
+        assert_eq!(
+            all(&game_2003, &[48, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0]).unwrap(),
+            alone
+        );
+        assert_eq!(
+            all(&game_2000, &[48, 0, 0, 0, 0, 1, 0, 0, 0, 0]).unwrap(),
+            [OP_KEY, 5, 0, 0xA0, OP_DONE]
+        );
+        let (out, losses) = losses_on_a_map(
+            &game_2003,
+            &[cmd(
+                KEY_INPUT_PROC,
+                &[48, 1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0],
+                "",
+            )],
+        );
+        assert!(out.is_some());
+        assert_eq!(
+            losses.iter().map(|l| l.kind).collect::<Vec<_>>(),
+            ["key-not-on-the-pad"; 2]
+        );
     }
 
     /// `ControlVars` from an actor: every number of

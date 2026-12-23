@@ -523,6 +523,36 @@ fn the_clean_build_has_no_aid_and_leaves_out_what_it_excludes() {
     assert_eq!(c.cases("release").unwrap(), ["nothing", "arrives", "both"]);
 }
 
+/// `[pad] debug_select`, what Select starts as in the debug build: `shift`
+/// reaches every cartridge of it and none of the clean one's, `phasing` is
+/// what it is without the key, and anything else is refused.
+#[test]
+fn debug_select_says_what_select_starts_as() {
+    let with = |name: &str, value: &str| {
+        let dir = game(name, RELEASE);
+        let text = fs::read_to_string(dir.join("advocate.toml")).unwrap();
+        fs::write(
+            dir.join("advocate.toml"),
+            format!("{text}\n[pad]\ndebug_select = \"{value}\"\n"),
+        )
+        .unwrap();
+        dir
+    };
+    let asks = |c: Cartridges| {
+        let flags = &c.get("release").unwrap().flags;
+        flags.iter().any(|f| f == "--select-is-shift")
+    };
+    let shift = with("select-shift", "shift");
+    assert!(asks(load(&shift).unwrap()));
+    assert!(!asks(load_release(&shift).unwrap()));
+    assert!(!asks(load(&with("select-phasing", "phasing")).unwrap()));
+    assert!(!asks(load(&game("select-unsaid", RELEASE)).unwrap()));
+    let e = load(&with("select-wrong", "ctrl"))
+        .err()
+        .expect("ctrl is not one");
+    assert!(e.contains("[pad] debug_select is"), "{e}");
+}
+
 /// A project that still has `[debug]` is refused: it would get every aid
 /// in the debug build whatever it says.
 #[test]

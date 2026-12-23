@@ -660,7 +660,8 @@ research—. They ask the ROM's RAM, not the screen, so they have no goldens:
                         last, from inside another: a branch's, a choice's
                         option, a battle's victory
     test_key.py         `KeyInputProc`: the number of each key, the edge
-                        and not the button held, and cancel winning
+                        and not the button held, and cancel winning; and
+                        Select, which is Shift, pressed and held
     test_speed.py       the pad walks at the speed a route left, to the
                         pixel, and the speed travels in the save
     test_speed_keys.py  L and R raise and lower the hero's speed, which is
@@ -800,7 +801,8 @@ which only that game had:
                         and by ten, each step's speed and seeks, scrolling
                         that never blanks, every range with quads and the
                         `.msu`'s bytes, the menu without the `.msu`, the
-                        state's switches and the PPU's counts
+                        state's switches and the PPU's counts, and what
+                        Select is, Shift or phasing
     ppu_objects.py      how many objects and slivers the PPU takes on a
                         line, from an OAM: A Blurred Line's, copied
     test_pause_menu.py  the pause menu at the camp, with the party and the

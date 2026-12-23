@@ -771,8 +771,8 @@ cases = ["garden", "showcase", "empty-map", "lantern", "big-narrow-map",
 [[tester.group]]
 label = "Hero and keys"
 cases = ["key-long-form", "key-wait-for-a", "key-wait-for-all",
-         "key-wait-for-dir", "speed", "speed-saved", "screen-of-hero",
-         "screen-of-events", "flash-leader", "autofire", "autofire-stand",
+         "key-wait-for-dir", "key-wait-for-shift", "key-held-shift",
+         "speed", "speed-saved", "screen-of-hero", "screen-of-events", "flash-leader", "autofire", "autofire-stand",
          "shapeshift", "key-cancel-parallel", "bag-closes"]
 
 # On the parley, map 170: what a parallel asks.

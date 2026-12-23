@@ -4,8 +4,16 @@
 ; held: easyrpg's `Game_Player::UpdateNextMovementAction` sets `through`
 ; around the pad's `Move` when `Player::debug_flag` is on and
 ; `DEBUG_THROUGH` is pressed. Here **Select toggles it**, which is what taro
-; asked for and a key nothing else reads; that difference is in the book,
-; in Zounds' page and the divergence `phasing-is-a-toggle-on-select`.
+; asked for; that difference is in the book, in Zounds' page and the
+; divergence `phasing-is-a-toggle-on-select`.
+;
+; **Select is also RM2k's Shift**, which `key_value`, in menu.s, reads for a
+; `KeyInputProc` —taro's, on 2026-12-23—. In a clean build it is only that.
+; In a debug build it is one or the other, never both: `select_shift` says
+; which, the debug screen's `Select is Shift` turns it, and it starts as the
+; project says, `[pad] debug_select`, phasing if it does not. Turning it
+; ends phasing, so nobody is left walking through walls with no key to stop
+; it.
 ;
 ; What it lets through is RM2k's `through`, and the runtime already had it:
 ; `crossing`, the flag a move route's `ThroughOn` turns on around its step.
@@ -29,6 +37,16 @@
 ; nothing and every caller is under the same `.if`, so the ROM is the one
 ; without it byte for byte.
 
+.if ::DEBUG_PHASING || ::DEBUG_SCREEN
+.pushseg
+.segment "FARBSS"
+; Select's bit, `PAD_SELECT`, while it is Shift, and 0 while it is phasing.
+; Reset takes it back to `SELECT_STARTS`; the save does not carry it.
+select_shift: .res 1
+.popseg
+SELECT_STARTS = ::DEBUG_SELECT_SHIFT * PAD_SELECT
+.endif
+
 .if ::DEBUG_PHASING
 
 .pushseg
@@ -47,6 +65,8 @@ phasing: .res 1
 .proc phasing_keys
 .a8
 .i16
+    lda f:select_shift
+    bne done                    ; Select is Shift: `key_value` reads it
     lda pad
     eor pad_prev
     and pad

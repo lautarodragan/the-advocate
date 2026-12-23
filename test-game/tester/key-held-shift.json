@@ -1,0 +1,9 @@
+{
+  "event_commands": [
+    {"code": "Loop"},
+    {"code": "KeyInputProc", "indent": 1, "parameters": [88, 0, 1, 1, 1, 1, 1, 1, 1, 1]},
+    {"code": "Wait", "indent": 1, "parameters": [0]},
+    {"code": "END", "indent": 1},
+    {"code": "EndLoop"}
+  ]
+}
