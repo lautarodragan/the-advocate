@@ -35,6 +35,10 @@
     sta BBAD0
     lda #$01
     sta MDMAEN
+.if ::MESSAGE_FRAMES > 0
+    lda #0
+    sta f:WINDOW_SWAP           ; what `window_at_load` asked for goes here
+.endif
 
     ; The window's palette is not uploaded here: it is palette **0**, that is
     ; the entries `enter_map_no_events` already uploaded together with the

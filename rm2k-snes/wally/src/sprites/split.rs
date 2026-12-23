@@ -356,8 +356,43 @@ impl Splitter<'_> {
 /// did —a first version that made every blended graphic yield left Dooms
 /// 2's map 1 with a leader candidate in none—; [`Drawable::blended_joins`]
 /// says what it cost.
+///
+/// **A leader candidate only a route gives an event** has a place among the
+/// map's characters, if nobody else loses theirs for it: in the leaders'
+/// palette it is drawn in the colours of whoever leads, as Ib's Mary was on
+/// map 73, white and red, until 2026-12-23. Where the map has none left it
+/// stays there: on Vampires Dawn's map 6 a scene's Asgar would leave a bush
+/// of the town pale for the whole game.
 pub fn drawable_npcs(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
-    let first = split_npcs(ask, npcs.clone(), false)?;
+    let shown: HashSet<Key> = npcs.iter().flat_map(Npc::keys).collect();
+    let given: HashSet<Key> = ask
+        .leaders
+        .iter()
+        .filter(|k| {
+            ask.route_graphics.contains(k) && !ask.hero_graphics.contains(*k) && !shown.contains(*k)
+        })
+        .cloned()
+        .collect();
+    let without = split_yielding(ask, npcs.clone(), &HashSet::new())?;
+    if given.is_empty() {
+        return Ok(without);
+    }
+    let with = split_yielding(ask, npcs, &given)?;
+    let nobody_pays = with
+        .split
+        .lent
+        .iter()
+        .all(|k| given.contains(k) || without.split.lent.contains(k))
+        && with.discarded.iter().all(|d| without.discarded.contains(d))
+        && with.blended_joins.len() <= without.blended_joins.len();
+    Ok(if nobody_pays { with } else { without })
+}
+
+/// The split of [`drawable_npcs`] with the blended lights yielding if it
+/// serves; `given`, the leader candidates that count as the map's though no
+/// row draws them.
+fn split_yielding(ask: &Ask, npcs: Vec<Npc>, given: &HashSet<Key>) -> Result<Drawable> {
+    let first = split_npcs(ask, npcs.clone(), given, false)?;
     let characters_lent = |d: &Drawable| {
         d.split
             .lent
@@ -372,7 +407,7 @@ pub fn drawable_npcs(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
     if characters_lent(&first) == 0 || !yielding {
         return Ok(first);
     }
-    let second = split_npcs(ask, npcs, true)?;
+    let second = split_npcs(ask, npcs, given, true)?;
     let everyone = first
         .split
         .palette_of
@@ -390,7 +425,12 @@ pub fn drawable_npcs(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
 
 /// One split, in the order [`drawable_npcs`] says; with `yielding_last`,
 /// the [`Ask::yielding`] graphics after every character.
-fn split_npcs(ask: &Ask, npcs: Vec<Npc>, yielding_last: bool) -> Result<Drawable> {
+fn split_npcs(
+    ask: &Ask,
+    npcs: Vec<Npc>,
+    given: &HashSet<Key>,
+    yielding_last: bool,
+) -> Result<Drawable> {
     let mut sp = Splitter {
         ask,
         cap: ask.cap,
@@ -404,7 +444,13 @@ fn split_npcs(ask: &Ask, npcs: Vec<Npc>, yielding_last: bool) -> Result<Drawable
     let mut blended_joins = Vec::new();
     let held_back = |key: &Key| yielding_last && ask.yielding.contains(key);
 
-    let npc_keys: HashSet<Key> = npcs.iter().flat_map(Npc::keys).collect();
+    // The characters the map's events can show: what their rows draw, and
+    // the leaders a route gives one of them. See `drawable_npcs`.
+    let npc_keys: HashSet<Key> = npcs
+        .iter()
+        .flat_map(Npc::keys)
+        .chain(given.iter().cloned())
+        .collect();
     // The ones some page draws: a row only a route dresses waits for the
     // routes' graphics, after these. See `Npc::dressed`.
     let page_keys: HashSet<Key> = npcs
@@ -1317,5 +1363,95 @@ mod tests {
         // Nobody else, and nothing to pay.
         let alone = poses_that_help(&ask(1), &both[..1], &seen).unwrap();
         assert_eq!(alone[&c(0)], seen[&c(0)]);
+    }
+
+    /// A leader candidate a route gives to an event that a page draws with
+    /// something else, Ib's Mary on map 73: it needs its colours in the
+    /// map's palettes. In the leaders' it shows whoever leads's.
+    #[test]
+    fn a_leader_a_route_gives_an_event_is_not_drawn_in_the_leader_s_colours() {
+        let colours = vec![
+            ramp([31, 0, 0]),
+            ramp([0, 31, 0]),
+            ramp([0, 0, 31]),
+            ramp([31, 31, 0]),
+        ];
+        let sheets: Sheets = HashMap::from([("C".to_string(), Some(sheet_of(&colours)))]);
+        let c = |k: i32| ("C".to_string(), k);
+        let (none, here, weights) = (BTreeSet::new(), HashSet::new(), BTreeMap::new());
+        let (leaders, routes) = ([c(0), c(1)], [c(1), c(3)]);
+        let only_the_hero = BTreeSet::from([c(3)]);
+        let poses = BTreeMap::new();
+        let ask = |hero_graphics| Ask {
+            sheets: &sheets,
+            leaders: &leaders,
+            cap: OBJ_PALETTES,
+            route_graphics: &routes,
+            hero_graphics,
+            timer_colors: &[],
+            only_here: &here,
+            poses: &poses,
+            weights: &weights,
+            masks: &none,
+            yielding: &none,
+            mixed_apart: false,
+        };
+        let npcs = [walks(0, 2)];
+        let split = drawable_npcs(&ask(&only_the_hero), npcs.to_vec())
+            .unwrap()
+            .split;
+        assert_ne!(split.palette_of.get(&c(1)), split.palette_of.get(&c(0)));
+        assert!(!split.own.contains(&c(1)));
+        // The one only the hero is given stays a look of the leader's.
+        assert_eq!(split.palette_of.get(&c(3)), split.palette_of.get(&c(0)));
+        // And so does the candidate, where no route gives it to an event.
+        let both = BTreeSet::from([c(1), c(3)]);
+        let split = drawable_npcs(&ask(&both), npcs.to_vec()).unwrap().split;
+        assert!(split.own.contains(&c(1)));
+    }
+
+    /// And the same leader where there is no palette for it but someone
+    /// else's: it stays in the leaders', and what the map draws keeps its
+    /// own. Vampires Dawn's map 6 lost a bush's to a scene's Asgar.
+    #[test]
+    fn a_leader_a_route_gives_an_event_takes_no_one_s_palette() {
+        let colours = vec![ramp([31, 0, 0]), ramp([0, 31, 0]), ramp([0, 0, 31])];
+        let sheets: Sheets = HashMap::from([
+            ("C".to_string(), Some(sheet_of(&colours))),
+            (
+                format!("{TILE_PREFIX}T:1"),
+                Some(sheet_of(&[ramp([31, 31, 0])])),
+            ),
+        ]);
+        let c = |k: i32| ("C".to_string(), k);
+        let tile = (format!("{TILE_PREFIX}T:1"), 0);
+        let (none, here, weights) = (BTreeSet::new(), HashSet::new(), BTreeMap::new());
+        let (leaders, routes, poses) = ([c(0), c(1)], [c(1)], BTreeMap::new());
+        let ask = |cap| Ask {
+            sheets: &sheets,
+            leaders: &leaders,
+            cap,
+            route_graphics: &routes,
+            hero_graphics: &none,
+            timer_colors: &[],
+            only_here: &here,
+            poses: &poses,
+            weights: &weights,
+            masks: &none,
+            yielding: &none,
+            mixed_apart: false,
+        };
+        let mut bush = walks(1, 0);
+        bush.charset = tile.0.clone();
+        bush.graphics = vec![Some((tile.0.clone(), 0, 1))];
+        let npcs = [walks(0, 2), bush];
+        // The hero, the character and the bush: three, and no more.
+        let split = drawable_npcs(&ask(3), npcs.to_vec()).unwrap().split;
+        assert!(!split.lent.contains(&tile));
+        assert!(split.own.contains(&c(1)));
+        // With one more, both.
+        let split = drawable_npcs(&ask(4), npcs.to_vec()).unwrap().split;
+        assert!(!split.lent.contains(&tile));
+        assert!(!split.own.contains(&c(1)) && !split.lent.contains(&c(1)));
     }
 }
