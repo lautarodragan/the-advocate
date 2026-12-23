@@ -676,6 +676,10 @@ to = [815, 10, 8, 1]
 [[guide.map]]
 label = "Rookery"
 to = [816, 10, 9, 1]
+# Above the edge, with the hopper to the right.
+[[guide.map]]
+label = "Ledge"
+to = [810, 10, 4, 3]
 # Below the Foreman, who sends his twelve pavers.
 [[guide.map]]
 label = "Causeway"
@@ -742,7 +746,7 @@ label = "Hero and keys"
 cases = ["key-long-form", "key-wait-for-a", "key-wait-for-all",
          "key-wait-for-dir", "speed", "speed-saved", "screen-of-hero",
          "screen-of-events", "flash-leader", "autofire", "autofire-stand",
-         "shapeshift", "key-cancel-parallel"]
+         "shapeshift", "key-cancel-parallel", "bag-closes"]
 
 # On the parley, map 170: what a parallel asks.
 [[tester.group]]

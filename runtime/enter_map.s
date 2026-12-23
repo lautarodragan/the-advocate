@@ -710,6 +710,12 @@ nothing:
 ; again, nor on loading a save, whose permissions are the ones it carries
 ; (`SetupFromSave`). Keeps A.
 ;
+; And the menu's request, `ACCESS_REQUESTED`, dies here: `Game_Player::MoveTo`
+; ends with `SetMenuCalling(false)`. The B a parallel page takes to leave
+; notes it too, and until 2026-12-23 it crossed the fade: LISA: The First's
+; inventory is a map one leaves so, and the pause menu opened behind it.
+; `move_hero_to` does the same for a jump inside the map.
+;
 ; And the pure parallel common events are owed a run, as with the
 ; permission opcode: the one that forbids saving every frame while a switch
 ; is off —ABL's `DisableSaving`— takes it back down on the next frame, which
@@ -722,7 +728,7 @@ nothing:
     pha
     jsl f:load_defer            ; a load inside a fade defers: see `LOAD_DEFER`
     lda f:FAR_LENGTH + FAR_ACCESS
-    and #<~ACCESS_MAP
+    and #<~(ACCESS_MAP | ACCESS_REQUESTED)
     ora f:map_access, x
     sta f:FAR_LENGTH + FAR_ACCESS
     lda #1
