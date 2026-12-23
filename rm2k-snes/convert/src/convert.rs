@@ -803,6 +803,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             &anywhere,
             &c.zooms,
             &c.slides,
+            &c.rises,
             &format!("common event {n}"),
             &game.cropped,
             &|_| false,

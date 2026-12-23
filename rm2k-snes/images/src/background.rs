@@ -13,6 +13,13 @@
 //! keeps—; if they do not fit, it is cut to the screen. Sideways it is
 //! always cut to the screen: nothing here scrolls a picture across.
 //!
+//! **Or it is fed row by row**, if the room says the console can —for a
+//! picture a `MovePicture` scrolls up or down—: then a canvas that does not
+//! fit whole is not cut to the screen. Each row of cells brings its own
+//! tiles, at most the 32 of its cells, to a place of the layer's that
+//! depends only on the row: see [`Background::fed`]. Credits taller than
+//! four screens go up that way.
+//!
 //! **Enlarged**, over 100 %, only what a canvas can hold of it is drawn
 //! —the screen's width, and the rows the room allows above and below—:
 //! see [`crate::enlarge`]. At 1000 % a picture is ten times its file, and
@@ -55,6 +62,10 @@ pub struct Room {
     /// What the colours that do not fit are lost by: the luma distance, but
     /// for a picture given few palettes. See [`adeleine::reduce_colors_by`].
     pub distance: Distance,
+    /// Whether the console can feed the layer row by row: then a canvas
+    /// that does not fit whole is kept whole all the same, as
+    /// [`Background::fed`] says.
+    pub fed: bool,
 }
 
 /// The picture as a layer.
@@ -74,6 +85,16 @@ pub struct Background {
     pub tile_count: usize,
     /// One entry per cell, row by row.
     pub tilemap: Vec<u16>,
+    /// **Of a layer the console feeds row by row, how many tiles each row
+    /// brings**; empty for any other. Then `tiles` are each row's one after
+    /// another, with no blank one kept, and a row's entries of `tilemap`
+    /// name them from [`fed_first`] of that row: the layer's 1024 tiles are
+    /// 32 rows of 32, the row `r` of the canvas owns those of `r` modulo
+    /// 32, and so does every row 32 above or below it, which is never on
+    /// the screen with it —the screen is 28 rows, 29 mid-scroll—. So a row
+    /// coming into view is one upload to a place that depends only on its
+    /// number, whichever way the layer scrolls and whatever was there.
+    pub fed: Vec<usize>,
     /// The palettes it draws with, from `first_palette` on, sixteen colours
     /// each; entry 0 of each is never drawn and goes black.
     pub palettes: Vec<Vec<Color>>,
@@ -115,6 +136,17 @@ pub fn over_panorama(
         h,
     );
     (canvas, width / 2, height / 2)
+}
+
+/// The rows of cells a fed layer's tilemap and tiles go round in, and the
+/// tiles each row owns: the cells in a row.
+pub const FED_ROWS: usize = 32;
+pub const FED_ROW_TILES: usize = 32;
+
+/// The first tile of row `row` of a fed layer's canvas: see
+/// [`Background::fed`].
+pub fn fed_first(row: usize) -> usize {
+    row % FED_ROWS * FED_ROW_TILES
 }
 
 /// `picture` —as RM2k draws it— centred at `(cx, cy)` of RM2k's screen at
@@ -213,14 +245,16 @@ pub fn convert(
             (py + ph).max(height),
         ),
     };
+    // Whole in the layer; whole and fed, if the console can; cut to the
+    // screen.
     let mut tried = Vec::new();
-    for (top, bottom) in [whole, screen] {
-        if tried.contains(&(top, bottom)) {
+    for ((top, bottom), fed) in [(whole, false), (whole, room.fed), (screen, false)] {
+        if tried.contains(&(top, bottom, fed)) {
             continue;
         }
-        tried.push((top, bottom));
+        tried.push((top, bottom, fed));
         let rows = ((bottom - top) as usize).div_ceil(CELL);
-        if rows > room.rows {
+        if rows > room.rows && !fed {
             continue;
         }
         let canvas = Canvas {
@@ -229,7 +263,7 @@ pub fn convert(
             top,
         };
         let drawn = canvas.draw(&pixels, px, py, pw as usize, ph as usize);
-        if let Some(mut layer) = layer(&canvas, &drawn, room)? {
+        if let Some(mut layer) = layer(&canvas, &drawn, room, fed)? {
             layer.wider = x < 0 || x + w > width;
             layer.center = match crop {
                 Some(_) => (width / 2, height / 2),
@@ -296,11 +330,14 @@ impl Canvas {
     }
 }
 
-/// The canvas as tiles, or `None` if they are more than `room` holds.
+/// The canvas as tiles, or `None` if they are more than `room` holds. With
+/// `fed`, as a layer fed row by row, which any canvas fits: see
+/// [`Background::fed`].
 pub(crate) fn layer(
     canvas: &Canvas,
     drawn: &[Option<Color>],
     room: Room,
+    fed: bool,
 ) -> crate::Result<Option<Background>> {
     let opaque: Vec<Color> = drawn.iter().flatten().copied().collect();
     let totals = counts(&opaque);
@@ -353,12 +390,29 @@ pub(crate) fn layer(
         pixels: indices,
         colors,
     };
-    let options = voodoo::Options {
-        max_tiles: room.tiles,
-        ..voodoo::Options::at(4)
-    };
-    let Ok(cut) = voodoo::convert(&indexed, &[], &options) else {
-        return Ok(None);
+    let (tiles, tile_count, tilemap, rows_tiles) = if fed {
+        let rows = fed_rows(&indexed)?;
+        let count = rows.iter().map(|r| r.0.len() / 32).sum();
+        (
+            rows.iter().flat_map(|r| r.0.iter().copied()).collect(),
+            count,
+            rows.iter().flat_map(|r| r.1.iter().copied()).collect(),
+            rows.iter().map(|r| r.0.len() / 32).collect(),
+        )
+    } else {
+        let options = voodoo::Options {
+            max_tiles: room.tiles,
+            ..voodoo::Options::at(4)
+        };
+        let Ok(cut) = voodoo::convert(&indexed, &[], &options) else {
+            return Ok(None);
+        };
+        (
+            cut.tiles,
+            cut.report.tiles,
+            cut.tilemap.into_iter().flatten().collect(),
+            Vec::new(),
+        )
     };
     let mut out_palettes = Vec::new();
     for pal in &palettes {
@@ -377,14 +431,43 @@ pub(crate) fn layer(
         rows: canvas.height / CELL,
         columns,
         wider: false,
-        tile_count: cut.report.tiles,
-        tiles: cut.tiles,
-        tilemap: cut.tilemap.into_iter().flatten().collect(),
+        tile_count,
+        tiles,
+        tilemap,
+        fed: rows_tiles,
         palettes: out_palettes,
         pixels: indexed.pixels,
         colors,
         center: (0, 0),
     }))
+}
+
+/// Each row of cells of `indexed` on its own, for a fed layer: its tiles
+/// —the distinct ones of its cells, the mirrored ones reused, and no blank
+/// one unless a cell of it is— and its tilemap entries, which name them
+/// from the row's first.
+fn fed_rows(indexed: &voodoo::Picture) -> crate::Result<Vec<(Vec<u8>, Vec<u16>)>> {
+    let options = voodoo::Options {
+        max_tiles: FED_ROW_TILES,
+        blank_tile: false,
+        ..voodoo::Options::at(4)
+    };
+    let stride = indexed.width * CELL;
+    let mut rows = Vec::new();
+    for (row, pixels) in indexed.pixels.chunks(stride).enumerate() {
+        let one = voodoo::Picture {
+            width: indexed.width,
+            height: CELL,
+            pixels: pixels.to_vec(),
+            colors: indexed.colors.clone(),
+        };
+        let cut = voodoo::convert(&one, &[], &options)
+            .map_err(|e| crate::Bad::new(format!("row {row} of a fed layer: {e}")))?;
+        let first = fed_first(row) as u16;
+        let entries = cut.tilemap.into_iter().flatten().map(|e| e + first);
+        rows.push((cut.tiles, entries.collect()));
+    }
+    Ok(rows)
 }
 
 #[cfg(test)]
@@ -402,6 +485,7 @@ mod tests {
         tiles: 1024,
         rows: 64,
         distance: adeleine::luma_distance,
+        fed: false,
     };
 
     /// A `width` x `height` picture of stripes in `colors` greys, a column
@@ -554,6 +638,71 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    /// A picture a move scrolls, too tall for the layer's rows: with the
+    /// room's leave it is kept whole and fed row by row, each row with its
+    /// own tiles named from the 32 it owns; without, it is cut to the
+    /// screen as before.
+    #[test]
+    fn one_too_tall_is_fed_row_by_row_if_the_console_can() {
+        // 900 of RM2k's lines from just below the screen: 840 of the
+        // console's from line 224, a canvas of 28 + 105 rows.
+        let picture = ramp(320, 900);
+        let cut = convert(&picture, 160, 690, SCREENS, 100, None, false, ROOM)
+            .unwrap()
+            .unwrap();
+        assert_eq!((cut.top, cut.rows), (0, 28));
+        assert!(cut.fed.is_empty());
+        assert!(cut.tilemap.iter().all(|&e| e & 0x3FF == 0), "and empty");
+        let room = Room { fed: true, ..ROOM };
+        let fed = convert(&picture, 160, 690, SCREENS, 100, None, false, room)
+            .unwrap()
+            .unwrap();
+        assert_eq!((fed.top, fed.rows), (0, 133));
+        assert_eq!(fed.fed.len(), 133);
+        assert_eq!(fed.tiles.len(), 32 * fed.fed.iter().sum::<usize>());
+        assert_eq!(fed.tile_count, fed.fed.iter().sum::<usize>());
+        // Every row of the ramp is one grey from side to side: one tile.
+        assert!(fed.fed.iter().all(|&n| n == 1));
+        for (row, entries) in fed.tilemap.chunks(32).enumerate() {
+            let first = fed_first(row) as u16;
+            assert!(
+                entries.iter().all(|&e| e & 0x3FF == first),
+                "row {row} names its own first tile"
+            );
+        }
+        assert_eq!(fed_first(33), 32, "33 rows down, the second row's again");
+        // The screen's rows, above the picture, are blank; the ones it is
+        // in are not.
+        assert!(fed.tiles[..28 * 32].iter().all(|&b| b == 0));
+        assert!(fed.tiles[30 * 32..31 * 32].iter().any(|&b| b != 0));
+        // One that fits the layer whole is not fed, whatever the room says.
+        let short = convert(&ramp(320, 300), 160, 150, SCREENS, 100, None, false, room)
+            .unwrap()
+            .unwrap();
+        assert!(short.fed.is_empty());
+        assert_eq!(short.rows, 35);
+    }
+
+    /// A row whose 32 cells are all different and none blank brings 32
+    /// tiles, and no blank one with them.
+    #[test]
+    fn a_fed_row_brings_at_most_the_tiles_of_its_cells() {
+        // Noise: every cell its own.
+        let mut p = Picture::transparent(320, 900);
+        let mut seed = 12345u32;
+        for px in p.rgba.chunks_mut(4) {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let v = (seed >> 24) as u8 & 0xF8;
+            px.copy_from_slice(&[v, v, v, 255]);
+        }
+        let room = Room { fed: true, ..ROOM };
+        let fed = convert(&p, 160, 690, SCREENS, 100, None, false, room)
+            .unwrap()
+            .unwrap();
+        assert_eq!(fed.fed[40], 32);
+        assert!(fed.fed.iter().all(|&n| (1..=32).contains(&n)));
     }
 
     /// Enlarged, the layer is what RM2k's screen shows of the picture: at

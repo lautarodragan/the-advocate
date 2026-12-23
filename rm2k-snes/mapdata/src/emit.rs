@@ -2062,6 +2062,12 @@ const BIG_LOWER_SEEN: u8 = 0x20;
 /// past the first 256 object tiles, which the map's pictures are moved
 /// down to. `BIG_LOW` in `runtime/big_picture.s`.
 const BIG_LOW: u8 = 0x40;
+/// And bit 4: the console feeds it row by row as it scrolls. `BIG_FED` in
+/// `runtime/big_picture.s`.
+const BIG_FED: u8 = 0x10;
+/// The rows of cells a fed layer goes round in, and the tiles each owns.
+const BIG_FED_ROWS: usize = 32;
+const BIG_FED_ROW_TILES: usize = 32;
 /// The most tiles a layer that keeps the sprites takes from word $2000, and
 /// from $1000, up to its tilemap.
 const BIG_KEEP_TILES: usize = 512;
@@ -2139,7 +2145,9 @@ pub fn big_tilemap(rows: usize, cells: &[u16], wider: bool) -> Result<(Vec<u16>,
 ///   long  its tilemap, an LZ2 stream of 4 KB
 ///   long  its colours, BIG_PALETTES × 16 words, raw
 ///   word  the tiles' bytes
-///   byte  BG1SC's size bits, and BIG_KEEPS
+///   byte  BG1SC's size bits, BIG_KEEPS, BIG_LOW, BIG_LOWER_SEEN and
+///         BIG_FED —of one fed row by row, whose tiles, tilemap and
+///         texture's tiles are others: see [`big_fed_section`]—
 ///   word  BG1VOFS with the screen's top at the canvas's: the rows above
 ///         it, minus the line the PPU skips
 ///   word  half its height, in RM2k's pixels
@@ -2198,6 +2206,12 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
     let mut raw: Vec<Vec<u8>> = Vec::new();
     let mut sizes = Vec::new();
     for big in &r.big_pictures {
+        if !big.fed.is_empty() {
+            // Its tilemap goes with its rows: `big_fed_section`.
+            raw.push(vec![0; 2]);
+            sizes.push(BIG_FED);
+            continue;
+        }
         let (map, size) = big_tilemap(big.rows, &big.tilemap, big.wider)?;
         raw.push(map.iter().flat_map(|w| w.to_le_bytes()).collect());
         let tiles = big.pieces.map_or(big.tiles.len() / 32, |p| p.tiles);
@@ -2237,18 +2251,28 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
         let vofs = (-big.top - 1) as i16 as u16;
         let corner = ((big.center[1] - big.half[1]) * BIG_CONSOLE_HEIGHT).div_euclid(BIG_RM_HEIGHT);
         let j = shared[k];
-        for piece in ["big_tiles", "big_map", "big_colors"] {
-            out.far(&format!("{piece}_{j}"));
+        let fed = !big.fed.is_empty();
+        if fed {
+            // What `big_load` uploads as its tiles is one blank one, and
+            // its rows are where its tilemap would be.
+            out.far("big_fed_blank");
+            out.far(&format!("big_fed_rows_{j}"));
+            out.far(&format!("big_colors_{j}"));
+        } else {
+            for piece in ["big_tiles", "big_map", "big_colors"] {
+                out.far(&format!("{piece}_{j}"));
+            }
         }
         out.push_str(&format!(
             "    .word {}\n    .byte {}\n    .word {vofs}\n\
              \x20   .word {}\n    .word {}\n",
-            big.tiles.len(),
+            if fed { 32 } else { big.tiles.len() },
             sizes[k],
             big.half[1] as i16 as u16,
             corner as i16 as u16
         ));
         match &big.mode7 {
+            None if fed => out.push_str(&format!("    .word {}\n    .res 12\n", big.rows)),
             None => out.push_str("    .res 14\n"),
             Some(t) => {
                 let rows = big.rows * BIG_M7_ROW;
@@ -2265,6 +2289,11 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
     }
     out.push('\n');
     big_slide_section(out, &r.big_pictures);
+    if r.big_pictures.iter().any(|b| !b.fed.is_empty()) {
+        out.line("; Some is fed row by row. See \"The layer fed row by row\" in big_picture.s.");
+        out.constant("BIG_FED_LAYERS", 1);
+        out.block("big_fed_blank", &[0; 32]);
+    }
     for (k, big) in r.big_pictures.iter().enumerate() {
         if let Some(lines) = &big.hole {
             out.block(format!("big_hole_{k}"), &hole_table(lines));
@@ -2292,7 +2321,10 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
         // LZ2 stream: both may travel in the `.msu`, and a picture is shown
         // with the screen off. See `msu_block`.
         let msu = r.rom.msu != MsuData::Optional;
-        if shared[k] == k {
+        if shared[k] == k && !big.fed.is_empty() {
+            big_fed_section(out, k, big)?;
+            out.block(format!("big_colors_{k}"), &colors);
+        } else if shared[k] == k {
             out.msu_block(format!("big_tiles_{k}"), &big.tiles, msu);
             out.msu_block(format!("big_map_{k}"), &streams[k], msu);
             out.block(format!("big_colors_{k}"), &colors);
@@ -2304,6 +2336,88 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The rows of big picture `k`, which the console feeds as it scrolls: see
+/// "The layer fed row by row" in the runtime's `big_picture.s`.
+/// `big_fed_rows_k` is a far pointer per row of its canvas, to that row:
+///
+/// ```text
+///   byte  how many tiles it brings, 1 to 32
+///   32 words  its tilemap entries
+///   its tiles, raw, 32 bytes each
+/// ```
+///
+/// **Nothing, a null pointer, for a row that draws nothing**: the console
+/// blanks it by itself, as it does the rows above and below the canvas.
+/// The tiles go to the 32 the row owns —`row % 32 * 32` on—, which the
+/// entries already name, so a row is two uploads from the cartridge
+/// wherever it comes from. They are never in the `.msu`: a row goes up in a
+/// vblank, where a seek cannot wait.
+///
+/// In the entry of `big_table`, the tiles are `big_fed_blank`, one blank
+/// tile, which `big_load` uploads before the rows go up; the tilemap's
+/// place is this table's; and where a texture's tiles would be, the word of
+/// how many rows it has.
+fn big_fed_section(out: &mut Inc, k: usize, big: &crate::request::BigLayer) -> Result<()> {
+    let rows = big_fed_rows(big).map_err(|e| Bad::new(format!("big picture {k}: {e}")))?;
+    out.declare(format!("big_fed_rows_{k}"), 3 * rows.len());
+    for (row, record) in rows.iter().enumerate() {
+        match record {
+            Some(_) => out.far(&format!("big_fed_{k}_{row}")),
+            None => out.push_str("    .res 3\n"),
+        }
+    }
+    for (row, record) in rows.iter().enumerate() {
+        if let Some(record) = record {
+            out.block(format!("big_fed_{k}_{row}"), record);
+        }
+    }
+    Ok(())
+}
+
+/// A fed layer's rows as the cartridge carries them, `None` for one that
+/// draws nothing: see [`big_fed_section`].
+pub fn big_fed_rows(big: &crate::request::BigLayer) -> Result<Vec<Option<Vec<u8>>>> {
+    let whole = big.fed.len() == big.rows
+        && big.tilemap.len() == big.rows * BIG_SCREEN
+        && big.tiles.len() == 32 * big.fed.iter().sum::<usize>()
+        && big
+            .fed
+            .iter()
+            .all(|&n| (1..=BIG_FED_ROW_TILES).contains(&n))
+        && big.rows <= usize::from(u16::MAX) / 3;
+    if !whole || big.mode7.is_some() || big.keeps_objects || big.pieces.is_some() {
+        return Err(Bad::new(format!(
+            "fed row by row, it is not {} rows of {BIG_SCREEN} cells with 1 to \
+             {BIG_FED_ROW_TILES} tiles each, alone in its layer",
+            big.rows
+        )));
+    }
+    let mut rows = Vec::new();
+    let mut tiles = big.tiles.chunks(32);
+    for (row, &n) in big.fed.iter().enumerate() {
+        let entries = &big.tilemap[row * BIG_SCREEN..][..BIG_SCREEN];
+        let own: Vec<&[u8]> = tiles.by_ref().take(n).collect();
+        let first = row % BIG_FED_ROWS * BIG_FED_ROW_TILES;
+        if entries
+            .iter()
+            .any(|&e| !(first..first + n).contains(&usize::from(e & 0x3FF)))
+        {
+            return Err(Bad::new(format!(
+                "its row {row} names a tile that is not one of its {n}"
+            )));
+        }
+        if own.iter().all(|t| t.iter().all(|&b| b == 0)) {
+            rows.push(None);
+            continue;
+        }
+        let mut record = vec![n as u8];
+        record.extend(entries.iter().flat_map(|e| e.to_le_bytes()));
+        record.extend(own.concat());
+        rows.push(Some(record));
+    }
+    Ok(rows)
 }
 
 /// `big_pieces`, an entry of `BIG_PIECE_ENTRY` bytes per piece over a big
@@ -2426,7 +2540,8 @@ pub fn hole_table(lines: &[[u8; 2]]) -> Vec<u8> {
 /// how far that is from where it was drawn; at the x it was drawn at, by
 /// nothing. **What does not slide** is a layer whose left and right
 /// screens are not the picture's and nothing: one taller than the screen,
-/// whose tilemap is 32 columns that wrap; one that goes past the screen's
+/// whose tilemap is 32 columns that wrap; one fed row by row, the same;
+/// one that goes past the screen's
 /// sides, whose right screen carries its edges mirrored for the wave
 /// —[`big_tilemap`]—; one with a texture, which mode 7 places with its
 /// matrix; and one over a map's panorama, which is part of it —one that
@@ -2444,7 +2559,11 @@ fn big_slide_section(out: &mut Inc, bigs: &[crate::request::BigLayer]) {
 
 /// A big picture's entry of `big_slide`: see [`big_slide_section`].
 pub fn big_slide(big: &crate::request::BigLayer) -> (u16, u16) {
-    let still = big.rows > BIG_SCREEN || big.wider || big.mode7.is_some() || big.over_panorama;
+    let still = big.rows > BIG_SCREEN
+        || big.wider
+        || big.mode7.is_some()
+        || big.over_panorama
+        || !big.fed.is_empty();
     if still {
         return (0, BIG_STILL);
     }
@@ -2468,6 +2587,7 @@ pub fn big_shared(bigs: &[crate::request::BigLayer]) -> Vec<usize> {
             && a.rows == b.rows
             && a.wider == b.wider
             && a.palettes == b.palettes
+            && a.fed == b.fed
             && a.hole.is_none()
             && b.hole.is_none()
     };

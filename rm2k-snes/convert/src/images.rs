@@ -164,6 +164,7 @@ pub fn background(
     rows: i64,
     mode7: bool,
     under: Option<&Path>,
+    fed: bool,
 ) -> Result<Option<Layer>> {
     let request = Background {
         file: file(path),
@@ -188,6 +189,8 @@ pub fn background(
         // And the panorama under it, for one shown with its holes over a
         // map's still panorama: see `pictures::still_over`.
         under: under.map(file),
+        // For one a move scrolls up or down: see `pictures::rises`.
+        fed,
     };
     answer(BACKGROUND, &request, &[], the_stage::background)
 }

@@ -75,12 +75,16 @@ const PICTURE_STEPS_MAX: i64 = 255;
 /// left out whole, and one shown transparent never appeared. One past this is
 /// still left out, and said.
 const PICTURE_FRAMES_MAX: i64 = 2 * PICTURE_STEPS_MAX;
-/// And a big picture's, whose ramp steps the same way: see `big_move` in the
-/// runtime's `big_picture.s`. A longer one is done in this many frames,
-/// arriving early —its wait is still the page's—: Vampires Dawn's portraits
-/// slide in for five seconds, 300 frames, and until 2026-12-07 a big
-/// picture's move past 255 was left out whole.
-const BIG_FRAMES_MAX: i64 = 2 * PICTURE_STEPS_MAX;
+/// And a big picture's: its frames are a word, and the console divides them
+/// into as many steps as fit a byte —every second frame past 255, every third
+/// past 511…— for its tone, its transparency, its wave and its slide; its
+/// scroll up and down moves every frame, however long. See `big_move_fx`
+/// and `big_y_step` in the runtime's `big_picture.s`. The limit is what that
+/// division takes: the frames' high byte plus one, in a byte. Until
+/// 2026-12-23 one past 510 frames was done in 510, arriving early, and The
+/// Longing Ribbon's credits go up for 3360; until 2026-12-07 a big picture's
+/// move past 255 was left out whole.
+const BIG_FRAMES_MAX: i64 = 0xFEFF;
 
 /// `OP_PANORAMA`'s picture that keeps the one there is: `PANO_KEEP_IMAGE`
 /// in `pano.s`.
@@ -6626,6 +6630,7 @@ fn command(
                     p.gather_zoom(cmd.parameters[0], cmd.parameters[5]);
                     if cmd.parameters[1] == 0 {
                         p.gather_slide(cmd.parameters[0], cmd.parameters[2]);
+                        p.gather_rise(cmd.parameters[0], cmd.parameters[3]);
                     }
                 }
                 // A tone other than the neutral, shown or moved to: the
@@ -13784,6 +13789,7 @@ mod tests {
             gathering: false,
             zooms: Vec::new(),
             slides: Vec::new(),
+            rises: Vec::new(),
             tinted: Vec::new(),
             translucent: Vec::new(),
             common: Vec::new(),
@@ -14235,6 +14241,7 @@ mod tests {
             gathering: false,
             zooms: Vec::new(),
             slides: Vec::new(),
+            rises: Vec::new(),
             tinted: Vec::new(),
             translucent: Vec::new(),
             common: Vec::new(),
@@ -14378,6 +14385,46 @@ mod tests {
         // black one stays up until then, as before.
         let before_the_title = with_big(&bigs, &[black, fade_on, wait(5), title]);
         assert_eq!(erases(&before_the_title), 0);
+    }
+
+    #[test]
+    fn a_big_picture_s_move_lasts_as_long_as_it_says() {
+        // Credits taller than four screens, shown below the screen and
+        // taken up for 56 seconds: 3360 frames, whole in the move's word
+        // —until 2026-12-23, 510 of them—, to a y above the screen.
+        let show = cmd(
+            SHOW_PICTURE,
+            &[1, 0, 160, 720, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0],
+            "Credits",
+        );
+        let big = BigPicture {
+            key: picture_key(&show).unwrap(),
+            image: 0,
+            center: (160, 720),
+            texture: false,
+        };
+        let up = cmd(
+            MOVE_PICTURE,
+            &[
+                1, 0, 160, -343, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 560, 1,
+            ],
+            "",
+        );
+        let out = with_big(std::slice::from_ref(&big), &[show.clone(), up.clone()]);
+        let at = out.iter().position(|&b| b == OP_BIG_MOVE).unwrap();
+        let word = |k: usize| i16::from_le_bytes([out[at + k], out[at + k + 1]]);
+        assert_eq!((word(6), word(8), word(10)), (3360, 160, -343));
+        // A longer one than the console divides stops at what it does.
+        let forever = cmd(
+            MOVE_PICTURE,
+            &[
+                1, 0, 160, -343, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 20000, 0,
+            ],
+            "",
+        );
+        let out = with_big(std::slice::from_ref(&big), &[show, forever]);
+        let at = out.iter().position(|&b| b == OP_BIG_MOVE).unwrap();
+        assert_eq!(&out[at + 6..at + 8], &[0xFF, 0xFE]);
     }
 
     #[test]
@@ -14642,6 +14689,11 @@ mod tests {
             pictures.slides,
             [(20, 160), (3, 10)],
             "and where each goes sideways, once"
+        );
+        assert_eq!(
+            pictures.rises,
+            [(20, 120), (3, 10)],
+            "and up or down, which keeps a tall one whole"
         );
         assert_eq!(
             pictures.tinted,
@@ -17061,6 +17113,7 @@ mod tests {
             gathering: false,
             zooms: Vec::new(),
             slides: Vec::new(),
+            rises: Vec::new(),
             tinted: Vec::new(),
             translucent: Vec::new(),
             common: Vec::new(),

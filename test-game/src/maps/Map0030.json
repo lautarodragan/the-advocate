@@ -187,6 +187,25 @@
             {"code": "ErasePicture", "parameters": [7]},
             {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
           ]
+        },
+        {
+          "id": 14,
+          "condition": {"flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false}, "variable_id": 2400, "variable_value": 90},
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowPicture", "parameters": [8, 0, 160, 740, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Reel"},
+            {"code": "MovePicture", "parameters": [8, 0, 160, -380, 0, 100, 0, 1, 200, 100, 100, 100, 0, 0, 100, 1]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "MovePicture", "parameters": [8, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0, 10, 1]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "MovePicture", "parameters": [8, 0, 160, -380, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0, 2, 1]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "MovePicture", "parameters": [8, 0, 160, 400, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0, 0, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ErasePicture", "parameters": [8]},
+            {"code": "ControlVars", "parameters": [0, 2400, 2400, 0, 0, 0, 0]}
+          ]
         }
       ]
     }

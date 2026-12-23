@@ -123,6 +123,7 @@ fn a_layer_with_the_same_tiles_tilemap_and_colours_shares_them() {
         over_panorama: false,
         hole: None,
         pieces: None,
+        fed: Vec::new(),
     };
     let bigs = [
         layer(1, 0, true),
@@ -157,6 +158,7 @@ fn a_layer_slides_from_its_left_edge_unless_it_cannot() {
         over_panorama: false,
         hole: None,
         pieces: None,
+        fed: Vec::new(),
     };
     assert_eq!(
         big_slide(&alaine()),
@@ -169,6 +171,12 @@ fn a_layer_slides_from_its_left_edge_unless_it_cannot() {
         ..alaine()
     };
     assert_eq!(big_slide(&left), (-32i16 as u16, 59));
+    // Nor one fed row by row, whose tilemap is 32 columns that wrap.
+    let fed = BigLayer {
+        fed: vec![1; 28],
+        ..alaine()
+    };
+    assert_eq!(big_slide(&fed).1, BIG_STILL);
     // One that keeps the small pictures slides all the same: they do not
     // go with it, as in RM2k.
     let keeping = BigLayer {
@@ -215,4 +223,59 @@ fn a_hole_is_a_table_of_stretches() {
         hole_table(&lines),
         [127, 255, 0, 3, 255, 0, 1, 10, 20, 2, 9, 21, 1, 255, 0, 0]
     );
+}
+
+/// A layer fed row by row is a record per row of its canvas —how many
+/// tiles, its 32 entries, its tiles—, and none for a row that draws
+/// nothing, which the console blanks by itself.
+#[test]
+fn a_fed_layer_is_a_record_per_row_that_draws() {
+    use rm2k_snes_mapdata::emit::big_fed_rows;
+    use rm2k_snes_mapdata::request::BigLayer;
+    // Three rows, 33 to 35 of some canvas would be the same: row 1 owns
+    // tiles 32 to 63. Row 0 is blank, row 1 has a blank tile and a drawn
+    // one, row 2 a drawn one.
+    let mut tilemap = vec![0u16; 3 * SCREEN];
+    tilemap[SCREEN..2 * SCREEN].fill(32);
+    tilemap[SCREEN + 7] = 33 | 0x0400;
+    tilemap[2 * SCREEN..].fill(64 | HFLIP);
+    let layer = |fed: Vec<usize>, tilemap: Vec<u16>| BigLayer {
+        top: 0,
+        center: [160, 120],
+        half: [160, 12],
+        wider: false,
+        rows: 3,
+        tiles: [vec![0; 64], vec![0x11; 32], vec![0x22; 32]].concat(),
+        tilemap,
+        palettes: vec![],
+        mode7: None,
+        keeps_objects: false,
+        over_panorama: false,
+        hole: None,
+        pieces: None,
+        fed,
+    };
+    let rows = big_fed_rows(&layer(vec![1, 2, 1], tilemap.clone())).unwrap();
+    assert_eq!(rows.len(), 3);
+    assert!(rows[0].is_none(), "a row that draws nothing");
+    let one = rows[1].as_ref().unwrap();
+    assert_eq!(one.len(), 1 + 2 * SCREEN + 2 * 32);
+    assert_eq!(one[0], 2, "its tiles");
+    assert_eq!(
+        &one[1..3],
+        &[32, 0],
+        "its first entry, the row's first tile"
+    );
+    assert_eq!(&one[1 + 14..1 + 16], &[33, 0x04]);
+    assert_eq!(&one[1 + 2 * SCREEN..][..32], &[0; 32]);
+    assert_eq!(&one[1 + 2 * SCREEN + 32..], &[0x11; 32]);
+    let two = rows[2].as_ref().unwrap();
+    assert_eq!((two[0], &two[1 + 2 * SCREEN..]), (1, &[0x22; 32][..]));
+    // An entry that names another row's tile is refused: the console would
+    // show whatever that row left there.
+    let mut wrong = tilemap.clone();
+    wrong[2 * SCREEN] = 65;
+    assert!(big_fed_rows(&layer(vec![1, 2, 1], wrong)).is_err());
+    // And a row count that is not the canvas's.
+    assert!(big_fed_rows(&layer(vec![2, 2], tilemap)).is_err());
 }

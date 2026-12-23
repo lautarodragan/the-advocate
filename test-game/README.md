@@ -514,6 +514,10 @@ cannot be done or would take absurdly long, which it says on that line.
                         the garden and the showcase as they are reached:
                         what the console draws where it merges colours a
                         little and where it merges too much
+    test_fed_picture.py the reel, a big picture four screens tall shown
+                        below the screen and taken up for ten seconds, back
+                        down in one and up again in two tenths: the layer
+                        fed row by row as it scrolls, a line at a time
     test_faces.py       `ChangeFaceGraphic`: a box with Actor1's face on
                         the left, one on the right and mirrored, one that
                         keeps it, one with another face, and one after it

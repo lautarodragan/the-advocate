@@ -668,6 +668,13 @@ pub struct BigLayer {
     /// What it leaves its pieces, if it has them: see [`WithPieces`].
     #[serde(default)]
     pub pieces: Option<WithPieces>,
+    /// Of a layer the console feeds row by row as it scrolls, how many
+    /// tiles each row brings: then `tiles` are each row's one after
+    /// another, and a row's entries of `tilemap` name them from the 32
+    /// tiles the row owns. Empty for any other. See `Background::fed` in
+    /// rm2k-snes-images and `big_fed_section`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fed: Vec<usize>,
 }
 
 /// Of a big picture with pieces over it, how many of the layer's palettes

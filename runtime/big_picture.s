@@ -51,6 +51,11 @@
 ; **It slides sideways by scrolling the layer**, since 2026-12-07: BG1's
 ; horizontal scroll, as `big_move` scrolls it up and down. See "The slide"
 ; at the end of this file.
+;
+; **Up and down it scrolls any distance in any time**, since 2026-12-23,
+; and **one too tall for the layer is fed to it row by row** as it does:
+; see "The scroll up and down" and "The layer fed row by row", after the
+; slide.
 
 ; Where the layer lives, in VRAM words.
 BIG_VRAM_MAP    = $4000
@@ -437,6 +442,9 @@ plain:
     lda f:big_table + BE_TILES + 2, x
     sta A1B0
     jsr big_dma_vram
+.ifdef BIG_FED_LAYERS
+    jsl f:big_fed_load          ; one fed row by row: the rows around the screen
+.endif
     ; With another big picture up, the window and the layer above are as
     ; that one left them: see BIG_SET.
     lda f:BIG_FLAGS
@@ -756,14 +764,12 @@ to:
     ; where it was shown. It is computed here and not by the compiler
     ; because which picture is up under the number is not known until now.
     ; The scroll it goes to is the opposite: the corner going up is the
-    ; layer scrolling down. What the ramp walks is how far from where it is.
+    ; layer scrolling down. How it gets there is `big_move_y`'s.
     phy
     jsr big_entry
     ply
     rep #$20
 .a16
-    lda f:BIG_Y
-    sta f:BIG_Y_FROM
     lda [code_ptr], y           ; the centre's y
     iny
     iny
@@ -776,37 +782,9 @@ to:
     inc a
     clc
     adc f:big_table + BE_CORNER_Y, x
-    sec
-    sbc f:BIG_Y
-    tax                         ; the distance, signed
+    jsl f:big_move_y
     sep #$20
 .a8
-    lda f:BIG_FLAGS
-    and #$FF ^ BIG_DOWN
-    sta f:BIG_FLAGS
-    rep #$20
-.a16
-    txa
-    bpl ahead
-    eor #$FFFF
-    inc a
-    pha
-    sep #$20
-.a8
-    lda f:BIG_FLAGS
-    ora #BIG_DOWN
-    sta f:BIG_FLAGS
-    rep #$20
-.a16
-    pla
-ahead:
-    cmp #$0100
-    bcc fits
-    lda #$00FF                  ; more than the layer is tall: as far as it goes
-fits:
-    sep #$20
-.a8
-    sta f:BIG_DY
     lda f:BIG_WAVE
     sta f:BIG_WAVE_FROM
     lda [code_ptr], y
@@ -846,43 +824,12 @@ each:
     bpl each
     lda f:BIG_WAVE_TO
     sta f:BIG_WAVE
-    lda f:BIG_DY
-    jsr big_scroll_part
+    jsl f:big_y_arrive
     jsl f:big_slide_part        ; PIC_STEP is PIC_STEPS, 0: where it goes
     lda #PIC_NONE
     sta f:PIC_RAMP
     jsr big_wave_flag
     jmp big_palette
-.endproc
-
-; BIG_Y = BIG_Y_FROM plus or minus A8, as BIG_DOWN says.
-.proc big_scroll_part
-.a8
-.i16
-    rep #$20
-.a16
-    and #$00FF
-    pha
-    sep #$20
-.a8
-    lda f:BIG_FLAGS
-    and #BIG_DOWN
-    rep #$20
-.a16
-    beq up
-    pla
-    eor #$FFFF
-    inc a
-    bra add
-up:
-    pla
-add:
-    clc
-    adc f:BIG_Y_FROM
-    sta f:BIG_Y
-    sep #$20
-.a8
-    rts
 .endproc
 
 ; Every frame, from `pic_tick`: the wave turns and the ramp steps.
@@ -894,6 +841,7 @@ add:
     bcs up
     rts
 up:
+    jsl f:big_y_step            ; its scroll, which has a ramp of its own
     lda f:PIC_RAMP
     cmp #PIC_BIG
     bne no_ramp
@@ -916,7 +864,8 @@ still:
 .endproc
 
 ; One frame of the big one's ramp: the four channels, the wave and the
-; scroll, with the same arithmetic as the slots' —see `pic_tick`—. The
+; slide, with the same arithmetic as the slots' —see `pic_tick`—; the
+; scroll up and down has its own, `big_y_step`. The
 ; palette is rebuilt only if the tone or the transparency changed.
 .proc big_step
 .a8
@@ -956,9 +905,6 @@ weaker:
 wave:
     sta f:BIG_WAVE
     jsr big_wave_flag
-    lda f:BIG_DY
-    jsr pic_part
-    jsr big_scroll_part
     jsl f:big_slide_part
     lda temp
     beq unchanged
@@ -1200,9 +1146,10 @@ big_sine:
 ; they appear. Until then a move to another x was left out whole, its fade
 ; with it, and they never appeared.
 ;
-; **And a move past 255 frames steps every second frame**, up to 510: the
-; ramps' arithmetic is a byte's —`pic_part`— and the portraits slide in for
-; 300. The compiler does a longer one in 510.
+; **And a move past 255 frames steps every second frame**, past 511 every
+; third, and so on: the ramps' arithmetic is a byte's —`pic_part`— and the
+; portraits slide in for 300. See `big_move_fx`. Until 2026-12-23 it was
+; every second one at most, and the compiler did a longer move in 510.
 ;
 ; It lives in FAR4 and is entered with `jsl`: bank 1, where the rest of the
 ; big picture is, has a few dozen bytes left on the tightest cartridges.
@@ -1210,9 +1157,9 @@ big_sine:
 ; `pic_scale_x` do there.
 
 ; The sideways scroll, in the console's pixels: where the layer is, where
-; the ramp's started and how far it goes from there, signed. And whether
-; the ramp steps every second frame: bit 7, and bit 0 which of the two
-; frames it is. In the low RAM's BSS, not in FARBSS: Desert Nightmare's
+; the ramp's started and how far it goes from there, signed. And how many
+; frames the ramp lets go by between two steps: none, up to 255 frames;
+; BIG_SLOW_AT counts them. In the low RAM's BSS, not in FARBSS: Desert Nightmare's
 ; switches leave far RAM four bytes, and these are seven. Reached with
 ; long addresses all the same, from bank 1 and from FAR4.
 .pushseg
@@ -1221,6 +1168,17 @@ BIG_X:      .res 2
 BIG_X_FROM: .res 2
 BIG_DX:     .res 2
 BIG_SLOW:   .res 1
+; The scroll up and down's own ramp, `big_y_step`: how many lines it goes,
+; in how many frames, and what is left over of the lines it has not moved
+; yet, in frames-ths of a line.
+BIG_DY:       .res 2
+BIG_Y_FRAMES: .res 2
+BIG_Y_ACC:    .res 2
+.ifdef BIG_FED_LAYERS
+; Of a layer fed row by row, the first of the 32 rows of its canvas that
+; are in VRAM: see "The layer fed row by row".
+BIG_FED_TOP:  .res 2
+.endif
 ; And `big_keep`'s, in the same place for the same reason: the VRAM word
 ; the layer's tiles go from and its nibble of BG12NBA, and what is left of
 ; the sprite bank, BIG_SPRITES_*.
@@ -1284,6 +1242,14 @@ BIG_STILL = $8000
     tax
     sep #$20
 .a8
+.ifdef BIG_FED_LAYERS
+    ; One fed row by row has no tilemap of its own: its rows bring it, and
+    ; what is there is their table. What `big_load` uploads from the buffer
+    ; then is whatever it held, under the rows that go up after it.
+    lda f:big_table + BE_SIZE, x
+    and #BIG_FED
+    bne fed
+.endif
     lda f:big_table + BE_MAP + 2, x
     pha
     rep #$20
@@ -1295,6 +1261,7 @@ BIG_STILL = $8000
     pla
     ldy #.loword(LZ2_BUFFER)
     jsl f:lz2_decompress + FAST
+fed:
     rtl
 .endproc
 
@@ -1330,6 +1297,8 @@ off:
     phy
     jsr big_slide_to
     sta f:BIG_X
+    lda #$0000
+    sta f:BIG_Y_TO              ; and unscrolled, with no ramp: `big_y_step`
     ply
     sep #$20
 .a8
@@ -1343,12 +1312,22 @@ off:
     lda #0
     sta f:BIG_X
     sta f:BIG_X + 1
+    sta f:BIG_Y_TO              ; as `big_show_x`
+    sta f:BIG_Y_TO + 1
     rtl
 .endproc
 
 ; From `big_move`, the operands at Y, which it leaves past them: the
-; frames, into PIC_STEPS —past a byte, half of them, and BIG_SLOW—, and
-; where the centre goes sideways, into the ramp's BIG_X_FROM and BIG_DX.
+; frames, and where the centre goes sideways, into the ramp's BIG_X_FROM
+; and BIG_DX.
+;
+; **The frames are a word, and the ramp's steps a byte**: so the ramp steps
+; every frame up to 255 of them, every second one up to 511, every third up
+; to 767… —one more for each 256, the frames' high byte, BIG_SLOW— and its
+; steps are the frames over that, which fit the byte. It arrives when the
+; last whole step does, a few frames early at most. That is the tone, the
+; transparency, the wave and the slide; the scroll up and down has
+; BIG_Y_FRAMES, every one.
 .proc big_move_fx
 .a8
 .i16
@@ -1357,17 +1336,25 @@ off:
     lda [code_ptr], y           ; the frames
     iny
     iny
-    ldx #$0000                  ; BIG_SLOW
-    cmp #$0100
-    bcc paced
-    lsr a                       ; half as many steps, every second frame
-    ldx #$0080
-paced:
+    sta f:BIG_Y_FRAMES
+    sta WRDIVL
     sep #$20
 .a8
-    sta f:PIC_STEPS
-    txa
+    xba                         ; their high byte
     sta f:BIG_SLOW
+    sta f:BIG_SLOW_AT
+    inc a                       ; the compiler stops at $FEFF: BIG_FRAMES_MAX
+    sta WRDIVB                  ; starts it: the quotient takes sixteen cycles
+    nop
+    nop
+    nop
+    nop
+    nop
+    nop
+    nop
+    nop
+    lda RDDIVL
+    sta f:PIC_STEPS
     rep #$20
 .a16
     lda [code_ptr], y           ; the centre's x
@@ -1386,25 +1373,444 @@ paced:
     rtl
 .endproc
 
-; From `big_frame`: carry set on the frames a slow ramp skips.
+; From `big_frame`: carry set on the frames a slow ramp skips, BIG_SLOW of
+; them before each step.
 .proc big_slow_skip
 .a8
 .i16
-    lda f:BIG_SLOW
-    beq every
-    eor #$01
-    sta f:BIG_SLOW
-    lsr a                       ; bit 0: the frame it skips
+    lda f:BIG_SLOW_AT
+    beq step
+    dec a
+    sta f:BIG_SLOW_AT
+    sec
     rtl
-every:
+step:
+    lda f:BIG_SLOW
+    sta f:BIG_SLOW_AT
     clc
     rtl
 .endproc
 
-; From the vblank: BG1's horizontal scroll, where the layer slid to.
+; --- the scroll up and down ----------------------------------------------------
+;
+; **Its ramp is its own**, since 2026-12-23: BIG_Y goes to BIG_Y_TO by
+; BIG_DY lines in BIG_Y_FRAMES frames, **a step every frame and both in
+; sixteen bits**, where the other channels share `PIC_STEP` of `PIC_STEPS`,
+; a byte's. Each frame adds the lines to BIG_Y_ACC, and every time that
+; passes the frames the layer moves a line: after `n` frames it has moved
+; `lines × n / frames`, rounded down —what `pic_part` gave it, when it was
+; one of the channels—, and after the last, all of them. Until then a move
+; was at most 255 lines in at most 510 frames, a step every second one past
+; 255: The Longing Ribbon's credits go up 992 lines in 3360 frames, a line
+; every three or four, and Desert Nightmare's 448 in 1200.
+;
+; No ramp is BIG_Y at BIG_Y_TO: whatever sets one sets the other.
+
+; From `big_move`, A16 the scroll the layer goes to: the ramp towards it,
+; from where it is. Enters and leaves with A at sixteen bits; keeps Y.
+.proc big_move_y
+.a16
+.i16
+    sta f:BIG_Y_TO
+    sec
+    sbc f:BIG_Y
+    bpl ahead
+    eor #$FFFF
+    inc a
+ahead:
+    sta f:BIG_DY
+    lda #$0000
+    sta f:BIG_Y_ACC
+    rtl
+.endproc
+
+; From `big_arrive`: the scroll where its ramp goes, now.
+.proc big_y_arrive
+.a8
+.i16
+    rep #$20
+.a16
+    lda f:BIG_Y_TO
+    sta f:BIG_Y
+    sep #$20
+.a8
+.ifdef BIG_FED_LAYERS
+    jsr big_fed_reach
+.endif
+    rtl
+.endproc
+
+; Every frame with the layer up, from `big_frame`: one frame of the
+; scroll's ramp, if it has one.
+.proc big_y_step
+.a8
+.i16
+    rep #$20
+.a16
+    lda f:BIG_Y
+    cmp f:BIG_Y_TO
+    beq still
+    lda f:BIG_Y_FRAMES
+    beq there                   ; no frames is there at once
+    lda f:BIG_Y_ACC
+    clc
+    adc f:BIG_DY
+    ldx #$0000                  ; the lines it moves this frame
+each:
+    bcs line                    ; past sixteen bits is past the frames
+    cmp f:BIG_Y_FRAMES
+    bcc moved
+line:
+    sbc f:BIG_Y_FRAMES          ; the carry is set either way
+    inx
+    clc
+    bra each
+moved:
+    sta f:BIG_Y_ACC
+    lda f:BIG_Y_TO
+    sec
+    sbc f:BIG_Y
+    bmi up
+    txa
+    clc
+    adc f:BIG_Y
+    bra put
+up:
+    txa
+    eor #$FFFF
+    sec
+    adc f:BIG_Y                 ; BIG_Y minus the lines
+    bra put
+there:
+    lda f:BIG_Y_TO
+put:
+    sta f:BIG_Y
+still:
+    sep #$20
+.a8
+.ifdef BIG_FED_LAYERS
+    jsr big_fed_reach
+.endif
+    rtl
+.endproc
+
+.ifdef BIG_FED_LAYERS
+; --- the layer fed row by row ---------------------------------------------------
+;
+; **A picture a move scrolls up or down is kept whole however tall**, since
+; 2026-12-23: where its canvas does not fit the layer —64 rows of cells,
+; 1024 tiles— the cartridge carries it row by row, and the console keeps
+; in VRAM the 32 rows around the screen, bringing one in as the scroll
+; reaches it. The Longing Ribbon's credits are a picture of 939 lines that
+; goes up from below the screen for 56 seconds, 139 rows of cells with the
+; screen it starts under; until then it was cut to the screen where it is
+; shown, which is nothing of it, and the credits were a black screen.
+;
+; **The layer's 1024 tiles are 32 rows of 32, and its tilemap 32 rows**:
+; row `r` of the canvas owns the tiles and the tilemap row of `r` modulo
+; 32, as does every row 32 above or below it, which is never on the screen
+; with it —the screen is 28 rows, 29 mid-scroll—. So a row is fed the same
+; way wherever the layer was and whichever way it goes: its tiles, the
+; distinct ones of its 32 cells, to the 32 it owns, and its 32 entries,
+; which already name them, to its row of the tilemap. Two uploads from the
+; cartridge, 1088 bytes at most. BG1 is one screen, which wraps every 256
+; lines, so the scroll is the canvas's line as for any other layer. The
+; rows are `big_fed_section`'s in rm2k-snes-mapdata, and which pictures are
+; fed is `rises`' in rm2k-snes/convert/src/pictures.rs.
+;
+; **A row that draws nothing has no record**, and neither do the rows above
+; and below the canvas, which the scroll can reach: the console blanks the
+; row's first tile and names it in its 32 entries.
+;
+; **Up to BIG_FED_RATE rows a vblank**, sixteen lines of scroll a frame:
+; the 32 rows in VRAM are those from BIG_FED_TOP, one above the screen's
+; first and two below its last when it loads. A move that outruns that
+; —a jump, or more than sixteen lines a frame— takes the screen off and
+; feeds the 32 again, `big_fed_reach`: a black frame, as showing it is.
+;
+; Such a layer is alone: every tile is its own, so no small picture stays
+; over it, and it neither slides nor zooms. Messages go over it as over any
+; other, in BG2.
+BIG_FED      = $10              ; in the entry's BE_SIZE
+BE_FED_ROWS  = 18               ; word: the rows of its canvas
+BIG_FED_ROWS = 32
+BIG_FED_RATE = 2
+BIG_FED_SEEN = 29               ; the rows the screen shows, mid-scroll
+.assert BE_FED_ROWS = BE_M7_TILES, error, "a fed layer's rows are where a texture's tiles would be"
+.assert BIG_FED & (BIG_KEEPS | BIG_LOW | BIG_LOWER_SEEN | BIG_WIDE_TALL) = 0, error, "BIG_FED is a bit of its own"
+
+; X = the entry of the picture that is up, and Z clear if it is fed.
+.proc big_fed_entry
+.a8
+.i16
+    rep #$20
+.a16
+    lda f:BIG_IMG
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a                       ; BIG_ENTRY bytes each, as `big_entry`
+    tax
+    sep #$20
+.a8
+    lda f:big_table + BE_SIZE, x
+    and #BIG_FED
+    rts
+.endproc
+
+; A16 = the row of the canvas the screen's first line is in, for the entry
+; at X: the scroll the vblank writes —BE_VOFS plus BIG_Y— is the line
+; before it, which the PPU skips.
+.proc big_fed_seen
+.a16
+.i16
+    lda f:big_table + BE_VOFS, x
+    sec
+    adc f:BIG_Y
+    cmp #$8000                  ; its sign, for the shift
+    ror a
+    cmp #$8000
+    ror a
+    cmp #$8000
+    ror a
+    rts
+.endproc
+
+; From `big_load`, after its tiles, with the screen off and VMAIN at $80:
+; the 32 rows around the screen, if the picture is fed.
+.proc big_fed_load
+.a8
+.i16
+    jsr big_fed_entry
+    beq plain
+    jsr big_fed_all
+plain:
+    rtl
+.endproc
+
+; The 32 rows from one above the screen's first, for the entry at X, with
+; the screen off.
+.proc big_fed_all
+.a8
+.i16
+    rep #$20
+.a16
+    jsr big_fed_seen
+    dec a
+    sta f:BIG_FED_TOP
+    ldy #BIG_FED_ROWS
+each:
+    pha
+    phy
+    jsr big_fed_row
+    ply
+    pla
+    inc a
+    dey
+    bne each
+    sep #$20
+.a8
+    rts
+.endproc
+
+; After the scroll moved, outside the vblank: if what the next vblank can
+; feed does not reach the screen, the screen goes off and the 32 rows go up
+; again around it. It comes back on in the next vblank, as after `big_load`.
+.proc big_fed_reach
+.a8
+.i16
+    jsr big_fed_entry
+    beq in_reach
+    rep #$20
+.a16
+    jsr big_fed_seen
+    sec
+    sbc f:BIG_FED_TOP           ; the rows in VRAM above the screen's first
+    clc
+    adc #BIG_FED_RATE
+    cmp #BIG_FED_ROWS - BIG_FED_SEEN + 1 + 2 * BIG_FED_RATE
+    sep #$20                    ; which keeps the carry
+.a8
+    bcc in_reach
+    jsl f:big_dark
+    lda #$80
+    sta VMAIN
+    jsr big_fed_all
+in_reach:
+    rts
+.endproc
+
+; In the vblank, from `big_hofs`: the rows the scroll brought to the
+; screen's edge, BIG_FED_RATE of them at most.
+.proc big_fed_vblank
+.a8
+.i16
+    jsr big_fed_entry
+    beq plain
+    lda #$80
+    sta VMAIN
+    rep #$20
+.a16
+    ldy #BIG_FED_RATE
+each:
+    jsr big_fed_seen
+    sec
+    sbc f:BIG_FED_TOP
+    bmi above                   ; the screen's first row is above them
+    cmp #BIG_FED_ROWS - BIG_FED_SEEN + 1
+    bcc fed                     ; and its last one within them
+    lda f:BIG_FED_TOP           ; the row below them, where the top one was
+    inc a
+    sta f:BIG_FED_TOP
+    clc
+    adc #BIG_FED_ROWS - 1
+    bra row
+above:
+    lda f:BIG_FED_TOP
+    dec a
+    sta f:BIG_FED_TOP
+row:
+    phy
+    jsr big_fed_row
+    ply
+    dey
+    bne each
+fed:
+    sep #$20
+.a8
+plain:
+    rts
+.endproc
+
+; Row A16 of the canvas of the entry at X, into the tiles and the tilemap
+; row it owns: in a vblank or with the screen off, VMAIN at $80. Enters and
+; leaves with A at sixteen bits; keeps X.
+.proc big_fed_row
+.a16
+.i16
+    pha                         ; 1, s: the row
+    and #BIG_FED_ROWS - 1
+    xba
+    asl a                       ; 512 words of tiles a row
+    sta VMADDL
+    lda #$1801                  ; to VMDATA, a word at a time
+    sta DMAP0
+    lda 1, s
+    cmp f:big_table + BE_FED_ROWS, x
+    bcs outside                 ; above the canvas —negative— or below it
+    asl a
+    adc 1, s                    ; three bytes a row: the carry is clear
+    tay
+    lda f:big_table + BE_MAP, x
+    sta source
+    sep #$20
+.a8
+    lda f:big_table + BE_MAP + 2, x
+    sta source + 2
+    rep #$20
+.a16
+    lda [source], y             ; its record
+    pha
+    iny
+    iny
+    sep #$20
+.a8
+    lda [source], y
+    rep #$20
+.a16
+    bne drawn                   ; `rep` keeps Z: no bank is no record
+    pla
+outside:
+    ; Nothing to draw: its first tile blank, and its entries naming it.
+    lda #.loword(big_fed_blank)
+    sta A1T0L
+    lda #32
+    sta DAS0L
+    sep #$20
+.a8
+    lda #^big_fed_blank
+    sta A1B0
+    lda #$01
+    sta MDMAEN
+    rep #$20
+.a16
+    jsr map_row
+    ldy #32
+blank:
+    sta VMDATAL
+    dey
+    bne blank
+    pla
+    rts
+drawn:
+    sep #$20
+.a8
+    sta source + 2
+    sta A1B0
+    rep #$20
+.a16
+    pla
+    sta source
+    clc
+    adc #1 + 64                 ; its tiles, past their count and the entries
+    sta A1T0L
+    lda [source]
+    and #$00FF
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a                       ; 32 bytes each
+    sta DAS0L
+    sep #$20
+.a8
+    lda #$01
+    sta MDMAEN
+    rep #$20
+.a16
+    jsr map_row
+    lda source
+    inc a
+    sta A1T0L
+    lda #64
+    sta DAS0L
+    sep #$20
+.a8
+    lda #$01
+    sta MDMAEN
+    rep #$20
+.a16
+    pla
+    rts
+
+; VMADD at the tilemap row of the row under the return address, and A16 the
+; first tile it owns.
+map_row:
+    lda 3, s
+    and #BIG_FED_ROWS - 1
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a                       ; 32 entries a row, and 32 tiles
+    pha
+    ora #BIG_VRAM_MAP
+    sta VMADDL
+    pla
+    rts
+.endproc
+.assert BIG_FED_ROWS * 32 = $400, error, "a fed layer's 32 rows are BG1's one screen"
+.endif
+
+; From the vblank: BG1's horizontal scroll, where the layer slid to. And
+; the rows of a layer fed row by row.
 .proc big_hofs
 .a8
 .i16
+.ifdef BIG_FED_LAYERS
+    jsr big_fed_vblank
+.endif
     lda f:BIG_X
     sta BG1HOFS
     lda f:BIG_X + 1

@@ -457,6 +457,11 @@ pub struct Pictures {
     /// leaves it whole, and the console scrolls it from there. See
     /// `big_for_map` in rm2k-snes-convert.
     pub slides: Vec<(i32, i32)>,
+    /// And the centre's y each of those goes to, with its number: the
+    /// caller keeps whole a big picture that such a move of its number
+    /// scrolls up or down, however tall. See `big_for_map` in
+    /// rm2k-snes-convert.
+    pub rises: Vec<(i32, i32)>,
     /// And the numbers a `ShowPicture` or a `MovePicture` of the map gives a
     /// tone other than the neutral: the caller gives their pictures a
     /// sprite palette of their own, since the console tones a picture by
@@ -555,6 +560,7 @@ impl Pictures {
             gathering: true,
             zooms: Vec::new(),
             slides: Vec::new(),
+            rises: Vec::new(),
             tinted: Vec::new(),
             translucent: Vec::new(),
             common: Vec::new(),
@@ -665,6 +671,13 @@ impl Pictures {
     pub fn gather_slide(&mut self, number: i32, x: i32) {
         if !self.slides.contains(&(number, x)) {
             self.slides.push((number, x));
+        }
+    }
+
+    /// Gathers a move of `number` to the centre's `y`, once.
+    pub fn gather_rise(&mut self, number: i32, y: i32) {
+        if !self.rises.contains(&(number, y)) {
+            self.rises.push((number, y));
         }
     }
 

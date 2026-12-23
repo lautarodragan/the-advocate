@@ -874,6 +874,7 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
             pictures: pictures.keys(),
             zooms: pictures.zooms.clone(),
             slides: pictures.slides.clone(),
+            rises: pictures.rises.clone(),
             tinted: pictures.tinted.iter().map(|&n| n.into()).collect(),
             translucent: pictures.translucent.iter().map(|&n| n.into()).collect(),
             // Only on a map with copies, so the answer of the rest stays
@@ -923,6 +924,7 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
                 pictures: pictures.keys(),
                 zooms: pictures.zooms.clone(),
                 slides: pictures.slides.clone(),
+                rises: pictures.rises.clone(),
             });
         }
     }

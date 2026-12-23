@@ -105,6 +105,7 @@ pub fn background(r: &Background) -> Result<Option<Layer>> {
         tiles: r.tiles,
         rows: r.rows,
         distance: adeleine::luma_distance,
+        fed: r.fed,
     };
     let layer = background::convert(&drawn, x, y, screens, r.zoom, r.crop, r.for_console, room)?;
     Ok(layer.map(|l| {
