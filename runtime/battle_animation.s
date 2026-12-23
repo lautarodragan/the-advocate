@@ -209,7 +209,10 @@ ANIM_GRID_X = 320
 ANIM_GRID_Y = 160
 
 .pushseg
-.segment "FAR3"
+; In `FAR4`, but for the tick —`anim_drawing_tick` and the two it calls—,
+; which goes in `FAR3`: together they overflowed the fullest cartridge's
+; bank either way. The tick's three call only each other and banks 0 and 1.
+.segment "FAR4"
 
 ; This map's rows, when loading it. `anim_battle_split` is 0 —"nothing is
 ; drawn here"— or bit 7 set with the bank's row of blocks and the palette,
@@ -423,6 +426,8 @@ copy:
     sta f:ANIMB_PAL
     rtl
 .endproc
+
+.segment "FAR3"
 
 ; One tick of the drawing. It runs once per frame, right after
 ; `battle_anim_tick`, and **the frame due comes from the tick before advancing
@@ -692,6 +697,8 @@ in_room:
     sta f:ANIMB_UPLOAD          ; the next vblank with room sends it to VRAM
     rts
 .endproc
+
+.segment "FAR4"
 
 ; The 2 KB of the row that waits, to VRAM. `flush_video` calls it inside
 ; vblank and it is taken out of the pose budget, the same as a step of the
