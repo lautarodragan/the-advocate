@@ -684,6 +684,11 @@ to = [810, 10, 4, 3]
 [[guide.map]]
 label = "Causeway"
 to = [820, 10, 7, 1]
+# The playground, map 800: a catcher whose page's own route walks up to the
+# hero, on his right. `tests/test_caught.py`.
+[[guide.map]]
+label = "Playground"
+to = [800, 5, 8, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

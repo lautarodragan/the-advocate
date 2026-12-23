@@ -607,6 +607,9 @@ cannot be done or would take absurdly long, which it says on that line.
     test_walkers.py     the square's two whom a route walks, and the fair's
                         first, in a cache of slots: each turns to the hero
                         in its own slot, in its own figure, and back
+    test_caught.py      the playground's catcher, whose own route walks up
+                        to the hero: it waits between one bump and the
+                        next, and he walks away from it
     parlour.py          how the parlour's tests walk to whom they talk to
     sheet.py            which pose a drawn character shows, by its
                         silhouette against its CharSet's cell
