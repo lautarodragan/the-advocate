@@ -65,7 +65,8 @@
 ; sandstorm: the converter emits `sand_table` then, with each map's grains
 ; —first tile, palette and first entry—, and the six doors in bank 0 go
 ; inside `.ifdef sand_table`. A cartridge without it is byte for byte what
-; it was. The weather does not travel in the save, as with the rain.
+; it was. The type and the strength travel in the save, and the
+; grains start over, as with the rain.
 .ifdef sand_table
 
 SAND_SLOTS   = 48               ; RM2k's strongest has 38 on screen on average:
