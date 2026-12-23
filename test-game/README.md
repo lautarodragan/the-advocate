@@ -367,9 +367,10 @@ pest again, and an understudy whose song fills the ARAM beside it.
                         the outfitter's, whose shop has room for its
                         party, `labels` with two windows of
                         its own that write actors' names, `debug` with the
-                        debug screen on START, from the outfitter's, and `lint` with every
-                        flag the runtime assembles code on, for the root's
-                        `just lint`
+                        debug screen on START, from the outfitter's, and,
+                        for the root's `just lint`, `lint` with the whole
+                        game and the flags that change it, and
+                        `lint-debug` with the debugging aids
     menus/              the custom menus `advocate.toml`'s `[menus]` names:
                         the camp's journal
     hub.toml            the meadow's hub: the guide's maps and the
