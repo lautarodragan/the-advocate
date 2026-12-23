@@ -433,6 +433,10 @@ pub struct Emit {
     /// screen's `Enemy HP` turns it on, see `ba_line` in the runtime.
     pub speed_keys: bool,
     pub phasing: bool,
+    /// Whether Select starts as RM2k's Shift where a debugging aid lets it
+    /// be phasing instead: always, in a cartridge without `phasing`.
+    #[serde(default)]
+    pub select_is_shift: bool,
     /// Whether the ROM leaves in RAM the line on which each vblank's work
     /// ended —`vblank_probe` in vblank.s—, which only a test cartridge
     /// asks for. Absent, no.

@@ -1352,3 +1352,59 @@ def test_enemy_hp_and_invincible_from_settings():
         return kinds
     kinds, _ = until_it_happens(s, play, lambda k: {"ATTACK", "SKILL"} <= k)
     assert {"ATTACK", "SKILL"} <= kinds
+
+
+# --- what Select is ------------------------------------------------------------
+#
+# `Select is Shift`, the last of `Settings`: `[ON]`, a page that waits for
+# RM2k's Shift gets it from Select, as in a clean build; `[OFF]`, Select is
+# phasing. taro's, on 2026-12-23: see
+# `tasks/select-is-shift-or-phasing-in-a-debug-build.md` in
+# the-advocate-work, and phasing.s in the runtime. `lint-debug` is the
+# cartridge with phasing, and starts with it, as a project that says nothing.
+# The tester's `key-held-shift` reads every key held into variable 88, over
+# and over.
+
+HELD_KEYS = 88
+SHIFT = 7
+
+
+def turn_select(s, name):
+    """START, `Settings`, down to `Select is Shift` and A; `name` its
+    golden. And back to the map."""
+    c = s.console
+    step(c, "start")
+    if byte(s, "DBG_PAGE") != s.symbol("DBG_PAGES"):    # it opens where it was left
+        step(c, "left")
+    step(c, "a", *["down"] * 5, "a")
+    golden(name, c.image(), s.core)
+    step(c, "b")
+    run_hardware(c, 90, ("b:2",))
+    assert not s.byte("menu_open")
+
+
+def select_gives(s):
+    """What a page reads with Select held, and whether it left the hero
+    phasing."""
+    s.run(10, holding=("select",))
+    value = s.variable(HELD_KEYS)
+    s.run(10)
+    assert s.variable(HELD_KEYS) == 0
+    return value, s.byte("phasing")
+
+
+def test_select_is_shift_or_phasing_and_never_both(core):
+    from play import boot, run_case
+    s = boot(core, on="lint-debug", msu=True)
+    s.press("select")
+    assert s.byte("phasing") == 1, "Select does not start as phasing"
+    # Turned with the hero phasing: he is not left so, with no key to stop it.
+    turn_select(s, "debug-screen-select-is-shift")
+    assert s.byte("phasing") == 0, "Select is Shift and the hero still phases"
+    run_case(s, "key-held-shift")
+    s.run(10)
+    assert select_gives(s) == (SHIFT, 0)
+    # And back, over the page that reads the keys.
+    turn_select(s, "debug-screen-select-is-phasing")
+    assert select_gives(s) == (0, 1)
+    assert select_gives(s) == (0, 0), "Select again does not stop it"

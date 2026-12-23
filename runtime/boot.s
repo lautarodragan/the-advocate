@@ -321,6 +321,10 @@ party_ready:
 .if ::DEBUG_PHASING
     stz phasing                 ; Select's walking through everything: see phasing.s
 .endif
+.if ::DEBUG_PHASING || ::DEBUG_SCREEN
+    lda #SELECT_STARTS          ; and what Select is, as the project says
+    sta f:select_shift
+.endif
 .if ::DEBUG_SCREEN
     jsl f:dbg_off_boot + FAST     ; nothing forced off: see debug_switches.s
 .endif

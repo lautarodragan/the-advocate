@@ -81,6 +81,9 @@ pub const GAME_EXTENSIONS: &[&str] = &["png", "bmp", "mid", "wav", "mp3"];
 /// every cartridge, in this order: see `read_cartridge`.
 pub const DEBUG_AIDS: &[&str] = &["--debug-screen", "--phasing"];
 
+/// The converter's flag of `[pad] debug_select = "shift"`.
+const SELECT_IS_SHIFT: &str = "--select-is-shift";
+
 /// The file beside each built cartridge's ROM with what it has left: see
 /// [`Cartridges::measure_space`].
 pub const SPACE: &str = "space.json";
@@ -618,6 +621,19 @@ impl Cartridges {
             ]);
         }
         flags.extend(p.strings_or_empty(&key("flags"))?);
+        let select_is_shift = match p.value(&["pad", "debug_select"]) {
+            Err(_) => false,
+            Ok(_) => match p.string(&["pad", "debug_select"])? {
+                "shift" => true,
+                "phasing" => false,
+                other => {
+                    return Err(format!(
+                        "{}: [pad] debug_select is \"shift\" or \"phasing\", and it is {other:?}",
+                        p.file().display()
+                    ))
+                }
+            },
+        };
         // **The debug build has every aid**: the debug screen on START and
         // phasing on Select, in every cartridge —a test cartridge that asks
         // for one in its own `flags` already has it—. The clean one, only
@@ -628,6 +644,11 @@ impl Cartridges {
                 if !flags.iter().any(|f| f == aid) {
                     flags.push(aid.to_string());
                 }
+            }
+            // And what Select starts as, `[pad] debug_select`: phasing, or
+            // RM2k's Shift, which in the clean build it always is.
+            if select_is_shift {
+                flags.push(SELECT_IS_SHIFT.to_string());
             }
         }
         let mut carried = vec![start_map];

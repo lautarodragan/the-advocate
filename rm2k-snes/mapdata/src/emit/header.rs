@@ -178,8 +178,10 @@ KEY_DIRS       = ${KEY_DIRS:02X}
 KEY_DECISION = ${KEY_DECISION:02X}
 KEY_CANCEL = ${KEY_CANCEL:02X}
 KEY_STARTS     = ${KEY_START:02X}
+KEY_SHIFT      = ${KEY_SHIFT:02X}
 KEY_VALUE_DECISION = {KEY_VALUE_DECISION}
 KEY_VALUE_CANCEL = {KEY_VALUE_CANCEL}
+KEY_VALUE_SHIFT = {KEY_VALUE_SHIFT}
 ; And the four directions, with the same number `CheckInput` gives
 ; them. The order they are checked in comes from here: from highest
 ; to lowest, which is what \"RPG processes keys from highest

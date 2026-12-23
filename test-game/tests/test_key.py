@@ -4,11 +4,13 @@ What is looked at is what a pixel does not say: **which number was left in
 the variable**, which is what a game's pages read afterwards with a
 `ConditionalBranch`, and that the variable stays at zero while waiting. The
 numbers are RM2k's —`CheckInput`: 1 down, 2 left, 3 right, 4 up, 5 the
-action key, 6 cancel—, and the engine publishes them; both are checked.
+action key, 6 cancel, 7 shift—, and the engine publishes them; both are checked.
 
 The cases `key-wait-for-*` go to the clearing, wait half a second and wait
 for the key into variable 88: `-a` the action key, `-dir` the d-pad, and `-all`
-the three. The form that **does not wait** is `test_key_long_form.py`'s.
+the three; and `-shift` Shift alone, the pad's Select. `key-held-shift`
+is the form that **does not wait**, on the meadow, over and over, with every
+key asked for.
 
 It came from A Blurred Line's suite, in the ports, on 2026-11-22.
 """
@@ -104,6 +106,44 @@ def test_with_all_three_asked_cancel_wins(core):
     assert sess.variable(VARIABLE) == 6, (
         "with B, A and up at once the variable was left at %d and it should "
         "say cancel" % sess.variable(VARIABLE))
+
+
+def test_select_is_shift_and_stores_seven(core):
+    """Shift alone, as Ib's and LISA's pages ask for it: the page waits, no
+    other key ends the wait, and Select does. Until 2026-12-23 no button was
+    Shift and a page like this one did not compile."""
+    sess = waiting(core, "key-wait-for-shift")
+    sess.advance("a", "up")
+    sess.run(5)
+    assert sess.running_a_page() and sess.variable(VARIABLE) == 0, (
+        "a key that was not asked for ended the wait")
+    sess.press("select")
+    sess.run(5)
+    assert engine.KEY_VALUE_SHIFT == 7
+    assert sess.variable(VARIABLE) == 7, (
+        "with Select the variable was left at %d" % sess.variable(VARIABLE))
+    assert not sess.running_a_page(), "the page did not go on"
+
+
+def test_select_held_from_before_does_not_answer(core):
+    """The waiting form's edge, with Select too."""
+    sess = playing(core, "key-wait-for-shift")
+    on_the_clearing(sess)
+    sess.run(REACHED + 20, holding=("select",))
+    assert sess.variable(VARIABLE) == 0
+
+
+def test_the_form_that_does_not_wait_reads_select_held(core):
+    """What is held, for as long as it is, and shift before every other key:
+    `CheckInput` goes from the highest value to the lowest."""
+    sess = playing(core, "key-held-shift")
+    for held, value in (((), 0), (("select",), 7), (("b",), 6),
+                        (("select", "b", "a", "up"), 7),
+                        (("a", "up"), 5), ((), 0)):
+        sess.run(10, holding=held)
+        assert sess.variable(VARIABLE) == value, (
+            "holding %s the variable is %d and RM2k gives %d"
+            % (held, sess.variable(VARIABLE), value))
 
 
 def test_holding_a_direction_does_not_answer(core):

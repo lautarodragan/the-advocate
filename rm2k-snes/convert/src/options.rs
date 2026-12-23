@@ -134,6 +134,16 @@ fn command() -> clap::Command {
             ),
     )
     .arg(
+        Arg::new("select_is_shift")
+            .long("select-is-shift")
+            .action(ArgAction::SetTrue)
+            .help(
+                "with --phasing, Select starts as RM2k's Shift, which it always is without it, \
+         and the debug screen turns it into phasing: what `[pad] debug_select = \"shift\"` \
+         gives every cartridge of a game's debug build",
+            ),
+    )
+    .arg(
         Arg::new("build_tools")
             .long("build-tools")
             .value_name("ID")
@@ -254,6 +264,7 @@ pub struct Options {
     pub layer_under_coloured_text: bool,
     pub debug_screen: bool,
     pub phasing: bool,
+    pub select_is_shift: bool,
     /// Which build this is: `--build-tools` and `--build-game`.
     pub build: rm2k_snes_mapdata::build_id::BuildId,
     pub vblank_probe: bool,
@@ -344,6 +355,7 @@ pub fn parse(argv: Vec<String>) -> Result<Options> {
         layer_under_coloured_text: matches.get_flag("layer_under_coloured_text"),
         debug_screen: matches.get_flag("debug_screen"),
         phasing: matches.get_flag("phasing"),
+        select_is_shift: matches.get_flag("select_is_shift"),
         build: {
             let half = |name: &str| {
                 matches

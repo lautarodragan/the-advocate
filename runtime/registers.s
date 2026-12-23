@@ -141,8 +141,9 @@ PAD_UP    = $08
 ; And start, which nobody looked at until the title screen: the game is
 ; walked with the d-pad and talked with A.
 PAD_START = $10
-; And select, which RM2k has no key for: in a debug build it toggles walking
-; through everything. See `phasing.s`.
+; And select, RM2k's Shift for a page that waits for it: see `key_value`. In
+; a debug build it may toggle walking through everything instead: see
+; `phasing.s`.
 PAD_SELECT = $20
 
 ; A lives in the other byte. The pad's sixteen bits are, from high to low,
