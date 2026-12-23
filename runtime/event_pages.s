@@ -1834,6 +1834,16 @@ already_was:
 ; Now the cap is twelve moving **at once**. Every map within the old cap
 ; never gets here.
 ;
+; And if every one is moving, the one that gives it up walks by its page's
+; type —at random, back and forth—, and stands on its cell until
+; `walk_rotate` finds it another: a story does not wait for a bat, and it does
+; for a chest. `walk_may_take` leaves the walkers eight, but the ended slot of a
+; forced route, which `walk_ended` hands to a walker, may be one of the other
+; four: The Longing Ribbon's cave, map 31, has fourteen bats, and each time
+; Sara's steps behind the hero ended one of them took her slot, until they had
+; the twelve. The chest that falls when she pulls at the rocks stayed on the
+; wall, out of reach.
+;
 ; What the event loses with the slot is what RM2k keeps after a move route:
 ; its speed, frequency and flags go back to its page's. Which way it faces it
 ; keeps, written to its row's +10, which is where a new slot reads it from.
@@ -1855,8 +1865,54 @@ seek:
     sep #$20
 .a8
     bcc seek
-    ldx #$FFFF
+    jsl f:walk_yields
+    cpx #$FFFF
+    bne plants
     rts                         ; no room: the limit is not touched
+plants:
+    ; Its step ends at once, on the cell it was going to, and it stands there as
+    ; it faces: the last its slot does for it is its row. And a page that steps
+    ; in place goes on by its row: `release_slot` asks for one that walks no
+    ; route, and it no longer does.
+    phy
+    rep #$20
+.a16
+    lda temp
+    pha
+    lda cell_x
+    pha
+    lda cell_y
+    pha
+    stz route_ev + 22, x        ; the pixels left
+    sep #$20
+.a8
+    stz route_ev + 7, x
+    stz route_ev + 13, x        ; nor jump
+    lda route_ev + 12, x
+    bit #ROUTE_FIXED_GRAPHIC
+    bne drawn                   ; the column is its page's
+    lda #1
+    sta route_ev + 10, x        ; the middle one
+    stz route_ev + 11, x
+drawn:
+    phx
+    jsr refresh_npc
+    plx
+    lda route_ev + 18, x
+    and #$FE
+    sta route_ev + 18, x
+    rep #$20
+.a16
+    pla
+    sta cell_y
+    pla
+    sta cell_x
+    pla
+    sta temp
+    sep #$20
+.a8
+    ply
+    bra release_slot
 .endproc
 
 ; Slot X stops being its event's, which keeps where it faces in its row; the
