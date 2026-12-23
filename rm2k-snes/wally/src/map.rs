@@ -3687,7 +3687,17 @@ fn convert_with(
         wanted.extend(npc.keys().into_iter().map(|k| k.0));
     }
     wanted.extend(request.route_graphics.iter().map(|k| k.0.clone()));
+    let hidden: Vec<(usize, Key)> = events
+        .iter()
+        .enumerate()
+        .flat_map(|(n, e)| {
+            e.pages
+                .iter()
+                .filter_map(move |p| Some((n, p.hidden.clone()?)))
+        })
+        .collect();
     wanted.extend(turning.values().flatten().map(|k| k.0.clone()));
+    wanted.extend(hidden.iter().map(|(_, k)| k.0.clone()));
     for name in &wanted {
         drawer.draw(name)?;
     }
@@ -3826,6 +3836,7 @@ fn convert_with(
             && request.sand.is_none()
             && request.picture.is_none()
             && !request.gold_window,
+        hidden: &hidden,
     };
     let helped = poses_that_help(&everyones, &npcs0, &seen).map_err(|b| Bad::new(b.0))?;
     let ask = |cap: usize, apart: bool| Ask {
@@ -5967,6 +5978,7 @@ mod tests {
             animation: 0,
             move_type: 0,
             own_route: false,
+            hidden: None,
             translucent: false,
             conditions: Vec::new(),
             commands: Vec::new(),

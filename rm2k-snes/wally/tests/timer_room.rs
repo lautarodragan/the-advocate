@@ -62,6 +62,7 @@ fn page(name: &str) -> Page {
         animation: 0,
         move_type: 0,
         own_route: false,
+        hidden: None,
         translucent: false,
         conditions: Vec::new(),
         commands: Vec::new(),
@@ -145,6 +146,7 @@ fn the_timer_is_lent_a_palette_when_every_one_lends_itself() {
         yielding: &Default::default(),
         mixed_apart: false,
         free_entries: false,
+        hidden: &[],
     };
     let d = drawable_npcs(&ask, npcs).unwrap();
     let s = &d.split;

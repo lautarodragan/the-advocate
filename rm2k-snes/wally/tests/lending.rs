@@ -59,6 +59,7 @@ fn page(name: &str) -> Page {
         animation: 0,
         move_type: 0,
         own_route: false,
+        hidden: None,
         translucent: false,
         conditions: Vec::new(),
         commands: Vec::new(),
@@ -116,6 +117,7 @@ fn a_character_is_lent_the_palette_it_is_drawn_nearest_with() {
         yielding: &Default::default(),
         mixed_apart: false,
         free_entries: false,
+        hidden: &[],
     };
     let s = drawable_npcs(&ask, npcs).unwrap().split;
     let chest = ("chest".to_string(), 0);
@@ -200,6 +202,7 @@ fn every_event_is_drawn_when_the_palettes_fall_short() {
         yielding: &Default::default(),
         mixed_apart: false,
         free_entries: false,
+        hidden: &[],
     };
     let d = drawable_npcs(&ask, npcs).unwrap();
     let s = &d.split;
@@ -274,6 +277,7 @@ fn split_of(
         yielding: &yielding,
         mixed_apart: false,
         free_entries: false,
+        hidden: &[],
     };
     drawable_npcs(&ask, npcs).unwrap()
 }

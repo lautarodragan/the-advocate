@@ -452,6 +452,7 @@ mod tests {
             animation,
             move_type: 0,
             own_route: false,
+            hidden: None,
             translucent: false,
             conditions: Vec::new(),
             commands: Vec::new(),
