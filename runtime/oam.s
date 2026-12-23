@@ -57,7 +57,7 @@ no_cache:
 no_arrow:
     jsl f:counter_oam + FAST    ; the counter under it: see `counter_oam`
     jsl f:pic_oam + FAST        ; and the pictures behind it: see `pic_oam`
-    jsr anim_drawing_oam        ; and the battle animation behind the picture:
+    jsl f:anim_drawing_oam      ; and the battle animation behind the picture:
                                 ; `Priority_BattleAnimation` is 110 against
                                 ; `Priority_PictureOld`'s 120
     lda oam_slot                ; whether anything stays in front of the rain:

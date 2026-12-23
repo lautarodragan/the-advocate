@@ -187,6 +187,8 @@ pub const TROOP_HEADER_BYTES: u32 = 10;
 /// A battle animation that is not drawn, and the "screen" scope.
 pub const ANIM_NO_DRAWING: u32 = 0xFF;
 pub const ANIM_TARGET_SCREEN: u32 = 0xFF;
+/// A `global` one: at every point of RM2k's grid, whatever its target.
+pub const ANIM_TARGET_GLOBAL: u32 = 0xFE;
 
 /// RM2k's tint goes from 0 to 200, 100 neutral.
 pub const NEUTRAL_TINT: u32 = 100;

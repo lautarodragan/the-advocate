@@ -330,9 +330,11 @@ pub struct AnimationDecision {
     /// draw: they are there so the diff says which one it is.
     pub name: String,
     pub sheet: String,
-    /// The side of the console's square box.
-    pub side: i64,
-    /// What was decided: the rectangle, in console pixels.
+    /// The rows of blocks of the cartridge's largest room: what `size` is
+    /// measured in.
+    pub rows: i64,
+    /// What was decided: the size the animation's box is drawn at there,
+    /// in console pixels.
     pub size: [i64; 2],
     /// What it came from: the union of all the cells of all its frames, in
     /// RM2k pixels.

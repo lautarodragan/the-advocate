@@ -970,8 +970,9 @@ workshop:
                         strong, against the map's corner and in the rain
     test_battle_animation.py
                         a battle animation on the map: the Flare's screen
-                        flashes, and the Blow drawn on the hero and on the
-                        Mover, with its empty frames drawing nothing
+                        flashes, and the Blow drawn on the hero, on the
+                        Mover, on the Spot —an event with no graphic— and
+                        `global`, with its empty frames drawing nothing
     test_timer.py       the timer's digits running, one that goes off on
                         the tick after its last second without showing
                         00:00, and one set from a variable

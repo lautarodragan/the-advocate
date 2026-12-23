@@ -257,9 +257,10 @@ pub fn battlers(scene: &Scene, wanted: &[(PathBuf, i64)]) -> Result<Vec<scene::B
 /// Each of `wanted` —`(number, sheet)`— as the stage answers it, or None
 /// if nothing of it is drawn. The animation itself is read from the dump.
 pub fn animations(
-    side: i64,
     colors: i64,
     alpha_min: i64,
+    screen: (i64, i64),
+    rooms: &[usize],
     wanted: &[(i32, PathBuf)],
     dump: &Path,
 ) -> Result<Vec<Option<animation::Converted>>> {
@@ -267,9 +268,10 @@ pub fn animations(
         return Ok(Vec::new());
     }
     let request = Animations {
-        side: side as usize,
         colors: colors as usize,
         alpha_min: alpha_min as u8,
+        screen: (screen.0 as usize, screen.1 as usize),
+        rooms: rooms.to_vec(),
         animations: wanted
             .iter()
             .map(|(number, s)| AnimationWanted {

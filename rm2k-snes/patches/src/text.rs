@@ -137,12 +137,13 @@ pub fn animation_text(animation: &AnimationDecision) -> String {
         format!("name = {}", string(&animation.name)),
         format!("sheet = {}", string(&animation.sheet)),
         String::new(),
-        "# What was decided: the rectangle, in console pixels, the whole".into(),
+        "# What was decided: the size, in console pixels, the animation's box".into(),
+        "# is drawn at on a map with the most rows of blocks the cartridge has".into(),
         format!(
-            "# animation is shrunk to so it fits in the {} x {} box. It is what",
-            animation.side, animation.side
+            "# for one, {}: its own, or shrunk, whole, until its biggest frame",
+            animation.rows
         ),
-        "# phase 2 will read instead of computing it again.".into(),
+        "# fits them. A map with fewer rows may draw it smaller.".into(),
         format!("size = [{box_w}, {box_h}]"),
         String::new(),
         "# What it came from: the union of all the cells of all its frames in".into(),

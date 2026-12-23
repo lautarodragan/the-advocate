@@ -189,9 +189,13 @@ pub struct BattlerWanted {
 /// with the sheet its cells are cut from.
 #[derive(Serialize, Deserialize)]
 pub struct Animations {
-    pub side: usize,
     pub colors: usize,
     pub alpha_min: u8,
+    /// The console's screen: what an animation with `screen` scope shows.
+    pub screen: (usize, usize),
+    /// The rooms each animation is wanted for, in rows of blocks: see
+    /// [`animation::convert`]. With none, only whether it draws.
+    pub rooms: Vec<usize>,
     pub animations: Vec<AnimationWanted>,
 }
 
@@ -204,9 +208,9 @@ pub struct AnimationWanted {
 impl From<&Animations> for animation::Geometry {
     fn from(a: &Animations) -> Self {
         animation::Geometry {
-            side: a.side,
             colors: a.colors,
             alpha_min: a.alpha_min,
+            screen: a.screen,
         }
     }
 }

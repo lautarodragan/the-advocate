@@ -202,7 +202,12 @@ pub fn animations(data: &Path, r: &Animations) -> Result<Vec<Option<animation::C
         if !sheets.contains_key(&wanted.sheet) {
             sheets.insert(wanted.sheet.clone(), picture::read_rm2k(&wanted.sheet)?);
         }
-        answer.push(animation::convert(anim, &sheets[&wanted.sheet], &g));
+        answer.push(animation::convert(
+            anim,
+            &sheets[&wanted.sheet],
+            &r.rooms,
+            &g,
+        ));
     }
     Ok(answer)
 }

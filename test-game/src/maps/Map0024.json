@@ -315,6 +315,36 @@
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
             {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
           ]
+        },
+        {
+          "id": 11,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false},
+            "variable_id": 2210,
+            "variable_value": 11
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowBattleAnimation", "parameters": [3, 11, 1, 0]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 12,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false},
+            "variable_id": 2210,
+            "variable_value": 12
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowBattleAnimation", "parameters": [3, 10001, 1, 1]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
         }
       ]
     },
@@ -486,6 +516,21 @@
             {"code": "EndBranch"},
             {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
           ]
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Spot",
+      "x": 22,
+      "y": 13,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "",
+          "layer": "below",
+          "move_type": "stationary",
+          "event_commands": []
         }
       ]
     }

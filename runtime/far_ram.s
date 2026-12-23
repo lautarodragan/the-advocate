@@ -1277,7 +1277,7 @@ NUMBER_DIGITS_MAX = 7
 ;
 ; The 2 KB of the frame the vblank uploads to the box. The cartridge does not
 ; store them whole —only the tiles that are not all zero, see
-; `frame_without_gaps` in rm2k-snes-mapdata— and `anim_frame_build` rebuilds
+; `frame_without_gaps` in rm2k-snes-mapdata— and `anim_row_build` rebuilds
 ; them here, outside the vblank. The DMA in `anim_drawing_dma` comes from
 ; here and not from the cartridge.
 ;
@@ -1448,7 +1448,7 @@ MSU_MISSING_BYTES = 32
 ;
 ; And `CODE_CARRY`, in `LZ2_BUFFER`, which on the map is free once it is
 ; loaded: above the two places of the battle animation's frame —see
-; `anim_frame_build`— and below the ChipSet animation's drawings. Loading a
+; `anim_row_build`— and below the ChipSet animation's drawings. Loading a
 ; map overwrites it, and so does `back_to_map` —after the menu, the shop, the
 ; slots or a battle—: both decompress it again at the end.
 .pushseg

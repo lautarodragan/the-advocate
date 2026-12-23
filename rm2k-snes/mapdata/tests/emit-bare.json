@@ -5,15 +5,14 @@
     4
   ],
   "animations": {
-    "box": 64,
-    "list": [],
-    "obj": 32,
-    "objects": 4,
+    "grid": 16,
+    "tiles": 64,
     "screen": [
       256,
       224
     ],
-    "tiles": 64
+    "list": [],
+    "versions": []
   },
   "battle_audio": null,
   "battle_model": {

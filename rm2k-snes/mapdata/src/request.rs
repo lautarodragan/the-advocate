@@ -874,29 +874,58 @@ pub struct SceneBattler {
     pub bytes: Vec<u8>,
 }
 
-/// The battle animations, and the box they are drawn in.
+/// The battle animations drawn over the map: which version of each goes
+/// in a room, and the versions.
 #[derive(Serialize, Deserialize)]
 pub struct Animations {
-    /// The box's side, an object's, how many objects and tiles it takes,
-    /// and the console's screen.
-    #[serde(rename = "box")]
-    pub side: i64,
-    pub obj: i64,
-    pub objects: i64,
+    /// The name grid's tiles across, a row of blocks' tiles, and the
+    /// console's screen.
+    pub grid: i64,
     pub tiles: i64,
     pub screen: [i64; 2],
     pub list: Vec<BattleAnimation>,
+    pub versions: Vec<AnimationVersion>,
 }
 
-/// One battle animation: its frames as they end up in VRAM, its anchor as
-/// the console's table carries it, and its colours.
+/// One battle animation: for each room it was converted for —how many
+/// rows of blocks a map has—, which of `versions` is drawn there.
 #[derive(Serialize, Deserialize)]
 pub struct BattleAnimation {
     pub number: i64,
-    #[serde(with = "hex::each")]
-    pub frames: Vec<Vec<u8>>,
-    pub anchor: [i64; 2],
+    pub rooms: Vec<[i64; 2]>,
+}
+
+/// An animation as drawn in some rooms: its colours, its frames and the
+/// drawings they show.
+#[derive(Serialize, Deserialize)]
+pub struct AnimationVersion {
     pub palette: Vec<Color>,
+    pub frames: Vec<AnimationFrame>,
+    pub drawings: Vec<AnimationDrawing>,
+}
+
+/// A frame: which of its version's drawings, if any, and where its corner
+/// goes from the target's point —the centre of its cell and its feet— or
+/// from the centre of the screen.
+#[derive(Serialize, Deserialize)]
+pub struct AnimationFrame {
+    pub drawing: Option<i64>,
+    pub at: [i64; 2],
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct AnimationDrawing {
+    pub rows: Vec<AnimationRow>,
+}
+
+/// A row of blocks of a drawing: its objects —x and y from the drawing's
+/// corner, the first tile in the row, and 1 for a 32x32 one— and its 64
+/// tiles as they end up in VRAM.
+#[derive(Serialize, Deserialize)]
+pub struct AnimationRow {
+    pub objects: Vec<[i64; 4]>,
+    #[serde(with = "hex")]
+    pub tiles: Vec<u8>,
 }
 
 /// What `rm2k-snes-battle`'s `stage::tables` answered —the experience's

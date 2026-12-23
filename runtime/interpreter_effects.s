@@ -102,7 +102,7 @@ op_big_piece = page_ends
     sta temp + 1
     iny
     phy
-    jsr anim_drawing_start
+    jsl f:anim_drawing_start
     ply
     lda [code_ptr], y           ; how many
     sta f:ANIM_N

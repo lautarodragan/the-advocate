@@ -62,7 +62,7 @@
     phx
     sep #$20
 .a8
-    jsr anim_drawing_map        ; enters and leaves with the accumulator at eight
+    jsl f:anim_drawing_map      ; enters and leaves with the accumulator at eight
     jsl f:encounter_map         ; and every how many steps there is an encounter here
     rep #$20
 .a16

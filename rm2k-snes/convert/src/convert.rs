@@ -2082,24 +2082,84 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             .flat_map(|m| m.pages.iter().map(|p| p.code.as_slice())),
     )?;
     let shown: Vec<i32> = shown.into_iter().collect();
-    let animations: BTreeMap<i32, animations::Info> = animation_cache
-        .by_numbers(&game, &shown)?
+    // The maps as the cartridge carries them, which is where the room each
+    // has for the animations is counted: the row of blocks in its bank and
+    // the ones past it that nothing else draws from.
+    let emit_maps: Vec<request::Map> = infos
+        .iter()
+        .map(|m| emit::map_record(m, emit::access_bits(game.tree.rules.access(m.id))))
+        .collect::<Result<_>>()?;
+    let map_rooms = rm2k_snes_mapdata::emit::common_set_sizes(&emit_maps, &common_small.emit)
+        .and_then(|sizes| rm2k_snes_mapdata::record::animation_rooms(&emit_maps, &sizes))
+        .map_err(|e| Stop::new(e.to_string()))?;
+    let rooms: Vec<usize> = map_rooms
+        .iter()
+        .flatten()
+        .map(|r| r.rows())
+        .collect::<BTreeSet<usize>>()
         .into_iter()
-        .filter_map(|(n, info)| info.map(|i| (n, i)))
         .collect();
+    for (m, room) in infos.iter().zip(&map_rooms) {
+        if let Some(room) = room {
+            outln!(
+                "  map {}: its battle animations have {} row(s) of blocks, {} past its bank: of the \
+                 {} tiles there, {} are kept for a common event's pictures",
+                m.id,
+                room.rows(),
+                room.more,
+                room.past,
+                room.set
+            );
+        }
+    }
+    let mut animations: BTreeMap<i32, animations::Info> =
+        animation_cache.for_rooms(&game, &shown, &rooms)?;
+    // Each goes in the cartridge only as the maps that show it need it: a
+    // version for a room none of them has is ROM nobody reads.
+    let mut used: BTreeMap<i32, BTreeSet<usize>> = BTreeMap::new();
+    for (m, room) in infos.iter().zip(&map_rooms) {
+        let Some(room) = room else { continue };
+        for n in animations::shown(m.pages.iter().map(|p| p.code.as_slice()))? {
+            used.entry(n).or_default().insert(room.rows());
+        }
+    }
+    for (number, info) in animations.iter_mut() {
+        let none = BTreeSet::new();
+        animations::keep_used(info, &rooms, used.get(number).unwrap_or(&none));
+    }
     for (number, info) in &animations {
-        let r = animations::report(info);
+        let c = &info.converted;
+        let whole = if c.need == usize::MAX {
+            "out of an object's reach at its size".to_string()
+        } else {
+            format!("{} row(s) of blocks at its size", c.need)
+        };
         outln!(
-            "  animation {number}: {} frames of {}x{}, shrunk from {}x{} to {}%, {} colors, {} B",
-            r.frames,
-            r.size.0,
-            r.size.1,
-            r.original.0,
-            r.original.1,
-            r.percent,
-            r.colors,
-            r.bytes
+            "  animation {number}: {}x{} in RM2k, {whole}",
+            c.rm_box.0,
+            c.rm_box.1
         );
+        for (k, v) in c.versions.iter().enumerate() {
+            let r = animations::report(v);
+            let in_rooms: Vec<String> = rooms
+                .iter()
+                .zip(&c.rooms)
+                .filter(|(_, version)| **version == Some(k))
+                .map(|(room, _)| room.to_string())
+                .collect();
+            outln!(
+                "    at {}% with {} row(s): {} frames of {} drawings, {} rows at most, {} objects at \
+                 most, {} tiles, {} colors",
+                v.percent,
+                in_rooms.join(", "),
+                r.frames,
+                r.drawings,
+                r.rows,
+                r.objects,
+                r.tiles,
+                v.palette.len()
+            );
+        }
     }
     // The backdrops and the battlers the cartridge's battles ask for,
     // each one once.
@@ -2340,10 +2400,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     }
     clock.next("the emission");
     let request = request::Emit {
-        maps: infos
-            .iter()
-            .map(|m| emit::map_record(m, emit::access_bits(game.tree.rules.access(m.id))))
-            .collect::<Result<_>>()?,
+        maps: emit_maps,
         start: start_index as i64,
         speed_keys: !options.no_speed_keys,
         // Whether Select walks the hero through everything, for debugging.
@@ -2406,7 +2463,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         title: title_screen.as_ref().map(fullscreen::Screen::request),
         game_over: game_over.as_ref().map(fullscreen::Screen::request),
         msu_missing: msu_missing.as_ref().map(fullscreen::Screen::request),
-        animations: animations::request(&animations)?,
+        animations: animations::request(&animations, &rooms)?,
         troops: troops.ids.iter().map(|&t| t.into()).collect(),
         battle_audio: compiled.battle_audio.clone(),
         scene: scene::request(&scenes, &troops.ids, &game.db)?,
@@ -2483,16 +2540,25 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         animations: animations
             .iter()
             .map(|(number, info)| {
-                let r = animations::report(info);
+                // What the patch says is the cartridge's largest room's.
+                let c = &info.converted;
+                let version = c.rooms.iter().rev().find_map(|k| c.versions.get((*k)?));
+                let percent = version.map_or(0, |v| v.percent as i64);
                 let anim = &game.db.animations[number];
                 rm2k_snes_patches::AnimationDecision {
                     number: i64::from(*number),
                     name: anim.name.clone(),
                     sheet: anim.sheet.clone(),
-                    side: animations::BOX,
-                    size: [r.size.0, r.size.1],
-                    original: [r.original.0, r.original.1],
-                    frames: r.frames as i64,
+                    rows: (rooms.iter().zip(&c.rooms))
+                        .rev()
+                        .find_map(|(room, k)| k.map(|_| *room as i64))
+                        .unwrap_or(0),
+                    size: [
+                        c.rm_box.0 as i64 * percent / 100,
+                        c.rm_box.1 as i64 * percent / 100,
+                    ],
+                    original: [c.rm_box.0 as i64, c.rm_box.1 as i64],
+                    frames: version.map_or(0, |v| v.frames.len() as i64),
                 }
             })
             .collect(),

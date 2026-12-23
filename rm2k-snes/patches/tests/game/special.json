@@ -7,9 +7,9 @@
     {"id": 99, "name": "Only in this cartridge", "colors": 3, "budget": 96}
   ],
   "animations": [
-    {"number": 1, "name": "Hit", "sheet": "hit2", "side": 64,
+    {"number": 1, "name": "Hit", "sheet": "hit2", "rows": 4,
      "size": [64, 56], "original": [96, 111], "frames": 8},
-    {"number": 82, "name": "Opening \"flash\"", "sheet": "it's big", "side": 64,
+    {"number": 82, "name": "Opening \"flash\"", "sheet": "it's big", "rows": 4,
      "size": [64, 49], "original": [536, 416], "frames": 30}
   ],
   "battlers": [

@@ -58,13 +58,44 @@ erase:
     sta f:BIG_SET               ; nor what a big picture put in place: whoever
                                 ; loads the map's VRAM again calls this, and
                                 ; the rest pay a longer load
+    jsl f:anim_rows_forget + FAST   ; nor a row of an animation in VRAM
     plp
     rtl
 .endproc
 
-; Builds in `ANIMB_BUF` frame `ANIMB_FRAME` of the animation in row
-; `ANIMB_ROW`. Clobbers A, X, Y and `temp`.
-.proc anim_frame_build
+; No row of an animation shows, and whatever VRAM has in them is not known:
+; whoever loads the sprites' VRAM again goes through here, and an animation
+; that was being drawn sends its drawing again at its next frame. Keeps the
+; registers' sizes; clobbers A.
+.proc anim_rows_forget
+    php
+    sep #$20
+.a8
+    lda #0
+.repeat 8, i                    ; ANIM_B_ROWS, which is not known yet here
+    sta f:ANIMR_PTR + i * 4 + 2
+    sta f:ANIMR_STAGE + i * 4 + 2
+.endrepeat
+    sta f:ANIMR_SHOWN
+    sta f:ANIMR_FIRST
+    sta f:ANIMR_BESIDE
+    sta f:ANIMR_NEXT
+    sta f:ANIMR_ROWS
+    sta f:ANIMB_UPLOAD
+    sta f:ANIMR_GO
+    rep #$20
+.a16
+    lda #ANIMR_UNKNOWN
+    sta f:ANIMR_DRAW
+    lda #$FFFF
+    sta f:ANIMB_FRAME           ; none yet: the next tick looks at its own
+    plp
+    rtl
+.endproc
+
+; Builds in `ANIMB_BUF` the row of blocks whose tiles are the stream
+; `ANIMR_STREAM`. Clobbers A, X, Y and `temp`.
+.proc anim_row_build
 .a8
 .i16
     phb
@@ -104,19 +135,8 @@ erase:
     jmp erase
 
 no_previous:
-    ; The new one's stream: the animation's first plus the one that is due,
-    ; four bytes per pointer. It is the same arithmetic vblank did when it
-    ; uploaded the frame straight from the cartridge.
     rep #$20
 .a16
-    lda f:ANIMB_ROW
-    tax
-    lda f:anim_battle_table + 4, x
-    clc
-    adc f:ANIMB_FRAME
-    asl a
-    asl a
-    tax
     ; Where it is decompressed: of the two places, the one the previous
     ; frame is not in. With none built, either.
     lda f:ANIMB_PREV
@@ -129,14 +149,14 @@ second:
 chosen:
     sta f:ANIMB_PREV
     tay
-    lda f:anim_battle_frames, x
+    lda f:ANIMR_STREAM
     pha
     sep #$20
 .a8
     lda #^LZ2_BUFFER
     sta f:LZ2_BANK
     sta f:ANIMB_PREV + 2
-    lda f:anim_battle_frames + 2, x
+    lda f:ANIMR_STREAM + 2
     plx
     jsl f:lz2_decompress + FAST
     rep #$20

@@ -1665,6 +1665,64 @@ pub fn common_room(map: &Map) -> Result<CommonRoom> {
 /// sixteen tiles, four tall. A picture's blocks start at one.
 pub const BLOCK_ROW_TILES: usize = 64;
 
+/// The most rows of blocks a map can have for the battle animations: the
+/// 512 tiles the OAM names.
+pub const ANIMATION_ROWS: usize = 8;
+
+/// What a map has for the battle animations: the row of blocks in its
+/// bank, and `more` rows from block row `first` past it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AnimationRoom {
+    pub more: usize,
+    pub first: usize,
+    /// The tiles past the bank, and the ones of them kept for the largest
+    /// set of a common event's pictures that fits the map: what the log
+    /// says of why the rows are these.
+    pub past: usize,
+    pub set: usize,
+}
+
+impl AnimationRoom {
+    pub fn rows(&self) -> usize {
+        1 + self.more
+    }
+}
+
+/// The room each map has for the battle animations, None where it draws
+/// none: the row Wally kept in its bank and **the rows of blocks past the
+/// bank nothing else draws from**, at the top of the layout's sprite
+/// tiles. Past the bank go the message's arrow, the inn's gold window and
+/// a common event's set of pictures —[`common_room`]—, which keep what
+/// they had: `sets` is the tiles of each set the cartridge carries, and the
+/// rows start past the largest that fits the map.
+pub fn animation_rooms(
+    maps: &[Map],
+    sets: &[(usize, usize)],
+) -> Result<Vec<Option<AnimationRoom>>> {
+    maps.iter()
+        .map(|map| {
+            if map.sprite.as_ref().is_none_or(|s| s.animation.is_none()) {
+                return Ok(None);
+            }
+            let room = common_room(map)?;
+            let set = sets
+                .iter()
+                .filter(|(tiles, palettes)| *tiles <= room.tiles && *palettes <= room.palettes)
+                .map(|(tiles, _)| tiles.div_ceil(BLOCK_ROW_TILES) * BLOCK_ROW_TILES)
+                .max()
+                .unwrap_or(0);
+            let top = (room.base + room.tiles) / BLOCK_ROW_TILES;
+            let more = (room.tiles.saturating_sub(set) / BLOCK_ROW_TILES).min(ANIMATION_ROWS - 1);
+            Ok(Some(AnimationRoom {
+                more,
+                first: top - more,
+                past: room.tiles,
+                set,
+            }))
+        })
+        .collect()
+}
+
 /// What the converter's log says of each map that keeps the arrow in the
 /// window's cells.
 fn arrow_notes(maps: &[Map]) -> Result<Vec<String>> {

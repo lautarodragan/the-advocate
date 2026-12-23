@@ -8,11 +8,11 @@
     {"id": 1234, "name": "", "colors": 0, "budget": 0, "background": [], "above": []}
   ],
   "animations": [
-    {"number": 1, "name": "Hit", "sheet": "hit", "side": 64,
+    {"number": 1, "name": "Hit", "sheet": "hit", "rows": 4,
      "size": [56, 64], "original": [96, 110], "frames": 7},
-    {"number": 82, "name": "Opening \"flash\"", "sheet": "it's big", "side": 64,
+    {"number": 82, "name": "Opening \"flash\"", "sheet": "it's big", "rows": 4,
      "size": [64, 49], "original": [536, 416], "frames": 30},
-    {"number": 91, "name": "Only a test page", "sheet": "test", "side": 64,
+    {"number": 91, "name": "Only a test page", "sheet": "test", "rows": 4,
      "size": [16, 16], "original": [16, 16], "frames": 1}
   ],
   "battlers": [

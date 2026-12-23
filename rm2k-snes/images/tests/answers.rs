@@ -33,8 +33,8 @@ const ANSWERS: &[(&str, &str)] = &[
     ("backdrop-light", "65757b8db67f09329fe37ad003af3820b5e5d9aa5633b5b39cf4f619386d0e8d"),
     ("battler-0", "b759310b7fdb2c78ce5a2dabd0747b6fcf122a909e6fc045ccb5c66b22696daf"),
     ("battler-120", "d9ae7cdc459fd3dcd3cca1c41ba3dfe3dc94494f62e3fd49bcc813d208f7d3ed"),
-    ("animation-1", "9558e636bfc353695d0071b85e8b0f3de0ba28fd8fb339e68bfe8df33c891696"),
-    ("animation-2", "0feddecc76599e9e5b2ed2d4e91ccd7650cff9bf53a49e63e8cbd133c70dfa7e"),
+    ("animation-1", "cfbf7cf5ef25509d07df782191d0cc8f84c5cea85adea2426ada77e209ce8e92"),
+    ("animation-2", "c478e515975b5f6a157079253c0dd9ea5187d81d30d2bcb7581ef77ba80c4139"),
     ("animation-3", "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"),
 ];
 
@@ -144,14 +144,14 @@ fn animations() {
     let animations: Vec<Animation> = serde_json::from_str(&text).unwrap();
     let sheet = picture::read_rm2k(&game(&["Battle", "sheet.png"])).unwrap();
     let g = animation::Geometry {
-        side: 64,
         colors: 15,
         alpha_min: 128,
+        screen: (256, 224),
     };
     for a in &animations {
         check(
             &format!("animation-{}", a.id),
-            &animation::convert(a, &sheet, &g),
+            &animation::convert(a, &sheet, &[1, 2, 8], &g),
         );
     }
 }

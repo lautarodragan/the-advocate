@@ -883,6 +883,7 @@ cases = ["place-fall", "place-there-and-return", "place-absent",
 label = "Commands"
 cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
          "animation", "animation-drawing", "animation-event", "animation-menu",
+         "animation-spot", "animation-global",
          "tint-black", "tint-grey", "tint-bright", "lightning", "lightning-long",
          "pan",
          "pan-zero", "pan-rain", "shake", "shake-strong", "shake-edge", "shake-rain",

@@ -374,6 +374,8 @@ const ANIM_FLASH_FRAMES: u8 = 10;
 const ANIM_NO_DRAWING: u8 = 0xFF;
 /// "Screen" scope: goes to the center, no target.
 const ANIM_TARGET_SCREEN: u8 = 0xFF;
+/// And a `global` one: see `compile_animation`.
+const ANIM_TARGET_GLOBAL: u8 = 0xFE;
 // EnemyEncounter. Where the backdrop comes from, parameter [2] of
 // `CommandEnemyEncounter`: 0 the local one —the map's, or that of the terrain
 // the hero stands on: it is `Game_Map::SetupBattle`—, 1 the one the command
@@ -9015,11 +9017,12 @@ fn compile_animation(
     if entries.len() > 255 {
         return cannot();
     }
-    // A `global` one —the one RM2k repeats three by three to cover the
-    // screen— is accepted and not drawn: it is still heard and still
-    // flashes, which is what it already did. None of the intro's eleven asks
-    // for it.
-    let number = if p[0] <= 255 && !(p.len() > 3 && p[3] != 0) {
+    // A `global` one is drawn at every point of a grid fixed to the map,
+    // whatever its target and its scope: `BattleAnimationMap::DrawGlobal`.
+    // Its byte is one no event's is, and an event that had it is not drawn
+    // over: a map does not have 253 events with a row.
+    let global = p.len() > 3 && p[3] != 0;
+    let number = if p[0] <= 255 && (global || target != ANIM_TARGET_GLOBAL as usize) {
         p[0] as i64
     } else {
         ANIM_NO_DRAWING as i64
@@ -9028,7 +9031,7 @@ fn compile_animation(
         let why = if p[0] > 255 {
             "its number does not fit the ROM's table"
         } else {
-            "it is global"
+            "its target's number is the one that says global"
         };
         ctx.lose(
             cmd,
@@ -9075,7 +9078,9 @@ fn compile_animation(
     // which is 1— RM2k draws it at the center and asks the target nothing;
     // with the other, over the target, which is the same byte the routes and
     // the flashes already use.
-    let drawn_over = if anim.scope == 1 {
+    let drawn_over = if global {
+        ANIM_TARGET_GLOBAL
+    } else if anim.scope == 1 {
         ANIM_TARGET_SCREEN
     } else {
         byte(target as i64)?

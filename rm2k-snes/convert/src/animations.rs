@@ -1,22 +1,22 @@
 //! The battle animations drawn over the map: which ones the cartridge
-//! carries, the box the ROM draws them in, and their frames as they end up
-//! in VRAM.
+//! carries, for which rooms, and their drawings as they end up in VRAM.
 //!
 //! **The drawing is `rm2k-snes-images`'**, its `animation`: RM2k's part —which
 //! cells each frame has, cut from the sheet, zoomed, faded, and where they
-//! go in the animation's box— and the port's after it: toning each cell
-//! with the console's tint, stacking them, shrinking the whole into the box
-//! and bringing its colours down. What is here is which animations, the
-//! box, and their bytes.
+//! go— and the port's after it: toning each cell with the console's tint,
+//! stacking them, cutting each frame to what it draws and that into
+//! objects, in rows of blocks, and shrinking the whole for a room that
+//! does not hold it. What is here is which animations, which rooms, and
+//! their bytes.
 //!
-//! The budget, which is where the box comes from: a 32x32 object reads
-//! four tiles from four consecutive rows of the name grid, so **a row of
-//! blocks is 64 tiles and four objects**, which in two by two are 64x64
-//! pixels. That box is **the same for the whole ROM**: the box not
-//! depending on the map is what lets every map share the frames already
-//! converted in the cartridge. The animation is shrunk whole until it fits
-//! in it, keeping its proportions. What is lost is declared in
-//! `divergences/the-shrunk-battle-animation.md` in the book.
+//! **A room is how many rows of blocks a map has for the animation**: the
+//! one Wally reserves in its sprite bank —[`TILES`], which is all Wally
+//! knows of this— and the ones past the bank that nothing else draws
+//! from, which `rm2k_snes_mapdata::record::animation_rooms` counts once
+//! every map is converted. An animation is converted for every room some
+//! map of the cartridge has, and the versions that come out the same are
+//! one: the ones that fit a row are the same everywhere. What is lost is
+//! declared in `divergences/the-shrunk-battle-animation.md` in the book.
 
 use crate::bytecode;
 use crate::fail::Result;
@@ -24,19 +24,12 @@ use crate::game::{Command, Game};
 use crate::images;
 use rm2k_snes_bytecode::events::OP_ANIMATION;
 use rm2k_snes_events::codes::SHOW_BATTLE_ANIMATION;
+use rm2k_snes_images::animation::{Converted, Drawing, Version, GRID, ROW_TILES};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// The box, and the 32x32 objects it is drawn with. Measured against A
-/// Blurred Line: an assumption of the engine, not a fact of the game.
-pub const BOX: i64 = 64;
-pub const OBJ: i64 = 32;
-pub const OBJ_SIDE: i64 = OBJ / 8;
-/// Tiles per row of the OAM name grid.
-pub const GRID: i64 = 16;
-pub const OBJECTS: i64 = (BOX / OBJ) * (BOX / OBJ);
-/// One row of blocks: the four objects.
-pub const TILES: i64 = 4 * GRID;
+/// One row of blocks: what a map's bank keeps for the animations.
+pub const TILES: i64 = ROW_TILES as i64;
 pub const COLORS: i64 = 15;
 /// `character_height` of `BattleAnimationMap::DrawSingle`.
 pub const CHARACTER_HEIGHT: i64 = 24;
@@ -49,23 +42,18 @@ pub const SCOPE_SCREEN: i32 = 1;
 /// The alpha from which a pixel is drawn: half, rounding up.
 pub const ALPHA_MIN: i64 = 128;
 
-/// An animation converted.
+/// An animation converted for the cartridge's rooms.
 #[derive(Debug, Clone)]
 pub struct Info {
-    /// Its frames: each a 64x64 grid of palette indices.
-    pub frames: Vec<Vec<Vec<usize>>>,
-    pub palette: Vec<[u8; 3]>,
-    pub anchor: (i64, i64),
-    pub size: (i64, i64),
-    pub rm_box: (i64, i64),
+    pub converted: Converted,
     pub scope: i32,
     pub position: i32,
 }
 
-/// The animations converted so far, by number: None for one with nothing
-/// to draw.
+/// The animations asked about so far.
 pub struct Animations {
-    cache: BTreeMap<i32, Option<Info>>,
+    /// Whether each draws anything, by number.
+    draws: BTreeMap<i32, bool>,
     search_dirs: Vec<PathBuf>,
     dump: PathBuf,
 }
@@ -73,7 +61,7 @@ pub struct Animations {
 impl Animations {
     pub fn new(search_dirs: &[PathBuf], dump: &Path) -> Animations {
         Animations {
-            cache: BTreeMap::new(),
+            draws: BTreeMap::new(),
             search_dirs: search_dirs.to_vec(),
             dump: dump.to_path_buf(),
         }
@@ -89,53 +77,59 @@ impl Animations {
         crate::resources::find(&self.search_dirs, folder, &anim.sheet, &[".png", ".bmp"])
     }
 
-    /// The animations `numbers` converted. The ones not converted yet are
-    /// converted with a single call to the stage.
-    pub fn by_numbers(
-        &mut self,
+    /// The animations of `numbers` that have a sheet, converted for
+    /// `rooms` with a single call to the stage; None for one of which
+    /// nothing is drawn.
+    fn ask(
+        &self,
         game: &Game,
         numbers: &[i32],
-    ) -> Result<BTreeMap<i32, Option<Info>>> {
-        let new: BTreeSet<i32> = numbers
+        rooms: &[usize],
+    ) -> Result<Vec<(i32, Option<Info>)>> {
+        let wanted: Vec<(i32, &crate::game::Animation, PathBuf)> = numbers
             .iter()
-            .copied()
-            .filter(|n| !self.cache.contains_key(n))
+            .filter_map(|n| {
+                let anim = game.db.animations.get(n)?;
+                Some((*n, anim, self.sheet_file(anim)?))
+            })
             .collect();
-        let mut wanted = Vec::new();
-        for number in new {
-            let anim = game.db.animations.get(&number);
-            match anim.and_then(|a| self.sheet_file(a).map(|s| (a, s))) {
-                None => {
-                    self.cache.insert(number, None);
-                }
-                Some((anim, sheet)) => wanted.push((number, anim.clone(), sheet)),
-            }
-        }
         let answers = images::animations(
-            BOX,
             COLORS,
             ALPHA_MIN,
+            SCREEN,
+            rooms,
             &wanted
                 .iter()
                 .map(|(n, _, s)| (*n, s.clone()))
                 .collect::<Vec<_>>(),
             &self.dump,
         )?;
-        for ((number, anim, _), a) in wanted.into_iter().zip(answers) {
-            let info = a.map(|a| Info {
-                frames: a.frames,
-                palette: a.palette,
-                anchor: a.anchor,
-                size: (a.size.0 as i64, a.size.1 as i64),
-                rm_box: (a.rm_box.0 as i64, a.rm_box.1 as i64),
-                scope: anim.scope,
-                position: anim.position,
-            });
-            self.cache.insert(number, info);
-        }
-        Ok(numbers
-            .iter()
-            .map(|n| (*n, self.cache[n].clone()))
+        Ok(wanted
+            .into_iter()
+            .zip(answers)
+            .map(|((number, anim, _), a)| {
+                let info = a.map(|converted| Info {
+                    converted,
+                    scope: anim.scope,
+                    position: anim.position,
+                });
+                (number, info)
+            })
+            .collect())
+    }
+
+    /// The animations `numbers` that draw something, converted for each
+    /// of `rooms`.
+    pub fn for_rooms(
+        &self,
+        game: &Game,
+        numbers: &[i32],
+        rooms: &[usize],
+    ) -> Result<BTreeMap<i32, Info>> {
+        Ok(self
+            .ask(game, numbers, rooms)?
+            .into_iter()
+            .filter_map(|(n, info)| info.map(|i| (n, i)))
             .collect())
     }
 
@@ -143,16 +137,46 @@ impl Animations {
     /// looked at on the raw commands and not on the compiled bytecode, and
     /// on purpose: the VRAM has to be reserved when converting the map and
     /// the pages are compiled afterwards. A superset: a page that in the
-    /// end does not compile leaves the box reserved and unused, and it has
+    /// end does not compile leaves its row reserved and unused, and it has
     /// to be so, because a bytecode that showed an animation the map did
     /// not reserve would write over a character's tiles. `numbers` are the
-    /// ones [`shown_by`] found in its commands.
+    /// ones [`shown_by`] found in its commands. It is asked for no room:
+    /// the rooms are known only once the maps are converted.
     pub fn map_shows_animation(&mut self, game: &Game, numbers: &[i32]) -> Result<bool> {
-        Ok(self
-            .by_numbers(game, numbers)?
-            .values()
-            .any(Option::is_some))
+        let new: Vec<i32> = numbers
+            .iter()
+            .copied()
+            .filter(|n| !self.draws.contains_key(n))
+            .collect();
+        let asked = self.ask(game, &new, &[])?;
+        for n in new {
+            let draws = asked.iter().any(|(k, info)| *k == n && info.is_some());
+            self.draws.insert(n, draws);
+        }
+        Ok(numbers.iter().any(|n| self.draws[n]))
     }
+}
+
+/// Leaves in `info` only the versions for the rooms in `used`, of `rooms`
+/// —the ones it was converted for, in that order—.
+pub fn keep_used(info: &mut Info, rooms: &[usize], used: &BTreeSet<usize>) {
+    let c = &mut info.converted;
+    for (room, k) in rooms.iter().zip(c.rooms.iter_mut()) {
+        if !used.contains(room) {
+            *k = None;
+        }
+    }
+    let kept: Vec<usize> = (0..c.versions.len())
+        .filter(|k| c.rooms.contains(&Some(*k)))
+        .collect();
+    for k in c.rooms.iter_mut() {
+        *k = k.and_then(|old| kept.iter().position(|x| *x == old));
+    }
+    let mut k = 0;
+    c.versions.retain(|_| {
+        k += 1;
+        kept.contains(&(k - 1))
+    });
 }
 
 /// The battle animations a map's commands and `commands` —the test pages'
@@ -189,99 +213,125 @@ pub fn shown<'a>(codes: impl IntoIterator<Item = &'a [u8]>) -> Result<BTreeSet<i
     Ok(numbers)
 }
 
-/// The anchor as the ROM's table carries it: the vertical shift of
-/// `Animation::Position` is baked into it, since it is fixed per animation.
-/// With "screen" scope there is no shift: `DrawSingle` draws at the centre
-/// without asking the target anything.
-pub fn rom_anchor(info: &Info) -> (i64, i64) {
-    let (ax, ay) = info.anchor;
+/// How far down RM2k draws an animation from its target's feet, which
+/// is where the console measures from: `Animation::Position`'s shift,
+/// fixed per animation. With "screen" scope there is none: `DrawSingle`
+/// draws at the centre without asking the target anything.
+pub fn feet_shift(info: &Info) -> i64 {
     if info.scope == SCOPE_SCREEN {
-        return (ax, ay);
+        return 0;
     }
     let run = match info.position {
         POS_TOP => -(CHARACTER_HEIGHT / 2),
         POS_BOTTOM => CHARACTER_HEIGHT / 2,
         _ => 0,
     };
-    (ax, ay + CHARACTER_HEIGHT / 2 - run)
+    run - CHARACTER_HEIGHT / 2
 }
 
-/// A frame as it ends up in VRAM: the box's 64 4bpp tiles, in the order
-/// OAM numbers them. The four objects fit in one row of blocks and object
-/// `o` starts at `o * 4`; inside it, tile (tx, ty) is `ty` grid rows
-/// further on. On screen the objects go two by two.
-pub fn frame_bytes(frame: &[Vec<usize>]) -> Vec<u8> {
-    let mut data = vec![0u8; (TILES * 32) as usize];
-    let pixel = |x: i64, y: i64| {
-        let row = frame.get(y as usize);
-        row.and_then(|r| r.get(x as usize)).map_or(0, |&v| v as u8)
-    };
-    for o in 0..OBJECTS {
-        let start = (o % 4) * OBJ_SIDE;
-        let (base_x, base_y) = ((o % 2) * OBJ, (o / 2) * OBJ);
-        for ty in 0..OBJ_SIDE {
-            for tx in 0..OBJ_SIDE {
-                let cell: Vec<Vec<u8>> = (0..8)
-                    .map(|py| {
-                        (0..8)
-                            .map(|px| pixel(base_x + tx * 8 + px, base_y + ty * 8 + py))
-                            .collect()
-                    })
-                    .collect();
-                let tile = (start + ty * GRID + tx) as usize;
-                data[tile * 32..(tile + 1) * 32]
-                    .copy_from_slice(&rm2k_snes_mapdata::snes::pack_tile(&cell, 4));
-            }
-        }
+/// A row of blocks as it ends up in VRAM: its 64 4bpp tiles, in the order
+/// OAM numbers them.
+pub fn row_bytes(row: &rm2k_snes_images::animation::Row) -> Vec<u8> {
+    let mut data = vec![0u8; ROW_TILES * 32];
+    for (tile, px) in &row.tiles {
+        let cell: Vec<Vec<u8>> = px.chunks(8).map(<[u8]>::to_vec).collect();
+        data[tile * 32..(tile + 1) * 32]
+            .copy_from_slice(&rm2k_snes_mapdata::snes::pack_tile(&cell, 4));
     }
     data
 }
 
-/// The numbers that justify the layout, for the log and the patches.
+/// The numbers of a version, for the log and the patches.
 pub struct Report {
     pub frames: usize,
-    pub original: (i64, i64),
-    pub size: (i64, i64),
-    pub percent: i64,
-    pub colors: usize,
-    pub bytes: usize,
+    pub drawings: usize,
+    pub rows: usize,
+    pub objects: usize,
+    pub tiles: usize,
 }
 
-pub fn report(info: &Info) -> Report {
+pub fn report(v: &Version) -> Report {
+    let rows_of = |d: &Drawing| d.rows.len();
     Report {
-        frames: info.frames.len(),
-        original: info.rm_box,
-        size: info.size,
-        percent: (100 * info.size.0).div_euclid(info.rm_box.0),
-        colors: info.palette.len(),
-        bytes: info.frames.len() * (TILES * 32) as usize,
+        frames: v.frames.len(),
+        drawings: v.drawings.len(),
+        rows: v.drawings.iter().map(rows_of).max().unwrap_or(0),
+        objects: v
+            .drawings
+            .iter()
+            .map(|d| d.rows.iter().map(|r| r.objects.len()).sum())
+            .max()
+            .unwrap_or(0),
+        tiles: v
+            .drawings
+            .iter()
+            .flat_map(|d| &d.rows)
+            .map(|r| r.tiles.len())
+            .sum(),
     }
 }
 
 /// The cartridge's battle animations as `rm2k_snes_mapdata::stage::emit` takes
-/// them: the box, and per animation its frames as they end up in VRAM, its
-/// anchor as the console's table carries it and its colours.
+/// them: per animation and room, which version; and each version's frames,
+/// colours and drawings, the rows as they end up in VRAM. `rooms` are the
+/// ones the animations were converted for, in that order.
 pub fn request(
     animations: &BTreeMap<i32, Info>,
+    rooms: &[usize],
 ) -> crate::fail::Result<rm2k_snes_mapdata::request::Animations> {
-    use rm2k_snes_mapdata::request::{Animations, BattleAnimation};
-    Ok(Animations {
-        side: BOX,
-        obj: OBJ,
-        objects: OBJECTS,
+    use rm2k_snes_mapdata::request as r;
+    let mut versions = Vec::new();
+    let mut list = Vec::new();
+    for (number, info) in animations {
+        let first = versions.len();
+        let shift = feet_shift(info);
+        for v in &info.converted.versions {
+            versions.push(r::AnimationVersion {
+                palette: v.palette.clone(),
+                frames: v
+                    .frames
+                    .iter()
+                    .map(|f| r::AnimationFrame {
+                        drawing: f.drawing.map(|d| d as i64),
+                        at: [f.x, f.y + shift],
+                    })
+                    .collect(),
+                drawings: v
+                    .drawings
+                    .iter()
+                    .map(|d| r::AnimationDrawing {
+                        rows: d
+                            .rows
+                            .iter()
+                            .map(|row| r::AnimationRow {
+                                objects: row
+                                    .objects
+                                    .iter()
+                                    .map(|o| {
+                                        [o.x as i64, o.y as i64, o.tile as i64, i64::from(o.big)]
+                                    })
+                                    .collect(),
+                                tiles: row_bytes(row),
+                            })
+                            .collect(),
+                    })
+                    .collect(),
+            });
+        }
+        list.push(r::BattleAnimation {
+            number: (*number).into(),
+            rooms: rooms
+                .iter()
+                .zip(&info.converted.rooms)
+                .filter_map(|(room, k)| Some([*room as i64, (first + (*k)?) as i64]))
+                .collect(),
+        });
+    }
+    Ok(r::Animations {
+        grid: GRID as i64,
         tiles: TILES,
         screen: [SCREEN.0, SCREEN.1],
-        list: animations
-            .iter()
-            .map(|(number, info)| {
-                let (ax, ay) = rom_anchor(info);
-                Ok(BattleAnimation {
-                    number: (*number).into(),
-                    frames: info.frames.iter().map(|f| frame_bytes(f)).collect(),
-                    anchor: [ax, ay],
-                    palette: info.palette.clone(),
-                })
-            })
-            .collect::<crate::fail::Result<_>>()?,
+        list,
+        versions,
     })
 }

@@ -866,7 +866,7 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
     picture_section(&mut out, r, &mut notes)?;
     big_pictures_section(&mut out, r)?;
     big_pieces_section(&mut out, r)?;
-    animations_section(&mut out, r)?;
+    animations_section(&mut out, r, &mut notes)?;
     title_section(&mut out, title_menu)?;
     full_screens_section(&mut out, r)?;
     let rest = Rest {
@@ -2643,25 +2643,57 @@ fn frame_without_gaps(data: &[u8], tiles: usize) -> Vec<u8> {
     out
 }
 
-fn animations_section(out: &mut Inc, r: &Emit) -> Result<()> {
+/// The tiles and palettes of each set of common pictures as the cartridge
+/// carries it, which is what [`crate::record::animation_rooms`] leaves
+/// room for: the way [`common_ways`] chooses.
+pub fn common_set_sizes(
+    maps: &[crate::request::Map],
+    sets: &[CommonSet],
+) -> Result<Vec<(usize, usize)>> {
+    let rooms = (maps.iter())
+        .map(crate::record::common_room)
+        .collect::<Result<Vec<_>>>()?;
+    Ok(common_ways(sets, &rooms)
+        .iter()
+        .map(|s| (s.tiles, s.palettes))
+        .collect())
+}
+
+/// The bytes of an object of a battle animation's drawing: x and y from
+/// the drawing's corner, their low eight bits; its first tile in its row,
+/// with bit 7 for a 32x32 one; and the ninth bits of x and y.
+fn animation_object(o: &[i64; 4]) -> Result<[u8; 4]> {
+    let [x, y, tile, big] = *o;
+    if !(0..512).contains(&x) || !(0..512).contains(&y) || !(0..64).contains(&tile) {
+        return Err(Bad::new(format!(
+            "a battle animation's object at ({x}, {y}), tile {tile}: out of its entry's reach"
+        )));
+    }
+    Ok([
+        (x & 0xFF) as u8,
+        (y & 0xFF) as u8,
+        tile as u8 | if big != 0 { 0x80 } else { 0 },
+        ((x >> 8) | (y >> 8) << 1) as u8,
+    ])
+}
+
+fn animations_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> Result<()> {
+    use crate::record::ANIMATION_ROWS;
     let a = &r.animations;
     let mut list: Vec<&crate::request::BattleAnimation> = a.list.iter().collect();
     list.sort_by_key(|x| x.number);
     let cap = list.last().map_or(1, |x| x.number + 1);
     out.line("\n; --- the drawing of the battle animations ---");
     out.line(";");
-    out.line("; The box is a single one for the whole ROM and the reason is in");
-    out.line("; rm2k-snes-convert's animations.rs: four 32x32 objects in one row of blocks");
-    out.line("; of the name grid, which is the most that fits in the sprite VRAM");
-    out.line("; map 2 has left free. What changes per map is where that row lands");
-    out.line("; and with which palette, and that goes in `anim_battle_split`,");
-    out.line("; one byte per map.");
-    out.constant("ANIM_B_BOX", a.side);
-    out.constant("ANIM_B_OBJ", a.obj);
-    out.constant("ANIM_B_OBJECTS", a.objects);
+    out.line("; An animation is drawings, cut into objects that go in rows of blocks");
+    out.line("; of the name grid, and a frame is a drawing and where it goes: see");
+    out.line("; `animation.rs` in rm2k-snes-images. A map has a row of blocks for");
+    out.line("; them in its bank and maybe more past it —`anim_battle_split` and");
+    out.line("; `anim_battle_room`—, and an animation has a version for each room.");
     out.constant("ANIM_B_TILES", a.tiles);
     out.constant("ANIM_B_BYTES", a.tiles * 32);
     out.line("ANIM_B_STRIDE = 8");
+    out.constant("ANIM_B_ROWS", ANIMATION_ROWS);
     out.line("; How high an animation number `anim_battle` reaches: the bytecode");
     out.line("; carries the RM2k number as is and a larger one isn't in the table,");
     out.line("; so the ROM compares it before reading it.");
@@ -2672,87 +2704,187 @@ fn animations_section(out: &mut Inc, r: &Emit) -> Result<()> {
     out.constant("ANIM_B_CENTER_Y", a.screen[1] / 2);
     out.constant("ANIM_B_NO", hex(2, ANIM_NO_DRAWING));
     out.constant("ANIM_B_SCREEN", hex(2, ANIM_TARGET_SCREEN));
-    let slot_of: HashMap<i64, usize> = list
-        .iter()
-        .enumerate()
-        .map(|(k, x)| (x.number, k))
-        .collect();
-    let numbered: Vec<u8> = (0..cap)
-        .map(|n| slot_of.get(&n).map_or(0xFF, |&k| k as u8))
-        .collect();
+    out.constant("ANIM_B_GLOBAL", hex(2, ANIM_TARGET_GLOBAL));
+    if a.versions.len() > 255 {
+        return Err(Bad::new(format!(
+            "{} versions of battle animations, and a byte names 255",
+            a.versions.len()
+        )));
+    }
+    // By number and room: which version, or $FF. A room of `n` rows is
+    // column `n - 1`.
+    let mut numbered = vec![0xFFu8; cap as usize * ANIMATION_ROWS];
+    for x in &list {
+        for [room, version] in &x.rooms {
+            if !(1..=ANIMATION_ROWS as i64).contains(room) {
+                return Err(Bad::new(format!(
+                    "battle animation {}: a room of {room} rows",
+                    x.number
+                )));
+            }
+            numbered[x.number as usize * ANIMATION_ROWS + *room as usize - 1] = *version as u8;
+        }
+    }
     out.block("anim_battle", &numbered);
     let mut table = Vec::new();
+    let mut cgram = Vec::new();
+    let mut frames = Vec::new();
     let mut first = 0usize;
-    for x in &list {
-        // The anchor with `Animation::Position`'s shift already in it.
-        let [ax, ay] = x.anchor;
+    // The drawings are numbered over the cartridge, each version's after
+    // the one before.
+    let mut drawings: Vec<&crate::request::AnimationDrawing> = Vec::new();
+    for v in &a.versions {
+        // How far right and down of its corner a drawing of the version
+        // goes, in eights: what a `global` one's grid point is skipped by.
+        let reach = |axis: usize| {
+            v.drawings
+                .iter()
+                .flat_map(|d| &d.rows)
+                .flat_map(|r| &r.objects)
+                .map(|o| o[axis] + if o[3] != 0 { 32 } else { 8 })
+                .max()
+                .map_or(0, |far| (far + 7) / 8)
+                .min(255) as u8
+        };
         table.extend_from_slice(&[
-            x.frames.len() as u8,
-            (ax & 0xFF) as u8,
-            (ay & 0xFF) as u8,
+            v.frames.len() as u8,
+            reach(0),
+            reach(1),
             0,
             (first & 0xFF) as u8,
             (first >> 8) as u8,
             0,
             0,
         ]);
-        first += x.frames.len();
-    }
-    out.block("anim_battle_table", &table);
-    let mut cgram = Vec::new();
-    for x in &list {
+        first += v.frames.len();
         let mut colors = vec![[0u8, 0, 0]];
-        colors.extend_from_slice(&x.palette);
+        colors.extend_from_slice(&v.palette);
         colors.resize(colors.len().max(COLORS_PER_PALETTE), [0, 0, 0]);
         cgram.extend(cgram_bytes(&colors));
+        for f in &v.frames {
+            let drawing = match f.drawing {
+                None => 0xFFFF,
+                Some(d) => drawings.len() + d as usize,
+            };
+            for word in [drawing as i64, f.at[0], f.at[1]] {
+                frames.extend(((word & 0xFFFF) as u16).to_le_bytes());
+            }
+        }
+        drawings.extend(&v.drawings);
     }
+    if first > 0xFFFF / ANIM_FRAME_ENTRY || drawings.len() >= 0xFFFF / 4 {
+        return Err(Bad::new(format!(
+            "{first} frames and {} drawings of battle animations do not fit their tables",
+            drawings.len()
+        )));
+    }
+    out.block("anim_battle_table", &table);
     out.block("anim_battle_cgram", &cgram);
-    // The pointers, declared with `.block` like the page table's: the
-    // console reads it with a 24-bit pointer. Each frame is an LZ2 stream,
-    // which `anim_frame_build` decompresses when the frame is due: one
-    // frame at a time and not the whole animation, so that starting one
-    // does not stop the map for frames while a big one decompresses.
-    out.declare("anim_battle_frames", 4 * first);
-    let mut frames: Vec<Vec<u8>> = Vec::new();
-    for x in &list {
-        for (k, frame) in x.frames.iter().enumerate() {
-            out.line(&format!("    .dword anim_battle_{}_{k}", x.number));
-            frames.push(frame_without_gaps(frame, a.tiles as usize));
+    out.constant("ANIM_B_FRAME_ENTRY", ANIM_FRAME_ENTRY);
+    if frames.is_empty() {
+        frames.push(0);
+    }
+    out.block("anim_battle_frames", &frames);
+    // Each row's tiles are an LZ2 stream, which `anim_row_build` decompresses
+    // when the row is due: one row a tick. The same tiles are carried once.
+    let mut streams: Vec<Vec<u8>> = Vec::new();
+    let mut stream_of: HashMap<&[u8], usize> = HashMap::new();
+    out.declare("anim_battle_drawings", (4 * drawings.len()).max(1));
+    if drawings.is_empty() {
+        out.line("    .byte 0");
+    }
+    for k in 0..drawings.len() {
+        out.line(&format!("    .dword anim_drawing_{k}"));
+    }
+    let (mut most_objects, mut bytes) = (0, 0);
+    for (k, d) in drawings.iter().enumerate() {
+        if d.rows.is_empty() || d.rows.len() > ANIMATION_ROWS {
+            return Err(Bad::new(format!(
+                "a battle animation's drawing of {} rows",
+                d.rows.len()
+            )));
+        }
+        let size: usize = 1 + d
+            .rows
+            .iter()
+            .map(|r| 4 + 4 * r.objects.len())
+            .sum::<usize>();
+        bytes += size;
+        most_objects = most_objects.max(d.rows.iter().map(|r| r.objects.len()).sum::<usize>());
+        out.declare(format!("anim_drawing_{k}"), size);
+        out.line(&format!("    .byte {}", d.rows.len()));
+        for row in &d.rows {
+            if row.tiles.len() != a.tiles as usize * 32 || row.objects.len() > 255 {
+                return Err(Bad::new(format!(
+                    "a battle animation's row with {} bytes of tiles and {} objects",
+                    row.tiles.len(),
+                    row.objects.len()
+                )));
+            }
+            let stream = *stream_of.entry(row.tiles.as_slice()).or_insert_with(|| {
+                streams.push(frame_without_gaps(&row.tiles, a.tiles as usize));
+                streams.len() - 1
+            });
+            out.far(&format!("anim_row_tiles_{stream}"));
+            let mut entry = vec![row.objects.len() as u8];
+            for o in &row.objects {
+                entry.extend(animation_object(o)?);
+            }
+            let text: Vec<String> = entry.iter().map(|b| b.to_string()).collect();
+            out.line(&format!("    .byte {}", text.join(", ")));
         }
     }
-    // Where they land: two places, one for the frame being built and one for
-    // the previous one, whose tiles are erased first. The largest a frame
-    // can be is every tile of the box with its number, and the `$FF`.
+    // Where a row lands: two places, one for the row being built and one for
+    // the previous one, whose tiles are erased first. The largest a row can
+    // be is every tile of it with its number, and the `$FF`.
     out.constant("ANIM_B_FRAME_MAX", (a.tiles as usize) * 33 + 1);
-    let refs: Vec<&[u8]> = frames.iter().map(Vec::as_slice).collect();
-    let mut streams = crate::compress::compress_many(&refs)?.into_iter();
-    for x in &list {
-        for k in 0..x.frames.len() {
-            let stream = streams.next().expect("one stream per frame");
-            out.block(format!("anim_battle_{}_{k}", x.number), &stream);
-        }
+    let refs: Vec<&[u8]> = streams.iter().map(Vec::as_slice).collect();
+    for (k, stream) in crate::compress::compress_many(&refs)?.iter().enumerate() {
+        bytes += stream.len();
+        out.block(format!("anim_row_tiles_{k}"), stream);
     }
     // Per map, where and with which palette it is drawn: bit 7 "drawn
-    // here", the 64-tile block and the palette, three bits each.
-    let split: Vec<u8> = r
-        .maps
-        .iter()
-        .map(|m| {
-            let (base, pal) = m
-                .sprite
-                .as_ref()
-                .and_then(|s| s.animation.as_ref())
-                .map_or((0, 0), |a| (a.base, a.palette));
-            if base != 0 {
-                (0x80 | ((base / 64) << 3) | pal) as u8
-            } else {
-                0
+    // here", the 64-tile block of the row in its bank and the palette,
+    // three bits each. And its room: how many rows in all, and the block
+    // row the ones past the bank start at.
+    let sizes = common_set_sizes(&r.maps, &r.common_pictures)?;
+    let rooms = crate::record::animation_rooms(&r.maps, &sizes)?;
+    let mut split = Vec::new();
+    let mut room_bytes = Vec::new();
+    for (m, room) in r.maps.iter().zip(&rooms) {
+        let (base, pal) = m
+            .sprite
+            .as_ref()
+            .and_then(|s| s.animation.as_ref())
+            .map_or((0, 0), |a| (a.base, a.palette));
+        match room {
+            Some(room) if base != 0 => {
+                split.push((0x80 | ((base / 64) << 3) | pal) as u8);
+                room_bytes.extend([room.rows() as u8, room.first as u8]);
             }
-        })
-        .collect();
+            _ => {
+                split.push(0);
+                room_bytes.extend([0, 0]);
+            }
+        }
+    }
     out.block("anim_battle_split", &split);
+    out.block("anim_battle_room", &room_bytes);
+    if !a.versions.is_empty() {
+        notes.push(format!(
+            "  battle animations: {} versions, {first} frames of {} drawings in {} rows of tiles, \
+             {bytes} B; the most objects in a drawing, {most_objects}",
+            a.versions.len(),
+            drawings.len(),
+            streams.len()
+        ));
+    }
     Ok(())
 }
+
+/// A frame's entry in `anim_battle_frames`: its drawing and where, three
+/// words.
+const ANIM_FRAME_ENTRY: usize = 6;
 
 fn title_section(out: &mut Inc, menu: Option<&rm2k_snes_screens::answer::Title>) -> Result<()> {
     out.push_str("\n; --- the title screen ---\n");
@@ -6347,7 +6479,7 @@ mod tests {
         assert_eq!(text_bytes(&texts, k), [255, b'u']);
     }
 
-    /// What `anim_frame_build` in runtime/battle_animation_frames.s does
+    /// What `anim_row_build` in runtime/battle_animation_frames.s does
     /// with a stored frame: erase the tiles the previous one wrote, then
     /// write this one's, each record a tile number and its 32 bytes, up to
     /// the `$FF`. The buffer is never cleared whole, so a frame is right

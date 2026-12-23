@@ -118,26 +118,17 @@ line_first:
     ; `vram_drain` for the same reason as `anim_flush`: what it takes has to
     ; come out of this vblank's budget, and three lines further down `vq_cap`
     ; is already reset for the next one. See `anim_drawing_dma`.
-    lda f:ANIMB_UPLOAD
+    ; **Whether it goes in this vblank was decided when the frame's objects
+    ; were built**, `anim_drawing_oam`, which looked at what this used to: a
+    ; window's line, which with the row on top ran the vblank past its end.
+    ; The objects on the screen are the ones of the tiles in VRAM only if
+    ; both go together.
+    lda f:ANIMR_GO
     beq no_anim_frame
-    ; **But not in a vblank the window takes**: a line of a box —the last
-    ; one comes with the box's appearance— or a System's window, which are
-    ; 1920 bytes and the HDMA's tables on their own. With the frame on top
-    ; the vblank ran ten lines past its end, and the window's HDMA was turned
-    ; on there, mid-frame: on the console and in bsnes its face channel ran
-    ; that frame from a stale table and wrote garbage into the map's
-    ; palettes, which stayed. taro saw it on 2026-10-19 in Zounds' map 89,
-    ; whose tower plays an animation and opens a box while it draws. The
-    ; frame waits for the next vblank, `ANIMB_UPLOAD` still set: what goes
-    ; up then is the newest one built.
-    lda msg_upload
-.if ::WINDOW_SYSTEMS > 1
-    ora f:WINDOW_SWAP
-.endif
-    bne no_anim_frame
     lda #0
+    sta f:ANIMR_GO
     sta f:ANIMB_UPLOAD
-    jsr anim_drawing_dma
+    jsl f:anim_drawing_dma
 no_anim_frame:
     ; **The strips before the poses**, and the palettes and the scroll with
     ; them: a strip left out stays wrong on the screen until the camera goes

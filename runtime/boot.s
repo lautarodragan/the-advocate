@@ -115,7 +115,7 @@ no_jump_pending:
                                 ; after it: otherwise it would apply a frame late
     jsr battle_anim_tick        ; the battle animation, before the
                                 ; flashes it triggers
-    jsr anim_drawing_tick       ; and its drawing, right after: both advance the
+    jsl f:anim_drawing_tick      ; and its drawing, right after: both advance the
                                 ; same RM2k clock and the drawing lasts longer
     jsr flashes_tick            ; and the flashes, in the same place
     jsr shake_tick              ; and one of the screen shake

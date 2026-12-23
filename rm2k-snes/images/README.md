@@ -49,13 +49,17 @@ ROM against; they compare it against goldens now.
 * **`battlers`**: an enemy's picture, turned by its hue, at the scene's
   scale, cut at half its alpha —a pixel is the battler's or the
   backdrop's— and merged by what shows the least into fifteen colours.
-* **`animations`**: a battle animation's frames in the box the console
-  draws them in. Each cell is toned with the console's arithmetic, at
-  fifteen bits, and stacked over the ones before; the whole animation is
-  shrunk until it fits the box and centred in it; a pixel is drawn from
-  half its alpha; and the colours are chosen over every frame at once,
-  because the palette is uploaded once. The animation is read from the
-  dump, by number.
+* **`animations`**: a battle animation's frames as the objects the
+  console draws them with. Each cell is toned with the console's
+  arithmetic, at fifteen bits, and stacked over the ones before; a pixel
+  is drawn from half its alpha; the colours are chosen over every frame at
+  once, because the palette is uploaded once; and each frame is cropped to
+  what it draws and cut into 32x32 and 8x8 objects, packed in rows of
+  blocks of 64 tiles, the frames that draw the same sharing a drawing. It
+  is answered once for each room asked —how many rows of blocks a map
+  has—: at its size where its biggest drawing fits, and shrunk whole by
+  the largest percent that fits where it does not. The animation is read
+  from the dump, by number.
 
 **The sizes come in the request**: the screen, the scene, the box, how
 many colours and from which CGRAM entry. They are the cartridge's numbers,
