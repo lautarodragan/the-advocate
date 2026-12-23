@@ -4968,13 +4968,15 @@ fn convert_with(
         let palette = bank.palette_of.get(key).unwrap_or(0);
         // One that shares a palette of the map brings that palette's colours,
         // as they end: the console uploads the leader's into its row, and
-        // its own would repaint whoever shares it. See `shared_leaders`.
-        let own = if split.shared_leaders.contains(key) {
-            palettes[palette].clone()
-        } else {
+        // its own would repaint whoever shares it —see `shared_leaders`—;
+        // and two leaders whose colours fit in one palette, the two's, which
+        // is what their poses were packed with.
+        let own = if split.own.contains(key) {
             character_palette(image, key.1, None, None)
                 .map_err(|b| Bad::new(b.0))?
                 .0
+        } else {
+            palettes[palette].clone()
         };
         actor_rows.push((
             *actor,
@@ -5070,16 +5072,12 @@ fn convert_with(
     for (pair, (k, palette)) in request.route_graphics.iter().zip(route_gfx) {
         let mut words = Vec::new();
         if k != 0xFF && split.leader_owned.contains(&palette) && !split.lent.contains(pair) {
-            let colors = if split.own.contains(pair) {
-                let image = crate::sprites::character::sheet(&sheets, &pair.0)
-                    .map_err(|b| Bad::new(b.0))?;
-                character_palette(image, pair.1, None, None)
-                    .map_err(|b| Bad::new(b.0))?
-                    .0
-            } else {
-                palettes[palette].clone()
-            };
-            words = colors
+            let image =
+                crate::sprites::character::sheet(&sheets, &pair.0).map_err(|b| Bad::new(b.0))?;
+            let (own, _, _) =
+                character_palette(image, pair.1, None, None).map_err(|b| Bad::new(b.0))?;
+            words = split
+                .entries(pair, &own)
                 .iter()
                 .map(|&[r, g, b]| voodoo::cgram_word((r, g, b)))
                 .collect();
