@@ -50,6 +50,11 @@ impl PaletteOf {
         self.number.insert(key, number);
     }
 
+    fn remove(&mut self, key: &Key) {
+        self.number.remove(key);
+        self.order.retain(|k| k != key);
+    }
+
     /// Every character with its palette, in the order they were given one.
     pub fn iter(&self) -> impl Iterator<Item = (&Key, usize)> {
         self.order.iter().map(|k| (k, self.number[k]))
@@ -184,6 +189,10 @@ pub struct Ask<'a> {
     /// leave free —the timer, the rain, the sand, a picture—: then they go to
     /// the colours the lent ones miss most. See [`Splitter::fill`].
     pub free_entries: bool,
+    /// The graphics of the pages that can never show, by event index: nobody
+    /// sees them there, but one a route also gives somebody keeps the turn
+    /// its page had. See [`drawable_npcs`].
+    pub hidden: &'a [(usize, Key)],
 }
 
 /// The first sprite palette the colour math reaches.
@@ -497,6 +506,14 @@ impl Splitter<'_> {
 /// 2's map 1 with a leader candidate in none—; [`Drawable::blended_joins`]
 /// says what it cost.
 ///
+/// **A graphic of a page that can never show** —[`Ask::hidden`]— takes no
+/// place, unless a route gives it to somebody: then it keeps the turn of its
+/// page, or it would be behind every page's and lent what it had, as a chair
+/// on The Longing Ribbon's map 33. And where somebody is drawn farther from
+/// his colours without the others than with them, by what is seen, they keep
+/// their place too: which character yields to the timer, on map 95, hangs on
+/// who else is there.
+///
 /// **The looks only the hero takes** go in the leaders' slot. Where there is
 /// none —every leader is an event too, and has a palette of the map's— each
 /// goes beside the colours of a leader that leaves it room, and the rest in a
@@ -511,6 +528,55 @@ impl Splitter<'_> {
 /// stays there: on Vampires Dawn's map 6 a scene's Asgar would leave a bush
 /// of the town pale for the whole game.
 pub fn drawable_npcs(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
+    let drawn = |k: &Key| ask.sheets.get(&k.0).is_some_and(Option::is_some);
+    let (turns, nobodys): (Vec<_>, Vec<_>) = ask
+        .hidden
+        .iter()
+        .filter(|(_, k)| drawn(k))
+        .cloned()
+        .partition(|(_, k)| ask.route_graphics.contains(k) || ask.leaders.contains(k));
+    let done = split_given(
+        &Ask {
+            hidden: &turns,
+            ..*ask
+        },
+        npcs.clone(),
+    )?;
+    let shown: HashSet<Key> = npcs.iter().flat_map(Npc::keys).collect();
+    let nobodys: HashSet<Key> = nobodys
+        .into_iter()
+        .map(|(_, k)| k)
+        .filter(|k| !shown.contains(k))
+        .collect();
+    if nobodys.is_empty() {
+        return Ok(done);
+    }
+    // With a place for those too: the colours come out in another order, and
+    // where that serves somebody better by what is seen, it stays so.
+    let all: Vec<(usize, Key)> = ask.hidden.iter().filter(|h| drawn(&h.1)).cloned().collect();
+    let mut with = split_given(
+        &Ask {
+            hidden: &all,
+            ..*ask
+        },
+        npcs,
+    )?;
+    for key in &nobodys {
+        with.split.palette_of.remove(key);
+        with.split.lent.remove(key);
+        with.split.caps.remove(key);
+    }
+    let after = losses(ask, &done.split, ask.poses)?;
+    let nobody_pays = losses(ask, &with.split, ask.poses)?
+        .iter()
+        .all(|(k, &loss)| after.get(k).is_some_and(|&a| a <= loss + SEEN_PAID))
+        && done.discarded.iter().all(|d| with.discarded.contains(d));
+    Ok(if nobody_pays { done } else { with })
+}
+
+/// The split of [`drawable_npcs`], with a place for every graphic of
+/// [`Ask::hidden`].
+fn split_given(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
     let shown: HashSet<Key> = npcs.iter().flat_map(Npc::keys).collect();
     let given: HashSet<Key> = ask
         .leaders
@@ -751,8 +817,29 @@ fn split_npcs(
         sp.cap = ask.cap.saturating_sub(1).max(sp.split.palettes.len());
     }
     let mut held: Vec<Key> = Vec::new();
-    for npc in &by_weight {
-        for key in npc.keys() {
+    // And with each event the graphics of its hidden pages.
+    let hidden = |event: usize| {
+        ask.hidden
+            .iter()
+            .filter(move |(e, _)| *e == event)
+            .map(|(_, k)| k.clone())
+    };
+    let rows: HashSet<usize> = by_weight.iter().map(|n| n.event).collect();
+    let mut turns: Vec<(i64, usize, Vec<Key>)> = by_weight
+        .iter()
+        .map(|n| {
+            let keys = n.keys().into_iter().chain(hidden(n.event)).collect();
+            (-weight(ask.weights, &n.charset), n.event, keys)
+        })
+        .collect();
+    for (event, _) in ask.hidden {
+        if !rows.contains(event) && !turns.iter().any(|t| t.1 == *event) {
+            turns.push((0, *event, hidden(*event).collect()));
+        }
+    }
+    turns.sort_by_key(|t| (t.0, t.1));
+    for (_, _, keys) in turns {
+        for key in keys {
             // A mask goes last, with the tiles: it borrows what the rest
             // leave. See `Ask::masks`.
             if !seen.contains(&key) && !key.0.starts_with(TILE_PREFIX) && !ask.masks.contains(&key)
@@ -1480,6 +1567,7 @@ mod tests {
             yielding: &Default::default(),
             mixed_apart: false,
             free_entries: false,
+            hidden: &[],
         };
         let c = |k: i32| ("C".to_string(), k);
 
@@ -1571,6 +1659,7 @@ mod tests {
             yielding: &none,
             mixed_apart: false,
             free_entries: false,
+            hidden: &[],
         };
         let both = [walks(0, 0), walks(1, 1)];
         // A palette each: the first one's fifteen colours are its reds.
@@ -1626,6 +1715,7 @@ mod tests {
             yielding: &none,
             mixed_apart: false,
             free_entries: false,
+            hidden: &[],
         };
         let npcs = [walks(0, 2)];
         let split = drawable_npcs(&ask(&only_the_hero), npcs.to_vec())
@@ -1672,6 +1762,7 @@ mod tests {
             yielding: &none,
             mixed_apart: false,
             free_entries: false,
+            hidden: &[],
         };
         let mut bush = walks(1, 0);
         bush.charset = tile.0.clone();
@@ -1723,6 +1814,7 @@ mod tests {
             yielding: &none,
             mixed_apart: false,
             free_entries: false,
+            hidden: &[],
         };
         let npcs: Vec<Npc> = (0..=others).map(|k| walks(k, k as i32)).collect();
         let split = drawable_npcs(&ask, npcs).unwrap().split;
@@ -1804,6 +1896,7 @@ mod tests {
             yielding: &none,
             mixed_apart: false,
             free_entries,
+            hidden: &[],
         };
         let npcs = [walks(0, 0), walks(1, 1), walks(2, 2)];
         let kept = drawable_npcs(&ask(false), npcs.to_vec()).unwrap().split;
@@ -1816,5 +1909,87 @@ mod tests {
         let c = |k: i32| ("C".to_string(), k);
         assert!(after[&c(2)] < before[&c(2)], "{after:?} against {before:?}");
         assert_eq!((after[&c(0)], after[&c(1)]), (0, 0));
+    }
+
+    /// The Longing Ribbon's map 33: a chair two events were drawn with, one
+    /// on a page that can never show and the other by a route. Dropping the
+    /// page sent it behind everybody, and it was lent a palette.
+    #[test]
+    fn a_graphic_a_route_gives_keeps_the_turn_of_its_hidden_page() {
+        let colours = vec![ramp([31, 0, 0]), ramp([0, 31, 0]), ramp([0, 0, 31])];
+        let sheets: Sheets = HashMap::from([("C".to_string(), Some(sheet_of(&colours)))]);
+        let c = |k: i32| ("C".to_string(), k);
+        let (none, here, weights) = (BTreeSet::new(), HashSet::new(), BTreeMap::new());
+        let (poses, routes) = (BTreeMap::new(), [c(2)]);
+        let npcs = [walks(0, 0), walks(2, 1)];
+        let lent = |hidden: &[(usize, Key)]| {
+            let ask = Ask {
+                sheets: &sheets,
+                leaders: &[],
+                cap: 2,
+                route_graphics: &routes,
+                hero_graphics: &none,
+                timer_colors: &[],
+                only_here: &here,
+                poses: &poses,
+                weights: &weights,
+                masks: &none,
+                yielding: &none,
+                mixed_apart: false,
+                free_entries: false,
+                hidden,
+            };
+            drawable_npcs(&ask, npcs.to_vec()).unwrap().split.lent
+        };
+        assert_eq!(lent(&[]), BTreeSet::from([c(2)]));
+        // Its page was between the two: the second is the one lent, as it was.
+        assert_eq!(lent(&[(1, c(2))]), BTreeSet::from([c(1)]));
+        // One nobody else is given takes nothing.
+        assert_eq!(lent(&[(1, c(1)), (1, c(3))]), BTreeSet::from([c(2)]));
+    }
+
+    /// And one nobody is given keeps its place where somebody lives off it: a
+    /// character lent the palette it takes, all but its own colours, would be
+    /// drawn in greens or blues without it.
+    #[test]
+    fn a_hidden_graphic_keeps_its_place_where_somebody_would_pay() {
+        let colours = vec![
+            ramp([0, 0, 31]),
+            ramp([0, 31, 0]),
+            ramp([31, 2, 0]),
+            ramp([31, 0, 0]),
+        ];
+        let sheets: Sheets = HashMap::from([("C".to_string(), Some(sheet_of(&colours)))]);
+        let c = |k: i32| ("C".to_string(), k);
+        let (none, here, weights) = (BTreeSet::new(), HashSet::new(), BTreeMap::new());
+        let poses = BTreeMap::new();
+        let npcs = [walks(1, 0), walks(2, 1), walks(3, 2)];
+        let split = |hidden: &[(usize, Key)]| {
+            let ask = Ask {
+                sheets: &sheets,
+                leaders: &[],
+                cap: 2,
+                route_graphics: &[],
+                hero_graphics: &none,
+                timer_colors: &[],
+                only_here: &here,
+                poses: &poses,
+                weights: &weights,
+                masks: &none,
+                yielding: &none,
+                mixed_apart: false,
+                free_entries: false,
+                hidden,
+            };
+            let split = drawable_npcs(&ask, npcs.to_vec()).unwrap().split;
+            let losses = losses(&ask, &split, &poses).unwrap();
+            (split, losses)
+        };
+        let (_, alone) = split(&[]);
+        let (kept, with) = split(&[(0, c(3))]);
+        assert!(with[&c(2)] + SEEN_PAID < alone[&c(2)], "{with:?} {alone:?}");
+        assert!(!kept.palette_of.contains(&c(3)), "nobody is drawn with it");
+        // Behind everybody nobody lives off it.
+        assert_eq!(split(&[(4, c(3))]).1, alone);
     }
 }

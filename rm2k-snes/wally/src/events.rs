@@ -43,6 +43,9 @@ pub struct Page {
     pub animation: i32,
     pub move_type: i32,
     pub own_route: bool,
+    /// The CharSet it is drawn with in the editor, if a later page hides it
+    /// for good and the rest here is that one's: see `Ask::hidden`.
+    pub hidden: Option<Key>,
     /// Whether it is translucent: the event's transparency starts at 3.
     pub translucent: bool,
     /// The conditions it asks for, by name.
@@ -120,6 +123,8 @@ pub fn events(
                     animation: looks.animation_type.to_i32(),
                     move_type: p.move_type.to_i32(),
                     own_route: !p.move_route.move_commands.is_empty(),
+                    hidden: (looks.id != p.id && !p.character_name.is_empty())
+                        .then(|| (p.character_name.clone(), p.character_index)),
                     translucent: looks.translucent,
                     conditions: conditions(p),
                     commands: p
@@ -482,6 +487,7 @@ mod tests {
             animation: 0,
             move_type: 0,
             own_route: false,
+            hidden: None,
             translucent: false,
             conditions,
             commands: Vec::new(),

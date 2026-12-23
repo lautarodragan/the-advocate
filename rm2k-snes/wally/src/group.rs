@@ -510,6 +510,7 @@ mod tests {
                     animation: 0,
                     move_type: 0,
                     own_route: false,
+                    hidden: None,
                     translucent: false,
                     conditions: Vec::new(),
                     commands,
