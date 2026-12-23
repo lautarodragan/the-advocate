@@ -4323,6 +4323,7 @@ mod tests {
                 center: [at.0.into(), at.1.into()],
                 half: [160, 469],
                 under: None,
+                hole: None,
                 keeps_objects: false,
                 pieces: None,
             },
