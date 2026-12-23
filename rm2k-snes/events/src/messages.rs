@@ -863,8 +863,8 @@ impl Messages {
     ///
     /// **The waits in the middle are dropped here**, without waiting, and
     /// the colour, the speed and the instant text with them, listed as
-    /// dropped: this is the box of a choice's options, an inn, a number or a
-    /// troop page, which the ROM draws plain. A `ShowMessage` goes through
+    /// dropped: this is the box of a choice's options, an inn or a troop
+    /// page, which the ROM draws plain. A `ShowMessage` goes through
     /// [`Messages::add_waiting`].
     pub fn add(&mut self, lines: &[String]) -> Step<usize> {
         let t = escape_tail(lines)?;
@@ -911,10 +911,10 @@ impl Messages {
     /// The same as [`Messages::add`], but the box **keeps its waits** in the
     /// middle —`\.`, `\|`, `\!`—, its colours, its speeds and its instant
     /// text, and the ROM does each one where it is as it types the box: the
-    /// `ShowMessage`'s, which is the only window that does it in RM2k too.
-    /// What is not a `ShowMessage` does not go through here: a choice's or
-    /// a number's box is composed with another opcode watching it, and the
-    /// troops' is drawn by the battle, which does not know how to stop: see
+    /// `ShowMessage`'s, with an `InputNumber` under it or not, which is the
+    /// only window that does it in RM2k too. What is not a `ShowMessage`
+    /// does not go through here: a choice's box is composed with another
+    /// opcode watching it, and the troops' is drawn by the battle, which does not know how to stop: see
     /// [`Messages::of_a_battle`].
     pub fn add_waiting(&mut self, lines: &[String]) -> Step<usize> {
         if self.untyped {

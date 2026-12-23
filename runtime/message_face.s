@@ -1452,7 +1452,8 @@ row:
 ; changes nothing; the window's first fifteen write the face's fifteen, one
 ; a line; one entry holds through the face writing its last colour again;
 ; the fifteen after the face put the map's back, from `cgram_shadow`,
-; tinted as they are on screen; and then nothing. The table is in ROM and
+; tinted as they are on screen, or the big picture's if one is up; and then
+; nothing. The table is in ROM and
 ; not built in RAM because the RAM is what there was not: A Blurred Line's
 ; release cartridge had 12 bytes of far RAM to spare, and a table with its
 ; colours inline is 166.
@@ -1509,7 +1510,28 @@ face_each:
     sta f:MSG_FACE_STEP
     cpy #30
     bcc face_each
-    ; The map's back, from the shadow.
+    ; The map's back, from the shadow; or, under a big picture, the
+    ; picture's as they are on screen, which are where `big_vblank` takes
+    ; them. Until 2026-12-23 they were the map's then too, and stayed on
+    ; every line but the box's own: Ib's toy box, map 92, with Garry
+    ; talking over it.
+    lda #<cgram_shadow
+    sta temp
+    lda #>cgram_shadow
+    sta temp + 1
+    lda #^cgram_shadow
+    sta temp + 2
+    .assert .loword(BIG_PAL) >= BIG_CGRAM * 2, error, "the big picture's palette, seen from entry 0, starts in another bank"
+    lda f:BIG_FLAGS
+    lsr a                       ; BIG_ON
+    bcc from_here
+    lda #<(BIG_PAL - BIG_CGRAM * 2)
+    sta temp
+    lda #>(BIG_PAL - BIG_CGRAM * 2)
+    sta temp + 1
+    lda #^BIG_PAL
+    sta temp + 2
+from_here:
 .ifdef face_palettes_on
     rep #$20
 .a16
@@ -1534,11 +1556,11 @@ map_each:
     inx
     sta f:MSG_FACE_DATA, x
     inx
-    lda cgram_shadow, y
+    lda [temp], y
     sta f:MSG_FACE_DATA, x
     inx
     iny
-    lda cgram_shadow, y
+    lda [temp], y
     sta f:MSG_FACE_DATA, x
     inx
     iny

@@ -284,6 +284,13 @@ fn walked_pages<'c>(
 /// out of every exit of 34 into the rest of the game. A `WeatherEffects`
 /// of any other type stops it.
 ///
+/// **And a map it is stopped on before the screen comes back is not
+/// reached**: a door that erases the screen, jumps, stops it and shows the
+/// screen is how a room keeps its weather to itself. Until 2026-12-23 the
+/// jump counted by itself, and Ib's one rainy room carried the rain out of
+/// its only door into the whole game, where it weighed against two scenes'
+/// Garry: see `loses_more` in Wally.
+///
 /// It can only fail by leaving a map without grains —a branch that does
 /// not jump, a page whose switches nobody knows here—, and there the
 /// overlay is still drawn.
@@ -334,20 +341,37 @@ fn weather_reach(
             let mut here = *map_id;
             let mut blowing = reach.contains(map_id);
             let mut started_here = false;
+            // Whether the page has the screen erased, and the map it landed on
+            // like that, with the weather still on: nobody has seen it there.
+            let mut dark = false;
+            let mut landed = None;
             let mut found = Vec::new();
             for cmd in commands {
                 let p = &cmd.parameters;
                 if cmd.code == TELEPORT && !p.is_empty() {
+                    landed = None;
                     here = p[0];
                     started_here = false;
                     if blowing {
-                        found.push(here);
+                        landed = Some(here);
                     }
+                    if !dark {
+                        found.extend(landed.take());
+                    }
+                } else if cmd.code == ERASE_SCREEN {
+                    dark = true;
+                } else if cmd.code == SHOW_SCREEN {
+                    dark = false;
+                    found.extend(landed.take());
                 } else if cmd.code == WEATHER_EFFECTS && !p.is_empty() {
                     blowing = p[0] == weather;
                     started_here = blowing;
+                    if !blowing {
+                        landed = None;
+                    }
                 }
             }
+            found.extend(landed);
             if started_here {
                 found.push(here);
             }
@@ -1424,6 +1448,41 @@ mod tests {
         let refs: Vec<&GameMap> = maps.iter().collect();
         let reach = sandstorm_reach(&refs, &everything_compiles(&refs), &BTreeMap::new()).unwrap();
         assert_eq!(reach, BTreeSet::from([2, 3, 5]));
+    }
+
+    #[test]
+    fn a_map_the_weather_is_stopped_on_before_the_screen_comes_back_is_not_reached() {
+        // The room 1 rains and stays. Its door to 2 stops the rain behind the
+        // erased screen; the one to 3 shows the screen and stops it then; and
+        // the one to 4, which leaves the screen erased, does not stop it.
+        let door = |to: i32, after: &[Command]| {
+            let mut page = vec![cmd(ERASE_SCREEN, &[0]), cmd(TELEPORT, &[to, 0, 0, 0])];
+            page.extend_from_slice(after);
+            page
+        };
+        let stop = cmd(WEATHER_EFFECTS, &[0, 1]);
+        let show = cmd(SHOW_SCREEN, &[0]);
+        let maps = [
+            map(
+                1,
+                vec![
+                    vec![cmd(WEATHER_EFFECTS, &[WEATHER_RAIN, 2])],
+                    door(2, &[stop.clone(), show.clone()]),
+                    door(3, &[show, stop]),
+                    door(4, &[]),
+                ],
+            ),
+            map(2, vec![vec![cmd(TELEPORT, &[5, 0, 0, 0])]]),
+            map(3, vec![vec![]]),
+            map(4, vec![vec![]]),
+            map(5, vec![vec![]]),
+        ];
+        let refs: Vec<&GameMap> = maps.iter().collect();
+        let scan = everything_compiles(&refs);
+        assert_eq!(
+            rain_reach(&refs, &scan, &BTreeMap::new(), &[]).unwrap(),
+            BTreeSet::from([1, 3, 4])
+        );
     }
 
     #[test]
