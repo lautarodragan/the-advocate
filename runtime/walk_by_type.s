@@ -890,6 +890,9 @@ found:
     rts
 .endproc
 
+.pushseg
+.segment "FAR3"                 ; as `slot_rests`: FAR4 is full
+
 ; The slot a forced route takes when all of them are moving: X, or $FFFF. One
 ; whose page walks by a type and is walking it, the least missed: out of sight
 ; before in sight, and between two steps before in the middle of one. Keeps Y
@@ -1007,4 +1010,5 @@ next:
     ply
     rtl
 .endproc
+.popseg
 .popseg

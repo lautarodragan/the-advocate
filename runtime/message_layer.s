@@ -33,6 +33,12 @@
 ; keeps what it copied: taro left that case out of this first phase
 ; (2026-10-19).
 ;
+; **And a panorama in mode 3 is BG2 as the layer is**, since 2026-12-22, in
+; the cells without letters alone —`LAYER_TILES_ONLY`—: `bg2_place`, in
+; message_beside.s, says where it is, and when it cannot be carried —one
+; that scrolls on its own, or stopped between two cells—. A Blurred Line's
+; farewell to Lashe City was a black band across the sky.
+;
 ; Nor with a face, a choice, the digits of a number, a big picture —which
 ; moves the window's tilemap—: their cells are the window's, as before. Nor
 ; in a cartridge whose boxes type colours, unless its project asks for it
@@ -149,17 +155,8 @@ owing:
     bne off
     lda f:MSG_FACE_DRAW
     bne off
-    ldx map_ofs
-    lda f:map_table + M_VRAM_WINDOW_MAP + 1, x
-    cmp f:MSG_SC
-    bne off                     ; a big picture moved it
-    lda f:screen_x
-    and #7
-    bne off
-    lda scroll_y
-    inc a
-    and #7
-    bne off
+    jsl f:bg2_place             ; `BESIDE_NOW`: the layer's place, if the
+    bcs off                     ; window's cells can carry it
     rep #$20
 .a16
     lda map_current
@@ -240,20 +237,20 @@ not_ahead_16:
     bra not_ahead
 .endproc
 
-; The camera as one word, to tell whether it moved. A16 out.
+; The place `bg2_place` found as one word, to tell whether it moved. A16
+; out.
 layer_camera:
 .a8
     rep #$20
 .a16
-    lda scroll_y
-    inc a
+    lda f:BESIDE_NOW + 2
     xba
-    eor f:screen_x
+    eor f:BESIDE_NOW
     rts
 
 ; The places of line `LAYER_NEXT`: its first text cell's entry, the layer's
 ; tilemap rows under its two rows and under the window's bottom row, and the
-; column under the screen's left edge. A8; keeps nothing.
+; column under the screen's left edge, from `BESIDE_NOW`. A8; keeps nothing.
 .proc layer_place
 .a8
 .i16
@@ -316,8 +313,7 @@ layer_camera:
     clc
     adc f:LAYER_T
     sta f:LAYER_T
-    lda scroll_y
-    inc a
+    lda f:BESIDE_NOW + 2
     lsr a
     lsr a
     lsr a
@@ -339,8 +335,7 @@ layer_camera:
     clc
     adc #WINDOW_ARROW_ROW
     sta f:LAYER_T
-    lda scroll_y
-    inc a
+    lda f:BESIDE_NOW + 2
     lsr a
     lsr a
     lsr a
@@ -348,7 +343,7 @@ layer_camera:
     adc f:LAYER_T
     and #31
     sta f:LAYER_MAPBOT
-    lda f:screen_x
+    lda f:BESIDE_NOW
     lsr a
     lsr a
     lsr a
@@ -395,10 +390,8 @@ free:
 .a8
     lda f:layer_texts, x
     beq done
-    ldx map_ofs
-    lda f:map_table + M_VRAM_WINDOW_MAP + 1, x
-    cmp f:MSG_SC
-    bne done
+    jsl f:bg2_place
+    bcs done
     ; Only if it fits after the line's 1920 bytes: late, the line reads its
     ; rows in a vblank of its own, step 1. A VRAM read with the PPU
     ; drawing gives the console's garbage —tiles of the map where letters
@@ -425,10 +418,9 @@ clean:
     jsl f:layer_read
     rep #$20
 .a16
-    lda scroll_y
-    inc a
+    lda f:BESIDE_NOW + 2
     xba
-    eor f:screen_x
+    eor f:BESIDE_NOW
     sta f:LAYER_PRECAM
     VBLANK_WROTE 16
 done:
@@ -1377,6 +1369,43 @@ cell:
 .a8
     plx
 done:
+    rtl
+.endproc
+
+; Another panorama's tiles are over the ones the window's lines name: the
+; window's own cells of the plane without the frame, whole, before the layer
+; is seen again. From `pano_live`, in a vblank, if `LAYER_USED` says any
+; line has them. A8; keeps X and Y.
+.proc msg_layer_drop
+.a8
+.i16
+    lda #0
+    sta f:LAYER_USED
+    lda #$80
+    sta f:VMAIN
+    lda #$01
+    sta f:DMAP0
+    lda #$18
+    sta f:BBAD0
+    lda f:MSG_CELLS_PTR + 2
+    sta f:A1B0
+    rep #$20
+.a16
+    lda f:MSG_CELLS_PTR
+    clc
+    adc #TEXT_WINDOW_ROWS * TEXT_WINDOW_COLS * 2
+    sta f:A1T0L
+    lda f:MSG_SC
+    and #$00FC
+    xba
+    adc #TEXT_WINDOW_ROWS * TEXT_WINDOW_COLS ; the carry is clear
+    sta f:VMADDL
+    lda #TEXT_WINDOW_ROWS * TEXT_WINDOW_COLS * 2
+    sta f:DAS0L
+    sep #$20
+.a8
+    lda #$01
+    sta f:MDMAEN
     rtl
 .endproc
 

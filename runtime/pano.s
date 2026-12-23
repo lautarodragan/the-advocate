@@ -1559,9 +1559,12 @@ done:
 .a8
 .i16
     cmp #PANO_KEEP_IMAGE
-    beq same
+    beq shown
     cmp f:PANO_IMG
-    beq same
+    bne another
+shown:
+    rtl
+another:
     pha
     rep #$20
 .a16
@@ -1611,6 +1614,12 @@ wrapped:
     bne live
     lda #$80
     sta f:INIDISP               ; what follows writes VRAM by DMA
+.if ::MESSAGE_FRAMES > 0
+    jsl f:beside_drop           ; the cells beside a frame that name its tiles
+    bcc not_carried
+    jsl f:beside_put
+not_carried:
+.endif
     jsl pano_load
     jsl pano_fill
     bra uploaded
@@ -1721,6 +1730,24 @@ apart:
     jsr live_ring
     jsr live_ring_up
 on:
+.if ::MESSAGE_FRAMES > 0
+    sep #$20
+.a8
+    jsl f:beside_drop           ; the cells beside a frame that name its tiles
+    bcc not_carried
+    jsr live_wait
+    jsl f:beside_put
+not_carried:
+.endif
+.ifdef layer_text_on
+    sep #$20
+.a8
+    lda f:LAYER_USED            ; and the ones on the lines of a window
+    beq no_lines                ; without its background: message_layer.s
+    jsr live_wait
+    jsl f:msg_layer_drop
+no_lines:
+.endif
     ; Its colours, the backdrop in mode 1, and the layer back on, in the
     ; same vblank.
     sep #$20

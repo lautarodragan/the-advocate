@@ -39,7 +39,8 @@
 ; RM2k shows between two messages and here closes with them.
 ;
 ; A frame does not cover the whole window, and what it leaves —the place of
-; a portrait, beside it— shows the map and who is on it: `frame_mask`.
+; a portrait, beside it— shows the map and who is on it: `frame_mask`, and
+; message_beside.s for what BG2 draws of it.
 
 ; The offset of each piece's 24-bit pointer in an entry of `window_systems`:
 ; the order of `window_systems_table` in rm2k-snes-mapdata's emission.
@@ -89,6 +90,10 @@ MSG_FRAME:     .res 1
 WINDOW_SHOWN:  .res 1
 ; The objects' mask under a frame, by HDMA: see `frame_mask`.
 FRAME_MASK:    .res FRAME_MASK_BYTES
+; And its lines, from the window's first, which are the ones the window
+; takes BG2 on: see `msg_hdma_build`.
+FRAME_TOP:     .res 1
+FRAME_LINES:   .res 1
 .endif
 .popseg
 .endif
@@ -357,36 +362,14 @@ same:
     rep #$20
 .a16
     and #$00FF
-    pha
     asl a
-    asl a
-    clc
-    adc 1, s                    ; times 5, MESSAGE_FRAME_BYTES
+    asl a                       ; times 4, MESSAGE_FRAME_BYTES
     tax
-    pla
     sep #$20
 .a8
     rts
 .endproc
-.assert MESSAGE_FRAME_BYTES = 5, error, "frame_row multiplies by 5"
-
-; From `msg_hdma_build`, in A: which of the window's bands are the window's,
-; with its background. All, but for the top row of a frame that draws
-; nothing there. A8; keeps X and Y.
-.proc frame_bands
-.a8
-.i16
-    lda f:MSG_PLACE
-    bpl all
-    phx
-    jsr frame_row
-    lda f:message_frames + 4, x
-    plx
-    rtl
-all:
-    lda #WINDOW_BANDS_ALL
-    rtl
-.endproc
+.assert MESSAGE_FRAME_BYTES = 4, error, "frame_row multiplies by 4"
 
 ; Where the face is on the screen's columns, first or last, and on the
 ; window's lines: its cells, whose text area starts at the ninth pixel.
@@ -466,8 +449,10 @@ alone:
     pha
     lda f:message_frames + 3, x
 both:
+    sta f:FRAME_LINES
     pha                         ; how many: 1,s; from which: 2,s; the window's: 3,s
     lda 2, s
+    sta f:FRAME_TOP
     clc
     adc 3, s
     sta 3, s

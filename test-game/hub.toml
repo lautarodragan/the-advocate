@@ -689,6 +689,10 @@ to = [820, 10, 7, 1]
 [[guide.map]]
 label = "Playground"
 to = [800, 5, 8, 3]
+# In front of the sitter; the critic is two cells to the right.
+[[guide.map]]
+label = "Easel"
+to = [825, 14, 12, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

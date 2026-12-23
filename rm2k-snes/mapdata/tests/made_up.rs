@@ -391,7 +391,7 @@ fn a_second_system_s_window_takes_the_largest_frame_s_tile_numbers() {
     );
     assert!(text.contains("MESSAGE_FRAMES = 1\n"));
     assert!(
-        text.contains("message_frames:\n    .byte $00,$00,$00,$00,$00,$40,$FC,$12,$3B,$3E\n"),
+        text.contains("message_frames:\n    .byte $00,$00,$00,$00,$40,$FC,$12,$3B\n"),
         "a System's entry, and the frame's"
     );
     assert!(text.contains("    .word .loword(window_bar_bare_1)\n    .byte ^window_bar_bare_1\n"));

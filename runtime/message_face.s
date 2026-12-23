@@ -280,6 +280,9 @@ store:
     ldy #0                      ; FACE_CLEAR_BUF
     lda f:MSG_FACE_SHOWN
     jsr face_cells_fill
+.if ::MESSAGE_FRAMES > 0
+    jsl f:beside_under_face
+.endif
 no_clear:
     ; ...and the side that is, always: a map's window stamped again between
     ; now and the vblank says no face is up, and the cells are written then.
@@ -1107,6 +1110,9 @@ done:
     ldy #0                      ; FACE_CLEAR_BUF
     lda f:MSG_FACE_SHOWN
     jsr face_cells_fill
+.if ::MESSAGE_FRAMES > 0
+    jsl f:beside_under_face
+.endif
     ply
     plx
 done:

@@ -131,6 +131,10 @@ with_plane:
 .a8
     lda #0
     sta f:MSG_FACE_SHOWN
+.if ::MESSAGE_FRAMES > 0
+    jsl f:beside_none           ; nor the map's beside a frame: message_beside.s
+    lda #0
+.endif
 .ifdef layer_text_on
     sta f:LAYER_USED            ; nor the layer above: see message_layer.s
     sta f:LAYER_STEP            ; and no line waits for it: the WRAM does not
@@ -415,6 +419,9 @@ msg_start_at = msg_start::at_pointer
 .proc message_tick
 .a8
 .i16
+.if ::MESSAGE_FRAMES > 0
+    jsl f:beside_tick           ; the cells beside a frame: message_beside.s
+.endif
     jsl f:msg_pace_tick         ; the box's pace: see message_pace.s
     lda msg_state
     cmp #1

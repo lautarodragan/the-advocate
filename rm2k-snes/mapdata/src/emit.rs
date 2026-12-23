@@ -1405,11 +1405,9 @@ fn window_systems_table(out: &mut Inc, systems: usize, show_window: bool) {
 
 /// How many of the windows are frames a game draws around its messages with
 /// pictures —`MESSAGE_FRAMES`—, and with any, what each window covers,
-/// `message_frames`: five bytes per window in `window_systems`' order, the
+/// `message_frames`: four bytes per window in `window_systems`' order, the
 /// Systems' at zero, which the runtime does not read. Its first column and
-/// its last, its first line, how many, and which of the window's six bands
-/// take BG2 from the map: all of them but the frame's top row when nothing
-/// of the frame is drawn on it. And which faces are blank. See
+/// its last, its first line and how many. And which faces are blank. See
 /// `runtime/window_system.s`.
 fn message_frames(out: &mut Inc, r: &Emit) {
     let frames = r.window_systems.iter().filter(|s| s.frame.is_some());
@@ -1421,8 +1419,7 @@ fn message_frames(out: &mut Inc, r: &Emit) {
     let mut table = vec![0u8; MESSAGE_FRAME_BYTES];
     for s in &r.window_systems {
         table.extend(s.frame.map_or([0; MESSAGE_FRAME_BYTES], |f| {
-            let top_row = u8::from(f.top < 8);
-            [f.left, f.right, f.top, f.rows, 0b11_1110 | top_row]
+            [f.left, f.right, f.top, f.rows]
         }));
     }
     out.constant("MESSAGE_FRAME_BYTES", MESSAGE_FRAME_BYTES);
@@ -1435,7 +1432,7 @@ fn message_frames(out: &mut Inc, r: &Emit) {
 }
 
 /// What a window takes in `message_frames`.
-const MESSAGE_FRAME_BYTES: usize = 5;
+const MESSAGE_FRAME_BYTES: usize = 4;
 
 /// The starting System's window and those of the Systems the cartridge
 /// switches to, all with the same tile numbers: the text area starts where
