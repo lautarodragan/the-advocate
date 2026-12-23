@@ -282,15 +282,7 @@ other:
     sta route_ev + 18, x
     bra next
 no_moved:
-    phx
-    jsr ev_route_frame
-    plx
-    phx
-    jsr animate_ev_route
-    plx
-    phx
-    jsr refresh_npc
-    plx
+    jsr slot_frame
 next:
     rep #$20
 .a16
@@ -307,6 +299,26 @@ next:
     sta walker
     lda #HERO_LAYER_INDEX
     sta walker_layer
+    rts
+.endproc
+
+; Everything slot X does in one frame: its route, its walk cycle and its row.
+; One at rest does nothing: see `slot_rests`. Keeps X.
+.proc slot_frame
+.a8
+.i16
+    jsl f:slot_rests
+    bcs ready
+    phx
+    jsr ev_route_frame
+    plx
+    phx
+    jsr animate_ev_route
+    plx
+    phx
+    jsr refresh_npc
+    plx
+ready:
     rts
 .endproc
 

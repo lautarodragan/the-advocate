@@ -1357,15 +1357,7 @@ give_step:
     tax
     sep #$20
 .a8
-    phx
-    jsr ev_route_frame
-    plx
-    phx
-    jsr animate_ev_route
-    plx
-    phx
-    jsr refresh_npc
-    plx
+    jsr slot_frame
     lda route_ev + 18, x
     ora #$40                    ; it already took its step: `move_events` skips it
     sta route_ev + 18, x
