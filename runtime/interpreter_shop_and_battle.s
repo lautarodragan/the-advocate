@@ -331,6 +331,7 @@ in_battle:
     ; here: the screen appears from the battle's black, without going through
     ; the map, as in RM2k.
     jsl f:game_over_if_lost
+    jsl f:battle_count
     ldx map_current             ; and the map's audio goes back to the SPC700
     lda f:BAT_LENGTH + BA_SONG_PREV
     jsl f:battle_audio_load     ; around its song, if it is the battle's

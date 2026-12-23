@@ -27,6 +27,15 @@ far_actor_gfx:   .res ACTORS_N
 far_act_states:  .res ACTORS_N * 8
 ; And the party's steps, easyrpg's `steps`: see `state_step`.
 far_party_steps: .res 4
+; And how many battles there were, and how they ended: a word each, in the
+; order of `ControlVariables::Other`, from the 4. After the steps because they
+; are cleared and saved with them.
+far_battles:     .res 2
+far_wins:        .res 2
+far_defeats:     .res 2
+far_escapes:     .res 2
+; And of saves, its 3.
+far_saves:       .res 2
 far_skill:       .res SKILL_BYTES
 far_exp:         .res EXP_K * 4
 far_page:        .res 16 + TROOP_PAGE_MAX

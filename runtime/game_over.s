@@ -94,6 +94,72 @@ SCREEN_MAP = $7C00
     rtl
 .endproc
 
+; `ControlVars` with a count, A from `OTHER_SAVES` up: the operand, in
+; `temp + 2`. Clobbers X.
+.proc var_count
+.a8
+.i16
+    sec
+    sbc #OTHER_SAVES
+    bne battles
+    lda #OTHER_SAVES_AT
+battles:
+    dec a
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    tax
+    lda f:FAR_LENGTH + .loword(far_battles), x
+    sta temp + 2
+    sep #$20
+.a8
+    rtl
+.endproc
+; `far_saves` as if it were one more, after the escapes.
+OTHER_SAVES_AT = (far_saves - far_battles) / 2 + 1
+
+; One battle more, and one more that ended as it did, as `Scene_Battle::
+; EndBattle` counts them: a `TerminateBattle` is no victory, defeat nor escape.
+; Clobbers A and X.
+.proc battle_count
+.a8
+.i16
+    phb
+    lda #^FAR_LENGTH
+    pha
+    plb
+    rep #$20
+.a16
+    inc .loword(far_battles)
+    lda BA_RESULT
+    and #$00FF
+    asl a
+    tax
+    sep #$20
+.a8
+    jmp (by_result, x)
+by_result:
+    .word .loword(won), .loword(escaped), .loword(lost), .loword(ready)
+won:
+    ldx #far_wins - far_battles
+    bra add
+escaped:
+    ldx #far_escapes - far_battles
+    bra add
+lost:
+    ldx #far_defeats - far_battles
+add:
+    rep #$20
+.a16
+    inc .loword(far_battles), x
+    sep #$20
+.a8
+ready:
+    plb
+    rtl
+.endproc
+
 ; `battle_start`, with the battle already faded to black: if it was lost and
 ; the defeat destination is `BATTLE_LOSE`, it does not return. Otherwise it
 ; carries on as usual.

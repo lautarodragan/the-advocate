@@ -5,5 +5,10 @@
   {"id": 2641, "name": "Satchel's lantern"},
   {"id": 2642, "name": "Satchel's flower"},
   {"id": 2643, "name": "Satchel's step"},
-  {"id": 2644, "name": "Satchel's key"}
+  {"id": 2644, "name": "Satchel's key"},
+  {"id": 2680, "name": "Battles at first"},
+  {"id": 2681, "name": "Battles"},
+  {"id": 2682, "name": "Victories"},
+  {"id": 2683, "name": "Defeats"},
+  {"id": 2684, "name": "Escapes"}
 ]

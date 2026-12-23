@@ -60,7 +60,8 @@ act_st_ptr:   .res 2            ; `act_st_cure`: where in `st_lists`,
 act_st_cured: .res 1            ; and whether it removed any
 .popseg
 
-; Nobody holds anything, and the party has not taken a step: a new game.
+; Nobody holds anything, and the party has not taken a step nor fought: a new
+; game. One stretch, the conditions, the steps and the counts.
 ; From `boot`, next to `hp_initial_set`.
 .proc party_states_clear
 .a8
@@ -76,10 +77,8 @@ loop:
     stz .loword(far_act_states), x
     inx
     inx
-    cpx #ACTORS_N * ACT_ST_BYTES
+    cpx #far_skill - far_act_states
     bcc loop
-    stz .loword(far_party_steps)
-    stz .loword(far_party_steps) + 2
     sep #$20
 .a8
     plb

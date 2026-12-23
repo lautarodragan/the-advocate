@@ -192,8 +192,9 @@ const ENEMY_STAT_AGILITY: i64 = 7;
 /// `COND_BATTLE_TARGET` can name.
 const BATTLE_ENEMIES_MAX: i64 = rm2k_snes_battle::db::ENEMIES_MAX as i64;
 const OTHER_GOLD: i64 = 0;
-const OTHER_TIMER: i64 = 1;
-const OTHER_PARTY_SIZE: i64 = 2;
+// From 3 to 7 how many saves, battles, victories, defeats and escapes. 8, where
+// the song is, and 9, RM2k 2003's second timer, are not there.
+const OTHER_ESCAPES: i64 = 7;
 const CHARACTER_MAP: i64 = 0;
 const CHARACTER_X: i64 = 1;
 const CHARACTER_Y: i64 = 2;
@@ -7711,7 +7712,7 @@ fn command(
                     return cannot();
                 }
             } else if operand_kind == VAR_OTHER {
-                if !matches!(a, OTHER_GOLD | OTHER_TIMER | OTHER_PARTY_SIZE) {
+                if !(OTHER_GOLD..=OTHER_ESCAPES).contains(&a) {
                     return cannot();
                 }
                 b = 0;
@@ -9251,6 +9252,25 @@ mod tests {
 
     /// A flash longer than the byte the console counts it in fades out in
     /// 255 frames, noted as a loss; the page's wait keeps the whole time.
+    /// How many saves, battles, victories, defeats and escapes there were. What
+    /// follows them, the song's place and RM2k 2003's second timer, are not in
+    /// the ROM.
+    #[test]
+    fn a_variable_takes_the_counts_of_battles_and_saves() {
+        let game = Game::default();
+        let other = |which| {
+            let command = cmd(CONTROL_VARS, &[0, 48, 48, 0, 7, which, 0], "");
+            compile_with(&game, &[command]).unwrap()
+        };
+        for which in 3..=7 {
+            assert_eq!(
+                other(which.into()),
+                Some(vec![OP_VAR, 5, 0, 0x80, 7, which, 0, 0, 0, OP_DONE])
+            );
+        }
+        assert_eq!((other(8), other(9)), (None, None));
+    }
+
     /// The whole screen's: five seconds of yellow, after Aysha's spell on
     /// Vampires Dawn's map 140.
     #[test]
@@ -12407,15 +12427,13 @@ mod tests {
     #[test]
     fn control_vars_from_the_partys_size() {
         // "Other" 2, `GetActors().size()`: Vampires Dawn's summons ask it
-        // before calling one. The saves, the battles and the rest of
-        // "other" the ROM does not count.
+        // before calling one.
         let game = Game::default();
         let one = |c: Command| compile_with(&game, &[c]).unwrap();
         assert_eq!(
             one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 7, 2, 0], "")),
             Some(vec![OP_VAR, 5, 0, 0x80, 7, 2, 0, 0, 0, OP_DONE])
         );
-        assert_eq!(one(cmd(CONTROL_VARS, &[0, 48, 48, 0, 7, 3, 0], "")), None);
     }
 
     #[test]
