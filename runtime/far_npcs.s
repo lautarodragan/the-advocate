@@ -258,6 +258,11 @@ big:
 .a16
     ply
     plx
+    sep #$20
+.a8
+    stz route_ev + 19, x        ; and its row is not known: `slot_rests` trusts
+    rep #$20                    ; the $FF of an owner with none
+.a16
     pla
     plp
     rtl
@@ -1022,4 +1027,151 @@ none:
     rtl
 .endproc
 .assert .loword(npc_buf) + (NPC_MAX + 8) * NPC_STRIDE < $2100, error, "event_npc_far reads up to eight rows past the table: they must not reach the PPU's registers"
+.popseg
+
+; --- the slot at rest --------------------------------------------------------
+
+.pushseg
+.segment "FAR4"
+
+; Whether slot X has nothing to do on this tick: the carry. Its route ended,
+; no step, jump or wait is left, its walk cycle has settled, and its row
+; already shows the pose `refresh_npc` would write. `slot_frame` skips it then.
+;
+; **It is asked on every tick and remembered nowhere.** A mark on the slot
+; would have to be taken off by everyone who touches a character at rest —a
+; new route, a page, the turn toward the hero, the poses a battle took—, and
+; the one forgotten would leave it drawn as it was. Comparing, what any of
+; them wrote differs, and the slot does its work until it does not. Where it
+; stands is the exception, and is not compared: only `plant_event` moves
+; someone at rest, and it says so in +6, which the next frame's work clears.
+;
+; Nor is the slot freed: it is where the speed, the frequency and the flags
+; the route left live, which RM2k keeps, and `reclaim_slot` already gives it
+; to who asks when none is left. Until 2026-12-23 it did all the work of one
+; that moves for as long as the map lasted: The Longing Ribbon's map 7 closes
+; its gates with eleven routes, and they were a fifth of the frame.
+;
+; Keeps X; A, Y and `temp` are lost.
+.proc slot_rests
+.a8
+.i16
+    lda route_ev + 5, x
+    cmp route_ev + 4, x
+    bcc works                   ; commands left
+    lda route_ev + 6, x         ; the step's last frame, for the walk cycle
+    ora route_ev + 7, x
+    ora route_ev + 9, x
+    ora route_ev + 13, x
+    bne works
+    lda route_ev + 18, x
+    bit #$B0                    ; it turns or steps in place, or was reloaded
+    bne works                   ; this frame
+    lsr a
+    bcc forced
+    lsr a
+    bcs works                   ; its page's, which repeats
+    bra cycle
+forced:
+    lda route_ev + 27, x
+    bne works                   ; its page's to go back to
+    lda route_ev + 12, x
+    and #ROUTE_EV_REPEATS
+    bne works
+cycle:
+    ; What `animate_ev_route` leaves when it has nothing more to change.
+    lda route_ev + 12, x
+    bit #ROUTE_FIXED_GRAPHIC
+    bne settled
+    and #$02
+    beq by_count
+    lda route_ev + 10, x        ; stopped: the middle column, from its start
+    dec a
+    ora route_ev + 11, x
+    beq settled
+works:
+    clc
+    rtl
+by_count:
+    lda route_ev + 10, x
+    lsr a
+    bcc works                   ; on its way to the middle column
+    lda route_ev + 17, x
+    rep #$20
+.a16
+    and #$00FF
+    tay
+    sep #$20
+.a8
+    lda route_ev + 11, x
+    inc a
+    cmp anim_idle - 1, y
+    bcc works                   ; and the count, to its limit: the next step's
+    lda route_ev + 11, x        ; first change of column hangs from it
+    cmp anim_continues - 1, y
+    bcs works
+settled:
+    lda route_ev + 0, x
+    cmp f:TURN_EV
+    beq works                   ; it faces the hero
+    ; Its row, as `slot_npc` remembers it: here and not there because twelve
+    ; of these are asked on every tick.
+    lda route_ev + 19, x
+    beq seek
+    cmp #$FF
+    beq rests                   ; no graphic: looked for once, and not there
+    dec a
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    asl a
+    asl a
+    asl a                       ; times NPC_STRIDE
+    tay
+    sep #$20
+.a8
+    lda npc_buf + 8, y          ; it is in the table: `slot_npc` left it there,
+    cmp route_ev + 0, x         ; and the table does not shrink on a map
+    beq has_row
+seek:
+    jsl f:slot_npc + FAST
+    cpy #$FFFF
+    bne has_row
+    lda #$FF                    ; the rows are the map's: it will not have one
+    sta route_ev + 19, x
+    bra rests
+has_row:
+    ; The pose, as `refresh_npc` works it out. A still row outside a cache
+    ; does not follow the route at all: see `still_turn`.
+    lda npc_buf + 9, y
+    cmp #NPC_STILL
+    bne pose
+    lda f:SHARE_N
+    bpl rests
+pose:
+    lda route_ev + 8, x
+    cmp #ROUTE_EV_NO_FACE
+    bne has_dir
+    lda npc_buf + 10, y
+has_dir:
+    sta temp
+    asl a
+    adc temp                    ; the carry is clear: a direction is 0 to 3
+    sta temp
+    lda route_ev + 10, x
+    cmp #$03
+    bne column
+    lda #$01
+column:
+    clc
+    adc temp
+    cmp npc_buf + 12, y
+    beq rests
+    clc                         ; another, or owed: `POSE_OWED`, a full queue
+    rtl
+rests:
+    sec
+    rtl
+.endproc
 .popseg
