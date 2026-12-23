@@ -124,6 +124,7 @@ done_16:
     stz flash_level
     lda #6
     sta flash_remain
+    stz flash_remain + 1
     rts
 .endproc
 

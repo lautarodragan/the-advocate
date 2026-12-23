@@ -3,8 +3,8 @@
 ; --- the screen flash ---------------------------------------------------------
 ; One frame of the screen flash: easyrpg's `Flash::Update`, with the integer
 ; count that follows. The level is on a
-; 256 scale and drops by `level / frames_left` each frame, with the hardware
-; divider; on the last frame it falls to zero.
+; 256 scale and drops by `level / frames_left` each frame —`flash_fall`—; on
+; the last frame it falls to zero.
 ;
 ; RM2k draws the flash as a rectangle of the color with alpha on top of the
 ; composited screen. Here it is a CGRAM transform, like the tint: each channel
@@ -42,33 +42,9 @@
 has:
     sep #$20
 .a8
-    lda flash_remain
+    jsl f:flash_fall
     beq off
-    rep #$20
-.a16
-    lda flash_level
-    sta WRDIVL                  ; the dividend, 16 bits
-    sep #$20
-.a8
     lda flash_remain
-    sta WRDIVB                  ; starts it: the quotient takes sixteen cycles
-    dec flash_remain            ; six cycles, and the nops still needed
-    nop
-    nop
-    nop
-    nop
-    nop
-    nop
-    rep #$20
-.a16
-    lda flash_level
-    sec
-    sbc RDDIVL
-    sta flash_level
-    sep #$20
-.a8
-    lda flash_remain
-    beq off
     and #$01
     beq phase_pair
     jsr flash_tables
@@ -94,11 +70,14 @@ off:
     stz flash_level
     stz flash_level + 1
     stz flash_remain
+    stz flash_remain + 1
     lda #1
     sta tint_ready
     rts
 .endproc
 
+; The colour, the level and the frames, a byte, as an animation's flashes have
+; them: `op_flash_screen` adds the high byte.
 .proc flash_from_code
 .a8
 .i16
@@ -117,6 +96,7 @@ off:
     iny
     lda [code_ptr], y           ; frames
     sta flash_remain
+    stz flash_remain + 1
     iny
     rts
 .endproc

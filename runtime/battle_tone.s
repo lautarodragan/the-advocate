@@ -51,10 +51,56 @@ ba_tone_tint:  .res 1                 ; the tint changed: its tables are stale
     rep #$20
 .a16
     stz flash_level
+    stz flash_remain
     sep #$20
 .a8
-    stz flash_remain
     rts
+.endproc
+
+; One frame less of the flash that is on: `Flash::Update`, the level down by
+; `level / frames_left`, with the hardware divider. Its divisor is a byte, so
+; with more than 255 frames left both terms are halved until it fits; what the
+; halving rounds is made up for, since each frame divides again what is left.
+; Returns Z=1 if it is over, with the level as it is. Any data bank;
+; clobbers A and X.
+.proc flash_fall
+.a8
+.i16
+    rep #$20
+.a16
+    ldx flash_level
+    lda flash_remain
+    beq over
+halve:
+    cmp #$0100
+    bcc fits
+    lsr a
+    pha
+    txa
+    lsr a
+    tax
+    pla
+    bra halve
+fits:
+    pha
+    txa
+    sta f:WRDIVL                ; the dividend, 16 bits
+    pla
+    sep #$20
+.a8
+    sta f:WRDIVB                ; starts it: the quotient takes sixteen cycles
+    rep #$20
+.a16
+    dec flash_remain            ; which these four instructions outlast
+    lda flash_level
+    sec
+    sbc f:RDDIVL
+    sta flash_level
+    lda flash_remain
+over:
+    sep #$20                    ; which leaves Z
+.a8
+    rtl
 .endproc
 
 ; With the screen off, the scene and the windows uploaded and the turn 0 pages
@@ -170,39 +216,14 @@ no_tint:
     beq maybe                   ; `sep` does not touch Z
     lda #1
     sta temp + 3
-    lda flash_remain
-    beq off
-    rep #$20
-.a16
-    lda flash_level
-    sta f:WRDIVL                ; the dividend, 16 bits
-    sep #$20
-.a8
-    lda flash_remain
-    sta f:WRDIVB                ; starts it: the quotient takes sixteen cycles
-    dec flash_remain
-    nop
-    nop
-    nop
-    nop
-    nop
-    rep #$20
-.a16
-    lda flash_level
-    sec
-    sbc f:RDDIVL
-    sta flash_level
-    sep #$20
-.a8
-    lda flash_remain
+    jsl f:flash_fall
     bne maybe
-off:
     rep #$20
 .a16
     stz flash_level
+    stz flash_remain
     sep #$20
 .a8
-    stz flash_remain
 maybe:
     lda temp + 3
     beq ready

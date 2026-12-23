@@ -39,6 +39,9 @@ with_frames:
 ; it.
 .proc op_flash_screen
     jsr flash_from_code
+    lda [code_ptr], y           ; the frames' high byte
+    sta flash_remain + 1
+    iny
     jmp run_code::other
 
 .endproc

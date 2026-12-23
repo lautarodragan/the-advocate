@@ -8213,29 +8213,25 @@ fn command(
         }
         FLASH_SCREEN => {
             // `CommandFlashScreen`, in its RM2k form: color, power, tenths and
-            // whether it waits. The game's 62 are of that form, and none lasts
-            // more than twenty tenths: the frames byte is enough, and the ROM
-            // divides the level by what is left with the hardware's eight-bit
-            // divider.
+            // whether it waits.
             //
             // OP_FLASH_SCREEN: r, g, b, power (a byte each, 0..31) and frames
-            // (byte): `FlashOnce`, the whole-screen flash. The math is
-            // `flash_tick` in runtime/screen_flash.s.
+            // (a word): `FlashOnce`, the whole-screen flash. The math is
+            // `flash_tick` in runtime/screen_flash.s. Until 2026-12-23 the
+            // frames were a byte, and a longer flash left its page out: on
+            // Vampires Dawn's map 140, the scene its story goes on with.
             if n < 6 || p[..4].iter().any(|&v| !(0..=31).contains(&v)) {
                 return cannot();
             }
             let frames = q(4) * FRAMES_PER_TENTH;
-            if frames > 0xFF {
-                return cannot();
-            }
             let mut out = vec![
                 OP_FLASH_SCREEN,
                 p[0] as u8,
                 p[1] as u8,
                 p[2] as u8,
                 p[3] as u8,
-                byte(frames)?,
             ];
+            out.extend(word(frames)?);
             if frames != 0 && q(5) != 0 {
                 out.push(OP_DELAY);
                 out.extend(word(frames)?);
@@ -9255,6 +9251,21 @@ mod tests {
 
     /// A flash longer than the byte the console counts it in fades out in
     /// 255 frames, noted as a loss; the page's wait keeps the whole time.
+    /// The whole screen's: five seconds of yellow, after Aysha's spell on
+    /// Vampires Dawn's map 140.
+    #[test]
+    fn a_screen_flash_may_last_more_than_255_frames() {
+        let game = Game::default();
+        let flash = cmd(FLASH_SCREEN, &[31, 31, 0, 31, 50, 1], "");
+        let (out, losses) = losses_on_a_map(&game, &[flash]);
+        let [low, high] = 300u16.to_le_bytes();
+        assert_eq!(
+            out.unwrap()[..10],
+            [OP_FLASH_SCREEN, 31, 31, 0, 31, low, high, OP_DELAY, low, high]
+        );
+        assert!(losses.is_empty());
+    }
+
     #[test]
     fn a_flash_past_255_frames_is_shortened_and_its_wait_is_not() {
         let game = Game::default();

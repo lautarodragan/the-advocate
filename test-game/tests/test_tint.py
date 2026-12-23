@@ -7,6 +7,8 @@ arithmetic can overflow. And the lightning, a white flash of the whole
 screen for four tenths, waited for: the screen is not the map during it
 and is the map again after.
 
+And the same flash over five seconds, which is more frames than a byte counts.
+
 The cases `tint-black`, `tint-grey`, `tint-bright` and `lightning`, from the
 tester's "Commands", go to the workshop, map 24, wait half a second and
 then tint or flash. They came from A Blurred Line's suite, in the ports, on
@@ -38,6 +40,29 @@ def test_the_lightning_whitens_the_screen_and_goes(core):
     until_tick(sess, 40)
     assert not same(sess.image(), before), "no flash on the screen"
     golden("lightning", sess.image(), core)
+    sess.until("the page over", sess.has_control, 300)
+    sess.run(5)
+    assert same(sess.image(), before), "after the flash the screen is not the map"
+
+
+def test_a_flash_of_more_than_255_frames_fades_evenly(core):
+    """Case `lightning-long`: the same flash over five seconds, 300 frames.
+    RM2k's level drops in a straight line, 31 to 0 over them; the ROM divides
+    it with a byte, so past 255 it halves what it divides, and drops the
+    remainder, which leaves it a quarter of a step over the line. Until
+    2026-12-23 a flash this long left its page out, and Vampires Dawn's story
+    stopped at one, on its map 140."""
+    sess = arrived(core, "lightning-long")
+    before = sess.image()
+    levels = []
+    sess.until("the flash", lambda: sess.word("flash_level"), 60)
+    while sess.word("flash_level"):
+        levels.append((sess.word("flash_remain"), sess.word("flash_level")))
+        sess.advance(draw=False)
+    assert levels[0][0] in (299, 300), "the flash starts at %s" % (levels[0],)
+    far = [(left, level) for left, level in levels
+           if abs(level - 31 * 256 * left / 300) > 128]
+    assert not far, "off the line by more than half a step: %s" % far[:5]
     sess.until("the page over", sess.has_control, 300)
     sess.run(5)
     assert same(sess.image(), before), "after the flash the screen is not the map"
