@@ -104,7 +104,9 @@ again, where they are sent back to where they were shown; and the mosaic,
 where two dozen tiles turn into planks and then into stones. And the
 kaleidoscope, 66x66 with no two cells alike, which no console map holds and
 the converter leaves out, saying so. And the album, which carries more than
-255 big pictures. And a common event that shows a box with escapes the console
+255 big pictures. And the easel, the
+mural behind a strip of grass, where a sitter speaks in the puppet theatre's
+frame and a critic with nothing around his words. And a common event that shows a box with escapes the console
 cannot show, which it drops and the build lists, one that changes the
 map's ChipSet, which it drops too, and one with letters outside ASCII,
 which it draws or shows plain. And a case that puts six small pictures
@@ -569,6 +571,11 @@ cannot be done or would take absurdly long, which it says on that line.
                         with the frame down, and the frame again; a frame
                         over its fill at the middle; one over a big picture;
                         and a box too small to be one, which stays a picture
+    test_panorama_behind_messages.py
+                        the easel's messages over a painting that is BG2:
+                        the painting beside a frame, beside a face and
+                        beside the letters of one without its window, and
+                        swapped with the box up; and what the copy costs
     test_message_portraits.py
                         a speaker's portrait beside those messages: a picture
                         in the footlights, and the message's face in the full

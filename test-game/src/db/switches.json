@@ -54,5 +54,6 @@
   {"id": 2930, "name": "Wicket is open"},
   {"id": 3060, "name": "Pen is wet"},
   {"id": 3061, "name": "Pen is timed"},
-  {"id": 3100, "name": "Chart moves"}
+  {"id": 3100, "name": "Chart moves"},
+  {"id": 3160, "name": "Painted door opens"}
 ]

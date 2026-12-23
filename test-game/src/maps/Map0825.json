@@ -1,0 +1,79 @@
+{
+  "chipset_id": 1,
+  "width": 28,
+  "height": 20,
+  "parallax_flag": true,
+  "parallax_name": "Mural",
+  "events": [
+    {
+      "id": 1,
+      "name": "Sitter",
+      "x": 14,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 2,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "CallEvent", "parameters": [0, 570, 0]},
+            {"code": "ShowMessage", "string": ""},
+            {"code": "ShowMessage_2", "string": "The sitter holds still."},
+            {"code": "ChangeFaceGraphic", "string": "Actor1", "parameters": [0, 0, 0]},
+            {"code": "ShowMessage", "string": ""},
+            {"code": "ShowMessage_2", "string": "Is that my good side?"},
+            {"code": "ChangeFaceGraphic", "string": "Blank", "parameters": [0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 3160, 3160, 0]},
+            {"code": "ShowMessage", "string": ""},
+            {"code": "ShowMessage_2", "string": "The door behind opens."},
+            {"code": "CallEvent", "parameters": [0, 571, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Critic",
+      "x": 16,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 7,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "MessageOptions", "parameters": [1, 2, 0, 0]},
+            {"code": "ShowMessage", "string": "Nothing around it."},
+            {"code": "ControlSwitches", "parameters": [0, 3160, 3160, 0]},
+            {"code": "ShowMessage", "string": "The door opens"},
+            {"code": "ShowMessage_2", "string": "on its own."},
+            {"code": "MessageOptions", "parameters": [0, 2, 1, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Stagehand",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 3160},
+          "trigger": "parallel",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [15]},
+            {"code": "ChangePBG", "string": "Postern", "parameters": [0, 0, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 3160, 3160, 1]}
+          ]
+        }
+      ]
+    }
+  ]
+}
