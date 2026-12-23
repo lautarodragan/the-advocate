@@ -429,7 +429,10 @@ no_finished:
     jsl f:shadow_hdma           ; and a shadow's window: see shadow.s
 .endif
 .ifdef SCREEN_HOLES
-    jsl f:hole_hdma             ; and a hole in the black: screen_hole.s
+    ldx HOLE_NUM                ; and a hole in the black: screen_hole.s.
+    beq :+                      ; Asked here, and not in the routine: these
+    jsl f:hole_hdma             ; are the vblank's last cycles, and a window
+:                               ; that opens may miss them —`hdma_on`—
 .endif
     jsl f:hdma_on               ; if the vblank has room left for it
     bra on
@@ -466,7 +469,10 @@ no_window:
     jsl f:shadow_hdma           ; and a shadow's window: see shadow.s
 .endif
 .ifdef SCREEN_HOLES
-    jsl f:hole_hdma             ; and a hole in the black: screen_hole.s
+    ldx HOLE_NUM                ; and a hole in the black: screen_hole.s.
+    beq :+                      ; Asked here, and not in the routine: these
+    jsl f:hole_hdma             ; are the vblank's last cycles, and a window
+:                               ; that opens may miss them —`hdma_on`—
 .endif
     sta HDMAEN
     ; Without HDMA the object mask stays as the last line left it, which is

@@ -39,10 +39,11 @@
 BE_HOLE = BE_M7_TILES           ; long: its lines, `hole_table`'s
 
 .pushseg
+.segment "BSS"                  ; the vblank asks for both on every frame,
+HOLE_NUM:  .res 1               ; in one word: its picture number, 0 for none
+HOLE_LIT:  .res 1               ; and whether the last one left its channels on
 .segment "FARBSS"
-HOLE_NUM:  .res 1               ; its picture number, 0 for none
 HOLE_AT:   .res 3               ; long: its lines
-HOLE_LIT:  .res 1               ; the last vblank left its channels on
 .popseg
 
 .pushseg
@@ -136,11 +137,9 @@ no:
 ; **Only if the vblank before left the channels on**: without them the math
 ; window is nothing, and the whole screen would be black. So a hole starts
 ; a frame after its picture, and the frame a vblank ran out of room it stays
-; as it was. A8.
+; as it was: `HOLE_LIT`, which the caller asks. A8.
 .proc hole_blend
 .a8
-    lda f:HOLE_LIT
-    beq none
     jsr hole_seen
     bcc none
     lda #$70                    ; CGWSEL: black outside, and nothing mixes
@@ -154,7 +153,8 @@ none:
 
 ; From `flush_video`, after `shadow_hdma` and before HDMAEN is written:
 ; channel 7 to window 2's edges, from the cartridge, and its bit added to A
-; if a hole is seen. A8, keeps X and Y.
+; if a hole is seen. Called only with one up, or one that the last vblank
+; left on. A8, keeps X and Y.
 .proc hole_hdma
 .a8
 .i16

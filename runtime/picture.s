@@ -204,6 +204,8 @@ PIC_HALF = 25
 .i16
 .ifdef SCREEN_HOLES
     ; A hole in the black has it before all: see screen_hole.s.
+    lda HOLE_LIT
+    beq no_hole
     jsl f:hole_blend
     bcc no_hole
     rts
