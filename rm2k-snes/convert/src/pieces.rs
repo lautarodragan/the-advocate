@@ -345,6 +345,7 @@ pub fn decide(
             center: [pictures::RM_WIDTH / 2, pictures::RM_HEIGHT / 2],
             half: [pictures::RM_WIDTH / 2, pictures::RM_HEIGHT / 2],
             under: None,
+            hole: None,
             keeps_objects: false,
             pieces: Some((arranged.palettes, arranged.tiles)),
         },

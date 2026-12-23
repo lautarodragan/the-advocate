@@ -693,6 +693,14 @@ to = [800, 5, 8, 3]
 [[guide.map]]
 label = "Easel"
 to = [825, 14, 12, 1]
+# Between the Lamplighter, right, and the Snuffer, left, who put a light in
+# the dark up and take it down. `tests/test_screen_hole.py`.
+[[guide.map]]
+label = "Cellar"
+to = [830, 20, 15, 3]
+[[guide.map]]
+label = "Burrow"
+to = [831, 20, 15, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

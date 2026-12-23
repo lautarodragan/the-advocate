@@ -45,8 +45,8 @@ below = 91
 # the wicket, 660, the pen, 720, the emporium and the arcade, 780 and 781, the
 # footlights and the full house, 761 and 762, the easel, 825, the ledge, 810, the
 # storeroom and the rookery, 815 and 816, the causeway, 820, and the map of
-# whoever catches the hero, 800.
-added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 500, 501, 510, 520, 521, 522, 530, 531, 540, 550, 551, 552, 560, 561, 562, 570, 571, 590, 591, 592, 593, 600, 601, 610, 611, 612, 620, 621, 630, 631, 640, 641, 660, 720, 761, 762, 780, 781, 800, 810, 815, 816, 820, 825]
+# whoever catches the hero, 800, and the cellar and the burrow, 830 and 831.
+added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 500, 501, 510, 520, 521, 522, 530, 531, 540, 550, 551, 552, 560, 561, 562, 570, 571, 590, 591, 592, 593, 600, 601, 610, 611, 612, 620, 621, 630, 631, 640, 641, 660, 720, 761, 762, 780, 781, 800, 810, 815, 816, 820, 825, 830, 831]
 
 # The tools demand a cartridge called `release` with every case: here only
 # `nothing`, the game as it boots. What used to be cases is played, from the

@@ -801,6 +801,8 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             &game.cropped,
             &|_| false,
             None,
+            // What is up with a common event's is not known.
+            &BTreeSet::new(),
         )?;
         let numbers: BTreeSet<i64> = bigs.iter().map(|b| i64::from(b.key.number)).collect();
         if numbers.len() > 1 {

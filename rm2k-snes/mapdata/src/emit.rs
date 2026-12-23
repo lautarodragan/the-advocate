@@ -2152,6 +2152,10 @@ pub fn big_tilemap(rows: usize, cells: &[u16], wider: bool) -> Result<(Vec<u16>,
 ///   word  and y, the layer's row: the screen's, plus the rows above it
 /// ```
 ///
+/// One that is a hole in the black —`hole` in its request— has nothing but
+/// where its lines are, [`hole_table`]'s, in the texture's place, and
+/// [`BIG_HOLE`] for the texture's bytes: the runtime's screen_hole.s.
+///
 /// The last six are a picture's that a `MovePicture` zooms —see
 /// `big_picture.s`—, and zero for any other, as all were until then. The
 /// texture goes raw for the same reason as the tiles: its map is mostly
@@ -2186,6 +2190,11 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
         out.block("big_slide", &[0]);
         return Ok(());
     }
+    if r.big_pictures.iter().any(|b| b.hole.is_some()) {
+        out.line("; Some is a hole in the black. See screen_hole.s.");
+        out.constant("SCREEN_HOLES", 1);
+        out.constant("BIG_HOLE", BIG_HOLE);
+    }
     let mut raw: Vec<Vec<u8>> = Vec::new();
     let mut sizes = Vec::new();
     for big in &r.big_pictures {
@@ -2219,6 +2228,12 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
     let shared = big_shared(&r.big_pictures);
     out.declare("big_table", BIG_ENTRY * r.big_pictures.len());
     for (k, big) in r.big_pictures.iter().enumerate() {
+        if big.hole.is_some() {
+            out.push_str("    .res 18\n");
+            out.far(&format!("big_hole_{k}"));
+            out.push_str(&format!("    .res 3\n    .word {BIG_HOLE}\n    .res 6\n"));
+            continue;
+        }
         let vofs = (-big.top - 1) as i16 as u16;
         let corner = ((big.center[1] - big.half[1]) * BIG_CONSOLE_HEIGHT).div_euclid(BIG_RM_HEIGHT);
         let j = shared[k];
@@ -2251,6 +2266,10 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
     out.push('\n');
     big_slide_section(out, &r.big_pictures);
     for (k, big) in r.big_pictures.iter().enumerate() {
+        if let Some(lines) = &big.hole {
+            out.block(format!("big_hole_{k}"), &hole_table(lines));
+            continue;
+        }
         if big.palettes.len() > BIG_PALETTES {
             return Err(Bad::new(format!(
                 "big picture {k} has {} palettes and the layer takes {BIG_PALETTES}",
@@ -2375,6 +2394,25 @@ fn big_pieces_section(out: &mut Inc, r: &Emit) -> Result<()> {
     Ok(())
 }
 
+/// The texture's bytes in the entry of a big picture that is a hole in the
+/// black, which no texture takes: see [`big_pictures_section`].
+const BIG_HOLE: u16 = 0xFFFF;
+
+/// A hole's lines as the console's HDMA reads them: per stretch of lines
+/// alike, how many —an entry's count is seven bits— and window 2's two
+/// edges; and a zero.
+pub fn hole_table(lines: &[[u8; 2]]) -> Vec<u8> {
+    let mut table = Vec::new();
+    for alike in lines.chunk_by(|a, b| a == b) {
+        for part in alike.chunks(127) {
+            table.push(part.len() as u8);
+            table.extend(part[0]);
+        }
+    }
+    table.push(0);
+    table
+}
+
 /// `big_slide`, four bytes per big picture beside `big_table`'s entry: what
 /// the console scrolls it sideways by —`big_slide` in `big_picture.s`—.
 ///
@@ -2430,6 +2468,8 @@ pub fn big_shared(bigs: &[crate::request::BigLayer]) -> Vec<usize> {
             && a.rows == b.rows
             && a.wider == b.wider
             && a.palettes == b.palettes
+            && a.hole.is_none()
+            && b.hole.is_none()
     };
     (0..bigs.len())
         .map(|k| (0..k).find(|&j| same(&bigs[j], &bigs[k])).unwrap_or(k))

@@ -259,7 +259,18 @@ noted:
     lda f:MSG_PLACE
     and #MSG_BARE
     beq masked
+.ifdef SCREEN_HOLES
+    rep #$20
+.a16
+    lda f:place_rows + 2, x     ; the position's, which hides nothing but
+    clc                         ; says where its lines are: screen_hole.s
+    adc #mask_bare - mask_top
+    tay
+    sep #$20
+.a8
+.else
     ldy #.loword(mask_none)
+.endif
     bra with_mask
 masked:
     rep #$20
@@ -773,11 +784,21 @@ place_rows_end:
 ; wherever `A1B3` says, and they never change. They were `hdma_mask`, in
 ; bank1.s, while the window was always at the bottom.
 mask_top:
-    .byte TEXT_WINDOW_ROWS * 8, $02, 127, $00, PLACE_BOTTOM - 127, $00, 0
+    .byte TEXT_WINDOW_ROWS * 8, MASK_WINDOW, 127, MASK_MAP, PLACE_BOTTOM - 127, MASK_MAP, 0
 mask_middle:
-    .byte PLACE_MIDDLE, $00, TEXT_WINDOW_ROWS * 8, $02, PLACE_MIDDLE, $00, 0
+    .byte PLACE_MIDDLE, MASK_MAP, TEXT_WINDOW_ROWS * 8, MASK_WINDOW, PLACE_MIDDLE, MASK_MAP, 0
 mask_bottom:
-    .byte 127, $00, PLACE_BOTTOM - 127, $00, TEXT_WINDOW_ROWS * 8, $02, 0
+    .byte 127, MASK_MAP, PLACE_BOTTOM - 127, MASK_MAP, TEXT_WINDOW_ROWS * 8, MASK_WINDOW, 0
+.ifdef SCREEN_HOLES
+; The same three without the objects' bit, for a window without its
+; background: each as far from its own as `mask_bare` from `mask_top`.
+MASK_BARE = MASK_WINDOW & $F0
+mask_bare:
+    .byte TEXT_WINDOW_ROWS * 8, MASK_BARE, 127, MASK_MAP, PLACE_BOTTOM - 127, MASK_MAP, 0
+    .byte PLACE_MIDDLE, MASK_MAP, TEXT_WINDOW_ROWS * 8, MASK_BARE, PLACE_MIDDLE, MASK_MAP, 0
+    .byte 127, MASK_MAP, PLACE_BOTTOM - 127, MASK_MAP, TEXT_WINDOW_ROWS * 8, MASK_BARE, 0
+.assert ^mask_bare = ^mask_top, error, "the masks are not in one bank"
+.endif
 mask_none:
     .byte 127, $00, LINES - 127, $00, 0
 .assert ^mask_top = ^mask_none && ^mask_bottom = ^mask_none, error, "the masks are not in one bank"
