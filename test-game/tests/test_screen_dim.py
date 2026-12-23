@@ -8,15 +8,17 @@ hidden, and its transparency darkened it over nothing. Ib asks "Return to
 title?" over the map at 20. Now it is not drawn: the palettes of what is under
 its number are scaled, `screen_dim.s` in the runtime.
 
-The cases, from the tester's "Commands", say with variable 2200 where they
-are, and wait a second at each:
+The cases, from the tester's "Commands", set variable 2210 and go to a map,
+where a page of an event waits for it: on the meadow, with the rest of the
+tester, their commands do not fit in WRAM. They say with variable 2200 where
+they are, and wait a second at each:
 
     dimmed            the workshop, map 24: at 20, with a message without its
                       window over it; at 35 over a tint; and gone, erased or
                       with another picture shown under its number
     dimmed-fade       there too: from 100 to 0 in a second, to 50 and to 100
     dimmed-flash      a screen flash without it and under it at 50
-    dimmed-pictures   on the meadow, with a digit of a lower number and one of
+    dimmed-pictures   the shuttle, map 540, with a digit of a lower number and one of
                       a higher; two at once; a big picture under it and
                       over it
     dimmed-veil       the reverie, map 191, whose veil is in BG2
