@@ -260,7 +260,7 @@ pub fn animations(
     colors: i64,
     alpha_min: i64,
     screen: (i64, i64),
-    rooms: &[usize],
+    rooms: &[(usize, usize)],
     wanted: &[(i32, PathBuf)],
     dump: &Path,
 ) -> Result<Vec<Option<animation::Converted>>> {

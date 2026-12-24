@@ -27,7 +27,7 @@ use crate::sprites::bank::{build_characters, pose_bank, Slot, SlotPose};
 use crate::sprites::cache::{peak, Wants, BLOCKS, CACHE_MAX, STILLS_MAX};
 use crate::sprites::character::{
     all_poses, block_tile, character_palette, nearest, pose_tiles, sheet, slot_block,
-    sprite_colors, Key, INITIAL_POSE, OBJ_PALETTES, OBJ_ROW, SPRITE_POSES,
+    sprite_colors, Key, INITIAL_POSE, OBJ_COLORS, OBJ_PALETTES, OBJ_ROW, SPRITE_POSES,
 };
 use crate::sprites::extras::{
     lend_pictures, look_colors, look_with_room, map_animation, picture_of_image, rain_drops,
@@ -1525,7 +1525,7 @@ pub struct Objects {
     pub picture_lent: Option<(usize, Vec<bool>, u16)>,
     /// Which of [`PictureAsked::fewer`] went in, if one did.
     pub picture_fewer: Option<usize>,
-    pub animation: Option<(usize, usize, usize)>,
+    pub animation: Option<(usize, usize, usize, usize)>,
     pub characters: usize,
     /// The still events that take turns in shared slots, if the map needed
     /// them.
@@ -3888,7 +3888,14 @@ fn convert_with(
         ..everyones
     };
     // All eight palettes, or seven in a map that shows battle animations:
-    // the box needs a whole one. Unless the timer does not fit with seven.
+    // the box needs one. **And where the timer does not fit with seven, the
+    // timer opens the eighth and the box shares it** —`timer_opens`—: the
+    // digits in its first entries and the animations in the rest, which are
+    // more than any of A Blurred Line's needs. Until 2026-12-23 the
+    // characters took the eight there and no animation was drawn: the
+    // bandits' raid, its maps 9 and 157. A gold window, which wants the
+    // palette above everyone's, keeps that: the eight to the characters.
+    let mut timer_opens = false;
     let palette_cap = if !request.battle_animation {
         OBJ_PALETTES
     } else if timer.is_empty() {
@@ -3902,8 +3909,11 @@ fn convert_with(
             || look_with_room(&timer, &split.palettes, &split.leader_owned).is_some()
         {
             OBJ_PALETTES - 1
-        } else {
+        } else if request.gold_window {
             OBJ_PALETTES
+        } else {
+            timer_opens = true;
+            OBJ_PALETTES - 1
         }
     };
     let mut d =
@@ -4154,6 +4164,13 @@ fn convert_with(
             .unwrap_or(palette_cap)
     } else {
         palette_cap
+    };
+    // And the timer alone, one more where it opens the box's: see
+    // `timer_opens`.
+    let timer_cap = if timer_opens {
+        OBJ_PALETTES
+    } else {
+        extras_cap
     };
     if !split.lent.is_empty() {
         let mut names: Vec<String> = split
@@ -4939,6 +4956,7 @@ fn convert_with(
                 &split.leader_owned,
                 &lend_closed,
                 extras_cap,
+                timer_cap,
                 mixing,
                 &look_tiles,
                 high,
@@ -5001,6 +5019,7 @@ fn convert_with(
         &split.leader_owned,
         &lend_closed,
         extras_cap,
+        timer_cap,
         mixing,
         &look_tiles,
         high,
@@ -5243,7 +5262,7 @@ struct Extras {
     picture_lent: Option<(usize, Vec<bool>, u16)>,
     /// Which of [`PictureAsked::fewer`] went in, if one did.
     picture_fewer: Option<usize>,
-    animation: Option<(usize, usize, usize)>,
+    animation: Option<(usize, usize, usize, usize)>,
     /// The first tile of each look of the events drawn with a tile.
     tiled_at: Vec<usize>,
     notes: Vec<Note>,
@@ -5433,10 +5452,14 @@ fn extras(
     leader_owned: &BTreeSet<usize>,
     lend_closed: &BTreeSet<usize>,
     palette_cap: usize,
+    timer_cap: usize,
     mixing: bool,
     looks: &[[Vec<u8>; 4]],
     high: bool,
 ) -> std::result::Result<Extras, Note> {
+    // The palettes from here on are the extras' alone: no character is
+    // drawn with one, and the battle animations may share it.
+    let own_from = palettes.len();
     // The bank's length before them: where the looks find the blocks'
     // spare columns, last of all.
     let blocks = tiles.len() / 32;
@@ -5449,9 +5472,11 @@ fn extras(
     let mut small_cap = palette_cap;
     // And on a shadow's map, whose characters are in 4 to 7 (`deal_high`),
     // the same: what is left is 0 to 3.
+    let mut timer_cap = timer_cap;
     if mixing || high {
         avoid.extend(MIXED_FIRST..palettes.len());
         small_cap = palettes.len();
+        timer_cap = palettes.len();
     }
     let leader_owned = &avoid;
     let mut timer_at = None;
@@ -5463,7 +5488,7 @@ fn extras(
             &mut tiles,
             &mut palettes,
             leader_owned,
-            small_cap,
+            timer_cap,
             request.rain,
         ) {
             Ok(digits) => {
@@ -5674,13 +5699,21 @@ fn extras(
     let mut animation = None;
     if request.battle_animation {
         let mut trial = tiles.clone();
-        match map_animation(&mut trial, &palettes, image.1, high) {
+        match map_animation(&mut trial, &palettes, image.1, high, own_from) {
             None => notes.push(lost("battle-animations-not-drawn", vec![], format!(
-                "  map {id}: WARNING, battle animations aren't drawn here: the map already uses the \
-                 {OBJ_PALETTES} sprite palettes and the box needs a whole one"
+                "  map {id}: WARNING, battle animations aren't drawn here: the characters use the \
+                 {OBJ_PALETTES} sprite palettes, and the animations need one of their own or one no \
+                 character is drawn with"
             ))),
-            Some((base, pal)) => {
-                animation = Some((trial.len() / 32, base, pal));
+            Some((base, pal, colors)) => {
+                if colors < OBJ_COLORS {
+                    notes.push(note(format!(
+                        "  map {id}: the battle animations share sprite palette {pal} with the \
+                         timer's digits, the drops or the grains, which no character is drawn \
+                         with: its last {colors} entries are theirs"
+                    )));
+                }
+                animation = Some((trial.len() / 32, base, pal, colors));
                 tiles = trial;
             }
         }
@@ -5864,11 +5897,14 @@ pub fn files(done: &Whole) -> Result<Files> {
                 }
             }),
             picture_fewer: o.picture_fewer,
-            animation: o.animation.map(|(count, base, palette)| answer::Animation {
-                count,
-                base,
-                palette,
-            }),
+            animation: o
+                .animation
+                .map(|(count, base, palette, colors)| answer::Animation {
+                    count,
+                    base,
+                    palette,
+                    colors,
+                }),
             characters: o.characters,
             mixed: o.mixed,
             tiled: o.tiled.clone(),

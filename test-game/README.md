@@ -1001,7 +1001,12 @@ workshop:
                         a battle animation on the map: the Flare's screen
                         flashes, and the Blow drawn on the hero, on the
                         Mover, on the Spot —an event with no graphic— and
-                        `global`, with its empty frames drawing nothing
+                        `global`, standing and with the camera moving,
+                        with its empty frames drawing nothing; a box
+                        opening over it, whose lines the Blow's rows wait
+                        for; and the Flare at its size, on the monitor's
+                        four rows of blocks and on the depot's, which are
+                        in the sprites' second name table
     test_timer.py       the timer's digits running, one that goes off on
                         the tick after its last second without showing
                         00:00, and one set from a variable

@@ -182,22 +182,22 @@ no_flash:
 .a8
     bcc other_flash
 
-    ; And the battle animation's palette, if one just started. It is the same
-    ; thirty-two bytes as the picture's and for the same reason: its entry falls
-    ; above `SPRITE_CGRAM` and `upload_palettes` does not touch it.
+    ; And the battle animation's palette, if one just started, as the
+    ; picture's and for the same reason: its entry falls above `SPRITE_CGRAM`
+    ; and `upload_palettes` does not touch it. Only the entries that are the
+    ; animation's, the palette's last: where it shares the palette, the first
+    ; are the timer's digits', the drops' or the grains'.
     lda f:ANIMB_PAL
     beq no_anim_pal
     lda #0
     sta f:ANIMB_PAL
-    lda f:ANIMB_CGADD
+    lda f:ANIMP_CGADD           ; its entries alone: `anim_drawing_palette`
     sta CGADD
     rep #$20
 .a16
-    lda f:ANIMB_SHADOW
-    clc
-    adc #.loword(cgram_shadow)
+    lda f:ANIMP_SRC
     sta A1T0L
-    lda #32
+    lda f:ANIMP_BYTES
     sta DAS0L
     sep #$20
 .a8
