@@ -55,6 +55,7 @@
   {"id": 3060, "name": "Pen is wet"},
   {"id": 3061, "name": "Pen is timed"},
   {"id": 3100, "name": "Chart moves"},
+  {"id": 3101, "name": "Pulse is taken"},
   {"id": 3130, "name": "Bag is open"},
   {"id": 3140, "name": "Crate is moved"},
   {"id": 3141, "name": "Flyers were sent"},
@@ -73,6 +74,5 @@
   {"id": 3202, "name": "Plaque was read"},
   {"id": 3203, "name": "Slide is off"},
   {"id": 3204, "name": "Kite is let go"},
-  {"id": 3205, "name": "Kite is down"},
-  {"id": 3300, "name": "Pulse is taken"}
+  {"id": 3205, "name": "Kite is down"}
 ]

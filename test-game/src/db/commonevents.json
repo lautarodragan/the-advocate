@@ -45,7 +45,7 @@
     "switch_id": 1600,
     "event_commands": [
       {"code": "ControlSwitches", "parameters": [0, 1600, 1600, 1]},
-      {"code": "ControlSwitches", "parameters": [0, 3300, 3300, 1]},
+      {"code": "ControlSwitches", "parameters": [0, 3101, 3101, 1]},
       {"code": "Teleport", "parameters": [1, 10, 10, 3]}
     ]
   },
@@ -1307,7 +1307,7 @@
     "name": "Pulse",
     "trigger": "parallel",
     "switch_flag": true,
-    "switch_id": 3300,
+    "switch_id": 3101,
     "event_commands": [
       {"code": "ConditionalBranch", "parameters": [1, 2800, 1, 2801, 0, 0]},
       {"code": "EndEventProcessing", "indent": 1},

@@ -194,7 +194,7 @@
           "layer": "same",
           "move_type": "stationary",
           "event_commands": [
-            {"code": "ControlSwitches", "parameters": [0, 3300, 3300, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 3101, 3101, 0]},
             {"code": "ControlVars", "parameters": [0, 2800, 2800, 2, 0, 1, 0]},
             {"code": "ConditionalBranch", "parameters": [1, 2800, 0, 1, 4, 0]},
             {"code": "ControlVars", "indent": 1, "parameters": [0, 2800, 2800, 0, 0, 3, 0]},
