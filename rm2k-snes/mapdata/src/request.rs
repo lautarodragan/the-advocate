@@ -669,6 +669,12 @@ pub struct BigLayer {
     /// rm2k-snes-convert and screen_hole.s in the runtime.
     #[serde(default)]
     pub hole: Option<Vec<[u8; 2]>>,
+    /// Whether the console does not draw it, but darkens what is under it
+    /// by its transparency: one that is black over the whole screen. See
+    /// `blacks_over_the_screen` in rm2k-snes-convert and screen_dim.s in the
+    /// runtime.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dims: bool,
     /// What it leaves its pieces, if it has them: see [`WithPieces`].
     #[serde(default)]
     pub pieces: Option<WithPieces>,

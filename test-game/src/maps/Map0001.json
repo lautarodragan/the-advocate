@@ -2598,7 +2598,7 @@
             {"code": "CallEvent", "indent": 24, "parameters": [1, 13, 322]},
             {"code": "END", "indent": 24},
             {"code": "ShowChoiceOption", "indent": 23, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 24, "string": "tint-again/tint-fade-saturated/black-under-a-tint/black-under-a-veil", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 24, "string": "tint-again/tint-fade-saturated/black-under-a-tint/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 24, "string": "tint-again", "parameters": [0]},
             {"code": "CallEvent", "indent": 25, "parameters": [1, 13, 323]},
             {"code": "END", "indent": 25},
@@ -2608,8 +2608,38 @@
             {"code": "ShowChoiceOption", "indent": 24, "string": "black-under-a-tint", "parameters": [2]},
             {"code": "CallEvent", "indent": 25, "parameters": [1, 13, 325]},
             {"code": "END", "indent": 25},
-            {"code": "ShowChoiceOption", "indent": 24, "string": "black-under-a-veil", "parameters": [3]},
-            {"code": "CallEvent", "indent": 25, "parameters": [1, 13, 326]},
+            {"code": "ShowChoiceOption", "indent": 24, "string": "More", "parameters": [3]},
+            {"code": "ShowChoice", "indent": 25, "string": "black-under-a-veil/dimmed/dimmed-fade/More", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 25, "string": "black-under-a-veil", "parameters": [0]},
+            {"code": "CallEvent", "indent": 26, "parameters": [1, 13, 326]},
+            {"code": "END", "indent": 26},
+            {"code": "ShowChoiceOption", "indent": 25, "string": "dimmed", "parameters": [1]},
+            {"code": "CallEvent", "indent": 26, "parameters": [1, 13, 327]},
+            {"code": "END", "indent": 26},
+            {"code": "ShowChoiceOption", "indent": 25, "string": "dimmed-fade", "parameters": [2]},
+            {"code": "CallEvent", "indent": 26, "parameters": [1, 13, 328]},
+            {"code": "END", "indent": 26},
+            {"code": "ShowChoiceOption", "indent": 25, "string": "More", "parameters": [3]},
+            {"code": "ShowChoice", "indent": 26, "string": "dimmed-flash/dimmed-pictures/dimmed-veil/dimmed-veil-bg3", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 26, "string": "dimmed-flash", "parameters": [0]},
+            {"code": "CallEvent", "indent": 27, "parameters": [1, 13, 329]},
+            {"code": "END", "indent": 27},
+            {"code": "ShowChoiceOption", "indent": 26, "string": "dimmed-pictures", "parameters": [1]},
+            {"code": "CallEvent", "indent": 27, "parameters": [1, 13, 330]},
+            {"code": "END", "indent": 27},
+            {"code": "ShowChoiceOption", "indent": 26, "string": "dimmed-veil", "parameters": [2]},
+            {"code": "CallEvent", "indent": 27, "parameters": [1, 13, 331]},
+            {"code": "END", "indent": 27},
+            {"code": "ShowChoiceOption", "indent": 26, "string": "dimmed-veil-bg3", "parameters": [3]},
+            {"code": "CallEvent", "indent": 27, "parameters": [1, 13, 332]},
+            {"code": "END", "indent": 27},
+            {"code": "ShowChoiceOption", "indent": 26, "string": "", "parameters": [4]},
+            {"code": "END", "indent": 27},
+            {"code": "ShowChoiceEnd", "indent": 26},
+            {"code": "END", "indent": 26},
+            {"code": "ShowChoiceOption", "indent": 25, "string": "", "parameters": [4]},
+            {"code": "END", "indent": 26},
+            {"code": "ShowChoiceEnd", "indent": 25},
             {"code": "END", "indent": 25},
             {"code": "ShowChoiceOption", "indent": 24, "string": "", "parameters": [4]},
             {"code": "END", "indent": 25},
@@ -2688,54 +2718,54 @@
             {"code": "ShowChoiceOption", "indent": 7, "string": "Party", "parameters": [0]},
             {"code": "ShowChoice", "indent": 8, "string": "inventory/gold/sprite-actor-crosses/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 8, "string": "inventory", "parameters": [0]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 327]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 333]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "gold", "parameters": [1]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 328]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 334]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "sprite-actor-crosses", "parameters": [2]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 329]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 335]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 9, "string": "equipment-and-skills/unequip-everything/experience-and-level/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 9, "string": "equipment-and-skills", "parameters": [0]},
-            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 330]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 336]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "unequip-everything", "parameters": [1]},
-            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 331]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 337]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "experience-and-level", "parameters": [2]},
-            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 332]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 338]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 10, "string": "level-with-message/level-with-message-written/experience-of-party-with-message/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 10, "string": "level-with-message", "parameters": [0]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 333]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 339]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "level-with-message-written", "parameters": [1]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 334]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 340]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "experience-of-party-with-message", "parameters": [2]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 335]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 341]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 11, "string": "change-hp/party-medicine/shield-over-two-hands/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 11, "string": "change-hp", "parameters": [0]},
-            {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 336]},
+            {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 342]},
             {"code": "END", "indent": 12},
             {"code": "ShowChoiceOption", "indent": 11, "string": "party-medicine", "parameters": [1]},
-            {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 337]},
+            {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 343]},
             {"code": "END", "indent": 12},
             {"code": "ShowChoiceOption", "indent": 11, "string": "shield-over-two-hands", "parameters": [2]},
-            {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 338]},
+            {"code": "CallEvent", "indent": 12, "parameters": [1, 13, 344]},
             {"code": "END", "indent": 12},
             {"code": "ShowChoiceOption", "indent": 11, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 12, "string": "level-relearned/sprite-actor-blank", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 12, "string": "level-relearned", "parameters": [0]},
-            {"code": "CallEvent", "indent": 13, "parameters": [1, 13, 339]},
+            {"code": "CallEvent", "indent": 13, "parameters": [1, 13, 345]},
             {"code": "END", "indent": 13},
             {"code": "ShowChoiceOption", "indent": 12, "string": "sprite-actor-blank", "parameters": [1]},
-            {"code": "CallEvent", "indent": 13, "parameters": [1, 13, 340]},
+            {"code": "CallEvent", "indent": 13, "parameters": [1, 13, 346]},
             {"code": "END", "indent": 13},
             {"code": "ShowChoiceOption", "indent": 12, "string": "", "parameters": [4]},
             {"code": "END", "indent": 13},
@@ -2760,38 +2790,38 @@
             {"code": "ShowChoiceOption", "indent": 7, "string": "Paintings", "parameters": [1]},
             {"code": "ShowChoice", "indent": 8, "string": "mural-door/mural-tint/mural-black/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 8, "string": "mural-door", "parameters": [0]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 341]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 347]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "mural-tint", "parameters": [1]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 342]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 348]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "mural-black", "parameters": [2]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 343]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 349]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 9, "string": "mural-away/mural-gusts/copybook/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 9, "string": "mural-away", "parameters": [0]},
-            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 344]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 350]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "mural-gusts", "parameters": [1]},
-            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 345]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 351]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "copybook", "parameters": [2]},
-            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 346]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 352]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 10, "string": "landed-door/landed-lit/landed-overruled/landed-mural", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 10, "string": "landed-door", "parameters": [0]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 347]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 353]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "landed-lit", "parameters": [1]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 348]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 354]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "landed-overruled", "parameters": [2]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 349]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 355]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "landed-mural", "parameters": [3]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 350]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 356]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "", "parameters": [4]},
             {"code": "END", "indent": 11},
@@ -2808,13 +2838,13 @@
             {"code": "ShowChoiceOption", "indent": 7, "string": "Faces", "parameters": [2]},
             {"code": "ShowChoice", "indent": 8, "string": "faces-everyone/faces-saved/actor-face-changed", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 8, "string": "faces-everyone", "parameters": [0]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 351]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 357]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "faces-saved", "parameters": [1]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 352]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 358]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "actor-face-changed", "parameters": [2]},
-            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 353]},
+            {"code": "CallEvent", "indent": 9, "parameters": [1, 13, 359]},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "", "parameters": [4]},
             {"code": "END", "indent": 9},
@@ -2825,21 +2855,21 @@
             {"code": "ShowChoiceOption", "indent": 8, "string": "Names", "parameters": [0]},
             {"code": "ShowChoice", "indent": 9, "string": "name-typed/name-there-already/name-of-two/More", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 9, "string": "name-typed", "parameters": [0]},
-            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 354]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 360]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "name-there-already", "parameters": [1]},
-            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 355]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 361]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "name-of-two", "parameters": [2]},
-            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 356]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 362]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "More", "parameters": [3]},
             {"code": "ShowChoice", "indent": 10, "string": "name-saved/name-in-battle", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 10, "string": "name-saved", "parameters": [0]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 357]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 363]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "name-in-battle", "parameters": [1]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 358]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 364]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "", "parameters": [4]},
             {"code": "END", "indent": 11},
@@ -2852,10 +2882,10 @@
             {"code": "ShowChoiceOption", "indent": 8, "string": "Copies", "parameters": [1]},
             {"code": "ShowChoice", "indent": 9, "string": "postcard-rack/postcard-not-called", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 9, "string": "postcard-rack", "parameters": [0]},
-            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 359]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 365]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "postcard-not-called", "parameters": [1]},
-            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 360]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 366]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "", "parameters": [4]},
             {"code": "END", "indent": 10},
@@ -2864,7 +2894,7 @@
             {"code": "ShowChoiceOption", "indent": 8, "string": "Left out", "parameters": [2]},
             {"code": "ShowChoice", "indent": 9, "string": "map-left-out", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 9, "string": "map-left-out", "parameters": [0]},
-            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 361]},
+            {"code": "CallEvent", "indent": 10, "parameters": [1, 13, 367]},
             {"code": "END", "indent": 10},
             {"code": "ShowChoiceOption", "indent": 9, "string": "", "parameters": [4]},
             {"code": "END", "indent": 10},
@@ -2875,13 +2905,13 @@
             {"code": "ShowChoiceOption", "indent": 9, "string": "In its place", "parameters": [0]},
             {"code": "ShowChoice", "indent": 10, "string": "big-takes-its-place/big-takes-its-place-talking/big-takes-its-place-after-a-screen", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 10, "string": "big-takes-its-place", "parameters": [0]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 362]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 368]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "big-takes-its-place-talking", "parameters": [1]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 363]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 369]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "big-takes-its-place-after-a-screen", "parameters": [2]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 364]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 370]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "", "parameters": [4]},
             {"code": "END", "indent": 11},
@@ -2890,7 +2920,7 @@
             {"code": "ShowChoiceOption", "indent": 9, "string": "After a screen", "parameters": [1]},
             {"code": "ShowChoice", "indent": 10, "string": "boxes-around-screens", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 10, "string": "boxes-around-screens", "parameters": [0]},
-            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 365]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 371]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "", "parameters": [4]},
             {"code": "END", "indent": 11},
@@ -6461,6 +6491,60 @@
           "id": 327,
           "move_type": "stationary",
           "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2200, 2200, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 13, 0]},
+            {"code": "Teleport", "parameters": [24, 20, 15, 0]}
+          ]
+        },
+        {
+          "id": 328,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2200, 2200, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 14, 0]},
+            {"code": "Teleport", "parameters": [24, 20, 15, 0]}
+          ]
+        },
+        {
+          "id": 329,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2200, 2200, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 15, 0]},
+            {"code": "Teleport", "parameters": [24, 20, 15, 0]}
+          ]
+        },
+        {
+          "id": 330,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2200, 2200, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 13, 0]},
+            {"code": "Teleport", "parameters": [540, 10, 7, 0]}
+          ]
+        },
+        {
+          "id": 331,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2200, 2200, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 13, 0]},
+            {"code": "Teleport", "parameters": [191, 10, 8, 0]}
+          ]
+        },
+        {
+          "id": 332,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2200, 2200, 0, 0, 0, 0]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 13, 0]},
+            {"code": "Teleport", "parameters": [68, 10, 10, 0]}
+          ]
+        },
+        {
+          "id": 333,
+          "move_type": "stationary",
+          "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
             {"code": "ChangeItems", "parameters": [0, 0, 151, 0, 3]},
             {"code": "ChangeItems", "parameters": [0, 0, 151, 0, 1]},
@@ -6471,7 +6555,7 @@
           ]
         },
         {
-          "id": 328,
+          "id": 334,
           "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
@@ -6504,7 +6588,7 @@
           ]
         },
         {
-          "id": 329,
+          "id": 335,
           "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
@@ -6514,7 +6598,7 @@
           ]
         },
         {
-          "id": 330,
+          "id": 336,
           "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
@@ -6539,7 +6623,7 @@
           ]
         },
         {
-          "id": 331,
+          "id": 337,
           "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
@@ -6552,7 +6636,7 @@
           ]
         },
         {
-          "id": 332,
+          "id": 338,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -6575,7 +6659,7 @@
           ]
         },
         {
-          "id": 333,
+          "id": 339,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -6593,7 +6677,7 @@
           ]
         },
         {
-          "id": 334,
+          "id": 340,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -6612,7 +6696,7 @@
           ]
         },
         {
-          "id": 335,
+          "id": 341,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -6631,7 +6715,7 @@
           ]
         },
         {
-          "id": 336,
+          "id": 342,
           "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
@@ -6660,7 +6744,7 @@
           ]
         },
         {
-          "id": 337,
+          "id": 343,
           "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
@@ -6675,7 +6759,7 @@
           ]
         },
         {
-          "id": 338,
+          "id": 344,
           "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
@@ -6697,7 +6781,7 @@
           ]
         },
         {
-          "id": 339,
+          "id": 345,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -6717,7 +6801,7 @@
           ]
         },
         {
-          "id": 340,
+          "id": 346,
           "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [24, 20, 15]},
@@ -6727,7 +6811,7 @@
           ]
         },
         {
-          "id": 341,
+          "id": 347,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 0, 0]},
@@ -6736,7 +6820,7 @@
           ]
         },
         {
-          "id": 342,
+          "id": 348,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 0, 0]},
@@ -6745,7 +6829,7 @@
           ]
         },
         {
-          "id": 343,
+          "id": 349,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 0, 0]},
@@ -6754,7 +6838,7 @@
           ]
         },
         {
-          "id": 344,
+          "id": 350,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 0, 0]},
@@ -6763,7 +6847,7 @@
           ]
         },
         {
-          "id": 345,
+          "id": 351,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 0, 0]},
@@ -6772,7 +6856,7 @@
           ]
         },
         {
-          "id": 346,
+          "id": 352,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlVars", "parameters": [0, 2441, 2441, 0, 0, 0, 0]},
@@ -6781,7 +6865,7 @@
           ]
         },
         {
-          "id": 347,
+          "id": 353,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [1, 2240, 2242, 1]},
@@ -6793,7 +6877,7 @@
           ]
         },
         {
-          "id": 348,
+          "id": 354,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [1, 2240, 2242, 1]},
@@ -6806,7 +6890,7 @@
           ]
         },
         {
-          "id": 349,
+          "id": 355,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [1, 2240, 2241, 1]},
@@ -6817,7 +6901,7 @@
           ]
         },
         {
-          "id": 350,
+          "id": 356,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [1, 2240, 2242, 1]},
@@ -6830,7 +6914,7 @@
           ]
         },
         {
-          "id": 351,
+          "id": 357,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -6853,7 +6937,7 @@
           ]
         },
         {
-          "id": 352,
+          "id": 358,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -6877,7 +6961,7 @@
           ]
         },
         {
-          "id": 353,
+          "id": 359,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
@@ -6889,7 +6973,7 @@
           ]
         },
         {
-          "id": 354,
+          "id": 360,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 2480, 2480, 1]},
@@ -6912,7 +6996,7 @@
           ]
         },
         {
-          "id": 355,
+          "id": 361,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 2481, 2481, 1]},
@@ -6930,7 +7014,7 @@
           ]
         },
         {
-          "id": 356,
+          "id": 362,
           "move_type": "stationary",
           "event_commands": [
             {"code": "EnterHeroName", "parameters": [17, 0, 0]},
@@ -6952,7 +7036,7 @@
           ]
         },
         {
-          "id": 357,
+          "id": 363,
           "move_type": "stationary",
           "event_commands": [
             {"code": "EnterHeroName", "parameters": [3, 0, 0]},
@@ -6964,7 +7048,7 @@
           ]
         },
         {
-          "id": 358,
+          "id": 364,
           "move_type": "stationary",
           "event_commands": [
             {"code": "EnterHeroName", "parameters": [3, 0, 0]},
@@ -6974,7 +7058,7 @@
           ]
         },
         {
-          "id": 359,
+          "id": 365,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 2560, 2560, 0]},
@@ -6982,7 +7066,7 @@
           ]
         },
         {
-          "id": 360,
+          "id": 366,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 3020, 3020, 0]},
@@ -6990,7 +7074,7 @@
           ]
         },
         {
-          "id": 361,
+          "id": 367,
           "move_type": "stationary",
           "event_commands": [
             {"code": "Teleport", "parameters": [561, 5, 5, 0]},
@@ -6998,7 +7082,7 @@
           ]
         },
         {
-          "id": 362,
+          "id": 368,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ShowPicture", "parameters": [1, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Chart"},
@@ -7013,7 +7097,7 @@
           ]
         },
         {
-          "id": 363,
+          "id": 369,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 3100, 3100, 0]},
@@ -7025,7 +7109,7 @@
           ]
         },
         {
-          "id": 364,
+          "id": 370,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ShowPicture", "parameters": [1, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Chart"},
@@ -7039,7 +7123,7 @@
           ]
         },
         {
-          "id": 365,
+          "id": 371,
           "move_type": "stationary",
           "event_commands": [
             {"code": "ChangePartyMembers", "parameters": [0, 0, 7]},

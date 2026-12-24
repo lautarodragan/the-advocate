@@ -182,6 +182,9 @@ off:
 .ifdef SCREEN_HOLES
     sta f:HOLE_NUM              ; nor a hole in the black: screen_hole.s
 .endif
+.ifdef SCREEN_DIMS
+    jsl f:dim_clear             ; nor a black over the screen: screen_dim.s
+.endif
     lda #<BIG_NONE
     sta f:BIG_IMG
     sta f:BIG_IMG + 1
@@ -218,6 +221,13 @@ off:
     bcc drawn
     jmp big_erase_layer
 drawn:
+.endif
+.ifdef SCREEN_DIMS
+    ; Nor does a black over the whole screen: see screen_dim.s.
+    jsl f:dim_show
+    bcc layer
+    jmp big_erase_layer
+layer:
 .endif
     iny
     rep #$20
@@ -638,8 +648,11 @@ big_blank_entry:
     and #$FF ^ PIC_BIG          ; the number
 .ifdef SCREEN_HOLES
     jsl f:hole_erase            ; if it is the hole's: screen_hole.s
-the_layer:
 .endif
+.ifdef SCREEN_DIMS
+    jsl f:dim_erase             ; or a black's over the screen: screen_dim.s
+.endif
+the_layer:
     cmp f:BIG_UNDER_NUM
     bne not_under
     lda #0
@@ -683,10 +696,8 @@ down:
 gone:
     rtl
 .endproc
-.ifdef SCREEN_HOLES
-; Past the hole's question, for `big_show`: A the number.
+; Past those questions, for `big_show`: A the number.
 big_erase_layer = big_erase::the_layer
-.endif
 
 ; The one under is the one up, as `big_show` would put it up: its tone,
 ; unscrolled, the wave starting over; and sideways where it was drawn,
@@ -731,6 +742,13 @@ tone:
 .proc big_move
 .a8
 .i16
+.ifdef SCREEN_DIMS
+    jsl f:dim_move              ; a black's over the screen: screen_dim.s
+    bcc layer
+    clc                         ; it moved no layer
+    rtl
+layer:
+.endif
     lda [code_ptr], y           ; the number
     iny
     pha
@@ -2355,6 +2373,11 @@ base:
 .proc pic_covered
 .a8
 .i16
+.ifdef SCREEN_DIMS
+    lda f:DIM_BLACK             ; nor under a black one: screen_dim.s. The
+    cmp f:picture_data + PIC_ENTRY_NUMBER, x    ; carry clear if it is over it
+    bcs done
+.endif
     lda f:BIG_FLAGS
     lsr a
     bcc done                    ; no big picture: drawn

@@ -572,6 +572,9 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // Nor on a map whose panorama a page that jumps to it swaps, as one its
     // own pages do.
     let swapped_on_arrival = c.landed.contains_key(&map_id);
+    // Nor a picture that is black over the screen, which darkens the map and
+    // takes no layer: see [`pictures::blacks_over_the_screen`].
+    let blacks = pictures::blacks_on_map(game, &map)?;
     let mut veil = if swapped_on_arrival {
         None
     } else {
@@ -762,6 +765,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         &|_| false,
         panorama.as_deref().map(|p| (p, &still)),
         &pictures::holes_in_the_black(&game.game_dir, &map)?,
+        &blacks,
     )?;
     // And the small ones the map shows over a black screen, in the
     // background layer too: what goes in if the sprites have no room for
@@ -785,6 +789,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             &game.cropped,
             &|_| true,
             None,
+            &BTreeSet::new(),
             &BTreeSet::new(),
         )?
     };

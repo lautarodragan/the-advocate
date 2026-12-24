@@ -809,6 +809,10 @@ negative:
     lda f:PIC_IMG, x
     jsr pic_entry
     bcs none
+.ifdef SCREEN_DIMS
+    lda f:picture_data + PIC_ENTRY_NUMBER, x
+    sta f:DIM_FOR               ; for `dim_tables`, in `pic_palette`
+.endif
     rep #$20
 .a16
     lda f:picture_data + 8, x   ; where its colours are
@@ -1257,6 +1261,12 @@ slot:
     jsl f:veil_tick             ; the veil's move: veil.s
 .endif
     jsr big_frame               ; the big one's wave and ramp: big_picture.s
+.ifdef SCREEN_DIMS
+    lda f:DIM_STALE             ; what a black over the screen darkens
+    beq undimmed
+    jsr dim_repaint
+undimmed:
+.endif
     ldx #$0000
     bra test
 each:
@@ -1277,6 +1287,49 @@ test:
 .endif
     rtl
 .endproc
+
+.ifdef SCREEN_DIMS
+; The pictures under a black over the screen that changed, `DIM_STALE`'s:
+; the palettes of the big one up, if it is one of them, and of the slots.
+; See screen_dim.s. Clobbers A, X and Y.
+.proc dim_repaint
+.a8
+.i16
+    pha                         ; its number: those under it
+    lda #0
+    sta f:DIM_STALE
+    lda f:BIG_FLAGS
+    lsr a                       ; BIG_ON
+    bcc slots
+    lda f:BIG_NUM
+    cmp 1, s
+    bcs slots
+    jsr big_palette
+slots:
+    ldx #$0000
+    bra test
+each:
+    lda f:PIC_IMG, x
+    cmp #PIC_NONE
+    beq next
+    phx
+    jsr pic_entry
+    bcs over                    ; the carry is set too for one over it
+    lda f:picture_data + PIC_ENTRY_NUMBER, x
+    cmp 3, s
+over:
+    plx                         ; which keeps the carry
+    bcs next
+    jsr pic_slot_palette
+next:
+    inx
+test:
+    cpx pic_last
+    bne each
+    pla
+    rts
+.endproc
+.endif
 
 ; One frame of slot X's ramp.
 ;

@@ -122,6 +122,7 @@ fn a_layer_with_the_same_tiles_tilemap_and_colours_shares_them() {
         keeps_objects: false,
         over_panorama: false,
         hole: None,
+        dims: false,
         pieces: None,
         fed: Vec::new(),
     };
@@ -157,6 +158,7 @@ fn a_layer_slides_from_its_left_edge_unless_it_cannot() {
         keeps_objects: false,
         over_panorama: false,
         hole: None,
+        dims: false,
         pieces: None,
         fed: Vec::new(),
     };
@@ -252,6 +254,7 @@ fn a_fed_layer_is_a_record_per_row_that_draws() {
         keeps_objects: false,
         over_panorama: false,
         hole: None,
+        dims: false,
         pieces: None,
         fed,
     };

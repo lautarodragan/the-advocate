@@ -64,6 +64,7 @@ this file: the RTP's `COPYING`, unchanged.
 | `Picture/Panel.png` | 2026 | this project | CC0 | none | ours: a 64x48 panel, a frame and twelve blues, drawn by a script for `tests/test_pictures.py` |
 | `Picture/Bar.png` | 2026 | this project | CC0 | none | ours: a 320x16 bar in two greens, drawn by a script for `tests/test_pictures.py` |
 | `Picture/Curtain.png` | 2026 | this project | CC0 | none | ours: a 320x240 curtain of one dark plum, drawn by a script for `tests/test_big_fade_on.py` |
+| `Picture/Blackout.png` | 2026 | this project | CC0 | none | ours: a 320x240 sheet of black, drawn by a script for `tests/test_screen_dim.py` |
 | `Picture/Drape.png` | 2026 | this project | CC0 | none | ours: a 320x240 drape of one teal, drawn by a script for `tests/test_big_under.py` |
 | `Picture/Chart.png` | 2026 | this project | CC0 | none | ours: a 320x240 chart, a flat tan band over parchment noise of eight browns, every 8x8 cell of the noise its own so the console takes between 513 and 768 tiles for it, drawn by a script for `tests/test_small_over_big.py` |
 | `Picture/Parchment.png` | 2026 | this project | CC0 | none | ours: a 320x240 sheet of parchment noise of eight browns, every 8x8 cell its own so the console takes more than 768 tiles for it, drawn by a script for `tests/test_small_over_big.py` |

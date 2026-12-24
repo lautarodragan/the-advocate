@@ -350,6 +350,9 @@ pub enum Place {
         center: (i32, i32),
         #[serde(default, skip_serializing_if = "is_false")]
         texture: bool,
+        /// Black over the whole screen: see [`crate::registry::BigPicture`].
+        #[serde(default, skip_serializing_if = "is_false")]
+        dims: bool,
     },
     Sprite {
         slot: u8,
