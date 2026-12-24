@@ -35,6 +35,10 @@ last box, until that day in any game that carried the layer: its first line
 and the arrow's row took the layer's cells read ahead at the end of the box
 before it, from the bottom of the screen, and the crowns went.
 
+**And with three inks**, the cartridge `three-inks`: the orchard's box has its
+second colour as the first, a word of its own in the palette and in the
+text's copies, and the same is asked of the map.
+
 What it does not cover: a tint under coloured letters, which
 `test_message_layer_above.py` has with one colour.
 """
@@ -47,10 +51,10 @@ CARTRIDGE = "coloured-over-layer"
 ORCHARD, BAZAAR = 740, 741
 
 
-def arrive(core, map_id):
+def arrive(core, map_id, on=CARTRIDGE):
     """The cartridge booted on the orchard, and through its path to the
     bazaar if that is `map_id`."""
-    sess = Session(core, on=CARTRIDGE)
+    sess = Session(core, on=on)
     sess.until("control in the orchard",
                lambda: sess.map_() == ORCHARD and sess.has_control(), 600)
     if map_id != ORCHARD:
@@ -97,11 +101,12 @@ def differing(a, b):
             if pa[x, y] != pb[x, y]}
 
 
-def read_the_sign(core, map_id, name, boxes):
+def read_the_sign(core, map_id, name, boxes, on=CARTRIDGE, inks=()):
     """The map's sign read, its `boxes` —their places and the line of each
     with text—, each against the screen from before the first: only the
-    letters' cells and the arrow change, and once closed, nothing."""
-    sess = arrive(core, map_id)
+    letters' cells and the arrow change, and once closed, nothing.
+    `inks`, the colours that have one of their own in the first box."""
+    sess = arrive(core, map_id, on)
     sess.walk_until_blocked("right")
     sess.run(8)
     before = sess.image()
@@ -118,6 +123,17 @@ def read_the_sign(core, map_id, name, boxes):
             "first at %s" % (box, len(lost), lost[0]))
         if box == 0:
             golden(name, up, core)
+            drawn = {p for p in up.convert("RGB").get_flattened_data()}
+            took = list(sess.console.ram(sess._ram("MSG_INK"), len(inks)))
+            assert took == list(inks)
+            for n, colour in enumerate(inks):
+                # In the palette's order: the first ink's is the last.
+                at = 2 * (sess.symbol("TEXT_INKS") - 1 - n)
+                low, high = sess.console.ram(sess._ram("MSG_INK_WORD") + at, 2)
+                word = low | high << 8
+                assert word in {r >> 3 | g >> 3 << 5 | b >> 3 << 10
+                                for r, g, b in drawn}, (
+                    "colour %d is not on the screen" % colour)
         closed(sess)
         left = differing(sess.image(), before)
         assert not left, "box %d leaves %d pixels changed" % (box, len(left))
@@ -134,3 +150,10 @@ def test_the_roofs_stay_beside_the_letters(core):
     """The bazaar, whose palettes have no room for the text's colours."""
     read_the_sign(core, BAZAAR, "coloured-over-the-bazaar",
                   [("PLACE_MIDDLE", 0)])
+
+
+def test_a_second_colour_with_an_ink_of_its_own(core):
+    """The orchard with three inks, the box's two colours each with one."""
+    read_the_sign(core, ORCHARD, "three-inks-over-the-orchard",
+                  [("PLACE_MIDDLE", 0), ("PLACE_BOTTOM", 3), ("PLACE_TOP", 0)],
+                  on="three-inks", inks=(2, 4))
