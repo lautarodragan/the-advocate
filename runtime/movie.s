@@ -69,7 +69,8 @@ MV_PARTS_MOST = 4
 ; it reads the card; and one field goes in waiting for the line.
 MV_SEEK_FIELDS = 6
 
-; `MV_STATE`, for the tests.
+; `MV_STATE`, for the tests: what the last `PlayMovie` did. Nothing clears it
+; at boot, so before the first one it is whatever the RAM came with.
 MV_NO_MSU  = 3
 MV_PLAYING = 1
 MV_DONE    = 2

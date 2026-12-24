@@ -35,7 +35,7 @@ import numpy
 import audio
 import movie_clip
 from msu_card import ROOT, card, far, msu_entries, release_msu, signed_msu
-from play import boot, playing, run_case
+from play import boot, run_case
 from rm2k_snes_harness import golden
 
 SONG = "Rv540-1"
@@ -155,9 +155,18 @@ def stat(sess, name):
     return int.from_bytes(far(sess, name, 2), "little")
 
 
+def started(core, case, **options):
+    """The tester's case chosen, with `MV_STATE` at zero first: it says what
+    the last movie did, and nothing clears it at boot, so before the first
+    one it is whatever the RAM came with."""
+    sess = boot(core, **options)
+    sess.put_byte("MV_STATE", 0)
+    run_case(sess, case, True)
+    return sess
+
+
 def with_the_card(tmp_path, core, case, msu=None):
-    sess = playing(core, case, seen=True, rom=card(tmp_path / "card", msu),
-                   msu=True)
+    sess = started(core, case, rom=card(tmp_path / "card", msu), msu=True)
     assert far(sess, "MSU_HAS")[0], (
         "MSU-1 did not turn on: this test measures nothing")
     return sess
@@ -309,8 +318,7 @@ def test_a_damaged_row_is_skipped_over_and_the_rest_is_on_time(tmp_path, core):
 def test_without_the_msu_the_page_goes_on(core):
     """No MSU-1: nothing is played, nothing is touched, and the page goes
     on with its song playing."""
-    sess = boot(core)
-    run_case(sess, "movie")
+    sess = started(core, "movie")
     song = audio.song_index(sess, SONG)
     sess.until("the song playing", lambda: audio.playing(sess) == song, 120)
     sess.until_control()
@@ -326,7 +334,7 @@ def test_another_builds_msu_plays_nothing(tmp_path, core):
     msu = bytearray(release_msu())
     where, _ = movie_entry(msu)
     msu[where + MAPS + 100] ^= 0xFF
-    sess = playing(core, "movie",
+    sess = started(core, "movie",
                    rom=card(tmp_path / "card", signed_msu(bytes(msu))), msu=True)
     sess.until_control()
     assert far(sess, "MV_STATE")[0] == NO_MSU
