@@ -73,7 +73,7 @@ DIM_TAB = pal_buf + 416
 .assert DIM_TAB >= pal_buf + BIG_PALETTES * 32, error, "a big picture's palette is built over DIM_TAB"
 
 .pushseg
-.segment "FAR3"
+.segment "FAR2"
 .a8
 .i16
 
