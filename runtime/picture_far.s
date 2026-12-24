@@ -115,6 +115,9 @@ palettes:
     sep #$20
 .a8
     jsl f:picc_clear            ; and the common events' set in VRAM
+.ifdef PICTURE_TURNS
+    jsl f:pict_clear            ; and who has its tiles: picture_turns.s
+.endif
     jsr big_clear               ; and the big one: see big_picture.s
 .ifdef veil_maps
     jsl f:veil_clear            ; and the veil: see veil.s
@@ -265,6 +268,10 @@ placed:
     phx
     lda f:PIC_IMG, x
     jsr pic_entry
+.ifdef PICTURE_TURNS
+    lda 1, s                    ; the slot
+    jsl f:pict_take             ; whether it takes turns in its tiles
+.endif
     lda f:picture_data + 5, x
     plx
     sta f:PIC_PAL, x
@@ -276,6 +283,10 @@ placed:
     bcc own
     jsl f:picc_show             ; a common event's: the map's palette, its set up
 own:
+.ifdef PICTURE_TURNS
+    lda f:PIC_TRANS, x
+    jsl f:pict_bring            ; its tiles, if it is drawn: picture_turns.s
+.endif
     jsr pic_slot_palette
     ply
     rtl
@@ -784,8 +795,14 @@ negative:
 .a8
 .i16
     phx
+.ifdef PICTURE_TURNS
+    ; One without its tiles writes none: the palette is of whoever has them
+    ; now, and its own is written when they come back. See picture_turns.s.
+    jsl f:pict_away
+    bcs none
+.endif
 .ifdef BAND_PICTURES
-    ; Not a band's: its colours go in a background palette, which band.s
+    ; Nor a band's: its colours go in a background palette, which band.s
     ; writes, and its `PIC_PAL` is no sprite palette —from it this wrote the
     ; castle's title's reds over a door's on Vampires Dawn's map 56—.
     lda f:PIC_PAL, x
@@ -1121,6 +1138,12 @@ walk:
     plx
 placed:
     jsl f:pic_pace
+.ifdef PICTURE_TURNS
+    jsl f:pict_move             ; its tiles, if it is to be drawn
+    bcc there
+    jsr pic_slot_palette        ; and its palette, which it did not write
+there:
+.endif
     lda f:PIC_R_STEPS, x
     bne going
     jsr pic_arrive              ; no frames: it is there already
@@ -1724,6 +1747,10 @@ each:
 .endif
     jsl f:pic_pass              ; not in this pass
     bcs next
+.ifdef PICTURE_TURNS
+    jsl f:pict_waits            ; nor without all its tiles: picture_turns.s
+    bcs next
+.endif
     phx
     jsr pic_draw
     plx

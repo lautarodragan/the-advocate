@@ -62,6 +62,7 @@ mod systems;
 mod text;
 mod threads;
 pub mod timings;
+mod together;
 mod trim;
 mod variants;
 

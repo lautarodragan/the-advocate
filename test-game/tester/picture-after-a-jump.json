@@ -1,0 +1,6 @@
+{
+  "event_commands": [
+    {"code": "Teleport", "parameters": [891, 10, 10]},
+    {"code": "ShowPicture", "string": "Lantern", "parameters": [2, 0, 160, 60, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]}
+  ]
+}

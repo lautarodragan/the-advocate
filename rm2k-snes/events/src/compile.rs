@@ -1419,8 +1419,13 @@ fn judged_page_from(
         ctx.jump = None;
     }
     let mut at = None;
+    let jumps = ctx.pictures.as_deref().map_or(0, Pictures::jumps);
     let done = page(ctx, commands, map_events, base, depth, &mut at);
     ctx.jump = jump;
+    // And whose pictures it shows: see [`Pictures::land`].
+    if let Some(pictures) = ctx.pictures.as_deref_mut() {
+        pictures.back(jumps);
+    }
     match done {
         Ok(mut code) => {
             whole_instructions(&code).map_err(|bad| (Stop::Fatal(bad), None))?;
@@ -1546,6 +1551,7 @@ fn page(
     // `map_events` goes with the command. See `MapEvents::after_jump`, and
     // `Ctx::jump` for a body without a map, which runs wherever it jumps to.
     let (own_events, own_jump) = (map_events.clone(), ctx.jump);
+    let own_jumps = ctx.pictures.as_deref().map_or(0, Pictures::jumps);
     let mut skipped_calls: BTreeSet<usize> = BTreeSet::new();
     let mut followed = follow_page(ctx, commands, own_events.as_ref(), &skipped_calls);
     let mut on = (Place::Own, true);
@@ -1574,6 +1580,14 @@ fn page(
                 // A parallel page does not go on there.
                 Some(to) => own.after_jump(to).there(here.1 && own.stack),
             });
+            if let Some(registry) = ctx.pictures.as_deref_mut() {
+                registry.back(own_jumps);
+                if let (Some(me), Some(Some(to))) = (&map_events, jumped) {
+                    if me.sure && me.stack {
+                        registry.land(to);
+                    }
+                }
+            }
         }
         pictures.passes(
             &followed.places,
@@ -3267,6 +3281,39 @@ fn passes_a_fade(c: &Command) -> bool {
         | WEATHER_EFFECTS => true,
         CONTROL_SWITCHES => c.p(3) != Some(SWITCH_TOGGLE),
         _ => false,
+    }
+}
+
+/// What the scan writes down of a picture's command: see
+/// [`Pictures::gathering`].
+///
+/// Its picture only if it is shown `here`; how it moves, always: that is
+/// what says how a big one goes.
+fn gather_picture(p: &mut Pictures, cmd: &Command, here: bool) {
+    if let Some(key) = picture_key(cmd).filter(|_| here) {
+        p.gather(key);
+    }
+    if cmd.code == MOVE_PICTURE && picture_shows(&cmd.parameters, 0) {
+        p.gather_zoom(cmd.parameters[0], cmd.parameters[5]);
+        if cmd.parameters[1] == 0 {
+            p.gather_slide(cmd.parameters[0], cmd.parameters[2]);
+            p.gather_rise(cmd.parameters[0], cmd.parameters[3]);
+        }
+    }
+    // A tone other than the neutral, shown or moved to: the red, green, blue
+    // and saturation, `p[8..12]`.
+    let tone = cmd.parameters.get(8..12).unwrap_or(&[]);
+    if cmd.code != ERASE_PICTURE && tone.iter().any(|&v| v != 100) {
+        p.gather_tinted(cmd.parameters[0]);
+    }
+    // And a transparency the console draws half, `p[6]`.
+    if cmd.code != ERASE_PICTURE
+        && cmd
+            .parameters
+            .get(6)
+            .is_some_and(|&t| t >= HALF_TRANSPARENT)
+    {
+        p.gather_translucent(cmd.parameters[0]);
     }
 }
 
@@ -6650,31 +6697,15 @@ fn command(
             // The scan gathers what the page shows and emits nothing: its
             // bytecode is for knowing who walks, and a picture moves nobody.
             if let Some(p) = ctx.pictures.as_deref_mut().filter(|p| p.gathering) {
-                if let Some(key) = picture_key(cmd) {
-                    p.gather(key);
+                // For the map the page is on, if it jumped to one: see
+                // [`Pictures::land`].
+                let jumped = map_events.filter(|m| m.jumped && m.sure && m.stack && m.known());
+                if let Some(me) = jumped {
+                    let there = p.landed.entry(me.map_id);
+                    gather_picture(there.or_insert_with(Pictures::gathering), cmd, true);
+                    p.away.extend(picture_key(cmd));
                 }
-                if cmd.code == MOVE_PICTURE && picture_shows(&cmd.parameters, 0) {
-                    p.gather_zoom(cmd.parameters[0], cmd.parameters[5]);
-                    if cmd.parameters[1] == 0 {
-                        p.gather_slide(cmd.parameters[0], cmd.parameters[2]);
-                        p.gather_rise(cmd.parameters[0], cmd.parameters[3]);
-                    }
-                }
-                // A tone other than the neutral, shown or moved to: the
-                // red, green, blue and saturation, `p[8..12]`.
-                let tone = cmd.parameters.get(8..12).unwrap_or(&[]);
-                if cmd.code != ERASE_PICTURE && tone.iter().any(|&v| v != 100) {
-                    p.gather_tinted(cmd.parameters[0]);
-                }
-                // And a transparency the console draws half, `p[6]`.
-                if cmd.code != ERASE_PICTURE
-                    && cmd
-                        .parameters
-                        .get(6)
-                        .is_some_and(|&t| t >= HALF_TRANSPARENT)
-                {
-                    p.gather_translucent(cmd.parameters[0]);
-                }
+                gather_picture(p, cmd, jumped.is_none());
                 return Ok(Vec::new());
             }
             // None is "the map does not carry this picture": it is accepted
@@ -13925,6 +13956,7 @@ mod tests {
             veil,
             pieces: Vec::new(),
             own_pieces: None,
+            ..Pictures::default()
         };
         let mut ctx = Ctx {
             game: &game,
@@ -14409,6 +14441,7 @@ mod tests {
             veil: None,
             pieces: Vec::new(),
             own_pieces: None,
+            ..Pictures::default()
         };
         let mut ctx = Ctx {
             game: &game,
@@ -17341,6 +17374,7 @@ mod tests {
             veil: None,
             pieces: Vec::new(),
             own_pieces: None,
+            ..Pictures::default()
         };
         let (indices, sound) = (Indices::default(), SoundSettings::default());
         let mut messages = Messages::new(1, Window::columns(39, 4));

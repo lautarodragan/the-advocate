@@ -713,6 +713,15 @@ to = [841, 10, 9, 3]
 [[guide.map]]
 label = "Minefield"
 to = [850, 3, 2, 3]
+# Three slides that take turns in the same tiles of the sprite bank, and a
+# field for a picture a page of the meadow's shows after jumping there:
+# `tests/test_picture_turns.py`.
+[[guide.map]]
+label = "Slides"
+to = [890, 10, 10, 3]
+[[guide.map]]
+label = "Side show"
+to = [891, 10, 10, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -846,7 +855,8 @@ cases = ["lock-hero", "lock-hero-route", "lock-hero-talks", "tram-fixed",
 label = "Pictures"
 cases = ["picture-two", "picture-hue", "picture-variable", "picture-map",
          "picture-battle", "picture-menu", "postcard", "picture-band",
-         "picture-lent", "snapshot", "tag"]
+         "picture-lent", "snapshot", "tag", "picture-turns",
+         "picture-after-a-jump"]
 
 # On the greenhouse, map 80: a picture that grows, shown at the size it is
 # seen best at, and one at 300 %.
