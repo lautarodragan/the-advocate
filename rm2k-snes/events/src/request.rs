@@ -77,6 +77,9 @@ pub struct Asked {
     /// See [`crate::Request::never_run`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub never_run: Vec<i32>,
+    /// See [`crate::Request::movies`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub movies: Vec<String>,
     /// The pictures of the common events without a map: the big ones, then
     /// the small ones of the common table. See
     /// [`crate::Request::common_pictures`].
@@ -350,6 +353,9 @@ pub enum Place {
         center: (i32, i32),
         #[serde(default, skip_serializing_if = "is_false")]
         texture: bool,
+        /// Black over the whole screen: see [`crate::registry::BigPicture`].
+        #[serde(default, skip_serializing_if = "is_false")]
+        dims: bool,
     },
     Sprite {
         slot: u8,

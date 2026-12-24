@@ -709,6 +709,11 @@ to = [840, 10, 9, 3]
 [[guide.map]]
 label = "Den"
 to = [841, 10, 9, 3]
+# At the head of the minefield's lanes, an event of the touch below in each.
+# `tests/test_touch_mid_step.py`.
+[[guide.map]]
+label = "Minefield"
+to = [850, 3, 2, 3]
 # Three slides that take turns in the same tiles of the sprite bank, and a
 # field for a picture a page of the meadow's shows after jumping there:
 # `tests/test_picture_turns.py`.
@@ -905,7 +910,9 @@ cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
          "tint-wait", "tint-wait-speed", "tint-fade", "refresh-with-autostart",
          "carried-autostart", "tint-then-teleport", "tint-then-teleport-here",
          "tint-then-erase", "tint-again", "tint-fade-saturated",
-         "black-under-a-tint", "black-under-a-veil"]
+         "black-under-a-tint", "black-under-a-veil",
+         "dimmed", "dimmed-fade", "dimmed-flash", "dimmed-pictures",
+         "dimmed-veil", "dimmed-veil-bg3"]
 # What a page changes of the party, on the workshop too.
 [[tester.group]]
 label = "Party"
@@ -954,6 +961,10 @@ cases = ["big-takes-its-place", "big-takes-its-place-talking",
 [[tester.group]]
 label = "After a screen"
 cases = ["boxes-around-screens"]
+# `PlayMovie`, from the MSU-1. Last, for the same reason.
+[[tester.group]]
+label = "Movies"
+cases = ["movie", "movie-after-a-fade"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same

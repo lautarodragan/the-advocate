@@ -62,6 +62,9 @@ loop:
                                 ; parallels, **before** the hero
     jsr animate_still           ; the ones that animate without moving, before
                                 ; the routes: if one grabs one, it wins the slot
+.if ::COLLISION_ELSEWHERE
+    jsl f:collision_here        ; the events he shares a cell with: before
+.endif                          ; they move, see there
     jsr move_events             ; and the events' forced move routes, which are
                                 ; the part of `UpdateMapEvents` that walks
                                 ; —`Game_Character::Update()` from
@@ -74,6 +77,9 @@ loop:
                                 ; and tied; with it below, leaving them down
                                 ; there broke the tie, and `stop-routes` showed
                                 ; it with the NPC one frame ahead of the hero.
+.if ::COLLISION_ELSEWHERE
+    jsl f:collision_queue       ; and now they wait: the pad does not walk him
+.endif
 .if ::HERO_SPEED_KEYS
     jsl f:speed_keys            ; L and R, before the hero walks: not RM2k's
 .endif
@@ -94,6 +100,9 @@ loop:
     jsr timer_tick
     jsl f:tint_fade_tick        ; and `game_screen->Update()`'s tint fade,
                                 ; between the two as there: see tint_fade.s
+.ifdef SCREEN_DIMS
+    jsl f:dim_tick              ; and a black's over the screen: screen_dim.s
+.endif
     ; `UpdateForegroundEvents`, **after** the hero: what the step just
     ; finished queued —a touch event, a chest, a trap— starts on this same
     ; frame and not on the next. It was above `move_hero` until 2026-09-20,
@@ -166,9 +175,10 @@ counted:
     jsr anim_tick               ; which ChipSet drawing is due on the next
                                 ; iteration, so the vblank only has to upload it
     jsr count_lost
-.if ::DEBUG_PHASING || ::DEBUG_SCREEN || .defined(SHOW_WINDOW_SLOTS) || .defined(paint_table)
-    jmp loop                    ; `phasing_keys`'s `jsl`, `dbg_keys`'s, `sw_tick`'s or
-                                ; `paint_tick`'s, put it out of a `bra`'s reach
+.if ::DEBUG_PHASING || ::DEBUG_SCREEN || .defined(SHOW_WINDOW_SLOTS) || .defined(paint_table) || .defined(SCREEN_DIMS)
+    jmp loop                    ; `phasing_keys`'s `jsl`, `dbg_keys`'s, `sw_tick`'s,
+                                ; `paint_tick`'s or `dim_tick`'s, put it out of a
+                                ; `bra`'s reach
 .else
     bra loop
 .endif

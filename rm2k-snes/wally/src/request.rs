@@ -354,6 +354,10 @@ pub struct Asked {
     #[serde(default)]
     pub test_commands: Vec<(i32, Vec<i32>)>,
     pub timer: Option<PathBuf>,
+    /// The game's `[graphics] timer_min_colors`: the fewest colours the
+    /// timer's digits may be drawn with where the palettes are full.
+    #[serde(default = "timer_min_colors")]
+    pub timer_min_colors: usize,
     /// [`Game::map_pictures`].
     #[serde(default)]
     pub map_pictures: Vec<MapPicture>,
@@ -520,6 +524,10 @@ fn is_false(b: &bool) -> bool {
     !*b
 }
 
+fn timer_min_colors() -> usize {
+    crate::sprites::extras::TIMER_MIN_COLORS
+}
+
 fn one() -> usize {
     1
 }
@@ -680,6 +688,7 @@ impl Asked {
             hero_takes: self.hero_takes.iter().cloned().collect(),
             also_walk: self.also_walk.clone(),
             timer: self.timer.clone(),
+            timer_min_colors: self.timer_min_colors,
             rain: self.rain,
             rain_falls: self.rain_falls,
             sand: self.sand,

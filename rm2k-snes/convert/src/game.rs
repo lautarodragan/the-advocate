@@ -153,6 +153,19 @@ fn layer_under_coloured_text(project: &Project) -> Result<bool> {
     Ok(project.boolean(&key)?)
 }
 
+/// `[graphics] timer_min_colors`, from one to the fifteen a palette holds.
+fn timer_min_colors(project: &Project) -> Result<usize> {
+    use wally::sprites::character::OBJ_COLORS;
+    use wally::sprites::extras::TIMER_MIN_COLORS;
+    let asked = project.int_or(&["graphics", "timer_min_colors"], TIMER_MIN_COLORS as i64)?;
+    match usize::try_from(asked) {
+        Ok(n) if (1..=OBJ_COLORS).contains(&n) => Ok(n),
+        _ => crate::stop!(
+            "[graphics] timer_min_colors is {asked}: a number of colors, 1 to {OBJ_COLORS}"
+        ),
+    }
+}
+
 /// `[graphics] baked_events_nudge` when the project does not say: see
 /// [`Game::nudge`]. On by default, taro's; 2 because it is where a drawing
 /// that is only misaligned stops: on A Blurred Line, on 2026-11-16, 1 lets
@@ -525,6 +538,12 @@ pub struct Game {
     /// same reason; a list because each painted map carries every 8x8 cell
     /// of itself, and the cartridge pays for them.
     pub painted_events: OnMaps,
+    /// `[graphics] timer_min_colors`: the fewest colours the timer's digits
+    /// may be drawn with on a map whose sprite palettes are full, where they
+    /// yield to the characters —see `timer_looks` in Wally—; with less room
+    /// than that, a character loses what is missing. At 15 the digits keep
+    /// all theirs.
+    pub timer_min_colors: usize,
     /// `[graphics] unreachable_above_below`: whether the tiles above the
     /// hero no character can ever cover are drawn below, in the background
     /// —see `layers::below` in Wally and [`crate::reach`]—. Off when the key
@@ -719,6 +738,7 @@ impl Game {
                 Ok(_) => project.boolean(&["graphics", "painted_maps"])?,
             },
             painted_events: OnMaps::read(project, &["graphics", "painted_events"])?,
+            timer_min_colors: timer_min_colors(project)?,
             unreachable_above_below: match project.value(&["graphics", "unreachable_above_below"]) {
                 Err(_) => false,
                 Ok(_) => project.boolean(&["graphics", "unreachable_above_below"])?,

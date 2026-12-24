@@ -106,6 +106,12 @@ pub struct Request {
     /// can run: their small pictures are in no set. See
     /// [`commons::picture_sets`].
     pub never_run: BTreeSet<i32>,
+    /// The movies a `PlayMovie` can play, by their file's name in lowercase,
+    /// without its extension: the ones the game ships, in a project that
+    /// plays them. Empty where no movie is played, and then `PlayMovie` is
+    /// skipped. Which of them the cartridge's pages name is
+    /// [`compile::Indices::movies`].
+    pub movies: Vec<String>,
     // What only `compile` reads.
     pub substitutions: BTreeMap<i32, SubstitutionTable>,
     /// Per map, the pictures it carries and each one's slot: see
@@ -213,6 +219,7 @@ fn pictures_of(entries: &[request::Picture], whose: &str) -> Result<Pictures> {
                 image,
                 center,
                 texture,
+                dims,
                 ..
             } => {
                 // $FFFF is the runtime's none, which no picture is.
@@ -226,6 +233,7 @@ fn pictures_of(entries: &[request::Picture], whose: &str) -> Result<Pictures> {
                     image,
                     center,
                     texture,
+                    dims,
                 });
             }
             request::Place::Common {
@@ -361,6 +369,7 @@ impl Request {
                 .flat_map(|c| c.maps.iter().copied())
                 .collect(),
             never_run: a.never_run.iter().copied().collect(),
+            movies: a.movies.clone(),
             substitutions: a
                 .substitutions
                 .iter()
@@ -589,6 +598,7 @@ fn indices_answer(indices: &Indices, associations: &[(String, i32)]) -> answer::
             .collect(),
         // And the actors the player names, whose places come first.
         typed: indices.typed.iter().map(|&a| a.into()).collect(),
+        movies: indices.movies.clone(),
         // The faces the message window shows, in the order `OP_FACE`
         // counts them: the converter draws them from this.
         faces: indices
@@ -698,6 +708,11 @@ pub(crate) fn prepare(game: &Game, request: &Request) -> Result<Prepared> {
         .iter()
         .map(|m| with_test_event(m.clone(), request, game))
         .collect();
+    // The movies the cartridge plays: the ones its maps' pages, the common
+    // events or the test pages name, of the ones there are.
+    let mut playing = indices::every_command(game, &maps);
+    playing.extend(request.test_commands.iter().cloned());
+    indices.movies = indices::command_movies(&playing, &request.movies);
     let atlas = Rc::new(Atlas::new(&loaded).with_panoramas(&request.panoramas));
     Ok((
         indices,

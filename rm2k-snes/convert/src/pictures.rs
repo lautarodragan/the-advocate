@@ -55,6 +55,7 @@ use crate::together::Together;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use wally::bands::{band_palette, BandColors};
 
 /// RM2k's screen and the console's.
@@ -711,6 +712,10 @@ pub struct BigLayer {
     /// Where the map is seen, of one the console does not draw but blacks
     /// the screen around: see [`hole_lines`].
     pub hole: Option<Vec<[u8; 2]>>,
+    /// Whether it is black over the whole screen: the console darkens its
+    /// palettes by its transparency instead of drawing it. See
+    /// [`blacks_over_the_screen`].
+    pub dims: bool,
     pub keeps_objects: bool,
     /// Of one with pieces over it, the palettes it was given, from the
     /// layer's first, and the tiles it takes with them: see
@@ -739,6 +744,7 @@ impl BigLayer {
             // Zounds' skill list, under the frame its holes clip it with.
             over_panorama: self.under.is_some(),
             hole: self.hole,
+            dims: self.dims,
             keeps_objects: self.keeps_objects,
             pieces: self
                 .pieces
@@ -771,7 +777,9 @@ fn moved_to_another_size(key: &Key, zooms: &[(i32, i32)]) -> bool {
 /// their layer says so with `under`. See [`still_over`].
 ///
 /// `holes` is the map's [`holes_in_the_black`]: those are not drawn, and the
-/// console blacks the screen around the hole.
+/// console blacks the screen around the hole. And `blacks`, the ones that
+/// are [`blacks_over_the_screen`]: not drawn either, the console darkens
+/// what is under them.
 ///
 /// `slides` is where the moves of the map take each number sideways, as
 /// the scan wrote it down: one that the screen's sides cut where it is
@@ -790,6 +798,7 @@ pub fn big_for_map(
     small: &(dyn Fn(&Key) -> bool + Sync),
     under: Option<(&Path, &BTreeSet<(i64, String)>)>,
     holes: &BTreeSet<(i64, String)>,
+    blacks: &BTreeSet<(i64, String)>,
 ) -> Result<Vec<Big>> {
     let one = |key: &Key| -> Result<Option<Big>> {
         let name = key.name.as_str();
@@ -820,6 +829,16 @@ pub fn big_for_map(
         if hole.is_some() {
             outln!(
                 "  {whose}: the picture {} is black with a hole: the screen is blacked around it, nothing drawn",
+                crate::text::quoted(name)
+            );
+        }
+        let dims = shown_in(key, blacks)
+            && cropped.of(name).is_none()
+            && !cropped.for_console(name)
+            && covers_the_screen((cx, cy), (zoomed(width, zoom), zoomed(height, zoom)));
+        if dims {
+            outln!(
+                "  {whose}: the picture {} is black over the whole screen: what is under it is darkened, nothing drawn",
                 crate::text::quoted(name)
             );
         }
@@ -865,7 +884,7 @@ pub fn big_for_map(
             BIG_FIRST_PALETTE,
             BIG_TILES,
             BIG_ROWS,
-            moved_to_another_size(key, zooms),
+            moved_to_another_size(key, zooms) && !dims,
             panorama,
             // Not one that zooms, whose texture is of a layer that is all
             // in VRAM; nor a cropped one, which is the screen; nor one over
@@ -874,7 +893,8 @@ pub fn big_for_map(
                 && !moved_to_another_size(key, zooms)
                 && cropped.of(name).is_none()
                 && panorama.is_none()
-                && hole.is_none(),
+                && hole.is_none()
+                && !dims,
         )?;
         if layer.as_ref().is_some_and(|l| !l.fed.is_empty()) {
             outln!(
@@ -908,6 +928,7 @@ pub fn big_for_map(
                 ],
                 under: panorama.map(|p| p.to_string_lossy().into_owned()),
                 hole,
+                dims,
                 keeps_objects: false,
                 pieces: None,
             },
@@ -1139,11 +1160,15 @@ fn veil_seen(transparency: i32) -> bool {
 /// map 30: `fog2` at 110 %, half transparent and reddish, with a wave. And
 /// Vampires Dawn's world, map 1: `Night1`, sparse clouds over its colour
 /// key, shown at 100, faded to 60, slid and faded out by a parallel page.
+///
+/// **Not a black one**: that darkens the map by what it asks, and takes no
+/// layer. See [`blacks_over_the_screen`].
 pub fn veil_for_map(game_dir: &Path, map: &GameMap) -> Result<Option<Veil>> {
-    let commands: Vec<&crate::game::Command> = map.all_commands().collect();
+    let commands: Vec<&Command> = map.all_commands().collect();
     if commands.iter().any(|c| c.code == CHANGE_PBG) {
         return Ok(None);
     }
+    let blacks = blacks_over_the_screen(game_dir, commands.iter().copied())?;
     // The shows, by number: the name; the zoom, colour key and effect; the
     // tone; and the places, with the transparency at each.
     type Shows = (String, [i32; 3], [i32; 4], Vec<(i32, i32, i32)>);
@@ -1189,6 +1214,9 @@ pub fn veil_for_map(game_dir: &Path, map: &GameMap) -> Result<Option<Veil>> {
         let Some((name, [zoom, keyed, effect], tone, mut at)) = shown else {
             continue;
         };
+        if blacks.contains(&(i64::from(number), name.clone())) {
+            continue;
+        }
         let moves_fit = commands
             .iter()
             .filter(|c| c.code == MOVE_PICTURE && c.parameters.first() == Some(&number))
@@ -1492,6 +1520,21 @@ pub fn over_a_black_picture(game_dir: &Path, map: &GameMap) -> Result<BTreeSet<(
 /// Whether the picture at `path` is RM2k's whole screen or more, all black
 /// and with nothing transparent, shown with its colour key if `keyed`.
 fn covers_in_black(path: &Path, keyed: bool) -> Result<bool> {
+    // Asked of the same files map after map.
+    static ASKED: Mutex<BTreeMap<(PathBuf, bool), bool>> = Mutex::new(BTreeMap::new());
+    let file = (path.to_path_buf(), keyed);
+    if let Some(&is) = ASKED.lock().expect("no thread panics with it").get(&file) {
+        return Ok(is);
+    }
+    let is = all_black(path, keyed)?;
+    ASKED
+        .lock()
+        .expect("no thread panics with it")
+        .insert(file, is);
+    Ok(is)
+}
+
+fn all_black(path: &Path, keyed: bool) -> Result<bool> {
     let (w, h) = png_size(path)?;
     if w < RM_WIDTH || h < RM_HEIGHT {
         return Ok(false);
@@ -1503,6 +1546,80 @@ fn covers_in_black(path: &Path, keyed: bool) -> Result<bool> {
     }
     .map_err(|e| crate::fail::Stop::new(format!("{}: {e}", path.display())))?;
     Ok(art.rgba.chunks(4).all(|px| px == [0, 0, 0, 255]))
+}
+
+/// Whether a picture of `size` with its centre at `center`, both in RM2k's
+/// pixels, leaves none of RM2k's screen uncovered.
+fn covers_the_screen(center: (i64, i64), size: (i64, i64)) -> bool {
+    let (x0, y0) = (
+        center.0 - size.0.div_euclid(2),
+        center.1 - size.1.div_euclid(2),
+    );
+    x0 <= 0 && y0 <= 0 && x0 + size.0 >= RM_WIDTH && y0 + size.1 >= RM_HEIGHT
+}
+
+/// The pictures `commands` show that are **black over the whole screen**,
+/// by number and name in lowercase: a file of RM2k's screen or more, all
+/// black and opaque, that no show nor move of its number tones past 100
+/// —a tone that brightens lifts the black: The Longing Ribbon's flash is a
+/// black picture toned white— and shown without an effect, whose wave would
+/// uncover the sides.
+///
+/// Black over the screen at transparency `t` is the screen at `t` per cent
+/// of its colours, so the console draws nothing: its palettes are scaled,
+/// as a `TintScreen`'s are, and the map stays there, dark —the runtime's
+/// screen_dim.s—. As a big picture it took the map off, so what RM2k shows
+/// darkened was black: Ib's "Return to title?", at transparency 20, which
+/// its common events ask over any map.
+///
+/// The caller asks where each is put, which has to cover the screen too:
+/// see [`big_for_map`]. A move that takes it elsewhere or to another size
+/// only changes its transparency.
+pub fn blacks_over_the_screen<'a>(
+    game_dir: &Path,
+    commands: impl IntoIterator<Item = &'a Command>,
+) -> Result<BTreeSet<(i64, String)>> {
+    let (mut out, mut spoilt) = (BTreeSet::new(), BTreeSet::new());
+    let mut brightened: BTreeSet<i64> = BTreeSet::new();
+    let brightens = |p: &[i32]| p[8..11].iter().any(|&c| c > 100);
+    for c in commands {
+        let p = &c.parameters;
+        match c.code {
+            SHOW_PICTURE if p.len() >= 13 => {
+                let Some(path) = path_of(game_dir, &c.string) else {
+                    continue;
+                };
+                let key = (i64::from(p[0]), c.string.to_lowercase());
+                if covers_in_black(&path, p[7] != 0)?
+                    && !brightens(p)
+                    && p[12] == 0
+                    && p.get(14).is_none_or(|&b| b == 0 || b == p[6])
+                {
+                    out.insert(key);
+                } else {
+                    spoilt.insert(key);
+                }
+            }
+            MOVE_PICTURE if p.len() >= 11 && brightens(p) => {
+                brightened.insert(i64::from(p[0]));
+            }
+            _ => {}
+        }
+    }
+    out.retain(|k| !spoilt.contains(k) && !brightened.contains(&k.0));
+    Ok(out)
+}
+
+/// [`blacks_over_the_screen`] of a map: its pages' commands, and those of
+/// the common events that show one, which its pages may call.
+pub fn blacks_on_map(game: &crate::game::Game, map: &GameMap) -> Result<BTreeSet<(i64, String)>> {
+    let mut commands: Vec<&Command> = map.all_commands().collect();
+    for common in game.db.common_events.values() {
+        if !blacks_over_the_screen(&game.game_dir, common)?.is_empty() {
+            commands.extend(common);
+        }
+    }
+    blacks_over_the_screen(&game.game_dir, commands)
 }
 
 /// What a console's screen shows of RM2k's, unscaled, when both follow the
@@ -1820,7 +1937,7 @@ pub fn screen_on_map_in(key: &Key, on_map: &BTreeSet<(i64, String)>) -> bool {
 /// `big_picture.s` in the runtime, and the layer's `keeps_objects` in
 /// `crate::convert`.
 pub fn still_over(map: &GameMap) -> BTreeSet<(i64, String)> {
-    let commands: Vec<&crate::game::Command> = map.all_commands().collect();
+    let commands: Vec<&Command> = map.all_commands().collect();
     if commands.iter().any(|c| c.code == CHANGE_PBG) {
         return BTreeSet::new();
     }
@@ -1875,14 +1992,15 @@ pub fn number_big(maps: &[&[Big]]) -> (Vec<BigLayer>, Vec<Vec<Picture>>) {
     let mut layers: Vec<BigLayer> = Vec::new();
     // What makes two the same layer: the picture, its zoom and colour key,
     // where it is drawn, over which panorama, whether it has a texture,
-    // whether it is drawn or is a hole in the black, and whether it is fed
-    // row by row.
+    // whether it is drawn, is a hole in the black or darkens what is under
+    // it, and whether it is fed row by row.
     type Ident<'a> = (
         &'a str,
         i32,
         bool,
         [i64; 2],
         Option<&'a str>,
+        bool,
         bool,
         bool,
         bool,
@@ -1900,6 +2018,7 @@ pub fn number_big(maps: &[&[Big]]) -> (Vec<BigLayer>, Vec<Vec<Picture>>) {
                 big.layer.under.as_deref(),
                 big.layer.drawn.mode7.is_some(),
                 big.layer.hole.is_some(),
+                big.layer.dims,
                 !big.layer.drawn.fed.is_empty(),
             );
             let number = *index.entry(ident).or_insert_with(|| {
@@ -1924,6 +2043,7 @@ pub fn number_big(maps: &[&[Big]]) -> (Vec<BigLayer>, Vec<Vec<Picture>>) {
                     image: u16::try_from(number).unwrap_or(u16::MAX),
                     center: (x as i32, y as i32),
                     texture: layers[number].drawn.mode7.is_some(),
+                    dims: layers[number].dims,
                 },
             });
         }
@@ -3718,6 +3838,79 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// What darkens the screen: a black that covers it, shown with no tone
+    /// that lifts it and no wave, whatever its transparency; not another
+    /// colour, nor a black with a hole, nor one a move of its number tones
+    /// white, as The Longing Ribbon's flash.
+    #[test]
+    fn a_black_over_the_whole_screen_darkens_it() {
+        let dir = std::env::temp_dir().join(format!("convert-blacks-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("Picture")).unwrap();
+        let mut hole = rm2k_render::Picture::filled(320, 240, [0, 0, 0, 255]);
+        hole.rgba[3] = 0;
+        for (name, art) in [
+            (
+                "Black",
+                rm2k_render::Picture::filled(320, 240, [0, 0, 0, 255]),
+            ),
+            (
+                "Blue",
+                rm2k_render::Picture::filled(320, 240, [0, 0, 8, 255]),
+            ),
+            (
+                "Small",
+                rm2k_render::Picture::filled(300, 240, [0, 0, 0, 255]),
+            ),
+            ("Hole", hole),
+        ] {
+            let path = dir.join(format!("Picture/{name}.png"));
+            rm2k_render::picture::write_png(&path, &art).unwrap();
+        }
+        let c = |code: i32, string: &str, parameters: &[i32]| Command {
+            code,
+            indent: 0,
+            string: string.to_string(),
+            parameters: parameters.to_vec(),
+        };
+        let show = |n: i32, name: &str, transparency: i32, tone: i32, effect: i32| {
+            let t = transparency;
+            c(
+                SHOW_PICTURE,
+                name,
+                &[
+                    n, 0, 160, 120, 0, 100, t, 0, tone, tone, tone, 100, effect, 0,
+                ],
+            )
+        };
+        let toned = |n: i32, tone: i32| {
+            c(
+                MOVE_PICTURE,
+                "",
+                &[
+                    n, 0, 160, 120, 0, 100, 0, 0, tone, tone, tone, 100, 0, 0, 10, 1,
+                ],
+            )
+        };
+        let found = |commands: &[Command]| blacks_over_the_screen(&dir, commands).unwrap();
+        let five = BTreeSet::from([(5, "black".to_string())]);
+        for t in [0, 20, 50, 100] {
+            assert_eq!(found(&[show(5, "Black", t, 100, 0), toned(5, 0)]), five);
+        }
+        for other in ["Blue", "Small", "Hole", "Nowhere"] {
+            assert!(found(&[show(5, other, 20, 100, 0)]).is_empty(), "{other}");
+        }
+        assert!(found(&[show(5, "Black", 20, 200, 0)]).is_empty());
+        assert!(found(&[show(5, "Black", 20, 100, 2)]).is_empty());
+        let black = show(5, "Black", 20, 100, 0);
+        assert!(found(&[black.clone(), toned(5, 200)]).is_empty());
+        assert_eq!(found(&[black, toned(6, 200)]), five);
+        // And where it is put, which the caller asks.
+        assert!(covers_the_screen((160, 120), (320, 240)));
+        assert!(!covers_the_screen((161, 120), (320, 240)));
+        assert!(covers_the_screen((40, 174), (3200, 2400)));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     fn project(graphics: &str) -> Project {
         Project::from_text(Path::new("/nowhere"), &format!("[graphics]\n{graphics}\n")).unwrap()
     }
@@ -4482,6 +4675,7 @@ mod tests {
             half: [8, 8],
             under: None,
             hole: None,
+            dims: false,
             keeps_objects: false,
             pieces: None,
         };
@@ -4553,6 +4747,7 @@ mod tests {
             half: [8, 8],
             under: None,
             hole: None,
+            dims: false,
             keeps_objects: false,
             pieces: None,
         };
@@ -4624,6 +4819,7 @@ mod tests {
                 half: [160, 469],
                 under: None,
                 hole: None,
+                dims: false,
                 keeps_objects: false,
                 pieces: None,
             },

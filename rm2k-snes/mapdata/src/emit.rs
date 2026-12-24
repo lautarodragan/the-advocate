@@ -761,16 +761,12 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
     out.constant("DEBUG_SELECT_SHIFT", u8::from(r.select_is_shift));
     out.line("");
     // RM2k's event touch from another layer, which the runtime looks for on
-    // every idle frame: only in a cartridge with some page that can fire it,
-    // so one with none pays neither the bytes nor the frames.
+    // every frame with no page running: only in a cartridge with some page that
+    // can fire it, so one with none pays neither the bytes nor the frames.
     out.line(
         "; Whether some page is the event's touch on a layer other than the hero's: see `collision_here` in action_key.s.",
     );
-    let elsewhere = r.maps.iter().flat_map(|m| &m.pages).any(|p| {
-        p.has_code
-            && p.trigger == i64::from(crate::engine::TRIGGER_COLLISION)
-            && p.layer != crate::objects::LAYER_SAME
-    });
+    let elsewhere = r.maps.iter().any(crate::record::touches_elsewhere);
     out.constant("COLLISION_ELSEWHERE", u8::from(elsewhere));
     out.line("");
     // Only in a cartridge where some `Teleport` asks for a facing: one where
@@ -2299,6 +2295,9 @@ pub fn big_tilemap(rows: usize, cells: &[u16], wider: bool) -> Result<(Vec<u16>,
 /// where its lines are, [`hole_table`]'s, in the texture's place, and
 /// [`BIG_HOLE`] for the texture's bytes: the runtime's screen_hole.s.
 ///
+/// One that is black over the whole screen —`dims`— has nothing at all but
+/// [`BIG_DIM`] there: the runtime's screen_dim.s.
+///
 /// The last six are a picture's that a `MovePicture` zooms —see
 /// `big_picture.s`—, and zero for any other, as all were until then. The
 /// texture goes raw for the same reason as the tiles: its map is mostly
@@ -2337,6 +2336,11 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
         out.line("; Some is a hole in the black. See screen_hole.s.");
         out.constant("SCREEN_HOLES", 1);
         out.constant("BIG_HOLE", BIG_HOLE);
+    }
+    if r.big_pictures.iter().any(|b| b.dims) {
+        out.line("; Some is black over the whole screen. See screen_dim.s.");
+        out.constant("SCREEN_DIMS", 1);
+        out.constant("BIG_DIM", BIG_DIM);
     }
     let mut raw: Vec<Vec<u8>> = Vec::new();
     let mut sizes = Vec::new();
@@ -2377,6 +2381,10 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
     let shared = big_shared(&r.big_pictures);
     out.declare("big_table", BIG_ENTRY * r.big_pictures.len());
     for (k, big) in r.big_pictures.iter().enumerate() {
+        if big.dims {
+            out.push_str(&format!("    .res 24\n    .word {BIG_DIM}\n    .res 6\n"));
+            continue;
+        }
         if big.hole.is_some() {
             out.push_str("    .res 18\n");
             out.far(&format!("big_hole_{k}"));
@@ -2430,6 +2438,9 @@ fn big_pictures_section(out: &mut Inc, r: &Emit) -> Result<()> {
         out.block("big_fed_blank", &[0; 32]);
     }
     for (k, big) in r.big_pictures.iter().enumerate() {
+        if big.dims {
+            continue;
+        }
         if let Some(lines) = &big.hole {
             out.block(format!("big_hole_{k}"), &hole_table(lines));
             continue;
@@ -2646,6 +2657,8 @@ fn big_pieces_section(out: &mut Inc, r: &Emit) -> Result<()> {
 /// The texture's bytes in the entry of a big picture that is a hole in the
 /// black, which no texture takes: see [`big_pictures_section`].
 const BIG_HOLE: u16 = 0xFFFF;
+/// And of one that is black over the whole screen.
+const BIG_DIM: u16 = 0xFFFE;
 
 /// A hole's lines as the console's HDMA reads them: per stretch of lines
 /// alike, how many —an entry's count is seven bits— and window 2's two
@@ -2725,6 +2738,8 @@ pub fn big_shared(bigs: &[crate::request::BigLayer]) -> Vec<usize> {
             && a.fed == b.fed
             && a.hole.is_none()
             && b.hole.is_none()
+            && !a.dims
+            && !b.dims
     };
     (0..bigs.len())
         .map(|k| (0..k).find(|&j| same(&bigs[j], &bigs[k])).unwrap_or(k))

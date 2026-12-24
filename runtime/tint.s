@@ -233,6 +233,11 @@ copy:
     sep #$20
 .a8
 ready:
+.ifdef veil_maps
+.ifdef SCREEN_DIMS
+    jsl f:dim_raw               ; a black over the screen: screen_dim.s
+.endif
+.endif
     lda #1
     sta tint_ready
     rts
@@ -618,6 +623,9 @@ no_leader_pal:
     jsr tint_tables
 .ifdef sand_table
     jsl f:sand_tint             ; the sandstorm's overlay goes in the tables
+.endif
+.ifdef SCREEN_DIMS
+    jsl f:dim_map_tables        ; and a black over the screen: screen_dim.s
 .endif
     jsl f:sat_tables            ; and the saturation's, if there is one
 
