@@ -230,7 +230,8 @@ parallel pages bring the next of their own; and the menagerie, whose animals
 have more colours in their blocks of the CharSet than in what is seen of them;
 and the tollgate, whose people are sent on a route before and after their next
 page; and the slip, whose Ferry and Barge jump to the jetty and the quay and
-move there who no page of theirs does; and the turnkey, whose Key unlocks the
+move there who no page of theirs does, and whose Skiff and Raft dress and hide
+the hero right before the jump; and the turnkey, whose Key unlocks the
 facing of people whose page fixes it; and the barracks, whose Bugle
 brings them pages that fix it and draw the same; and the reception, where a
 parallel asks for a screen while another one's box is up; and the waiting room,
@@ -1315,7 +1316,9 @@ cloister, the chapel and the wings, maps 56 to 58, and on `nobody`:
     test_moved_from_another_map.py
                         who only a page of another map moves, after jumping
                         to it, walks and turns with its own poses, wears what
-                        the route gives it, and is not left in the background
+                        the route gives it, and is not left in the background;
+                        and the hero, what a route gives him right before
+                        the jump
     test_a_forced_route_takes_a_walker_s_slot.py
                         an event a page sends moves though every one the
                         console walks at once is taken by who walks at random, and
