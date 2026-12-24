@@ -20,7 +20,7 @@ use wally::events::{collect_npcs, events, UPPER_BASE};
 use wally::map::MapRequest;
 use wally::moves::moves;
 use wally::sheets::Drawer;
-use wally::sprites::extras::timer_colors;
+use wally::sprites::extras::timer_looks;
 use wally::sprites::npc::map_poses;
 use wally::sprites::split::{drawable_npcs, Ask};
 use wally::{request, Bad, Game, Result};
@@ -143,7 +143,11 @@ pub fn split_report(game: &Game, request: &MapRequest, palettes: usize) -> Resul
         drawer.draw(name)?;
     }
     let timer = match &request.timer {
-        Some(path) => timer_colors(&rm2k_render::system::timer(&picture::read_rm2k(path)?)),
+        Some(path) => timer_looks(
+            &rm2k_render::system::timer(&picture::read_rm2k(path)?),
+            request.timer_min_colors,
+        )
+        .map_err(|b| Bad::new(b.0))?,
         None => Vec::new(),
     };
     let sheets = drawer.sheets().clone();
@@ -154,7 +158,7 @@ pub fn split_report(game: &Game, request: &MapRequest, palettes: usize) -> Resul
             cap: palettes,
             route_graphics: &request.route_graphics,
             hero_graphics: &request.hero_graphics,
-            timer_colors: &timer,
+            timer_looks: &timer,
             only_here: &request.singles,
             poses: &poses,
             weights: &request.weights,

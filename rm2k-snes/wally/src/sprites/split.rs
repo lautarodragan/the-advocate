@@ -4,6 +4,7 @@
 use crate::sprites::character::{
     character_palette, nearest, sheet, sprite_colors, Key, Sheets, OBJ_COLORS, OBJ_PALETTES,
 };
+use crate::sprites::extras::{look_colors, look_with_room, TimerLook};
 use crate::sprites::fail::{Bad, Result};
 use crate::sprites::npc::Npc;
 use adeleine::{lab_distance, merge_least_visible, Color};
@@ -162,8 +163,9 @@ pub struct Ask<'a> {
     pub route_graphics: &'a [Key],
     /// Those of them only the hero shows.
     pub hero_graphics: &'a BTreeSet<Key>,
-    /// The timer's colours, sorted; empty without a timer.
-    pub timer_colors: &'a [Color],
+    /// The ways the timer's digits can be drawn, the one with the most
+    /// colours first; empty without a timer. See [`timer_looks`].
+    pub timer_looks: &'a [TimerLook],
     /// The characters that appear in this map of the cartridge only.
     pub only_here: &'a HashSet<Key>,
     pub poses: &'a BTreeMap<Key, BTreeSet<i32>>,
@@ -891,24 +893,18 @@ fn split_npcs(
     }
     // The timer before the tiles: it is on screen always, and a tile goes
     // in only while it fits.
-    if !ask.timer_colors.is_empty() {
-        let mixed: Vec<bool> = (0..sp.split.palettes.len())
-            .map(|n| ask.mixed_apart && palette_mixed(&sp.split, n))
-            .collect();
-        let s = &mut sp.split;
-        for number in 0..s.palettes.len() {
-            if s.leader_owned.contains(&number) || mixed[number] {
-                continue;
-            }
-            let mut union = s.palettes[number].clone();
-            union.extend(
-                ask.timer_colors
-                    .iter()
-                    .filter(|c| !s.palettes[number].contains(c)),
-            );
-            if union.len() <= OBJ_COLORS {
-                s.palettes[number] = union;
-                break;
+    if let Some(whole) = ask.timer_looks.first() {
+        let mut avoid = sp.split.leader_owned.clone();
+        avoid.extend(
+            (0..sp.split.palettes.len())
+                .filter(|&n| ask.mixed_apart && palette_mixed(&sp.split, n)),
+        );
+        let palettes = &mut sp.split.palettes;
+        if let Some((_, n)) = look_with_room(std::slice::from_ref(whole), palettes, &avoid) {
+            for c in look_colors(whole) {
+                if !palettes[n].contains(&c) {
+                    palettes[n].push(c);
+                }
             }
         }
     }
@@ -963,18 +959,18 @@ fn split_npcs(
     sp.lend()?;
 
     // And last, the timer, if it has nowhere to go: not a palette with room
-    // nor a free one. Then a character of a palette of its own loses a
-    // colour, the one that moves the fewest pixels —the ones in another map
-    // of the cartridge last: the pose bank is the cartridge's—.
+    // for its digits, however few colours they are drawn with, nor a free
+    // one. Then a character of a palette of its own loses what the look
+    // with the fewest asks for, the one that moves the fewest pixels —the
+    // ones in another map of the cartridge last: the pose bank is the
+    // cartridge's—. Until 2026-12-23 the digits kept all their colours, and
+    // where they are a dozen the character was drawn in the three to six
+    // left.
     let s = &mut sp.split;
-    if !ask.timer_colors.is_empty()
+    let fewest = ask.timer_looks.last().map(look_colors).unwrap_or_default();
+    if !fewest.is_empty()
         && s.palettes.len() >= OBJ_PALETTES
-        && !s.palettes.iter().enumerate().any(|(n, p)| {
-            !s.leader_owned.contains(&n) && {
-                let union: HashSet<&Color> = p.iter().chain(ask.timer_colors).collect();
-                union.len() <= OBJ_COLORS
-            }
-        })
+        && look_with_room(ask.timer_looks, &s.palettes, &s.leader_owned).is_none()
     {
         let mut singles: HashMap<usize, usize> = HashMap::new();
         for (_, n) in s.palette_of.iter() {
@@ -995,13 +991,24 @@ fn split_npcs(
             if counts.is_empty() {
                 continue;
             }
-            let missing = ask
-                .timer_colors
-                .iter()
-                .filter(|c| !s.palettes[n].contains(c))
-                .count();
-            let new_cap = OBJ_COLORS - missing;
-            let merged = merge_least_visible(&counts, new_cap)?;
+            let missing = fewest.iter().filter(|c| !s.palettes[n].contains(c)).count();
+            // As many as leave the look its room once merged: one of the
+            // merged colours can be one the look counted on.
+            let mut new_cap = OBJ_COLORS - missing;
+            let mut room = None;
+            while room.is_none() && new_cap > 0 {
+                let merged = merge_least_visible(&counts, new_cap)?;
+                let kept: BTreeSet<Color> = merged.mapping.iter().copied().collect();
+                let new = fewest.iter().filter(|c| !kept.contains(*c)).count();
+                if kept.len() + new <= OBJ_COLORS {
+                    room = Some((merged, kept));
+                } else {
+                    new_cap -= 1;
+                }
+            }
+            let Some((merged, palette)) = room else {
+                continue;
+            };
             let moved: u64 = counts
                 .iter()
                 .zip(&merged.mapping)
@@ -1015,7 +1022,6 @@ fn split_npcs(
                 Some((b, ..)) => cost.partial_cmp(b) == Some(std::cmp::Ordering::Less),
             };
             if better {
-                let palette: BTreeSet<Color> = merged.mapping.iter().copied().collect();
                 best = Some((cost, key.clone(), n, new_cap, palette.into_iter().collect()));
             }
         }
@@ -1559,7 +1565,7 @@ mod tests {
             cap: OBJ_PALETTES,
             route_graphics: &[],
             hero_graphics: &hero,
-            timer_colors: &[],
+            timer_looks: &[],
             only_here: &here,
             poses: &poses,
             weights: &weights,
@@ -1651,7 +1657,7 @@ mod tests {
             cap,
             route_graphics: &[],
             hero_graphics: &none,
-            timer_colors: &[],
+            timer_looks: &[],
             only_here: &here,
             poses: &poses,
             weights: &weights,
@@ -1707,7 +1713,7 @@ mod tests {
             cap: OBJ_PALETTES,
             route_graphics: &routes,
             hero_graphics,
-            timer_colors: &[],
+            timer_looks: &[],
             only_here: &here,
             poses: &poses,
             weights: &weights,
@@ -1754,7 +1760,7 @@ mod tests {
             cap,
             route_graphics: &routes,
             hero_graphics: &none,
-            timer_colors: &[],
+            timer_looks: &[],
             only_here: &here,
             poses: &poses,
             weights: &weights,
@@ -1806,7 +1812,7 @@ mod tests {
             cap,
             route_graphics: &routes,
             hero_graphics: &hero,
-            timer_colors: &[],
+            timer_looks: &[],
             only_here: &here,
             poses: &poses,
             weights: &weights,
@@ -1888,7 +1894,7 @@ mod tests {
             cap: 2,
             route_graphics: &[],
             hero_graphics: &none,
-            timer_colors: &[],
+            timer_looks: &[],
             only_here: &here,
             poses: &poses,
             weights: &weights,
@@ -1929,7 +1935,7 @@ mod tests {
                 cap: 2,
                 route_graphics: &routes,
                 hero_graphics: &none,
-                timer_colors: &[],
+                timer_looks: &[],
                 only_here: &here,
                 poses: &poses,
                 weights: &weights,
@@ -1971,7 +1977,7 @@ mod tests {
                 cap: 2,
                 route_graphics: &[],
                 hero_graphics: &none,
-                timer_colors: &[],
+                timer_looks: &[],
                 only_here: &here,
                 poses: &poses,
                 weights: &weights,

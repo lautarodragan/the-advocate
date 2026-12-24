@@ -11,7 +11,7 @@ use rm2k_render::Picture;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use wally::events::{collect_npcs, Event, Page};
 use wally::sprites::character::{Key, Sheets};
-use wally::sprites::extras::{timer_colors, timer_digits};
+use wally::sprites::extras::{timer_digits, timer_looks, TIMER_MIN_COLORS};
 use wally::sprites::npc::map_poses;
 use wally::sprites::split::{drawable_npcs, Ask};
 
@@ -130,7 +130,7 @@ fn the_timer_is_lent_a_palette_when_every_one_lends_itself() {
         &BTreeSet::new(),
     );
     let glyphs = glyphs();
-    let timer = timer_colors(&glyphs);
+    let timer = timer_looks(&glyphs, TIMER_MIN_COLORS).unwrap();
     let only_here: HashSet<Key> = Default::default();
     let ask = Ask {
         sheets: &sheets,
@@ -138,7 +138,7 @@ fn the_timer_is_lent_a_palette_when_every_one_lends_itself() {
         cap: 8,
         route_graphics: &[],
         hero_graphics: &Default::default(),
-        timer_colors: &timer,
+        timer_looks: &timer,
         only_here: &only_here,
         poses: &poses,
         weights: &Default::default(),
@@ -168,19 +168,108 @@ fn the_timer_is_lent_a_palette_when_every_one_lends_itself() {
     assert!(d.notes.is_empty(), "nobody drops colours: {:?}", d.notes);
     assert!(s.caps.is_empty());
     let (mut tiles, mut palettes) = (Vec::new(), s.palettes.clone());
-    let (_, palette) = timer_digits(
+    let palette = timer_digits(
         &glyphs,
+        &timer,
         &mut tiles,
         &mut palettes,
         &s.leader_owned,
         8,
         false,
     )
-    .unwrap();
+    .unwrap()
+    .palette;
     assert_eq!(
         Some(palette),
         s.palette_of.get(&("owner3".to_string(), 0)),
         "the one with a red"
     );
     assert_eq!(palettes, s.palettes, "no palette grows");
+}
+
+/// Black and a red that fades to white in eight steps: nine colours, none
+/// of them an owner's.
+fn shaded() -> Picture {
+    let mut picture = Picture::transparent(88, 16);
+    for y in 0..16usize {
+        for x in 0..88usize {
+            let light = (y / 2 * 32) as u8;
+            let c = if x % 4 == 0 {
+                [0, 0, 0, 255]
+            } else {
+                [248, light, light, 255]
+            };
+            picture.rgba[(y * 88 + x) * 4..(y * 88 + x) * 4 + 4].copy_from_slice(&c);
+        }
+    }
+    picture
+}
+
+/// The timer yields and not the characters: with eight full palettes, each
+/// of one character, the one brought down makes room only for the fewest
+/// colours the digits are drawn with —four, and it keeps eleven—. Asked to
+/// keep all of theirs, as the converter did until 2026-12-23, it is left
+/// with six.
+#[test]
+fn a_character_yields_only_the_fewest_colours_of_the_timer() {
+    let own = |k: u8| -> Vec<[u8; 3]> {
+        (0..15u8)
+            .map(|j| [8 * (j + 1), 8 * (k + 16), 8 * (k + 1)])
+            .collect()
+    };
+    let mut sheets: Sheets = Default::default();
+    let mut events = Vec::new();
+    for k in 0..8u8 {
+        sheets.insert(format!("own{k}"), Some(sheet(&own(k))));
+        events.push(Event {
+            id: k as i32 + 1,
+            x: k as i32,
+            y: 0,
+            pages: vec![page(&format!("own{k}"))],
+        });
+    }
+    let glyphs = shaded();
+    let (none, only_here): (BTreeSet<Key>, HashSet<Key>) = Default::default();
+    for (fewest, kept) in [(TIMER_MIN_COLORS, 11), (15, 6)] {
+        let npcs = collect_npcs(&events, "chip", &vec![0u8; 65536]);
+        let poses = map_poses(
+            &[],
+            &npcs,
+            &BTreeSet::new(),
+            &BTreeMap::new(),
+            &[],
+            &BTreeSet::new(),
+        );
+        let looks = timer_looks(&glyphs, fewest).unwrap();
+        let ask = Ask {
+            sheets: &sheets,
+            leaders: &[],
+            cap: 8,
+            route_graphics: &[],
+            hero_graphics: &none,
+            timer_looks: &looks,
+            only_here: &only_here,
+            poses: &poses,
+            weights: &Default::default(),
+            masks: &none,
+            yielding: &none,
+            mixed_apart: false,
+            free_entries: false,
+            hidden: &[],
+        };
+        let s = drawable_npcs(&ask, npcs).unwrap().split;
+        assert_eq!(s.caps.values().copied().collect::<Vec<_>>(), [kept]);
+        let mut palettes = s.palettes.clone();
+        let at = timer_digits(
+            &glyphs,
+            &looks,
+            &mut Vec::new(),
+            &mut palettes,
+            &s.leader_owned,
+            8,
+            false,
+        )
+        .unwrap();
+        assert!(!at.lent, "the room made is the room the digits take");
+    }
 }

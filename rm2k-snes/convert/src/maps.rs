@@ -947,6 +947,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
                 Vec::new()
             },
             timer,
+            timer_min_colors: game.timer_min_colors,
             map_pictures: c.map_pictures.asked(map_id),
             still_pictures: still.iter().map(|p| p.asked()).collect(),
             fallback_pictures: c
