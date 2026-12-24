@@ -907,6 +907,24 @@ pub fn code_in_rom(map: &Map) -> bool {
     )
 }
 
+/// What the build says of a map whose bytecode stays in the cartridge, with
+/// how far over it is: nothing is lost, but it goes there uncompressed, and
+/// nothing else tells that a map went from one side to the other.
+fn code_in_rom_note(map: &Map) -> Option<String> {
+    if !code_in_rom(map) {
+        return None;
+    }
+    let behind = BEHIND_ROOM.saturating_sub(code_offset(map));
+    let room = behind.min(LZ2_CAP_CODE);
+    let code = map.evcode.len();
+    Some(format!(
+        "map {}: its bytecode is {code} bytes, {} over the {room} that fit in WRAM, \
+         and runs from the cartridge",
+        map.id,
+        code - room
+    ))
+}
+
 /// Where the pointers into what lives behind the grid land: WRAM addresses,
 /// which the converter knows because it is the one that lays it out —the
 /// grid's second half, then the block table, then its passability, then
@@ -3213,7 +3231,12 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
         offsets: offsets(),
         maps: text.into_text(),
         tables: tables.into_text(),
-        notes: poses.notes.into_iter().chain(arrow_notes(maps)?).collect(),
+        notes: poses
+            .notes
+            .into_iter()
+            .chain(arrow_notes(maps)?)
+            .chain(maps.iter().filter_map(code_in_rom_note))
+            .collect(),
         report: materials.report(),
         frames,
         raw,
@@ -3714,6 +3737,17 @@ mod tests {
         assert!(
             written.contains("<(rom_code_0 + "),
             "no page points into the cartridge"
+        );
+        // And the build says which map, and by how much.
+        assert_eq!(code_in_rom_note(&maps[0]), None);
+        assert_eq!(
+            code_in_rom_note(&maps[1]).unwrap(),
+            format!(
+                "map {}: its bytecode is {} bytes, 1 over the {LZ2_CAP_CODE} that fit in \
+                 WRAM, and runs from the cartridge",
+                maps[1].id,
+                LZ2_CAP_CODE + 1
+            )
         );
         // Past one bank it goes in two blocks, cut where a page starts:
         // the second page, in the second block, points at its start.

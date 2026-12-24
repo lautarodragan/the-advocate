@@ -431,6 +431,19 @@ A new case is a file in `tester/` and its name in a group of `hub.toml`,
 and then `python3 tests/hub.py`, standing in `test-game/`; a new map, its line in `hub.toml`'s guide.
 `tests/test_hub.py` is red until the meadow says what those two say.
 
+**There is room for as many cases as are wanted**, with their commands in
+their own file or on the map they go to, as reads best. The cases are the
+meadow's bytecode, and past what the console decompresses into WRAM the
+meadow's stays in the cartridge, where the only limit is a bank a page; the
+build says when it does, "map 1: its bytecode is…", and nobody has to do
+anything about it. What changes is that a page of the meadow that goes on
+after its `Teleport` is then not carried to the new map, so **a test about
+the carried page does not start its page on the tester**: its case turns on
+a switch and teleports to a small map, where an event calls the page that
+does the rest, as `panorama-swap` does on the islet, map 190, and the test names that map to
+`from_wram`, in `tests/carried.py`, which fails saying the map and how many
+bytes over it is.
+
 **Every event page says its `move_type`**, `"stationary"` or whatever it is:
 left out, it is RM2k's default, random, and the event wanders off its cell.
 `tests/test_moves_said.py` is red for a page without it.
@@ -501,6 +514,8 @@ cannot be done or would take absurdly long, which it says on that line.
 
     hub.py, play.py     the hub written from `hub.toml`, and playing it:
                         the guide, the tester's menus, the Way Home
+    carried.py          that a map's bytecode is in the WRAM, for the tests
+                        of a page carried over its `Teleport`
     test_moves_said.py  every event page says how it moves
     test_hub.py         the meadow says what `hub.toml` says, every case
                         and every map is offered, and each map is reached
