@@ -140,6 +140,17 @@ pub struct Map {
     /// decides it.
     #[serde(default)]
     pub layer_text: u8,
+    /// The positions of the window —a bit each: 1 the top, 2 the middle, 4
+    /// the bottom— where a message without its background goes with it on
+    /// this map, the panorama being behind its letters: see
+    /// `crate::text_over` in Wally. Missing, none.
+    #[serde(default)]
+    pub boxed: u8,
+    /// Whether the map can show a message without its background over what
+    /// it draws: only then is its layer above arranged for the text, which
+    /// may cost it colours. Missing, yes. See [`crate::layer_text`].
+    #[serde(default = "yes")]
+    pub bare_messages: bool,
     /// The background palette a message's face takes on it. It is not in
     /// the request: [`crate::face_palette::choose_all`] decides it.
     #[serde(default)]
@@ -181,6 +192,10 @@ pub struct Variant {
     #[serde(with = "hex")]
     pub block_terrain: Vec<u8>,
     pub terrain_outside: i64,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn eight() -> usize {

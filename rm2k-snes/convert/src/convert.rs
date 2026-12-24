@@ -30,7 +30,7 @@ use rm2k_project::log::Log;
 use rm2k_project::outln;
 use rm2k_project::Project;
 use rm2k_snes_bytecode::events::{OP_FLASH, OP_ROUTE, OP_TELEPORT, OP_TELEPORT_FACING};
-use rm2k_snes_events::codes::{ROUTE_CHANGE_GRAPHIC, TELEPORT, TIMER_OPERATION};
+use rm2k_snes_events::codes::{CHANGE_PBG, ROUTE_CHANGE_GRAPHIC, TELEPORT, TIMER_OPERATION};
 use rm2k_snes_events::game::FRAME_PREFIX;
 use rm2k_snes_events::losses::{EVENT_LEFT_OUT, PANORAMA_NOT_CHANGED, PICTURE_NOT_SHOWN};
 use rm2k_snes_events::registry::PictureKey;
@@ -627,24 +627,57 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         );
     }
     let per_character = maps::maps_per_character(&every_refs);
-    // Where the hero arrives is asked for the tiles above him nobody can
-    // cover, and for the still events drawn past their cells: see `reach`.
-    let arrivals = if game.unreachable_above_below
+    // What is worked out of the pages of other maps —the boxes without a
+    // background, and where the hero arrives— is over the whole game's maps,
+    // not only the cartridge's: what a map decides from it is then the same
+    // in every cartridge that carries it, and a test cartridge tests what the
+    // playable ROM draws. The versioned patches are checked on all of them.
+    let bare_texts = scan::transparent_messages(everything);
+    let reach_asked = game.unreachable_above_below
         || game.posed != crate::game::OnMaps::Nowhere
-        || game.painted_events != crate::game::OnMaps::Nowhere
-    {
-        // Over the whole game's maps, not only the cartridge's: what a map
-        // decides from it —its still events drawn past their cells, its
-        // tiles above lowered— is then the same in every cartridge that
-        // carries it, and a test cartridge tests what the playable ROM
-        // draws. The versioned patches are checked on all of them.
-        let others: Vec<GameMap> = game
-            .dump_map_ids()?
+        || game.painted_events != crate::game::OnMaps::Nowhere;
+    let others: Vec<GameMap> = if bare_texts || reach_asked {
+        game.dump_map_ids()?
             .into_iter()
             .filter(|id| !order.contains(id))
             .map(|id| game.map(id))
-            .collect::<Result<_>>()?;
-        let whole: Vec<&GameMap> = every_refs.iter().copied().chain(others.iter()).collect();
+            .collect::<Result<_>>()?
+    } else {
+        Vec::new()
+    };
+    let whole: Vec<&GameMap> = every_refs.iter().copied().chain(others.iter()).collect();
+    // The messages without their background, and of those the ones a panorama
+    // may be behind: see `bare_messages`, and `text_over` in Wally.
+    let running: BTreeSet<i32> = game
+        .db
+        .autostart_commons
+        .keys()
+        .chain(&game.db.parallel_commons)
+        .copied()
+        .collect();
+    let mut bare = if bare_texts {
+        crate::bare_messages::find(&whole, &case_pairs, &game.db.common_events, &running)
+    } else {
+        BTreeMap::new()
+    };
+    let texts: BTreeSet<i32> = bare.keys().copied().collect();
+    for all in bare.values_mut() {
+        all.retain(|b| !b.asks);
+    }
+    bare.retain(|_, all| !all.is_empty());
+    let landed = crate::landed::panoramas(&every_refs, &case_pairs, &game.db.common_events);
+    let mut with_a_panorama = BTreeSet::new();
+    for m in every_refs.iter().filter(|m| bare.contains_key(&m.id)) {
+        let swaps = m.all_commands().any(|c| c.code == CHANGE_PBG);
+        if swaps || landed.contains_key(&m.id) || game.has_panorama(m.id)? {
+            with_a_panorama.insert(m.id);
+        }
+    }
+    bare.retain(|id, _| with_a_panorama.contains(id));
+    // Where the hero arrives is asked for the tiles above him nobody can
+    // cover, for the still events drawn past their cells —see `reach`— and
+    // for those messages.
+    let arrivals = if reach_asked || !bare.is_empty() {
         let arrivals = crate::reach::Arrivals::gather(&game, &whole, &case_pairs)?;
         if let Some(why) = arrivals.anywhere() {
             outln!("  the hero can be anywhere on every map: {why}");
@@ -899,7 +932,12 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         common_pages: common_pages.clone(),
         arrivals,
         common_sets: common_small.least(),
-        landed: crate::landed::panoramas(&every_refs, &case_pairs, &game.db.common_events),
+        landed,
+        bare,
+        texts,
+        beside_the_letters: !game.text_ink
+            || options.layer_under_coloured_text
+            || game.layer_under_coloured_text,
         visitors: crate::together::Visitors::of(&every_refs, &case_pairs, &game.db.common_events),
     };
     clock.next("preparing the maps");

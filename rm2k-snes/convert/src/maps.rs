@@ -270,6 +270,14 @@ pub struct Cartridge<'a> {
     /// The panoramas the pages that jump to each map ask for there: see
     /// [`crate::landed`].
     pub landed: BTreeMap<i32, Vec<wally::request::LandedPanorama>>,
+    /// The maps that can show a box with no background over what they draw,
+    /// and the boxes of those with a panorama: see
+    /// [`crate::bare_messages`].
+    pub texts: BTreeSet<i32>,
+    pub bare: BTreeMap<i32, Vec<crate::bare_messages::Bare>>,
+    /// Whether the window of one carries what BG2 shows beside its letters:
+    /// `Text::of` in rm2k-snes-mapdata's `layer_text.rs`.
+    pub beside_the_letters: bool,
     /// The pages that jump to each map, for what they show there: see
     /// [`crate::together`].
     pub visitors: crate::together::Visitors<'a>,
@@ -332,6 +340,11 @@ pub struct Prepared {
     /// What the build says of the big ones shown outside the screen, if
     /// some are: see [`pictures::lost_outside`].
     pub big_outside: Option<String>,
+    /// The boxes with no background Wally was asked about, in its order:
+    /// see [`crate::bare_messages`].
+    pub bare: Vec<crate::bare_messages::Bare>,
+    /// Whether the map can show one: [`Cartridge::texts`].
+    pub texts: bool,
     /// The map's veil, if it has one: see [`pictures::veil_for_map`].
     pub veil: Option<pictures::Veil>,
     /// Whether the map has a panorama of its own: then Wally draws the
@@ -977,7 +990,16 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         // into the background, for those drawn past their cells, without the
         // lowering if the project does not ask for it; and the pieces painted,
         // for what goes in front of the hero.
-        let reach = game.unreachable_above_below || game.posed.on(map_id) || painting;
+        // And for the boxes whose letters its panorama may be behind.
+        let texts: Vec<wally::request::TextBox> = c
+            .bare
+            .get(&map_id)
+            .into_iter()
+            .flatten()
+            .map(|b| b.asked(c.beside_the_letters))
+            .collect();
+        let reach =
+            game.unreachable_above_below || game.posed.on(map_id) || painting || !texts.is_empty();
         let without_layer = || {
             vram::LAYOUTS
                 .iter()
@@ -1196,6 +1218,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
                 },
                 panorama_dither: game.panorama_dither,
                 landed: c.landed.get(&map_id).cloned().unwrap_or_default(),
+                texts,
             }),
             // Where the background starts: after the backdrop and the window.
             window_colors: c.window_colors as usize,
@@ -1241,6 +1264,8 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             pictures_left_out,
             big_over_black,
             big_outside,
+            bare: c.bare.get(&map_id).cloned().unwrap_or_default(),
+            texts: c.texts.contains(&map_id),
             veil,
             own_panorama,
             panorama_landed: swapped_on_arrival,
@@ -1578,6 +1603,12 @@ pub struct MapInfo {
     /// What Wally's notes said the map lost: `(kind, text, events)`, for
     /// the cartridge's degradations.
     pub losses: Vec<(String, String, Vec<i64>)>,
+    /// The positions of the window where a message without its background
+    /// takes it on this map, a bit each: `boxed_texts` in
+    /// rm2k-snes-mapdata.
+    pub boxed: u8,
+    /// Whether it can show one at all: [`Cartridge::texts`].
+    pub texts: bool,
     /// The ChipSets its pages swap in, each converted over its grid: see
     /// [`crate::variants`]. Empty for a map that swaps none.
     pub variants: Vec<crate::variants::Variant>,
@@ -2252,6 +2283,62 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
             outln!("    not {why}");
         }
     }
+    // The boxes without a background whose letters the panorama is behind,
+    // in the same layer, which go with the window's: `boxed_texts` in
+    // rm2k-snes-mapdata. taro's, on 2026-12-24: better a box than letters
+    // on black.
+    let mut boxed = 0;
+    let mut elsewhere: (BTreeSet<i32>, BTreeSet<String>) = Default::default();
+    let mut own: BTreeMap<String, (Option<i64>, BTreeSet<usize>)> = BTreeMap::new();
+    for (bare, &at) in p.bare.iter().zip(&layers.texts_over) {
+        if at == 0 {
+            continue;
+        }
+        boxed |= at;
+        if bare.elsewhere() {
+            match (bare.page, bare.common) {
+                (None, Some(id)) => elsewhere.0.insert(id),
+                _ => elsewhere.1.insert(bare.place(map_id)),
+            };
+            continue;
+        }
+        let event = bare.page.filter(|_| bare.from == map_id);
+        let entry = own.entry(bare.place(map_id)).or_default();
+        entry.0 = event.map(|(event, _)| i64::from(event));
+        entry.1.insert(bare.line);
+    }
+    for (place, (event, at)) in own {
+        let at: Vec<String> = at.iter().map(usize::to_string).collect();
+        let line = format!(
+            "  WARNING, map {map_id}: messages without their background go in a box with it, since \
+             the panorama is behind their letters: {place}, line {}",
+            at.join(", ")
+        );
+        outln!("{line}");
+        losses.push((
+            "message-in-a-box".to_string(),
+            line,
+            event.into_iter().collect(),
+        ));
+    }
+    // Most of these are never there: what a page leaves is followed from map
+    // to map, and nobody can say which way the hero goes, nor where a common
+    // event that starts on its own does.
+    let (commons, pages) = elsewhere;
+    if !commons.is_empty() {
+        let all: Vec<String> = commons.iter().map(i32::to_string).collect();
+        outln!(
+            "  map {map_id}: and so would one of common event {}, which may show it here",
+            all.join(", ")
+        );
+    }
+    if !pages.is_empty() {
+        outln!(
+            "  map {map_id}: and so would the messages of {} page(s), if one before left the \
+             window without its background",
+            pages.len()
+        );
+    }
     // What the map's pictures put in front of the hero: see
     // `map_pictures` in Wally.
     if let Some(front) = layers.pictures_in_front {
@@ -2570,6 +2657,8 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         passability: p.passability,
         map: p.map,
         losses,
+        boxed,
+        texts: p.texts,
         variants: Vec::new(),
         events_drawn: crate::variants::map_events(&answer),
     })

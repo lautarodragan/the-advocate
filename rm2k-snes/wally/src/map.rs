@@ -1681,7 +1681,115 @@ pub struct Final {
 ///
 /// **And one that does not fit, or only with its ground fused, is converted
 /// again with its ground at 4 bits**: see [`four_bits`].
+///
+/// **And one whose panorama is behind the letters of a message without its
+/// background**, with the two as one picture if it can: see
+/// [`with_its_panorama`].
 pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
+    let Some(budget) = request.panorama.as_ref().filter(|p| !p.texts.is_empty()) else {
+        return convert_at_a_depth(game, request);
+    };
+    let apart = MapRequest {
+        panorama: Some(crate::request::PanoramaBudget {
+            apart: true,
+            ..budget.clone()
+        }),
+        ..request.clone()
+    };
+    let done = convert_at_a_depth(game, &apart)?;
+    // Only for what the map's own pages say: a message that may never be
+    // there is no reason to draw the map another way. And not on a map whose
+    // pages swap its ChipSet —sent with no layouts at 4 bits, see
+    // [`four_bits`]—: each one's drawing is converted alone, and all have to
+    // go the same way.
+    let over = &done.layers.converted.texts_over;
+    let own = over.iter().zip(&budget.texts);
+    let own = own.filter(|(&at, t)| at != 0 && !t.elsewhere).count();
+    if own == 0 || budget.apart || request.four_bit_layouts.is_empty() {
+        return Ok(done);
+    }
+    with_its_panorama(game, request, budget, done)
+}
+
+/// `done`, a map whose panorama is behind the letters of its messages, or the
+/// map and the panorama as one picture —`one_picture` in
+/// [`crate::layers`]—, in the most background tiles that cost it nothing
+/// else: **its sprite bank is no smaller** —a battle animation's rows, the
+/// cache's slots and the pictures are what is left of it—, no event waits
+/// that did not and nothing more is lost. A picture with fewer tiles has more
+/// cells fused, so past what the panorama loses apart there is none.
+///
+/// In the most any layout gives, A Blurred Line's map 64 had one of the three
+/// rows of blocks of its battle animation.
+fn with_its_panorama(
+    game: &Game,
+    request: &MapRequest,
+    budget: &crate::request::PanoramaBudget,
+    mut done: Whole,
+) -> Result<Whole> {
+    let id = request.map;
+    let mut rooms: Vec<usize> = request.layouts.iter().map(|l| l.0).collect();
+    rooms.sort_unstable();
+    rooms.dedup();
+    let mut why = "no layout".to_string();
+    for &room in rooms.iter().rev() {
+        let asked = MapRequest {
+            panorama: Some(crate::request::PanoramaBudget {
+                baked: room,
+                ..budget.clone()
+            }),
+            ..request.clone()
+        };
+        let with = convert_at_a_depth(game, &asked)?;
+        let converted = &with.layers.converted;
+        if converted.way != Some(crate::background::panorama::Way::Baked) {
+            why = converted.tried.last().cloned().unwrap_or(why);
+            break;
+        }
+        let (bank, before) = (sprite_room(&with, request), sprite_room(&done, request));
+        why = if bank < before {
+            format!("in {room} tiles its sprites have {bank} and not {before}")
+        } else if waiting(&with) > waiting(&done) {
+            format!("in {room} tiles more events wait for a slot")
+        } else if let Some(what) = loses_besides_tiles(&with, &done, request) {
+            format!("in {room} tiles it loses {what}")
+        } else {
+            return Ok(with);
+        };
+    }
+    done.notes.push(note(format!(
+        "  map {id}: its panorama stays apart, behind the letters of a message without its \
+         background: {why}"
+    )));
+    Ok(done)
+}
+
+/// [`loses_more`], but for the cells fused: how far what is seen is from the
+/// game's drawing is what `one_picture` weighs.
+fn loses_besides_tiles(with: &Whole, without: &Whole, request: &MapRequest) -> Option<String> {
+    let of = |w: &Whole| losses(&w.notes, &with.dressed, request.rain_falls);
+    let before = of(without);
+    let mut more: Vec<String> = of(with)
+        .difference(&before)
+        .filter(|(kind, _)| *kind != "background-tiles-fused")
+        .map(|(kind, _)| kind.to_string())
+        .collect();
+    more.extend(lent_more(&with.lent, &without.lent, &BTreeSet::new()));
+    more.dedup();
+    (!more.is_empty()).then(|| more.join(", "))
+}
+
+/// The sprite tiles of the layout the map gets, the first that holds it as
+/// `vram_layout` in rm2k-snes-mapdata takes it; 0 if none does.
+fn sprite_room(done: &Whole, request: &MapRequest) -> usize {
+    layouts_for(&done.layers.converted, request)
+        .into_iter()
+        .find(|&layout| fits(done, &[layout]))
+        .map_or(0, |(_, sprites, _)| sprites)
+}
+
+/// [`convert`], with its ground at 8 bits or at 4.
+fn convert_at_a_depth(game: &Game, request: &MapRequest) -> Result<Whole> {
     let done = convert_at_its_depth(game, request)?;
     four_bits(game, request, done)
 }
@@ -3249,7 +3357,7 @@ fn convert_with(
     } else {
         Vec::new()
     };
-    let panorama = request.panorama.clone();
+    let mut panorama = request.panorama.clone();
     // A panorama map may go flattened, and then it needs every combination
     // drawn; any other map, only those halves cannot build.
     let unseen = crate::substitutions::unseen(&lower, &upper, &request.substitutions);
@@ -3273,6 +3381,21 @@ fn convert_with(
             hero_start(&pass, w, h, &drawn),
             hero_start(&pass, w, h, &all),
         ];
+    }
+    // Where the hero can be, for the boxes whose letters the panorama may
+    // be behind: see [`crate::text_over`].
+    if let Some(p) = panorama.as_mut().filter(|p| !p.texts.is_empty()) {
+        p.loops = raw.scroll_type.to_i32() != 0;
+        if let Some(reach) = &request.reach {
+            let starts = if request.boots_here { &starts[..] } else { &[] };
+            let all = crate::layers::standing(game, &raw, &flags, reach, request, starts)?;
+            p.hero = all.and_then(|all| {
+                let hero = all
+                    .into_iter()
+                    .find(|s| s.who == rm2k_rules::reach::Stander::Hero)?;
+                Some(hero.cells)
+            });
+        }
     }
     let rows = if panorama.is_some() {
         unseen

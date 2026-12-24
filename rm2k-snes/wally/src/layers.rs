@@ -1134,6 +1134,7 @@ fn lower_cells(layers: &mut Layers, width: usize, cells: &[usize]) -> Vec<usize>
 /// were panoramas. A way the request forces is that one, or the error.
 pub fn convert(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
     let mut done = convert_ways(drawn, request)?;
+    under_the_letters(drawn, request, &mut done);
     // A mask's objects go behind the map's layer, so it has to be all in one
     // the objects of priority 0 are behind: BG1, and not a panorama's BG2 or
     // BG3.
@@ -1190,6 +1191,163 @@ pub fn convert(drawn: &Drawn, request: &LayersRequest) -> Result<Converted> {
     Ok(done)
 }
 
+/// What is done where a box without a background has the panorama behind
+/// its letters and the panorama is BG2, which they are too: the map and the
+/// panorama go as [`one_picture`] if that is no farther from what RM2k draws
+/// than showing it apart; and if not, which boxes, in
+/// [`Converted::texts_over`]. See [`crate::text_over`].
+fn under_the_letters(drawn: &Drawn, request: &LayersRequest, done: &mut Converted) {
+    let (Some(p), Some(budget)) = (&drawn.panorama, &request.panorama) else {
+        return;
+    };
+    let in_bg2 = matches!(done.way, Some(Way::Mode3 | Way::Flattened | Way::Veiled));
+    if budget.texts.is_empty() || p.veil || !in_bg2 {
+        return;
+    }
+    let (lower, upper) = (&drawn.layers.lower, &drawn.layers.upper);
+    let holes = crate::text_over::Holes::of(drawn.map.width * 2, drawn.map.height * 2, |x, y| {
+        (0..64).any(|i| {
+            let at = ((x * 8 + i % 8) as i64, (y * 8 + i / 8) as i64);
+            lower.get(at.0, at.1)[3] == 0 && upper.get(at.0, at.1)[3] == 0
+        })
+    });
+    // What `bg2_place` in the runtime's `message_beside.s` can carry.
+    let still = p.auto == (0, 0) && p.changed_loops == (false, false);
+    let beside = still && done.way != Some(Way::Veiled);
+    let hero = budget.hero.as_ref();
+    let places = crate::text_over::places(&budget.texts, &holes, beside, hero, budget.loops);
+    if places.iter().all(|&at| at == 0) {
+        return;
+    }
+    // Nor under a veil, which goes over a panorama's layer or over black, and
+    // not over a baked one: see `draw_converted`.
+    if budget.way.is_none() && budget.veil.is_none() && !budget.apart {
+        match one_picture(drawn, request, p, budget) {
+            Ok(mut one) => {
+                let (apart, together) = (shown_far(drawn, done), shown_far(drawn, &one));
+                let far = format!(
+                    "{together:.2} from the game's own drawing as one picture with the map, {} \
+                     tiles fused, and {apart:.2} apart",
+                    one.fused
+                );
+                if together <= apart {
+                    one.tried = std::mem::take(&mut done.tried);
+                    one.tried.push(format!(
+                        "{}: it is behind a message without its background; {far}",
+                        done.way.map_or("", Way::name)
+                    ));
+                    *done = one;
+                    return;
+                }
+                done.tried.push(format!(
+                    "baked, behind a message without its background: {far}"
+                ));
+            }
+            Err(why) => done.tried.push(format!(
+                "baked, behind a message without its background: {why}"
+            )),
+        }
+    }
+    done.texts_over = places;
+}
+
+/// The map with its panorama drawn into it, at any size: [`Way::Baked`] for
+/// a panorama that is fixed to a map RM2k's camera moves over too, and with
+/// the cells most alike fused if it takes more tiles than any layout gives.
+/// Why not, if it cannot be one.
+fn one_picture(
+    drawn: &Drawn,
+    request: &LayersRequest,
+    p: &Panorama,
+    budget: &crate::request::PanoramaBudget,
+) -> std::result::Result<Converted, String> {
+    let size = (drawn.map.width * 16, drawn.map.height * 16);
+    if p.none_first || p.changes || !p.extras.is_empty() || p.extras_left.is_some() {
+        return Err("a page changes it".to_string());
+    }
+    if !crate::map_pictures::fixed_to_map(p, size) {
+        return Err("it moves against the map".to_string());
+    }
+    if drawn.front.is_some() {
+        return Err("the map's pictures are drawn into it".to_string());
+    }
+    // The rows a substitution's blocks are made of are drawn over nothing in
+    // particular: baked, they would show the panorama of another cell.
+    if !request.extra.is_empty() {
+        return Err("a `TileSubstitution` needs cells the map does not draw".to_string());
+    }
+    let rows = drawn.extended.as_ref().map_or(&drawn.layers, |(_, l)| l);
+    // At 4 bits a tile takes half, and what a tilemap entry names is the end.
+    let most = if request.four_bits {
+        crate::background::layers::MAX_TILES
+    } else {
+        budget.baked
+    };
+    let mut most = request.fuse_tiles.map_or(most, |asked| asked.min(most));
+    let whole = baked(rows, &p.whole);
+    // The fusion's count is not the console's to the tile —Voodoo keeps a
+    // blank one—, so it is asked for as many fewer as it was over by: see
+    // `fused_to_fit` in `map.rs`.
+    let (done, fused) = loop {
+        let mut layers = Layers {
+            lower: whole.lower.clone(),
+            upper: whole.upper.clone(),
+            variants: whole.variants.clone(),
+        };
+        let fused = crate::background::fuse::fuse_lower(&mut layers, most);
+        let done = plain(&layers, request).map_err(|e| e.to_string())?;
+        let spent = done.background.tiles.len() / 64;
+        if spent <= budget.baked {
+            break (done, fused);
+        }
+        let over = spent - budget.baked;
+        if over >= most {
+            return Err(format!(
+                "the background spends {spent} tiles and the most it can get is {}",
+                budget.baked
+            ));
+        }
+        most -= over;
+    };
+    Ok(Converted {
+        way: Some(Way::Baked),
+        fused,
+        ..done
+    })
+}
+
+/// How far what the player sees of the map is from RM2k's drawing of it, as
+/// [`seen_loss`] measures it, with the panorama where the map draws nothing:
+/// only for one that is fixed to the map.
+fn shown_far(drawn: &Drawn, done: &Converted) -> f64 {
+    let shown = |name: &str| done.pictures.iter().find(|p| p.name == name);
+    let entry = |name: &str, x: usize, y: usize| {
+        let p = &shown(name)?.picture;
+        let i = p.pixels[(y % p.height) * p.width + x % p.width];
+        (i != 0).then(|| p.colors[i as usize]).flatten()
+    };
+    let whole = drawn.panorama.as_ref().map(|p| &p.whole);
+    let lower = drawn.unfused.as_ref().unwrap_or(&drawn.layers.lower);
+    let (width, height) = (drawn.map.width * 16, drawn.map.height * 16);
+    let mut sum = 0i64;
+    for y in 0..height {
+        for x in 0..width {
+            let at = (x as i64, y as i64);
+            let own = [drawn.layers.upper.get(at.0, at.1), lower.get(at.0, at.1)]
+                .into_iter()
+                .find(|px| px[3] != 0)
+                .or_else(|| whole.map(|w| w.get((x % w.width) as i64, (y % w.height) as i64)))
+                .unwrap_or(BLACK);
+            let (r, g, b) = entry("above", x, y)
+                .or_else(|| entry("background", x, y))
+                .or_else(|| entry("panorama", x, y))
+                .unwrap_or_default();
+            sum += adeleine::lab_distance([own[0] >> 3, own[1] >> 3, own[2] >> 3], [r, g, b]);
+        }
+    }
+    sum as f64 / 100.0 / (width * height).max(1) as f64
+}
+
 /// Whether the map shows its panorama on a layer of its own.
 fn on_a_layer(done: &Converted) -> bool {
     matches!(done.way, Some(Way::Mode3 | Way::Flattened | Way::Mode1))
@@ -1223,8 +1381,12 @@ fn on_a_layer(done: &Converted) -> bool {
 /// in [`convert`], which sees a map whose own panorama goes hidden first
 /// with that panorama, and only then without it, under the veil.
 pub fn draw_converted(game: &Game, request: &LayersRequest) -> Result<(Drawn, Converted)> {
-    let (drawn, mut done) = draw_converted_ways(game, request)?;
-    if request.fuse_tiles.is_some() || request.four_bits {
+    let (mut drawn, mut done) = draw_converted_ways(game, request)?;
+    drawn.fused += done.fused;
+    if done.way == Some(Way::Veiled) {
+        under_the_letters(&drawn, request, &mut done);
+    }
+    if request.fuse_tiles.is_some() || request.four_bits || done.fused > 0 {
         done.seen_loss = seen_loss(&drawn, &done);
     }
     let asked = request
@@ -1245,7 +1407,8 @@ pub fn draw_converted(game: &Game, request: &LayersRequest) -> Result<(Drawn, Co
 /// (CIE76), the layer above over the ground. What the ground is without the
 /// fusion is the game's, so it counts what the fusion loses as it counts
 /// what the palettes do, by the same measure. `None` for a map with
-/// something on a third layer or a panorama in BG2, which is not compared.
+/// something on a third layer or a panorama in BG2, which is not compared;
+/// with one drawn into it, [`shown_far`].
 ///
 /// Only the map as it stands: not the rows of its extension, nor the
 /// animation's other drawings. A pixel the ground leaves to a panorama is
@@ -1253,6 +1416,9 @@ pub fn draw_converted(game: &Game, request: &LayersRequest) -> Result<(Drawn, Co
 fn seen_loss(drawn: &Drawn, done: &Converted) -> Option<f64> {
     if done.panorama.is_some() || done.shade.is_some() {
         return None;
+    }
+    if done.way == Some(Way::Baked) {
+        return Some(shown_far(drawn, done));
     }
     let shown = |name: &str| done.pictures.iter().find(|p| p.name == name);
     let (ground, above) = (&shown("background")?.picture, &shown("above")?.picture);
@@ -2430,6 +2596,7 @@ pub fn files(
         panorama_dropped: converted.dropped.clone(),
         panorama_unseen: converted.unseen,
         panorama_above_lost: converted.above_lost,
+        texts_over: converted.texts_over.clone(),
         pictures_in_front: converted
             .in_front
             .map(|(wrong, pixels)| answer::InFront { wrong, pixels }),

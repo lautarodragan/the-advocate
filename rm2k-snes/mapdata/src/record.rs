@@ -1952,6 +1952,21 @@ pub fn layer_texts_table(out: &mut Inc, maps: &[Map]) {
     out.bytes("layer_texts", or_zero(bytes));
 }
 
+/// [`Map::boxed`] for every map, a byte each in the order of `map_table`:
+/// `boxed_texts`. Only in a cartridge with some, which is what the runtime
+/// assembles its side for: see `bare_boxed` in message_place.s.
+pub fn boxed_texts_table(out: &mut Inc, maps: &[Map]) {
+    if maps.iter().all(|m| m.boxed == 0) {
+        return;
+    }
+    out.line("boxed_texts_on = 1");
+    out.line(".segment \"RODATA\"");
+    out.line(
+        "; Where a window without its background takes it, the panorama being behind its letters, per map: a bit a position.",
+    );
+    out.bytes("boxed_texts", maps.iter().map(|m| m.boxed.to_string()));
+}
+
 /// [`Map::face_palette`] for every map, a byte each in the order of
 /// `map_table`: `face_palettes`. Only if some map's is not the usual one,
 /// which is all the runtime knows otherwise.
@@ -3210,6 +3225,7 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
     arrow_objs_table(&mut tables, maps)?;
     tables.line("");
     layer_texts_table(&mut tables, maps);
+    boxed_texts_table(&mut tables, maps);
     face_palettes_table(&mut tables, maps);
     // And `ChangeMapTileset`'s, only in a cartridge with a map that swaps its
     // ChipSet: see `tileset.s`, which assembles nothing without

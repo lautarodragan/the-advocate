@@ -181,6 +181,13 @@ pub struct Converted {
     /// In a flattened map, the pixels that went to the wrong side of the
     /// hero: see `raise_above` in `layers.rs`, at the crate's top.
     pub above_lost: usize,
+    /// How many distinct cells of the map with its panorama drawn into it
+    /// were fused to fit: see `one_picture` in `layers.rs`, at the crate's
+    /// top.
+    pub fused: usize,
+    /// The boxes without a background the panorama is behind, if it is in
+    /// BG2: `text_over::places`'s answer, empty if there is none.
+    pub texts_over: Vec<u8>,
     /// With the map's pictures drawn into it, the pixels of the opaque ones
     /// on the wrong side of the hero and how many there are: see
     /// `map_pictures::raise` at the crate's top. None without any.
@@ -411,6 +418,8 @@ pub fn convert_with(
         way: None,
         tried: Vec::new(),
         above_lost: 0,
+        fused: 0,
+        texts_over: Vec::new(),
         in_front: None,
         alike: Vec::new(),
         seen_loss: None,

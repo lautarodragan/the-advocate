@@ -159,6 +159,38 @@ pub struct PanoramaBudget {
     pub panorama_dither: bool,
     /// What the pages of other maps ask for once they jump to this one.
     pub landed: Vec<LandedPanorama>,
+    /// The boxes the map can show without a background: see
+    /// [`crate::text_over`].
+    pub texts: Vec<TextBox>,
+    /// The cells the hero can be on, for those; `None`, any. Not from the
+    /// request: the map's conversion works them out.
+    pub hero: Option<BTreeSet<usize>>,
+    /// And whether the map loops. Not from the request either.
+    pub loops: bool,
+    /// Whether the panorama stays apart from the map for them. Not from the
+    /// request either: `with_its_panorama` in [`crate::map`] tries both.
+    pub apart: bool,
+}
+
+/// A message box without the window's background, over the map: see
+/// [`crate::text_over`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextBox {
+    /// Where the window goes: 0 the top, 1 the middle, 2 the bottom.
+    pub position: u8,
+    /// Whether it moves out of the hero's way.
+    pub dodges: bool,
+    /// How many lines it writes, and how many letters its longest has, at
+    /// most: no end to them if the cartridge carries nothing beside a box's
+    /// letters.
+    pub lines: usize,
+    pub longest: usize,
+    /// Whether the camera may not be on the hero when it shows.
+    pub panned: bool,
+    /// Whether it is not what a page of the map does itself, and so may never
+    /// be: a common event that starts on its own shows it, on any map, or it
+    /// is without its background only if a page before left the window so.
+    pub elsewhere: bool,
 }
 
 /// A `ChangePBG` of a page that jumped here from another map, which changes
@@ -514,6 +546,9 @@ pub struct Panorama {
     /// request without one is the one it always was.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub landed: Vec<LandedPanorama>,
+    /// [`PanoramaBudget::texts`]: left out when there is none, as those.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub texts: Vec<TextBox>,
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -586,6 +621,10 @@ impl Panorama {
             veil_dither: self.veil_dither,
             panorama_dither: self.panorama_dither,
             landed: self.landed.clone(),
+            texts: self.texts.clone(),
+            hero: None,
+            loops: false,
+            apart: false,
         })
     }
 }
@@ -804,6 +843,14 @@ mod tests {
                     loops: (true, false),
                     erased: BTreeSet::from([4]),
                     shown: BTreeMap::from([(1, "lamp".to_string())]),
+                }],
+                texts: vec![TextBox {
+                    position: 1,
+                    dodges: true,
+                    lines: 2,
+                    longest: 30,
+                    panned: false,
+                    elsewhere: true,
                 }],
             }),
             reach: Some(Reach {

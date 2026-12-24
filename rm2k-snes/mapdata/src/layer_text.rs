@@ -141,8 +141,7 @@ pub enum Baked {
     Panorama,
 }
 
-/// Every map of a cartridge that shows some message without its
-/// background: each one's [`Map::layer_text`], and its palettes and tiles
+/// Every map that can show a message without its background: each one's [`Map::layer_text`], and its palettes and tiles
 /// arranged. What it says goes to the converter's log.
 pub fn bake_all(request: &mut Emit) -> Vec<String> {
     let mut notes = Vec::new();
@@ -154,7 +153,10 @@ pub fn bake_all(request: &mut Emit) -> Vec<String> {
     };
     text.exact = request.layer_under_text_exact;
     let reserved = crate::cgram::cgram_reserved(request.window_colors) as usize;
-    for map in &mut request.maps {
+    // Only the maps that can show one: until 2026-12-24 it was every map of
+    // the cartridge, and three of A Blurred Line's lost shades of their layer
+    // above for messages they never show.
+    for map in request.maps.iter_mut().filter(|m| m.bare_messages) {
         match bake(map, &text, reserved) {
             Ok(Some(Baked::Copies { gave, far })) if gave > 0 => notes.push(format!(
                 "  map {}: under a message without its background, {gave} colour(s) of the \

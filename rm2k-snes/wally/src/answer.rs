@@ -362,6 +362,12 @@ pub struct Layers {
     pub panorama_dropped: Vec<(String, String)>,
     pub panorama_unseen: bool,
     pub panorama_above_lost: usize,
+    /// For each of the request's `panorama.texts`, in their order, the
+    /// positions its window takes with the panorama behind its letters in
+    /// BG2, a bit each: [`crate::text_over::places`]. Left out when none
+    /// does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub texts_over: Vec<u8>,
     pub pictures_in_front: Option<InFront>,
     /// Of the request's `still_pictures`, in their order, which are the map's
     /// own pixels: see [`crate::map_pictures::alike`]. Left out without any.

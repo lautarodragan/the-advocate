@@ -24,6 +24,7 @@
 //! `rm2k_project::log` and [`stage`]'s cache.
 
 mod animations;
+mod bare_messages;
 mod bytecode;
 mod colour_math;
 mod common_pages;
