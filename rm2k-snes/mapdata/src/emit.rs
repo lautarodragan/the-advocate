@@ -2888,7 +2888,8 @@ fn animations_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> Resul
         out.declare(format!("anim_drawing_{k}"), size);
         out.line(&format!("    .byte {}", d.rows.len()));
         for row in &d.rows {
-            if row.tiles.len() != a.tiles as usize * 32 || row.objects.len() >= ANIM_ROW_PLAIN as usize
+            if row.tiles.len() != a.tiles as usize * 32
+                || row.objects.len() >= ANIM_ROW_PLAIN as usize
             {
                 return Err(Bad::new(format!(
                     "a battle animation's row with {} bytes of tiles and {} objects",

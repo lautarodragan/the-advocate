@@ -25,8 +25,8 @@ use crate::game::{Command, Game};
 use crate::images;
 use rm2k_snes_bytecode::events::OP_ANIMATION;
 use rm2k_snes_events::codes::SHOW_BATTLE_ANIMATION;
-use rm2k_snes_mapdata::engine::ANIM_TARGET_GLOBAL;
 use rm2k_snes_images::animation::{Converted, Drawing, Version, GRID, ROW_TILES};
+use rm2k_snes_mapdata::engine::ANIM_TARGET_GLOBAL;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
