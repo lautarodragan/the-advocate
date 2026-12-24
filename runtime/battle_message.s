@@ -1,4 +1,4 @@
-.segment "FAR3"
+.segment "LOOSE_battle_message"
 
 ; --- the battle's message ----------------------------------------------------
 ;

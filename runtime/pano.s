@@ -1,4 +1,4 @@
-.segment "FAR2"
+.segment "LOOSE_pano"
 .a8
 .i16
 
