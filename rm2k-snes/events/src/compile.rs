@@ -3271,8 +3271,11 @@ fn passes_a_fade(c: &Command) -> bool {
 
 /// What the scan writes down of a picture's command: see
 /// [`Pictures::gathering`].
-fn gather_picture(p: &mut Pictures, cmd: &Command) {
-    if let Some(key) = picture_key(cmd) {
+///
+/// Its picture only if it is shown `here`; how it moves, always: that is
+/// what says how a big one goes.
+fn gather_picture(p: &mut Pictures, cmd: &Command, here: bool) {
+    if let Some(key) = picture_key(cmd).filter(|_| here) {
         p.gather(key);
     }
     if cmd.code == MOVE_PICTURE && picture_shows(&cmd.parameters, 0) {
@@ -6676,14 +6679,15 @@ fn command(
             // The scan gathers what the page shows and emits nothing: its
             // bytecode is for knowing who walks, and a picture moves nobody.
             if let Some(p) = ctx.pictures.as_deref_mut().filter(|p| p.gathering) {
-                gather_picture(p, cmd);
-                // And for the map the page is on, if it jumped to one: see
+                // For the map the page is on, if it jumped to one: see
                 // [`Pictures::land`].
-                if let Some(me) = map_events.filter(|m| m.jumped && m.sure && m.stack && m.known())
-                {
+                let jumped = map_events.filter(|m| m.jumped && m.sure && m.stack && m.known());
+                if let Some(me) = jumped {
                     let there = p.landed.entry(me.map_id);
-                    gather_picture(there.or_insert_with(Pictures::gathering), cmd);
+                    gather_picture(there.or_insert_with(Pictures::gathering), cmd, true);
+                    p.away.extend(picture_key(cmd));
                 }
+                gather_picture(p, cmd, jumped.is_none());
                 return Ok(Vec::new());
             }
             // None is "the map does not carry this picture": it is accepted

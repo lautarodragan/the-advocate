@@ -552,6 +552,11 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         .pictures_own
         .filter(|&n| n < keys.len())
         .map(|n| keys[..n].to_vec());
+    // And the ones its pages show only on another map, which are judged with
+    // the rest, since a big one is the cartridge's, and are not cut for this
+    // one's sprite bank.
+    let away = pictures::keys(&scanned.pictures_away);
+    keys.extend(away.iter().cloned());
     // The ones the project leaves out of the map: see `left_out_pictures` in
     // [`Game`].
     let pictures_left_out = game.left_out_pictures.get(&map_id).map(|names| {
@@ -727,6 +732,12 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
                 )
             },
         );
+    let shown_here = |k: &pictures::Key| !away.iter().any(|a| a.key == k.key);
+    let every = keys;
+    let keys: Vec<pictures::Key> = every.iter().filter(|k| shown_here(k)).cloned().collect();
+    for tried in &mut tries {
+        tried.retain(shown_here);
+    }
     let pictures = pictures::for_map(
         &game.game_dir,
         &keys,
@@ -796,12 +807,12 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // Over 100 %, a big one only over black: see
     // [`pictures::big_anywhere`].
     let black = pictures::over_black(&map);
-    let anywhere: Vec<pictures::Key> = keys
+    let anywhere: Vec<pictures::Key> = every
         .iter()
         .filter(|k| pictures::big_anywhere(k) || pictures::shown_in(k, &black))
         .cloned()
         .collect();
-    let big_pictures = pictures::big_for_map(
+    let mut big_pictures = pictures::big_for_map(
         &game.game_dir,
         &anywhere,
         zooms,
@@ -820,7 +831,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         Vec::new()
     } else {
         let already: Vec<&pictures::Key> = big_pictures.iter().map(|b| &b.key).collect();
-        let small: Vec<pictures::Key> = keys
+        let small: Vec<pictures::Key> = every
             .iter()
             .filter(|k| pictures::shown_in(k, &black) && !already.contains(k))
             .cloned()
@@ -838,6 +849,11 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             &BTreeSet::new(),
         )?
     };
+    // Those of them it shows on another map do not wait for what this one's
+    // sprites have room for.
+    let (big_over_black, theirs): (Vec<_>, Vec<_>) =
+        (big_over_black.into_iter()).partition(|b| shown_here(&b.key));
+    big_pictures.extend(theirs);
     let big_outside =
         pictures::lost_outside(&big_pictures, &scanned.slides, &format!("map {map_id}"));
     // And the ones that would hide the map and could go over it, with the
@@ -884,9 +900,10 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // each is whole. Without the ones the still pictures' rule leaves to
     // the objects, which are tried on their own.
     let shown = |k: &pictures::Key| (k.number, k.name.to_lowercase());
+    let here_big = || big_pictures.iter().filter(|b| shown_here(&b.key));
     let under_a_big = |all: &ForMap, together: &Together| {
         (all.table.iter())
-            .any(|p| (big_pictures.iter()).any(|b| together.are(&shown(&p.key), &shown(&b.key))))
+            .any(|p| (here_big()).any(|b| together.are(&shown(&p.key), &shown(&b.key))))
     };
     let turns = |all: &Option<ForMap>, keys: &[pictures::Key], together: &Together| match all {
         Some(all) if under_a_big(all, together) => Ok(None),

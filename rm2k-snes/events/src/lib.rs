@@ -881,6 +881,7 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
             tinted: Vec::new(),
             translucent: Vec::new(),
             pictures_own: None,
+            pictures_away: Vec::new(),
             // Which of them a route gives an event, the test pages' too:
             // the rest only the hero shows.
             graphics_on_events: pairs(&on_events),
@@ -907,6 +908,13 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
         let more = pictures.table.len() > shown[k].0.table.len();
         answer.pictures_own = (more || copies).then_some(own);
         answer.pictures = pictures.keys();
+        let mut away: Vec<_> = Vec::new();
+        for key in std::mem::take(&mut pictures.away) {
+            if !answer.pictures.contains(&key) && !away.contains(&key) {
+                away.push(key);
+            }
+        }
+        answer.pictures_away = away;
         answer.tinted = pictures.tinted.iter().map(|&n| n.into()).collect();
         answer.translucent = pictures.translucent.iter().map(|&n| n.into()).collect();
         answer.zooms = pictures.zooms;

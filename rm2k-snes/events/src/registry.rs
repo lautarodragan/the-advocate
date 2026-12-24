@@ -526,6 +526,10 @@ pub struct Pictures {
     /// While gathering, what the pages show after jumping to each map: that
     /// map has to carry them too.
     pub landed: BTreeMap<i32, Pictures>,
+    /// And the same pictures, for this one: none is in its `table`, since it
+    /// is not here that they are shown, but the big ones are judged by the
+    /// commands of the page that shows them.
+    pub away: Vec<PictureKey>,
 }
 
 /// A map's veil: a translucent picture over the whole screen, which the
@@ -586,6 +590,7 @@ impl Pictures {
             elsewhere: Rc::default(),
             home: None,
             landed: BTreeMap::new(),
+            away: Vec::new(),
         }
     }
 
@@ -602,10 +607,11 @@ impl Pictures {
     /// house behind the title, map 1's veil, was a big picture of map 43's
     /// that hid the tinted road.
     ///
-    /// A big one map `to` does not have is still its own map's: those are the
-    /// cartridge's, the same everywhere, and which can go so may be known only
-    /// by the page that shows it —`over_black` in rm2k-snes-convert—. On a map
-    /// the cartridge does not carry nothing changes.
+    /// But a big one is its own map's, unless map `to` has it in its sprite
+    /// bank, as its veil or drawn into it: those are the cartridge's, the same
+    /// everywhere, and what the page that shows it does with it is what says
+    /// how it goes —over black, or black with a hole—. On a map the cartridge
+    /// does not carry nothing changes.
     pub fn land(&mut self, to: i32) {
         let Some(there) = self.elsewhere.get(&to) else {
             return;
@@ -615,8 +621,7 @@ impl Pictures {
             ..there.clone()
         };
         let has = |key: &PictureKey| {
-            there.big_of(key).is_some()
-                || there.table.iter().any(|(k, _)| k == key)
+            there.table.iter().any(|(k, _)| k == key)
                 || (there.veil.as_ref()).is_some_and(|v| {
                     v.number == key.number && v.name.eq_ignore_ascii_case(&key.name)
                 })
@@ -628,6 +633,7 @@ impl Pictures {
             .filter(|b| !has(&b.key))
             .cloned()
             .collect();
+        there.big.retain(|b| !own.iter().any(|o| o.key == b.key));
         there.big.extend(own);
         there.home = Some(Box::new(std::mem::take(self)));
         *self = there;
@@ -848,6 +854,10 @@ mod landing_tests {
         };
         let there = Pictures {
             table: vec![(key(1, "Theirs"), 0), (key(1, "Card"), 0)],
+            big: vec![BigPicture {
+                image: 9,
+                ..big(5, "Hole")
+            }],
             veil: Some(Veil {
                 number: 3,
                 name: "House".to_string(),
@@ -857,7 +867,7 @@ mod landing_tests {
         };
         let mut here = Pictures {
             table: vec![(key(1, "Card"), 2), (key(2, "Mine"), 1)],
-            big: vec![big(3, "house"), big(4, "Night")],
+            big: vec![big(3, "house"), big(4, "Night"), big(5, "Hole")],
             elsewhere: Rc::new(BTreeMap::from([(7, there)])),
             ..Pictures::default()
         };
@@ -868,10 +878,12 @@ mod landing_tests {
         assert_eq!(here.image(&key(2, "Mine")), None);
         assert!(here.big_of(&key(4, "Night")).is_some());
         assert!(here.big_of(&key(3, "house")).is_none(), "a veil there");
+        let holes: Vec<u16> = here.numbered_big(5).map(|b| b.image).collect();
+        assert_eq!(holes, [5], "as the page that shows it has it");
         here.land(7);
         assert_eq!(here.jumps(), 2);
         here.back(0);
         assert_eq!(here.image(&key(1, "Card")), Some((0, 2)));
-        assert_eq!(here.big.len(), 2);
+        assert_eq!(here.big.len(), 3);
     }
 }
