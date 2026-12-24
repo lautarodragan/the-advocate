@@ -5,6 +5,7 @@
 
 use rm2k_snes_mapdata::emit::{
     picture_tables, PICTURE_BAND, PICTURE_BEHIND, PICTURE_ENTRY, PICTURE_MASK, PICTURE_SHADOW,
+    PICTURE_TURN,
 };
 use rm2k_snes_mapdata::request::{self, MapPictures, Maps, PictureImage};
 use std::path::Path;
@@ -35,6 +36,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 lent: false,
                 number: 3,
                 shadow: None,
+                turn: None,
             },
             PictureImage {
                 half: [-1, 4],
@@ -47,6 +49,7 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 lent: false,
                 number: 2,
                 shadow: None,
+                turn: None,
             },
             // A third that shares the first one's palette.
             PictureImage {
@@ -60,11 +63,12 @@ fn a_map_carries_its_pictures_and_the_others_a_zero() {
                 lent: false,
                 number: 1,
                 shadow: None,
+                turn: None,
             },
         ],
         lent: None,
     });
-    let (starts, data, lent) = picture_tables(&maps).unwrap();
+    let (starts, data, lent, _) = picture_tables(&maps).unwrap();
     assert!(lent.is_empty(), "nothing borrows the cache's slots");
     assert_eq!(starts.len(), 2 * maps.len());
     assert_eq!(word(&starts, 0), 0, "the first map carries none");
@@ -134,10 +138,11 @@ fn a_shadow_s_entry_points_at_its_spans() {
             lent: false,
             number: 17,
             shadow: Some(vec![[3, 9], [255, 0], [0, 139]]),
+            turn: None,
         }],
         lent: None,
     });
-    let (starts, data, _) = picture_tables(&maps).unwrap();
+    let (starts, data, _, _) = picture_tables(&maps).unwrap();
     let entry = word(&starts, 0) as usize + 3;
     assert_eq!((data[entry + 4], data[entry + 5]), (0, PICTURE_SHADOW));
     assert_eq!((word(&data, entry), word(&data, entry + 2)), (70, 64));
@@ -167,13 +172,14 @@ fn a_band_that_borrows_the_cache_s_slots_says_how_many_and_whose_tiles() {
             lent: false,
             number: 0,
             shadow: None,
+            turn: None,
         }],
         lent: Some(request::Lent {
             slots: 2,
             cells: vec![(0, cell(1)), (17, cell(2))],
         }),
     });
-    let (starts, data, lent) = picture_tables(&maps).unwrap();
+    let (starts, data, lent, _) = picture_tables(&maps).unwrap();
     let entry = word(&starts, 2) as usize + 3;
     assert_eq!(data[entry + 5], 2 | PICTURE_BAND);
     assert_eq!(
@@ -215,12 +221,13 @@ fn the_same_picture_on_two_maps_is_in_the_table_once() {
             lent: false,
             number: 45,
             shadow: None,
+            turn: None,
         }],
         lent: None,
     };
     maps[0].pictures = Some(frame());
     maps[1].pictures = Some(frame());
-    let (starts, data, _) = picture_tables(&maps).unwrap();
+    let (starts, data, _, _) = picture_tables(&maps).unwrap();
     let (first, second) = (word(&starts, 0) as usize + 3, word(&starts, 2) as usize + 3);
     assert_ne!(first, second, "each map has its own entry");
     assert_eq!(
@@ -238,4 +245,53 @@ fn the_same_picture_on_two_maps_is_in_the_table_once() {
         second + PICTURE_ENTRY,
         "nothing written after the second map's entry"
     );
+}
+
+/// A picture that takes turns in its tiles says so in its entry's last byte,
+/// with which it is in the two after the base; its tiles go to its own place
+/// past the pictures' first; its colours are its own though another has the
+/// same palette with others; and a drawing two of them show is one.
+#[test]
+fn a_picture_that_takes_turns_has_its_tiles_apart() {
+    let mut maps = maps().maps;
+    let image = |at: usize, shade: u8, color: [u8; 3]| PictureImage {
+        half: [4, 4],
+        objects: vec![[0, 0, 0x8000 | at as i64]],
+        palette: vec![color],
+        palette_index: 0,
+        behind_map: false,
+        mask: false,
+        band: None,
+        lent: false,
+        number: 1,
+        shadow: None,
+        turn: Some(request::Turn {
+            at,
+            tiles: 1,
+            cells: vec![(0, vec![shade; 64])],
+        }),
+    };
+    maps[1].pictures = Some(MapPictures {
+        base: 64,
+        images: vec![
+            image(0, 1, [31, 0, 0]),
+            image(0, 2, [0, 31, 0]),
+            image(16, 1, [31, 0, 0]),
+        ],
+        lent: None,
+    });
+    let (starts, data, _, turns) = picture_tables(&maps).unwrap();
+    let first = word(&starts, 2) as usize + 3;
+    let entry = |k: usize| &data[first + k * PICTURE_ENTRY..][..PICTURE_ENTRY];
+    for k in 0..3 {
+        assert_eq!(entry(k)[15], PICTURE_TURN);
+        assert_eq!(word(entry(k), 12) as usize, k);
+        assert_eq!(entry(k)[5], 0, "the same palette");
+    }
+    let colors = |k: usize| word(entry(k), 8);
+    assert_ne!(colors(0), colors(1));
+    assert_eq!(turns.blobs.len(), 2);
+    let (vram, blobs): (Vec<u16>, Vec<usize>) = turns.entries.iter().copied().unzip();
+    assert_eq!(blobs, [0, 1, 0]);
+    assert_eq!((vram[1], vram[2]), (vram[0], vram[0] + 256));
 }

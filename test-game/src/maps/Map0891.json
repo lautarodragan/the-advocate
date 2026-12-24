@@ -1,0 +1,24 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Host",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "action",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowPicture", "string": "Tally", "parameters": [1, 0, 60, 60, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "ErasePicture", "parameters": [1]}
+          ]
+        }
+      ]
+    }
+  ]
+}
