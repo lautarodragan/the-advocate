@@ -2428,6 +2428,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         // colours too, which the project asks for.
         layer_under_coloured_text: options.layer_under_coloured_text
             || game.layer_under_coloured_text,
+        layer_under_text_exact: game.layer_under_text_exact,
         // How many windows the game's `ShowWindow`s name, which the runtime
         // keeps a slot for each: see `scan::window_slots`.
         window_slots: scan::window_slots(everything),

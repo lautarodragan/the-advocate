@@ -130,12 +130,17 @@ fn panorama_dither(project: &Project) -> Result<bool> {
 
 /// `[graphics] layer_under_coloured_text`, see
 /// [`Game::layer_under_coloured_text`]: off when the key is missing.
-fn layer_under_coloured_text(project: &Project) -> Result<bool> {
+/// The second is [`Game::layer_under_text_exact`].
+fn layer_under_coloured_text(project: &Project) -> Result<(bool, bool)> {
     let key = ["graphics", "layer_under_coloured_text"];
-    if project.value(&key).is_err() {
-        return Ok(false);
+    match project.value(&key) {
+        Err(_) => Ok((false, false)),
+        Ok(v) if v.as_str() == Some("exact") => Ok((true, true)),
+        Ok(v) if v.is_str() => {
+            crate::stop!("[graphics] layer_under_coloured_text is {v}: true, false or \"exact\"")
+        }
+        Ok(_) => Ok((project.boolean(&key)?, false)),
     }
-    Ok(project.boolean(&key)?)
 }
 
 /// `[graphics] baked_events_nudge` when the project does not say: see
@@ -480,6 +485,13 @@ pub struct Game {
     /// always, and the key says nothing there. For one cartridge,
     /// `--layer-under-coloured-text`.
     pub layer_under_coloured_text: bool,
+    /// `layer_under_coloured_text = "exact"`: and under the letters only on
+    /// the maps where that costs the layer no colour. With coloured text up
+    /// to all of a palette's entries are the text's, and the layer's colours
+    /// that sit on them show as the text's, untinted: on Ib's map 20 the
+    /// statues under the question came out orange and cyan, bright on a map
+    /// at 20 % (2026-12-24).
+    pub layer_under_text_exact: bool,
     /// `[graphics] baked_events_nudge`: how many pixels, in x and in y, the
     /// poses of one of those may be moved to fit its 16x16 cell when they
     /// are drawn a little past it —see `posed::shift_into_the_cell` in
@@ -686,7 +698,8 @@ impl Game {
             four_bit_ground: four_bit_ground(project)?,
             veil_dither: veil_dither(project)?,
             panorama_dither: panorama_dither(project)?,
-            layer_under_coloured_text: layer_under_coloured_text(project)?,
+            layer_under_coloured_text: layer_under_coloured_text(project)?.0,
+            layer_under_text_exact: layer_under_coloured_text(project)?.1,
             map_pictures: match project.value(&["graphics", "map_pictures"]) {
                 Err(_) => false,
                 Ok(_) => project.boolean(&["graphics", "map_pictures"])?,

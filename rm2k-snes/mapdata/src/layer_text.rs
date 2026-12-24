@@ -55,6 +55,9 @@ pub struct Text {
     /// The one of them that is the box's ink, if its boxes type colours:
     /// its word is each box's, so no colour of the layer is near it.
     pub ink: Option<usize>,
+    /// Whether a map whose layer would lose a colour to them keeps it beside
+    /// the letters alone: `[graphics] layer_under_coloured_text = "exact"`.
+    pub exact: bool,
 }
 
 impl Text {
@@ -93,6 +96,7 @@ impl Text {
         Some(Text {
             entries,
             ink: (window.ink > 0).then_some(window.ink.into()),
+            exact: false,
         })
     }
 
@@ -142,9 +146,10 @@ pub fn bake_all(request: &mut Emit) -> Vec<String> {
     if !request.transparent_messages {
         return notes;
     }
-    let Some(text) = Text::of(&request.screens, request.layer_under_coloured_text) else {
+    let Some(mut text) = Text::of(&request.screens, request.layer_under_coloured_text) else {
         return notes;
     };
+    text.exact = request.layer_under_text_exact;
     let reserved = crate::cgram::cgram_reserved(request.window_colors) as usize;
     for map in &mut request.maps {
         match bake(map, &text, reserved) {
@@ -268,6 +273,11 @@ pub fn bake(map: &mut Map, text: &Text, reserved: usize) -> Result<Option<Baked>
     let room = (COLORS_PER_PALETTE - 1).saturating_sub(text.entries.len());
     let fits =
         (0..palettes).all(|p| used(map, &palette_of, p).iter().filter(|&&u| u).count() <= room);
+    if text.exact && !fits {
+        return Err(
+            "it would lose colours to the text's, and the project asks for it exact".into(),
+        );
+    }
     // The copies go right under the layer's palettes, where the background
     // may not reach.
     let background_end = reserved + map.cgram.len() / 2;
@@ -599,6 +609,7 @@ mod tests {
                 (12, 0x7FFF),
             ],
             ink: None,
+            exact: false,
         }
     }
 
@@ -703,6 +714,22 @@ mod tests {
         block[BLOCK_ABOVE..BLOCK_ABOVE + 2].copy_from_slice(&(7u16 << 10 | 1).to_le_bytes());
         map.blocks = block;
         map
+    }
+
+    #[test]
+    fn exact_leaves_a_full_layer_beside_the_letters() {
+        let mut map = with_a_layer();
+        let before = (map.above_cgram.clone(), map.above_tiles.clone());
+        let exact = Text {
+            exact: true,
+            ..text()
+        };
+        assert!(bake(&mut map, &exact, 16).is_err());
+        assert_eq!((map.above_cgram, map.above_tiles), before);
+        // And one with room is under them, as without it.
+        let mut map = with_a_layer();
+        map.above_tiles[TILE_BYTES + 16..].fill(0); // entries 1 to 3 alone
+        assert_eq!(bake(&mut map, &exact, 16), Ok(Some(Baked::InPlace)));
     }
 
     #[test]
