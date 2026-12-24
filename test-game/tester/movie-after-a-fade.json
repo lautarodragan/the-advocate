@@ -1,0 +1,13 @@
+{
+  "event_commands": [
+    {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Rv540-1"},
+    {"code": "Wait", "parameters": [10]},
+    {"code": "FadeOutBGM", "parameters": [1000]},
+    {"code": "Wait", "parameters": [15]},
+    {"code": "EraseScreen", "parameters": [0]},
+    {"code": "Wait", "parameters": [5]},
+    {"code": "PlayMovie", "parameters": [0, 0, 0, 320, 240], "string": "countdown"},
+    {"code": "ShowScreen", "parameters": [0]},
+    {"code": "Wait", "parameters": [10]}
+  ]
+}

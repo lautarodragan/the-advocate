@@ -42,6 +42,7 @@ mod letters;
 mod map_pictures;
 mod maps;
 pub mod message_frames;
+mod movies;
 mod msu_missing;
 pub mod options;
 mod pictures;

@@ -1,0 +1,21 @@
+[package]
+name = "rm2k-snes-movies"
+version = "0.1.0"
+edition = "2021"
+description = "An rm2k-snes game's movies brought to the console: each decoded with ffmpeg at the console's rate, its pictures down to 8-bit tiles and a palette each with Adeleine, laid out as the stream the ROM plays from the MSU-1's data port"
+license.workspace = true
+
+[lib]
+name = "rm2k_snes_movies"
+path = "src/lib.rs"
+
+[dependencies]
+adeleine = { path = "../../snes/adeleine" }
+rm2k-project = { path = "../project" }
+sha2 = "0.10"
+
+[build-dependencies]
+sha2 = "0.10"
+
+[lints]
+workspace = true

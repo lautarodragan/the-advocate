@@ -353,6 +353,10 @@ pest again, and an understudy whose song fills the ARAM beside it.
                         instruments changed
     Picture/, Panorama/, Backdrop/, Title/, GameOver/
                         the pictures that are ours, drawn by scripts
+    Movie/              `Countdown.avi`, ours too: four seconds that
+                        `tests/movie_clip.py` generates with `ffmpeg`,
+                        each picture with its number drawn on it and a
+                        beep with a flash every second
     AUTHORS.md          whose each picture is, its license and its link;
                         `tests/test_test_game_assets.py`, at the root,
                         fails if a picture has no line there

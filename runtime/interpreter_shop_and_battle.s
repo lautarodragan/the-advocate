@@ -101,6 +101,51 @@ opens:
     phy
     jmp op_shop::after_the_screen
 .endproc
+.elseif ::MOVIES > 0
+; Its place in the dispatch table, which a later opcode's cartridge keeps:
+; see `ONLY_WITH` in the declaration. The compiler never emits it here.
+op_enter_name = op_done
+.endif
+
+; `PlayMovie`: the movie, whole, and the page goes on. Without the MSU-1
+; `movie_play` touches nothing and the page goes on at once. Not with a big
+; picture up, as `op_menu_open`: the movie takes its VRAM, and nothing here
+; puts it back. A cartridge that plays no movie never emits the opcode, as
+; with `op_enter_name`.
+.if ::MOVIES > 0
+.proc op_movie
+.a8
+.i16
+    jsr scene_waits::opens
+    beq opens
+    rts
+opens:
+    lda [code_ptr], y           ; which
+    iny
+    phy
+    pha
+    lda f:BIG_FLAGS
+    lsr a
+    pla
+    bcs leave
+    phb
+    phk
+    plb
+    jsl f:movie_play
+    bcc skipped
+    cmp #$FF
+    beq silent
+    jsr music_play              ; the song it stopped, from its start
+silent:
+    ; The fields it lasted are not the loop's to count as lost.
+    lda boot_frames
+    sta nmi_seen
+skipped:
+    plb
+leave:
+    ply
+    jmp run_code::other
+.endproc
 .endif
 
 ; `Transaction` and `NoTransaction`: where the page goes after a shop, by

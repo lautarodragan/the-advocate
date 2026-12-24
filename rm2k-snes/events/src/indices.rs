@@ -578,6 +578,22 @@ pub fn command_typed(game: &Game, commands: &[Command]) -> Vec<i32> {
     out
 }
 
+/// The movies of `available` —names in lowercase— a `PlayMovie` among these
+/// commands plays, in `available`'s order: a movie's name is its file's,
+/// whatever its case, as RPG_RT finds it.
+pub fn command_movies(commands: &[Command], available: &[String]) -> Vec<String> {
+    let named: BTreeSet<String> = commands
+        .iter()
+        .filter(|c| c.code == PLAY_MOVIE)
+        .map(|c| c.string.to_lowercase())
+        .collect();
+    available
+        .iter()
+        .filter(|m| named.contains(*m))
+        .cloned()
+        .collect()
+}
+
 /// The (actor, name) of each `ConditionalBranch` on an actor's name among
 /// these commands, in their order.
 pub fn command_asked_names(commands: &[Command]) -> Vec<(i32, String)> {
@@ -854,6 +870,8 @@ pub fn build(
         // And which names change, `add_names`: with the test pages, below.
         renames: Vec::new(),
         typed: Vec::new(),
+        // With the cartridge's maps, in `prepare`.
+        movies: Vec::new(),
         faces: faces(game, maps),
         actor_faces: actor_faces(game, maps),
         switch_top: switch_top(game, maps, extra_switches)?,

@@ -19,8 +19,9 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME = "test-game"
 
 # What is an asset: what a game carries beside its data, by extension —the
-# pictures, the music and the sounds RM2k reads—.
-ASSETS = (".png", ".bmp", ".xyz", ".mid", ".midi", ".wav", ".ogg", ".mp3")
+# pictures, the music, the sounds and the movies RM2k reads—.
+ASSETS = (".png", ".bmp", ".xyz", ".mid", ".midi", ".wav", ".ogg", ".mp3",
+          ".avi", ".mpg", ".mpeg")
 
 # What is not someone else's even if it has an asset's extension: the
 # goldens are what our cartridge drew.

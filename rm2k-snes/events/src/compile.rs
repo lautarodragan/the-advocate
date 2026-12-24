@@ -618,6 +618,11 @@ pub struct Indices {
     pub renames: Vec<(i32, String)>,
     /// The actors some `EnterHeroName` lets the player name.
     pub typed: Vec<i32>,
+    /// The movies the cartridge's pages play, by name in lowercase:
+    /// `OP_MOVIE` names one by its place here, which is its row of the
+    /// ROM's `movie_table`. Empty in a game that plays none, or whose
+    /// project does not ask for them: see [`crate::Request::movies`].
+    pub movies: Vec<String>,
     /// Every face a `ChangeFaceGraphic` names, as (FaceSet, index,
     /// mirrored), each once: see [`crate::indices::faces`]. `OP_FACE` names
     /// one by its place here, and the converter draws them in the same
@@ -655,6 +660,7 @@ impl Default for Indices {
             hero_names: BTreeMap::new(),
             renames: Vec::new(),
             typed: Vec::new(),
+            movies: Vec::new(),
             faces: Vec::new(),
             actor_faces: Vec::new(),
             switch_top: SWITCH_TABLE_MAX - 1,
@@ -6946,13 +6952,23 @@ fn command(
             );
             Ok(vec![])
         }
-        // A movie is a file of video, and the ROM plays none: the page goes
-        // on as if it had ended at once. Until 2026-12-21 its page was left
-        // out whole, and with it whatever the page did after: a
-        // game's storybook was what opened its room's door, and the player
-        // was shut in. A port that wants the movie seen rebuilds it in its data, out
-        // of pictures and a song.
+        // A movie the cartridge plays is `OP_MOVIE`, from the MSU-1: see
+        // `movie.s` in the runtime. Its place and size on the screen, the
+        // command's parameters, are not read: the picture goes in the
+        // middle, at the size the project says. See
+        // `divergences/a-movie-plays-in-the-middle-at-the-size-that-fits.md`
+        // in the book.
+        //
+        // One it does not —the project asks for no movies, or the game does
+        // not ship the file— is skipped: the page goes on as if it had ended
+        // at once. Until 2026-12-21 its page was left out whole, and with it
+        // whatever the page did after: a game's storybook was what opened its
+        // room's door, and the player was shut in.
         PLAY_MOVIE => {
+            let name = cmd.string.to_lowercase();
+            if let Some(place) = ctx.indices.movies.iter().position(|m| *m == name) {
+                return Ok(vec![OP_MOVIE, byte(place as i64)?]);
+            }
             ctx.lose(
                 cmd,
                 "movie-not-played",
@@ -9118,6 +9134,10 @@ pub fn page_debts(
         if counter_of_picture(game, cmd).is_some() {
             continue;
         }
+        // And so is a movie the cartridge plays.
+        if cmd.code == PLAY_MOVIE && indices.movies.contains(&cmd.string.to_lowercase()) {
+            continue;
+        }
         if matches!(cmd.code, SHOW_PICTURE | MOVE_PICTURE | ERASE_PICTURE) {
             match compile_picture(cmd, pictures, indices) {
                 Ok(Some(_)) => continue,
@@ -9729,6 +9749,29 @@ mod tests {
         );
         assert_eq!(
             page_debts(&Game::default(), &Indices::default(), &page, None).unwrap(),
+            [PLAY_MOVIE]
+        );
+    }
+
+    /// A movie the cartridge plays is its opcode, by its place among them and
+    /// whatever the case of its name; one it does not is still skipped.
+    #[test]
+    fn a_movie_the_cartridge_plays_is_its_opcode() {
+        let indices = Indices {
+            movies: vec!["credits".into(), "opening".into()],
+            ..Indices::default()
+        };
+        let movie = cmd(PLAY_MOVIE, &[0, 0, 0, 320, 240], "Opening");
+        let code = on_a_map_with(&indices, std::slice::from_ref(&movie)).unwrap();
+        assert_eq!(code, [OP_MOVIE, 1, OP_DONE]);
+        assert!(page_debts(&Game::default(), &indices, &[movie], None)
+            .unwrap()
+            .is_empty());
+        let other = cmd(PLAY_MOVIE, &[0, 0, 0, 320, 240], "ending");
+        let code = on_a_map_with(&indices, std::slice::from_ref(&other)).unwrap();
+        assert_eq!(code, [OP_DONE]);
+        assert_eq!(
+            page_debts(&Game::default(), &indices, &[other], None).unwrap(),
             [PLAY_MOVIE]
         );
     }

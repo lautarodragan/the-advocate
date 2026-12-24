@@ -282,6 +282,8 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     };
     let game_dir = environment.game()?.to_path_buf();
     let rtp_dir = environment.rtp()?.to_path_buf();
+    // The movies, in a project that plays them: see `movies`.
+    let movies = crate::movies::Movies::of(&project, &[game_dir.clone(), rtp_dir.clone()])?;
 
     // The cases: each one's page, and the map where it runs.
     let mut cases: Vec<(String, Vec<Command>, i32)> = Vec::new();
@@ -390,6 +392,9 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             .extend(menu.switches().into_iter().map(|s| s as i32));
     }
     compiler.systems = crate::systems::names(&game, &switched, any_system);
+    if let Some(movies) = &movies {
+        compiler.movies = movies.names();
+    }
     // The automatic common events with pictures, copied into every map
     // with room for them: see [`crate::common_pages`]. Not the ones whose
     // body is not their commands: a custom menu's and a counter's.
@@ -2632,7 +2637,21 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             .entry(rm2k_snes_audio::cartridge::Key::Battle)
             .or_default();
     }
+    // The movies the cartridge plays, converted: their streams go in the
+    // `.msu` and their rows in ROM, both by the music's stage.
+    let cartridge_movies = match &movies {
+        Some(movies) => {
+            clock.next("the movies");
+            let cache = stage::cache_directory();
+            let made =
+                movies.converted(&indices.movies, cache.as_deref(), |line| outln!("{line}"))?;
+            clock.next("the music and the .msu");
+            made
+        }
+        None => Vec::new(),
+    };
     let request = rm2k_snes_audio::stage::Request {
+        movies: cartridge_movies,
         songs,
         maps: infos.iter().map(|m| i64::from(m.id)).collect(),
         start: start_index,

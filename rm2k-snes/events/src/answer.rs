@@ -73,6 +73,10 @@ pub struct Indices {
     /// changes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub typed: Vec<i64>,
+    /// The movies the cartridge's pages play, by name, in the order
+    /// `OP_MOVIE` counts them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub movies: Vec<String>,
     /// The faces the message window shows, `(FaceSet, index, mirrored)`, in
     /// the order `OP_FACE` counts them.
     pub faces: Vec<(String, i64, bool)>,
