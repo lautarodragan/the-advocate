@@ -951,6 +951,10 @@ cases = ["big-takes-its-place", "big-takes-its-place-talking",
 [[tester.group]]
 label = "After a screen"
 cases = ["boxes-around-screens"]
+# `PlayMovie`, from the MSU-1. Last, for the same reason.
+[[tester.group]]
+label = "Movies"
+cases = ["movie", "movie-after-a-fade"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same

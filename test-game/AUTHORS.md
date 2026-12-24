@@ -1,6 +1,6 @@
 # The test game's assets, and whose they are
 
-Every picture and sound in this folder but the `Picture/`, `Panorama/`, `Backdrop/`, `Title/` and `GameOver/` ones,
+Every picture and sound in this folder but the `Picture/`, `Panorama/`, `Backdrop/`, `Title/`, `GameOver/` and `Movie/` ones,
 `ChipSet/Winter.png`, `ChipSet/Depot.png`, `CharSet/Nobody.png`, `CharSet/Shade.png`, `CharSet/Pinwheel.png`, `CharSet/Menagerie.png`, `System/Dusk.png` and `System/Paper.png`, which are this project's own, comes from **EasyRPG's RTP**, the free
 replacement for RPG Maker 2000's run-time package:
 <https://github.com/EasyRPG/RTP>, taken at commit `993d88c`
@@ -109,6 +109,7 @@ this file: the RTP's `COPYING`, unchanged.
 | `Sound/Damage2.wav` | 2024 | Gadesx | CC0 | <https://community.easyrpg.org/t/some-sfx-and-maybe-future-content/1079> | none: the RTP's file, byte for byte; the database's sound for an actor hit in battle |
 | `Sound/Evade1.wav` | 2022 | null-painter-error | CC0 | <https://null-painter-error.itch.io/> | none: the RTP's file, byte for byte; the database's sound for a dodge in battle |
 | `Sound/Collapse1.wav` | 2024 | Gadesx | CC0 | <https://community.easyrpg.org/t/some-sfx-and-maybe-future-content/1079> | none: the RTP's file, byte for byte; the database's sound for an enemy's death in battle |
+| `Movie/Countdown.avi` | 2026 | this project | CC0 | none | ours: four seconds of generated bars with each picture's number drawn on it as eight squares, a white flash and a beep every second, made with `ffmpeg` alone by `tests/movie_clip.py` for `tests/test_movie.py` |
 
 **The music is not the RTP's**: the MIDIs in `Music/` are the
 [Mutopia Project](https://www.mutopiaproject.org)'s sequences of Vivaldi,

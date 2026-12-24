@@ -126,6 +126,13 @@ have layers of their own, one folder each:
                  VRAM layouts, which it publishes for the maps and the
                  screens; the converter calls it, and reads the layouts
                  from it too
+      movies/    `rm2k-snes-movies`, a library: a game's movies for the
+                 console —each decoded with `ffmpeg` at the console's
+                 rate, its pictures brought down to a palette each with
+                 Adeleine, laid out as the stream the ROM plays from the
+                 MSU-1's data port—, and the arithmetic of what size and
+                 rate fit; only a project with `[movie]` gets there, and
+                 only it needs `ffmpeg`
       convert/   `rm2k-snes-convert`, the converter: it asks each stage
                  above, in order, what the cartridge needs and hands each
                  what the others answered; what it decides itself is what

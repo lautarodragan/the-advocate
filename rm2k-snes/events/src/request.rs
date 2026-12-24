@@ -77,6 +77,9 @@ pub struct Asked {
     /// See [`crate::Request::never_run`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub never_run: Vec<i32>,
+    /// See [`crate::Request::movies`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub movies: Vec<String>,
     /// The pictures of the common events without a map: the big ones, then
     /// the small ones of the common table. See
     /// [`crate::Request::common_pictures`].
