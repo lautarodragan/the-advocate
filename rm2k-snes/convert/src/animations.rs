@@ -9,8 +9,9 @@
 //! does not hold it. What is here is which animations, which rooms, and
 //! their bytes.
 //!
-//! **A room is how many rows of blocks a map has for the animation**: the
-//! one Wally reserves in its sprite bank —[`TILES`], which is all Wally
+//! **A room is how many rows of blocks a map has for the animation, and
+//! how many entries of its palette** —[`Room`]—: the row
+//! Wally reserves in its sprite bank —[`TILES`], which is all Wally
 //! knows of this— and the ones past the bank that nothing else draws
 //! from, which `rm2k_snes_mapdata::record::animation_rooms` counts once
 //! every map is converted. An animation is converted for every room some
@@ -27,6 +28,11 @@ use rm2k_snes_events::codes::SHOW_BATTLE_ANIMATION;
 use rm2k_snes_images::animation::{Converted, Drawing, Version, GRID, ROW_TILES};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+
+/// A room: how many rows of blocks a map has for the animations, and how
+/// many entries of its palette are theirs —all [`COLORS`], but on a map
+/// where they share it: `Animation::colors` in Wally's answer—.
+pub type Room = (usize, usize);
 
 /// One row of blocks: what a map's bank keeps for the animations.
 pub const TILES: i64 = ROW_TILES as i64;
@@ -84,7 +90,7 @@ impl Animations {
         &self,
         game: &Game,
         numbers: &[i32],
-        rooms: &[usize],
+        rooms: &[Room],
     ) -> Result<Vec<(i32, Option<Info>)>> {
         let wanted: Vec<(i32, &crate::game::Animation, PathBuf)> = numbers
             .iter()
@@ -124,7 +130,7 @@ impl Animations {
         &self,
         game: &Game,
         numbers: &[i32],
-        rooms: &[usize],
+        rooms: &[Room],
     ) -> Result<BTreeMap<i32, Info>> {
         Ok(self
             .ask(game, numbers, rooms)?
@@ -159,7 +165,7 @@ impl Animations {
 
 /// Leaves in `info` only the versions for the rooms in `used`, of `rooms`
 /// —the ones it was converted for, in that order—.
-pub fn keep_used(info: &mut Info, rooms: &[usize], used: &BTreeSet<usize>) {
+pub fn keep_used(info: &mut Info, rooms: &[Room], used: &BTreeSet<Room>) {
     let c = &mut info.converted;
     for (room, k) in rooms.iter().zip(c.rooms.iter_mut()) {
         if !used.contains(room) {
@@ -274,10 +280,11 @@ pub fn report(v: &Version) -> Report {
 /// The cartridge's battle animations as `rm2k_snes_mapdata::stage::emit` takes
 /// them: per animation and room, which version; and each version's frames,
 /// colours and drawings, the rows as they end up in VRAM. `rooms` are the
-/// ones the animations were converted for, in that order.
+/// ones the animations were converted for, in that order: an animation's
+/// room is its place among them.
 pub fn request(
     animations: &BTreeMap<i32, Info>,
-    rooms: &[usize],
+    rooms: &[Room],
 ) -> crate::fail::Result<rm2k_snes_mapdata::request::Animations> {
     use rm2k_snes_mapdata::request as r;
     let mut versions = Vec::new();
@@ -323,7 +330,8 @@ pub fn request(
             rooms: rooms
                 .iter()
                 .zip(&info.converted.rooms)
-                .filter_map(|(room, k)| Some([*room as i64, (first + (*k)?) as i64]))
+                .enumerate()
+                .filter_map(|(at, (_, k))| Some([at as i64, (first + (*k)?) as i64]))
                 .collect(),
         });
     }
@@ -331,6 +339,7 @@ pub fn request(
         grid: GRID as i64,
         tiles: TILES,
         screen: [SCREEN.0, SCREEN.1],
+        rooms: rooms.iter().map(|r| [r.0 as i64, r.1 as i64]).collect(),
         list,
         versions,
     })

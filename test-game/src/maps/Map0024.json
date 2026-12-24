@@ -345,6 +345,44 @@
             {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
             {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
           ]
+        },
+        {
+          "id": 13,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false},
+            "variable_id": 2210,
+            "variable_value": 13
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowBattleAnimation", "parameters": [3, 10001, 1, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ShowBattleAnimation", "parameters": [3, 10001, 0, 0]},
+            {"code": "ShowMessage", "string": "A box opens over the Blow,"},
+            {"code": "ShowMessage_2", "string": "and each of its lines goes up"},
+            {"code": "ShowMessage_2", "string": "in a vblank the Blow's row"},
+            {"code": "ShowMessage_2", "string": "would have taken."},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
+        },
+        {
+          "id": 14,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false},
+            "variable_id": 2210,
+            "variable_value": 14
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowBattleAnimation", "parameters": [3, 10001, 0, 1]},
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 3, 3, 3, 3, 3, 3]},
+            {"code": "ProceedWithMovement"},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 1401, 1401, 0]}
+          ]
         }
       ]
     },

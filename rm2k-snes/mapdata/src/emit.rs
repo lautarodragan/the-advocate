@@ -2711,18 +2711,30 @@ fn animations_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> Resul
             a.versions.len()
         )));
     }
-    // By number and room: which version, or $FF. A room of `n` rows is
-    // column `n - 1`.
-    let mut numbered = vec![0xFFu8; cap as usize * ANIMATION_ROWS];
+    // By number and room: which version, or $FF. A room is its place among
+    // the cartridge's —its rows of blocks and its entries of the palette—,
+    // and the columns are the next power of two, which the console shifts
+    // the number by.
+    let columns = a.rooms.len().max(1).next_power_of_two();
+    out.line("; `anim_battle` has two to this many columns, one per room.");
+    out.constant("ANIM_B_ROOM_SHIFT", columns.trailing_zeros());
+    out.line("; And each room, for who reads the cartridge from outside: its rows of");
+    out.line("; blocks, and in the high byte its entries of the palette.");
+    out.constant("ANIM_B_ROOMS", a.rooms.len());
+    for (k, room) in a.rooms.iter().enumerate() {
+        out.constant(&format!("ANIM_B_ROOM_{k}"), room[0] | room[1] << 8);
+    }
+    let mut numbered = vec![0xFFu8; cap as usize * columns];
     for x in &list {
         for [room, version] in &x.rooms {
-            if !(1..=ANIMATION_ROWS as i64).contains(room) {
+            let rows = a.rooms.get(*room as usize).map_or(0, |r| r[0]);
+            if !(1..=ANIMATION_ROWS as i64).contains(&rows) {
                 return Err(Bad::new(format!(
-                    "battle animation {}: a room of {room} rows",
+                    "battle animation {}: room {room}, of {rows} rows",
                     x.number
                 )));
             }
-            numbered[x.number as usize * ANIMATION_ROWS + *room as usize - 1] = *version as u8;
+            numbered[x.number as usize * columns + *room as usize] = *version as u8;
         }
     }
     out.block("anim_battle", &numbered);
@@ -2746,20 +2758,28 @@ fn animations_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> Resul
                 .map_or(0, |far| (far + 7) / 8)
                 .min(255) as u8
         };
+        // Its colours are the palette's last entries, as its tiles name
+        // them —`Row` in rm2k-snes-images—, and the console writes only
+        // those: the ones under them may be someone else's.
+        if v.palette.len() >= COLORS_PER_PALETTE {
+            return Err(Bad::new(format!(
+                "a battle animation of {} colours",
+                v.palette.len()
+            )));
+        }
         table.extend_from_slice(&[
             v.frames.len() as u8,
             reach(0),
             reach(1),
-            0,
+            v.palette.len() as u8,
             (first & 0xFF) as u8,
             (first >> 8) as u8,
             0,
             0,
         ]);
         first += v.frames.len();
-        let mut colors = vec![[0u8, 0, 0]];
+        let mut colors = vec![[0u8, 0, 0]; COLORS_PER_PALETTE - v.palette.len()];
         colors.extend_from_slice(&v.palette);
-        colors.resize(colors.len().max(COLORS_PER_PALETTE), [0, 0, 0]);
         cgram.extend(cgram_bytes(&colors));
         for f in &v.frames {
             let drawing = match f.drawing {
@@ -2845,26 +2865,35 @@ fn animations_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> Resul
     }
     // Per map, where and with which palette it is drawn: bit 7 "drawn
     // here", the 64-tile block of the row in its bank and the palette,
-    // three bits each. And its room: how many rows in all, and the block
-    // row the ones past the bank start at.
+    // three bits each. And its room: how many rows in all, and which rows
+    // of blocks of the name grid the ones besides the bank's are, a bit
+    // each —from 4 up, in the second name table, which the map's `OBSEL`
+    // may point elsewhere: `second_table` in record.rs—, and which of the
+    // cartridge's rooms it is: its column in `anim_battle`. Four bytes a
+    // map.
     let sizes = common_set_sizes(&r.maps, &r.common_pictures)?;
     let rooms = crate::record::animation_rooms(&r.maps, &sizes)?;
     let mut split = Vec::new();
     let mut room_bytes = Vec::new();
     for (m, room) in r.maps.iter().zip(&rooms) {
-        let (base, pal) = m
+        let (base, pal, colors) = m
             .sprite
             .as_ref()
             .and_then(|s| s.animation.as_ref())
-            .map_or((0, 0), |a| (a.base, a.palette));
-        match room {
-            Some(room) if base != 0 => {
+            .map_or((0, 0, 0), |a| (a.base, a.palette, a.colors));
+        // Its room among the cartridge's; a map with a room none of them is
+        // shows none of the animations it carries.
+        let column = room.as_ref().and_then(|room| {
+            (a.rooms.iter()).position(|r| *r == [room.rows() as i64, colors as i64])
+        });
+        match (room, column) {
+            (Some(room), Some(column)) if base != 0 => {
                 split.push((0x80 | ((base / 64) << 3) | pal) as u8);
-                room_bytes.extend([room.rows() as u8, room.first as u8]);
+                room_bytes.extend([room.rows() as u8, room.mask(), column as u8, 0]);
             }
             _ => {
                 split.push(0);
-                room_bytes.extend([0, 0]);
+                room_bytes.extend([0, 0, 0, 0]);
             }
         }
     }

@@ -607,6 +607,9 @@ no_leader_pal:
     ; picture_far.s.
     jsl f:pic_lent_raw
 .endif
+    ; And a battle animation's, where its palette is one of the map's: see
+    ; `anim_palette_again`.
+    jsl f:anim_palette_again
     rts
 .endproc
 

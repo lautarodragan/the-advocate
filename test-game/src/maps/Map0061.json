@@ -7,5 +7,28 @@
   "parallax_loop_x": true,
   "parallax_auto_loop_x": true,
   "parallax_sx": 2,
-  "events": []
+  "events": [
+    {
+      "id": 1,
+      "name": "Flarer",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false},
+            "variable_id": 2210,
+            "variable_value": 21
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 0, 0]},
+            {"code": "ShowBattleAnimation", "parameters": [2, 10001, 1, 0]}
+          ]
+        }
+      ]
+    }
+  ]
 }

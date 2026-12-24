@@ -2092,23 +2092,39 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     let map_rooms = rm2k_snes_mapdata::emit::common_set_sizes(&emit_maps, &common_small.emit)
         .and_then(|sizes| rm2k_snes_mapdata::record::animation_rooms(&emit_maps, &sizes))
         .map_err(|e| Stop::new(e.to_string()))?;
-    let rooms: Vec<usize> = map_rooms
+    // And how many entries of the palette: all, but where the animations
+    // share it —`Animation::colors` in Wally's answer—.
+    let room_of = |m: &request::Map, room: &rm2k_snes_mapdata::record::AnimationRoom| {
+        let colors = (m.sprite.as_ref())
+            .and_then(|s| s.animation.as_ref())
+            .map_or(animations::COLORS as usize, |a| a.colors);
+        (room.rows(), colors)
+    };
+    let rooms: Vec<animations::Room> = map_rooms
         .iter()
-        .flatten()
-        .map(|r| r.rows())
-        .collect::<BTreeSet<usize>>()
+        .zip(&emit_maps)
+        .filter_map(|(r, m)| Some(room_of(m, r.as_ref()?)))
+        .collect::<BTreeSet<animations::Room>>()
         .into_iter()
         .collect();
     for (m, room) in infos.iter().zip(&map_rooms) {
         if let Some(room) = room {
             outln!(
                 "  map {}: its battle animations have {} row(s) of blocks, {} past its bank: of the \
-                 {} tiles there, {} are kept for a common event's pictures",
+                 {} tiles there, {} are kept for a common event's pictures{}",
                 m.id,
                 room.rows(),
-                room.more,
+                room.more - room.elsewhere,
                 room.past,
-                room.set
+                room.set,
+                if room.elsewhere == 0 {
+                    String::new()
+                } else {
+                    format!(
+                        "; and {} in a second name table, over what its ground leaves of its tiles",
+                        room.elsewhere
+                    )
+                }
             );
         }
     }
@@ -2116,11 +2132,11 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         animation_cache.for_rooms(&game, &shown, &rooms)?;
     // Each goes in the cartridge only as the maps that show it need it: a
     // version for a room none of them has is ROM nobody reads.
-    let mut used: BTreeMap<i32, BTreeSet<usize>> = BTreeMap::new();
-    for (m, room) in infos.iter().zip(&map_rooms) {
+    let mut used: BTreeMap<i32, BTreeSet<animations::Room>> = BTreeMap::new();
+    for ((m, room), emitted) in infos.iter().zip(&map_rooms).zip(&emit_maps) {
         let Some(room) = room else { continue };
         for n in animations::shown(m.pages.iter().map(|p| p.code.as_slice()))? {
-            used.entry(n).or_default().insert(room.rows());
+            used.entry(n).or_default().insert(room_of(emitted, room));
         }
     }
     for (number, info) in animations.iter_mut() {
@@ -2145,7 +2161,13 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
                 .iter()
                 .zip(&c.rooms)
                 .filter(|(_, version)| **version == Some(k))
-                .map(|(room, _)| room.to_string())
+                .map(|(room, _)| {
+                    if room.1 == animations::COLORS as usize {
+                        room.0.to_string()
+                    } else {
+                        format!("{} (and {} entries of its palette)", room.0, room.1)
+                    }
+                })
                 .collect();
             outln!(
                 "    at {}% with {} row(s): {} frames of {} drawings, {} rows at most, {} objects at \
@@ -2551,7 +2573,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
                     sheet: anim.sheet.clone(),
                     rows: (rooms.iter().zip(&c.rooms))
                         .rev()
-                        .find_map(|(room, k)| k.map(|_| *room as i64))
+                        .find_map(|(room, k)| k.map(|_| room.0 as i64))
                         .unwrap_or(0),
                     size: [
                         c.rm_box.0 as i64 * percent / 100,

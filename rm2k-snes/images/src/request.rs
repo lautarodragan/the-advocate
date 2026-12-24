@@ -193,9 +193,10 @@ pub struct Animations {
     pub alpha_min: u8,
     /// The console's screen: what an animation with `screen` scope shows.
     pub screen: (usize, usize),
-    /// The rooms each animation is wanted for, in rows of blocks: see
-    /// [`animation::convert`]. With none, only whether it draws.
-    pub rooms: Vec<usize>,
+    /// The rooms each animation is wanted for, in rows of blocks and
+    /// entries of the palette: see [`animation::convert`]. With none, only
+    /// whether it draws.
+    pub rooms: Vec<(usize, usize)>,
     pub animations: Vec<AnimationWanted>,
 }
 
