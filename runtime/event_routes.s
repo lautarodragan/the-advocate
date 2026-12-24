@@ -1003,9 +1003,8 @@ no:
 ; the hero is `turn_fire`'s, as for the hero's touch: with a route running it
 ; does not turn, and the guard already faces him.
 ;
-; What is not here is the other half, `CheckEventCollision`: an event on
-; another layer that ends a step on the hero's cell. None of ABL's event-touch
-; pages is on another layer.
+; The other half, an event on another layer that shares the hero's cell, is
+; `collision_here`, in action_key.s.
 ;
 ; **What fired waits its step's wait again before it bumps**, whatever it
 ; walks by: there it is `SetStopCount(0)`. Without it a page's route that

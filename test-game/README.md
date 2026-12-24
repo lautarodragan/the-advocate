@@ -336,6 +336,9 @@ And the reprise, map 620, the same room with no song of its own: a conductor
 gives the battle the song he plays, fades it out or ends the game to it, and
 a pest brings the battle. And its backstage, map 621, which plays that song: the
 pest again, and an understudy whose song fills the ARAM beside it.
+And the minefield, map 850: a lane per event that the hero walks onto and
+that fires below him, a spider that goes to and fro, and a kite that flies
+onto him.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -1303,6 +1306,10 @@ cloister, the chapel and the wings, maps 56 to 58, and on `nobody`:
     test_touch_in_front.py
                         a touch page on the hero's layer, triggered with A
                         and by bumping, from the cell in front
+    test_touch_mid_step.py
+                        the event's touch from another layer, in the middle of
+                        whoever's step it is, as RPG_RT fires it: a teleport, a
+                        message and a route found there, and a spider crossed
     test_nobody_drawn.py
                         a map where nobody is drawn keeps its VRAM: no
                         sprite tiles is not a DMA of 65536 bytes

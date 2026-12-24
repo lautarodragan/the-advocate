@@ -67,5 +67,11 @@
   {"id": 3173, "name": "Burrow is lit"},
   {"id": 3174, "name": "Duel is over"},
   {"id": 3175, "name": "Out of the burrow"},
-  {"id": 3180, "name": "Labels are read"}
+  {"id": 3180, "name": "Labels are read"},
+  {"id": 3200, "name": "Plate is off"},
+  {"id": 3201, "name": "Hatch is shut"},
+  {"id": 3202, "name": "Plaque was read"},
+  {"id": 3203, "name": "Slide is off"},
+  {"id": 3204, "name": "Kite is let go"},
+  {"id": 3205, "name": "Kite is down"}
 ]

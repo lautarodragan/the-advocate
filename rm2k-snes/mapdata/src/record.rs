@@ -1089,6 +1089,8 @@ pub fn offsets() -> String {
     }
     out.push(format!("M_GRID_NARROW  = {}", grid_narrow_offset()));
     out.push(format!("M_WRAP         = {}", wrap_offset()));
+    out.push(format!("M_TOUCHES      = {}", wrap_offset()));
+    out.push("TOUCHES_ELSEWHERE = $04".to_string());
     out.join("\n")
 }
 
@@ -1126,9 +1128,10 @@ pub fn rom_grid_table(out: &mut Inc, maps: &[Map], labels: &[Labels]) {
 }
 
 /// Where the record says which axes the map loops on —bit 0 across, bit 1
-/// down; see `wrap.s`—: the fourth byte of the last pointer, the ChipSet
-/// animation's, which nobody reads. Like [`grid_narrow_offset`], because
-/// the record has no other room; and zero in a map that does not loop, so
+/// down; see `wrap.s`— and, in bit 2, whether [`touches_elsewhere`]: the
+/// fourth byte of the last pointer, the ChipSet animation's, which nobody
+/// reads. Like [`grid_narrow_offset`], because
+/// the record has no other room; and zero in a map with none of it, so
 /// a cartridge without one comes out as before.
 pub fn wrap_offset() -> usize {
     MAP_PTR_BASE + (MAP_POINTERS.len() - 1) * MAP_PTR_STEP + 3
@@ -1142,9 +1145,20 @@ fn grid_bits(map: &Map) -> u8 {
     u8::from(map.narrow()) | u8::from(map.grid_in_rom()) << 1
 }
 
+/// Whether some page of the map is the event's touch on a layer other than the
+/// hero's: `collision_here`, in action_key.s, goes through the events of these
+/// maps on every frame, and of no other.
+pub fn touches_elsewhere(map: &Map) -> bool {
+    map.pages.iter().any(|p| {
+        p.has_code
+            && p.trigger == i64::from(crate::engine::TRIGGER_COLLISION)
+            && p.layer != crate::objects::LAYER_SAME
+    })
+}
+
 /// The bits of [`wrap_offset`].
 fn wrap_bits(map: &Map) -> u8 {
-    u8::from(map.wrap[0]) | u8::from(map.wrap[1]) << 1
+    u8::from(map.wrap[0]) | u8::from(map.wrap[1]) << 1 | u8::from(touches_elsewhere(map)) << 2
 }
 
 /// A map's record's lines: its fields, and its pointers to the blocks

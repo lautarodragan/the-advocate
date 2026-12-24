@@ -732,108 +732,208 @@ look:
     rts
 .endproc
 
-; The event's touch from another layer, on every frame the player has
-; control: each event on the hero's cell whose active page is
-; `Trigger_collision` on a layer other than his fires, if it is standing
-; still. It is two checks of RM2k's that come to the same thing here:
-; `Game_Event::CheckEventCollision`, which an event that stands on the
-; hero's cell runs on each frame of its update —a bird of Zounds'
-; Kuak-Man, map 178, flying above, that reaches the hero— and the
-; `CheckEventTriggerHere({collision})` of
-; `Game_Player::UpdateNextMovementAction` —the hero standing on one, which
-; fires it again once its page ends—. Both ask for no page running and the
-; hero without a forced route, as here, and the event's for the event
-; standing still: one whose step brought it onto the hero fires when it
-; ends, not when `ev_pos_buf` moves at its start. The hero's own step onto
-; one fires at its end already, `try_touch`, so a hero in a step does not
-; look.
+; The event's touch from another layer: the pages of `Trigger_collision`, on a
+; layer other than the hero's, of the events on his cell. Before the events
+; and the hero move, which is where two checks of RM2k's come to the same:
 ;
-; From the idle path of `events_tick`, only in a cartridge where some page
-; is that —`COLLISION_ELSEWHERE`, from the converter—: it walks every row
-; on every idle frame. The twins are not looked at: they never walk onto
-; anyone. Returns A nonzero, with Z, if it queued one. Until 2026-12-15 it
-; was not here: the task `the-event-s-touch-from-another-layer` in
-; the-advocate-work.
+; * `Game_Event::CheckEventCollision`: each event **that stands**, with no
+;   page running and the hero without a forced route. It does not ask whether
+;   he is in a step, and his cell is the new one from the step's first frame:
+;   an event he walks onto fires on the frame after his step starts, and on
+;   every one after it, once its page ends, while he is there.
+; * the `CheckEventTriggerHere({collision})` of
+;   `Game_Player::UpdateNextMovementAction`: with **him** standing, and the
+;   pad his, the event may be in a step, whose cell is also the new one from
+;   its first frame.
+;
+; Two that are both in a step do not touch. It only leaves the events waiting,
+; for `events_tick` to start after the hero's turn, and the pad does not walk
+; him with somebody waiting: he cannot leave a cell whose page does not turn
+; itself off, as in RM2k. The step he is in ends under the page.
+;
+; Measured in RPG_RT 2000, frame by frame: `test_touch_mid_step.py` in the
+; test game. The second check goes here and not in `move_hero`, after the
+; events, where easyrpg has it: RPG_RT fires on the frame after the event's
+; step starts, not on that one. Until 2026-12-23 there was one look, after
+; the hero, only with him standing and for events that stood too: LISA's
+; spiders let him by in half the crossings.
+;
+; Only in a cartridge where some page is that —`COLLISION_ELSEWHERE`, from
+; the converter—, and on the maps with one, `M_TOUCHES`: it walks every row. The twins are not looked at: they never
+; walk onto anyone, and he fires them where his step ends, `try_touch`.
+;
+; **They are not counted in `waiting_n` until the events moved**, which is
+; `collision_queue`'s: a page's route does not walk with somebody waiting, and
+; RM2k's other events do walk on this frame, since the interpreter is not
+; running yet. Under a page that fires on every frame they would never move.
+; The one that fired does not: `SetStopCount(0)`, so its wait starts again.
+.if ::COLLISION_ELSEWHERE
+.pushseg
+.segment "FARBSS"
+touched_n: .res 1               ; how many `collision_here` left waiting
+.popseg
+
 .pushseg
 .segment "FAR4"
+.proc collision_queue
+.a8
+.i16
+    lda f:touched_n
+    clc
+    adc waiting_n
+    sta waiting_n
+    rtl
+.endproc
+
 .proc collision_here
 .a8
 .i16
-    lda step_left
+    lda #0
+    sta f:touched_n
+    ldx map_ofs
+    lda f:map_table + M_TOUCHES, x
+    and #TOUCHES_ELSEWHERE
+    beq none                    ; no page of this map's is one
+    lda ev_active
     bne none
-    lda f:route_jump
+    lda route_jump
     bne none
     lda route_wait
     bne none
     lda route_i
     cmp route_n
     bcc none                    ; a forced route of the hero's: nothing
-    lda #0
-    sta f:cell_queued
+    ldx #1                      ; his own cell
+    lda step_left
+    beq no_step
+    lda route_step              ; the step of a route, its last one too: RM2k
+    bne none                    ; gives the route up when it ends
+    bra only_still
+no_step:
+    lda msg_open                ; somebody else's message: the pad is not his
+    beq ready
+only_still:
+    inx                         ; his own cell, and only the ones that stand
+ready:
+    txa
+    sta own_action              ; the other layers, for `queue_by_action`
+    lda waiting_n
+    pha
     rep #$20
 .a16
-    lda f:ev_total
+    lda ev_total
     asl a
     asl a                       ; times EV_STRIDE
 .assert EV_STRIDE = 4, error, "the arithmetic above multiplies by four by hand"
-    tax
+    tay
+    lda tile_x                  ; held in A for the whole walk
     bra next
-look:
-    lda f:ev_pos_buf, x
-    cmp tile_x
-    bne next
-    lda f:ev_pos_buf + 2, x
+other:
+    cmp ev_pos_buf, y
+    beq same_x
+next:
+    dey
+    dey
+    dey
+    dey                         ; EV_STRIDE
+    bpl other
+    sep #$20
+.a8
+    lda waiting_n
+    sec
+    sbc 1, s
+    sta f:touched_n
+    pla
+    sta waiting_n
+none:
+    rtl
+.a16
+same_x:
+    lda ev_pos_buf + 2, y
     cmp tile_y
-    bne next
-    phx
-    txa
+    bne not_here
+    phy
+    tya
     lsr a
     lsr a                       ; the index: EV_MAX is 128
-    sta f:ev_sought
+    sta ev_sought
     sep #$20
 .a8
     jsr standing
-    bne moving
+    beq asked
+    lda own_action
+    dec a
+    bne moving                  ; both in a step
+asked:
+    phx                         ; its slot, or past the last one
     lda #TRIGGER_COLLISION
-    sta f:trigger_sought
-    lda #1
-    sta own_action              ; the hero's own cell: the other layers
+    sta trigger_sought
     CALL0 queue_by_action
-    ora f:cell_queued
-    sta f:cell_queued
+    lsr a                       ; 1 if it queued it
     lda #TRIGGER_ACTION
-    sta f:trigger_sought        ; left as the action button expects it
+    sta trigger_sought          ; left as the action button expects it
+    plx
+    bcc moving
+    cpx #ROUTE_EV_MAX * ROUTE_EV_STRIDE
+    bcs moving
+    lda route_ev + 18, x
+    lsr a
+    bcc moving                  ; a forced route is not held
+    jsl f:walk_after_step + FAST
+    cmp #1
+    bcs :+
+    lda #1                      ; not on this frame, at the least
+:   cmp route_ev + 9, x
+    bcc moving
+    sta route_ev + 9, x
 moving:
     rep #$20
 .a16
-    plx
-next:
-    dex
-    dex
-    dex
-    dex                         ; EV_STRIDE
-    bpl look
-    sep #$20
-.a8
-    lda f:cell_queued
-    rtl
-none:
-    lda #0
-    rtl
+    ply
+not_here:
+    lda tile_x                  ; back in A for the walk
+    bra next
 .endproc
 
-; Whether the event in `ev_sought` is between two steps: Z set if its move
-; route slot, if it has one, has no step nor jump left. Clobbers X.
+; Whether the event in `ev_sought` is between two steps, and stays so on this
+; frame: Z set if its slot, if it has one, has no step nor jump left. And, on
+; a forced route, no step about to start, which RM2k's `Game_Event` starts
+; before it looks; its page's own route walks after. Clobbers X and Y.
 .proc standing
 .a8
 .i16
     ldx #0
 seek:
-    lda f:route_ev, x
-    cmp f:ev_sought
+    lda route_ev, x
+    cmp ev_sought
     bne other
-    lda f:route_ev + 7, x       ; what the step has left
-    ora f:route_ev + 13, x      ; and the jump
+    lda route_ev + 7, x         ; what the step has left
+    ora route_ev + 13, x        ; and the jump
+    bne done
+    lda route_ev + 18, x
+    and #$01
+    bne yes                     ; its page's own
+    lda route_ev + 9, x
+    bne yes                     ; it still waits
+    lda route_ev + 5, x
+    cmp route_ev + 4, x
+    bcs yes                     ; no commands left
+    rep #$20
+.a16
+    and #$00FF
+    tay
+    lda route_ev + 1, x
+    sta route_ptr               ; the events' pass's, which has not begun
+    sep #$20
+.a8
+    lda route_ev + 3, x
+    sta route_ptr + 2
+    lda [route_ptr], y
+    cmp #12                     ; the steps are 0 to 11
+    lda #0
+    rol a
+    eor #$01                    ; not zero if it is one
+done:
     rts
 other:
     rep #$20
@@ -846,7 +946,9 @@ other:
     sep #$20
 .a8
     bcc seek
+yes:
     lda #0                      ; no slot: it never walks
     rts
 .endproc
 .popseg
+.endif
