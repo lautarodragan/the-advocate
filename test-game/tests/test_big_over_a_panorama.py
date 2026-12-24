@@ -19,8 +19,7 @@ repository, and `big_load` in the runtime's `big_picture.s`.
 Seen red with the tools before the change: with the picture up, the screen
 right of it and below it was not one colour.
 
-And a box over each of them: `box-over-a-big-picture-and-a-panorama` and
-`box-over-a-big-picture-and-a-veil`. On 2026-12-22 one was open, waiting for
+And a box over it on each map, one after the other: `box-over-a-big-picture`. On 2026-12-22 one was open, waiting for
 its key, and nothing of its window was drawn; on 2026-12-23 it was, and what
 mended it was not looked for, so nobody has seen this one red: see
 `tasks/a-box-over-a-big-picture-is-not-seen-on-a-map-with-a-panorama.md`.
@@ -67,24 +66,23 @@ def test_the_screen_around_a_big_picture_is_empty(core, name, map_id):
     sess.until("the case over", sess.has_control, 600)
 
 
-BOXES = (("box-over-a-big-picture-and-a-panorama", 10),
-         ("box-over-a-big-picture-and-a-veil", 68))
 # The lines of the console's screen the box takes, at the top.
 BOX = 72
 
 
-@pytest.mark.parametrize("name,map_id", BOXES, ids=[case[0] for case in BOXES])
-def test_a_box_over_a_big_picture_is_seen(core, name, map_id):
-    sess = playing(core, name)
-    sess.until("the box typed",
-               lambda: (sess.map_() == map_id and sess.byte("msg_open")
-                        and sess.byte("msg_state") == MESSAGE_SHOWN
-                        and not sess.byte("msg_upload")), 900)
-    assert sess.byte("BIG_FLAGS") & sess.symbol("BIG_ON")
-    sess.advance()
-    # The window goes across the screen, and the picture ends at x 157.
-    image = sess.image().convert("RGB")
-    beside = image.crop((RIGHT_OF, 0, image.size[0], BOX))
-    assert len(set(beside.get_flattened_data())) > 4, (
-        "nothing of the window is drawn")
-    golden(name, sess.image(), core)
+def test_a_box_over_a_big_picture_is_seen(core):
+    sess = playing(core, "box-over-a-big-picture")
+    for name, map_id in (("panorama", 10), ("veil", 68)):
+        sess.until("the box typed on map %d" % map_id,
+                   lambda: (sess.map_() == map_id and sess.byte("msg_open")
+                            and sess.byte("msg_state") == MESSAGE_SHOWN
+                            and not sess.byte("msg_upload")), 900)
+        assert sess.byte("BIG_FLAGS") & sess.symbol("BIG_ON")
+        sess.advance()
+        # The window goes across the screen, and the picture ends at x 157.
+        image = sess.image().convert("RGB")
+        beside = image.crop((RIGHT_OF, 0, image.size[0], BOX))
+        assert len(set(beside.get_flattened_data())) > 4, (
+            "nothing of the window is drawn")
+        golden("box-over-a-big-picture-and-a-%s" % name, sess.image(), core)
+        sess.press("a")

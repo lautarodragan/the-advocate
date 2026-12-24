@@ -117,10 +117,11 @@ a drape over the curtain and takes it down to show the curtain again, one
 that puts two digits around the curtain, one under it and one over it, one
 that puts a digit over a chart of parchment of more than 512 tiles, one
 that shows the chart after a sheet of parchment too big to leave the
-sprites alone, one where a number is the curtain's and then a digit's and one
-where it is then that of a picture the console leaves out, one that fights and
-opens the slot screen under the chart, one that jumps to the throng and shows
-the parchment and the chart there, and one that types boxes in the System's colours and at
+sprites alone, one where a number is the curtain's, then a digit's, and then
+that of a picture the console leaves out, one that fights and opens the slot
+screen under the chart and then jumps to the throng and shows the parchment
+and the chart there, one that opens a box over a big picture on the lookout
+and on the haze, one that types boxes in the System's colours and at
 three speeds, and two that put a big picture that does not cover the screen over the lookout's
 panorama and over the haze, and six that darken what is there with a black
 picture over the whole screen: the workshop, with a message, with a flash and

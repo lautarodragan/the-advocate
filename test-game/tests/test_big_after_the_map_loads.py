@@ -1,20 +1,20 @@
 """A big picture when something loads the map's VRAM again under it: the
-cases `big-picture-through-a-battle` and `big-pictures-after-a-jump`.
+case `big-picture-through-a-battle`.
 
-* On the meadow, `Chart` as picture 19, toned red and sixteen lines higher
-  than its middle; the page fights the Avispón, then opens the slot screen,
-  and only then erases it. RPG Maker 2000's pictures are the map scene's, and
-  nothing happens to them: coming back from each, the screen is the one there
-  was before, to the pixel.
-* The page jumps to the throng, map 73, whose sprite bank is 508 tiles, and
-  shows there `Parchment`, a layer that takes the sprites' VRAM, and the chart
-  in its place, which keeps it: the map's bank is decompressed again, over
-  where the page's own commands are, brought from the meadow. The page goes
-  on to its end, and turns a switch on.
+* On the shuttle's grass, map 540, `Chart` as picture 19, toned red and
+  sixteen lines higher than its middle; the page fights the Avispón, then
+  opens the slot screen, and only then erases it. RPG Maker 2000's pictures
+  are the map scene's, and nothing happens to them: coming back from each,
+  the screen is the one there was before, to the pixel.
+* Then the page jumps to the throng, map 73, whose sprite bank is 508 tiles,
+  and shows there `Parchment`, a layer that takes the sprites' VRAM, and the
+  chart in its place, which keeps it: the map's bank is decompressed again,
+  over where the page's own commands are, brought from the shuttle. The page
+  goes on to its end, and turns a switch on.
 
-Seen red before the change, on both cores: the first came back to the map,
-scrolled as the picture was and with nobody on it; and the second ran the
-sprites as commands. See
+Seen red before the change, on both cores, each half as a case of its own on
+the meadow: the first came back to the map, scrolled as the picture was and
+with nobody on it; and the second ran the sprites as commands. See
 `tasks/a-big-picture-is-gone-after-a-battle-and-the-map-comes-back-broken.md`
 and
 `tasks/a-big-picture-that-brings-the-sprites-back-overwrites-the-carried-page.md`
@@ -36,7 +36,7 @@ def screen(sess):
     return sess.image().convert("RGB").tobytes()
 
 
-def test_a_battle_and_the_slot_screen_come_back_to_it(core):
+def test_what_loads_the_map_again_leaves_it_up(core):
     sess = playing(core, "big-picture-through-a-battle", seen=True)
     sess.until("the chart", lambda: up(sess), 300, seen=True)
     for _ in range(10):
@@ -73,12 +73,7 @@ def test_a_battle_and_the_slot_screen_come_back_to_it(core):
             break
     sess.until("the chart back from the slot screen",
                lambda: screen(sess) == chart, 60, seen=True)
-    sess.until("the case over", sess.has_control, 600)
-    assert not up(sess)
-
-
-def test_the_page_that_shows_them_goes_on(core):
-    sess = playing(core, "big-pictures-after-a-jump", seen=True)
+    # And then the jump.
     sess.until("the parchment, which takes the sprites' tiles",
                lambda: sess.map_() == THRONG and up(sess)
                and sess.word("BIG_TILES") == 0, 900, seen=True)

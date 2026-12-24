@@ -1,11 +1,6 @@
 {
   "event_commands": [
-    {"code": "ShowPicture", "parameters": [19, 0, 160, 104, 0, 100, 0, 1, 100, 60, 60, 100, 0, 0], "string": "Chart"},
-    {"code": "Wait", "parameters": [10]},
-    {"code": "EnemyEncounter", "string": "", "parameters": [0, 1, 0, 0, 1, 0]},
-    {"code": "Wait", "parameters": [20]},
-    {"code": "OpenSaveMenu"},
-    {"code": "Wait", "parameters": [20]},
-    {"code": "ErasePicture", "parameters": [19]}
+    {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 15, 0]},
+    {"code": "Teleport", "parameters": [540, 10, 7, 0]}
   ]
 }

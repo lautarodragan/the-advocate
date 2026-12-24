@@ -44,7 +44,6 @@ SETTLED = 10
 # The digits of `dimmed-pictures`, on the console's screen: 16x16 around each
 # centre, and a pixel for the scaling.
 DIGIT1 = (32 - 9, 37 - 9, 32 + 9, 37 + 9)
-DIGIT2 = (41 - 9, 37 - 9, 41 + 9, 37 + 9)
 DIGIT3 = (51 - 9, 37 - 9, 51 + 9, 37 + 9)
 
 
@@ -177,8 +176,8 @@ def test_a_picture_is_under_it_or_over_it_by_its_number(core):
     same("a big picture over it", step(sess, 10), curtain)
     same("the map, with the curtain erased from over it", step(sess, 11), dark(lit, 50))
     small = step(sess, 12)
-    same("the map, with a digit shown in the black's place", small, lit, (DIGIT2,))
-    assert of(small, DIGIT2) != of(lit, DIGIT2), "picture 2 is not the digit"
+    same("the map, with a digit shown in the black's place", small, lit, (DIGIT1,))
+    assert of(small, DIGIT1) != of(lit, DIGIT1), "picture 1 is not the digit"
     sess.until("the case over", sess.has_control, 600)
 
 

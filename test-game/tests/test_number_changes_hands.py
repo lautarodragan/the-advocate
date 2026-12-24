@@ -1,5 +1,5 @@
-"""A picture's number is one picture's, big or small: the cases
-`number-changes-hands` and `number-of-one-left-out`, on the meadow.
+"""A picture's number is one picture's, big or small: the case
+`number-changes-hands`, on the shuttle's grass, map 540.
 
 In RPG Maker 2000 a `ShowPicture` takes the place of whatever its number
 showed. The console has two places: a big picture is BG1 with the map
@@ -13,24 +13,33 @@ third is small: the second stayed up in its place, and the third's
 `tasks/desert-nightmare-a-credits-card-lingers-under-the-one-in-sprites.md`
 in the tasks repository.
 
-* The first shows the curtain as picture 1 and then `Digit1`: the meadow is
+* It shows the curtain as picture 1 and then `Digit1`: the grass is
   back with the digit on it. The curtain again: it is up, and no slot holds
   the digit. Then the drape as picture 2, over it, and the digit as 1, under
   the drape: the curtain, which the console remembers under the drape, is
-  not what comes back when the drape goes, but the meadow and the digit.
-* The second shows the curtain and then, with its number, a digit that
+  not what comes back when the drape goes, but the grass and the digit.
+* And with them erased, the curtain and then, with its number, a digit that
   rotates, which the console does not show and the compiler leaves out: the
-  curtain goes all the same, and the meadow is seen.
+  curtain goes all the same, and the grass is seen.
 
-Both seen red with the tools before the change, on both cores: the curtain
-was still up one second after the digit was shown.
+Seen red with the tools before the change, on both cores, each half as a case
+of its own on the meadow: the curtain was still up one second after the digit
+was shown.
 """
 
-from play import playing
+from play import playing as chosen
 from test_big_under import CURTAIN, DRAPE, meadow, share, shown
 from test_small_over_big import AROUND, DIGIT1, SETTLE
 
 STEP = 120
+SHUTTLE = 540
+
+
+def playing(core, case):
+    sess = chosen(core, case)
+    sess.until("on the shuttle", lambda: sess.map_() == SHUTTLE
+               and not sess.byte("fade"), 600, seen=True)
+    return sess
 
 
 def corner(sess):
@@ -47,9 +56,9 @@ def slots(sess):
 
 
 def test_a_number_is_one_picture_s_big_or_small(core):
-    sess = playing(core, "number-changes-hands", seen=True)
+    sess = playing(core, "number-changes-hands")
     shown(sess, "the curtain, picture 1", CURTAIN)
-    meadow(sess, "the meadow, with the digit shown as picture 1")
+    meadow(sess, "the grass, with the digit shown as picture 1")
     for _ in range(SETTLE):
         sess.advance()
     with_digit = corner(sess)
@@ -61,21 +70,16 @@ def test_a_number_is_one_picture_s_big_or_small(core):
     # The digit is shown now, under the drape, in the curtain's place.
     sess.until("the digit in its slot", lambda: slots(sess), STEP, seen=True)
     assert share(sess, DRAPE) > 0.9
-    meadow(sess, "the meadow and not the curtain, with the drape erased")
+    meadow(sess, "the grass and not the curtain, with the drape erased")
     for _ in range(SETTLE):
         sess.advance()
-    assert corner(sess) == with_digit, "the digit is not on the meadow"
-    sess.until("the case over", sess.has_control, 600, seen=True)
+    assert corner(sess) == with_digit, "the digit is not on the grass"
+    sess.until("the digit erased", lambda: not slots(sess), STEP, seen=True)
     for _ in range(SETTLE):
         sess.advance()
-    assert slots(sess) == []
     assert corner(sess) != with_digit, (
-        "there was no digit on the meadow: it is the same without it")
-
-
-def test_one_left_out_takes_down_the_one_of_its_number(core):
-    sess = playing(core, "number-of-one-left-out", seen=True)
-    shown(sess, "the curtain, picture 1", CURTAIN)
-    meadow(sess, "the meadow, with picture 1 shown again as one left out")
+        "there was no digit on the grass: it is the same without it")
+    shown(sess, "the curtain once more", CURTAIN)
+    meadow(sess, "the grass, with picture 1 shown again as one left out")
     assert not sess.has_control(), "the case erased it, not the ShowPicture"
-    sess.until("the case over", sess.has_control, 600, seen=True)
+    sess.until("the case over", sess.has_control, 600)
