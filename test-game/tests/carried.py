@@ -18,19 +18,24 @@ import os
 
 from rm2k_snes_harness import cartridge
 
-# Grass in the middle of nothing, with one event a page for each test that
-# starts here.
+# Grass in the middle of nothing. Each test that starts here has an event
+# that calls a page of the islet's Shelf: a call, as the tester's, because a
+# page that is in none and goes straight on for a few commands carries only
+# those, and not the map's whole bytecode —"a short tail, carried alone" in
+# `decompress.s`, which `test_carried_tail.py` is about—.
 ISLET = 190
 
 
 def from_wram(map_id):
-    """Fails, saying which map and by how many bytes, if `map_id`'s bytecode
-    runs from the cartridge."""
+    """`map_id`'s bytecode, as the console decompresses it. Fails, saying
+    which map and by how many bytes, if it runs from the cartridge."""
     built = cartridge()
     raw = os.path.join(built.directory, "raw",
                        "%d.map_code.bin" % built.maps.index(map_id))
-    if os.path.getsize(raw):
-        return
+    with open(raw, "rb") as file:
+        code = file.read()
+    if code:
+        return code
     with open(os.path.join(built.directory, "converter.log")) as file:
         why = [line.strip() for line in file
                if line.startswith("map %d: its bytecode" % map_id)]

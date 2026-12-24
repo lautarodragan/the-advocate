@@ -439,8 +439,8 @@ build says when it does, "map 1: its bytecode is…", and nobody has to do
 anything about it. What changes is that a page of the meadow that goes on
 after its `Teleport` is then not carried to the new map, so **a test about
 the carried page does not start its page on the tester**: its case turns on
-a switch and teleports to a small map, whose event does the rest, as
-`panorama-swap` does on the islet, map 190, and the test names that map to
+a switch and teleports to a small map, where an event calls the page that
+does the rest, as `panorama-swap` does on the islet, map 190, and the test names that map to
 `from_wram`, in `tests/carried.py`, which fails saying the map and how many
 bytes over it is.
 

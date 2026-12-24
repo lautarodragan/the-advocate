@@ -19,10 +19,7 @@
           "trigger": "auto_start",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 1890, 1890, 1]},
-            {"code": "Teleport", "parameters": [10, 10, 10, 0]},
-            {"code": "Wait", "parameters": [10]},
-            {"code": "ControlSwitches", "parameters": [0, 1700, 1700, 0]},
-            {"code": "ShowMessage", "string": "The page goes on after the swap."}
+            {"code": "CallEvent", "parameters": [1, 4, 1]}
           ]
         }
       ]
@@ -43,12 +40,7 @@
           "trigger": "auto_start",
           "event_commands": [
             {"code": "ControlSwitches", "parameters": [0, 1891, 1891, 1]},
-            {"code": "ControlVars", "parameters": [0, 2700, 2700, 0, 0, 1, 0]},
-            {"code": "Teleport", "parameters": [2, 10, 10, 0]},
-            {"code": "OpenSaveMenu"},
-            {"code": "ControlVars", "parameters": [0, 2700, 2700, 0, 0, 2, 0]},
-            {"code": "Wait", "parameters": [5]},
-            {"code": "ControlSwitches", "parameters": [0, 1980, 1980, 0]}
+            {"code": "CallEvent", "parameters": [1, 4, 2]}
           ]
         }
       ]
@@ -71,6 +63,36 @@
             {"code": "ShowChoiceOption", "string": "Stay", "parameters": [1]},
             {"code": "END", "indent": 1},
             {"code": "ShowChoiceEnd"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Shelf",
+      "x": 2,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Teleport", "parameters": [10, 10, 10, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlSwitches", "parameters": [0, 1700, 1700, 0]},
+            {"code": "ShowMessage", "string": "The page goes on after the swap."}
+          ]
+        },
+        {
+          "id": 2,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2700, 2700, 0, 0, 1, 0]},
+            {"code": "Teleport", "parameters": [2, 10, 10, 0]},
+            {"code": "OpenSaveMenu"},
+            {"code": "ControlVars", "parameters": [0, 2700, 2700, 0, 0, 2, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlSwitches", "parameters": [0, 1980, 1980, 0]}
           ]
         }
       ]

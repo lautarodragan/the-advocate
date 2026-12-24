@@ -92,7 +92,7 @@ def test_new_game_ignores_the_saved_game(camp):
 # The tester's two cases that save in the middle of their page, and the map
 # each saves on: `saved-mid-page` on the meadow, where it runs, and
 # `saved-after-a-teleport` on the garden, map 2, after a `Teleport` there
-# from the islet, whose Archivist's page goes on in the islet's bytecode,
+# from the islet, whose Archivist calls the page that goes on in the islet's bytecode,
 # carried: see `code_carry_before` in the runtime, and `carried.py` for why
 # not from the meadow. Each sets variable 2700 to 1, opens
 # the slot screen, and then sets it to 2, waits and turns switch 1980 on.
