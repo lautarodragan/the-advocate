@@ -145,12 +145,29 @@ fn panorama_dither(project: &Project) -> Result<bool> {
 
 /// `[graphics] layer_under_coloured_text`, see
 /// [`Game::layer_under_coloured_text`]: off when the key is missing.
-fn layer_under_coloured_text(project: &Project) -> Result<bool> {
+/// The second is [`Game::layer_under_text_exact`].
+fn layer_under_coloured_text(project: &Project) -> Result<(bool, bool)> {
     let key = ["graphics", "layer_under_coloured_text"];
-    if project.value(&key).is_err() {
-        return Ok(false);
+    match project.value(&key) {
+        Err(_) => Ok((false, false)),
+        Ok(v) if v.as_str() == Some("exact") => Ok((true, true)),
+        Ok(v) if v.is_str() => {
+            crate::stop!("[graphics] layer_under_coloured_text is {v}: true, false or \"exact\"")
+        }
+        Ok(_) => Ok((project.boolean(&key)?, false)),
     }
-    Ok(project.boolean(&key)?)
+}
+
+/// The most inks a box may have: a palette's entries less the transparent one
+/// and one for the window.
+pub const MOST_INKS: usize = 14;
+
+/// `[text] inks`, see [`Game::inks`]: one when the key is missing.
+fn inks(project: &Project) -> Result<usize> {
+    match project.int_or(&["text", "inks"], 1)? {
+        n if (1..=MOST_INKS as i64).contains(&n) => Ok(n as usize),
+        n => crate::stop!("[text] inks is {n}: how many colours a box may type, 1 to {MOST_INKS}"),
+    }
 }
 
 /// `[graphics] timer_min_colors`, from one to the fifteen a palette holds.
@@ -448,6 +465,13 @@ pub struct Game {
     /// 0, so its message window keeps an entry for the box's ink: see
     /// `scan::types_a_colour`. False until the converter has looked.
     pub text_ink: bool,
+    /// `[text] inks`: how many entries that is, one for each colour other
+    /// than 0 that a box may type as it is. One when the key is missing.
+    ///
+    /// Each takes one of the window's own colours away in every box of the
+    /// game, so the project says how many its boxes are worth: Ib has a door
+    /// whose password is told by three colours.
+    pub inks: usize,
     /// `[windows.background]`: what fills the windows of each System
     /// instead of its own background, by its name —see
     /// [`Game::window_background`]—.
@@ -515,6 +539,13 @@ pub struct Game {
     /// always, and the key says nothing there. For one cartridge,
     /// `--layer-under-coloured-text`.
     pub layer_under_coloured_text: bool,
+    /// `layer_under_coloured_text = "exact"`: and under the letters only on
+    /// the maps where that costs the layer no colour. With coloured text up
+    /// to all of a palette's entries are the text's, and the layer's colours
+    /// that sit on them show as the text's, untinted: on Ib's map 20 the
+    /// statues under the question came out orange and cyan, bright on a map
+    /// at 20 % (2026-12-24).
+    pub layer_under_text_exact: bool,
     /// `[graphics] baked_events_nudge`: how many pixels, in x and in y, the
     /// poses of one of those may be moved to fit its 16x16 cell when they
     /// are drawn a little past it —see `posed::shift_into_the_cell` in
@@ -715,6 +746,7 @@ impl Game {
             frames,
             system: system_choice(project)?,
             text_ink: false,
+            inks: inks(project)?,
             window_backgrounds: project.window_backgrounds()?,
             decorative: OnMaps::read(project, &["graphics", "decorative_events"])?,
             posed: baked_events(project)?,
@@ -728,7 +760,8 @@ impl Game {
             left_out_pictures: left_out_pictures(project)?,
             veil_dither: veil_dither(project)?,
             panorama_dither: panorama_dither(project)?,
-            layer_under_coloured_text: layer_under_coloured_text(project)?,
+            layer_under_coloured_text: layer_under_coloured_text(project)?.0,
+            layer_under_text_exact: layer_under_coloured_text(project)?.1,
             map_pictures: match project.value(&["graphics", "map_pictures"]) {
                 Err(_) => false,
                 Ok(_) => project.boolean(&["graphics", "map_pictures"])?,

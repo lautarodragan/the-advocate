@@ -16,16 +16,22 @@ of a message without its background in `runtime/message_layer.s`.
   its door open: the tiles the cells name are others then.
 * **The critic**, two cells to the right, speaks with neither frame nor
   background: a line, and two while the painting is swapped.
+* **The bidder**, ten cells to the left, asks which of three with neither: the
+  question and its options in one box, the System's bar on the one chosen.
 
 **What is asked**: every pixel out of the frame and of the face the one of
 the screen without the box, taken before it opens —or after it closes, once
 the painting is another—; beside the critic's letters, the same on the
 lines he types on, but for the letters' own cells, which go over black. And
 on the probe's cartridge, that the box opens as soon as its four lines are
-up, and that the copy ends inside the vblank.
+up, and that the copy ends inside the vblank. And of the bidder's, at rest
+and on every frame while the bar moves: that outside the letters' cells and
+the bar's line the painting never goes, that no letter blinks, and that the
+bar shows on every option while the arrow is held.
 
 Red before 2026-12-23: with the tools before it the band is black from edge
-to edge.
+to edge. The bidder's was black until later that day: a choice carried
+nothing.
 
 What it does not cover: a panorama that scrolls on its own or stands
 between two cells, which stays black; the seven columns at most at a side
@@ -197,3 +203,101 @@ def test_the_painting_beside_the_letters(core):
            if swapped.getpixel(at) not in ink | {BLACK}]
     assert not odd, "%d pixels of another picture, the first at %s" % (
         len(odd), odd[0])
+
+
+LINE = 16
+
+
+def lost_on(box, closed, line):
+    """The columns of a line of text that are not the painting's."""
+    top = WINDOW + CELL + LINE * line
+    return {x for x, y in differ(box, closed) if top <= y < top + LINE}
+
+
+def barred(box, closed):
+    """The lines the bar is on, whole: two for a moment when it goes up."""
+    return {line for line in range(4)
+            if len(lost_on(box, closed, line)) > 200}
+
+
+def test_the_painting_beside_a_choice(core):
+    """Where the bar is, the whole line is the System's; everywhere else the
+    painting goes on past the letters, also while the bar moves. And with
+    the arrow held, the bar shows on every option it goes over."""
+    sess = on_the_probe(core)
+    while sess.cell()[0] > 4:
+        sess.advance("left")
+    sess.run(20)
+    sess.advance("up")
+    sess.run(20)
+    closed = sess.image()
+    walk_and_talk(sess, "up")
+
+    def asked():
+        sess.until("the choice", lambda:
+                   sess.byte("pick_active") == sess.symbol("PICK_CHOICE")
+                   and not sess.byte("msg_state")
+                   and not sess.byte("msg_upload"), 600)
+        sess.run(8)
+        return sess.image()
+
+    def held(box, bar):
+        assert barred(box, closed) == {bar}
+        for line in {0, 1, 2, 3} - {bar}:
+            lost = lost_on(box, closed, line)
+            assert lost and max(lost) < 200, (
+                "the painting is lost on line %d on columns %s"
+                % (line, sorted(lost)))
+
+    def frames(count, button=None):
+        """What each of the next frames shows, with the button down on the
+        first two, or on all of them."""
+        shown, late = [], []
+        for n in range(count):
+            sess.console.hold(*([button] if button and n < 2 else []))
+            sess.put_word("VBLANK_WRITES_LINE", 0)
+            sess.console.run(1)
+            late.append(sess.word("VBLANK_WRITES_LINE"))
+            shown.append(sess.image())
+        assert max(late) <= VBLANK_LAST - MARGIN, (
+            "a write ended on line %d" % max(late))
+        return shown
+
+    rest = asked()
+    held(rest, 1)
+    golden("easel-choice", rest, core)
+
+    def crop(image, line):
+        top = WINDOW + CELL + LINE * line
+        return image.convert("RGB").crop(
+            (0, top, image.width, top + LINE)).tobytes()
+
+    for bar in (2, 3, 1):
+        moving = frames(16, "down")
+        now = asked()
+        held(now, bar)
+        # Each line of each frame is the one from before or the one from
+        # after, and it takes the two lines three frames each at the most.
+        for n, frame in enumerate(moving):
+            for line in range(4):
+                assert crop(frame, line) in (crop(rest, line), crop(now, line)), (
+                    "frame %d shows line %d half drawn" % (n, line))
+        first = [n for n, f in enumerate(moving) if barred(f, closed) == {bar}]
+        assert first and first[0] <= 7, "the bar took %s frames" % first[:1]
+        rest = now
+
+    sess.console.hold("down")
+    seen = set()
+    for _ in range(80):
+        sess.console.run(1)
+        now = barred(sess.image(), closed)
+        if len(now) == 1:
+            seen |= now
+    sess.console.hold()
+    assert seen == {1, 2, 3}, (
+        "with the arrow held the bar only shows on %s" % seen)
+    asked()
+    sess.press("a")
+    sess.until("the bidder is done", sess.has_control, 600)
+    sess.run(20)
+    assert not differ(sess.image(), closed), "the choice left something"

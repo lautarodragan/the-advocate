@@ -473,6 +473,10 @@ pub struct Emit {
     /// no.
     #[serde(default)]
     pub layer_under_coloured_text: bool,
+    /// And under the letters only where the layer loses no colour to the
+    /// text: that key at `"exact"`. Absent, no.
+    #[serde(default)]
+    pub layer_under_text_exact: bool,
     /// How many window ids the cartridge's `ShowWindow`s name —RPG Maker
     /// 2000 PLUS's—: the slots the runtime keeps, and with none it
     /// assembles nothing of them. Absent, none.

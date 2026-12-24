@@ -702,6 +702,7 @@ cancel_ready:
     bne asks
     lda #PICK_CHOICE
     sta pick_active
+    jsl f:choice_opens          ; none of its lines is up yet
     clc
     rtl
 asks:
@@ -744,6 +745,7 @@ ready:
 .a8
     lda #PICK_CHOICE
     sta pick_active
+    jsl f:choice_opens          ; none of its lines is up yet
     sec
     rtl
 .endproc

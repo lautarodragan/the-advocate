@@ -212,6 +212,18 @@ maps = [740, 741]
 flags = ["--no-title", "--layer-under-coloured-text"]
 cases = []
 
+# The orchard again, with three inks —`--text-inks`, what `[text] inks` is
+# for a whole game—: a box types up to three colours, each as it is. A
+# cartridge apart because each one takes one of the window's own away in
+# every box of the game, and because `coloured-over-layer` is where a second
+# colour goes with the window's nearest. See
+# `tests/test_coloured_text_over_the_layer.py`.
+[cartridges.three-inks]
+start_map = 740
+maps = [740]
+flags = ["--no-title", "--layer-under-coloured-text", "--text-inks", "3"]
+cases = []
+
 # The reading room, map 21, and the outfitter's, drawn with `Dusk` from the start
 # —`system`—: a System whose window is one colour, so every line of a box
 # has the same background and the cartridge carries one line of it,

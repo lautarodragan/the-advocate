@@ -352,6 +352,9 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     // Whether the message window keeps an entry for a box's ink, before
     // anything asks the screens for its colours.
     // The actors' names too: a box may write them.
+    if let Some(inks) = options.text_inks {
+        game.inks = inks.into();
+    }
     game.text_ink = scan::types_a_colour(everything)
         || game
             .db
@@ -2504,6 +2507,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         // colours too, which the project asks for.
         layer_under_coloured_text: options.layer_under_coloured_text
             || game.layer_under_coloured_text,
+        layer_under_text_exact: game.layer_under_text_exact,
         // How many windows the game's `ShowWindow`s name, which the runtime
         // keeps a slot for each: see `scan::window_slots`.
         window_slots: scan::window_slots(everything),

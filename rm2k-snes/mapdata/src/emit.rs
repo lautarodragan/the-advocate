@@ -1233,6 +1233,8 @@ fn window_pieces(
             out.line("; The window's entry a box's ink takes, 0 if its boxes type no");
             out.line("; colour but 0. See the runtime's message_pace.s.");
             out.constant("TEXT_INK_ENTRY", window.ink);
+            out.line("; And how many a box has: the second colour's is the entry before.");
+            out.constant("TEXT_INKS", window.ink_entries);
         }
         out.block(format!("window_gold{suffix}"), &gold_block);
     }
