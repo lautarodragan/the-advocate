@@ -1794,6 +1794,12 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             outln!("{line}");
             degradations.map(m.id as i64, "map-does-not-wrap", &line, &[]);
         }
+        // The hero's feet in a bush stay opaque where his map's characters
+        // take the palettes the colour math reaches: see [`crate::bush`].
+        if let Some(line) = crate::bush::not_drawn(m, &game.db.bushes) {
+            outln!("{line}");
+            degradations.map(m.id as i64, "bush-not-drawn", &line, &[]);
+        }
         let runnable = m.pages.iter().filter(|p| p.has_code).count();
         if !m.pages.is_empty() {
             outln!(
