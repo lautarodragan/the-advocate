@@ -368,6 +368,8 @@ pub fn teleport_facing(parameters: &[i32]) -> Option<u8> {
 const ANIM_SOUND: u8 = 0;
 const ANIM_SCREEN_FLASH: u8 = 1;
 const ANIM_FLASH: u8 = 2;
+/// Its last entry: the animation is over. See `compile_animation`.
+const ANIM_OVER: u8 = 3;
 /// Ten, which is how long RM2k's lasts, and **even** on purpose: the screen
 /// flash works in two phases according to the parity of what it has left
 /// —see `flash_tick`—, and a `FlashScreen` of the game always lasts tenths
@@ -8956,6 +8958,12 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
 /// or a `FlashSprite` that starts at the first and goes down linearly over
 /// `ANIM_FLASH_FRAMES`. It is the same light and it lasts the same.
 ///
+/// **And the last entry says when it is over**, two ticks a frame from its
+/// start: until then the screen's flash is the animation's, whatever a
+/// `FlashScreen` asked for. RM2k sets it on every update of the animation,
+/// to no flash where the timeline has none —`UpdateScreenFlash`—. See
+/// `anim_drawing_tick` in runtime/battle_animation.s.
+///
 /// The **drawing**, since 2026-09-12. The opcode carries two more bytes: the
 /// RM2k animation number as is —180 at most, so it fits in one— and what it
 /// is drawn over. The number goes raw and not as an index of ours on
@@ -9054,7 +9062,9 @@ fn compile_animation(
             ]);
         }
     }
-    // Stable: the LDB's order.
+    // Stable: the LDB's order, and the end after everything else.
+    let over = (2 * anim.frames as i64).min(255) as u8;
+    entries.push([over, ANIM_OVER, 0, 0, 0, 0, 0, 0]);
     entries.sort_by_key(|e| e[0]);
     if entries.len() > 255 {
         return cannot();

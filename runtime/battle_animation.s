@@ -5,13 +5,14 @@
 ; `OP_ANIMATION` leaves the timeline here: where the next entry is —in the
 ; bytecode—, how many are left, and the clock. `battle_anim_tick` runs once per
 ; frame before the flashes and fires the tick's entries: a sound effect, a
-; screen flash or one on the target event. The animation's drawing is not
-; done.
+; screen flash or one on the target event. Its drawing is further down,
+; `anim_drawing_tick`.
 .pushseg
 .segment "FARBSS"
 ANIM_PTR: .res $5            ; three bytes
 .popseg
-ANIM_N     = ANIM_PTR + $03
+ANIM_N     = ANIM_PTR + $03      ; not zero while the animation lasts: its
+                                ; last entry is when it is over
 ANIM_T     = ANIM_PTR + $04
 
 ; And the tail of escapes of whatever text box is open: how many frames are
@@ -32,6 +33,13 @@ FAR_MSG_AUTO  = FAR_MSG_PAUSE + $02
 ; set, or 0: see `msg_letter`. It is the fourth of those five bytes; read
 ; once per letter, which the long addressing does not show either.
 FAR_MSG_SECOND = FAR_MSG_PAUSE + $03
+
+; Whose the screen's flash is, 1 an animation's and 0 a `FlashScreen`'s or a
+; step's damage. Whoever starts one writes it. See `anim_drawing_tick`.
+.pushseg
+.segment "FARBSS"
+FLASH_OF_ANIM: .res 1
+.popseg
 
 .proc battle_anim_clear
 .a8
@@ -83,8 +91,12 @@ no_sound:
     cmp #ANIM_FLASH
     bne no_flash
     jsr flash_from_code
+    lda #1
+    sta f:FLASH_OF_ANIM
     bra made
 no_flash:
+    cmp #ANIM_OVER
+    beq made                    ; the last one: `ANIM_N` at zero says it
     jsr flash_start             ; the target's
 made:
     rep #$20
@@ -381,6 +393,7 @@ done:
 .a8
 .i16
     lda #0
+    sta f:FLASH_OF_ANIM         ; the one before's flash goes with it
     sta f:ANIMB_ACTIVE
     lda f:ANIMB_HAS
     beq no
@@ -528,9 +541,33 @@ copy:
 ; One thing a tick: a row waits for its vblank; or the drawing has a row left
 ; to build; or the frame due is looked at, which moves the drawing or starts
 ; another.
+;
+; **And first, the screen's flash**, drawn or not: while an animation lasts it
+; is the animation's, and none if its timeline has none now; and when it is
+; over, so is its flash. In RM2k `UpdateScreenFlash` sets it on every update,
+; with nothing if no timing is flashing, over whatever a `FlashScreen` had
+; started, and that one does not come back after. RPG_RT does it: A Blurred
+; Line's map 215 asks for a red second and plays its fires at once, and no
+; red is seen. Until 2026-12-24 both went on, and it was all red.
 .proc anim_drawing_tick
 .a8
 .i16
+    lda flash_level
+    ora flash_level + 1
+    beq flash_right
+    lda f:ANIM_N
+    beq lasts                   ; A: 1 if an animation lasts, 0 if not
+    lda #1
+lasts:
+    cmp f:FLASH_OF_ANIM
+    beq flash_right
+    stz flash_level             ; as `flash_tick` ends one: the colours
+    stz flash_level + 1         ; without it go up again
+    stz flash_remain
+    stz flash_remain + 1
+    lda #1
+    sta tint_ready
+flash_right:
     lda f:ANIMB_ACTIVE
     bne has
     rtl
