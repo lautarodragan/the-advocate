@@ -18,7 +18,7 @@
 //!   is cut to the pixels it draws, and two frames with the same pixels
 //!   are one drawing, which the console moves without uploading anything.
 //!   Of an animation with `screen` scope, what a screen centred on its
-//!   anchor does not show is dropped first;
+//!   anchor does not show is dropped first, unless it is shown `global`;
 //! * **a drawing is cut into objects**, 32x32 and, where a block draws
 //!   [`SPARSE`] of its sixteen 8x8 cells or fewer, 8x8 —as the small
 //!   pictures are, and for the same reason: a 32x32 object costs four of a
@@ -314,7 +314,7 @@ fn cut(grid: &Grid) -> Option<(Drawing, (usize, usize))> {
 fn version(
     canvases: &[Picture],
     corner: (i64, i64),
-    screen_scope: bool,
+    once_at_the_centre: bool,
     percent: usize,
     colors: usize,
     g: &Geometry,
@@ -343,7 +343,7 @@ fn version(
     let (half_w, half_h) = (g.screen.0 as i64 / 2, g.screen.1 as i64 / 2);
     let seen = |x: usize, y: usize| {
         let (x, y) = (x as i64 + cx, y as i64 + cy);
-        !screen_scope || (-half_w..half_w).contains(&x) && (-half_h..half_h).contains(&y)
+        !once_at_the_centre || (-half_w..half_w).contains(&x) && (-half_h..half_h).contains(&y)
     };
     let drawn = |b: &Picture, x: usize, y: usize| {
         let p = &b.rgba[(y * bw + x) * 4..(y * bw + x) * 4 + 4];
@@ -427,9 +427,14 @@ struct OutOfReach;
 /// —how many rows of blocks a map has for it, and how many entries of its
 /// palette—; or None if no frame has a cell, or no pixel of any is drawn.
 /// With no rooms it only says that.
+///
+/// `global` is the use and not the animation: the same drawing goes at each
+/// point of a grid, whatever the scope, and what is past the screen's edge
+/// from one point is on the screen from the next. So nothing is dropped.
 pub fn convert(
     animation: &Animation,
     sheet: &Picture,
+    global: bool,
     rooms: &[(usize, usize)],
     g: &Geometry,
 ) -> Option<Converted> {
@@ -443,9 +448,9 @@ pub fn convert(
     if canvases.is_empty() {
         return None;
     }
-    let screen_scope = animation.scope.to_i32() == SCOPE_SCREEN;
+    let once_at_the_centre = animation.scope.to_i32() == SCOPE_SCREEN && !global;
     let at = |percent: usize, colors: usize| {
-        version(&canvases, (x0, y0), screen_scope, percent, colors, g)
+        version(&canvases, (x0, y0), once_at_the_centre, percent, colors, g)
     };
     let whole = at(100, g.colors);
     // Whether it draws at all is asked at its size; out of reach there, it

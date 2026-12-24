@@ -204,6 +204,9 @@ pub struct Animations {
 pub struct AnimationWanted {
     pub number: i32,
     pub sheet: PathBuf,
+    /// As a command shows it `global`: at each point of a grid, and not
+    /// once at the centre of the screen. See [`animation::convert`].
+    pub global: bool,
 }
 
 impl From<&Animations> for animation::Geometry {

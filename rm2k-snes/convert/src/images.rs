@@ -254,14 +254,14 @@ pub fn battlers(scene: &Scene, wanted: &[(PathBuf, i64)]) -> Result<Vec<scene::B
     answer(BATTLERS, &request, &[], the_stage::battlers)
 }
 
-/// Each of `wanted` —`(number, sheet)`— as the stage answers it, or None
+/// Each of `wanted` —`(number, global, sheet)`— as the stage answers it, or None
 /// if nothing of it is drawn. The animation itself is read from the dump.
 pub fn animations(
     colors: i64,
     alpha_min: i64,
     screen: (i64, i64),
     rooms: &[(usize, usize)],
-    wanted: &[(i32, PathBuf)],
+    wanted: &[(i32, bool, PathBuf)],
     dump: &Path,
 ) -> Result<Vec<Option<animation::Converted>>> {
     if wanted.is_empty() {
@@ -274,9 +274,10 @@ pub fn animations(
         rooms: rooms.to_vec(),
         animations: wanted
             .iter()
-            .map(|(number, s)| AnimationWanted {
+            .map(|(number, global, s)| AnimationWanted {
                 number: *number,
                 sheet: file(s),
+                global: *global,
             })
             .collect(),
     };

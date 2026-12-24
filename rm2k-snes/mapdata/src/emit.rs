@@ -2751,7 +2751,15 @@ fn animations_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> Resul
     // the cartridge's —its rows of blocks and its entries of the palette—,
     // and the columns are the next power of two, which the console shifts
     // the number by.
-    let columns = a.rooms.len().max(1).next_power_of_two();
+    // One shown `global` has its own columns, past the others'.
+    let shown_global = |[room, _]: &[i64; 2]| *room as usize >= a.rooms.len();
+    let uses = if list.iter().flat_map(|x| &x.rooms).any(shown_global) {
+        2
+    } else {
+        1
+    };
+    let columns = (a.rooms.len() * uses).max(1).next_power_of_two();
+    out.constant("ANIM_B_GLOBAL_COLUMN", (uses - 1) * a.rooms.len());
     out.line("; `anim_battle` has two to this many columns, one per room.");
     out.constant("ANIM_B_ROOM_SHIFT", columns.trailing_zeros());
     out.line("; And each room, for who reads the cartridge from outside: its rows of");
@@ -2763,7 +2771,8 @@ fn animations_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> Resul
     let mut numbered = vec![0xFFu8; cap as usize * columns];
     for x in &list {
         for [room, version] in &x.rooms {
-            let rows = a.rooms.get(*room as usize).map_or(0, |r| r[0]);
+            let place = *room as usize % a.rooms.len().max(1);
+            let rows = a.rooms.get(place).map_or(0, |r| r[0]);
             if !(1..=ANIMATION_ROWS as i64).contains(&rows) {
                 return Err(Bad::new(format!(
                     "battle animation {}: room {room}, of {rows} rows",

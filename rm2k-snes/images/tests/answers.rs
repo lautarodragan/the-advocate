@@ -151,7 +151,7 @@ fn animations() {
     for a in &animations {
         check(
             &format!("animation-{}", a.id),
-            &animation::convert(a, &sheet, &[(1, 15), (2, 15), (8, 15)], &g),
+            &animation::convert(a, &sheet, false, &[(1, 15), (2, 15), (8, 15)], &g),
         );
     }
 }

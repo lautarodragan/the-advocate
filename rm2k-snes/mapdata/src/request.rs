@@ -897,7 +897,8 @@ pub struct Animations {
 }
 
 /// One battle animation: for each room it was converted for —its place
-/// in [`Animations::rooms`]—, which of `versions` is drawn there.
+/// in [`Animations::rooms`], and past all of them the same place for where
+/// a command shows it `global`—, which of `versions` is drawn there.
 #[derive(Serialize, Deserialize)]
 pub struct BattleAnimation {
     pub number: i64,

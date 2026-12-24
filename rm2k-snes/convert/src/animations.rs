@@ -25,6 +25,7 @@ use crate::game::{Command, Game};
 use crate::images;
 use rm2k_snes_bytecode::events::OP_ANIMATION;
 use rm2k_snes_events::codes::SHOW_BATTLE_ANIMATION;
+use rm2k_snes_mapdata::engine::ANIM_TARGET_GLOBAL;
 use rm2k_snes_images::animation::{Converted, Drawing, Version, GRID, ROW_TILES};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -33,6 +34,13 @@ use std::path::{Path, PathBuf};
 /// many entries of its palette are theirs —all [`COLORS`], but on a map
 /// where they share it: `Animation::colors` in Wally's answer—.
 pub type Room = (usize, usize);
+
+/// An animation as the cartridge's commands show it: its RM2k number, and
+/// whether `global` —the same drawing at each point of a grid fixed to the
+/// map— or once. The two are drawn from versions of their own: one with
+/// `screen` scope shown once has nothing past the screen's edge, and a
+/// `global` one shows it from the next point of the grid.
+pub type Shown = (i32, bool);
 
 /// One row of blocks: what a map's bank keeps for the animations.
 pub const TILES: i64 = ROW_TILES as i64;
@@ -83,20 +91,20 @@ impl Animations {
         crate::resources::find(&self.search_dirs, folder, &anim.sheet, &[".png", ".bmp"])
     }
 
-    /// The animations of `numbers` that have a sheet, converted for
+    /// The animations of `shown` that have a sheet, converted for
     /// `rooms` with a single call to the stage; None for one of which
     /// nothing is drawn.
     fn ask(
         &self,
         game: &Game,
-        numbers: &[i32],
+        shown: &[Shown],
         rooms: &[Room],
-    ) -> Result<Vec<(i32, Option<Info>)>> {
-        let wanted: Vec<(i32, &crate::game::Animation, PathBuf)> = numbers
+    ) -> Result<Vec<(Shown, Option<Info>)>> {
+        let wanted: Vec<(Shown, &crate::game::Animation, PathBuf)> = shown
             .iter()
-            .filter_map(|n| {
-                let anim = game.db.animations.get(n)?;
-                Some((*n, anim, self.sheet_file(anim)?))
+            .filter_map(|one| {
+                let anim = game.db.animations.get(&one.0)?;
+                Some((*one, anim, self.sheet_file(anim)?))
             })
             .collect();
         let answers = images::animations(
@@ -106,34 +114,34 @@ impl Animations {
             rooms,
             &wanted
                 .iter()
-                .map(|(n, _, s)| (*n, s.clone()))
+                .map(|((n, global), _, s)| (*n, *global, s.clone()))
                 .collect::<Vec<_>>(),
             &self.dump,
         )?;
         Ok(wanted
             .into_iter()
             .zip(answers)
-            .map(|((number, anim, _), a)| {
+            .map(|((one, anim, _), a)| {
                 let info = a.map(|converted| Info {
                     converted,
                     scope: anim.scope,
                     position: anim.position,
                 });
-                (number, info)
+                (one, info)
             })
             .collect())
     }
 
-    /// The animations `numbers` that draw something, converted for each
+    /// The animations `shown` that draw something, converted for each
     /// of `rooms`.
     pub fn for_rooms(
         &self,
         game: &Game,
-        numbers: &[i32],
+        shown: &[Shown],
         rooms: &[Room],
-    ) -> Result<BTreeMap<i32, Info>> {
+    ) -> Result<BTreeMap<Shown, Info>> {
         Ok(self
-            .ask(game, numbers, rooms)?
+            .ask(game, shown, rooms)?
             .into_iter()
             .filter_map(|(n, info)| info.map(|i| (n, i)))
             .collect())
@@ -149,14 +157,15 @@ impl Animations {
     /// ones [`shown_by`] found in its commands. It is asked for no room:
     /// the rooms are known only once the maps are converted.
     pub fn map_shows_animation(&mut self, game: &Game, numbers: &[i32]) -> Result<bool> {
-        let new: Vec<i32> = numbers
+        // As `global`, which drops nothing: it draws if any use of it does.
+        let new: Vec<Shown> = numbers
             .iter()
-            .copied()
             .filter(|n| !self.draws.contains_key(n))
+            .map(|n| (*n, true))
             .collect();
         let asked = self.ask(game, &new, &[])?;
-        for n in new {
-            let draws = asked.iter().any(|(k, info)| *k == n && info.is_some());
+        for (n, _) in new {
+            let draws = (asked.iter()).any(|((k, _), info)| *k == n && info.is_some());
             self.draws.insert(n, draws);
         }
         Ok(numbers.iter().any(|n| self.draws[n]))
@@ -228,20 +237,21 @@ pub fn shown_by<'a>(
     numbers.into_iter().collect()
 }
 
-/// The battle animations the already emitted bytecode shows: their numbers.
+/// The battle animations the already emitted bytecode shows, and how.
 /// The bytecode is walked and not the commands, which makes it the truth
 /// and not a guess: what counts is what ended up emitted.
-pub fn shown<'a>(codes: impl IntoIterator<Item = &'a [u8]>) -> Result<BTreeSet<i32>> {
+pub fn shown<'a>(codes: impl IntoIterator<Item = &'a [u8]>) -> Result<BTreeSet<Shown>> {
     let no_drawing = rm2k_snes_mapdata::engine::ANIM_NO_DRAWING as u8;
-    let mut numbers = BTreeSet::new();
+    let mut shown = BTreeSet::new();
     for code in codes {
         for i in bytecode::walk(code)? {
             if code[i] == OP_ANIMATION && bytecode::at(code, i + 1) != no_drawing {
-                numbers.insert(bytecode::at(code, i + 1) as i32);
+                let global = bytecode::at(code, i + 2) as u32 == ANIM_TARGET_GLOBAL;
+                shown.insert((bytecode::at(code, i + 1) as i32, global));
             }
         }
     }
-    Ok(numbers)
+    Ok(shown)
 }
 
 /// How far down RM2k draws an animation from its target's feet, which
@@ -306,20 +316,30 @@ pub fn report(v: &Version) -> Report {
 /// them: per animation and room, which version; and each version's frames,
 /// colours and drawings, the rows as they end up in VRAM. `rooms` are the
 /// ones the animations were converted for, in that order: an animation's
-/// room is its place among them. The rows of the ones in `uncompressed`
+/// room is its place among them, and shown `global`, that place past all of
+/// them. The rows of the ones in `uncompressed`
 /// travel as they go up: the game's choice.
 pub fn request(
-    animations: &BTreeMap<i32, Info>,
+    animations: &BTreeMap<Shown, Info>,
     rooms: &[Room],
     uncompressed: &BTreeSet<i32>,
 ) -> crate::fail::Result<rm2k_snes_mapdata::request::Animations> {
     use rm2k_snes_mapdata::request as r;
     let mut versions = Vec::new();
-    let mut list = Vec::new();
-    for (number, info) in animations {
-        let first = versions.len();
+    let mut list: Vec<r::BattleAnimation> = Vec::new();
+    let mut origins: Vec<(i32, i64, &Version)> = Vec::new();
+    for ((number, global), info) in animations {
         let shift = feet_shift(info);
+        let mut places = Vec::new();
         for v in &info.converted.versions {
+            // The same drawn once and `global`, where its scope drops
+            // nothing: carried once.
+            if let Some(k) = origins.iter().position(|o| *o == (*number, shift, v)) {
+                places.push(k);
+                continue;
+            }
+            places.push(versions.len());
+            origins.push((*number, shift, v));
             versions.push(r::AnimationVersion {
                 palette: v.palette.clone(),
                 frames: v
@@ -353,15 +373,17 @@ pub fn request(
                 uncompressed: uncompressed.contains(number),
             });
         }
-        list.push(r::BattleAnimation {
-            number: (*number).into(),
-            rooms: rooms
-                .iter()
-                .zip(&info.converted.rooms)
-                .enumerate()
-                .filter_map(|(at, (_, k))| Some([at as i64, (first + (*k)?) as i64]))
-                .collect(),
-        });
+        let past = if *global { rooms.len() } else { 0 };
+        let drawn = (info.converted.rooms.iter().enumerate())
+            .filter_map(|(at, k)| Some([(past + at) as i64, places[(*k)?] as i64]));
+        // In order of number, its two uses together.
+        match list.last_mut() {
+            Some(one) if one.number == i64::from(*number) => one.rooms.extend(drawn),
+            _ => list.push(r::BattleAnimation {
+                number: (*number).into(),
+                rooms: drawn.collect(),
+            }),
+        }
     }
     Ok(r::Animations {
         grid: GRID as i64,

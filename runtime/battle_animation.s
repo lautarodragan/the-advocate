@@ -420,6 +420,17 @@ shifted:
     clc
     adc temp + 2
     tax
+    ; One shown `global` is a version of its own, which keeps what is past
+    ; the screen's edge: its columns come after the others'.
+    lda temp + 1
+    and #$00FF
+    cmp #ANIM_B_GLOBAL
+    bne once
+    txa
+    clc
+    adc #ANIM_B_GLOBAL_COLUMN
+    tax
+once:
     sep #$20
 .a8
     lda f:anim_battle, x

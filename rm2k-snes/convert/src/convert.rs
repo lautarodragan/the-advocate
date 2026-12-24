@@ -2095,7 +2095,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             .iter()
             .flat_map(|m| m.pages.iter().map(|p| p.code.as_slice())),
     )?;
-    let shown: Vec<i32> = shown.into_iter().collect();
+    let shown: Vec<animations::Shown> = shown.into_iter().collect();
     // The maps as the cartridge carries them, which is where the room each
     // has for the animations is counted: the row of blocks in its bank and
     // the ones past it that nothing else draws from.
@@ -2144,15 +2144,15 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             );
         }
     }
-    let mut animations: BTreeMap<i32, animations::Info> =
+    let mut animations: BTreeMap<animations::Shown, animations::Info> =
         animation_cache.for_rooms(&game, &shown, &rooms)?;
     // Each goes in the cartridge only as the maps that show it need it: a
     // version for a room none of them has is ROM nobody reads.
-    let mut used: BTreeMap<i32, BTreeSet<animations::Room>> = BTreeMap::new();
+    let mut used: BTreeMap<animations::Shown, BTreeSet<animations::Room>> = BTreeMap::new();
     for ((m, room), emitted) in infos.iter().zip(&map_rooms).zip(&emit_maps) {
         let Some(room) = room else { continue };
-        for n in animations::shown(m.pages.iter().map(|p| p.code.as_slice()))? {
-            used.entry(n).or_default().insert(room_of(emitted, room));
+        for one in animations::shown(m.pages.iter().map(|p| p.code.as_slice()))? {
+            used.entry(one).or_default().insert(room_of(emitted, room));
         }
     }
     // **Smooth unless the game says whole.** A drawing of more rows than
@@ -2179,14 +2179,14 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         .into_iter()
         .map(|n| n as i32)
         .collect();
-    for (number, info) in animations.iter_mut() {
+    for (one, info) in animations.iter_mut() {
         let none = BTreeSet::new();
-        if !whole.contains(number) {
+        if !whole.contains(&one.0) {
             animations::make_smooth(info, &rooms);
         }
-        animations::keep_used(info, &rooms, used.get(number).unwrap_or(&none));
+        animations::keep_used(info, &rooms, used.get(one).unwrap_or(&none));
     }
-    for (number, info) in &animations {
+    for ((number, global), info) in &animations {
         let c = &info.converted;
         let whole = if c.need == usize::MAX {
             "out of an object's reach at its size".to_string()
@@ -2194,7 +2194,8 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             format!("{} row(s) of blocks at its size", c.need)
         };
         outln!(
-            "  animation {number}: {}x{} in RM2k, {whole}",
+            "  animation {number}{}: {}x{} in RM2k, {whole}",
+            if *global { ", shown global" } else { "" },
             c.rm_box.0,
             c.rm_box.1
         );
@@ -2604,7 +2605,9 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         maps: infos.iter().map(|m| m.patches.clone()).collect(),
         animations: animations
             .iter()
-            .map(|(number, info)| {
+            // One line an animation: as it is shown once, if it is.
+            .filter(|((number, global), _)| !global || !animations.contains_key(&(*number, false)))
+            .map(|((number, _), info)| {
                 // What the patch says is the cartridge's largest room's.
                 let c = &info.converted;
                 let version = c.rooms.iter().rev().find_map(|k| c.versions.get((*k)?));
