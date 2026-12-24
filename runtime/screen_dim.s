@@ -191,10 +191,10 @@ this:
     beq unseen
     jsr dim_changed             ; before its number goes
 unseen:
-    php
     lda #0
     sta f:DIM_NUM, x
-    plp
+    lda f:DIM_T, x
+    cmp #100
     beq gone
     jsr dim_at_once
 gone:
