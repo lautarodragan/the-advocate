@@ -10,6 +10,7 @@
 use cartridge::banks::{
     self, cfg, file_offset, pack_texts, segment_of, size, slots, Slot, BANK_SIZE, HALF,
 };
+use cartridge::loose::{Placed, Placement, Segment};
 
 const B2: &str = ".segment \"BANKC2\"";
 const B3: &str = ".segment \"BANKC3\"";
@@ -497,7 +498,10 @@ fn line_endings_and_blank_lines_come_back_as_they_were() {
 
 #[test]
 fn the_memory_map_puts_each_bank_in_place() {
-    let text = cfg();
+    let text = cfg(&Placement::default());
+    assert!(text.contains("CODEFF: start = $FF0000, size = $8000, fill = yes;"));
+    assert!(text.contains("BANKFF: start = $FF8000, size = $8000, fill = yes;"));
+    the_areas_add_up_to_the_file(&text);
     assert!(text.contains("ROM:  start = $008000, size = $7FC0, fill = yes;"));
     assert!(text.contains("BANK01: start = $018000, size = $8000, fill = yes;"));
     assert!(text.contains("BANKC2: start = $C20000, size = $10000, fill = yes;"));
@@ -535,7 +539,40 @@ fn the_memory_map_puts_each_bank_in_place() {
         "the low half of $C0 is code, not data"
     );
     assert!(text.contains("BANKC2: load = BANKC2"));
-    // The areas go in file order, and add up to the 8 MB.
+}
+
+/// The loose segments go in the area they were given, after the pinned one,
+/// and a cartridge whose code has the whole of `$FF` has no data there.
+#[test]
+fn the_memory_map_takes_the_loose_code() {
+    let placed = |name: &str, align, area: &str| Placed {
+        segment: Segment {
+            name: name.into(),
+            size: 9,
+            align,
+        },
+        area: area.into(),
+    };
+    let text = cfg(&Placement {
+        loose: vec![
+            placed("LOOSE_a", 1, "BANKC1"),
+            placed("LOOSE_b", 256, "CODEFF"),
+        ],
+        whole_ff: true,
+    });
+    let pinned = text.find("FAR3:     load = BANKC1").unwrap();
+    assert!(text.find("LOOSE_a: load = BANKC1, type = ro;").unwrap() > pinned);
+    assert!(text.contains("LOOSE_b: load = CODEFF, type = ro, align = $100;"));
+    assert!(text.contains("CODEFF: start = $FF0000, size = $FF00, fill = yes;"));
+    assert!(!text.contains("BANKFF"), "{text}");
+    the_areas_add_up_to_the_file(&text);
+    let beside = banks::slots_beside_a_whole_ff();
+    assert_eq!(beside.len(), slots().len() - 1);
+    assert!(beside.iter().all(|s| s.bank != 0xFF));
+}
+
+/// The areas go in file order, and add up to the 8 MB.
+fn the_areas_add_up_to_the_file(text: &str) {
     let mut offset = 0;
     let mut bank0 = None;
     for line in text.lines() {
