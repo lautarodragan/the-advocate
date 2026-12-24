@@ -62,6 +62,9 @@ loop:
                                 ; parallels, **before** the hero
     jsr animate_still           ; the ones that animate without moving, before
                                 ; the routes: if one grabs one, it wins the slot
+.if ::COLLISION_ELSEWHERE
+    jsl f:collision_here        ; the events he shares a cell with: before
+.endif                          ; they move, see there
     jsr move_events             ; and the events' forced move routes, which are
                                 ; the part of `UpdateMapEvents` that walks
                                 ; —`Game_Character::Update()` from
@@ -74,6 +77,9 @@ loop:
                                 ; and tied; with it below, leaving them down
                                 ; there broke the tie, and `stop-routes` showed
                                 ; it with the NPC one frame ahead of the hero.
+.if ::COLLISION_ELSEWHERE
+    jsl f:collision_queue       ; and now they wait: the pad does not walk him
+.endif
 .if ::HERO_SPEED_KEYS
     jsl f:speed_keys            ; L and R, before the hero walks: not RM2k's
 .endif

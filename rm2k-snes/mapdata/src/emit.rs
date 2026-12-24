@@ -761,16 +761,12 @@ pub fn emit(r: &Emit, db: &Db) -> Result<Emitted> {
     out.constant("DEBUG_SELECT_SHIFT", u8::from(r.select_is_shift));
     out.line("");
     // RM2k's event touch from another layer, which the runtime looks for on
-    // every idle frame: only in a cartridge with some page that can fire it,
-    // so one with none pays neither the bytes nor the frames.
+    // every frame with no page running: only in a cartridge with some page that
+    // can fire it, so one with none pays neither the bytes nor the frames.
     out.line(
         "; Whether some page is the event's touch on a layer other than the hero's: see `collision_here` in action_key.s.",
     );
-    let elsewhere = r.maps.iter().flat_map(|m| &m.pages).any(|p| {
-        p.has_code
-            && p.trigger == i64::from(crate::engine::TRIGGER_COLLISION)
-            && p.layer != crate::objects::LAYER_SAME
-    });
+    let elsewhere = r.maps.iter().any(crate::record::touches_elsewhere);
     out.constant("COLLISION_ELSEWHERE", u8::from(elsewhere));
     out.line("");
     // Only in a cartridge where some `Teleport` asks for a facing: one where
