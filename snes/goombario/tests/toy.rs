@@ -11,7 +11,7 @@ use goombario::allow::Annotation;
 use goombario::{Check, Report};
 
 /// Two banks of 32 KB, one after the other in the file: `CODE` in bank 0
-/// and `FAR` in bank 1, like a LoROM cartridge.
+/// and `FAR` in bank 1, like a LoROM cartridge, and `BESIDE` after `FAR`.
 const CONFIG: &str = r#"
 MEMORY {
     ROM0: start = $008000, size = $7FE0, fill = yes, file = %O;
@@ -22,6 +22,7 @@ SEGMENTS {
     CODE:    load = ROM0, type = ro;
     VECTORS: load = VEC, type = ro;
     FAR:     load = ROM1, type = ro;
+    BESIDE:  load = ROM1, type = ro, optional = yes;
 }
 "#;
 
@@ -705,4 +706,52 @@ fn an_annotation_on_a_line_this_program_does_not_assemble_is_not_judged() {
     let (_, unused) = goombario::apply_exceptions(r, &list);
     assert_eq!(unused.len(), 1, "{:?}", unused);
     assert_eq!(unused[0].why, "on a directive, which is never code");
+}
+
+#[test]
+fn a_near_jump_stays_in_its_segment() {
+    let r = lint(
+        "near",
+        r#"
+.proc main
+    jsl far
+    jsl beside
+    jsr other_bank      ; assembles, links, and lands in bank 0
+    stp
+.endproc
+.segment "FAR"
+.proc far
+    jsr own
+    jsr beside_near     ; the same bank, today
+    ldx #0
+    jmp (table, x)
+table:
+    .addr done
+done:
+    rtl
+.endproc
+.proc own
+    rts
+.endproc
+    .res 64
+.proc other_bank
+    rts
+.endproc
+.segment "BESIDE"
+.proc beside
+    bra :+
+:   rtl
+.endproc
+.proc beside_near
+    rts
+.endproc
+"#,
+    );
+    assert_eq!(
+        found(&r, Check::Near),
+        vec![
+            pair("far", "jsr beside_near"),
+            pair("main", "jsr other_bank")
+        ]
+    );
 }

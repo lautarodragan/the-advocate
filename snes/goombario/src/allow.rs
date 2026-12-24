@@ -59,7 +59,7 @@ pub fn scan(file: &str, text: &str) -> (Vec<Annotation>, Vec<String>) {
         };
         let Some(check) = Check::from_name(name.trim()) else {
             wrong.push(format!(
-                "{}: {:?} is not a check: they are pull-branch, call-return, stack and width",
+                "{}: {:?} is not a check: they are pull-branch, call-return, stack, width and near",
                 place,
                 name.trim()
             ));

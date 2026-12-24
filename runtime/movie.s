@@ -122,7 +122,7 @@ MV_NOW:     .res 1              ; and at this one
 MV_BRIGHT:  .res 1              ; INIDISP once the part is up
 MV_STATE:   .res 1
 
-.segment "FAR3"
+.segment "LOOSE_movie"
 
 mv_zero:
     .word 0

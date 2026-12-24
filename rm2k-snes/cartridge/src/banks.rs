@@ -45,11 +45,15 @@
 //! **What this module assumes about the runtime** is that banks 0 and 1 are
 //! its first two code banks, that the low halves of `$C0` and `$C1` are the
 //! third and the fourth —[`FAR2`], [`FAR3`]—, that of `$FF` the fifth
-//! —[`FAR4`]—, and that the generated data goes in the rest: [`slots`].
+//! —[`FAR4`]—, and that the generated data goes in the rest: [`slots`]. A
+//! segment of the runtime that does not say which of the last three it goes
+//! in gets it here, once its size is known, and a cartridge whose code does
+//! not fit in them has the whole of `$FF` for code: [`crate::loose`].
 
 use std::path::Path;
 
 use crate::incbin::{self, Incbin};
+use crate::loose::Placement;
 use crate::text::{code, first_word, is_constant, is_label};
 
 /// A whole ExHiROM bank: 64 KB, from `$0000`.
@@ -114,7 +118,8 @@ pub const FAR3: Slot = Slot {
 /// `FAR3` 90 in Zounds—. It is the low half of the last fast bank, so the
 /// data still starts at `$C2:0000` and only `$FF` became a half. Its area in
 /// the `.cfg` is [`FAR4_AREA`], since `$FF`'s upper half is data and takes
-/// the bank's name.
+/// the bank's name. In a cartridge whose code needs that half too, the area
+/// is the whole bank and no data goes in it: see [`crate::loose`].
 pub const FAR4: Slot = Slot {
     bank: 0xFF,
     start: 0,
@@ -196,6 +201,14 @@ pub fn slots() -> Vec<Slot> {
     out.extend([low(0x40), low(0x41)]);
     out.extend((0x70..=0x7D).map(high));
     out.extend([high(0x3E), high(0x3F)]);
+    out
+}
+
+/// [`slots`] in a cartridge whose code has the whole of `$FF`: all but its
+/// upper half.
+pub fn slots_beside_a_whole_ff() -> Vec<Slot> {
+    let mut out = slots();
+    out.retain(|s| s.bank != FAR4.bank);
     out
 }
 
@@ -573,8 +586,13 @@ pub struct Packing {
 /// left, and the banks the first one wrote stay as they are.
 ///
 /// `msu` is the cartridge's `.msu`, where what does not fit goes when the
-/// files allow it: see [`pack_with_msu`].
-pub fn resolve<P: AsRef<Path>>(paths: &[P], msu: Option<&Path>) -> Result<Packing, String> {
+/// files allow it: see [`pack_with_msu`]. `slots` is where the data can go:
+/// [`slots`], or [`slots_beside_a_whole_ff`].
+pub fn resolve<P: AsRef<Path>>(
+    paths: &[P],
+    msu: Option<&Path>,
+    slots: &[Slot],
+) -> Result<Packing, String> {
     let mut texts = Vec::new();
     for path in paths {
         let path = path.as_ref();
@@ -593,7 +611,7 @@ pub fn resolve<P: AsRef<Path>>(paths: &[P], msu: Option<&Path>) -> Result<Packin
         _ => None,
     };
     let binaries = beside(paths);
-    let (kept, packing, spill) = pack_with_msu(&names, &refs, &slots(), start, &binaries)?;
+    let (kept, packing, spill) = pack_with_msu(&names, &refs, slots, start, &binaries)?;
     for ((path, own), was) in paths.iter().zip(kept).zip(&texts) {
         // Only what the packing changed: an unchanged file keeps its date,
         // which `ca65` writes into the debug info, so a build served from
@@ -1155,7 +1173,7 @@ struct Packer<'a> {
 
 /// What the packing may fill of `slot`: all of it, but for [`TOP_GUARD`]
 /// at the end of the address space.
-fn room(slot: &Slot) -> usize {
+pub fn room(slot: &Slot) -> usize {
     if slot.address() + slot.size == 1 << 24 {
         slot.size - TOP_GUARD
     } else {
@@ -1408,7 +1426,11 @@ fn pack_in_order(
 /// The `align = $8000` moves nothing —each segment starts at the beginning
 /// of its area, which is already aligned to that—, but `ld65` requires a
 /// segment to declare at least the alignment of the `.align`s it carries.
-pub fn cfg() -> String {
+///
+/// `code` is where the loose segments go, after the pinned one of their
+/// bank, and whether the code has the whole of `$FF`: then [`FAR4_AREA`] is
+/// that bank but for [`TOP_GUARD`], and there is no `BANKFF`.
+pub fn cfg(code: &Placement) -> String {
     let mut memory = vec![
         // The RAM does not go into the file: it is laid out by address, not
         // by offset.
@@ -1458,7 +1480,18 @@ pub fn cfg() -> String {
         format!("FAR3:     load = {}, type = ro;", segment_of(FAR3.bank)),
         format!("FAR4:     load = {FAR4_AREA}, type = ro;"),
     ]);
-    let data = slots();
+    segments.extend(code.loose.iter().map(|l| {
+        let align = match l.segment.align {
+            0 | 1 => String::new(),
+            n => format!(", align = ${n:X}"),
+        };
+        format!("{}: load = {}, type = ro{align};", l.segment.name, l.area)
+    }));
+    let data = if code.whole_ff {
+        slots_beside_a_whole_ff()
+    } else {
+        slots()
+    };
     let area = |name: String, start: usize, size: usize| {
         format!("{name}: start = ${start:06X}, size = ${size:X}, fill = yes;")
     };
@@ -1482,6 +1515,14 @@ pub fn cfg() -> String {
         {
             memory.push(area(segment_of(code.bank), code.address(), code.size));
             offset += code.size;
+            continue;
+        }
+        if Some(offset) == file_offset(FAR4.address()) && code.whole_ff {
+            let size = BANK_SIZE - TOP_GUARD;
+            memory.push(area(FAR4_AREA.to_string(), FAR4.address(), size));
+            // The guard is still file: zeros no segment loads.
+            memory.push(area("GUARD".to_string(), FAR4.address() + size, TOP_GUARD));
+            offset += BANK_SIZE;
             continue;
         }
         if Some(offset) == file_offset(FAR4.address()) {

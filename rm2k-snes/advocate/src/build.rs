@@ -201,9 +201,11 @@ pub fn run(matches: &ArgMatches) -> Result<(), String> {
     built
 }
 
-/// The cartridge's line at the end of a build: its free data banks and the
+/// The cartridge's line at the end of a build: its free data banks, the
 /// tightest of the banks that are not data —the whole of it, by name, is
-/// in the file—. Or why it has none.
+/// in the file— and how much new code still goes in, which the tightest
+/// does not say: the build moves the loose code of one to another. Or why
+/// it has none.
 fn room(name: &str, written: &Value) -> String {
     let cartridge = written["listing"]["cartridges"]
         .as_array()
@@ -228,10 +230,12 @@ fn room(name: &str, written: &Value) -> String {
     .map(|(bank, key)| format!("{bank} with {} B left", n(key)))
     .unwrap();
     format!(
-        "{name}: {} free data banks ({} fast) and {} halves; the tightest, {tightest}",
+        "{name}: {} free data banks ({} fast) and {} halves; the tightest, {tightest}; room \
+         for {} B of loose code",
         n("free"),
         n("free_fast"),
         n("free_halves"),
+        n("loose_room"),
     )
 }
 
@@ -285,12 +289,13 @@ mod tests {
             {"name": "release", "stale": null, "space": {
                 "free": 12, "free_fast": 3, "free_halves": 1,
                 "bank0": 85, "bank1": 900, "bank_far2": 40, "bank_far3": 7000,
-                "bank_far4": 300}},
+                "bank_far4": 300, "loose_room": 32812}},
             {"name": "test-special", "stale": "is not built", "space": null},
         ]}});
         assert_eq!(
             room("release", &written),
-            "release: 12 free data banks (3 fast) and 1 halves; the tightest, bank $C0 with 40 B left"
+            "release: 12 free data banks (3 fast) and 1 halves; the tightest, bank $C0 with 40 B left; \
+             room for 32812 B of loose code"
         );
         assert_eq!(room("test-special", &written), "test-special: is not built");
         assert_eq!(room("other", &written), "other: not in the file");
