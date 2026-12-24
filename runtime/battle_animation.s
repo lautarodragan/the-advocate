@@ -833,8 +833,8 @@ first:
     sbc f:ANIMR_ROOM
 in_room:
     sta f:ANIMR_SEND
-    pla
-    bmi plain
+    pla                         ; ANIM_B_PLAIN is bit 7
+    bmi plain                   ; goombario: pull-branch: the count pulled carries it
     jsl f:anim_row_build + FAST ; from the fast mirror: see MEMSEL
 built:
     lda #1
