@@ -22,11 +22,11 @@
 //! in front.
 
 use crate::fail::Result;
-use crate::game::Game;
+use crate::game::{Command, Game};
 use crate::pictures::{self, SLOTS};
 use rm2k_project::outln;
 use rm2k_snes_events::answer::Scan;
-use rm2k_snes_events::codes::SHOW_PICTURE;
+use rm2k_snes_events::codes::{CALL_EVENT, SHOW_PICTURE};
 use rm2k_snes_events::request::{self, CommonPlane, Picture, Place};
 use rm2k_snes_mapdata::request::CommonSet;
 use std::collections::BTreeSet;
@@ -51,6 +51,10 @@ pub struct CommonPictures {
     /// For the emission's `common_pictures`: each set's tiles, how many it
     /// reserves, its palettes and its pictures, as a map's.
     pub emit: Vec<CommonSet>,
+    /// The tiles and the sprite palettes the project's `[graphics] hud` takes
+    /// at the most: every map keeps them if it has the room. None without the
+    /// key.
+    pub hud: Option<(usize, usize)>,
 }
 
 impl CommonPictures {
@@ -67,6 +71,46 @@ struct Cut {
     keys: Vec<pictures::Key>,
     tinted: Vec<i64>,
     cut: pictures::ForMap,
+    /// Whether the project's `hud` names one of its events, and whether its
+    /// pictures go up one at a time.
+    hud: bool,
+    one_at_a_time: bool,
+}
+
+/// The set `keys`, which the project's `hud` names, with **each picture's
+/// tiles apart, to go up when it is shown**: only if one number shows them all,
+/// which holds one at a time. `None` if several do, or one is not small.
+fn apart(game: &Game, keys: &[pictures::Key], whose: &str) -> Result<Option<pictures::ForMap>> {
+    let Some(first) = keys.first() else {
+        return Ok(None);
+    };
+    if keys.iter().any(|k| k.number != first.number) {
+        return Ok(None);
+    }
+    let mut cuts = Vec::new();
+    for key in keys {
+        match pictures::alone(&game.game_dir, key, whose, &game.cropped)? {
+            Some(cut) if cut.palettes == 1 => cuts.push(cut),
+            _ => return Ok(None),
+        }
+    }
+    let tiles = cuts.iter().map(|c| c.tiles).max().unwrap_or(0);
+    let mut cuts = cuts.into_iter().enumerate();
+    let Some((_, mut all)) = cuts.next() else {
+        return Ok(None);
+    };
+    for (n, cut) in cuts {
+        let from = n * tiles as usize;
+        all.name = format!("{}, {}", all.name, cut.name);
+        all.objects = all.objects.max(cut.objects);
+        all.cells
+            .extend(cut.cells.into_iter().map(|(t, cell)| (from + t, cell)));
+        all.table.extend(cut.table);
+        all.images.extend(cut.images);
+    }
+    all.tiles = tiles;
+    all.fewer.clear();
+    Ok(Some(all))
 }
 
 /// Whether two lists hold the same, in whatever order.
@@ -74,10 +118,14 @@ fn same<T: PartialEq>(a: &[T], b: &[T]) -> bool {
     a.len() == b.len() && a.iter().all(|x| b.contains(x))
 }
 
+/// A set's common events.
+fn of(bodies: &request::CommonSet) -> impl Iterator<Item = &i32> {
+    bodies.shared.iter().chain(&bodies.parallel)
+}
+
 /// How the log names a set: by its common events.
 fn whose(bodies: &request::CommonSet) -> String {
-    let names = bodies.shared.iter().chain(&bodies.parallel);
-    let names: Vec<_> = names.map(i32::to_string).collect();
+    let names: Vec<_> = of(bodies).map(i32::to_string).collect();
     format!("common events {}", names.join(", "))
 }
 
@@ -120,6 +168,7 @@ pub fn sets(game: &Game, scan: &Scan, in_the_layer: &BTreeSet<i32>) -> Result<Co
                 .collect();
             keys.retain(|k| shown.contains(&(k.number, k.name.as_str())));
         }
+        let hud = set.commons.iter().any(|n| game.hud.contains(n));
         let mut bodies = request::CommonSet::default();
         match set.parallel {
             true => bodies.parallel = set.commons.clone(),
@@ -131,7 +180,21 @@ pub fn sets(game: &Game, scan: &Scan, in_the_layer: &BTreeSet<i32>) -> Result<Co
         {
             same.bodies.parallel.extend(bodies.parallel);
             same.bodies.shared.extend(bodies.shared);
+            same.hud |= hud;
             continue;
+        }
+        if hud {
+            if let Some(cut) = apart(game, &keys, &whose(&bodies))? {
+                cuts.push(Cut {
+                    bodies,
+                    keys,
+                    tinted: set.tinted.clone(),
+                    cut,
+                    hud,
+                    one_at_a_time: true,
+                });
+                continue;
+            }
         }
         if let Some(cut) = pictures::for_map(
             &game.game_dir,
@@ -147,12 +210,36 @@ pub fn sets(game: &Game, scan: &Scan, in_the_layer: &BTreeSet<i32>) -> Result<Co
                 keys,
                 tinted: set.tinted.clone(),
                 cut,
+                hud,
+                one_at_a_time: false,
             });
         }
     }
-    cuts.sort_by_key(|c| c.cut.table.len());
+    // In a cartridge with a few of the maps nothing may run it, and it has no
+    // set; but one with no picture of its own anywhere is a mistake.
+    for number in &game.hud {
+        let shows = |c: &Command| matches!(c.code, SHOW_PICTURE | CALL_EVENT);
+        if !(game.db.common_events.get(number)).is_some_and(|b| b.iter().any(shows)) {
+            crate::stop!("[graphics] hud names common event {number}, which shows no picture");
+        }
+        if !cuts
+            .iter()
+            .any(|c| c.hud && of(&c.bodies).any(|n| n == number))
+        {
+            outln!("  common events {number}: the project's `hud`, with no small picture here");
+        }
+    }
+    // The project's first, whichever else the table has no room for.
+    cuts.sort_by_key(|c| (!c.hud, c.cut.table.len()));
     let mut out = CommonPictures::default();
-    for Cut { bodies, cut, .. } in cuts {
+    for Cut {
+        bodies,
+        cut,
+        hud,
+        one_at_a_time,
+        ..
+    } in cuts
+    {
         let whose = whose(&bodies);
         // Left out here and not by the emission, which says on how many
         // maps each set fits: its table counts a set's bytes in a word, and
@@ -203,14 +290,24 @@ pub fn sets(game: &Game, scan: &Scan, in_the_layer: &BTreeSet<i32>) -> Result<Co
         }
         outln!(
             "  {whose}: their small pictures {}, {} objects in {} tiles and {} palette(s), go up \
-             when shown",
+             when shown{}",
             crate::text::quoted(&cut.name),
             cut.objects,
             cut.tiles,
-            cut.palettes
+            cut.palettes,
+            if one_at_a_time { ", one at a time" } else { "" }
         );
+        if hud {
+            let fewest = cut.fewer.last().map_or(cut.palettes, |w| w.palettes);
+            let (tiles, palettes) = out.hud.unwrap_or_default();
+            out.hud = Some((tiles.max(cut.tiles as usize), palettes.max(fewest)));
+        }
         out.sets.push(bodies);
-        out.emit.push(emitted(&whose, cut));
+        out.emit.push(CommonSet {
+            one_at_a_time,
+            hud,
+            ..emitted(&whose, cut)
+        });
     }
     Ok(out)
 }
@@ -225,6 +322,8 @@ fn emitted(whose: &str, cut: pictures::ForMap) -> CommonSet {
         cells: cut.cells,
         palettes: cut.palettes,
         images: cut.images,
+        one_at_a_time: false,
+        hud: false,
         fewer: cut.fewer.into_iter().map(|w| emitted(whose, w)).collect(),
     }
 }

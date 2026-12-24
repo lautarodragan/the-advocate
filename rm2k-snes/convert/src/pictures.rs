@@ -3104,8 +3104,33 @@ pub fn for_map(
         cropped,
         bands,
         true,
-        false,
+        Cutting::FromTheCorner,
     )
+}
+
+/// One picture of a common event's, cut alone for a set whose pictures go up
+/// one at a time —see `common_pictures`—: **in 8x8 objects if it takes no more
+/// of them than [`OVER_MAP_OBJECTS`]**, which reserve the tiles they draw and
+/// go at any tile, where a block takes a row of 64 for itself. A rose of 24
+/// pixels by 37 is 15 tiles and not 64. The log says what the set takes.
+pub fn alone(game_dir: &Path, key: &Key, whose: &str, cropped: &Cropped) -> Result<Option<ForMap>> {
+    let cut = |way| {
+        cut_for_map(
+            game_dir,
+            std::slice::from_ref(key),
+            &[],
+            &[],
+            whose,
+            cropped,
+            None,
+            false,
+            way,
+        )
+    };
+    match cut(Cutting::InCells)? {
+        Some(cells) if cells.objects > OVER_MAP_OBJECTS => cut(Cutting::FromTheCorner),
+        cells => Ok(cells),
+    }
 }
 
 /// The pictures of `all` that go as bands of BG2, cut alone as
@@ -3147,7 +3172,7 @@ pub fn bands_alone(
         cropped,
         bands,
         false,
-        false,
+        Cutting::FromTheCorner,
     )
 }
 
@@ -3171,7 +3196,7 @@ pub fn for_map_over(
         cropped,
         bands,
         false,
-        true,
+        Cutting::WhereItFits,
     )?;
     if let Some(f) = &cut {
         for (picture, image) in f.table.iter().zip(&f.images) {
@@ -3192,8 +3217,19 @@ pub fn for_map_over(
     Ok(cut)
 }
 
+/// How [`cut_for_map`] cuts a picture into objects.
+#[derive(Clone, Copy, PartialEq)]
+enum Cutting {
+    /// On the grid that starts at its corner: [`FROM_ITS_CORNER`].
+    FromTheCorner,
+    /// Where it falls best: [`fit_grids`].
+    WhereItFits,
+    /// In 8x8 objects alone.
+    InCells,
+}
+
 /// [`for_map`], saying in the log how each picture goes if `log`, and each
-/// one cut where it falls best —[`fit_grids`]— if `fitted`.
+/// one cut as `cutting` says.
 #[allow(clippy::too_many_arguments)]
 fn cut_for_map(
     game_dir: &Path,
@@ -3204,7 +3240,7 @@ fn cut_for_map(
     cropped: &Cropped,
     bands: Option<&Bands>,
     log: bool,
-    fitted: bool,
+    cutting: Cutting,
 ) -> Result<Option<ForMap>> {
     let mut slots: Vec<i64> = Vec::new();
     let mut shown: Vec<Shown> = Vec::new();
@@ -3296,12 +3332,18 @@ fn cut_for_map(
             palette: 0,
             name: name.to_string(),
             info,
-            grid: FROM_ITS_CORNER,
+            grid: Grid {
+                small: match cutting {
+                    Cutting::InCells => (OBJ_SIDE * OBJ_SIDE) as usize,
+                    _ => SMALL_CELLS,
+                },
+                ..FROM_ITS_CORNER
+            },
             band: None,
             shadow,
         });
     }
-    if fitted {
+    if cutting == Cutting::WhereItFits {
         // The same file under several numbers is one drawing, cut once.
         let mut drawings: Vec<Vec<usize>> = Vec::new();
         for k in 0..shown.len() {

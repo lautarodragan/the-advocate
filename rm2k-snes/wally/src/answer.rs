@@ -180,6 +180,11 @@ pub struct Sprite {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture_fewer: Option<usize>,
     pub animation: Option<Animation>,
+    /// With room for the request's `hud`: the tiles its layout has to leave
+    /// past the bank for it. Left out without. See
+    /// [`crate::map::MapRequest::hud`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hud: Option<usize>,
     pub characters: usize,
     pub shared: Option<crate::map::SharedObjects>,
     pub cache: Option<Cache>,

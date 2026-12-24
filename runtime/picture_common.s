@@ -13,13 +13,21 @@
 ; showing another's takes down what the first had up, whose tiles it
 ; covers.
 ;
-; **Where they go is each map's**: the tile and VRAM word past its bank and
+; **Or one picture at a time**, in a set whose pictures are all shown under
+; one number, if the game's project says it is something to be read all the
+; time —a health in a corner—: the set's bytes are then one picture's, and
+; each entry's base tile says where its own start in the set's. Another one
+; of the set goes up over the one that was. In any other set the base tile is
+; 0 and the whole set goes up. See `apart` in
+; rm2k-snes-convert/src/common_pictures.rs.
+;
+; **Where they go is each map's**: the tile past its bank —two of them, since
+; 32x32 objects need a row of blocks and 8x8 ones do not— and
 ; the first sprite palette from the top past its own pictures' and the
 ; arrow's, and **which sets fit there**, a bit each —the emission measured
 ; each one alone against what the map leaves—: `picture_common_maps`. A
 ; picture whose set does not fit the loaded map is not shown, as a map's
-; that does not fit its bank. The entry keeps the base tile at 0 and the
-; palette counted from the set's first; `picc_base` and `picc_show` add the
+; that does not fit its bank. The entry keeps the palette counted from the set's first; `picc_base` and `picc_show` add the
 ; map's. See `picture_common_section` in rm2k-snes-mapdata and
 ; rm2k-snes/convert/src/common_pictures.rs.
 ;
@@ -38,6 +46,7 @@
 .pushseg
 .segment "FARBSS"
 PICC_SET:   .res 1              ; the set in VRAM, or PIC_NONE
+PICC_PART:  .res 2              ; and the first of its tiles there: a picture's own, or 0
 PICC_LEFT:  .res 2              ; its bytes still to go up
 PICC_SRC:   .res 3              ; where they go up from
 PICC_DEST:  .res 2              ; and to: a VRAM word
@@ -51,6 +60,8 @@ PICC_MAP_ENTRY = 8
 ; Where the entry keeps its set, and the bit of the byte after it that
 ; makes it a common one.
 PICC_ENTRY_SET = 12
+; And its first tile in the set.
+PICC_ENTRY_PART = 10
 PICC_ENTRY_COMMON = $80
 ; A pose of `vram_drain`'s queue: a 32x32 block, the unit of its budget.
 PICC_POSE_BYTES = 512
@@ -155,8 +166,8 @@ tested:
 .endproc
 
 ; `OP_PICTURE` of a common picture, once placed: slot X's palette counted
-; from the map's first for the sets, and its set up to VRAM if it is not
-; there —taking down the pictures of the one that was—. Keeps X and Y.
+; from the map's first for the sets, and its set —or it alone, see above— up
+; to VRAM if it is not there —taking down the pictures of the one that was—. Keeps X and Y.
 .proc picc_show
 .a8
 .i16
@@ -171,10 +182,31 @@ tested:
     sta f:PIC_PAL, x
     lda f:PIC_IMG, x
     jsr picc_entry_x
+    rep #$20
+.a16
+    lda f:picture_data + PICC_ENTRY_PART, x
+    tay
+    sep #$20
+.a8
     lda f:picture_data + PICC_ENTRY_SET, x
     cmp f:PICC_SET
+    bne goes_up
+    rep #$20
+.a16
+    tya
+    cmp f:PICC_PART
+    sep #$20                    ; which keeps Z
+.a8
     beq there
+    lda f:PICC_SET
+goes_up:
     sta f:PICC_SET
+    rep #$20
+.a16
+    tya
+    sta f:PICC_PART
+    sep #$20
+.a8
     jsr picc_drop_others
     jsr picc_start
 there:
@@ -269,7 +301,7 @@ other:
 .popseg
 .endif
 
-; PICC_SET's tiles, from its first, to go up to the loaded map's place for
+; PICC_SET's tiles, from PICC_PART, to go up to the loaded map's place for
 ; them.
 .proc picc_start
 .a8
@@ -282,7 +314,14 @@ other:
     asl a
     asl a                       ; PICC_SET_ENTRY bytes each
     tax
-    lda f:picture_sets + 0, x   ; the tiles' address
+    lda f:PICC_PART             ; a tile is 32 bytes
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    clc
+    adc f:picture_sets + 0, x   ; the tiles' address
     sta f:PICC_SRC
     lda f:picture_sets + 3, x   ; their bytes
     sta f:PICC_LEFT
@@ -290,13 +329,43 @@ other:
 .a8
     lda f:picture_sets + 2, x   ; and bank
     sta f:PICC_SRC + 2
-    jsr picc_map_x
     rep #$20
 .a16
-    lda f:picture_common_maps + 2, x
+    jsr picc_first_tile
+    asl a
+    asl a
+    asl a
+    asl a                       ; 16 words a tile, from VRAM word 0
     sta f:PICC_DEST
     sep #$20
 .a8
+    rts
+.endproc
+
+; The bank's tile the set PICC_SET goes at on the loaded map, in A16: the map's
+; for the sets with 32x32 objects, or the one for those of 8x8 alone, which
+; go right past what is there. The set says which. X is lost.
+.proc picc_first_tile
+.a16
+.i16
+    lda f:PICC_SET
+    and #$00FF
+    asl a
+    asl a
+    asl a                       ; PICC_SET_ENTRY bytes each
+    tax
+    lda f:picture_sets + 6, x
+    and #$00FF
+    pha
+    lda map_current
+    asl a
+    asl a
+    asl a                       ; PICC_MAP_ENTRY bytes each
+    clc
+    adc 1, s
+    tax
+    pla
+    lda f:picture_common_maps, x
     rts
 .endproc
 
@@ -320,16 +389,14 @@ common:
     bne not_up
     rep #$20
 .a16
+    lda f:picture_data + PICC_ENTRY_PART, x
+    cmp f:PICC_PART
+    bne not_up                  ; another of its set is
     lda f:PICC_LEFT
     bne not_up
     pla
     phx
-    sep #$20
-.a8
-    jsr picc_map_x
-    rep #$20
-.a16
-    lda f:picture_common_maps + 0, x
+    jsr picc_first_tile
     plx
     clc
     rtl

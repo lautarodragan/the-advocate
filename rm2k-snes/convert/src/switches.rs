@@ -18,7 +18,51 @@ use crate::game::{Command, Game, GameMap};
 use ditto::schema;
 use rm2k_rules::switches::{self, Runs, TurnedOn};
 use rm2k_snes_events::codes::{TRIGGER_AUTOSTART, TRIGGER_PARALLEL};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Of `switches`, whether something that is not a map's page can turn one on:
+/// an item, a skill, a battle, one of the tests' commands in `extra`, or a
+/// common event, whoever runs it. Then it can be on on any map: see
+/// `switch_reach` in [`crate::scan`].
+pub fn turned_on_anywhere(
+    game: &Game,
+    extra: &[Command],
+    switches: &BTreeSet<i32>,
+) -> Result<bool> {
+    let dump = ditto::dump::Dump::open(&game.dump)?;
+    let skills: Vec<schema::Skill> = dump.section("skills")?;
+    let on = TurnedOn::of(&switches::Game {
+        items: &game.db.items,
+        skills: &skills,
+        enemies: &game.db.enemies,
+        actors: &game.db.actors,
+        commands: (game.db.troops.values())
+            .flat_map(|t| &t.pages)
+            .flatten()
+            .chain(game.db.common_events.values().flatten())
+            .chain(extra)
+            .map(|c| (c.code, c.parameters.as_slice()))
+            .collect(),
+        routes: Vec::new(),
+        commons: BTreeMap::new(),
+        called: BTreeSet::new(),
+    });
+    Ok(switches.iter().any(|&s| on.can(s)))
+}
+
+/// What the switch of common event `id` is, if it runs by itself while one is
+/// on.
+pub fn runs_on(game: &Game, id: i32) -> Result<Option<i32>> {
+    let dump = ditto::dump::Dump::open(&game.dump)?;
+    let commons: Vec<schema::CommonEvent> = dump.section("commonevents")?;
+    Ok(commons
+        .iter()
+        .find(|c| c.id == id)
+        .filter(|c| {
+            c.switch_flag && matches!(c.trigger.to_i32(), TRIGGER_AUTOSTART | TRIGGER_PARALLEL)
+        })
+        .map(|c| c.switch_id))
+}
 
 /// The automatic and parallel common events nothing can run: nothing turns
 /// their switch on, and nothing that runs calls them.

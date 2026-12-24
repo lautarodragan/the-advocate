@@ -162,6 +162,15 @@ pub struct MapRequest {
     /// map's bank when they are shown: how many tiles and sprite palettes each
     /// needs at the least. See [`palettes_kept`].
     pub common_sets: Vec<(usize, usize)>,
+    /// The common events' small pictures the game's project puts before a
+    /// character's colours —its `[graphics] hud`—, a health in a corner: how
+    /// many tiles past the bank —the inn's gold window's too, where a page
+    /// opens one— and how many sprite palettes the largest set of them needs.
+    /// See [`convert`].
+    pub hud: Option<(usize, usize)>,
+    /// Set by the conversion itself, never by the caller: `hud` gets its
+    /// palettes and its tiles before the rest. See [`HudKept`].
+    pub hud_kept: Option<HudKept>,
     /// Whether some page of the map can draw a battle animation.
     pub battle_animation: bool,
     /// Whether some page of the map opens an inn's gold window, which takes
@@ -263,6 +272,18 @@ pub struct MapRequest {
     /// [`crate::posed::shift_into_the_cell`]—. 0 when the request does not
     /// say: only the ones that already fit.
     pub baked_events_nudge: i32,
+}
+
+/// What a map converted for [`MapRequest::hud`] keeps for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HudKept {
+    /// Its sprite palettes, and the tiles past the bank.
+    pub palettes: usize,
+    pub tiles: usize,
+    /// The palettes the map's own pictures and the battle animation's box
+    /// took without it, which they keep. No more: what was not drawn for want
+    /// of one is not let in by the palette freed for this.
+    pub others: usize,
 }
 
 /// Something the conversion says, in order. A `stop` ends it there.
@@ -1526,6 +1547,9 @@ pub struct Objects {
     /// Which of [`PictureAsked::fewer`] went in, if one did.
     pub picture_fewer: Option<usize>,
     pub animation: Option<(usize, usize, usize)>,
+    /// The tiles past the bank that [`MapRequest::hud`] takes, if the map has
+    /// room for it: see [`answer::Sprite::hud`].
+    pub hud: Option<usize>,
     pub characters: usize,
     /// The still events that take turns in shared slots, if the map needed
     /// them.
@@ -1673,7 +1697,100 @@ pub struct Final {
 ///
 /// **And one that does not fit, or only with its ground fused, is converted
 /// again with its ground at 4 bits**: see [`four_bits`].
+///
+/// **And one without room for what the project puts before a character's
+/// colours** —[`MapRequest::hud`]— is converted again keeping it: two of the
+/// characters' palettes become one, the pair that loses least, as for an
+/// inn's gold window, and a cache gives up a slot nobody waits for. That one
+/// goes if it has the room and the map loses only shades: with the room
+/// still missing nobody pays for it.
 pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
+    let mut done = convert_without_hud(game, request)?;
+    let Some(hud) = request.hud else {
+        return Ok(done);
+    };
+    // With the inn's gold window's, if a page opens one: its tiles are in the
+    // request's. The message's arrow alone yields to it: `arrow_room` in
+    // rm2k-snes-mapdata.
+    let needs = (hud.0, hud.1 + usize::from(request.gold_window));
+    let mut why = "its tiles or its palettes".to_string();
+    if !hud_fits(&done, request, needs) {
+        let Some(objects) = &done.objects else {
+            return Ok(done);
+        };
+        let mut with = convert_without_hud(
+            game,
+            &MapRequest {
+                hud_kept: Some(HudKept {
+                    palettes: hud.1,
+                    tiles: needs.0,
+                    others: objects.image.1 + usize::from(objects.animation.is_some()),
+                }),
+                ..request.clone()
+            },
+        )?;
+        if hud_fits(&with, request, needs) {
+            match more_than_shades(&with, &done, request) {
+                None => {
+                    with.objects.as_mut().expect("it fits").hud = Some(needs.0);
+                    return Ok(with);
+                }
+                Some(what) => why = what,
+            }
+        }
+        done.notes.push(note(format!(
+            "  map {}: no room for the pictures the project's `hud` names: {why}",
+            request.map
+        )));
+        return Ok(done);
+    }
+    done.objects.as_mut().expect("it fits").hud = Some(needs.0);
+    Ok(done)
+}
+
+/// Whether `done` leaves the tiles and the palettes `needs` says: the
+/// palettes over the characters' and the battle animation's box's and under
+/// the pictures', and the tiles past the bank in some layout it fits.
+fn hud_fits(done: &Whole, request: &MapRequest, needs: (usize, usize)) -> bool {
+    let Some(objects) = &done.objects else {
+        return false;
+    };
+    let converted = &done.layers.converted;
+    let low = (objects.palettes.len()).max(objects.animation.map_or(0, |(_, _, p)| p + 1));
+    low + objects.image.1 + needs.1 <= OBJ_PALETTES
+        && fits_in(
+            converted.background.tiles.len() / 64,
+            converted.above.tiles.len() / 32,
+            objects.tiles.len() / 32 + needs.0,
+            &layouts_for(converted, request),
+        )
+}
+
+/// What `with`, the map keeping room for [`MapRequest::hud`], loses that
+/// `without` it did not, besides colours drawn with the nearest there are, and
+/// a rain that never falls on it.
+fn more_than_shades(with: &Whole, without: &Whole, request: &MapRequest) -> Option<String> {
+    if with.fused > without.fused {
+        return Some("with it more of its background is fused".to_string());
+    }
+    if waiting(with) > waiting(without) {
+        return Some("with it more events wait for a slot".to_string());
+    }
+    let of = |w: &Whole| losses(&w.notes, &with.dressed, request.rain_falls);
+    let before = of(without);
+    (of(with).into_iter())
+        .filter(|(kind, _)| {
+            !matches!(
+                *kind,
+                "palette-shared" | "timer-colors-lent" | "rain-colors-lent"
+            ) && (*kind != "rain-not-drawn" || request.rain_falls)
+        })
+        .find(|loss| !before.contains(loss))
+        .map(|(kind, _)| format!("with it the map loses {kind}"))
+}
+
+/// [`convert`] as if there were no `hud`, or keeping [`MapRequest::hud_kept`].
+fn convert_without_hud(game: &Game, request: &MapRequest) -> Result<Whole> {
     let done = convert_at_its_depth(game, request)?;
     four_bits(game, request, done)
 }
@@ -4051,6 +4168,10 @@ fn convert_with(
     let box_palette = usize::from(request.battle_animation);
     let pictures = request.picture.as_ref().map_or(0, PictureAsked::fewest);
     let leaves_room = |palettes: usize| {
+        if let Some(kept) = &request.hud_kept {
+            let gold = usize::from(request.gold_window);
+            return palettes + kept.others + kept.palettes + gold <= OBJ_PALETTES;
+        }
         let used = palettes + box_palette;
         let top = if used + pictures <= OBJ_PALETTES {
             pictures
@@ -4110,7 +4231,10 @@ fn convert_with(
             notes.extend(said);
         }
     }
-    if request.gold_window && !mixing {
+    // The same for what the project puts before a character's colours: see
+    // `HudKept`.
+    let keeps = request.gold_window || request.hud_kept.is_some();
+    if keeps && !mixing {
         let baked_keys: BTreeSet<Key> = npcs
             .iter()
             .filter(|n| baked.contains_key(&n.event))
@@ -4132,9 +4256,14 @@ fn convert_with(
                 "palette-shared",
                 vec![],
                 format!(
-                    "  map {id}: two sprite palettes share one to leave the inn's gold window its \
-                     own: {} with {}, {} colour(s) lost, {} of their {} shown pixels ({:.2}%) \
-                     drawn in another colour",
+                    "  map {id}: two sprite palettes share one to leave {} its own: {} with {}, \
+                     {} colour(s) lost, {} of their {} shown pixels ({:.2}%) drawn in another \
+                     colour",
+                    if request.gold_window {
+                        "the inn's gold window"
+                    } else {
+                        "the project's `hud`"
+                    },
                     names(&joined.kept),
                     names(&joined.joined),
                     joined.colors_lost,
@@ -4147,7 +4276,7 @@ fn convert_with(
     }
     // How many palettes the extras may reach: one fewer than the gold window
     // needs, but never fewer than the characters already have.
-    let extras_cap = if request.gold_window {
+    let extras_cap = if keeps {
         (split.palettes.len()..=palette_cap)
             .rev()
             .find(|&n| leaves_room(n))
@@ -4926,7 +5055,7 @@ fn convert_with(
             converted.background.tiles.len() / 64,
             converted.above.tiles.len() / 32,
         );
-        let fit = |slots: usize| -> bool {
+        let fit = |slots: usize, past: usize| -> bool {
             let mut tiles = bank_tiles.clone();
             grow_blocks(&mut tiles, fixed + slots, kept);
             extras(
@@ -4947,7 +5076,7 @@ fn convert_with(
                 fits_in(
                     background,
                     above,
-                    e.tiles.len() / 32,
+                    e.tiles.len() / 32 + past,
                     &layouts_for(converted, request),
                 )
             })
@@ -4956,7 +5085,15 @@ fn convert_with(
             .wanted
             .min(BLOCKS.saturating_sub(fixed + 4 * kept))
             .min(CACHE_MAX);
-        if let Some(slots) = (1..=most).rev().find(|&n| fit(n)) {
+        let whole = (1..=most).rev().find(|&n| fit(n, 0));
+        // Fewer, to leave the project's `hud` its tiles, if nobody waits for
+        // it who did not.
+        let fewer = request.hud_kept.zip(whole).and_then(|(kept, whole)| {
+            (asked.peak.min(whole)..=whole)
+                .rev()
+                .find(|&n| n > 0 && fit(n, kept.tiles))
+        });
+        if let Some(slots) = fewer.or(whole) {
             grow_blocks(&mut bank_tiles, fixed + slots, kept);
             place.extend((0..slots).map(|k| (Slot::Cache(k), slot_block(fixed + k, kept), 0)));
             done.notes.push(note(format!(
@@ -5190,6 +5327,7 @@ fn convert_with(
         picture_lent,
         picture_fewer,
         animation,
+        hud: None,
         characters: characters.len(),
         shared,
         cache,
@@ -5550,7 +5688,8 @@ fn extras(
             timer_at.filter(|t| t.0 != 0).map(|t| (t.0, TIMER_GLYPHS))
         };
         let above = request.picture.as_ref().map_or(0, PictureAsked::fewest)
-            + usize::from(request.battle_animation);
+            + usize::from(request.battle_animation)
+            + request.hud_kept.map_or(0, |k| k.palettes);
         let cap = small_cap.min(OBJ_PALETTES.saturating_sub(above));
         match sand_grains(&mut tiles, &mut palettes, leader_owned, after, cap) {
             Some(at) => {
@@ -5578,6 +5717,9 @@ fn extras(
     let mut image_narrow = false;
     let mut picture_lent = None;
     let mut picture_fewer = None;
+    // What the characters leave to the pictures and to the box, but for what
+    // is kept for the common events' the project names.
+    let hud_palettes = request.hud_kept.map_or(0, |k| k.palettes);
     if let Some(whole) = &request.picture {
         let previous = if let Some(base) = own_strip {
             base
@@ -5591,7 +5733,7 @@ fn extras(
             whole,
             &palettes,
             &lend_closed.union(leader_owned).copied().collect(),
-            box_palette,
+            box_palette + hud_palettes,
             palettes_kept(request, whole, palettes.len(), tiles.len() / 32),
         );
         let mut trial = tiles.clone();
@@ -5674,7 +5816,7 @@ fn extras(
     let mut animation = None;
     if request.battle_animation {
         let mut trial = tiles.clone();
-        match map_animation(&mut trial, &palettes, image.1, high) {
+        match map_animation(&mut trial, &palettes, image.1 + hud_palettes, high) {
             None => notes.push(lost("battle-animations-not-drawn", vec![], format!(
                 "  map {id}: WARNING, battle animations aren't drawn here: the map already uses the \
                  {OBJ_PALETTES} sprite palettes and the box needs a whole one"
@@ -5864,6 +6006,7 @@ pub fn files(done: &Whole) -> Result<Files> {
                 }
             }),
             picture_fewer: o.picture_fewer,
+            hud: o.hud,
             animation: o.animation.map(|(count, base, palette)| answer::Animation {
                 count,
                 base,

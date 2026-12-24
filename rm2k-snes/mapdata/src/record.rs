@@ -1606,15 +1606,21 @@ fn arrow_room(map: &Map) -> Result<std::result::Result<u16, String>> {
         ),
     };
     let cap = layout.sprites.count as usize;
-    if tiles + ARROW_OBJ_TILES > cap {
+    // What the project puts first yields nothing to it: see `Map::hud`.
+    let (hud_tiles, hud_palettes) = map.hud.unwrap_or((0, 0));
+    let hud = match map.hud {
+        Some(_) => ", with what the project's `hud` keeps",
+        None => "",
+    };
+    if tiles + ARROW_OBJ_TILES + hud_tiles > cap {
         return Ok(Err(format!(
-            "its sprite bank takes {tiles} of the {cap} sprite tiles of its layout"
+            "its sprite bank takes {tiles} of the {cap} sprite tiles of its layout{hud}"
         )));
     }
     let low = characters.max(animation.map_or(0, |a| a + 1));
-    if low + top >= OBJ_PALETTES {
+    if low + top + hud_palettes >= OBJ_PALETTES {
         return Ok(Err(format!(
-            "its {OBJ_PALETTES} sprite palettes are taken: up to {} by the characters{}, and the top {top} by the pictures",
+            "its {OBJ_PALETTES} sprite palettes are taken: up to {} by the characters{}, and the top {top} by the pictures{hud}",
             low - 1,
             if animation.is_some() { " and the battle animation's box" } else { "" }
         )));
@@ -1622,7 +1628,7 @@ fn arrow_room(map: &Map) -> Result<std::result::Result<u16, String>> {
     let palette = OBJ_PALETTES - 1 - top;
     // And the gold window's tiles after the arrow's, in the same palette, if
     // the bank's room reaches them.
-    let gold = if tiles + ARROW_OBJ_TILES + GOLD_OBJ_TILES <= cap {
+    let gold = if tiles + ARROW_OBJ_TILES + GOLD_OBJ_TILES + hud_tiles <= cap {
         GOLD_ROOM
     } else {
         0
@@ -1630,17 +1636,49 @@ fn arrow_room(map: &Map) -> Result<std::result::Result<u16, String>> {
     Ok(Ok(0x8000 | gold | (palette as u16) << 9 | tiles as u16))
 }
 
-/// Where a map takes the common events' small pictures —see
-/// `picture_common_section` in emit.rs—: the first tile past its bank and
-/// what the arrow and the gold window take after it, rounded to a row of
-/// blocks, as the pictures' own are; and the first sprite palette from the
-/// top past its pictures' and the arrow's. With how many tiles and palettes
-/// are left there.
-pub struct CommonRoom {
-    pub base: usize,
+/// What a set of the common events' small pictures needs to go up on a map.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetSize {
     pub tiles: usize,
+    pub palettes: usize,
+    /// Whether some object of it is a 32x32 one, which starts at a row of
+    /// blocks; a set of 8x8 ones alone goes at any tile.
+    pub blocks: bool,
+    /// Whether the project's `hud` names it: see [`Map::hud`].
+    pub hud: bool,
+}
+
+/// Where a map takes the common events' small pictures —see
+/// `picture_common_section` in emit.rs—: the tiles past its bank and what the
+/// arrow and the gold window take after it, and the first sprite palette from
+/// the top past its pictures' and the arrow's, with how many are left there.
+pub struct CommonRoom {
+    pub end: usize,
+    pub cap: usize,
     pub palette: usize,
     pub palettes: usize,
+    /// The palettes for a set the project's `hud` does not name: without the
+    /// one the arrow gave up for it. Two characters shared a palette for the
+    /// `hud`'s, and nothing else gets in for that.
+    pub others: usize,
+}
+
+impl CommonRoom {
+    /// The first tile of a set: past what is there, or at the next row of
+    /// blocks if it has some.
+    pub fn base(&self, blocks: bool) -> usize {
+        if blocks {
+            self.end.div_ceil(BLOCK_ROW_TILES) * BLOCK_ROW_TILES
+        } else {
+            self.end
+        }
+    }
+
+    /// Whether `set` goes up here.
+    pub fn takes(&self, set: &SetSize) -> bool {
+        let palettes = if set.hud { self.palettes } else { self.others };
+        self.base(set.blocks) + set.tiles <= self.cap && set.palettes <= palettes
+    }
 }
 
 pub fn common_room(map: &Map) -> Result<CommonRoom> {
@@ -1664,14 +1702,17 @@ pub fn common_room(map: &Map) -> Result<CommonRoom> {
             end += GOLD_OBJ_TILES;
         }
     }
-    let base = end.div_ceil(BLOCK_ROW_TILES) * BLOCK_ROW_TILES;
-    let cap = layout.sprites.count as usize;
     let low = characters.max(animation.map_or(0, |a| a + 1));
+    let left = |palette: usize| OBJ_PALETTES.saturating_sub(low + palette);
     Ok(CommonRoom {
-        base,
-        tiles: cap.saturating_sub(base),
+        end,
+        cap: layout.sprites.count as usize,
         palette,
-        palettes: OBJ_PALETTES.saturating_sub(low + palette),
+        palettes: left(palette),
+        others: match map.hud {
+            Some(_) => left(top + 1),
+            None => left(palette),
+        },
     })
 }
 
@@ -1707,30 +1748,28 @@ impl AnimationRoom {
 /// bank nothing else draws from**, at the top of the layout's sprite
 /// tiles. Past the bank go the message's arrow, the inn's gold window and
 /// a common event's set of pictures —[`common_room`]—, which keep what
-/// they had: `sets` is the tiles of each set the cartridge carries, and the
-/// rows start past the largest that fits the map.
-pub fn animation_rooms(
-    maps: &[Map],
-    sets: &[(usize, usize)],
-) -> Result<Vec<Option<AnimationRoom>>> {
+/// they had: `sets` is each set the cartridge carries, and the rows start past
+/// where the largest that fits the map ends.
+pub fn animation_rooms(maps: &[Map], sets: &[SetSize]) -> Result<Vec<Option<AnimationRoom>>> {
     maps.iter()
         .map(|map| {
             if map.sprite.as_ref().is_none_or(|s| s.animation.is_none()) {
                 return Ok(None);
             }
             let room = common_room(map)?;
+            let past = room.base(true);
             let set = sets
                 .iter()
-                .filter(|(tiles, palettes)| *tiles <= room.tiles && *palettes <= room.palettes)
-                .map(|(tiles, _)| tiles.div_ceil(BLOCK_ROW_TILES) * BLOCK_ROW_TILES)
+                .filter(|s| room.takes(s))
+                .map(|s| (room.base(s.blocks) + s.tiles).div_ceil(BLOCK_ROW_TILES))
                 .max()
-                .unwrap_or(0);
-            let top = (room.base + room.tiles) / BLOCK_ROW_TILES;
-            let more = (room.tiles.saturating_sub(set) / BLOCK_ROW_TILES).min(ANIMATION_ROWS - 1);
+                .map_or(0, |rows| (rows * BLOCK_ROW_TILES).saturating_sub(past));
+            let past = room.cap.saturating_sub(past);
+            let more = (past.saturating_sub(set) / BLOCK_ROW_TILES).min(ANIMATION_ROWS - 1);
             Ok(Some(AnimationRoom {
                 more,
-                first: top - more,
-                past: room.tiles,
+                first: room.cap / BLOCK_ROW_TILES - more,
+                past,
                 set,
             }))
         })
@@ -3482,6 +3521,63 @@ mod tests {
         // A map nobody is drawn in has the whole bank.
         map.sprite = None;
         assert_eq!(arrow_obj(&map).unwrap(), 0x8000 | GOLD_ROOM | 7 << 9);
+    }
+
+    /// What the project's `hud` keeps goes before the arrow, and
+    /// nothing else gets in by the palette freed for it.
+    #[test]
+    fn the_hud_goes_before_the_arrow() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/maps.json");
+        let mut map = crate::request::read::<crate::request::Maps>(&path)
+            .unwrap()
+            .maps
+            .remove(0);
+        let cap = layout_of(&map).unwrap().sprites.count as usize;
+        let sprite = map.sprite.as_mut().unwrap();
+        sprite.palettes = vec![vec![[1, 2, 3]]; 7];
+        sprite.image = (0, 0);
+        sprite.animation = None;
+        // One palette left: the arrow's, or the hud's.
+        sprite.tiles = vec![0; (cap - 17) * TILE_BYTES];
+        assert_eq!(
+            arrow_obj(&map).unwrap(),
+            0x8000 | 7 << 9 | (cap - 17) as u16
+        );
+        let set = |tiles, hud| SetSize {
+            tiles,
+            palettes: 1,
+            blocks: false,
+            hud,
+        };
+        assert!(!common_room(&map).unwrap().takes(&set(1, true)));
+        map.hud = Some((15, 1));
+        assert_eq!(arrow_obj(&map).unwrap(), 0);
+        let room = common_room(&map).unwrap();
+        assert_eq!((room.end, room.palette), (cap - 17, 0));
+        assert!(room.takes(&set(17, true)) && !room.takes(&set(18, true)));
+        assert!(!room.takes(&set(1, false)), "nobody else in the arrow's");
+        assert!(
+            !room.takes(&SetSize {
+                blocks: true,
+                ..set(1, true)
+            }),
+            "no row of blocks left"
+        );
+        // Two, and the arrow's tiles before it, while both fit.
+        map.sprite.as_mut().unwrap().palettes.pop();
+        assert_eq!(
+            arrow_obj(&map).unwrap(),
+            0x8000 | 7 << 9 | (cap - 17) as u16
+        );
+        let room = common_room(&map).unwrap();
+        assert_eq!((room.end, room.palette), (cap - 15, 1));
+        assert!(room.takes(&set(15, true)) && room.takes(&set(15, false)));
+        map.hud = Some((16, 1));
+        assert_eq!(arrow_obj(&map).unwrap(), 0);
+        // And blocks at the next row, past the gold window.
+        map.sprite.as_mut().unwrap().tiles = vec![0; (cap - 130) * TILE_BYTES];
+        let room = common_room(&map).unwrap();
+        assert_eq!((room.base(false), room.base(true)), (cap - 84, cap - 64));
     }
 
     #[test]
