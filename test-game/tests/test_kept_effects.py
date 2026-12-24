@@ -11,6 +11,9 @@ With MSU-1 each package has its own version of an effect, by the rate its
 room allows, and the length tells one from another.
 """
 
+import json
+import os
+
 import audio
 from msu_card import card, far
 from play import boot
@@ -25,6 +28,10 @@ SPEAKER = (55, 10, 10)
 def _word(sess, name, k):
     raw = far(sess, name, 2 * k + 2)
     return raw[2 * k] | raw[2 * k + 1] << 8
+
+
+def _wants(sess, entry):
+    return far(sess, "FAR_WANTS", entry + 1)[entry]
 
 
 def _went_up(sess, map_, x, y):
@@ -93,6 +100,36 @@ def test_out_of_a_map_and_back_uploads_no_effect(tmp_path, core):
     assert likeness > 0.92, (
         "Attack1, kept from the visit before, does not follow its WAV "
         "(%.3f): something was put over it" % likeness)
+
+
+def test_an_effect_half_up_goes_on_from_there(tmp_path, core):
+    """The speaker asked for while its effect is half up: the rest of it goes
+    up then, and it sounds as its WAV. The kiosk's all go up in the fade, so
+    the uploads are stopped from outside half way through it, which is what a
+    map whose ticks have no time to spare does."""
+    sess = boot(core, rom=card(tmp_path / "card"), msu=True)
+    with open(os.path.join(sess.cartridge.directory, "effects.json")) as f:
+        place = json.load(f)["srcn"][QUALITY[0]]
+    sess.go_to_map(*SPEAKER, ticks=1)
+
+    def half_up():
+        done = sess.word("PKG_OFS")
+        return (sess.map_() == SPEAKER[0] and sess.byte("PKG_CUR") == place
+                and 2000 < done < 0xFFFF)
+    sess.until("the effect half up", half_up, 400)
+    sess.put_byte("PKG_PENDING", 0)
+    done = sess.word("PKG_OFS")
+    sess.until_control()
+    sess.walk_until_blocked("left")
+    assert sess.word("PKG_OFS") == done and _wants(sess, place) == 3, (
+        "the effect went on going up: the case measures nothing")
+    samples, rate, _new = _the_effect(sess, press=True)
+    assert _wants(sess, place) == 1
+    likeness, _recorded, _of_the_wav = _likeness_to_the_wav(
+        QUALITY[0], samples, rate)
+    assert likeness > 0.92, (
+        "Attack1, gone up in two halves, does not follow its WAV (%.3f)"
+        % likeness)
 
 
 def test_what_is_kept_never_takes_a_package_s_room(tmp_path, core):
