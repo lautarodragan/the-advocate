@@ -27,8 +27,8 @@
 ; arrow's, and **which sets fit there**, a bit each —the emission measured
 ; each one alone against what the map leaves—: `picture_common_maps`. A
 ; picture whose set does not fit the loaded map is not shown, as a map's
-; that does not fit its bank. The entry keeps the palette counted from the set's first; `picc_base` and `picc_show` add the
-; map's. See `picture_common_section` in rm2k-snes-mapdata and
+; that does not fit its bank. The entry keeps the palette counted from the
+; set's first; `picc_base` and `picc_show` add the map's. See `picture_common_section` in rm2k-snes-mapdata and
 ; rm2k-snes/convert/src/common_pictures.rs.
 ;
 ; The set in VRAM is forgotten on a map change —`pic_clear`— and goes up
@@ -37,7 +37,8 @@
 ;
 ; In `FAR3`: every door in is a `jsl`, from bank 1's picture code, from
 ; `vram_drain` and from `load_sprite`. The data bank is the caller's: what
-; is in RAM goes with `f:`, and the registers with the data bank at 0.
+; is in RAM goes with `f:`, and the registers with the data bank at 0. But for
+; what a picture shown and a bank loaded again run, which is loose: at the end.
 
 .segment "FAR3"
 .a8
@@ -50,6 +51,7 @@ PICC_PART:  .res 2              ; and the first of its tiles there: a picture's 
 PICC_LEFT:  .res 2              ; its bytes still to go up
 PICC_SRC:   .res 3              ; where they go up from
 PICC_DEST:  .res 2              ; and to: a VRAM word
+PICC_TILE:  .res 2              ; the sprite tile they start at
 PICC_MASK:  .res 1              ; scratch: the sets that fit the map
 .popseg
 
@@ -120,6 +122,10 @@ PICC_POSE_BYTES = 512
 .a8
     rts
 .endproc
+; For the loose code, below.
+picc_entry_xl:
+    jsr picc_entry_x
+    rtl
 
 ; `pic_entry` for a common picture: X its entry, the carry set if its set
 ; does not fit the loaded map —then it is not shown—. Enters with A8 the
@@ -163,84 +169,6 @@ tested:
     ply
     rtl
 .endif
-.endproc
-
-; `OP_PICTURE` of a common picture, once placed: slot X's palette counted
-; from the map's first for the sets, and its set —or it alone, see above— up
-; to VRAM if it is not there —taking down the pictures of the one that was—. Keeps X and Y.
-.proc picc_show
-.a8
-.i16
-    phy
-    phx
-    jsr picc_map_x
-    lda f:picture_common_maps + 4, x
-    plx
-    phx
-    clc
-    adc f:PIC_PAL, x
-    sta f:PIC_PAL, x
-    lda f:PIC_IMG, x
-    jsr picc_entry_x
-    rep #$20
-.a16
-    lda f:picture_data + PICC_ENTRY_PART, x
-    tay
-    sep #$20
-.a8
-    lda f:picture_data + PICC_ENTRY_SET, x
-    cmp f:PICC_SET
-    bne goes_up
-    rep #$20
-.a16
-    tya
-    cmp f:PICC_PART
-    sep #$20                    ; which keeps Z
-.a8
-    beq there
-    lda f:PICC_SET
-goes_up:
-    sta f:PICC_SET
-    rep #$20
-.a16
-    tya
-    sta f:PICC_PART
-    sep #$20
-.a8
-    jsr picc_drop_others
-    jsr picc_start
-there:
-    plx
-    ply
-    rtl
-.endproc
-
-; Every slot showing a common picture of another set than PICC_SET: down.
-.proc picc_drop_others
-.a8
-.i16
-    ldy #0
-each:
-    tyx
-    lda f:PIC_IMG, x
-    cmp #PIC_NONE
-    beq next
-    cmp #$80
-    bcc next                    ; the map's own
-    jsr picc_entry_x
-    lda f:picture_data + PICC_ENTRY_SET, x
-    cmp f:PICC_SET
-    beq next
-    tyx
-    lda #PIC_NONE
-    sta f:PIC_IMG, x
-    lda #0
-    sta f:PIC_R_STEPS, x        ; and its ramp, as `pic_erase`
-next:
-    iny
-    cpy #PIC_SLOTS
-    bne each
-    rts
 .endproc
 
 .if ::PICTURE_SETS > 0
@@ -301,74 +229,6 @@ other:
 .popseg
 .endif
 
-; PICC_SET's tiles, from PICC_PART, to go up to the loaded map's place for
-; them.
-.proc picc_start
-.a8
-.i16
-    rep #$20
-.a16
-    lda f:PICC_SET
-    and #$00FF
-    asl a
-    asl a
-    asl a                       ; PICC_SET_ENTRY bytes each
-    tax
-    lda f:PICC_PART             ; a tile is 32 bytes
-    asl a
-    asl a
-    asl a
-    asl a
-    asl a
-    clc
-    adc f:picture_sets + 0, x   ; the tiles' address
-    sta f:PICC_SRC
-    lda f:picture_sets + 3, x   ; their bytes
-    sta f:PICC_LEFT
-    sep #$20
-.a8
-    lda f:picture_sets + 2, x   ; and bank
-    sta f:PICC_SRC + 2
-    rep #$20
-.a16
-    jsr picc_first_tile
-    asl a
-    asl a
-    asl a
-    asl a                       ; 16 words a tile, from VRAM word 0
-    sta f:PICC_DEST
-    sep #$20
-.a8
-    rts
-.endproc
-
-; The bank's tile the set PICC_SET goes at on the loaded map, in A16: the map's
-; for the sets with 32x32 objects, or the one for those of 8x8 alone, which
-; go right past what is there. The set says which. X is lost.
-.proc picc_first_tile
-.a16
-.i16
-    lda f:PICC_SET
-    and #$00FF
-    asl a
-    asl a
-    asl a                       ; PICC_SET_ENTRY bytes each
-    tax
-    lda f:picture_sets + 6, x
-    and #$00FF
-    pha
-    lda map_current
-    asl a
-    asl a
-    asl a                       ; PICC_MAP_ENTRY bytes each
-    clc
-    adc 1, s
-    tax
-    pla
-    lda f:picture_common_maps, x
-    rts
-.endproc
-
 ; `pic_draw`'s base tile for an entry: A16 the entry's own, X the entry.
 ; A common one's is the loaded map's for the sets, and the carry set says
 ; not to draw it while its set is not all up. Keeps X and Y.
@@ -395,9 +255,7 @@ common:
     lda f:PICC_LEFT
     bne not_up
     pla
-    phx
-    jsr picc_first_tile
-    plx
+    lda f:PICC_TILE
     clc
     rtl
 not_up:
@@ -405,23 +263,6 @@ not_up:
 .a16
     pla
     sec
-    rtl
-.endproc
-
-; After `load_sprite` uploads the map's bank over whatever was there: the
-; set that was in VRAM, if any, goes up again.
-.proc picc_reload
-.a8
-.i16
-    lda f:PICC_SET
-    cmp #PIC_NONE
-    beq none
-    phx
-    phy
-    jsr picc_start
-    ply
-    plx
-none:
     rtl
 .endproc
 
@@ -506,3 +347,187 @@ fits:
     plb
     rtl
 .endproc
+
+; What runs when a picture is shown and when the sprite bank is loaded again,
+; and not on every frame: wherever the cartridge has room.
+.pushseg
+.segment "LOOSE_picture_common"
+.a8
+.i16
+
+; `OP_PICTURE` of a common picture, once placed: slot X's palette counted
+; from the map's first for the sets, and its set —or it alone, see above— up
+; to VRAM if it is not there —taking down the pictures of the one that was—.
+; Keeps X and Y.
+.proc picc_show
+.a8
+.i16
+    phy
+    phx
+    rep #$20
+.a16
+    lda map_current
+    asl a
+    asl a
+    asl a                       ; PICC_MAP_ENTRY bytes each
+    tax
+    sep #$20
+.a8
+    lda f:picture_common_maps + 4, x
+    plx
+    phx
+    clc
+    adc f:PIC_PAL, x
+    sta f:PIC_PAL, x
+    lda f:PIC_IMG, x
+    jsl f:picc_entry_xl
+    rep #$20
+.a16
+    lda f:picture_data + PICC_ENTRY_PART, x
+    tay
+    sep #$20
+.a8
+    lda f:picture_data + PICC_ENTRY_SET, x
+    cmp f:PICC_SET
+    bne goes_up
+    rep #$20
+.a16
+    tya
+    cmp f:PICC_PART
+    sep #$20                    ; which keeps Z
+.a8
+    beq there
+    lda f:PICC_SET
+goes_up:
+    sta f:PICC_SET
+    rep #$20
+.a16
+    tya
+    sta f:PICC_PART
+    sep #$20
+.a8
+    jsr picc_drop_others
+    jsr picc_start
+there:
+    plx
+    ply
+    rtl
+.endproc
+
+; Every slot showing a common picture of another set than PICC_SET: down.
+.proc picc_drop_others
+.a8
+.i16
+    ldy #0
+each:
+    tyx
+    lda f:PIC_IMG, x
+    cmp #PIC_NONE
+    beq next
+    cmp #$80
+    bcc next                    ; the map's own
+    jsl f:picc_entry_xl
+    lda f:picture_data + PICC_ENTRY_SET, x
+    cmp f:PICC_SET
+    beq next
+    tyx
+    lda #PIC_NONE
+    sta f:PIC_IMG, x
+    lda #0
+    sta f:PIC_R_STEPS, x        ; and its ramp, as `pic_erase`
+next:
+    iny
+    cpy #PIC_SLOTS
+    bne each
+    rts
+.endproc
+
+; The bank's tile the set PICC_SET goes at on the loaded map, in A16: the map's
+; for the sets with 32x32 objects, or the one for those of 8x8 alone, which
+; go right past what is there. The set says which. X is lost.
+.proc picc_first_tile
+.a16
+.i16
+    lda f:PICC_SET
+    and #$00FF
+    asl a
+    asl a
+    asl a                       ; PICC_SET_ENTRY bytes each
+    tax
+    lda f:picture_sets + 6, x
+    and #$00FF
+    pha
+    lda map_current
+    asl a
+    asl a
+    asl a                       ; PICC_MAP_ENTRY bytes each
+    clc
+    adc 1, s
+    tax
+    pla
+    lda f:picture_common_maps, x
+    rts
+.endproc
+
+; PICC_SET's tiles, from PICC_PART, to go up to the loaded map's place for
+; them.
+.proc picc_start
+.a8
+.i16
+    rep #$20
+.a16
+    lda f:PICC_SET
+    and #$00FF
+    asl a
+    asl a
+    asl a                       ; PICC_SET_ENTRY bytes each
+    tax
+    lda f:PICC_PART             ; a tile is 32 bytes
+    asl a
+    asl a
+    asl a
+    asl a
+    asl a
+    clc
+    adc f:picture_sets + 0, x   ; the tiles' address
+    sta f:PICC_SRC
+    lda f:picture_sets + 3, x   ; their bytes
+    sta f:PICC_LEFT
+    sep #$20
+.a8
+    lda f:picture_sets + 2, x   ; and bank
+    sta f:PICC_SRC + 2
+    rep #$20
+.a16
+    jsr picc_first_tile
+    sta f:PICC_TILE
+    asl a
+    asl a
+    asl a
+    asl a                       ; 16 words a tile, from VRAM word 0
+    sta f:PICC_DEST
+    sep #$20
+.a8
+    rts
+.endproc
+
+; After `load_sprite` uploads the map's bank over whatever was there: the
+; set that was in VRAM, if any, goes up again. And a big picture's layer that
+; is loaded over it finds the bank whole: see `big_keep`.
+.proc picc_reload
+.a8
+.i16
+    lda #BIG_SPRITES_MAP
+    sta f:BIG_SPRITES
+    lda f:PICC_SET
+    cmp #PIC_NONE
+    beq none
+    phx
+    phy
+    jsr picc_start
+    ply
+    plx
+none:
+    rtl
+.endproc
+.popseg

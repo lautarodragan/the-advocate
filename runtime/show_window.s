@@ -376,7 +376,9 @@ each:
     sta f:SW_BGUP
     lda #$FF
     sta f:SW_CUR
-    sta f:MSG_INK               ; the first colour takes the ink again
+.repeat ::INKS_KEPT, K
+    sta f:MSG_INK + K           ; the first colour takes the ink again
+.endrepeat
     lda #0
     sta f:SW_PRIMED
     rts
@@ -664,6 +666,8 @@ sw_mark_l:
 .i16
     lda [code_ptr], y
     iny
+; And from `small_takes`, in big_picture.s: the slots under A.
+to:
     cmp f:SW_COVER
     beq done
     sta f:SW_COVER
@@ -673,6 +677,7 @@ sw_mark_l:
 done:
     rtl
 .endproc
+sw_cover_to = sw_cover::to
 
 .segment "FAR3"
 
@@ -2563,12 +2568,12 @@ no_line:
     bcs no_ink
     lda #0
     sta f:MSG_INK_SET
-    lda #TEXT_INK_ENTRY
+    lda #INKS_FIRST_ENTRY
     sta f:CGADD
-    lda f:MSG_INK_WORD
+.repeat 2 * ::INKS_KEPT, K
+    lda f:MSG_INK_WORD + K
     sta f:CGDATA
-    lda f:MSG_INK_WORD + 1
-    sta f:CGDATA
+.endrepeat
 no_ink:
 .endif
     lda f:SW_BGUP

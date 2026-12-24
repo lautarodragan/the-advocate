@@ -15,23 +15,27 @@ of a message without its background in `runtime/message_layer.s`.
   beside it, and once more while the painting is swapped for the one with
   its door open: the tiles the cells name are others then.
 * **The critic**, two cells to the right, speaks with neither frame nor
-  background: a line, and two while the painting is swapped.
+  background: that is `test_letters_over_a_panorama.py`'s.
+* **The bidder**, ten cells to the left, asks which of three with neither: the
+  question and its options in one box, the System's bar on the one chosen. A
+  choice is never given a background.
 
 **What is asked**: every pixel out of the frame and of the face the one of
 the screen without the box, taken before it opens —or after it closes, once
-the painting is another—; beside the critic's letters, the same on the
-lines he types on, but for the letters' own cells, which go over black. And
-on the probe's cartridge, that the box opens as soon as its four lines are
-up, and that the copy ends inside the vblank.
+the painting is another—. And on the probe's cartridge, that the box opens
+as soon as its four lines are up, and that the copy ends inside the vblank.
+And of the bidder's, at rest and on every frame while the bar moves: that
+outside the letters' cells and the bar's line the painting never goes, that
+no letter blinks, and that the bar shows on every option while the arrow is
+held.
 
 Red before 2026-12-23: with the tools before it the band is black from edge
-to edge.
+to edge. The bidder's was black until later that day: a choice carried
+nothing.
 
 What it does not cover: a panorama that scrolls on its own or stands
-between two cells, which stays black; the seven columns at most at a side
-of a frame that does not start on a cell; and a painting swapped under a
-message without its background, whose lines go back to black until the next
-box: only that no cell shows another picture's tile.
+between two cells, which stays black; and the seven columns at most at a
+side of a frame that does not start on a cell.
 """
 
 from rm2k_snes_harness import MESSAGE_SHOWN, Session, golden
@@ -41,7 +45,6 @@ from play import walk_and_talk
 
 EASEL = 825
 PROBE = "test-vblank"
-BLACK = (0, 0, 0)
 # The window's first line at the bottom of the screen, and where the booth's
 # frame lies in it: its left edge, its first line and the one past its last.
 WINDOW = 144
@@ -67,14 +70,6 @@ def on_the_probe(core):
                and sess.has_control() and not sess.byte("fade"), 900)
     sess.run(20)
     return sess
-
-
-def in_front_of_the_critic(sess):
-    while sess.cell()[0] < 16:
-        sess.advance("right")
-    sess.run(20)
-    sess.advance("up")
-    sess.run(20)
 
 
 def differ(one, other):
@@ -162,38 +157,99 @@ def test_the_copy_costs_the_box_nothing(core):
     assert max(waits) <= 1, "a box was ready %d frames before" % max(waits)
 
 
-def test_the_painting_beside_the_letters(core):
+LINE = 16
+
+
+def lost_on(box, closed, line):
+    """The columns of a line of text that are not the painting's."""
+    top = WINDOW + CELL + LINE * line
+    return {x for x, y in differ(box, closed) if top <= y < top + LINE}
+
+
+def barred(box, closed):
+    """The lines the bar is on, whole: two for a moment when it goes up."""
+    return {line for line in range(4)
+            if len(lost_on(box, closed, line)) > 200}
+
+
+def test_the_painting_beside_a_choice(core):
+    """Where the bar is, the whole line is the System's; everywhere else the
+    painting goes on past the letters, also while the bar moves. And with
+    the arrow held, the bar shows on every option it goes over."""
     sess = on_the_probe(core)
-    in_front_of_the_critic(sess)
+    while sess.cell()[0] > 4:
+        sess.advance("left")
+    sess.run(20)
+    sess.advance("up")
+    sess.run(20)
     closed = sess.image()
     walk_and_talk(sess, "up")
-    for lines in (1, 2):
-        shown(sess)
-        box = sess.image()
-        golden("easel-bare-%d" % lines, box, core)
-        if lines == 2:
-            sess.until("the door open", lambda: sess.byte("PANO_IMG") == 1, 300)
-            sess.run(60)
-            assert sess.byte("msg_open"), "the painting closed the box"
-            swapped = sess.image().convert("RGB")
-        first = WINDOW + CELL
-        changed = above_the_arrow(differ(box, closed))
-        assert min(y for x, y in changed) >= first
-        assert max(y for x, y in changed) < first + 16 * lines
-        # A cell is the letters' whole or not at all: where it is not, the
-        # painting. "Nothing around it." does not reach half the screen.
-        right = max(x for x, y in changed)
-        assert right < box.width // 2, (
-            "the painting is lost as far as column %d" % right)
-        sess.press("a")
-    sess.until("the critic is done", sess.has_control, 600)
+
+    def asked():
+        sess.until("the choice", lambda:
+                   sess.byte("pick_active") == sess.symbol("PICK_CHOICE")
+                   and not sess.byte("msg_state")
+                   and not sess.byte("msg_upload"), 600)
+        sess.run(8)
+        return sess.image()
+
+    def held(box, bar):
+        assert barred(box, closed) == {bar}
+        for line in {0, 1, 2, 3} - {bar}:
+            lost = lost_on(box, closed, line)
+            assert lost and max(lost) < 200, (
+                "the painting is lost on line %d on columns %s"
+                % (line, sorted(lost)))
+
+    def frames(count, button=None):
+        """What each of the next frames shows, with the button down on the
+        first two, or on all of them."""
+        shown, late = [], []
+        for n in range(count):
+            sess.console.hold(*([button] if button and n < 2 else []))
+            sess.put_word("VBLANK_WRITES_LINE", 0)
+            sess.console.run(1)
+            late.append(sess.word("VBLANK_WRITES_LINE"))
+            shown.append(sess.image())
+        assert max(late) <= VBLANK_LAST - MARGIN, (
+            "a write ended on line %d" % max(late))
+        return shown
+
+    rest = asked()
+    held(rest, 1)
+    golden("easel-choice", rest, core)
+
+    def crop(image, line):
+        top = WINDOW + CELL + LINE * line
+        return image.convert("RGB").crop(
+            (0, top, image.width, top + LINE)).tobytes()
+
+    for bar in (2, 3, 1):
+        moving = frames(16, "down")
+        now = asked()
+        held(now, bar)
+        # Each line of each frame is the one from before or the one from
+        # after, and it takes the two lines three frames each at the most.
+        for n, frame in enumerate(moving):
+            for line in range(4):
+                assert crop(frame, line) in (crop(rest, line), crop(now, line)), (
+                    "frame %d shows line %d half drawn" % (n, line))
+        first = [n for n, f in enumerate(moving) if barred(f, closed) == {bar}]
+        assert first and first[0] <= 7, "the bar took %s frames" % first[:1]
+        rest = now
+
+    sess.console.hold("down")
+    seen = set()
+    for _ in range(80):
+        sess.console.run(1)
+        now = barred(sess.image(), closed)
+        if len(now) == 1:
+            seen |= now
+    sess.console.hold()
+    assert seen == {1, 2, 3}, (
+        "with the arrow held the bar only shows on %s" % seen)
+    asked()
+    sess.press("a")
+    sess.until("the bidder is done", sess.has_control, 600)
     sess.run(20)
-    # Swapped under the letters, no cell shows the new picture's tiles in the
-    # old one's places: its lines are the painting's, the letters' or black.
-    after = sess.image()
-    ink = {box.convert("RGB").getpixel(at) for at in changed}
-    assert len(ink) <= 8, "more than the text's colours and black: %s" % ink
-    odd = [at for at in above_the_arrow(differ(swapped, after))
-           if swapped.getpixel(at) not in ink | {BLACK}]
-    assert not odd, "%d pixels of another picture, the first at %s" % (
-        len(odd), odd[0])
+    assert not differ(sess.image(), closed), "the choice left something"

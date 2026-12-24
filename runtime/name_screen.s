@@ -24,7 +24,7 @@
 ; `ChangeHeroName`: that is what a `ConditionalBranch` compares. Only a name
 ; nobody wrote keeps its letters: see actor_names.s.
 ;
-; Everything here goes in `FAR4`, with the data bank at 0, and only in a
+; Everything here goes in a loose segment, with the data bank at 0, and only in a
 ; cartridge whose game opens it.
 
 .segment "FARBSS"
@@ -38,7 +38,7 @@ NM_WHOLE:   .res 1              ; nonzero: they are the actor's present name,
 NM_KEY_AT:  .res 1              ; the cursor painted on the keyboard
 NM_NAME_AT: .res 1              ; and on the name; $FF none
 
-.segment "FAR4"
+.segment "LOOSE_name_screen"
 NM_NO_CURSOR = $FF
 NM_PLACES = NM_ROWS * NM_COLUMNS
 NM_MARK = '_'                   ; a place of the name with no letter yet

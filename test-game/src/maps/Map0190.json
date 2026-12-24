@@ -1,5 +1,101 @@
 {
   "chipset_id": 1,
   "width": 20,
-  "height": 15
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Stargazer",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false},
+            "switch_a_id": 1890
+          },
+          "move_type": "stationary",
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "ControlSwitches", "parameters": [0, 1890, 1890, 1]},
+            {"code": "CallEvent", "parameters": [1, 4, 1]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Archivist",
+      "x": 1,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false},
+            "switch_a_id": 1891
+          },
+          "move_type": "stationary",
+          "trigger": "auto_start",
+          "event_commands": [
+            {"code": "ControlSwitches", "parameters": [0, 1891, 1891, 1]},
+            {"code": "CallEvent", "parameters": [1, 4, 2]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Raft",
+      "x": 10,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "layer": "same",
+          "event_commands": [
+            {"code": "ShowChoice", "string": "To the garden/Stay", "parameters": [2]},
+            {"code": "ShowChoiceOption", "string": "To the garden", "parameters": [0]},
+            {"code": "Teleport", "parameters": [2, 10, 10, 3], "indent": 1},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "Stay", "parameters": [1]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceEnd"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Shelf",
+      "x": 2,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Teleport", "parameters": [10, 10, 10, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ControlSwitches", "parameters": [0, 1700, 1700, 0]},
+            {"code": "ShowMessage", "string": "The page goes on after the swap."}
+          ]
+        },
+        {
+          "id": 2,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ControlVars", "parameters": [0, 2700, 2700, 0, 0, 1, 0]},
+            {"code": "Teleport", "parameters": [2, 10, 10, 0]},
+            {"code": "OpenSaveMenu"},
+            {"code": "ControlVars", "parameters": [0, 2700, 2700, 0, 0, 2, 0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ControlSwitches", "parameters": [0, 1980, 1980, 0]}
+          ]
+        }
+      ]
+    }
+  ]
 }

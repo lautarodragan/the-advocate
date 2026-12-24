@@ -11,6 +11,7 @@
       256,
       224
     ],
+    "rooms": [],
     "list": [],
     "versions": []
   },
@@ -13364,6 +13365,7 @@
         "width": 88
       },
       "ink": 0,
+      "ink_entries": 0,
       "inks": [
         {
           "inked": [

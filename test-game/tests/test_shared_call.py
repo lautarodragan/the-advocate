@@ -33,6 +33,7 @@ is shared jumps, and none of its parallels jumps while one is open.
 
 import pytest
 
+from carried import from_wram
 from parlour import BACK_ROOM, PARLOUR, arrive, talk, walk_to
 
 TAPE = 2042         # the one the first option turns on, the workout tape
@@ -56,6 +57,7 @@ def carried(sess):
 @pytest.mark.parametrize("case", list(CASES))
 def test_the_calling_page_goes_on_after_the_jump(core, case):
     where, jumped_to, end, already = CASES[case]
+    from_wram(PARLOUR)
     sess = arrive(core)
     walk_to(sess, *where)
     talk(sess)

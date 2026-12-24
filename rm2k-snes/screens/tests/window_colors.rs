@@ -153,7 +153,7 @@ fn the_box_s_ink_is_the_window_s_last_entry_and_costs_the_maps_nothing() {
     let game = Game::from_dump(&here().join("dump"), &here().join("pictures")).unwrap();
     let plain = game.skin().unwrap();
     let mut skin = plain.clone();
-    skin.ink = true;
+    skin.inks = 1;
     let colors = message_window::colors(&plain).unwrap();
     assert_eq!(message_window::colors(&skin).unwrap(), colors);
     let window = message_window::convert_with(&skin, colors + 1, None).unwrap();
@@ -177,4 +177,27 @@ fn the_box_s_ink_is_the_window_s_last_entry_and_costs_the_maps_nothing() {
     assert_eq!(window.ink, None);
     let inks = message_window::inks(&plain, &window, &game.font);
     assert!(inks.colours.iter().all(|i| i.inked == i.plain));
+}
+
+/// With three, three of its own give up their entries, and the maps none:
+/// the first ink's is still the last, and no colour is drawn with the
+/// others', which the console puts in the place of the first's.
+#[test]
+fn three_inks_cost_the_window_three_of_its_colours() {
+    let mut skin = gradient_skin();
+    let game = Game::from_dump(&here().join("dump"), &here().join("pictures")).unwrap();
+    skin.inks = 3;
+    let colors = message_window::colors(&skin).unwrap();
+    assert_eq!(colors, 15);
+    let window = message_window::convert_with(&skin, colors + 1, None).unwrap();
+    assert_eq!((window.ink, window.inks), (Some(15), 3));
+    assert_eq!(window.entries, 12);
+    let inks = message_window::inks(&skin, &window, &game.font);
+    for ink in &inks.colours {
+        assert!(ink
+            .inked
+            .iter()
+            .chain(&ink.plain)
+            .all(|&i| i <= 12 || i == 15));
+    }
 }

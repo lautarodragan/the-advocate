@@ -19,7 +19,14 @@
 //!   nothing comes after it in its area.
 //! * **Bank `$C1`**: the fourth, [`banks::FAR3`], the same way.
 //! * **Bank `$FF`**: the fifth, [`banks::FAR4`], the same way, in its own
-//!   area, [`banks::FAR4_AREA`].
+//!   area, [`banks::FAR4_AREA`]: a half, or the bank where the code needed
+//!   it whole.
+//! * **What those three have is what is left after the loose code** the build
+//!   spread over them —[`crate::loose`]—, which moves when one of them
+//!   needs the room. So none of the three says how much code still fits, and
+//!   **`loose_room` does**: the longest segment that would go in with
+//!   nothing else moving, in one of the three or, if no data is in `$FF`'s
+//!   upper half, in what `$FF` has with it.
 //! * **BSS and ZEROPAGE**: their `.cfg` areas minus what they take; and
 //!   the same for **far RAM**, the `FARRAM` area minus `FARBSS` and
 //!   `SWITCHES`, the two segments it holds: see [`banks::FAR_POOL_START`].
@@ -52,11 +59,24 @@ pub struct Measure {
     pub bank_far2: i64,
     pub bank_far3: i64,
     pub bank_far4: i64,
+    pub loose_room: i64,
     pub bss: i64,
     pub zeropage: i64,
     pub far: i64,
     pub texts: Option<i64>,
     pub texts_cap: Option<i64>,
+}
+
+/// {segment: area} from the `SEGMENTS` of an `ld65` `.cfg`.
+fn loads(cfg: &str) -> HashMap<String, String> {
+    cfg.lines()
+        .filter_map(|line| {
+            let (name, rest) = line.trim_start().split_once(':')?;
+            let area = rest.trim_start().strip_prefix("load = ")?;
+            let end = area.find([',', ' ', ';'])?;
+            Some((name.to_string(), area[..end].to_string()))
+        })
+        .collect()
 }
 
 /// {area: size} from the `MEMORY` of an `ld65` `.cfg`.
@@ -145,6 +165,7 @@ impl Measure {
             "bank_far2": self.bank_far2,
             "bank_far3": self.bank_far3,
             "bank_far4": self.bank_far4,
+            "loose_room": self.loose_room,
             "bss": self.bss,
             "far": self.far,
             "zeropage": self.zeropage,
@@ -168,8 +189,9 @@ pub fn measure(sfc: &Path, runtime: &Path) -> Result<Measure, String> {
     let cfg =
         std::fs::read_to_string(&cfg_path).map_err(|e| format!("{}: {e}", cfg_path.display()))?;
     let areas = areas(&cfg);
-    let used: HashMap<String, i64> = dbg::records(&dbg_text, "seg")
-        .into_iter()
+    let segments = dbg::records(&dbg_text, "seg");
+    let used: HashMap<String, i64> = segments
+        .iter()
         .filter_map(|s| Some((s.get("name")?.clone(), number(s.get("size")?)?)))
         .collect();
     let used_of = |name: &str| used.get(name).copied().unwrap_or(0);
@@ -193,6 +215,26 @@ pub fn measure(sfc: &Path, runtime: &Path) -> Result<Measure, String> {
             .copied()
             .ok_or_else(|| format!("{}: has no {name} area", cfg_path.display()))
     };
+    // What a code bank several segments share has left: from the end of the
+    // last one, so that what an alignment skipped counts as used.
+    let loads = loads(&cfg);
+    let left = |name: &str, slot: &banks::Slot| -> Result<i64, String> {
+        let end = segments
+            .iter()
+            .filter(|s| s.get("name").and_then(|n| loads.get(n)).map(String::as_str) == Some(name))
+            .filter_map(|s| Some(number(s.get("start")?)? + number(s.get("size")?)?))
+            .max()
+            .unwrap_or(0);
+        let start = slot.address() as i64;
+        Ok(start + area(name)? - end.max(start))
+    };
+    let bank_far2 = left(&segment_of(banks::FAR2.bank), &banks::FAR2)?;
+    let bank_far3 = left(&segment_of(banks::FAR3.bank), &banks::FAR3)?;
+    let bank_far4 = left(banks::FAR4_AREA, &banks::FAR4)?;
+    let upper_half = data
+        .iter()
+        .find(|s| s.bank == banks::FAR4.bank && !used_slot(s))
+        .map_or(0, |s| banks::room(s) as i64);
     let symbols = dbg::symbols(&dbg_text);
     Ok(Measure {
         banks: data.len(),
@@ -208,9 +250,10 @@ pub fn measure(sfc: &Path, runtime: &Path) -> Result<Measure, String> {
         largest_gap: gaps.iter().copied().max().unwrap_or(0),
         bank0: area("ROM")? - used_of("CODE") - used_of("TABLES"),
         bank1: far_padding(&dbg_text, &runtime.join("header.s"))?,
-        bank_far2: area(&segment_of(banks::FAR2.bank))? - used_of("FAR2"),
-        bank_far3: area(&segment_of(banks::FAR3.bank))? - used_of("FAR3"),
-        bank_far4: area(banks::FAR4_AREA)? - used_of("FAR4"),
+        bank_far2,
+        bank_far3,
+        bank_far4,
+        loose_room: bank_far2.max(bank_far3).max(bank_far4 + upper_half),
         bss: area("RAM")? - used_of("BSS"),
         zeropage: area("ZP")? - used_of("ZEROPAGE"),
         far: area("FARRAM")? - used_of("FARBSS") - used_of("SWITCHES"),
@@ -222,10 +265,15 @@ pub fn measure(sfc: &Path, runtime: &Path) -> Result<Measure, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::loose::Placement;
 
     #[test]
     fn the_areas_come_from_the_memory_map() {
-        let areas = areas(&banks::cfg());
+        let cfg = banks::cfg(&Placement::default());
+        assert_eq!(loads(&cfg)["FAR2"], "BANKC0");
+        assert_eq!(loads(&cfg)["FAR4"], banks::FAR4_AREA);
+        assert_eq!(loads(&cfg)["TABLES"], "ROM");
+        let areas = areas(&cfg);
         assert_eq!(areas["ROM"], 0x7FC0);
         assert_eq!(areas["RAM"], 0x1F00 - banks::STACK as i64);
         assert_eq!(areas["FARRAM"], banks::FAR_POOL_SIZE as i64);

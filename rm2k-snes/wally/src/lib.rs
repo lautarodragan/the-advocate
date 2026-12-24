@@ -38,6 +38,7 @@ pub mod sheets;
 pub mod sprites;
 pub mod stage;
 pub mod substitutions;
+pub mod text_over;
 pub mod tiled;
 
 pub use fail::{Bad, Result};

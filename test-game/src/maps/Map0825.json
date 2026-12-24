@@ -57,6 +57,34 @@
       ]
     },
     {
+      "id": 4,
+      "name": "Bidder",
+      "x": 4,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "MessageOptions", "parameters": [1, 2, 0, 0]},
+            {"code": "ShowMessage", "string": "Which one do you want?"},
+            {"code": "ShowChoice", "string": "The mural/The easel/The frame", "parameters": [3]},
+            {"code": "ShowChoiceOption", "string": "The mural", "parameters": [0]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "The easel", "parameters": [1]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceOption", "string": "The frame", "parameters": [2]},
+            {"code": "END", "indent": 1},
+            {"code": "ShowChoiceEnd"},
+            {"code": "MessageOptions", "parameters": [0, 2, 1, 0]}
+          ]
+        }
+      ]
+    },
+    {
       "id": 3,
       "name": "Stagehand",
       "x": 0,

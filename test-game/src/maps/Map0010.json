@@ -74,6 +74,33 @@
           ]
         }
       ]
+    },
+    {
+      "id": 3,
+      "name": "Usherette",
+      "x": 1,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {"switch_a": false, "switch_b": false, "variable": true, "item": false, "actor": false, "timer": false},
+            "variable_id": 2210,
+            "variable_value": 13
+          },
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ShowPicture", "parameters": [10, 0, 100, 72, 0, 60, 0, 0, 100, 100, 100, 100, 0, 0], "string": "Sunrise"},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "ShowMessage", "string": "Over the picture."},
+            {"code": "ErasePicture", "parameters": [10]},
+            {"code": "ControlVars", "parameters": [0, 2210, 2210, 0, 0, 14, 0]},
+            {"code": "Teleport", "parameters": [68, 10, 10, 0]}
+          ]
+        }
+      ]
     }
   ]
 }

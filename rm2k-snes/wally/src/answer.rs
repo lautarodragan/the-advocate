@@ -96,6 +96,10 @@ pub struct Map {
     /// written when one did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pictures_over_map: Option<usize>,
+    /// Which of `picture_turns` went in, the map's pictures taking turns in
+    /// the bank: see [`crate::map::MapRequest`]. Only written when one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures_in_turns: Option<usize>,
     /// The groups of still events drawn into the background: see
     /// [`crate::group`]. Only written when there are some.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -318,6 +322,16 @@ pub struct Animation {
     pub count: usize,
     pub base: usize,
     pub palette: usize,
+    /// How many of the palette's entries are the animations': its last
+    /// ones. All fifteen of a palette of its own; what the timer's digits,
+    /// the drops and the grains leave of one no character is drawn with,
+    /// where the characters took the rest. See `map_animation`.
+    #[serde(default = "whole_palette")]
+    pub colors: usize,
+}
+
+fn whole_palette() -> usize {
+    crate::sprites::character::OBJ_COLORS
 }
 
 /// The cache of slots, as [`crate::map::CacheObjects`], with the still ones
@@ -353,6 +367,12 @@ pub struct Layers {
     pub panorama_dropped: Vec<(String, String)>,
     pub panorama_unseen: bool,
     pub panorama_above_lost: usize,
+    /// For each of the request's `panorama.texts`, in their order, the
+    /// positions its window takes with the panorama behind its letters in
+    /// BG2, a bit each: [`crate::text_over::places`]. Left out when none
+    /// does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub texts_over: Vec<u8>,
     pub pictures_in_front: Option<InFront>,
     /// Of the request's `still_pictures`, in their order, which are the map's
     /// own pixels: see [`crate::map_pictures::alike`]. Left out without any.

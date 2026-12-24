@@ -20,6 +20,7 @@ use crate::settings::Settings;
 use crate::stage;
 use crate::stages::{self, WALLY_MAP};
 use crate::threads;
+use crate::together::Together;
 use rm2k_project::outln;
 use rm2k_snes_events::answer::{Landed, OwnRoute, Page, Scan};
 use rm2k_snes_events::codes::{FLASH_SPRITE, MOVE_EVENT, TILE_SUBSTITUTION};
@@ -274,6 +275,17 @@ pub struct Cartridge<'a> {
     /// The panoramas the pages that jump to each map ask for there: see
     /// [`crate::landed`].
     pub landed: BTreeMap<i32, Vec<wally::request::LandedPanorama>>,
+    /// The maps that can show a box with no background over what they draw,
+    /// and the boxes of those with a panorama: see
+    /// [`crate::bare_messages`].
+    pub texts: BTreeSet<i32>,
+    pub bare: BTreeMap<i32, Vec<crate::bare_messages::Bare>>,
+    /// Whether the window of one carries what BG2 shows beside its letters:
+    /// `Text::of` in rm2k-snes-mapdata's `layer_text.rs`.
+    pub beside_the_letters: bool,
+    /// The pages that jump to each map, for what they show there: see
+    /// [`crate::together`].
+    pub visitors: crate::together::Visitors<'a>,
 }
 
 impl Cartridge<'_> {
@@ -319,6 +331,13 @@ pub struct Prepared {
     /// map loses nothing for them. See [`pictures::over_map`].
     /// With `pictures_tries`, two: with those too, and without them.
     pub pictures_over_map: Vec<Option<ForMap>>,
+    /// The map's pictures taking turns in the bank, and its own alone so,
+    /// when that saves something: what goes in if all at once do not. See
+    /// [`pictures::in_turns`].
+    pub pictures_turns: Vec<Option<ForMap>>,
+    /// What the project leaves out of the map, as its loss says it: see
+    /// `left_out_pictures` in [`Game`].
+    pub pictures_left_out: Option<String>,
     /// The small pictures the map shows over a black screen, as big ones:
     /// what goes in the background layer if the sprites have no room for the
     /// map's pictures. See [`pictures::over_black`].
@@ -326,6 +345,11 @@ pub struct Prepared {
     /// What the build says of the big ones shown outside the screen, if
     /// some are: see [`pictures::lost_outside`].
     pub big_outside: Option<String>,
+    /// The boxes with no background Wally was asked about, in its order:
+    /// see [`crate::bare_messages`].
+    pub bare: Vec<crate::bare_messages::Bare>,
+    /// Whether the map can show one: [`Cartridge::texts`].
+    pub texts: bool,
     /// The map's veil, if it has one: see [`pictures::veil_for_map`].
     pub veil: Option<pictures::Veil>,
     /// Whether the map has a panorama of its own: then Wally draws the
@@ -540,10 +564,44 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // The map's own come first, and then those only the copies of the
     // common events show, if the map carries them: the scan says how many
     // are its own. See [`crate::common_pages`].
+    // And the ones of the pages that jump to the map, which it shows too: see
+    // `Pictures::land` in the event compiler.
     let mut own_keys: Option<Vec<pictures::Key>> = scanned
         .pictures_own
         .filter(|&n| n < keys.len())
         .map(|n| keys[..n].to_vec());
+    // And the ones its pages show only on another map, which are judged with
+    // the rest, since a big one is the cartridge's, and are not cut for this
+    // one's sprite bank.
+    let away = pictures::keys(&scanned.pictures_away);
+    keys.extend(away.iter().cloned());
+    // The ones the project leaves out of the map: see `left_out_pictures` in
+    // [`Game`].
+    let pictures_left_out = game.left_out_pictures.get(&map_id).map(|names| {
+        let theirs = |k: &pictures::Key| names.contains(&k.name.to_lowercase());
+        let gone: BTreeSet<String> = keys
+            .iter()
+            .filter(|k| theirs(k))
+            .map(|k| k.name.clone())
+            .collect();
+        keys.retain(|k| !theirs(k));
+        if let Some(own) = own_keys.as_mut() {
+            own.retain(|k| !theirs(k));
+        }
+        for name in names {
+            if !gone.iter().any(|n| n.to_lowercase() == *name) {
+                outln!(
+                    "  map {map_id}: WARNING, `[graphics] left_out_pictures` names {name:?}, which \
+                     it does not show"
+                );
+            }
+        }
+        let gone: Vec<String> = gone.into_iter().collect();
+        format!(
+            "  map {map_id}: the pictures {} aren't drawn here: the project leaves them out",
+            crate::text::quoted(&gone.join(", "))
+        )
+    });
     // The ones that are part of a map are drawn into it, and their commands
     // are accepted without being done; but a drawing's part, which is
     // shown —see [`crate::map_pictures::Parts`]—: its name can be drawn in
@@ -695,6 +753,12 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
                 )
             },
         );
+    let shown_here = |k: &pictures::Key| !away.iter().any(|a| a.key == k.key);
+    let every = keys;
+    let keys: Vec<pictures::Key> = every.iter().filter(|k| shown_here(k)).cloned().collect();
+    for tried in &mut tries {
+        tried.retain(shown_here);
+    }
     let pictures = pictures::for_map(
         &game.game_dir,
         &keys,
@@ -704,25 +768,6 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         &game.cropped,
         bands.as_ref(),
     )?;
-    // And its place titles alone, when it has some beside other pictures:
-    // what goes in if all of them do not fit. See `picture_title` in Wally.
-    let pictures_title = match (&pictures, &own_keys) {
-        (Some(all), None) => pictures::bands_alone(
-            &game.game_dir,
-            &keys,
-            tinted,
-            translucent,
-            &whose,
-            &game.cropped,
-            bands.as_ref(),
-            all,
-        )?,
-        _ => None,
-    };
-    let pictures_lend = match &pictures {
-        Some(all) if all.images.iter().all(|i| i.band.is_some()) => Some(all.clone()),
-        _ => pictures_title.clone(),
-    };
     let cut = |keys: &Vec<pictures::Key>| {
         pictures::for_map(
             &game.game_dir,
@@ -734,7 +779,36 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             bands.as_ref(),
         )
     };
-    let pictures_own = own_keys.as_ref().map(cut).transpose()?;
+    // If those are big, or missing, there is nothing to choose.
+    let pictures_own = (own_keys.as_ref())
+        .filter(|_| pictures.is_some())
+        .map(cut)
+        .transpose()?;
+    // And its place titles alone, when it has some beside other pictures:
+    // what goes in if all of them do not fit. See `picture_title` in Wally.
+    // The map's own ones, if the common events' or an arriving page's go with
+    // them: those go in only if they all do.
+    let (alone, alone_keys) = match (&pictures_own, &own_keys) {
+        (Some(own), Some(keys)) => (own, keys),
+        _ => (&pictures, &keys),
+    };
+    let pictures_title = match alone {
+        Some(all) => pictures::bands_alone(
+            &game.game_dir,
+            alone_keys,
+            tinted,
+            translucent,
+            &whose,
+            &game.cropped,
+            bands.as_ref(),
+            all,
+        )?,
+        _ => None,
+    };
+    let pictures_lend = match alone {
+        Some(all) if all.images.iter().all(|i| i.band.is_some()) => Some(all.clone()),
+        _ => pictures_title.clone(),
+    };
     let pictures_tries: Vec<Option<ForMap>> = tries.iter().map(cut).collect::<Result<_>>()?;
     let singles = c
         .maps_per_character
@@ -754,12 +828,12 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // Over 100 %, a big one only over black: see
     // [`pictures::big_anywhere`].
     let black = pictures::over_black(&map);
-    let anywhere: Vec<pictures::Key> = keys
+    let anywhere: Vec<pictures::Key> = every
         .iter()
         .filter(|k| pictures::big_anywhere(k) || pictures::shown_in(k, &black))
         .cloned()
         .collect();
-    let big_pictures = pictures::big_for_map(
+    let mut big_pictures = pictures::big_for_map(
         &game.game_dir,
         &anywhere,
         zooms,
@@ -779,7 +853,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         Vec::new()
     } else {
         let already: Vec<&pictures::Key> = big_pictures.iter().map(|b| &b.key).collect();
-        let small: Vec<pictures::Key> = keys
+        let small: Vec<pictures::Key> = every
             .iter()
             .filter(|k| pictures::shown_in(k, &black) && !already.contains(k))
             .cloned()
@@ -798,6 +872,11 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             &BTreeSet::new(),
         )?
     };
+    // Those of them it shows on another map do not wait for what this one's
+    // sprites have room for.
+    let (big_over_black, theirs): (Vec<_>, Vec<_>) =
+        (big_over_black.into_iter()).partition(|b| shown_here(&b.key));
+    big_pictures.extend(theirs);
     let big_outside =
         pictures::lost_outside(&big_pictures, &scanned.slides, &format!("map {map_id}"));
     // And the ones that would hide the map and could go over it, with the
@@ -837,6 +916,53 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             )?);
         }
     }
+    // And its pictures taking turns in the bank, the ones never up together:
+    // see [`pictures::in_turns`]. Not if one can be up with a big one, which
+    // stops the uploads while it is up —`vram_drain` does not run under it—,
+    // nor if all of them can go over black in the background layer, where
+    // each is whole. Without the ones the still pictures' rule leaves to
+    // the objects, which are tried on their own.
+    let shown = |k: &pictures::Key| (k.number, k.name.to_lowercase());
+    let here_big = || big_pictures.iter().filter(|b| shown_here(&b.key));
+    let under_a_big = |all: &ForMap, together: &Together| {
+        (all.table.iter())
+            .any(|p| (here_big()).any(|b| together.are(&shown(&p.key), &shown(&b.key))))
+    };
+    let turns = |all: &Option<ForMap>, keys: &[pictures::Key], together: &Together| match all {
+        Some(all) if under_a_big(all, together) => Ok(None),
+        Some(all) => pictures::in_turns(
+            &game.game_dir,
+            keys,
+            tinted,
+            translucent,
+            &whose,
+            &game.cropped,
+            all,
+            together,
+        ),
+        None => Ok(None),
+    };
+    let over_black_all = |f: &ForMap| {
+        (f.table.iter()).all(|p| big_over_black.iter().any(|b| b.key.key == p.key.key))
+    };
+    let mut pictures_turns = Vec::new();
+    if pictures
+        .as_ref()
+        .is_some_and(|f| f.images.len() > 1 && !over_black_all(f))
+    {
+        let cases: Vec<&[Command]> = (c.cases.iter())
+            .filter(|(m, _)| *m == map_id)
+            .map(|(_, cmds)| cmds.as_slice())
+            .collect();
+        let together = crate::together::of_map(&map, &game.db.common_events, &cases, &c.visitors);
+        pictures_turns.push(turns(&pictures, &keys, &together)?);
+        if let (Some(own), Some(all)) = (&own_keys, &pictures_own) {
+            pictures_turns.push(turns(all, own, &together)?);
+        }
+        if pictures_turns.iter().all(Option::is_none) {
+            pictures_turns.clear();
+        }
+    }
     let animations = animations::shown_by(map.all_commands(), &case_commands);
     // What is left can stop the conversion too, but only after the
     // animations were asked for, as it did when this was one function: see
@@ -869,7 +995,16 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         // into the background, for those drawn past their cells, without the
         // lowering if the project does not ask for it; and the pieces painted,
         // for what goes in front of the hero.
-        let reach = game.unreachable_above_below || game.posed.on(map_id) || painting;
+        // And for the boxes whose letters its panorama may be behind.
+        let texts: Vec<wally::request::TextBox> = c
+            .bare
+            .get(&map_id)
+            .into_iter()
+            .flatten()
+            .map(|b| b.asked(c.beside_the_letters))
+            .collect();
+        let reach =
+            game.unreachable_above_below || game.posed.on(map_id) || painting || !texts.is_empty();
         let without_layer = || {
             vram::LAYOUTS
                 .iter()
@@ -1088,6 +1223,7 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
                 },
                 panorama_dither: game.panorama_dither,
                 landed: c.landed.get(&map_id).cloned().unwrap_or_default(),
+                texts,
             }),
             // Where the background starts: after the backdrop and the window.
             window_colors: c.window_colors as usize,
@@ -1104,6 +1240,9 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             picture_title: pictures_title.as_ref().map(ForMap::asked),
             picture_over_map: (pictures_over_map.iter().flatten())
                 .map(ForMap::asked)
+                .collect(),
+            picture_turns: (pictures_turns.iter())
+                .map(|f| f.as_ref().map(ForMap::asked))
                 .collect(),
             chipsets: BTreeMap::new(),
             // Only a map with pictures can take the palettes from them.
@@ -1130,8 +1269,12 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             pictures_lend,
             big_pictures,
             pictures_over_map,
+            pictures_turns,
+            pictures_left_out,
             big_over_black,
             big_outside,
+            bare: c.bare.get(&map_id).cloned().unwrap_or_default(),
+            texts: c.texts.contains(&map_id),
             veil,
             own_panorama,
             panorama_landed: swapped_on_arrival,
@@ -1475,6 +1618,12 @@ pub struct MapInfo {
     /// What Wally's notes said the map lost: `(kind, text, events)`, for
     /// the cartridge's degradations.
     pub losses: Vec<(String, String, Vec<i64>)>,
+    /// The positions of the window where a message without its background
+    /// takes it on this map, a bit each: `boxed_texts` in
+    /// rm2k-snes-mapdata.
+    pub boxed: u8,
+    /// Whether it can show one at all: [`Cartridge::texts`].
+    pub texts: bool,
     /// The ChipSets its pages swap in, each converted over its grid: see
     /// [`crate::variants`]. Empty for a map that swaps none.
     pub variants: Vec<crate::variants::Variant>,
@@ -1613,6 +1762,10 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         layers,
     } = wally_answer(&written)?;
     let mut losses = Vec::new();
+    if let Some(line) = &p.pictures_left_out {
+        outln!("{line}");
+        losses.push(("pictures-not-drawn".to_string(), line.clone(), Vec::new()));
+    }
     for note in &answer.notes {
         let text = note.text.as_str();
         if let Some(loss) = &note.loss {
@@ -1716,6 +1869,10 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
             let over = answer.pictures_over_map.map(|k| &p.pictures_over_map[k]);
             over.unwrap_or(&None)
         }
+        _ if answer.pictures_in_turns.is_some() => {
+            let turned = answer.pictures_in_turns.map(|k| &p.pictures_turns[k]);
+            turned.unwrap_or(&None)
+        }
         _ if answer.pictures_tried.is_some() => {
             let tried = answer.pictures_tried.and_then(|k| p.pictures_tries.get(k));
             tried.unwrap_or(&None)
@@ -1749,6 +1906,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
                     }
                 }
             }
+            pictures::turns_from(&mut images, &f.turn_places, s.image.0 as i64);
             if s.image_narrow {
                 pictures::narrow(&mut images);
             }
@@ -1968,7 +2126,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
                 .filter(|n| !titles.contains(n))
                 .collect();
             losses.retain(|(kind, text, _)| {
-                kind != "pictures-not-drawn" || text.contains("the common events' pictures")
+                kind != "pictures-not-drawn" || text.contains(wally::map::THEIRS)
             });
             if !rest.is_empty() {
                 let line = format!(
@@ -2007,7 +2165,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         );
         if lost.is_subset(&rescued) {
             losses.retain(|(kind, text, _)| {
-                kind != "pictures-not-drawn" || text.contains("the common events' pictures")
+                kind != "pictures-not-drawn" || text.contains(wally::map::THEIRS)
             });
         }
         big_pictures.extend(p.big_over_black);
@@ -2139,6 +2297,62 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         for why in &layers.panorama_tried {
             outln!("    not {why}");
         }
+    }
+    // The boxes without a background whose letters the panorama is behind,
+    // in the same layer, which go with the window's: `boxed_texts` in
+    // rm2k-snes-mapdata. taro's, on 2026-12-24: better a box than letters
+    // on black.
+    let mut boxed = 0;
+    let mut elsewhere: (BTreeSet<i32>, BTreeSet<String>) = Default::default();
+    let mut own: BTreeMap<String, (Option<i64>, BTreeSet<usize>)> = BTreeMap::new();
+    for (bare, &at) in p.bare.iter().zip(&layers.texts_over) {
+        if at == 0 {
+            continue;
+        }
+        boxed |= at;
+        if bare.elsewhere() {
+            match (bare.page, bare.common) {
+                (None, Some(id)) => elsewhere.0.insert(id),
+                _ => elsewhere.1.insert(bare.place(map_id)),
+            };
+            continue;
+        }
+        let event = bare.page.filter(|_| bare.from == map_id);
+        let entry = own.entry(bare.place(map_id)).or_default();
+        entry.0 = event.map(|(event, _)| i64::from(event));
+        entry.1.insert(bare.line);
+    }
+    for (place, (event, at)) in own {
+        let at: Vec<String> = at.iter().map(usize::to_string).collect();
+        let line = format!(
+            "  WARNING, map {map_id}: messages without their background go in a box with it, since \
+             the panorama is behind their letters: {place}, line {}",
+            at.join(", ")
+        );
+        outln!("{line}");
+        losses.push((
+            "message-in-a-box".to_string(),
+            line,
+            event.into_iter().collect(),
+        ));
+    }
+    // Most of these are never there: what a page leaves is followed from map
+    // to map, and nobody can say which way the hero goes, nor where a common
+    // event that starts on its own does.
+    let (commons, pages) = elsewhere;
+    if !commons.is_empty() {
+        let all: Vec<String> = commons.iter().map(i32::to_string).collect();
+        outln!(
+            "  map {map_id}: and so would one of common event {}, which may show it here",
+            all.join(", ")
+        );
+    }
+    if !pages.is_empty() {
+        outln!(
+            "  map {map_id}: and so would the messages of {} page(s), if one before left the \
+             window without its background",
+            pages.len()
+        );
     }
     // What the map's pictures put in front of the hero: see
     // `map_pictures` in Wally.
@@ -2443,6 +2657,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         shared,
         copies_draw: pictures.is_some()
             && !answer.pictures_own
+            && answer.pictures_in_turns.is_none_or(|k| k == 0)
             && answer.pictures_tried.is_none_or(|k| k == 0),
         pictures,
         pictures_lent,
@@ -2464,6 +2679,8 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         passability: p.passability,
         map: p.map,
         losses,
+        boxed,
+        texts: p.texts,
         variants: Vec::new(),
         events_drawn: crate::variants::map_events(&answer),
     })

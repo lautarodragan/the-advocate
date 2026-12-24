@@ -31,6 +31,8 @@ pub const VAR_SLOT_MAX: u32 = 0x1FFF;
 pub const ANIM_ENTRY_BYTES: u32 = 8;
 pub const ANIM_SOUND: u32 = 0;
 pub const ANIM_SCREEN_FLASH: u32 = 1;
+/// And its last one: the animation is over.
+pub const ANIM_OVER: u32 = 3;
 /// `KeyInputProc`'s flags, in `OP_KEY`'s flags byte, after the slot.
 pub const KEY_WAIT: u32 = 0x01;
 pub const KEY_DIRS: u32 = 0x02;

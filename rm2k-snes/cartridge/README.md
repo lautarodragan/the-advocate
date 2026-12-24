@@ -7,8 +7,8 @@ is the command over it.
 * **The cartridges** (`cartridges.rs`): which ones the project declares,
   whether each is up to date, and building them —the converter, the
   assembling and the MSU-1 tracks for each—.
-* **The assembling** (`assemble.rs`, `banks.rs`): the bank packing, `ca65` +
-  `ld65`, the header checksum and the symbols.
+* **The assembling** (`assemble.rs`, `banks.rs`, `loose.rs`): the bank packing,
+  the bank of the loose code, `ca65` + `ld65`, the header checksum and the symbols.
 * **The space** (`space.rs`): how much is left in each bank and each RAM
   area.
 
@@ -81,6 +81,13 @@ banks `$00` and `$01`, writes the header checksum and a table of `name value`
 lines, the symbols. Why the map is the way it is, in the docs of
 `src/banks.rs`.
 
+**The loose code** (`loose.rs`). Between `ca65` and `ld65`, each segment
+called `LOOSE_<something>` gets a bank: the build reads its size from the
+object and puts it in what `$C0`, `$C1` or `$FF` have left, and where they do
+not fit the code takes the whole of `$FF`, whose upper half is data
+otherwise. If the data was in it, the packing and `ca65` run again without
+it.
+
 `sources` gives the `.s` files a main file includes, in the order `ca65`
 reads them, and `memory_map` the map's numbers: both go into
 `build/advocate.json`.
@@ -89,7 +96,7 @@ reads them, and `memory_map` the map's numbers: both go into
 
 It reads what the build left —the debug file and the memory map— and relinks
 nothing: data banks used and free —whole banks of 64 KB, fast and slow, and
-halves—, the gaps inside the used ones, what is left in the code banks —0, 1, `$C0`, `$C1` and `$FF`—,
+halves—, the gaps inside the used ones, what is left in the code banks —0, 1, `$C0`, `$C1` and `$FF`— and how long a loose segment still goes in,
 in the BSS and the zero page, and in the text block. **The number that
 matters is how many whole banks are free**, not a percentage. It is measured
 when a cartridge is built, into `space.json` beside its ROM.

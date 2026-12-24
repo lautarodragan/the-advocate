@@ -616,8 +616,7 @@ to = [601, 10, 9, 3]
 [[guide.map]]
 label = "Barracks"
 to = [610, 10, 7, 1]
-# A row of Bells above, a case each: not the tester's, whose pages all go in the
-# meadow's bytecode, which has to fit in the console's WRAM.
+# A row of Bells above, a case each.
 [[guide.map]]
 label = "Reception"
 to = [611, 10, 7, 3]
@@ -719,6 +718,24 @@ to = [850, 3, 2, 3]
 [[guide.map]]
 label = "Infirmary"
 to = [870, 9, 9, 2]
+# In front of the painter, whose words go over the painting, and of the
+# ferryman, whose words go over the pier, the sky and the dark.
+# `tests/test_letters_over_a_panorama.py`.
+[[guide.map]]
+label = "Canvas"
+to = [880, 14, 12, 1]
+[[guide.map]]
+label = "Pier"
+to = [881, 10, 7, 1]
+# Three slides that take turns in the same tiles of the sprite bank, and a
+# field for a picture a page of the meadow's shows after jumping there:
+# `tests/test_picture_turns.py`.
+[[guide.map]]
+label = "Slides"
+to = [890, 10, 10, 3]
+[[guide.map]]
+label = "Side show"
+to = [891, 10, 10, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -743,7 +760,9 @@ cases = ["close-on-its-own", "colours", "coloured-names",
          "backslash-in-text-blank", "choice-with-variable",
          "choice-with-variable-written", "boxes-in-a-row",
          "small-over-big", "small-over-big-768",
-         "small-over-big-after", "message-over-a-picture",
+         "small-over-big-after", "number-changes-hands",
+         "big-picture-through-a-battle", "box-over-a-big-picture",
+         "message-over-a-picture",
          "pieces-over-a-picture", "face-over-a-big-picture-top",
          "face-over-a-big-picture-bottom"]
 
@@ -850,7 +869,8 @@ cases = ["lock-hero", "lock-hero-route", "lock-hero-talks", "tram-fixed",
 label = "Pictures"
 cases = ["picture-two", "picture-hue", "picture-variable", "picture-map",
          "picture-battle", "picture-menu", "postcard", "picture-band",
-         "picture-lent", "snapshot", "tag"]
+         "picture-lent", "snapshot", "tag", "picture-turns",
+         "picture-after-a-jump"]
 
 # On the greenhouse, map 80: a picture that grows, shown at the size it is
 # seen best at, and one at 300 %.
@@ -893,7 +913,9 @@ cases = ["place-fall", "place-there-and-return", "place-absent",
 label = "Commands"
 cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
          "animation", "animation-drawing", "animation-event", "animation-menu",
-         "animation-spot", "animation-global",
+         "animation-spot", "animation-global", "animation-box",
+         "animation-global-walk", "animation-global-screen",
+         "animation-over-flash", "animation-typed", "animation-big", "animation-second-table",
          "tint-black", "tint-grey", "tint-bright", "lightning", "lightning-long",
          "pan",
          "pan-zero", "pan-rain", "shake", "shake-strong", "shake-edge", "shake-rain",
