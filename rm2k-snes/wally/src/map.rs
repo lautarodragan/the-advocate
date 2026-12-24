@@ -31,8 +31,8 @@ use crate::sprites::character::{
 };
 use crate::sprites::extras::{
     lend_pictures, look_colors, look_with_room, map_animation, picture_of_image, rain_drops,
-    sand_grains, spare_squares, tile_looks, timer_digits, timer_looks, timer_mask, Image, Lent,
-    TimerLook, BLOCK_ROW, RAIN_COLORS, RAIN_TILES, TIMER_GLYPHS,
+    sand_grains, spare_columns, spare_squares, tile_looks, timer_digits, timer_looks, timer_mask,
+    Image, Lent, TimerLook, BLOCK_ROW, RAIN_COLORS, RAIN_TILES, TIMER_GLYPHS,
 };
 use crate::sprites::npc::{
     map_poses, map_poses_walking, pin_walkers, pose_facings, Graphic, Npc, NPC_MAX,
@@ -5845,12 +5845,12 @@ fn extras(
     if let Some((at, ..)) = sand.filter(|s| s.0 != 0) {
         strips.push((at, 2));
     }
-    let spare = if image_narrow {
-        Vec::new()
+    let (spare, columns) = if image_narrow {
+        (Vec::new(), Vec::new())
     } else {
-        spare_squares(blocks, &strips)
+        (spare_squares(blocks, &strips), spare_columns(&strips))
     };
-    let tiled_at = tile_looks(&mut tiles, looks, &spare);
+    let tiled_at = tile_looks(&mut tiles, looks, &spare, &columns);
     Ok(Extras {
         tiles,
         palettes,
