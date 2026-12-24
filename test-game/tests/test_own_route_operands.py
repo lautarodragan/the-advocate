@@ -20,6 +20,13 @@ The quick-change, map 860, in the order of its events:
   not: see `test_route_transparency.py`.
 * The three *looks* stand still with each graphic, and are what the other two
   are compared with, pixel by pixel.
+
+And the flowerbed, map 861: eighteen flowers that change graphic on their cell,
+over and over, each at one of three paces —in step, so many would be held
+still: `route::out_of_step`—, where the console walks twelve routes at once. The
+first fourteen are out of sight of the hero, and hold the slots when the map loads.
+A route like that can start over, so its slot is lent: the four in sight get
+theirs, and a `MoveEvent` finds one.
 """
 
 from arrival import guided
@@ -31,6 +38,9 @@ QUICK, UNSEEN, FIRST, SECOND, DRESSED = range(5)
 # Where the two that change are, and a cell of bare ground.
 QUICK_AT, UNSEEN_AT, BARE = (5, 6), (8, 6), (10, 6)
 FADER_AT = (8, 10)
+FLOWERBED = 861
+IN_SIGHT = [(30, 4), (32, 4), (34, 4), (36, 4)]
+GARDENER, GARDENER_AT = 18, (31, 8)
 
 
 def arrive(core):
@@ -109,3 +119,33 @@ def test_an_own_route_fades_its_event_out_and_in(core):
         seen.append(names.get(cell(sess, image, *FADER_AT), "something else"))
     laps = [what for what, _ in runs(seen)]
     assert len(laps) >= 4 and set(laps) == {"seen", "gone"}, laps
+
+
+def test_the_flowers_in_sight_open_and_close(core):
+    """Without lending, the twelve slots are the first twelve flowers' for the
+    whole visit, and the ones on the screen stand still."""
+    sess = guided(core, "Flowerbed", FLOWERBED, seen=True)
+    sess.run(60)
+    looks = {at: set() for at in IN_SIGHT}
+    for _ in range(120):
+        sess.run(1)
+        image = sess.image().convert("RGB")
+        for at in IN_SIGHT:
+            looks[at].add(cell(sess, image, *at))
+    # Two, and one more for a frame when many change at once: the pose waits
+    # its turn to go up, and its colours do not.
+    still = [at for at, seen in looks.items() if len(seen) < 2]
+    assert not still, "%s stand still" % still
+
+
+def test_a_forced_route_takes_a_flower_s_slot(core):
+    """The bell sends the gardener two cells down."""
+    sess = guided(core, "Flowerbed", FLOWERBED)
+    sess.run(60)
+    assert sess.event(GARDENER) == GARDENER_AT
+    # Once: the page is over on its frame, and each A would send the gardener.
+    sess.walk_until_blocked("up")
+    sess.press("a")
+    sess.run(60)
+    x, y = GARDENER_AT
+    assert sess.event(GARDENER) == (x, y + 2), "the MoveEvent was lost"

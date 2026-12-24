@@ -719,6 +719,10 @@ to = [850, 3, 2, 3]
 [[guide.map]]
 label = "Quick-change"
 to = [860, 10, 9, 1]
+# At the end of the flowerbed with four of its flowers, below the bell.
+[[guide.map]]
+label = "Flowerbed"
+to = [861, 34, 9, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

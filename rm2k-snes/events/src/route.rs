@@ -483,8 +483,7 @@ pub fn own(
         // Only on the one that spins.
         spin,
         pattern: spin.then_some(page.character_pattern),
-        // The same for the one that walks by a type.
-        by_type,
+        lends: by_type || (page.route_repeat && !spin && lends(&page.route)),
         // Its event's pages are what says it: see [`families`].
         family: 0,
     })
@@ -550,6 +549,29 @@ pub const POSES_STEPS: u16 = 1 << 12;
 /// writes them.
 const WALKS_UP_AND_DOWN: i32 = ROUTE_BY_TYPE + 2;
 const WALKS_ACROSS: i32 = ROUTE_BY_TYPE + 3;
+
+/// Whether an event that repeats this route can lose its slot and start it
+/// over in another: nobody misses more than the turns it did not take. It
+/// stays on its cell, turning and changing graphic —a lamp, a flower, a
+/// dancer—, and does nothing the rest of the game hears of: no switch, no
+/// sound. Nor a step of transparency, which is counted from the one before.
+///
+/// The console has twelve slots, and a route of the page's own keeps its own
+/// for good: one that walks would go on from another cell. The Way's roads
+/// have up to thirty-nine flowers that open and close with a 34, which without
+/// this would leave none for a scene's `MoveEvent`. See `walk_may_take` in the
+/// runtime's `walk_by_type.s`, which has lent the ones of the walkers by a type
+/// since 2026-12-05.
+pub fn lends(route: &[i32]) -> bool {
+    let stands = |&command: &i32| {
+        (ROUTE_FACE_UP..=ROUTE_WAIT).contains(&command)
+            || (ROUTE_LOCK_DIR..=ROUTE_FREQ_DOWN).contains(&command)
+            || command == ROUTE_CHANGE_GRAPHIC
+    };
+    // One of a single command is what the console takes for a walker by a type,
+    // and it does nothing worth a slot.
+    route.len() > 1 && route.iter().all(stands)
+}
 
 /// Whether what a route's command carries is a sound that plays nothing.
 pub fn silent(extras: &[Extra]) -> bool {
@@ -758,7 +780,7 @@ mod tests {
         assert_eq!(r.commands, [ROUTE_BY_TYPE + 3]);
         assert!(r.repeats);
         assert_eq!(r.frequency, 8);
-        assert!(r.by_type);
+        assert!(r.lends);
         assert!(!r.spin);
         for move_type in MOVE_RANDOM..=MOVE_AWAY {
             marcy.move_type = move_type;
@@ -915,6 +937,29 @@ mod tests {
             Extra::Int(100),
             Extra::Int(50),
         ]
+    }
+
+    #[test]
+    fn a_route_that_stays_on_its_cell_lends_its_slot() {
+        // The Way's map 3, event 3: a flower, repeating.
+        let mut flower = spinning(MOVE_CUSTOM, vec![ROUTE_CHANGE_GRAPHIC, 23, 23, 12]);
+        flower.animation_type = 0;
+        flower.route_operands = vec![vec![Extra::Text("Flower".into()), Extra::Int(7)]];
+        let lent = |page: &Page| {
+            own(page, &Indices::default(), |_, _| Some(0))
+                .unwrap()
+                .lends
+        };
+        assert!(lent(&flower));
+        flower.route_repeat = false;
+        assert!(!lent(&flower), "it would start over");
+        flower.route_repeat = true;
+        for command in [0, ROUTE_FORWARD, 40, 36, 38] {
+            flower.route = vec![ROUTE_CHANGE_GRAPHIC, 23, command];
+            assert!(!lent(&flower), "{command}");
+        }
+        assert!(!lends(&[23, ROUTE_SWITCH_ON]) && !lends(&[23, ROUTE_SOUND]));
+        assert!(!lends(&[ROUTE_CHANGE_GRAPHIC]));
     }
 
     #[test]

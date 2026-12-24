@@ -18,7 +18,7 @@ pub fn page_record(page: &PageRecord) -> Result<request::Page> {
         fixed_direction: own.fixed_direction,
         animation_continues: own.animation_continues,
         spin: own.spin,
-        by_type: own.by_type,
+        lends: own.lends,
         pattern: own.pattern.unwrap_or(1).into(),
         frequency: own.frequency.into(),
         speed: own.speed.into(),

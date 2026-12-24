@@ -340,7 +340,8 @@ And the minefield, map 850: a lane per event that the hero walks onto and
 that fires below him, a spider that goes to and fro, and a kite that flies
 onto him.
 And the quick-change, map 860: who changes graphic in a route of their own,
-beside who stands still with each.
+beside who stands still with each. And the flowerbed, map 861: more flowers that
+open and close in a route of their own than the console has slots for.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json

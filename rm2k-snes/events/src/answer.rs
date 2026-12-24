@@ -129,9 +129,10 @@ pub struct OwnRoute {
     pub spin: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<i32>,
-    /// Only on the one that walks by a type.
+    /// Whether its slot can be lent, and the route started over when the
+    /// event gets another: see [`crate::route::lends`].
     #[serde(default, skip_serializing_if = "is_false")]
-    pub by_type: bool,
+    pub lends: bool,
     /// Which of its event's routes it is, by RM2k's codes: pages of one
     /// event whose routes have the same codes share a number, from 1, and
     /// a route no other page of the event shares has 0. See
