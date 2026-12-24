@@ -33,9 +33,9 @@
 ; whole package: see `rates_per_package` in rm2k-snes-audio's effects.rs—. Each
 ; package has its version of each sound effect —the rate depends on how heavy
 ; the package is, see
-; rm2k-snes/rm2k-snes-audio/src/msu.rs— and the ROM does not keep which version was
-; left in ARAM, so **on every package they are all uploaded again**, even if they
-; were already there. Each sound's pitch comes from `se_msu_pitches`, which the
+; rm2k-snes/rm2k-snes-audio/src/msu.rs—, and one that is already in ARAM in
+; the version the package wants is not uploaded again: see kept_effects.s.
+; Each sound's pitch comes from `se_msu_pitches`, which the
 ; converter builds per package, and not from `sound_table`. With another
 ; `.msu`, or without one, everything comes from ROM as always.
 ;
@@ -612,9 +612,7 @@ got_it:
 ; --- the `.msu` sound effects, when loading the package --------------------------
 
 ; At the start of each package: if it is not known yet, whether the `.msu` is
-; this cartridge's —once per power-on: the file does not change—; and if it
-; is, the sound effects are all forgotten, so that the package uploads them again
-; with its version. See above.
+; this cartridge's —once per power-on: the file does not change—. See above.
 .proc se_msu_prepare
 .a8
 .i16
@@ -629,15 +627,6 @@ valid:
 looked:
     cmp #1
     bne ready
-    ldx #(2 * SE_FIRST)
-    lda #0
-forget:
-    cpx #(2 * SAMPLES_N)
-    bcs forgotten
-    sta f:FAR_ARAM_OF, x
-    inx
-    bra forget
-forgotten:
     lda #$FF                    ; the stream, nowhere: the first one seeks
     sta f:MSU_SE_NEXT
     sta f:MSU_SE_NEXT + 1

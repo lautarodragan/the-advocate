@@ -148,10 +148,15 @@ ready:
 ; with the vblank that brings its tiles, and until then they are the old
 ; one's where it was. So the screen never has new tiles in old objects.
 ;
-; **The new drawing goes in the rows the one shown does not use, when the
-; map has rows for both**, and then it is not seen until it is all up: the
-; two change in one frame. Only when they do not fit beside each other does
-; the new one go over the old, and the drawing changes a row a frame.
+; **The new drawing goes in the rows the one shown does not use, and is not
+; seen until its last row goes up**: the two change in one frame. That holds
+; while no more than one of its rows goes over the old one, since that one
+; goes last. Only when more do is the change seen, and then the rows of the
+; old one that are still there stay with the new ones: never less than a
+; drawing. Until 2026-12-24 one that did not fit whole beside the old one
+; showed its rows as they came, and with the old one shorter that was half a
+; drawing: A Blurred Line's race, map 49, has two rows, and the crash's fire
+; was on the screen without its lower half for two frames.
 ;
 ; **The clock does not wait for the drawing.** A drawing is finished once it
 ; is started, and the next one to go up is the one of the frame that is due
@@ -195,7 +200,8 @@ ANIMR_NEXT: .res 1           ; the next row of the drawing to build
 ANIMR_ROWS: .res 1           ; and how many it has
 ANIMR_FIRST: .res 1          ; which of the map's rows its first one is
 ANIMR_SHOWN: .res 1          ; how many rows the drawing on the screen has
-ANIMR_BESIDE: .res 1         ; it goes beside the one shown, and waits whole
+ANIMR_FREE: .res 1           ; how many of its rows go where the one shown
+                             ; has none
 ANIMR_DRAW: .res 2           ; the drawing shown or going up; $FFFF none,
                              ; ANIMR_UNKNOWN whatever VRAM has
 ANIMR_REC:  .res 3           ; the next row's entry in the drawing's record
@@ -217,8 +223,8 @@ ANIMR_VRAM: .res 16          ; where its tiles go, in words,
 ANIMR_PTR:  .res 32          ; and the objects it shows, a far pointer to
                              ; their count —bank 0, none— and a byte: 0 where
                              ; the drawing before was, 1 where this one goes
-ANIMR_STAGE: .res 32         ; and the ones it will, of a drawing that waits
-                             ; whole: the same pointer, bank 0 for none
+ANIMR_STAGE: .res 32         ; and the ones it will, of the drawing going up:
+                             ; the same pointer, bank 0 for none
 .popseg
 ANIMR_UNKNOWN = $FFFE
 .assert ANIM_B_ROWS = 8, error, "the rows' tables are eight long"
@@ -697,7 +703,6 @@ other:
 .endrepeat
     sta f:ANIMR_NEXT
     sta f:ANIMR_ROWS
-    sta f:ANIMR_BESIDE
     rep #$20
 .a16
     lda f:ANIMR_DRAW
@@ -708,7 +713,10 @@ other:
     lda #0
     sta f:ANIMR_SHOWN
     sta f:ANIMR_FIRST
-    bra hide
+.repeat 8, i
+    sta f:ANIMR_PTR + i * 4 + 2
+.endrepeat
+    rts
 drawn:
 .a16
     asl a
@@ -729,14 +737,12 @@ drawn:
     lda f:ANIMR_ROOM            ; otherwise would write past its rows.
 fits:
     sta f:ANIMR_ROWS
-    ; Beside the one shown, if the map has rows for both: from the row after
-    ; its last, around. Otherwise over it, from the map's first row.
-    clc
-    adc f:ANIMR_SHOWN
-    cmp f:ANIMR_ROOM
-    beq beside
-    bcs over
-beside:
+    ; From the row after the last of the one shown, around: first the rows
+    ; that one does not use.
+    lda f:ANIMR_ROOM
+    sec
+    sbc f:ANIMR_SHOWN
+    sta f:ANIMR_FREE
     lda f:ANIMR_FIRST
     clc
     adc f:ANIMR_SHOWN
@@ -745,38 +751,6 @@ beside:
     sbc f:ANIMR_ROOM
 in_room:
     sta f:ANIMR_FIRST
-    lda #1
-    sta f:ANIMR_BESIDE
-    jmp anim_row_next
-over:
-    lda #0
-    sta f:ANIMR_FIRST
-hide:
-    ; The rows the new one does not use show nothing from now on.
-    lda f:ANIMR_ROWS
-    asl a
-    asl a
-    rep #$20
-.a16
-    and #$00FF
-    tax
-    sep #$20
-.a8
-    lda #0
-unused:
-    cpx #ANIM_B_ROWS * 4
-    bcs hidden
-    sta f:ANIMR_PTR + 2, x
-    inx
-    inx
-    inx
-    inx
-    bra unused
-hidden:
-    lda f:ANIMR_ROWS
-    bne first
-    rts
-first:
     jmp anim_row_next
 .endproc
 
@@ -977,21 +951,8 @@ asked:
     tax
     sep #$20
 .a8
-    lda f:ANIMR_BESIDE
-    bne waits
-    rep #$20
-.a16
-    lda f:ANIMR_PEND
-    sta f:ANIMR_PTR, x
-    sep #$20
-.a8
-    lda f:ANIMR_PEND + 2
-    sta f:ANIMR_PTR + 2, x
-    lda #1                      ; and it goes where the new drawing does
-    sta f:ANIMR_PTR + 3, x
-    bra sent
-waits:
-    ; Beside the one shown: noted, and shown with the drawing's last row.
+    ; Noted, and shown with the drawing's last row; or before, if it goes
+    ; over one of the drawing shown.
     rep #$20
 .a16
     lda f:ANIMR_PEND
@@ -1002,19 +963,38 @@ waits:
     sta f:ANIMR_STAGE + 2, x
     lda f:ANIMR_NEXT
     cmp f:ANIMR_ROWS
-    bcc decided
+    bcs whole                   ; C at 1: the last one
+    lda f:ANIMR_FREE
+    cmp f:ANIMR_NEXT
+    bcs decided
+whole:
+    php                         ; C: the drawing is whole
     ldx #0
 turn:
     rep #$20
 .a16
-    lda f:ANIMR_STAGE, x
-    sta f:ANIMR_PTR, x
     lda f:ANIMR_STAGE + 2, x
     and #$00FF
+    beq not_new
     ora #$0100                  ; where the new drawing goes
     sta f:ANIMR_PTR + 2, x
+    lda f:ANIMR_STAGE, x
+    sta f:ANIMR_PTR, x
     lda #0
     sta f:ANIMR_STAGE + 2, x
+    bra turned
+not_new:
+    ; Not one of the new rows, or one already shown: the old one's go with
+    ; the new one's last.
+    lda f:ANIMR_PTR + 2, x
+    and #$FF00
+    bne turned
+    lda 1, s                    ; C
+    lsr a
+    bcc turned
+    lda #0
+    sta f:ANIMR_PTR + 2, x
+turned:
     sep #$20
 .a8
     inx
@@ -1023,10 +1003,8 @@ turn:
     inx
     cpx #ANIM_B_ROWS * 4
     bcc turn
-sent:
-    lda f:ANIMR_NEXT
-    cmp f:ANIMR_ROWS
-    bcc decided
+    plp
+    bcc decided                 ; goombario: pull-branch: the C of the `php` above, whether the drawing is whole
     lda f:ANIMR_ROWS            ; the drawing is whole on the screen
     sta f:ANIMR_SHOWN
 decided:

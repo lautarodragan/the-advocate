@@ -91,6 +91,51 @@ def test_a_flash_does_not_show_under_an_animation(core):
         "ticks %s of the Blow are others with a FlashScreen before it" % other)
 
 
+@pytest.mark.parametrize("case", ("animation", "animation-drawing",
+                                  "animation-global-walk"))
+def test_no_drawing_is_shown_in_part(core, case):
+    """The Flare's drawings and the Blow's, of one row of blocks and of two,
+    one after the other: on every tick what is shown is a drawing whole, the
+    one before until the last row of the new one goes up, and then the new
+    one.
+
+    Each row of a map's shows a row of a drawing —`ANIMR_PTR`, whose fourth
+    byte is 1 for the drawing the frame asks for and 0 for the one before—.
+    The workshop has three, so a drawing of two goes up around the one shown
+    with one over it at most. The Flare is listed as whole and has some of
+    three, which go over two or three rows of the one shown: there the rows
+    change one at a time, and there are never fewer than it had. Until 2026-12-24 it had two, the layout it got
+    first, and a drawing of two rows after one of a single row was on the
+    screen without its second for as long as that took to go up: A Blurred
+    Line's crash, map 49, showed half its fire."""
+    sess = arrived(core, case)
+    room = sess.byte("ANIMR_ROOM")
+    assert room > 2, (
+        "the workshop has %d row(s) for its animations: two drawings of two "
+        "do not change whole there" % room)
+    rows, parts = set(), []
+    for tick in range(300):
+        if not sess.byte("ANIMB_ACTIVE"):
+            break
+        table = sess.console.ram(sess._ram("ANIMR_PTR"), 4 * room)
+        place = [table[4 * k + 3] for k in range(room) if table[4 * k + 2]]
+        new, old = place.count(1), place.count(0)
+        its, before = sess.byte("ANIMR_ROWS"), sess.byte("ANIMR_SHOWN")
+        whole = (its, 0) if new else (0, before)
+        # Before the last row goes up, `ANIMR_SHOWN` is the old one's.
+        over = before + its - room if new < its else 0
+        if (new, old) != whole and (over < 2 or new + old < before):
+            parts.append((tick, sess.word("ANIMB_FRAME"), new, old, whole))
+        rows.add(new)
+        sess.advance()
+    assert 2 in rows, (
+        "the drawings here have %s rows: the case shows nothing in parts"
+        % sorted(rows))
+    assert not parts, (
+        "(tick, frame, rows of the new drawing shown, rows of the old one, "
+        "what a whole one is): %s" % parts)
+
+
 @pytest.mark.parametrize("case", ("animation-drawing", "animation-event"))
 def test_an_empty_frame_draws_nothing(core, case):
     sess = arrived(core, case)

@@ -2103,10 +2103,28 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     // The maps as the cartridge carries them, which is where the room each
     // has for the animations is counted: the row of blocks in its bank and
     // the ones past it that nothing else draws from.
-    let emit_maps: Vec<request::Map> = infos
+    let mut emit_maps: Vec<request::Map> = infos
         .iter()
         .map(|m| emit::map_record(m, emit::access_bits(game.tree.rules.access(m.id))))
         .collect::<Result<_>>()?;
+    // Three rows for two drawings of two: the second goes up around the one
+    // shown, and the only one over it goes last, with the change; in two, each
+    // of the two would be seen in part. See `anim_frame_due` in the runtime.
+    // A map whose layout leaves fewer takes another if it can.
+    let sets = rm2k_snes_mapdata::emit::common_set_sizes(&emit_maps, &common_small.emit)
+        .map_err(|e| Stop::new(e.to_string()))?;
+    for map in &mut emit_maps {
+        let before = map.layout.clone();
+        let more = rm2k_snes_mapdata::record::roomier_layout(map, &sets, animations::SMOOTH_ROWS)
+            .map_err(|e| Stop::new(e.to_string()))?;
+        if let Some((had, has)) = more {
+            outln!(
+                "  map {}: from the layout {before} to {}, for its battle animations: {has} rows of blocks where it had {had}",
+                map.id,
+                map.layout
+            );
+        }
+    }
     let map_rooms = rm2k_snes_mapdata::emit::common_set_sizes(&emit_maps, &common_small.emit)
         .and_then(|sizes| rm2k_snes_mapdata::record::animation_rooms(&emit_maps, &sizes))
         .map_err(|e| Stop::new(e.to_string()))?;

@@ -1811,38 +1811,97 @@ pub fn animation_rooms(
     maps: &[Map],
     sets: &[(usize, usize)],
 ) -> Result<Vec<Option<AnimationRoom>>> {
-    maps.iter()
-        .map(|map| {
-            if map.sprite.as_ref().is_none_or(|s| s.animation.is_none()) {
-                return Ok(None);
-            }
-            let room = common_room(map)?;
-            let set = sets
-                .iter()
-                .filter(|(tiles, palettes)| *tiles <= room.tiles && *palettes <= room.palettes)
-                .map(|(tiles, _)| tiles.div_ceil(BLOCK_ROW_TILES) * BLOCK_ROW_TILES)
-                .max()
-                .unwrap_or(0);
-            let top = (room.base + room.tiles) / BLOCK_ROW_TILES;
-            let past = room.tiles.saturating_sub(set) / BLOCK_ROW_TILES;
-            let mut at: Vec<usize> = (top - past..top).collect();
-            let (_, moved) = second_table(map)?;
-            at.extend(moved.iter().map(|r| TABLE_ROWS + r));
-            at.truncate(ANIMATION_ROWS - 1);
-            let elsewhere = if moved.is_empty() {
-                0
-            } else {
-                at.iter().filter(|r| **r >= TABLE_ROWS).count()
-            };
-            Ok(Some(AnimationRoom {
-                more: at.len(),
-                elsewhere,
-                at,
-                past: room.tiles,
-                set,
-            }))
-        })
-        .collect()
+    maps.iter().map(|map| animation_room(map, sets)).collect()
+}
+
+fn animation_room(map: &Map, sets: &[(usize, usize)]) -> Result<Option<AnimationRoom>> {
+    if map.sprite.as_ref().is_none_or(|s| s.animation.is_none()) {
+        return Ok(None);
+    }
+    let room = common_room(map)?;
+    let set = sets
+        .iter()
+        .filter(|(tiles, palettes)| *tiles <= room.tiles && *palettes <= room.palettes)
+        .map(|(tiles, _)| tiles.div_ceil(BLOCK_ROW_TILES) * BLOCK_ROW_TILES)
+        .max()
+        .unwrap_or(0);
+    let top = (room.base + room.tiles) / BLOCK_ROW_TILES;
+    let past = room.tiles.saturating_sub(set) / BLOCK_ROW_TILES;
+    let mut at: Vec<usize> = (top - past..top).collect();
+    let (_, moved) = second_table(map)?;
+    at.extend(moved.iter().map(|r| TABLE_ROWS + r));
+    at.truncate(ANIMATION_ROWS - 1);
+    let elsewhere = if moved.is_empty() {
+        0
+    } else {
+        at.iter().filter(|r| **r >= TABLE_ROWS).count()
+    };
+    Ok(Some(AnimationRoom {
+        more: at.len(),
+        elsewhere,
+        at,
+        past: room.tiles,
+        set,
+    }))
+}
+
+/// **A layout with room for `rows` rows of blocks for the animations**, if
+/// the map's has fewer and it holds the map as well: the map's own is the
+/// first it fits in, chosen before anything counted these rows, and another
+/// may trade ground tiles it leaves unused for sprite tiles. The first that
+/// reaches `rows`, or if none does, the one with the most. Only one with no
+/// fewer sprite tiles than the map's, so that nothing else drawn past its
+/// bank —a common event's pictures— loses its place; and not for a map
+/// whose layout something else was fitted to: a panorama, shades, or a
+/// picture shown as a band of BG2, which reaches only some of the sprites'.
+///
+/// Leaves it in the map, and answers the rows it had and the ones it has,
+/// or `None` if it stays as it was.
+pub fn roomier_layout(
+    map: &mut Map,
+    sets: &[(usize, usize)],
+    rows: usize,
+) -> Result<Option<(usize, usize)>> {
+    let Some(had) = animation_room(map, sets)?.map(|r| r.rows()) else {
+        return Ok(None);
+    };
+    let bands = (map.pictures.as_ref())
+        .is_some_and(|p| p.lent.is_some() || p.images.iter().any(|i| i.band.is_some()));
+    if had >= rows || map.panorama.is_some() || map.shade.is_some() || bands {
+        return Ok(None);
+    }
+    let own = layout_of(map)?;
+    let most = |own: usize, others: &mut dyn Iterator<Item = usize>| {
+        others.max().unwrap_or(0).max(own) as u32
+    };
+    let ground = most(
+        map.tiles.len(),
+        &mut map.variants.iter().map(|v| v.tiles.len()),
+    )
+    .div_ceil(BYTES_PER_TILE as u32);
+    let above = most(
+        map.above_tiles.len(),
+        &mut map.variants.iter().map(|v| v.above_tiles.len()),
+    ) / TILE_BYTES as u32;
+    let mut best = (had, own.name);
+    for layout in vram::plain_layouts(map.bpp == 4) {
+        if layout.sprites.count < own.sprites.count
+            || ground > layout.tiles.count
+            || above > layout.above.count
+        {
+            continue;
+        }
+        map.layout = layout.name.into();
+        let has = animation_room(map, sets)?.map_or(0, |r| r.rows());
+        if has > best.0 {
+            best = (has, layout.name);
+        }
+        if has >= rows {
+            break;
+        }
+    }
+    map.layout = best.1.into();
+    Ok((best.0 > had).then_some((had, best.0)))
 }
 
 /// What the converter's log says of each map that keeps the arrow in the
@@ -3607,6 +3666,46 @@ mod tests {
             .clone()
             .unwrap();
         assert_eq!((room.at, room.elsewhere), (vec![4, 5, 6], 0));
+    }
+
+    /// A map whose layout leaves few rows for its animations takes another
+    /// that has them, if its ground fits there; and stays where it is if it
+    /// does not, or if it has enough.
+    #[test]
+    fn an_animation_s_rows_may_ask_for_another_layout() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/maps.json");
+        let mut map = crate::request::read::<crate::request::Maps>(&path)
+            .unwrap()
+            .maps
+            .remove(0);
+        let own = vram::LAYOUT_WINDOW.name;
+        let other = vram::LAYOUT_WINDOW_SPRITE;
+        map.layout = own.into();
+        map.panorama = None;
+        map.pictures = None;
+        let sprite = map.sprite.as_mut().unwrap();
+        sprite.tiles = vec![0; 320 * TILE_BYTES];
+        sprite.palettes = vec![vec![[1, 2, 3]]; 3];
+        sprite.image = (0, 0);
+        sprite.animation = Some(wally::answer::Animation {
+            count: 0,
+            base: 256,
+            palette: 3,
+            colors: 15,
+        });
+        map.tiles = vec![0; other.tiles.count as usize * BYTES_PER_TILE];
+        assert_eq!(roomier_layout(&mut map, &[], 2).unwrap(), None);
+        assert_eq!(map.layout, own);
+        assert_eq!(roomier_layout(&mut map, &[], 3).unwrap(), Some((2, 3)));
+        assert_eq!(map.layout, other.name);
+        // As many as there are, if not all the ones asked for.
+        map.layout = own.into();
+        assert_eq!(roomier_layout(&mut map, &[], 4).unwrap(), Some((2, 3)));
+        // With a tile more of ground, it does not fit there.
+        map.layout = own.into();
+        map.tiles.push(0);
+        assert_eq!(roomier_layout(&mut map, &[], 3).unwrap(), None);
+        assert_eq!(map.layout, own);
     }
 
     /// The arrow's objects take the two tiles past the bank and the top
