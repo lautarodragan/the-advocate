@@ -70,11 +70,16 @@ pub const VAR_SLOT_MAX: usize = 0x1FFF;
 /// 210 and 120 frames, a step each.
 const PICTURE_STEPS_MAX: i64 = 255;
 /// And how many frames it can last: past 255 its ramp steps every second one,
-/// [`PICTURE_SLOW`]. Vampires Dawn's map 88 fades its sentences in for five
-/// seconds, 300 frames; until 2026-12-19 a small picture's move past 255 was
-/// left out whole, and one shown transparent never appeared. One past this is
-/// still left out, and said.
-const PICTURE_FRAMES_MAX: i64 = 2 * PICTURE_STEPS_MAX;
+/// past 510 every third, and so on up to every eighth, [`PICTURE_PACES`],
+/// which is what the three bits of [`PICTURE_PACE`] and the console's own
+/// byte of each slot hold. Vampires Dawn's map 88 fades its sentences in for
+/// five seconds, 300 frames; until 2026-12-19 a small picture's move past 255
+/// was left out whole, and one shown transparent never appeared; and until
+/// 2026-12-23 one past 510, and the third card of Desert Nightmare's credits,
+/// which goes up for 1200, stayed under the screen. One past this is still
+/// left out, and said.
+const PICTURE_PACES: i64 = 8;
+const PICTURE_FRAMES_MAX: i64 = PICTURE_PACES * PICTURE_STEPS_MAX;
 /// And a big picture's: its frames are a word, and the console divides them
 /// into as many steps as fit a byte —every second frame past 255, every third
 /// past 511…— for its tone, its transparency, its wave and its slide; its
@@ -4206,9 +4211,10 @@ pub const PICTURE_MAP_FIXED: u8 = 0x02;
 /// and not by the rule of one that goes with the map: see
 /// [`compile_picture`].
 pub const PICTURE_SCREEN: u8 = 0x04;
-/// `OP_PICTURE_MOVE`'s `mode`: its ramp steps every second frame, and `frames`
-/// are the steps, half of what it lasts. See [`PICTURE_FRAMES_MAX`].
-pub const PICTURE_SLOW: u8 = 0x40;
+/// `OP_PICTURE_MOVE`'s `mode`, from this bit up: how many frames its ramp
+/// lets go by between two steps, 0 to 7, and then `frames` are the steps. See
+/// [`PICTURE_FRAMES_MAX`].
+pub const PICTURE_PACE: u8 = 0x08;
 
 /// Whether the parameters of a `ShowPicture` or a `MovePicture` fall within
 /// what the console's pictures know how to do: no rotation nor waves, the
@@ -4291,8 +4297,8 @@ pub fn picture_key(cmd: &Command) -> Option<PictureKey> {
 ///                   the image up in the slot, centred at (x, y) of RM2k's
 ///                   screen —or of two variables—, with that tone.
 /// OP_PICTURE_MOVE   slot, the tone and transparency it goes to in how
-///                   many frames (byte; every second one with PICTURE_SLOW
-///                   in the mode), the mode and where its centre goes, as
+///                   many frames (byte; the steps, with a PICTURE_PACE in
+///                   the mode), the mode and where its centre goes, as
 ///                   OP_PICTURE's. It does not cut the frame: if the
 ///                   page waits, an OP_DELAY goes after it, as with
 ///                   `FlashScreen` and the shake.
@@ -4509,12 +4515,13 @@ pub fn compile_picture(
     }
     let mut out = vec![OP_PICTURE_MOVE, slot];
     out.extend(tone);
-    // A tenth is six frames, so half of them is exact.
-    if frames > PICTURE_STEPS_MAX {
-        out.extend([(frames / 2) as u8, mode | PICTURE_SLOW]);
-    } else {
-        out.extend([frames as u8, mode]);
-    }
+    // A tenth is six frames, so a half and a third of them are exact, and
+    // the rest arrives at most seven frames early.
+    let pace = ((frames - 1) / PICTURE_STEPS_MAX).max(0);
+    out.extend([
+        (frames / (pace + 1)) as u8,
+        mode | (pace as u8 * PICTURE_PACE),
+    ]);
     out.extend(x.to_le_bytes());
     out.extend(y.to_le_bytes());
     // `options.wait`: the page waits as long as it lasts, like `FlashScreen`.
@@ -15177,8 +15184,7 @@ mod tests {
                 OP_DONE
             ]
         );
-        // Past a byte of frames it steps every second one: half the steps. And
-        // past a byte of those it is left out.
+        // Past a byte of frames it steps every second one: half the steps.
         let long = |tenths| {
             with_pictures(
                 &table,
@@ -15187,10 +15193,15 @@ mod tests {
             )
         };
         assert_eq!(long(42)[6..8], [252, 0]);
-        assert_eq!(long(43)[6..8], [129, PICTURE_SLOW]);
-        assert_eq!(long(50)[6..8], [150, PICTURE_SLOW]);
-        assert_eq!(long(85)[6..8], [255, PICTURE_SLOW]);
-        assert_eq!(long(86), [OP_DONE]);
+        assert_eq!(long(43)[6..8], [129, PICTURE_PACE]);
+        assert_eq!(long(50)[6..8], [150, PICTURE_PACE]);
+        assert_eq!(long(85)[6..8], [255, PICTURE_PACE]);
+        // And past 510 every third, up to every eighth: Desert Nightmare's
+        // card goes up for 1200, 240 steps of five.
+        assert_eq!(long(86)[6..8], [172, 2 * PICTURE_PACE]);
+        assert_eq!(long(200)[6..8], [240, 4 * PICTURE_PACE]);
+        assert_eq!(long(340)[6..8], [255, 7 * PICTURE_PACE]);
+        assert_eq!(long(341), [OP_DONE]);
         // At another zoom it does not: the console does not zoom small
         // pictures.
         let zooms = moving(3, (100, 175), 50, 0, 10, false);
