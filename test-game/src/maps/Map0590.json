@@ -51,6 +51,46 @@
           ]
         }
       ]
+    },
+    {
+      "id": 3,
+      "name": "Skiff",
+      "x": 10,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same",
+          "trigger": "action",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 34, 7, 80, 101, 111, 112, 108, 101, 50, 5]},
+            {"code": "Teleport", "parameters": [591, 11, 7, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Raft",
+      "x": 10,
+      "y": 9,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "Object1",
+          "character_index": 0,
+          "move_type": "stationary",
+          "layer": "same",
+          "trigger": "action",
+          "event_commands": [
+            {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 34, 6, 78, 111, 98, 111, 100, 121, 3]},
+            {"code": "Teleport", "parameters": [591, 11, 7, 0]}
+          ]
+        }
+      ]
     }
   ]
 }
