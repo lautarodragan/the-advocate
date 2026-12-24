@@ -81,21 +81,24 @@ def test_an_empty_frame_draws_nothing(core, case):
         "on the Blow's empty frames something is drawn over the map")
 
 
-# A row of blocks of the animation: 2 KB of tiles in VRAM, rebuilt in far
-# RAM —`ANIMB_BUF`— and uploaded whole on the vblank after `ANIMB_UPLOAD`.
+# A row of blocks of the animation: up to 2 KB of tiles in VRAM, rebuilt in
+# far RAM —`ANIMB_BUF`— and uploaded on the vblank after `ANIMB_UPLOAD`.
 BOX_BYTES = 2048
 
 
 def _box(sess):
-    """What is in the row of the animation sent last. bsnes does not expose
-    VRAM through libretro, so there `ANIMB_BUF` is looked at, which is where
-    vblank copies it whole from."""
+    """What is in the row of the animation sent last, up to the last tile its
+    objects read: the ones after it are not sent. bsnes
+    does not expose VRAM through libretro, so there `ANIMB_BUF` is looked at,
+    which is where vblank copies it from."""
+    sent = sess.word("ANIMR_LEN")
+    assert 0 < sent <= BOX_BYTES
     if sess.core == BSNES:
-        return sess.console.ram(sess.symbol("ANIMB_BUF") & 0x1FFFF, BOX_BYTES)
+        return sess.console.ram(sess.symbol("ANIMB_BUF") & 0x1FFFF, sent)
     # The row sent last: a drawing goes in the rows the one before it left.
     row = sess.symbol("ANIMR_VRAM") + 2 * sess.byte("ANIMR_SEND")
     at = int.from_bytes(sess.console.ram(row & 0x1FFFF, 2), "little")
-    words = sess.console.vram(at, BOX_BYTES // 2)
+    words = sess.console.vram(at, sent // 2)
     return b"".join(w.to_bytes(2, "little") for w in words)
 
 

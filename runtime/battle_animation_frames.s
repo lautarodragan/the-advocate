@@ -94,7 +94,8 @@ erase:
 .endproc
 
 ; Builds in `ANIMB_BUF` the row of blocks whose tiles are the stream
-; `ANIMR_STREAM`. Clobbers A, X, Y and `temp`.
+; `ANIMR_STREAM` —a row draws one tile at least—, and leaves in `ANIMR_SRC` and
+; `ANIMR_LEN` what of it goes up. Clobbers A, X, Y and `temp`.
 .proc anim_row_build
 .a8
 .i16
@@ -171,7 +172,19 @@ chosen:
 copy:
     lda a:0, y
     bpl tile
-    plb                         ; $FF: done
+    rep #$20                    ; $FF: done. X is on its last tile, the
+.a16                            ; last its objects read: see `frame_without_gaps`
+    txa
+    clc
+    adc #32
+    sta f:ANIMR_LEN
+    lda #.loword(ANIMB_BUF)
+    sta f:ANIMR_SRC
+    sep #$20
+.a8
+    lda #^ANIMB_BUF
+    sta f:ANIMR_SRC + 2
+    plb
     rtl
 tile:
     rep #$20

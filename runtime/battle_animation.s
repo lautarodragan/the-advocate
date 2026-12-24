@@ -205,8 +205,10 @@ ANIMR_OLD:  .res 4           ; and where the one before was
 ANIMR_BX:   .res 2           ; the target's point on the screen
 ANIMR_BY:   .res 2
 ANIMR_I:    .res 1           ; the row being drawn, times four
-ANIMR_K:    .res 1           ; how many of its objects are left
-ANIMR_T0:   .res 1           ; its first tile
+ANIMR_K:    .res 1           ; scratch of `anim_drawing_map`
+ANIMR_SRC:  .res 3           ; the row that waits: where its tiles are, and
+ANIMR_LEN:  .res 2           ; how many bytes, from its first tile to the last
+                             ; its objects read
 ANIMR_GI:   .res 2           ; the grid's point being drawn, of a global one
 ANIMR_STREAM: .res 3         ; the tiles `anim_row_build` decompresses
 ANIMR_TILE: .res 8           ; per row: its first tile's low byte,
@@ -795,10 +797,11 @@ first:
     lda [code_ptr], y
     sta f:ANIMR_STREAM + 2
     iny
-    lda [code_ptr], y           ; how many objects, four bytes each
+    lda [code_ptr], y           ; how many objects, four bytes each, and
+    pha                         ; whether its tiles travel uncompressed
     rep #$20
 .a16
-    and #$00FF
+    and #<~ANIM_B_PLAIN
     asl a
     asl a
     clc
@@ -819,37 +822,64 @@ first:
     sbc f:ANIMR_ROOM
 in_room:
     sta f:ANIMR_SEND
+    pla
+    bmi plain
     jsl f:anim_row_build + FAST ; from the fast mirror: see MEMSEL
+built:
     lda #1
     sta f:ANIMB_UPLOAD          ; the next vblank with room sends it to VRAM
     rts
+    ; Nothing to build: its length, a word, and its tiles after it.
+plain:
+    lda f:ANIMR_STREAM + 2
+    sta code_ptr + 2
+    sta f:ANIMR_SRC + 2
+    rep #$20
+.a16
+    lda f:ANIMR_STREAM
+    sta code_ptr
+    inc a
+    inc a
+    sta f:ANIMR_SRC
+    lda [code_ptr]
+    sta f:ANIMR_LEN
+    sep #$20
+.a8
+    bra built
 .endproc
 
 .segment "FAR4"
 
-; The 2 KB of the row that waits, to VRAM. `flush_video` calls it inside
-; vblank and it is taken out of the pose budget, the same as a step of the
-; ChipSet animation: four poses out of the five.
+; The row that waits, to VRAM: 2 KB at most, less the tiles past the last one
+; its objects read. `flush_video` calls it inside vblank
+; and it is taken out of the pose budget, the same as a step of the ChipSet
+; animation: up to four poses out of the five.
 .proc anim_drawing_dma
 .a8
 .i16
-    ; From far RAM and not from the cartridge: `anim_row_build` already
-    ; built the row when the tick chose it.
+    ; From far RAM, where `anim_row_build` built it when the tick chose it, or
+    ; straight from the cartridge if it travels uncompressed.
     lda f:ANIMR_SEND
     asl a
     rep #$20
 .a16
     and #$00FF
     tax
-    lda #.loword(ANIMB_BUF)
+    lda f:ANIMR_SRC
     sta A1T0L
     lda f:ANIMR_VRAM, x
     sta VMADDL
-    lda #ANIM_B_BYTES
+    lda f:ANIMR_LEN
     sta DAS0L
+    clc
+    adc #511
+    xba
+    and #$00FF
+    lsr a                       ; in 512-byte poses, up
     sep #$20
 .a8
-    lda #^ANIMB_BUF
+    sta temp
+    lda f:ANIMR_SRC + 2
     sta A1B0
     lda #$80                    ; a word at a time, incrementing on $2119
     sta VMAIN
@@ -863,7 +893,7 @@ in_room:
     ; adds to whatever the tint or a line of the window already took.
     lda vq_cap
     sec
-    sbc #(ANIM_B_BYTES / 512)
+    sbc temp
     bcc one
     bne remains
 one:
@@ -1307,57 +1337,112 @@ placed:
     sep #$20
 .a8
     lda f:ANIMR_TILE, x
-    sta f:ANIMR_T0
+    sta obj_tile                ; its first tile, whose low six bits are 0
     lda f:ANIMR_ATTR, x
     sta obj_attr
     lda [code_ptr]
-    beq next
-    sta f:ANIMR_K
-    ldy #1
-object:
-    lda [code_ptr], y           ; x and y from the drawing's corner, the low
-    sta obj_x                   ; eight bits of each
-    iny
-    lda [code_ptr], y
-    sta obj_y
-    iny
-    lda [code_ptr], y           ; the tile in the row, and bit 7: a 32x32 one
-    iny
-    pha
-    and #$3F
-    ora f:ANIMR_T0
-    sta obj_tile
-    pla
-    and #$80
-    beq small
-    lda #$02
-small:
-    sta obj_big
-    lda [code_ptr], y           ; and their ninth bits
-    iny
-    lsr a
-    stz obj_x + 1
-    rol obj_x + 1
-    sta obj_y + 1
+    and #<~ANIM_B_PLAIN         ; how its tiles travel is `anim_row_next`'s
+    bne some
+    jmp next
+some:
     rep #$20
 .a16
-    lda obj_x
+    and #$00FF
+    sta obj_y                   ; how many are left
+    lda temp
+    clc
+    adc #32                     ; see `emit_object`: the edges in one compare
+    sta temp
+    lda temp + 2
+    clc
+    adc #32
+    sta temp + 2
+    lda oam_slot
+    asl a
+    asl a
+    tax
+    ldy #1
+    ; **Its own `emit_object`**, with nothing in far RAM: a `global` one goes
+    ; through its drawing at every point of the grid, a hundred and fifty
+    ; objects on A Blurred Line's map 311, and at two calls and some 330
+    ; cycles each they were a whole turn on their own. The step up of a map
+    ; in mode 1 is not asked: these have the last priority already.
+object:
+.a16
+    lda [code_ptr], y           ; x from the drawing's corner, nine bits; its
+    and #$01FF                  ; tile in the row, six; and bit 15, a 32x32 one
     clc
     adc temp
+    cmp #(256 + 32)
+    bcs off_x
+    sbc #31                     ; the carry is clear: 32
     sta obj_x
-    lda obj_y
+    iny
+    iny
+    lda [code_ptr], y           ; y, nine bits
     clc
     adc temp + 2
-    sta obj_y
+    cmp #(224 + 32)
+    bcs off_y
+    sbc #31
+    cpx #128 * 4
+    bcs full
     sep #$20
 .a8
-    phy
-    jsl f:emit_object_far + FAST
-    ply
-    lda f:ANIMR_K
-    dec a
-    sta f:ANIMR_K
+    sta oam + 1, x
+    lda obj_x
+    sta oam, x
+    lda obj_x + 1
+    lsr a
+    ror high_acc                ; x's ninth bit
+    dey
+    lda [code_ptr], y
+    asl a
+    ror high_acc                ; and the size: `push_high`
+    lsr a
+    lsr a                       ; the tile, without x's ninth bit
+    ora obj_tile
+    sta oam + 2, x
+    lda obj_attr
+    sta oam + 3, x
+    inx
+    inx
+    inx
+    inx
+    iny
+    txa
+    and #$0F
+    bne not_full                ; the byte of the small table is not whole
+    phx
+    ldx high_ptr
+    lda high_acc
+    sta oam_high, x
+    stz high_acc
+    inx
+    stx high_ptr
+    plx
+not_full:
+    rep #$20
+.a16
+off_y:
+    iny
+    iny
+    dec obj_y
     bne object
+    bra row_done
+off_x:
+    iny
+    iny
+    iny
+    iny
+    dec obj_y
+    bne object
+row_done:
+full:
+    txa
+    lsr a
+    lsr a
+    sta oam_slot
 next:
     sep #$20
 .a8

@@ -911,6 +911,10 @@ pub struct AnimationVersion {
     pub palette: Vec<Color>,
     pub frames: Vec<AnimationFrame>,
     pub drawings: Vec<AnimationDrawing>,
+    /// Its rows travel as they go up, with nothing to decompress: the
+    /// game's choice, `[graphics] uncompressed_battle_animations`.
+    #[serde(default)]
+    pub uncompressed: bool,
 }
 
 /// A frame: which of its version's drawings, if any, and where its corner

@@ -306,10 +306,12 @@ pub fn report(v: &Version) -> Report {
 /// them: per animation and room, which version; and each version's frames,
 /// colours and drawings, the rows as they end up in VRAM. `rooms` are the
 /// ones the animations were converted for, in that order: an animation's
-/// room is its place among them.
+/// room is its place among them. The rows of the ones in `uncompressed`
+/// travel as they go up: the game's choice.
 pub fn request(
     animations: &BTreeMap<i32, Info>,
     rooms: &[Room],
+    uncompressed: &BTreeSet<i32>,
 ) -> crate::fail::Result<rm2k_snes_mapdata::request::Animations> {
     use rm2k_snes_mapdata::request as r;
     let mut versions = Vec::new();
@@ -348,6 +350,7 @@ pub fn request(
                             .collect(),
                     })
                     .collect(),
+                uncompressed: uncompressed.contains(number),
             });
         }
         list.push(r::BattleAnimation {
