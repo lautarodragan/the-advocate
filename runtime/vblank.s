@@ -426,6 +426,8 @@ no_finished:
 :                               ; that opens may miss them —`hdma_on`—
 .endif
     jsl f:hdma_on               ; if the vblank has room left for it
+    bcc on
+    jsl f:msg_not_up            ; it had none: the box waits for its window
     bra on
 no_window:
 .ifdef BAND_PICTURES
@@ -555,7 +557,8 @@ on:
 ; repository, and `tests/test_edge.py` of the test game. From the read of
 ; the line to the write there are some forty cycles, a quarter of a line;
 ; nothing interrupts in between but the NMI, on line 225, and the music's
-; IRQ, far from here. A8; keeps A, X and Y.
+; IRQ, far from here. A8; keeps A, X and Y. The carry clear if it was written,
+; set if it was late.
 HDMA_LATEST = 261 - 1
 .pushseg
 .segment "FAR3"
@@ -580,11 +583,12 @@ HDMA_LATEST = 261 - 1
 .a8
     pla
     sta f:HDMAEN
-    rtl
+    rtl                         ; the carry clear, from the last `cmp`
 late:
     sep #$20
 .a8
     pla
+    sec
     rtl
 .endproc
 .popseg

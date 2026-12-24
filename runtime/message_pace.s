@@ -190,6 +190,38 @@ typing:
     rtl
 .endproc
 
+; From `flush_video`, when the vblank ended before the window's HDMA could be
+; turned on —`hdma_on`—: a box `msg_opened` just set to be typed waits a frame
+; for its window, as if a letter before its first had left the wait. Without
+; it the letters went on and the window came up on the next vblank with the
+; first of them in it, where RM2k opens it empty. The vblank a box opens in
+; carries its last line and the tables, and where it ends moves some dots with
+; the phase of the pad's own reading, which the loop waits for and which
+; changes from one power-on to the next: after the test game's shop that was
+; either side of `hdma_on`'s last line, and one run in three on bsnes did it
+; (2026-12-24, task
+; `on-ci-a-box-after-the-shop-opened-with-something-in-it-on-bsnes` in
+; the-advocate-work). A window kept up from the box before waits too: it is a
+; frame. What this costs, the vblank does not pay: it is over. A8.
+.proc msg_not_up
+.a8
+.i16
+    lda f:MSG_TYPE
+    cmp #TYPE_TYPING
+    bne done
+    lda f:msg_state
+    cmp #1
+    bne done
+    lda f:msg_line
+    ora f:msg_col               ; something of it is typed: it was up already
+    ora f:MSG_WAIT
+    bne done
+    lda #1
+    sta f:MSG_WAIT
+done:
+    rtl
+.endproc
+
 ; The box is done: `msg_state` at 0, and nothing of its pace outlives it
 ; —a box drawn again, the digits of a number, compose without waiting and in
 ; colour 0—.

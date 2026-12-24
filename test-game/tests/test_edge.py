@@ -80,3 +80,58 @@ def test_a_window_that_opens_at_the_vblank_s_end_loses_no_colour(core):
         assert box(sess) in before, (
             "with the HDMA turned on %d turns into line 261, the box is not "
             "what it was: a channel ran from where its table ended" % turns)
+
+
+# More turns than line 261 has room for: `hdma_on` finds the vblank over.
+PAST_THE_END = 60
+HELD = 6
+
+
+def opened(sess):
+    for _ in range(900):
+        sess.console.run(1)
+        if sess.byte("msg_open"):
+            return
+    raise AssertionError("no box opened")
+
+
+def frames(sess, n):
+    """The box now, and after each of the next `n` frames."""
+    seen = [box(sess)]
+    for _ in range(n):
+        sess.console.run(1)
+        seen.append(box(sess))
+    return seen
+
+
+def test_a_box_waits_for_its_window_to_be_typed(core):
+    """A box whose window did not come up in the vblank it opened in types
+    nothing until it does: from the window's first frame on, it is the box
+    that opened in time.
+
+    Here every vblank with the window open ends past its last line for some
+    frames, and then none does. Without the wait the letters go on
+    meanwhile, and the window comes up with them already in it, where RM2k's
+    opens empty: on bsnes `test_boxes_around_screens.py` had it on one run
+    of three, by the phase the vblank's work started on (2026-12-24)."""
+    sess = Session(core, case="face-sides", on=PROBE)
+    opened(sess)
+    in_time = frames(sess, FRAMES)
+    assert in_time[0] != in_time[-1], "nothing was typed in these frames"
+
+    sess = Session(core, case="face-sides", on=PROBE)
+    sess.put_word("VBLANK_EDGE", PAST_THE_END)
+    opened(sess)
+    sess.console.run(HELD)
+    assert box(sess) != in_time[0], "the window came up all the same"
+    sess.put_word("VBLANK_EDGE", 0)
+    # The next vblank turns it on, or the one after if this one's had begun.
+    for _ in range(2):
+        sess.console.run(1)
+        if box(sess) == in_time[0]:
+            break
+    late = frames(sess, FRAMES)
+    for k, (a, b) in enumerate(zip(in_time, late)):
+        assert a == b, (
+            "frame %d of the window is not the one of the box that opened "
+            "in time" % k)
