@@ -393,6 +393,7 @@ tint_later:
 .ifdef SHADOW_PICTURES
     jsl f:shadow_lost           ; its tables were in what the battle took
 .endif
+    jsl f:big_again + FAST      ; and over the map, the big picture that was up
     rts
 .endproc
 

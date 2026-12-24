@@ -539,6 +539,37 @@ layers:
     rts
 .endproc
 
+; From `back_to_map`, with the map's VRAM and registers just put back and the
+; screen off: the big picture that was up goes up again over it, as in RM2k,
+; where a battle, a shop or the slot screen takes nothing from the pictures.
+; Its tone, its scroll and what is left of its ramp are in RAM; its wave's
+; table is built again every frame. Until 2026-12-23 BIG_ON stayed set over
+; the map, and the vblank scrolled the map as the picture. One with a texture
+; that had been zoomed comes back at the size it was shown at: its size was in
+; what the screen or the battle decompressed over, `BIG_M7_SHOW`'s bytes. A
+; `big_back_far` finds no picture up, and nothing happens.
+.proc big_again
+.a8
+.i16
+    lda f:BIG_FLAGS
+    lsr a                       ; BIG_ON
+    bcc none
+    and #BIG_TEXTURE >> 1
+    beq load
+    ; How much of its texture had gone up is lost too, so `big_m7_leave` puts
+    ; back all that it takes from the window: a shop or the slot screen does
+    ; not.
+    lda #BIG_PIECE_WINDOW
+    sta f:BIG_M7_PIECE
+    lda #0
+    sta f:BIG_M7_DONE
+    sta f:BIG_M7_DONE + 1
+load:
+    jsr big_load
+none:
+    rtl
+.endproc
+
 ; DAS0L bytes from LZ2_BUFFER to where VMADDL points, word by word.
 .proc big_to_vram
 .a8

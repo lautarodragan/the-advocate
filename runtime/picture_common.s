@@ -342,10 +342,13 @@ not_up:
 .endproc
 
 ; After `load_sprite` uploads the map's bank over whatever was there: the
-; set that was in VRAM, if any, goes up again.
+; set that was in VRAM, if any, goes up again. And a big picture's layer that
+; is loaded over it finds the bank whole: see `big_keep`.
 .proc picc_reload
 .a8
 .i16
+    lda #BIG_SPRITES_MAP
+    sta f:BIG_SPRITES
     lda f:PICC_SET
     cmp #PIC_NONE
     beq none
