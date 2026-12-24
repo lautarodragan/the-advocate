@@ -27,7 +27,8 @@ open —`test_shared_call.py`, whose "carried" case starts from here and has
 the whole stream decompressed then, since the call stack is not empty—.
 """
 
-from parlour import BACK_ROOM, arrive, talk, walk_to
+from carried import from_wram
+from parlour import BACK_ROOM, PARLOUR, arrive, talk, walk_to
 
 PORTER = (18, 7)
 TAPE = 2042         # the choice's first option
@@ -36,6 +37,7 @@ TELEPORT_TO_BACK_ROOM_XY = bytes([10, 0, 7, 0])   # its x and y, words
 
 
 def test_a_door_s_short_tail_is_carried_alone(core):
+    from_wram(PARLOUR)
     sess = arrive(core)
     walk_to(sess, *PORTER)
     talk(sess)

@@ -7,13 +7,15 @@ On a load nothing else lives there yet; on a swap in the middle of the map
 the buffer holds the bytecode of a page that goes on after a `Teleport`
 —`CODE_CARRY`— and the battle animation's frames, and `pano_image`
 rebuilds both after the tiles. This is the first of the two: the case
-`panorama-swap` teleports to the lookout and waits a second there; the
+`panorama-swap` teleports to the islet, map 190, whose Stargazer teleports
+to the lookout and waits a second there —from the islet and not from the
+tester, whose bytecode may be in the cartridge: see `carried.py`—; the
 lookout's parallel page, "Dawn", swaps `Stars` for `Dawn` half a second
-in; and the case page goes on, from `CODE_CARRY`, to turn switch 1700 on
+in; and the Stargazer's page goes on, from `CODE_CARRY`, to turn switch 1700 on
 and show a box.
 
-**What it asks**: that on arriving the panorama is `Stars` and the case
-page is the carried one —`CARRY_MAP` is the map it came from—; that
+**What it asks**: that on arriving the panorama is `Stars` and the
+Stargazer's page is the carried one —`CARRY_MAP` is the islet—; that
 after the swap the picture is `Dawn` and the carried bytecode is byte for
 byte what it was; that the page goes on to its switch and its box; and
 what it looks like, before and after.
@@ -28,15 +30,16 @@ animation on a map while its panorama is swapped.
 
 from rm2k_snes_harness import MESSAGE_SHOWN, golden
 
+from carried import ISLET, from_wram
 from play import playing
 
 LOOKOUT = 10
-AFTER_SWAP = 1700   # the case page's switch, after its wait
+AFTER_SWAP = 1700   # the Stargazer's switch, after its wait
 STARS, DAWN = 0, 1  # the lookout's `pano_table` records: its own, then Dawn's
-NONE = 0xFFFF       # `CARRY_MAP` when no page is carried
 
 
 def test_a_swap_keeps_the_carried_page(core):
+    from_wram(ISLET)
     sess = playing(core, "panorama-swap")
     sess.until("on map %d" % LOOKOUT,
                lambda: sess.map_() == LOOKOUT and not sess.byte("fade"), 600)
@@ -48,11 +51,8 @@ def test_a_swap_keeps_the_carried_page(core):
     assert sess.byte("PANO_IMG") == STARS, (
         "the lookout arrived with record %d, not Stars'" % sess.byte("PANO_IMG"))
     carried = sess.word("CARRY_MAP")
-    assert carried != NONE, (
-        "no page is carried: the case page did not go on past its Teleport, or "
-        "the meadow's bytecode no longer fits in WRAM and runs from the "
-        "cartridge, with nothing to carry: `code_in_rom` in "
-        "rm2k-snes-mapdata's record.rs")
+    assert carried == sess.cartridge.maps.index(ISLET), (
+        "the Stargazer's page is not carried: CARRY_MAP is $%04X" % carried)
     at = sess.symbol("CODE_CARRY") & 0x1FFFF
     code = bytes(sess.console.ram(at, 256))
     golden("lookout-stars", sess.image(), core)
