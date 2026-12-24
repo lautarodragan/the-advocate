@@ -55,11 +55,11 @@ pub struct Game {
     /// The colour the windows are drawn over instead of the System's own
     /// background —see [`Game::use_window_background`]—: None, the System's.
     pub window_background: Option<[u8; 3]>,
-    /// Whether the message window keeps an entry of its palette for the
-    /// box's ink, the text colour other than 0 its boxes type: the
-    /// converter asks for it, with `--text-ink`, when the cartridge's
+    /// How many entries of its palette the message window keeps for a box's
+    /// inks, the text colours other than 0 its boxes type, or none: the
+    /// converter asks for them, with `--text-inks`, when the cartridge's
     /// messages use one. See `message_window::inks`.
-    pub text_ink: bool,
+    pub text_inks: usize,
     /// How many places a skill's cost has: the converter's, two unless a
     /// request says more. See `cost_digits` in the battle's `rules`, which
     /// says why it is one number.
@@ -125,7 +125,7 @@ impl Game {
             rtp_dir: None,
             system_file: None,
             window_background: None,
-            text_ink: false,
+            text_inks: 0,
             cost_digits: rm2k_snes_battle::rules::COST_DIGITS_MIN,
             switch_names: by_number(switches.into_iter().map(|s| (s.id, s.name)).collect()),
             variable_names: by_number(variables.into_iter().map(|v| (v.id, v.name)).collect()),
@@ -220,7 +220,7 @@ impl Game {
                 background,
                 path,
                 redrawn: None,
-                ink: self.text_ink,
+                inks: self.text_inks,
                 frame: None,
             }),
             None => Err(Bad::new(format!(
@@ -497,9 +497,9 @@ pub struct Skin {
     /// The cells a screen's windows are redrawn with so that they fit their
     /// bank: `None`, as RM2k draws them. See `fit`.
     pub redrawn: Option<std::rc::Rc<crate::fit::Redrawn>>,
-    /// Whether the message window keeps an entry for the box's ink: the
-    /// game's [`Game::text_ink`].
-    pub ink: bool,
+    /// How many entries the message window keeps for a box's inks: the
+    /// game's [`Game::text_inks`].
+    pub inks: usize,
     /// The message window drawn from the game's pictures instead of from
     /// the System: see [`crate::frame`].
     pub frame: Option<Picture>,

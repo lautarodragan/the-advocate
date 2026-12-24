@@ -1151,12 +1151,12 @@ hidden:
     beq done
     lda f:MSG_INK
     bmi done                    ; $FF: no colour took it
-    lda #TEXT_INK_ENTRY
+    lda #INKS_FIRST_ENTRY
     sta CGADD
-    lda f:MSG_INK_WORD
+.repeat 2 * ::INKS_KEPT, K
+    lda f:MSG_INK_WORD + K
     sta CGDATA
-    lda f:MSG_INK_WORD + 1
-    sta CGDATA
+.endrepeat
 done:
 .endif
     rts
@@ -1824,7 +1824,7 @@ no:
 ; have it. Until a box takes one the System's colour stays, and after the
 ; box the last ink, as CGRAM keeps it. In the vblank, which the HDMA does
 ; not read in. A8.
-SHARE_INK = SHARE_SYS + (TEXT_INK_ENTRY - 1) * SHARE_GROUP + 2
+SHARE_INK = SHARE_SYS + (INKS_FIRST_ENTRY - 1) * SHARE_GROUP + 2
 .assert TEXT_INK_ENTRY < 16, error, "the box's ink is not in palette 0"
 .proc share_ink
 .a8
@@ -1833,10 +1833,12 @@ SHARE_INK = SHARE_SYS + (TEXT_INK_ENTRY - 1) * SHARE_GROUP + 2
     bpl done
     lda f:MSG_INK
     bmi done                    ; $FF: no colour took it yet
-    lda f:MSG_INK_WORD
-    sta f:SHARE_INK
-    lda f:MSG_INK_WORD + 1
-    sta f:SHARE_INK + 1
+.repeat ::INKS_KEPT, K
+    lda f:MSG_INK_WORD + 2 * K
+    sta f:SHARE_INK + SHARE_GROUP * K
+    lda f:MSG_INK_WORD + 2 * K + 1
+    sta f:SHARE_INK + SHARE_GROUP * K + 1
+.endrepeat
 done:
     rts
 .endproc

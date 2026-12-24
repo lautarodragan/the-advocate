@@ -52,9 +52,9 @@ const BLOCK_ABOVE: usize = 8;
 /// glyph's rows' and the shadow's, as the composer's tables index them.
 pub struct Text {
     pub entries: Vec<(usize, u16)>,
-    /// The one of them that is the box's ink, if its boxes type colours:
-    /// its word is each box's, so no colour of the layer is near it.
-    pub ink: Option<usize>,
+    /// The ones of them that are the box's inks, if its boxes type colours:
+    /// their words are each box's, so no colour of the layer is near them.
+    pub inks: Vec<usize>,
     /// Whether a map whose layer would lose a colour to them keeps it beside
     /// the letters alone: `[graphics] layer_under_coloured_text = "exact"`.
     pub exact: bool,
@@ -77,11 +77,14 @@ impl Text {
         if window.ink > 0 && !coloured {
             return None;
         }
+        let inks: Vec<usize> = (0..window.ink_entries)
+            .map(|n| usize::from(window.ink) - n)
+            .collect();
         let cgram = &window.cgram;
         let mut indices: Vec<usize> = window.color.iter().map(|&c| c.into()).collect();
         indices.push(window.shadow.into());
         if window.ink > 0 {
-            indices.push(window.ink.into());
+            indices.extend(&inks);
             for ink in &window.inks {
                 indices.extend(ink.inked.iter().chain(&ink.plain).map(|&c| usize::from(c)));
             }
@@ -95,7 +98,7 @@ impl Text {
             .collect();
         Some(Text {
             entries,
-            ink: (window.ink > 0).then_some(window.ink.into()),
+            inks,
             exact: false,
         })
     }
@@ -322,8 +325,8 @@ pub fn bake(map: &mut Map, text: &Text, reserved: usize) -> Result<Option<Baked>
     // aside, would have one on the ink, which is whatever colour each box
     // types: The Longing Ribbon's black ceilings came out lilac under the
     // letters (2026-12-21).
-    if !in_place && text.ink.is_some() {
-        let off_the_ink = COLORS_PER_PALETTE - 2;
+    if !in_place && !text.inks.is_empty() {
+        let off_the_ink = COLORS_PER_PALETTE - 1 - text.inks.len();
         for p in 0..palettes {
             let colours = used(map, &palette_of, p).iter().filter(|&&u| u).count();
             if colours > off_the_ink {
@@ -508,7 +511,7 @@ fn arrange(used: &[bool; COLORS_PER_PALETTE], words: &[u16], text: &Text) -> (Ve
         .entries
         .iter()
         .copied()
-        .filter(|&(i, _)| Some(i) != text.ink)
+        .filter(|(i, _)| !text.inks.contains(i))
         .collect();
     for _ in 0..over {
         let mut best: Option<(u32, usize, usize)> = None;
@@ -608,7 +611,7 @@ mod tests {
                 (11, 0x7BDE),
                 (12, 0x7FFF),
             ],
-            ink: None,
+            inks: Vec::new(),
             exact: false,
         }
     }
@@ -664,7 +667,7 @@ mod tests {
         // Every colour of the layer the ink's own word, the nearest there is.
         let words = [0x0C63; 16];
         let text = Text {
-            ink: Some(2),
+            inks: vec![2],
             ..text()
         };
         let (to, n) = arrange(&used, &words, &text);

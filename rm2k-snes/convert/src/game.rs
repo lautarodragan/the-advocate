@@ -143,6 +143,18 @@ fn layer_under_coloured_text(project: &Project) -> Result<(bool, bool)> {
     }
 }
 
+/// The most inks a box may have: a palette's entries less the transparent one
+/// and one for the window.
+pub const MOST_INKS: usize = 14;
+
+/// `[text] inks`, see [`Game::inks`]: one when the key is missing.
+fn inks(project: &Project) -> Result<usize> {
+    match project.int_or(&["text", "inks"], 1)? {
+        n if (1..=MOST_INKS as i64).contains(&n) => Ok(n as usize),
+        n => crate::stop!("[text] inks is {n}: how many colours a box may type, 1 to {MOST_INKS}"),
+    }
+}
+
 /// `[graphics] baked_events_nudge` when the project does not say: see
 /// [`Game::nudge`]. On by default, taro's; 2 because it is where a drawing
 /// that is only misaligned stops: on A Blurred Line, on 2026-11-16, 1 lets
@@ -425,6 +437,13 @@ pub struct Game {
     /// 0, so its message window keeps an entry for the box's ink: see
     /// `scan::types_a_colour`. False until the converter has looked.
     pub text_ink: bool,
+    /// `[text] inks`: how many entries that is, one for each colour other
+    /// than 0 that a box may type as it is. One when the key is missing.
+    ///
+    /// Each takes one of the window's own colours away in every box of the
+    /// game, so the project says how many its boxes are worth: Ib has a door
+    /// whose password is told by three colours.
+    pub inks: usize,
     /// `[windows.background]`: what fills the windows of each System
     /// instead of its own background, by its name —see
     /// [`Game::window_background`]—.
@@ -686,6 +705,7 @@ impl Game {
             frames,
             system: system_choice(project)?,
             text_ink: false,
+            inks: inks(project)?,
             window_backgrounds: project.window_backgrounds()?,
             decorative: OnMaps::read(project, &["graphics", "decorative_events"])?,
             posed: baked_events(project)?,

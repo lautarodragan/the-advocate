@@ -72,9 +72,11 @@ pub struct Window {
     /// How many entries of the palette, from 1, are the window's.
     pub entries: usize,
     /// The entry the box's ink takes, the last one the window reserves:
-    /// `None` in a cartridge whose messages use no text colour but 0. See
-    /// [`inks`].
+    /// `None` in a cartridge whose messages use no text colour but 0. A
+    /// second ink takes the one before it, and so on. See [`inks`].
     pub ink: Option<u8>,
+    /// How many inks a box has: the entries kept, `ink` the last of them.
+    pub inks: usize,
     /// What `ShowWindow`'s windows are filled with, as the cartridge tiles
     /// it from the screen's corner: the System's 32x32 background cut in
     /// [`PATTERN_CELLS`] cells, row by row, 4bpp, when the System tiles it
@@ -161,7 +163,7 @@ pub fn colors(skin: &Skin) -> Result<usize> {
 /// [`colors`], with the text's colours laid out by `rows` —see
 /// [`TextRows`]—: two Systems' entries may hold the same colour twice.
 pub fn colors_with(skin: &Skin, rows: Option<&TextRows>) -> Result<usize> {
-    Ok(draw(skin, rows, PALETTE_ENTRIES)?.entries(rows) + skin.ink as usize)
+    Ok(draw(skin, rows, PALETTE_ENTRIES)?.entries(rows) + skin.inks)
 }
 
 /// The entries a window may take after the transparent one: a palette's.
@@ -273,10 +275,8 @@ pub fn convert_with(skin: &Skin, reserved: usize, rows: Option<&TextRows>) -> Re
     // colour has word zero and would not be counted. The box's ink, if the
     // window keeps one, is the last entry before what follows: the same in
     // every System, whose own colours may stop short of it.
-    let ink = skin
-        .ink
-        .then(|| reserved.saturating_sub(1).min(PALETTE_ENTRIES) as u8);
-    if entries + skin.ink as usize >= reserved {
+    let ink = (skin.inks > 0).then(|| reserved.saturating_sub(1).min(PALETTE_ENTRIES) as u8);
+    if entries + skin.inks >= reserved {
         return Err(Bad::new(format!(
             "the message window, its arrow and its cursor use colour-memory entries up to {entries} and \
              what follows starts at {reserved}"
@@ -434,6 +434,7 @@ pub fn convert_with(skin: &Skin, reserved: usize, rows: Option<&TextRows>) -> Re
     Ok(Window {
         disabled,
         ink,
+        inks: skin.inks,
         entries: palette.len(),
         tiles: tiles.iter().flat_map(|t| pack_tile(t, 4)).collect(),
         cgram,
@@ -684,7 +685,11 @@ pub struct Ink {
 /// it: the console writes its `word` there and recolours that
 /// colour's letters with `inked`. Another colour in the same box is drawn
 /// with `plain`, the window's nearest, as the grey of an option nobody can
-/// pick is —see `disabled`—. Colour 0 is the window's own: its rows are the
+/// pick is —see `disabled`—. **A project may ask for more**, `[text] inks`:
+/// the second colour takes the entry before the first's, which the console
+/// puts in `inked` for the ink's, and `plain` is for the ones past them. A
+/// box where the colours are what is said, as Ib's door, needs all of them,
+/// and each takes one more of the window's own shades. Colour 0 is the window's own: its rows are the
 /// font's.
 pub fn inks(skin: &Skin, window: &Window, font: &Font) -> Inks {
     let palette: Vec<Color> = window.cgram[1..=window.entries]
@@ -860,8 +865,8 @@ pub fn mixed_text_rows(skin: &Skin) -> Vec<usize> {
 }
 
 /// The window drawn, with its colours taken to `cap` entries at most —see
-/// [`Drawn::entries`]—; and if it keeps the box's ink, to one fewer than it
-/// would take without it.
+/// [`Drawn::entries`]—; and if it keeps the box's inks, to as many fewer than
+/// it would take without them.
 ///
 /// **The window pays for its ink, not the maps**: the entries it takes are
 /// the same with the ink as without it, and one of its own colours is
@@ -871,11 +876,11 @@ pub fn mixed_text_rows(skin: &Skin) -> Vec<usize> {
 /// background, which starts right after: in the test game's meadow that
 /// was a dark green of the bushes, 2,168 pixels of every capture.
 fn draw(skin: &Skin, rows: Option<&TextRows>, cap: usize) -> Result<Drawn> {
-    if !skin.ink {
+    if skin.inks == 0 {
         return draw_colours(skin, rows, cap);
     }
     let plain = draw_colours(skin, rows, cap)?.entries(rows);
-    draw_colours(skin, rows, plain.min(cap).saturating_sub(1).max(1))
+    draw_colours(skin, rows, plain.min(cap).saturating_sub(skin.inks).max(1))
 }
 
 /// [`draw`], without the ink.

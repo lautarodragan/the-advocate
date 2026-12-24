@@ -1611,6 +1611,18 @@ each:
     and #LAYER_TEXT_ENTRIES
     beq layer
 .if ::TEXT_INK_ENTRY > 0
+.if ::TEXT_INKS > 1
+    ; The inks' entries, the last of the text's, take the box's. No pixel of
+    ; the layer is on them, so one that no colour has may hold anything.
+    cpy #2 * INKS_FIRST_ENTRY
+    bcc window
+    phx
+    tyx
+    lda f:MSG_INK_WORD - 2 * INKS_FIRST_ENTRY, x
+    plx
+    bra put
+window:
+.else
     ; The ink's entry takes the box's ink while a colour has it.
     cpy #2 * TEXT_INK_ENTRY
     bne window
@@ -1620,6 +1632,7 @@ each:
     lda f:MSG_INK_WORD
     bra put
 window:
+.endif
 .endif
     lda [tint_ptr], y           ; the window's, untinted
     bra put
@@ -1671,9 +1684,12 @@ put:
     sep #$20
 .a8
     lda f:layer_texts, x
-    beq done
+    beq none
     cmp #LAYER_TILES_ONLY
-    beq done
+    bne some
+none:
+    rtl
+some:
     and #$3F
     rep #$20
 .a16
@@ -1697,25 +1713,27 @@ put:
     pla
 copies:
     clc
-    adc #TEXT_INK_ENTRY
+    adc #INKS_FIRST_ENTRY
     tax                         ; the first one's ink entry
 each:
     txa
     sep #$20
 .a8
     sta f:CGADD
-    lda f:MSG_INK_WORD
+.repeat 2 * ::INKS_KEPT, K
+    lda f:MSG_INK_WORD + K
     sta f:CGDATA
-    lda f:MSG_INK_WORD + 1
-    sta f:CGDATA
+.endrepeat
     rep #$20
 .a16
     phx
     txa
     asl a
     tax
-    lda f:MSG_INK_WORD
-    sta f:cgram_shadow, x
+.repeat ::INKS_KEPT, K
+    lda f:MSG_INK_WORD + 2 * K
+    sta f:cgram_shadow + 2 * K, x
+.endrepeat
     plx
     txa
     clc
@@ -1725,7 +1743,6 @@ each:
     bcc each
     sep #$20
 .a8
-done:
     rtl
 .endproc
 .endif

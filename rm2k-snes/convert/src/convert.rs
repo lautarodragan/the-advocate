@@ -350,6 +350,9 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     // Whether the message window keeps an entry for a box's ink, before
     // anything asks the screens for its colours.
     // The actors' names too: a box may write them.
+    if let Some(inks) = options.text_inks {
+        game.inks = inks.into();
+    }
     game.text_ink = scan::types_a_colour(everything)
         || game
             .db

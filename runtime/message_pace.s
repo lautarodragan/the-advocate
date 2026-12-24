@@ -49,6 +49,16 @@ TYPE_NONE   = 0
 TYPE_BLANK  = 1
 TYPE_TYPING = 2
 
+; The box's inks: how many this keeps room for —`TEXT_INKS`, one unless the
+; project asks for more, and one too where no box types a colour— and the
+; entry of the last of them, the first's being `TEXT_INK_ENTRY`.
+.if ::TEXT_INKS > 1
+INKS_KEPT = ::TEXT_INKS
+.else
+INKS_KEPT = 1
+.endif
+INKS_FIRST_ENTRY = ::TEXT_INK_ENTRY + 1 - INKS_KEPT
+
 .pushseg
 .segment "FARBSS"
 MSG_SPEED:      .res 1          ; 1 to 20
@@ -59,9 +69,12 @@ MSG_COUNT:      .res 1          ; RPG_RT's `line_char_counter`
 MSG_PRINTED:    .res 1          ; whether the last thing was a letter
 MSG_BUDGET:     .res 1          ; letters left this frame
 MSG_COLOUR:     .res 1          ; the text colour, 0 to 19
-MSG_INK:        .res 1          ; the colour that took the box's ink, $FF none
-MSG_INK_SET:    .res 1          ; 1: the ink's word goes to CGRAM in the vblank
-MSG_INK_WORD:   .res 2
+MSG_INK:        .res INKS_KEPT  ; the colour that took each ink, $FF none
+MSG_INK_SET:    .res 1          ; 1: the inks' words go to CGRAM in the vblank
+MSG_INK_WORD:   .res 2 * INKS_KEPT ; in CGRAM's order: the first ink's, last
+.if ::TEXT_INKS > 1
+MSG_INK_TAKEN:  .res 1          ; `colour`'s scratch: the entry of its ink
+.endif
 MSG_INK_ROWS:   .res 12         ; the entries of the glyph's rows in this colour
 MSG_LINES_SAVE: .res 1          ; the box's header while its lines are blanked
 MSG_BOX_PTR:    .res 3          ; and its first line
@@ -133,7 +146,9 @@ GOLD_INKS_AT = GOLD_INK_AT + 12
     lda #1
     sta f:MSG_SPEED
     lda #$FF
-    sta f:MSG_INK
+.repeat ::INKS_KEPT, K
+    sta f:MSG_INK + K
+.endrepeat
     lda #0
     sta f:MSG_INSTANT
     sta f:MSG_WAIT
@@ -673,7 +688,8 @@ done:
 ; to `MSG_INK_ROWS`, from the current System's `window_gold`. The first
 ; colour other than 0 a box types takes the ink, and its word goes to
 ; CGRAM in the next vblank; another colour goes with the window's nearest.
-; See `inks` in rm2k-snes-screens' `message_window.rs`. Keeps nothing.
+; With more inks, `TEXT_INKS`, each new colour takes the next while there is
+; one. See `inks` in rm2k-snes-screens' `message_window.rs`. Keeps nothing.
 ;
 ; A cartridge whose boxes type no colour other than 0 has no ink and no
 ; tables —see `text_inks` in rm2k-snes-mapdata—, and a colour here is 0.
@@ -689,6 +705,64 @@ done:
     cmp #0
     beq done
     jsr gold_source
+.if ::TEXT_INKS > 1
+    ldx #0                      ; which ink
+ink:
+    lda f:MSG_INK, x
+    bmi free                    ; $FF: no colour has it yet
+    cmp f:MSG_COLOUR
+    beq has
+    inx
+    cpx #TEXT_INKS
+    bne ink
+    ldy #2 + 12                 ; none left: the window's nearest
+    bra rows_from_y
+free:
+    lda f:MSG_COLOUR
+    sta f:MSG_INK, x
+    phx
+    rep #$20
+.a16
+    txa
+    asl a
+    eor #$FFFF
+    sec
+    adc #.loword(MSG_INK_WORD) + 2 * (TEXT_INKS - 1)
+    tax                         ; its word: the first ink's is the last
+    sep #$20
+.a8
+    jsr ink_at
+.a16
+    ldy #2
+    jsr gold_to_wram
+    sep #$20
+.a8
+    lda #1
+    sta f:MSG_INK_SET
+    plx
+has:
+    ; Its rows, which the converter wrote with the first ink's entry.
+    txa
+    eor #$FF
+    sec
+    adc #TEXT_INK_ENTRY
+    sta f:MSG_INK_TAKEN
+    ldy #2
+    jsr rows_from_y
+    ldx #11
+row:
+    lda f:MSG_INK_ROWS, x
+    cmp #TEXT_INK_ENTRY
+    bne own
+    lda f:MSG_INK_TAKEN
+    sta f:MSG_INK_ROWS, x
+own:
+    dex
+    bpl row
+done:
+    rts
+rows_from_y:
+.else
     lda f:MSG_INK
     bpl taken                   ; $FF: no colour has it yet
     lda f:MSG_COLOUR
@@ -711,6 +785,7 @@ taken:
     beq rows
     ldy #2 + 12
 rows:
+.endif
     phy
     jsr ink_at
 .a16
@@ -722,7 +797,9 @@ rows:
     jsr gold_to_wram
     sep #$20
 .a8
+.if ::TEXT_INKS <= 1
 done:
+.endif
     rts
 .endif
 .endproc
@@ -831,12 +908,12 @@ in_vblank:
     beq no_ink
     lda #0
     sta f:MSG_INK_SET
-    lda #TEXT_INK_ENTRY
+    lda #INKS_FIRST_ENTRY
     sta f:CGADD
-    lda f:MSG_INK_WORD
+.repeat 2 * ::INKS_KEPT, K
+    lda f:MSG_INK_WORD + K
     sta f:CGDATA
-    lda f:MSG_INK_WORD + 1
-    sta f:CGDATA
+.endrepeat
 .ifdef layer_text_on
     jsl f:layer_ink             ; and into the layer's copies
 .endif
