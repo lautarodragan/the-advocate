@@ -271,7 +271,6 @@ MSU_DATA    = $2001             ; read: the next byte
 .proc msu_data_seek
 .a16
 .i16
-.ifdef MSU_VERSIONS
     ; Whoever seeks moves the port from where the uploads left it, and the
     ; next one has to know: see `msv_upload`. The battle backgrounds seek
     ; without saying so, which the sound effects alone never minded.
@@ -280,7 +279,6 @@ MSU_DATA    = $2001             ; read: the next byte
     sta f:MSU_SE_NEXT
     sta f:MSU_SE_NEXT + 1
     pla
-.endif
     sta f:MSU_SEEK
     tya
     sta f:MSU_SEEK + 2
