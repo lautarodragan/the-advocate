@@ -163,6 +163,7 @@ store:
     bne noted
     lda #1
     sta f:msg_open
+    sta f:MSG_KEPT              ; see `msg_not_up`
 .if ::MESSAGE_FACES > 0
     rep #$20
 .a16
