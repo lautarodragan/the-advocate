@@ -1,0 +1,61 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "parallax_flag": true,
+  "parallax_name": "Stars",
+  "events": [
+    {
+      "id": 1,
+      "name": "Ferryman",
+      "x": 10,
+      "y": 6,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 5,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "MessageOptions", "parameters": [1, 1, 0, 0]},
+            {"code": "ShowMessage", "string": "The sky goes on."},
+            {"code": "ControlSwitches", "parameters": [0, 3165, 3165, 0]},
+            {"code": "ShowMessage", "string": "Day breaks"},
+            {"code": "ShowMessage_2", "string": "on its own."},
+            {"code": "MessageOptions", "parameters": [1, 0, 0, 0]},
+            {"code": "ShowMessage", "string": "Up in the sky."},
+            {"code": "TintScreen", "parameters": [0, 0, 0, 100, 3, 1]},
+            {"code": "ShowMessage", "string": "In the dark."},
+            {"code": "TintScreen", "parameters": [100, 100, 100, 100, 3, 1]},
+            {"code": "MessageOptions", "parameters": [0, 2, 1, 0]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Dawn",
+      "x": 0,
+      "y": 14,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {
+            "flags": {
+              "switch_a": true
+            },
+            "switch_a_id": 3165
+          },
+          "trigger": "parallel",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [15]},
+            {"code": "ChangePBG", "string": "Dawn", "parameters": [0, 0, 0, 0, 0, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 3165, 3165, 1]}
+          ]
+        }
+      ]
+    }
+  ]
+}

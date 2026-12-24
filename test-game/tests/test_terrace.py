@@ -19,8 +19,9 @@ The guide's "Terrace" leaves the hero there —and the probe cartridge's
 case `terrace`, the same teleport—, and a parallel page of the map
 —a parallel one so the walkers go on walking, which under an automatic
 page they would not, as in RM2k— shows four boxes, transparent and in
-the middle: four lines, four, three and one. The sky is left where the
-lines start and in a hole in the slab, so the letters go over it.
+the middle: four lines, four, three and one. The sky is over and under
+those lines, and not on them: there the box would have its background, as
+`test_letters_over_a_panorama.py` asks. It was on them until 2026-12-24.
 
 **Then the rain**, since A Blurred Line's map 1 has it on while its boxes
 are up —weak there, `EV0001` sets it before `EV0002` talks—: the hero

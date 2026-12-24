@@ -343,7 +343,9 @@ a pest brings the battle. And its backstage, map 621, which plays that song: the
 pest again, and an understudy whose song fills the ARAM beside it.
 And the minefield, map 850: a lane per event that the hero walks onto and
 that fires below him, a spider that goes to and fro, and a kite that flies
-onto him.
+onto him. And the canvas, map 880, whose painter's words go over the painting
+behind the map with no window, and the pier, 881, whose ferryman's go over
+the grass, the sky and the dark.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
