@@ -1314,7 +1314,8 @@ cloister, the chapel and the wings, maps 56 to 58, and on `nobody`:
                         message and a route found there, and a spider crossed
     test_own_route_operands.py
                         a page's own route that changes its event's graphic,
-                        hides it, or dresses one whose page draws nothing
+                        hides it, or dresses one whose page draws nothing, and
+                        one that plays a sound and one that fades its event
     test_nobody_drawn.py
                         a map where nobody is drawn keeps its VRAM: no
                         sprite tiles is not a DMA of 65536 bytes

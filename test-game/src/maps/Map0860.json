@@ -19,5 +19,17 @@
   ]},
   {"id": 5, "name": "Dressed look", "x": 16, "y": 6, "pages": [
     {"id": 1, "character_name": "People3", "character_index": 0, "move_type": "stationary"}
+  ]},
+  {"id": 6, "name": "Knocker", "x": 5, "y": 10, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [
+      {"command_id": "play_sound_effect", "parameter_string": "Knock", "parameter_a": 100, "parameter_b": 100, "parameter_c": 50},
+      {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "wait"}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 7, "name": "Fader", "x": 8, "y": 10, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [
+      {"command_id": "increase_transp"}, {"command_id": "increase_transp"}, {"command_id": "increase_transp"}, {"command_id": "increase_transp"}, {"command_id": "increase_transp"},
+      {"command_id": "wait"}, {"command_id": "wait"},
+      {"command_id": "decrease_transp"}, {"command_id": "decrease_transp"}, {"command_id": "decrease_transp"}, {"command_id": "decrease_transp"}, {"command_id": "decrease_transp"},
+      {"command_id": "wait"}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
   ]}
 ]}

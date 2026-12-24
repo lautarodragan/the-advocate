@@ -321,10 +321,7 @@ pub const ROUTE_BY_TYPE: i32 = 48;
 /// A page's own route —`move_type` 6, the route it walks on its own—, or
 /// None if it has none or it cannot be done.
 ///
-/// The same commands as in a MoveEvent go, with the transparency dropped
-/// —no own route of the eight games has a 40 or a 41, measured on
-/// 2026-11-16; in a MoveEvent they go, see `compile_route`— and also the
-/// sound, which in a MoveEvent does play. The diagonals
+/// The same commands as in a MoveEvent go. The diagonals
 /// go in: an own route is always an event's, which is what the ROM walks
 /// them on. The other movement types —random, vertical,
 /// horizontal, toward the hero— go in another way, since 2026-10-14: see
@@ -373,6 +370,12 @@ pub const ROUTE_BY_TYPE: i32 = 48;
 /// goes on with the graphic it had. Until then a page with one stood still:
 /// the dancers of The Longing Ribbon's map 103 and the animals of The Way's
 /// roads among them.
+///
+/// **And the sound and the transparency since that day**, which were
+/// dropped and the rest walked: the sound with its index in two bytes, by
+/// `number` too, which answers `None` for one that does not sound. The
+/// console's place in the route is a byte, so one too long with its sounds
+/// is walked without them: see [`sounds_fit`].
 pub fn own(
     page: &Page,
     indices: &Indices,
@@ -410,14 +413,12 @@ pub fn own(
     // The bytes, with the operands.
     let mut commands = Vec::new();
     let mut operands = page.route_operands.iter();
+    let sounds = sounds_fit(&page.route);
     // Whether the cursor is between a `begin_jump` and its `end_jump`: there
     // the moves by looking are refused, as `compile_route` does in a forced
     // route.
     let mut in_jump = false;
     for &command in route {
-        if command == ROUTE_SOUND || ROUTE_TRANSPARENCY.contains(&command) {
-            continue;
-        }
         if command == ROUTE_JUMP_START {
             in_jump = true;
         } else if command == ROUTE_JUMP_END {
@@ -439,18 +440,28 @@ pub fn own(
             commands.extend([command, (number & 0xFF) as i32, (number >> 8) as i32]);
             continue;
         }
-        if !known(command) || (in_jump && moves_by_looking(command)) {
-            return None;
-        }
-        if command == ROUTE_CHANGE_GRAPHIC {
+        if command == ROUTE_CHANGE_GRAPHIC || command == ROUTE_SOUND {
             let extras = operands.next()?;
             // Not inside a jump either, as the switches.
-            if !in_jump {
-                if let Some(k) = number(command, extras) {
-                    commands.extend([command, k as i32]);
+            if in_jump || (command == ROUTE_SOUND && !sounds) {
+                continue;
+            }
+            if let Some(k) = number(command, extras) {
+                commands.extend([command, (k & 0xFF) as i32]);
+                if operand_bytes(command) == 2 {
+                    commands.push((k >> 8) as i32);
                 }
             }
             continue;
+        }
+        if ROUTE_TRANSPARENCY.contains(&command) {
+            if !in_jump {
+                commands.push(command);
+            }
+            continue;
+        }
+        if !known(command) || (in_jump && moves_by_looking(command)) {
+            return None;
         }
         commands.push(command);
     }
@@ -477,6 +488,12 @@ pub fn own(
         // Its event's pages are what says it: see [`families`].
         family: 0,
     })
+}
+
+/// Whether an own route is walked with its sounds: with every operand, what
+/// is in a jump too, its bytes stay in the ones the console counts.
+pub fn sounds_fit(route: &[i32]) -> bool {
+    route.iter().map(|&c| 1 + operand_bytes(c)).sum::<usize>() <= 255
 }
 
 /// What a route's commands can make its event show, in bits, each group with
@@ -534,6 +551,11 @@ pub const POSES_STEPS: u16 = 1 << 12;
 const WALKS_UP_AND_DOWN: i32 = ROUTE_BY_TYPE + 2;
 const WALKS_ACROSS: i32 = ROUTE_BY_TYPE + 3;
 
+/// Whether what a route's command carries is a sound that plays nothing.
+pub fn silent(extras: &[Extra]) -> bool {
+    extras.len() == 4 && crate::compile::AUDIO_OFF.contains(&extras[0].text())
+}
+
 /// Which pages of an event walk the same route by RPG_RT's measure: for
 /// each page, a number its own route shares with the other pages of the
 /// event whose routes have the same commands, from 1, or 0 for one no
@@ -549,29 +571,27 @@ const WALKS_ACROSS: i32 = ROUTE_BY_TYPE + 3;
 /// the others' commands are not walked, and the console gives them none.
 /// The same codes compile to the same bytes but for the operands, since
 /// [`own`] drops or keeps each command by its code, so the place in one
-/// is the place in the other. See `route_keep_note` in the runtime's
+/// is the place in the other. The one it drops by its operand is a sound
+/// that is `(OFF)`, so two routes that differ in which ones are do not
+/// share. See `route_keep_note` in the runtime's
 /// `event_pages.s`.
 pub fn families(pages: &[Page]) -> Vec<u8> {
     let walks = |p: &Page| p.move_type == MOVE_CUSTOM && !p.route.is_empty();
-    let mut shared: Vec<&[i32]> = Vec::new();
+    let silent = |p: &Page| -> Vec<bool> { p.route_operands.iter().map(|e| silent(e)).collect() };
+    let same = |p: &Page, q: &Page| p.route == q.route && silent(p) == silent(q);
+    let mut shared: Vec<&Page> = Vec::new();
     for (k, page) in pages.iter().enumerate() {
-        if !walks(page) || shared.contains(&page.route.as_slice()) {
+        if !walks(page) || shared.iter().any(|q| same(q, page)) {
             continue;
         }
-        if pages[k + 1..]
-            .iter()
-            .any(|q| walks(q) && q.route == page.route)
-        {
-            shared.push(&page.route);
+        if pages[k + 1..].iter().any(|q| walks(q) && same(q, page)) {
+            shared.push(page);
         }
     }
     pages
         .iter()
         .map(|p| {
-            match shared
-                .iter()
-                .position(|r| walks(p) && *r == p.route.as_slice())
-            {
+            match shared.iter().position(|q| walks(p) && same(q, p)) {
                 // A byte of the page table: past 255 families the rest start
                 // over, as before.
                 Some(k) if k < 255 => k as u8 + 1,
@@ -668,6 +688,17 @@ mod tests {
             other_switch,
         ];
         assert_eq!(families(&pages), [1, 1, 0, 0, 2, 2]);
+        // Two sounds are one, whichever they are, but not one and none: that
+        // one is not in the bytes, and the place in one is not the other's.
+        let sound = |name: &str| {
+            let mut page = spinning(MOVE_CUSTOM, vec![3, 35, 1]);
+            page.route_operands = vec![knock(name)];
+            page
+        };
+        assert_eq!(
+            families(&[sound("Knock"), sound("Creak"), sound("(OFF)")]),
+            [1, 1, 0]
+        );
     }
 
     fn spinning(move_type: i32, route: Vec<i32>) -> Page {
@@ -874,6 +905,52 @@ mod tests {
         walker.route_operands = vec![graphic("ct", 0), graphic("Crowd", 5)];
         let path = own(&walker, &indices, table).unwrap().commands;
         assert_eq!(path, [ROUTE_JUMP_START, ROUTE_JUMP_END, 34, 34]);
+    }
+
+    /// What a 35 carries.
+    fn knock(name: &str) -> Vec<Extra> {
+        vec![
+            Extra::Text(name.into()),
+            Extra::Int(100),
+            Extra::Int(100),
+            Extra::Int(50),
+        ]
+    }
+
+    #[test]
+    fn an_own_route_sounds_and_fades() {
+        // The Longing Ribbon's map 33, event 1: a sound, a jump on the spot.
+        let mut walker = spinning(
+            MOVE_CUSTOM,
+            vec![
+                ROUTE_SOUND,
+                40,
+                ROUTE_JUMP_START,
+                ROUTE_SOUND,
+                40,
+                ROUTE_JUMP_END,
+                41,
+            ],
+        );
+        walker.animation_type = 0;
+        walker.route_operands = vec![knock("Jump"), knock("Jump")];
+        let indices = Indices::default();
+        let path = |page: &Page, k: Option<usize>| {
+            let route = own(page, &indices, |command, extras| {
+                assert_eq!((command, extras), (ROUTE_SOUND, knock("Jump").as_slice()));
+                k
+            });
+            route.unwrap().commands
+        };
+        assert_eq!(path(&walker, Some(300)), [35, 44, 1, 40, 24, 25, 41]);
+        // One that does not sound is left out, and the rest walked.
+        assert_eq!(path(&walker, None), [40, 24, 25, 41]);
+        // And so are all of them where the route would be past a byte.
+        walker.route = [vec![1; 253], vec![ROUTE_SOUND]].concat();
+        walker.route_operands = vec![knock("Jump")];
+        assert_eq!(path(&walker, Some(0)), [1; 253]);
+        walker.route = [vec![1; 252], vec![ROUTE_SOUND]].concat();
+        assert_eq!(path(&walker, Some(0)).len(), 255);
     }
 
     #[test]

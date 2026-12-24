@@ -1,10 +1,13 @@
-"""What a page's own route carries after a command: the graphic of a 34.
+"""What a page's own route does besides moving: it changes its event's graphic,
+plays a sound and fades it out.
 
 In RM2k a page that moves by a custom route runs every command of it, as a
 `MoveEvent` does (`Game_Character::UpdateMoveRoute`). Until 2026-12-24 the
 compiler had no way to give an own route the graphic of a 34 and left the
 route out whole: the event stood still. Now it goes as in a forced one, with
-its index in the map's table behind it.
+its index in the map's table behind it. The sound of a 35 and the
+transparency of a 40 and a 41 did not leave the route out: they were dropped
+from it, until that day too.
 
 The quick-change, map 860, in the order of its events:
 
@@ -12,17 +15,22 @@ The quick-change, map 860, in the order of its events:
   own back, half a second or more of each.
 * *Unseen* has a page that draws nothing; its route dresses it and takes a
   step down, so what comes after the operand is walked too.
+* *Knocker* plays `Knock` and waits, over and over.
+* *Fader* goes five steps of transparency down and five up, so it is drawn or
+  not: see `test_route_transparency.py`.
 * The three *looks* stand still with each graphic, and are what the other two
   are compared with, pixel by pixel.
 """
 
 from arrival import guided
+from test_sound_in_route import row, starts
 from test_stepping_by_the_page import drawing
 
 QUICK_CHANGE_ROOM = 860
 QUICK, UNSEEN, FIRST, SECOND, DRESSED = range(5)
 # Where the two that change are, and a cell of bare ground.
 QUICK_AT, UNSEEN_AT, BARE = (5, 6), (8, 6), (10, 6)
+FADER_AT = (8, 10)
 
 
 def arrive(core):
@@ -76,3 +84,27 @@ def test_an_own_route_dresses_who_its_page_does_not_draw(core):
     image = sess.image().convert("RGB")
     assert (cell(sess, image, UNSEEN_AT[0], UNSEEN_AT[1] + 1)
             == drawing(sess, image, DRESSED)), "it is not drawn as its route says"
+
+
+def test_an_own_route_plays_its_sound(core):
+    sess = arrive(core)
+    seen = starts(sess, 600)
+    assert len(seen) >= 3, "the route's Knock played %d times" % len(seen)
+    expected = row(sess)
+    assert {sample for _, sample, _, _ in seen} == {expected[0]}
+    ticks = [tick for tick, _, _, _ in seen]
+    assert len({b - a for a, b in zip(ticks, ticks[1:])}) == 1, (
+        "one a lap, and the laps last the same: %s" % ticks)
+
+
+def test_an_own_route_fades_its_event_out_and_in(core):
+    sess = arrive(core)
+    image = sess.image().convert("RGB")
+    names = {drawing(sess, image, FIRST): "seen", cell(sess, image, *BARE): "gone"}
+    seen = []
+    for _ in range(300):
+        sess.run(1)
+        image = sess.image().convert("RGB")
+        seen.append(names.get(cell(sess, image, *FADER_AT), "something else"))
+    laps = [what for what, _ in runs(seen)]
+    assert len(laps) >= 4 and set(laps) == {"seen", "gone"}, laps

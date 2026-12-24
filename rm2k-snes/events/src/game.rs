@@ -96,7 +96,8 @@ pub struct Page {
     pub route: Vec<i32>,
     /// What each command of `route` that drags an operand carries, in
     /// order and as [`crate::route::decode`] gives a `MoveEvent`'s: a 32's
-    /// and a 33's switch, a 34's CharSet and index. See `route::own`.
+    /// and a 33's switch, a 34's CharSet and index, a 35's effect, volume, tempo and
+    /// balance. See `route::own`.
     pub route_operands: Vec<Vec<Extra>>,
     pub route_repeat: bool,
     pub route_skippable: bool,
@@ -794,6 +795,12 @@ impl Game {
                                         ROUTE_CHANGE_GRAPHIC => Some(vec![
                                             Extra::Text(m.parameter_string.clone()),
                                             Extra::Int(m.parameter_a.into()),
+                                        ]),
+                                        ROUTE_SOUND => Some(vec![
+                                            Extra::Text(m.parameter_string.clone()),
+                                            Extra::Int(m.parameter_a.into()),
+                                            Extra::Int(m.parameter_b.into()),
+                                            Extra::Int(m.parameter_c.into()),
                                         ]),
                                         _ => None,
                                     })

@@ -4,7 +4,8 @@
 use crate::answer;
 use crate::codes::*;
 use crate::compile::{
-    compile_page, decision_key, instructions, Ctx, Indices, ROUTE_HERO, ROUTE_THIS_EVENT,
+    compile_page, decision_key, instructions, sound_index, Ctx, Indices, ROUTE_HERO,
+    ROUTE_THIS_EVENT,
 };
 use crate::fail::{Bad, Result, Step, Stop};
 use crate::game::{Command, Map, Page};
@@ -806,7 +807,13 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
                 (None, None) => None,
             };
             let indices = ctx.indices;
-            let own_route = route::own(page, indices, |_, extras| own_graphic(ctx, extras));
+            let own_route = route::own(page, indices, |command, extras| {
+                if command == ROUTE_SOUND {
+                    own_sound(ctx, extras)
+                } else {
+                    own_graphic(ctx, extras)
+                }
+            });
             own_route_losses(ctx, page, own_route.is_some());
             let own_route = own_route.map(|own| answer::OwnRoute {
                 family: families[page_number],
@@ -1069,16 +1076,16 @@ fn own_route_losses(ctx: &mut Ctx, page: &Page, walked: bool) {
     if page.move_type != MOVE_CUSTOM {
         return;
     }
-    if page.route.contains(&ROUTE_SOUND) {
+    if page.route.contains(&ROUTE_SOUND) && !route::sounds_fit(&page.route) {
         lose(
             "sound-not-played",
-            "the sound in the page's own route does not play",
+            "the sounds in the page's own route do not play: with them it is too long",
         );
     }
     if page.route.iter().any(|c| ROUTE_TRANSPARENCY.contains(c)) {
         lose(
-            "route-transparency-dropped",
-            "the page's own route's steps of transparency are not done",
+            "route-transparency-all-or-nothing",
+            "the own route's steps of transparency show the character or hide it, with nothing in between",
         );
     }
 }
@@ -1099,6 +1106,31 @@ fn own_graphic(ctx: &mut Ctx, extras: &[Extra]) -> Option<usize> {
     };
     graphics.on_events.insert((name.to_string(), index));
     Some(k)
+}
+
+/// The index of the effect a page's own route plays, as a `MoveEvent`'s in
+/// `compile_route`, or `None` for one that does not sound.
+fn own_sound(ctx: &mut Ctx, extras: &[Extra]) -> Option<usize> {
+    let [name, volume, tempo, balance] = extras else {
+        return None;
+    };
+    if route::silent(extras) {
+        return None;
+    }
+    if ctx.songs.is_none() {
+        ctx.losses.lose(
+            None,
+            "sound-not-played",
+            format!(
+                "the own route's {:?} does not sound: no song registry here",
+                name.text()
+            ),
+        );
+        return None;
+    }
+    let [volume, tempo, balance] = [volume, tempo, balance].map(|e| e.int() as i32);
+    let sound = (name.text().to_string(), volume, tempo, balance);
+    Some(sound_index(ctx, None, sound, true))
 }
 
 /// Where the routes a compiled page gives the map's events are in its code.
