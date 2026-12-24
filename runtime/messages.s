@@ -135,6 +135,7 @@ with_plane:
 .a8
     lda #0
     sta f:MSG_FACE_SHOWN
+    sta f:CHOICE_DRAWN          ; nor an option's line: see message_arrow.s
 .if ::MESSAGE_FRAMES > 0
     jsl f:beside_none           ; nor the map's beside a frame: message_beside.s
     lda #0
@@ -441,6 +442,10 @@ working:
 no_upload:
     lda msg_primed
     bne composing
+    jsl f:choice_skip           ; a choice's lines already up: message_arrow.s
+    bcc compose_line
+    jmp lines_over
+compose_line:
 
     ; New line: the background is copied into it and its length is read. The
     ; lines the message does not carry are primed and uploaded anyway: VRAM
@@ -562,17 +567,17 @@ end_line:
     ; The line is ready: it goes up in the next vblank and we move on to the
     ; next one. The next one's background is not primed in this same frame on
     ; purpose: the buffer still holds what has to be uploaded.
+    jsl f:choice_line_end       ; an option's, kept: message_arrow.s
+    bcs more
     lda #1
     sta msg_upload
     stz msg_waited              ; a new line: it has not waited yet
-.ifdef layer_text_on
-    jsl f:msg_layer_line_end    ; and its cells of the layer above, a choice's
-.endif
     stz msg_primed
     inc msg_line
     lda msg_line
     cmp #WINDOW_TEXT_LINES
     bcc more
+lines_over:
     lda #2
     sta msg_state               ; done: `flush_video` turns on the HDMA
 more:

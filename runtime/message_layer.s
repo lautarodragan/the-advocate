@@ -536,6 +536,8 @@ counted:
 .proc msg_layer_wait
 .a8
 .i16
+    lda f:MSG_TYPE
+    beq ready                   ; options drawn again: `msg_layer_line_end`
     lda f:LAYER_STEP
     beq ready
     cmp #4
@@ -563,6 +565,24 @@ ready:
 cells:
     phx
     phy
+    jsr layer_cells
+    lda #0
+    sta f:LAYER_FETCH
+    lda #3
+    sta f:LAYER_STEP
+    ply
+    plx
+    ; and held: the tiles are read in the next vblank. Letters could go
+    ; into the cells with no tile to read meanwhile, but a frame cut in the
+    ; middle is not one the pace can pay back whole.
+    bra held
+.endproc
+
+; Step 2, the cells of both rows from the layer's entries read into
+; `LAYER_ROWS`. A8; keeps nothing.
+.proc layer_cells
+.a8
+.i16
     ; Each text cell of both rows: the window's own entry where the layer
     ; has no tile, and where it has one, the mark that its tile is read.
     ; A flipped one is not: the composer cannot flip it, so a letter there
@@ -588,37 +608,29 @@ column:
     iny
     cpy #WINDOW_TEXT_COLS
     bne column
-    lda #0
-    sta f:LAYER_FETCH
-    lda f:MSG_TYPE
-    cmp #TYPE_TYPING
-    beq typed
-    ; Options drawn again, whose line is on the screen: nothing goes up
-    ; until it does whole, its rows with it —`msg_layer_line_end`—, and
-    ; there is no tile to read.
-    lda #4
-    sta f:LAYER_STEP
-    ply
-    plx
-    clc
-    rtl
-typed:
-    lda #3
-    sta f:LAYER_STEP
-    ply
-    plx
-    ; and held: the tiles are read in the next vblank. Letters could go
-    ; into the cells with no tile to read meanwhile, but a frame cut in the
-    ; middle is not one the pace can pay back whole.
-    bra held
+    rts
 
 ; Row A (0 or 1) of column Y, whose word in `LAYER_ROWS` is at X. A16.
 one:
 .a16
     sta f:LAYER_T
+    ; One a letter is on already, in options drawn again, is the window's.
+    phx
+    tyx
+    tay
+    lda f:LAYER_INK, x
+    cpy #0
+    beq top_ink
+    lsr a
+top_ink:
+    txy
+    plx
+    lsr a
+    bcs windows
     lda f:LAYER_ROWS, x
     and #$03FF
     bne has_tile
+windows:
     ; The window's: the line's first entry, the row's thirty and the
     ; column.
     lda f:LAYER_T
@@ -728,11 +740,14 @@ none:
     phy
     sep #$20
 .a8
+    lda f:LAYER_ON
+    beq done
+    lda f:MSG_TYPE
+    beq marks                   ; drawn again: marked for `layer_cells`
     lda f:LAYER_STEP
     cmp #4
     bne done
-    lda f:LAYER_ON
-    beq done
+marks:
     ; Which of its two cells and two rows the glyph inks: the font says
     ; per row what each cell inks, 0 where nothing is drawn —see
     ; font_ink.s—. Bits 0 and 1 its cell's top and bottom, 2 and 3 the
@@ -822,6 +837,8 @@ cell:
     sta f:LAYER_T
     ora f:LAYER_INK, x
     sta f:LAYER_INK, x
+    lda f:MSG_TYPE
+    beq unchanged
     lda f:LAYER_T
     lsr a
     bcc no_top
@@ -904,35 +921,40 @@ window:
     sta f:LAYER_ROWS, x
     sep #$20
 .a8
-    lda f:MSG_TYPE              ; drawn again: with the line, whole
-    beq with_line
     lda #1
     sta f:LAYER_DIRTY
-with_line:
     ply
     plx
     rts
 .endproc
-.assert TYPE_NONE = 0, error, "msg_layer_ink takes MSG_TYPE's Z for a box drawn again"
+.assert TYPE_NONE = 0, error, "the layer's steps take MSG_TYPE's Z for a box drawn again"
 
-; From `message_tick`, with the line composed whole and about to go up: a
-; choice's rows go up with it. Under the bar, which is the System's cursor
+; From `choice_line_end`, with an option's line composed whole and about to
+; go up: its rows go up with it. Under the bar, which is the System's cursor
 ; and covers the line, every cell is the window's; the bar is only on the
-; screen from here on, so until then the line typed is as any other. Keeps
-; nothing.
+; screen from here on, so until then the line typed is as any other.
+;
+; Drawn again, the rows are made here: the letters were composed while the
+; vblank read them, so a line that takes the composer more than a frame waits
+; for nothing. The carry set if they are not read yet. A8; keeps nothing.
 .proc msg_layer_line_end
 .a8
 .i16
-    lda pick_active
-    cmp #PICK_CHOICE
-    bne done
     lda f:LAYER_ON
     beq done
     lda pick_sel
     clc
     adc f:pick_first
     cmp f:LAYER_NEXT
-    bne up
+    beq bar
+    lda f:MSG_TYPE
+    bne done                    ; typed: they went up as it was
+    lda f:LAYER_STEP
+    cmp #1
+    beq waits                   ; the carry is set
+    jsr layer_cells
+    bra up
+bar:
     ldy #0                      ; the column
     rep #$20
 .a16
@@ -952,10 +974,15 @@ column:
     bne column
     sep #$20
 .a8
+    jsr layer_vaddr             ; which step 1 may not have reached
 up:
+    lda #4
+    sta f:LAYER_STEP
     lda #1
     sta f:LAYER_DIRTY
 done:
+    clc
+waits:
     rtl
 .endproc
 
@@ -1519,6 +1546,8 @@ done:
 ; `LAYER_ROWS`, for `msg_layer_ahead`. A8.
 layer_read = msg_layer_vblank::read_rows_l
 layer_rows_up = msg_layer_vblank::rows_up_l
+; And where they go, for `msg_layer_line_end`. A8, by `jsr`.
+layer_vaddr = msg_layer_vblank::vaddr_next
 
 ; The text's copies of the layer's palettes, in `cgram_shadow`, from what
 ; `apply_tint` just left there: the layer's colours tinted, and at the

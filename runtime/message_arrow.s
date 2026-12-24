@@ -300,6 +300,169 @@ bar_lines:
     .word 0, TEXT_BUF_BYTES, TEXT_BUF_BYTES * 2, TEXT_BUF_BYTES * 3
 .endproc
 
+; --- the bar, from one option to another ---------------------------------------
+;
+; A choice whose bar moves is composed again with its window up, and **only
+; the lines that change**: the one the bar leaves and the one it takes. The
+; text's cells in VRAM still have the others. Holding an arrow moves the bar
+; every four frames, and a line takes two, three with the map under it: until
+; 2026-12-23 every option was drawn again from the first, so while the arrow
+; was held the third and the fourth never were, and the bar did not show
+; on them.
+;
+; Which lines are up and which of them have the bar is kept as `line_band`
+; has its bits, and not which option was the last: a move may come before the
+; one before it is drawn.
+.pushseg
+.segment "FARBSS"
+CHOICE_DRAWN:  .res 1           ; the lines on the screen as the choice has them
+CHOICE_BARRED: .res 1           ; and of those, the ones composed with the bar
+CHOICE_LEFT:   .res 1           ; scratch: the letters left of a line
+.popseg
+.pushseg
+.segment "FAR4"
+.a8
+.i16
+
+; `msg_line`'s bit in A, and Z if the bar goes on it. Keeps Y.
+.proc choice_line
+.a8
+.i16
+    lda f:msg_line
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    lda pick_sel
+    clc
+    adc f:pick_first            ; under a question, past its lines
+    cmp f:msg_line
+    php
+    lda f:line_band, x
+    plp
+    rts
+.endproc
+
+; From `message_tick`, with a line to start: past the ones that are up
+; already, their text read and thrown away. The carry set if none is left. A
+; line that carries an escape is composed whatever it is: it may change the
+; colour of the next ones, and what it writes may be another by now. A8;
+; keeps nothing.
+.proc choice_skip
+.a8
+.i16
+    lda pick_active
+    cmp #PICK_CHOICE
+    bne compose
+    lda f:MSG_TYPE
+    bne compose
+line:
+    lda f:msg_line
+    cmp #WINDOW_TEXT_LINES
+    bcs over                    ; the carry is set
+    jsr choice_line
+    beq bar
+    and f:CHOICE_BARRED
+    bne compose
+    lda f:line_band, x
+    and f:CHOICE_DRAWN
+    beq compose
+    bra up
+bar:
+    and f:CHOICE_BARRED
+    and f:CHOICE_DRAWN
+    beq compose
+up:
+    lda f:msg_lines
+    and #HEADER_LINES
+    cmp f:msg_line
+    beq next
+    bcc next                    ; past the options: no text
+    ldy #0
+    lda [msg_ptr], y            ; how many letters it has
+letter:
+    iny
+    sta f:CHOICE_LEFT
+    cmp #0
+    beq read
+    lda [msg_ptr], y
+    cmp #MESSAGE_NAME           ; the first of the three that are not letters
+    bcs compose
+    cmp #MESSAGE_PAIR_FIRST     ; the carry set: a byte that is two letters
+    lda f:CHOICE_LEFT
+    bcc one
+    dec a
+one:
+    dec a
+    bra letter
+read:
+    rep #$21                    ; and the carry clear
+.a16
+    tya                         ; its bytes, with its length's
+    adc msg_ptr
+    sta msg_ptr
+    sep #$20
+.a8
+    lda msg_ptr + 2
+    adc #0
+    sta msg_ptr + 2
+next:
+    lda f:msg_line
+    inc a
+    sta f:msg_line
+    bra line
+compose:
+    clc
+over:
+    rtl
+.endproc
+.assert TYPE_NONE = 0, error, "choice_skip takes MSG_TYPE's Z for a box drawn again"
+.assert MESSAGE_NAME < MESSAGE_CONTROL && MESSAGE_CONTROL < MESSAGE_VARIABLE, error, "choice_skip takes the first of the escapes' bytes"
+
+; From `message_tick`, with a line composed whole and about to go up: how it
+; is on the screen from here on. The carry set if it cannot go up yet, and it
+; is asked again on the next frame. A8; keeps nothing.
+.proc choice_line_end
+.a8
+.i16
+    lda pick_active
+    cmp #PICK_CHOICE
+    bne up
+.ifdef layer_text_on
+    jsl f:msg_layer_line_end    ; and its cells of the layer above
+    bcs waits
+.endif
+    jsr choice_line
+    beq bar
+    eor #$FF
+    and f:CHOICE_BARRED
+    bra barred
+bar:
+    ora f:CHOICE_BARRED
+barred:
+    sta f:CHOICE_BARRED
+    lda f:line_band, x
+    ora f:CHOICE_DRAWN
+    sta f:CHOICE_DRAWN
+up:
+    clc
+waits:
+    rtl
+.endproc
+
+; The choice opens: none of its lines is up. Keeps A, X and Y.
+.proc choice_opens
+.a8
+    pha
+    lda #0
+    sta f:CHOICE_DRAWN
+    pla
+    rtl
+.endproc
+.popseg
+
 ; --- the arrow as objects, in a window without its background ----------------
 ;
 ; Without the background, the window's cells take BG2 —the map's layer
