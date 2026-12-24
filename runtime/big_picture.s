@@ -2422,6 +2422,10 @@ done:
     sta MDMAEN
 none:
     jsl f:picc_reload
+    ; `lz2_field` went through LZ2_BUFFER, and a bank of more than 136 tiles
+    ; over the bytecode a page carries from another map, which may be the one
+    ; that shows the picture.
+    jsl f:code_carry_after + FAST
     ply
     plx
     rts

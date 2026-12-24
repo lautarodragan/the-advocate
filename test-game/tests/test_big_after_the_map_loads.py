@@ -1,21 +1,31 @@
 """A big picture when something loads the map's VRAM again under it: the
-case `big-picture-through-a-battle`.
+cases `big-picture-through-a-battle` and `big-pictures-after-a-jump`.
 
-On the meadow, `Chart` as picture 19, toned red and sixteen lines higher
-than its middle; the page fights the Avispón, then opens the slot screen,
-and only then erases it. RPG Maker 2000's pictures are the map scene's, and
-nothing happens to them: coming back from each, the screen is the one there
-was before, to the pixel.
+* On the meadow, `Chart` as picture 19, toned red and sixteen lines higher
+  than its middle; the page fights the Avispón, then opens the slot screen,
+  and only then erases it. RPG Maker 2000's pictures are the map scene's, and
+  nothing happens to them: coming back from each, the screen is the one there
+  was before, to the pixel.
+* The page jumps to the throng, map 73, whose sprite bank is 508 tiles, and
+  shows there `Parchment`, a layer that takes the sprites' VRAM, and the chart
+  in its place, which keeps it: the map's bank is decompressed again, over
+  where the page's own commands are, brought from the meadow. The page goes
+  on to its end, and turns a switch on.
 
-Seen red before the change, on both cores: it came back to the map, scrolled
-as the picture was and with nobody on it. See
+Seen red before the change, on both cores: the first came back to the map,
+scrolled as the picture was and with nobody on it; and the second ran the
+sprites as commands. See
 `tasks/a-big-picture-is-gone-after-a-battle-and-the-map-comes-back-broken.md`
+and
+`tasks/a-big-picture-that-brings-the-sprites-back-overwrites-the-carried-page.md`
 in the tasks repository.
 """
 
 from battle import in_battle
 from play import playing
 
+THRONG = 73
+DONE = 2797
 
 
 def up(sess):
@@ -66,3 +76,14 @@ def test_a_battle_and_the_slot_screen_come_back_to_it(core):
     sess.until("the case over", sess.has_control, 600)
     assert not up(sess)
 
+
+def test_the_page_that_shows_them_goes_on(core):
+    sess = playing(core, "big-pictures-after-a-jump", seen=True)
+    sess.until("the parchment, which takes the sprites' tiles",
+               lambda: sess.map_() == THRONG and up(sess)
+               and sess.word("BIG_TILES") == 0, 900, seen=True)
+    sess.until("the chart in its place, past the first 256",
+               lambda: sess.word("BIG_TILES") != 0, 120, seen=True)
+    sess.until("the page's last command", lambda: sess.switch(DONE), 300)
+    sess.until("the case over", lambda: sess.has_control() and not up(sess),
+               300)
