@@ -12,5 +12,10 @@
   {"id": 2682, "name": "Victories"},
   {"id": 2683, "name": "Defeats"},
   {"id": 2684, "name": "Escapes"},
-  {"id": 2685, "name": "Saves"}
+  {"id": 2685, "name": "Saves"},
+  {"id": 2700, "name": "Plate's turns"},
+  {"id": 2701, "name": "Spider's bites"},
+  {"id": 2702, "name": "Mat's turns"},
+  {"id": 2703, "name": "Kite's touches"},
+  {"id": 2704, "name": "Skater's pushes"}
 ]
