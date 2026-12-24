@@ -565,6 +565,9 @@ end_line:
     lda #1
     sta msg_upload
     stz msg_waited              ; a new line: it has not waited yet
+.ifdef layer_text_on
+    jsl f:msg_layer_line_end    ; and its cells of the layer above, a choice's
+.endif
     stz msg_primed
     inc msg_line
     lda msg_line
@@ -813,6 +816,9 @@ fits:
 .a8
     stz msg_upload
     stz msg_waited
+.ifdef layer_text_on
+    jsl f:msg_layer_with_line   ; a choice's cells of the layer above with it
+.endif
     lda #$80
     sta VMAIN
     ldx map_ofs

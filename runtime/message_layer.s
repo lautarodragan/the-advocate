@@ -143,16 +143,24 @@ LAYER_LATEST = VBLANK_WRITES_END - 1
     lda #0
     sta f:LAYER_OWED            ; a box's first line: the last box owes nothing
 owing:
+    ; A box typed, or a choice's options drawn again with their window up.
+    lda pick_active
+    cmp #PICK_NUMBER
+    beq off
     lda f:MSG_TYPE
     cmp #TYPE_TYPING
+    beq bare
+    cmp #TYPE_BLANK
+    beq off
+    lda pick_active
+    cmp #PICK_CHOICE
     bne off
+bare:
     lda f:MSG_PLACE
     and #MSG_BARE
     beq off
-    lda f:msg_length
+    jsr line_draws
     beq off
-    lda pick_active
-    bne off
     lda f:MSG_FACE_DRAW
     bne off
     jsl f:bg2_place             ; `BESIDE_NOW`: the layer's place, if the
@@ -168,6 +176,12 @@ owing:
     pha
     and #LAYER_TILES_ONLY
     sta f:LAYER_ONLY
+    lda pick_active
+    cmp #PICK_CHOICE
+    bne k
+    lda #LAYER_TILES_ONLY       ; see the top: an option's letters go over
+    sta f:LAYER_ONLY            ; nothing
+k:
     pla
     and #$3F                    ; bit 7: the layer's own palettes keep it;
     sta f:LAYER_K               ; bit 6: no palette for its letters
@@ -178,13 +192,7 @@ owing:
 off:
     ; The line's rows carry a copy of another box's: they go back to the
     ; window's own.
-    lda f:msg_line
-    rep #$20
-.a16
-    and #$00FF
-    tax
-    sep #$20
-.a8
+    jsr this_line
     lda f:line_band, x
     cpx #0                      ; line 0: the box's bottom row too
     bne one_line
@@ -199,6 +207,25 @@ done:
     plx
     plp
     rtl
+
+; `msg_line` in X. A8.
+this_line:
+    lda f:msg_line
+    rep #$20
+.a16
+    and #$00FF
+    tax
+    sep #$20
+.a8
+    rts
+
+; Whether the window draws on this line, in Z: `msg_line_rows` just said it.
+; Not its length: an option with no text draws the bar.
+line_draws:
+    jsr this_line
+    lda f:MSG_ROWS
+    and f:line_band, x
+    rts
 
 ; What the steps need, from the camera and the window as they are now. A
 ; line whose rows the vblank read ahead, under this same camera —see
@@ -351,6 +378,24 @@ layer_camera:
     sta f:LAYER_MAPCOL
     sep #$20
 .a8
+    rtl
+.endproc
+
+; From `upload_line`, right before its line goes up: a choice's rows, so that
+; the bar comes and goes whole. The rows and the tiles in two vblanks showed a
+; frame of the line with neither the bar nor the map. A8; keeps X and Y.
+.proc msg_layer_with_line
+.a8
+.i16
+    lda pick_active
+    cmp #PICK_CHOICE
+    bne done
+    lda f:LAYER_DIRTY
+    beq done
+    jsl f:layer_rows_up
+    lda #0
+    sta f:LAYER_DIRTY
+done:
     rtl
 .endproc
 
@@ -545,6 +590,19 @@ column:
     bne column
     lda #0
     sta f:LAYER_FETCH
+    lda f:MSG_TYPE
+    cmp #TYPE_TYPING
+    beq typed
+    ; Options drawn again, whose line is on the screen: nothing goes up
+    ; until it does whole, its rows with it —`msg_layer_line_end`—, and
+    ; there is no tile to read.
+    lda #4
+    sta f:LAYER_STEP
+    ply
+    plx
+    clc
+    rtl
+typed:
     lda #3
     sta f:LAYER_STEP
     ply
@@ -846,11 +904,59 @@ window:
     sta f:LAYER_ROWS, x
     sep #$20
 .a8
+    lda f:MSG_TYPE              ; drawn again: with the line, whole
+    beq with_line
     lda #1
     sta f:LAYER_DIRTY
+with_line:
     ply
     plx
     rts
+.endproc
+.assert TYPE_NONE = 0, error, "msg_layer_ink takes MSG_TYPE's Z for a box drawn again"
+
+; From `message_tick`, with the line composed whole and about to go up: a
+; choice's rows go up with it. Under the bar, which is the System's cursor
+; and covers the line, every cell is the window's; the bar is only on the
+; screen from here on, so until then the line typed is as any other. Keeps
+; nothing.
+.proc msg_layer_line_end
+.a8
+.i16
+    lda pick_active
+    cmp #PICK_CHOICE
+    bne done
+    lda f:LAYER_ON
+    beq done
+    lda pick_sel
+    clc
+    adc f:pick_first
+    cmp f:LAYER_NEXT
+    bne up
+    ldy #0                      ; the column
+    rep #$20
+.a16
+column:
+    tya
+    inc a
+    asl a
+    tax
+    tya
+    clc
+    adc f:LAYER_TILE0
+    sta f:LAYER_ROWS, x
+    adc #WINDOW_TEXT_COLS       ; the bottom row's
+    sta f:LAYER_ROWS + TEXT_WINDOW_COLS * 2, x
+    iny
+    cpy #WINDOW_TEXT_COLS
+    bne column
+    sep #$20
+.a8
+up:
+    lda #1
+    sta f:LAYER_DIRTY
+done:
+    rtl
 .endproc
 
 ; From `msg_pace_vblank`, after the cells typed went up: the steps that
