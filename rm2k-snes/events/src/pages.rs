@@ -716,6 +716,7 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
     }
     let map_events = map_events.without(map, &skipped);
     let faceless = faceless_pages(ctx.game, map);
+    let out_of_step = route::out_of_step(map);
     // Which pages compiled, for the chains of calls below.
     let mut compiled: HashSet<(i32, i32)> = HashSet::new();
     for (number, event) in map.events.iter().enumerate() {
@@ -807,14 +808,22 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
                 (None, None) => None,
             };
             let indices = ctx.indices;
-            let own_route = route::own(page, indices, |command, extras| {
+            // Its graphics are not even numbered, if it is not walked: they
+            // would take room in the map's bank.
+            let still = out_of_step.contains(&(event.id, page.id));
+            let operand = |command: i32, extras: &[Extra]| {
                 if command == ROUTE_SOUND {
                     own_sound(ctx, extras)
                 } else {
                     own_graphic(ctx, extras)
                 }
-            });
-            own_route_losses(ctx, page, own_route.is_some());
+            };
+            let own_route = if still {
+                None
+            } else {
+                route::own(page, indices, operand)
+            };
+            own_route_losses(ctx, page, own_route.is_some(), still);
             let own_route = own_route.map(|own| answer::OwnRoute {
                 family: families[page_number],
                 ..own
@@ -1059,11 +1068,18 @@ fn page_losses(ctx: &mut Ctx, page: &Page) {
 
 /// What a page's own route loses, walked without some commands or not at
 /// all: see `route::own`.
-fn own_route_losses(ctx: &mut Ctx, page: &Page, walked: bool) {
+fn own_route_losses(ctx: &mut Ctx, page: &Page, walked: bool, out_of_step: bool) {
     let mut lose = |kind, text: &str| ctx.losses.lose(None, kind, text);
     let walks = (MOVE_RANDOM..=MOVE_AWAY).contains(&page.move_type)
         || (page.move_type == MOVE_CUSTOM && !page.route.is_empty());
     if !walks {
+        return;
+    }
+    if out_of_step {
+        lose(
+            "own-route-out-of-step",
+            "the page's own route is not walked, nor the others that go in step with it: they are more on a screen than the console walks at once",
+        );
         return;
     }
     if !walked {

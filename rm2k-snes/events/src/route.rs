@@ -5,7 +5,9 @@ use crate::answer::OwnRoute;
 use crate::codes::*;
 use crate::compile::Indices;
 use crate::fail::{Step, Stop};
-use crate::game::Page;
+use crate::game::{Map, Page};
+use crate::windows::SCREEN;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The frequency a route is walked at. It governs two things: how long it
 /// waits between one command and the next —`1 << (9 - frequency)` frames,
@@ -573,6 +575,56 @@ pub fn lends(route: &[i32]) -> bool {
     route.len() > 1 && route.iter().all(stands)
 }
 
+/// How many events' routes the console walks at once: `ROUTE_EV_MAX` in
+/// rm2k-snes-mapdata, which this crate cannot see and rm2k-snes-convert holds
+/// them to.
+pub const ROUTE_SLOTS: usize = 12;
+
+/// The pages of `map` whose routes go in step and are too many for the
+/// console, as `(event's id, page's id)`.
+///
+/// In step are the ones that [lend](lends) with the same commands at the same
+/// frequency: RM2k walks them all from the map's first frame, so they turn and
+/// change graphic on the same one. The Longing Ribbon's map 103 draws a dancer
+/// with forty of them, the size of the screen. With more on one screen than
+/// slots, some would go on and the others stay: a figure half in one pose and
+/// half in another. So none does. Any others, like The Way's flowers, each at
+/// its own time, are as good some as all.
+pub fn out_of_step(map: &Map) -> BTreeSet<(i32, i32)> {
+    type Member = (i32, i32, i32, i32);
+    let mut groups: BTreeMap<(&[i32], i32), Vec<Member>> = BTreeMap::new();
+    for event in &map.events {
+        for page in &event.pages {
+            if page.move_type == MOVE_CUSTOM && page.route_repeat && lends(&page.route) {
+                groups
+                    .entry((&page.route, page.move_frequency))
+                    .or_default()
+                    .push((event.x, event.y, event.id, page.id));
+            }
+        }
+    }
+    let (w, h) = (SCREEN.0 as i32 / 16, SCREEN.1 as i32 / 16);
+    let too_many = |group: &Vec<Member>| {
+        group.iter().any(|&(left, ..)| {
+            group.iter().any(|&(_, top, ..)| {
+                let seen = group
+                    .iter()
+                    .filter(|&&(x, y, ..)| {
+                        (left..left + w).contains(&x) && (top..top + h).contains(&y)
+                    })
+                    .map(|&(_, _, event, _)| event);
+                seen.collect::<BTreeSet<i32>>().len() > ROUTE_SLOTS
+            })
+        })
+    };
+    groups
+        .into_values()
+        .filter(too_many)
+        .flatten()
+        .map(|(_, _, event, page)| (event, page))
+        .collect()
+}
+
 /// Whether what a route's command carries is a sound that plays nothing.
 pub fn silent(extras: &[Extra]) -> bool {
     extras.len() == 4 && crate::compile::AUDIO_OFF.contains(&extras[0].text())
@@ -626,6 +678,7 @@ pub fn families(pages: &[Page]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game::Event;
 
     /// [`own`] of a page whose route names no graphic.
     fn bare(page: &Page, indices: &Indices) -> Option<OwnRoute> {
@@ -960,6 +1013,33 @@ mod tests {
         }
         assert!(!lends(&[23, ROUTE_SWITCH_ON]) && !lends(&[23, ROUTE_SOUND]));
         assert!(!lends(&[ROUTE_CHANGE_GRAPHIC]));
+    }
+
+    #[test]
+    fn routes_in_step_go_all_or_none() {
+        let dancer = |k: i32, x: i32, route: &[i32]| Event {
+            id: k,
+            x,
+            y: 3 + k % 5,
+            pages: vec![Page {
+                move_type: MOVE_CUSTOM,
+                ..spinning(MOVE_CUSTOM, route.to_vec())
+            }],
+            starting: Some(0),
+        };
+        let dance: &[i32] = &[ROUTE_FACE_UP, 23, ROUTE_FACE_DOWN, 23];
+        let of = |events: Vec<Event>| out_of_step(&Map { id: 1, events });
+        let twelve = |x: i32| (0..12).map(move |k| dancer(k, x + k, dance));
+        assert!(of(twelve(0).collect()).is_empty());
+        // One more on the same screen, and none of the thirteen dances.
+        let mut floor: Vec<Event> = twelve(0).collect();
+        floor.push(dancer(12, 5, dance));
+        assert_eq!(of(floor.clone()).len(), 13);
+        // Out of their screen, or at another time, it is not with them.
+        floor[12] = dancer(12, 60, dance);
+        assert!(of(floor.clone()).is_empty());
+        floor[12] = dancer(12, 5, &[ROUTE_FACE_UP, 23, 23]);
+        assert!(of(floor).is_empty());
     }
 
     #[test]

@@ -2846,6 +2846,10 @@ fn lay_out_with_copy(
     (bare, dropped)
 }
 
+// The event compiler leaves still the routes in step that are too many for the
+// console: see `route::out_of_step`.
+const _: () = assert!(rm2k_snes_events::route::ROUTE_SLOTS == record::ROUTE_EV_MAX);
+
 /// The header title of a SNES ROM: 21 bytes, at `$FFC0`.
 const TITLE_HEADER: usize = 21;
 
