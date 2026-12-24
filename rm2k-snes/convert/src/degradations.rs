@@ -27,6 +27,7 @@ use rm2k_snes_events::losses::{CommonRun, Entry, Where, LETTER_PLAIN};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::Path;
+use wally::answer::Suggested;
 
 /// The file, in the cartridge's directory.
 pub const FILE: &str = "degradations.json";
@@ -35,7 +36,13 @@ pub const FILE: &str = "degradations.json";
 pub struct Degradations {
     losses: Vec<Entry>,
     commons: BTreeMap<i32, CommonRun>,
+    suggested: Suggestions,
 }
+
+/// The decisions the project has not taken that would give something back:
+/// the key of `[graphics]`, and the events each map would have back with it,
+/// by RM2k id. See `suggest` in Wally.
+type Suggestions = BTreeMap<&'static str, BTreeMap<i32, Vec<i32>>>;
 
 impl Degradations {
     /// The event compiler's: every page of the cartridge's.
@@ -61,6 +68,19 @@ impl Degradations {
             events: events.to_vec(),
             ..entry(kind, text)
         });
+    }
+
+    /// What a key the project says nothing of would give back on a map.
+    pub fn suggest(&mut self, map: i32, events: &Suggested) {
+        for (key, events) in [
+            ("baked_events", &events.background),
+            ("baked_events_over_panoramas", &events.over_panoramas),
+        ] {
+            if !events.is_empty() {
+                let maps = self.suggested.entry(key).or_default();
+                maps.insert(map, events.clone());
+            }
+        }
     }
 
     /// A loss of one map event, with its cell.
@@ -133,13 +153,18 @@ impl Degradations {
     /// Writes the file into `dir` and says how much is in it.
     pub fn write(&self, dir: &Path) -> crate::fail::Result<()> {
         let counts = self.counts();
-        let answer = json!({
+        let mut answer = json!({
             "about": "What this cartridge does with less than RM2k, each where it is. Pages left out whole \
                       are not here: see `culprits.json`, beside the ROM.",
             "counts": counts,
             "losses": self.sorted(),
             "commons": self.commons,
         });
+        // Only when there is one: a game with the keys decided has the file
+        // it always had. `advocate build` says it at its end.
+        if !self.suggested.is_empty() {
+            answer["suggested"] = json!(self.suggested);
+        }
         let path = dir.join(FILE);
         std::fs::write(&path, serde_json::to_string_pretty(&answer).unwrap() + "\n")
             .map_err(|e| crate::fail::io(&path, e))?;

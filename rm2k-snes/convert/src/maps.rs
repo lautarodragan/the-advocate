@@ -998,8 +998,15 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             .flatten()
             .map(|b| b.asked(c.beside_the_letters))
             .collect();
-        let reach =
-            game.unreachable_above_below || game.posed.on(map_id) || painting || !texts.is_empty();
+        // Also for the ones the build only suggests to draw there. Not the test
+        // pages' commands below, which choose palettes too: the map would not
+        // be drawn as without the suggestion.
+        let suggesting = game.posed_undecided && map.scroll_type == 0;
+        let reach = game.unreachable_above_below
+            || game.posed.on(map_id)
+            || suggesting
+            || painting
+            || !texts.is_empty();
         let without_layer = || {
             vram::LAYOUTS
                 .iter()
@@ -1080,6 +1087,9 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             // `wrap.s`—.
             posed_stills: game.posed.on(map_id) && map.scroll_type == 0,
             posed_over_panoramas: game.posed_over_panoramas.on(map_id),
+            posed_undecided: game.posed_undecided && map.scroll_type == 0,
+            posed_over_panoramas_undecided: game.posed_over_panoramas_undecided
+                && map.scroll_type == 0,
             baked_events_nudge: game.nudge,
             test_commands: if game.decorative.on(map_id) || game.posed.on(map_id) || painting {
                 commands()
@@ -1603,6 +1613,9 @@ pub struct MapInfo {
     /// What Wally's notes said the map lost: `(kind, text, events)`, for
     /// the cartridge's degradations.
     pub losses: Vec<(String, String, Vec<i64>)>,
+    /// The still events a key the project says nothing of would give their
+    /// colours back: see `suggest` in Wally.
+    pub suggested: wally::answer::Suggested,
     /// The positions of the window where a message without its background
     /// takes it on this map, a bit each: `boxed_texts` in
     /// rm2k-snes-mapdata.
@@ -2657,6 +2670,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         passability: p.passability,
         map: p.map,
         losses,
+        suggested: answer.suggested.clone(),
         boxed,
         texts: p.texts,
         variants: Vec::new(),

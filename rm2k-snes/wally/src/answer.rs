@@ -104,6 +104,25 @@ pub struct Map {
     /// [`crate::group`]. Only written when there are some.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<crate::group::Placed>,
+    /// Only written when there are some.
+    #[serde(default, skip_serializing_if = "Suggested::is_empty")]
+    pub suggested: Suggested,
+}
+
+/// The still events that lose colours as objects and that a key the project
+/// says nothing of could draw into the background, by RM2k id:
+/// `[graphics] baked_events`, or `baked_events_over_panoramas` where the
+/// map's panorama shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Suggested {
+    pub background: Vec<i32>,
+    pub over_panoramas: Vec<i32>,
+}
+
+impl Suggested {
+    fn is_empty(&self) -> bool {
+        *self == Suggested::default()
+    }
 }
 
 /// Which way a [`Note`] goes.

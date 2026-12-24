@@ -635,6 +635,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     let bare_texts = scan::transparent_messages(everything);
     let reach_asked = game.unreachable_above_below
         || game.posed != crate::game::OnMaps::Nowhere
+        || game.posed_undecided
         || game.painted_events != crate::game::OnMaps::Nowhere;
     let others: Vec<GameMap> = if bare_texts || reach_asked {
         game.dump_map_ids()?
@@ -2647,6 +2648,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         for (kind, text, events) in &m.losses {
             degradations.map(m.id as i64, kind, text, events);
         }
+        degradations.suggest(m.id, &m.suggested);
     }
     for loss in &emitted.losses {
         degradations.map(loss.map, &loss.kind, &loss.text, &[]);
