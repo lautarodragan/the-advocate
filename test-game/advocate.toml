@@ -197,6 +197,11 @@ cases = []
 # The orchard and the bazaar, maps 740 and 741: boxes without their window
 # whose texts change colour, over the layer above, in a game that asks for
 # the layer under them —`--layer-under-coloured-text`, what `[graphics]
+# The Flare is drawn at its size where the map has the rows for it, late
+# frames and all: an animation is smooth unless it is listed here, shrunk
+# to the two rows of blocks a frame uploads, and the Flare's four rows are
+# what `animation-big` and `animation-second-table` are for.
+whole_battle_animations = [2]
 # layer_under_coloured_text` turns on for a whole game—. The orchard's
 # palettes have room for the text's, so its crowns stay under the letters
 # too; the bazaar's roofs and arches take too many, and there the layer

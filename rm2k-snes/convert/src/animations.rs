@@ -163,6 +163,31 @@ impl Animations {
     }
 }
 
+/// The rows of blocks a drawing can take and still be on the screen on its
+/// frame: one row goes up a vblank, and RM2k's frame is two of the
+/// console's.
+pub const ROWS_A_FRAME: usize = 2;
+
+/// The room an animation is drawn for on a map whose room is `room`, when
+/// it has to be **smooth**: no more rows than go up in a frame, so that no
+/// drawing shows late. The map's own room is what a *whole* animation gets:
+/// the game's choice, `[graphics] whole_battle_animations`.
+pub fn smooth(room: Room) -> Room {
+    (room.0.min(ROWS_A_FRAME), room.1)
+}
+
+/// Makes `info` smooth: wherever it was converted for a room of more rows
+/// than go up in a frame, it is drawn there as for [`smooth`]'s room, which
+/// has to be one of `rooms` —the ones it was converted for, in that order—.
+pub fn make_smooth(info: &mut Info, rooms: &[Room]) {
+    let c = &mut info.converted;
+    for (i, room) in rooms.iter().enumerate() {
+        if let Some(k) = rooms.iter().position(|r| *r == smooth(*room)) {
+            c.rooms[i] = c.rooms[k];
+        }
+    }
+}
+
 /// Leaves in `info` only the versions for the rooms in `used`, of `rooms`
 /// —the ones it was converted for, in that order—.
 pub fn keep_used(info: &mut Info, rooms: &[Room], used: &BTreeSet<Room>) {
@@ -343,4 +368,32 @@ pub fn request(
         list,
         versions,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A smooth animation is drawn, on a map with rows for its size, as on
+    /// a map with the rows that go up in a frame; where the map has fewer
+    /// it keeps its own, and so does each count of palette entries.
+    #[test]
+    fn a_smooth_animation_takes_the_room_of_a_frame_s_rows() {
+        let rooms = [(1, 15), (2, 13), (2, 15), (3, 13), (5, 15)];
+        let mut info = Info {
+            converted: Converted {
+                rm_box: (384, 384),
+                need: 4,
+                rooms: vec![Some(0), Some(1), Some(2), Some(3), Some(4)],
+                versions: Vec::new(),
+            },
+            scope: 0,
+            position: 0,
+        };
+        make_smooth(&mut info, &rooms);
+        assert_eq!(
+            info.converted.rooms,
+            [Some(0), Some(1), Some(2), Some(1), Some(2)]
+        );
+    }
 }

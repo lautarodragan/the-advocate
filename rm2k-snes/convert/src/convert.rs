@@ -2100,10 +2100,12 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             .map_or(animations::COLORS as usize, |a| a.colors);
         (room.rows(), colors)
     };
+    // Each room, and the one a smooth animation is drawn for there.
     let rooms: Vec<animations::Room> = map_rooms
         .iter()
         .zip(&emit_maps)
         .filter_map(|(r, m)| Some(room_of(m, r.as_ref()?)))
+        .flat_map(|room| [room, animations::smooth(room)])
         .collect::<BTreeSet<animations::Room>>()
         .into_iter()
         .collect();
@@ -2139,8 +2141,23 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             used.entry(n).or_default().insert(room_of(emitted, room));
         }
     }
+    // **Smooth unless the game says whole.** A drawing of more rows than
+    // go up in a frame shows late and the next may be skipped, so an
+    // animation is drawn with no more than those, shrunk if it has to be,
+    // even on a map with rows for its size: what is left that big are
+    // explosions and lightning, where the frames matter more than the size
+    // (taro's, 2026-12-23). One that has to line up with its map is listed
+    // in `[graphics] whole_battle_animations`, and takes the map's room.
+    let whole: BTreeSet<i32> = project
+        .ints_or_empty(&["graphics", "whole_battle_animations"])?
+        .into_iter()
+        .map(|n| n as i32)
+        .collect();
     for (number, info) in animations.iter_mut() {
         let none = BTreeSet::new();
+        if !whole.contains(number) {
+            animations::make_smooth(info, &rooms);
+        }
         animations::keep_used(info, &rooms, used.get(number).unwrap_or(&none));
     }
     for (number, info) in &animations {
