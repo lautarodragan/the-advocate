@@ -3918,9 +3918,10 @@ fn convert_with(
         .flat_map(Npc::keys)
         .filter(|k| !others.contains(k))
         .collect();
-    // The blended graphics of the events that are only a drawing, which
-    // yield their palettes first: see `Ask::yielding`. Not one some other
-    // event, a leader or a route draws too.
+    // The blended graphics of the events that are only a drawing, or a thing
+    // on the floor or over the hero, which yield their palettes first: see
+    // `Ask::yielding`. Not one some other event, a leader or a route draws
+    // too.
     // Only a map with blended graphics reads the common events.
     let any_blended = npcs0
         .iter()
@@ -3932,7 +3933,10 @@ fn convert_with(
         let common = game.common_commands()?;
         let named = named_in(&events, &common, request);
         let still = |n: &Npc| {
-            !request.also_walk.contains(&n.event) && decor::only_a_drawing(&events[n.event], &named)
+            let event = &events[n.event];
+            !request.also_walk.contains(&n.event)
+                && (decor::only_a_drawing(event, &named)
+                    || decor::off_the_hero_s_layer(event, &named))
         };
         let elsewhere: BTreeSet<Key> = npcs0
             .iter()
