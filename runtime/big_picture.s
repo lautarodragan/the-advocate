@@ -219,6 +219,9 @@ off:
     ; picture up under its number goes, as if erased.
     jsl f:hole_show
     bcc drawn
+.ifdef SCREEN_DIMS
+    jsl f:dim_erase             ; or a black over the screen
+.endif
     jmp big_erase_layer
 drawn:
 .endif
@@ -2239,7 +2242,8 @@ none:
 .endproc
 
 ; From `pic_show`, Y on its operands: the big picture of the number it shows
-; goes, up or under the one up, as its `ErasePicture` would take it down, and
+; goes, up or under the one up, a hole in the black or a black over the
+; screen, as its `ErasePicture` would take it down, and
 ; the windows it covered are seen. A8; keeps Y, clobbers X.
 .proc small_takes
 .a8

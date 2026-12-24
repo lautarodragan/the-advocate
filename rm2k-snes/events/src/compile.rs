@@ -4473,15 +4473,7 @@ pub fn compile_picture(
         let (Ok(x), Ok(y)) = (i16::try_from(x), i16::try_from(y)) else {
             return Ok(None);
         };
-        // It takes the place of one that is black over the screen under its
-        // number, which is no slot's: see `BigPicture::dims`.
-        let mut out = match pictures.numbered_big(key.number).any(|b| b.dims) {
-            true if (1..=BIG_NUMBER_MAX).contains(&key.number) => {
-                vec![OP_PICTURE_ERASE, big_slot(key.number)]
-            }
-            _ => Vec::new(),
-        };
-        out.extend([OP_PICTURE, slot, image, mode]);
+        let mut out = vec![OP_PICTURE, slot, image, mode];
         out.extend(x.to_le_bytes());
         out.extend(y.to_le_bytes());
         out.extend(tone);
@@ -14498,8 +14490,7 @@ mod tests {
 
     /// One that is black over the screen hides no map, so nothing takes it
     /// down as it fades out; the title over it goes down on its own fade,
-    /// with the black still up. And a small picture under its number takes
-    /// its place.
+    /// with the black still up.
     #[test]
     fn a_black_over_the_screen_is_not_taken_down() {
         let show = |n: i32, name: &str| {
@@ -14536,20 +14527,6 @@ mod tests {
         assert!(erased(&with_big(&bigs, &[black.clone(), fade(1)])).is_empty());
         let both = [black.clone(), title, fade(2), fade(1)];
         assert_eq!(erased(&with_big(&bigs, &both)), [2]);
-
-        let small = show(1, "Digit1");
-        let pictures = Pictures {
-            table: vec![(picture_key(&small).unwrap(), 3)],
-            big: bigs.to_vec(),
-            ..Default::default()
-        };
-        let code = compile_picture(&small, Some(&pictures), &Indices::default())
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            code[..4],
-            [OP_PICTURE_ERASE, PICTURE_BIG | 1, OP_PICTURE, 3]
-        );
     }
 
     #[test]
