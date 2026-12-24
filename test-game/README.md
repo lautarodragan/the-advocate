@@ -894,6 +894,10 @@ graphics a route changes to— on the yard:
                         a hop in place on a bush, the hero's and the
                         hopper's
     test_hidden_hero.py `PlayerVisibility`: hidden, and back
+    test_picture_turns.py  the slides: three pictures the sprite bank has no
+                        room for at once, each uploaded when it is shown in
+                        the tiles of the one before, and one shown by a page
+                        that jumped to its map
     test_gallery.py     the gallery's pictures, `Caption` and `Rec`: two at
                         once, `MovePicture`'s tone and transparency, by
                         variables, stuck to the map while it pans, and back

@@ -1,0 +1,59 @@
+{
+  "chipset_id": 1,
+  "width": 20,
+  "height": 15,
+  "events": [
+    {
+      "id": 1,
+      "name": "Projectionist",
+      "x": 0,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "trigger": "auto_start",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "ShowPicture", "string": "Lantern", "parameters": [2, 0, 240, 170, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "ShowPicture", "string": "SlideRed", "parameters": [1, 0, 240, 80, 0, 100, 100, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "MovePicture", "parameters": [1, 0, 240, 80, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 4, 1]},
+            {"code": "Wait", "parameters": [6]},
+            {"code": "ShowBattleAnimation", "parameters": [3, 2, 1, 0]},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "MovePicture", "parameters": [1, 0, 240, 80, 0, 100, 100, 0, 100, 100, 100, 100, 0, 0, 4, 1]},
+            {"code": "Wait", "parameters": [3]},
+            {"code": "ShowPicture", "string": "SlideGreen", "parameters": [1, 0, 240, 80, 0, 100, 100, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "MovePicture", "parameters": [1, 0, 240, 80, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 4, 1]},
+            {"code": "Wait", "parameters": [6]},
+            {"code": "MovePicture", "parameters": [1, 0, 240, 80, 0, 100, 100, 0, 100, 100, 100, 100, 0, 0, 4, 1]},
+            {"code": "Wait", "parameters": [3]},
+            {"code": "ShowPicture", "string": "SlideBlue", "parameters": [3, 0, 240, 80, 0, 100, 100, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "MovePicture", "parameters": [3, 0, 240, 80, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 4, 1]},
+            {"code": "Wait", "parameters": [6]},
+            {"code": "ErasePicture", "parameters": [3]},
+            {"code": "Wait", "parameters": [3]},
+            {"code": "MovePicture", "parameters": [1, 0, 240, 80, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 4, 1]},
+            {"code": "Wait", "parameters": [6]},
+            {"code": "EraseEvent"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Viewer",
+      "x": 5,
+      "y": 8,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 0,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    }
+  ]
+}
