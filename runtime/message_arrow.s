@@ -320,7 +320,7 @@ CHOICE_BARRED: .res 1           ; and of those, the ones composed with the bar
 CHOICE_LEFT:   .res 1           ; scratch: the letters left of a line
 .popseg
 .pushseg
-.segment "FAR4"
+.segment "LOOSE_message_arrow"
 .a8
 .i16
 
