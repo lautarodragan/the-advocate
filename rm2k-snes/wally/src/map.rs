@@ -1712,7 +1712,58 @@ pub struct Final {
 /// inn's gold window, and a cache gives up a slot nobody waits for. That one
 /// goes if it has the room and the map loses only shades: with the room
 /// still missing nobody pays for it.
+///
+/// **And before the pictures of the common events the map runs a copy of**,
+/// which share the bank with it: where those leave it no room the map goes with
+/// its own, if so it has it. Every map has a copy of the ones that can run
+/// there, and most never do; what `hud` names is read all the time.
 pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
+    let done = convert_keeping_hud(game, request)?;
+    let with_theirs = |w: &Whole| {
+        w.objects
+            .as_ref()
+            .is_some_and(|o| o.image.0 != 0 && o.hud.is_none())
+            && !w.own_pictures
+            && w.over_map_pictures.is_none()
+            && w.turned_pictures.is_none_or(|k| k == 0)
+    };
+    let (Some(_), Some(own), true) = (request.hud, &request.picture_own, with_theirs(&done)) else {
+        return Ok(done);
+    };
+    let alone = MapRequest {
+        picture: own.clone(),
+        picture_own: None,
+        picture_tries: Vec::new(),
+        picture_over_map: Vec::new(),
+        // The first is theirs.
+        picture_turns: (request.picture_turns.iter().enumerate())
+            .map(|(k, asked)| asked.clone().filter(|_| k > 0))
+            .collect(),
+        ..request.clone()
+    };
+    let mut mine = convert_keeping_hud(game, &alone)?;
+    if mine.objects.as_ref().is_none_or(|o| o.hud.is_none())
+        || waiting(&mine) > waiting(&done)
+        || mine.fused > done.fused
+    {
+        return Ok(done);
+    }
+    mine.own_pictures = mine.turned_pictures.is_none();
+    mine.notes.push(lost(
+        "pictures-not-drawn",
+        vec![],
+        format!(
+            "  map {}: WARNING, {THEIRS} aren't drawn here: with them there is no room for the \
+             ones the project's `hud` names",
+            request.map
+        ),
+    ));
+    Ok(mine)
+}
+
+/// [`convert`], with room for [`MapRequest::hud`] beside the pictures it is asked,
+/// if it can.
+fn convert_keeping_hud(game: &Game, request: &MapRequest) -> Result<Whole> {
     let mut done = convert_without_hud(game, request)?;
     let Some(hud) = request.hud else {
         return Ok(done);
