@@ -1,8 +1,6 @@
 {
   "event_commands": [
-    {"code": "Teleport", "parameters": [10, 10, 10, 0]},
-    {"code": "Wait", "parameters": [10]},
-    {"code": "ControlSwitches", "parameters": [0, 1700, 1700, 0]},
-    {"code": "ShowMessage", "string": "The page goes on after the swap."}
+    {"code": "ControlSwitches", "parameters": [0, 1890, 1890, 0]},
+    {"code": "Teleport", "parameters": [190, 10, 8, 0]}
   ]
 }

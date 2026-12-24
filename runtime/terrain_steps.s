@@ -125,6 +125,8 @@ done_16:
     lda #6
     sta flash_remain
     stz flash_remain + 1
+    lda #0
+    sta f:FLASH_OF_ANIM
     rts
 .endproc
 

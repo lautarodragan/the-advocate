@@ -24,7 +24,7 @@ instruction came from in the debug file ld65 writes with --dbgfile.
   --only PREFIX   report only what is in source files whose path, as the
                   debug file has it, starts with PREFIX; can be repeated
   --checks LIST   which checks, comma-separated, of pull-branch, call-return,
-                  stack and width (default: all four)
+                  stack, width and near (default: all five)
   --stats         how much each check looked at, on stderr
   --unfollowed    where the walks had to stop, on stderr
 
@@ -55,6 +55,7 @@ fn options(args: Vec<String>) -> Result<Options, String> {
             Check::CallReturn,
             Check::Stack,
             Check::Width,
+            Check::Near,
         ],
         stats: false,
         unfollowed: false,

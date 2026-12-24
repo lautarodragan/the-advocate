@@ -328,6 +328,14 @@ flags = ["--debug-screen", "--phasing", "--msu-everything"]
 cases = []
 
 [graphics]
+# The Flare is drawn at its size where the map has the rows for it, late
+# frames and all: an animation is smooth unless it is listed here, shrunk
+# to the two rows of blocks a frame uploads, and the Flare's four rows are
+# what `animation-big` and `animation-second-table` are for.
+whole_battle_animations = [2]
+# And the Flare's rows travel uncompressed and the Blow's in LZ2, so that the
+# cases of both run the two ways a row reaches the VRAM.
+uncompressed_battle_animations = [2]
 # The lantern's night mask, map 5, drawn into the map: see
 # `tests/test_map_picture.py`.
 map_pictures = true

@@ -905,12 +905,16 @@ pub struct Animations {
     pub grid: i64,
     pub tiles: i64,
     pub screen: [i64; 2],
+    /// The rooms the cartridge's maps have: `[rows of blocks, entries of
+    /// the palette]`. An animation's room is its place here.
+    pub rooms: Vec<[i64; 2]>,
     pub list: Vec<BattleAnimation>,
     pub versions: Vec<AnimationVersion>,
 }
 
-/// One battle animation: for each room it was converted for —how many
-/// rows of blocks a map has—, which of `versions` is drawn there.
+/// One battle animation: for each room it was converted for —its place
+/// in [`Animations::rooms`], and past all of them the same place for where
+/// a command shows it `global`—, which of `versions` is drawn there.
 #[derive(Serialize, Deserialize)]
 pub struct BattleAnimation {
     pub number: i64,
@@ -924,6 +928,10 @@ pub struct AnimationVersion {
     pub palette: Vec<Color>,
     pub frames: Vec<AnimationFrame>,
     pub drawings: Vec<AnimationDrawing>,
+    /// Its rows travel as they go up, with nothing to decompress: the
+    /// game's choice, `[graphics] uncompressed_battle_animations`.
+    #[serde(default)]
+    pub uncompressed: bool,
 }
 
 /// A frame: which of its version's drawings, if any, and where its corner

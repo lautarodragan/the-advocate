@@ -27,7 +27,7 @@
             {"code": "MovePicture", "parameters": [2, 0, 80, 80, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 5, 0]},
             {"code": "ControlVars", "parameters": [0, 3031, 3031, 0, 0, 3, 0]},
             {"code": "Wait", "parameters": [10]},
-            {"code": "MovePicture", "parameters": [1, 0, 60, 40, 0, 100, 100, 0, 100, 100, 100, 100, 0, 0, 86, 0]},
+            {"code": "MovePicture", "parameters": [1, 0, 60, 40, 0, 100, 100, 0, 100, 100, 100, 100, 0, 0, 341, 0]},
             {"code": "ControlVars", "parameters": [0, 3031, 3031, 0, 0, 4, 0]},
             {"code": "Wait", "parameters": [5]},
             {"code": "ControlVars", "parameters": [0, 3031, 3031, 0, 0, 5, 0]},
@@ -37,6 +37,35 @@
         {
           "id": 2,
           "condition": {"flags": {"switch_a": true}, "switch_a_id": 2792},
+          "move_type": "stationary",
+          "event_commands": []
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Noon Mark",
+      "x": 1,
+      "y": 0,
+      "pages": [
+        {
+          "id": 1,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2792},
+          "trigger": "parallel",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "Wait", "parameters": [5]},
+            {"code": "ShowPicture", "string": "Digit3", "parameters": [3, 0, 260, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+            {"code": "MovePicture", "parameters": [3, 0, 60, 40, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 200, 0]},
+            {"code": "ControlVars", "parameters": [0, 3031, 3031, 0, 0, 6, 0]},
+            {"code": "Wait", "parameters": [205]},
+            {"code": "ControlVars", "parameters": [0, 3031, 3031, 0, 0, 7, 0]},
+            {"code": "ControlSwitches", "parameters": [0, 2793, 2793, 0]}
+          ]
+        },
+        {
+          "id": 2,
+          "condition": {"flags": {"switch_a": true}, "switch_a_id": 2793},
           "move_type": "stationary",
           "event_commands": []
         }

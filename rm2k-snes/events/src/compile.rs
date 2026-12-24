@@ -70,11 +70,16 @@ pub const VAR_SLOT_MAX: usize = 0x1FFF;
 /// 210 and 120 frames, a step each.
 const PICTURE_STEPS_MAX: i64 = 255;
 /// And how many frames it can last: past 255 its ramp steps every second one,
-/// [`PICTURE_SLOW`]. Vampires Dawn's map 88 fades its sentences in for five
-/// seconds, 300 frames; until 2026-12-19 a small picture's move past 255 was
-/// left out whole, and one shown transparent never appeared. One past this is
-/// still left out, and said.
-const PICTURE_FRAMES_MAX: i64 = 2 * PICTURE_STEPS_MAX;
+/// past 510 every third, and so on up to every eighth, [`PICTURE_PACES`],
+/// which is what the three bits of [`PICTURE_PACE`] and the console's own
+/// byte of each slot hold. Vampires Dawn's map 88 fades its sentences in for
+/// five seconds, 300 frames; until 2026-12-19 a small picture's move past 255
+/// was left out whole, and one shown transparent never appeared; and until
+/// 2026-12-23 one past 510, and the third card of Desert Nightmare's credits,
+/// which goes up for 1200, stayed under the screen. One past this is still
+/// left out, and said.
+const PICTURE_PACES: i64 = 8;
+const PICTURE_FRAMES_MAX: i64 = PICTURE_PACES * PICTURE_STEPS_MAX;
 /// And a big picture's: its frames are a word, and the console divides them
 /// into as many steps as fit a byte —every second frame past 255, every third
 /// past 511…— for its tone, its transparency, its wave and its slide; its
@@ -363,6 +368,8 @@ pub fn teleport_facing(parameters: &[i32]) -> Option<u8> {
 const ANIM_SOUND: u8 = 0;
 const ANIM_SCREEN_FLASH: u8 = 1;
 const ANIM_FLASH: u8 = 2;
+/// Its last entry: the animation is over. See `compile_animation`.
+const ANIM_OVER: u8 = 3;
 /// Ten, which is how long RM2k's lasts, and **even** on purpose: the screen
 /// flash works in two phases according to the parity of what it has left
 /// —see `flash_tick`—, and a `FlashScreen` of the game always lasts tenths
@@ -4261,9 +4268,10 @@ pub const PICTURE_MAP_FIXED: u8 = 0x02;
 /// and not by the rule of one that goes with the map: see
 /// [`compile_picture`].
 pub const PICTURE_SCREEN: u8 = 0x04;
-/// `OP_PICTURE_MOVE`'s `mode`: its ramp steps every second frame, and `frames`
-/// are the steps, half of what it lasts. See [`PICTURE_FRAMES_MAX`].
-pub const PICTURE_SLOW: u8 = 0x40;
+/// `OP_PICTURE_MOVE`'s `mode`, from this bit up: how many frames its ramp
+/// lets go by between two steps, 0 to 7, and then `frames` are the steps. See
+/// [`PICTURE_FRAMES_MAX`].
+pub const PICTURE_PACE: u8 = 0x08;
 
 /// Whether the parameters of a `ShowPicture` or a `MovePicture` fall within
 /// what the console's pictures know how to do: no rotation nor waves, the
@@ -4346,8 +4354,8 @@ pub fn picture_key(cmd: &Command) -> Option<PictureKey> {
 ///                   the image up in the slot, centred at (x, y) of RM2k's
 ///                   screen —or of two variables—, with that tone.
 /// OP_PICTURE_MOVE   slot, the tone and transparency it goes to in how
-///                   many frames (byte; every second one with PICTURE_SLOW
-///                   in the mode), the mode and where its centre goes, as
+///                   many frames (byte; the steps, with a PICTURE_PACE in
+///                   the mode), the mode and where its centre goes, as
 ///                   OP_PICTURE's. It does not cut the frame: if the
 ///                   page waits, an OP_DELAY goes after it, as with
 ///                   `FlashScreen` and the shake.
@@ -4520,15 +4528,7 @@ pub fn compile_picture(
         let (Ok(x), Ok(y)) = (i16::try_from(x), i16::try_from(y)) else {
             return Ok(None);
         };
-        // It takes the place of one that is black over the screen under its
-        // number, which is no slot's: see `BigPicture::dims`.
-        let mut out = match pictures.numbered_big(key.number).any(|b| b.dims) {
-            true if (1..=BIG_NUMBER_MAX).contains(&key.number) => {
-                vec![OP_PICTURE_ERASE, big_slot(key.number)]
-            }
-            _ => Vec::new(),
-        };
-        out.extend([OP_PICTURE, slot, image, mode]);
+        let mut out = vec![OP_PICTURE, slot, image, mode];
         out.extend(x.to_le_bytes());
         out.extend(y.to_le_bytes());
         out.extend(tone);
@@ -4572,12 +4572,13 @@ pub fn compile_picture(
     }
     let mut out = vec![OP_PICTURE_MOVE, slot];
     out.extend(tone);
-    // A tenth is six frames, so half of them is exact.
-    if frames > PICTURE_STEPS_MAX {
-        out.extend([(frames / 2) as u8, mode | PICTURE_SLOW]);
-    } else {
-        out.extend([frames as u8, mode]);
-    }
+    // A tenth is six frames, so a half and a third of them are exact, and
+    // the rest arrives at most seven frames early.
+    let pace = ((frames - 1) / PICTURE_STEPS_MAX).max(0);
+    out.extend([
+        (frames / (pace + 1)) as u8,
+        mode | (pace as u8 * PICTURE_PACE),
+    ]);
     out.extend(x.to_le_bytes());
     out.extend(y.to_le_bytes());
     // `options.wait`: the page waits as long as it lasts, like `FlashScreen`.
@@ -6762,6 +6763,22 @@ fn command(
                 let erase = Command::new(ERASE_PICTURE, cmd.indent, "", vec![p[0]]);
                 let gone = compile_picture(&erase, ctx.pictures.as_deref(), ctx.indices)?;
                 return Ok(gone.unwrap_or_default());
+            }
+            // **And one left out takes down the big one of its number**, if it
+            // is up: it hides the whole map, where RM2k shows the new picture
+            // over it, and what the page does to the new one next —its
+            // moves— would be done to the old. The small ones stay, for the
+            // reason above.
+            if done.is_none() && cmd.code == SHOW_PICTURE {
+                let number = p.first().copied().unwrap_or(0);
+                if (1..=BIG_NUMBER_MAX).contains(&number)
+                    && ctx.pictures.as_deref().is_some_and(|p| p.any_big(number))
+                {
+                    let mut gone = vec![OP_PICTURE_ERASE, big_slot(number)];
+                    let erase = Command::new(ERASE_PICTURE, cmd.indent, "", vec![number]);
+                    gone.extend(window_cover(ctx, &erase, &gone)?);
+                    return Ok(gone);
+                }
             }
             // A move that is not done still waits, if it asks to: the wait is
             // not the move's —easyrpg's `CommandMovePicture` calls
@@ -8972,6 +8989,12 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
 /// or a `FlashSprite` that starts at the first and goes down linearly over
 /// `ANIM_FLASH_FRAMES`. It is the same light and it lasts the same.
 ///
+/// **And the last entry says when it is over**, two ticks a frame from its
+/// start: until then the screen's flash is the animation's, whatever a
+/// `FlashScreen` asked for. RM2k sets it on every update of the animation,
+/// to no flash where the timeline has none —`UpdateScreenFlash`—. See
+/// `anim_drawing_tick` in runtime/battle_animation.s.
+///
 /// The **drawing**, since 2026-09-12. The opcode carries two more bytes: the
 /// RM2k animation number as is —180 at most, so it fits in one— and what it
 /// is drawn over. The number goes raw and not as an index of ours on
@@ -9070,7 +9093,9 @@ fn compile_animation(
             ]);
         }
     }
-    // Stable: the LDB's order.
+    // Stable: the LDB's order, and the end after everything else.
+    let over = (2 * anim.frames as i64).min(255) as u8;
+    entries.push([over, ANIM_OVER, 0, 0, 0, 0, 0, 0]);
     entries.sort_by_key(|e| e[0]);
     if entries.len() > 255 {
         return cannot();
@@ -14353,6 +14378,38 @@ mod tests {
         assert_eq!(of(9, &lamp), None);
     }
 
+    /// A picture the console does not show still takes its number from a
+    /// big one, which hides the map; from a small one it does not, nor from
+    /// a number no big picture has.
+    #[test]
+    fn a_picture_left_out_takes_down_the_big_one_of_its_number() {
+        let show = |n: i32, name: &str| {
+            let p = [n, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0];
+            cmd(SHOW_PICTURE, &p, name)
+        };
+        let big = BigPicture {
+            key: picture_key(&show(2, "card")).unwrap(),
+            image: 0,
+            center: (160, 120),
+            texture: false,
+            dims: false,
+        };
+        let digit = (picture_key(&show(3, "digit")).unwrap(), 0);
+        let of = |c: Command| {
+            with_big_and_small(
+                std::slice::from_ref(&big),
+                std::slice::from_ref(&digit),
+                &[c],
+            )
+        };
+        assert_eq!(
+            of(show(2, "left out")),
+            [OP_PICTURE_ERASE, PICTURE_BIG | 2, OP_DONE]
+        );
+        assert_eq!(of(show(3, "left out")), [OP_DONE]);
+        assert_eq!(of(show(4, "left out")), [OP_DONE]);
+    }
+
     /// The same, on a map whose sprites carry `table` too.
     fn with_big_and_small(
         big: &[BigPicture],
@@ -14519,8 +14576,7 @@ mod tests {
 
     /// One that is black over the screen hides no map, so nothing takes it
     /// down as it fades out; the title over it goes down on its own fade,
-    /// with the black still up. And a small picture under its number takes
-    /// its place.
+    /// with the black still up.
     #[test]
     fn a_black_over_the_screen_is_not_taken_down() {
         let show = |n: i32, name: &str| {
@@ -14557,20 +14613,6 @@ mod tests {
         assert!(erased(&with_big(&bigs, &[black.clone(), fade(1)])).is_empty());
         let both = [black.clone(), title, fade(2), fade(1)];
         assert_eq!(erased(&with_big(&bigs, &both)), [2]);
-
-        let small = show(1, "Digit1");
-        let pictures = Pictures {
-            table: vec![(picture_key(&small).unwrap(), 3)],
-            big: bigs.to_vec(),
-            ..Default::default()
-        };
-        let code = compile_picture(&small, Some(&pictures), &Indices::default())
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            code[..4],
-            [OP_PICTURE_ERASE, PICTURE_BIG | 1, OP_PICTURE, 3]
-        );
     }
 
     #[test]
@@ -15281,8 +15323,7 @@ mod tests {
                 OP_DONE
             ]
         );
-        // Past a byte of frames it steps every second one: half the steps. And
-        // past a byte of those it is left out.
+        // Past a byte of frames it steps every second one: half the steps.
         let long = |tenths| {
             with_pictures(
                 &table,
@@ -15291,10 +15332,15 @@ mod tests {
             )
         };
         assert_eq!(long(42)[6..8], [252, 0]);
-        assert_eq!(long(43)[6..8], [129, PICTURE_SLOW]);
-        assert_eq!(long(50)[6..8], [150, PICTURE_SLOW]);
-        assert_eq!(long(85)[6..8], [255, PICTURE_SLOW]);
-        assert_eq!(long(86), [OP_DONE]);
+        assert_eq!(long(43)[6..8], [129, PICTURE_PACE]);
+        assert_eq!(long(50)[6..8], [150, PICTURE_PACE]);
+        assert_eq!(long(85)[6..8], [255, PICTURE_PACE]);
+        // And past 510 every third, up to every eighth: Desert Nightmare's
+        // card goes up for 1200, 240 steps of five.
+        assert_eq!(long(86)[6..8], [172, 2 * PICTURE_PACE]);
+        assert_eq!(long(200)[6..8], [240, 4 * PICTURE_PACE]);
+        assert_eq!(long(340)[6..8], [255, 7 * PICTURE_PACE]);
+        assert_eq!(long(341), [OP_DONE]);
         // At another zoom it does not: the console does not zoom small
         // pictures.
         let zooms = moving(3, (100, 175), 50, 0, 10, false);

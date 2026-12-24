@@ -38,7 +38,7 @@
 ; which wait for a vblank with room; and the fifteen colours copied in those
 ; that upload the scene's palette while one is up.
 ;
-; In `FAR4`, entered with `jsl` from `FAR2` with the battle's data bank, $7E.
+; In a loose segment, entered with `jsl` from `FAR2` with the battle's data bank, $7E.
 
 ; The palette, the first of the objects', and where each entry is.
 BA_FACE_CGADD = 128 + 1
@@ -106,7 +106,7 @@ ba_face_back:   .res BA_FACE_LINES * 4
 .popseg
 
 .pushseg
-.segment "FAR4"
+.segment "LOOSE_battle_face"
 .a8
 .i16
 

@@ -205,6 +205,7 @@ pub fn animations(data: &Path, r: &Animations) -> Result<Vec<Option<animation::C
         answer.push(animation::convert(
             anim,
             &sheets[&wanted.sheet],
+            wanted.global,
             &r.rooms,
             &g,
         ));

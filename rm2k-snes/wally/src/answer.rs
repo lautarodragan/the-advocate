@@ -317,6 +317,16 @@ pub struct Animation {
     pub count: usize,
     pub base: usize,
     pub palette: usize,
+    /// How many of the palette's entries are the animations': its last
+    /// ones. All fifteen of a palette of its own; what the timer's digits,
+    /// the drops and the grains leave of one no character is drawn with,
+    /// where the characters took the rest. See `map_animation`.
+    #[serde(default = "whole_palette")]
+    pub colors: usize,
+}
+
+fn whole_palette() -> usize {
+    crate::sprites::character::OBJ_COLORS
 }
 
 /// The cache of slots, as [`crate::map::CacheObjects`], with the still ones

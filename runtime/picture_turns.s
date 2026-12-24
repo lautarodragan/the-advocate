@@ -24,7 +24,7 @@
 ; ones that are up go up again at once, with the screen off: `pict_reload`,
 ; from `load_sprite`.
 ;
-; In `FAR3`, entered with `jsl`, and only in a cartridge with such pictures:
+; Loose, entered with `jsl`, and only in a cartridge with such pictures:
 ; the converter defines `PICTURE_TURNS`, how many. The data bank is the
 ; caller's, so what is in RAM goes with `f:`.
 
@@ -57,7 +57,7 @@ PICT_TO:    .res 2
 .popseg
 
 .pushseg
-.segment "FAR3"                 ; FAR4 is full on the test game's `lint`
+.segment "LOOSE_picture_turns"
 
 ; No picture: from `pic_clear`. A8.
 .proc pict_clear
