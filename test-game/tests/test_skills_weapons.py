@@ -121,9 +121,7 @@ def test_in_battle_it_asks_for_the_knife(core):
         grey, white = sess.symbol("ITEM_GRAY"), sess.symbol("ITEM_WHITE")
         fight.open_skill_list()
         # Right along the list to it: the page that shows it scrolls in.
-        for _ in range(place()):
-            fight.play_frames("right")
-        assert fight.byte("BA_SKILL_SEL") == place()
+        fight.mark("SKILL", place())
         sess.console.run(20)            # the text settles
         names = fight.skill_colours()
         found = [c for n, c in names.items() if n and "Field Dressing".startswith(n)]

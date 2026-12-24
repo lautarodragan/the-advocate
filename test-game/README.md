@@ -1124,6 +1124,9 @@ for them.
                         a medicine that heals nothing is spent, one that only
                         removes death raises with 1 HP, and a switch item is
                         answered by the troop that turn
+    test_battle_lists_open_where_left.py
+                        the items' and the skills' lists open at the last place
+                        A was pressed on: the party's, and each actor's own
     test_battle_attributes.py
                         a weakness or a resistance multiplies a weapon's
                         hit and a skill's, and Heat Barrier shifts a rank

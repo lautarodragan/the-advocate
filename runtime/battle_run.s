@@ -40,6 +40,7 @@ clear_top:
     sta BA_MSP_NEXT             ; no item's SP line pending: see `ba_execute`
     sta .loword(ba_res_n)       ; nor a skill's result: see battle_skills.s
     sta f:ba_abort              ; no `TerminateBattle` yet
+    jsr ba_lists_forget         ; nor anything chosen in the lists
     jsr ba_tone_clear           ; nor a flash of the map's: see battle_tone.s
     jsr ba_st_clear             ; nor conditions: see battle_states.s
     jsr ba_attr_unshift_all     ; nor shifted ranks: see battle_attributes.s
@@ -215,9 +216,14 @@ o_no_defends:
     jsr ba_items_list
     lda BA_ITEM_N
     beq wait5
-    lda #0
-    sta BA_ITEM_SEL
-    sta BA_ITEM_ARR
+    lda .loword(ba_item_last)
+    cmp BA_ITEM_N
+    bcc :+
+    lda BA_ITEM_N               ; it got shorter: its last one
+    dec a
+:   sta BA_ITEM_SEL
+    stz BA_ITEM_ARR
+    jsr ba_item_see
     lda #BA_M_ITEM
     sta BA_MODE
     jmp recompose
@@ -233,8 +239,15 @@ o_no_uses:
     bne o_knows_some
     jmp wait
 o_knows_some:
-    lda #0
-    sta BA_SKILL_SEL
+    lda BA_ACTOR
+    jsr ba_ax
+    lda .loword(ba_skill_last), x
+    cmp BA_SKILL_N
+    bcc :+
+    lda BA_SKILL_N              ; one was forgotten: the last one
+    dec a
+:   sta BA_SKILL_SEL
+    jsr ba_skill_see
     lda #BA_M_SKILL
     sta BA_MODE
     jmp recompose
@@ -372,6 +385,7 @@ i_check_a:
     ; A grey one is not chosen —`Scene_Battle` buzzes on what `CheckEnable`
     ; said no to—: the list stays, as a skill that cannot be paid for does.
     lda BA_ITEM_SEL
+    sta .loword(ba_item_last)
     jsr ba_item_grey
     bne wait4
     ; A special item casts its skill: from here on it is the skill's path,
@@ -549,12 +563,15 @@ h_no_down:
     jmp recompose
 h_check_a:
     jsr ba_edge_a
-    beq wait7
+    beq wait6
     ; One that cannot be paid for is not chosen, which is what RM2k does with
     ; a greyed-out skill. The cost is deducted **when it executes** and not
     ; here: `Skill::vStart` runs when its turn comes.
     jsr ba_skill_list           ; the window's page, whoever wrote there last
+    lda BA_ACTOR
+    jsr ba_ax
     lda BA_SKILL_SEL
+    sta .loword(ba_skill_last), x
     jsr ba_skill_from_list
     sta BA_S0
     jsr ba_skill_reaches
