@@ -958,6 +958,14 @@ asked:
     ora f:WINDOW_SWAP
 .endif
     bne far_decided
+    ; **Nor in the one a box that is done waits for**, with no line of its
+    ; own to send: it builds the window's HDMA tables, some ten lines at the
+    ; vblank's end. With the row on top the vblank ended on the third line of
+    ; the picture on A Blurred Line's map 311, 2026-12-23, `hdma_on` left the
+    ; HDMA for the next one, and a picture's shadow was not there that frame.
+    lda msg_state
+    cmp #2
+    beq far_decided
     lda #1
     sta f:ANIMR_GO
     lda f:ANIMR_SEND

@@ -42,7 +42,7 @@ import pytest
 from rm2k_snes_harness import BSNES, golden
 
 from arrival import arrived as arrived_at
-from workshop import arrived, same, until_tick
+from workshop import arrived, same, ticks, until_tick
 
 # The ticks looked at, counted from the arrival.
 TICKS = {
@@ -58,6 +58,10 @@ TICKS = {
     # And with the camera moving under it: the hero starts walking with the
     # Blow, and every look is mid-walk but the last, on its sixth cell.
     "animation-global-walk": (5, 21, 33, 45),
+    # The Flare, of `screen` scope, shown `global`: its cell sweeps past the
+    # edge a screen centred on it has, and it is whole there, since that is
+    # the middle of the screen from the next point of the grid.
+    "animation-global-screen": (9, 21, 35, 47),
 }
 # A tick on the Blow's empty frames, after its screen flash.
 EMPTY = 13
@@ -70,6 +74,21 @@ def test_the_animation_s_frames(core, case):
         until_tick(sess, tick)
         golden("%s-%d" % (case, tick), sess.image(), core)
     sess.until("the page over", sess.has_control, 300)
+
+
+def test_a_flash_does_not_show_under_an_animation(core):
+    """`animation-over-flash`: a red `FlashScreen` of a second, asked for
+    twelve ticks into the Blow, once its own flash is over. RM2k sets the
+    screen's flash on every update of an animation, to what its timeline has
+    or to none, so no red is seen: every tick is the one of the same Blow
+    without it. Nor does the red come back when the Blow ends, with half of
+    its second to go."""
+    plain, flashed = (ticks(arrived(core, case), 54)
+                      for case in ("animation-drawing", "animation-over-flash"))
+    other = [t + 1 for t, two in enumerate(zip(plain, flashed))
+             if not same(*two)]
+    assert not other, (
+        "ticks %s of the Blow are others with a FlashScreen before it" % other)
 
 
 @pytest.mark.parametrize("case", ("animation-drawing", "animation-event"))
@@ -235,6 +254,33 @@ def test_a_row_waits_for_the_window_s_line(core):
         "it drew before it" % sorted(wrong))
     sess.until("the box up", sess.box_up, 120, seen=True)
     golden("animation-box", sess.image(), core)
+
+
+def test_a_row_waits_for_the_box_s_tables(core):
+    """`animation-typed`: a short box typed whole while the Blow draws. The
+    vblank after its last letter, `msg_state` at 2, builds the window's HDMA
+    tables again and has no line of it to upload, so `msg_upload` does not
+    say it: a row on top ran it past its end, and the HDMA waited for the
+    next one. On A Blurred Line's map 311, 2026-12-23, the shadow a picture
+    draws was not there for that frame."""
+    sess = arrived(core, "animation-typed")
+    sess.until("the Blow on", lambda: sess.byte("ANIMB_ACTIVE"), 30)
+    waited = together = 0
+    for _ in range(4 * sess.word("ANIMB_N")):
+        sess.advance()
+        if not sess.byte("ANIMB_ACTIVE"):
+            break
+        if (sess.byte("ANIMB_UPLOAD") and sess.byte("msg_state") == 2
+                and not sess.byte("msg_upload")):
+            if sess.byte("ANIMR_GO"):
+                together += 1
+            else:
+                waited += 1
+    assert waited or together, (
+        "no row of the Blow was built on the tick the box was done: the case "
+        "does not reach what it is for")
+    assert not together, (
+        "the Blow's row went up in the vblank of the window's tables")
 
 
 # The Flare, animation 2: four rows of blocks at its size, which the
