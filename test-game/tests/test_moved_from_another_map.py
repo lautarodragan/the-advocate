@@ -20,6 +20,13 @@ and nothing on it names: *Crate* would be painted into the map, as *Trunk* is,
 and *Chest* and *Coffer*, which a switch opens, drawn into its cells, as *Box*
 is. It walks *Crate* and *Coffer* to the right and turns *Chest* there.
 
+His own graphic crosses too, if the jump comes right behind the route that
+gives it: RPG_RT walks the route on the other side, over the leader's. The
+Skiff, above him, gives him another character so, and the Raft, below, an
+empty one, before the jetty. The route is numbered on the slip and read on
+the jetty, whose first graphics are its own people's: until 2026-12-24 he was
+Stowaway there, and in A Blurred Line a gang member stood where the hero hides.
+
 On every tick, what is seen of each one has to be a pose of the character it
 wears, and the right one. They have more colours in the CharSet than the
 fifteen they are drawn with, so it is looked for by how near it is.
@@ -140,3 +147,40 @@ def test_who_another_map_s_page_moves_is_not_left_in_the_background(core):
         assert set(seen) <= turned, (event, seen)
     assert [sess.event(k) for k in (CRATE, COFFER)] == [(6, 3), (6, 9)]
     assert TRUNK not in rows(sess), "nobody moves it, and it was not painted"
+
+
+def rowed(core, down):
+    """The jetty with the hero on it, taken there by who is above him or,
+    `down` ticks below, by who is there."""
+    sess = guided(core, "Slip", SLIP, seen=True)
+    sess.until_control()
+    sess.run(max(down, 4), holding=("down" if down else "up",))
+    sess.run(12)
+    for _ in range(INSIST):
+        sess.press("a")
+        if sess.running_a_page() or sess.map_() == JETTY:
+            break
+    sess.until("on the jetty", lambda: sess.map_() == JETTY, 600, seen=True)
+    sess.until("the fade over", lambda: not sess.byte("fade"), 600, seen=True)
+    sess.run(UNDER_WAY)
+    left, top = sess.word("screen_x") + 4, sess.word("camera_y") + 16
+    x, y = sess.word("hero_x") - left, sess.word("hero_y") - top
+    sess.run(1)
+    image = sess.image().convert("RGB")
+    box = (x, y, x + 24, y + 32)
+    # The floor, two cells to his right.
+    floor = image.crop((x + 32, y, x + 56, y + 32)).tobytes()
+    return image, box, image.crop(box).tobytes() == floor
+
+
+def test_the_hero_s_graphic_given_right_before_the_jump_crosses(core):
+    image, box, bare = rowed(core, 0)
+    assert not bare
+    seen = pose_seen(image, box, ("People2", 5))
+    assert seen, "he is not the character the route gives him"
+    assert seen[1] == MIDDLE
+
+
+def test_the_hero_hidden_right_before_the_jump_is_not_drawn(core):
+    _, _, bare = rowed(core, 8)
+    assert bare, "somebody stands where the hero is hidden"

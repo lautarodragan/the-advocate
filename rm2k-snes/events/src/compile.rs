@@ -12336,6 +12336,8 @@ mod tests {
         };
         let commands = vec![
             graphic("Own", 0),
+            // Given by the jump, which would catch it: see `landings.rs`.
+            cmd(WAIT, &[1], ""),
             cmd(TELEPORT, &[1, 10, 6], ""),
             graphic("Plates1", 6),
         ];

@@ -33,6 +33,20 @@
 //! sprite bank of the map gets them like any other of its graphics: the
 //! converter asks Wally for the table.
 //!
+//! **In a route the jump catches.** The hero's route outlives the map: what
+//! is left of it is walked on the other side —`code_carry_before` in the
+//! runtime—, and a `MoveEvent` with a `Teleport` right behind has walked
+//! nothing yet. RM2k gives him the graphic there, over the leader's. ABL's
+//! map 12 hides him so before its jump to map 14, and until 2026-12-24 the
+//! index, map 12's, was read in map 14's table: a Lazer Teeth stood where
+//! nobody should. The route is written once and read on either map, so its
+//! graphic has the same index in both: the tables of the maps on the two
+//! sides of such a jump carry the bodies' graphics and the caught ones, all
+//! of them, in the same order, with [`nobody`] in the place of each one
+//! that map does not show, which costs its entry and no pose. What is
+//! caught is what the commands between leave unsure: see
+//! [`Landings::catch`].
+//!
 //! What is left loses the change with a warning instead of drawing another
 //! graphic: a jump whose destination is not a constant —a
 //! `RecallToLocation`—. A **parallel** page or common event is not walked:
@@ -45,8 +59,8 @@
 
 use crate::answer::Landed;
 use crate::codes::{
-    CALL_EVENT, MEMORIZE_LOCATION, MOVE_EVENT, RECALL_TO_LOCATION, ROUTE_CHANGE_GRAPHIC, TELEPORT,
-    TRIGGER_PARALLEL,
+    CALL_EVENT, MEMORIZE_LOCATION, MOVE_EVENT, PROCEED_WITH_MOVEMENT, RECALL_TO_LOCATION,
+    ROUTE_CHANGE_GRAPHIC, SHOW_MESSAGE, TELEPORT, TRIGGER_PARALLEL, WAIT,
 };
 use crate::compile::{note_constant, CALL_MAX, ROUTE_HERO};
 use crate::game::{Command, CommonEvent, Map};
@@ -56,6 +70,23 @@ use rm2k_rules::whereabouts::{Line, Place as Where, Whereabouts};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 type Pair = (String, i32);
+
+/// The graphic of an entry that only keeps the next ones in their place: a
+/// CharSet with no name, which draws nothing.
+fn nobody() -> Pair {
+    (String::new(), 0)
+}
+
+/// A route of the hero's that a jump may find with graphics still to give:
+/// see [`Landings::catch`].
+struct Unfinished {
+    graphics: Vec<Pair>,
+    /// Whether it does something that takes time before the last of them.
+    slow: bool,
+    /// The shallowest indentation since: a command deeper than that may not
+    /// have run after it.
+    indent: i32,
+}
 
 /// Where the commands being walked run.
 #[derive(Clone, Copy)]
@@ -84,6 +115,13 @@ pub struct Landings {
     /// By map and event id, what the routes given there after a jump do to
     /// the event: see [`Landings::routes`].
     routes: BTreeMap<i32, BTreeMap<i32, Sent>>,
+    /// The graphics of the hero's routes a jump catches, in the order they
+    /// are found, and the maps on either side of one of those jumps.
+    caught: Vec<Pair>,
+    sides: BTreeSet<i32>,
+    /// By map, the ones its own pages give before such a jump. The ones for
+    /// the other side are in `landed`.
+    given: BTreeMap<i32, BTreeSet<Pair>>,
 }
 
 /// What the routes given to an event after a jump do to it.
@@ -144,6 +182,12 @@ impl Landings {
                             &mut calls,
                             0,
                         );
+                    } else {
+                        // It goes on on its own map, but the hero's route is
+                        // caught all the same.
+                        let places = vec![Some(map.id); page.commands.len()];
+                        let recalled = recalled_maps(&page.commands, |_| Some(map.id));
+                        landings.catch(&page.commands, &places, &recalled, true, &in_cartridge);
                     }
                 }
             }
@@ -229,6 +273,20 @@ impl Landings {
             &page_of,
             in_cartridge,
             &BTreeSet::new(),
+        );
+        let places: Vec<Option<i32>> = (0..commands.len())
+            .map(|i| match followed.places.at(i).0 {
+                Where::Own => there.or(map),
+                Where::Other(to) => Some(to),
+                Where::Unknown => None,
+            })
+            .collect();
+        self.catch(
+            commands,
+            &places,
+            &followed.recalled,
+            there.is_none(),
+            in_cartridge,
         );
         for (i, cmd) in commands.iter().enumerate() {
             let p = &cmd.parameters;
@@ -332,6 +390,81 @@ impl Landings {
         }
     }
 
+    /// Notes the graphics of the hero's routes that a jump of these commands
+    /// may find still to be given: `places` is the map each command runs on,
+    /// if it is known, and `own` whether they start on their page's.
+    ///
+    /// A route is done with them if the page waited for it; if another took
+    /// its place; or, when nothing before them takes time, if a frame went
+    /// by. Only a command that runs for certain after the `MoveEvent` counts,
+    /// and a route or a jump in a body the commands call is not looked for:
+    /// no game converted so far has one.
+    fn catch(
+        &mut self,
+        commands: &[Command],
+        places: &[Option<i32>],
+        recalled: &[Option<i64>],
+        own: bool,
+        in_cartridge: &impl Fn(i64) -> bool,
+    ) {
+        let mut pending: Vec<Unfinished> = Vec::new();
+        for (i, cmd) in commands.iter().enumerate() {
+            for route in &mut pending {
+                route.indent = route.indent.min(cmd.indent);
+            }
+            let certain = |route: &Unfinished| cmd.indent <= route.indent;
+            match cmd.code {
+                PROCEED_WITH_MOVEMENT => pending.retain(|r| !certain(r)),
+                WAIT | SHOW_MESSAGE => pending.retain(|r| r.slow || !certain(r)),
+                MOVE_EVENT if cmd.p(0) == Some(ROUTE_HERO) => {
+                    pending.retain(|r| !certain(r));
+                    let route = cmd.parameters.get(4..).map(route::decode);
+                    let Some(Ok(route)) = route else { continue };
+                    let gives = |(code, extras): &(i32, Vec<route::Extra>)| {
+                        *code == ROUTE_CHANGE_GRAPHIC && extras.len() >= 2
+                    };
+                    let Some(last) = route.iter().rposition(gives) else {
+                        continue;
+                    };
+                    let given = route.iter().filter(|c| gives(c));
+                    pending.push(Unfinished {
+                        graphics: given.map(|(_, extras)| graphic_of(extras)).collect(),
+                        slow: route[..last].iter().any(|(code, _)| !route::instant(*code)),
+                        indent: cmd.indent,
+                    });
+                }
+                TELEPORT | RECALL_TO_LOCATION => {
+                    let to = match cmd.code {
+                        TELEPORT => cmd.p(0),
+                        _ => recalled[i],
+                    };
+                    let Some(to) = to.filter(|&to| in_cartridge(to)) else {
+                        continue;
+                    };
+                    let (from, to) = (places[i], to as i32);
+                    if from == Some(to) {
+                        continue;
+                    }
+                    for graphic in pending.iter().flat_map(|r| &r.graphics) {
+                        if !self.caught.contains(graphic) {
+                            self.caught.push(graphic.clone());
+                        }
+                        self.sides.insert(to);
+                        self.note(to, graphic.clone(), false);
+                        if let Some(from) = from {
+                            self.sides.insert(from);
+                            if own {
+                                let given = self.given.entry(from).or_default();
+                                given.insert(graphic.clone());
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
     fn note(&mut self, map: i32, graphic: Pair, on_event: bool) {
         let landed = self.landed.entry(map).or_default();
         if !landed.contains(&graphic) {
@@ -350,6 +483,23 @@ impl Landings {
     /// The start of the map's table: see the module.
     fn table(&self, map: i32) -> Vec<Pair> {
         let mut table = self.associations.clone();
+        if self.sides.contains(&map) {
+            let shown = |g: &Pair| {
+                self.carries(map) && self.bodies.contains(g)
+                    || self.landed.get(&map).is_some_and(|l| l.contains(g))
+                    || self.given.get(&map).is_some_and(|l| l.contains(g))
+            };
+            let caught = self.caught.iter().filter(|g| !self.bodies.contains(g));
+            let aligned: Vec<&Pair> = (self.bodies.iter().chain(caught))
+                .filter(|g| !self.associations.contains(g))
+                .collect();
+            // Nothing is kept in its place after the last one.
+            let used = aligned.iter().rposition(|g| shown(g)).map_or(0, |k| k + 1);
+            table.extend(aligned[..used].iter().map(|g| match shown(g) {
+                true => (*g).clone(),
+                false => nobody(),
+            }));
+        }
         let bodies = if self.carries(map) {
             &self.bodies[..]
         } else {
@@ -1036,5 +1186,95 @@ mod tests {
         let m = map(3, vec![page(0, vec![teleport(1), graphic(4, "E", 2)])]);
         let l = gather(&[m], &BTreeMap::new(), &[]);
         assert!(l.graphics(1).on_events.contains(&pair("E", 2)));
+    }
+
+    /// The hero's route a jump catches is read on both maps, so its graphic
+    /// has one index: ABL's map 12, whose graphic was 1 in its own table,
+    /// and map 14, where 1 was another.
+    #[test]
+    fn a_graphic_a_jump_catches_has_the_same_index_on_both_maps() {
+        let own = page(0, vec![graphic(5, "Teeth", 6)]);
+        let maps = [
+            map(
+                1,
+                vec![page(0, vec![graphic(10001, "None", 3), teleport(3)])],
+            ),
+            map(3, vec![own]),
+            // Lands something on map 1, and catches another graphic.
+            map(
+                4,
+                vec![page(0, vec![teleport(1), graphic(10001, "Guest", 0)])],
+            ),
+            map(
+                5,
+                vec![page(0, vec![graphic(10001, "Crown", 7), teleport(6)])],
+            ),
+        ];
+        let l = Landings::gather(&maps, &BTreeMap::new(), &[], &BTreeSet::new(), |_| true);
+        assert_eq!(l.graphics(1).pairs, [pair("None", 3), pair("Guest", 0)]);
+        assert_eq!(l.graphics(3).pairs, [pair("None", 3)]);
+        // The first kept in its place, where nobody shows it.
+        assert_eq!(l.graphics(5).pairs, [nobody(), pair("Crown", 7)]);
+        assert_eq!(l.graphics(6).pairs, [nobody(), pair("Crown", 7)]);
+        assert_eq!(l.graphics(4).pairs, []);
+    }
+
+    /// On a parallel page too, and in a body, whose graphics every map that
+    /// runs it carries at the same index.
+    #[test]
+    fn a_jump_catches_a_route_of_a_parallel_page_and_of_a_body() {
+        let caught = || vec![graphic(10001, "None", 3), teleport(3)];
+        let maps = [
+            map(1, vec![page(TRIGGER_PARALLEL, caught())]),
+            map(2, vec![page(0, vec![call(5)])]),
+            map(3, vec![]),
+        ];
+        let commons = BTreeMap::from([(
+            5,
+            body(vec![
+                graphic(10001, "Other", 0),
+                graphic(10001, "Body", 1),
+                teleport(3),
+            ]),
+        )]);
+        let l = Landings::gather(&maps, &commons, &[], &BTreeSet::new(), |_| true);
+        assert_eq!(
+            l.graphics(3).pairs,
+            [nobody(), pair("Body", 1), pair("None", 3)]
+        );
+        assert_eq!(l.index_in_bodies("Body", 1), Some(1));
+        assert_eq!(l.graphics(2).pairs, [pair("Other", 0), pair("Body", 1)]);
+        assert_eq!(l.index(1, "None", 3), Some(2));
+    }
+
+    /// What is given by then is not caught.
+    #[test]
+    fn a_route_that_gave_its_graphic_before_the_jump_is_not_caught() {
+        let code = |code: i32, indent: i32| Command::new(code, indent, "", vec![0]);
+        let caught = |between: Vec<Command>, slow: bool| {
+            let mut route = graphic(10001, "None", 3);
+            if slow {
+                route.parameters.insert(4, 2);
+            }
+            let commands = [vec![route], between, vec![teleport(3)]].concat();
+            let maps = [map(1, vec![page(0, commands)]), map(3, vec![])];
+            let l = Landings::gather(&maps, &BTreeMap::new(), &[], &BTreeSet::new(), |_| true);
+            l.index(3, "None", 3).is_some()
+        };
+        assert!(caught(vec![], false));
+        assert!(!caught(vec![code(WAIT, 0)], false));
+        assert!(caught(vec![code(WAIT, 0)], true));
+        assert!(!caught(vec![code(PROCEED_WITH_MOVEMENT, 0)], true));
+        assert!(!caught(vec![graphic(10001, "", 0)], false));
+        // In a branch, it may not have waited.
+        let branch = vec![code(COND_BRANCH, 0), code(WAIT, 1), code(COND_END, 0)];
+        assert!(caught(branch, false));
+        // On the same map there is one table.
+        let maps = [map(
+            1,
+            vec![page(0, vec![graphic(10001, "None", 3), teleport(1)])],
+        )];
+        let l = Landings::gather(&maps, &BTreeMap::new(), &[], &BTreeSet::new(), |_| true);
+        assert_eq!(l.graphics(1).pairs, []);
     }
 }

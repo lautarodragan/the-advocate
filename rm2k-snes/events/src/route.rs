@@ -295,6 +295,12 @@ pub fn in_place(command: i32) -> bool {
         || command == ROUTE_SOUND
 }
 
+/// The commands that never cost a frame, whatever the frequency: from the
+/// facing's lock on. A turn costs none at frequency 8 and some below it.
+pub fn instant(command: i32) -> bool {
+    command >= ROUTE_LOCK_DIR
+}
+
 /// The moves whose direction is decided while walking —toward or away from
 /// the hero, at random, forward—, which inside a jump would have to be
 /// decided in the middle of the sum: no route of the eight games does it, so
