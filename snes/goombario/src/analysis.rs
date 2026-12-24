@@ -19,6 +19,7 @@ pub enum Check {
     CallReturn,
     Stack,
     Width,
+    Near,
 }
 
 impl Check {
@@ -28,6 +29,7 @@ impl Check {
             Check::CallReturn => "call-return",
             Check::Stack => "stack",
             Check::Width => "width",
+            Check::Near => "near",
         }
     }
 
@@ -37,6 +39,7 @@ impl Check {
             Check::CallReturn,
             Check::Stack,
             Check::Width,
+            Check::Near,
         ]
         .into_iter()
         .find(|c| c.name() == s)
@@ -274,6 +277,7 @@ impl<'a> Analysis<'a> {
     pub fn run(mut self) -> (Vec<Finding>, Stats) {
         self.stats.instructions = self.p.insns.len();
         self.pull_branches();
+        self.near_jumps();
         let entries = self.entries();
         self.stats.entries = entries.len();
         for &entry in entries.keys() {
@@ -405,6 +409,50 @@ impl<'a> Analysis<'a> {
             self.p.operand(insn) as u16 as i16 as i32
         };
         bank | (next as i32 + offset) as u32 & 0xFFFF
+    }
+
+    // --- 5. A near jump out of its segment ----------------------------------
+
+    /// A `jsr`, a `jmp` or a branch keeps the program bank, so it can only
+    /// reach what is in the same one; and which segments share a bank is the
+    /// linker's configuration, which the source does not see. The segment is
+    /// what the source says is together, so a near jump that lands outside
+    /// its own is right by luck if it is right.
+    fn near_jumps(&mut self) {
+        let mut out = Vec::new();
+        for insn in self.p.insns.values() {
+            let targets = match insn.op {
+                cpu::JSR | cpu::JMP => vec![insn.addr & 0xFF_0000 | self.p.operand(insn)],
+                cpu::JSR_X | cpu::JMP_X => self.table(insn).unwrap_or_default(),
+                cpu::BRA | cpu::BRL => vec![self.relative(insn)],
+                op if cpu::branch_flag(op).is_some() => vec![self.relative(insn)],
+                _ => continue,
+            };
+            let own = self.p.segment(insn.addr);
+            for t in targets {
+                if self.p.segment(t) == own {
+                    continue;
+                }
+                let lands = match self.p.segment(t) {
+                    Some(other) => format!("{}, in the segment {other}", self.p.name(t)),
+                    None => format!("${t:06X}, where the program has nothing"),
+                };
+                out.push((
+                    insn.addr,
+                    format!(
+                        "a near `{}` from the segment {} lands at {lands}: it does not \
+                         change the program bank, and only what is in its own segment is \
+                         sure to be in its bank",
+                        cpu::mnemonic(insn.op),
+                        own.unwrap_or("?"),
+                    ),
+                ));
+                break;
+            }
+        }
+        for (addr, message) in out {
+            self.find(Check::Near, addr, message);
+        }
     }
 
     // --- The entries ---------------------------------------------------------

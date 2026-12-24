@@ -437,3 +437,81 @@ fn a_cached_object_gives_the_dbg_a_fresh_one_gives() {
     assert_eq!(files(&dbgs[1]), files(&dbgs[2]));
     assert_eq!(dbgs[1], dbgs[2]);
 }
+
+/// A loose segment goes in the bank with most room; where the code does not
+/// fit in the three it takes the upper half of `$FF`, and the data that was
+/// in it goes elsewhere. With the data in the way and without it, the ROM
+/// carries every byte, and `space` says what is left.
+#[test]
+fn the_loose_code_goes_where_there_is_room() {
+    use cartridge::dbg::symbols_of;
+    use cartridge::space::measure;
+    let dir = scratch("loose");
+    fs::write(dir.join("header.s"), ".align 32768\n").unwrap();
+    // The fast whole banks full, so that one more piece lands in `$FF`.
+    let whole: String = (0xC2..=0xFE)
+        .map(|b| format!(".block 65536\nbank_{b:x}:\n    .res 32768\n    .res 32768\n"))
+        .collect();
+    let small = ".block 2\nsmall:\n    .byte $12,$34\n";
+    let build = |name: &str, data: &str, loose: usize| {
+        let build = dir.join(name);
+        fs::create_dir_all(&build).unwrap();
+        fs::write(
+            dir.join("main.s"),
+            format!(
+                ".p816\n.include \"mapdata.inc\"\n.segment \"CODE\"\n  rts\n\
+                 .segment \"FAR2\"\n  .res 32000, 1\n\
+                 .segment \"FAR3\"\n  .res 31000, 1\n\
+                 .segment \"FAR4\"\n  .res 32700, 1\n\
+                 .segment \"LOOSE_a\"\nloose_a:\n  .byte $A5\n  .res {}, 2\n\
+                 .segment \"LOOSE_b\"\nloose_b:\n  .byte $5A\n  .res 699, 2\n\
+                 .segment \"HEADER\"\n  .res 28\n  .word $FFFF\n  .word $0000\n",
+                loose - 1
+            ),
+        )
+        .unwrap();
+        fs::write(
+            build.join("mapdata.inc"),
+            format!(".segment \"RODATA\"\n{data}"),
+        )
+        .unwrap();
+        let sfc = build.join("game.sfc");
+        assemble(&dir.join("main.s"), &build, &sfc, None, &dir, None).unwrap();
+        let symbols = symbols_of(&build.join("game.sfc.dbg")).unwrap();
+        let rom = fs::read(&sfc).unwrap();
+        for (label, byte) in [("loose_a", 0xA5), ("loose_b", 0x5A), ("small", 0x12)] {
+            let at = cartridge::banks::file_offset(symbols[label] as usize).unwrap();
+            assert_eq!(rom[at], byte, "{name}: {label}");
+        }
+        let at = |label: &str| symbols[label];
+        (
+            (at("loose_a"), at("loose_b"), at("small")),
+            measure(&sfc, &dir).unwrap(),
+        )
+    };
+
+    // It fits: `$FF`'s upper half stays data, used or not.
+    let (at, space) = build("fits", small, 1000);
+    assert_eq!(at, (0xC10000 + 31000, 0xC00000 + 32000, 0xC20000));
+    assert_eq!(
+        (space.bank_far2, space.bank_far3, space.bank_far4),
+        (68, 768, 68)
+    );
+    assert_eq!(space.loose_room, 68 + 0x8000 - 0x100);
+    let banks = space.banks;
+    let (at, space) = build("full", &(whole.clone() + small), 1000);
+    assert_eq!(at.2, 0xFF8000, "the last fast slot");
+    assert_eq!((space.loose_room, space.banks), (768, banks));
+
+    // It does not, by one byte more than `$C1` has.
+    let (at, space) = build("grown", small, 1769);
+    assert_eq!(at, (0xFF0000 + 32700, 0xFF0000 + 32700 + 1769, 0xC20000));
+    assert_eq!(space.banks, banks - 1);
+    assert_eq!(space.bank_far4, 0xFF00 - 32700 - 1769 - 700);
+    assert_eq!(space.loose_room, space.bank_far4);
+
+    // And the data was there: it goes to the next slot, a slow one.
+    let (at, space) = build("moved", &(whole + small), 1769);
+    assert_eq!(at, (0xFF0000 + 32700, 0xFF0000 + 32700 + 1769, 0x420000));
+    assert_eq!((space.banks, space.slow), (banks - 1, 1));
+}

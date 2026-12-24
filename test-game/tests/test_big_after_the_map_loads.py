@@ -22,8 +22,10 @@ in the tasks repository.
 """
 
 from battle import in_battle
+from carried import from_wram
 from play import playing
 
+SHUTTLE = 540
 THRONG = 73
 DONE = 2797
 
@@ -37,6 +39,7 @@ def screen(sess):
 
 
 def test_what_loads_the_map_again_leaves_it_up(core):
+    from_wram(SHUTTLE)
     sess = playing(core, "big-picture-through-a-battle", seen=True)
     sess.until("the chart", lambda: up(sess), 300, seen=True)
     for _ in range(10):
