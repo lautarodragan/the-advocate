@@ -51,6 +51,7 @@ use rm2k_snes_events::registry::PictureKey;
 use rm2k_snes_events::request::{BackgroundPlane, Picture, Place};
 use rm2k_snes_mapdata::request::{self, PictureImage};
 
+use crate::together::Together;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -2031,6 +2032,7 @@ impl ForMap {
             lend: self.lend.clone(),
             bands: self.images.iter().any(|i| i.band.is_some()),
             shadow: self.images.iter().any(|i| i.shadow.is_some()),
+            in_turns: self.images.iter().any(|i| i.turn.is_some()),
             fewer: self.fewer.iter().map(ForMap::asked).collect(),
         }
     }
@@ -2985,7 +2987,46 @@ pub fn for_map(
         bands,
         true,
         false,
+        None,
     )
+}
+
+/// [`for_map`] for the same pictures **taking turns in the bank**: each has a
+/// place of its own there and is uploaded when it is shown, and two that
+/// `together` says are never up at once can have the same. What goes in where
+/// `all`, every one in the bank at once, does not: see `with_turns` in Wally,
+/// and the runtime's picture_turns.s.
+///
+/// None if it saves no tile and no palette, or if one of them goes as a band
+/// of BG2: its cells would show what the tiles had until it is up.
+#[allow(clippy::too_many_arguments)]
+pub fn in_turns(
+    game_dir: &Path,
+    keys: &[Key],
+    tinted: &[i64],
+    translucent: &[i64],
+    whose: &str,
+    cropped: &Cropped,
+    all: &ForMap,
+    together: &Together,
+) -> Result<Option<ForMap>> {
+    if all.images.iter().any(|i| i.band.is_some()) {
+        return Ok(None);
+    }
+    let turns = cut_for_map(
+        game_dir,
+        keys,
+        tinted,
+        translucent,
+        whose,
+        cropped,
+        None,
+        false,
+        false,
+        Some(together),
+    )?;
+    let fewest = |f: &ForMap| f.fewer.last().map_or(f.palettes, |w| w.palettes);
+    Ok(turns.filter(|t| t.tiles < all.tiles || fewest(t) < fewest(all)))
 }
 
 /// The pictures of `all` that go as bands of BG2, cut alone as
@@ -3028,6 +3069,7 @@ pub fn bands_alone(
         bands,
         false,
         false,
+        None,
     )
 }
 
@@ -3052,6 +3094,7 @@ pub fn for_map_over(
         bands,
         false,
         true,
+        None,
     )?;
     if let Some(f) = &cut {
         for (picture, image) in f.table.iter().zip(&f.images) {
@@ -3073,7 +3116,8 @@ pub fn for_map_over(
 }
 
 /// [`for_map`], saying in the log how each picture goes if `log`, and each
-/// one cut where it falls best —[`fit_grids`]— if `fitted`.
+/// one cut where it falls best —[`fit_grids`]— if `fitted`; or, with which
+/// ones can be up `together`, as [`in_turns`] answers them.
 #[allow(clippy::too_many_arguments)]
 fn cut_for_map(
     game_dir: &Path,
@@ -3085,6 +3129,7 @@ fn cut_for_map(
     bands: Option<&Bands>,
     log: bool,
     fitted: bool,
+    together: Option<&Together>,
 ) -> Result<Option<ForMap>> {
     let mut slots: Vec<i64> = Vec::new();
     let mut shown: Vec<Shown> = Vec::new();
@@ -3133,20 +3178,24 @@ fn cut_for_map(
             None
         };
         if shadow.is_none() && !takes(&info, key) {
-            outln!(
-                "  {whose}: the picture {} is {}x{} on the console: bigger than the plane of objects",
-                crate::text::quoted(name),
-                info.width,
-                info.height
-            );
+            if together.is_none() {
+                outln!(
+                    "  {whose}: the picture {} is {}x{} on the console: bigger than the plane of objects",
+                    crate::text::quoted(name),
+                    info.width,
+                    info.height
+                );
+            }
             continue;
         }
         if !slots.contains(&number) {
             if slots.len() == SLOTS {
-                outln!(
-                    "  {whose}: the picture {} (number {number}) doesn't go in: the console keeps {SLOTS} at a time",
-                    crate::text::quoted(name)
-                );
+                if together.is_none() {
+                    outln!(
+                        "  {whose}: the picture {} (number {number}) doesn't go in: the console keeps {SLOTS} at a time",
+                        crate::text::quoted(name)
+                    );
+                }
                 continue;
             }
             slots.push(number);
@@ -3216,6 +3265,9 @@ fn cut_for_map(
     for s in shown.iter_mut() {
         s.slot = slots.iter().position(|n| *n == s.number).unwrap() as u8;
     }
+    if let Some(together) = together {
+        return Ok(Some(lay_out_turns(shown, tinted, translucent, together)?));
+    }
     // Each one as objects, or, if it is too wide for them and can, as a band:
     // see [`BAND_SLIVERS`]. Before the palettes are shared: a band's colours
     // go in a background palette of their own, and take no sprite one.
@@ -3262,6 +3314,189 @@ fn cut_for_map(
     };
     all.fewer = laid.collect();
     Ok(Some(all))
+}
+
+/// `sizes` things placed from 0 on, two that `clash` never overlapping, each
+/// at a multiple of `step`: where each one starts, and where the last ends.
+/// The longest first, each at the first place it fits.
+fn places(sizes: &[i64], step: i64, clash: &dyn Fn(usize, usize) -> bool) -> (Vec<i64>, i64) {
+    let mut order: Vec<usize> = (0..sizes.len()).collect();
+    order.sort_by_key(|&k| (std::cmp::Reverse(sizes[k]), k));
+    let mut at: Vec<Option<i64>> = vec![None; sizes.len()];
+    for &k in &order {
+        let mut taken: Vec<(i64, i64)> = (0..sizes.len())
+            .filter(|&o| o != k && clash(k, o))
+            .filter_map(|o| at[o].map(|a| (a, a + sizes[o])))
+            .collect();
+        taken.sort_unstable();
+        let mut here = 0;
+        for (from, to) in taken {
+            if from < here + sizes[k] {
+                here = here.max(-(-to).div_euclid(step) * step);
+            }
+        }
+        at[k] = Some(here);
+    }
+    let at: Vec<i64> = at.into_iter().map(Option::unwrap_or_default).collect();
+    let end = at.iter().zip(sizes).map(|(a, s)| a + s).max().unwrap_or(0);
+    (at, end)
+}
+
+/// The map's pictures as [`in_turns`] answers them, `shown` with each one in
+/// the fifteen colours of its own.
+///
+/// **The palettes take turns too**: showing a picture writes its palette, so
+/// two that are never up at once can have the same number with other colours,
+/// and each then has all of its own. Two that can are apart unless their
+/// colours are the same, and a number the map tones, apart from every other:
+/// see [`ways`]. If the map leaves fewer than that asks for, the ways of
+/// [`ways`], where all of them share.
+fn lay_out_turns(
+    shown: Vec<Shown>,
+    tinted: &[i64],
+    translucent: &[i64],
+    together: &Together,
+) -> Result<ForMap> {
+    let id = |s: &Shown| (s.key.number, s.name.to_lowercase());
+    let clash = |a: &Shown, b: &Shown| together.are(&id(a), &id(b));
+    // Its own colours: the ones the console mixes first from the top, as in
+    // `ways`, by their place in `order`.
+    let toned = |s: &Shown| tinted.contains(&s.number);
+    let mut order: Vec<usize> = (0..shown.len())
+        .filter(|&k| shown[k].shadow.is_none())
+        .collect();
+    order.sort_by_key(|&k| !translucent.contains(&shown[k].number));
+    let mut own = shown.clone();
+    let mut placed: Vec<usize> = Vec::new();
+    let mut count = 0;
+    for &k in &order {
+        let free = (0..=count).find(|&p| {
+            placed.iter().filter(|&&o| own[o].palette == p).all(|&o| {
+                let (a, b) = (&shown[k], &shown[o]);
+                !clash(a, b)
+                    || a.info.palette == b.info.palette
+                        && (a.number == b.number || !toned(a) && !toned(b))
+            })
+        });
+        own[k].palette = free.unwrap_or(count);
+        count = count.max(own[k].palette + 1);
+        placed.push(k);
+    }
+    let mut laid = Vec::new();
+    if count <= PALETTES_MOST {
+        let colors: Vec<_> = own.iter().map(|s| s.info.palette.clone()).collect();
+        laid.push(turns_of(own, &colors, count, &clash));
+    }
+    for (way, palettes) in ways(&shown, tinted, translucent)? {
+        if laid.is_empty() || palettes.len() < count {
+            let colors: Vec<_> = way
+                .iter()
+                .map(|s| palettes.get(s.palette).cloned().unwrap_or_default())
+                .collect();
+            laid.push(turns_of(way, &colors, palettes.len(), &clash));
+        }
+    }
+    let mut laid = laid.into_iter();
+    let Some(mut all) = laid.next() else {
+        // More toned numbers up at once than the console has palettes: Wally
+        // draws none.
+        let colors = vec![Vec::new(); shown.len()];
+        return Ok(turns_of(shown, &colors, count, &clash));
+    };
+    all.fewer = laid.collect();
+    Ok(all)
+}
+
+/// `shown`, each with the colours of its palette, cut and placed: the tiles
+/// of each go in a row from a row of the name grid, over the ones of those it
+/// does not `clash` with.
+fn turns_of(
+    shown: Vec<Shown>,
+    colors: &[Vec<[u8; 3]>],
+    palettes: usize,
+    clash: &dyn Fn(&Shown, &Shown) -> bool,
+) -> ForMap {
+    struct Drawing {
+        cells: Vec<(usize, Vec<u8>)>,
+        tiles: i64,
+        /// The pictures that show it: one file under two numbers is there once.
+        whose: Vec<usize>,
+    }
+    let mut drawings: Vec<Drawing> = Vec::new();
+    let mut objects: Vec<Vec<[i64; 3]>> = Vec::new();
+    for (k, s) in shown.iter().enumerate() {
+        if s.shadow.is_some() {
+            objects.push(Vec::new());
+            continue;
+        }
+        let mut bank = Bank::default();
+        let cut = bank.cut(&s.info, s.grid);
+        let cell_tiles = bank.cell_tiles();
+        let word = |&(dx, dy, piece): &(i64, i64, Piece)| [dx, dy, bank.word(piece, &cell_tiles)];
+        objects.push(cut.iter().map(word).collect());
+        let (cells, tiles) = bank.tiles();
+        match drawings.iter_mut().find(|d| d.cells == cells) {
+            Some(d) => d.whose.push(k),
+            None => drawings.push(Drawing {
+                cells,
+                tiles,
+                whose: vec![k],
+            }),
+        }
+    }
+    let sizes: Vec<i64> = drawings.iter().map(|d| d.tiles).collect();
+    let (at, tiles) = places(&sizes, GRID, &|a, b| {
+        drawings[a].whose.iter().any(|&x| {
+            let other = &drawings[b].whose;
+            other.iter().any(|&y| clash(&shown[x], &shown[y]))
+        })
+    });
+    let mut images = Vec::new();
+    for (k, s) in shown.iter().enumerate() {
+        let of = drawings.iter().position(|d| d.whose.contains(&k));
+        let from = of.map_or(0, |d| at[d]);
+        images.push(PictureImage {
+            half: [s.info.half.0, s.info.half.1],
+            objects: objects[k]
+                .iter()
+                .map(|&[dx, dy, word]| [dx, dy, word + from])
+                .collect(),
+            palette: colors[k].clone(),
+            palette_index: s.palette as i64,
+            behind_map: s.key.behind_map,
+            mask: false,
+            band: None,
+            lent: false,
+            number: s.number,
+            shadow: s.shadow.clone(),
+            turn: of.map(|d| request::Turn {
+                at: at[d] as usize,
+                tiles: drawings[d].tiles as usize,
+                cells: drawings[d].cells.clone(),
+            }),
+        });
+    }
+    let names: Vec<&str> = shown.iter().map(|s| s.name.as_str()).collect();
+    ForMap {
+        name: names.join(", "),
+        objects: images.iter().map(|i| i.objects.len()).sum(),
+        tiles,
+        cells: Vec::new(),
+        palettes,
+        table: shown
+            .iter()
+            .map(|s| Picture {
+                key: s.key.clone(),
+                place: Place::Sprite {
+                    slot: s.slot,
+                    palette: Some(s.palette),
+                },
+            })
+            .collect(),
+        images,
+        lend: None,
+        fewer: Vec::new(),
+    }
 }
 
 /// The map's pictures in their `palettes`, cut and numbered: what Wally is
@@ -3322,6 +3557,7 @@ fn lay_out(
             lent: false,
             number: s.number,
             shadow: s.shadow.clone(),
+            turn: None,
         });
         objects += cut.len();
     }
@@ -4609,6 +4845,7 @@ mod tests {
             lent: false,
             number: 1,
             shadow: None,
+            turn: None,
         };
         // The window to 16, the map's colours 40 of them, the layer above
         // from palette 6: palette 4 is free. BG2 at $6000 reaches the

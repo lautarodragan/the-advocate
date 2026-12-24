@@ -191,6 +191,12 @@ no_tiles:
 .endif
     jsr still_touched           ; nor what the still ones that animate show
     jsl f:picc_reload           ; and the common events' pictures go up again
+.ifdef PICTURE_TURNS
+    lda f:PICT_ANY
+    beq no_turns
+    jsl f:pict_reload           ; and the map's that take turns: picture_turns.s
+no_turns:
+.endif
 .ifdef BAND_PICTURES
     jsl f:lend_reload           ; and a title that borrows the cache's slots
 .endif
@@ -487,6 +493,12 @@ POSE_LATEST = VBLANK_WRITES_END - 7
 .proc vram_drain
 .a8
 .i16
+.ifdef PICTURE_TURNS
+    lda f:PICT_BUSY             ; asked here, since this runs in every vblank
+    beq no_turn
+    jsl f:pict_drain            ; a piece of a picture that takes turns first
+no_turn:
+.endif
     jsl f:picc_drain            ; a piece of a common events' set first
     lda vq_n
     bne has

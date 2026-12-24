@@ -96,6 +96,10 @@ pub struct Map {
     /// written when one did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pictures_over_map: Option<usize>,
+    /// Which of `picture_turns` went in, the map's pictures taking turns in
+    /// the bank: see [`crate::map::MapRequest`]. Only written when one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pictures_in_turns: Option<usize>,
     /// The groups of still events drawn into the background: see
     /// [`crate::group`]. Only written when there are some.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

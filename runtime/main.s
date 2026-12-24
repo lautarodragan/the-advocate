@@ -285,6 +285,7 @@ TEXT_BUF_BYTES = WINDOW_TEXT_COLS * 2 * 32
 .include "band.s"
 .include "shadow.s"
 .include "screen_hole.s"
+.include "picture_turns.s"
 .include "tileset.s"
 .include "veil.s"
 .include "shade.s"

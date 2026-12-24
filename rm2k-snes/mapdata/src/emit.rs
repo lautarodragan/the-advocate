@@ -1554,10 +1554,17 @@ pub const PICTURE_LENT: u8 = 0x40;
 /// draws nothing; where its objects would be, its rows' spans; and the
 /// first of the four bytes of nothing, how many rows.
 ///
+/// One that takes turns in its tiles —`PictureImage::turn`— has PICTURE_TURN
+/// in its last byte, and the first two of the four are which of the fourth
+/// answer's [`Turns`] it is, a word.
+///
 /// All in one `.block` each, so the offsets are sixteen bits and a colour
 /// pointer never crosses a bank.
-pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>, Vec<Vec<u8>>)> {
+pub fn picture_tables(
+    maps: &[crate::request::Map],
+) -> Result<(Vec<u8>, Vec<u8>, Vec<Vec<u8>>, Turns)> {
     let mut lent_blobs: Vec<Vec<u8>> = Vec::new();
+    let mut turns = Turns::default();
     let mut data = vec![0u8];
     let mut shared = HashMap::new();
     let mut starts = Vec::with_capacity(maps.len());
@@ -1660,6 +1667,30 @@ pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>,
                         &whose,
                     )?
                 }
+                (None, None) if image.turn.is_some() => {
+                    // Its colours are its own: another with the same palette
+                    // may be up at another time with others.
+                    let mut own = image.clone();
+                    own.palette_index = BAND_COLORS_KEY + i as i64;
+                    let which = turns.add(map, p.base, image).map_err(&whose)?;
+                    let which = which.to_le_bytes();
+                    picture_entry(
+                        &mut data,
+                        &mut shared,
+                        &own,
+                        &mut colors_of,
+                        palette | if image.behind_map { PICTURE_BEHIND } else { 0 },
+                        [
+                            base[0],
+                            base[1],
+                            which[0],
+                            which[1],
+                            number(image)?,
+                            PICTURE_TURN,
+                        ],
+                        &whose,
+                    )?
+                }
                 (None, None) => picture_entry(
                     &mut data,
                     &mut shared,
@@ -1684,8 +1715,108 @@ pub fn picture_tables(maps: &[crate::request::Map]) -> Result<(Vec<u8>, Vec<u8>,
         words_le(starts.iter().map(|&s| u32::from(s))),
         data,
         lent_blobs,
+        turns,
     ))
 }
+
+/// The last byte of the entry of a picture that takes turns in its tiles:
+/// `PICT_ENTRY_TURN` in the runtime's picture_turns.s. 0 in any other's.
+pub const PICTURE_TURN: u8 = 1;
+
+/// The tiles of the pictures that are uploaded when they are shown
+/// —[`crate::request::Turn`]—, as the console takes them up: where each goes,
+/// the VRAM word of its first tile, and which of the blobs it is. A drawing
+/// that several maps show is one blob.
+#[derive(Default, Debug)]
+pub struct Turns {
+    pub entries: Vec<(u16, usize)>,
+    pub blobs: Vec<Vec<u8>>,
+}
+
+impl Turns {
+    /// The entry of `image`, of `map`'s, whose pictures start at tile `base`.
+    fn add(
+        &mut self,
+        map: &crate::request::Map,
+        base: i64,
+        image: &crate::request::PictureImage,
+    ) -> std::result::Result<u16, String> {
+        let turn = image.turn.as_ref().ok_or("a picture with no turn")?;
+        let mut tiles = vec![0u8; turn.tiles * COMMON_TILE];
+        for (number, cell) in &turn.cells {
+            if cell.len() != 64 || *number >= turn.tiles {
+                return Err(format!(
+                    "tile {number} of a picture's {} with {} pixels",
+                    turn.tiles,
+                    cell.len()
+                ));
+            }
+            tiles[number * COMMON_TILE..(number + 1) * COMMON_TILE]
+                .copy_from_slice(&pack_tile(&cell.chunks(8).collect::<Vec<_>>(), 4));
+        }
+        let layout = crate::record::layout_of(map).map_err(|e| e.to_string())?;
+        let first = base as usize + turn.at;
+        if first + turn.tiles > layout.sprites.count as usize {
+            return Err(format!(
+                "a picture's tiles {first} to {} of {}",
+                first + turn.tiles,
+                layout.sprites.count
+            ));
+        }
+        let vram = u16::try_from(layout.sprites.base as usize + first * 16)
+            .map_err(|_| format!("a picture's tile {first} past VRAM"))?;
+        let blob = match self.blobs.iter().position(|b| *b == tiles) {
+            Some(k) => k,
+            None => {
+                self.blobs.push(tiles);
+                self.blobs.len() - 1
+            }
+        };
+        let entry = (vram, blob);
+        let at = match self.entries.iter().position(|e| *e == entry) {
+            Some(k) => k,
+            None => {
+                self.entries.push(entry);
+                self.entries.len() - 1
+            }
+        };
+        u16::try_from(at)
+            .ok()
+            .filter(|&at| usize::from(at) < 0x10000 / TURN_ENTRY)
+            .ok_or_else(|| format!("{at} pictures that take turns"))
+    }
+
+    /// `picture_turns`, an entry for each, and the blobs: see
+    /// `runtime/picture_turns.s`, which is assembled only with some.
+    ///
+    /// ```text
+    ///   long  its tiles, raw
+    ///   word  their bytes
+    ///   word  the VRAM word they go to
+    ///   a byte of nothing
+    /// ```
+    fn section(&self, out: &mut Inc) {
+        if self.entries.is_empty() {
+            return;
+        }
+        out.constant("PICTURE_TURNS", self.entries.len());
+        out.declare("picture_turns", TURN_ENTRY * self.entries.len());
+        for (vram, blob) in &self.entries {
+            out.far(&format!("picture_turn_{blob}"));
+            out.push_str(&format!(
+                "    .word {}, {vram}\n    .res 1\n",
+                self.blobs[*blob].len()
+            ));
+        }
+        out.push('\n');
+        for (k, blob) in self.blobs.iter().enumerate() {
+            out.block(format!("picture_turn_{k}"), blob);
+        }
+    }
+}
+
+/// The bytes of an entry of `picture_turns`: `PICT_ENTRY` in the runtime.
+const TURN_ENTRY: usize = 8;
 
 /// A map's lent tiles as the console uploads them, slot by slot: each a
 /// pose of `vram_drain`'s queue, its mask with every tile —what the slot
@@ -2014,7 +2145,7 @@ fn picture_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> Result<(
         "\n; --- the ShowPicture pictures: see `picture_tables` in rm2k-snes-mapdata ---\n",
     );
     out.constant("PICTURE_ENTRY", PICTURE_ENTRY);
-    let (maps, mut data, lent) = picture_tables(&r.maps)?;
+    let (maps, mut data, lent, turns) = picture_tables(&r.maps)?;
     let rooms = (r.maps.iter())
         .map(crate::record::common_room)
         .collect::<Result<Vec<_>>>()?;
@@ -2037,6 +2168,7 @@ fn picture_section(out: &mut Inc, r: &Emit, notes: &mut Vec<String>) -> Result<(
             out.block(format!("picture_lent_{k}"), blob);
         }
     }
+    turns.section(out);
     picture_common_section(out, r, &sets, &rooms, notes)?;
     // The screen flash's products, `d * level // 31`, so the console does not
     // multiply and divide for each of its 96 entries every odd frame.
@@ -6286,6 +6418,7 @@ mod tests {
             lent: false,
             number: 7,
             shadow: None,
+            turn: None,
         };
         let set = |name: &str, images| crate::request::CommonSet {
             name: name.into(),

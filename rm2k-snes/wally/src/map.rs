@@ -155,6 +155,12 @@ pub struct MapRequest {
     /// `picture_tries`, two: with those too, and without them, which goes in
     /// only where they did not. See [`convert`].
     pub picture_over_map: Vec<PictureAsked>,
+    /// The map's pictures again, the ones that are never up together in the
+    /// same tiles of the bank, which are uploaded as each is shown: what goes
+    /// in when all of them at once do not. `picture` so, and `picture_own` so
+    /// if it is asked: either is none if it saves nothing. See
+    /// [`with_turns`].
+    pub picture_turns: Vec<Option<PictureAsked>>,
     /// The sets of the common events' small pictures, which go up beside the
     /// map's bank when they are shown: how many tiles and sprite palettes each
     /// needs at the least. See [`palettes_kept`].
@@ -1614,6 +1620,8 @@ pub struct Whole {
     pub title_pictures: bool,
     /// Which of [`MapRequest::picture_over_map`] went in, if one did.
     pub over_map_pictures: Option<usize>,
+    /// Which of [`MapRequest::picture_turns`] went in, if one did.
+    pub turned_pictures: Option<usize>,
     /// The events drawn with a ChipSet tile that can go as 8x8 objects,
     /// whether or not they do: see [`crate::tiled::select`].
     pub tile_events: BTreeSet<usize>,
@@ -1830,7 +1838,8 @@ fn convert_at_its_depth(game: &Game, request: &MapRequest) -> Result<Whole> {
 
 /// [`convert`], with the events drawn with a tile as `request` says.
 fn convert_whole(game: &Game, request: &MapRequest) -> Result<Whole> {
-    let (drawn, mut done) = convert_still(game, request)?;
+    let (drawn, done) = convert_still(game, request)?;
+    let mut done = with_turns(&drawn, request, done)?;
     // With the still ones the map does not have, if there are some, and then
     // without them. See `MapRequest::picture_over_map`.
     let mut why = None;
@@ -1850,6 +1859,7 @@ fn convert_whole(game: &Game, request: &MapRequest) -> Result<Whole> {
                 picture_tries: Vec::new(),
                 picture_title: None,
                 picture_over_map: Vec::new(),
+                picture_turns: Vec::new(),
                 ..request.clone()
             },
         )?;
@@ -1879,6 +1889,79 @@ fn convert_whole(game: &Game, request: &MapRequest) -> Result<Whole> {
         done.notes.push(note(format!(
             "  map {}: the pictures that could be drawn over the map go in the background layer, \
              which hides it: {why}",
+            request.map
+        )));
+    }
+    Ok(done)
+}
+
+/// `done`, or the map with its pictures **taking turns in the bank** —the
+/// ones that are never up together in the same tiles, uploaded as each is
+/// shown: [`MapRequest::picture_turns`]—, if `done` leaves some out and the
+/// map loses nothing it has for them: no more of its ground fused, no more
+/// events waiting for a slot, nor anything else [`loses_more`] weighs. The
+/// map's own alone only if the common events' do not go in so either, and
+/// `done` has not the map's.
+///
+/// Last of all, since a picture in the bank is there on the frame it is
+/// shown, and one that takes its turn a few later.
+fn with_turns(game: &Game, request: &MapRequest, mut done: Whole) -> Result<Whole> {
+    let drawn = |w: &Whole| w.objects.as_ref().is_some_and(|o| o.image.0 != 0);
+    if drawn(&done) && !done.own_pictures && !done.title_pictures {
+        return Ok(done);
+    }
+    let mut why = None;
+    for (k, asked) in request.picture_turns.iter().enumerate() {
+        let Some(asked) = asked else { continue };
+        if k > 0 && drawn(&done) {
+            break;
+        }
+        stage_layers::forget();
+        forget();
+        let mut with = convert_dressed(
+            game,
+            &MapRequest {
+                picture: Some(asked.clone()),
+                picture_own: None,
+                picture_tries: Vec::new(),
+                picture_title: None,
+                picture_over_map: Vec::new(),
+                picture_turns: Vec::new(),
+                ..request.clone()
+            },
+        )?;
+        why = if !drawn(&with) {
+            Some(format!(
+                "they don't fit, {} tiles in {} palette(s) or fewer",
+                asked.image.tiles, asked.palettes
+            ))
+        } else if with.fused > done.fused {
+            Some("with them more of its background is fused".to_string())
+        } else if waiting(&with) > waiting(&done) {
+            Some("with them more events wait for a slot".to_string())
+        } else {
+            loses_more(&with, &done, &BTreeSet::new(), request.rain_falls)
+                .map(|what| format!("with them the map loses {what}"))
+        };
+        if why.is_none() {
+            if k > 0 {
+                let theirs = |n: &Note| n.text.contains(THEIRS);
+                with.notes.extend(done.notes.into_iter().filter(theirs));
+            }
+            with.notes.push(note(format!(
+                "  map {}: its pictures take turns in {} tiles of the sprite bank, uploaded as \
+                 each is shown: {}",
+                request.map,
+                asked.image.tiles,
+                quoted(&asked.name)
+            )));
+            with.turned_pictures = Some(k);
+            return Ok(with);
+        }
+    }
+    if let Some(why) = why {
+        done.notes.push(note(format!(
+            "  map {}: its pictures don't go in taking turns either: {why}",
             request.map
         )));
     }
@@ -4278,6 +4361,7 @@ fn convert_with(
         pictures_tried: None,
         title_pictures: false,
         over_map_pictures: None,
+        turned_pictures: None,
         tile_events: BTreeSet::new(),
         width: raw.width,
         substitutions: substituted,
@@ -5875,6 +5959,7 @@ pub fn files(done: &Whole) -> Result<Files> {
         pictures_tried: done.pictures_tried,
         pictures_title: done.title_pictures,
         pictures_over_map: done.over_map_pictures,
+        pictures_in_turns: done.turned_pictures,
         groups: done.groups.clone(),
     };
     let text = serde_json::to_string(&answer).map_err(|e| Bad::new(e.to_string()))?;

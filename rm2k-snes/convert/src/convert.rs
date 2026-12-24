@@ -883,6 +883,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         arrivals,
         common_sets: common_small.least(),
         landed: crate::landed::panoramas(&every_refs, &case_pairs, &game.db.common_events),
+        visitors: crate::together::Visitors::of(&every_refs, &case_pairs, &game.db.common_events),
     };
     clock.next("preparing the maps");
     let mut animation_cache = Animations::new(&search_dirs, &game.dump);

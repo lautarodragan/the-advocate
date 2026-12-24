@@ -229,6 +229,7 @@ fn picture_cells() -> Image {
                 (n as usize, cell)
             })
             .collect(),
+        in_turns: false,
     }
 }
 

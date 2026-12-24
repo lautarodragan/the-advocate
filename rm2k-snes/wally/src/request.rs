@@ -422,6 +422,9 @@ pub struct Asked {
     /// [`MapRequest::picture_over_map`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub picture_over_map: Vec<Picture>,
+    /// [`MapRequest::picture_turns`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub picture_turns: Vec<Option<Picture>>,
     /// [`Game::chipsets`]: a variant of the map, read with another ChipSet.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub chipsets: BTreeMap<i32, i32>,
@@ -459,6 +462,11 @@ pub struct Picture {
     /// fit —see `deal_high` in the split—. Left out when none is.
     #[serde(default, skip_serializing_if = "is_false")]
     pub shadow: bool,
+    /// Whether they take turns in their tiles, which the bank only reserves:
+    /// then they stay in a row from a row of blocks, as they are uploaded.
+    /// Left out when they are in the bank.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub in_turns: bool,
     /// The same pictures in fewer palettes, from the most to the fewest, for
     /// a map that leaves no more: see `picture_way` in [`crate::map`]. Left
     /// out when there is no such way.
@@ -603,6 +611,7 @@ impl Picture {
             image: Image {
                 tiles: self.tiles,
                 cells,
+                in_turns: self.in_turns,
             },
             palettes: self.palettes,
             lend: self.lend.clone(),
@@ -682,6 +691,9 @@ impl Asked {
             picture_title: picture(&self.picture_title)?,
             picture_over_map: (self.picture_over_map.iter())
                 .map(|p| p.asked(whose))
+                .collect::<Result<_>>()?,
+            picture_turns: (self.picture_turns.iter())
+                .map(picture)
                 .collect::<Result<_>>()?,
             common_sets: self.common_sets.clone(),
             battle_animation: self.battle_animation,

@@ -418,6 +418,22 @@ pub struct PictureImage {
     /// `picture_tables`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadow: Option<Vec<[i64; 2]>>,
+    /// Its tiles, if it takes turns with other pictures of its map in the
+    /// same ones of the bank: see [`Turn`]. Absent, they are in the bank.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<Turn>,
+}
+
+/// The tiles of a picture that is uploaded when it is shown, over what
+/// another that is never up with it left there: the first one from the
+/// pictures' base, how many, and each that is drawn, `[tile, 64 colour
+/// indices]` from the picture's own first. Its objects name them from the
+/// pictures' base, as any other's. See `runtime/picture_turns.s`.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Turn {
+    pub at: usize,
+    pub tiles: usize,
+    pub cells: Vec<(usize, Vec<u8>)>,
 }
 
 /// `emit`: everything the cartridge carries, from every domain.

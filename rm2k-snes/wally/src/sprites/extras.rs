@@ -412,6 +412,9 @@ pub fn sand_grains(
 pub struct Image {
     pub tiles: usize,
     pub cells: Vec<(usize, [[u8; 8]; 8])>,
+    /// Whether the tiles are only reserved, for pictures that are uploaded
+    /// there when they are shown: never narrow, since they go up in a row.
+    pub in_turns: bool,
 }
 
 /// What lets a map's pictures lend a character's palette —a request's
@@ -533,6 +536,7 @@ pub fn lend_pictures(
             image: Image {
                 tiles: image.tiles,
                 cells,
+                in_turns: image.in_turns,
             },
         });
     }
@@ -577,7 +581,7 @@ pub fn picture_of_image(
         }
         return Some((BLOCK_ROW, shared, false));
     }
-    if previous_base == 0 && image.tiles <= NARROW_TILES {
+    if previous_base == 0 && image.tiles <= NARROW_TILES && !image.in_turns {
         if let Some(base) = beside_blocks(tiles.len() / 32, NARROW_COLUMNS) {
             // `beside_blocks` says the columns are free, not that the bank
             // reaches the last of their rows: it ends with its last block.
@@ -1047,6 +1051,7 @@ mod tests {
         let nine = Image {
             tiles: 9,
             cells: (0..9).map(|n| (n, cell(n as u8 + 1))).collect(),
+            in_turns: false,
         };
         let p = palettes(4, 2);
         // Blocks 0 to 10: block 11's place, columns 12 to 15 of the third
@@ -1070,6 +1075,7 @@ mod tests {
         let sixteen = Image {
             tiles: 16,
             cells: (0..16).map(|n| (n, cell(n as u8 % 15 + 1))).collect(),
+            in_turns: false,
         };
         let mut tiles = vec![0; 32 * eleven];
         assert_eq!(
@@ -1098,6 +1104,16 @@ mod tests {
             picture_of_image(&with_a_block, &mut tiles, &p, 0, 1, false),
             Some((192, 1, false))
         );
+        // Nor the ones that take turns, which go up in a row.
+        let in_turns = Image {
+            in_turns: true,
+            ..nine.clone()
+        };
+        let mut tiles = vec![0; 32 * eleven];
+        assert_eq!(
+            picture_of_image(&in_turns, &mut tiles, &p, 0, 1, false),
+            Some((192, 1, false))
+        );
     }
 
     /// First, they go at the second row of blocks whatever the bank holds
@@ -1109,6 +1125,7 @@ mod tests {
         let nine = Image {
             tiles: 9,
             cells: (0..9).map(|n| (n, cell(n as u8 + 1))).collect(),
+            in_turns: false,
         };
         let p = palettes(4, 2);
         let mut tiles = vec![0; 32 * 320];
@@ -1221,6 +1238,7 @@ mod tests {
         let image = Image {
             tiles: 3,
             cells: vec![(0, cell(2)), (1, cell(1)), (2, cell(1))],
+            in_turns: false,
         };
         // Palette 0 is full, 1 is closed —flashed—, 2 has room for two.
         let mut p = vec![

@@ -2292,6 +2292,9 @@ done:
     sta MDMAEN
 none:
     jsl f:picc_reload
+.ifdef PICTURE_TURNS
+    jsl f:pict_reload           ; and the map's that take turns: picture_turns.s
+.endif
     ply
     plx
     rts
