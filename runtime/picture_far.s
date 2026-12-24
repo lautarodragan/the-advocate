@@ -132,12 +132,10 @@ palettes:
     rtl
 .endproc
 
-.ifdef BAND_PICTURES
-; `pic_entry` for band.s, in another bank.
+; `pic_entry` for band.s and big_picture.s's `pic_number`, in another bank.
 pic_entry_l:
     jsr pic_entry
     rtl
-.endif
 
 ; The entry of picture A8 in the loaded map's table, in X; the carry set if
 ; the map carries none. Leaves A at eight bits.
@@ -187,6 +185,7 @@ none:
 .proc pic_show
 .a8
 .i16
+    jsl f:small_takes           ; a big one of its number goes: big_picture.s
     lda [code_ptr], y           ; the slot
     iny
     rep #$20

@@ -210,6 +210,7 @@ off:
 .proc big_show
 .a8
 .i16
+    jsl f:big_takes             ; a small picture of its number goes
 .ifdef SCREEN_HOLES
     ; A hole in the black takes no layer: see screen_hole.s. And a big
     ; picture up under its number goes, as if erased.
@@ -2148,6 +2149,104 @@ BIG_MOVED_LAST_BIG = 256 - 48 - 1
 ; The byte of a small picture's entry with its number in RM2k: see
 ; `picture_tables` in rm2k-snes-mapdata.
 PIC_ENTRY_NUMBER = 14
+
+; --- a number is one picture's -------------------------------------------------
+;
+; **A `ShowPicture` takes the place of what its number showed, big or
+; small**, since 2026-12-23: in RM2k a number is one picture, and here a big
+; one is the layer and a small one a slot, each with its own opcode. Until
+; then a small one left the big one of its number up, which covers it
+; —`pic_covered`—; and the page's `MovePicture`, which is compiled for both
+; because which is up is not known until it runs, moved the big one: Desert
+; Nightmare's credits, map 185, whose third card is small, left the second
+; up with its last lines creeping, sent off the screen again in another 1200
+; frames from where it was. Both numbers are asked here, when it runs, and
+; not by the compiler: a number is the whole game's, and the one up may be a
+; common event's or its map's.
+.pushseg
+.segment "FAR4"
+
+; The number in RM2k of small picture A8, in A; the carry set if it has none:
+; no picture, or one of a map that carries none. Clobbers X.
+.proc pic_number
+.a8
+.i16
+    cmp #PIC_NONE
+    beq none                    ; the carry is set
+    pha
+    jsl f:pic_entry_l
+    pla                         ; which keeps the carry
+    bcc entry
+    cmp #$80                    ; a common event's that does not fit the map
+    bcc no_table                ; is not drawn, but X is on its entry
+entry:
+    lda f:picture_data + PIC_ENTRY_NUMBER, x
+    clc
+    rts
+no_table:
+    sec
+none:
+    rts
+.endproc
+
+; From `pic_show`, Y on its operands: the big picture of the number it shows
+; goes, up or under the one up, as its `ErasePicture` would take it down, and
+; the windows it covered are seen. A8; keeps Y, clobbers X.
+.proc small_takes
+.a8
+.i16
+    iny
+    lda [code_ptr], y           ; the picture
+    dey
+    jsr pic_number
+    bcs done
+.ifdef SHOW_WINDOW_SLOTS
+    pha
+    cmp f:BIG_NUM
+    bne covered
+    lda f:BIG_FLAGS
+    lsr a
+    bcc covered
+    phy
+    lda #0
+    jsl f:sw_cover_to
+    ply
+covered:
+    pla
+.endif
+    jsl f:big_erase + FAST
+done:
+    rtl
+.endproc
+
+; From `big_show`, Y on its operands: the small picture of the number it
+; shows goes. A8; keeps Y, clobbers X.
+.proc big_takes
+.a8
+.i16
+    lda [code_ptr], y           ; the number
+    pha
+    ldx pic_last
+each:
+    dex
+    bmi done
+    phx
+    lda f:PIC_IMG, x
+    jsr pic_number
+    plx                         ; which keeps the carry
+    bcs each
+    cmp 1, s
+    bne each
+    lda #PIC_NONE
+    sta f:PIC_IMG, x
+    lda #0
+    sta f:PIC_R_STEPS, x
+    bra each
+done:
+    pla
+    rtl
+.endproc
+.popseg
 
 ; Where the big picture about to be loaded puts its tiles, BIG_TILES and
 ; BIG_NBA, and what it leaves of the sprites, BIG_SPRITES. Enters with X on

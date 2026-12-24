@@ -733,7 +733,8 @@ cases = ["close-on-its-own", "colours", "coloured-names",
          "backslash-in-text-blank", "choice-with-variable",
          "choice-with-variable-written", "boxes-in-a-row",
          "small-over-big", "small-over-big-768",
-         "small-over-big-after", "message-over-a-picture",
+         "small-over-big-after", "number-changes-hands",
+         "number-of-one-left-out", "message-over-a-picture",
          "pieces-over-a-picture", "face-over-a-big-picture-top",
          "face-over-a-big-picture-bottom"]
 

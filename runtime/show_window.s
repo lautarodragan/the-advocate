@@ -664,6 +664,8 @@ sw_mark_l:
 .i16
     lda [code_ptr], y
     iny
+; And from `small_takes`, in big_picture.s: the slots under A.
+to:
     cmp f:SW_COVER
     beq done
     sta f:SW_COVER
@@ -673,6 +675,7 @@ sw_mark_l:
 done:
     rtl
 .endproc
+sw_cover_to = sw_cover::to
 
 .segment "FAR3"
 

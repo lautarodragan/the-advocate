@@ -6715,6 +6715,22 @@ fn command(
                 let gone = compile_picture(&erase, ctx.pictures.as_deref(), ctx.indices)?;
                 return Ok(gone.unwrap_or_default());
             }
+            // **And one left out takes down the big one of its number**, if it
+            // is up: it hides the whole map, where RM2k shows the new picture
+            // over it, and what the page does to the new one next —its
+            // moves— would be done to the old. The small ones stay, for the
+            // reason above.
+            if done.is_none() && cmd.code == SHOW_PICTURE {
+                let number = p.first().copied().unwrap_or(0);
+                if (1..=BIG_NUMBER_MAX).contains(&number)
+                    && ctx.pictures.as_deref().is_some_and(|p| p.any_big(number))
+                {
+                    let mut gone = vec![OP_PICTURE_ERASE, big_slot(number)];
+                    let erase = Command::new(ERASE_PICTURE, cmd.indent, "", vec![number]);
+                    gone.extend(window_cover(ctx, &erase, &gone)?);
+                    return Ok(gone);
+                }
+            }
             // A move that is not done still waits, if it asks to: the wait is
             // not the move's —easyrpg's `CommandMovePicture` calls
             // `SetupWait` whatever happened to the picture— and `loop_waits`
@@ -14265,6 +14281,37 @@ mod tests {
         }
         assert_eq!(of(9, &back), None);
         assert_eq!(of(9, &lamp), None);
+    }
+
+    /// A picture the console does not show still takes its number from a
+    /// big one, which hides the map; from a small one it does not, nor from
+    /// a number no big picture has.
+    #[test]
+    fn a_picture_left_out_takes_down_the_big_one_of_its_number() {
+        let show = |n: i32, name: &str| {
+            let p = [n, 0, 160, 120, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0];
+            cmd(SHOW_PICTURE, &p, name)
+        };
+        let big = BigPicture {
+            key: picture_key(&show(2, "card")).unwrap(),
+            image: 0,
+            center: (160, 120),
+            texture: false,
+        };
+        let digit = (picture_key(&show(3, "digit")).unwrap(), 0);
+        let of = |c: Command| {
+            with_big_and_small(
+                std::slice::from_ref(&big),
+                std::slice::from_ref(&digit),
+                &[c],
+            )
+        };
+        assert_eq!(
+            of(show(2, "left out")),
+            [OP_PICTURE_ERASE, PICTURE_BIG | 2, OP_DONE]
+        );
+        assert_eq!(of(show(3, "left out")), [OP_DONE]);
+        assert_eq!(of(show(4, "left out")), [OP_DONE]);
     }
 
     /// The same, on a map whose sprites carry `table` too.
