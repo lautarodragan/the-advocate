@@ -55,6 +55,7 @@
           "move_type": "stationary",
           "event_commands": [
             {"code": "Wait", "parameters": [5]},
+            {"code": "ShowPicture", "string": "Digit3", "parameters": [3, 0, 260, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
             {"code": "MovePicture", "parameters": [3, 0, 60, 40, 0, 100, 0, 0, 100, 100, 100, 100, 0, 0, 200, 0]},
             {"code": "ControlVars", "parameters": [0, 3031, 3031, 0, 0, 6, 0]},
             {"code": "Wait", "parameters": [205]},

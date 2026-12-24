@@ -1,8 +1,10 @@
 """A `MovePicture` of more than 255 frames on a small picture: the sundial,
 map 522, whose event shows three digits, transparent, and fades them in as
 they slide: the 1 for five seconds, the 2 for eight and a half and the 3 for
-two; and then another, parallel, takes the 3 back, to where the 1 was shown,
-for twenty.
+two; and then another, parallel, shows the 3 again where it got and takes it
+back, to where the 1 was shown, for twenty. It shows it again because a page
+that moves a number it does not show may move anybody's, and the converter then
+leaves out the satchel, whose pieces are never moved.
 
 The ramp's arithmetic is a byte's, so past 255 frames it steps every second
 one, as a big picture's does, and what RM2k shows on an even frame is what the
