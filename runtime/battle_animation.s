@@ -170,6 +170,12 @@ ANIMB_PREV   = ANIMB_HAS + $16          ; three bytes: the last row built in
 .pushseg
 .segment "FARBSS"
 ANIMR_ROOM: .res 1           ; how many rows of blocks this map has for them
+ANIMR_COLUMN: .res 1         ; and which of the cartridge's rooms it is
+ANIMP_CGADD: .res 1          ; the first CGRAM entry the animation writes,
+ANIMP_SRC:  .res 2           ; where its colours are in `cgram_shadow`,
+ANIMP_BYTES: .res 2          ; and how many bytes of them
+ANIMP_OFS:  .res 2           ; scratch of `anim_drawing_palette`
+ANIMR_ELSE: .res 1           ; some of them are outside the sprites' tiles
 ANIMR_SEND: .res 1           ; which row is built and waits
 ANIMR_GO:   .res 1           ; the coming vblank uploads it: the objects of the
                              ; frame being built are already the new ones
@@ -216,9 +222,9 @@ ANIM_GRID_Y = 160
 
 ; This map's rows, when loading it. `anim_battle_split` is 0 —"nothing is
 ; drawn here"— or bit 7 set with the bank's row of blocks and the palette,
-; three bits each; `anim_battle_room`, how many rows in all and the block row
-; the ones past the bank start at. See `animations_section` in
-; rm2k-snes-mapdata's emit.rs.
+; three bits each; `anim_battle_room`, how many rows in all and which rows
+; of blocks the ones besides the bank's are, a bit each. See
+; `animations_section` in rm2k-snes-mapdata's emit.rs.
 .proc anim_drawing_map
 .a8
 .i16
@@ -274,24 +280,40 @@ has:
     sta f:ANIMB_BASE
     lda map_current
     asl a
+    asl a                       ; four bytes a map
     tax
     sep #$20
 .a8
+    lda f:anim_battle_room + 2, x
+    sta f:ANIMR_COLUMN
     lda f:anim_battle_room, x
     sta f:ANIMR_ROOM
     lda f:anim_battle_room + 1, x
-    sta temp + 2                ; the block row of the first one past the bank
+    sta f:ANIMR_GI              ; the rows besides the bank's, a bit each
+    lda #$FF
+    sta f:ANIMR_GI + 1          ; and the one the next bit is, less one
+    ; The second name table, which this map's OBSEL may point elsewhere:
+    ; its name select, bits 3 and 4, is 4096 words each past where the
+    ; table would follow the first. See `second_table` in rm2k-snes-mapdata.
+    ldx map_ofs
+    lda f:map_table + M_OBSEL_VALUE, x
+    and #$18
+    asl a                       ; times 4096, its high byte
+    sta f:ANIMR_K
+    lda #0
+    sta f:ANIMR_ELSE            ; no row outside the sprites' tiles yet
     lda f:ANIMB_HAS
     lsr a
     lsr a
     lsr a
-    and #$07                    ; and the one in the bank, which is row 0
+    and #$07                    ; the one in the bank, which is row 0
     ldx #0
     ldy #0
 row:
     ; The row of blocks in A is 64 tiles: its first tile's ninth bit goes in
     ; the attribute, the same for every object of the row; and its tiles are
-    ; sixteen words each from the sprites' base.
+    ; sixteen words each from the sprites' base, or from where the second
+    ; table is.
     sta temp + 3
     lsr a
     lsr a
@@ -304,10 +326,22 @@ row:
     ror a
     and #$C0                    ; times 64, the low byte
     sta f:ANIMR_TILE, x
+    stz temp + 2
+    lda temp + 3
+    cmp #4
+    bcc adjacent
+    lda f:ANIMR_K
+    beq adjacent
+    sta f:ANIMR_ELSE
+    lsr a
+    lsr a                       ; in rows of blocks, 1024 words each
+    clc
+    adc temp + 3
+    sta temp + 3
+adjacent:
     rep #$20
 .a16
     lda temp + 2                ; the block row in the high byte
-    and #$FF00
     asl a
     asl a                       ; times 1024
     clc
@@ -324,9 +358,16 @@ row:
     txa
     cmp f:ANIMR_ROOM
     bcs done
-    dec a
-    clc
-    adc temp + 2                ; row X is the one past the bank's X - 1
+next_bit:
+    lda f:ANIMR_GI + 1
+    inc a
+    sta f:ANIMR_GI + 1
+    lda f:ANIMR_GI
+    beq done                    ; fewer bits than rows: a cartridge that
+    lsr a                       ; said so has the rows it names
+    sta f:ANIMR_GI
+    bcc next_bit
+    lda f:ANIMR_GI + 1
     bra row
 done:
     rtl
@@ -349,13 +390,18 @@ done:
     rep #$20
 .a16
     and #$00FF
+    ; A column per room of the cartridge, two to `ANIM_B_ROOM_SHIFT` of
+    ; them: a loop, since the constant is not known yet here.
+    ldx #ANIM_B_ROOM_SHIFT
+    beq shifted
+shift:
     asl a
-    asl a
-    asl a                       ; times ANIM_B_ROWS: a column per room
+    dex
+    bne shift
+shifted:
     sta temp + 2
-    lda f:ANIMR_ROOM
+    lda f:ANIMR_COLUMN
     and #$00FF
-    dec a
     clc
     adc temp + 2
     tax
@@ -393,21 +439,49 @@ no:
     rtl
 .endproc
 
-; The animation's sixteen colors to the CGRAM shadow, just as they come from
-; the cartridge: they are neither tinted nor flashed, which is what RM2k does
+; The animation's colours to the CGRAM shadow, just as they come from the
+; cartridge: they are neither tinted nor flashed, which is what RM2k does
 ; —the map's tone goes to the tilemap, the characters, the panorama and the
 ; shadows, and not to the animations—. `flush_video` uploads them in vblank.
+;
+; **They are its palette's last entries, and only those are written**: byte 3
+; of its entry in `anim_battle_table` says how many. The ones under them are
+; someone else's on a map where the animations share their palette with the
+; timer's digits —`map_animation` in Wally—, and nobody's on the rest.
+; `temp` is not used: `anim_palette_again` comes from the tint.
 .proc anim_drawing_palette
 .a8
 .i16
     rep #$20
 .a16
     lda f:ANIMB_ROW
+    tax
+    lda f:anim_battle_table + 3, x
+    and #$00FF
+    bne has
+    sep #$20
+.a8
+    rtl
+has:
+.a16
+    asl a
+    sta f:ANIMP_BYTES
+    eor #$FFFF
+    sec
+    adc #32                     ; the bytes under them: its first entry's
+    sta f:ANIMP_OFS
+    clc
+    adc f:ANIMB_SHADOW
+    tay
+    clc
+    adc #.loword(cgram_shadow)
+    sta f:ANIMP_SRC
+    lda f:ANIMB_ROW
     asl a
     asl a                       ; times 32: sixteen words per animation
+    clc
+    adc f:ANIMP_OFS
     tax
-    lda f:ANIMB_SHADOW
-    tay
 copy:
     sep #$20
 .a8
@@ -420,10 +494,26 @@ copy:
     txa
     and #$001F
     bne copy
+    lda f:ANIMP_OFS
+    lsr a
     sep #$20
 .a8
+    clc
+    adc f:ANIMB_CGADD
+    sta f:ANIMP_CGADD
     lda #1
     sta f:ANIMB_PAL
+    rtl
+.endproc
+
+; The same after the screen's tint, which runs over every palette of the
+; map's and so over the one the animations share: their entries again, as
+; they are. See `apply_tint_b`.
+.proc anim_palette_again
+.a8
+.i16
+    lda f:ANIMB_ACTIVE
+    bne anim_drawing_palette
     rtl
 .endproc
 
@@ -854,6 +944,16 @@ sent:
     lda f:ANIMR_ROWS            ; the drawing is whole on the screen
     sta f:ANIMR_SHOWN
 decided:
+    ; Rows outside the sprites' tiles are in the ground's, which a big
+    ; picture takes while it is up —word 0 to $3FFF, see big_picture.s—:
+    ; nothing of the animation is drawn under one, on a map with such rows.
+    lda f:ANIMR_ELSE
+    beq in_tiles
+    lda f:BIG_FLAGS
+    lsr a                       ; BIG_ON
+    bcc in_tiles
+    rtl
+in_tiles:
     lda f:ANIMB_TARGET
     cmp #ANIM_B_GLOBAL
     bne single
