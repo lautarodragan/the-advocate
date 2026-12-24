@@ -68,10 +68,11 @@ def test_an_own_route_changes_the_graphic_hides_it_and_gives_it_back(core):
         image = sess.image().convert("RGB")
         seen.append(names.get(cell(sess, image, *QUICK_AT), "something else"))
     laps = runs(seen)[1:-1]
+    assert len(laps) >= 4, "it hardly changes: %s" % laps
     order = ["second", "none", "first"]
     start = order.index(laps[0][0]) if laps[0][0] in order else 0
     expected = [order[(start + k) % 3] for k in range(len(laps))]
-    assert [what for what, _ in laps] == expected and len(laps) >= 4, laps
+    assert [what for what, _ in laps] == expected, laps
     assert len({ticks for _, ticks in laps}) == 1, (
         "a change of graphic costs no frame, so every look lasts the same: %s" % laps)
 
