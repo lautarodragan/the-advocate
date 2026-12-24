@@ -1004,7 +1004,7 @@ turned:
     cpx #ANIM_B_ROWS * 4
     bcc turn
     plp
-    bcc decided
+    bcc decided                 ; goombario: pull-branch: the C of the `php` above, whether the drawing is whole
     lda f:ANIMR_ROWS            ; the drawing is whole on the screen
     sta f:ANIMR_SHOWN
 decided:
