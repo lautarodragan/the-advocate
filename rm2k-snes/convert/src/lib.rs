@@ -42,6 +42,7 @@ mod letters;
 mod map_pictures;
 mod maps;
 pub mod message_frames;
+mod movies;
 mod msu_missing;
 pub mod options;
 mod pictures;
@@ -61,6 +62,7 @@ mod systems;
 mod text;
 mod threads;
 pub mod timings;
+mod together;
 mod trim;
 mod variants;
 

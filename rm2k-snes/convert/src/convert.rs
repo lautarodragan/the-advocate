@@ -282,6 +282,8 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     };
     let game_dir = environment.game()?.to_path_buf();
     let rtp_dir = environment.rtp()?.to_path_buf();
+    // The movies, in a project that plays them: see `movies`.
+    let movies = crate::movies::Movies::of(&project, &[game_dir.clone(), rtp_dir.clone()])?;
 
     // The cases: each one's page, and the map where it runs.
     let mut cases: Vec<(String, Vec<Command>, i32)> = Vec::new();
@@ -390,6 +392,9 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             .extend(menu.switches().into_iter().map(|s| s as i32));
     }
     compiler.systems = crate::systems::names(&game, &switched, any_system);
+    if let Some(movies) = &movies {
+        compiler.movies = movies.names();
+    }
     // The automatic common events with pictures, copied into every map
     // with room for them: see [`crate::common_pages`]. Not the ones whose
     // body is not their commands: a custom menu's and a counter's.
@@ -892,6 +897,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         arrivals,
         common_sets: common_small.least(),
         landed: crate::landed::panoramas(&every_refs, &case_pairs, &game.db.common_events),
+        visitors: crate::together::Visitors::of(&every_refs, &case_pairs, &game.db.common_events),
     };
     clock.next("preparing the maps");
     let mut animation_cache = Animations::new(&search_dirs, &game.dump);
@@ -2090,7 +2096,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             .iter()
             .flat_map(|m| m.pages.iter().map(|p| p.code.as_slice())),
     )?;
-    let shown: Vec<i32> = shown.into_iter().collect();
+    let shown: Vec<animations::Shown> = shown.into_iter().collect();
     // The maps as the cartridge carries them, which is where the room each
     // has for the animations is counted: the row of blocks in its bank and
     // the ones past it that nothing else draws from.
@@ -2101,42 +2107,87 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     let map_rooms = rm2k_snes_mapdata::emit::common_set_sizes(&emit_maps, &common_small.emit)
         .and_then(|sizes| rm2k_snes_mapdata::record::animation_rooms(&emit_maps, &sizes))
         .map_err(|e| Stop::new(e.to_string()))?;
-    let rooms: Vec<usize> = map_rooms
+    // And how many entries of the palette: all, but where the animations
+    // share it —`Animation::colors` in Wally's answer—.
+    let room_of = |m: &request::Map, room: &rm2k_snes_mapdata::record::AnimationRoom| {
+        let colors = (m.sprite.as_ref())
+            .and_then(|s| s.animation.as_ref())
+            .map_or(animations::COLORS as usize, |a| a.colors);
+        (room.rows(), colors)
+    };
+    // Each room, and the one a smooth animation is drawn for there.
+    let rooms: Vec<animations::Room> = map_rooms
         .iter()
-        .flatten()
-        .map(|r| r.rows())
-        .collect::<BTreeSet<usize>>()
+        .zip(&emit_maps)
+        .filter_map(|(r, m)| Some(room_of(m, r.as_ref()?)))
+        .flat_map(|room| [room, animations::smooth(room)])
+        .collect::<BTreeSet<animations::Room>>()
         .into_iter()
         .collect();
     for (m, room) in infos.iter().zip(&map_rooms) {
         if let Some(room) = room {
             outln!(
                 "  map {}: its battle animations have {} row(s) of blocks, {} past its bank: of the \
-                 {} tiles there, {} are kept for a common event's pictures",
+                 {} tiles there, {} are kept for a common event's pictures{}",
                 m.id,
                 room.rows(),
-                room.more,
+                room.more - room.elsewhere,
                 room.past,
-                room.set
+                room.set,
+                if room.elsewhere == 0 {
+                    String::new()
+                } else {
+                    format!(
+                        "; and {} in a second name table, over what its ground leaves of its tiles",
+                        room.elsewhere
+                    )
+                }
             );
         }
     }
-    let mut animations: BTreeMap<i32, animations::Info> =
+    let mut animations: BTreeMap<animations::Shown, animations::Info> =
         animation_cache.for_rooms(&game, &shown, &rooms)?;
     // Each goes in the cartridge only as the maps that show it need it: a
     // version for a room none of them has is ROM nobody reads.
-    let mut used: BTreeMap<i32, BTreeSet<usize>> = BTreeMap::new();
-    for (m, room) in infos.iter().zip(&map_rooms) {
+    let mut used: BTreeMap<animations::Shown, BTreeSet<animations::Room>> = BTreeMap::new();
+    for ((m, room), emitted) in infos.iter().zip(&map_rooms).zip(&emit_maps) {
         let Some(room) = room else { continue };
-        for n in animations::shown(m.pages.iter().map(|p| p.code.as_slice()))? {
-            used.entry(n).or_default().insert(room.rows());
+        for one in animations::shown(m.pages.iter().map(|p| p.code.as_slice()))? {
+            used.entry(one).or_default().insert(room_of(emitted, room));
         }
     }
-    for (number, info) in animations.iter_mut() {
+    // **Smooth unless the game says whole.** A drawing of more rows than
+    // go up in a frame shows late and the next may be skipped, so an
+    // animation is drawn with no more than those, shrunk if it has to be,
+    // even on a map with rows for its size: what is left that big are
+    // explosions and lightning, where the frames matter more than the size
+    // (taro's, 2026-12-23). One that has to line up with its map is listed
+    // in `[graphics] whole_battle_animations`, and takes the map's room.
+    let whole: BTreeSet<i32> = project
+        .ints_or_empty(&["graphics", "whole_battle_animations"])?
+        .into_iter()
+        .map(|n| n as i32)
+        .collect();
+    // And the ones whose tiles travel as they go up. Building a row in the
+    // console's turn —decompressing it, putting its tiles in their place and
+    // erasing the one before— is up to two thirds of the turn, and an
+    // animation of two rows a frame builds one on every turn: with a busy
+    // map or a flash besides, the turn takes two frames and the animation
+    // lasts twice what it should. These cost two to three times the ROM,
+    // so which ones is the game's to say.
+    let uncompressed: BTreeSet<i32> = project
+        .ints_or_empty(&["graphics", "uncompressed_battle_animations"])?
+        .into_iter()
+        .map(|n| n as i32)
+        .collect();
+    for (one, info) in animations.iter_mut() {
         let none = BTreeSet::new();
-        animations::keep_used(info, &rooms, used.get(number).unwrap_or(&none));
+        if !whole.contains(&one.0) {
+            animations::make_smooth(info, &rooms);
+        }
+        animations::keep_used(info, &rooms, used.get(one).unwrap_or(&none));
     }
-    for (number, info) in &animations {
+    for ((number, global), info) in &animations {
         let c = &info.converted;
         let whole = if c.need == usize::MAX {
             "out of an object's reach at its size".to_string()
@@ -2144,7 +2195,8 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             format!("{} row(s) of blocks at its size", c.need)
         };
         outln!(
-            "  animation {number}: {}x{} in RM2k, {whole}",
+            "  animation {number}{}: {}x{} in RM2k, {whole}",
+            if *global { ", shown global" } else { "" },
             c.rm_box.0,
             c.rm_box.1
         );
@@ -2154,7 +2206,13 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
                 .iter()
                 .zip(&c.rooms)
                 .filter(|(_, version)| **version == Some(k))
-                .map(|(room, _)| room.to_string())
+                .map(|(room, _)| {
+                    if room.1 == animations::COLORS as usize {
+                        room.0.to_string()
+                    } else {
+                        format!("{} (and {} entries of its palette)", room.0, room.1)
+                    }
+                })
                 .collect();
             outln!(
                 "    at {}% with {} row(s): {} frames of {} drawings, {} rows at most, {} objects at \
@@ -2473,7 +2531,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         title: title_screen.as_ref().map(fullscreen::Screen::request),
         game_over: game_over.as_ref().map(fullscreen::Screen::request),
         msu_missing: msu_missing.as_ref().map(fullscreen::Screen::request),
-        animations: animations::request(&animations, &rooms)?,
+        animations: animations::request(&animations, &rooms, &uncompressed)?,
         troops: troops.ids.iter().map(|&t| t.into()).collect(),
         battle_audio: compiled.battle_audio.clone(),
         scene: scene::request(&scenes, &troops.ids, &game.db)?,
@@ -2549,7 +2607,9 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         maps: infos.iter().map(|m| m.patches.clone()).collect(),
         animations: animations
             .iter()
-            .map(|(number, info)| {
+            // One line an animation: as it is shown once, if it is.
+            .filter(|((number, global), _)| !global || !animations.contains_key(&(*number, false)))
+            .map(|((number, _), info)| {
                 // What the patch says is the cartridge's largest room's.
                 let c = &info.converted;
                 let version = c.rooms.iter().rev().find_map(|k| c.versions.get((*k)?));
@@ -2561,7 +2621,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
                     sheet: anim.sheet.clone(),
                     rows: (rooms.iter().zip(&c.rooms))
                         .rev()
-                        .find_map(|(room, k)| k.map(|_| *room as i64))
+                        .find_map(|(room, k)| k.map(|_| room.0 as i64))
                         .unwrap_or(0),
                     size: [
                         c.rm_box.0 as i64 * percent / 100,
@@ -2642,7 +2702,21 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             .entry(rm2k_snes_audio::cartridge::Key::Battle)
             .or_default();
     }
+    // The movies the cartridge plays, converted: their streams go in the
+    // `.msu` and their rows in ROM, both by the music's stage.
+    let cartridge_movies = match &movies {
+        Some(movies) => {
+            clock.next("the movies");
+            let cache = stage::cache_directory();
+            let made =
+                movies.converted(&indices.movies, cache.as_deref(), |line| outln!("{line}"))?;
+            clock.next("the music and the .msu");
+            made
+        }
+        None => Vec::new(),
+    };
     let request = rm2k_snes_audio::stage::Request {
+        movies: cartridge_movies,
         songs,
         maps: infos.iter().map(|m| i64::from(m.id)).collect(),
         start: start_index,

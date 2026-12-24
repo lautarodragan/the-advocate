@@ -71,7 +71,7 @@
 ; `.inc`, from rm2k-snes-mapdata. In the rest `op_veil` skips its operands.
 .ifdef veil_maps
 .pushseg
-.segment "FAR4"
+.segment "LOOSE_veil"
 .a8
 .i16
 

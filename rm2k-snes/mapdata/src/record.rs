@@ -907,6 +907,24 @@ pub fn code_in_rom(map: &Map) -> bool {
     )
 }
 
+/// What the build says of a map whose bytecode stays in the cartridge, with
+/// how far over it is: nothing is lost, but it goes there uncompressed, and
+/// nothing else tells that a map went from one side to the other.
+fn code_in_rom_note(map: &Map) -> Option<String> {
+    if !code_in_rom(map) {
+        return None;
+    }
+    let behind = BEHIND_ROOM.saturating_sub(code_offset(map));
+    let room = behind.min(LZ2_CAP_CODE);
+    let code = map.evcode.len();
+    Some(format!(
+        "map {}: its bytecode is {code} bytes, {} over the {room} that fit in WRAM, \
+         and runs from the cartridge",
+        map.id,
+        code - room
+    ))
+}
+
 /// Where the pointers into what lives behind the grid land: WRAM addresses,
 /// which the converter knows because it is the one that lays it out —the
 /// grid's second half, then the block table, then its passability, then
@@ -991,6 +1009,7 @@ fn map_fields(map: &Map, layout: &Layout, rows: &[NpcRow]) -> HashMap<&'static s
     let turn_tile = sprite
         .and_then(|s| s.turn_block)
         .map_or(TURN_NONE, block_tile);
+    let name_select = second_table_in(map, layout).0 as i64;
     let fields: [(&'static str, i64); 34] = [
         ("MAP_BW", map.size[0]),
         ("MAP_BH", map.size[1]),
@@ -1041,7 +1060,9 @@ fn map_fields(map: &Map, layout: &Layout, rows: &[NpcRow]) -> HashMap<&'static s
         ),
         (
             "OBSEL_VALUE",
-            (0x20 | (layout.sprites.base / 0x2000)).into(),
+            // The name select, where the battle animations' rows are: see
+            // [`second_table`].
+            (0x20 | (layout.sprites.base / 0x2000)) as i64 | (name_select << 3),
         ),
         (
             "BG12NBA_VALUE",
@@ -1089,6 +1110,8 @@ pub fn offsets() -> String {
     }
     out.push(format!("M_GRID_NARROW  = {}", grid_narrow_offset()));
     out.push(format!("M_WRAP         = {}", wrap_offset()));
+    out.push(format!("M_TOUCHES      = {}", wrap_offset()));
+    out.push("TOUCHES_ELSEWHERE = $04".to_string());
     out.join("\n")
 }
 
@@ -1126,9 +1149,10 @@ pub fn rom_grid_table(out: &mut Inc, maps: &[Map], labels: &[Labels]) {
 }
 
 /// Where the record says which axes the map loops on —bit 0 across, bit 1
-/// down; see `wrap.s`—: the fourth byte of the last pointer, the ChipSet
-/// animation's, which nobody reads. Like [`grid_narrow_offset`], because
-/// the record has no other room; and zero in a map that does not loop, so
+/// down; see `wrap.s`— and, in bit 2, whether [`touches_elsewhere`]: the
+/// fourth byte of the last pointer, the ChipSet animation's, which nobody
+/// reads. Like [`grid_narrow_offset`], because
+/// the record has no other room; and zero in a map with none of it, so
 /// a cartridge without one comes out as before.
 pub fn wrap_offset() -> usize {
     MAP_PTR_BASE + (MAP_POINTERS.len() - 1) * MAP_PTR_STEP + 3
@@ -1142,9 +1166,20 @@ fn grid_bits(map: &Map) -> u8 {
     u8::from(map.narrow()) | u8::from(map.grid_in_rom()) << 1
 }
 
+/// Whether some page of the map is the event's touch on a layer other than the
+/// hero's: `collision_here`, in action_key.s, goes through the events of these
+/// maps on every frame, and of no other.
+pub fn touches_elsewhere(map: &Map) -> bool {
+    map.pages.iter().any(|p| {
+        p.has_code
+            && p.trigger == i64::from(crate::engine::TRIGGER_COLLISION)
+            && p.layer != crate::objects::LAYER_SAME
+    })
+}
+
 /// The bits of [`wrap_offset`].
 fn wrap_bits(map: &Map) -> u8 {
-    u8::from(map.wrap[0]) | u8::from(map.wrap[1]) << 1
+    u8::from(map.wrap[0]) | u8::from(map.wrap[1]) << 1 | u8::from(touches_elsewhere(map)) << 2
 }
 
 /// A map's record's lines: its fields, and its pointers to the blocks
@@ -1670,31 +1705,108 @@ pub const BLOCK_ROW_TILES: usize = 64;
 pub const ANIMATION_ROWS: usize = 8;
 
 /// What a map has for the battle animations: the row of blocks in its
-/// bank, and `more` rows from block row `first` past it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// bank, and `more` rows besides it —`at`, the rows of blocks of the name
+/// grid they are, in the order they are used—.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AnimationRoom {
     pub more: usize,
-    pub first: usize,
+    pub at: Vec<usize>,
     /// The tiles past the bank, and the ones of them kept for the largest
     /// set of a common event's pictures that fits the map: what the log
     /// says of why the rows are these.
     pub past: usize,
     pub set: usize,
+    /// The rows of them outside the sprites' own tiles, in a second name
+    /// table pointed elsewhere: see [`second_table`].
+    pub elsewhere: usize,
 }
 
 impl AnimationRoom {
     pub fn rows(&self) -> usize {
         1 + self.more
     }
+
+    /// The rows of blocks besides the bank's, a bit each: what the
+    /// cartridge carries.
+    pub fn mask(&self) -> u8 {
+        self.at.iter().fold(0, |m, r| m | 1 << r)
+    }
+}
+
+/// The rows of blocks in a name table: 256 tiles.
+pub const TABLE_ROWS: usize = 4;
+
+/// **The sprites' second name table, pointed where the map leaves room.**
+/// The OAM names 512 tiles in two tables of 256, and `OBSEL`'s name
+/// select puts the second one 4, 8, 12 or 16 KB words past the first.
+/// A layout whose sprite tiles end with the first table —256 of them—
+/// has nothing of the map's in the second: no bank, arrow, window or
+/// picture is numbered past 255 there. So the second table goes over
+/// the stretch of VRAM where this map leaves most whole rows of blocks
+/// unused, and those rows are the battle animations'.
+///
+/// What a map leaves unused is **the end of its ground's tiles**: from
+/// the last tile of the map and of its other ChipSets to the end of the
+/// layout's piece, in a layout where nothing else lives in it —not a
+/// painted map, whose piece is its slots, nor one with a veil in BG3,
+/// whose tiles follow the map's—. What writes there —a big picture, the
+/// screens that open over the map— puts the map's tiles back when it
+/// leaves, and the animation's rows are forgotten with them:
+/// `anim_buf_clear` in the runtime.
+///
+/// Answers the name select and the rows of the second table that are
+/// free, from 0; `(0, [])` for a layout whose sprites go past the first
+/// table, where the second is theirs, and for a map with no row free.
+pub fn second_table(map: &Map) -> Result<(usize, Vec<usize>)> {
+    Ok(second_table_in(map, layout_of(map)?))
+}
+
+fn second_table_in(map: &Map, layout: &Layout) -> (usize, Vec<usize>) {
+    // Only a map that draws animations: nothing else is numbered there.
+    if map.sprite.as_ref().is_none_or(|s| s.animation.is_none()) {
+        return (0, Vec::new());
+    }
+    let first_table = TABLE_ROWS * BLOCK_ROW_TILES;
+    if layout.sprites.count as usize != first_table
+        || layout.veil.is_some()
+        || layout.panorama.is_some_and(|p| p.mode == 4)
+    {
+        return (0, Vec::new());
+    }
+    // In words: a tile of the ground's piece is counted in 64-byte units.
+    let unit = BYTES_PER_TILE / 2;
+    let used = std::iter::once(map.tiles.len())
+        .chain(map.variants.iter().map(|v| v.tiles.len()))
+        .max()
+        .unwrap_or(0)
+        .div_ceil(2);
+    let free = layout.tiles.base as usize + used
+        ..layout.tiles.base as usize + layout.tiles.count as usize * unit;
+    let row_words = BLOCK_ROW_TILES * TILE_BYTES / 2;
+    let mut best = (0, Vec::new());
+    for select in 1..4 {
+        let table = layout.sprites.base as usize + (select + 1) * first_table * TILE_BYTES / 2;
+        let rows: Vec<usize> = (0..TABLE_ROWS)
+            .filter(|r| {
+                let start = table + r * row_words;
+                free.start <= start && start + row_words <= free.end
+            })
+            .collect();
+        if rows.len() > best.1.len() {
+            best = (select, rows);
+        }
+    }
+    best
 }
 
 /// The room each map has for the battle animations, None where it draws
-/// none: the row Wally kept in its bank and **the rows of blocks past the
+/// none: the row Wally kept in its bank, **the rows of blocks past the
 /// bank nothing else draws from**, at the top of the layout's sprite
-/// tiles. Past the bank go the message's arrow, the inn's gold window and
-/// a common event's set of pictures —[`common_room`]—, which keep what
-/// they had: `sets` is the tiles of each set the cartridge carries, and the
-/// rows start past the largest that fits the map.
+/// tiles, and the rows of a second name table pointed elsewhere
+/// —[`second_table`]—. Past the bank go the message's arrow, the inn's
+/// gold window and a common event's set of pictures —[`common_room`]—,
+/// which keep what they had: `sets` is the tiles of each set the cartridge
+/// carries, and the rows start past the largest that fits the map.
 pub fn animation_rooms(
     maps: &[Map],
     sets: &[(usize, usize)],
@@ -1712,10 +1824,20 @@ pub fn animation_rooms(
                 .max()
                 .unwrap_or(0);
             let top = (room.base + room.tiles) / BLOCK_ROW_TILES;
-            let more = (room.tiles.saturating_sub(set) / BLOCK_ROW_TILES).min(ANIMATION_ROWS - 1);
+            let past = room.tiles.saturating_sub(set) / BLOCK_ROW_TILES;
+            let mut at: Vec<usize> = (top - past..top).collect();
+            let (_, moved) = second_table(map)?;
+            at.extend(moved.iter().map(|r| TABLE_ROWS + r));
+            at.truncate(ANIMATION_ROWS - 1);
+            let elsewhere = if moved.is_empty() {
+                0
+            } else {
+                at.iter().filter(|r| **r >= TABLE_ROWS).count()
+            };
             Ok(Some(AnimationRoom {
-                more,
-                first: top - more,
+                more: at.len(),
+                elsewhere,
+                at,
                 past: room.tiles,
                 set,
             }))
@@ -3109,7 +3231,12 @@ pub fn maps_with(maps: &[Map], msu: bool) -> Result<Written> {
         offsets: offsets(),
         maps: text.into_text(),
         tables: tables.into_text(),
-        notes: poses.notes.into_iter().chain(arrow_notes(maps)?).collect(),
+        notes: poses
+            .notes
+            .into_iter()
+            .chain(arrow_notes(maps)?)
+            .chain(maps.iter().filter_map(code_in_rom_note))
+            .collect(),
         report: materials.report(),
         frames,
         raw,
@@ -3402,6 +3529,86 @@ mod tests {
         assert!(table.matches("evcode_3").count() >= 2, "{table}");
     }
 
+    /// On a layout whose sprites end with the first name table, the second
+    /// one goes over the rows of blocks the ground leaves at the end of its
+    /// tiles, and they are the animations'; on any other, and on a map that
+    /// draws none, it stays where it is.
+    #[test]
+    fn the_second_name_table_goes_over_what_the_ground_leaves() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/maps.json");
+        let mut map = crate::request::read::<crate::request::Maps>(&path)
+            .unwrap()
+            .maps
+            .remove(0);
+        let animation = Some(wally::answer::Animation {
+            count: 0,
+            base: 128,
+            palette: 3,
+            colors: 15,
+        });
+        let layout = &vram::LAYOUT_PANORAMA_MODE1;
+        map.layout = layout.name.into();
+        let sprite = map.sprite.as_mut().unwrap();
+        sprite.tiles = vec![0; 192 * TILE_BYTES];
+        sprite.palettes = vec![vec![[1, 2, 3]]; 3];
+        sprite.image = (0, 0);
+        sprite.animation = animation;
+        // The ground's piece is $2000 to $3FFF: with a quarter of it used,
+        // the table at $3000 is all free; with five eighths, its last three
+        // rows, from $3400, and with a tile more its last two; with all of
+        // it, none.
+        let piece = layout.tiles.count as usize * BYTES_PER_TILE;
+        for (used, select, rows) in [
+            (piece / 4, 2, vec![0, 1, 2, 3]),
+            (piece * 5 / 8, 2, vec![1, 2, 3]),
+            (piece * 5 / 8 + 2, 2, vec![2, 3]),
+            (piece, 0, vec![]),
+        ] {
+            map.tiles = vec![0; used];
+            assert_eq!(
+                second_table(&map).unwrap(),
+                (select, rows.clone()),
+                "{used}"
+            );
+            let room = animation_rooms(std::slice::from_ref(&map), &[]).unwrap()[0]
+                .clone()
+                .unwrap();
+            // The second table's: the arrow has the row past the bank.
+            let at: Vec<usize> = rows.iter().map(|r| 4 + r).collect();
+            assert_eq!(
+                (room.at.clone(), room.elsewhere),
+                (at, rows.len()),
+                "{used}"
+            );
+            let fields = map_fields(&map, layout, &[]);
+            assert_eq!(fields["OBSEL_VALUE"], 0x20 | (select << 3) as i64, "{used}");
+        }
+        // Another ChipSet's tiles count too.
+        map.tiles = vec![0; piece / 4];
+        let mut variant: crate::request::Variant = serde_json::from_value(serde_json::json!({
+            "chipset": 2, "draws": true, "tiles": "", "cgram": "", "above_tiles": "",
+            "above_cgram": "", "above_first": 0, "runs": [], "blocks": "",
+            "block_pass": "", "block_terrain": "", "terrain_outside": 0
+        }))
+        .unwrap();
+        variant.tiles = vec![0; piece];
+        map.variants.push(variant);
+        assert_eq!(second_table(&map).unwrap(), (0, vec![]));
+        map.variants.clear();
+        // A map that draws no animation names nothing there.
+        map.sprite.as_mut().unwrap().animation = None;
+        assert_eq!(second_table(&map).unwrap(), (0, vec![]));
+        // And a layout whose sprites go past the first table keeps the
+        // second for them.
+        map.sprite.as_mut().unwrap().animation = animation;
+        map.layout = vram::LAYOUT_WINDOW.name.into();
+        assert_eq!(second_table(&map).unwrap(), (0, vec![]));
+        let room = animation_rooms(std::slice::from_ref(&map), &[]).unwrap()[0]
+            .clone()
+            .unwrap();
+        assert_eq!((room.at, room.elsewhere), (vec![4, 5, 6], 0));
+    }
+
     /// The arrow's objects take the two tiles past the bank and the top
     /// palette the pictures leave, and nothing when one of the two is not
     /// there: the tiles past the layout's sprites, or the palettes all
@@ -3431,6 +3638,7 @@ mod tests {
             count: 0,
             base: 192,
             palette: 3,
+            colors: 15,
         });
         assert_eq!(arrow_obj(&map).unwrap(), 0x8000 | GOLD_ROOM | 5 << 9 | 300);
         // With the eight taken, the cells.
@@ -3440,6 +3648,7 @@ mod tests {
             count: 0,
             base: 192,
             palette: 4,
+            colors: 15,
         });
         sprite.image = (256, 3);
         assert_eq!(arrow_obj(&map).unwrap(), 0);
@@ -3528,6 +3737,17 @@ mod tests {
         assert!(
             written.contains("<(rom_code_0 + "),
             "no page points into the cartridge"
+        );
+        // And the build says which map, and by how much.
+        assert_eq!(code_in_rom_note(&maps[0]), None);
+        assert_eq!(
+            code_in_rom_note(&maps[1]).unwrap(),
+            format!(
+                "map {}: its bytecode is {} bytes, 1 over the {LZ2_CAP_CODE} that fit in \
+                 WRAM, and runs from the cartridge",
+                maps[1].id,
+                LZ2_CAP_CODE + 1
+            )
         );
         // Past one bank it goes in two blocks, cut where a page starts:
         // the second page, in the second block, points at its start.

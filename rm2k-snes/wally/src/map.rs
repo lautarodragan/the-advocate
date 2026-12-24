@@ -27,12 +27,12 @@ use crate::sprites::bank::{build_characters, pose_bank, Slot, SlotPose};
 use crate::sprites::cache::{peak, Wants, BLOCKS, CACHE_MAX, STILLS_MAX};
 use crate::sprites::character::{
     all_poses, block_tile, character_palette, nearest, pose_tiles, sheet, slot_block,
-    sprite_colors, Key, INITIAL_POSE, OBJ_PALETTES, OBJ_ROW, SPRITE_POSES,
+    sprite_colors, Key, INITIAL_POSE, OBJ_COLORS, OBJ_PALETTES, OBJ_ROW, SPRITE_POSES,
 };
 use crate::sprites::extras::{
-    first_place, lend_pictures, map_animation, picture_of_image, rain_drops, sand_grains,
-    spare_squares, tile_looks, timer_colors, timer_digits, timer_mask, Image, Lent, BLOCK_ROW,
-    RAIN_COLORS, RAIN_TILES, TIMER_GLYPHS,
+    lend_pictures, look_colors, look_with_room, map_animation, picture_of_image, rain_drops,
+    sand_grains, spare_squares, tile_looks, timer_digits, timer_looks, timer_mask, Image, Lent,
+    TimerLook, BLOCK_ROW, RAIN_COLORS, RAIN_TILES, TIMER_GLYPHS,
 };
 use crate::sprites::npc::{
     map_poses, map_poses_walking, pin_walkers, pose_facings, Graphic, Npc, NPC_MAX,
@@ -121,6 +121,9 @@ pub struct MapRequest {
     pub also_walk: BTreeSet<usize>,
     /// The System picture, if the cartridge carries the timer in this map.
     pub timer: Option<PathBuf>,
+    /// The fewest colours its digits may be drawn with: see
+    /// [`timer_looks`].
+    pub timer_min_colors: usize,
     pub rain: bool,
     /// Whether some page can make it rain on this map —the converter's
     /// `rain_reach`—, where `rain` carries the drops on every map of a game
@@ -155,6 +158,12 @@ pub struct MapRequest {
     /// `picture_tries`, two: with those too, and without them, which goes in
     /// only where they did not. See [`convert`].
     pub picture_over_map: Vec<PictureAsked>,
+    /// The map's pictures again, the ones that are never up together in the
+    /// same tiles of the bank, which are uploaded as each is shown: what goes
+    /// in when all of them at once do not. `picture` so, and `picture_own` so
+    /// if it is asked: either is none if it saves nothing. See
+    /// [`with_turns`].
+    pub picture_turns: Vec<Option<PictureAsked>>,
     /// The sets of the common events' small pictures, which go up beside the
     /// map's bank when they are shown: how many tiles and sprite palettes each
     /// needs at the least. See [`palettes_kept`].
@@ -1522,7 +1531,7 @@ pub struct Objects {
     pub picture_lent: Option<(usize, Vec<bool>, u16)>,
     /// Which of [`PictureAsked::fewer`] went in, if one did.
     pub picture_fewer: Option<usize>,
-    pub animation: Option<(usize, usize, usize)>,
+    pub animation: Option<(usize, usize, usize, usize)>,
     pub characters: usize,
     /// The still events that take turns in shared slots, if the map needed
     /// them.
@@ -1614,6 +1623,8 @@ pub struct Whole {
     pub title_pictures: bool,
     /// Which of [`MapRequest::picture_over_map`] went in, if one did.
     pub over_map_pictures: Option<usize>,
+    /// Which of [`MapRequest::picture_turns`] went in, if one did.
+    pub turned_pictures: Option<usize>,
     /// The events drawn with a ChipSet tile that can go as 8x8 objects,
     /// whether or not they do: see [`crate::tiled::select`].
     pub tile_events: BTreeSet<usize>,
@@ -1830,7 +1841,8 @@ fn convert_at_its_depth(game: &Game, request: &MapRequest) -> Result<Whole> {
 
 /// [`convert`], with the events drawn with a tile as `request` says.
 fn convert_whole(game: &Game, request: &MapRequest) -> Result<Whole> {
-    let (drawn, mut done) = convert_still(game, request)?;
+    let (drawn, done) = convert_still(game, request)?;
+    let mut done = with_turns(&drawn, request, done)?;
     // With the still ones the map does not have, if there are some, and then
     // without them. See `MapRequest::picture_over_map`.
     let mut why = None;
@@ -1850,6 +1862,7 @@ fn convert_whole(game: &Game, request: &MapRequest) -> Result<Whole> {
                 picture_tries: Vec::new(),
                 picture_title: None,
                 picture_over_map: Vec::new(),
+                picture_turns: Vec::new(),
                 ..request.clone()
             },
         )?;
@@ -1879,6 +1892,79 @@ fn convert_whole(game: &Game, request: &MapRequest) -> Result<Whole> {
         done.notes.push(note(format!(
             "  map {}: the pictures that could be drawn over the map go in the background layer, \
              which hides it: {why}",
+            request.map
+        )));
+    }
+    Ok(done)
+}
+
+/// `done`, or the map with its pictures **taking turns in the bank** —the
+/// ones that are never up together in the same tiles, uploaded as each is
+/// shown: [`MapRequest::picture_turns`]—, if `done` leaves some out and the
+/// map loses nothing it has for them: no more of its ground fused, no more
+/// events waiting for a slot, nor anything else [`loses_more`] weighs. The
+/// map's own alone only if the common events' do not go in so either, and
+/// `done` has not the map's.
+///
+/// Last of all, since a picture in the bank is there on the frame it is
+/// shown, and one that takes its turn a few later.
+fn with_turns(game: &Game, request: &MapRequest, mut done: Whole) -> Result<Whole> {
+    let drawn = |w: &Whole| w.objects.as_ref().is_some_and(|o| o.image.0 != 0);
+    if drawn(&done) && !done.own_pictures && !done.title_pictures {
+        return Ok(done);
+    }
+    let mut why = None;
+    for (k, asked) in request.picture_turns.iter().enumerate() {
+        let Some(asked) = asked else { continue };
+        if k > 0 && drawn(&done) {
+            break;
+        }
+        stage_layers::forget();
+        forget();
+        let mut with = convert_dressed(
+            game,
+            &MapRequest {
+                picture: Some(asked.clone()),
+                picture_own: None,
+                picture_tries: Vec::new(),
+                picture_title: None,
+                picture_over_map: Vec::new(),
+                picture_turns: Vec::new(),
+                ..request.clone()
+            },
+        )?;
+        why = if !drawn(&with) {
+            Some(format!(
+                "they don't fit, {} tiles in {} palette(s) or fewer",
+                asked.image.tiles, asked.palettes
+            ))
+        } else if with.fused > done.fused {
+            Some("with them more of its background is fused".to_string())
+        } else if waiting(&with) > waiting(&done) {
+            Some("with them more events wait for a slot".to_string())
+        } else {
+            loses_more(&with, &done, &BTreeSet::new(), request.rain_falls)
+                .map(|what| format!("with them the map loses {what}"))
+        };
+        if why.is_none() {
+            if k > 0 {
+                let theirs = |n: &Note| n.text.contains(THEIRS);
+                with.notes.extend(done.notes.into_iter().filter(theirs));
+            }
+            with.notes.push(note(format!(
+                "  map {}: its pictures take turns in {} tiles of the sprite bank, uploaded as \
+                 each is shown: {}",
+                request.map,
+                asked.image.tiles,
+                quoted(&asked.name)
+            )));
+            with.turned_pictures = Some(k);
+            return Ok(with);
+        }
+    }
+    if let Some(why) = why {
+        done.notes.push(note(format!(
+            "  map {}: its pictures don't go in taking turns either: {why}",
             request.map
         )));
     }
@@ -1962,7 +2048,7 @@ fn convert_still(game: &Game, request: &MapRequest) -> Result<(Game, Whole)> {
 }
 
 /// What the note of the copies' pictures says, to find it.
-const THEIRS: &str = "the common events' pictures";
+pub const THEIRS: &str = "the pictures of its common events and of the pages that jump to it,";
 /// And that of the still ones that found no room as objects.
 const STILLS_LEFT: &str = "aren't drawn as they come and go";
 
@@ -1985,12 +2071,7 @@ fn convert_dressed(game: &Game, request: &MapRequest) -> Result<Whole> {
         ..request.clone()
     };
     let mut without = convert_fitting(game, &bare)?;
-    let dressing: BTreeSet<Key> = with
-        .npcs
-        .iter()
-        .filter(|n| n.dressed())
-        .map(|n| (n.charset.clone(), n.index))
-        .collect();
+    let dressing = worn_when_dressed(&with.npcs, request);
     let Some(what) = loses_more(&with, &without, &dressing, request.rain_falls) else {
         return Ok(with);
     };
@@ -2005,6 +2086,41 @@ fn convert_dressed(game: &Game, request: &MapRequest) -> Result<Whole> {
     ),
     ));
     Ok(without)
+}
+
+/// The graphics only the rows a route dresses show: each one's first, which
+/// its row carries, and the rest its routes give it —one route stands Garry
+/// up and sits him down—, but those another event also shows, on a page or
+/// from a route, or the hero takes. Until 2026-12-23 it was only the first,
+/// and an event whose second graphic was lent a palette was left out of the
+/// map for its own cost.
+fn worn_when_dressed(npcs: &[Npc], request: &MapRequest) -> BTreeSet<Key> {
+    let dressed: BTreeSet<usize> = npcs
+        .iter()
+        .filter(|n| n.dressed())
+        .map(|n| n.event)
+        .collect();
+    let mut worn: BTreeSet<Key> = npcs
+        .iter()
+        .filter(|n| n.dressed())
+        .map(|n| (n.charset.clone(), n.index))
+        .collect();
+    let mut others: BTreeSet<Key> = request.hero_takes.clone();
+    others.extend(npcs.iter().filter(|n| !n.dressed()).flat_map(Npc::keys));
+    let given = (request.pages.iter().filter(|p| p.compiles)).flat_map(|p| &p.route_graphics);
+    for &(event, k) in given {
+        if let Some(key) = request.route_graphics.get(k) {
+            if dressed.contains(&event) {
+                worn.insert(key.clone());
+            } else {
+                others.insert(key.clone());
+            }
+        }
+    }
+    let first =
+        |k: &Key| (npcs.iter()).any(|n| n.dressed() && (&n.charset, n.index) == (&k.0, k.1));
+    worn.retain(|k| first(k) || !others.contains(k));
+    worn
 }
 
 /// What the map converted `with` the rows a route dresses loses that it does
@@ -2047,10 +2163,15 @@ fn loses_more(
 /// The loss a note says, when two tries of a map are compared by what they
 /// lose: all but the pictures sharing colours, which is what being drawn
 /// costs them where the map leaves few palettes —out of the map they lose
-/// all of them— and takes nothing from the rest.
+/// all of them— and takes nothing from the rest; and the timer in fewer
+/// colours, which is the one that yields to everything else.
 fn weighed(note: &Note) -> Option<&'static str> {
-    note.loss.filter(|&kind| kind != PICTURES_TOGETHER)
+    (note.loss).filter(|&kind| kind != PICTURES_TOGETHER && kind != TIMER_FEWER)
 }
+
+/// The loss of a timer whose digits are drawn in fewer colours than its
+/// System has: see [`timer_looks`].
+const TIMER_FEWER: &str = "timer-fewer-colors";
 
 /// The loss of pictures drawn in fewer palettes than they asked for: see
 /// [`picture_way`].
@@ -2329,7 +2450,7 @@ fn convert_as_they_fit(game: &Game, request: &MapRequest) -> Result<Whole> {
             "pictures-not-drawn",
             vec![],
             format!(
-                "  map {}: WARNING, {THEIRS} {} aren't drawn here: the map has no room \
+                "  map {}: WARNING, {THEIRS} {}, aren't drawn here: the map has no room \
              for them besides its own",
                 request.map,
                 quoted(&theirs.join(", "))
@@ -3716,7 +3837,11 @@ fn convert_with(
         Some(path) => Some(rm2k_render::system::timer(&picture::read_rm2k(path)?)),
         None => None,
     };
-    let timer = glyphs.as_ref().map(timer_colors).unwrap_or_default();
+    // Without the glyphs, none: it is what says there is no timer.
+    let timer = match &glyphs {
+        Some(glyphs) => timer_looks(glyphs, request.timer_min_colors).map_err(|b| Bad::new(b.0))?,
+        None => Vec::new(),
+    };
     let poses = map_poses(
         &leaders,
         &npcs0,
@@ -3824,7 +3949,7 @@ fn convert_with(
         cap: OBJ_PALETTES - usize::from(request.battle_animation),
         route_graphics: &request.route_graphics,
         hero_graphics: &request.hero_graphics,
-        timer_colors: &timer,
+        timer_looks: &timer,
         only_here: &request.singles,
         poses: &quantized,
         weights: &request.weights,
@@ -3846,7 +3971,14 @@ fn convert_with(
         ..everyones
     };
     // All eight palettes, or seven in a map that shows battle animations:
-    // the box needs a whole one. Unless the timer does not fit with seven.
+    // the box needs one. **And where the timer does not fit with seven, the
+    // timer opens the eighth and the box shares it** —`timer_opens`—: the
+    // digits in its first entries and the animations in the rest, which are
+    // more than any of A Blurred Line's needs. Until 2026-12-23 the
+    // characters took the eight there and no animation was drawn: the
+    // bandits' raid, its maps 9 and 157. A gold window, which wants the
+    // palette above everyone's, keeps that: the eight to the characters.
+    let mut timer_opens = false;
     let palette_cap = if !request.battle_animation {
         OBJ_PALETTES
     } else if timer.is_empty() {
@@ -3855,10 +3987,15 @@ fn convert_with(
         let d = drawable_npcs(&ask(OBJ_PALETTES - 1, apart), npcs0.clone())
             .map_err(|b| Bad::new(b.0))?;
         notes.extend(d.notes.into_iter().map(note));
-        let mut clone = d.split.palettes.clone();
-        if first_place(&mut clone, &d.split.leader_owned, &timer, OBJ_PALETTES - 1).is_none() {
+        let split = &d.split;
+        if split.palettes.len() < OBJ_PALETTES - 1
+            || look_with_room(&timer, &split.palettes, &split.leader_owned).is_some()
+        {
+            OBJ_PALETTES - 1
+        } else if request.gold_window {
             OBJ_PALETTES
         } else {
+            timer_opens = true;
             OBJ_PALETTES - 1
         }
     };
@@ -4111,6 +4248,13 @@ fn convert_with(
     } else {
         palette_cap
     };
+    // And the timer alone, one more where it opens the box's: see
+    // `timer_opens`.
+    let timer_cap = if timer_opens {
+        OBJ_PALETTES
+    } else {
+        extras_cap
+    };
     if !split.lent.is_empty() {
         let mut names: Vec<String> = split
             .lent
@@ -4278,6 +4422,7 @@ fn convert_with(
         pictures_tried: None,
         title_pictures: false,
         over_map_pictures: None,
+        turned_pictures: None,
         tile_events: BTreeSet::new(),
         width: raw.width,
         substitutions: substituted,
@@ -4889,11 +5034,13 @@ fn convert_with(
                 id,
                 request,
                 glyphs.as_ref(),
+                &timer,
                 tiles,
                 bank.palettes.clone(),
                 &split.leader_owned,
                 &lend_closed,
                 extras_cap,
+                timer_cap,
                 mixing,
                 &look_tiles,
                 high,
@@ -4935,6 +5082,7 @@ fn convert_with(
         tiles,
         palettes,
         timer_at,
+        timer_drawn,
         rain,
         sand,
         image,
@@ -4949,11 +5097,13 @@ fn convert_with(
         id,
         request,
         glyphs.as_ref(),
+        &timer,
         bank_tiles,
         bank.palettes,
         &split.leader_owned,
         &lend_closed,
         extras_cap,
+        timer_cap,
         mixing,
         &look_tiles,
         high,
@@ -5079,7 +5229,9 @@ fn convert_with(
     done.npcs = npcs;
     // On the palettes as they end: the rain may still have grown the
     // timer's, and a colour's first entry is where the glyphs have it.
-    let timer_mask = timer_at.map_or(0, |(_, palette)| timer_mask(&timer, &palettes[palette]));
+    let timer_mask = timer_at.map_or(0, |(_, palette)| {
+        timer_mask(&timer_drawn, &palettes[palette])
+    });
     // A graphic in a leaders' palette brings the colours its pose bank was
     // drawn with: the console uploads them there when the hero takes it, as
     // it does with a leader's. Its own, for one that shares the slot like a
@@ -5181,6 +5333,8 @@ struct Extras {
     tiles: Vec<u8>,
     palettes: Vec<Vec<Color>>,
     timer_at: Option<(usize, usize)>,
+    /// The colours its digits were painted with, which its palette has.
+    timer_drawn: Vec<Color>,
     rain: (usize, usize),
     sand: Option<(usize, usize, usize)>,
     image: (usize, usize),
@@ -5192,7 +5346,7 @@ struct Extras {
     picture_lent: Option<(usize, Vec<bool>, u16)>,
     /// Which of [`PictureAsked::fewer`] went in, if one did.
     picture_fewer: Option<usize>,
-    animation: Option<(usize, usize, usize)>,
+    animation: Option<(usize, usize, usize, usize)>,
     /// The first tile of each look of the events drawn with a tile.
     tiled_at: Vec<usize>,
     notes: Vec<Note>,
@@ -5376,15 +5530,20 @@ fn extras(
     id: i32,
     request: &MapRequest,
     glyphs: Option<&rm2k_render::Picture>,
+    timer_looks: &[TimerLook],
     mut tiles: Vec<u8>,
     mut palettes: Vec<Vec<Color>>,
     leader_owned: &BTreeSet<usize>,
     lend_closed: &BTreeSet<usize>,
     palette_cap: usize,
+    timer_cap: usize,
     mixing: bool,
     looks: &[[Vec<u8>; 4]],
     high: bool,
 ) -> std::result::Result<Extras, Note> {
+    // The palettes from here on are the extras' alone: no character is
+    // drawn with one, and the battle animations may share it.
+    let own_from = palettes.len();
     // The bank's length before them: where the looks find the blocks'
     // spare columns, last of all.
     let blocks = tiles.len() / 32;
@@ -5397,43 +5556,54 @@ fn extras(
     let mut small_cap = palette_cap;
     // And on a shadow's map, whose characters are in 4 to 7 (`deal_high`),
     // the same: what is left is 0 to 3.
+    let mut timer_cap = timer_cap;
     if mixing || high {
         avoid.extend(MIXED_FIRST..palettes.len());
         small_cap = palettes.len();
+        timer_cap = palettes.len();
     }
     let leader_owned = &avoid;
     let mut timer_at = None;
+    let mut timer_drawn = Vec::new();
     if let Some(glyphs) = glyphs {
         match timer_digits(
             glyphs,
+            timer_looks,
             &mut tiles,
             &mut palettes,
             leader_owned,
-            small_cap,
+            timer_cap,
             request.rain,
         ) {
-            Ok(at) => {
-                let missing: Vec<Color> = timer_colors(glyphs)
-                    .into_iter()
-                    .filter(|c| !palettes[at.1].contains(c))
+            Ok(digits) => {
+                let palette = digits.palette;
+                timer_drawn = look_colors(&digits.look);
+                let changed: Vec<String> = (digits.look.iter())
+                    .filter(|(c, drawn)| c != drawn)
+                    .map(|(c, drawn)| format!("{c:?} as {drawn:?}"))
                     .collect();
-                if !missing.is_empty() {
-                    let drawn: Vec<String> = missing
-                        .iter()
-                        .map(|c| format!("{c:?} as {:?}", nearest(&palettes[at.1], *c)))
-                        .collect();
+                if !changed.is_empty() {
+                    let (loss, how) = if digits.lent {
+                        (
+                            "timer-colors-lent",
+                            format!("is lent {palette}, drawn with its nearest colors"),
+                        )
+                    } else {
+                        (
+                            TIMER_FEWER,
+                            format!("is drawn in {} colors in {palette}", timer_drawn.len()),
+                        )
+                    };
                     notes.push(lost(
-                        "timer-colors-lent",
+                        loss,
                         vec![],
                         format!(
-                        "  map {id}: WARNING, the timer has no palette with room and is lent {}, \
-                         drawn with its nearest colors: {}",
-                        at.1,
-                        drawn.join(", ")
-                    ),
+                            "  map {id}: WARNING, the timer has no palette with room and {how}: {}",
+                            changed.join(", ")
+                        ),
                     ));
                 }
-                timer_at = Some(at);
+                timer_at = Some((digits.base, palette));
             }
             Err(b) => {
                 return Err(Note {
@@ -5613,13 +5783,21 @@ fn extras(
     let mut animation = None;
     if request.battle_animation {
         let mut trial = tiles.clone();
-        match map_animation(&mut trial, &palettes, image.1, high) {
+        match map_animation(&mut trial, &palettes, image.1, high, own_from) {
             None => notes.push(lost("battle-animations-not-drawn", vec![], format!(
-                "  map {id}: WARNING, battle animations aren't drawn here: the map already uses the \
-                 {OBJ_PALETTES} sprite palettes and the box needs a whole one"
+                "  map {id}: WARNING, battle animations aren't drawn here: the characters use the \
+                 {OBJ_PALETTES} sprite palettes, and the animations need one of their own or one no \
+                 character is drawn with"
             ))),
-            Some((base, pal)) => {
-                animation = Some((trial.len() / 32, base, pal));
+            Some((base, pal, colors)) => {
+                if colors < OBJ_COLORS {
+                    notes.push(note(format!(
+                        "  map {id}: the battle animations share sprite palette {pal} with the \
+                         timer's digits, the drops or the grains, which no character is drawn \
+                         with: its last {colors} entries are theirs"
+                    )));
+                }
+                animation = Some((trial.len() / 32, base, pal, colors));
                 tiles = trial;
             }
         }
@@ -5648,6 +5826,7 @@ fn extras(
         tiles,
         palettes,
         timer_at,
+        timer_drawn,
         rain,
         sand,
         image,
@@ -5802,11 +5981,14 @@ pub fn files(done: &Whole) -> Result<Files> {
                 }
             }),
             picture_fewer: o.picture_fewer,
-            animation: o.animation.map(|(count, base, palette)| answer::Animation {
-                count,
-                base,
-                palette,
-            }),
+            animation: o
+                .animation
+                .map(|(count, base, palette, colors)| answer::Animation {
+                    count,
+                    base,
+                    palette,
+                    colors,
+                }),
             characters: o.characters,
             mixed: o.mixed,
             tiled: o.tiled.clone(),
@@ -5875,6 +6057,7 @@ pub fn files(done: &Whole) -> Result<Files> {
         pictures_tried: done.pictures_tried,
         pictures_title: done.title_pictures,
         pictures_over_map: done.over_map_pictures,
+        pictures_in_turns: done.turned_pictures,
         groups: done.groups.clone(),
     };
     let text = serde_json::to_string(&answer).map_err(|e| Bad::new(e.to_string()))?;
@@ -6048,6 +6231,66 @@ mod tests {
             !who.turning.contains_key(&1),
             "the baked one turns toward nobody"
         );
+    }
+
+    // Ib's map 44: one route stands Garry up and sits him down, two graphics
+    // of the same sheet, and which of them is lent a palette is his own cost.
+    #[test]
+    fn what_a_route_dresses_an_event_with_is_its_own_cost() {
+        let page = |charset: &str| crate::events::Page {
+            name: charset.into(),
+            index: 0,
+            pose: 7,
+            layer: 1,
+            speed: 3,
+            animation: 0,
+            move_type: 0,
+            own_route: false,
+            hidden: None,
+            translucent: false,
+            conditions: Vec::new(),
+            commands: Vec::new(),
+        };
+        // 0 is dressed; 1 is a character with a graphic; 2 has one too, and
+        // a route changes it.
+        let events: Vec<Event> = ["", "Mary", "Rose"]
+            .iter()
+            .enumerate()
+            .map(|(k, charset)| Event {
+                id: k as i32 + 1,
+                x: 0,
+                y: 0,
+                pages: vec![page(charset)],
+            })
+            .collect();
+        let key = |n: &str, k: i32| (n.to_string(), k);
+        let worn = [key("Garry", 0), key("Garry", 4)];
+        let mut npcs = collect_npcs(&events, "tiles", &[0; 10200]);
+        npcs.extend(dressed_by_routes(
+            &events,
+            "tiles",
+            &[1, 2].into(),
+            &[(0, worn.to_vec())].into(),
+        ));
+        let request = MapRequest {
+            pages: vec![ScannedPage {
+                compiles: true,
+                route_graphics: vec![(0, 0), (0, 1), (0, 2), (0, 3), (2, 3), (0, 4)],
+                ..Default::default()
+            }],
+            route_graphics: vec![
+                key("Garry", 0),
+                key("Garry", 4),
+                key("Mary", 0),
+                key("Rose", 2),
+                key("Ib", 0),
+            ],
+            hero_takes: [key("Ib", 0)].into(),
+            ..Default::default()
+        };
+        // Mary's is another event's, the rose is given to 2 as well, and Ib
+        // is the hero's.
+        assert_eq!(worn_when_dressed(&npcs, &request), worn.into());
     }
 
     #[test]

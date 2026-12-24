@@ -237,7 +237,7 @@ fn msu_fixture() -> (Vec<(Vec<u8>, Vec<u8>)>, Effects) {
 /// the bytes it was given.
 fn the_msu_reads_back() {
     let (backdrops, quality) = msu_fixture();
-    let msu = cartridge::msu(&backdrops, &quality, None, b"TEST").unwrap();
+    let msu = cartridge::msu(&backdrops, &quality, None, &[], b"TEST").unwrap();
     let entries = rm2k_snes_audio::msu_data::index(&msu.blob, b"TEST").unwrap();
     // The backdrops' tiles and colours, then each package's versions in
     // order, each entry the bytes it was given.
@@ -258,6 +258,52 @@ fn the_msu_reads_back() {
         assert_eq!(&msu.blob[at..at + length], *data, "entry {k}");
     }
     assert_eq!((msu.backdrops, msu.effects), (2, 3));
+}
+
+#[test]
+/// A cartridge's movies go last in the `.msu`, an entry each, and
+/// `movie_table` has a row for each: where its entry starts, four bytes,
+/// and behind them the record it was given. Without movies the table is not
+/// there, and `MOVIES` says so to the runtime, which leaves the player out.
+fn the_movies_go_last_and_their_table_says_where() {
+    let (backdrops, quality) = msu_fixture();
+    let without = cartridge::msu(&backdrops, &quality, None, &[], b"TEST").unwrap();
+    assert!(without.inc.contains("\nMOVIES = 0\n"));
+    assert!(!without.inc.contains("movie_table:"));
+    let streams: [Vec<u8>; 2] = [vec![0xA5; 700], vec![0x5A; 1300]];
+    let records: [Vec<u8>; 2] = [vec![1, 2, 3, 4, 5, 6], vec![7, 8, 9, 10, 11, 12]];
+    let movies: Vec<(&[u8], &[u8])> = records
+        .iter()
+        .zip(&streams)
+        .map(|(r, s)| (r.as_slice(), s.as_slice()))
+        .collect();
+    let msu = cartridge::msu(&backdrops, &quality, None, &movies, b"TEST").unwrap();
+    assert_eq!(msu.movies, 2);
+    assert!(msu.inc.contains("\nMOVIES = 2\n"));
+    assert!(msu.inc.contains("\nMOVIE_ROW = 10\n"));
+    let entries = rm2k_snes_audio::msu_data::index(&msu.blob, b"TEST").unwrap();
+    let before = rm2k_snes_audio::msu_data::index(&without.blob, b"TEST").unwrap();
+    assert_eq!(entries.len(), before.len() + 2);
+    // What was there is where it was: a movie moves nothing.
+    assert_eq!(entries[..before.len()], before[..]);
+    let rows = table(&msu.inc, "movie_table");
+    assert_eq!(rows.len(), 2 * 10);
+    for (k, row) in rows.chunks(10).enumerate() {
+        let (at, length) = entries[before.len() + k];
+        assert_eq!(
+            u32::from_le_bytes(row[..4].try_into().unwrap()) as u64,
+            at as u64
+        );
+        assert_eq!(&row[4..], records[k].as_slice());
+        let (at, length) = (at as usize, length as usize);
+        assert_eq!(&msu.blob[at..at + length], streams[k].as_slice());
+    }
+    // Rows of two sizes are a mistake of whoever made them.
+    let uneven: Vec<(&[u8], &[u8])> = vec![
+        (&records[0][..], &streams[0][..]),
+        (&records[1][..4], &streams[1][..]),
+    ];
+    assert!(cartridge::msu(&backdrops, &quality, None, &uneven, b"TEST").is_err());
 }
 
 /// The bytes of the table `label` in a generated `.inc`: its `.byte` lines.
@@ -298,7 +344,7 @@ fn the_sound_effects_rows_and_pitches_take_a_bank_a_column() {
         package.pitches = (0..75).map(|k| (k, (n + 1) as i64)).collect();
         quality.packages.push(package);
     }
-    let msu = cartridge::msu(&backdrops, &quality, None, b"TEST").unwrap();
+    let msu = cartridge::msu(&backdrops, &quality, None, &[], b"TEST").unwrap();
     let of = |label| words(&msu.inc, label);
     let (rows, at, high, sizes) = (
         of("se_msu_pkg"),
@@ -336,7 +382,7 @@ fn the_sound_effects_rows_and_pitches_take_a_bank_a_column() {
             .collect();
         quality.packages.push(package);
     }
-    let error = cartridge::msu(&backdrops, &quality, None, b"TEST")
+    let error = cartridge::msu(&backdrops, &quality, None, &[], b"TEST")
         .err()
         .unwrap();
     assert!(format!("{error:?}").contains("pitches go over a bank"));
@@ -384,8 +430,8 @@ fn each_packages_versions_go_where_its_list_says() {
         rates: Vec::new(),
         bank_rates: vec![16000.0; 3],
     };
-    let plain = cartridge::msu(&backdrops, &quality, None, b"TEST").unwrap();
-    let msu = cartridge::msu(&backdrops, &quality, Some(&versions), b"TEST").unwrap();
+    let plain = cartridge::msu(&backdrops, &quality, None, &[], b"TEST").unwrap();
+    let msu = cartridge::msu(&backdrops, &quality, Some(&versions), &[], b"TEST").unwrap();
     let entries = rm2k_snes_audio::msu_data::index(&msu.blob, b"TEST").unwrap();
     let before = rm2k_snes_audio::msu_data::index(&plain.blob, b"TEST").unwrap();
     assert_eq!(

@@ -1,6 +1,6 @@
 # The test game's assets, and whose they are
 
-Every picture and sound in this folder but the `Picture/`, `Panorama/`, `Backdrop/`, `Title/` and `GameOver/` ones,
+Every picture and sound in this folder but the `Picture/`, `Panorama/`, `Backdrop/`, `Title/`, `GameOver/` and `Movie/` ones,
 `ChipSet/Winter.png`, `ChipSet/Depot.png`, `CharSet/Nobody.png`, `CharSet/Shade.png`, `CharSet/Pinwheel.png`, `CharSet/Menagerie.png`, `System/Dusk.png` and `System/Paper.png`, which are this project's own, comes from **EasyRPG's RTP**, the free
 replacement for RPG Maker 2000's run-time package:
 <https://github.com/EasyRPG/RTP>, taken at commit `993d88c`
@@ -84,6 +84,10 @@ this file: the RTP's `COPYING`, unchanged.
 | `Picture/Static.png` | 2026 | this project | CC0 | none | ours: a 320x240 landscape under noise, so every 8x8 cell is its own, 95 colours after an unused magenta key, drawn by a script for `tests/test_big_pictures.py` |
 | `Picture/Scroll.png` | 2026 | this project | CC0 | none | ours: a 320x400 page of bars like lines of text, taller than the screen, 5 colours, drawn by a script for `tests/test_big_pictures.py` |
 | `Picture/Reel.png` | 2026 | this project | CC0 | none | ours: a 320x1000 strip of five pages of bars like lines of text, each with as many squares as its number and a diagonal across it, and a gap between pages in the transparent colour; four screens tall, 10 colours and the key, drawn by a script for `tests/test_fed_picture.py` |
+| `Picture/SlideRed.png` | 2026 | this project | CC0 | none | ours: a 128x104 disc of fourteen reds speckled so that every 8x8 cell is its own, in a pale frame, 15 colours, drawn by a script for `tests/test_picture_turns.py` |
+| `Picture/SlideGreen.png` | 2026 | this project | CC0 | none | ours: a 128x104 disc of fourteen greens speckled so that every 8x8 cell is its own, in a pale frame, 15 colours, drawn by a script for `tests/test_picture_turns.py` |
+| `Picture/SlideBlue.png` | 2026 | this project | CC0 | none | ours: a 128x104 disc of fourteen blues speckled so that every 8x8 cell is its own, in a pale frame, 15 colours, drawn by a script for `tests/test_picture_turns.py` |
+| `Picture/Lantern.png` | 2026 | this project | CC0 | none | ours: a 64x16 chequered sign with a yellow edge, 3 colours, drawn by a script for `tests/test_picture_turns.py` |
 | `Picture/Haze.png` | 2026 | this project | CC0 | none | ours: 640x240 of a blue-grey mist in 20 colours, two copies of a 320x240 one side by side so that sliding it by one loops with no seam, drawn by a script for `tests/test_veil_in_bg3.py` |
 | `Picture/Sunrise.png` | 2026 | this project | CC0 | none | ours: a 320x240 sunrise, a ramp of warm colours and a sun, 48 colours, drawn by a script for `tests/test_big_pictures.py` |
 | `Picture/Ripple.png` | 2026 | this project | CC0 | none | ours: 320x240 of vertical stripes, a disc and a band, 4 colours, drawn by a script for `tests/test_big_pictures.py` |
@@ -109,6 +113,7 @@ this file: the RTP's `COPYING`, unchanged.
 | `Sound/Damage2.wav` | 2024 | Gadesx | CC0 | <https://community.easyrpg.org/t/some-sfx-and-maybe-future-content/1079> | none: the RTP's file, byte for byte; the database's sound for an actor hit in battle |
 | `Sound/Evade1.wav` | 2022 | null-painter-error | CC0 | <https://null-painter-error.itch.io/> | none: the RTP's file, byte for byte; the database's sound for a dodge in battle |
 | `Sound/Collapse1.wav` | 2024 | Gadesx | CC0 | <https://community.easyrpg.org/t/some-sfx-and-maybe-future-content/1079> | none: the RTP's file, byte for byte; the database's sound for an enemy's death in battle |
+| `Movie/Countdown.avi` | 2026 | this project | CC0 | none | ours: four seconds of generated bars with each picture's number drawn on it as eight squares, a white flash and a beep every second, made with `ffmpeg` alone by `tests/movie_clip.py` for `tests/test_movie.py` |
 
 **The music is not the RTP's**: the MIDIs in `Music/` are the
 [Mutopia Project](https://www.mutopiaproject.org)'s sequences of Vivaldi,

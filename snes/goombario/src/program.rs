@@ -357,6 +357,15 @@ impl Program {
         None
     }
 
+    /// The name of the segment an address is in, if the ROM has it.
+    pub fn segment(&self, addr: u32) -> Option<&str> {
+        let addr = self.locate(addr)?;
+        self.segments
+            .iter()
+            .find(|s| addr >= s.start && addr < s.start + s.size)
+            .map(|s| s.name.as_str())
+    }
+
     /// The bytes at an address of the ROM.
     pub fn bytes(&self, addr: u32, n: usize) -> Option<&[u8]> {
         let addr = self.locate(addr)?;

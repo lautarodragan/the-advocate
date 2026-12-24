@@ -600,10 +600,9 @@ impl MapEvents {
 /// map 105 starts his battle. Until then its pages had no code, without a
 /// word in the converter or in `culprits`, and the guard came, stood next
 /// to Talan and nothing happened: 64 pages of ABL on 8 maps, 284 more in
-/// three of the other games. What is still missing is the event on
-/// **another** layer that steps onto the hero —`CheckEventCollision`, and
-/// the hero standing still on top of one—: none of ABL's 64 is on another
-/// layer. See `collide_with_hero` in runtime/event_routes.s.
+/// three of the other games. See `collide_with_hero` in
+/// runtime/event_routes.s and, for the event on **another** layer that shares
+/// the hero's cell, `collision_here` in runtime/action_key.s.
 fn triggerable(trigger: i32) -> bool {
     matches!(
         trigger,
@@ -744,8 +743,17 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
             // It is turned off by leaving its code out, which is what the
             // converter already looks at to decide whether an automatic page
             // counts: the page's bit 7.
+            //
+            // Nor does the event's touch, which fires on every frame while
+            // the hero shares the cell and holds him there: measured in
+            // RPG_RT 2000, where he walks over a page with no command and
+            // does not get off one with a comment. The Frozen World's beaten
+            // monsters are that page, below him.
             let empty = page.commands.is_empty()
-                && matches!(page.trigger, TRIGGER_AUTOSTART | TRIGGER_PARALLEL);
+                && matches!(
+                    page.trigger,
+                    TRIGGER_AUTOSTART | TRIGGER_PARALLEL | TRIGGER_COLLISION
+                );
             if triggerable(page.trigger) && !empty {
                 // A parallel page pastes what it calls: the ROM has one call
                 // stack, the foreground's. See `shared` in `Ctx` and

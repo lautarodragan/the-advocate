@@ -10,7 +10,8 @@
 use crate::game::{Command, Sound};
 use crate::request::PieceSet;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 /// Where what a page asks for plays: a map's audio package, by its index
 /// in the cartridge, or the battle's, which is a package of its own that
@@ -521,6 +522,18 @@ pub struct Pictures {
     /// one whose body this is. See [`PieceSet`].
     pub pieces: Vec<PieceSet>,
     pub own_pieces: Option<usize>,
+    /// Every map's registry, by its id, for the pages that jump to one: see
+    /// [`Pictures::land`]. Empty where nothing jumps.
+    pub elsewhere: Rc<BTreeMap<i32, Pictures>>,
+    /// After a jump, the registry the page had before it.
+    pub(crate) home: Option<Box<Pictures>>,
+    /// While gathering, what the pages show after jumping to each map: that
+    /// map has to carry them too.
+    pub landed: BTreeMap<i32, Pictures>,
+    /// And the same pictures, for this one: none is in its `table`, since it
+    /// is not here that they are shown, but the big ones are judged by the
+    /// commands of the page that shows them.
+    pub away: Vec<PictureKey>,
 }
 
 /// A map's veil: a translucent picture over the whole screen, which the
@@ -578,6 +591,86 @@ impl Pictures {
             veil: None,
             pieces: Vec::new(),
             own_pieces: None,
+            elsewhere: Rc::default(),
+            home: None,
+            landed: BTreeMap::new(),
+            away: Vec::new(),
+        }
+    }
+
+    /// How many jumps the page has made since its own registry.
+    pub fn jumps(&self) -> usize {
+        self.home.as_ref().map_or(0, |h| 1 + h.jumps())
+    }
+
+    /// The page jumped to map `to`, and **what it shows there is that map's**:
+    /// a small picture's `OP_PICTURE` names an entry of the loaded map's
+    /// table, and a veil is the map's that has it. Until 2026-12-23 they were
+    /// named in the table of the map the page was on: The Longing Ribbon's
+    /// start, on map 43, jumps to the road of its credits, map 1, and the
+    /// house behind the title, map 1's veil, was a big picture of map 43's
+    /// that hid the tinted road.
+    ///
+    /// But a big one is its own map's, unless map `to` has it in its sprite
+    /// bank, as its veil or drawn into it: those are the cartridge's, the same
+    /// everywhere, and what the page that shows it does with it is what says
+    /// how it goes —over black, or black with a hole—. On a map the cartridge
+    /// does not carry nothing changes.
+    pub fn land(&mut self, to: i32) {
+        let Some(there) = self.elsewhere.get(&to) else {
+            return;
+        };
+        let mut there = Pictures {
+            elsewhere: self.elsewhere.clone(),
+            ..there.clone()
+        };
+        let has = |key: &PictureKey| {
+            there.table.iter().any(|(k, _)| k == key)
+                || (there.veil.as_ref()).is_some_and(|v| {
+                    v.number == key.number && v.name.eq_ignore_ascii_case(&key.name)
+                })
+                || there
+                    .in_the_map
+                    .contains(&(key.number, key.name.to_lowercase()))
+        };
+        let own: Vec<BigPicture> = (self.big.iter())
+            .filter(|b| !has(&b.key))
+            .cloned()
+            .collect();
+        there.big.retain(|b| !own.iter().any(|o| o.key == b.key));
+        there.big.extend(own);
+        there.home = Some(Box::new(std::mem::take(self)));
+        *self = there;
+    }
+
+    /// Back to the registry of `jumps` jumps: see [`Pictures::land`].
+    pub fn back(&mut self, jumps: usize) {
+        while self.jumps() > jumps {
+            if let Some(home) = self.home.take() {
+                *self = *home;
+            }
+        }
+    }
+
+    /// Everything `other` gathered, once.
+    pub fn gather_all(&mut self, other: &Pictures) {
+        for (key, _) in &other.table {
+            self.gather(key.clone());
+        }
+        for &(n, zoom) in &other.zooms {
+            self.gather_zoom(n, zoom);
+        }
+        for &(n, x) in &other.slides {
+            self.gather_slide(n, x);
+        }
+        for &(n, y) in &other.rises {
+            self.gather_rise(n, y);
+        }
+        for &n in &other.tinted {
+            self.gather_tinted(n);
+        }
+        for &n in &other.translucent {
+            self.gather_translucent(n);
         }
     }
 
@@ -737,5 +830,65 @@ mod graphics_cap_tests {
         );
         assert_eq!(g.pairs, scanned);
         assert_eq!(g.dropped, vec![("C".to_string(), 2)]);
+    }
+}
+
+#[cfg(test)]
+mod landing_tests {
+    use super::*;
+
+    fn key(number: i32, name: &str) -> PictureKey {
+        PictureKey {
+            number,
+            name: name.to_string(),
+            ..Default::default()
+        }
+    }
+
+    /// After a jump a small picture is the other map's, a big one is still
+    /// the page's unless that map has it as something else, and going back
+    /// brings everything back.
+    #[test]
+    fn a_page_that_jumps_shows_the_other_map_s_pictures() {
+        let big = |number, name| BigPicture {
+            key: key(number, name),
+            image: 5,
+            center: (160, 120),
+            texture: false,
+            dims: false,
+        };
+        let there = Pictures {
+            table: vec![(key(1, "Theirs"), 0), (key(1, "Card"), 0)],
+            big: vec![BigPicture {
+                image: 9,
+                ..big(5, "Hole")
+            }],
+            veil: Some(Veil {
+                number: 3,
+                name: "House".to_string(),
+                half: (128, 112),
+            }),
+            ..Pictures::default()
+        };
+        let mut here = Pictures {
+            table: vec![(key(1, "Card"), 2), (key(2, "Mine"), 1)],
+            big: vec![big(3, "house"), big(4, "Night"), big(5, "Hole")],
+            elsewhere: Rc::new(BTreeMap::from([(7, there)])),
+            ..Pictures::default()
+        };
+        here.land(9);
+        assert_eq!(here.jumps(), 0, "a map nobody carries");
+        here.land(7);
+        assert_eq!(here.image(&key(1, "Card")), Some((1, 0)));
+        assert_eq!(here.image(&key(2, "Mine")), None);
+        assert!(here.big_of(&key(4, "Night")).is_some());
+        assert!(here.big_of(&key(3, "house")).is_none(), "a veil there");
+        let holes: Vec<u16> = here.numbered_big(5).map(|b| b.image).collect();
+        assert_eq!(holes, [5], "as the page that shows it has it");
+        here.land(7);
+        assert_eq!(here.jumps(), 2);
+        here.back(0);
+        assert_eq!(here.image(&key(1, "Card")), Some((0, 2)));
+        assert_eq!(here.big.len(), 3);
     }
 }

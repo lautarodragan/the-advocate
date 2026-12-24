@@ -9,8 +9,9 @@
 //! does not hold it. What is here is which animations, which rooms, and
 //! their bytes.
 //!
-//! **A room is how many rows of blocks a map has for the animation**: the
-//! one Wally reserves in its sprite bank —[`TILES`], which is all Wally
+//! **A room is how many rows of blocks a map has for the animation, and
+//! how many entries of its palette** —[`Room`]—: the row
+//! Wally reserves in its sprite bank —[`TILES`], which is all Wally
 //! knows of this— and the ones past the bank that nothing else draws
 //! from, which `rm2k_snes_mapdata::record::animation_rooms` counts once
 //! every map is converted. An animation is converted for every room some
@@ -25,8 +26,21 @@ use crate::images;
 use rm2k_snes_bytecode::events::OP_ANIMATION;
 use rm2k_snes_events::codes::SHOW_BATTLE_ANIMATION;
 use rm2k_snes_images::animation::{Converted, Drawing, Version, GRID, ROW_TILES};
+use rm2k_snes_mapdata::engine::ANIM_TARGET_GLOBAL;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+
+/// A room: how many rows of blocks a map has for the animations, and how
+/// many entries of its palette are theirs —all [`COLORS`], but on a map
+/// where they share it: `Animation::colors` in Wally's answer—.
+pub type Room = (usize, usize);
+
+/// An animation as the cartridge's commands show it: its RM2k number, and
+/// whether `global` —the same drawing at each point of a grid fixed to the
+/// map— or once. The two are drawn from versions of their own: one with
+/// `screen` scope shown once has nothing past the screen's edge, and a
+/// `global` one shows it from the next point of the grid.
+pub type Shown = (i32, bool);
 
 /// One row of blocks: what a map's bank keeps for the animations.
 pub const TILES: i64 = ROW_TILES as i64;
@@ -77,20 +91,20 @@ impl Animations {
         crate::resources::find(&self.search_dirs, folder, &anim.sheet, &[".png", ".bmp"])
     }
 
-    /// The animations of `numbers` that have a sheet, converted for
+    /// The animations of `shown` that have a sheet, converted for
     /// `rooms` with a single call to the stage; None for one of which
     /// nothing is drawn.
     fn ask(
         &self,
         game: &Game,
-        numbers: &[i32],
-        rooms: &[usize],
-    ) -> Result<Vec<(i32, Option<Info>)>> {
-        let wanted: Vec<(i32, &crate::game::Animation, PathBuf)> = numbers
+        shown: &[Shown],
+        rooms: &[Room],
+    ) -> Result<Vec<(Shown, Option<Info>)>> {
+        let wanted: Vec<(Shown, &crate::game::Animation, PathBuf)> = shown
             .iter()
-            .filter_map(|n| {
-                let anim = game.db.animations.get(n)?;
-                Some((*n, anim, self.sheet_file(anim)?))
+            .filter_map(|one| {
+                let anim = game.db.animations.get(&one.0)?;
+                Some((*one, anim, self.sheet_file(anim)?))
             })
             .collect();
         let answers = images::animations(
@@ -100,34 +114,34 @@ impl Animations {
             rooms,
             &wanted
                 .iter()
-                .map(|(n, _, s)| (*n, s.clone()))
+                .map(|((n, global), _, s)| (*n, *global, s.clone()))
                 .collect::<Vec<_>>(),
             &self.dump,
         )?;
         Ok(wanted
             .into_iter()
             .zip(answers)
-            .map(|((number, anim, _), a)| {
+            .map(|((one, anim, _), a)| {
                 let info = a.map(|converted| Info {
                     converted,
                     scope: anim.scope,
                     position: anim.position,
                 });
-                (number, info)
+                (one, info)
             })
             .collect())
     }
 
-    /// The animations `numbers` that draw something, converted for each
+    /// The animations `shown` that draw something, converted for each
     /// of `rooms`.
     pub fn for_rooms(
         &self,
         game: &Game,
-        numbers: &[i32],
-        rooms: &[usize],
-    ) -> Result<BTreeMap<i32, Info>> {
+        shown: &[Shown],
+        rooms: &[Room],
+    ) -> Result<BTreeMap<Shown, Info>> {
         Ok(self
-            .ask(game, numbers, rooms)?
+            .ask(game, shown, rooms)?
             .into_iter()
             .filter_map(|(n, info)| info.map(|i| (n, i)))
             .collect())
@@ -143,23 +157,49 @@ impl Animations {
     /// ones [`shown_by`] found in its commands. It is asked for no room:
     /// the rooms are known only once the maps are converted.
     pub fn map_shows_animation(&mut self, game: &Game, numbers: &[i32]) -> Result<bool> {
-        let new: Vec<i32> = numbers
+        // As `global`, which drops nothing: it draws if any use of it does.
+        let new: Vec<Shown> = numbers
             .iter()
-            .copied()
             .filter(|n| !self.draws.contains_key(n))
+            .map(|n| (*n, true))
             .collect();
         let asked = self.ask(game, &new, &[])?;
-        for n in new {
-            let draws = asked.iter().any(|(k, info)| *k == n && info.is_some());
+        for (n, _) in new {
+            let draws = (asked.iter()).any(|((k, _), info)| *k == n && info.is_some());
             self.draws.insert(n, draws);
         }
         Ok(numbers.iter().any(|n| self.draws[n]))
     }
 }
 
+/// The rows of blocks a drawing can take and still be on the screen on its
+/// frame: one row goes up a vblank, and RM2k's frame is two of the
+/// console's.
+pub const ROWS_A_FRAME: usize = 2;
+
+/// The room an animation is drawn for on a map whose room is `room`, when
+/// it has to be **smooth**: no more rows than go up in a frame, so that no
+/// drawing shows late. The map's own room is what a *whole* animation gets:
+/// the game's choice, `[graphics] whole_battle_animations`.
+pub fn smooth(room: Room) -> Room {
+    (room.0.min(ROWS_A_FRAME), room.1)
+}
+
+/// Makes `info` smooth: wherever it was converted for a room of more rows
+/// than go up in a frame, it is drawn there as for [`smooth`]'s room, which
+/// has to be one of `rooms` —the ones it was converted for, in that order—.
+pub fn make_smooth(info: &mut Info, rooms: &[Room]) {
+    let c = &mut info.converted;
+    for (i, room) in rooms.iter().enumerate() {
+        if let Some(k) = rooms.iter().position(|r| *r == smooth(*room)) {
+            c.rooms[i] = c.rooms[k];
+        }
+    }
+}
+
 /// Leaves in `info` only the versions for the rooms in `used`, of `rooms`
 /// —the ones it was converted for, in that order—.
-pub fn keep_used(info: &mut Info, rooms: &[usize], used: &BTreeSet<usize>) {
+pub fn keep_used(info: &mut Info, rooms: &[Room], used: &BTreeSet<Room>) {
     let c = &mut info.converted;
     for (room, k) in rooms.iter().zip(c.rooms.iter_mut()) {
         if !used.contains(room) {
@@ -197,20 +237,21 @@ pub fn shown_by<'a>(
     numbers.into_iter().collect()
 }
 
-/// The battle animations the already emitted bytecode shows: their numbers.
+/// The battle animations the already emitted bytecode shows, and how.
 /// The bytecode is walked and not the commands, which makes it the truth
 /// and not a guess: what counts is what ended up emitted.
-pub fn shown<'a>(codes: impl IntoIterator<Item = &'a [u8]>) -> Result<BTreeSet<i32>> {
+pub fn shown<'a>(codes: impl IntoIterator<Item = &'a [u8]>) -> Result<BTreeSet<Shown>> {
     let no_drawing = rm2k_snes_mapdata::engine::ANIM_NO_DRAWING as u8;
-    let mut numbers = BTreeSet::new();
+    let mut shown = BTreeSet::new();
     for code in codes {
         for i in bytecode::walk(code)? {
             if code[i] == OP_ANIMATION && bytecode::at(code, i + 1) != no_drawing {
-                numbers.insert(bytecode::at(code, i + 1) as i32);
+                let global = bytecode::at(code, i + 2) as u32 == ANIM_TARGET_GLOBAL;
+                shown.insert((bytecode::at(code, i + 1) as i32, global));
             }
         }
     }
-    Ok(numbers)
+    Ok(shown)
 }
 
 /// How far down RM2k draws an animation from its target's feet, which
@@ -274,18 +315,31 @@ pub fn report(v: &Version) -> Report {
 /// The cartridge's battle animations as `rm2k_snes_mapdata::stage::emit` takes
 /// them: per animation and room, which version; and each version's frames,
 /// colours and drawings, the rows as they end up in VRAM. `rooms` are the
-/// ones the animations were converted for, in that order.
+/// ones the animations were converted for, in that order: an animation's
+/// room is its place among them, and shown `global`, that place past all of
+/// them. The rows of the ones in `uncompressed`
+/// travel as they go up: the game's choice.
 pub fn request(
-    animations: &BTreeMap<i32, Info>,
-    rooms: &[usize],
+    animations: &BTreeMap<Shown, Info>,
+    rooms: &[Room],
+    uncompressed: &BTreeSet<i32>,
 ) -> crate::fail::Result<rm2k_snes_mapdata::request::Animations> {
     use rm2k_snes_mapdata::request as r;
     let mut versions = Vec::new();
-    let mut list = Vec::new();
-    for (number, info) in animations {
-        let first = versions.len();
+    let mut list: Vec<r::BattleAnimation> = Vec::new();
+    let mut origins: Vec<(i32, i64, &Version)> = Vec::new();
+    for ((number, global), info) in animations {
         let shift = feet_shift(info);
+        let mut places = Vec::new();
         for v in &info.converted.versions {
+            // The same drawn once and `global`, where its scope drops
+            // nothing: carried once.
+            if let Some(k) = origins.iter().position(|o| *o == (*number, shift, v)) {
+                places.push(k);
+                continue;
+            }
+            places.push(versions.len());
+            origins.push((*number, shift, v));
             versions.push(r::AnimationVersion {
                 palette: v.palette.clone(),
                 frames: v
@@ -316,22 +370,55 @@ pub fn request(
                             .collect(),
                     })
                     .collect(),
+                uncompressed: uncompressed.contains(number),
             });
         }
-        list.push(r::BattleAnimation {
-            number: (*number).into(),
-            rooms: rooms
-                .iter()
-                .zip(&info.converted.rooms)
-                .filter_map(|(room, k)| Some([*room as i64, (first + (*k)?) as i64]))
-                .collect(),
-        });
+        let past = if *global { rooms.len() } else { 0 };
+        let drawn = (info.converted.rooms.iter().enumerate())
+            .filter_map(|(at, k)| Some([(past + at) as i64, places[(*k)?] as i64]));
+        // In order of number, its two uses together.
+        match list.last_mut() {
+            Some(one) if one.number == i64::from(*number) => one.rooms.extend(drawn),
+            _ => list.push(r::BattleAnimation {
+                number: (*number).into(),
+                rooms: drawn.collect(),
+            }),
+        }
     }
     Ok(r::Animations {
         grid: GRID as i64,
         tiles: TILES,
         screen: [SCREEN.0, SCREEN.1],
+        rooms: rooms.iter().map(|r| [r.0 as i64, r.1 as i64]).collect(),
         list,
         versions,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A smooth animation is drawn, on a map with rows for its size, as on
+    /// a map with the rows that go up in a frame; where the map has fewer
+    /// it keeps its own, and so does each count of palette entries.
+    #[test]
+    fn a_smooth_animation_takes_the_room_of_a_frame_s_rows() {
+        let rooms = [(1, 15), (2, 13), (2, 15), (3, 13), (5, 15)];
+        let mut info = Info {
+            converted: Converted {
+                rm_box: (384, 384),
+                need: 4,
+                rooms: vec![Some(0), Some(1), Some(2), Some(3), Some(4)],
+                versions: Vec::new(),
+            },
+            scope: 0,
+            position: 0,
+        };
+        make_smooth(&mut info, &rooms);
+        assert_eq!(
+            info.converted.rooms,
+            [Some(0), Some(1), Some(2), Some(1), Some(2)]
+        );
+    }
 }

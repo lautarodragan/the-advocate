@@ -180,6 +180,9 @@ pub struct Compiler<'a> {
     /// The common events that wait for a switch and nothing can run: see
     /// [`crate::switches`].
     pub never_run: BTreeSet<i32>,
+    /// The movies a `PlayMovie` can play, by name: empty in a project that
+    /// plays none. See [`crate::movies`].
+    pub movies: Vec<String>,
     /// The pictures the common events without a map can show: the big
     /// ones, as a map's big table —see `common_pictures` in
     /// `rm2k-snes-events`—, and after them the small ones of the common
@@ -233,6 +236,7 @@ impl<'a> Compiler<'a> {
             test_switch: TEST_SWITCH,
             common_pages: None,
             never_run: BTreeSet::new(),
+            movies: Vec::new(),
             common_pictures: Vec::new(),
             common_sets: Vec::new(),
             common_pieces: Vec::new(),
@@ -280,6 +284,7 @@ impl<'a> Compiler<'a> {
             menus: self.menus.clone(),
             common_pages: self.common_pages.clone(),
             never_run: self.never_run.iter().copied().collect(),
+            movies: self.movies.clone(),
             common_pictures: self.common_pictures.clone(),
             common_sets: self.common_sets.clone(),
             common_pieces: self.common_pieces.clone(),
