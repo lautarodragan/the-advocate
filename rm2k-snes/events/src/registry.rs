@@ -855,6 +855,7 @@ mod landing_tests {
             image: 5,
             center: (160, 120),
             texture: false,
+            dims: false,
         };
         let there = Pictures {
             table: vec![(key(1, "Theirs"), 0), (key(1, "Card"), 0)],
