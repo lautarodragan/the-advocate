@@ -22,7 +22,7 @@ use crate::stages::{self, WALLY_MAP};
 use crate::threads;
 use rm2k_project::outln;
 use rm2k_snes_events::answer::{Landed, OwnRoute, Page, Scan};
-use rm2k_snes_events::codes::{FLASH_SPRITE, MOVE_EVENT, TILE_SUBSTITUTION};
+use rm2k_snes_events::codes::{FLASH_SPRITE, MOVE_EVENT, ROUTE_CHANGE_GRAPHIC, TILE_SUBSTITUTION};
 use rm2k_snes_events::request::{Carried, Picture};
 use rm2k_snes_events::route;
 use rm2k_snes_mapdata::{request, vram};
@@ -1150,6 +1150,7 @@ fn scanned_page(p: &Page) -> wally::moves::ScannedPage {
         route_poses: p.route_poses.clone(),
         own_route: p.own_route.is_some(),
         own_poses: p.own_route.as_ref().map_or(0, own_poses),
+        own_graphics: p.own_route.as_ref().map_or_else(Vec::new, own_graphics),
         turns: p.turns,
     }
 }
@@ -1185,6 +1186,19 @@ fn own_poses(own: &OwnRoute) -> u16 {
     let path: Vec<u8> = own.commands.iter().map(|&c| c as u8).collect();
     let commands = route::path_commands(&path).map(|(command, _)| command);
     route::poses(commands)
+}
+
+/// The graphics a page's own route gives its event, by index in the map's
+/// table.
+fn own_graphics(own: &OwnRoute) -> Vec<usize> {
+    let path: Vec<u8> = own.commands.iter().map(|&c| c as u8).collect();
+    let mut out: Vec<usize> = route::path_commands(&path)
+        .filter(|(command, _)| *command == ROUTE_CHANGE_GRAPHIC)
+        .filter_map(|(_, operands)| operands.first().map(|&k| k as usize))
+        .collect();
+    out.sort();
+    out.dedup();
+    out
 }
 
 /// `[graphics] palette_weight`: how much each CharSet weighs when Wally

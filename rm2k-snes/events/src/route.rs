@@ -324,13 +324,9 @@ pub const ROUTE_BY_TYPE: i32 = 48;
 /// The same commands as in a MoveEvent go, with the transparency dropped
 /// —no own route of the eight games has a 40 or a 41, measured on
 /// 2026-11-16; in a MoveEvent they go, see `compile_route`— and also the
-/// sound, which in a MoveEvent does play: here there is nowhere to put its
-/// operand —see `ROUTE_SOUND` in `compile_route`—. The diagonals
+/// sound, which in a MoveEvent does play. The diagonals
 /// go in: an own route is always an event's, which is what the ROM walks
-/// them on. What is left out: moving toward or away from the hero, changing
-/// the graphic —none uses it—; and turning in place
-/// (`AnimType_spin`), which neither of the game's two pages that use it is
-/// in the first maps. The other movement types —random, vertical,
+/// them on. The other movement types —random, vertical,
 /// horizontal, toward the hero— go in another way, since 2026-10-14: see
 /// [`ROUTE_BY_TYPE`].
 ///
@@ -364,12 +360,24 @@ pub const ROUTE_BY_TYPE: i32 = 48;
 ///
 /// **And the switches since 2026-10-20**, with their number in two bytes
 /// after the code, as in a forced route —see `compile_route`—: the ROM's
-/// machine is the same. Their numbers come in [`Page::route_switches`],
+/// machine is the same. Their numbers come in [`Page::route_operands`],
 /// since the route is a bare list of codes. Four pages of the eight games
 /// asked for it: Sunset over Imdahl's map 56, event 5, whose long walk ends
 /// turning on switch 64, and Vampires Dawn's map 163, event 30, which
 /// flicks four switches on and off as it walks round.
-pub fn own(page: &Page, indices: &Indices) -> Option<OwnRoute> {
+///
+/// **And the graphic since 2026-12-24**, with its index in the map's table
+/// in a byte after the code, as in a forced route: the bytes go in the
+/// map's code, so a route without one costs nothing. `number` gives the
+/// index, or `None` for one the map's table has no room for, and the route
+/// goes on with the graphic it had. Until then a page with one stood still:
+/// the dancers of The Longing Ribbon's map 103 and the animals of The Way's
+/// roads among them.
+pub fn own(
+    page: &Page,
+    indices: &Indices,
+    mut number: impl FnMut(i32, &[Extra]) -> Option<usize>,
+) -> Option<OwnRoute> {
     let spin = page.animation_type == ANIM_SPIN;
     let still_spinning = spin && page.move_type == MOVE_STATIONARY;
     let by_type = (MOVE_RANDOM..=MOVE_AWAY).contains(&page.move_type);
@@ -399,9 +407,9 @@ pub fn own(page: &Page, indices: &Indices) -> Option<OwnRoute> {
     } else {
         &page.route
     };
-    // The bytes, with the switches' operands.
+    // The bytes, with the operands.
     let mut commands = Vec::new();
-    let mut switches = page.route_switches.iter();
+    let mut operands = page.route_operands.iter();
     // Whether the cursor is between a `begin_jump` and its `end_jump`: there
     // the moves by looking are refused, as `compile_route` does in a forced
     // route.
@@ -420,7 +428,7 @@ pub fn own(page: &Page, indices: &Indices) -> Option<OwnRoute> {
             continue;
         }
         if command == ROUTE_SWITCH_ON || command == ROUTE_SWITCH_OFF {
-            let number = *switches.next()? as i64;
+            let number = operands.next()?.first()?.int();
             // Inside a jump RM2k does not run it, as in a forced route.
             if in_jump {
                 continue;
@@ -435,12 +443,14 @@ pub fn own(page: &Page, indices: &Indices) -> Option<OwnRoute> {
             return None;
         }
         if command == ROUTE_CHANGE_GRAPHIC {
-            // Here there is nowhere to put the operand —a page's route is a
-            // bare list of codes, not a MoveEvent with its text— and it is
-            // not needed: **none of the game's 3509 own routes changes
-            // graphic**, measured. The day one shows up, this rejects it
-            // instead of compiling a 34 with nothing to change to.
-            return None;
+            let extras = operands.next()?;
+            // Not inside a jump either, as the switches.
+            if !in_jump {
+                if let Some(k) = number(command, extras) {
+                    commands.extend([command, k as i32]);
+                }
+            }
+            continue;
         }
         commands.push(command);
     }
@@ -575,6 +585,11 @@ pub fn families(pages: &[Page]) -> Vec<u8> {
 mod tests {
     use super::*;
 
+    /// [`own`] of a page whose route names no graphic.
+    fn bare(page: &Page, indices: &Indices) -> Option<OwnRoute> {
+        own(page, indices, |_, _| None)
+    }
+
     #[test]
     fn what_a_route_can_make_its_event_show() {
         let of = |commands: &[i32]| poses(commands.iter().copied());
@@ -641,9 +656,9 @@ mod tests {
     fn pages_with_the_same_route_codes_are_one_family() {
         let walk = vec![3, 3, 3, 1, 1, 1];
         let mut switched = spinning(MOVE_CUSTOM, vec![3, 32, 1]);
-        switched.route_switches = vec![161];
+        switched.route_operands = vec![vec![Extra::Int(161)]];
         let mut other_switch = spinning(MOVE_CUSTOM, vec![3, 32, 1]);
-        other_switch.route_switches = vec![225];
+        other_switch.route_operands = vec![vec![Extra::Int(225)]];
         let pages = [
             spinning(MOVE_CUSTOM, walk.clone()),
             spinning(MOVE_CUSTOM, walk.clone()),
@@ -668,7 +683,7 @@ mod tests {
             character_pattern: 2,
             commands: Vec::new(),
             route,
-            route_switches: Vec::new(),
+            route_operands: Vec::new(),
             route_repeat: true,
             route_skippable: false,
             condition: Default::default(),
@@ -681,7 +696,7 @@ mod tests {
     #[test]
     fn a_page_that_spins_walks_its_route_spinning() {
         // ABL's dancers, on map 127: a square, turning in place.
-        let r = own(
+        let r = bare(
             &spinning(MOVE_CUSTOM, vec![3, 2, 1, 0]),
             &Indices::default(),
         )
@@ -695,7 +710,7 @@ mod tests {
     #[test]
     fn a_still_page_that_spins_gets_an_empty_route_that_repeats() {
         // The console only animates an event with a route slot.
-        let r = own(&spinning(MOVE_STATIONARY, Vec::new()), &Indices::default()).unwrap();
+        let r = bare(&spinning(MOVE_STATIONARY, Vec::new()), &Indices::default()).unwrap();
         assert_eq!(r.commands, Vec::<i32>::new());
         assert!(r.repeats);
         assert!(r.spin);
@@ -708,7 +723,7 @@ mod tests {
         let mut marcy = spinning(3, vec![0, 1]);
         marcy.animation_type = 0;
         marcy.move_frequency = 8;
-        let r = own(&marcy, &Indices::default()).unwrap();
+        let r = bare(&marcy, &Indices::default()).unwrap();
         assert_eq!(r.commands, [ROUTE_BY_TYPE + 3]);
         assert!(r.repeats);
         assert_eq!(r.frequency, 8);
@@ -717,16 +732,16 @@ mod tests {
         for move_type in MOVE_RANDOM..=MOVE_AWAY {
             marcy.move_type = move_type;
             assert_eq!(
-                own(&marcy, &Indices::default()).unwrap().commands,
+                bare(&marcy, &Indices::default()).unwrap().commands,
                 [ROUTE_BY_TYPE + move_type]
             );
         }
         // Frequency 1 goes in, as Sunset over Imdahl's ravens: the ROM waits
         // 255 frames after each step and not 256. A route that low does not.
         marcy.move_frequency = 1;
-        assert_eq!(own(&marcy, &Indices::default()).unwrap().frequency, 1);
+        assert_eq!(bare(&marcy, &Indices::default()).unwrap().frequency, 1);
         marcy.move_frequency = 0;
-        assert!(own(&marcy, &Indices::default()).is_none());
+        assert!(bare(&marcy, &Indices::default()).is_none());
     }
 
     #[test]
@@ -737,12 +752,12 @@ mod tests {
         guard.animation_type = 0;
         guard.move_frequency = 8;
         guard.move_speed = 5;
-        let r = own(&guard, &Indices::default()).unwrap();
+        let r = bare(&guard, &Indices::default()).unwrap();
         assert_eq!(r.commands, [9, 2, 9, 0, 9]);
         assert_eq!(r.speed, 5);
         // Inside a jump the commands only add up: no asking about the hero.
         guard.route = vec![ROUTE_JUMP_START, 9, ROUTE_JUMP_END];
-        assert!(own(&guard, &Indices::default()).is_none());
+        assert!(bare(&guard, &Indices::default()).is_none());
         // The others that look at the hero, at the generator or at where it
         // faces walk too, and the moves among them not inside a jump.
         for command in [
@@ -753,26 +768,26 @@ mod tests {
         ] {
             guard.route = vec![9, command];
             assert_eq!(
-                own(&guard, &Indices::default()).unwrap().commands,
+                bare(&guard, &Indices::default()).unwrap().commands,
                 [9, command],
                 "{command}"
             );
             guard.route = vec![ROUTE_JUMP_START, command, ROUTE_JUMP_END];
             assert!(
-                own(&guard, &Indices::default()).is_some(),
+                bare(&guard, &Indices::default()).is_some(),
                 "{command} in a jump"
             );
         }
         for command in [ROUTE_RANDOM, ROUTE_AWAY_HERO, ROUTE_FORWARD] {
             guard.route = vec![9, command];
             assert_eq!(
-                own(&guard, &Indices::default()).unwrap().commands,
+                bare(&guard, &Indices::default()).unwrap().commands,
                 [9, command],
                 "{command}"
             );
             guard.route = vec![ROUTE_JUMP_START, command, ROUTE_JUMP_END];
             assert!(
-                own(&guard, &Indices::default()).is_none(),
+                bare(&guard, &Indices::default()).is_none(),
                 "{command} in a jump"
             );
         }
@@ -784,9 +799,9 @@ mod tests {
         // a step, and off again.
         let mut walker = spinning(MOVE_CUSTOM, vec![ROUTE_SWITCH_ON, 0, ROUTE_SWITCH_OFF]);
         walker.animation_type = 0;
-        walker.route_switches = vec![806, 806];
+        walker.route_operands = vec![vec![Extra::Int(806)]; 2];
         let indices = Indices::default();
-        let r = own(&walker, &indices).unwrap();
+        let r = bare(&walker, &indices).unwrap();
         assert_eq!(
             r.commands,
             [
@@ -806,18 +821,59 @@ mod tests {
             ROUTE_JUMP_END,
             ROUTE_SWITCH_OFF,
         ];
-        walker.route_switches = vec![5, 6];
+        walker.route_operands = vec![vec![Extra::Int(5)], vec![Extra::Int(6)]];
         assert_eq!(
-            own(&walker, &indices).unwrap().commands,
+            bare(&walker, &indices).unwrap().commands,
             [ROUTE_JUMP_START, ROUTE_JUMP_END, ROUTE_SWITCH_OFF, 6, 0]
         );
         // A switch past the game's table, or one without its number, leaves
         // the route out.
         walker.route = vec![ROUTE_SWITCH_ON];
-        walker.route_switches = vec![indices.switch_top + 1];
-        assert!(own(&walker, &indices).is_none());
-        walker.route_switches = vec![];
-        assert!(own(&walker, &indices).is_none());
+        walker.route_operands = vec![vec![Extra::Int(indices.switch_top as i64 + 1)]];
+        assert!(bare(&walker, &indices).is_none());
+        walker.route_operands = vec![];
+        assert!(bare(&walker, &indices).is_none());
+    }
+
+    #[test]
+    fn an_own_route_changes_graphic_with_its_index_after_the_code() {
+        // Sunset over Imdahl's map 56, event 5, shortened: a graphic, two
+        // steps, a switch and another graphic.
+        let graphic = |name: &str, k| vec![Extra::Text(name.into()), Extra::Int(k)];
+        let mut walker = spinning(
+            MOVE_CUSTOM,
+            vec![
+                ROUTE_CHANGE_GRAPHIC,
+                1,
+                1,
+                ROUTE_SWITCH_ON,
+                ROUTE_CHANGE_GRAPHIC,
+            ],
+        );
+        walker.animation_type = 0;
+        walker.route_operands = vec![graphic("ct", 0), vec![Extra::Int(64)], graphic("Crowd", 5)];
+        let table = |_: i32, extras: &[Extra]| match (extras[0].text(), extras[1].int()) {
+            ("ct", 0) => Some(3),
+            ("Crowd", 5) => Some(34),
+            _ => None,
+        };
+        let indices = Indices::default();
+        let path = own(&walker, &indices, table).unwrap().commands;
+        assert_eq!(path, [34, 3, 1, 1, 32, 64, 0, 34, 34]);
+        // One the table has no room for is dropped, and the route walks on.
+        walker.route_operands[2] = graphic("Crowd", 6);
+        let path = own(&walker, &indices, table).unwrap().commands;
+        assert_eq!(path, [34, 3, 1, 1, 32, 64, 0]);
+        // Inside a jump RM2k runs none, and its operand is skipped.
+        walker.route = vec![
+            ROUTE_JUMP_START,
+            ROUTE_CHANGE_GRAPHIC,
+            ROUTE_JUMP_END,
+            ROUTE_CHANGE_GRAPHIC,
+        ];
+        walker.route_operands = vec![graphic("ct", 0), graphic("Crowd", 5)];
+        let path = own(&walker, &indices, table).unwrap().commands;
+        assert_eq!(path, [ROUTE_JUMP_START, ROUTE_JUMP_END, 34, 34]);
     }
 
     #[test]
@@ -832,9 +888,9 @@ mod tests {
         let mut walker = spinning(MOVE_CUSTOM, route.clone());
         walker.animation_type = 0;
         walker.route_repeat = true;
-        assert_eq!(own(&walker, &Indices::default()).unwrap().commands, route);
+        assert_eq!(bare(&walker, &Indices::default()).unwrap().commands, route);
         walker.move_frequency = 1;
-        assert!(own(&walker, &Indices::default()).is_some());
+        assert!(bare(&walker, &Indices::default()).is_some());
     }
 
     #[test]

@@ -1226,8 +1226,7 @@ fn stills(
     let dressed: BTreeSet<usize> = request
         .pages
         .iter()
-        .filter(|p| p.compiles)
-        .flat_map(|p| p.route_graphics.iter().map(|&(e, _)| e))
+        .flat_map(|p| p.given_graphics().map(|(e, _)| e))
         .collect();
     let apart = crate::substitutions::apart(&request.substitutions, &request.common_substitutions);
     let raw = game.map(id)?;
@@ -2024,8 +2023,7 @@ fn worn_when_dressed(npcs: &[Npc], request: &MapRequest) -> BTreeSet<Key> {
         .collect();
     let mut others: BTreeSet<Key> = request.hero_takes.clone();
     others.extend(npcs.iter().filter(|n| !n.dressed()).flat_map(Npc::keys));
-    let given = (request.pages.iter().filter(|p| p.compiles)).flat_map(|p| &p.route_graphics);
-    for &(event, k) in given {
+    for (event, k) in request.pages.iter().flat_map(|p| p.given_graphics()) {
         if let Some(key) = request.route_graphics.get(k) {
             if dressed.contains(&event) {
                 worn.insert(key.clone());
@@ -3583,8 +3581,8 @@ fn convert_with(
     // event with a blank slot is hiding it, and that needs no row—. See
     // `dressed_by_routes`.
     let mut dressing: BTreeMap<usize, Vec<Key>> = BTreeMap::new();
-    for page in request.pages.iter().filter(|p| p.compiles) {
-        for &(event, k) in &page.route_graphics {
+    for page in &request.pages {
+        for (event, k) in page.given_graphics() {
             let Some(key) = request.route_graphics.get(k) else {
                 continue;
             };

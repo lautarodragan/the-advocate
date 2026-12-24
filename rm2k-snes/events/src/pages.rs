@@ -10,7 +10,7 @@ use crate::fail::{Bad, Result, Step, Stop};
 use crate::game::{Command, Map, Page};
 use crate::losses::Origin;
 use crate::request::Carried;
-use crate::route;
+use crate::route::{self, Extra};
 use rm2k_rules::picture::Up;
 use rm2k_snes_bytecode::events::{CALL_LEVELS, OP_DONE, OP_ROUTE};
 
@@ -805,6 +805,13 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
                 (None, Some(seconds)) => Some((TIMER_SLOT.into(), AT_MOST.into(), seconds.into())),
                 (None, None) => None,
             };
+            let indices = ctx.indices;
+            let own_route = route::own(page, indices, |_, extras| own_graphic(ctx, extras));
+            own_route_losses(ctx, page, own_route.is_some());
+            let own_route = own_route.map(|own| answer::OwnRoute {
+                family: families[page_number],
+                ..own
+            });
             out.push(answer::Page {
                 event: number,
                 page: page_number,
@@ -822,10 +829,7 @@ pub fn map_pages(ctx: &mut Ctx, map: &Map, map_events: &MapEvents) -> Result<Vec
                 route_turns: code.as_deref().map(route_turns).unwrap_or_default(),
                 route_poses: code.as_deref().map(route_poses).unwrap_or_default(),
                 code: code.map(answer::Hex),
-                own_route: route::own(page, ctx.indices).map(|own| answer::OwnRoute {
-                    family: families[page_number],
-                    ..own
-                }),
+                own_route,
                 turns: turns(page),
                 pure: page.trigger == TRIGGER_PARALLEL && crate::commons::pure_page(&page.commands),
             });
@@ -1029,10 +1033,8 @@ fn call_depth(
 }
 
 /// What a map's page loses whatever its commands: the fields nothing
-/// compiles, and its own route, walked without some commands or not at
-/// all —see `route::own`—.
+/// compiles.
 fn page_losses(ctx: &mut Ctx, page: &Page) {
-    let walked = route::own(page, ctx.indices).is_some();
     let mut lose = |kind, text: &str| ctx.losses.lose(None, kind, text);
     if page.translucent && !page.character_name.is_empty() {
         lose(
@@ -1046,6 +1048,12 @@ fn page_losses(ctx: &mut Ctx, page: &Page) {
             "\"forbid overlap\" is not kept: it collides only with events on its layer",
         );
     }
+}
+
+/// What a page's own route loses, walked without some commands or not at
+/// all: see `route::own`.
+fn own_route_losses(ctx: &mut Ctx, page: &Page, walked: bool) {
+    let mut lose = |kind, text: &str| ctx.losses.lose(None, kind, text);
     let walks = (MOVE_RANDOM..=MOVE_AWAY).contains(&page.move_type)
         || (page.move_type == MOVE_CUSTOM && !page.route.is_empty());
     if !walks {
@@ -1073,6 +1081,24 @@ fn page_losses(ctx: &mut Ctx, page: &Page) {
             "the page's own route's steps of transparency are not done",
         );
     }
+}
+
+/// The index in the map's table of the graphic a page's own route asks for,
+/// or `None`, noted, if the table has no room for it.
+fn own_graphic(ctx: &mut Ctx, extras: &[Extra]) -> Option<usize> {
+    let [name, index] = extras else { return None };
+    let (name, index) = (name.text(), index.int() as i32);
+    let graphics = ctx.graphics.as_deref_mut()?;
+    let Some(k) = graphics.index_capped(name, index) else {
+        ctx.losses.lose(
+            None,
+            "route-graphic-not-changed",
+            format!("the own route's change to {name}[{index}] is dropped: the map's table of route graphics is full"),
+        );
+        return None;
+    };
+    graphics.on_events.insert((name.to_string(), index));
+    Some(k)
 }
 
 /// Where the routes a compiled page gives the map's events are in its code.
@@ -1205,7 +1231,7 @@ mod tests {
             character_pattern: 1,
             commands,
             route: Vec::new(),
-            route_switches: Vec::new(),
+            route_operands: Vec::new(),
             route_repeat: true,
             route_skippable: false,
             condition: Condition::default(),

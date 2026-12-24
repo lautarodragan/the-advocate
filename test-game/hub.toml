@@ -714,6 +714,11 @@ to = [841, 10, 9, 3]
 [[guide.map]]
 label = "Minefield"
 to = [850, 3, 2, 3]
+# Below the row of who changes graphic in a route of their own, and who stands
+# still with each. `tests/test_own_route_operands.py`.
+[[guide.map]]
+label = "Quick-change"
+to = [860, 10, 9, 1]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

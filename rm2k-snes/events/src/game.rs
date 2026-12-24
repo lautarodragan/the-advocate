@@ -13,6 +13,7 @@
 
 use crate::codes::*;
 use crate::fail::{Bad, Result};
+use crate::route::Extra;
 use ditto::dump::Dump;
 use ditto::schema;
 use rm2k_rules::event::starting_page;
@@ -93,9 +94,10 @@ pub struct Page {
     /// The page's own route: its commands' codes, whether it repeats and
     /// whether a blocked command is skipped.
     pub route: Vec<i32>,
-    /// The switch each 32 and 33 of `route` turns, in order: the only
-    /// operand of an own route that reaches the ROM —see `route::own`—.
-    pub route_switches: Vec<i32>,
+    /// What each command of `route` that drags an operand carries, in
+    /// order and as [`crate::route::decode`] gives a `MoveEvent`'s: a 32's
+    /// and a 33's switch, a 34's CharSet and index. See `route::own`.
+    pub route_operands: Vec<Vec<Extra>>,
     pub route_repeat: bool,
     pub route_skippable: bool,
     pub condition: Condition,
@@ -781,15 +783,20 @@ impl Game {
                                     .iter()
                                     .map(|m| m.command_id.to_i32())
                                     .collect(),
-                                route_switches: p
+                                route_operands: p
                                     .move_route
                                     .move_commands
                                     .iter()
-                                    .filter(|m| {
-                                        [ROUTE_SWITCH_ON, ROUTE_SWITCH_OFF]
-                                            .contains(&m.command_id.to_i32())
+                                    .filter_map(|m| match m.command_id.to_i32() {
+                                        ROUTE_SWITCH_ON | ROUTE_SWITCH_OFF => {
+                                            Some(vec![Extra::Int(m.parameter_a.into())])
+                                        }
+                                        ROUTE_CHANGE_GRAPHIC => Some(vec![
+                                            Extra::Text(m.parameter_string.clone()),
+                                            Extra::Int(m.parameter_a.into()),
+                                        ]),
+                                        _ => None,
                                     })
-                                    .map(|m| m.parameter_a)
                                     .collect(),
                                 route_repeat: p.move_route.repeat,
                                 route_skippable: p.move_route.skippable,

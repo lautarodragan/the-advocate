@@ -1,0 +1,23 @@
+{"chipset_id": 1, "width": 20, "height": 15, "events": [
+  {"id": 1, "name": "Quick-change", "x": 5, "y": 6, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [
+      {"command_id": "change_graphic", "parameter_string": "People2", "parameter_a": 1}, {"command_id": "wait"}, {"command_id": "wait"},
+      {"command_id": "change_graphic", "parameter_string": "Nobody", "parameter_a": 0}, {"command_id": "wait"}, {"command_id": "wait"},
+      {"command_id": "change_graphic", "parameter_string": "People1", "parameter_a": 2}, {"command_id": "wait"}, {"command_id": "wait"}], "repeat": true, "skippable": true}}
+  ]},
+  {"id": 2, "name": "Unseen", "x": 8, "y": 6, "pages": [
+    {"id": 1, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [
+      {"command_id": "wait"}, {"command_id": "wait"},
+      {"command_id": "change_graphic", "parameter_string": "People3", "parameter_a": 0},
+      {"command_id": "move_down"}], "repeat": false, "skippable": true}}
+  ]},
+  {"id": 3, "name": "First look", "x": 12, "y": 6, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "stationary"}
+  ]},
+  {"id": 4, "name": "Second look", "x": 14, "y": 6, "pages": [
+    {"id": 1, "character_name": "People2", "character_index": 1, "move_type": "stationary"}
+  ]},
+  {"id": 5, "name": "Dressed look", "x": 16, "y": 6, "pages": [
+    {"id": 1, "character_name": "People3", "character_index": 0, "move_type": "stationary"}
+  ]}
+]}
