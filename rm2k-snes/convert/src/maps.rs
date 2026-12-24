@@ -1860,6 +1860,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
                     }
                 }
             }
+            pictures::turns_from(&mut images, &f.turn_places, s.image.0 as i64);
             if s.image_narrow {
                 pictures::narrow(&mut images);
             }

@@ -1759,6 +1759,14 @@ impl Turns {
                 layout.sprites.count
             ));
         }
+        // A 32x32 object's rows of tiles are counted within a name table.
+        let wraps = |o: &&[i64; 3]| o[2] & 0x8000 == 0 && (base + o[2]).rem_euclid(256) >= 208;
+        if let Some(o) = image.objects.iter().find(wraps) {
+            return Err(format!(
+                "a picture's 32x32 object at tile {} wraps over its name table",
+                base + o[2]
+            ));
+        }
         let vram = u16::try_from(layout.sprites.base as usize + first * 16)
             .map_err(|_| format!("a picture's tile {first} past VRAM"))?;
         let blob = match self.blobs.iter().position(|b| *b == tiles) {

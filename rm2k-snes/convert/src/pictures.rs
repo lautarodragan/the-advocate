@@ -2138,6 +2138,10 @@ pub struct ForMap {
     /// colours chosen for those: what goes in where the map leaves no more.
     /// See [`ways`].
     pub fewer: Vec<ForMap>,
+    /// Where each of its images goes if they take turns, by the row of blocks
+    /// of a name table the pictures start at, which is Wally's to say: see
+    /// [`turns_from`]. Empty if they are in the bank.
+    pub turn_places: Vec<[i64; TABLE_ROWS]>,
 }
 
 impl ForMap {
@@ -3436,30 +3440,63 @@ fn cut_for_map(
     Ok(Some(all))
 }
 
-/// `sizes` things placed from 0 on, two that `clash` never overlapping, each
-/// at a multiple of `step`: where each one starts, and where the last ends.
-/// The longest first, each at the first place it fits.
-fn places(sizes: &[i64], step: i64, clash: &dyn Fn(usize, usize) -> bool) -> (Vec<i64>, i64) {
-    let mut order: Vec<usize> = (0..sizes.len()).collect();
-    order.sort_by_key(|&k| (std::cmp::Reverse(sizes[k]), k));
-    let mut at: Vec<Option<i64>> = vec![None; sizes.len()];
+/// The tiles of a name table of the objects, over which a 32x32 one wraps: its
+/// four rows of tiles are counted within the table its first is in.
+const NAME_TABLE: i64 = 256;
+
+/// Where the pictures' first tile can be in a name table: it is at a row of
+/// blocks.
+const TABLE_ROWS: usize = (NAME_TABLE / BLOCK_ROW) as usize;
+
+/// Something [`places`] places: its tiles, and how many rows of blocks they
+/// start with.
+struct Piled {
+    tiles: i64,
+    rows: i64,
+}
+
+/// `things` placed from tile `base` of the bank on, two that `clash` never
+/// overlapping, each at a row of the name grid where none of its blocks wraps
+/// over a name table: where each one starts from `base`, and where the last
+/// ends. The longest first, each at the first place it fits.
+fn places(things: &[Piled], base: i64, clash: &dyn Fn(usize, usize) -> bool) -> (Vec<i64>, i64) {
+    let mut order: Vec<usize> = (0..things.len()).collect();
+    order.sort_by_key(|&k| (std::cmp::Reverse(things[k].tiles), k));
+    let mut at: Vec<Option<i64>> = vec![None; things.len()];
     for &k in &order {
-        let mut taken: Vec<(i64, i64)> = (0..sizes.len())
+        let taken: Vec<(i64, i64)> = (0..things.len())
             .filter(|&o| o != k && clash(k, o))
-            .filter_map(|o| at[o].map(|a| (a, a + sizes[o])))
+            .filter_map(|o| at[o].map(|a| (a, a + things[o].tiles)))
             .collect();
-        taken.sort_unstable();
-        let mut here = 0;
-        for (from, to) in taken {
-            if from < here + sizes[k] {
-                here = here.max(-(-to).div_euclid(step) * step);
-            }
-        }
-        at[k] = Some(here);
+        let fits = |here: i64| {
+            taken
+                .iter()
+                .all(|&(from, to)| here + things[k].tiles <= from || to <= here)
+                && (0..things[k].rows).all(|row| {
+                    (base + here + row * BLOCK_ROW).rem_euclid(NAME_TABLE) <= NAME_TABLE - BLOCK_ROW
+                })
+        };
+        // A row of blocks past everything fits always.
+        at[k] = (0..).map(|n| n * GRID).find(|&here| fits(here));
     }
     let at: Vec<i64> = at.into_iter().map(Option::unwrap_or_default).collect();
-    let end = at.iter().zip(sizes).map(|(a, s)| a + s).max().unwrap_or(0);
-    (at, end)
+    let end = (at.iter().zip(things)).map(|(a, t)| a + t.tiles).max();
+    (at, end.unwrap_or(0))
+}
+
+/// `images`, placed for a bank whose pictures start in the first row of
+/// blocks of a name table, where [`places`] put them for tile `base`, which
+/// Wally gave them. See [`ForMap::turn_places`].
+pub fn turns_from(images: &mut [PictureImage], places: &[[i64; TABLE_ROWS]], base: i64) {
+    let row = (base / BLOCK_ROW) as usize % TABLE_ROWS;
+    for (image, at) in images.iter_mut().zip(places) {
+        if let Some(turn) = &mut image.turn {
+            for object in &mut image.objects {
+                object[2] += at[row] - at[0];
+            }
+            turn.at = at[row] as usize;
+        }
+    }
 }
 
 /// The map's pictures as [`in_turns`] answers them, `shown` with each one in
@@ -3539,6 +3576,8 @@ fn turns_of(
     struct Drawing {
         cells: Vec<(usize, Vec<u8>)>,
         tiles: i64,
+        /// Its rows of blocks.
+        rows: i64,
         /// The pictures that show it: one file under two numbers is there once.
         whose: Vec<usize>,
     }
@@ -3560,20 +3599,37 @@ fn turns_of(
             None => drawings.push(Drawing {
                 cells,
                 tiles,
+                rows: (bank.blocks.len() as i64 * OBJ_SIDE).div_euclid(GRID)
+                    + i64::from(!bank.blocks.len().is_multiple_of(4)),
                 whose: vec![k],
             }),
         }
     }
-    let sizes: Vec<i64> = drawings.iter().map(|d| d.tiles).collect();
-    let (at, tiles) = places(&sizes, GRID, &|a, b| {
-        drawings[a].whose.iter().any(|&x| {
-            let other = &drawings[b].whose;
-            other.iter().any(|&y| clash(&shown[x], &shown[y]))
+    let things: Vec<Piled> = drawings
+        .iter()
+        .map(|d| Piled {
+            tiles: d.tiles,
+            rows: d.rows,
+        })
+        .collect();
+    let by_row: [(Vec<i64>, i64); TABLE_ROWS] = std::array::from_fn(|row| {
+        places(&things, row as i64 * BLOCK_ROW, &|a, b| {
+            drawings[a].whose.iter().any(|&x| {
+                let other = &drawings[b].whose;
+                other.iter().any(|&y| clash(&shown[x], &shown[y]))
+            })
         })
     });
+    let at = &by_row[0].0;
+    // What the bank reserves is what the worst of them takes.
+    let tiles = by_row.iter().map(|(_, end)| *end).max().unwrap_or(0);
+    let of = |k: usize| drawings.iter().position(|d| d.whose.contains(&k));
+    let turn_places = (0..shown.len())
+        .map(|k| std::array::from_fn(|row| of(k).map_or(0, |d| by_row[row].0[d])))
+        .collect();
     let mut images = Vec::new();
     for (k, s) in shown.iter().enumerate() {
-        let of = drawings.iter().position(|d| d.whose.contains(&k));
+        let of = of(k);
         let from = of.map_or(0, |d| at[d]);
         images.push(PictureImage {
             half: [s.info.half.0, s.info.half.1],
@@ -3616,6 +3672,7 @@ fn turns_of(
         images,
         lend: None,
         fewer: Vec::new(),
+        turn_places,
     }
 }
 
@@ -3706,6 +3763,7 @@ fn lay_out(
         images,
         lend,
         fewer: Vec::new(),
+        turn_places: Vec::new(),
     }
 }
 
@@ -3792,6 +3850,30 @@ mod tests {
         let alone = alone_over_the_map(&map);
         let names: BTreeSet<&str> = alone.keys().map(|(_, n)| n.as_str()).collect();
         assert_eq!(names, BTreeSet::from(["old", "candle", "first", "second"]));
+    }
+
+    /// Pictures that take turns: two that clash are apart, two that do not are
+    /// one over the other, and no row of blocks starts where a 32x32 object
+    /// would wrap over its name table, wherever the pictures start.
+    #[test]
+    fn turns_never_put_a_block_over_the_end_of_a_name_table() {
+        // Ib's portraits: a row of blocks and twelve cells.
+        let portrait = || Piled { tiles: 76, rows: 1 };
+        let things: Vec<Piled> = (0..4).map(|_| portrait()).collect();
+        let clash = |a: usize, b: usize| a < 3 && b < 3;
+        for base in [0, 64, 128, 192, 256] {
+            let (at, end) = places(&things, base, &clash);
+            assert_eq!(at[3], 0, "it clashes with none");
+            for a in 0..3 {
+                assert!((base + at[a]) % 256 <= 192, "{base}: {at:?}");
+                for b in 0..a {
+                    assert!((at[a] - at[b]).abs() >= 76, "{base}: {at:?}");
+                }
+            }
+            assert_eq!(end, at.iter().max().unwrap() + 76);
+        }
+        // From 128, the second one at 80 would be at 208.
+        assert_eq!(places(&things, 128, &clash).0, [0, 128, 208, 0]);
     }
 
     /// The lines of a hole in the black, on the console's screen: 24 columns
