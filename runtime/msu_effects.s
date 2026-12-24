@@ -34,7 +34,8 @@
 ; package has its version of each sound effect —the rate depends on how heavy
 ; the package is, see
 ; rm2k-snes/rm2k-snes-audio/src/msu.rs—, and one that is already in ARAM in
-; the version the package wants is not uploaded again: see kept_effects.s. Each sound's pitch comes from `se_msu_pitches`, which the
+; the version the package wants is not uploaded again: see kept_effects.s.
+; Each sound's pitch comes from `se_msu_pitches`, which the
 ; converter builds per package, and not from `sound_table`. With another
 ; `.msu`, or without one, everything comes from ROM as always.
 ;

@@ -60,16 +60,13 @@ def _taken(sess):
     taken = []
     for k in range(first + n):
         where = _word(sess, "FAR_ARAM_OF", k)
-        kept = _word(sess, "SE_KEPT", k - first) if k >= first else 0
-        assert not (where and kept), (
-            "effect place %d is there and kept at once" % (k - first))
         if k >= first:
             length = _word(sess, "SE_LENGTH", k - first)
         else:
             at = table + 7 * k + 3
             length = rom[at] | rom[at + 1] << 8
-        if where or kept:
-            taken.append((where or kept, (where or kept) + length, k))
+        if where:
+            taken.append((where, where + length, k))
     return sorted(taken)
 
 

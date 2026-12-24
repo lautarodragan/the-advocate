@@ -137,7 +137,6 @@ none:
 none_more:
     cpx #SE_PLACES
     bcc none
-    jsl f:kept_clear_l
     rts
 .endproc
 
@@ -1209,15 +1208,12 @@ none:
 ; starting it, with interrupts still on —each block holds them back, so
 ; the music's IRQ waits for one block and not for the whole sample—. It is
 ; the moment a waiting effect costs: a few frames with the music going on,
-; and only for the effects that play. See `upload_placed`. Keeps A, X, Y
-; and the widths.
+; and only for the effects that play. See `upload_placed`. Returns C at 1 if
+; the sample is in ARAM and is the package's: one that is only kept from
+; another —see kept_effects.s— is not to play. A8, clobbered; keeps X and Y.
 .proc effect_now_l
 .a8
 .i16
-    php
-    sep #$20
-.a8
-    pha
     phx
     phy
     lda f:sound_table, x        ; its sample
@@ -1230,13 +1226,27 @@ none:
     lda f:FAR_WANTS, x
     cmp #3
     bne ready
+    phx
     txa
     jsr upload_one
+    plx
+    lda #1                      ; as it left it in `FAR_WANTS`
 ready:
+    cmp #0
+    clc
+    beq no                      ; the package does not carry it
+    rep #$20
+.a16
+    txa
+    asl a
+    tax
+    lda f:FAR_ARAM_OF, x        ; or it did not fit, or never arrived
+    cmp #1                      ; C at 1 if it is not zero
+    sep #$20
+.a8
+no:
     ply
     plx
-    pla
-    plp
     rtl
 .endproc
 
@@ -1621,8 +1631,7 @@ lazy_set:
 .endif
     jsl se_msu_prepare          ; whether the effects are the `.msu`'s
     ; The effects that are there are kept, and the ones this package wants
-    ; are taken back below: see kept_effects.s.
-    jsl f:kept_aside_l
+    ; are its again below: see kept_effects.s.
     lda #0
     sta f:KEPT_FIT
     ldx #0
@@ -1686,7 +1695,7 @@ other_q:
     beq exit_q
     phx
     jsr record_effect           ; from the sound effect's number to its place
-    jsl f:kept_take_l           ; and if it is there already, there it is
+    jsl f:kept_take_l           ; and if another version is there, it goes
     ldy #1
     jsr mark_sample
     plx
@@ -1748,6 +1757,8 @@ forget:
     pla
     and #$00FF
     bne wants
+    cpx #(2 * SE_FIRST)
+    bcs wants                   ; an effect is kept: see kept_effects.s
     sta f:FAR_ARAM_OF, x        ; nobody wants it: out
     bra next
 wants:
@@ -1799,8 +1810,6 @@ next:
     inx
     cpx #SAMPLES_N
     bcc forget
-    jsl f:kept_intervals_l      ; and the effects kept, if nothing needs
-                                ; their room
     ; And the missing ones are placed, in order of priority: the extra song,
     ; the map's songs and its sound effects.
     lda f:PKG_EXTRA
@@ -2097,7 +2106,6 @@ no:
     tax
     lda #0
     sta f:FAR_ARAM_OF, x        ; the one that was there goes
-    sta f:SE_KEPT - 2 * SE_FIRST, x
     txa
     lsr a                       ; X was the entry times two
     sep #$20
@@ -2249,13 +2257,6 @@ ran:
     adc #2
     sta f:INT_N
     rts
-.endproc
-
-.proc sorted_interval_l
-.a16
-.i16
-    jsr sorted_interval
-    rtl
 .endproc
 
 ; Before starting song A: if it is missing any sample, the music is silenced,
