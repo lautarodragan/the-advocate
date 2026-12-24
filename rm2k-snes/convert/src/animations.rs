@@ -177,6 +177,11 @@ impl Animations {
 /// console's.
 pub const ROWS_A_FRAME: usize = 2;
 
+/// The rows of blocks a map needs so that one smooth drawing takes the place
+/// of another whole: the new one's go up while the old one is on the screen,
+/// and at most one of them may go over it, the last.
+pub const SMOOTH_ROWS: usize = 2 * ROWS_A_FRAME - 1;
+
 /// The room an animation is drawn for on a map whose room is `room`, when
 /// it has to be **smooth**: no more rows than go up in a frame, so that no
 /// drawing shows late. The map's own room is what a *whole* animation gets:

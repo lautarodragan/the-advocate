@@ -562,6 +562,11 @@ ran:
     tax
     lda f:PKG_A
     sta f:FAR_ARAM_OF, x
+    cpx #(2 * SE_FIRST)
+    bcc not_effect
+    lda f:PKG_LENGTH            ; which version of it: see kept_effects.s
+    sta f:SE_LENGTH - 2 * SE_FIRST, x
+not_effect:
     sep #$20
 .a8
     rts
@@ -1203,15 +1208,12 @@ none:
 ; starting it, with interrupts still on —each block holds them back, so
 ; the music's IRQ waits for one block and not for the whole sample—. It is
 ; the moment a waiting effect costs: a few frames with the music going on,
-; and only for the effects that play. See `upload_placed`. Keeps A, X, Y
-; and the widths.
+; and only for the effects that play. See `upload_placed`. Returns C at 1 if
+; the sample is in ARAM and is the package's: one that is only kept from
+; another —see kept_effects.s— is not to play. A8, clobbered; keeps X and Y.
 .proc effect_now_l
 .a8
 .i16
-    php
-    sep #$20
-.a8
-    pha
     phx
     phy
     lda f:sound_table, x        ; its sample
@@ -1224,13 +1226,27 @@ none:
     lda f:FAR_WANTS, x
     cmp #3
     bne ready
+    phx
     txa
     jsr upload_one
+    plx
+    lda #1                      ; as it left it in `FAR_WANTS`
 ready:
+    cmp #0
+    clc
+    beq no                      ; the package does not carry it
+    rep #$20
+.a16
+    txa
+    asl a
+    tax
+    lda f:FAR_ARAM_OF, x        ; or it did not fit, or never arrived
+    cmp #1                      ; C at 1 if it is not zero
+    sep #$20
+.a8
+no:
     ply
     plx
-    pla
-    plp
     rtl
 .endproc
 
@@ -1254,8 +1270,7 @@ none:
 .endproc
 
 ; Entry A, marked with 3, uploaded whole now, with its directory entry. If
-; `pump` had it half uploaded, it goes again from its start: the same
-; bytes to the same place.
+; `pump` had it half uploaded, it goes on from there.
 .proc upload_one
 .a8
 .i16
@@ -1265,10 +1280,29 @@ none:
     lda 2, s
     sta f:PKG_CUR
     jsr pump_load
-    jsl se_msu_upload
-    bcs complete
     lda #85
     sta f:PKG_CAP
+    lda 2, s
+    cmp 1, s
+    bne from_start
+    rep #$20
+.a16
+    lda f:PKG_OFS
+    tay
+    cmp #$FFFF
+    sep #$20
+.a8
+    beq from_start
+half:
+    jsl f:load_poll_if
+    jsl se_msu_chunk            ; the rest of a `.msu` effect, if it is one
+    bcc more
+    cmp #0                      ; 1 once it is whole
+    beq half
+    bra complete
+from_start:
+    jsl se_msu_upload
+    bcs complete
     ldy #0
 more:
     jsl f:load_poll_if          ; a load's song, in the fade's black ticks
@@ -1539,9 +1573,8 @@ ready:
     rts                         ; at reset, before the driver runs
 ready_apu:
     ; **The package that is already in ARAM, whole, uploads nothing**: a
-    ; teleport within the same map. Without MSU-1 the rest of this would
-    ; upload nothing either, only take its time; with the `.msu`'s sound
-    ; effects, `se_msu_prepare` forgets them all and they went up again.
+    ; teleport within the same map. The rest of this would upload nothing
+    ; either, only take its time.
     ; Not with an extra song, which has to go first, nor after a package
     ; left something out: see `PKG_WHOLE`.
     lda f:PKG_WHOLE
@@ -1596,8 +1629,11 @@ lazy_set:
 .ifdef MSU_VERSIONS
     jsr msv_prepare             ; before the sound effects: it may turn them off
 .endif
-    jsl se_msu_prepare          ; with the `.msu` sound effects, all are
-                                ; uploaded again: see msu_effects.s
+    jsl se_msu_prepare          ; whether the effects are the `.msu`'s
+    ; The effects that are there are kept, and the ones this package wants
+    ; are its again below: see kept_effects.s.
+    lda #0
+    sta f:KEPT_FIT
     ldx #0
 clear:
     lda #0
@@ -1659,6 +1695,7 @@ other_q:
     beq exit_q
     phx
     jsr record_effect           ; from the sound effect's number to its place
+    jsl f:kept_take_l           ; and if another version is there, it goes
     ldy #1
     jsr mark_sample
     plx
@@ -1680,6 +1717,7 @@ exit_q:
     bcs fits_q
     lda #2
     sta f:PKG_COMPACT
+    sta f:KEPT_FIT
 fits_q:
     ; And the exit songs, which are wanted anyway: if they were already there,
     ; they stay. With a separate song, not.
@@ -1719,6 +1757,8 @@ forget:
     pla
     and #$00FF
     bne wants
+    cpx #(2 * SE_FIRST)
+    bcs wants                   ; an effect is kept: see kept_effects.s
     sta f:FAR_ARAM_OF, x        ; nobody wants it: out
     bra next
 wants:
@@ -1746,10 +1786,21 @@ same_version:
     lsr a
     sep #$20
 .a8
+    cmp #SE_FIRST
+    bcs effect_there
     jsr sample_row
     rep #$20
 .a16
     lda f:sample_table + 3, x
+    bra measured
+effect_there:
+    rep #$20
+.a16
+    and #$00FF
+    asl a
+    tax
+    lda f:SE_LENGTH - 2 * SE_FIRST, x   ; as it went up: see kept_effects.s
+measured:
     sta f:PKG_LENGTH
     jsr sorted_interval
 next:
@@ -1832,9 +1883,23 @@ exit_other:
     inx
     bra exit_other
 exit_set:
+    lda f:PKG_PARTIAL
+    beq exits_in
+    jsl f:kept_go_l             ; not for what is kept: that goes first
+    bcc exits_in
+    pla
+    jmp marked
+exits_in:
     pla
     sta f:PKG_PARTIAL
 placed:
+    ; What did not fit may fit without the effects that are kept.
+    lda f:PKG_PARTIAL
+    beq kept_stays
+    jsl f:kept_go_l
+    bcc kept_stays
+    jmp marked
+kept_stays:
     ; **If something did not fit, everything is placed again from scratch**,
     ; except the samples of the song playing, and only then uploaded. The
     ; ones the package wants and were already there stay where they were,
