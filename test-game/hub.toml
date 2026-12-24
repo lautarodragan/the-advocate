@@ -735,7 +735,9 @@ cases = ["close-on-its-own", "colours", "coloured-names",
          "small-over-big", "small-over-big-768",
          "small-over-big-after", "number-changes-hands",
          "number-of-one-left-out", "big-picture-through-a-battle",
-         "big-pictures-after-a-jump", "message-over-a-picture",
+         "big-pictures-after-a-jump",
+         "box-over-a-big-picture-and-a-panorama",
+         "box-over-a-big-picture-and-a-veil", "message-over-a-picture",
          "pieces-over-a-picture", "face-over-a-big-picture-top",
          "face-over-a-big-picture-bottom"]
 
