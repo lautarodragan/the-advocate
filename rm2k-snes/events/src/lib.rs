@@ -722,6 +722,9 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
     let map_index = |m: i64| order.get(&m).copied();
     let sound = SoundSettings::default();
     let mut out = Vec::new();
+    // Each map's pictures, and how many are its own pages': what the other
+    // maps' show there is known once all are walked.
+    let mut shown: Vec<(Pictures, usize)> = Vec::new();
     for map in &maps {
         // Which pages compile, and to what, each on its own: with a text
         // block, songs and graphics of its own. Every page, whatever
@@ -871,20 +874,44 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
             compiled,
             pages,
             graphics: pairs(&graphics.pairs),
-            pictures: pictures.keys(),
-            zooms: pictures.zooms.clone(),
-            slides: pictures.slides.clone(),
-            rises: pictures.rises.clone(),
-            tinted: pictures.tinted.iter().map(|&n| n.into()).collect(),
-            translucent: pictures.translucent.iter().map(|&n| n.into()).collect(),
-            // Only on a map with copies, so the answer of the rest stays
-            // the one it was.
-            pictures_own: own.filter(|_| request.common_page_maps.contains(&map.id)),
+            pictures: Vec::new(),
+            zooms: Vec::new(),
+            slides: Vec::new(),
+            rises: Vec::new(),
+            tinted: Vec::new(),
+            translucent: Vec::new(),
+            pictures_own: None,
             // Which of them a route gives an event, the test pages' too:
             // the rest only the hero shows.
             graphics_on_events: pairs(&on_events),
             routes_landed: landings.routes(&map),
         });
+        let own = own.unwrap_or(pictures.table.len());
+        shown.push((pictures, own));
+    }
+    // And with what the pages that jump to each map show there, after its
+    // own: a map with no room for theirs keeps its own. Not on a map with
+    // copies: the caller's second way is one, and a map that kept its own
+    // alone for a visitor's picture would lose its menus. See
+    // [`registry::Pictures::land`].
+    for (k, answer) in out.iter_mut().enumerate() {
+        let (mut pictures, own) = shown[k].clone();
+        let copies = request.common_page_maps.contains(&answer.id);
+        for (other, _) in shown.iter().filter(|_| !copies) {
+            if let Some(theirs) = other.landed.get(&answer.id) {
+                pictures.gather_all(theirs);
+            }
+        }
+        // Only on a map with copies or with theirs, so the answer of the
+        // rest stays the one it was.
+        let more = pictures.table.len() > shown[k].0.table.len();
+        answer.pictures_own = (more || copies).then_some(own);
+        answer.pictures = pictures.keys();
+        answer.tinted = pictures.tinted.iter().map(|&n| n.into()).collect();
+        answer.translucent = pictures.translucent.iter().map(|&n| n.into()).collect();
+        answer.zooms = pictures.zooms;
+        answer.slides = pictures.slides;
+        answer.rises = pictures.rises;
     }
     // And the pictures the common events that run anywhere can show,
     // gathered the same way, as a real body is compiled —without a map—,
@@ -1132,6 +1159,24 @@ fn compile_pass(
     }
     let switches_anywhere = commons::turned_on_anywhere(game, &parallel_switches);
 
+    // Every map's pictures, for the pages that jump to one: see
+    // [`registry::Pictures::land`].
+    let elsewhere: Rc<BTreeMap<i32, Pictures>> = Rc::new(
+        request
+            .pictures
+            .iter()
+            .map(|(&id, pictures)| {
+                let in_bodies = plan.whole_pictures.clone();
+                (
+                    id,
+                    Pictures {
+                        in_bodies,
+                        ..pictures.clone()
+                    },
+                )
+            })
+            .collect(),
+    );
     let mut maps_out = Vec::new();
     let mut cases_out: Vec<Option<answer::Hex>> = vec![None; request.cases.len()];
     for (k, map) in maps.into_iter().enumerate() {
@@ -1159,8 +1204,9 @@ fn compile_pass(
             },
             None => landings.graphics(map.id),
         };
-        let mut pictures = request.pictures.get(&map.id).cloned().unwrap_or_default();
+        let mut pictures = elsewhere.get(&map.id).cloned().unwrap_or_default();
         pictures.in_bodies = plan.whole_pictures.clone();
+        pictures.elsewhere = elsewhere.clone();
         songs.current = Some(Package::Map(k));
         let pages = {
             let mut ctx = Ctx {

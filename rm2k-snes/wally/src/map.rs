@@ -1962,7 +1962,7 @@ fn convert_still(game: &Game, request: &MapRequest) -> Result<(Game, Whole)> {
 }
 
 /// What the note of the copies' pictures says, to find it.
-const THEIRS: &str = "the common events' pictures";
+pub const THEIRS: &str = "the pictures of its common events and of the pages that jump to it,";
 /// And that of the still ones that found no room as objects.
 const STILLS_LEFT: &str = "aren't drawn as they come and go";
 
@@ -2329,7 +2329,7 @@ fn convert_as_they_fit(game: &Game, request: &MapRequest) -> Result<Whole> {
             "pictures-not-drawn",
             vec![],
             format!(
-                "  map {}: WARNING, {THEIRS} {} aren't drawn here: the map has no room \
+                "  map {}: WARNING, {THEIRS} {}, aren't drawn here: the map has no room \
              for them besides its own",
                 request.map,
                 quoted(&theirs.join(", "))

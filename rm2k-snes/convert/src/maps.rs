@@ -535,6 +535,8 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
     // The map's own come first, and then those only the copies of the
     // common events show, if the map carries them: the scan says how many
     // are its own. See [`crate::common_pages`].
+    // And the ones of the pages that jump to the map, which it shows too: see
+    // `Pictures::land` in the event compiler.
     let mut own_keys: Option<Vec<pictures::Key>> = scanned
         .pictures_own
         .filter(|&n| n < keys.len())
@@ -696,25 +698,6 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         &game.cropped,
         bands.as_ref(),
     )?;
-    // And its place titles alone, when it has some beside other pictures:
-    // what goes in if all of them do not fit. See `picture_title` in Wally.
-    let pictures_title = match (&pictures, &own_keys) {
-        (Some(all), None) => pictures::bands_alone(
-            &game.game_dir,
-            &keys,
-            tinted,
-            translucent,
-            &whose,
-            &game.cropped,
-            bands.as_ref(),
-            all,
-        )?,
-        _ => None,
-    };
-    let pictures_lend = match &pictures {
-        Some(all) if all.images.iter().all(|i| i.band.is_some()) => Some(all.clone()),
-        _ => pictures_title.clone(),
-    };
     let cut = |keys: &Vec<pictures::Key>| {
         pictures::for_map(
             &game.game_dir,
@@ -726,7 +709,36 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             bands.as_ref(),
         )
     };
-    let pictures_own = own_keys.as_ref().map(cut).transpose()?;
+    // If those are big, or missing, there is nothing to choose.
+    let pictures_own = (own_keys.as_ref())
+        .filter(|_| pictures.is_some())
+        .map(cut)
+        .transpose()?;
+    // And its place titles alone, when it has some beside other pictures:
+    // what goes in if all of them do not fit. See `picture_title` in Wally.
+    // The map's own ones, if the common events' or an arriving page's go with
+    // them: those go in only if they all do.
+    let (alone, alone_keys) = match (&pictures_own, &own_keys) {
+        (Some(own), Some(keys)) => (own, keys),
+        _ => (&pictures, &keys),
+    };
+    let pictures_title = match alone {
+        Some(all) => pictures::bands_alone(
+            &game.game_dir,
+            alone_keys,
+            tinted,
+            translucent,
+            &whose,
+            &game.cropped,
+            bands.as_ref(),
+            all,
+        )?,
+        _ => None,
+    };
+    let pictures_lend = match alone {
+        Some(all) if all.images.iter().all(|i| i.band.is_some()) => Some(all.clone()),
+        _ => pictures_title.clone(),
+    };
     let pictures_tries: Vec<Option<ForMap>> = tries.iter().map(cut).collect::<Result<_>>()?;
     let singles = c
         .maps_per_character
@@ -1947,7 +1959,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
                 .filter(|n| !titles.contains(n))
                 .collect();
             losses.retain(|(kind, text, _)| {
-                kind != "pictures-not-drawn" || text.contains("the common events' pictures")
+                kind != "pictures-not-drawn" || text.contains(wally::map::THEIRS)
             });
             if !rest.is_empty() {
                 let line = format!(
@@ -1986,7 +1998,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         );
         if lost.is_subset(&rescued) {
             losses.retain(|(kind, text, _)| {
-                kind != "pictures-not-drawn" || text.contains("the common events' pictures")
+                kind != "pictures-not-drawn" || text.contains(wally::map::THEIRS)
             });
         }
         big_pictures.extend(p.big_over_black);

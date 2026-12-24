@@ -190,8 +190,8 @@ pub struct ScanMap {
     /// Left out when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub translucent: Vec<i64>,
-    /// How many of `pictures` are its own, before the copies': only on a
-    /// map with copies.
+    /// How many of `pictures` are its own, before the copies' and the ones
+    /// the pages that jump to it show there: only on a map with either.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pictures_own: Option<usize>,
     /// Which of `graphics` a route gives an event.
