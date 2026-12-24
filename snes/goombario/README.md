@@ -4,7 +4,8 @@ Goombario looks at a Super NES program assembled with `ca65` and linked with
 `ld65`, and points at the mistakes that assemble and link fine and are wrong:
 a branch on a flag a pull left, a routine entered with `jsl` that comes back
 with `rts`, a path that leaves something on the stack, an instruction run
-with a register width other than the one the source declares.
+with a register width other than the one the source declares, a near jump out
+of its segment.
 
     goombario game.sfc --only src/
     goombario game.sfc --dbg build/game.dbg --root .. --stats
@@ -147,6 +148,19 @@ A width the walk cannot decide —after an `xce`, a `plp` without its `php`,
 a call to a routine that comes back in different widths on different paths—
 is not a finding. `--stats` says how many it decided and how many it could
 not.
+
+### `near`: a near jump that leaves its segment
+
+`jsr`, `jmp`, the branches and `jmp`/`jsr (table, x)` keep the program bank.
+One that names a label in another bank assembles and links, and lands at the
+same address of its own bank. Which segments share a bank is said by the
+linker's configuration and not by the source, and a build that decides it
+from the sizes may put two together today and apart tomorrow. So the check
+is on the segment: a near jump whose target is not in the segment it is in
+is a finding, even when that target is in its bank.
+
+It looks at where the instruction goes, not at the label it names: a jump to
+the wrong bank that happens to land inside its own segment is not seen.
 
 ## The exceptions
 
