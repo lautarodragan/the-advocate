@@ -8,10 +8,12 @@
 //! it, `PlayMovie` is skipped as the compiler says, and the game needs no
 //! `ffmpeg`.
 //!
-//!     [movie]
-//!     width = 224     # whole tiles, and centred: a multiple of 16
-//!     height = 144    # a multiple of 8
-//!     fields = 2      # the console's fields a picture lasts: 2 is 30 a second
+//! ```toml
+//! [movie]
+//! width = 224     # whole tiles, and centred: a multiple of 16
+//! height = 144    # a multiple of 8
+//! fields = 2      # the console's fields a picture lasts: 2 is 30 a second
+//! ```
 //!
 //! What fits is `Layout::new`'s in `rm2k-snes-movies`, and a size that does
 //! not stops the build with what to change.
