@@ -1,6 +1,6 @@
 """Pictures that take turns in the same tiles of the sprite bank.
 
-**On the slides (map 850)** a projectionist shows three slides over a sign:
+**On the slides (map 890)** a projectionist shows three slides over a sign:
 the bank has no room for the three at once, and one at a time is what they
 are, so each goes up when it is shown —`picture_turns.s`— and the converter
 finds them apart from the commands: `together.rs` in rm2k-snes-convert. The
@@ -9,7 +9,7 @@ which takes its tiles, and a move brings it back after. A battle animation
 falls beside the first, which draws from the rows of blocks past the bank, and
 the menu loads the bank again at the end.
 
-**After a jump (map 851)** a page of the meadow's shows a picture of its own:
+**After a jump (map 891)** a page of the meadow's shows a picture of its own:
 it is the map's it is on, whose own picture is another. Until 2026-12-23 it
 was looked up in the table of the map the page left.
 """
@@ -19,7 +19,7 @@ from rm2k_snes_harness import golden, retro
 from arrival import arrived, at
 from play import open_the_pause_menu, tap
 
-SLIDES, SIDE_SHOW = 850, 851
+SLIDES, SIDE_SHOW = 890, 891
 AWAY = 0xFFFF
 
 # The projectionist's ticks: a slide comes in 24, stays 36 —the first, with the

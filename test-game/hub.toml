@@ -714,10 +714,10 @@ to = [841, 10, 9, 3]
 # `tests/test_picture_turns.py`.
 [[guide.map]]
 label = "Slides"
-to = [850, 10, 10, 3]
+to = [890, 10, 10, 3]
 [[guide.map]]
 label = "Side show"
-to = [851, 10, 10, 3]
+to = [891, 10, 10, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

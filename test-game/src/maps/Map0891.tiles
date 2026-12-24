@@ -1,7 +1,7 @@
-# The slides' two tile layers. The map is `Map0850.json`: the clearing's
-# field, with a viewer and a projectionist who shows three slides of some
-# 150 tiles each, more than the sprite bank has for all of them, one after
-# another. `tests/test_picture_turns.py` says what is tested.
+# The side show's two tile layers. The map is `Map0891.json`: the clearing's
+# field, whose own page has one picture, and a page of the meadow's that
+# jumps there shows another. `tests/test_picture_turns.py` says what is
+# tested.
 
 # 20x15, 300 tiles per layer
 # The two tile layers, in reading order: one id per tile, 20 per line.
