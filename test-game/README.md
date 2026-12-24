@@ -339,6 +339,8 @@ pest again, and an understudy whose song fills the ARAM beside it.
 And the minefield, map 850: a lane per event that the hero walks onto and
 that fires below him, a spider that goes to and fro, and a kite that flies
 onto him.
+And the infirmary, map 870: ten patients who take every sprite palette, and a
+healer who counts a heart in the corner down.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -909,6 +911,11 @@ graphics a route changes to— on the yard:
                         Snapshot, whose set only an item that is given asks
                         for; the Tag, two common events with one set; and
                         the Locket, whose item nobody gives, with none
+    test_hud.py         a health in the corner, which `[graphics] hud` puts
+                        before the characters' colours: on the infirmary,
+                        whose patients take every sprite palette, each heart
+                        goes up alone when it is shown, and is back after
+                        the menu
     test_big_pictures.py the big ones, on BG1 in mode 1, ours drawn by a
                         script: a noisy landscape zoomed to nothing in mode
                         7, with and without a song fading, one taller than

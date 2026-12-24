@@ -714,6 +714,11 @@ to = [841, 10, 9, 3]
 [[guide.map]]
 label = "Minefield"
 to = [850, 3, 2, 3]
+# Facing the healer, who takes the pulse: the heart in the corner is it.
+# `tests/test_hud.py`.
+[[guide.map]]
+label = "Infirmary"
+to = [870, 9, 9, 2]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there

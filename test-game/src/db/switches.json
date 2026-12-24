@@ -73,5 +73,6 @@
   {"id": 3202, "name": "Plaque was read"},
   {"id": 3203, "name": "Slide is off"},
   {"id": 3204, "name": "Kite is let go"},
-  {"id": 3205, "name": "Kite is down"}
+  {"id": 3205, "name": "Kite is down"},
+  {"id": 3300, "name": "Pulse is taken"}
 ]
