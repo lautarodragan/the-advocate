@@ -11,6 +11,7 @@ use rm2k_render::Picture;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use wally::events::{collect_npcs, Event, Page};
 use wally::sprites::character::{Key, Sheets};
+use wally::sprites::extras::TimerLook;
 use wally::sprites::npc::map_poses;
 use wally::sprites::split::{drawable_npcs, Ask};
 
@@ -109,7 +110,7 @@ fn a_character_is_lent_the_palette_it_is_drawn_nearest_with() {
         cap: 3,
         route_graphics: &[],
         hero_graphics: &Default::default(),
-        timer_colors: &[],
+        timer_looks: &[],
         only_here: &only_here,
         poses: &poses,
         weights: &Default::default(),
@@ -186,7 +187,7 @@ fn every_event_is_drawn_when_the_palettes_fall_short() {
         &BTreeSet::new(),
     );
     let only_here: HashSet<Key> = Default::default();
-    let timer = [[0, 0, 0], [248, 0, 0]];
+    let timer: [TimerLook; 1] = [[[0, 0, 0], [31, 0, 0]].map(|c| (c, c)).into()];
     let ask = Ask {
         sheets: &sheets,
         leaders: &leaders,
@@ -194,7 +195,7 @@ fn every_event_is_drawn_when_the_palettes_fall_short() {
         cap: 3,
         route_graphics: &[],
         hero_graphics: &Default::default(),
-        timer_colors: &timer,
+        timer_looks: &timer,
         only_here: &only_here,
         poses: &poses,
         weights: &Default::default(),
@@ -269,7 +270,7 @@ fn split_of(
         cap,
         route_graphics: &[],
         hero_graphics: &Default::default(),
-        timer_colors: &[],
+        timer_looks: &[],
         only_here: &only_here,
         poses: &poses,
         weights: &Default::default(),
