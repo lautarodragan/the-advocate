@@ -650,6 +650,7 @@ pub struct Msu {
     pub inc: String,
     pub backdrops: usize,
     pub effects: usize,
+    pub movies: usize,
 }
 
 /// The `.msu`, with the backdrops first —`backdrops` are the `(tiles,
@@ -671,10 +672,16 @@ pub struct Msu {
 /// order —one seek per package, as the sound effects—, and the ROM gets
 /// where each package's start and, per package, which version of each entry
 /// it uploads and where it is in its entry. See [`crate::versions`].
+///
+/// And last the movies, an entry each: `movies` are, of each, what the ROM
+/// has to know of it —its row of `movie_table`, behind the four bytes of
+/// where its entry starts, which are from here— and its stream, both made by
+/// `rm2k-snes-movies`, which says what they are.
 pub fn msu(
     backdrops: &[(Vec<u8>, Vec<u8>)],
     quality: &Effects,
     versions: Option<&Versions>,
+    movies: &[(&[u8], &[u8])],
     magic: &[u8; 4],
 ) -> Result<Msu> {
     let mut entries: Vec<&[u8]> = backdrops
@@ -707,8 +714,20 @@ pub fn msu(
             entries.push(data.as_slice());
         }
     }
+    let first_movie = entries.len();
+    entries.extend(movies.iter().map(|(_, stream)| *stream));
     let (blob, offset) = msu_data::build(&entries, backdrops.len(), magic)?;
     let signature = blob[..msu_data::SIGNATURE_SIZE].to_vec();
+    let mut movie_table = Vec::new();
+    let mut movie_row = 0;
+    for (k, (record, _)) in movies.iter().enumerate() {
+        movie_table.extend_from_slice(&(offset[first_movie + k] as u32).to_le_bytes());
+        movie_table.extend_from_slice(record);
+        movie_row = 4 + record.len();
+    }
+    if movie_table.len() != movies.len() * movie_row {
+        return Err(Bad::new("the movies' rows are not all of one size"));
+    }
 
     // Per package, one row per sound effect of its list —in the order the
     // ROM walks it—: where it is in the `.msu` and how long it is. They
@@ -824,6 +843,11 @@ pub fn msu(
         tables.push(("msv_pkg", or_two(&msv_pkg)));
         tables.push(("msv_list", or_two(&msv_list)));
     }
+    // Only in a cartridge that plays a movie: `MOVIES` is what leaves the
+    // whole player out of the others.
+    if !movies.is_empty() {
+        tables.push(("movie_table", movie_table));
+    }
     let blocks: Vec<String> = tables
         .iter()
         .map(|(label, data)| block(label, data))
@@ -842,6 +866,10 @@ pub fn msu(
          MSU_BACKDROPS_START = ${:X}\n\
          MSU_BACKDROP_SPAN = ${:X}\n\
          MSU_COLORS_AT = ${:X}\n\
+         ; The movies the cartridge plays, the rows of `movie_table`, and\n\
+         ; the bytes of a row: see `movie.s`.\n\
+         MOVIES = {}\n\
+         MOVIE_ROW = {}\n\
          .segment \"RODATA\"\n{}\n",
         backdrops.len(),
         effects,
@@ -849,6 +877,8 @@ pub fn msu(
         msu_data::BACKDROPS_START,
         msu_data::BACKDROP_SPAN,
         msu_data::COLORS_AT,
+        movies.len(),
+        movie_row,
         blocks.join("\n")
     );
     Ok(Msu {
@@ -856,6 +886,7 @@ pub fn msu(
         inc,
         backdrops: backdrops.len(),
         effects,
+        movies: movies.len(),
     })
 }
 

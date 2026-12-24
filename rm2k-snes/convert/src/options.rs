@@ -116,6 +116,16 @@ fn command() -> clap::Command {
             ),
     )
     .arg(
+        Arg::new("text_inks")
+            .long("text-inks")
+            .value_name("N")
+            .value_parser(value_parser!(u8).range(1..=crate::game::MOST_INKS as i64))
+            .help(
+                "how many colours a message box may type as they are, each for one of the \
+         window's own: `[text] inks`, for one cartridge",
+            ),
+    )
+    .arg(
         Arg::new("debug_screen")
             .long("debug-screen")
             .action(ArgAction::SetTrue)
@@ -262,6 +272,7 @@ pub struct Options {
     pub msu_everything: bool,
     pub msu_versions: bool,
     pub layer_under_coloured_text: bool,
+    pub text_inks: Option<u8>,
     pub debug_screen: bool,
     pub phasing: bool,
     pub select_is_shift: bool,
@@ -353,6 +364,7 @@ pub fn parse(argv: Vec<String>) -> Result<Options> {
         msu_everything: matches.get_flag("msu_everything"),
         msu_versions: matches.get_flag("msu_versions"),
         layer_under_coloured_text: matches.get_flag("layer_under_coloured_text"),
+        text_inks: matches.get_one::<u8>("text_inks").copied(),
         debug_screen: matches.get_flag("debug_screen"),
         phasing: matches.get_flag("phasing"),
         select_is_shift: matches.get_flag("select_is_shift"),

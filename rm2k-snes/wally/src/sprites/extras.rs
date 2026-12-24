@@ -480,6 +480,9 @@ pub fn sand_grains(
 pub struct Image {
     pub tiles: usize,
     pub cells: Vec<(usize, [[u8; 8]; 8])>,
+    /// Whether the tiles are only reserved, for pictures that are uploaded
+    /// there when they are shown: never narrow, since they go up in a row.
+    pub in_turns: bool,
 }
 
 /// What lets a map's pictures lend a character's palette —a request's
@@ -601,6 +604,7 @@ pub fn lend_pictures(
             image: Image {
                 tiles: image.tiles,
                 cells,
+                in_turns: image.in_turns,
             },
         });
     }
@@ -645,7 +649,7 @@ pub fn picture_of_image(
         }
         return Some((BLOCK_ROW, shared, false));
     }
-    if previous_base == 0 && image.tiles <= NARROW_TILES {
+    if previous_base == 0 && image.tiles <= NARROW_TILES && !image.in_turns {
         if let Some(base) = beside_blocks(tiles.len() / 32, NARROW_COLUMNS) {
             // `beside_blocks` says the columns are free, not that the bank
             // reaches the last of their rows: it ends with its last block.
@@ -794,14 +798,20 @@ pub fn tile_looks(tiles: &mut Vec<u8>, looks: &[[Vec<u8>; 4]], spare: &[usize]) 
 }
 
 /// The battle animation's box at the end of the bank: its tiles, left
-/// blank —the console uploads each frame—, and a whole palette, the first
-/// free one under the `top` the pictures took. `None` without a palette.
+/// blank —the console uploads each frame—, and a palette, with how many of
+/// its entries are the animations', its last ones. A whole one, the first
+/// free under the `top` the pictures took; or, with none free, **one no
+/// character is drawn with** —those from `own_from` on, which the timer's
+/// digits, the drops or the grains opened—, the one with most entries
+/// left: what is in it stays, and the console writes the animation's
+/// colours over the rest. `None` without a palette.
 pub fn map_animation(
     tiles: &mut Vec<u8>,
     palettes: &[Vec<Color>],
     top: usize,
     high: bool,
-) -> Option<(usize, usize)> {
+    own_from: usize,
+) -> Option<(usize, usize, usize)> {
     // On a map whose characters went to 4 to 7 —`deal_high`—, the first of
     // 0 to 3 nobody took.
     let low = high
@@ -810,18 +820,64 @@ pub fn map_animation(
                 .find(|&n| palettes.get(n).is_some_and(Vec::is_empty))
         })
         .flatten();
-    let which = low.unwrap_or(palettes.len());
+    let mut which = low.unwrap_or(palettes.len());
+    let mut colors = OBJ_COLORS;
     if low.is_none() && which + top >= OBJ_PALETTES {
-        return None;
+        let left = |n: &usize| OBJ_COLORS.saturating_sub(palettes[*n].len());
+        // The first of the ones with most left.
+        which = (own_from..palettes.len().min(OBJ_PALETTES.saturating_sub(top)))
+            .rev()
+            .max_by_key(left)?;
+        colors = left(&which);
+        if colors == 0 {
+            return None;
+        }
     }
     let base = rounded_to_row(tiles.len() / 32);
     grow(tiles, base + ANIMATION_TILES);
-    Some((base, which))
+    Some((base, which, colors))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The box takes the first free palette, whole; with the eight taken,
+    /// what is left of the one no character is drawn with that has most
+    /// left; and nothing when there is none, or none with an entry.
+    #[test]
+    fn the_box_shares_a_palette_no_character_is_drawn_with() {
+        let full = vec![[1u8, 2, 3]; OBJ_COLORS];
+        let seven = vec![full.clone(); 7];
+        let mut tiles = Vec::new();
+        assert_eq!(
+            map_animation(&mut tiles, &seven, 0, false, 7),
+            Some((0, 7, OBJ_COLORS))
+        );
+        // The timer's digits opened the eighth, with two colours.
+        let mut eight = seven.clone();
+        eight.push(vec![[0, 0, 0], [31, 31, 31]]);
+        assert_eq!(
+            map_animation(&mut tiles, &eight, 0, false, 7),
+            Some((64, 7, OBJ_COLORS - 2))
+        );
+        // The eight are the characters'.
+        assert_eq!(map_animation(&mut tiles, &eight, 0, false, 8), None);
+        // The pictures took it from the top.
+        assert_eq!(map_animation(&mut tiles, &eight, 1, false, 7), None);
+        // It has no entry left.
+        let mut none_left = seven.clone();
+        none_left.push(full.clone());
+        assert_eq!(map_animation(&mut tiles, &none_left, 0, false, 7), None);
+        // Of two, the one with most left.
+        let mut two = vec![full.clone(); 6];
+        two.push(vec![[0, 0, 0]; 5]);
+        two.push(vec![[0, 0, 0]; 3]);
+        assert_eq!(
+            map_animation(&mut tiles, &two, 0, false, 6),
+            Some((128, 7, OBJ_COLORS - 3))
+        );
+    }
 
     /// Beside a last row of two blocks, eight columns are free: four
     /// squares in its top pair of rows and four in its bottom one.
@@ -1196,6 +1252,7 @@ mod tests {
         let nine = Image {
             tiles: 9,
             cells: (0..9).map(|n| (n, cell(n as u8 + 1))).collect(),
+            in_turns: false,
         };
         let p = palettes(4, 2);
         // Blocks 0 to 10: block 11's place, columns 12 to 15 of the third
@@ -1219,6 +1276,7 @@ mod tests {
         let sixteen = Image {
             tiles: 16,
             cells: (0..16).map(|n| (n, cell(n as u8 % 15 + 1))).collect(),
+            in_turns: false,
         };
         let mut tiles = vec![0; 32 * eleven];
         assert_eq!(
@@ -1247,6 +1305,16 @@ mod tests {
             picture_of_image(&with_a_block, &mut tiles, &p, 0, 1, false),
             Some((192, 1, false))
         );
+        // Nor the ones that take turns, which go up in a row.
+        let in_turns = Image {
+            in_turns: true,
+            ..nine.clone()
+        };
+        let mut tiles = vec![0; 32 * eleven];
+        assert_eq!(
+            picture_of_image(&in_turns, &mut tiles, &p, 0, 1, false),
+            Some((192, 1, false))
+        );
     }
 
     /// First, they go at the second row of blocks whatever the bank holds
@@ -1258,6 +1326,7 @@ mod tests {
         let nine = Image {
             tiles: 9,
             cells: (0..9).map(|n| (n, cell(n as u8 + 1))).collect(),
+            in_turns: false,
         };
         let p = palettes(4, 2);
         let mut tiles = vec![0; 32 * 320];
@@ -1372,6 +1441,7 @@ mod tests {
         let image = Image {
             tiles: 3,
             cells: vec![(0, cell(2)), (1, cell(1)), (2, cell(1))],
+            in_turns: false,
         };
         // Palette 0 is full, 1 is closed —flashed—, 2 has room for two.
         let mut p = vec![

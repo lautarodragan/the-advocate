@@ -51,10 +51,10 @@ pub struct Place {
     /// background, `#rrggbb`: the System keeps giving its frame, cursor,
     /// arrow and text colours.
     pub window_background: Option<String>,
-    /// The message window keeps an entry of its palette for the ink of a
-    /// box that types a text colour other than 0: the cartridge's messages
-    /// use one.
-    pub text_ink: bool,
+    /// How many entries of its palette the message window keeps for the inks
+    /// of a box that types text colours other than 0: none if the
+    /// cartridge's messages use no colour.
+    pub text_inks: usize,
 }
 
 impl Place {
@@ -62,7 +62,7 @@ impl Place {
     pub fn game(&self) -> Result<Game> {
         let mut game = Game::from_dump(&self.data, &self.game_dir)?;
         game.rtp_dir = self.rtp_dir.clone();
-        game.text_ink = self.text_ink;
+        game.text_inks = self.text_inks;
         if let Some(system) = &self.system {
             game.use_system(system);
         }

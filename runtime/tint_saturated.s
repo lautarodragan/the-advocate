@@ -23,7 +23,7 @@
 ; flash and the battle's scene.
 
 .pushseg
-.segment "FAR4"
+.segment "LOOSE_tint_saturated"
 
 ; `gray + near(d)` for `d` from -31 to 31, as bytes, with `SAT_BIAS` added
 ; so that none is negative: past 100 a channel goes from -31 to 62 before it

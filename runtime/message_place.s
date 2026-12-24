@@ -116,11 +116,75 @@ store:
 .if ::MESSAGE_FRAMES > 0
     jsl f:frame_place           ; in a frame, if one is up: window_system.s
 .endif
+.ifdef boxed_texts_on
+    jsl f:bare_boxed            ; or with it, over a panorama: see below
+.endif
     ply
     plx
     plp
     rtl
 .endproc
+
+.ifdef boxed_texts_on
+; From `msg_place`, with `MSG_PLACE` decided: a box without its background
+; whose letters would have the panorama behind, which is BG2 as they are and
+; is not there under them, takes the window's —taro's, 2026-12-24: better a
+; box than letters on black—. On which maps and at which positions, the
+; converter found: `text_over.rs` in Wally; the build's log says each box.
+;
+; **Not on a black screen**, where the black under the letters is the map's
+; too: the tint as it is now, and not where a fade is taking it. **Nor a
+; choice or a number**, with its question or alone: the window carries the
+; panorama beside their letters and no more. **Nor over a big picture**, which
+; is there instead of the map and has the window's tilemap elsewhere: the
+; note one reads on The Longing Ribbon's map 57 waits for its key with an
+; empty message without its background. A8; X is used.
+.pushseg
+.segment "LOOSE_message_place"
+.proc bare_boxed
+.a8
+.i16
+    lda f:MSG_PLACE
+    and #MSG_BARE
+    beq done
+    lda pick_active
+    bne done
+    ldx map_ofs
+    lda f:map_table + M_VRAM_WINDOW_MAP + 1, x
+    cmp f:MSG_SC
+    bne done
+    lda tint_r
+    ora tint_g
+    ora tint_b
+    beq done
+    rep #$20
+.a16
+    lda map_current
+    tax
+    sep #$20
+.a8
+    lda f:boxed_texts, x
+    pha
+    rep #$20
+.a16
+    lda f:MSG_PLACE
+    and #MSG_WHERE
+    tax
+    sep #$20
+.a8
+    pla
+    and f:position_bit, x
+    beq done
+    lda f:MSG_PLACE
+    and #<~MSG_BARE
+    sta f:MSG_PLACE
+done:
+    rtl
+position_bit:
+    .byte 1, 2, 4               ; `MSG_WHERE`: the top, the middle, the bottom
+.endproc
+.popseg
+.endif
 
 ; A box that opens on the tick the foreground's page closed the one before
 ; —`msg_held`, see low_ram.s— keeps the window up: `msg_open` back at 1, so
@@ -163,6 +227,8 @@ store:
     bne noted
     lda #1
     sta f:msg_open
+    lda #0
+    sta f:MSG_MAY_WAIT          ; it is up already: see `msg_not_up`
 .if ::MESSAGE_FACES > 0
     rep #$20
 .a16

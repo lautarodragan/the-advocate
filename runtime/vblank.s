@@ -182,22 +182,22 @@ no_flash:
 .a8
     bcc other_flash
 
-    ; And the battle animation's palette, if one just started. It is the same
-    ; thirty-two bytes as the picture's and for the same reason: its entry falls
-    ; above `SPRITE_CGRAM` and `upload_palettes` does not touch it.
+    ; And the battle animation's palette, if one just started, as the
+    ; picture's and for the same reason: its entry falls above `SPRITE_CGRAM`
+    ; and `upload_palettes` does not touch it. Only the entries that are the
+    ; animation's, the palette's last: where it shares the palette, the first
+    ; are the timer's digits', the drops' or the grains'.
     lda f:ANIMB_PAL
     beq no_anim_pal
     lda #0
     sta f:ANIMB_PAL
-    lda f:ANIMB_CGADD
+    lda f:ANIMP_CGADD           ; its entries alone: `anim_drawing_palette`
     sta CGADD
     rep #$20
 .a16
-    lda f:ANIMB_SHADOW
-    clc
-    adc #.loword(cgram_shadow)
+    lda f:ANIMP_SRC
     sta A1T0L
-    lda #32
+    lda f:ANIMP_BYTES
     sta DAS0L
     sep #$20
 .a8
@@ -426,6 +426,8 @@ no_finished:
 :                               ; that opens may miss them —`hdma_on`—
 .endif
     jsl f:hdma_on               ; if the vblank has room left for it
+    bcc on
+    jsl f:msg_not_up            ; it had none: the box waits for its window
     bra on
 no_window:
 .ifdef BAND_PICTURES
@@ -555,7 +557,8 @@ on:
 ; repository, and `tests/test_edge.py` of the test game. From the read of
 ; the line to the write there are some forty cycles, a quarter of a line;
 ; nothing interrupts in between but the NMI, on line 225, and the music's
-; IRQ, far from here. A8; keeps A, X and Y.
+; IRQ, far from here. A8; keeps A, X and Y. The carry clear if it was written,
+; set if it was late.
 HDMA_LATEST = 261 - 1
 .pushseg
 .segment "FAR3"
@@ -580,11 +583,12 @@ HDMA_LATEST = 261 - 1
 .a8
     pla
     sta f:HDMAEN
-    rtl
+    rtl                         ; the carry clear, from the last `cmp`
 late:
     sep #$20
 .a8
     pla
+    sec
     rtl
 .endproc
 .popseg

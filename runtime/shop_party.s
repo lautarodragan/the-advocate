@@ -1,4 +1,4 @@
-.segment "FAR3"
+.segment "LOOSE_shop_party"
 
 ; --- the party in the shop -----------------------------------------------------
 ;

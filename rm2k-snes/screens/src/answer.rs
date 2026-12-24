@@ -109,6 +109,8 @@ pub struct SystemWindow {
     /// The box's ink entry, 0 without one, and the twenty colours: see
     /// `message_window::inks`.
     pub ink: u8,
+    /// How many inks a box has, `ink` the first and the rest before it.
+    pub ink_entries: usize,
     pub inks: Vec<Ink>,
     pub gold: Gold,
     #[serde(with = "hex")]

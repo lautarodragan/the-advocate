@@ -41,35 +41,42 @@
 ;   bytecode cursor—, the caller saves it with `phy`, since it is the only one
 ;   that knows it is needed.
 ;
-; **Where new code goes.** There are five code banks, each 32 KB, and
-; `just space` says how much each has left:
+; **Where new code goes.** What runs every frame, in the vblank or in
+; `irq_music` goes in `CODE`. **Everything else goes in a segment of its own
+; whose name starts with `LOOSE_`**, `.segment "LOOSE_<the file>"`, if it is
+; entered only with `jsl` and its near calls stay inside it: the build looks
+; at how long it came out and puts it in the code bank with room, in each
+; cartridge the one that has it, and where none does the code takes the
+; whole of `$FF`. Nobody has to look at what each cartridge has left, and
+; the segment is declared nowhere else: see `rm2k-snes/cartridge/src/loose.rs`.
+; It is called with `jsl` and **without** `+ FAST`, like `FAR2`.
+;
+; There are five code banks, each 32 KB, and `just space` says how much each
+; has left. A segment that names one is for code that calls near what is
+; already in it:
 ;
 ; * `CODE`, bank 0, run from its fast mirror at `$80`: what runs every frame,
 ;   in the vblank or in `irq_music`, and whatever that calls with `jsr`. It
 ;   shares the bank with `TABLES`, so it is the hardest to make room in:
 ;   nothing goes here that can go elsewhere.
 ; * `FAR`, bank 1: entered with `jsl`, and only fast if the `jsl` carries
-;   `+ FAST`.
+;   `+ FAST`. No loose code goes here, for that.
 ; * `FAR2`, the low half of `$C0` —see `FAR2` in
 ;   rm2k-snes/cartridge/src/banks.rs—: entered with `jsl` and
 ;   **without** `+ FAST`, because `$C0` is already fast and adding it gives
-;   a wrong address. It is where new code goes by default: what is cold —a
-;   screen, a map load, the battle— goes here or in `FAR`, whichever has
-;   room. It opened on 2026-10-02, when bank 1 had 131 bytes left, with the
-;   battle and the audio package.
+;   a wrong address. It opened on 2026-10-02, when bank 1 had 131 bytes left,
+;   with the battle and the audio package.
 ; * `FAR3`, the low half of `$C1` —`FAR3` in banks.rs—: the same as `FAR2`,
 ;   `jsl` without `+ FAST`. It opened on 2026-10-15, when the shop's party
 ;   and the actors' renames overflowed bank 1 in ABL's MSU test cartridge
 ;   and `FAR2` had a few hundred bytes left in Sunset over Imdahl, which
-;   fills it with its painted maps.
+;   filled it with its painted maps.
 ; * `FAR4`, the low half of `$FF` —`FAR4` in banks.rs—: the same again. It
 ;   opened on 2026-11-20 for the font's composers —`compose_char_far`,
 ;   `tl_paint_scr`, `tl_paint_slot`: unrolled, a routine per writer, see
 ;   font_ink.s—, when bank 1 had 117 bytes left in Vampires Dawn, `FAR2` 70
-;   in Desert Nightmare and `FAR3` 90 in Zounds. **New cold code goes in
-;   the bank with most room in the fullest cartridge**, not here by default
-;   —until 2026-12-23 this said here first, and it filled up—: look at every
-;   cartridge of the test game and every port, not at the one being built.
+;   in Desert Nightmare and `FAR3` 90 in Zounds. It is the whole bank in a
+;   cartridge whose code does not fit in the halves.
 ;
 ; **A subsystem goes whole in one bank**: inside, its routines call each
 ; other with `jsr`, which does not change the program bank. Across banks it
@@ -88,8 +95,11 @@
 ; reads the `.dbg` and flags every absolute `jsr`/`jmp`, jump table and
 ; absolute data access that lands somewhere other than the symbol it names.
 ; It assumes the data bank per file —its `DATA_BANK`—, so code that
-; runs with another one is listed there. A `jsl` to `FAR2`, `FAR3` or `FAR4`
-; with `+ FAST` does not need it: `ld65` refuses it with a range error.
+; runs with another one is listed there. A `jsl` to `FAR2`, `FAR3`, `FAR4` or a
+; loose segment with `+ FAST` does not need it: `ld65` refuses it with a range
+; error. **And a near jump out of a loose segment is red on every cartridge of
+; the test game**, in the root's `just lint`: Goombario's `near` check, which
+; does not let one stand because today both ends share a bank.
 ;
 ; What stays written here is what is not a subsystem: where the generated
 ; `.inc` files come in —the two bytecodes and the cartridge's data—. A new
@@ -179,6 +189,7 @@ TEXT_BUF_BYTES = WINDOW_TEXT_COLS * 2 * 32
 .include "rain.s"
 .include "msu1.s"
 .include "audio_package.s"
+.include "kept_effects.s"
 .include "msu_versions.s"
 .include "sound_effects.s"
 .include "items.s"
@@ -262,6 +273,7 @@ TEXT_BUF_BYTES = WINDOW_TEXT_COLS * 2 * 32
 .include "items_by_variable.s"
 .include "actor_names.s"
 .include "name_screen.s"
+.include "movie.s"
 .include "actor_faces.s"
 .include "actor_stats.s"
 .include "system_cursors.s"
@@ -285,6 +297,7 @@ TEXT_BUF_BYTES = WINDOW_TEXT_COLS * 2 * 32
 .include "band.s"
 .include "shadow.s"
 .include "screen_hole.s"
+.include "picture_turns.s"
 .include "screen_dim.s"
 .include "tileset.s"
 .include "veil.s"

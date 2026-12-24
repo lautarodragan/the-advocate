@@ -140,6 +140,17 @@ pub struct Map {
     /// decides it.
     #[serde(default)]
     pub layer_text: u8,
+    /// The positions of the window —a bit each: 1 the top, 2 the middle, 4
+    /// the bottom— where a message without its background goes with it on
+    /// this map, the panorama being behind its letters: see
+    /// `crate::text_over` in Wally. Missing, none.
+    #[serde(default)]
+    pub boxed: u8,
+    /// Whether the map can show a message without its background over what
+    /// it draws: only then is its layer above arranged for the text, which
+    /// may cost it colours. Missing, yes. See [`crate::layer_text`].
+    #[serde(default = "yes")]
+    pub bare_messages: bool,
     /// The background palette a message's face takes on it. It is not in
     /// the request: [`crate::face_palette::choose_all`] decides it.
     #[serde(default)]
@@ -181,6 +192,10 @@ pub struct Variant {
     #[serde(with = "hex")]
     pub block_terrain: Vec<u8>,
     pub terrain_outside: i64,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn eight() -> usize {
@@ -418,6 +433,22 @@ pub struct PictureImage {
     /// `picture_tables`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadow: Option<Vec<[i64; 2]>>,
+    /// Its tiles, if it takes turns with other pictures of its map in the
+    /// same ones of the bank: see [`Turn`]. Absent, they are in the bank.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<Turn>,
+}
+
+/// The tiles of a picture that is uploaded when it is shown, over what
+/// another that is never up with it left there: the first one from the
+/// pictures' base, how many, and each that is drawn, `[tile, 64 colour
+/// indices]` from the picture's own first. Its objects name them from the
+/// pictures' base, as any other's. See `runtime/picture_turns.s`.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Turn {
+    pub at: usize,
+    pub tiles: usize,
+    pub cells: Vec<(usize, Vec<u8>)>,
 }
 
 /// `emit`: everything the cartridge carries, from every domain.
@@ -457,6 +488,10 @@ pub struct Emit {
     /// no.
     #[serde(default)]
     pub layer_under_coloured_text: bool,
+    /// And under the letters only where the layer loses no colour to the
+    /// text: that key at `"exact"`. Absent, no.
+    #[serde(default)]
+    pub layer_under_text_exact: bool,
     /// How many window ids the cartridge's `ShowWindow`s name —RPG Maker
     /// 2000 PLUS's—: the slots the runtime keeps, and with none it
     /// assembles nothing of them. Absent, none.
@@ -889,12 +924,16 @@ pub struct Animations {
     pub grid: i64,
     pub tiles: i64,
     pub screen: [i64; 2],
+    /// The rooms the cartridge's maps have: `[rows of blocks, entries of
+    /// the palette]`. An animation's room is its place here.
+    pub rooms: Vec<[i64; 2]>,
     pub list: Vec<BattleAnimation>,
     pub versions: Vec<AnimationVersion>,
 }
 
-/// One battle animation: for each room it was converted for —how many
-/// rows of blocks a map has—, which of `versions` is drawn there.
+/// One battle animation: for each room it was converted for —its place
+/// in [`Animations::rooms`], and past all of them the same place for where
+/// a command shows it `global`—, which of `versions` is drawn there.
 #[derive(Serialize, Deserialize)]
 pub struct BattleAnimation {
     pub number: i64,
@@ -908,6 +947,10 @@ pub struct AnimationVersion {
     pub palette: Vec<Color>,
     pub frames: Vec<AnimationFrame>,
     pub drawings: Vec<AnimationDrawing>,
+    /// Its rows travel as they go up, with nothing to decompress: the
+    /// game's choice, `[graphics] uncompressed_battle_animations`.
+    #[serde(default)]
+    pub uncompressed: bool,
 }
 
 /// A frame: which of its version's drawings, if any, and where its corner

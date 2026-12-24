@@ -515,21 +515,7 @@ has_effect:
     jsl f:effect_now_l
     ; And only if its sample is in ARAM: the map's package may not have
     ; uploaded it. See `package_load`.
-    phx
-    rep #$20
-.a16
-    and #$00FF
-    asl a
-    tax
-    lda f:FAR_ARAM_OF, x
-    sep #$20
-.a8
-    plx
-    cmp #0
-    bne is
-    xba
-    cmp #0
-    bne is
+    bcs is
     jmp ready
 is:
     ; And that it is **its own**: the place is shared by effects from

@@ -1697,6 +1697,8 @@ ba_skill_last: .res BA_PARTY_MAX
 .popseg
 
 ; A new battle's: see above.
+.pushseg
+.segment "LOOSE_battle_lists"
 .proc ba_lists_forget
 .a8
 .i16
@@ -1706,8 +1708,9 @@ other:
     stz .loword(ba_skill_last), x
     dex
     bpl other
-    rts
+    rtl
 .endproc
+.popseg
 
 ; Makes the highlighted item visible: scrolls the window just enough, a row
 ; at a time, as `ba_skill_see` does with the skills.

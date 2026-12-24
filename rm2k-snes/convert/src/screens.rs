@@ -56,11 +56,11 @@ fn game_place(game: &Game) -> (Vec<OsString>, Place) {
         flags.extend(["--window-background".into(), background.clone().into()]);
         place.window_background = Some(background);
     }
-    // And the box's ink, in a cartridge whose boxes type a colour: one entry
-    // of the window's palette, in every screen that counts it.
+    // And the box's inks, in a cartridge whose boxes type a colour: an entry
+    // of the window's palette each, in every screen that counts them.
     if game.text_ink {
-        flags.push("--text-ink".into());
-        place.text_ink = true;
+        flags.extend(["--text-inks".into(), game.inks.to_string().into()]);
+        place.text_inks = game.inks;
     }
     (flags, place)
 }

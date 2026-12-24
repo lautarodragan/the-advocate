@@ -318,6 +318,8 @@ pub fn map_record(m: &MapInfo, access: u8) -> Result<request::Map> {
         // Not the converter's: the emission decides it, see
         // `layer_text::bake_all` in rm2k-snes-mapdata.
         layer_text: 0,
+        boxed: m.boxed,
+        bare_messages: m.texts,
         // And `face_palette::choose_all`.
         face_palette: 0,
         // The ChipSets its pages swap in, each converted over its grid: see

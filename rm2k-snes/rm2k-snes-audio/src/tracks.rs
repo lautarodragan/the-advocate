@@ -247,12 +247,23 @@ impl std::fmt::Display for At {
 }
 
 /// One track to make: the song's name, the N of its `<rom>-N.pcm` and the
-/// tempo and the balance it plays at.
+/// tempo and the balance it plays at. Or a movie's sound: its name and its
+/// number, and where it comes from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wanted {
     pub name: String,
     pub number: i64,
     pub at: At,
+    pub movie: Option<Movie>,
+}
+
+/// The sound of a movie: the file it is decoded from, and the samples the
+/// track lasts —the movie's pictures on the console, whatever the file's
+/// sound lasts: it is cut there, or goes on in silence—.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Movie {
+    pub source: PathBuf,
+    pub frames: usize,
 }
 
 /// The tracks of the cartridge's songs, in order of number: from the
@@ -289,9 +300,35 @@ pub fn cartridge_tracks(rom: &Path) -> Result<Vec<Wanted>> {
                     name: name.to_string(),
                     number,
                     at,
+                    movie: None,
                 },
             );
         }
+    }
+    for m in json["movies"].as_array().into_iter().flatten() {
+        let (Some(name), Some(number), Some(source), Some(frames)) = (
+            m["name"].as_str(),
+            m["track"].as_i64(),
+            m["source"].as_str(),
+            m["frames"].as_u64(),
+        ) else {
+            return Err(Bad::new(format!(
+                "{}: a movie is not a name, a track, a source and its frames",
+                path.display()
+            )));
+        };
+        by_number.insert(
+            number,
+            Wanted {
+                name: name.to_string(),
+                number,
+                at: At::WRITTEN,
+                movie: Some(Movie {
+                    source: source.into(),
+                    frames: frames as usize,
+                }),
+            },
+        );
     }
     Ok(by_number.into_values().collect())
 }
@@ -571,13 +608,21 @@ impl Tracks {
 
     /// One track: `<base>-<number>.pcm`.
     pub fn one(&self, base: &str, wanted: &Wanted) -> Result<Outcome> {
-        let Wanted { name, number, at } = wanted;
+        let Wanted {
+            name,
+            number,
+            at,
+            movie,
+        } = wanted;
         let At { tempo, balance } = *at;
         let out_path = PathBuf::from(format!("{base}-{number}.pcm"));
-        let source = self
-            .game
-            .track_source(name)
-            .ok_or_else(|| Bad::new(format!("cannot find the music for {name}")))?;
+        let source = match movie {
+            Some(movie) => movie.source.clone(),
+            None => self
+                .game
+                .track_source(name)
+                .ok_or_else(|| Bad::new(format!("cannot find the music for {name}")))?,
+        };
         let (audio, midi) = if source.to_string_lossy().to_lowercase().ends_with(".mid") {
             (None, Some(source))
         } else {
@@ -587,6 +632,11 @@ impl Tracks {
             (Some(a), _) => self.audio_key(a, *at)?,
             (None, Some(m)) => self.midi_key(m, *at)?,
             (None, None) => unreachable!(),
+        };
+        // A movie's track is another one if it lasts another time.
+        let key = match movie {
+            Some(movie) => cache::key(&[key.as_bytes(), &(movie.frames as u64).to_le_bytes()]),
+            None => key,
         };
         // The track that is already there, if this same program wrote it
         // from these same sources. What is stored is the `.pcm`'s sha256,
@@ -674,7 +724,11 @@ impl Tracks {
             }
             (None, None) => unreachable!(),
         }
-        let (samples, frames) = read_wav(&tmp_wav)?;
+        let (mut samples, mut frames) = read_wav(&tmp_wav)?;
+        if let Some(movie) = movie {
+            samples.resize(2 * movie.frames, 0);
+            frames = movie.frames;
+        }
         let (samples, loop_point) = match cut {
             Some(cut) => match rm2k_cut(
                 &samples,
@@ -849,7 +903,9 @@ impl Tracks {
                         Ok(Outcome::Already) => {
                             already += 1;
                             if verbose {
-                                let Wanted { name, number, at } = wanted;
+                                let Wanted {
+                                    name, number, at, ..
+                                } = wanted;
                                 print(&format!("track {number}: {name:<22} at {at} already there -> {base}-{number}.pcm"));
                             }
                         }
@@ -1049,6 +1105,7 @@ mod tests {
             name: "Song".into(),
             number: 1,
             at: At::WRITTEN,
+            movie: None,
         };
         assert!(matches!(
             tracks().one(&base("one"), &song).unwrap(),
@@ -1126,6 +1183,7 @@ mod tests {
             name: name.into(),
             number,
             at: At { balance, tempo },
+            movie: None,
         };
         assert_eq!(
             made,
@@ -1224,6 +1282,7 @@ mod tests {
                     name: name.into(),
                     number: 1,
                     at,
+                    movie: None,
                 };
                 let Outcome::Made(line) = tracks.one(&base, &wanted).unwrap() else {
                     panic!("{name} at {at} was already there");

@@ -171,6 +171,7 @@ VAR_SLOT     = ${VAR_SLOT_MAX:04X}
 ANIM_ENTRY = {ANIM_ENTRY_BYTES}
 ANIM_SOUND   = {ANIM_SOUND}
 ANIM_FLASH = {ANIM_SCREEN_FLASH}
+ANIM_OVER = {ANIM_OVER}
 ; The flags of `KeyInputProc`, which go in the flags byte of
 ; OP_KEY. See `op_key` in runtime/interpreter_keys_and_waits.s.
 KEY_WAIT       = ${KEY_WAIT:02X}

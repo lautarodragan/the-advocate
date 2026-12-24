@@ -115,6 +115,9 @@ palettes:
     sep #$20
 .a8
     jsl f:picc_clear            ; and the common events' set in VRAM
+.ifdef PICTURE_TURNS
+    jsl f:pict_clear            ; and who has its tiles: picture_turns.s
+.endif
     jsr big_clear               ; and the big one: see big_picture.s
 .ifdef veil_maps
     jsl f:veil_clear            ; and the veil: see veil.s
@@ -132,12 +135,10 @@ palettes:
     rtl
 .endproc
 
-.ifdef BAND_PICTURES
-; `pic_entry` for band.s, in another bank.
+; `pic_entry` for band.s and big_picture.s's `pic_number`, in another bank.
 pic_entry_l:
     jsr pic_entry
     rtl
-.endif
 
 ; The entry of picture A8 in the loaded map's table, in X; the carry set if
 ; the map carries none. Leaves A at eight bits.
@@ -187,6 +188,7 @@ none:
 .proc pic_show
 .a8
 .i16
+    jsl f:small_takes           ; a big one of its number goes: big_picture.s
     lda [code_ptr], y           ; the slot
     iny
     rep #$20
@@ -266,6 +268,10 @@ placed:
     phx
     lda f:PIC_IMG, x
     jsr pic_entry
+.ifdef PICTURE_TURNS
+    lda 1, s                    ; the slot
+    jsl f:pict_take             ; whether it takes turns in its tiles
+.endif
     lda f:picture_data + 5, x
     plx
     sta f:PIC_PAL, x
@@ -277,6 +283,10 @@ placed:
     bcc own
     jsl f:picc_show             ; a common event's: the map's palette, its set up
 own:
+.ifdef PICTURE_TURNS
+    lda f:PIC_TRANS, x
+    jsl f:pict_bring            ; its tiles, if it is drawn: picture_turns.s
+.endif
     jsr pic_slot_palette
     ply
     rtl
@@ -385,32 +395,52 @@ constant:
     rtl
 .endproc
 
-; From `pic_move`: slot X's ramp steps every second frame if the move in
-; `pic_mode` says PIC_SLOW. After its signs, which clear it. Keeps X.
+; From `pic_move`: how many frames slot X's ramp lets go by between two
+; steps, the mode's PIC_PACE, and as many until the first one. After its
+; signs, which clear both. Keeps X.
 .proc pic_pace
 .a8
 .i16
     lda pic_mode
-    and #PIC_SLOW
+    and #PIC_PACE
     beq paced
-    lda f:PIC_R_SIGN, x
-    ora #PIC_R_SLOW
+    lsr a                       ; its place in PIC_R_SIGN
+    sta pic_k
+    asl a
+    asl a
+    asl a                       ; and the frames left's
+    ora pic_k
+    ora f:PIC_R_SIGN, x
     sta f:PIC_R_SIGN, x
 paced:
     rtl
 .endproc
+.assert PIC_PACE = PIC_R_PACE << 1 && PIC_R_LEFT = PIC_R_PACE << 3, error, "pic_pace puts the mode's pace in PIC_R_SIGN with shifts"
 
-; From `pic_tick`: Z=0 if this is a frame slot X's ramp skips. The first of a
-; slow one is, so that its last step falls on the move's last frame. Keeps X.
+; From `pic_tick`: Z=0 if this is a frame slot X's ramp skips. The first ones
+; of a slow one are, so that its last step falls on the move's last frame.
+; Keeps X.
 .proc pic_skips
 .a8
 .i16
     lda f:PIC_R_SIGN, x
-    bpl every
-    eor #PIC_R_SKIP
-    sta f:PIC_R_SIGN, x
-    and #PIC_R_SKIP
+    cmp #PIC_R_PACE & -PIC_R_PACE
+    bcc every                   ; no pace: it steps every frame
+    cmp #PIC_R_LEFT & -PIC_R_LEFT
+    bcc step
+    sbc #PIC_R_LEFT & -PIC_R_LEFT
+    sta f:PIC_R_SIGN, x         ; one frame less to its step
+    lda #1
     rtl
+step:
+    pha
+    and #PIC_R_PACE
+    asl a
+    asl a
+    asl a
+    ora 1, s
+    sta f:PIC_R_SIGN, x
+    pla
 every:
     lda #0
     rtl
@@ -765,8 +795,14 @@ negative:
 .a8
 .i16
     phx
+.ifdef PICTURE_TURNS
+    ; One without its tiles writes none: the palette is of whoever has them
+    ; now, and its own is written when they come back. See picture_turns.s.
+    jsl f:pict_away
+    bcs none
+.endif
 .ifdef BAND_PICTURES
-    ; Not a band's: its colours go in a background palette, which band.s
+    ; Nor a band's: its colours go in a background palette, which band.s
     ; writes, and its `PIC_PAL` is no sprite palette —from it this wrote the
     ; castle's title's reds over a door's on Vampires Dawn's map 56—.
     lda f:PIC_PAL, x
@@ -919,9 +955,9 @@ pic_rm_y: .res 2
 ; picture that goes with the map goes is `pic_move_with_map`'s; not one with
 ; PIC_SCREEN, whose `ShowPicture` says the screen: see the top.
 ;
-; **One of more than 255 frames comes with PIC_SLOW and half of them**: the ramp
-; steps every second frame, so that its arithmetic stays a byte's, as the big
-; one's does —`big_move_fx`—. See `PICTURE_FRAMES_MAX` in the event compiler.
+; **One of more than 255 frames comes with a PIC_PACE and its steps**: the ramp
+; steps every second frame, or every third, up to every eighth, so that its
+; arithmetic stays a byte's, as the big one's does —`big_move_fx`—. See `PICTURE_FRAMES_MAX` in the event compiler.
 ;
 ; A `Move` on a slot with nothing shown writes the target to something that
 ; is not drawn: the operands are consumed anyway —the stream has to stay on
@@ -1102,6 +1138,12 @@ walk:
     plx
 placed:
     jsl f:pic_pace
+.ifdef PICTURE_TURNS
+    jsl f:pict_move             ; its tiles, if it is to be drawn
+    bcc there
+    jsr pic_slot_palette        ; and its palette, which it did not write
+there:
+.endif
     lda f:PIC_R_STEPS, x
     bne going
     jsr pic_arrive              ; no frames: it is there already
@@ -1705,6 +1747,10 @@ each:
 .endif
     jsl f:pic_pass              ; not in this pass
     bcs next
+.ifdef PICTURE_TURNS
+    jsl f:pict_waits            ; nor without all its tiles: picture_turns.s
+    bcs next
+.endif
     phx
     jsr pic_draw
     plx

@@ -117,8 +117,8 @@ EXCEPTIONS.add("test-game/src/maps/Map0501.json")
 EXCEPTIONS.add("test-game/src/maps/Map0762.json")
 
 # Files that are not text, or that are not ours: the pictures, the test
-# game's music and sounds, and the lock.
-NOT_TEXT = (".png", ".mid", ".wav", ".lock")
+# game's music, sounds and movie, and the lock.
+NOT_TEXT = (".png", ".mid", ".wav", ".avi", ".lock")
 
 
 def _blank(text):

@@ -588,6 +588,7 @@ pub fn window_answer(
         // The box's ink entry, 0 without one, and the twenty colours: see
         // `message_window::inks`.
         ink: window.ink.unwrap_or(0),
+        ink_entries: window.inks,
         inks: inks.colours.clone(),
         gold: answer::Gold {
             tiles: gold.tiles.clone(),

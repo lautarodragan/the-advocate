@@ -117,7 +117,11 @@ a drape over the curtain and takes it down to show the curtain again, one
 that puts two digits around the curtain, one under it and one over it, one
 that puts a digit over a chart of parchment of more than 512 tiles, one
 that shows the chart after a sheet of parchment too big to leave the
-sprites alone, and one that types boxes in the System's colours and at
+sprites alone, one where a number is the curtain's, then a digit's, and then
+that of a picture the console leaves out, one that fights and opens the slot
+screen under the chart and then jumps to the throng and shows the parchment
+and the chart there, one that opens a box over a big picture on the lookout
+and on the haze, one that types boxes in the System's colours and at
 three speeds, and two that put a big picture that does not cover the screen over the lookout's
 panorama and over the haze, and six that darken what is there with a black
 picture over the whole screen: the workshop, with a message, with a flash and
@@ -226,7 +230,8 @@ parallel pages bring the next of their own; and the menagerie, whose animals
 have more colours in their blocks of the CharSet than in what is seen of them;
 and the tollgate, whose people are sent on a route before and after their next
 page; and the slip, whose Ferry and Barge jump to the jetty and the quay and
-move there who no page of theirs does; and the turnkey, whose Key unlocks the
+move there who no page of theirs does, and whose Skiff and Raft dress and hide
+the hero right before the jump; and the turnkey, whose Key unlocks the
 facing of people whose page fixes it; and the barracks, whose Bugle
 brings them pages that fix it and draw the same; and the reception, where a
 parallel asks for a screen while another one's box is up; and the waiting room,
@@ -338,7 +343,9 @@ a pest brings the battle. And its backstage, map 621, which plays that song: the
 pest again, and an understudy whose song fills the ARAM beside it.
 And the minefield, map 850: a lane per event that the hero walks onto and
 that fires below him, a spider that goes to and fro, and a kite that flies
-onto him.
+onto him. And the canvas, map 880, whose painter's words go over the painting
+behind the map with no window, and the pier, 881, whose ferryman's go over
+the grass, the sky and the dark.
 And the quick-change, map 860: who changes graphic in a route of their own,
 beside who stands still with each. And the flowerbed, map 861: more flowers that
 open and close in a route of their own than the console has slots for.
@@ -362,6 +369,10 @@ open and close in a route of their own than the console has slots for.
                         instruments changed
     Picture/, Panorama/, Backdrop/, Title/, GameOver/
                         the pictures that are ours, drawn by scripts
+    Movie/              `Countdown.avi`, ours too: four seconds that
+                        `tests/movie_clip.py` generates with `ffmpeg`,
+                        each picture with its number drawn on it and a
+                        beep with a flash every second
     AUTHORS.md          whose each picture is, its license and its link;
                         `tests/test_test_game_assets.py`, at the root,
                         fails if a picture has no line there
@@ -425,6 +436,19 @@ page of a game does: a reset starts clean.
 A new case is a file in `tester/` and its name in a group of `hub.toml`,
 and then `python3 tests/hub.py`, standing in `test-game/`; a new map, its line in `hub.toml`'s guide.
 `tests/test_hub.py` is red until the meadow says what those two say.
+
+**There is room for as many cases as are wanted**, with their commands in
+their own file or on the map they go to, as reads best. The cases are the
+meadow's bytecode, and past what the console decompresses into WRAM the
+meadow's stays in the cartridge, where the only limit is a bank a page; the
+build says when it does, "map 1: its bytecode is…", and nobody has to do
+anything about it. What changes is that a page of the meadow that goes on
+after its `Teleport` is then not carried to the new map, so **a test about
+the carried page does not start its page on the tester**: its case turns on
+a switch and teleports to a small map, where an event calls the page that
+does the rest, as `panorama-swap` does on the islet, map 190, and the test names that map to
+`from_wram`, in `tests/carried.py`, which fails saying the map and how many
+bytes over it is.
 
 **Every event page says its `move_type`**, `"stationary"` or whatever it is:
 left out, it is RM2k's default, random, and the event wanders off its cell.
@@ -496,6 +520,8 @@ cannot be done or would take absurdly long, which it says on that line.
 
     hub.py, play.py     the hub written from `hub.toml`, and playing it:
                         the guide, the tester's menus, the Way Home
+    carried.py          that a map's bytecode is in the WRAM, for the tests
+                        of a page carried over its `Teleport`
     test_moves_said.py  every event page says how it moves
     test_hub.py         the meadow says what `hub.toml` says, every case
                         and every map is offered, and each map is reached
@@ -903,6 +929,10 @@ graphics a route changes to— on the yard:
                         a hop in place on a bush, the hero's and the
                         hopper's
     test_hidden_hero.py `PlayerVisibility`: hidden, and back
+    test_picture_turns.py  the slides: three pictures the sprite bank has no
+                        room for at once, each uploaded when it is shown in
+                        the tiles of the one before, and one shown by a page
+                        that jumped to its map
     test_gallery.py     the gallery's pictures, `Caption` and `Rec`: two at
                         once, `MovePicture`'s tone and transparency, by
                         variables, stuck to the map while it pans, and back
@@ -981,7 +1011,12 @@ workshop:
                         a battle animation on the map: the Flare's screen
                         flashes, and the Blow drawn on the hero, on the
                         Mover, on the Spot —an event with no graphic— and
-                        `global`, with its empty frames drawing nothing
+                        `global`, standing and with the camera moving,
+                        with its empty frames drawing nothing; a box
+                        opening over it, whose lines the Blow's rows wait
+                        for; and the Flare at its size, on the monitor's
+                        four rows of blocks and on the depot's, which are
+                        in the sprites' second name table
     test_timer.py       the timer's digits running, one that goes off on
                         the tick after its last second without showing
                         00:00, and one set from a variable
@@ -1289,7 +1324,9 @@ cloister, the chapel and the wings, maps 56 to 58, and on `nobody`:
     test_moved_from_another_map.py
                         who only a page of another map moves, after jumping
                         to it, walks and turns with its own poses, wears what
-                        the route gives it, and is not left in the background
+                        the route gives it, and is not left in the background;
+                        and the hero, what a route gives him right before
+                        the jump
     test_a_forced_route_takes_a_walker_s_slot.py
                         an event a page sends moves though every one the
                         console walks at once is taken by who walks at random, and

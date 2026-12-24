@@ -27,7 +27,7 @@ use crate::sprites::bank::{build_characters, pose_bank, Slot, SlotPose};
 use crate::sprites::cache::{peak, Wants, BLOCKS, CACHE_MAX, STILLS_MAX};
 use crate::sprites::character::{
     all_poses, block_tile, character_palette, nearest, pose_tiles, sheet, slot_block,
-    sprite_colors, Key, INITIAL_POSE, OBJ_PALETTES, OBJ_ROW, SPRITE_POSES,
+    sprite_colors, Key, INITIAL_POSE, OBJ_COLORS, OBJ_PALETTES, OBJ_ROW, SPRITE_POSES,
 };
 use crate::sprites::extras::{
     lend_pictures, look_colors, look_with_room, map_animation, picture_of_image, rain_drops,
@@ -158,6 +158,12 @@ pub struct MapRequest {
     /// `picture_tries`, two: with those too, and without them, which goes in
     /// only where they did not. See [`convert`].
     pub picture_over_map: Vec<PictureAsked>,
+    /// The map's pictures again, the ones that are never up together in the
+    /// same tiles of the bank, which are uploaded as each is shown: what goes
+    /// in when all of them at once do not. `picture` so, and `picture_own` so
+    /// if it is asked: either is none if it saves nothing. See
+    /// [`with_turns`].
+    pub picture_turns: Vec<Option<PictureAsked>>,
     /// The sets of the common events' small pictures, which go up beside the
     /// map's bank when they are shown: how many tiles and sprite palettes each
     /// needs at the least. See [`palettes_kept`].
@@ -1524,7 +1530,7 @@ pub struct Objects {
     pub picture_lent: Option<(usize, Vec<bool>, u16)>,
     /// Which of [`PictureAsked::fewer`] went in, if one did.
     pub picture_fewer: Option<usize>,
-    pub animation: Option<(usize, usize, usize)>,
+    pub animation: Option<(usize, usize, usize, usize)>,
     pub characters: usize,
     /// The still events that take turns in shared slots, if the map needed
     /// them.
@@ -1616,6 +1622,8 @@ pub struct Whole {
     pub title_pictures: bool,
     /// Which of [`MapRequest::picture_over_map`] went in, if one did.
     pub over_map_pictures: Option<usize>,
+    /// Which of [`MapRequest::picture_turns`] went in, if one did.
+    pub turned_pictures: Option<usize>,
     /// The events drawn with a ChipSet tile that can go as 8x8 objects,
     /// whether or not they do: see [`crate::tiled::select`].
     pub tile_events: BTreeSet<usize>,
@@ -1672,7 +1680,115 @@ pub struct Final {
 ///
 /// **And one that does not fit, or only with its ground fused, is converted
 /// again with its ground at 4 bits**: see [`four_bits`].
+///
+/// **And one whose panorama is behind the letters of a message without its
+/// background**, with the two as one picture if it can: see
+/// [`with_its_panorama`].
 pub fn convert(game: &Game, request: &MapRequest) -> Result<Whole> {
+    let Some(budget) = request.panorama.as_ref().filter(|p| !p.texts.is_empty()) else {
+        return convert_at_a_depth(game, request);
+    };
+    let apart = MapRequest {
+        panorama: Some(crate::request::PanoramaBudget {
+            apart: true,
+            ..budget.clone()
+        }),
+        ..request.clone()
+    };
+    let done = convert_at_a_depth(game, &apart)?;
+    // Only for what the map's own pages say: a message that may never be
+    // there is no reason to draw the map another way. And not on a map whose
+    // pages swap its ChipSet —sent with no layouts at 4 bits, see
+    // [`four_bits`]—: each one's drawing is converted alone, and all have to
+    // go the same way.
+    let over = &done.layers.converted.texts_over;
+    let own = over.iter().zip(&budget.texts);
+    let own = own.filter(|(&at, t)| at != 0 && !t.elsewhere).count();
+    if own == 0 || budget.apart || request.four_bit_layouts.is_empty() {
+        return Ok(done);
+    }
+    with_its_panorama(game, request, budget, done)
+}
+
+/// `done`, a map whose panorama is behind the letters of its messages, or the
+/// map and the panorama as one picture —`one_picture` in
+/// [`crate::layers`]—, in the most background tiles that cost it nothing
+/// else: **its sprite bank is no smaller** —a battle animation's rows, the
+/// cache's slots and the pictures are what is left of it—, no event waits
+/// that did not and nothing more is lost. A picture with fewer tiles has more
+/// cells fused, so past what the panorama loses apart there is none.
+///
+/// In the most any layout gives, A Blurred Line's map 64 had one of the three
+/// rows of blocks of its battle animation.
+fn with_its_panorama(
+    game: &Game,
+    request: &MapRequest,
+    budget: &crate::request::PanoramaBudget,
+    mut done: Whole,
+) -> Result<Whole> {
+    let id = request.map;
+    let mut rooms: Vec<usize> = request.layouts.iter().map(|l| l.0).collect();
+    rooms.sort_unstable();
+    rooms.dedup();
+    let mut why = "no layout".to_string();
+    for &room in rooms.iter().rev() {
+        let asked = MapRequest {
+            panorama: Some(crate::request::PanoramaBudget {
+                baked: room,
+                ..budget.clone()
+            }),
+            ..request.clone()
+        };
+        let with = convert_at_a_depth(game, &asked)?;
+        let converted = &with.layers.converted;
+        if converted.way != Some(crate::background::panorama::Way::Baked) {
+            why = converted.tried.last().cloned().unwrap_or(why);
+            break;
+        }
+        let (bank, before) = (sprite_room(&with, request), sprite_room(&done, request));
+        why = if bank < before {
+            format!("in {room} tiles its sprites have {bank} and not {before}")
+        } else if waiting(&with) > waiting(&done) {
+            format!("in {room} tiles more events wait for a slot")
+        } else if let Some(what) = loses_besides_tiles(&with, &done, request) {
+            format!("in {room} tiles it loses {what}")
+        } else {
+            return Ok(with);
+        };
+    }
+    done.notes.push(note(format!(
+        "  map {id}: its panorama stays apart, behind the letters of a message without its \
+         background: {why}"
+    )));
+    Ok(done)
+}
+
+/// [`loses_more`], but for the cells fused: how far what is seen is from the
+/// game's drawing is what `one_picture` weighs.
+fn loses_besides_tiles(with: &Whole, without: &Whole, request: &MapRequest) -> Option<String> {
+    let of = |w: &Whole| losses(&w.notes, &with.dressed, request.rain_falls);
+    let before = of(without);
+    let mut more: Vec<String> = of(with)
+        .difference(&before)
+        .filter(|(kind, _)| *kind != "background-tiles-fused")
+        .map(|(kind, _)| kind.to_string())
+        .collect();
+    more.extend(lent_more(&with.lent, &without.lent, &BTreeSet::new()));
+    more.dedup();
+    (!more.is_empty()).then(|| more.join(", "))
+}
+
+/// The sprite tiles of the layout the map gets, the first that holds it as
+/// `vram_layout` in rm2k-snes-mapdata takes it; 0 if none does.
+fn sprite_room(done: &Whole, request: &MapRequest) -> usize {
+    layouts_for(&done.layers.converted, request)
+        .into_iter()
+        .find(|&layout| fits(done, &[layout]))
+        .map_or(0, |(_, sprites, _)| sprites)
+}
+
+/// [`convert`], with its ground at 8 bits or at 4.
+fn convert_at_a_depth(game: &Game, request: &MapRequest) -> Result<Whole> {
     let done = convert_at_its_depth(game, request)?;
     four_bits(game, request, done)
 }
@@ -1832,7 +1948,8 @@ fn convert_at_its_depth(game: &Game, request: &MapRequest) -> Result<Whole> {
 
 /// [`convert`], with the events drawn with a tile as `request` says.
 fn convert_whole(game: &Game, request: &MapRequest) -> Result<Whole> {
-    let (drawn, mut done) = convert_still(game, request)?;
+    let (drawn, done) = convert_still(game, request)?;
+    let mut done = with_turns(&drawn, request, done)?;
     // With the still ones the map does not have, if there are some, and then
     // without them. See `MapRequest::picture_over_map`.
     let mut why = None;
@@ -1852,6 +1969,7 @@ fn convert_whole(game: &Game, request: &MapRequest) -> Result<Whole> {
                 picture_tries: Vec::new(),
                 picture_title: None,
                 picture_over_map: Vec::new(),
+                picture_turns: Vec::new(),
                 ..request.clone()
             },
         )?;
@@ -1881,6 +1999,79 @@ fn convert_whole(game: &Game, request: &MapRequest) -> Result<Whole> {
         done.notes.push(note(format!(
             "  map {}: the pictures that could be drawn over the map go in the background layer, \
              which hides it: {why}",
+            request.map
+        )));
+    }
+    Ok(done)
+}
+
+/// `done`, or the map with its pictures **taking turns in the bank** —the
+/// ones that are never up together in the same tiles, uploaded as each is
+/// shown: [`MapRequest::picture_turns`]—, if `done` leaves some out and the
+/// map loses nothing it has for them: no more of its ground fused, no more
+/// events waiting for a slot, nor anything else [`loses_more`] weighs. The
+/// map's own alone only if the common events' do not go in so either, and
+/// `done` has not the map's.
+///
+/// Last of all, since a picture in the bank is there on the frame it is
+/// shown, and one that takes its turn a few later.
+fn with_turns(game: &Game, request: &MapRequest, mut done: Whole) -> Result<Whole> {
+    let drawn = |w: &Whole| w.objects.as_ref().is_some_and(|o| o.image.0 != 0);
+    if drawn(&done) && !done.own_pictures && !done.title_pictures {
+        return Ok(done);
+    }
+    let mut why = None;
+    for (k, asked) in request.picture_turns.iter().enumerate() {
+        let Some(asked) = asked else { continue };
+        if k > 0 && drawn(&done) {
+            break;
+        }
+        stage_layers::forget();
+        forget();
+        let mut with = convert_dressed(
+            game,
+            &MapRequest {
+                picture: Some(asked.clone()),
+                picture_own: None,
+                picture_tries: Vec::new(),
+                picture_title: None,
+                picture_over_map: Vec::new(),
+                picture_turns: Vec::new(),
+                ..request.clone()
+            },
+        )?;
+        why = if !drawn(&with) {
+            Some(format!(
+                "they don't fit, {} tiles in {} palette(s) or fewer",
+                asked.image.tiles, asked.palettes
+            ))
+        } else if with.fused > done.fused {
+            Some("with them more of its background is fused".to_string())
+        } else if waiting(&with) > waiting(&done) {
+            Some("with them more events wait for a slot".to_string())
+        } else {
+            loses_more(&with, &done, &BTreeSet::new(), request.rain_falls)
+                .map(|what| format!("with them the map loses {what}"))
+        };
+        if why.is_none() {
+            if k > 0 {
+                let theirs = |n: &Note| n.text.contains(THEIRS);
+                with.notes.extend(done.notes.into_iter().filter(theirs));
+            }
+            with.notes.push(note(format!(
+                "  map {}: its pictures take turns in {} tiles of the sprite bank, uploaded as \
+                 each is shown: {}",
+                request.map,
+                asked.image.tiles,
+                quoted(&asked.name)
+            )));
+            with.turned_pictures = Some(k);
+            return Ok(with);
+        }
+    }
+    if let Some(why) = why {
+        done.notes.push(note(format!(
+            "  map {}: its pictures don't go in taking turns either: {why}",
             request.map
         )));
     }
@@ -1964,7 +2155,7 @@ fn convert_still(game: &Game, request: &MapRequest) -> Result<(Game, Whole)> {
 }
 
 /// What the note of the copies' pictures says, to find it.
-const THEIRS: &str = "the common events' pictures";
+pub const THEIRS: &str = "the pictures of its common events and of the pages that jump to it,";
 /// And that of the still ones that found no room as objects.
 const STILLS_LEFT: &str = "aren't drawn as they come and go";
 
@@ -2365,7 +2556,7 @@ fn convert_as_they_fit(game: &Game, request: &MapRequest) -> Result<Whole> {
             "pictures-not-drawn",
             vec![],
             format!(
-                "  map {}: WARNING, {THEIRS} {} aren't drawn here: the map has no room \
+                "  map {}: WARNING, {THEIRS} {}, aren't drawn here: the map has no room \
              for them besides its own",
                 request.map,
                 quoted(&theirs.join(", "))
@@ -3164,7 +3355,7 @@ fn convert_with(
     } else {
         Vec::new()
     };
-    let panorama = request.panorama.clone();
+    let mut panorama = request.panorama.clone();
     // A panorama map may go flattened, and then it needs every combination
     // drawn; any other map, only those halves cannot build.
     let unseen = crate::substitutions::unseen(&lower, &upper, &request.substitutions);
@@ -3188,6 +3379,21 @@ fn convert_with(
             hero_start(&pass, w, h, &drawn),
             hero_start(&pass, w, h, &all),
         ];
+    }
+    // Where the hero can be, for the boxes whose letters the panorama may
+    // be behind: see [`crate::text_over`].
+    if let Some(p) = panorama.as_mut().filter(|p| !p.texts.is_empty()) {
+        p.loops = raw.scroll_type.to_i32() != 0;
+        if let Some(reach) = &request.reach {
+            let starts = if request.boots_here { &starts[..] } else { &[] };
+            let all = crate::layers::standing(game, &raw, &flags, reach, request, starts)?;
+            p.hero = all.and_then(|all| {
+                let hero = all
+                    .into_iter()
+                    .find(|s| s.who == rm2k_rules::reach::Stander::Hero)?;
+                Some(hero.cells)
+            });
+        }
     }
     let rows = if panorama.is_some() {
         unseen
@@ -3886,7 +4092,14 @@ fn convert_with(
         ..everyones
     };
     // All eight palettes, or seven in a map that shows battle animations:
-    // the box needs a whole one. Unless the timer does not fit with seven.
+    // the box needs one. **And where the timer does not fit with seven, the
+    // timer opens the eighth and the box shares it** —`timer_opens`—: the
+    // digits in its first entries and the animations in the rest, which are
+    // more than any of A Blurred Line's needs. Until 2026-12-23 the
+    // characters took the eight there and no animation was drawn: the
+    // bandits' raid, its maps 9 and 157. A gold window, which wants the
+    // palette above everyone's, keeps that: the eight to the characters.
+    let mut timer_opens = false;
     let palette_cap = if !request.battle_animation {
         OBJ_PALETTES
     } else if timer.is_empty() {
@@ -3900,8 +4113,11 @@ fn convert_with(
             || look_with_room(&timer, &split.palettes, &split.leader_owned).is_some()
         {
             OBJ_PALETTES - 1
-        } else {
+        } else if request.gold_window {
             OBJ_PALETTES
+        } else {
+            timer_opens = true;
+            OBJ_PALETTES - 1
         }
     };
     let mut d =
@@ -4153,6 +4369,13 @@ fn convert_with(
     } else {
         palette_cap
     };
+    // And the timer alone, one more where it opens the box's: see
+    // `timer_opens`.
+    let timer_cap = if timer_opens {
+        OBJ_PALETTES
+    } else {
+        extras_cap
+    };
     if !split.lent.is_empty() {
         let mut names: Vec<String> = split
             .lent
@@ -4320,6 +4543,7 @@ fn convert_with(
         pictures_tried: None,
         title_pictures: false,
         over_map_pictures: None,
+        turned_pictures: None,
         tile_events: BTreeSet::new(),
         width: raw.width,
         substitutions: substituted,
@@ -4937,6 +5161,7 @@ fn convert_with(
                 &split.leader_owned,
                 &lend_closed,
                 extras_cap,
+                timer_cap,
                 mixing,
                 &look_tiles,
                 high,
@@ -4999,6 +5224,7 @@ fn convert_with(
         &split.leader_owned,
         &lend_closed,
         extras_cap,
+        timer_cap,
         mixing,
         &look_tiles,
         high,
@@ -5241,7 +5467,7 @@ struct Extras {
     picture_lent: Option<(usize, Vec<bool>, u16)>,
     /// Which of [`PictureAsked::fewer`] went in, if one did.
     picture_fewer: Option<usize>,
-    animation: Option<(usize, usize, usize)>,
+    animation: Option<(usize, usize, usize, usize)>,
     /// The first tile of each look of the events drawn with a tile.
     tiled_at: Vec<usize>,
     notes: Vec<Note>,
@@ -5431,10 +5657,14 @@ fn extras(
     leader_owned: &BTreeSet<usize>,
     lend_closed: &BTreeSet<usize>,
     palette_cap: usize,
+    timer_cap: usize,
     mixing: bool,
     looks: &[[Vec<u8>; 4]],
     high: bool,
 ) -> std::result::Result<Extras, Note> {
+    // The palettes from here on are the extras' alone: no character is
+    // drawn with one, and the battle animations may share it.
+    let own_from = palettes.len();
     // The bank's length before them: where the looks find the blocks'
     // spare columns, last of all.
     let blocks = tiles.len() / 32;
@@ -5447,9 +5677,11 @@ fn extras(
     let mut small_cap = palette_cap;
     // And on a shadow's map, whose characters are in 4 to 7 (`deal_high`),
     // the same: what is left is 0 to 3.
+    let mut timer_cap = timer_cap;
     if mixing || high {
         avoid.extend(MIXED_FIRST..palettes.len());
         small_cap = palettes.len();
+        timer_cap = palettes.len();
     }
     let leader_owned = &avoid;
     let mut timer_at = None;
@@ -5461,7 +5693,7 @@ fn extras(
             &mut tiles,
             &mut palettes,
             leader_owned,
-            small_cap,
+            timer_cap,
             request.rain,
         ) {
             Ok(digits) => {
@@ -5672,13 +5904,21 @@ fn extras(
     let mut animation = None;
     if request.battle_animation {
         let mut trial = tiles.clone();
-        match map_animation(&mut trial, &palettes, image.1, high) {
+        match map_animation(&mut trial, &palettes, image.1, high, own_from) {
             None => notes.push(lost("battle-animations-not-drawn", vec![], format!(
-                "  map {id}: WARNING, battle animations aren't drawn here: the map already uses the \
-                 {OBJ_PALETTES} sprite palettes and the box needs a whole one"
+                "  map {id}: WARNING, battle animations aren't drawn here: the characters use the \
+                 {OBJ_PALETTES} sprite palettes, and the animations need one of their own or one no \
+                 character is drawn with"
             ))),
-            Some((base, pal)) => {
-                animation = Some((trial.len() / 32, base, pal));
+            Some((base, pal, colors)) => {
+                if colors < OBJ_COLORS {
+                    notes.push(note(format!(
+                        "  map {id}: the battle animations share sprite palette {pal} with the \
+                         timer's digits, the drops or the grains, which no character is drawn \
+                         with: its last {colors} entries are theirs"
+                    )));
+                }
+                animation = Some((trial.len() / 32, base, pal, colors));
                 tiles = trial;
             }
         }
@@ -5862,11 +6102,14 @@ pub fn files(done: &Whole) -> Result<Files> {
                 }
             }),
             picture_fewer: o.picture_fewer,
-            animation: o.animation.map(|(count, base, palette)| answer::Animation {
-                count,
-                base,
-                palette,
-            }),
+            animation: o
+                .animation
+                .map(|(count, base, palette, colors)| answer::Animation {
+                    count,
+                    base,
+                    palette,
+                    colors,
+                }),
             characters: o.characters,
             mixed: o.mixed,
             tiled: o.tiled.clone(),
@@ -5935,6 +6178,7 @@ pub fn files(done: &Whole) -> Result<Files> {
         pictures_tried: done.pictures_tried,
         pictures_title: done.title_pictures,
         pictures_over_map: done.over_map_pictures,
+        pictures_in_turns: done.turned_pictures,
         groups: done.groups.clone(),
     };
     let text = serde_json::to_string(&answer).map_err(|e| Bad::new(e.to_string()))?;

@@ -1,0 +1,30 @@
+{
+  "chipset_id": 1,
+  "width": 40,
+  "height": 30,
+  "parallax_flag": true,
+  "parallax_name": "Quilt",
+  "events": [
+    {
+      "id": 1,
+      "name": "Painter",
+      "x": 14,
+      "y": 11,
+      "pages": [
+        {
+          "id": 1,
+          "character_name": "People1",
+          "character_index": 3,
+          "layer": "same",
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "MessageOptions", "parameters": [1, 2, 0, 0]},
+            {"code": "ShowMessage", "string": "I paint what is"},
+            {"code": "ShowMessage_2", "string": "under the words."},
+            {"code": "MessageOptions", "parameters": [0, 2, 1, 0]}
+          ]
+        }
+      ]
+    }
+  ]
+}

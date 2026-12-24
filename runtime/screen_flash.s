@@ -104,6 +104,8 @@ off:
     sta flash_remain
     stz flash_remain + 1
     iny
+    lda #0
+    sta f:FLASH_OF_ANIM         ; `battle_anim_tick` says when it is one
     rts
 .endproc
 

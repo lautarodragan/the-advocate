@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 
 use rm2k_project::{absolute, cache, relative};
 
-use crate::{banks, incbin};
+use crate::{banks, incbin, loose};
 
 /// Where the checksum goes in the file: bank 0's `$FFDE`, and its complement
 /// at `$FFDC`, in each of its two copies —the console reads the one at
@@ -344,6 +344,14 @@ pub fn object_key(ca65: &Path, source: &Path, include: &Path) -> Result<String, 
     Ok(cache::key(&parts))
 }
 
+/// The files' texts.
+fn texts(paths: &[PathBuf]) -> Result<Vec<String>, String> {
+    paths
+        .iter()
+        .map(|p| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display())))
+        .collect()
+}
+
 /// Builds `rom` from `source`, with the generated files in `include`.
 ///
 /// `ca65` and `ld65` run standing in `root`, with paths relative to it,
@@ -406,7 +414,94 @@ pub fn assemble_timed(
     // The `.msu` is the one next to the ROM, with its name: the converter
     // writes it there, and the emulator looks for it there.
     let msu = rom.with_extension("msu");
-    let packing = banks::resolve(&generated, Some(&msu))?;
+    let root = absolute(root);
+    let source_r = under(source, &root);
+    let include_r = under(include, &root);
+    let rom_r = under(rom, &root);
+    let obj = with_suffix(&rom_r, ".o");
+    let dbg = with_suffix(&rom_r, ".dbg");
+    let object = root.join(&obj);
+    let names = Names {
+        sources: source_r
+            .parent()
+            .unwrap_or(Path::new(""))
+            .to_string_lossy()
+            .into_owned(),
+        include: include_r.to_string_lossy().into_owned(),
+    };
+    // The packing, `ca65`, and which bank the loose code goes in, which only
+    // the object says the size of. **Twice where the code needs the whole of
+    // `$FF` and the data was in its upper half**: the data is packed again
+    // without it, from the files as the converter left them. It is not known
+    // before, and asking for it in every cartridge would take the half from
+    // the ones whose code fits. See `crate::loose`.
+    let before = texts(&generated)?;
+    let mut slots = banks::slots();
+    let mut packing_took = started.elapsed();
+    let mut ca65_took = Duration::ZERO;
+    let mut from_the_cache = true;
+    let (packing, code, named) = loop {
+        let again = slots.len() < banks::slots().len();
+        let started = Instant::now();
+        let packing = banks::resolve(&generated, Some(&msu), &slots).map_err(|e| {
+            if again {
+                format!("the code needs the whole of $FF, and without its upper half {e}")
+            } else {
+                e
+            }
+        })?;
+        packing_took += started.elapsed();
+        let started = Instant::now();
+        // After the packing, which rewrites the generated files in place:
+        // the key is what `ca65` is about to read.
+        let key = match cache_dir {
+            Some(_) => Some(object_key(&ca65, source, include)?),
+            None => None,
+        };
+        // Copied in and out, never linked: `ca65` rewrites its object in
+        // place, and with a link it would rewrite the cache's.
+        let cached = match (cache_dir, &key) {
+            (Some(dir), Some(key)) => cache::load(dir, OBJECTS, key),
+            _ => None,
+        };
+        let mut named = None;
+        if let Some((was, bytes)) = cached.as_deref().and_then(Names::unpack) {
+            std::fs::write(&object, bytes).map_err(|e| format!("{}: {e}", object.display()))?;
+            named = Some(was);
+        } else {
+            from_the_cache = false;
+            run(Command::new(&ca65)
+                .args(CA65_FLAGS)
+                .arg("-I")
+                .arg(&include_r)
+                .arg(&source_r)
+                .arg("-o")
+                .arg(&obj)
+                .current_dir(&root))?;
+        }
+        let bytes = std::fs::read(&object).map_err(|e| format!("{}: {e}", object.display()))?;
+        if let (None, Some(dir), Some(key)) = (&named, cache_dir, &key) {
+            cache::store(dir, OBJECTS, key, &names.pack(&bytes));
+        }
+        let segments = loose::segments(&bytes).map_err(|e| format!("{}: {e}", object.display()))?;
+        let code = loose::place(&segments)?;
+        ca65_took += started.elapsed();
+        let half = banks::segment_of(banks::FAR4.bank);
+        let taken = segments.iter().any(|s| s.name == half && s.size > 0);
+        if !(code.whole_ff && taken) {
+            break (packing, code, named);
+        }
+        if again {
+            return Err(Failure::Message(format!(
+                "the code needs the whole of $FF, and {half} still has data: the generated \
+                 files were packed before, and have to be converted again"
+            )));
+        }
+        for (path, text) in generated.iter().zip(&before) {
+            std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+        slots = banks::slots_beside_a_whole_ff();
+    };
     println!(
         "bank packing: {} piece(s) in {} bank(s), {} of them slow",
         packing.pieces, packing.banks, packing.slow
@@ -417,61 +512,12 @@ pub fn assemble_timed(
             packing.spilled, packing.spilled_bytes
         );
     }
-    let cfg = include.join(MEMORY_MAP);
-    std::fs::write(&cfg, banks::cfg()).map_err(|e| format!("{}: {e}", cfg.display()))?;
-    let packing_took = started.elapsed();
-    let started = Instant::now();
-
-    let root = absolute(root);
-    let source_r = under(source, &root);
-    let include_r = under(include, &root);
-    let rom_r = under(rom, &root);
-    let obj = with_suffix(&rom_r, ".o");
-    let dbg = with_suffix(&rom_r, ".dbg");
-    // After the packing, which rewrites the generated files in place: the
-    // key is what `ca65` is about to read.
-    let key = match cache_dir {
-        Some(_) => Some(object_key(&ca65, source, include)?),
-        None => None,
-    };
-    let object = root.join(&obj);
-    // Copied in and out, never linked: `ca65` rewrites its object in place,
-    // and with a link it would rewrite the cache's.
-    let cached = match (cache_dir, &key) {
-        (Some(dir), Some(key)) => cache::load(dir, OBJECTS, key),
-        _ => None,
-    };
-    let names = Names {
-        sources: source_r
-            .parent()
-            .unwrap_or(Path::new(""))
-            .to_string_lossy()
-            .into_owned(),
-        include: include_r.to_string_lossy().into_owned(),
-    };
-    let cached = cached.as_deref().and_then(Names::unpack);
-    let from_the_cache = cached.is_some();
-    let mut named = None;
-    if let Some((was, bytes)) = cached {
-        std::fs::write(&object, bytes).map_err(|e| format!("{}: {e}", object.display()))?;
-        named = Some(was);
-    } else {
-        run(Command::new(&ca65)
-            .args(CA65_FLAGS)
-            .arg("-I")
-            .arg(&include_r)
-            .arg(&source_r)
-            .arg("-o")
-            .arg(&obj)
-            .current_dir(&root))?;
-        if let (Some(dir), Some(key)) = (cache_dir, &key) {
-            if let Ok(bytes) = std::fs::read(&object) {
-                cache::store(dir, OBJECTS, key, &names.pack(&bytes));
-            }
-        }
+    if code.whole_ff {
+        println!("  the code has the whole of $FF, whose upper half is data where it fits");
     }
-    let ca65_took = started.elapsed();
     let started = Instant::now();
+    let cfg = include.join(MEMORY_MAP);
+    std::fs::write(&cfg, banks::cfg(&code)).map_err(|e| format!("{}: {e}", cfg.display()))?;
     run(Command::new(&ld65)
         .arg("-C")
         .arg(include_r.join(MEMORY_MAP))

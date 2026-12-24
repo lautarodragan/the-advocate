@@ -130,8 +130,8 @@ bytecode! {
 
     /// `OP_PICTURE_MOVE` goes to that tone and transparency in `frames`, and
     /// its centre to (`x`, `y`) —variable slots with bit 0 of `mode`, as
-    /// `OP_PICTURE`'s—. With bit 6 it steps every second frame, and lasts
-    /// twice `frames`.
+    /// `OP_PICTURE`'s—. Bits 3 to 5 of `mode` are how many frames it lets go
+    /// by between two steps, and then `frames` are the steps.
     OP_PICTURE_MOVE = 0x20 (
         slot: byte, red: byte, green: byte, blue: byte, transparency: byte,
         frames: byte, mode: byte, x: signed word, y: signed word,
@@ -655,6 +655,14 @@ bytecode! {
     /// 1 opens it with the name the actor has now already typed. See
     /// `name_screen` in the runtime's `name_screen.s`.
     OP_ENTER_NAME = 0x6C (place: byte, filled: byte);
+
+    /// `PlayMovie`: the movie plays inside the page, from the MSU-1 —its
+    /// pictures from the `.msu`, its sound as a track—, and the page goes on
+    /// when it ends; without the MSU-1 or with another build's `.msu`, at
+    /// once. `movie` is its place among the ones the cartridge plays,
+    /// `Indices::movies` in the event compiler, which is its row of
+    /// `movie_table`. See `movie_play` in the runtime's `movie.s`.
+    OP_MOVIE = 0x6D (movie: byte);
 }
 
 /// The last opcodes, the ones only a cartridge with something carries, each
@@ -662,7 +670,7 @@ bytecode! {
 /// ends before them, so a game that does not ask for one pays nothing for
 /// it, not even its entry in bank 0. From the lowest number to the highest,
 /// and up to the last one declared: the table cannot have a gap.
-pub const ONLY_WITH: [(u8, &str); 1] = [(OP_ENTER_NAME, "NAME_SCREEN")];
+pub const ONLY_WITH: [(u8, &str); 2] = [(OP_ENTER_NAME, "NAME_SCREEN"), (OP_MOVIE, "MOVIES")];
 
 /// Or'ed into `OP_ROUTE`'s frequency: the route repeats, lap after lap,
 /// until another one or a `HaltAllMovement` replaces it. The runtime's

@@ -90,6 +90,21 @@ fn four_bit_ground(project: &Project) -> Result<BTreeSet<i32>> {
     listed_maps(project, "four_bit_ground")
 }
 
+/// `[graphics] left_out_pictures`: see [`Game::left_out_pictures`]. A table
+/// of a list of names for each map, by its number.
+fn left_out_pictures(project: &Project) -> Result<BTreeMap<i32, BTreeSet<String>>> {
+    let key = ["graphics", "left_out_pictures"];
+    let mut out = BTreeMap::new();
+    for map in project.table_or_empty(&key)?.keys() {
+        let Ok(id) = map.parse() else {
+            crate::stop!("[graphics] left_out_pictures: {map:?} is not a map's number");
+        };
+        let names = project.strings(&["graphics", "left_out_pictures", map])?;
+        out.insert(id, names.iter().map(|n| n.to_lowercase()).collect());
+    }
+    Ok(out)
+}
+
 /// `[graphics] <name>`, a list of maps and nothing else; none if it is
 /// missing.
 fn listed_maps(project: &Project, name: &str) -> Result<BTreeSet<i32>> {
@@ -130,12 +145,29 @@ fn panorama_dither(project: &Project) -> Result<bool> {
 
 /// `[graphics] layer_under_coloured_text`, see
 /// [`Game::layer_under_coloured_text`]: off when the key is missing.
-fn layer_under_coloured_text(project: &Project) -> Result<bool> {
+/// The second is [`Game::layer_under_text_exact`].
+fn layer_under_coloured_text(project: &Project) -> Result<(bool, bool)> {
     let key = ["graphics", "layer_under_coloured_text"];
-    if project.value(&key).is_err() {
-        return Ok(false);
+    match project.value(&key) {
+        Err(_) => Ok((false, false)),
+        Ok(v) if v.as_str() == Some("exact") => Ok((true, true)),
+        Ok(v) if v.is_str() => {
+            crate::stop!("[graphics] layer_under_coloured_text is {v}: true, false or \"exact\"")
+        }
+        Ok(_) => Ok((project.boolean(&key)?, false)),
     }
-    Ok(project.boolean(&key)?)
+}
+
+/// The most inks a box may have: a palette's entries less the transparent one
+/// and one for the window.
+pub const MOST_INKS: usize = 14;
+
+/// `[text] inks`, see [`Game::inks`]: one when the key is missing.
+fn inks(project: &Project) -> Result<usize> {
+    match project.int_or(&["text", "inks"], 1)? {
+        n if (1..=MOST_INKS as i64).contains(&n) => Ok(n as usize),
+        n => crate::stop!("[text] inks is {n}: how many colours a box may type, 1 to {MOST_INKS}"),
+    }
 }
 
 /// `[graphics] timer_min_colors`, from one to the fifteen a palette holds.
@@ -433,6 +465,13 @@ pub struct Game {
     /// 0, so its message window keeps an entry for the box's ink: see
     /// `scan::types_a_colour`. False until the converter has looked.
     pub text_ink: bool,
+    /// `[text] inks`: how many entries that is, one for each colour other
+    /// than 0 that a box may type as it is. One when the key is missing.
+    ///
+    /// Each takes one of the window's own colours away in every box of the
+    /// game, so the project says how many its boxes are worth: Ib has a door
+    /// whose password is told by three colours.
+    pub inks: usize,
     /// `[windows.background]`: what fills the windows of each System
     /// instead of its own background, by its name —see
     /// [`Game::window_background`]—.
@@ -472,6 +511,13 @@ pub struct Game {
     /// fits neither way at 8 goes at 4 without being listed. None when the
     /// key is missing.
     pub four_bit_ground: BTreeSet<i32>,
+    /// `[graphics] left_out_pictures`: the pictures each map goes without, by
+    /// name in lowercase, so that the rest of its pictures fit. A map's go in
+    /// all or none —some of a scene or of a menu looks broken where nothing
+    /// is only missing—, and which ones can go without which is for a person
+    /// who looks: The Longing Ribbon's credits without the title and one of
+    /// their four cards. None when the key is missing.
+    pub left_out_pictures: BTreeMap<i32, BTreeSet<String>>,
     /// `[graphics] veil_dither`: how every veil drawn in BG3 at 2 bits —a
     /// veil over mode 1, or over a panorama of the map's own— is dithered
     /// between the colours its palettes keep: `VeilDither` in Wally. For
@@ -493,6 +539,13 @@ pub struct Game {
     /// always, and the key says nothing there. For one cartridge,
     /// `--layer-under-coloured-text`.
     pub layer_under_coloured_text: bool,
+    /// `layer_under_coloured_text = "exact"`: and under the letters only on
+    /// the maps where that costs the layer no colour. With coloured text up
+    /// to all of a palette's entries are the text's, and the layer's colours
+    /// that sit on them show as the text's, untinted: on Ib's map 20 the
+    /// statues under the question came out orange and cyan, bright on a map
+    /// at 20 % (2026-12-24).
+    pub layer_under_text_exact: bool,
     /// `[graphics] baked_events_nudge`: how many pixels, in x and in y, the
     /// poses of one of those may be moved to fit its 16x16 cell when they
     /// are drawn a little past it —see `posed::shift_into_the_cell` in
@@ -693,6 +746,7 @@ impl Game {
             frames,
             system: system_choice(project)?,
             text_ink: false,
+            inks: inks(project)?,
             window_backgrounds: project.window_backgrounds()?,
             decorative: OnMaps::read(project, &["graphics", "decorative_events"])?,
             posed: baked_events(project)?,
@@ -703,9 +757,11 @@ impl Game {
             nudge: nudge(project)?,
             veil_over_mode1: veil_over_mode1(project)?,
             four_bit_ground: four_bit_ground(project)?,
+            left_out_pictures: left_out_pictures(project)?,
             veil_dither: veil_dither(project)?,
             panorama_dither: panorama_dither(project)?,
-            layer_under_coloured_text: layer_under_coloured_text(project)?,
+            layer_under_coloured_text: layer_under_coloured_text(project)?.0,
+            layer_under_text_exact: layer_under_coloured_text(project)?.1,
             map_pictures: match project.value(&["graphics", "map_pictures"]) {
                 Err(_) => false,
                 Ok(_) => project.boolean(&["graphics", "map_pictures"])?,
@@ -1255,6 +1311,24 @@ mod tests {
             BTreeSet::from([7, 148])
         );
         assert!(read("[graphics]\nfour_bit_ground = true").is_err());
+    }
+
+    #[test]
+    fn left_out_pictures_are_names_by_map() {
+        let read = |text: &str| {
+            left_out_pictures(&Project::from_text(Path::new("/nowhere"), text).unwrap())
+        };
+        assert!(read("").unwrap().is_empty());
+        assert_eq!(
+            read("[graphics]\nleft_out_pictures = { 12 = [\"Card\", \"TITLE\"] }").unwrap(),
+            BTreeMap::from([(
+                12,
+                BTreeSet::from(["card".to_string(), "title".to_string()])
+            )])
+        );
+        assert!(read("[graphics]\nleft_out_pictures = [12]").is_err());
+        assert!(read("[graphics]\nleft_out_pictures = { road = [\"Card\"] }").is_err());
+        assert!(read("[graphics]\nleft_out_pictures = { 12 = \"Card\" }").is_err());
     }
 
     #[test]
