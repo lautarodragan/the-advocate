@@ -84,7 +84,6 @@ def test_a_window_that_opens_at_the_vblank_s_end_loses_no_colour(core):
 
 # More turns than line 261 has room for: `hdma_on` finds the vblank over.
 PAST_THE_END = 60
-HELD = 6
 
 
 def opened(sess):
@@ -106,11 +105,11 @@ def frames(sess, n):
 
 def test_a_box_waits_for_its_window_to_be_typed(core):
     """A box whose window did not come up in the vblank it opened in types
-    nothing until it does: from the window's first frame on, it is the box
-    that opened in time.
+    nothing that frame: from the window's first frame on, it is the box that
+    opened in time.
 
-    Here every vblank with the window open ends past its last line for some
-    frames, and then none does. Without the wait the letters go on
+    Here the vblank the window opens in ends past its last line, and the
+    next ones do not. Without the wait the letters go on
     meanwhile, and the window comes up with them already in it, where RM2k's
     opens empty: on bsnes `test_boxes_around_screens.py` had it on one run
     of three, by the phase the vblank's work started on (2026-12-24)."""
@@ -122,7 +121,6 @@ def test_a_box_waits_for_its_window_to_be_typed(core):
     sess = Session(core, case="face-sides", on=PROBE)
     sess.put_word("VBLANK_EDGE", PAST_THE_END)
     opened(sess)
-    sess.console.run(HELD)
     assert box(sess) != in_time[0], "the window came up all the same"
     sess.put_word("VBLANK_EDGE", 0)
     # The next vblank turns it on, or the one after if this one's had begun.

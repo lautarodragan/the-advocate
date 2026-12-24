@@ -78,7 +78,7 @@ MSG_INK_TAKEN:  .res 1          ; `colour`'s scratch: the entry of its ink
 MSG_INK_ROWS:   .res 12         ; the entries of the glyph's rows in this colour
 MSG_LINES_SAVE: .res 1          ; the box's header while its lines are blanked
 MSG_BOX_PTR:    .res 3          ; and its first line
-MSG_KEPT:       .res 1          ; 1: the box took the window left up, `msg_keep`
+MSG_MAY_WAIT:   .res 1          ; 1: the box may wait a frame for its window
 MSG_TYPED:      .res 1          ; 1: the cells typed go up in the vblank
 MSG_DIRTY_LO:   .res 1          ; the first and the last cell they touched,
 MSG_DIRTY_HI:   .res 1          ; $FF and 0 when none
@@ -159,7 +159,8 @@ GOLD_INKS_AT = GOLD_INK_AT + 12
     sta f:MSG_COLOUR
     sta f:MSG_INK_SET
     sta f:MSG_TYPED
-    sta f:MSG_KEPT
+    lda #1
+    sta f:MSG_MAY_WAIT          ; until `msg_not_up`, or `msg_keep`
     rts
 .endproc
 
@@ -218,9 +219,14 @@ typing:
 ; either side of `hdma_on`'s last line, and one run in three on bsnes did it
 ; (2026-12-24, task
 ; `on-ci-a-box-after-the-shop-opened-with-something-in-it-on-bsnes` in
-; the-advocate-work). Not in a window kept up from the box before, `MSG_KEPT`:
-; it is on the screen already, and its letters go at RM2k's pace. What this
-; costs, the vblank does not pay: it is over. A8.
+; the-advocate-work). What this costs, the vblank does not pay: it is over. A8.
+;
+; **One frame a box, and no more**: the next vblank has no line to send up. On
+; a map whose every vblank ended late the box would otherwise wait for ever,
+; and the game with it; and there the window may be up all the same, on the
+; HDMA a picture's band had on (`tests/test_storm.py` of the test game, with
+; the vblank held at line 258). And none in a window kept up from the box
+; before, `msg_keep`: it is on the screen, and RM2k types on.
 .proc msg_not_up
 .a8
 .i16
@@ -232,11 +238,13 @@ typing:
     bne done
     lda f:msg_line
     ora f:msg_col               ; something of it is typed: it was up already
-    ora f:MSG_KEPT
     ora f:MSG_WAIT
     bne done
-    lda #1
-    sta f:MSG_WAIT
+    lda f:MSG_MAY_WAIT
+    beq done
+    sta f:MSG_WAIT              ; 1
+    lda #0
+    sta f:MSG_MAY_WAIT
 done:
     rtl
 .endproc
