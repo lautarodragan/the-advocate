@@ -21,6 +21,15 @@ they were the same three with its animations 82 and 78 on its map 6;
 `animation` found there that a screen flash with odd frames started on the
 phase no page takes.
 
+`animation-global-walk` is the `global` Blow, not waited for, while a route
+walks the hero six cells left: the grid is the map's, so with the camera
+moving the Blows stay on their cells and slide over the screen with them.
+
+`animation-box` is the Blow waited for and then again with a box opening
+over it: a vblank the window takes for a line does not take the Blow's row
+too, so the row waits for the next. See
+`test_a_row_waits_for_the_window_s_line`.
+
 And `animation-menu`, from the same suite on 2026-11-30: the Director shows
 the Blow on the hero waited, waits a second, and shows it again without
 waiting, so its page ends with the second one on its first frame and the
@@ -32,7 +41,8 @@ import pytest
 
 from rm2k_snes_harness import BSNES, golden
 
-from workshop import arrived, same, until_tick
+from arrival import arrived as arrived_at
+from workshop import arrived, same, ticks, until_tick
 
 # The ticks looked at, counted from the arrival.
 TICKS = {
@@ -45,6 +55,13 @@ TICKS = {
     # And `global`: the Blow at each point of a 320x160 grid fixed to the
     # map, the ones the screen reaches.
     "animation-global": (1, 29),
+    # And with the camera moving under it: the hero starts walking with the
+    # Blow, and every look is mid-walk but the last, on its sixth cell.
+    "animation-global-walk": (5, 21, 33, 45),
+    # The Flare, of `screen` scope, shown `global`: its cell sweeps past the
+    # edge a screen centred on it has, and it is whole there, since that is
+    # the middle of the screen from the next point of the grid.
+    "animation-global-screen": (9, 21, 35, 47),
 }
 # A tick on the Blow's empty frames, after its screen flash.
 EMPTY = 13
@@ -59,6 +76,21 @@ def test_the_animation_s_frames(core, case):
     sess.until("the page over", sess.has_control, 300)
 
 
+def test_a_flash_does_not_show_under_an_animation(core):
+    """`animation-over-flash`: a red `FlashScreen` of a second, asked for
+    twelve ticks into the Blow, once its own flash is over. RM2k sets the
+    screen's flash on every update of an animation, to what its timeline has
+    or to none, so no red is seen: every tick is the one of the same Blow
+    without it. Nor does the red come back when the Blow ends, with half of
+    its second to go."""
+    plain, flashed = (ticks(arrived(core, case), 54)
+                      for case in ("animation-drawing", "animation-over-flash"))
+    other = [t + 1 for t, two in enumerate(zip(plain, flashed))
+             if not same(*two)]
+    assert not other, (
+        "ticks %s of the Blow are others with a FlashScreen before it" % other)
+
+
 @pytest.mark.parametrize("case", ("animation-drawing", "animation-event"))
 def test_an_empty_frame_draws_nothing(core, case):
     sess = arrived(core, case)
@@ -68,21 +100,24 @@ def test_an_empty_frame_draws_nothing(core, case):
         "on the Blow's empty frames something is drawn over the map")
 
 
-# A row of blocks of the animation: 2 KB of tiles in VRAM, rebuilt in far
-# RAM —`ANIMB_BUF`— and uploaded whole on the vblank after `ANIMB_UPLOAD`.
+# A row of blocks of the animation: up to 2 KB of tiles in VRAM, rebuilt in
+# far RAM —`ANIMB_BUF`— and uploaded on the vblank after `ANIMB_UPLOAD`.
 BOX_BYTES = 2048
 
 
 def _box(sess):
-    """What is in the row of the animation sent last. bsnes does not expose
-    VRAM through libretro, so there `ANIMB_BUF` is looked at, which is where
-    vblank copies it whole from."""
+    """What is in the row of the animation sent last, up to the last tile its
+    objects read: the ones after it are not sent. bsnes
+    does not expose VRAM through libretro, so there `ANIMB_BUF` is looked at,
+    which is where vblank copies it from."""
+    sent = sess.word("ANIMR_LEN")
+    assert 0 < sent <= BOX_BYTES
     if sess.core == BSNES:
-        return sess.console.ram(sess.symbol("ANIMB_BUF") & 0x1FFFF, BOX_BYTES)
+        return sess.console.ram(sess.symbol("ANIMB_BUF") & 0x1FFFF, sent)
     # The row sent last: a drawing goes in the rows the one before it left.
     row = sess.symbol("ANIMR_VRAM") + 2 * sess.byte("ANIMR_SEND")
     at = int.from_bytes(sess.console.ram(row & 0x1FFFF, 2), "little")
-    words = sess.console.vram(at, BOX_BYTES // 2)
+    words = sess.console.vram(at, sent // 2)
     return b"".join(w.to_bytes(2, "little") for w in words)
 
 
@@ -167,3 +202,142 @@ def test_the_box_comes_back_whole_from_the_menu(core):
     assert not wrong, (
         "after the menu, the Blow showed frames %s different from the ones "
         "it drew before it" % sorted(set(wrong)))
+
+
+def test_a_row_waits_for_the_window_s_line(core):
+    """A box that opens while an animation draws does not lose it a drawing:
+    the vblank that uploads a line of the box is not given the Blow's row
+    as well —`anim_drawing_oam` leaves `ANIMR_GO` at zero while `msg_upload`
+    is on—, so the row built waits, with its objects still the old
+    drawing's, and goes up on the first vblank the window leaves. What each
+    frame then holds is what the Blow drew with no box, the first time it
+    played, in the same session.
+
+    With the row on top of a line the vblank ran ten lines past its end and
+    the window's HDMA was turned on mid-frame: Zounds' map 89, 2026-10-19.
+    """
+    sess = arrived(core, "animation-box")
+    sess.until("the Blow on", lambda: sess.byte("ANIMB_ACTIVE"), 30)
+    frames = sess.word("ANIMB_N")
+    wanted = _frames(sess, 4 * frames)
+    assert len(wanted) > frames * 3 // 4 and 0 in wanted, (
+        "the Blow has %d frames and the box showed %s"
+        % (frames, sorted(wanted)))
+    sess.until("the second Blow", lambda: sess.byte("ANIMB_ACTIVE"), 120)
+    seen, waited, together = {}, 0, 0
+    for _ in range(4 * frames):
+        sess.advance()
+        if not sess.byte("ANIMB_ACTIVE"):
+            break
+        if sess.byte("ANIMB_UPLOAD") and sess.byte("msg_upload"):
+            if sess.byte("ANIMR_GO"):
+                together += 1
+            else:
+                waited += 1
+        if (not sess.byte("ANIMB_UPLOAD")
+                and sess.byte("ANIMR_NEXT") >= sess.byte("ANIMR_ROWS")
+                and sess.word("ANIMB_FRAME") != 0xFFFF):
+            seen.setdefault(sess.word("ANIMB_FRAME"), _box(sess))
+    else:
+        raise AssertionError("the second Blow is still on")
+    assert waited, (
+        "no row of the Blow was built on a tick the box uploaded a line: "
+        "the case does not reach what it is for")
+    assert not together, (
+        "on %d ticks the Blow's row went up in the vblank of a line of the "
+        "box" % together)
+    assert len(seen) > frames // 2, (
+        "under the box the Blow showed only frames %s" % sorted(seen))
+    wrong = [k for k in seen if k in wanted and seen[k] != wanted[k]]
+    assert not wrong, (
+        "under the box, the Blow showed frames %s different from the ones "
+        "it drew before it" % sorted(wrong))
+    sess.until("the box up", sess.box_up, 120, seen=True)
+    golden("animation-box", sess.image(), core)
+
+
+def test_a_row_waits_for_the_box_s_tables(core):
+    """`animation-typed`: a short box typed whole while the Blow draws. The
+    vblank after its last letter, `msg_state` at 2, builds the window's HDMA
+    tables again and has no line of it to upload, so `msg_upload` does not
+    say it: a row on top ran it past its end, and the HDMA waited for the
+    next one. On A Blurred Line's map 311, 2026-12-23, the shadow a picture
+    draws was not there for that frame."""
+    sess = arrived(core, "animation-typed")
+    sess.until("the Blow on", lambda: sess.byte("ANIMB_ACTIVE"), 30)
+    waited = together = 0
+    for _ in range(4 * sess.word("ANIMB_N")):
+        sess.advance()
+        if not sess.byte("ANIMB_ACTIVE"):
+            break
+        if (sess.byte("ANIMB_UPLOAD") and sess.byte("msg_state") == 2
+                and not sess.byte("msg_upload")):
+            if sess.byte("ANIMR_GO"):
+                together += 1
+            else:
+                waited += 1
+    assert waited or together, (
+        "no row of the Blow was built on the tick the box was done: the case "
+        "does not reach what it is for")
+    assert not together, (
+        "the Blow's row went up in the vblank of the window's tables")
+
+
+# The Flare, animation 2: four rows of blocks at its size, which the
+# workshop's two rows shrink.
+MONITOR, DEPOT = 86, 61
+# Console frames from the Flare's first: a drawing of three rows whole, the
+# next of three, and the one of four.
+FLARE_TICKS = (17, 31, 48)
+
+
+def _flare(core, case, where):
+    """The case's Flare started on map `where`: the session on its first
+    frame, and what the map has for it."""
+    sess = arrived_at(core, case, where)
+    sess.until("the Flare on", lambda: sess.byte("ANIMB_ACTIVE"), 200,
+               seen=True)
+    return sess
+
+
+def _flare_goldens(sess, case, core):
+    """The goldens of `FLARE_TICKS`, and the most rows a drawing had."""
+    most = 0
+    for tick in range(1, FLARE_TICKS[-1] + 1):
+        sess.advance()
+        most = max(most, sess.byte("ANIMR_ROWS"))
+        if tick in FLARE_TICKS:
+            golden("%s-%d" % (case, tick), sess.image(), core)
+    return most
+
+
+def test_a_drawing_of_four_rows_on_a_map_with_four(core):
+    """`animation-big`: the Flare on the monitor, whose sprite tiles leave
+    it four rows of blocks, so it is at its size, with drawings of three
+    rows and of four: more rows than a frame has vblanks, on a map with
+    more than two. Each goes up a row a vblank over the one before, since
+    the map has no rows for both, and is whole on the goldens' ticks."""
+    sess = _flare(core, "animation-big", MONITOR)
+    assert sess.byte("ANIMR_ROOM") > 2, (
+        "the monitor has %d row(s) for its animations: the case no longer "
+        "reaches what it is for" % sess.byte("ANIMR_ROOM"))
+    most = _flare_goldens(sess, "animation-big", core)
+    assert most > 2, (
+        "the Flare's biggest drawing had %d row(s) here" % most)
+
+
+def test_rows_in_the_sprites_second_name_table(core):
+    """`animation-second-table`: the Flare on the depot, whose layout has
+    256 sprite tiles —the whole first name table is its bank— and a ground
+    that leaves most of its piece free. The second name table goes over
+    that: `OBSEL`'s name select says where, and the rows of blocks from the
+    fourth on are there. Without them the depot has one row."""
+    sess = _flare(core, "animation-second-table", DEPOT)
+    assert sess.byte("ANIMR_ELSE"), (
+        "none of the depot's rows is outside its sprite tiles")
+    assert sess.byte("ANIMR_ROOM") > 2, (
+        "the depot has %d row(s) for its animations"
+        % sess.byte("ANIMR_ROOM"))
+    most = _flare_goldens(sess, "animation-second-table", core)
+    assert most > 2, (
+        "the Flare's biggest drawing had %d row(s) here" % most)

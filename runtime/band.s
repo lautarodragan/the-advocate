@@ -148,7 +148,7 @@ LEND_BATCH = VQ_PER_FRAME - 1
 LEND_POSE  = 2 + 16 * 32
 
 .pushseg
-.segment "FAR4"
+.segment "LOOSE_band"
 .a8
 .i16
 

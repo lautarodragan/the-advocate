@@ -175,6 +175,9 @@ def test_a_picture_is_under_it_or_over_it_by_its_number(core):
     same("the map, with the curtain erased from under it", plain, dark(lit, 50))
     same("a big picture over it", step(sess, 10), curtain)
     same("the map, with the curtain erased from over it", step(sess, 11), dark(lit, 50))
+    small = step(sess, 12)
+    same("the map, with a digit shown in the black's place", small, lit, (DIGIT1,))
+    assert of(small, DIGIT1) != of(lit, DIGIT1), "picture 1 is not the digit"
     sess.until("the case over", sess.has_control, 600)
 
 

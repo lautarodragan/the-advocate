@@ -418,6 +418,22 @@ pub struct PictureImage {
     /// `picture_tables`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadow: Option<Vec<[i64; 2]>>,
+    /// Its tiles, if it takes turns with other pictures of its map in the
+    /// same ones of the bank: see [`Turn`]. Absent, they are in the bank.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<Turn>,
+}
+
+/// The tiles of a picture that is uploaded when it is shown, over what
+/// another that is never up with it left there: the first one from the
+/// pictures' base, how many, and each that is drawn, `[tile, 64 colour
+/// indices]` from the picture's own first. Its objects name them from the
+/// pictures' base, as any other's. See `runtime/picture_turns.s`.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Turn {
+    pub at: usize,
+    pub tiles: usize,
+    pub cells: Vec<(usize, Vec<u8>)>,
 }
 
 /// `emit`: everything the cartridge carries, from every domain.
@@ -893,12 +909,16 @@ pub struct Animations {
     pub grid: i64,
     pub tiles: i64,
     pub screen: [i64; 2],
+    /// The rooms the cartridge's maps have: `[rows of blocks, entries of
+    /// the palette]`. An animation's room is its place here.
+    pub rooms: Vec<[i64; 2]>,
     pub list: Vec<BattleAnimation>,
     pub versions: Vec<AnimationVersion>,
 }
 
-/// One battle animation: for each room it was converted for —how many
-/// rows of blocks a map has—, which of `versions` is drawn there.
+/// One battle animation: for each room it was converted for —its place
+/// in [`Animations::rooms`], and past all of them the same place for where
+/// a command shows it `global`—, which of `versions` is drawn there.
 #[derive(Serialize, Deserialize)]
 pub struct BattleAnimation {
     pub number: i64,
@@ -912,6 +932,10 @@ pub struct AnimationVersion {
     pub palette: Vec<Color>,
     pub frames: Vec<AnimationFrame>,
     pub drawings: Vec<AnimationDrawing>,
+    /// Its rows travel as they go up, with nothing to decompress: the
+    /// game's choice, `[graphics] uncompressed_battle_animations`.
+    #[serde(default)]
+    pub uncompressed: bool,
 }
 
 /// A frame: which of its version's drawings, if any, and where its corner

@@ -616,8 +616,7 @@ to = [601, 10, 9, 3]
 [[guide.map]]
 label = "Barracks"
 to = [610, 10, 7, 1]
-# A row of Bells above, a case each: not the tester's, whose pages all go in the
-# meadow's bytecode, which has to fit in the console's WRAM.
+# A row of Bells above, a case each.
 [[guide.map]]
 label = "Reception"
 to = [611, 10, 7, 3]
@@ -709,6 +708,20 @@ to = [840, 10, 9, 3]
 [[guide.map]]
 label = "Den"
 to = [841, 10, 9, 3]
+# At the head of the minefield's lanes, an event of the touch below in each.
+# `tests/test_touch_mid_step.py`.
+[[guide.map]]
+label = "Minefield"
+to = [850, 3, 2, 3]
+# Three slides that take turns in the same tiles of the sprite bank, and a
+# field for a picture a page of the meadow's shows after jumping there:
+# `tests/test_picture_turns.py`.
+[[guide.map]]
+label = "Slides"
+to = [890, 10, 10, 3]
+[[guide.map]]
+label = "Side show"
+to = [891, 10, 10, 3]
 
 # The tester, the board right below where the hero starts: every case of
 # `tester/`, by group. The hero boots facing it, so a case chosen there
@@ -733,7 +746,9 @@ cases = ["close-on-its-own", "colours", "coloured-names",
          "backslash-in-text-blank", "choice-with-variable",
          "choice-with-variable-written", "boxes-in-a-row",
          "small-over-big", "small-over-big-768",
-         "small-over-big-after", "message-over-a-picture",
+         "small-over-big-after", "number-changes-hands",
+         "big-picture-through-a-battle", "box-over-a-big-picture",
+         "message-over-a-picture",
          "pieces-over-a-picture", "face-over-a-big-picture-top",
          "face-over-a-big-picture-bottom"]
 
@@ -840,7 +855,8 @@ cases = ["lock-hero", "lock-hero-route", "lock-hero-talks", "tram-fixed",
 label = "Pictures"
 cases = ["picture-two", "picture-hue", "picture-variable", "picture-map",
          "picture-battle", "picture-menu", "postcard", "picture-band",
-         "picture-lent", "snapshot", "tag"]
+         "picture-lent", "snapshot", "tag", "picture-turns",
+         "picture-after-a-jump"]
 
 # On the greenhouse, map 80: a picture that grows, shown at the size it is
 # seen best at, and one at 300 %.
@@ -883,7 +899,9 @@ cases = ["place-fall", "place-there-and-return", "place-absent",
 label = "Commands"
 cases = ["chest", "chest-no", "chest-key", "flash", "flashes-overlapping",
          "animation", "animation-drawing", "animation-event", "animation-menu",
-         "animation-spot", "animation-global",
+         "animation-spot", "animation-global", "animation-box",
+         "animation-global-walk", "animation-global-screen",
+         "animation-over-flash", "animation-typed", "animation-big", "animation-second-table",
          "tint-black", "tint-grey", "tint-bright", "lightning", "lightning-long",
          "pan",
          "pan-zero", "pan-rain", "shake", "shake-strong", "shake-edge", "shake-rain",
@@ -946,6 +964,10 @@ cases = ["big-takes-its-place", "big-takes-its-place-talking",
 [[tester.group]]
 label = "After a screen"
 cases = ["boxes-around-screens"]
+# `PlayMovie`, from the MSU-1. Last, for the same reason.
+[[tester.group]]
+label = "Movies"
+cases = ["movie", "movie-after-a-fade"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same

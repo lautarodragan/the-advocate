@@ -1,0 +1,58 @@
+{"chipset_id": 1, "width": 20, "height": 15, "events": [
+  {"id": 1, "name": "Mat", "x": 6, "y": 2, "pages": [
+    {"id": 1, "move_type": "stationary", "trigger": "touched", "layer": "below", "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2702, 2702, 1, 0, 1, 0]}]}
+  ]},
+  {"id": 2, "name": "Plate", "x": 6, "y": 4, "pages": [
+    {"id": 1, "move_type": "stationary", "trigger": "collision", "layer": "below", "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2700, 2700, 1, 0, 1, 0]},
+      {"code": "ConditionalBranch", "parameters": [1, 2700, 0, 40, 1, 0]},
+      {"code": "ControlSwitches", "parameters": [0, 3200, 3200, 0], "indent": 1},
+      {"code": "END", "parameters": [], "indent": 1},
+      {"code": "EndBranch", "parameters": []}]},
+    {"id": 2, "condition": {"flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false}, "switch_a_id": 3200}, "move_type": "stationary", "layer": "below"}
+  ]},
+  {"id": 3, "name": "Hatch", "x": 6, "y": 6, "pages": [
+    {"id": 1, "move_type": "stationary", "trigger": "collision", "layer": "below", "event_commands": [
+      {"code": "ControlSwitches", "parameters": [0, 3201, 3201, 0]},
+      {"code": "Teleport", "parameters": [850, 12, 6]}]},
+    {"id": 2, "condition": {"flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false}, "switch_a_id": 3201}, "move_type": "stationary", "layer": "below"}
+  ]},
+  {"id": 4, "name": "Plaque", "x": 6, "y": 8, "pages": [
+    {"id": 1, "move_type": "stationary", "trigger": "collision", "layer": "below", "event_commands": [
+      {"code": "ControlSwitches", "parameters": [0, 3202, 3202, 0]},
+      {"code": "ShowMessage", "parameters": [], "string": "Caught halfway."}]},
+    {"id": 2, "condition": {"flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false}, "switch_a_id": 3202}, "move_type": "stationary", "layer": "below"}
+  ]},
+  {"id": 5, "name": "Slide", "x": 6, "y": 10, "pages": [
+    {"id": 1, "move_type": "stationary", "trigger": "collision", "layer": "below", "event_commands": [
+      {"code": "ControlSwitches", "parameters": [0, 3203, 3203, 0]},
+      {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 2]}]},
+    {"id": 2, "condition": {"flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false}, "switch_a_id": 3203}, "move_type": "stationary", "layer": "below"}
+  ]},
+  {"id": 6, "name": "Spider", "x": 6, "y": 12, "pages": [
+    {"id": 1, "trigger": "collision", "layer": "below", "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 7, "move_speed": 6, "move_route": {"move_commands": [{"command_id": "move_down"}, {"command_id": "move_up"}], "repeat": true, "skippable": true}, "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2701, 2701, 1, 0, 1, 0]}]}
+  ]},
+  {"id": 7, "name": "Reel", "x": 3, "y": 13, "pages": [
+    {"id": 1, "move_type": "stationary", "trigger": "touched", "layer": "below", "event_commands": [
+      {"code": "ControlSwitches", "parameters": [0, 3204, 3204, 0]}]},
+    {"id": 2, "condition": {"flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false}, "switch_a_id": 3204}, "move_type": "stationary", "layer": "below"}
+  ]},
+  {"id": 8, "name": "Kite", "x": 4, "y": 13, "pages": [
+    {"id": 1, "move_type": "stationary", "layer": "above", "character_name": "People1", "character_index": 2},
+    {"id": 2, "trigger": "collision", "layer": "above", "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 3, "move_route": {"move_commands": [{"command_id": "move_left"}], "repeat": true, "skippable": true}, "condition": {"flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false}, "switch_a_id": 3204}, "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2703, 2703, 1, 0, 1, 0]},
+      {"code": "ControlSwitches", "parameters": [0, 3205, 3205, 0]}]},
+    {"id": 3, "condition": {"flags": {"switch_a": true, "switch_b": false, "variable": false, "item": false, "actor": false, "timer": false}, "switch_a_id": 3205}, "move_type": "stationary", "layer": "above", "character_name": "People1", "character_index": 2}
+  ]},
+  {"id": 9, "name": "Skater", "x": 6, "y": 3, "pages": [
+    {"id": 1, "move_type": "stationary", "trigger": "collision", "layer": "below", "character_name": "People1", "character_index": 2, "event_commands": [
+      {"code": "ControlVars", "parameters": [0, 2704, 2704, 1, 0, 1, 0]},
+      {"code": "MoveEvent", "parameters": [10005, 8, 0, 0, 1, 0]},
+      {"code": "Wait", "parameters": [2, 0]}]}
+  ]},
+  {"id": 10, "name": "Husk", "x": 6, "y": 5, "pages": [
+    {"id": 1, "move_type": "stationary", "trigger": "collision", "layer": "below", "event_commands": []}
+  ]}
+]}

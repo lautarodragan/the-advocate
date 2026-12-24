@@ -385,8 +385,13 @@ fn weather_reach(
     Ok(reach)
 }
 
-/// The maps of the ROM where the timer can be running: the ones that carry
-/// its digits, which cost a sprite palette.
+/// The maps of the ROM where the timer can be seen running: the ones that
+/// carry its digits, which cost a sprite palette.
+///
+/// **A start says whether the timer shows**, its fourth parameter, and one
+/// that does not hides it as a stop does: games count with it unseen —Ib,
+/// the three seconds after a hit—. Until 2026-12-23 any start counted, and
+/// all of Ib's maps kept colours for digits no page of it ever shows.
 ///
 /// In RM2k the timer is global: once started it is seen in any map it is
 /// carried to. So it is the maps where a page that compiles starts it,
@@ -456,7 +461,9 @@ pub fn timer_reach(
                     here = p[0];
                 } else if cmd.code == TIMER_OPERATION && !p.is_empty() {
                     if p[0] == TIMER_START {
-                        running = true;
+                        // Missing, it does not compile: see `TIMER_OPERATION`
+                        // in the event compiler.
+                        running = p.get(3).is_some_and(|&shown| shown != 0);
                     } else if p[0] == TIMER_STOP {
                         running = false;
                     } else {
@@ -1565,6 +1572,49 @@ mod tests {
         assert!(others.is_empty(), "{others:?}");
     }
 
+    /// The parameters of a start that shows the timer, as the game stores
+    /// them: the operation, two of the seconds' that a start does not
+    /// read, whether it shows and whether it goes on in battle.
+    const SHOWN: &[i32] = &[TIMER_START, 0, 0, 1, 0];
+    /// And of one that does not.
+    const HIDDEN: &[i32] = &[TIMER_START, 0, 3, 0, 0];
+
+    #[test]
+    fn a_timer_started_hidden_asks_for_no_digits() {
+        // Map 1 starts it hidden and goes to 2: neither draws it. Map 3
+        // shows it and goes to 4, whose page hides it and goes to 5.
+        let one = map(
+            1,
+            vec![vec![
+                cmd(TIMER_OPERATION, HIDDEN),
+                cmd(TELEPORT, &[2, 0, 0]),
+            ]],
+        );
+        let three = map(
+            3,
+            vec![vec![cmd(TIMER_OPERATION, SHOWN), cmd(TELEPORT, &[4, 0, 0])]],
+        );
+        let four = map(
+            4,
+            vec![vec![
+                cmd(TIMER_OPERATION, HIDDEN),
+                cmd(TELEPORT, &[5, 0, 0]),
+            ]],
+        );
+        let (two, five) = (map(2, vec![]), map(5, vec![]));
+        let maps = [&one, &two, &three, &four, &five];
+        let reach = timer_reach(
+            &maps,
+            &everything_compiles(&maps),
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+        )
+        .unwrap();
+        assert_eq!(reach, BTreeSet::from([3, 4]));
+    }
+
     #[test]
     fn the_timer_reaches_the_maps_a_teleport_takes_it_to_until_it_stops() {
         // Map 1 starts it and goes to 2; 2 goes to 3 and stops it there, so
@@ -1572,10 +1622,7 @@ mod tests {
         // the game says never runs it.
         let one = map(
             1,
-            vec![vec![
-                cmd(TIMER_OPERATION, &[TIMER_START]),
-                cmd(TELEPORT, &[2, 0, 0]),
-            ]],
+            vec![vec![cmd(TIMER_OPERATION, SHOWN), cmd(TELEPORT, &[2, 0, 0])]],
         );
         let two = map(
             2,
@@ -1587,10 +1634,7 @@ mod tests {
         );
         let three = map(
             3,
-            vec![vec![
-                cmd(TIMER_OPERATION, &[TIMER_START]),
-                cmd(TELEPORT, &[5, 0, 0]),
-            ]],
+            vec![vec![cmd(TIMER_OPERATION, SHOWN), cmd(TELEPORT, &[5, 0, 0])]],
         );
         let four = map(4, vec![]);
         let five = map(5, vec![]);
@@ -1615,19 +1659,13 @@ mod tests {
         // as the one that goes to 4 does.
         let one = map(
             1,
-            vec![vec![
-                cmd(TIMER_OPERATION, &[TIMER_START]),
-                cmd(TELEPORT, &[2, 0, 0]),
-            ]],
+            vec![vec![cmd(TIMER_OPERATION, SHOWN), cmd(TELEPORT, &[2, 0, 0])]],
         );
         let two = map(
             2,
             vec![
                 vec![cmd(TELEPORT, &[3, 0, 0])],
-                vec![
-                    cmd(TIMER_OPERATION, &[TIMER_START]),
-                    cmd(TELEPORT, &[4, 0, 0]),
-                ],
+                vec![cmd(TIMER_OPERATION, SHOWN), cmd(TELEPORT, &[4, 0, 0])],
             ],
         );
         let (three, four) = (map(3, vec![]), map(4, vec![]));

@@ -48,7 +48,7 @@
 
 .ifdef wrap_maps
 .pushseg
-.segment "FAR3"
+.segment "LOOSE_wrap"
 .a8
 .i16
 

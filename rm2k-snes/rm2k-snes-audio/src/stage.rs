@@ -407,6 +407,29 @@ pub struct Request {
     /// project's `[music] samples_per_package_in_msu` turns it on for all.
     #[serde(default)]
     pub msu_versions: bool,
+    /// The movies the cartridge plays, in the order `OP_MOVIE` counts them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub movies: Vec<Movie>,
+}
+
+/// A movie the cartridge plays, already made into what the ROM reads:
+/// `rm2k-snes-movies` says what each part is, and this stage only gives them
+/// their place —the stream's in the `.msu`, the row's in `movie_table`, the
+/// sound's among the tracks—.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Movie {
+    pub name: String,
+    /// The file, which the sound's track is decoded from.
+    pub source: PathBuf,
+    /// The MSU-1 track of its sound, or 0 if it has none; and the samples it
+    /// lasts, which are its pictures'.
+    pub track: u16,
+    pub frames: usize,
+    /// Its row of `movie_table`, without the place of its entry.
+    pub record: Vec<u8>,
+    /// Its entry of the `.msu`. Megabytes: not in the JSON.
+    #[serde(skip)]
+    pub stream: Vec<u8>,
 }
 
 /// The backdrops' bytes as `[[tiles, colors]]` of hex strings.
@@ -600,11 +623,41 @@ pub fn cartridge(flags: &Flags, request: &Request) -> Result<Answer> {
         .quality
         .as_ref()
         .expect("with emit there are quality sound effects");
-    let written = cartridge::msu(&request.backdrops, quality, done.versions.as_ref(), &magic)?;
+    // A song's track where the movies' start would be played for a movie's:
+    // see `FIRST_TRACK` in `rm2k-snes-movies`.
+    let first = request.movies.iter().map(|m| m.track).filter(|&t| t != 0);
+    if let (Some(first), Some(last)) = (
+        first.min(),
+        music
+            .songs
+            .iter()
+            .flat_map(|s| &s.tracks)
+            .map(|t| t.number)
+            .max(),
+    ) {
+        if last >= first {
+            return Err(Bad::new(format!(
+                "the songs' MSU-1 tracks reach number {last}, and the movies' start at {first}"
+            )));
+        }
+    }
+    let movies: Vec<(&[u8], &[u8])> = request
+        .movies
+        .iter()
+        .map(|m| (m.record.as_slice(), m.stream.as_slice()))
+        .collect();
+    let written = cartridge::msu(
+        &request.backdrops,
+        quality,
+        done.versions.as_ref(),
+        &movies,
+        &magic,
+    )?;
     say(format!(
-        "  .msu: {} backdrop(s) and {} sound effect(s) in {} B, signature {} -> {}",
+        "  .msu: {} backdrop(s), {} sound effect(s) and {} movie(s) in {} B, signature {} -> {}",
         written.backdrops,
         written.effects,
+        written.movies,
         written.blob.len(),
         hex(&written.blob[..msu_data::SIGNATURE_SIZE]),
         flags.msu.display()
@@ -633,6 +686,19 @@ pub fn cartridge(flags: &Flags, request: &Request) -> Result<Answer> {
             .into_bytes(),
     );
     files.insert(MSU.into(), written.blob);
+    // The movies' sound, for whoever makes the tracks: `music.json` is what
+    // they are made from.
+    if request.movies.iter().any(|m| m.track != 0) {
+        let mut json: Value = serde_json::from_slice(&files["music.json"])
+            .map_err(|e| Bad::new(format!("music.json: {e}")))?;
+        json["movies"] = request
+            .movies
+            .iter()
+            .filter(|m| m.track != 0)
+            .map(|m| json!({"name": m.name, "track": m.track, "source": m.source, "frames": m.frames}))
+            .collect();
+        files.insert("music.json".into(), pretty(&json).into_bytes());
+    }
     files.extend(song_writes(music)?);
     let rates = &done.audio["msu"]["rates"];
     files.insert(

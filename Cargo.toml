@@ -29,6 +29,7 @@ members = [
     "rm2k-snes/images",
     "rm2k-snes/wally",
     "rm2k-snes/mapdata",
+    "rm2k-snes/movies",
     "rm2k-snes/patches",
     "rm2k-snes/project",
     "rm2k-snes/rm2k-snes-audio",

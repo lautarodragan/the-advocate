@@ -30,8 +30,8 @@ use wally::events::{collect_npcs, Event, Page};
 use wally::sprites::bank::{build_characters, pose_bank, Slot, SlotPose};
 use wally::sprites::character::{Key, Sheets, INITIAL_POSE};
 use wally::sprites::extras::{
-    first_place, map_animation, picture_of_image, rain_drops, timer_colors, timer_digits, Image,
-    RAIN_COLORS,
+    first_place, map_animation, picture_of_image, rain_drops, timer_digits, timer_looks, Image,
+    RAIN_COLORS, TIMER_MIN_COLORS,
 };
 use wally::sprites::npc::map_poses;
 use wally::sprites::split::{deal_mixed, drawable_npcs, fit_mixed, Ask, MIXED_FIRST};
@@ -229,6 +229,7 @@ fn picture_cells() -> Image {
                 (n as usize, cell)
             })
             .collect(),
+        in_turns: false,
     }
 }
 
@@ -275,7 +276,7 @@ fn every_split_fits_the_console_and_keeps_the_leaders_apart() {
         );
         let glyphs = glyphs();
         let timer = if with_timer {
-            timer_colors(&glyphs)
+            timer_looks(&glyphs, TIMER_MIN_COLORS).unwrap()
         } else {
             Vec::new()
         };
@@ -285,7 +286,7 @@ fn every_split_fits_the_console_and_keeps_the_leaders_apart() {
             cap,
             route_graphics: &route_graphics,
             hero_graphics: &Default::default(),
-            timer_colors: &timer,
+            timer_looks: &timer,
             only_here: &singles,
             poses: &poses,
             weights: &weights,
@@ -375,15 +376,17 @@ fn every_split_fits_the_console_and_keeps_the_leaders_apart() {
         // the timer and the drops in palettes that are not the leaders'.
         let (mut tiles, mut palettes) = (bank.tiles, bank.palettes);
         let timer_at = with_timer.then(|| {
-            timer_digits(
+            let at = timer_digits(
                 &glyphs,
+                &timer,
                 &mut tiles,
                 &mut palettes,
                 &s.leader_owned,
                 cap,
                 true,
             )
-            .unwrap()
+            .unwrap();
+            (at.base, at.palette)
         });
         let mut avoid = s.leader_owned.clone();
         avoid.extend(timer_at.map(|t| t.1));
@@ -399,7 +402,8 @@ fn every_split_fits_the_console_and_keeps_the_leaders_apart() {
         };
         let image = picture_of_image(&picture_cells(), &mut tiles, &palettes, previous, 1, false)
             .map_or((0, 0), |(base, shared, _)| (base, shared));
-        let animation = map_animation(&mut tiles, &palettes, image.1, false).unwrap_or((0, 0));
+        let animation = map_animation(&mut tiles, &palettes, image.1, false, palettes.len())
+            .map_or((0, 0), |(base, palette, _)| (base, palette));
         for (what, at) in [("timer", timer_at), ("rain", Some(rain))] {
             if let Some((_, palette)) = at.filter(|a| a.0 != 0) {
                 assert!(
@@ -450,7 +454,7 @@ fn a_mask_borrows_a_palette_instead_of_taking_one() {
             cap: 8,
             route_graphics: &[],
             hero_graphics: &Default::default(),
-            timer_colors: &[],
+            timer_looks: &[],
             only_here: &Default::default(),
             poses: &poses,
             weights: &Default::default(),
@@ -518,7 +522,7 @@ fn a_join_of_two_palettes_does_not_weigh_the_masks_that_borrow_them() {
         cap: 8,
         route_graphics: &[],
         hero_graphics: &Default::default(),
-        timer_colors: &[],
+        timer_looks: &[],
         only_here: &Default::default(),
         poses: &poses,
         weights: &Default::default(),
@@ -590,7 +594,7 @@ fn the_mixed_graphics_go_apart_into_four_to_seven_and_the_rest_into_zero_to_thre
         cap,
         route_graphics: &[],
         hero_graphics: &hero,
-        timer_colors: &[],
+        timer_looks: &[],
         only_here: &here,
         poses: &poses,
         weights: &weights,

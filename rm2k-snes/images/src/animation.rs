@@ -18,7 +18,7 @@
 //!   is cut to the pixels it draws, and two frames with the same pixels
 //!   are one drawing, which the console moves without uploading anything.
 //!   Of an animation with `screen` scope, what a screen centred on its
-//!   anchor does not show is dropped first;
+//!   anchor does not show is dropped first, unless it is shown `global`;
 //! * **a drawing is cut into objects**, 32x32 and, where a block draws
 //!   [`SPARSE`] of its sixteen 8x8 cells or fewer, 8x8 —as the small
 //!   pictures are, and for the same reason: a 32x32 object costs four of a
@@ -59,6 +59,8 @@ pub const SPARSE: usize = 4;
 /// How far from its drawing's corner an object can be: nine bits, which
 /// is what the cartridge's entry carries.
 pub const REACH: usize = 512;
+/// The entries of a sprite palette.
+pub const ENTRIES: usize = 16;
 
 /// The colours, the alpha from which a pixel is drawn, the console's
 /// screen and `Animation::Scope_screen`, which the caller also knows.
@@ -77,7 +79,9 @@ pub struct Converted {
     /// How many rows of blocks its biggest drawing takes at its size.
     pub need: usize,
     /// One per room asked, in the order asked: an index into `versions`,
-    /// or None if shrunk to fit that room nothing of it is left.
+    /// or None if shrunk to fit that room nothing of it is left. A room is
+    /// its rows of blocks and how many entries of its palette are the
+    /// animation's.
     pub rooms: Vec<Option<usize>>,
     pub versions: Vec<Version>,
 }
@@ -111,7 +115,11 @@ pub struct Drawing {
 
 /// A row of blocks: its objects, and the tiles of it that draw something,
 /// each with its number in the row —`ty * 16 + tx`— and its 64 pixels as
-/// indices into the palette plus one, 0 not drawn.
+/// entries of the sprite palette, 0 not drawn: the version's colours are
+/// **its last entries**, the first of them at sixteen less how many they
+/// are. So the entries under them are someone else's to use —the timer's
+/// digits, on a map where they share the animations' palette—, and a
+/// version of few colours is the same on that map as on any other.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 pub struct Row {
     pub objects: Vec<Object>,
@@ -306,8 +314,9 @@ fn cut(grid: &Grid) -> Option<(Drawing, (usize, usize))> {
 fn version(
     canvases: &[Picture],
     corner: (i64, i64),
-    screen_scope: bool,
+    once_at_the_centre: bool,
     percent: usize,
+    colors: usize,
     g: &Geometry,
 ) -> Result<Option<Version>, OutOfReach> {
     let (width, height) = (canvases[0].width, canvases[0].height);
@@ -334,24 +343,26 @@ fn version(
     let (half_w, half_h) = (g.screen.0 as i64 / 2, g.screen.1 as i64 / 2);
     let seen = |x: usize, y: usize| {
         let (x, y) = (x as i64 + cx, y as i64 + cy);
-        !screen_scope || (-half_w..half_w).contains(&x) && (-half_h..half_h).contains(&y)
+        !once_at_the_centre || (-half_w..half_w).contains(&x) && (-half_h..half_h).contains(&y)
     };
     let drawn = |b: &Picture, x: usize, y: usize| {
         let p = &b.rgba[(y * bw + x) * 4..(y * bw + x) * 4 + 4];
         (p[3] >= g.alpha_min && seen(x, y)).then(|| to_15_bits(p[0], p[1], p[2]))
     };
-    let colors: Vec<Color> = small
+    let drawn_colors: Vec<Color> = small
         .iter()
         .flat_map(|b| (0..bw * bh).filter_map(move |k| drawn(b, k % bw, k / bw)))
         .collect();
-    if colors.is_empty() {
+    if drawn_colors.is_empty() || colors == 0 {
         return Ok(None);
     }
-    let (palette, mapping) = most_used(&colors, g.colors);
+    let (palette, mapping) = most_used(&drawn_colors, colors.min(g.colors));
+    // Its last entries: see [`Row`].
+    let under = (ENTRIES - palette.len()) as u8;
     let slot: HashMap<Color, u8> = palette
         .iter()
         .enumerate()
-        .map(|(i, &c)| (c, i as u8 + 1))
+        .map(|(i, &c)| (c, i as u8 + under))
         .collect();
     let mut drawings: Vec<Drawing> = Vec::new();
     let mut known: HashMap<(usize, Vec<u8>), (usize, (usize, usize))> = HashMap::new();
@@ -413,12 +424,18 @@ fn version(
 struct OutOfReach;
 
 /// `animation`, whose cells are cut from `sheet`, for each of `rooms`
-/// —how many rows of blocks a map has for it—; or None if no frame has a
-/// cell, or no pixel of any is drawn. With no rooms it only says that.
+/// —how many rows of blocks a map has for it, and how many entries of its
+/// palette—; or None if no frame has a cell, or no pixel of any is drawn.
+/// With no rooms it only says that.
+///
+/// `global` is the use and not the animation: the same drawing goes at each
+/// point of a grid, whatever the scope, and what is past the screen's edge
+/// from one point is on the screen from the next. So nothing is dropped.
 pub fn convert(
     animation: &Animation,
     sheet: &Picture,
-    rooms: &[usize],
+    global: bool,
+    rooms: &[(usize, usize)],
     g: &Geometry,
 ) -> Option<Converted> {
     let (bounds, cells) = frames(animation, sheet);
@@ -431,9 +448,11 @@ pub fn convert(
     if canvases.is_empty() {
         return None;
     }
-    let screen_scope = animation.scope.to_i32() == SCOPE_SCREEN;
-    let at = |percent: usize| version(&canvases, (x0, y0), screen_scope, percent, g);
-    let whole = at(100);
+    let once_at_the_centre = animation.scope.to_i32() == SCOPE_SCREEN && !global;
+    let at = |percent: usize, colors: usize| {
+        version(&canvases, (x0, y0), once_at_the_centre, percent, colors, g)
+    };
+    let whole = at(100, g.colors);
     // Whether it draws at all is asked at its size; out of reach there, it
     // does.
     if matches!(whole, Ok(None)) {
@@ -443,13 +462,20 @@ pub fn convert(
     let need = whole.as_ref().map_or(usize::MAX, |v| v.rows);
     let mut versions: Vec<Version> = Vec::new();
     let mut answer = Vec::with_capacity(rooms.len());
-    let mut by_room: HashMap<usize, Option<usize>> = HashMap::new();
-    for &room in rooms {
-        if let Some(&k) = by_room.get(&room) {
+    let mut by_room: HashMap<(usize, usize), Option<usize>> = HashMap::new();
+    for &(room, colors) in rooms {
+        if let Some(&k) = by_room.get(&(room, colors)) {
             answer.push(k);
             continue;
         }
-        let fitted = match &whole {
+        // With fewer entries than its colours, the most used of them and
+        // black: the same cut as past fifteen.
+        let whole_here = match &whole {
+            Some(v) if v.palette.len() <= colors => whole.clone(),
+            _ => at(100, colors).ok().flatten(),
+        };
+        let at = |percent: usize| at(percent, colors);
+        let fitted = match &whole_here {
             Some(v) if v.rows <= room => Some(v.clone()),
             _ => {
                 // The largest percent that fits. One so small that nothing
@@ -479,7 +505,7 @@ pub fn convert(
                     versions.len() - 1
                 })
         });
-        by_room.insert(room, k);
+        by_room.insert((room, colors), k);
         answer.push(k);
     }
     Some(Converted {
@@ -525,6 +551,64 @@ mod tests {
         );
         let tiles: Vec<usize> = row.tiles.iter().map(|t| t.0).collect();
         assert_eq!(tiles, vec![0, 1, 2, 3, 48]);
+    }
+
+    /// A version's colours are its palette's last entries; and a room with
+    /// fewer entries than its colours keeps the most used of them, in a
+    /// version of its own, while one with enough has the same version as a
+    /// whole palette.
+    #[test]
+    fn the_colours_are_the_palettes_last_entries() {
+        // Three colours: 12 pixels of red, 8 of green, 4 of blue.
+        let mut rgba = vec![0u8; 8 * 8 * 4];
+        let colors = [[248u8, 0, 0], [0, 248, 0], [0, 0, 248]];
+        for (k, px) in rgba.chunks_mut(4).take(24).enumerate() {
+            let c = colors[if k < 12 {
+                0
+            } else if k < 20 {
+                1
+            } else {
+                2
+            }];
+            px.copy_from_slice(&[c[0], c[1], c[2], 255]);
+        }
+        let canvas = Picture {
+            width: 8,
+            height: 8,
+            rgba,
+        };
+        let g = Geometry {
+            colors: 15,
+            alpha_min: 128,
+            screen: (256, 224),
+        };
+        let at = |colors| {
+            version(
+                std::slice::from_ref(&canvas),
+                (0, 0),
+                false,
+                100,
+                colors,
+                &g,
+            )
+            .ok()
+            .flatten()
+            .unwrap()
+        };
+        // With black, which `most_used` always keeps first.
+        let whole = at(15);
+        assert_eq!(whole.palette.len(), 4);
+        let px = &whole.drawings[0].rows[0].tiles[0].1;
+        assert_eq!((px[0], px[12], px[20], px[24]), (13, 14, 15, 0));
+        assert_eq!(at(4), whole);
+        let fewer = at(3);
+        assert_eq!(fewer.palette, whole.palette[..3]);
+        let px = &fewer.drawings[0].rows[0].tiles[0].1;
+        assert_eq!((px[0], px[12]), (14, 15));
+        assert!(
+            (13..=15).contains(&px[20]),
+            "the third as one of those kept"
+        );
     }
 
     /// Two cells far apart are two 8x8 objects, not two 32x32 ones.

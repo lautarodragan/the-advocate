@@ -5,13 +5,14 @@
 ; `OP_ANIMATION` leaves the timeline here: where the next entry is —in the
 ; bytecode—, how many are left, and the clock. `battle_anim_tick` runs once per
 ; frame before the flashes and fires the tick's entries: a sound effect, a
-; screen flash or one on the target event. The animation's drawing is not
-; done.
+; screen flash or one on the target event. Its drawing is further down,
+; `anim_drawing_tick`.
 .pushseg
 .segment "FARBSS"
 ANIM_PTR: .res $5            ; three bytes
 .popseg
-ANIM_N     = ANIM_PTR + $03
+ANIM_N     = ANIM_PTR + $03      ; not zero while the animation lasts: its
+                                ; last entry is when it is over
 ANIM_T     = ANIM_PTR + $04
 
 ; And the tail of escapes of whatever text box is open: how many frames are
@@ -32,6 +33,13 @@ FAR_MSG_AUTO  = FAR_MSG_PAUSE + $02
 ; set, or 0: see `msg_letter`. It is the fourth of those five bytes; read
 ; once per letter, which the long addressing does not show either.
 FAR_MSG_SECOND = FAR_MSG_PAUSE + $03
+
+; Whose the screen's flash is, 1 an animation's and 0 a `FlashScreen`'s or a
+; step's damage. Whoever starts one writes it. See `anim_drawing_tick`.
+.pushseg
+.segment "FARBSS"
+FLASH_OF_ANIM: .res 1
+.popseg
 
 .proc battle_anim_clear
 .a8
@@ -83,8 +91,12 @@ no_sound:
     cmp #ANIM_FLASH
     bne no_flash
     jsr flash_from_code
+    lda #1
+    sta f:FLASH_OF_ANIM
     bra made
 no_flash:
+    cmp #ANIM_OVER
+    beq made                    ; the last one: `ANIM_N` at zero says it
     jsr flash_start             ; the target's
 made:
     rep #$20
@@ -170,6 +182,12 @@ ANIMB_PREV   = ANIMB_HAS + $16          ; three bytes: the last row built in
 .pushseg
 .segment "FARBSS"
 ANIMR_ROOM: .res 1           ; how many rows of blocks this map has for them
+ANIMR_COLUMN: .res 1         ; and which of the cartridge's rooms it is
+ANIMP_CGADD: .res 1          ; the first CGRAM entry the animation writes,
+ANIMP_SRC:  .res 2           ; where its colours are in `cgram_shadow`,
+ANIMP_BYTES: .res 2          ; and how many bytes of them
+ANIMP_OFS:  .res 2           ; scratch of `anim_drawing_palette`
+ANIMR_ELSE: .res 1           ; some of them are outside the sprites' tiles
 ANIMR_SEND: .res 1           ; which row is built and waits
 ANIMR_GO:   .res 1           ; the coming vblank uploads it: the objects of the
                              ; frame being built are already the new ones
@@ -187,8 +205,10 @@ ANIMR_OLD:  .res 4           ; and where the one before was
 ANIMR_BX:   .res 2           ; the target's point on the screen
 ANIMR_BY:   .res 2
 ANIMR_I:    .res 1           ; the row being drawn, times four
-ANIMR_K:    .res 1           ; how many of its objects are left
-ANIMR_T0:   .res 1           ; its first tile
+ANIMR_K:    .res 1           ; scratch of `anim_drawing_map`
+ANIMR_SRC:  .res 3           ; the row that waits: where its tiles are, and
+ANIMR_LEN:  .res 2           ; how many bytes, from its first tile to the last
+                             ; its objects read
 ANIMR_GI:   .res 2           ; the grid's point being drawn, of a global one
 ANIMR_STREAM: .res 3         ; the tiles `anim_row_build` decompresses
 ANIMR_TILE: .res 8           ; per row: its first tile's low byte,
@@ -216,9 +236,9 @@ ANIM_GRID_Y = 160
 
 ; This map's rows, when loading it. `anim_battle_split` is 0 —"nothing is
 ; drawn here"— or bit 7 set with the bank's row of blocks and the palette,
-; three bits each; `anim_battle_room`, how many rows in all and the block row
-; the ones past the bank start at. See `animations_section` in
-; rm2k-snes-mapdata's emit.rs.
+; three bits each; `anim_battle_room`, how many rows in all and which rows
+; of blocks the ones besides the bank's are, a bit each. See
+; `animations_section` in rm2k-snes-mapdata's emit.rs.
 .proc anim_drawing_map
 .a8
 .i16
@@ -274,24 +294,40 @@ has:
     sta f:ANIMB_BASE
     lda map_current
     asl a
+    asl a                       ; four bytes a map
     tax
     sep #$20
 .a8
+    lda f:anim_battle_room + 2, x
+    sta f:ANIMR_COLUMN
     lda f:anim_battle_room, x
     sta f:ANIMR_ROOM
     lda f:anim_battle_room + 1, x
-    sta temp + 2                ; the block row of the first one past the bank
+    sta f:ANIMR_GI              ; the rows besides the bank's, a bit each
+    lda #$FF
+    sta f:ANIMR_GI + 1          ; and the one the next bit is, less one
+    ; The second name table, which this map's OBSEL may point elsewhere:
+    ; its name select, bits 3 and 4, is 4096 words each past where the
+    ; table would follow the first. See `second_table` in rm2k-snes-mapdata.
+    ldx map_ofs
+    lda f:map_table + M_OBSEL_VALUE, x
+    and #$18
+    asl a                       ; times 4096, its high byte
+    sta f:ANIMR_K
+    lda #0
+    sta f:ANIMR_ELSE            ; no row outside the sprites' tiles yet
     lda f:ANIMB_HAS
     lsr a
     lsr a
     lsr a
-    and #$07                    ; and the one in the bank, which is row 0
+    and #$07                    ; the one in the bank, which is row 0
     ldx #0
     ldy #0
 row:
     ; The row of blocks in A is 64 tiles: its first tile's ninth bit goes in
     ; the attribute, the same for every object of the row; and its tiles are
-    ; sixteen words each from the sprites' base.
+    ; sixteen words each from the sprites' base, or from where the second
+    ; table is.
     sta temp + 3
     lsr a
     lsr a
@@ -304,10 +340,22 @@ row:
     ror a
     and #$C0                    ; times 64, the low byte
     sta f:ANIMR_TILE, x
+    stz temp + 2
+    lda temp + 3
+    cmp #4
+    bcc adjacent
+    lda f:ANIMR_K
+    beq adjacent
+    sta f:ANIMR_ELSE
+    lsr a
+    lsr a                       ; in rows of blocks, 1024 words each
+    clc
+    adc temp + 3
+    sta temp + 3
+adjacent:
     rep #$20
 .a16
     lda temp + 2                ; the block row in the high byte
-    and #$FF00
     asl a
     asl a                       ; times 1024
     clc
@@ -324,9 +372,16 @@ row:
     txa
     cmp f:ANIMR_ROOM
     bcs done
-    dec a
-    clc
-    adc temp + 2                ; row X is the one past the bank's X - 1
+next_bit:
+    lda f:ANIMR_GI + 1
+    inc a
+    sta f:ANIMR_GI + 1
+    lda f:ANIMR_GI
+    beq done                    ; fewer bits than rows: a cartridge that
+    lsr a                       ; said so has the rows it names
+    sta f:ANIMR_GI
+    bcc next_bit
+    lda f:ANIMR_GI + 1
     bra row
 done:
     rtl
@@ -340,6 +395,7 @@ done:
 .a8
 .i16
     lda #0
+    sta f:FLASH_OF_ANIM         ; the one before's flash goes with it
     sta f:ANIMB_ACTIVE
     lda f:ANIMB_HAS
     beq no
@@ -349,16 +405,32 @@ done:
     rep #$20
 .a16
     and #$00FF
+    ; A column per room of the cartridge, two to `ANIM_B_ROOM_SHIFT` of
+    ; them: a loop, since the constant is not known yet here.
+    ldx #ANIM_B_ROOM_SHIFT
+    beq shifted
+shift:
     asl a
-    asl a
-    asl a                       ; times ANIM_B_ROWS: a column per room
+    dex
+    bne shift
+shifted:
     sta temp + 2
-    lda f:ANIMR_ROOM
+    lda f:ANIMR_COLUMN
     and #$00FF
-    dec a
     clc
     adc temp + 2
     tax
+    ; One shown `global` is a version of its own, which keeps what is past
+    ; the screen's edge: its columns come after the others'.
+    lda temp + 1
+    and #$00FF
+    cmp #ANIM_B_GLOBAL
+    bne once
+    txa
+    clc
+    adc #ANIM_B_GLOBAL_COLUMN
+    tax
+once:
     sep #$20
 .a8
     lda f:anim_battle, x
@@ -393,21 +465,49 @@ no:
     rtl
 .endproc
 
-; The animation's sixteen colors to the CGRAM shadow, just as they come from
-; the cartridge: they are neither tinted nor flashed, which is what RM2k does
+; The animation's colours to the CGRAM shadow, just as they come from the
+; cartridge: they are neither tinted nor flashed, which is what RM2k does
 ; —the map's tone goes to the tilemap, the characters, the panorama and the
 ; shadows, and not to the animations—. `flush_video` uploads them in vblank.
+;
+; **They are its palette's last entries, and only those are written**: byte 3
+; of its entry in `anim_battle_table` says how many. The ones under them are
+; someone else's on a map where the animations share their palette with the
+; timer's digits —`map_animation` in Wally—, and nobody's on the rest.
+; `temp` is not used: `anim_palette_again` comes from the tint.
 .proc anim_drawing_palette
 .a8
 .i16
     rep #$20
 .a16
     lda f:ANIMB_ROW
+    tax
+    lda f:anim_battle_table + 3, x
+    and #$00FF
+    bne has
+    sep #$20
+.a8
+    rtl
+has:
+.a16
+    asl a
+    sta f:ANIMP_BYTES
+    eor #$FFFF
+    sec
+    adc #32                     ; the bytes under them: its first entry's
+    sta f:ANIMP_OFS
+    clc
+    adc f:ANIMB_SHADOW
+    tay
+    clc
+    adc #.loword(cgram_shadow)
+    sta f:ANIMP_SRC
+    lda f:ANIMB_ROW
     asl a
     asl a                       ; times 32: sixteen words per animation
+    clc
+    adc f:ANIMP_OFS
     tax
-    lda f:ANIMB_SHADOW
-    tay
 copy:
     sep #$20
 .a8
@@ -420,10 +520,26 @@ copy:
     txa
     and #$001F
     bne copy
+    lda f:ANIMP_OFS
+    lsr a
     sep #$20
 .a8
+    clc
+    adc f:ANIMB_CGADD
+    sta f:ANIMP_CGADD
     lda #1
     sta f:ANIMB_PAL
+    rtl
+.endproc
+
+; The same after the screen's tint, which runs over every palette of the
+; map's and so over the one the animations share: their entries again, as
+; they are. See `apply_tint_b`.
+.proc anim_palette_again
+.a8
+.i16
+    lda f:ANIMB_ACTIVE
+    bne anim_drawing_palette
     rtl
 .endproc
 
@@ -438,9 +554,33 @@ copy:
 ; One thing a tick: a row waits for its vblank; or the drawing has a row left
 ; to build; or the frame due is looked at, which moves the drawing or starts
 ; another.
+;
+; **And first, the screen's flash**, drawn or not: while an animation lasts it
+; is the animation's, and none if its timeline has none now; and when it is
+; over, so is its flash. In RM2k `UpdateScreenFlash` sets it on every update,
+; with nothing if no timing is flashing, over whatever a `FlashScreen` had
+; started, and that one does not come back after. RPG_RT does it: A Blurred
+; Line's map 215 asks for a red second and plays its fires at once, and no
+; red is seen. Until 2026-12-24 both went on, and it was all red.
 .proc anim_drawing_tick
 .a8
 .i16
+    lda flash_level
+    ora flash_level + 1
+    beq flash_right
+    lda f:ANIM_N
+    beq lasts                   ; A: 1 if an animation lasts, 0 if not
+    lda #1
+lasts:
+    cmp f:FLASH_OF_ANIM
+    beq flash_right
+    stz flash_level             ; as `flash_tick` ends one: the colours
+    stz flash_level + 1         ; without it go up again
+    stz flash_remain
+    stz flash_remain + 1
+    lda #1
+    sta tint_ready
+flash_right:
     lda f:ANIMB_ACTIVE
     bne has
     rtl
@@ -668,10 +808,11 @@ first:
     lda [code_ptr], y
     sta f:ANIMR_STREAM + 2
     iny
-    lda [code_ptr], y           ; how many objects, four bytes each
+    lda [code_ptr], y           ; how many objects, four bytes each, and
+    pha                         ; whether its tiles travel uncompressed
     rep #$20
 .a16
-    and #$00FF
+    and #<~ANIM_B_PLAIN
     asl a
     asl a
     clc
@@ -692,37 +833,64 @@ first:
     sbc f:ANIMR_ROOM
 in_room:
     sta f:ANIMR_SEND
+    pla                         ; ANIM_B_PLAIN is bit 7
+    bmi plain                   ; goombario: pull-branch: the count pulled carries it
     jsl f:anim_row_build + FAST ; from the fast mirror: see MEMSEL
+built:
     lda #1
     sta f:ANIMB_UPLOAD          ; the next vblank with room sends it to VRAM
     rts
+    ; Nothing to build: its length, a word, and its tiles after it.
+plain:
+    lda f:ANIMR_STREAM + 2
+    sta code_ptr + 2
+    sta f:ANIMR_SRC + 2
+    rep #$20
+.a16
+    lda f:ANIMR_STREAM
+    sta code_ptr
+    inc a
+    inc a
+    sta f:ANIMR_SRC
+    lda [code_ptr]
+    sta f:ANIMR_LEN
+    sep #$20
+.a8
+    bra built
 .endproc
 
 .segment "FAR4"
 
-; The 2 KB of the row that waits, to VRAM. `flush_video` calls it inside
-; vblank and it is taken out of the pose budget, the same as a step of the
-; ChipSet animation: four poses out of the five.
+; The row that waits, to VRAM: 2 KB at most, less the tiles past the last one
+; its objects read. `flush_video` calls it inside vblank
+; and it is taken out of the pose budget, the same as a step of the ChipSet
+; animation: up to four poses out of the five.
 .proc anim_drawing_dma
 .a8
 .i16
-    ; From far RAM and not from the cartridge: `anim_row_build` already
-    ; built the row when the tick chose it.
+    ; From far RAM, where `anim_row_build` built it when the tick chose it, or
+    ; straight from the cartridge if it travels uncompressed.
     lda f:ANIMR_SEND
     asl a
     rep #$20
 .a16
     and #$00FF
     tax
-    lda #.loword(ANIMB_BUF)
+    lda f:ANIMR_SRC
     sta A1T0L
     lda f:ANIMR_VRAM, x
     sta VMADDL
-    lda #ANIM_B_BYTES
+    lda f:ANIMR_LEN
     sta DAS0L
+    clc
+    adc #511
+    xba
+    and #$00FF
+    lsr a                       ; in 512-byte poses, up
     sep #$20
 .a8
-    lda #^ANIMB_BUF
+    sta temp
+    lda f:ANIMR_SRC + 2
     sta A1B0
     lda #$80                    ; a word at a time, incrementing on $2119
     sta VMAIN
@@ -736,7 +904,7 @@ in_room:
     ; adds to whatever the tint or a line of the window already took.
     lda vq_cap
     sec
-    sbc #(ANIM_B_BYTES / 512)
+    sbc temp
     bcc one
     bne remains
 one:
@@ -790,6 +958,14 @@ asked:
     ora f:WINDOW_SWAP
 .endif
     bne far_decided
+    ; **Nor in the one a box that is done waits for**, with no line of its
+    ; own to send: it builds the window's HDMA tables, some ten lines at the
+    ; vblank's end. With the row on top the vblank ended on the third line of
+    ; the picture on A Blurred Line's map 311, 2026-12-23, `hdma_on` left the
+    ; HDMA for the next one, and a picture's shadow was not there that frame.
+    lda msg_state
+    cmp #2
+    beq far_decided
     lda #1
     sta f:ANIMR_GO
     lda f:ANIMR_SEND
@@ -854,6 +1030,16 @@ sent:
     lda f:ANIMR_ROWS            ; the drawing is whole on the screen
     sta f:ANIMR_SHOWN
 decided:
+    ; Rows outside the sprites' tiles are in the ground's, which a big
+    ; picture takes while it is up —word 0 to $3FFF, see big_picture.s—:
+    ; nothing of the animation is drawn under one, on a map with such rows.
+    lda f:ANIMR_ELSE
+    beq in_tiles
+    lda f:BIG_FLAGS
+    lsr a                       ; BIG_ON
+    bcc in_tiles
+    rtl
+in_tiles:
     lda f:ANIMB_TARGET
     cmp #ANIM_B_GLOBAL
     bne single
@@ -1170,57 +1356,112 @@ placed:
     sep #$20
 .a8
     lda f:ANIMR_TILE, x
-    sta f:ANIMR_T0
+    sta obj_tile                ; its first tile, whose low six bits are 0
     lda f:ANIMR_ATTR, x
     sta obj_attr
     lda [code_ptr]
-    beq next
-    sta f:ANIMR_K
-    ldy #1
-object:
-    lda [code_ptr], y           ; x and y from the drawing's corner, the low
-    sta obj_x                   ; eight bits of each
-    iny
-    lda [code_ptr], y
-    sta obj_y
-    iny
-    lda [code_ptr], y           ; the tile in the row, and bit 7: a 32x32 one
-    iny
-    pha
-    and #$3F
-    ora f:ANIMR_T0
-    sta obj_tile
-    pla
-    and #$80
-    beq small
-    lda #$02
-small:
-    sta obj_big
-    lda [code_ptr], y           ; and their ninth bits
-    iny
-    lsr a
-    stz obj_x + 1
-    rol obj_x + 1
-    sta obj_y + 1
+    and #<~ANIM_B_PLAIN         ; how its tiles travel is `anim_row_next`'s
+    bne some
+    jmp next
+some:
     rep #$20
 .a16
-    lda obj_x
+    and #$00FF
+    sta obj_y                   ; how many are left
+    lda temp
+    clc
+    adc #32                     ; see `emit_object`: the edges in one compare
+    sta temp
+    lda temp + 2
+    clc
+    adc #32
+    sta temp + 2
+    lda oam_slot
+    asl a
+    asl a
+    tax
+    ldy #1
+    ; **Its own `emit_object`**, with nothing in far RAM: a `global` one goes
+    ; through its drawing at every point of the grid, a hundred and fifty
+    ; objects on A Blurred Line's map 311, and at two calls and some 330
+    ; cycles each they were a whole turn on their own. The step up of a map
+    ; in mode 1 is not asked: these have the last priority already.
+object:
+.a16
+    lda [code_ptr], y           ; x from the drawing's corner, nine bits; its
+    and #$01FF                  ; tile in the row, six; and bit 15, a 32x32 one
     clc
     adc temp
+    cmp #(256 + 32)
+    bcs off_x
+    sbc #31                     ; the carry is clear: 32
     sta obj_x
-    lda obj_y
+    iny
+    iny
+    lda [code_ptr], y           ; y, nine bits
     clc
     adc temp + 2
-    sta obj_y
+    cmp #(224 + 32)
+    bcs off_y
+    sbc #31
+    cpx #128 * 4
+    bcs full
     sep #$20
 .a8
-    phy
-    jsl f:emit_object_far + FAST
-    ply
-    lda f:ANIMR_K
-    dec a
-    sta f:ANIMR_K
+    sta oam + 1, x
+    lda obj_x
+    sta oam, x
+    lda obj_x + 1
+    lsr a
+    ror high_acc                ; x's ninth bit
+    dey
+    lda [code_ptr], y
+    asl a
+    ror high_acc                ; and the size: `push_high`
+    lsr a
+    lsr a                       ; the tile, without x's ninth bit
+    ora obj_tile
+    sta oam + 2, x
+    lda obj_attr
+    sta oam + 3, x
+    inx
+    inx
+    inx
+    inx
+    iny
+    txa
+    and #$0F
+    bne not_full                ; the byte of the small table is not whole
+    phx
+    ldx high_ptr
+    lda high_acc
+    sta oam_high, x
+    stz high_acc
+    inx
+    stx high_ptr
+    plx
+not_full:
+    rep #$20
+.a16
+off_y:
+    iny
+    iny
+    dec obj_y
     bne object
+    bra row_done
+off_x:
+    iny
+    iny
+    iny
+    iny
+    dec obj_y
+    bne object
+row_done:
+full:
+    txa
+    lsr a
+    lsr a
+    sta oam_slot
 next:
     sep #$20
 .a8

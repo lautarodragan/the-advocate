@@ -24,6 +24,7 @@ import pytest
 
 from rm2k_snes_harness import golden
 
+from carried import ISLET, from_wram
 from play import (CAMP, CAMP_LANDING, MEADOW, START, boot, cursor_to,
                   forget_saves, load, pass_title, playing, save_at_the_camp,
                   screen_opened, tap, to_the_camp)
@@ -91,8 +92,9 @@ def test_new_game_ignores_the_saved_game(camp):
 # The tester's two cases that save in the middle of their page, and the map
 # each saves on: `saved-mid-page` on the meadow, where it runs, and
 # `saved-after-a-teleport` on the garden, map 2, after a `Teleport` there
-# —its page goes on in the meadow's bytecode, carried: see
-# `code_carry_before` in the runtime—. Each sets variable 2700 to 1, opens
+# from the islet, whose Archivist calls the page that goes on in the islet's bytecode,
+# carried: see `code_carry_before` in the runtime, and `carried.py` for why
+# not from the meadow. Each sets variable 2700 to 1, opens
 # the slot screen, and then sets it to 2, waits and turns switch 1980 on.
 SAVED_MID_PAGE = {"saved-mid-page": MEADOW, "saved-after-a-teleport": 2}
 
@@ -104,6 +106,8 @@ def test_a_page_that_saved_goes_on_after_loading(core, case):
     after `OpenSaveMenu`, as Vampires Dawn's intro needs. So the game loads
     with variable 2700 at the 1 it was saved with, and the page sets it to
     2 and turns 1980 on again, as it did before the reset."""
+    if case == "saved-after-a-teleport":
+        from_wram(ISLET)
     sess = playing(core, case)
     try:
         sess.screen_up()

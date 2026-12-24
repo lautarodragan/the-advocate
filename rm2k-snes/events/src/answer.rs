@@ -73,6 +73,10 @@ pub struct Indices {
     /// changes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub typed: Vec<i64>,
+    /// The movies the cartridge's pages play, by name, in the order
+    /// `OP_MOVIE` counts them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub movies: Vec<String>,
     /// The faces the message window shows, `(FaceSet, index, mirrored)`, in
     /// the order `OP_FACE` counts them.
     pub faces: Vec<(String, i64, bool)>,
@@ -190,10 +194,15 @@ pub struct ScanMap {
     /// Left out when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub translucent: Vec<i64>,
-    /// How many of `pictures` are its own, before the copies': only on a
-    /// map with copies.
+    /// How many of `pictures` are its own, before the copies' and the ones
+    /// the pages that jump to it show there: only on a map with either.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pictures_own: Option<usize>,
+    /// The pictures its pages show only after jumping to another map: not
+    /// for its sprite bank, but the big ones are the cartridge's. Left out
+    /// when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures_away: Vec<PictureKey>,
     /// Which of `graphics` a route gives an event.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub graphics_on_events: Vec<(String, i64)>,

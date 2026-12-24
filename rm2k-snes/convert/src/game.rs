@@ -90,6 +90,21 @@ fn four_bit_ground(project: &Project) -> Result<BTreeSet<i32>> {
     listed_maps(project, "four_bit_ground")
 }
 
+/// `[graphics] left_out_pictures`: see [`Game::left_out_pictures`]. A table
+/// of a list of names for each map, by its number.
+fn left_out_pictures(project: &Project) -> Result<BTreeMap<i32, BTreeSet<String>>> {
+    let key = ["graphics", "left_out_pictures"];
+    let mut out = BTreeMap::new();
+    for map in project.table_or_empty(&key)?.keys() {
+        let Ok(id) = map.parse() else {
+            crate::stop!("[graphics] left_out_pictures: {map:?} is not a map's number");
+        };
+        let names = project.strings(&["graphics", "left_out_pictures", map])?;
+        out.insert(id, names.iter().map(|n| n.to_lowercase()).collect());
+    }
+    Ok(out)
+}
+
 /// `[graphics] <name>`, a list of maps and nothing else; none if it is
 /// missing.
 fn listed_maps(project: &Project, name: &str) -> Result<BTreeSet<i32>> {
@@ -152,6 +167,19 @@ fn inks(project: &Project) -> Result<usize> {
     match project.int_or(&["text", "inks"], 1)? {
         n if (1..=MOST_INKS as i64).contains(&n) => Ok(n as usize),
         n => crate::stop!("[text] inks is {n}: how many colours a box may type, 1 to {MOST_INKS}"),
+    }
+}
+
+/// `[graphics] timer_min_colors`, from one to the fifteen a palette holds.
+fn timer_min_colors(project: &Project) -> Result<usize> {
+    use wally::sprites::character::OBJ_COLORS;
+    use wally::sprites::extras::TIMER_MIN_COLORS;
+    let asked = project.int_or(&["graphics", "timer_min_colors"], TIMER_MIN_COLORS as i64)?;
+    match usize::try_from(asked) {
+        Ok(n) if (1..=OBJ_COLORS).contains(&n) => Ok(n),
+        _ => crate::stop!(
+            "[graphics] timer_min_colors is {asked}: a number of colors, 1 to {OBJ_COLORS}"
+        ),
     }
 }
 
@@ -483,6 +511,13 @@ pub struct Game {
     /// fits neither way at 8 goes at 4 without being listed. None when the
     /// key is missing.
     pub four_bit_ground: BTreeSet<i32>,
+    /// `[graphics] left_out_pictures`: the pictures each map goes without, by
+    /// name in lowercase, so that the rest of its pictures fit. A map's go in
+    /// all or none —some of a scene or of a menu looks broken where nothing
+    /// is only missing—, and which ones can go without which is for a person
+    /// who looks: The Longing Ribbon's credits without the title and one of
+    /// their four cards. None when the key is missing.
+    pub left_out_pictures: BTreeMap<i32, BTreeSet<String>>,
     /// `[graphics] veil_dither`: how every veil drawn in BG3 at 2 bits —a
     /// veil over mode 1, or over a panorama of the map's own— is dithered
     /// between the colours its palettes keep: `VeilDither` in Wally. For
@@ -534,6 +569,12 @@ pub struct Game {
     /// same reason; a list because each painted map carries every 8x8 cell
     /// of itself, and the cartridge pays for them.
     pub painted_events: OnMaps,
+    /// `[graphics] timer_min_colors`: the fewest colours the timer's digits
+    /// may be drawn with on a map whose sprite palettes are full, where they
+    /// yield to the characters —see `timer_looks` in Wally—; with less room
+    /// than that, a character loses what is missing. At 15 the digits keep
+    /// all theirs.
+    pub timer_min_colors: usize,
     /// `[graphics] unreachable_above_below`: whether the tiles above the
     /// hero no character can ever cover are drawn below, in the background
     /// —see `layers::below` in Wally and [`crate::reach`]—. Off when the key
@@ -716,6 +757,7 @@ impl Game {
             nudge: nudge(project)?,
             veil_over_mode1: veil_over_mode1(project)?,
             four_bit_ground: four_bit_ground(project)?,
+            left_out_pictures: left_out_pictures(project)?,
             veil_dither: veil_dither(project)?,
             panorama_dither: panorama_dither(project)?,
             layer_under_coloured_text: layer_under_coloured_text(project)?.0,
@@ -729,6 +771,7 @@ impl Game {
                 Ok(_) => project.boolean(&["graphics", "painted_maps"])?,
             },
             painted_events: OnMaps::read(project, &["graphics", "painted_events"])?,
+            timer_min_colors: timer_min_colors(project)?,
             unreachable_above_below: match project.value(&["graphics", "unreachable_above_below"]) {
                 Err(_) => false,
                 Ok(_) => project.boolean(&["graphics", "unreachable_above_below"])?,
@@ -1268,6 +1311,24 @@ mod tests {
             BTreeSet::from([7, 148])
         );
         assert!(read("[graphics]\nfour_bit_ground = true").is_err());
+    }
+
+    #[test]
+    fn left_out_pictures_are_names_by_map() {
+        let read = |text: &str| {
+            left_out_pictures(&Project::from_text(Path::new("/nowhere"), text).unwrap())
+        };
+        assert!(read("").unwrap().is_empty());
+        assert_eq!(
+            read("[graphics]\nleft_out_pictures = { 12 = [\"Card\", \"TITLE\"] }").unwrap(),
+            BTreeMap::from([(
+                12,
+                BTreeSet::from(["card".to_string(), "title".to_string()])
+            )])
+        );
+        assert!(read("[graphics]\nleft_out_pictures = [12]").is_err());
+        assert!(read("[graphics]\nleft_out_pictures = { road = [\"Card\"] }").is_err());
+        assert!(read("[graphics]\nleft_out_pictures = { 12 = \"Card\" }").is_err());
     }
 
     #[test]

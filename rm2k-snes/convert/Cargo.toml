@@ -37,6 +37,8 @@ rm2k-snes-screens = { path = "../screens" }
 # The music, `rm2k_snes_audio::stage::cartridge`, a stage the converter calls as a
 # function.
 rm2k-snes-audio = { path = "../rm2k-snes-audio" }
+# The movies a `PlayMovie` plays, made into their streams for the `.msu`.
+rm2k-snes-movies = { path = "../movies" }
 rm2k-snes-text = { path = "../text" }
 # A whole map: Wally's `map` stage, called once per map.
 wally = { path = "../wally" }

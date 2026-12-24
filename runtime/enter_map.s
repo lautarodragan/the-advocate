@@ -393,6 +393,7 @@ tint_later:
 .ifdef SHADOW_PICTURES
     jsl f:shadow_lost           ; its tables were in what the battle took
 .endif
+    jsl f:big_again + FAST      ; and over the map, the big picture that was up
     rts
 .endproc
 
@@ -898,7 +899,13 @@ SONG_HELD: .res 1               ; 1 while the map's song waits: `song_hold`
     sta f:BLACK_PASS
     CALL0 map_events
     jsl f:load_poll_if          ; a frame gone by is one of the black's too
+.if ::COLLISION_ELSEWHERE
+    jsl f:collision_here        ; as in the loop, before the events move
+.endif
     CALL0 move_events           ; not `animate_still`: its clock is stopped
+.if ::COLLISION_ELSEWHERE
+    jsl f:collision_queue
+.endif
     jsl f:load_poll_if
     lda #0
     sta f:BLACK_PASS

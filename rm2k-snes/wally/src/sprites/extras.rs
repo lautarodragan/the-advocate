@@ -8,7 +8,7 @@
 
 use crate::sprites::character::{nearest, OBJ_COLORS, OBJ_PALETTES};
 use crate::sprites::fail::{Bad, Result};
-use adeleine::{lab_distance, Color};
+use adeleine::{lab_distance, merge_least_visible, Color};
 use rm2k_render::Picture;
 use std::collections::{BTreeMap, BTreeSet};
 use voodoo::pack_tile;
@@ -18,6 +18,13 @@ use voodoo::pack_tile;
 pub const TIMER_GLYPHS: usize = 11;
 pub const TIMER_GLYPH_W: usize = 8;
 pub const TIMER_GLYPH_H: usize = 16;
+
+/// The fewest colours the timer's digits are drawn with where the palettes
+/// are full, if the game's `[graphics] timer_min_colors` does not say: the
+/// shadow and three shades of the digit, which is as many as it takes for
+/// one that fades from one colour to another to still do it —looked at on
+/// The Longing Ribbon's, 2026-12-23—.
+pub const TIMER_MIN_COLORS: usize = 4;
 
 /// The rain's three greys, at 15 bits, from above to below the streak.
 pub const RAIN_COLORS: [Color; 3] = [[16, 16, 18], [11, 11, 13], [6, 6, 7]];
@@ -74,9 +81,7 @@ fn put(tiles: &mut [u8], number: usize, cell: &[[u8; 8]; 8]) {
     tiles[number * 32..(number + 1) * 32].copy_from_slice(&pack_tile(cell, 4));
 }
 
-/// The colours the timer's glyphs use, sorted. They are needed before the
-/// split: in a map that fills all eight palettes, someone has to lose a
-/// colour to make room for them.
+/// The colours the timer's glyphs use, sorted.
 pub fn timer_colors(glyphs: &Picture) -> Vec<Color> {
     let mut colors = BTreeSet::new();
     for y in 0..TIMER_GLYPH_H as i64 {
@@ -90,10 +95,59 @@ pub fn timer_colors(glyphs: &Picture) -> Vec<Color> {
     colors.into_iter().collect()
 }
 
+/// One way of drawing the timer's glyphs: each of their colours, and the one
+/// it is painted with.
+pub type TimerLook = BTreeMap<Color, Color>;
+
+/// The colours a look paints with, sorted.
+pub fn look_colors(look: &TimerLook) -> Vec<Color> {
+    let colors: BTreeSet<Color> = look.values().copied().collect();
+    colors.into_iter().collect()
+}
+
+/// The ways the timer's glyphs can be drawn, from all their colours —the
+/// fifteen a palette holds, if they are more— down to `fewest`, merging
+/// each time the colour that shows least into its nearest. Glyphs with
+/// `fewest` colours or less have only the first.
+///
+/// **The timer yields and not the characters** (taro's, 2026-12-23): they
+/// are on screen all the time, and the digits, a shaded number, read the
+/// same with fewer shades. `fewest` is the game's `[graphics]
+/// timer_min_colors`.
+pub fn timer_looks(glyphs: &Picture, fewest: usize) -> Result<Vec<TimerLook>> {
+    let counts: Vec<(Color, u64)> = timer_counts(glyphs).into_iter().collect();
+    let most = counts.len().min(OBJ_COLORS);
+    let mut looks: Vec<TimerLook> = Vec::new();
+    for keep in (fewest.clamp(1, most.max(1))..=most).rev() {
+        let merged = merge_least_visible(&counts, keep)?;
+        looks.push(counts.iter().map(|(c, _)| *c).zip(merged.mapping).collect());
+    }
+    Ok(looks)
+}
+
+/// The first of `looks` that fits whole in a palette —but the `avoid`ed
+/// ones— without merging anything, and which palette: a look with more
+/// colours before one with fewer.
+pub fn look_with_room(
+    looks: &[TimerLook],
+    palettes: &[Vec<Color>],
+    avoid: &BTreeSet<usize>,
+) -> Option<(usize, usize)> {
+    looks.iter().enumerate().find_map(|(which, look)| {
+        let colors = look_colors(look);
+        let fits = |p: &Vec<Color>| {
+            p.len() + colors.iter().filter(|c| !p.contains(c)).count() <= OBJ_COLORS
+        };
+        (palettes.iter().enumerate())
+            .find(|(number, p)| !avoid.contains(number) && fits(p))
+            .map(|(number, _)| (which, number))
+    })
+}
+
 /// Which entries of `palette` the timer's `colors` take, one bit per entry,
 /// counting the transparent one as entry 0: each colour at the first entry
-/// that has it, which is the one its glyphs were painted with —or at its
-/// nearest, if the timer was lent the palette: see `timer_digits`—. The
+/// that has it, which is the one its glyphs were painted with. `colors` are
+/// those of the look they were drawn with —see [`Digits`]—. The
 /// console uploads **those** again untinted after a tint, and not the whole
 /// palette, because the palette belongs to a character that is tinted.
 pub fn timer_mask(colors: &[Color], palette: &[Color]) -> u16 {
@@ -176,68 +230,77 @@ pub fn first_place(
     None
 }
 
+/// Where the timer's digits went, and how they were drawn.
+#[derive(Debug, Clone)]
+pub struct Digits {
+    /// Their first tile.
+    pub base: usize,
+    /// Their palette.
+    pub palette: usize,
+    /// The look they were drawn with, which `palette` has whole; or, if it
+    /// was lent, all their colours, each at its nearest.
+    pub look: TimerLook,
+    /// Whether the palette was lent: none had room for any look.
+    pub lent: bool,
+}
+
 /// The timer's glyphs at the end of the bank, each as two stacked tiles: a
 /// row of sixteen fits all eleven, glyph `i` at `base + i` and `base + 16 +
 /// i`, from a row of blocks on. Their colours go into the first palette
 /// with room —but the leaders', which the console overwrites—, or a new
-/// one. Returns the base and the palette.
+/// one; and with neither, the glyphs are drawn with fewer: the first of
+/// `looks`, which is [`timer_looks`]', that some palette takes whole.
 ///
-/// **And with no room anywhere, the timer is lent a palette**, as a
+/// **And with no room for any of them, the timer is lent a palette**, as a
 /// character is: the one whose nearest colours change it the least, each
 /// glyph colour drawn with its nearest. It is the last way out, after the
-/// split brought a character down a colour if it could. It was born for
+/// split brought a character down if it could. It was born for
 /// Paradise (ABL's 108) with every leader of the game, where all eight
 /// palettes are full and lend themselves: black is in all of them, and the
 /// red becomes the nearest red. A timer a little off is better than none
 /// in a map where it runs; `extras` says which palette in a WARNING.
 pub fn timer_digits(
     glyphs: &Picture,
+    looks: &[TimerLook],
     tiles: &mut Vec<u8>,
     palettes: &mut Vec<Vec<Color>>,
     leader_owned: &BTreeSet<usize>,
     cap: usize,
     rain: bool,
-) -> Result<(usize, usize)> {
-    let wanted = timer_colors(glyphs);
-    if wanted.len() > OBJ_COLORS {
-        return Err(Bad::new(format!(
-            "the timer digits use {} colors and {OBJ_COLORS} fit",
-            wanted.len()
-        )));
-    }
-    let mut which = None;
-    for (number, palette) in palettes.iter_mut().enumerate() {
-        if leader_owned.contains(&number) {
-            continue;
-        }
-        let mut union = palette.clone();
-        union.extend(wanted.iter().filter(|c| !palette.contains(c)));
-        if union.len() <= OBJ_COLORS {
-            *palette = union;
-            which = Some(number);
-            break;
-        }
-    }
-    let which = match which {
-        Some(n) => n,
-        None => {
-            if palettes.len() >= cap {
-                closest_for_timer(glyphs, palettes, leader_owned).ok_or_else(|| {
+) -> Result<Digits> {
+    let whole = looks.first().cloned().unwrap_or_default();
+    let mut lent = false;
+    let (look, which) = match first_place(palettes, leader_owned, &look_colors(&whole), cap) {
+        Some(n) => (whole, n),
+        None => match look_with_room(looks, palettes, leader_owned) {
+            Some((k, n)) => {
+                let colors = look_colors(&looks[k]);
+                let palette = &mut palettes[n];
+                let new: Vec<Color> = (colors.into_iter())
+                    .filter(|c| !palette.contains(c))
+                    .collect();
+                palette.extend(new);
+                (looks[k].clone(), n)
+            }
+            None => {
+                lent = true;
+                let n = closest_for_timer(glyphs, palettes, leader_owned).ok_or_else(|| {
                     Bad::new(format!(
                         "the timer doesn't fit: the map uses the {cap} sprite palettes it gets \
                          and all of them are the leaders'"
                     ))
-                })?
-            } else {
-                palettes.push(wanted.clone());
-                palettes.len() - 1
+                })?;
+                let look = (timer_colors(glyphs).into_iter())
+                    .map(|c| (c, nearest(&palettes[n], c)))
+                    .collect();
+                (look, n)
             }
-        }
+        },
     };
     let palette = &palettes[which];
-    let index: BTreeMap<Color, u8> = wanted
+    let index: BTreeMap<Color, u8> = look
         .iter()
-        .map(|c| (*c, entry_of(palette, *c) as u8 + 1))
+        .map(|(c, drawn)| (*c, entry_of(palette, *drawn) as u8 + 1))
         .collect();
     let base = strip_base(
         tiles.len() / 32,
@@ -258,7 +321,12 @@ pub fn timer_digits(
             put(tiles, base + half * 16 + i, &cell);
         }
     }
-    Ok((base, which))
+    Ok(Digits {
+        base,
+        palette: which,
+        look,
+        lent,
+    })
 }
 
 /// The pixels of a drop with its corner at (x, y): a 4x16 streak going down
@@ -412,6 +480,9 @@ pub fn sand_grains(
 pub struct Image {
     pub tiles: usize,
     pub cells: Vec<(usize, [[u8; 8]; 8])>,
+    /// Whether the tiles are only reserved, for pictures that are uploaded
+    /// there when they are shown: never narrow, since they go up in a row.
+    pub in_turns: bool,
 }
 
 /// What lets a map's pictures lend a character's palette —a request's
@@ -533,6 +604,7 @@ pub fn lend_pictures(
             image: Image {
                 tiles: image.tiles,
                 cells,
+                in_turns: image.in_turns,
             },
         });
     }
@@ -577,7 +649,7 @@ pub fn picture_of_image(
         }
         return Some((BLOCK_ROW, shared, false));
     }
-    if previous_base == 0 && image.tiles <= NARROW_TILES {
+    if previous_base == 0 && image.tiles <= NARROW_TILES && !image.in_turns {
         if let Some(base) = beside_blocks(tiles.len() / 32, NARROW_COLUMNS) {
             // `beside_blocks` says the columns are free, not that the bank
             // reaches the last of their rows: it ends with its last block.
@@ -726,14 +798,20 @@ pub fn tile_looks(tiles: &mut Vec<u8>, looks: &[[Vec<u8>; 4]], spare: &[usize]) 
 }
 
 /// The battle animation's box at the end of the bank: its tiles, left
-/// blank —the console uploads each frame—, and a whole palette, the first
-/// free one under the `top` the pictures took. `None` without a palette.
+/// blank —the console uploads each frame—, and a palette, with how many of
+/// its entries are the animations', its last ones. A whole one, the first
+/// free under the `top` the pictures took; or, with none free, **one no
+/// character is drawn with** —those from `own_from` on, which the timer's
+/// digits, the drops or the grains opened—, the one with most entries
+/// left: what is in it stays, and the console writes the animation's
+/// colours over the rest. `None` without a palette.
 pub fn map_animation(
     tiles: &mut Vec<u8>,
     palettes: &[Vec<Color>],
     top: usize,
     high: bool,
-) -> Option<(usize, usize)> {
+    own_from: usize,
+) -> Option<(usize, usize, usize)> {
     // On a map whose characters went to 4 to 7 —`deal_high`—, the first of
     // 0 to 3 nobody took.
     let low = high
@@ -742,18 +820,64 @@ pub fn map_animation(
                 .find(|&n| palettes.get(n).is_some_and(Vec::is_empty))
         })
         .flatten();
-    let which = low.unwrap_or(palettes.len());
+    let mut which = low.unwrap_or(palettes.len());
+    let mut colors = OBJ_COLORS;
     if low.is_none() && which + top >= OBJ_PALETTES {
-        return None;
+        let left = |n: &usize| OBJ_COLORS.saturating_sub(palettes[*n].len());
+        // The first of the ones with most left.
+        which = (own_from..palettes.len().min(OBJ_PALETTES.saturating_sub(top)))
+            .rev()
+            .max_by_key(left)?;
+        colors = left(&which);
+        if colors == 0 {
+            return None;
+        }
     }
     let base = rounded_to_row(tiles.len() / 32);
     grow(tiles, base + ANIMATION_TILES);
-    Some((base, which))
+    Some((base, which, colors))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The box takes the first free palette, whole; with the eight taken,
+    /// what is left of the one no character is drawn with that has most
+    /// left; and nothing when there is none, or none with an entry.
+    #[test]
+    fn the_box_shares_a_palette_no_character_is_drawn_with() {
+        let full = vec![[1u8, 2, 3]; OBJ_COLORS];
+        let seven = vec![full.clone(); 7];
+        let mut tiles = Vec::new();
+        assert_eq!(
+            map_animation(&mut tiles, &seven, 0, false, 7),
+            Some((0, 7, OBJ_COLORS))
+        );
+        // The timer's digits opened the eighth, with two colours.
+        let mut eight = seven.clone();
+        eight.push(vec![[0, 0, 0], [31, 31, 31]]);
+        assert_eq!(
+            map_animation(&mut tiles, &eight, 0, false, 7),
+            Some((64, 7, OBJ_COLORS - 2))
+        );
+        // The eight are the characters'.
+        assert_eq!(map_animation(&mut tiles, &eight, 0, false, 8), None);
+        // The pictures took it from the top.
+        assert_eq!(map_animation(&mut tiles, &eight, 1, false, 7), None);
+        // It has no entry left.
+        let mut none_left = seven.clone();
+        none_left.push(full.clone());
+        assert_eq!(map_animation(&mut tiles, &none_left, 0, false, 7), None);
+        // Of two, the one with most left.
+        let mut two = vec![full.clone(); 6];
+        two.push(vec![[0, 0, 0]; 5]);
+        two.push(vec![[0, 0, 0]; 3]);
+        assert_eq!(
+            map_animation(&mut tiles, &two, 0, false, 6),
+            Some((128, 7, OBJ_COLORS - 3))
+        );
+    }
 
     /// Beside a last row of two blocks, eight columns are free: four
     /// squares in its top pair of rows and four in its bottom one.
@@ -817,6 +941,28 @@ mod tests {
         picture
     }
 
+    /// The one way of drawing two colours.
+    fn looks() -> Vec<TimerLook> {
+        timer_looks(&glyphs(), TIMER_MIN_COLORS).unwrap()
+    }
+
+    /// Glyphs shaded from red to white in eight steps, a black shadow
+    /// beside them.
+    fn shaded() -> Picture {
+        let mut picture = Picture::transparent(88, 16);
+        for y in 0..16 {
+            for x in 0..88 {
+                let c = match x % 4 {
+                    0 => [0, 0, 0],
+                    _ => [248, (y / 2 * 32) as u8, (y / 2 * 32) as u8],
+                };
+                let at = (y * 88 + x) * 4;
+                picture.rgba[at..at + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
+            }
+        }
+        picture
+    }
+
     /// Made-up palettes, with colours the timer does not use.
     fn palettes(colors: u8, how_many: u8) -> Vec<Vec<Color>> {
         (0..how_many)
@@ -830,8 +976,50 @@ mod tests {
     fn the_digits_go_into_a_palette_that_exists() {
         let mut p = palettes(13, 8);
         let mut tiles = vec![0; 32 * 64];
-        let (_, which) = timer_digits(
+        let which = timer_digits(
             &glyphs(),
+            &looks(),
+            &mut tiles,
+            &mut p,
+            &BTreeSet::new(),
+            OBJ_PALETTES,
+            false,
+        )
+        .unwrap()
+        .palette;
+        assert_eq!(p.len(), OBJ_PALETTES);
+        assert!(p[which].len() <= OBJ_COLORS);
+    }
+
+    /// The looks go from every colour to the fewest, one less each time, and
+    /// each paints with colours the glyphs have. Asked for more than they
+    /// have, only the whole one.
+    #[test]
+    fn the_looks_go_down_to_the_fewest_colours() {
+        let looks = timer_looks(&shaded(), 4).unwrap();
+        let many: Vec<usize> = looks.iter().map(|l| look_colors(l).len()).collect();
+        assert_eq!(many, [9, 8, 7, 6, 5, 4]);
+        let own = timer_colors(&shaded());
+        assert!(looks[0].iter().all(|(c, drawn)| c == drawn));
+        for look in &looks {
+            assert_eq!(look.keys().copied().collect::<Vec<_>>(), own);
+            assert!(look_colors(look).iter().all(|c| own.contains(c)));
+        }
+        assert_eq!(timer_looks(&shaded(), 15).unwrap().len(), 1);
+        assert_eq!(timer_looks(&glyphs(), 4).unwrap().len(), 1);
+    }
+
+    /// With the eight palettes taken and no room for all the digits'
+    /// colours, they are drawn with as many as the roomiest has room for,
+    /// all of them the System's: here ten are taken, and five are left.
+    #[test]
+    fn with_no_room_for_all_its_colours_the_timer_is_drawn_in_fewer() {
+        let mut p = palettes(15, 8);
+        p[6].truncate(10);
+        let mut tiles = vec![0; 32 * 64];
+        let at = timer_digits(
+            &shaded(),
+            &timer_looks(&shaded(), 4).unwrap(),
             &mut tiles,
             &mut p,
             &BTreeSet::new(),
@@ -839,8 +1027,11 @@ mod tests {
             false,
         )
         .unwrap();
-        assert_eq!(p.len(), OBJ_PALETTES);
-        assert!(p[which].len() <= OBJ_COLORS);
+        assert_eq!(at.palette, 6);
+        assert!(!at.lent);
+        assert_eq!(p[6].len(), OBJ_COLORS);
+        assert_eq!(look_colors(&at.look).len(), 5);
+        assert_eq!(timer_mask(&look_colors(&at.look), &p[6]), 0b11111 << 11);
     }
 
     /// With the eight full the timer is lent the palette that draws it with
@@ -854,8 +1045,9 @@ mod tests {
         p[5][9] = [29, 2, 1];
         let before = p.clone();
         let mut tiles = vec![0; 32 * 64];
-        let (base, which) = timer_digits(
+        let at = timer_digits(
             &glyphs(),
+            &looks(),
             &mut tiles,
             &mut p,
             &BTreeSet::from([0, 1]),
@@ -863,11 +1055,13 @@ mod tests {
             false,
         )
         .unwrap();
+        let (base, which) = (at.base, at.palette);
         assert_eq!(which, 5);
+        assert!(at.lent);
         assert_eq!(p, before, "no palette grows");
         // Glyph 0's first row, as the System draws it: entry 4 for black and
         // entry 10 for red.
-        let mask = timer_mask(&timer_colors(&glyphs()), &p[5]);
+        let mask = timer_mask(&look_colors(&at.look), &p[5]);
         assert_eq!(mask, 1 << 4 | 1 << 10);
         let row: Vec<u8> = (0..8)
             .map(|x| {
@@ -897,9 +1091,16 @@ mod tests {
         let mut p = palettes(15, 8);
         let mut tiles = vec![0; 32 * 64];
         let leaders: BTreeSet<usize> = (0..8).collect();
-        assert!(
-            timer_digits(&glyphs(), &mut tiles, &mut p, &leaders, OBJ_PALETTES, false).is_err()
-        );
+        assert!(timer_digits(
+            &glyphs(),
+            &looks(),
+            &mut tiles,
+            &mut p,
+            &leaders,
+            OBJ_PALETTES,
+            false
+        )
+        .is_err());
     }
 
     /// The console overwrites the leaders' slot with the colours of whoever
@@ -913,15 +1114,17 @@ mod tests {
             (0..4).map(|k| [2, 2, k]).collect(),
         ];
         let mut tiles = vec![0; 32 * 64];
-        let (_, which) = timer_digits(
+        let which = timer_digits(
             &glyphs(),
+            &looks(),
             &mut tiles,
             &mut p,
             &BTreeSet::from([0]),
             OBJ_PALETTES,
             false,
         )
-        .unwrap();
+        .unwrap()
+        .palette;
         assert_eq!(which, 1);
     }
 
@@ -1003,15 +1206,17 @@ mod tests {
     fn the_mask_is_where_the_digits_colours_ended_up() {
         let mut p = vec![vec![[9, 9, 9], [0, 0, 0], [5, 5, 5]]];
         let mut tiles = vec![0; 32 * 64];
-        let (_, which) = timer_digits(
+        let which = timer_digits(
             &glyphs(),
+            &looks(),
             &mut tiles,
             &mut p,
             &BTreeSet::new(),
             OBJ_PALETTES,
             false,
         )
-        .unwrap();
+        .unwrap()
+        .palette;
         assert_eq!(p[which], [[9, 9, 9], [0, 0, 0], [5, 5, 5], [31, 0, 0]]);
         // Black is entry 2 and red entry 4, counting the transparent one.
         assert_eq!(timer_mask(&timer_colors(&glyphs()), &p[which]), 0b10100);
@@ -1047,6 +1252,7 @@ mod tests {
         let nine = Image {
             tiles: 9,
             cells: (0..9).map(|n| (n, cell(n as u8 + 1))).collect(),
+            in_turns: false,
         };
         let p = palettes(4, 2);
         // Blocks 0 to 10: block 11's place, columns 12 to 15 of the third
@@ -1070,6 +1276,7 @@ mod tests {
         let sixteen = Image {
             tiles: 16,
             cells: (0..16).map(|n| (n, cell(n as u8 % 15 + 1))).collect(),
+            in_turns: false,
         };
         let mut tiles = vec![0; 32 * eleven];
         assert_eq!(
@@ -1098,6 +1305,16 @@ mod tests {
             picture_of_image(&with_a_block, &mut tiles, &p, 0, 1, false),
             Some((192, 1, false))
         );
+        // Nor the ones that take turns, which go up in a row.
+        let in_turns = Image {
+            in_turns: true,
+            ..nine.clone()
+        };
+        let mut tiles = vec![0; 32 * eleven];
+        assert_eq!(
+            picture_of_image(&in_turns, &mut tiles, &p, 0, 1, false),
+            Some((192, 1, false))
+        );
     }
 
     /// First, they go at the second row of blocks whatever the bank holds
@@ -1109,6 +1326,7 @@ mod tests {
         let nine = Image {
             tiles: 9,
             cells: (0..9).map(|n| (n, cell(n as u8 + 1))).collect(),
+            in_turns: false,
         };
         let p = palettes(4, 2);
         let mut tiles = vec![0; 32 * 320];
@@ -1144,15 +1362,17 @@ mod tests {
     fn the_digits_start_at_a_row_of_blocks() {
         let mut p = palettes(4, 2);
         let mut tiles = vec![0; 32 * 70];
-        let (base, _) = timer_digits(
+        let base = timer_digits(
             &glyphs(),
+            &looks(),
             &mut tiles,
             &mut p,
             &BTreeSet::new(),
             OBJ_PALETTES,
             false,
         )
-        .unwrap();
+        .unwrap()
+        .base;
         assert_eq!(base, 128);
         assert_eq!(tiles.len(), (base + 16 + TIMER_GLYPHS) * 32);
     }
@@ -1221,6 +1441,7 @@ mod tests {
         let image = Image {
             tiles: 3,
             cells: vec![(0, cell(2)), (1, cell(1)), (2, cell(1))],
+            in_turns: false,
         };
         // Palette 0 is full, 1 is closed —flashed—, 2 has room for two.
         let mut p = vec![
