@@ -78,7 +78,7 @@ erase:
 .endrepeat
     sta f:ANIMR_SHOWN
     sta f:ANIMR_FIRST
-    sta f:ANIMR_BESIDE
+    sta f:ANIMR_FREE
     sta f:ANIMR_NEXT
     sta f:ANIMR_ROWS
     sta f:ANIMB_UPLOAD
