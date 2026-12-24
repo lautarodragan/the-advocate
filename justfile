@@ -49,7 +49,7 @@ set positional-arguments
 # and one `target/`, but each is still tested and installed on its own:
 # `crate-test` runs `cargo test` standing in the project, which tests only
 # that one, and `cargo install --locked --path` takes the workspace's lock.
-rust_projects := "gunter goombario ditto rules adeleine voodoo lz2 spc-dsp fxpak rm2k-render xyz project bytecode cartridge patches rm2k-snes-audio battle events wally text screens images mapdata convert advocate"
+rust_projects := "gunter goombario ditto rules adeleine voodoo lz2 spc-dsp fxpak rm2k-render xyz project bytecode cartridge patches rm2k-snes-audio battle events wally text screens images mapdata movies convert advocate"
 
 # The directories the projects live in, one per layer: each project is
 # `<layer>/<name>`, and the recipes find it by its name.

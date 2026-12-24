@@ -368,6 +368,15 @@ decorative_events = [71, 592]
 [text]
 font = "low-variable"
 
+# `PlayMovie` plays `Movie/Countdown.avi` from the MSU-1: see
+# `tests/test_movie.py`. The widest picture at thirty a second, and the
+# tallest that wide: the size with fewest lines to spare, so that what the
+# converter says fits is seen to fit.
+[movie]
+width = 256
+height = 144
+fields = 2
+
 [music]
 # The musicians' theme is apart on the lawn, map 42: the piper's `PlayBGM`
 # uploads it alone with the lawn's effects, and the bandstand's theme,

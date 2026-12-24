@@ -2883,7 +2883,7 @@
             {"code": "ShowChoiceEnd", "indent": 9},
             {"code": "END", "indent": 9},
             {"code": "ShowChoiceOption", "indent": 8, "string": "More", "parameters": [3]},
-            {"code": "ShowChoice", "indent": 9, "string": "In its place/After a screen", "parameters": [5]},
+            {"code": "ShowChoice", "indent": 9, "string": "In its place/After a screen/Movies", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 9, "string": "In its place", "parameters": [0]},
             {"code": "ShowChoice", "indent": 10, "string": "big-takes-its-place/big-takes-its-place-talking/big-takes-its-place-after-a-screen", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 10, "string": "big-takes-its-place", "parameters": [0]},
@@ -2903,6 +2903,18 @@
             {"code": "ShowChoice", "indent": 10, "string": "boxes-around-screens", "parameters": [5]},
             {"code": "ShowChoiceOption", "indent": 10, "string": "boxes-around-screens", "parameters": [0]},
             {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 365]},
+            {"code": "END", "indent": 11},
+            {"code": "ShowChoiceOption", "indent": 10, "string": "", "parameters": [4]},
+            {"code": "END", "indent": 11},
+            {"code": "ShowChoiceEnd", "indent": 10},
+            {"code": "END", "indent": 10},
+            {"code": "ShowChoiceOption", "indent": 9, "string": "Movies", "parameters": [2]},
+            {"code": "ShowChoice", "indent": 10, "string": "movie/movie-after-a-fade", "parameters": [5]},
+            {"code": "ShowChoiceOption", "indent": 10, "string": "movie", "parameters": [0]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 360]},
+            {"code": "END", "indent": 11},
+            {"code": "ShowChoiceOption", "indent": 10, "string": "movie-after-a-fade", "parameters": [1]},
+            {"code": "CallEvent", "indent": 11, "parameters": [1, 13, 361]},
             {"code": "END", "indent": 11},
             {"code": "ShowChoiceOption", "indent": 10, "string": "", "parameters": [4]},
             {"code": "END", "indent": 11},
@@ -7056,6 +7068,31 @@
             {"code": "ShowMessage_2", "string": "MMMMMMMMMMMM its line four."},
             {"code": "EnterHeroName", "parameters": [3, 0, 1]},
             {"code": "ShowMessage", "string": "After the name."}
+          ]
+        },
+        {
+          "id": 360,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Rv540-1"},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "PlayMovie", "parameters": [0, 0, 0, 320, 240], "string": "Countdown"},
+            {"code": "Wait", "parameters": [10]}
+          ]
+        },
+        {
+          "id": 361,
+          "move_type": "stationary",
+          "event_commands": [
+            {"code": "PlayBGM", "parameters": [0, 100, 100, 50], "string": "Rv540-1"},
+            {"code": "Wait", "parameters": [10]},
+            {"code": "FadeOutBGM", "parameters": [1000]},
+            {"code": "Wait", "parameters": [15]},
+            {"code": "EraseScreen", "parameters": [0]},
+            {"code": "Wait", "parameters": [5]},
+            {"code": "PlayMovie", "parameters": [0, 0, 0, 320, 240], "string": "countdown"},
+            {"code": "ShowScreen", "parameters": [0]},
+            {"code": "Wait", "parameters": [10]}
           ]
         }
       ]
