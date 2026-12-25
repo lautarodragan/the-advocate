@@ -986,6 +986,11 @@ cases = ["boxes-around-screens"]
 [[tester.group]]
 label = "Movies"
 cases = ["movie", "movie-after-a-fade"]
+# A battle animation with a big picture shown over it. Last, for the same
+# reason.
+[[tester.group]]
+label = "Under a picture"
+cases = ["animation-under-a-big-picture"]
 
 # What a case needs set before it runs, which the harness used to set from
 # outside: `branch` runs with 1420 off, and `branch-switched` is the same
