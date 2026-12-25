@@ -3697,6 +3697,18 @@ fn convert_with(
             });
         }
     }
+    // In the request too: the still events and their groups convert the map
+    // again with what it says, and those are the layers that stay.
+    let known;
+    let request = if panorama == request.panorama {
+        request
+    } else {
+        known = MapRequest {
+            panorama: panorama.clone(),
+            ..request.clone()
+        };
+        &known
+    };
     let rows = if panorama.is_some() {
         unseen
     } else {
