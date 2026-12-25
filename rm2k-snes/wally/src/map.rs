@@ -39,8 +39,8 @@ use crate::sprites::npc::{
 };
 use crate::sprites::share::{share_slots, Sharer, SHARED_MAX};
 use crate::sprites::split::{
-    deal_high, deal_mixed, drawable_npcs, fit_mixed, join_two, palette_mixed, poses_that_help, Ask,
-    Joined, MIXED_FIRST, TILE_PREFIX,
+    deal_high, deal_mixed, drawable_with_stains, fit_mixed, join_two, palette_mixed,
+    poses_that_help, Ask, Joined, MIXED_FIRST, TILE_PREFIX,
 };
 use crate::stage::Files;
 use crate::substitutions::{substitute, Answer as SubstitutionAnswer, Triple};
@@ -4178,39 +4178,45 @@ fn convert_with(
         .flat_map(Npc::keys)
         .filter(|k| !others.contains(k))
         .collect();
-    // The blended graphics of the events that are only a drawing, or a thing
-    // on the floor or over the hero, which yield their palettes first: see
-    // `Ask::yielding`. Not one some other event, a leader or a route draws
-    // too.
+    // The blended graphics of the events that are only a drawing, which yield
+    // their palettes first: see `Ask::yielding`; and those of the things on the
+    // floor or over the hero, which yield them where that serves: see
+    // `drawable_with_stains`. Not one some other event, a leader or a route
+    // draws too.
     // Only a map with blended graphics reads the common events.
     let any_blended = npcs0
         .iter()
         .flat_map(Npc::keys)
         .any(|k| crate::events::blended(&k));
-    let yielding: BTreeSet<Key> = if !any_blended {
-        BTreeSet::new()
+    let (yielding, stains): (BTreeSet<Key>, BTreeSet<Key>) = if !any_blended {
+        Default::default()
     } else {
         let common = game.common_commands()?;
         let named = named_in(&events, &common, request);
-        let still = |n: &Npc| {
-            let event = &events[n.event];
-            !request.also_walk.contains(&n.event)
-                && (decor::only_a_drawing(event, &named)
-                    || decor::off_the_hero_s_layer(event, &named))
+        let blended_by = |still: &dyn Fn(&Event) -> bool| -> BTreeSet<Key> {
+            let still = |n: &&Npc| !request.also_walk.contains(&n.event) && still(&events[n.event]);
+            let elsewhere: BTreeSet<Key> = npcs0
+                .iter()
+                .filter(|n| !still(n))
+                .flat_map(Npc::keys)
+                .chain(leaders.iter().cloned())
+                .chain(request.route_graphics.iter().cloned())
+                .collect();
+            npcs0
+                .iter()
+                .filter(|n| still(n))
+                .flat_map(Npc::keys)
+                .filter(|k| crate::events::blended(k) && !elsewhere.contains(k))
+                .collect()
         };
-        let elsewhere: BTreeSet<Key> = npcs0
-            .iter()
-            .filter(|n| !still(n))
-            .flat_map(Npc::keys)
-            .chain(leaders.iter().cloned())
-            .chain(request.route_graphics.iter().cloned())
-            .collect();
-        npcs0
-            .iter()
-            .filter(|n| still(n))
-            .flat_map(Npc::keys)
-            .filter(|k| crate::events::blended(k) && !elsewhere.contains(k))
-            .collect()
+        let yielding = blended_by(&|e| decor::only_a_drawing(e, &named));
+        let stains = blended_by(&|e| {
+            decor::only_a_drawing(e, &named) || decor::off_the_hero_s_layer(e, &named)
+        });
+        (
+            yielding.clone(),
+            stains.difference(&yielding).cloned().collect(),
+        )
     };
     let sheets = drawer.sheets().clone();
     // The translucent graphics the console mixes keep palettes of their
@@ -4282,7 +4288,7 @@ fn convert_with(
     } else if timer.is_empty() {
         OBJ_PALETTES - 1
     } else {
-        let d = drawable_npcs(&ask(OBJ_PALETTES - 1, apart), npcs0.clone())
+        let d = drawable_with_stains(&ask(OBJ_PALETTES - 1, apart), npcs0.clone(), &stains)
             .map_err(|b| Bad::new(b.0))?;
         notes.extend(d.notes.into_iter().map(note));
         let split = &d.split;
@@ -4297,8 +4303,8 @@ fn convert_with(
             OBJ_PALETTES - 1
         }
     };
-    let mut d =
-        drawable_npcs(&ask(palette_cap, apart), npcs0.clone()).map_err(|b| Bad::new(b.0))?;
+    let mut d = drawable_with_stains(&ask(palette_cap, apart), npcs0.clone(), &stains)
+        .map_err(|b| Bad::new(b.0))?;
     // The opaque characters into four palettes, and the mixed ones into
     // what 4 to 7 leave; or, if they do not fit, the split again with
     // everyone together, and the translucent ones drawn opaque.
@@ -4339,7 +4345,7 @@ fn convert_with(
                     ),
                 ));
                 apart = false;
-                d = drawable_npcs(&ask(palette_cap, false), npcs0.clone())
+                d = drawable_with_stains(&ask(palette_cap, false), npcs0.clone(), &stains)
                     .map_err(|b| Bad::new(b.0))?;
             }
         }

@@ -578,6 +578,48 @@ pub fn drawable_npcs(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
     Ok(if nobody_pays { done } else { with })
 }
 
+/// [`drawable_npcs`], with the blended `stains` —the things on the floor or
+/// over the hero that never move, whatever they do: `off_the_hero_s_layer` in
+/// `decor.rs`— yielding their palettes too, **where that brings a character
+/// nearer to its colours and no other farther than what is not seen**. Not
+/// always, as the lights that are only a drawing: where the split has those
+/// yield it tries no slot for the hero's looks, and on The Way's map 47 his
+/// thirteen lost their colours for four drawings on the ground.
+pub fn drawable_with_stains(ask: &Ask, npcs: Vec<Npc>, stains: &BTreeSet<Key>) -> Result<Drawable> {
+    let without = drawable_npcs(ask, npcs.clone())?;
+    if stains.is_empty() || without.split.lent.iter().all(|k| stains.contains(k)) {
+        return Ok(without);
+    }
+    let yielding: BTreeSet<Key> = ask.yielding.union(stains).cloned().collect();
+    let with = drawable_npcs(
+        &Ask {
+            yielding: &yielding,
+            ..*ask
+        },
+        npcs,
+    )?;
+    let characters = |d: &Drawable| -> Result<BTreeMap<Key, u64>> {
+        let mut of = losses(ask, &d.split, ask.poses)?;
+        of.retain(|k, _| !yielding.contains(k));
+        Ok(of)
+    };
+    let (before, after) = (characters(&without)?, characters(&with)?);
+    let nobody_pays = before
+        .iter()
+        .all(|(k, &loss)| after.get(k).is_some_and(|&a| a <= loss + SEEN_PAID));
+    let serves = before.iter().any(|(k, &loss)| {
+        let gains = after.get(k).is_some_and(|&a| a + SEEN_GAIN <= loss);
+        gains && !stains.contains(k)
+    });
+    let keeps = with.split.palettes.len() <= ask.cap
+        && (with.discarded.iter()).all(|d| without.discarded.contains(d));
+    Ok(if nobody_pays && serves && keeps {
+        with
+    } else {
+        without
+    })
+}
+
 /// The split of [`drawable_npcs`], with a place for every graphic of
 /// [`Ask::hidden`].
 fn split_given(ask: &Ask, npcs: Vec<Npc>) -> Result<Drawable> {
@@ -1828,6 +1870,51 @@ mod tests {
         let split = drawable_npcs(&ask(4), npcs.to_vec()).unwrap().split;
         assert!(!split.lent.contains(&tile));
         assert!(!split.own.contains(&c(1)) && !split.lent.contains(&c(1)));
+    }
+
+    /// Two stains on the floor, in reds almost the same, take the palettes of a
+    /// map with two characters and three palettes: they share one where it is
+    /// a character that lacks it, and keep theirs where nobody does.
+    #[test]
+    fn stains_yield_only_where_a_character_gains() {
+        let colours = vec![
+            ramp([31, 0, 0]),
+            ramp([31, 1, 0]),
+            ramp([0, 31, 0]),
+            ramp([0, 0, 31]),
+        ];
+        let sheets: Sheets = HashMap::from([("C".to_string(), Some(sheet_of(&colours)))]);
+        let c = |k: i32| ("C".to_string(), k);
+        let (none, here, weights) = (BTreeSet::new(), HashSet::new(), BTreeMap::new());
+        let poses = BTreeMap::new();
+        let ask = Ask {
+            sheets: &sheets,
+            leaders: &[],
+            cap: 3,
+            route_graphics: &[],
+            hero_graphics: &none,
+            timer_looks: &[],
+            only_here: &here,
+            poses: &poses,
+            weights: &weights,
+            masks: &none,
+            yielding: &none,
+            mixed_apart: false,
+            free_entries: false,
+            hidden: &[],
+        };
+        let stains = BTreeSet::from([c(0), c(1)]);
+        let npcs = [walks(0, 0), walks(1, 1), walks(2, 2), walks(3, 3)];
+        let split = |n: usize| {
+            drawable_with_stains(&ask, npcs[..n].to_vec(), &stains)
+                .unwrap()
+                .split
+        };
+        let all = split(4);
+        assert!(all.lent.is_empty(), "{:?}", all.lent);
+        assert_eq!(all.palette_of.get(&c(0)), all.palette_of.get(&c(1)));
+        let fewer = split(3);
+        assert_ne!(fewer.palette_of.get(&c(0)), fewer.palette_of.get(&c(1)));
     }
 
     /// Two leaders a route gives events, in blues that are almost the same, on a
