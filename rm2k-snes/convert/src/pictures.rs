@@ -2812,6 +2812,21 @@ pub const BAND_SLIVERS: i64 = 18;
 /// band takes: a picture that inks more on the screen's grid stays objects.
 pub const BAND_ROWS: i64 = 12;
 
+/// The cells a band inks at most: its entry of the pictures' table counts
+/// them in a byte. Unterwegs in Düsterburg's grey frame, 32 cells by ten
+/// rows, stopped the whole build at the emission.
+pub const BAND_CELLS: usize = u8::MAX as usize;
+
+/// Whether `band`, a picture cut by [`Bank::cut_band`], can go as one: it
+/// inks something, in few enough rows and cells.
+fn band_holds(band: &[(i64, i64, Piece)]) -> bool {
+    let rows = band.iter().map(|c| c.1);
+    match (rows.clone().min(), rows.max()) {
+        (Some(top), Some(bottom)) => bottom - top < BAND_ROWS && band.len() <= BAND_CELLS,
+        _ => false,
+    }
+}
+
 /// Which pictures of a map can go as a band of BG2, from its commands and
 /// its test pages': one placed by constants on the screen and never moved
 /// elsewhere —a `MovePicture` of its number that changes no more than its
@@ -3400,10 +3415,8 @@ fn cut_for_map(
         let band = Bank::default().cut_band(&s.info);
         let rows = band.iter().map(|c| c.1);
         let (top, bottom) = (rows.clone().min().unwrap_or(0), rows.max().unwrap_or(0));
-        let goes = slivers > BAND_SLIVERS
-            && bands.is_some_and(|b| b.allows(&s.key))
-            && !band.is_empty()
-            && bottom - top < BAND_ROWS;
+        let goes =
+            slivers > BAND_SLIVERS && bands.is_some_and(|b| b.allows(&s.key)) && band_holds(&band);
         let name = crate::text::quoted(&s.name);
         if !log {
             if goes {
@@ -5061,6 +5074,24 @@ mod tests {
         // Off the screen's left edge: what is past it is left out.
         picture.x = -12;
         assert_eq!(Bank::default().cut_band(&picture), [(0, 1, Piece::Cell(0))]);
+    }
+
+    #[test]
+    fn a_band_inks_as_many_cells_as_a_byte_counts() {
+        let row = |cells: i64, row: i64| (0..cells).map(move |c| (c, row, Piece::Cell(0)));
+        let of = |rows: i64| (0..rows).flat_map(|r| row(32, r)).collect::<Vec<_>>();
+        assert!(!band_holds(&[]));
+        assert!(band_holds(&of(7)), "224 cells");
+        assert!(!band_holds(&of(8)), "256");
+        // And no more rows than the window's tilemap leaves.
+        assert!(band_holds(&[
+            (0, 0, Piece::Cell(0)),
+            (0, 11, Piece::Cell(0))
+        ]));
+        assert!(!band_holds(&[
+            (0, 0, Piece::Cell(0)),
+            (0, 12, Piece::Cell(0))
+        ]));
     }
 
     #[test]
