@@ -1,0 +1,5 @@
+{
+  "event_commands": [
+    {"code": "ChangeHeroName", "parameters": [1], "string": "WWWWWWWWWWWW"}
+  ]
+}

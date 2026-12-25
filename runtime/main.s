@@ -267,6 +267,8 @@ TEXT_BUF_BYTES = WINDOW_TEXT_COLS * 2 * 32
 .include "message_beside.s"
 .include "custom_menu.s"
 .include "skills_screen.s"
+.include "status_screen.s"
+.include "order_screen.s"
 .include "pano.s"
 .include "painted.s"
 .include "walk_by_type.s"

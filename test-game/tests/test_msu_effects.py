@@ -38,7 +38,8 @@ import audio
 from audio import in_the_rom
 from msu_card import (BLOCK_BYTES, card, effect_height, far, msu_entries,
                       release_msu, signed_msu, wav)
-from play import boot, go_to, playing
+from play import (boot, forget_saves, go_to, playing, save_at_the_camp,
+                  to_the_camp)
 
 KIOSK, YARD = 55, 29
 QUALITY = ("Attack1", 100, 100, 50)
@@ -361,3 +362,21 @@ def test_with_msu_a_sound_outside_the_package_goes_with_its_pitch_from_the_rom(
         "Attack1 with package %d, which does not carry it, started with "
         "pitch %d and sound_table's is %d" % (
             chosen, int.from_bytes(new[1:3], "little"), word(row + 1)))
+
+
+def test_a_save_says_the_stream_is_no_longer_where_the_effects_left_it(
+        tmp_path, core):
+    """After a save the ROM seeks to the `.msu`'s start, so that the FX Pak
+    writes its card. `MSU_SE_NEXT` is where the effects left the stream: an
+    effect that starts right there is read without a seek, so the save has to
+    make it nowhere, `$FFFFFF`. Until 2026-12-24 only a cartridge with several
+    versions of a song did —`msu_data_seek`—, and an effect uploaded between
+    a save and the next seek could have been read from the header. The place is
+    poked: on the camp the map's own streams already made it nowhere."""
+    sess = boot(core, rom=card(tmp_path / "card"), msu=True)
+    to_the_camp(sess)
+    assert far(sess, "MSU_SE")[0] == 1, "the effects do not come from the .msu"
+    sess.console.write_ram(sess._ram("MSU_SE_NEXT"), [0x34, 0x12, 0x00])
+    save_at_the_camp(sess)
+    forget_saves(sess)
+    assert far(sess, "MSU_SE_NEXT", 3) == b"\xff\xff\xff"

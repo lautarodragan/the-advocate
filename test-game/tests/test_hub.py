@@ -57,11 +57,14 @@ def test_the_harness_cases_are_only_the_boot_and_the_probe():
     `carousel`, `easel` and `pier`, the probe cartridge's teleports to the guide's
     cells; and
     `nobody-dressed`, the tester's `graphic-hero-own` for the cartridge of
-    that name, which `release` cannot be: led by Nobody."""
+    that name, which `release` cannot be: led by Nobody; and `status-one`
+    and `status-four`, the parties of the cartridge whose menu has Status and
+    Order, which carries neither the meadow nor its tester."""
     cases = sorted(os.listdir(os.path.join(GAME, "cases")))
     assert cases == ["carousel.json", "easel.json", "face-sides.json",
                      "grove.json",
-                     "nobody-dressed.json", "pier.json", "storm.json",
+                     "nobody-dressed.json", "pier.json",
+                     "status-four.json", "status-one.json", "storm.json",
                      "terrace.json"]
     for name, label in [("terrace", "Terrace"), ("grove", "Grove"),
                         ("storm", "Storm"), ("carousel", "Carousel"),

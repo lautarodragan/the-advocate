@@ -8,7 +8,7 @@
 
 use crate::fail::{Bad, Result};
 use ditto::dump::Dump;
-use ditto::schema::{Actor, Attribute, Item, Skill, State, Switch, System, Terms, Variable};
+use ditto::schema::{Actor, Attribute, Class, Item, Skill, State, Switch, System, Terms, Variable};
 use rm2k_render::picture::{self, Picture};
 use rm2k_render::source::find_resource;
 use rm2k_rules::system::{self as system_rules, Background, BACKGROUND, PIECE};
@@ -36,6 +36,9 @@ pub struct Game {
     /// The skills and the states, which the skills screen reads.
     pub skills: BTreeMap<i32, Skill>,
     pub states: Vec<State>,
+    /// The classes' names, which only a 2003 game's database has: the
+    /// status screen's.
+    pub classes: BTreeMap<i32, String>,
     /// The attributes, in id order: a skill with a physical one is grey
     /// unless the actor's weapon carries it —see
     /// [`rm2k_rules::skill::weapons_allow`]—.
@@ -100,6 +103,11 @@ impl Game {
         } else {
             Vec::new()
         };
+        let classes: Vec<Class> = if dump.has_section("classes") {
+            dump.section("classes").map_err(answer)?
+        } else {
+            Vec::new()
+        };
         // By number: the list is the database's, 1 to its length, and an id
         // out of order would put a name on someone else's row.
         let by_number = |named: Vec<(i32, String)>| -> Vec<String> {
@@ -118,6 +126,7 @@ impl Game {
             items: items.into_iter().map(|i| (i.id, i)).collect(),
             skills: skills.into_iter().map(|s| (s.id, s)).collect(),
             states,
+            classes: classes.into_iter().map(|c| (c.id, c.name)).collect(),
             attributes,
             font: Font::rm2k(system.font_id.to_i32()),
             system,
@@ -130,6 +139,11 @@ impl Game {
             switch_names: by_number(switches.into_iter().map(|s| (s.id, s.name)).collect()),
             variable_names: by_number(variables.into_iter().map(|v| (v.id, v.name)).collect()),
         })
+    }
+
+    /// Whether RPG Maker 2003 made it, whose actors have a class.
+    pub fn is_2003(&self) -> bool {
+        self.system.ldb_id == 2003
     }
 
     /// Draws with the System `spec` names instead of the database's: the
@@ -371,6 +385,9 @@ impl Game {
             "gold" => &t.gold,
             "normal_status" => &t.normal_status,
             "hp_short" => &t.hp_short,
+            "level" => &t.level,
+            "health_points" => &t.health_points,
+            "spirit_points" => &t.spirit_points,
             "sp_short" => &t.sp_short,
             "exp_short" => &t.exp_short,
             "command_item" => &t.command_item,

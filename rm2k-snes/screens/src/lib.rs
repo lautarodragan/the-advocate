@@ -42,6 +42,7 @@ pub mod request;
 pub mod skills;
 pub mod slots;
 pub mod stage;
+pub mod status;
 pub mod texts;
 pub mod title;
 

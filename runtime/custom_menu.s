@@ -162,8 +162,9 @@ CM_CALL_BYTES = CALL_LEVELS * CALL_ENTRY + 1
 ; The custom menus' options go before Save —between Equipment and Save in
 ; RPG Maker 2000's column—, each only while its condition holds:
 ; `title_sel` is a row, and which command it shows is `CM_ROW_CMD`. RPG
-; Maker's five are commands 0 to 4, and menu k is command
-; `MENU_OPTIONS + k`.
+; Maker's five are commands 0 to 4, the status and the order screens' go
+; next in a cartridge that has them —`MENU_STATUS` and `MENU_ORDER`—, and
+; menu k is command `MENU_OPTIONS + k`.
 
 ; The rows, into `CM_ROW_CMD` and `CM_ROWS`. From `menu_upload`.
 ;
@@ -2101,6 +2102,12 @@ restore:
     lda #^cgram_shadow
     jmp cm_dma_cgram
 .endproc
+.if ::STATUS_SCREEN || ::ORDER_SCREEN
+; For the status and the order screens, in another bank.
+cm_objects_back_far:
+    jsr cm_objects_back
+    rtl
+.endif
 
 .if ::CM_MENUS > 0
 

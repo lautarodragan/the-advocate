@@ -87,7 +87,7 @@ def test_recall_is_grey_and_a_does_not_choose_it(core):
         f.play_frames("right")
     assert f.byte("BA_SKILL_SEL") == place
     f.play_frames()
-    f.play_frames("left", 10)
+    sess.console.run(12)
     assert f.mode() == "SKILL", "A chose a grey Recall"
     f.play_frames("b", 10)
     f.give_command(("defend",))

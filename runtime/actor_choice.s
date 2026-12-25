@@ -775,7 +775,7 @@ in:
 ; party: 2026-11-01.
 
 ; The screen of actor A, whom `menu_choose` chose, for the pause menu's
-; command: Skills or Equipment. Called with `jsl`; returns with A at 1 if
+; command: Skills, Equipment or Status. Called with `jsl`; returns with A at 1 if
 ; the menu has to close —a switch skill was used— and at 0 if it goes back
 ; to the commands.
 .proc menu_whose_screen
@@ -785,6 +785,10 @@ in:
     lda f:CM_MENU_CMD
     cmp #MENU_SKILL
     beq skills
+.if ::STATUS_SCREEN
+    cmp #MENU_STATUS
+    beq status
+.endif
     pla
     jsl f:equipment_screen
     lda #0
@@ -792,4 +796,9 @@ in:
 skills:
     pla
     jml f:skills_screen         ; its `rtl` returns here, with A said
+.if ::STATUS_SCREEN
+status:
+    pla
+    jml f:status_screen         ; the same, which goes by `title_sel`
+.endif
 .endproc

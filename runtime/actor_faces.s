@@ -80,6 +80,13 @@ none:
     rts
 .endproc
 
+.if ::STATUS_SCREEN
+; For the status screen, in another bank.
+actor_face_far:
+    jsr actor_face_now
+    rtl
+.endif
+
 .proc actor_face_saved
 .a8
 .i16

@@ -346,6 +346,9 @@ that fires below him, a spider that goes to and fro, and a kite that flies
 onto him. And the canvas, map 880, whose painter's words go over the painting
 behind the map with no window, and the pier, 881, whose ferryman's go over
 the grass, the sky and the dark.
+And the quick-change, map 860: who changes graphic in a route of their own,
+beside who stands still with each. And the flowerbed, map 861: more flowers that
+open and close in a route of their own than the console has slots for.
 
     src/                the game, as text: what to edit
       ditto.json, maps.json, db/, maps/MapNNNN.json
@@ -386,7 +389,9 @@ the grass, the sky and the dark.
                         drawn with `Dusk`, a window over one colour, and
                         the outfitter's, whose shop has room for its
                         party, `labels` with two windows of
-                        its own that write actors' names, `debug` with the
+                        its own that write actors' names,
+                        `status-and-order` with RPG Maker 2003's two
+                        screens in its pause menu, `debug` with the
                         debug screen on START, from the outfitter's, and,
                         for the root's `just lint`, `lint` with the whole
                         game and the flags that change it, and
@@ -878,6 +883,12 @@ which only that game had:
                         Wren's Field Dressing carries Cut, as her knife
                         does: grey without it, in the menu and at the wasp
                         nest's battle, white with it
+    test_status_and_order.py
+                        Status and Order, on `status-and-order`: each of a
+                        party of four —one dead, one poisoned—, one alone
+                        with the longest name, left and right frame by
+                        frame, an order canceled, started over and taken,
+                        and who leads the menu, the map and a battle then
     test_two_encounters.py
                         two random battles on the arena's field, each
                         enemy starting whole
@@ -1157,6 +1168,9 @@ for them.
                         a medicine that heals nothing is spent, one that only
                         removes death raises with 1 HP, and a switch item is
                         answered by the troop that turn
+    test_battle_lists_open_where_left.py
+                        the items' and the skills' lists open at the last place
+                        A was pressed on: the party's, and each actor's own
     test_battle_attributes.py
                         a weakness or a resistance multiplies a weapon's
                         hit and a skill's, and Heat Barrier shifts a rank
@@ -1348,6 +1362,10 @@ cloister, the chapel and the wings, maps 56 to 58, and on `nobody`:
                         the event's touch from another layer, in the middle of
                         whoever's step it is, as RPG_RT fires it: a teleport, a
                         message and a route found there, and a spider crossed
+    test_own_route_operands.py
+                        a page's own route that changes its event's graphic,
+                        hides it, or dresses one whose page draws nothing, and
+                        one that plays a sound and one that fades its event
     test_nobody_drawn.py
                         a map where nobody is drawn keeps its VRAM: no
                         sprite tiles is not a DMA of 65536 bytes
