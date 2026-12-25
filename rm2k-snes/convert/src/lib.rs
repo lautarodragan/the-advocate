@@ -48,6 +48,7 @@ pub mod message_frames;
 mod movies;
 mod msu_missing;
 pub mod options;
+mod paths;
 mod pictures;
 mod pieces;
 mod reach;

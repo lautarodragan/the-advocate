@@ -226,6 +226,80 @@ fn a_frame_over_its_fill_is_one_window_and_its_fades_are_waits() {
     );
 }
 
+/// `commands` a step to the right, in a body.
+fn inside(commands: Vec<Value>) -> Vec<Value> {
+    let deeper = |mut c: Value| {
+        c["indent"] = json!(c["indent"].as_i64().unwrap_or(0) + 1);
+        c
+    };
+    commands.into_iter().map(deeper).collect()
+}
+
+/// A `ConditionalBranch` with those two sides.
+fn either(yes: Vec<Value>, no: Vec<Value>) -> Vec<Value> {
+    let marker = |code: &str| json!({"code": code, "parameters": [0, 1, 0]});
+    let mut out = vec![marker("ConditionalBranch")];
+    out.extend(inside(yes));
+    out.push(marker("ElseBranch"));
+    out.extend(inside(no));
+    out.push(marker("EndBranch"));
+    out
+}
+
+/// Unterwegs in Düsterburg's common event 39: a switch says whether the
+/// frame and its fill go at the top or at the bottom, under the same two
+/// numbers. Each side's is the window, and not only the last one's.
+#[test]
+fn a_frame_on_each_side_of_a_branch_is_the_window_on_both() {
+    let at = |position: i32, y: i32| {
+        vec![
+            options(1, position),
+            show("Box", 15, y),
+            show("Fill", 14, y),
+            moved(14, y, 2, 1),
+        ]
+    };
+    let game = Scratch::new(
+        "sides",
+        json!({"39": either(at(0, 40), at(2, 200)), "40": [erase(15), erase(14)]}),
+        vec![json!([call(39), says("in it"), call(40)])],
+    );
+    let (dump, frames) = game.find(&[]);
+    assert_eq!(
+        common(&dump, 39),
+        [
+            "ConditionalBranch 0",
+            "MessageOptions 1",
+            "Comment null",
+            "ChangeSystemGraphics @frame-0:fill+box",
+            "Wait 2",
+            "ElseBranch 0",
+            "MessageOptions 1",
+            "Comment null",
+            "ChangeSystemGraphics @frame-2:fill+box",
+            "Wait 2",
+            "EndBranch 0",
+        ]
+    );
+    let says = frames.says.join("\n");
+    for place in ["top", "bottom"] {
+        assert!(says.contains(&format!("message window at the {place}, on 1 map: 1")));
+    }
+}
+
+/// What one side of a branch puts up or takes down is not so on the other.
+#[test]
+fn a_side_starts_from_what_was_up_before_the_branch() {
+    let mut commands = vec![options(1, 2), show("Box", 10, 200)];
+    commands.extend(either(
+        vec![erase(10), options(0, 2)],
+        vec![says("in it"), erase(10)],
+    ));
+    let game = Scratch::new("before", json!({}), vec![json!(commands)]);
+    let (dump, _) = game.find(&[]);
+    assert_eq!(page(&dump, 0)[1], "ChangeSystemGraphics @frame-2:box");
+}
+
 /// A number the frame shares with another picture keeps its commands, and
 /// the frame goes where they would have taken it away.
 #[test]

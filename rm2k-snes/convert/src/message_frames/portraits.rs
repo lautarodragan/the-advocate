@@ -298,7 +298,8 @@ impl Finder<'_> {
             return;
         }
         let mut numbers = BTreeSet::new();
-        for (_, commands) in &self.pages {
+        let commons = self.commons.values();
+        for commands in self.pages.iter().map(|(_, c)| c).chain(commons) {
             let shows = commands.iter().filter(|c| c.code == SHOW_PICTURE);
             numbers.extend(
                 shows
@@ -311,11 +312,11 @@ impl Finder<'_> {
         }
         self.turning = Turning {
             portraits: portraits.clone(),
-            numbers,
+            numbers: numbers.clone(),
         };
         let mut faces: Vec<((List, usize), Face)> = Vec::new();
         let mut moves: BTreeMap<(List, usize), bool> = BTreeMap::new();
-        self.walk(&mut |_, step| match step {
+        self.walk(&numbers, &mut |_, step| match step {
             Step::Face { at, face } => faces.push((at, face)),
             Step::Picture {
                 at,

@@ -24,6 +24,7 @@
 //! those are together, and are all kept in the bank or none.
 
 use crate::game::{Command, GameMap};
+use crate::paths::next_of;
 use rm2k_snes_events::codes::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -246,95 +247,6 @@ struct Walk<'a> {
     touching: BTreeMap<usize, bool>,
     /// The lists being walked, each called by the one before it.
     calls: Vec<usize>,
-}
-
-/// The markers a command's bodies start and end with, if it has bodies: they
-/// come at its own indent.
-fn markers(code: i32) -> Option<(&'static [i32], i32)> {
-    Some(match code {
-        COND_BRANCH => (&[COND_ELSE], COND_END),
-        SHOW_CHOICE => (&[SHOW_CHOICE_OPTION], SHOW_CHOICE_END),
-        ENEMY_ENCOUNTER => (
-            &[VICTORY_HANDLER, ESCAPE_HANDLER, DEFEAT_HANDLER],
-            END_BATTLE,
-        ),
-        OPEN_SHOP => (&[SHOP_TRANSACTION, SHOP_NO_TRANSACTION], SHOP_END),
-        SHOW_INN => (&[INN_STAY, INN_NO_STAY], INN_END),
-        _ => return None,
-    })
-}
-
-/// Where each command can go on to: every way it can, and some it cannot
-/// —from one body of a branch into the next—, which only keeps more together.
-/// The list's length is its end.
-fn next_of(commands: &[Command]) -> Vec<Vec<usize>> {
-    let end = commands.len();
-    // The first at `indent` or less from `i` on that `is`.
-    let after = |i: usize, indent: i32, is: &dyn Fn(i32) -> bool| {
-        (i + 1..end)
-            .take_while(|&k| commands[k].indent >= indent)
-            .find(|&k| commands[k].indent == indent && is(commands[k].code))
-    };
-    (0..end)
-        .map(|i| {
-            let c = &commands[i];
-            let mut to = vec![i + 1];
-            if let Some((bodies, close)) = markers(c.code) {
-                for k in i + 1..end {
-                    let d = &commands[k];
-                    if d.indent < c.indent {
-                        break;
-                    }
-                    if d.indent == c.indent && bodies.contains(&d.code) {
-                        to.push(k);
-                    }
-                    if d.indent == c.indent && d.code == close {
-                        to.push(k);
-                        break;
-                    }
-                }
-            }
-            match c.code {
-                COND_ELSE => to.extend(after(i, c.indent, &|k| k == COND_END)),
-                SHOW_CHOICE_OPTION => to.extend(after(i, c.indent, &|k| k == SHOW_CHOICE_END)),
-                VICTORY_HANDLER | ESCAPE_HANDLER | DEFEAT_HANDLER => {
-                    to.extend(after(i, c.indent, &|k| k == END_BATTLE))
-                }
-                SHOP_TRANSACTION | SHOP_NO_TRANSACTION => {
-                    to.extend(after(i, c.indent, &|k| k == SHOP_END))
-                }
-                INN_STAY | INN_NO_STAY => to.extend(after(i, c.indent, &|k| k == INN_END)),
-                JUMP_TO_LABEL => {
-                    let label = c.parameters.first();
-                    let at: Vec<usize> = (0..end)
-                        .filter(|&k| {
-                            commands[k].code == LABEL && commands[k].parameters.first() == label
-                        })
-                        .collect();
-                    if !at.is_empty() {
-                        to = at;
-                    }
-                }
-                END_LOOP => {
-                    let start = (0..i)
-                        .rev()
-                        .find(|&k| commands[k].code == LOOP && commands[k].indent == c.indent);
-                    to.extend(start);
-                }
-                // Out of the loop it is in, at a lower indent.
-                BREAK_LOOP => {
-                    let out = (i + 1..end)
-                        .find(|&k| commands[k].code == END_LOOP && commands[k].indent < c.indent);
-                    to = vec![out.map_or(end, |k| k + 1)];
-                }
-                END_EVENT_PROCESSING => to = vec![end],
-                // Nothing comes after: the next game starts with no picture.
-                GAME_OVER | RETURN_TO_TITLE => to = Vec::new(),
-                _ => {}
-            }
-            to
-        })
-        .collect()
 }
 
 impl<'a> Walk<'a> {
