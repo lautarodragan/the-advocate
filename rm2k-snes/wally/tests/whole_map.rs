@@ -13,6 +13,9 @@ use rm2k_rules::chipset::common_origin;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
+/// What a run left in its directory, by name.
+type Written = std::collections::BTreeMap<std::ffi::OsString, Vec<u8>>;
+
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("wally-map-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -1414,5 +1417,134 @@ fn a_chipset_and_a_panorama_without_a_name_draw_nothing() {
     // nothing on it, marked as such: `NOTHING_MARK`.
     assert_eq!(layers["background"]["cgram"], json!([0x8000]), "{layers:?}");
     assert_eq!(layers["background"]["colors"], json!(1));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Where the project says nothing of `baked_events`, the answer names the
+/// still events that lose colours as objects and the background could take
+/// —the converter's `suggested`—: here the ones without a sprite palette of
+/// their own, more than the eight there are. Not the one with its own, nor
+/// one that walks. Over a panorama that shows they are the other key's. And
+/// the map comes out the same, byte for byte, as when it is not asked.
+#[test]
+fn the_still_events_that_would_have_their_colours_back_are_named() {
+    let dir = scratch("suggested");
+    let (dump, pictures) = game(&dir);
+    // Fifteen colours to each character of two sheets, none of them shared,
+    // each pose inside its 16x16 cell.
+    for (sheet, name) in ["One", "Two"].iter().enumerate() {
+        let small = picture_of(288, 256, |x, y| {
+            let (px, py) = (x % 24, y % 32);
+            if (4..20).contains(&px) && (16..32).contains(&py) {
+                let character = sheet * 8 + x / 72 + y / 128 * 4;
+                let k = character * 15 + (px + py * 16) % 15;
+                [(k % 32 * 8) as u8, (k / 32 * 8) as u8, 40, 255]
+            } else {
+                [0, 0, 0, 0]
+            }
+        });
+        write(&pictures.join(format!("CharSet/{name}.png")), &small);
+    }
+    std::fs::write(dump.join("db/commonevents.json"), "[]").unwrap();
+    // Lower tile 5001 draws nothing: with a panorama, it is seen on its cell,
+    // the last, where no event stands.
+    let empty = [common_origin(144), common_origin(1)];
+    let tiles = picture_of(480, 256, |x, y| {
+        let (x, y) = (x as i32, y as i32);
+        let within = |o: i32, at: i32| (o..o + 16).contains(&at);
+        if empty.iter().any(|&(ox, oy)| within(ox, x) && within(oy, y)) {
+            [0, 0, 0, 0]
+        } else {
+            [(x / 4 % 7 * 36) as u8, 40, 200, 255]
+        }
+    });
+    write(&pictures.join("ChipSet/tiles.png"), &tiles);
+    let mut lower: Vec<String> = (0..4).map(|_| ["  5000"; 6].concat()).collect();
+    lower[3] = format!("{}  5001", ["  5000"; 5].concat());
+    let upper: Vec<String> = (0..4).map(|_| [" 10000"; 6].concat()).collect();
+    std::fs::write(
+        dump.join("maps/Map0007.tiles"),
+        format!(
+            "# 6x4\n# lower\n{}\n# upper\n{}\n",
+            lower.join("\n"),
+            upper.join("\n")
+        ),
+    )
+    .unwrap();
+    let path = dump.join("maps/Map0007.json");
+    let mut map: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let events: Vec<Value> = (0..12)
+        .map(|k| {
+            // The last one walks.
+            let page = page(["One", "Two"][k / 8], k as i32 % 8, 0, i32::from(k == 11));
+            json!({"id": 21 + k, "x": k % 6, "y": k / 6, "pages": [page]})
+        })
+        .collect();
+    map["events"] = json!(events);
+    let run = |undecided: bool, panorama: bool| -> (Value, Written) {
+        let mut map = map.clone();
+        if panorama {
+            write(
+                &pictures.join("Panorama/pano.png"),
+                &picture_of(320, 240, |x, _| [10, 200, (x % 2 * 40) as u8, 255]),
+            );
+            map["parallax_flag"] = json!(true);
+            map["parallax_name"] = json!("pano");
+        }
+        std::fs::write(&path, map.to_string()).unwrap();
+        let mut body = json!({
+            "map": 7, "names": [],
+            "test_event": false, "leaders": [1],
+            "pages": [], "route_graphics": [], "also_walk": [],
+            "timer": null, "rain": false, "picture": null,
+            "battle_animation": false, "singles": [], "palette_weight": {},
+            "dither": "five_of_eight", "substitutions": [], "common_substitutions": [],
+            "layouts": [], "window_colors": 13,
+            "panorama": {"layouts": [[3, 256, 384, 1, 576]], "baked_tiles": 544},
+        });
+        if undecided {
+            body["posed_undecided"] = json!(true);
+            body["posed_over_panoramas_undecided"] = json!(true);
+        }
+        let request = dir.join("request.json");
+        std::fs::write(&request, body.to_string()).unwrap();
+        let out = dir.join("out");
+        let _ = std::fs::remove_dir_all(&out);
+        common::map(&dump, &pictures, &request, &out);
+        let mut files: Written = std::fs::read_dir(&out)
+            .unwrap()
+            .map(|f| f.unwrap())
+            .map(|f| (f.file_name(), std::fs::read(f.path()).unwrap()))
+            .collect();
+        let answer = files.remove(std::ffi::OsStr::new("map.json")).unwrap();
+        (serde_json::from_slice(&answer).unwrap(), files)
+    };
+    let lent = |answer: &Value| -> Vec<i64> {
+        let notes = answer["notes"].as_array().unwrap();
+        let note = notes.iter().find(|n| n["loss"] == "palette-lent").unwrap();
+        let names = note["text"].as_str().unwrap().rsplit(": ").next().unwrap();
+        let id = |n: &str| {
+            let (sheet, index) = n.split_once(':').unwrap();
+            21 + if sheet == "Two" { 8 } else { 0 } + index.parse::<i64>().unwrap()
+        };
+        names.split(", ").map(id).collect()
+    };
+    for (panorama, key, other) in [
+        (false, "background", "over_panoramas"),
+        (true, "over_panoramas", "background"),
+    ] {
+        let (plain, files) = run(false, panorama);
+        assert_eq!(plain["suggested"], Value::Null);
+        let (mut asked, same) = run(true, panorama);
+        let said = asked.as_object_mut().unwrap().remove("suggested").unwrap();
+        let mut still = lent(&asked);
+        still.retain(|&id| id != 32);
+        still.sort_unstable();
+        assert!(!still.is_empty() && still.len() < 11, "{still:?}");
+        assert_eq!(said[key], json!(still));
+        assert_eq!(said[other], json!([]));
+        assert_eq!(asked, plain);
+        assert!(files == same);
+    }
     std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -495,6 +495,12 @@ pub struct Game {
     /// as they were, and a game whose cartridge has no room for them says
     /// nothing. taro's, on 2026-11-28.
     pub posed_over_panoramas: OnMaps,
+    /// Whether the project says nothing of `baked_events`, and of
+    /// `baked_events_over_panoramas`: `false` is a decision, and no key is
+    /// one not taken, which the build says where it would give a still event
+    /// its colours back. See `suggest` in Wally.
+    pub posed_undecided: bool,
+    pub posed_over_panoramas_undecided: bool,
     /// `[graphics] veil_over_mode1`: the maps whose veil —a picture over
     /// the whole screen, see `veil_for_map`— goes over mode 1, the layer
     /// above in a background of its own, instead of flattened with the
@@ -750,6 +756,10 @@ impl Game {
             window_backgrounds: project.window_backgrounds()?,
             decorative: OnMaps::read(project, &["graphics", "decorative_events"])?,
             posed: baked_events(project)?,
+            posed_undecided: project.value(&["graphics", "baked_events"]).is_err(),
+            posed_over_panoramas_undecided: project
+                .value(&["graphics", "baked_events_over_panoramas"])
+                .is_err(),
             posed_over_panoramas: OnMaps::read(
                 project,
                 &["graphics", "baked_events_over_panoramas"],

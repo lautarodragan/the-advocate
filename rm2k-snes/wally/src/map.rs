@@ -259,6 +259,12 @@ pub struct MapRequest {
     /// shows: see [`posed_events`]. A project's choice, off unless it says
     /// so —it costs background tiles where `posed` alone costs none—.
     pub posed_over_panoramas: bool,
+    /// Whether the project says nothing of `posed`, and of
+    /// `posed_over_panoramas`: then the answer names the events that would
+    /// have their colours back with it, see [`suggest`]. Nothing the map is
+    /// drawn with reads them.
+    pub posed_undecided: bool,
+    pub posed_over_panoramas_undecided: bool,
     /// Whether the still pieces are painted into the map's panorama, with
     /// its ChipSet's layers, so the map is one picture: see
     /// [`crate::pieces`]. A project's choice, map by map, off unless it says
@@ -1113,13 +1119,9 @@ fn posed_events(
     let width = stills.width;
     let (mut wanted, mut not) =
         crate::posed::select(drawer, events, npcs, &stills.wants(request, &grouped.cells))?;
-    // Over a panorama that shows, the cells it writes have to hide it
-    // whole, in every drawing: a cell of the background with the panorama
-    // in it is drawn once, and the panorama moves.
     if seen {
-        let opaque = |at: usize| layers.drawn.opaque.get(at) == Some(&true);
         wanted.retain(|p| {
-            let ok = crate::posed::written(p, width).into_iter().all(opaque);
+            let ok = hides_the_panorama(p, width, layers);
             if !ok {
                 not.entry("the panorama shows through a cell it is drawn on")
                     .or_default()
@@ -1194,16 +1196,28 @@ fn stills(
     taken: BTreeSet<usize>,
     starts: &[(i32, i32)],
 ) -> Result<Option<(Stills, bool)>> {
-    let id = request.map;
+    let (seen, over) = over_the_panorama(layers, extra);
+    if !request.posed
+        || !game.map_pictures.is_empty()
+        || (seen && !(request.posed_over_panoramas && over))
+    {
+        return Ok(None);
+    }
+    Ok(Some((read_stills(game, request, taken, starts)?, seen)))
+}
+
+/// Whether the map's panorama is seen, and if it is, whether a still event
+/// can be drawn into the background over it: see [`stills`].
+fn over_the_panorama(layers: &Layered, extra: &Extra) -> (bool, bool) {
     // A panorama the map covers everywhere is never seen, and the map is
     // drawn as one without it: see `Way::Hidden`. Any other gets its cells
     // from elsewhere —a layer of its own, or baked into the background—.
     // Over one that shows, only if the project asks for it too, on the
     // ways that convert the map with the rows of its extension, which hold
     // the poses —mode 3, flattened, mode 1 and baked—, and only cells it
-    // never shows through: see below. Mode 1 puts the map at 4 bits, and
+    // never shows through: see [`hides_the_panorama`]. Mode 1 puts the map at 4 bits, and
     // the poses' colours have to fit the cells' palettes: the colour check
-    // below refuses any that merges a colour more or takes another palette.
+    // of `posed_fit` refuses any that merges a colour more or takes another palette.
     // Baked draws the panorama under the extension's rows at *their* place,
     // not at the event's cell, which an opaque cell never lets through; but
     // a substitution's rows there would carry the wrong stretch of it, so
@@ -1221,12 +1235,16 @@ fn stills(
         }
         _ => false,
     };
-    if !request.posed
-        || !game.map_pictures.is_empty()
-        || (seen && !(request.posed_over_panoramas && over))
-    {
-        return Ok(None);
-    }
+    (seen, over)
+}
+
+/// What [`stills`] reads of the map, whatever the project asks.
+fn read_stills(
+    game: &Game,
+    request: &MapRequest,
+    taken: BTreeSet<usize>,
+    starts: &[(i32, i32)],
+) -> Result<Stills> {
     let mut commands = game.common_commands()?;
     commands.extend(request.test_commands.iter().cloned());
     let dressed: BTreeSet<usize> = request
@@ -1235,7 +1253,7 @@ fn stills(
         .flat_map(|p| p.given_graphics().map(|(e, _)| e))
         .collect();
     let apart = crate::substitutions::apart(&request.substitutions, &request.common_substitutions);
-    let raw = game.map(id)?;
+    let raw = game.map(request.map)?;
     let chipset = game.chipset(raw.chipset_id)?;
     let flags = passability_table(&chipset.passable_data_lower, &chipset.passable_data_upper);
     // Where everyone can stand, for the ones drawn past their cells: only
@@ -1245,22 +1263,130 @@ fn stills(
         Some(reach) => crate::layers::standing(game, &raw, &flags, reach, request, starts)?,
         None => None,
     };
-    Ok(Some((
-        Stills {
-            commands,
-            commons: game.common_events()?,
-            taken,
-            dressed,
-            apart,
-            width: raw.width as usize,
-            height: raw.height as usize,
-            lower: raw.lower_layer.iter().map(|&t| t as i32).collect(),
-            upper: raw.upper_layer.iter().map(|&t| t as i32).collect(),
-            flags,
-            standing,
-        },
-        seen,
-    )))
+    Ok(Stills {
+        commands,
+        commons: game.common_events()?,
+        taken,
+        dressed,
+        apart,
+        width: raw.width as usize,
+        height: raw.height as usize,
+        lower: raw.lower_layer.iter().map(|&t| t as i32).collect(),
+        upper: raw.upper_layer.iter().map(|&t| t as i32).collect(),
+        flags,
+        standing,
+    })
+}
+
+/// The still events that lose colours as objects —`losing`, by index: see
+/// [`loses_colours`]— and that `[graphics] baked_events`, or
+/// `baked_events_over_panoramas`, could draw into the background, where they
+/// would have them all: [`posed_events`] takes none that merges a colour.
+///
+/// Only where the project says nothing of the key: one it says, `false`
+/// included, is decided. And only by the events' own rules, the ones
+/// [`crate::posed::select`] looks at: whether their tiles and colours fit the
+/// map is known by converting it with them, which the build does when the
+/// key is on. Nor does it see the ones only [`crate::group`] could take, nor
+/// what a test page names —the commands of the test pages are not sent for
+/// this, because the map's palettes are chosen with them—.
+#[allow(clippy::too_many_arguments)]
+fn suggest(
+    game: &Game,
+    request: &MapRequest,
+    drawer: &mut Drawer,
+    events: &[Event],
+    npcs: &[Npc],
+    losing: &BTreeSet<usize>,
+    extra: &Extra,
+    layers: &Layered,
+    taken: BTreeSet<usize>,
+    starts: &[(i32, i32)],
+) -> Result<answer::Suggested> {
+    let mut out = answer::Suggested::default();
+    let (seen, over) = over_the_panorama(layers, extra);
+    let asked = if seen {
+        over && request.posed_over_panoramas_undecided && (request.posed || request.posed_undecided)
+    } else {
+        request.posed_undecided
+    };
+    if losing.is_empty() || !asked || !game.map_pictures.is_empty() {
+        return Ok(out);
+    }
+    let stills = read_stills(game, request, taken, starts)?;
+    let nowhere = BTreeSet::new();
+    let (mut could, _) =
+        crate::posed::select(drawer, events, npcs, &stills.wants(request, &nowhere))?;
+    if seen {
+        could.retain(|p| hides_the_panorama(p, stills.width, layers));
+    }
+    // One drawn past its cell over a still event that stays an object stays
+    // one too: see `posed_fit`.
+    loop {
+        let set: BTreeSet<usize> = could.iter().map(|p| p.event).collect();
+        could.retain(|p| p.relies.is_subset(&set));
+        if could.len() == set.len() {
+            break;
+        }
+    }
+    let ids = could.iter().filter(|p| losing.contains(&p.event));
+    let ids = ids.map(|p| p.id).collect();
+    if seen {
+        out.over_panoramas = ids;
+    } else {
+        out.background = ids;
+    }
+    Ok(out)
+}
+
+/// The events of `npcs`, by index, that are drawn as objects in colours that
+/// are not all theirs, or not drawn at all —`discarded`, by index— for lack
+/// of a sprite palette: some colour of a character of theirs is not in the
+/// palette it takes. A palette lent it with every colour of its is no loss,
+/// and neither is a mask's —`masks`—, whose colours are never seen.
+fn loses_colours(
+    npcs: &[Npc],
+    sheets: &crate::sprites::character::Sheets,
+    split: &crate::sprites::split::Split,
+    discarded: &[(usize, String)],
+    masks: &BTreeSet<Key>,
+) -> Result<BTreeSet<usize>> {
+    let mut out: BTreeSet<usize> = discarded.iter().map(|(e, _)| *e).collect();
+    let mut known: BTreeMap<Key, bool> = BTreeMap::new();
+    for npc in npcs {
+        for key in npc.keys() {
+            if masks.contains(&key) || !split.palette_of.contains(&key) {
+                continue;
+            }
+            let loses = match known.get(&key) {
+                Some(&loses) => loses,
+                None => {
+                    let Some(sheet) = sheets.get(&key.0).and_then(Option::as_ref) else {
+                        continue;
+                    };
+                    let poses = split.poses.get(&key);
+                    let (own, _, _) =
+                        character_palette(sheet, key.1, None, poses).map_err(|b| Bad::new(b.0))?;
+                    let takes = split.entries(&key, &own);
+                    let loses = own.iter().any(|c| !takes.contains(c));
+                    known.insert(key.clone(), loses);
+                    loses
+                }
+            };
+            if loses {
+                out.insert(npc.event);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Whether every cell of the map `p` writes hides the panorama whole, in
+/// every drawing: a cell of the background with the panorama in it is drawn
+/// once, and the panorama moves.
+fn hides_the_panorama(p: &crate::posed::Posed, width: usize, layers: &Layered) -> bool {
+    let opaque = |at: usize| layers.drawn.opaque.get(at) == Some(&true);
+    crate::posed::written(p, width).into_iter().all(opaque)
 }
 
 /// The still events [`posed_events`] wants that fit the map: see there.
@@ -1644,6 +1770,9 @@ pub struct Whole {
     /// The groups of still events drawn into the background: see
     /// [`crate::group`].
     pub groups: Vec<crate::group::Placed>,
+    /// The still events that lose colours as objects and the background
+    /// could take: see [`suggest`].
+    pub suggested: answer::Suggested,
     /// How many distinct cells of the background were fused to fit: see
     /// `Drawn::fused` in [`crate::layers`].
     pub fused: usize,
@@ -3854,6 +3983,15 @@ fn convert_with(
             out.iter().map(|e| events[*e].id.to_string()).collect::<Vec<_>>().join(", ")
         )));
     }
+    // Who [`suggest`] cannot name either, as they are now: one baked into the
+    // map that its lent palette takes out of there later is still not one
+    // `posed_events` would have taken.
+    let taken: BTreeSet<usize> = baked
+        .keys()
+        .chain(gone.iter())
+        .chain(&grouped.members)
+        .copied()
+        .collect();
     // The still events that change pose, into the background's cells: see
     // [`crate::posed`]. After the table is trimmed, since each keeps its
     // row; and out of the characters from here on, which they are not.
@@ -4517,8 +4655,26 @@ fn convert_with(
     } else {
         hero_start(&passability, raw.width as usize, raw.height as usize, &used)
     };
+    let losing = if request.posed_undecided || request.posed_over_panoramas_undecided {
+        loses_colours(&npcs0, &sheets, &split, &d.discarded, &mask_keys)?
+    } else {
+        BTreeSet::new()
+    };
+    let suggested = suggest(
+        game,
+        request,
+        &mut drawer,
+        &events,
+        &npcs0,
+        &losing,
+        &extra,
+        &layers,
+        taken,
+        &starts,
+    )?;
     let fused = layers.drawn.fused;
     let mut done = Whole {
+        suggested,
         fused,
         layers: Final {
             panorama: layers.drawn.panorama.clone(),
@@ -6180,6 +6336,7 @@ pub fn files(done: &Whole) -> Result<Files> {
         pictures_over_map: done.over_map_pictures,
         pictures_in_turns: done.turned_pictures,
         groups: done.groups.clone(),
+        suggested: done.suggested.clone(),
     };
     let text = serde_json::to_string(&answer).map_err(|e| Bad::new(e.to_string()))?;
     file(ANSWER_FILE, text.as_bytes());
