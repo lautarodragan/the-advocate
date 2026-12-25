@@ -106,6 +106,9 @@ EXCEPTIONS.add("test-game/src/maps/Map0074.json")
 # And the monitor, map 86, whose sixth onlooker wears People3's to take a
 # sprite palette of its own.
 EXCEPTIONS.add("test-game/src/maps/Map0086.json")
+# And the concourse, map 920, the fair's crowd again, for more poses than its
+# grid leaves WRAM for.
+EXCEPTIONS.add("test-game/src/maps/Map0920.json")
 # And the ghost walk, map 89, the monitor's field again with a ghost: two
 # of its six seated characters wear People3's.
 EXCEPTIONS.add("test-game/src/maps/Map0089.json")
