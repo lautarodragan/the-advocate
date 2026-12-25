@@ -314,20 +314,17 @@ restore:
     jmp next
 .endproc
 
-; From `flush_video`, before HDMAEN is written, with its channels in A: with
-; a rectangle up, channel 7 to window 2's edges, its table, and its bit in A;
+; From `flush_video`, only with a rectangle up, before HDMAEN is written, with
+; its channels in A: channel 7 to window 2's edges, its table, and its bit in A;
 ; and the message window's mask, whose map's lines say nothing of window 2,
 ; for the one that does. A8, keeps X and Y.
 .proc bush_window_hdma
 .a8
 .i16
     pha
-    lda a:BUSH_WIN
-    beq off
     lda a:BUSH_WIN_LIT
     bne on
     sta a:BUSH_WIN              ; not its math: for `bush_window_wobjsel` too
-off:
     pla
     rtl
 on:

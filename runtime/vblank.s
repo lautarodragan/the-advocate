@@ -426,7 +426,13 @@ no_finished:
 :                               ; that opens may miss them —`hdma_on`—
 .endif
 .ifdef bush_window_maps
-    jsl f:bush_window_hdma      ; and the hero's feet in a bush: bush_window.s
+    xba                         ; and the hero's feet in a bush: asked here
+    lda a:BUSH_WIN              ; too, for the same cycles. See bush_window.s
+    beq :+
+    xba
+    jsl f:bush_window_hdma
+    xba
+:   xba
 .endif
     jsl f:hdma_on               ; if the vblank has room left for it
     bcc on
@@ -471,7 +477,13 @@ no_window:
 :                               ; that opens may miss them —`hdma_on`—
 .endif
 .ifdef bush_window_maps
-    jsl f:bush_window_hdma      ; and the hero's feet in a bush: bush_window.s
+    xba                         ; and the hero's feet in a bush: asked here
+    lda a:BUSH_WIN              ; too, for the same cycles. See bush_window.s
+    beq :+
+    xba
+    jsl f:bush_window_hdma
+    xba
+:   xba
 .endif
     sta HDMAEN
     ; Without HDMA the object mask stays as the last line left it, which is
