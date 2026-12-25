@@ -437,6 +437,11 @@ records:
 .ifdef SHOW_WINDOW_SLOTS
     jsl f:sw_layer_taken        ; `TL_MAP` is the windows' `SW_MAP` too
 .endif
+.ifdef MSU_REQUIRED             ; `FACES_IN_MSU`, which is defined after this file
+.if ::MESSAGE_FACES > 0
+    jsl f:face_not_held         ; and `TL_PAIR` the face's read from the `.msu`
+.endif
+.endif
     plb
     rtl
 .endproc

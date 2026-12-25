@@ -44,6 +44,13 @@
 ; whose game names no face carries `MESSAGE_FACES = 0` and an empty pointer
 ; table: the code assembles the same, and `MSG_FACE` stays at none.
 
+; Whether a face may travel in the `.msu`: see `face_from_msu`.
+.ifdef MSU_REQUIRED
+.if ::MESSAGE_FACES > 0
+FACES_IN_MSU = 1
+.endif
+.endif
+
 ; A side's cells in the tilemap, both planes: see `face_cells_fill`.
 FACE_CELLS_BYTES = 2 * 6 * 6 * 2
 
@@ -189,6 +196,9 @@ FACE_PLANE_STEP = TEXT_WINDOW_ROWS * 32 - 6 * 32
     lda #$FF
     sta f:MSG_FACE
     sta f:MSG_FACE + 1
+.ifdef FACES_IN_MSU
+    jsl f:face_not_held         ; nor one read from the `.msu`
+.endif
     lda #0
     sta f:MSG_FACE_RIGHT
     sta f:MSG_FACE_DRAW
@@ -368,8 +378,86 @@ done:
     rtl
 .endproc
 
-; The face's long pointer in ROM into `temp`, from `MSG_FACE`. A8 in and
-; out; X is used.
+; --- a face that travels in the `.msu` ----------------------------------------
+;
+; In a cartridge that needs the MSU-1 the packing may send a face there, and
+; then its pointer is `MSU_SPILL_BANK` and its unit: see decompress.s. It is
+; read whole, **once a box changes face**, into WRAM, and everything here takes
+; it from there; a seek a line would cost Mednafen a frame or two each. The
+; ones a battle may show are never sent: `message_faces` in rm2k-snes-mapdata.
+;
+; **It is kept in the text layer's RAM**, over what each cell's pair is: only a
+; screen uses it, past `SW_HOLD`, what the `ShowWindow` windows keep there, and
+; a box is only composed on the map. A screen that opens clears it, so
+; `tl_reset` says none is held. A `.res` of its own did not fit in Vampires
+; Dawn's far RAM (2026-12-24).
+.ifdef FACES_IN_MSU
+FACE_HOLD = $7E0000 | TL_PAIR
+.assert MESSAGE_FACE_BYTES <= TL_ROWS * TL_COLS * 2, error, "a face does not fit in the text layer's pairs"
+.assert TL_PAIR >= TL_CUR + TEXT_BUF_BYTES, error, "the face held is over the windows' held line"
+.pushseg
+.segment "FARBSS"
+FACE_HELD: .res 2               ; which face is in `FACE_HOLD`, $FFFF none
+.popseg
+
+.pushseg
+.segment "LOOSE_message_face_msu"
+; `temp`, the pointer of `MSG_FACE` in the `.msu`, turned into where the face
+; is in WRAM, read there if it is not the one held. A8 in and out; keeps X
+; and Y.
+.proc face_from_msu
+.a8
+.i16
+    rep #$20
+.a16
+    lda f:MSG_FACE
+    cmp f:FACE_HELD
+    beq held
+    sta f:FACE_HELD
+    lda temp
+    sta f:A1T0L
+    lda #MESSAGE_FACE_BYTES
+    sta f:DAS0L
+    lda #.loword(FACE_HOLD)
+    sta f:WMADDL
+    sep #$20
+.a8
+    lda #0
+    sta f:WMADDH                ; $7E
+    sta f:DMAP0                 ; one register, one byte at a time
+    lda temp + 2
+    sta f:A1B0
+    lda #<WMDATA
+    sta f:BBAD0
+    jsl f:msu_dma0_far          ; seeks, and points the channel at the port
+    lda #$01
+    sta f:MDMAEN
+    rep #$20
+.a16
+held:
+    lda #.loword(FACE_HOLD)
+    sta temp
+    sep #$20
+.a8
+    lda #^FACE_HOLD
+    sta temp + 2
+    rtl
+.endproc
+
+; From `tl_reset`: a screen takes the text layer's RAM. A8; keeps X and Y.
+.proc face_not_held
+.a8
+.i16
+    lda #$FF
+    sta f:FACE_HELD
+    sta f:FACE_HELD + 1
+    rtl
+.endproc
+.popseg
+.endif
+
+; The face's long pointer into `temp`, from `MSG_FACE`: in ROM, or in WRAM if
+; it travels in the `.msu`. A8 in and out; X is used.
 .proc face_pointer
 .a8
 .i16
@@ -387,6 +475,12 @@ done:
 .a8
     lda f:message_face_ptr + 2, x
     sta temp + 2
+.ifdef FACES_IN_MSU
+    cmp #MSU_SPILL_BANK
+    bne in_rom
+    jsl f:face_from_msu
+in_rom:
+.endif
     rts
 .endproc
 
@@ -406,7 +500,7 @@ right:
 
 ; After `prime_line`, from it: the face's tiles of the two cell rows of the
 ; line being composed, into `text_buf` over the background, by the same DMA
-; from ROM through WRAM's port. Line L is text rows 2L and 2L + 1; the face
+; from ROM through WRAM's port —or an `mvn` for one read from the `.msu`—. Line L is text rows 2L and 2L + 1; the face
 ; takes rows `MSG_FACE_ROW` to `MSG_FACE_ROW + 5`, so a line carries none,
 ; one or two of its six rows, each `FACE_ROW_BYTES` contiguous in ROM.
 .proc msg_face_prime
@@ -712,6 +806,9 @@ pixels:
     clc
     adc #TEXT_BUF_ROW
 first_row:
+.ifdef FACES_IN_MSU
+    tay                         ; for a face in WRAM, below
+.endif
     sta WMADDL
     sep #$20
 .a8
@@ -723,6 +820,10 @@ first_row:
     lda #FACE_ROW_BYTES
     sta WRMPYB                  ; starts: the product takes eight cycles
     lda temp + 2
+.ifdef FACES_IN_MSU
+    cmp #^FACE_HOLD
+    beq from_wram
+.endif
     sta A1B0
     lda #$00                    ; one register, one byte at a time
     sta DMAP0
@@ -741,6 +842,25 @@ first_row:
     lda #$01
     sta MDMAEN
     rts
+.ifdef FACES_IN_MSU
+    ; One read from the `.msu`: no DMA goes from WRAM to WRAM.
+from_wram:
+    rep #$20
+.a16
+    lda RDMPYL
+    clc
+    adc temp
+    phx
+    tax
+    lda #FACE_ROW_BYTES - 1
+    phb
+    mvn #^FACE_HOLD, #$7E       ; `text_buf`, in the first 8 KB
+    plb
+    plx
+    sep #$20
+.a8
+    rts
+.endif
 .endproc
 
 ; In the vblank, from `flush_video`, once per line uploaded, when a box

@@ -830,6 +830,10 @@ pub struct MessageFace {
     /// Whether nothing of it is drawn and it only moves the text aside.
     #[serde(default)]
     pub blank: bool,
+    /// Whether a battle may show it, and then it stays in the ROM: see
+    /// `message_faces` in `emit.rs`.
+    #[serde(default)]
+    pub in_battle: bool,
 }
 
 /// A picture that fills the screen, as one LZ2 stream with its tiles,

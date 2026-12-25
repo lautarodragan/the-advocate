@@ -2581,10 +2581,12 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         },
         faces: faces
             .into_iter()
-            .map(|f| request::MessageFace {
+            .enumerate()
+            .map(|(k, f)| request::MessageFace {
                 tiles: f.tiles,
                 palette: f.palette,
                 blank: f.blank,
+                in_battle: indices.battle_faces.contains(&k),
             })
             .collect(),
         title: title_screen.as_ref().map(fullscreen::Screen::request),

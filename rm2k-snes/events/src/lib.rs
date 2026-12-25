@@ -563,7 +563,11 @@ fn common_pages(game: &Game, numbers: &[i32]) -> Vec<crate::game::Page> {
 }
 
 /// The indices, as the caller keeps them.
-fn indices_answer(indices: &Indices, associations: &[(String, i32)]) -> answer::Indices {
+fn indices_answer(
+    game: &Game,
+    indices: &Indices,
+    associations: &[(String, i32)],
+) -> answer::Indices {
     answer::Indices {
         variables: indices
             .variables
@@ -606,6 +610,7 @@ fn indices_answer(indices: &Indices, associations: &[(String, i32)]) -> answer::
             .iter()
             .map(|(f, i, m)| (f.clone(), i64::from(*i), *m))
             .collect(),
+        battle_faces: indices::battle_faces(game, &indices.faces),
         // The faces `ChangeActorFace` gives, in the order `OP_ACTOR_FACE`
         // counts them: the converter puts them in ROM from this.
         actor_faces: indices
@@ -1018,7 +1023,7 @@ pub fn scan(game: &Game, request: &Request) -> Result<answer::Scan> {
         })
         .collect();
     Ok(answer::Scan {
-        indices: indices_answer(&indices, &associations),
+        indices: indices_answer(game, &indices, &associations),
         maps: out,
         commons_pictures: gathered,
         common_sets,
@@ -1435,7 +1440,7 @@ fn compile_pass(
     }
     let losses = ctx.losses.take();
     let answer = answer::Compiled {
-        indices: indices_answer(&indices, &associations),
+        indices: indices_answer(game, &indices, &associations),
         degradations: degradations(game, &losses, &callers),
         maps: maps_out,
         cases: cases_out,
