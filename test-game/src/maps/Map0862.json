@@ -1,0 +1,28 @@
+{"chipset_id": 1, "width": 20, "height": 15, "events": [
+  {"id": 1, "name": "Hopper", "x": 4, "y": 4, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [
+      {"command_id": "begin_jump"}, {"command_id": "move_random"},
+      {"command_id": "play_sound_effect", "parameter_string": "Knock", "parameter_a": 100, "parameter_b": 100, "parameter_c": 50},
+      {"command_id": "end_jump"}], "repeat": true, "skippable": false}}
+  ]},
+  {"id": 2, "name": "Follower", "x": 16, "y": 4, "pages": [
+    {"id": 1, "character_name": "People2", "character_index": 1, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [
+      {"command_id": "begin_jump"}, {"command_id": "move_towards_hero"}, {"command_id": "end_jump"},
+      {"command_id": "begin_jump"}, {"command_id": "move_towards_hero"}, {"command_id": "end_jump"},
+      {"command_id": "begin_jump"}, {"command_id": "move_towards_hero"}, {"command_id": "end_jump"}], "repeat": false, "skippable": true}}
+  ]},
+  {"id": 3, "name": "Shy", "x": 13, "y": 9, "pages": [
+    {"id": 1, "character_name": "People2", "character_index": 1, "move_type": "custom", "move_frequency": 8, "move_speed": 4, "move_route": {"move_commands": [
+      {"command_id": "begin_jump"}, {"command_id": "move_away_from_hero"}, {"command_id": "end_jump"},
+      {"command_id": "begin_jump"}, {"command_id": "move_away_from_hero"}, {"command_id": "move_down"}, {"command_id": "end_jump"}], "repeat": false, "skippable": true}}
+  ]},
+  {"id": 4, "name": "Sent", "x": 5, "y": 10, "pages": [
+    {"id": 1, "character_name": "People1", "character_index": 2, "move_type": "stationary"}
+  ]},
+  {"id": 5, "name": "Mat", "x": 10, "y": 9, "pages": [
+    {"id": 1, "layer": "below", "trigger": "action", "move_type": "stationary", "event_commands": [
+      {"code": "MoveEvent", "parameters": [4, 8, 0, 0, 24, 8, 25]},
+      {"code": "MoveEvent", "parameters": [10001, 8, 0, 0, 24, 8, 25]},
+      {"code": "ProceedWithMovement"}]}
+  ]}
+]}

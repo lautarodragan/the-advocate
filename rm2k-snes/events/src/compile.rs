@@ -8701,10 +8701,8 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
     let mut path: Vec<i64> = Vec::new();
     // Whether the cursor is between a `begin_jump` and its `end_jump`. Inside
     // a jump the commands are not run: `BeginMoveRouteJump` only **adds up**
-    // the `move_*`s and the turns, and 9 there would have to ask about the
-    // hero in the middle of the math. No route of the game does it —measured,
-    // zero—, so it is rejected instead of letting the ROM walk it down a path
-    // no test exercises.
+    // the `move_*`s and the turns. Which of them the ROM does not add is
+    // `route::not_in_a_jump`, the same as in a page's own route.
     let mut in_jump = false;
     for (command, extras) in commands {
         // On the hero, the ones that look at the hero look at himself: see
@@ -8718,7 +8716,7 @@ fn compile_route(ctx: &mut Ctx, cmd: &Command, map_events: Option<&MapEvents>) -
             in_jump = true;
         } else if command == ROUTE_JUMP_END {
             in_jump = false;
-        } else if route::moves_by_looking(command) && in_jump {
+        } else if route::not_in_a_jump(command) && in_jump {
             return cannot();
         }
         if command == ROUTE_SWITCH_ON || command == ROUTE_SWITCH_OFF {
@@ -10689,13 +10687,21 @@ mod tests {
             route(10001, &[9, 10, 21, 22]).unwrap(),
             [OP_ROUTE, 0, 8, 4, 2, 0, 14, 12, OP_DONE]
         );
-        // Inside a jump the commands only add up, and these would have to
-        // ask the hero, the dice or the facing halfway through the sum. On
-        // the hero, 9 and 10 are a direction, and add up.
-        for command in [8, 9, 10, 11] {
-            assert_eq!(route(1, &[24, command, 25]), None, "{command} in a jump");
+        // Inside a jump too, where the commands only add up, but for forward:
+        // see `route::not_in_a_jump`.
+        for command in [8, 9, 10] {
+            assert_eq!(
+                route(1, &[24, command, 25]).unwrap(),
+                [OP_ROUTE, 1, 8, 3, 24, command as u8, 25, OP_DONE]
+            );
         }
-        assert_eq!(route(10001, &[24, 8, 25]), None, "8 in the hero's jump");
+        assert_eq!(
+            route(10001, &[24, 8, 25]).unwrap(),
+            [OP_ROUTE, 0, 8, 3, 24, 8, 25, OP_DONE]
+        );
+        for who in [1, 10001] {
+            assert_eq!(route(who, &[24, 11, 25]), None, "forward in a jump");
+        }
         // A graphic there is not changed, as RM2k's jump runs none: its
         // index would be one more move of the sum.
         assert_eq!(

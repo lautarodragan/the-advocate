@@ -350,7 +350,10 @@ And the infirmary, map 870: ten patients who take every sprite palette, and a
 healer who counts a heart in the corner down.
 And the quick-change, map 860: who changes graphic in a route of their own,
 beside who stands still with each. And the flowerbed, map 861: more flowers that
-open and close in a route of their own than the console has slots for.
+open and close in a route of their own than the console has slots for. And the
+hopscotch, map 862: a hopper in a pen whose every jump goes to a side drawn then,
+one that jumps toward the hero, one that jumps away, and a mat that sends the
+hero for a jump at random.
 And the porch and the lobby, maps 900 and 901, the same room twice, whose crier
 rings a bell as soon as it is shown: the lobby is the map the project names in
 `[sound_effects] effects_uploaded_on_entry`.

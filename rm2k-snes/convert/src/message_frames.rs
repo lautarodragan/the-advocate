@@ -12,8 +12,9 @@
 //! palette, every map. taro's, on 2026-12-16, with the rule below, which
 //! Cardón measured: the task `a-message-s-pictures-drawn-over-the-map`.
 //!
-//! **The rule knows no game.** Over every page of the game, its commands in
-//! order and the common events it calls inside it, a picture is a frame if,
+//! **The rule knows no game.** Over every page of the game, every way through
+//! its commands —its branches, its loops, its labels: `paths.rs`— and the
+//! common events it calls inside it, a picture is a frame if,
 //! while a message shows with the window transparent,
 //!
 //! * it is up at a place that is constants, on the screen and not the map,
@@ -53,6 +54,7 @@ pub mod portraits;
 
 use crate::fail::Result;
 use crate::game::Command;
+use crate::paths::next_of;
 use crate::pictures::Cropped;
 use ditto::dump::Dump;
 use ditto::schema;
@@ -63,6 +65,7 @@ use rm2k_snes_screens::request::FramePicture;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 /// RM2k's screen across, and its message window's height.
 const WIDTH: i64 = 320;
@@ -75,8 +78,6 @@ const MARGIN: i64 = 12;
 /// 20 at most, and the one thing in between is a box half as wide as Ib's
 /// others, 36, shown on one map.
 const FRAME_PERCENT: i64 = 40;
-/// How many calls deep a page is followed: one that calls itself ends.
-const DEPTH: usize = 16;
 
 /// A picture as a command puts it on the screen: what makes two
 /// `ShowPicture`s the same frame.
@@ -110,7 +111,7 @@ enum Place {
 
 /// A list of commands: a common event's, or a page's, by the map's id and
 /// the places of the event and the page in its JSON.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum List {
     Common(i32),
     Page(i32, usize, usize),
@@ -123,6 +124,9 @@ struct State {
     /// The top of the rectangle the window takes: 0, 80 or 160.
     top: i64,
     up: BTreeMap<i32, Up>,
+    /// The last command that showed or erased one: the one that leaves the
+    /// window the next message shows in.
+    last: Option<(List, usize)>,
     /// The face the messages have, if it is one that draws nothing.
     blank: Option<portraits::Blank>,
     /// Whether the face on the console is a portrait's, and not the game's
@@ -138,6 +142,7 @@ impl State {
             bare: false,
             top: 2 * HEIGHT,
             up: BTreeMap::new(),
+            last: None,
             blank: None,
             lent: false,
             owed: false,
@@ -147,9 +152,9 @@ impl State {
 
 /// The calls a walk already followed from where it started: a common event
 /// reached again with the window and the pictures as they were does what it
-/// did, and leaves them as it left them. Without it a game whose common
+/// did, and leaves them as it left them, in each way through it. Without it a game whose common
 /// events call each other is walked forever, Vampires Dawn's.
-type Followed = BTreeMap<(i32, State), State>;
+type Followed = BTreeMap<(i32, State), BTreeSet<State>>;
 
 /// One window made out of frames: the pictures up at once, the lowest
 /// number first, which is the one RM2k draws below.
@@ -196,6 +201,9 @@ struct Seen {
 struct At {
     /// The frames up after it, in each way it is reached.
     after: BTreeSet<Pile>,
+    /// And the ones a message shows in with no other shown or erased since. A
+    /// frame that goes up before its fill is alone only until the fill does.
+    said: BTreeSet<Pile>,
     /// Whether its number held a frame, or another picture, when it ran.
     frame: bool,
     other: bool,
@@ -217,6 +225,12 @@ struct Finder<'a> {
     pages: Vec<(List, Vec<Command>)>,
     /// The id of each event, by its map and its place in the map's JSON.
     event_ids: BTreeMap<(i32, usize), i32>,
+    /// The picture numbers each list shows, itself or by what it calls.
+    shows: BTreeMap<List, BTreeSet<i32>>,
+    /// The numbers the walk looks at: see [`Finder::walk`].
+    watched: BTreeSet<i32>,
+    /// Where each list's commands go on to, of the ones walked.
+    next: HashMap<List, Rc<[Vec<usize>]>>,
     /// What each picture draws on: its size and the box of its opaque
     /// pixels, by name and whether index 0 is transparent.
     boxes: HashMap<(String, bool), Option<(i64, i64, Box4)>>,
@@ -303,150 +317,224 @@ impl Finder<'_> {
         Some(100 * area / (WIDTH * HEIGHT))
     }
 
+    /// The picture numbers each list shows, with those of the common events
+    /// it calls.
+    fn numbers(&self) -> BTreeMap<List, BTreeSet<i32>> {
+        let lists = || {
+            let commons = self.commons.iter();
+            let commons = commons.map(|(&id, c)| (List::Common(id), c));
+            self.pages.iter().map(|(l, c)| (*l, c)).chain(commons)
+        };
+        let mut out: BTreeMap<List, BTreeSet<i32>> = BTreeMap::new();
+        for (list, commands) in lists() {
+            let shows = commands.iter().filter(|c| c.code == SHOW_PICTURE);
+            let numbers = shows.map(|c| c.parameters.first().copied().unwrap_or(0));
+            out.insert(list, numbers.collect());
+        }
+        // Until a round adds none: they can call each other.
+        let mut more = true;
+        while std::mem::take(&mut more) {
+            for (list, commands) in lists() {
+                for c in commands {
+                    let (CALL_EVENT, [0, id, ..]) = (c.code, c.parameters.as_slice()) else {
+                        continue;
+                    };
+                    let called = out.get(&List::Common(*id)).cloned().unwrap_or_default();
+                    let own = out.entry(list).or_default();
+                    let before = own.len();
+                    own.extend(called);
+                    more |= own.len() > before;
+                }
+            }
+        }
+        out
+    }
+
     /// Every page with the common events it calls inside it, and then every
-    /// common event on its own.
-    fn walk(&mut self, note: &mut dyn FnMut(&mut Self, Step)) {
+    /// common event on its own, **looking only at the pictures of those
+    /// `numbers`**: a list that shows none of them has nothing to say.
+    fn walk(&mut self, numbers: &BTreeSet<i32>, note: &mut dyn FnMut(&mut Self, Step)) {
         let pages = std::mem::take(&mut self.pages);
         let commons = std::mem::take(&mut self.commons);
-        for (list, commands) in &pages {
-            let List::Page(map, ..) = *list else { continue };
-            let mut state = State::new();
-            let mut followed = Followed::new();
-            let place = Place::Map(map);
-            self.list(
-                *list,
-                commands,
-                &commons,
-                &mut state,
-                &mut followed,
-                place,
-                note,
-                0,
-            );
-        }
-        for (&id, commands) in &commons {
-            let mut state = State::new();
-            let (list, place) = (List::Common(id), Place::Common(id));
-            let mut followed = Followed::new();
+        self.watched = numbers.clone();
+        let of_pages = pages.iter().map(|(l, c)| (*l, c));
+        let of_commons = commons.iter().map(|(&id, c)| (List::Common(id), c));
+        for (list, commands) in of_pages.chain(of_commons) {
+            if self.shows[&list].is_disjoint(numbers) {
+                continue;
+            }
+            let place = match list {
+                List::Page(map, ..) => Place::Map(map),
+                List::Common(id) => Place::Common(id),
+            };
+            let followed = &mut Followed::new();
             self.list(
                 list,
                 commands,
                 &commons,
-                &mut state,
-                &mut followed,
+                State::new(),
+                followed,
                 place,
                 note,
-                0,
+                true,
             );
         }
         self.pages = pages;
         self.commons = commons;
     }
 
+    /// Every way through a list from `state`, and every state it can end in.
+    /// **Each side of a branch starts from what was up before it**, and what
+    /// comes after is walked once for each state a side leaves: the window's
+    /// place and the pictures go together, so they are not mixed.
     #[allow(clippy::too_many_arguments)]
     fn list(
         &mut self,
         list: List,
         commands: &[Command],
         commons: &BTreeMap<i32, Vec<Command>>,
-        state: &mut State,
+        state: State,
         followed: &mut Followed,
         place: Place,
         note: &mut dyn FnMut(&mut Self, Step),
-        depth: usize,
-    ) {
-        for (i, c) in commands.iter().enumerate() {
-            let p = |k: usize| c.parameters.get(k).copied().unwrap_or(0);
-            let at = (list, i);
-            match c.code {
-                MESSAGE_OPTIONS => {
-                    state.bare = p(0) != 0;
-                    state.top = HEIGHT * i64::from(p(1).clamp(0, 2));
-                }
-                CHANGE_FACE_GRAPHIC => {
-                    state.blank = self.blank(c);
-                    self.turning.face_changed(state);
-                }
-                SHOW_PICTURE => {
-                    let before = state.up.remove(&p(0));
-                    if !after_a_window(commands, i) {
-                        if let Some(up) = self.shown(c, at) {
-                            state.up.insert(p(0), up);
-                        }
-                    }
-                    self.turning.picture_changed(p(0), before.as_ref(), state);
-                    note(self, Step::Picture { at, before, state });
-                }
-                MOVE_PICTURE => {
-                    let before = state.up.get(&p(0)).cloned();
-                    if let Some(up) = &before {
-                        let size = self.drawn(&up.placed.name, up.placed.transparent);
-                        let (w, h, _) = size.unwrap_or_default();
-                        let to = (p(2) as i64 - w / 2, p(3) as i64 - h / 2);
-                        let stays = p(1) == 0
-                            && to == (up.placed.x, up.placed.y)
-                            && (c.parameters.len() <= 5 || p(5) == 100);
-                        if !stays {
-                            let mut moved = up.clone();
-                            (moved.placed.x, moved.placed.y) = to;
-                            moved.never = moved.never.or(Some("it moves to its place"));
-                            state.up.insert(p(0), moved);
-                        }
-                    }
-                    self.turning.picture_changed(p(0), before.as_ref(), state);
-                    note(self, Step::Picture { at, before, state });
-                }
-                ERASE_PICTURE => {
-                    let before = state.up.remove(&p(0));
-                    self.turning.picture_changed(p(0), before.as_ref(), state);
-                    note(self, Step::Picture { at, before, state });
-                }
-                SHOW_MESSAGE | SHOW_CHOICE | INPUT_NUMBER => {
-                    note(self, Step::Message { place, state });
-                }
-                // RM2k erases the pictures on a map change.
-                TELEPORT | RECALL_TO_LOCATION => {
-                    state.up.clear();
-                    state.owed = state.lent;
-                }
-                CALL_EVENT if p(0) == 0 && depth < DEPTH => {
-                    let Some(body) = commons.get(&p(1)) else {
-                        continue;
-                    };
-                    let call = (p(1), state.clone());
-                    if let Some(left) = followed.get(&call) {
-                        *state = left.clone();
-                    } else {
-                        let called = List::Common(p(1));
-                        self.list(
-                            called,
-                            body,
-                            commons,
-                            state,
-                            followed,
-                            place,
-                            note,
-                            depth + 1,
-                        );
-                        followed.insert(call, state.clone());
-                    }
-                }
-                _ => {}
+        page: bool,
+    ) -> BTreeSet<State> {
+        let next = self.next.entry(list);
+        let next = next.or_insert_with(|| next_of(commands).into()).clone();
+        let mut seen: Vec<BTreeSet<State>> = vec![BTreeSet::new(); commands.len() + 1];
+        let mut left = BTreeSet::from([(0, state)]);
+        while let Some((i, state)) = left.pop_first() {
+            if !seen[i].insert(state.clone()) || i == commands.len() {
+                continue;
             }
-            // The page itself is what is written over, and not the bodies it
-            // calls, which other maps call too: what one of those leaves
-            // owed is paid after the call.
-            if depth == 0 && std::mem::take(&mut state.owed) {
-                let face = self.turning.face_now(state);
-                note(self, Step::Face { at, face });
+            let after = self.step(list, commands, i, commons, state, followed, place, note);
+            for mut state in after {
+                // The page itself is what is written over, and not the bodies
+                // it calls, which other maps call too: what one of those
+                // leaves owed is paid after the call.
+                if page && std::mem::take(&mut state.owed) {
+                    let face = self.turning.face_now(&mut state);
+                    let at = (list, i);
+                    note(self, Step::Face { at, face });
+                }
+                left.extend(next[i].iter().map(|&k| (k, state.clone())));
             }
         }
+        seen.pop().unwrap_or_default()
+    }
+
+    /// One command, and the states it can leave: more than one only after a
+    /// call.
+    #[allow(clippy::too_many_arguments)]
+    fn step(
+        &mut self,
+        list: List,
+        commands: &[Command],
+        i: usize,
+        commons: &BTreeMap<i32, Vec<Command>>,
+        mut state: State,
+        followed: &mut Followed,
+        place: Place,
+        note: &mut dyn FnMut(&mut Self, Step),
+    ) -> BTreeSet<State> {
+        let c = &commands[i];
+        let p = |k: usize| c.parameters.get(k).copied().unwrap_or(0);
+        let at = (list, i);
+        match c.code {
+            MESSAGE_OPTIONS => {
+                state.bare = p(0) != 0;
+                state.top = HEIGHT * i64::from(p(1).clamp(0, 2));
+            }
+            CHANGE_FACE_GRAPHIC => {
+                state.blank = self.blank(c);
+                self.turning.face_changed(&mut state);
+            }
+            SHOW_PICTURE | MOVE_PICTURE | ERASE_PICTURE if !self.watched.contains(&p(0)) => {}
+            SHOW_PICTURE => {
+                let before = state.up.remove(&p(0));
+                state.last = Some(at);
+                if !after_a_window(commands, i) {
+                    if let Some(up) = self.shown(c, at) {
+                        state.up.insert(p(0), up);
+                    }
+                }
+                self.turning
+                    .picture_changed(p(0), before.as_ref(), &mut state);
+                let state = &state;
+                note(self, Step::Picture { at, before, state });
+            }
+            MOVE_PICTURE => {
+                let before = state.up.get(&p(0)).cloned();
+                if let Some(up) = &before {
+                    let size = self.drawn(&up.placed.name, up.placed.transparent);
+                    let (w, h, _) = size.unwrap_or_default();
+                    let to = (p(2) as i64 - w / 2, p(3) as i64 - h / 2);
+                    let stays = p(1) == 0
+                        && to == (up.placed.x, up.placed.y)
+                        && (c.parameters.len() <= 5 || p(5) == 100);
+                    if !stays {
+                        let mut moved = up.clone();
+                        (moved.placed.x, moved.placed.y) = to;
+                        moved.never = moved.never.or(Some("it moves to its place"));
+                        state.up.insert(p(0), moved);
+                    }
+                }
+                self.turning
+                    .picture_changed(p(0), before.as_ref(), &mut state);
+                let state = &state;
+                note(self, Step::Picture { at, before, state });
+            }
+            ERASE_PICTURE => {
+                let before = state.up.remove(&p(0));
+                state.last = Some(at);
+                self.turning
+                    .picture_changed(p(0), before.as_ref(), &mut state);
+                let state = &state;
+                note(self, Step::Picture { at, before, state });
+            }
+            SHOW_MESSAGE | SHOW_CHOICE | INPUT_NUMBER => {
+                let state = &state;
+                note(self, Step::Message { place, state });
+            }
+            // RM2k erases the pictures on a map change.
+            TELEPORT | RECALL_TO_LOCATION => {
+                state.up.clear();
+                state.owed = state.lent;
+            }
+            CALL_EVENT if p(0) == 0 => {
+                if let Some(body) = commons.get(&p(1)) {
+                    let call = (p(1), state.clone());
+                    if let Some(left) = followed.get(&call) {
+                        return left.clone();
+                    }
+                    // One that calls itself is followed no further in it.
+                    followed.insert(call.clone(), BTreeSet::from([state.clone()]));
+                    let called = List::Common(p(1));
+                    let left =
+                        self.list(called, body, commons, state, followed, place, note, false);
+                    followed.insert(call, left.clone());
+                    return left;
+                }
+            }
+            _ => {}
+        }
+        BTreeSet::from([state])
     }
 
     /// The first walk: which pictures are frames.
     fn look(&mut self) -> Seen {
         let mut seen = Seen::default();
-        self.walk(&mut |finder, step| {
+        // A number at a time: what is asked of a picture does not depend on
+        // the others, and all at once is every way they can be up together.
+        let numbers: BTreeSet<i32> = self.shows.values().flatten().copied().collect();
+        for number in numbers {
+            self.look_at(number, &mut seen);
+        }
+        seen
+    }
+
+    fn look_at(&mut self, number: i32, seen: &mut Seen) {
+        self.walk(&BTreeSet::from([number]), &mut |finder, step| {
             let Step::Message { place, state } = step else {
                 return;
             };
@@ -480,7 +568,6 @@ impl Finder<'_> {
                 }
             }
         });
-        seen
     }
 
     /// The second: with the frames known, which are up at each message and
@@ -488,7 +575,9 @@ impl Finder<'_> {
     fn reach(&mut self, frames: &BTreeSet<Placed>, by: &BTreeSet<(List, usize)>) -> Reached {
         let mut out = Reached::default();
         let is = |u: &Up| u.never.is_none() && frames.contains(&u.placed) && by.contains(&u.by);
-        self.walk(&mut |finder, step| match step {
+        let shows = by.iter().map(|&(list, i)| &self.commands(list)[i]);
+        let numbers = shows.map(|c| c.parameters.first().copied().unwrap_or(0));
+        self.walk(&numbers.collect(), &mut |finder, step| match step {
             Step::Message { place, state } => {
                 let pile: Pile = state
                     .up
@@ -497,6 +586,9 @@ impl Finder<'_> {
                     .map(|u| u.placed.clone())
                     .collect();
                 if state.bare && !pile.is_empty() {
+                    if let Some(last) = state.last {
+                        out.at.entry(last).or_default().said.insert(pile.clone());
+                    }
                     out.windows.entry(pile).or_default().insert(place);
                 }
             }
@@ -640,10 +732,14 @@ pub fn find(
         commons,
         pages,
         event_ids,
+        shows: BTreeMap::new(),
+        watched: BTreeSet::new(),
+        next: HashMap::new(),
         boxes: HashMap::new(),
         blanks: HashMap::new(),
         turning: Default::default(),
     };
+    finder.shows = finder.numbers();
     let mut seen = finder.look();
     for placed in seen.frames.keys() {
         if left_out.iter().any(|n| n.to_lowercase() == placed.name) {
@@ -672,13 +768,8 @@ pub fn find(
             if commands[i].code != SHOW_PICTURE {
                 continue;
             }
-            let windows: Vec<&Pile> = at
-                .after
-                .iter()
-                .filter(|p| reached.windows.contains_key(*p))
-                .collect();
-            if windows.len() > 1 && seen.by.contains(&(list, i)) {
-                unclear.extend(windows.into_iter().flatten().cloned());
+            if at.said.len() > 1 && seen.by.contains(&(list, i)) {
+                unclear.extend(at.said.iter().flatten().cloned());
             }
         }
         if unclear.is_empty() {
@@ -883,7 +974,12 @@ impl Finder<'_> {
                 }
                 let only_frames = !shared.contains(&number);
                 let at = reached.at.get(&(*list, i)).unwrap_or(&none);
-                let to: BTreeSet<&String> = at.after.iter().filter_map(|p| named.get(p)).collect();
+                let piles = if at.said.is_empty() {
+                    &at.after
+                } else {
+                    &at.said
+                };
+                let to: BTreeSet<&String> = piles.iter().filter_map(|p| named.get(p)).collect();
                 let window = |name: &str| json!({"code": "ChangeSystemGraphics", "indent": c.indent, "string": name, "parameters": []});
                 // Where no one window follows there is none: after an erase,
                 // and after a frame's fill, whose frame comes next.
