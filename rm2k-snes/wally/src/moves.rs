@@ -53,6 +53,10 @@ pub struct ScannedPage {
     /// And what that one can make it show, as `route_poses`.
     #[serde(default)]
     pub own_poses: u16,
+    /// The graphics that one gives its event, by index in the map's route
+    /// graphics.
+    #[serde(default)]
+    pub own_graphics: Vec<usize>,
     /// Whether it turns toward the hero when triggered.
     pub turns: bool,
 }
@@ -64,6 +68,15 @@ impl ScannedPage {
     /// page, of none of its events. Until 2026-12-19 only its poses did, for
     /// the colours, and who it moved had the single one of a still event.
     pub const ELSEWHERE: usize = usize::MAX;
+
+    /// The graphics a route of this page gives events, as `route_graphics`:
+    /// the ones its code sends, if it compiled, and its own, which is walked
+    /// whether or not it has any.
+    pub fn given_graphics(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        let sent = self.route_graphics.iter().filter(|_| self.compiles);
+        let own = self.own_graphics.iter().map(|&k| (self.event, k));
+        sent.copied().chain(own)
+    }
 }
 
 /// Which pages walk a route of their own, by event index and page: what

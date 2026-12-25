@@ -79,8 +79,7 @@ def test_it_goes_on_everyone_and_asks_for_nobody(core, number):
         team[0].hp_max - 60, 0, team[2].hp_max - 30]
 
     open_the_items(f)
-    for _ in range(f.item_place(number)):
-        f.play_frames("right")
+    f.mark("ITEM", f.item_place(number))
     f.play_frames()
     assert item(sess, number) == 0, "it is spent on choosing it, once"
     assert (f.mode(), f.byte("BA_ACTOR")) == ("COMMAND", 2), (

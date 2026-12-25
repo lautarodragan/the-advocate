@@ -73,9 +73,10 @@ WALK_MARGIN = 32
 ; How many route slots a walker by type leaves free for the forced routes:
 ; the page that sends the most events walking at once in ABL moves four.
 WALK_RESERVE = 4
-; In a page's speed byte: it walks by a type. See `page_table` in
-; rm2k-snes-mapdata.
-PAGE_BY_TYPE = $08
+; In a page's speed byte: its slot can be lent. It walks by a type, or repeats
+; a route that stays on its cell: see `route::lends` in rm2k-snes-events and
+; `page_table` in rm2k-snes-mapdata.
+PAGE_LENDS = $08
 
 .proc walk_boot
 .a8
@@ -530,7 +531,11 @@ done:
 ; WALK_RESERVE others stay free, so that a map full of walkers —Vampires
 ; Dawn's towns, with up to fifty-six— still has room for `MoveEvent`; the
 ; rest stand at their cell until they come into sight, where `walk_rotate`
-; finds them a slot. The other own routes take it as before. Keeps
+; finds them a slot. One that repeats a route on its cell —it has more than
+; one command, and a walker by a type a single one— takes any that is free,
+; since a forced route can take it back, `walk_yields`; but not another's,
+; which `free_slot` would give it: The Way's thirty-nine flowers would pass
+; the twelve around on every refresh. The other own routes take it as before. Keeps
 ; A; X and Y are free, the caller asks for the slot afterwards.
 ;
 ; How many are free is not counted: `free_slot` hands out the lowest free
@@ -545,11 +550,19 @@ done:
 .i16
     pha
     lda pg_speed
-    and #PAGE_BY_TYPE
+    and #PAGE_LENDS
     beq yes
+    lda pg_route_n
+    dec a
+    bne on_its_cell
     lda route_ev_cap
     cmp #ROUTE_EV_MAX - WALK_RESERVE
-    bcc yes                     ; more than WALK_RESERVE free
+    bra enough                  ; C=0: more than WALK_RESERVE free
+on_its_cell:
+    lda route_ev_cap
+    cmp #ROUTE_EV_MAX           ; C=0: any free
+enough:
+    bcc yes
     pla
     clc
     rtl
@@ -672,7 +685,7 @@ each:
     sep #$20
 .a8
     lda [page_ptr], y           ; +15, its speed byte
-    and #PAGE_BY_TYPE
+    and #PAGE_LENDS
     beq next
     jsr walk_has_slot
     bcs next
@@ -825,7 +838,7 @@ found:
     rts
 .endproc
 
-; A slot whose page walks by a type, standing between two steps —no step,
+; A slot whose page can lend it, standing between two steps —no step,
 ; no jump— with its event out of sight: X, or $FFFF, and then `walk_giver` is
 ; the first that is in the middle of a step, if there is one. One with a
 ; forced route on it is not its page's, and is left alone.
@@ -849,7 +862,7 @@ seek:
     sep #$20
 .a8
     lda [page_ptr], y           ; its page's speed byte
-    and #PAGE_BY_TYPE
+    and #PAGE_LENDS
     beq next
     lda route_ev + 0, x
     rep #$20
@@ -894,7 +907,7 @@ found:
 .segment "FAR3"                 ; as `slot_rests`: FAR4 is full
 
 ; The slot a forced route takes when all of them are moving: X, or $FFFF. One
-; whose page walks by a type and is walking it, the least missed: out of sight
+; whose page can lend it and is walking it, the least missed: out of sight
 ; before in sight, and between two steps before in the middle of one. Keeps Y
 ; and `temp`.
 .proc walk_yields
@@ -945,7 +958,7 @@ seek:
     sep #$20
 .a8
     lda [page_ptr], y           ; its page's speed byte
-    and #PAGE_BY_TYPE
+    and #PAGE_LENDS
     beq next
     lda route_ev + 0, x
     rep #$20

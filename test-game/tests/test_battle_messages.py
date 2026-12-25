@@ -56,8 +56,7 @@ def test_the_elixir_message_is_rm2ks_rows(core):
         f.play_frames("down")
     f.play_frames()
     f.wait("ITEM")
-    for _ in range(f.item_place(ELIXIR)):
-        f.play_frames("right")
+    f.mark("ITEM", f.item_place(ELIXIR))
     f.play_frames()
     assert f.mode() == "ACTOR"
     f.play_frames()

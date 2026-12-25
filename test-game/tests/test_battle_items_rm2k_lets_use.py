@@ -71,8 +71,7 @@ def test_the_list_offers_them_to_who_can_use_them(core):
     assert f.items_listed() == [
         (WAY_HOME, True), (BISCUIT, False), (GONG, False), (WHISTLE, True),
         (SALTS, False), (CRUMBS, False)]
-    for _ in range(f.item_place(WHISTLE)):
-        f.play_frames("right")
+    f.mark("ITEM", f.item_place(WHISTLE))
     f.play_frames()
     assert (f.mode(), f.byte("BA_ACTOR")) == ("ITEM", 0), "it was grey"
     f.play_frames("b")

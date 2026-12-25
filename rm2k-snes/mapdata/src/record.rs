@@ -2289,9 +2289,10 @@ pub fn page_table_with(map: &PageMap, number: usize, dest: &dyn Fn(usize) -> Str
             // The speed is 1 to 6, so the spin rides in its high bits: the
             // byte at +13 is full. Bit 7 it turns in place, bits 4 and 5
             // the column it shows. See `load_page_into_slot`. And bit 3,
-            // it walks by a movement type: see `walk_may_take`.
+            // its slot can be lent, which a walker by a movement type's
+            // can: see `walk_may_take`.
             let speed = own.speed
-                | bit(own.by_type, 8)
+                | bit(own.lends, 8)
                 | bit(own.spin, 128)
                 | if own.spin { own.pattern << 4 } else { 0 }
                 | fixed_graphic(page);
@@ -3610,7 +3611,7 @@ mod tests {
                 animation_continues: false,
                 spin: false,
                 pattern: 0,
-                by_type: false,
+                lends: false,
                 frequency: 3,
                 speed: 4,
                 orders: 1,

@@ -67,10 +67,7 @@ def use(fight, number, target):
         fight.play_frames("down")
     fight.play_frames()
     fight.wait("ITEM")
-    place = fight.item_place(number)
-    for _ in range(place):
-        fight.play_frames("right")
-    assert fight.byte("BA_ITEM_SEL") == place
+    fight.mark("ITEM", fight.item_place(number))
     fight.play_frames()
     fight.wait("ACTOR")
     for _ in range(3):
@@ -92,9 +89,8 @@ def open_the_list(fight):
 # --- the list and the potion ---------------------------------------------
 
 def to_the_item(fight, number):
-    """The list's cursor, from the first, to item `number`."""
-    for _ in range(fight.item_place(number)):
-        fight.play_frames("right")
+    """The list's cursor, from where it is, to item `number`."""
+    fight.mark("ITEM", fight.item_place(number))
 
 
 def test_the_item_list_is_every_held_one(core):
