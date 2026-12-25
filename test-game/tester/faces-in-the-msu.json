@@ -1,0 +1,19 @@
+{
+  "event_commands": [
+    {"code": "ChangeFaceGraphic", "parameters": [8, 0, 0], "string": "Actor1"},
+    {"code": "ShowMessage", "string": "A face no battle shows, so it may"},
+    {"code": "ShowMessage_2", "string": "travel in the .msu."},
+    {"code": "ShowMessage", "string": "The same one, kept."},
+    {"code": "ChangeFaceGraphic", "parameters": [11, 1, 1], "string": "Actor1"},
+    {"code": "ShowMessage", "string": "Another, on the right and mirrored,"},
+    {"code": "ShowMessage_2", "string": "with the window up."},
+    {"code": "ChangeFaceGraphic", "parameters": [14, 1, 0], "string": "Actor1"},
+    {"code": "ShowMessage", "string": "And another on the same side."},
+    {"code": "Wait", "parameters": [2]},
+    {"code": "ChangeFaceGraphic", "parameters": [8, 0, 0], "string": "Actor1"},
+    {"code": "ShowMessage", "string": "The first again, in a new window."},
+    {"code": "ShowMessage_2", "string": "Under its four rows of text"},
+    {"code": "ShowMessage_2", "string": "the face is whole, from its"},
+    {"code": "ShowMessage_2", "string": "first row to its last."}
+  ]
+}
