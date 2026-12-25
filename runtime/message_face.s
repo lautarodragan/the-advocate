@@ -256,9 +256,12 @@ FACE_PLANE_STEP = TEXT_WINDOW_ROWS * 32 - 6 * 32
     ; whole screen —Zounds' ship, map 21, came out in bands—. `msg_place`
     ; has just left the bit; the composer and `msg_hdma_build` read it
     ; after this. See "What faces do not model" in the book.
+    ; Where frames are, `face_decide` does it, which knows a blank one.
+.if ::MESSAGE_FRAMES = 0
     lda f:MSG_PLACE
     and #<~MSG_BARE
     sta f:MSG_PLACE
+.endif
     lda f:MSG_FACE_RIGHT
     and #$01
     inc a                       ; 1 left, 2 right

@@ -16,7 +16,8 @@ where they cannot, a box with its background and a line in the build's log.
   the sky beside his words; again, while the sky is swapped; high up, where
   the sky would be behind them, and that is a box; and there again with the
   screen black, where the black under the letters is what RM2k shows: by a
-  tint, and by a black picture at transparency 0.
+  tint, and by a black picture at transparency 0. And with a blank face set,
+  in its box as without one.
 * **The easel**, map 825: a painting as big as the map too, but a page swaps
   it for another, so it stays apart, and its critic speaks in a box.
 
@@ -181,6 +182,13 @@ def test_with_colours_the_whole_line_counts(core):
     sess.until("the box up in the sky",
                lambda: sess.byte("MSG_PLACE") & 3 == 0, 300)
     over_the_sky_and_in_the_dark(core, sess)
+    sess.press("a")
+    # And a face with nothing drawn, which leaves room and changes nothing
+    # else: the words are over the sky, in their box.
+    sess.until("the light", lambda: not sess.byte("DIM_BLACK"), 300)
+    shown(sess)
+    assert sess.byte("MSG_FACE_SIDE") and not sess.byte("MSG_FACE_DRAW")
+    assert not bare(sess), "a blank face took the box off"
 
 
 def test_a_painting_a_page_swaps_stays_apart(core):

@@ -31,6 +31,9 @@
             {"code": "ShowPicture", "parameters": [5, 0, 160, 120, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0], "string": "Blackout"},
             {"code": "ShowMessage", "string": "Under a black one."},
             {"code": "ErasePicture", "parameters": [5]},
+            {"code": "ChangeFaceGraphic", "string": "Blank", "parameters": [0, 0, 0]},
+            {"code": "ShowMessage", "string": "Room for a face."},
+            {"code": "ChangeFaceGraphic", "string": "", "parameters": [0, 0, 0]},
             {"code": "MessageOptions", "parameters": [0, 2, 1, 0]}
           ]
         }
