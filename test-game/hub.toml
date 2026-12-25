@@ -713,6 +713,11 @@ to = [841, 10, 9, 3]
 [[guide.map]]
 label = "Minefield"
 to = [850, 3, 2, 3]
+# Facing the healer, who takes the pulse: the heart in the corner is it.
+# `tests/test_hud.py`.
+[[guide.map]]
+label = "Infirmary"
+to = [870, 9, 9, 2]
 # In front of the painter, whose words go over the painting, and of the
 # ferryman, whose words go over the pier, the sky and the dark.
 # `tests/test_letters_over_a_panorama.py`.

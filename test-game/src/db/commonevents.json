@@ -45,6 +45,7 @@
     "switch_id": 1600,
     "event_commands": [
       {"code": "ControlSwitches", "parameters": [0, 1600, 1600, 1]},
+      {"code": "ControlSwitches", "parameters": [0, 3101, 3101, 1]},
       {"code": "Teleport", "parameters": [1, 10, 10, 3]}
     ]
   },
@@ -1299,6 +1300,32 @@
       {"code": "END", "indent": 1},
       {"code": "EndBranch"},
       {"code": "ControlSwitches", "parameters": [0, 2360, 2360, 0]}
+    ]
+  },
+  {
+    "id": 870,
+    "name": "Pulse",
+    "trigger": "parallel",
+    "switch_flag": true,
+    "switch_id": 3101,
+    "event_commands": [
+      {"code": "ConditionalBranch", "parameters": [1, 2800, 1, 2801, 0, 0]},
+      {"code": "EndEventProcessing", "indent": 1},
+      {"code": "END", "indent": 1},
+      {"code": "EndBranch"},
+      {"code": "ControlVars", "parameters": [0, 2801, 2801, 0, 1, 2800, 0]},
+      {"code": "ConditionalBranch", "parameters": [1, 2800, 0, 3, 0, 0]},
+      {"code": "ShowPicture", "indent": 1, "string": "Heart3", "parameters": [5, 0, 17, 22, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+      {"code": "END", "indent": 1},
+      {"code": "EndBranch"},
+      {"code": "ConditionalBranch", "parameters": [1, 2800, 0, 2, 0, 0]},
+      {"code": "ShowPicture", "indent": 1, "string": "Heart2", "parameters": [5, 0, 17, 22, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+      {"code": "END", "indent": 1},
+      {"code": "EndBranch"},
+      {"code": "ConditionalBranch", "parameters": [1, 2800, 0, 1, 0, 0]},
+      {"code": "ShowPicture", "indent": 1, "string": "Heart1", "parameters": [5, 0, 17, 22, 0, 100, 0, 1, 100, 100, 100, 100, 0, 0]},
+      {"code": "END", "indent": 1},
+      {"code": "EndBranch"}
     ]
   }
 ]

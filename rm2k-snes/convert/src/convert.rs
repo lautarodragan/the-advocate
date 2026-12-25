@@ -164,6 +164,32 @@ fn hero_flashes(
     Ok(out)
 }
 
+/// The maps where the project's `[graphics] hud` can be up: the ones its
+/// common events' switches can be on on, but those it says they never are.
+fn hud_maps(
+    game: &Game,
+    maps: &[&GameMap],
+    answer: &rm2k_snes_events::answer::Scan,
+    extra: &[Command],
+) -> Result<BTreeSet<i32>> {
+    let mut switches = BTreeSet::new();
+    let mut anywhere = false;
+    for &event in &game.hud {
+        match crate::switches::runs_on(game, event)? {
+            Some(switch) => {
+                switches.insert(switch);
+            }
+            None => anywhere = true,
+        }
+    }
+    let reach = if anywhere || crate::switches::turned_on_anywhere(game, extra, &switches)? {
+        maps.iter().map(|m| m.id).collect()
+    } else {
+        scan::switch_reach(maps, answer, &game.db.common_events, &switches)?
+    };
+    Ok(reach.difference(&game.hud_never_in).copied().collect())
+}
+
 fn join<T: ToString>(items: impl IntoIterator<Item = T>, sep: &str) -> String {
     items
         .into_iter()
@@ -411,6 +437,9 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
             .iter()
             .map(|c| c.common_event),
     );
+    // Nor the project's `hud`, whose pictures go up from the table every map
+    // shares: see [`crate::common_pictures`].
+    not_copied.extend(&game.hud);
     // And which of the common events that wait for a switch nothing can run.
     let never_run = crate::switches::never_run(
         &game,
@@ -906,6 +935,15 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     // ones: see [`crate::common_pictures`]. Before the maps, whose pictures
     // leave them the palettes they need.
     let common_small = crate::common_pictures::sets(&game, &scan_answer, &in_the_layer)?;
+    let hud_maps = hud_maps(&game, &every_refs, &scan_answer, &file_commands)?;
+    if common_small.hud.is_some() {
+        outln!(
+            "  the project's `hud` can be up in {} of the {} maps: {}",
+            hud_maps.len(),
+            order.len(),
+            join(&hud_maps, " ")
+        );
+    }
     let cartridge = Cartridge {
         game: &game,
         settings: &settings,
@@ -947,6 +985,8 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         common_pages: common_pages.clone(),
         arrivals,
         common_sets: common_small.least(),
+        hud: common_small.hud,
+        hud_maps,
         landed,
         bare,
         texts,

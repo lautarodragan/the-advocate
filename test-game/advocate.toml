@@ -48,8 +48,9 @@ below = 91
 # whoever catches the hero, 800, and the cellar and the burrow, 830 and 831, and
 # the listening room and the den, 840 and 841, and the minefield, 850. And
 # the canvas and the pier, 880 and 881, and the slides and the side show,
-# 890 and 891, and the quick-change and the flowerbed, 860 and 861.
-added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 500, 501, 510, 520, 521, 522, 530, 531, 540, 550, 551, 552, 560, 561, 562, 570, 571, 590, 591, 592, 593, 600, 601, 610, 611, 612, 620, 621, 630, 631, 640, 641, 660, 720, 761, 762, 780, 781, 800, 810, 815, 816, 820, 825, 830, 831, 840, 841, 850, 860, 861, 880, 881, 890, 891]
+# 890 and 891, and the quick-change and the flowerbed, 860 and 861, and the
+# infirmary, 870.
+added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 191, 210, 230, 231, 240, 380, 381, 382, 383, 384, 420, 421, 440, 450, 451, 470, 471, 480, 500, 501, 510, 520, 521, 522, 530, 531, 540, 550, 551, 552, 560, 561, 562, 570, 571, 590, 591, 592, 593, 600, 601, 610, 611, 612, 620, 621, 630, 631, 640, 641, 660, 720, 761, 762, 780, 781, 800, 810, 815, 816, 820, 825, 830, 831, 840, 841, 850, 860, 861, 870, 880, 881, 890, 891]
 
 # The tools demand a cartridge called `release` with every case: here only
 # `nothing`, the game as it boots. What used to be cases is played, from the
@@ -390,6 +391,11 @@ veil_over_mode1 = [70]
 # its ChipSet's tiles, more than VRAM holds at 8, and on the arcade, 781, the
 # same that loops —`tests/test_four_bit_ground.py`—.
 four_bit_ground = [780, 781]
+# The Pulse, common event 870: a heart in the corner, which the healer of the
+# infirmary, map 870, puts up and the way home, common event 5, takes away: so
+# only that map keeps it a palette, and of its patients, who take all eight,
+# two share one —`tests/test_hud.py`—.
+hud = [870]
 # The events that are only a drawing, drawn into the map and no longer
 # events: on the shadows, map 71, whose translucent ones above the hero are
 # its shades, in BG3 and blended by the colour math —`tests/test_shades.py`—.

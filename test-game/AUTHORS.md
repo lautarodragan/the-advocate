@@ -88,6 +88,9 @@ this file: the RTP's `COPYING`, unchanged.
 | `Picture/SlideGreen.png` | 2026 | this project | CC0 | none | ours: a 128x104 disc of fourteen greens speckled so that every 8x8 cell is its own, in a pale frame, 15 colours, drawn by a script for `tests/test_picture_turns.py` |
 | `Picture/SlideBlue.png` | 2026 | this project | CC0 | none | ours: a 128x104 disc of fourteen blues speckled so that every 8x8 cell is its own, in a pale frame, 15 colours, drawn by a script for `tests/test_picture_turns.py` |
 | `Picture/Lantern.png` | 2026 | this project | CC0 | none | ours: a 64x16 chequered sign with a yellow edge, 3 colours, drawn by a script for `tests/test_picture_turns.py` |
+| `Picture/Heart1.png` | 2026 | this project | CC0 | none | ours: a 30x40 grey heart over three notches, one of them full, 9 colours, drawn by a script for `tests/test_hud.py` |
+| `Picture/Heart2.png` | 2026 | this project | CC0 | none | ours: a 30x40 amber heart over three notches, two of them full, 9 colours, drawn by a script for `tests/test_hud.py` |
+| `Picture/Heart3.png` | 2026 | this project | CC0 | none | ours: a 30x40 red heart over three notches, all of them full, 9 colours, drawn by a script for `tests/test_hud.py` |
 | `Picture/Haze.png` | 2026 | this project | CC0 | none | ours: 640x240 of a blue-grey mist in 20 colours, two copies of a 320x240 one side by side so that sliding it by one loops with no seam, drawn by a script for `tests/test_veil_in_bg3.py` |
 | `Picture/Sunrise.png` | 2026 | this project | CC0 | none | ours: a 320x240 sunrise, a ramp of warm colours and a sun, 48 colours, drawn by a script for `tests/test_big_pictures.py` |
 | `Picture/Ripple.png` | 2026 | this project | CC0 | none | ours: 320x240 of vertical stripes, a disc and a band, 4 colours, drawn by a script for `tests/test_big_pictures.py` |

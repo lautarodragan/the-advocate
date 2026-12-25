@@ -40,6 +40,8 @@ FAR_COUNTS_BYTES = * - far_battles
 far_skill:       .res SKILL_BYTES
 far_exp:         .res EXP_K * 4
 far_page:        .res 16 + TROOP_PAGE_MAX
+MSU_MISSING_BYTES = SONG_TOTAL / 8 + 1
+MSU_MISSING:     .res MSU_MISSING_BYTES
 CACHE_N:         .res $80 + EV_MAX
 FAR_EFFECT_IN:   .res SE_PLACES
 NPC_ROW_SEPARATE: .res NPC_STRIDE

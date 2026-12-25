@@ -322,6 +322,7 @@ pub fn map_record(m: &MapInfo, access: u8) -> Result<request::Map> {
         bare_messages: m.texts,
         // And `face_palette::choose_all`.
         face_palette: 0,
+        hud: m.hud,
         // The ChipSets its pages swap in, each converted over its grid: see
         // `variants.rs`.
         variants: m

@@ -472,6 +472,9 @@ pub struct Asked {
     /// [`MapRequest::common_sets`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub common_sets: Vec<(usize, usize)>,
+    /// [`MapRequest::hud`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hud: Option<(usize, usize)>,
 }
 
 /// A request's `picture`: the map's pictures already cut by whoever
@@ -749,6 +752,8 @@ impl Asked {
                 .map(picture)
                 .collect::<Result<_>>()?,
             common_sets: self.common_sets.clone(),
+            hud: self.hud,
+            hud_kept: None,
             battle_animation: self.battle_animation,
             gold_window: self.gold_window,
             singles: self.singles.iter().cloned().collect(),
@@ -882,6 +887,7 @@ mod tests {
         for absent in [
             "painted_events",
             "gold_window",
+            "hud",
             "reach",
             "reach_lowers",
             "boots_here",

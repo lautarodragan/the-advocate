@@ -155,6 +155,13 @@ pub struct Map {
     /// the request: [`crate::face_palette::choose_all`] decides it.
     #[serde(default)]
     pub face_palette: u8,
+    /// How many tiles past the bank and how many sprite palettes it keeps for
+    /// the common events' pictures the game's project puts first —its
+    /// `[graphics] hud`—, before the message's arrow: see `arrow_room` in
+    /// record.rs. None where Wally found no room for them, or the project
+    /// names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hud: Option<(usize, usize)>,
     /// The ChipSets its pages swap in with `ChangeMapTileset`, each
     /// converted over its grid, in the order the bytecode numbers them from
     /// 1. Missing, none. See [`Variant`].
@@ -656,6 +663,15 @@ pub struct CommonSet {
     pub cells: Vec<(usize, Vec<u8>)>,
     pub palettes: usize,
     pub images: Vec<PictureImage>,
+    /// Whether they go up **one at a time**: all are shown under one number, so
+    /// no two are ever up together, and VRAM holds the one that is. Each has
+    /// its own `tiles`, one after another in `cells`, and its own colours in
+    /// the one palette.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub one_at_a_time: bool,
+    /// Whether the project's `hud` names one of its events: see [`Map::hud`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hud: bool,
     /// The same pictures in fewer palettes, from the most to the fewest, for
     /// the maps that leave no more: see `common_ways` in `emit.rs`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

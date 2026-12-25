@@ -243,6 +243,11 @@ pub struct Cartridge<'a> {
     /// What each set of the common events' small pictures goes up in, tiles
     /// and palettes: see `CommonPictures::least`.
     pub common_sets: Vec<(usize, usize)>,
+    /// The tiles and the sprite palettes the project's `[graphics] hud` takes:
+    /// see [`crate::game::Game::hud`].
+    pub hud: Option<(usize, usize)>,
+    /// And the maps where it can be up.
+    pub hud_maps: BTreeSet<i32>,
     pub with_rain: bool,
     /// The maps where it can rain —see `scan::rain_reach`—: empty without
     /// `with_rain`.
@@ -1256,6 +1261,10 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             } else {
                 Vec::new()
             },
+            // Past the inn's gold window, on a map that opens one.
+            hud: (c.hud.filter(|_| c.hud_maps.contains(&map_id))).map(|(tiles, palettes)| {
+                (tiles + if gold_window { GOLD_PAST } else { 0 }, palettes)
+            }),
         };
         Ok(Prepared {
             map,
@@ -1289,6 +1298,10 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
 fn graphic((charset, index): &(String, i64)) -> (String, i32) {
     (charset.clone(), *index as i32)
 }
+
+/// The tiles an inn's gold window takes past the bank, its arrow's included.
+const GOLD_PAST: usize =
+    rm2k_snes_mapdata::record::ARROW_OBJ_TILES + rm2k_snes_mapdata::record::GOLD_OBJ_TILES;
 
 /// What Wally reads of a page the scan answered.
 fn scanned_page(p: &Page) -> wally::moves::ScannedPage {
@@ -1567,6 +1580,8 @@ pub struct MapInfo {
     pub shade: Option<request::Shade>,
     pub terrain_outside: i32,
     pub layout_name: String,
+    /// What it keeps for the project's `hud`: `Map::hud` in rm2k-snes-mapdata.
+    pub hud: Option<(usize, usize)>,
     /// The objects, as the emission takes them: Wally's with the bytes of
     /// the files it names.
     pub sprite: request::Sprite,
@@ -2102,7 +2117,7 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         if layers.panorama.is_some() {
             return Ok(None);
         }
-        let sprites = (file(&written, &s.tiles)?.len() / 32) as u32;
+        let sprites = (file(&written, &s.tiles)?.len() / 32 + s.hud.unwrap_or(0)) as u32;
         let count = (tile_data.len() / BYTES_PER_TILE) as u32;
         let above = (above_tiles.len() / 32) as u32;
         Ok(match &layers.shade {
@@ -2374,7 +2389,9 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
             front.pixels, front.wrong
         );
     }
-    let sprite_count = (sprite_tiles.len() / 32) as u32;
+    // With what the project's `hud` takes past the bank, if Wally found it
+    // room: the first layout that holds both.
+    let sprite_count = (sprite_tiles.len() / 32 + s.hud.unwrap_or(0)) as u32;
     let shade_layer = layers.shade.as_ref();
     let layout = match &layers.panorama {
         None if shade_layer.is_some() => {
@@ -2631,6 +2648,11 @@ pub fn map_info(game: &Game, p: Prepared, written: BTreeMap<String, Vec<u8>>) ->
         // the ChipSet's index 0, that is the first autotile.
         terrain_outside: rm2k_rules::chipset::terrain_of(chipset, 0),
         layout_name: layout.name.to_string(),
+        hud: s.hud.map(|tiles| {
+            let gold = if p.request.gold_window { GOLD_PAST } else { 0 };
+            let palettes = p.request.hud.map_or(0, |(_, palettes)| palettes);
+            (tiles - gold, palettes)
+        }),
         sprite,
         npcs: answer.npcs.clone(),
         movable: answer.movable.clone(),

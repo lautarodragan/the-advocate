@@ -130,6 +130,21 @@ pub fn only_a_drawing(event: &Event, named: &BTreeSet<i32>) -> bool {
         && !named.contains(&event.id)
 }
 
+/// Whether an event is a thing on the floor or over the hero that never moves:
+/// off his layer on every page that draws it, still, and nobody names it. What
+/// its pages do does not count: a trap that bites is as much a stain on the
+/// floor as one that does not. A translucent one's palette yields to the
+/// characters' too: see `Ask::yielding` in the split. One on the hero's layer
+/// is a body, somebody to meet: a ghost is not a stain.
+pub fn off_the_hero_s_layer(event: &Event, named: &BTreeSet<i32>) -> bool {
+    !named.contains(&event.id)
+        && event
+            .pages
+            .iter()
+            .filter(|p| !p.name.is_empty())
+            .all(|p| p.layer != LAYER_SAME && p.move_type == 0 && !p.own_route)
+}
+
 /// One decorative event, ready to paint.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Decoration {
@@ -493,4 +508,46 @@ pub fn shades(decor: &[Decoration], width: usize, height: usize) -> Option<Pictu
         paint(&mut picture, &opaque, &d.frames[0], false);
     }
     Some(picture)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::events::Page;
+
+    #[test]
+    fn a_trap_on_the_floor_is_a_stain_and_a_ghost_is_not() {
+        let page = |name: &str, layer: i32| Page {
+            name: name.into(),
+            index: 0,
+            pose: 7,
+            layer,
+            speed: 3,
+            animation: 1,
+            move_type: 0,
+            own_route: false,
+            hidden: None,
+            translucent: true,
+            conditions: Vec::new(),
+            // It hurts whoever steps on it.
+            commands: vec![(10220, vec![0, 21, 21, 2, 0, 1, 0])],
+        };
+        let event = |pages: Vec<Page>| Event {
+            id: 7,
+            x: 0,
+            y: 0,
+            pages,
+        };
+        let nobody = BTreeSet::new();
+        // Its last page draws nothing, on whatever layer.
+        let trap = event(vec![page("Stain", LAYER_ABOVE), page("", LAYER_SAME)]);
+        assert!(!only_a_drawing(&trap, &nobody));
+        assert!(off_the_hero_s_layer(&trap, &nobody));
+        assert!(!off_the_hero_s_layer(&trap, &BTreeSet::from([7])), "named");
+        let ghost = event(vec![page("Ghost", LAYER_SAME)]);
+        assert!(!off_the_hero_s_layer(&ghost, &nobody));
+        let mut walks = page("Stain", LAYER_BELOW);
+        walks.move_type = 1;
+        assert!(!off_the_hero_s_layer(&event(vec![walks]), &nobody));
+    }
 }

@@ -17,5 +17,7 @@
   {"id": 2701, "name": "Spider's bites"},
   {"id": 2702, "name": "Mat's turns"},
   {"id": 2703, "name": "Kite's touches"},
-  {"id": 2704, "name": "Skater's pushes"}
+  {"id": 2704, "name": "Skater's pushes"},
+  {"id": 2800, "name": "Pulse"},
+  {"id": 2801, "name": "Pulse shown"}
 ]

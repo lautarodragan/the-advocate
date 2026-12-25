@@ -767,12 +767,63 @@ pub fn spare_squares(blocks: usize, strips: &[(usize, usize)]) -> Vec<usize> {
     out
 }
 
+/// The one column a strip an odd number of them wide leaves over before the
+/// squares beside it, by its first tile, as [`spare_squares`] takes `strips`:
+/// two tiles, one over the other. Room for a look that draws only its left
+/// half: see [`tile_looks`].
+pub fn spare_columns(strips: &[(usize, usize)]) -> Vec<usize> {
+    strips
+        .iter()
+        .map(|(at, width)| at + width)
+        .filter(|&next| next % 2 == 1)
+        .filter(|&next| !strips.iter().any(|(at, _)| *at == next))
+        .collect()
+}
+
 /// The looks' tiles —four each, in the order of their quarters— in the
 /// `spare` squares first, and the rest in whole rows of blocks past the
 /// bank and past those, sixteen squares to a row: the first tile of each.
 ///
+/// **If the squares are not enough, the looks that draw only their left half
+/// go in the spare `columns`**, whose right side is somebody else's: the
+/// console draws no quarter with nothing in it. Ib's map 107 has a look more
+/// than its squares, a chain two tiles tall, and the row of blocks it opened
+/// left five letters of a scene without a slot.
+///
 /// Last of the extras: a map without such events keeps its bank as it was.
-pub fn tile_looks(tiles: &mut Vec<u8>, looks: &[[Vec<u8>; 4]], spare: &[usize]) -> Vec<usize> {
+pub fn tile_looks(
+    tiles: &mut Vec<u8>,
+    looks: &[[Vec<u8>; 4]],
+    spare: &[usize],
+    columns: &[usize],
+) -> Vec<usize> {
+    let blank = |tile: &[u8]| tile.iter().all(|&b| b == 0);
+    let mut narrow: BTreeMap<usize, usize> = BTreeMap::new();
+    if looks.len() > spare.len() {
+        let halves = (0..looks.len()).filter(|&k| blank(&looks[k][1]) && blank(&looks[k][3]));
+        narrow.extend(halves.zip(columns.iter().copied()));
+    }
+    let wide: Vec<&[Vec<u8>; 4]> = (looks.iter().enumerate())
+        .filter(|(k, _)| !narrow.contains_key(k))
+        .map(|(_, look)| look)
+        .collect();
+    let mut squares = in_squares(tiles, &wide, spare).into_iter();
+    (looks.iter().enumerate())
+        .map(|(k, look)| match narrow.get(&k) {
+            None => squares.next().expect("a square for each"),
+            Some(&column) => {
+                for (number, tile) in [(column, &look[0]), (column + 16, &look[2])] {
+                    grow(tiles, number + 1);
+                    tiles[number * 32..(number + 1) * 32].copy_from_slice(tile);
+                }
+                column
+            }
+        })
+        .collect()
+}
+
+/// [`tile_looks`], each in a square.
+fn in_squares(tiles: &mut Vec<u8>, looks: &[&[Vec<u8>; 4]], spare: &[usize]) -> Vec<usize> {
     let mut at: Vec<usize> = spare.iter().copied().take(looks.len()).collect();
     let mut next = rounded_to_row(tiles.len() / 32);
     if let Some(&most) = spare.iter().max() {
@@ -907,17 +958,40 @@ mod tests {
     fn the_looks_past_the_spare_squares_go_in_rows_of_blocks() {
         let mut tiles = vec![0u8; 128 * 32];
         let look = [vec![1u8; 32], vec![2u8; 32], vec![3u8; 32], vec![4u8; 32]];
-        let at = tile_looks(&mut tiles, &vec![look; 3], &[70, 102]);
+        let at = tile_looks(&mut tiles, &vec![look; 3], &[70, 102], &[]);
         assert_eq!(at, [70, 102, 128]);
         assert_eq!(tiles[71 * 32], 2);
         assert_eq!(tiles[118 * 32], 3);
+    }
+
+    /// A look with nothing on its right goes in the column the drops leave
+    /// before the squares, if they are not enough, and touches nobody's.
+    #[test]
+    fn half_a_look_goes_in_the_column_a_strip_leaves() {
+        let strips = [(128, 3)];
+        assert_eq!(spare_columns(&strips), [131]);
+        assert!(
+            spare_columns(&[(128, 11), (139, 3)]).is_empty(),
+            "side by side"
+        );
+        let whole = [vec![1u8; 32], vec![2u8; 32], vec![3u8; 32], vec![4u8; 32]];
+        let half = [vec![5u8; 32], vec![0u8; 32], vec![6u8; 32], vec![0u8; 32]];
+        let mut tiles = vec![9u8; 192 * 32];
+        let looks = [whole.clone(), half.clone(), whole.clone()];
+        let at = tile_looks(&mut tiles, &looks, &[132, 134], &[131]);
+        assert_eq!(at, [132, 131, 134]);
+        assert_eq!((tiles[131 * 32], tiles[147 * 32]), (5, 6));
+        assert_eq!((tiles[132 * 32], tiles[148 * 32]), (1, 3));
+        // With squares for all of them, as ever.
+        let at = tile_looks(&mut tiles, &looks, &[132, 134, 136], &[131]);
+        assert_eq!(at, [132, 134, 136]);
     }
 
     #[test]
     fn a_look_writes_its_four_quarters_in_its_square() {
         let mut tiles = vec![0u8; 128 * 32];
         let look = [vec![1u8; 32], vec![2u8; 32], vec![3u8; 32], vec![4u8; 32]];
-        let at = tile_looks(&mut tiles, &[look], &[]);
+        let at = tile_looks(&mut tiles, &[look], &[], &[]);
         assert_eq!(at, [128]);
         assert_eq!(tiles.len(), 146 * 32);
         for (k, number) in [128, 129, 144, 145].into_iter().enumerate() {
