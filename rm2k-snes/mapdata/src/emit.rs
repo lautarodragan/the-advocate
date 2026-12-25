@@ -37,6 +37,7 @@ mod debug_screen;
 mod header;
 mod name_screen;
 mod skills_screen;
+mod status_screen;
 use header::header;
 
 /// What [`emit`] makes.
@@ -3218,10 +3219,18 @@ pub const MENU_ORDER_END: i64 = 0xFF;
 /// RPG Maker 2000's column is fixed: Item, Skill, Equipment, Save, Quit.
 /// RPG Maker 2003's is the game's `System.menu_commands`, with Quit always
 /// after them, as easyrpg's `Scene_Menu::CreateCommandWindow` builds it.
-/// Of its commands the console has the first four; Status (5), Row (6),
-/// Order (7) and Wait (8) have no screen here and are left out. The custom
-/// menus, the console's own, go before Save, or before Quit with no Save.
-pub fn menu_order(commands: Option<&[i16]>, n: impl Fn(&str) -> i64) -> Vec<i64> {
+/// Of its commands the console has the first four, Status (5) and Order (7);
+/// Row (6) and Wait (8) belong to a battle the console does not have, and
+/// are left out. A 2000 game that asks for Status or Order has them after
+/// Equipment. The custom menus, the console's own, go before Save, or before
+/// Quit with no Save. `status` and `order` are those commands' numbers, in a
+/// cartridge that has them.
+pub fn menu_order(
+    commands: Option<&[i16]>,
+    status: Option<i64>,
+    order_command: Option<i64>,
+    n: impl Fn(&str) -> i64,
+) -> Vec<i64> {
     let (items, skill, equipment, save, end) = (
         n("MENU_ITEMS"),
         n("MENU_SKILL"),
@@ -3230,7 +3239,12 @@ pub fn menu_order(commands: Option<&[i16]>, n: impl Fn(&str) -> i64) -> Vec<i64>
         n("MENU_END"),
     );
     let mut order: Vec<i64> = match commands {
-        None => vec![items, skill, equipment, save],
+        None => [items, skill, equipment]
+            .into_iter()
+            .chain(status)
+            .chain(order_command)
+            .chain([save])
+            .collect(),
         Some(commands) => commands
             .iter()
             .filter_map(|&c| match c {
@@ -3238,6 +3252,8 @@ pub fn menu_order(commands: Option<&[i16]>, n: impl Fn(&str) -> i64) -> Vec<i64>
                 2 => Some(skill),
                 3 => Some(equipment),
                 4 => Some(save),
+                5 => status,
+                7 => order_command,
                 _ => None,
             })
             .collect(),
@@ -3814,6 +3830,9 @@ impl Rest<'_> {
             command_text.insert(a, row);
             command_kind.insert(a, kinds.clone());
         }
+        // The status and the order screens', the last of all.
+        let status_texts =
+            status_screen::texts(&mut texts, &shown, screens, &param_text, &slot_text);
         let item_texts = if texts.data.is_empty() {
             vec![0]
         } else {
@@ -3961,16 +3980,18 @@ impl Rest<'_> {
         out.push_str(".segment \"TABLES\"\n");
         // The pause menu: its blocks, and where each thing goes, in words.
         let vram_cell = |row: i64, col: i64| i64::from(SLOT_MAP) + row * 32 + col;
-        // The custom menus' options go after RM2k's five, as commands 5 and
-        // on, and the column has a row for each: see `menu_rows_build`.
+        // After RM2k's five go the status and the order commands, if the
+        // game has them, and then the custom menus' options, and the column
+        // has a row for each: see `menu_rows_build`. `MENU_OPTIONS` is the
+        // first custom one's number.
+        let numbers = status_screen::Numbers::of(screens, t.n("MENU_OPTIONS"));
         let custom_n = screens.custom_menus.labels.len() as i64;
-        let option_rows: Vec<i64> = (0..t.n("MENU_OPTIONS") + custom_n)
+        let commands_n = numbers.custom + custom_n;
+        let option_rows: Vec<i64> = (0..commands_n)
             .map(|n| (t.n("MENU_OPT_Y") + n * t.n("MENU_OPT_STEP")).div_euclid(cell))
             .collect();
-        t.consts(
-            out,
-            &["MENU_OPTIONS", "MENU_EQUIPMENT", "MENU_SAVE", "MENU_END"],
-        );
+        out.constant("MENU_OPTIONS", numbers.custom);
+        t.consts(out, &["MENU_EQUIPMENT", "MENU_SAVE", "MENU_END"]);
         out.constant("MENU_BLK_OPTION", menu_option_block);
         out.constant("MENU_BLK_CURRENCY", menu_currency_block);
         out.constant("MENU_BLK_ROW", menu_row_block);
@@ -4006,12 +4027,11 @@ impl Rest<'_> {
             t.n("MENU_HP_ROW") * 32 + t.n("MENU_MAX_COL") - t.n("MENU_ACTOR_COL"),
         );
         out.constant("MENU_CUSTOM", custom_n);
-        out.constant("MENU_ROWS_MAX", t.n("MENU_OPTIONS") + custom_n);
+        out.constant("MENU_ROWS_MAX", commands_n);
         let done: BTreeSet<i64> = ints(t.v("MENU_DONE"))?.into_iter().collect();
         out.bytes_unplaced(
             "menu_done",
-            (0..t.n("MENU_OPTIONS") + custom_n)
-                .map(|n| u8::from(done.contains(&n) || n >= t.n("MENU_OPTIONS"))),
+            (0..commands_n).map(|n| u8::from(done.contains(&n) || n >= t.n("MENU_OPTIONS"))),
         );
         out.words_unplaced(
             "menu_option_vram",
@@ -4048,13 +4068,18 @@ impl Rest<'_> {
         // them: RPG Maker 2003's are the game's.
         out.bytes(
             "menu_cmd_order",
-            menu_order(db.menu_commands.as_deref(), |n| t.n(n)),
+            menu_order(
+                db.menu_commands.as_deref(),
+                numbers.status,
+                numbers.order,
+                |n| t.n(n),
+            ),
         );
         let bars_on = &target.menu;
         let cmd_at = bars_on.cmd_at;
         out.words(
             "menu_cursor_vram",
-            (0..t.n("MENU_OPTIONS") + custom_n).map(|n| {
+            (0..commands_n).map(|n| {
                 bg1_cell(
                     cmd_at.0 as i64 + n * t.n("MENU_OPT_STEP").div_euclid(cell),
                     cmd_at.2 as i64,
@@ -4349,6 +4374,7 @@ impl Rest<'_> {
             );
         }
         out.bytes("slot_actor_text", or_zero(decimal(strip)));
+        status_screen::section(out, screens, &numbers, &status_texts, n_actors_slots)?;
         out.push_str(".segment \"TABLES\"\n");
         self.items_and_battle(
             out,
@@ -6466,23 +6492,39 @@ mod menu_order_tests {
     const C: i64 = MENU_ORDER_CUSTOM;
     const E: i64 = MENU_ORDER_END;
 
+    /// The two screens' commands, in a cartridge with both.
+    const STATUS: Option<i64> = Some(5);
+    const ORDER: Option<i64> = Some(6);
+
     #[test]
     fn rpg_maker_2000_s_column_is_fixed() {
-        assert_eq!(menu_order(None, n), [0, 1, 2, C, 3, 4, E]);
+        assert_eq!(menu_order(None, None, None, n), [0, 1, 2, C, 3, 4, E]);
+    }
+
+    #[test]
+    fn a_2000_game_s_status_and_order_go_after_equipment() {
+        assert_eq!(menu_order(None, STATUS, None, n), [0, 1, 2, 5, C, 3, 4, E]);
+        assert_eq!(
+            menu_order(None, STATUS, ORDER, n),
+            [0, 1, 2, 5, 6, C, 3, 4, E]
+        );
     }
 
     #[test]
     fn rpg_maker_2003_s_column_is_the_game_s() {
         // LISA: The First's, Item alone; Quit always after.
-        assert_eq!(menu_order(Some(&[1]), n), [0, C, 4, E]);
-        // Zounds': Item, Skill, Equipment, Status, Wait, Save. Status and
-        // Wait have no screen here.
+        assert_eq!(menu_order(Some(&[1]), None, None, n), [0, C, 4, E]);
+        // Zounds': Item, Skill, Equipment, Status, Wait, Save. Wait has
+        // nothing here.
         assert_eq!(
-            menu_order(Some(&[1, 2, 3, 5, 8, 4]), n),
-            [0, 1, 2, C, 3, 4, E]
+            menu_order(Some(&[1, 2, 3, 5, 8, 4]), STATUS, None, n),
+            [0, 1, 2, 5, C, 3, 4, E]
         );
-        // In the game's order.
-        assert_eq!(menu_order(Some(&[4, 3, 1]), n), [C, 3, 2, 0, 4, E]);
+        // In the game's order, with Row left out.
+        assert_eq!(
+            menu_order(Some(&[7, 4, 6, 3, 5, 1]), STATUS, ORDER, n),
+            [6, C, 3, 2, 5, 0, 4, E]
+        );
     }
 }
 

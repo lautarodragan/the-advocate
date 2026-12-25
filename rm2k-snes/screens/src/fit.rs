@@ -45,6 +45,10 @@ pub enum Screen {
     Battle,
     /// The skills screen, whose tiles go from `CM_BG1_VRAM`: see `skills`.
     Skills,
+    /// The status and the order screens, whose tiles go where the skills
+    /// screen's: see `status`.
+    Status,
+    Order,
     /// The name screen, whose tiles go where the shop's.
     Name,
 }
@@ -96,6 +100,8 @@ fn layers(game: &Game, skin: &Skin, screen: Screen) -> Result<Vec<Layer>> {
         Screen::Shop => borders::shop_layers(skin),
         Screen::Battle => crate::battle::layers(skin),
         Screen::Skills => vec![crate::skills::layers(skin)],
+        Screen::Status => vec![crate::status::status_layers(skin)],
+        Screen::Order => vec![crate::status::order_layers(skin)],
         Screen::Name => vec![crate::name_screen::layers(game, skin)],
     })
 }
@@ -107,7 +113,7 @@ fn tiles_max(screen: Screen) -> usize {
         Screen::Items => ITEMS_TILES_MAX,
         Screen::Shop | Screen::Name => SHOP_TILES_MAX,
         Screen::Battle => crate::battle::BATTLE_WINDOW_TILES_MAX,
-        Screen::Skills => crate::skills::SK_TILES_MAX,
+        Screen::Skills | Screen::Status | Screen::Order => crate::skills::SK_TILES_MAX,
     }
 }
 

@@ -65,7 +65,7 @@ added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 1
 start_map = 1
 maps = "game"
 cases = "all"
-excluded_cases = ["terrace", "grove", "face-sides", "storm", "carousel", "easel", "pier", "nobody-dressed"]
+excluded_cases = ["terrace", "grove", "face-sides", "storm", "carousel", "easel", "pier", "nobody-dressed", "status-one", "status-four"]
 
 # The terrace, map 9, and the grove, map 43, with `--vblank-probe`: the ROM
 # leaves in RAM on which vblank line each of the message window's lines
@@ -273,6 +273,22 @@ start_map = 835
 maps = [835]
 flags = ["--no-title"]
 cases = []
+
+# RPG Maker 2003's Status and Order in the pause menu, which a 2000 game asks
+# for with `[menu] status` and `[menu] order`: `--menu-status` and
+# `--menu-order`, for one cartridge. Not in `release`, whose menu is RPG
+# Maker 2000's in every golden that shows it, and because with Order anyone
+# who can join can lead, so every map carries everyone's poses. It starts on
+# the clearing, map 4: `status-one` leaves the Hero there alone, with the
+# longest name there can be; `status-four` makes a party of four in the arena,
+# map 37, whose fighters it is taken to. The class is the one thing of the
+# status screen it cannot show, a 2003 actor's: the ports' Zounds does. See
+# `tests/test_status_and_order.py`.
+[cartridges.status-and-order]
+start_map = 4
+maps = [4, 37]
+flags = ["--no-title", "--menu-status", "Status", "--menu-order", "Order"]
+cases = ["status-one", "status-four"]
 
 # The debug screen, RM2k's F9, which START opens from the map,
 # `--debug-screen`: a debugging flag a port turns on while it is being

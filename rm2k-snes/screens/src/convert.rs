@@ -14,6 +14,7 @@ use crate::layout::{self, *};
 use crate::message_window;
 use crate::render;
 use crate::slots;
+use crate::status;
 use crate::texts::{self, item_text, split_description};
 use crate::title;
 use serde_json::Value;
@@ -82,6 +83,9 @@ pub struct Request {
     /// lints the runtime assembles the branch a full bank takes. Nothing
     /// that is played carries it.
     pub slot_text_last: bool,
+    /// The pause menu's status and order commands, none by default: see
+    /// `status`.
+    pub commands: crate::status::Commands,
 }
 
 /// The cartridge's one font table, colour-free —see
@@ -746,19 +750,24 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
         }
     }
     let menus = crate::custom_menu::read_all(game, &request.menus)?;
-    let labels: Vec<String> = menus.iter().map(|m| m.label.clone()).collect();
+    // The commands past RM2k's five: the status and the order screens', and
+    // then the custom menus'.
+    let mut labels = request.commands.labels();
+    labels.extend(menus.iter().map(|m| m.label.clone()));
     for label in &labels {
         let taken = game.font.width(label);
         if taken > MENU_OPT_COLS * crate::cells::CELL {
             let line = format!(
-                "  WARNING, the custom menu option {label:?} takes {taken} px and the menu's column {}",
+                "  WARNING, the menu option {label:?} takes {taken} px and the menu's column {}",
                 MENU_OPT_COLS * crate::cells::CELL
             );
             lose(&mut says, &mut losses, "names-cut", Some(line));
         }
     }
-    let (faces, mut face_art) = slots::faces(game, &request.actors)?;
-    let actor_face_art = slots::actor_faces(game, &mut face_art, &request.actor_faces)?;
+    // Over the status screen's window a face's black is not a hole.
+    let black = request.commands.status.is_some();
+    let (faces, mut face_art) = slots::faces(game, &request.actors, black)?;
+    let actor_face_art = slots::actor_faces(game, &mut face_art, &request.actor_faces, black)?;
     let (mut slots, said) =
         slots_with_room(game, &skin, request, &medicines, &labels, face_art.len())?;
     says.push(said);
@@ -1008,6 +1017,40 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
             says.push(line);
         }
     }
+    // The status and the order screens, if the menu opens them.
+    let commands = &request.commands;
+    let mut status_screen = None;
+    if commands.status.is_some() {
+        let (fitted, fused) = fit::skin_for(game, &skin, fit::Screen::Status, 0)?;
+        lose(
+            &mut says,
+            &mut losses,
+            "window-tiles-fused",
+            fused_windows("the status screen's", fused),
+        );
+        let (screen, cut) = status::status(game, &fitted, &commands.words, &request.actors)?;
+        for line in cut {
+            let line = format!("  WARNING, {line}");
+            lose(&mut says, &mut losses, "names-cut", Some(line));
+        }
+        status_screen = Some(screen);
+    }
+    let mut order_screen = None;
+    if commands.order.is_some() {
+        let (fitted, fused) = fit::skin_for(game, &skin, fit::Screen::Order, 0)?;
+        lose(
+            &mut says,
+            &mut losses,
+            "window-tiles-fused",
+            fused_windows("the order screen's", fused),
+        );
+        let (screen, cut) = status::order(game, &fitted, &commands.words)?;
+        for line in cut {
+            let line = format!("  WARNING, {line}");
+            lose(&mut says, &mut losses, "names-cut", Some(line));
+        }
+        order_screen = Some(screen);
+    }
     // The name screen, with tiles and colours of its own, where the shop's.
     let name_screen = if request.typed.is_empty() {
         None
@@ -1220,6 +1263,8 @@ pub fn convert(game: &Game, request: &Request) -> Result<answer::Answer> {
             menu: menu_bars,
         },
         name_screen,
+        status_screen,
+        order_screen,
         end_game: answer::EndGame {
             tiles: end.tiles,
             rows: end.rows,

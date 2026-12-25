@@ -191,6 +191,21 @@ fn command() -> clap::Command {
             ),
     )
     .arg(
+        Arg::new("menu_status")
+            .long("menu-status")
+            .value_name("NAME")
+            .help(
+                "the pause menu of a 2000 game has RPG Maker 2003's Status command, with this \
+         name: what `[menu] status` gives every cartridge of a game, for one cartridge",
+            ),
+    )
+    .arg(
+        Arg::new("menu_order")
+            .long("menu-order")
+            .value_name("NAME")
+            .help("the same for the Order command: `[menu] order`"),
+    )
+    .arg(
         Arg::new("no_speed_keys")
             .long("no-speed-keys")
             .action(ArgAction::SetTrue)
@@ -280,6 +295,8 @@ pub struct Options {
     pub build: rm2k_snes_mapdata::build_id::BuildId,
     pub vblank_probe: bool,
     pub slot_text_last: bool,
+    pub menu_status: Option<String>,
+    pub menu_order: Option<String>,
     pub no_speed_keys: bool,
     pub no_timer: bool,
     /// `--system`, a cartridge's `system` key: see [`crate::game::Game::system`].
@@ -380,6 +397,8 @@ pub fn parse(argv: Vec<String>) -> Result<Options> {
         },
         vblank_probe: matches.get_flag("vblank_probe"),
         slot_text_last: matches.get_flag("slot_text_last"),
+        menu_status: matches.get_one::<String>("menu_status").cloned(),
+        menu_order: matches.get_one::<String>("menu_order").cloned(),
         no_speed_keys: matches.get_flag("no_speed_keys"),
         no_timer: matches.get_flag("no_timer"),
         system: matches.get_one::<String>("system").cloned(),

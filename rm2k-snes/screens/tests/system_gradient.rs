@@ -81,6 +81,7 @@ fn request() -> Request {
         debug: false,
         maps: Vec::new(),
         slot_text_last: false,
+        commands: Default::default(),
     }
 }
 

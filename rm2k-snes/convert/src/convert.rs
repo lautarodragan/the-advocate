@@ -376,6 +376,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     // have no slot. In a game whose menus read what its pages write, which
     // is what a menu is for, this adds none.
     let custom_menus = settings.menus()?;
+    let commands = crate::commands::of(&settings, options, &game.dump)?;
     for menu in &custom_menus {
         extra.extend(menu.variables().into_iter().map(|v| v as i32));
     }
@@ -526,6 +527,19 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         &everywhere,
     )?;
     let mut leaders = scan::possible_leaders(&changes, &party);
+    // With the order screen whoever can be in the party can lead it.
+    if commands.as_ref().is_some_and(|c| c.order.is_some()) {
+        for actor in scan::possible_members(
+            every_refs.iter().copied(),
+            &party,
+            &game.db.common_events,
+            &file_commands,
+        ) {
+            if !leaders.contains(&actor) {
+                leaders.push(actor);
+            }
+        }
+    }
     // And those of the party each test page continues with: the test can
     // start with it in any map of the cartridge. Only in file order: see
     // `leaders_in_file_order`.
@@ -1940,12 +1954,16 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
         // And the menu's bank with the slot screen's text last, which a
         // full bank does on its own: only a cartridge that lints asks.
         slot_text_last: options.slot_text_last,
+        commands: commands.clone(),
         cost_digits,
     };
     // The battle terms the project gives over the database's, if any: a
     // knob at rest when missing. See `battle_term` in the mapdata stage.
     let battle_terms = settings.battle_terms()?;
-    let renames: Vec<String> = indices.names.iter().map(|(_, n)| n.clone()).collect();
+    let mut renames: Vec<String> = indices.names.iter().map(|(_, n)| n.clone()).collect();
+    if let Some(c) = &commands {
+        renames.extend(crate::commands::texts(&game.dump, c)?);
+    }
     let screen_letters =
         crate::letters::screen_letters(&game.dump, &font.font, &battle_terms, &renames)?;
     let screens_answer = screens::convert(

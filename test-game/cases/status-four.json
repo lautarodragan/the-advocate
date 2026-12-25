@@ -1,0 +1,15 @@
+{
+  "event_commands": [
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 12]},
+    {"code": "ChangePartyMembers", "parameters": [0, 0, 11]},
+    {"code": "ChangePartyMembers", "parameters": [1, 0, 1]},
+    {"code": "ChangeLevel", "parameters": [1, 12, 0, 0, 99, 0]},
+    {"code": "ChangeHP", "parameters": [1, 12, 1, 0, 999, 1]},
+    {"code": "ChangeEquipment", "parameters": [1, 11, 0, 0, 281]},
+    {"code": "ChangeEquipment", "parameters": [1, 11, 0, 0, 284]},
+    {"code": "ChangeHP", "parameters": [1, 11, 1, 0, 50, 0]},
+    {"code": "ChangeSP", "parameters": [1, 11, 1, 0, 999]},
+    {"code": "ChangeCondition", "parameters": [1, 11, 0, 2]},
+    {"code": "Teleport", "parameters": [37, 20, 4]}
+  ]
+}

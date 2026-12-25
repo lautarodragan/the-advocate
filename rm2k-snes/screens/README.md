@@ -30,6 +30,8 @@ once when the cartridge is built:
 * **the skills screen**: its windows and their bars, and per skill of the
   database the description's two lines as slices of its text and whether
   the map can use it (`skills.rs`);
+* **the status and the order screens**, for a game whose pause menu opens
+  them: their windows, their labels and where the rest goes (`status.rs`);
 * **the texts the cartridge composes**, cut to what fits;
 * **every message box of the game reflowed** for the console's window.
 
