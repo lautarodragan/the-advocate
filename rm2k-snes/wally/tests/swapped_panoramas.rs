@@ -405,3 +405,28 @@ fn a_picture_put_in_another_s_place_is_drawn_into_the_panorama_asked_for_after_i
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// A map without a panorama, whose pictures are drawn into its layers, keeps
+/// them where a `TileSubstitution` makes it be converted with rows of cells
+/// below it.
+#[test]
+fn a_map_with_rows_for_its_substitutions_keeps_its_pictures() {
+    let (dir, game) = game("rows", json!([]));
+    let with = |extra: Vec<(i32, i32)>| {
+        let request = LayersRequest {
+            map: MAP,
+            window_colors: 13,
+            extra,
+            ..LayersRequest::default()
+        };
+        let (_, done) = draw_converted(&game, &request).unwrap();
+        let above = done.pictures.iter().find(|p| p.name == "above").unwrap();
+        let (x, y) = (ROOF.0 * 8, ROOF.1 * 8);
+        let p = &above.picture;
+        p.colors[p.pixels[y * p.width + x] as usize]
+    };
+    let [r, g, b, _] = ROOF_COLOUR.map(|c| c >> 3);
+    assert_eq!(with(Vec::new()), Some((r, g, b)));
+    assert_eq!(with(vec![(5001, 10000)]), Some((r, g, b)));
+    std::fs::remove_dir_all(dir).unwrap();
+}
