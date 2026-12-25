@@ -116,7 +116,7 @@ pub fn select(
 ) -> BTreeSet<usize> {
     let dressed: BTreeSet<usize> = pages
         .iter()
-        .flat_map(|p| p.route_graphics.iter().map(|&(e, _)| e))
+        .flat_map(|p| p.given_graphics().map(|(e, _)| e))
         .collect();
     let leaders: BTreeSet<usize> = who.follows.values().copied().collect();
     npcs.iter()
@@ -247,6 +247,7 @@ mod tests {
             route_turns: vec![],
             route_poses: vec![],
             own_route: false,
+            own_graphics: Vec::new(),
             own_poses: 0,
             turns: false,
         };

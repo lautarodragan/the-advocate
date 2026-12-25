@@ -1684,6 +1684,34 @@ column_zero:
     jmp row
 .endproc
 
+; Where the lists open: the place of the last A on them, grey or not, and the
+; first of a new battle. Leaving a list with B, wherever its cursor was, does
+; not count. The items' is the party's, one for everybody, and the skills',
+; each actor's own. It is RPG_RT 2000's, asked under Wine on 2026-12-24; until
+; then both opened at the top every time. On a list that got shorter, its last
+; one, as there too.
+.pushseg
+.segment "FARBSS"
+ba_item_last:  .res 1
+ba_skill_last: .res BA_PARTY_MAX
+.popseg
+
+; A new battle's: see above.
+.pushseg
+.segment "LOOSE_battle_lists"
+.proc ba_lists_forget
+.a8
+.i16
+    stz .loword(ba_item_last)
+    ldx #(BA_PARTY_MAX - 1)
+other:
+    stz .loword(ba_skill_last), x
+    dex
+    bpl other
+    rtl
+.endproc
+.popseg
+
 ; Makes the highlighted item visible: scrolls the window just enough, a row
 ; at a time, as `ba_skill_see` does with the skills.
 .proc ba_item_see
