@@ -2290,11 +2290,7 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     // explosions and lightning, where the frames matter more than the size
     // (taro's, 2026-12-23). One that has to line up with its map is listed
     // in `[graphics] whole_battle_animations`, and takes the map's room.
-    let whole: BTreeSet<i32> = project
-        .ints_or_empty(&["graphics", "whole_battle_animations"])?
-        .into_iter()
-        .map(|n| n as i32)
-        .collect();
+    let whole = animations::listed(&project, "whole_battle_animations", &game.db.animations)?;
     // And the ones whose tiles travel as they go up. Building a row in the
     // console's turn —decompressing it, putting its tiles in their place and
     // erasing the one before— is up to two thirds of the turn, and an
@@ -2302,11 +2298,11 @@ fn attempt(options: &Options, as_faces: &BTreeSet<i32>) -> Result<Attempt> {
     // map or a flash besides, the turn takes two frames and the animation
     // lasts twice what it should. These cost two to three times the ROM,
     // so which ones is the game's to say.
-    let uncompressed: BTreeSet<i32> = project
-        .ints_or_empty(&["graphics", "uncompressed_battle_animations"])?
-        .into_iter()
-        .map(|n| n as i32)
-        .collect();
+    let uncompressed = animations::listed(
+        &project,
+        "uncompressed_battle_animations",
+        &game.db.animations,
+    )?;
     for (one, info) in animations.iter_mut() {
         let none = BTreeSet::new();
         if !whole.contains(&one.0) {
