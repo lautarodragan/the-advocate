@@ -6,8 +6,8 @@
 ; take**, and inside it:
 ;
 ; * the objects are off the main screen —`TMW`, which always masks them by
-;   what WOBJSEL says—, so it shows the map's two layers;
-; * the subscreen has the two layers and the objects, sorted as always; and
+;   what WOBJSEL says—, so it shows the map's layers;
+; * the subscreen has the same layers and the objects, sorted as always; and
 ; * the colour math, only inside it, adds both and halves.
 ;
 ; Where the hero is on top that is him at half over the map, whatever his
@@ -27,8 +27,11 @@
 ; have the masks; and on the lines of a message window, which hides him.
 ;
 ; Only the maps in `bush_window_maps`, the converter's: a bush, characters
-; past palette 3, and nothing in the screens but the map's two layers —no
-; panorama, veil nor painting—, nor translucent events of its own mixed.
+; past palette 3, and nobody else with the colour math for good —shades, or
+; translucent events of the map's—. A panorama is one more layer. And **only
+; in a vblank whose colour math got to it**, `BUSH_WIN_LIT`: whoever comes
+; first in `pic_blend` —a veil that is up, a hole, a shadow, a translucent
+; picture— keeps it, and the feet are opaque meanwhile.
 
 .ifdef bush_window_maps
 
@@ -39,6 +42,7 @@ BUSH_WIN_Y:  .res 1             ; its first line
 BUSH_WIN_X0: .res 1             ; its columns, first and last
 BUSH_WIN_X1: .res 1
 BUSH_WIN_N:  .res 1             ; the objects built before the weather's
+BUSH_WIN_LIT: .res 1            ; this vblank gave it the colour math
 ; What channel 7 reads: two entries to the first line, the rows, the line
 ; that empties it and the end. Built in the vblank, so one is enough.
 BUSH_WIN_HDMA: .res 4 * 3 + 1
@@ -61,11 +65,15 @@ FRAME_RIGHT = 27
 .i16
     ldx map_current
     lda f:bush_window_maps, x
-    beq none
+    beq no_bush
 .ifdef SCREEN_HOLES
     lda HOLE_NUM                ; the window and the channel are the hole's
-    bne none
+    bne no_bush
 .endif
+    bra asks
+no_bush:
+    rtl
+asks:
     jsl f:hero_terrain
     cmp #TERRAINS_N
     bcs none
@@ -124,6 +132,8 @@ left:
     sta f:BUSH_WIN_Y
     tya
     sta f:BUSH_WIN
+    lda #0
+    sta f:BUSH_WIN_LIT          ; whatever a vblank that went elsewhere left
 none:
     rtl
 none_16:
@@ -312,10 +322,16 @@ restore:
 .i16
     pha
     lda f:BUSH_WIN
+    beq off
+    lda f:BUSH_WIN_LIT
     bne on
+    sta f:BUSH_WIN              ; not its math: for `bush_window_wobjsel` too
+off:
     pla
     rtl
 on:
+    lda #0
+    sta f:BUSH_WIN_LIT
     phx
     lda msg_open
     beq masked
@@ -409,15 +425,33 @@ done:
     rtl
 .endproc
 
-; From `bush_blend`, with one up: the math inside window 2, of the map's two
-; layers and the backdrop with the subscreen, which has the objects too. A8.
+; From `bush_blend`, with one up: the math inside window 2, of the map's
+; layers and the backdrop with the subscreen, which has the objects too: BG1
+; and BG2, and BG3 where the panorama is there, which `pano_ppu` shows. A
+; map with a veil that is down shows the first two alone, `veil_blend`'s
+; `PLAIN_TM`. A8.
 .proc bush_window_blend
 .a8
     lda #$12                    ; CGWSEL: inside the math window, with the
     sta f:CGWSEL                ; subscreen
+    sta f:BUSH_WIN_LIT
+.ifdef veil_maps
+    lda f:VEIL_ON
+    bne two_layers
+.endif
+    lda f:PANO_ON
+    cmp #1
+    beq with_bg3
+two_layers:
     lda #$63                    ; CGADSUB: add, halved, on BG1, BG2 and the
     sta f:CGADSUB               ; backdrop
     lda #$13                    ; TS: what the map has on the main screen
+    sta f:TS
+    rtl
+with_bg3:
+    lda #$67
+    sta f:CGADSUB
+    lda #$17
     sta f:TS
     rtl
 .endproc

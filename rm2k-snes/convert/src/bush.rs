@@ -4,9 +4,9 @@
 //! its opacity. The console mixes objects by palette, all the ones in 4 to 7
 //! at once, so that only does it on a map whose characters fit in 0 to 3: see
 //! `bush_oam` in terrain_steps.s in the runtime. On any other it is done by
-//! the place on the screen, if nothing else has the colour math nor another
-//! layer is up —[`by_place`], bush_window.s—; and where that cannot be either,
-//! the map says so —[`not_drawn`]—.
+//! the place on the screen, if nothing else has the colour math —[`by_place`],
+//! bush_window.s—; and where that cannot be either, the map says so
+//! —[`not_drawn`]—.
 
 use crate::maps::MapInfo;
 use rm2k_rules::passability::ALL;
@@ -21,13 +21,11 @@ fn past_the_palettes(m: &MapInfo, bushes: &BTreeSet<i32>) -> bool {
         && in_a_bush(&m.cells, &m.block_pass, &m.block_terrain, bushes) > 0
 }
 
-/// What keeps the hero's feet from being mixed by their place on the screen,
-/// which takes the subscreen and the colour math for the map's two layers.
+/// Who has the colour math of the map for good, which the hero's feet would
+/// need to be mixed by their place on the screen.
 fn against_the_window(m: &MapInfo) -> Option<&'static str> {
-    if m.panorama.is_some() {
-        Some("its panorama is on the screen")
-    } else if m.veil.is_some() || m.shade.is_some() {
-        Some("its veil or its shades have the colour math")
+    if m.shade.is_some() {
+        Some("its shades have the colour math")
     } else if m.sprite.mixed {
         Some("its translucent events have the colour math")
     } else {
@@ -40,15 +38,22 @@ pub fn by_place(m: &MapInfo, bushes: &BTreeSet<i32>) -> bool {
     past_the_palettes(m, bushes) && against_the_window(m).is_none()
 }
 
-/// The warning of a map whose bush makes nobody transparent; `None` for any
-/// other.
+/// The warning of a map whose bush makes nobody transparent, or not while
+/// its veil is up; `None` for any other.
 pub fn not_drawn(m: &MapInfo, bushes: &BTreeSet<i32>) -> Option<String> {
-    let why = against_the_window(m)?;
+    let why = against_the_window(m);
+    let veil = m.veil.is_some().then_some("its veil has the colour math");
+    let when = if why.is_none() {
+        " while its veil is up"
+    } else {
+        ""
+    };
+    let why = why.or(veil)?;
     past_the_palettes(m, bushes).then(|| {
         format!(
-            "  map {}: WARNING, its bush tiles do not make characters transparent: its characters \
-             take {} sprite palettes, and the colour math would mix every one in 4 to 7; nor by \
-             the place on the screen, since {why}",
+            "  map {}: WARNING, its bush tiles do not make characters transparent{when}: its \
+             characters take {} sprite palettes, and the colour math would mix every one in 4 \
+             to 7; nor by the place on the screen, since {why}",
             m.id,
             m.sprite.palettes.len()
         )
