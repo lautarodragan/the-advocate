@@ -342,8 +342,13 @@ rm2k-snes-mapdata—: the game's, its commit, in `advocate build
 the tools', which `advocate` takes from the checkout its runtime comes
 from, the one `git` it runs. Without the flag the game's half is
 `unknown`. A project whose ROMs must not change on every commit —the test
-game, whose goldens would— fixes both with `[rom] fixed_build_id`, the one
-key of `[rom]` that may be missing: missing, nothing is fixed.
+game, whose goldens would— fixes both with `[rom] fixed_build_id`. It may be
+missing, and then nothing is fixed. So may `[rom] msu`, which is `"optional"`
+unless it says `"required"`, for a game whose ROM does not hold it; and `[rom]
+poses_in_msu`, which is off unless it says `true`, and then the characters'
+poses travel in that `.msu` and are read into WRAM with each map: only with the
+MSU-1 required, or the build stops. What each does, in the book's
+`internals/the-msu-file.md`.
 
 ## `justfile`
 
