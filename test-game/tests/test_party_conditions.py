@@ -109,6 +109,9 @@ def test_skill_is_refused_to_one_who_cannot_act(core):
     sess = playing(core, "party-turned-to-stone")
     sess.until("the case over", lambda: sess.switch(1401), 300)
     assert places(sess, KAEL) == [STONE]
+    # Nobody's yet: the console only writes it when a list opens, and bsnes
+    # starts the WRAM with garbage, Kael's number one time in 256.
+    sess.put_byte("sk_actor", 0)
     open_the_pause_menu(sess)
     cursor_to(sess, SKILL, "pause menu")
     press(sess, "a", TITLE_HEADROOM)

@@ -389,7 +389,9 @@ open and close in a route of their own than the console has slots for.
                         drawn with `Dusk`, a window over one colour, and
                         the outfitter's, whose shop has room for its
                         party, `labels` with two windows of
-                        its own that write actors' names, `debug` with the
+                        its own that write actors' names,
+                        `status-and-order` with RPG Maker 2003's two
+                        screens in its pause menu, `debug` with the
                         debug screen on START, from the outfitter's, and,
                         for the root's `just lint`, `lint` with the whole
                         game and the flags that change it, and
@@ -881,6 +883,12 @@ which only that game had:
                         Wren's Field Dressing carries Cut, as her knife
                         does: grey without it, in the menu and at the wasp
                         nest's battle, white with it
+    test_status_and_order.py
+                        Status and Order, on `status-and-order`: each of a
+                        party of four —one dead, one poisoned—, one alone
+                        with the longest name, left and right frame by
+                        frame, an order canceled, started over and taken,
+                        and who leads the menu, the map and a battle then
     test_two_encounters.py
                         two random battles on the arena's field, each
                         enemy starting whole

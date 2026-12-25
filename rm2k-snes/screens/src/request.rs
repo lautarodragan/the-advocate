@@ -189,6 +189,10 @@ pub struct Convert {
     pub maps: Vec<(i32, String)>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub slot_text_last: bool,
+    /// The pause menu's status and order commands, left out when it has
+    /// neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commands: Option<crate::status::Commands>,
 }
 
 impl Convert {
@@ -229,6 +233,7 @@ impl Convert {
             debug: self.debug,
             maps: self.maps.clone(),
             slot_text_last: self.slot_text_last,
+            commands: self.commands.clone().unwrap_or_default(),
         })
     }
 }

@@ -21,7 +21,8 @@
 ; option between Equipment and Save while its condition holds —see
 ; `custom_menu.s`—. So `title_sel` is a **row** of the column, and which of
 ; the commands it shows is `menu_row_cmd`'s: RM2k's five are 0 to 4, and
-; the custom ones go after.
+; the custom ones go after, past RPG Maker 2003's Status and Order in a
+; cartridge that has them: `status_screen.s` and `order_screen.s`.
 
 ; The permissions byte, in A. Only A, and the `lda`'s flags: bit 7 ends up in
 ; N.
@@ -291,6 +292,14 @@ ready:
 .a8
     lda menu_done, x
     beq ready
+.if ::STATUS_SCREEN
+    cpx #MENU_STATUS
+    beq needs_party
+.endif
+.if ::ORDER_SCREEN
+    cpx #MENU_ORDER
+    beq needs_two
+.endif
     ; Items, Skills and Equipment —commands 0 to 2— need someone in the
     ; party: with it empty RM2k grays them like the ones it does not do
     ; (`Scene_Menu`, `GetActors().empty()`). Save and End Game do not ask,
@@ -309,6 +318,14 @@ needs_party:
     beq ready                   ; empty: A = 0 and Z=1, in gray
     lda #1
     rts
+.if ::ORDER_SCREEN
+needs_two:                      ; Order, someone to change places with
+    lda party_n
+    cmp #2
+    lda #0
+    rol a
+    rts
+.endif
 .endproc
 
 ; The gold, right-aligned against the coin: it is divided by ten one byte at
@@ -532,12 +549,23 @@ no_close:
     jsl f:cm_from_menu
     jmp back_to_row
 not_custom:
+.if ::ORDER_SCREEN
+    cmp #MENU_ORDER
+    bne no_order
+    jsl f:order_screen          ; order_screen.s
+    jmp back_to_row
+no_order:
+.endif
+.if ::STATUS_SCREEN
+    cmp #MENU_STATUS
+    beq for_whom
+.endif
     cmp #MENU_EQUIPMENT
     beq for_whom
     cmp #MENU_SKILL
     bne no_equipment
 for_whom:
-    ; Skills and Equipment: whom, on this same menu, and their screen —see
+    ; Skills, Equipment and Status: whom, on this same menu, and their screen —see
     ; `menu_whose_screen`—. B while choosing returns to the commands as
     ; they are; the screen returns to the menu with the cursor on the
     ; command, like `Scene_Menu`, except a switch skill, which closes it.

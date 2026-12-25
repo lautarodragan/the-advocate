@@ -493,6 +493,19 @@ nothing:
     rts
 .endproc
 
+.if ::STATUS_SCREEN
+; The name of what actor `eq_actor` has in slot A, at `pick_table`: the
+; status screen's, in another bank.
+.proc eq_name_in
+.a8
+.i16
+    jsr eq_read
+    lda #EQ_SLOT_WIDTH
+    jsr eq_name
+    rtl
+.endproc
+.endif
+
 ; The description of item `eq_id`, on the top two lines.
 .proc eq_desc
 .a8
