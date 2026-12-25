@@ -277,6 +277,26 @@ def test_the_greeting_with_the_gold_window(core):
     golden("inn-greeting", sess.image(), core)
 
 
+def test_what_is_beside_a_frame_does_not_go_over_the_gold(core):
+    """What is beside a message's frame is composed in the gold window's rows,
+    `BESIDE_ROWS`, by the main loop, after the box that opens over the inn
+    composed its own on the same tick. Poked, and not played: it takes a
+    camera that stopped under a framed box, or another face, on the last frame
+    of the one before. Red before: cells of the window in the gold's number."""
+    sess = at_the_inn(core)
+    run = sess.console.run
+
+    def due(frames=1, **more):
+        for _ in range(frames):
+            if not sess.byte("GOLD_UP"):
+                sess.put_byte("BESIDE_STEP", 3)
+            run(1, **more)
+
+    sess.console.run = due
+    the_greeting(sess)
+    golden("inn-greeting", sess.image(), core)
+
+
 def test_after_a_battle_the_gold_window_is_whole(core):
     """The same greeting after the pest's battle, whose Wasp left 2 G: the
     gold window's rows are composed again, not the battle's scene."""

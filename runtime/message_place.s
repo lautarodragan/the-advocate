@@ -133,7 +133,8 @@ store:
 ; converter found: `text_over.rs` in Wally; the build's log says each box.
 ;
 ; **Not on a black screen**, where the black under the letters is the map's
-; too: the tint as it is now, and not where a fade is taking it. **Nor a
+; too: the tint as it is now, and not where a fade is taking it, or a black
+; picture over the screen at transparency 0, screen_dim.s. **Nor a
 ; choice or a number**, with its question or alone: the window carries the
 ; panorama beside their letters and no more. **Nor over a big picture**, which
 ; is there instead of the map and has the window's tilemap elsewhere: the
@@ -157,6 +158,10 @@ store:
     ora tint_g
     ora tint_b
     beq done
+.ifdef SCREEN_DIMS
+    lda f:DIM_BLACK             ; a black picture's, which is not in the tint
+    bne done
+.endif
     rep #$20
 .a16
     lda map_current

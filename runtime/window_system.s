@@ -536,8 +536,10 @@ none:
 ; From `msg_face_begin`, with the face's side in A —0 none, 1 left, 2
 ; right—: `MSG_FACE_DRAW`, and `MSG_FACE_SIDE`, where the text makes room. A
 ; blank face —all of it transparent, or its FaceSet nowhere— makes room and
-; draws nothing: no tiles, no palette, and no background forced, which
-; `msg_face_begin` has just done. A8; keeps X and Y.
+; draws nothing: no tiles, no palette, and no background forced, as
+; `msg_face_begin` says a face does. **What `msg_place` left stays**, which
+; may be a background `MessageOptions` did not ask for: `bare_boxed`. A8;
+; keeps X and Y.
 .proc face_decide
 .a8
 .i16
@@ -555,14 +557,13 @@ none:
     lda f:message_face_blank, x
     plx
     cmp #0                      ; the flags were `plx`'s
-    beq done
+    beq draws
     lda #0
     sta f:MSG_FACE_DRAW
+    rtl
+draws:
     lda f:MSG_PLACE
-    bmi done                    ; a frame's: it never was bare
-    lda f:FAR_LENGTH + FAR_MSG_OPTIONS
-    and #MSG_BARE
-    ora f:MSG_PLACE
+    and #<~MSG_BARE
     sta f:MSG_PLACE
 done:
     rtl

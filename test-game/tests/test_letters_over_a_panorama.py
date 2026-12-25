@@ -15,7 +15,9 @@ where they cannot, a box with its background and a line in the build's log.
   stays apart from the map. The ferryman speaks over the grass, with
   the sky beside his words; again, while the sky is swapped; high up, where
   the sky would be behind them, and that is a box; and there again with the
-  screen black, where the black under the letters is what RM2k shows.
+  screen black, where the black under the letters is what RM2k shows: by a
+  tint, and by a black picture at transparency 0. And with a blank face set,
+  in its box as without one.
 * **The easel**, map 825: a painting as big as the map too, but a page swaps
   it for another, so it stays apart, and its critic speaks in a box.
 
@@ -148,6 +150,13 @@ def over_the_sky_and_in_the_dark(core, sess, goldens=False):
     assert ink and max(y for x, y in ink) < CELL + 16
     if goldens:
         golden("pier-dark", dark, core)
+    sess.press("a")
+    # The same black, of a picture at transparency 0: the tint is neutral.
+    sess.until("the dark of a picture", lambda: sess.byte("DIM_BLACK"), 300)
+    black = shown(sess)
+    assert bare(sess), "a box under a black picture"
+    assert all(black.getpixel((x, y)) == BLACK for y in range(9 * CELL, black.height)
+               for x in range(black.width)), "the picture is not black"
 
 
 def test_the_words_over_the_sky_are_in_a_box(core):
@@ -173,6 +182,13 @@ def test_with_colours_the_whole_line_counts(core):
     sess.until("the box up in the sky",
                lambda: sess.byte("MSG_PLACE") & 3 == 0, 300)
     over_the_sky_and_in_the_dark(core, sess)
+    sess.press("a")
+    # And a face with nothing drawn, which leaves room and changes nothing
+    # else: the words are over the sky, in their box.
+    sess.until("the light", lambda: not sess.byte("DIM_BLACK"), 300)
+    shown(sess)
+    assert sess.byte("MSG_FACE_SIDE") and not sess.byte("MSG_FACE_DRAW")
+    assert not bare(sess), "a blank face took the box off"
 
 
 def test_a_painting_a_page_swaps_stays_apart(core):

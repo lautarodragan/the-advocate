@@ -33,8 +33,9 @@
 ; of two buffers while the HDMA reads the other, and the vblank swaps them:
 ; the shadow's place, the camera, the window. A frame where nothing moved
 ; costs the search for the slot. They are in `GOLD_BUF`, the inn's gold
-; window's rows, which no map with a shadow has —the converter refuses
-; both on one map—: a tenant of `GRID_TOP` lives less than a map and a
+; window's rows and those of what is beside a message's frame,
+; message_beside.s, and no map with a shadow has either —the converter
+; refuses them on one map—: a tenant of `GRID_TOP` lives less than a map and a
 ; battle overwrites it, so coming back from one builds it again.
 ;
 ; **The transparency is a cut**, as the objects': from `PIC_HIDDEN` up it

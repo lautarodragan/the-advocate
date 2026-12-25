@@ -102,7 +102,7 @@ pub fn switched(
 /// these call— and the ones nobody has to call. A common event of the game
 /// no map of the cartridge calls gives it none: a window is some 17 KB, and
 /// a cartridge with one of a game's maps carried every frame of the game.
-fn frames_up(game: &Game, maps: &[&GameMap], tests: &[Command]) -> BTreeSet<String> {
+pub fn frames_up(game: &Game, maps: &[&GameMap], tests: &[Command]) -> BTreeSet<String> {
     let mut up = BTreeSet::new();
     let mut calls: Vec<i32> = game.db.parallel_commons.iter().copied().collect();
     calls.extend(game.db.autostart_commons.keys());

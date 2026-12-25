@@ -39,6 +39,7 @@ NOT_HERE = {
     ("tint.s", ".ifdef sand_table"): SAND,
     ("tint_nothing.s", ".ifdef sand_table"): SAND,
     ("enter_map.s", ".ifdef SHADOW_PICTURES"): SHADOW,
+    ("load_graphics.s", ".ifdef SHADOW_PICTURES"): SHADOW,
     ("picture.s", ".ifdef SHADOW_PICTURES"): SHADOW,
     ("picture_far.s", ".ifdef SHADOW_PICTURES"): SHADOW,
     ("shadow.s", ".ifdef SHADOW_PICTURES"): SHADOW,

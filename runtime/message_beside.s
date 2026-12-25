@@ -125,7 +125,9 @@ BESIDE_FACE:  .res 6 * 6 * 2    ; what is under the face, for when it goes
 BESIDE_BYTES_ROW = TEXT_WINDOW_COLS * 2
 BESIDE_PLANE = TEXT_WINDOW_ROWS * BESIDE_BYTES_ROW
 ; The window's ten rows as they go up. **The gold window's buffer**, which a
-; box over an inn fills when it opens: such a box carries nothing.
+; box over an inn fills when it opens: such a box carries nothing, and
+; `gold_begin` ends the steps of the one before. And a shadow's, shadow.s,
+; which the converter keeps off a map with a frame.
 BESIDE_ROWS = GOLD_BUF
 .assert BESIDE_PLANE <= GOLD_ROW_BYTES * 2, error, "the window's plane does not fit in the gold window's buffer"
 ; Five rows a vblank, and the lines a reading of them and the writing take

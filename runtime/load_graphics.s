@@ -489,6 +489,10 @@ write:
 ; The last line a pose may start on: the heaviest measured, 7 lines, before
 ; `VBLANK_WRITES_END`, after which `flush_video` still has its lines.
 POSE_LATEST = VBLANK_WRITES_END - 7
+; Whether something in this cartridge draws by HDMA on channel 7.
+.if .defined(SCREEN_HOLES) || .defined(bush_window_maps) || .defined(SHADOW_PICTURES)
+CH7_HDMA = 1
+.endif
 
 .proc vram_drain
 .a8
@@ -507,6 +511,39 @@ has:
     phb
     phk
     plb                         ; the data bank at this code's
+.ifdef CH7_HDMA
+    ; What channel 7 draws by HDMA, if it does: the zeros below take the
+    ; channel, and the one that points it back later in this vblank
+    ; —`flush_video`'s end— does not get there if the vblank runs past.
+    ; HDMAEN still has it on then, and the frame read `pose_zero` as its
+    ; table: a light in the dark went out for a frame, and the hero's feet
+    ; in a bush were whole. **Asked and not always kept**: the vblank is
+    ; counted in cycles, and most maps have none of the three.
+    lda #0
+.ifdef SCREEN_HOLES
+    ora a:HOLE_LIT
+.endif
+.ifdef bush_window_maps
+    ora a:BUSH_WIN
+.endif
+.ifdef SHADOW_PICTURES
+    ora f:SHADOW_ON
+.endif
+    beq nothing_drawn
+    rep #$20
+.a16
+    lda DMAP7                   ; and BBAD7
+    pha
+    lda A1T7L
+    pha
+    sep #$20
+.a8
+    lda A1B7
+    pha
+    lda #1
+nothing_drawn:
+    pha                         ; whether there are five bytes under it
+.endif
     lda #$80
     sta VMAIN                   ; increment one word after the high byte
     lda #$01
@@ -643,6 +680,21 @@ move:
     dec temp + 2
     bne move
 ready:
+.ifdef CH7_HDMA
+    pla
+    beq as_it_is                ; goombario: pull-branch: whether it was kept, pushed for this
+    pla
+    sta A1B7
+    rep #$20
+.a16
+    pla
+    sta A1T7L
+    pla
+    sta DMAP7
+    sep #$20
+.a8
+as_it_is:
+.endif
     plb
     rtl
 .endproc

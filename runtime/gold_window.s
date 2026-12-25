@@ -444,6 +444,12 @@ plane_offset:
     lda f:GOLD_OBJ + 1
     and #GOLD_ROOM_BIT
     beq done
+.if ::MESSAGE_FRAMES > 0
+    ; What is beside a frame is composed in the same rows: whatever it had
+    ; there is not to be finished, on this tick, nor sent. message_beside.s.
+    lda #0
+    sta f:BESIDE_STEP
+.endif
     jsr gold_compose
     lda #GOLD_ROWS
     sta f:GOLD_UP

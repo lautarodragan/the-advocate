@@ -66,7 +66,7 @@ added = [110, 131, 132, 133, 146, 147, 149, 150, 160, 161, 162, 163, 170, 190, 1
 start_map = 1
 maps = "game"
 cases = "all"
-excluded_cases = ["terrace", "grove", "face-sides", "storm", "carousel", "easel", "pier", "nobody-dressed", "status-one", "status-four"]
+excluded_cases = ["terrace", "grove", "face-sides", "storm", "carousel", "easel", "pier", "nobody-dressed", "status-one", "status-four", "thicket", "cellar"]
 
 # The terrace, map 9, and the grove, map 43, with `--vblank-probe`: the ROM
 # leaves in RAM on which vblank line each of the message window's lines
@@ -103,6 +103,18 @@ start_map = 4
 maps = [4, 76]
 flags = ["--no-title", "--vblank-probe"]
 cases = ["storm"]
+
+# The thicket, map 40, and the cellar, map 830, whose bush and whose light are
+# channel 7's, with `--vblank-probe` too, for a vblank that ends past its end
+# with a pose uploaded: `tests/test_channel_7_kept.py`. Not on `test-vblank`:
+# what the two add to every vblank moves the lines its tests measure, and
+# the easel's copy ended a line past its margin. The clearing, map 4, is
+# where it boots.
+[cartridges.test-channel-7]
+start_map = 4
+maps = [4, 40, 830]
+flags = ["--no-title", "--vblank-probe"]
+cases = ["thicket", "cellar"]
 
 # A port that turns L and R's speed off, `--no-speed-keys`: the hero always
 # walks at the game's speed, as in RM2k. It is a port's choice and not a

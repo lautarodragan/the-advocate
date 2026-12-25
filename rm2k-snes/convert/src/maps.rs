@@ -1032,17 +1032,17 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
             .map(|(_, _, code)| crate::bytecode::opens_gold_window(&code.0))
             .collect::<Result<Vec<bool>>>()?
             .contains(&true);
-        // A shadow's table takes the gold window's rows in RAM, `GOLD_BUF`:
-        // see shadow.s in the runtime.
-        if gold_window
-            && pictures
-                .as_ref()
-                .is_some_and(|p| p.images.iter().any(|i| i.shadow.is_some()))
-        {
-            return Err(Stop::new(format!(
-                "map {map_id}: a shadow and the inn's gold window take the same RAM, and a map \
-                 does not get both: leave its picture out of `[graphics] shadow_pictures`"
-            )));
+        // A shadow's table takes the gold window's rows in RAM, `GOLD_BUF`,
+        // and so does what is beside a message's frame: see shadow.s in the
+        // runtime.
+        let shadow = pictures
+            .as_ref()
+            .is_some_and(|p| p.images.iter().any(|i| i.shadow.is_some()));
+        if shadow {
+            let framed = !crate::systems::frames_up(game, &[&map], &case_commands).is_empty();
+            if let Some(why) = against_a_shadow(map_id, gold_window, framed) {
+                return Err(Stop::new(why));
+            }
         }
         let request = wally::request::Asked {
             map: map_id,
@@ -1292,6 +1292,26 @@ fn prepare(c: &Cartridge, map_id: i32) -> Result<Pending> {
         })
     })();
     Ok(Pending { animations, rest })
+}
+
+/// Why a map with a shadow is refused: the runtime keeps the shadow's lines
+/// in the rows it composes these two in, `GOLD_BUF`, and no game has asked for
+/// both on one map, which is what other rows would be spent on.
+fn against_a_shadow(map_id: i32, gold_window: bool, framed: bool) -> Option<String> {
+    let (what, or) = if gold_window {
+        ("the inn's gold window", "")
+    } else if framed {
+        (
+            "what is beside a message's frame",
+            ", or the frame's in `[graphics] not_message_frames`",
+        )
+    } else {
+        return None;
+    };
+    Some(format!(
+        "map {map_id}: a shadow and {what} take the same RAM, and a map does not get both: \
+         leave its picture out of `[graphics] shadow_pictures`{or}"
+    ))
 }
 
 /// A route graphic as Wally's request carries it.
@@ -2792,6 +2812,21 @@ pub fn write_adeleine(dir: &Path, maps: &[MapInfo]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each of the two that take a shadow's rows is told by its name, and a
+    /// shadow alone is fine.
+    #[test]
+    fn a_shadow_shares_its_map_with_neither_the_inn_s_gold_nor_a_frame() {
+        assert_eq!(against_a_shadow(311, false, false), None);
+        let gold = against_a_shadow(311, true, false).unwrap();
+        assert!(
+            gold.contains("map 311") && gold.contains("gold window"),
+            "{gold}"
+        );
+        let framed = against_a_shadow(311, false, true).unwrap();
+        assert!(framed.contains("a message's frame"), "{framed}");
+        assert!(framed.contains("not_message_frames"), "{framed}");
+    }
 
     /// Two maps that stop are both named, the first in the stop's first
     /// line; one alone says only itself, and none hands back the answers.
