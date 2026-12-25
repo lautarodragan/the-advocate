@@ -461,6 +461,14 @@ in_rom:
     rts
 .endproc
 
+; The same for who is not in this bank.
+.proc msu_dma0_far
+.a8
+.i16
+    jsr msu_dma0
+    rtl
+.endproc
+
 ; `LZ2_BODY` reading the stream from `MSU_DATA`. Same frame, same exit; X is
 ; free inside, and it leaves with X at $FFFF.
 .macro LZ2_BODY_MSU exit, polls

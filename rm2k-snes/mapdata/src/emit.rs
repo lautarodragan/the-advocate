@@ -1015,7 +1015,7 @@ fn window_section(
     // The pairs its letters are written with, for `message_tick`.
     out.block("message_pairs", &r.message_pairs.table);
     out.constant("MESSAGE_PAIR_FIRST", r.message_pairs.first);
-    message_faces(out, &r.faces)?;
+    message_faces(out, &r.faces, r.rom.msu != MsuData::Optional)?;
     Ok(())
 }
 
@@ -1028,7 +1028,11 @@ pub const MESSAGE_FACE_BYTES: usize = 36 * 32 + 15 * 2;
 /// in one bank, and all the faces together can be more than one—, and the
 /// table of long pointers `OP_FACE` indexes, `message_face_ptr`. `faces.rs`
 /// in `rm2k-snes-screens` says what each one holds.
-fn message_faces(out: &mut Inc, faces: &[MessageFace]) -> Result<()> {
+///
+/// In a cartridge that needs the MSU-1 —`msu`— one may travel in the `.msu`:
+/// a box that changes face reads it into WRAM, `face_from_msu`. Not one a
+/// battle may show, which is uploaded from the ROM a piece a vblank.
+fn message_faces(out: &mut Inc, faces: &[MessageFace], msu: bool) -> Result<()> {
     out.line("; The faces of the message window: `MESSAGE_FACES` of `MESSAGE_FACE_BYTES`");
     out.line("; each, and a long pointer to each one. See the runtime's message_face.s.");
     out.constant("MESSAGE_FACES", faces.len());
@@ -1043,7 +1047,7 @@ fn message_faces(out: &mut Inc, faces: &[MessageFace]) -> Result<()> {
         }
         let mut data = face.tiles.clone();
         data.extend(words_le(face.palette.iter().map(|&w| w as u32)));
-        out.block(format!("message_face_{k}"), &data);
+        out.msu_block(format!("message_face_{k}"), &data, msu && !face.in_battle);
     }
     // The pointers, by hand: a word and a bank each, like `window_systems`.
     out.declare("message_face_ptr", (faces.len() * 3).max(1));
@@ -6569,6 +6573,35 @@ mod menu_order_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A face travels in the `.msu` only in a cartridge that needs it, and
+    /// not if a battle may show it.
+    #[test]
+    fn only_a_face_no_battle_shows_may_travel_in_the_msu() {
+        let face = |in_battle| MessageFace {
+            tiles: vec![0; 36 * 32],
+            palette: vec![0; 15],
+            blank: false,
+            in_battle,
+        };
+        let marked = |msu| {
+            let mut out = Inc::new(String::new());
+            message_faces(&mut out, &[face(false), face(true)], msu).unwrap();
+            let text = out.into_text();
+            let lines: Vec<&str> = text.lines().collect();
+            (0..2)
+                .map(|k| {
+                    let at = lines
+                        .iter()
+                        .position(|l| *l == format!("message_face_{k}:"))
+                        .unwrap();
+                    lines[at - 2] == ".msu"
+                })
+                .collect::<Vec<bool>>()
+        };
+        assert_eq!(marked(true), [true, false]);
+        assert_eq!(marked(false), [false, false]);
+    }
 
     /// A common picture's entry goes after the maps' in `picture_data`, as
     /// theirs, but with the base tile at 0, its palette counted from its

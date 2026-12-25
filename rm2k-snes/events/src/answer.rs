@@ -80,6 +80,10 @@ pub struct Indices {
     /// The faces the message window shows, `(FaceSet, index, mirrored)`, in
     /// the order `OP_FACE` counts them.
     pub faces: Vec<(String, i64, bool)>,
+    /// And which of them, by place, a battle may show: see
+    /// `indices::battle_faces`.
+    #[serde(default)]
+    pub battle_faces: Vec<usize>,
     /// The faces `ChangeActorFace` gives, `(actor, FaceSet, index)`, in the
     /// order `OP_ACTOR_FACE` counts them.
     #[serde(default)]

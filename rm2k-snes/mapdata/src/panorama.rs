@@ -294,7 +294,7 @@ pub fn panorama_table(out: &mut Inc, maps: &[Map], msu: bool) -> Result<()> {
             let base = if pieces.in_bg2() {
                 layout.above.base
             } else {
-                pieces.tiles[0].base
+                pieces.bg3_base()
             };
             let mut cells = Vec::new();
             for row in &pic.tilemap {
@@ -403,7 +403,7 @@ pub fn panorama_table(out: &mut Inc, maps: &[Map], msu: bool) -> Result<()> {
                 ),
                 None => (
                     (pieces.map >> 8) as u8 | vram::MAP_LAYOUT as u8,
-                    (pieces.tiles[0].base / 0x1000) as u8,
+                    (pieces.bg3_base() / 0x1000) as u8,
                 ),
             };
             let _ = writeln!(r, "    .byte ${bg3sc:02X}, ${bg34nba:02X}");
