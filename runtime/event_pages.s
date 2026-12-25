@@ -1641,6 +1641,7 @@ not_animated:
     and #$0E                    ; to bits 1 to 3, where vhoopppN has it
     sta temp + 1
     ldy npc_row
+    jsl f:old_look_note         ; the colours it had, while the pose waits
     lda npc_buf + 7, y
     and #$F1
     ora temp + 1

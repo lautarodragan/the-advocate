@@ -767,12 +767,13 @@ with_graphic:
     xba
 .endif
     sta npc_buf + 9, y          ; which character its poses come from
-    lda npc_buf + 7, y
-    and #$F1                    ; the palette lives in bits 1 to 3 of vhoopppN
-    sta temp
     lda gfx_pal
     asl a
-    and #$0E
+    and #$0E                    ; the palette lives in bits 1 to 3 of vhoopppN
+    jsl f:old_look_note         ; the colours it had, while the pose waits
+    sta temp
+    lda npc_buf + 7, y
+    and #$F1
     ora temp
     sta npc_buf + 7, y
     lda #$FF

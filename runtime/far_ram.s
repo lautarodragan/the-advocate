@@ -1235,6 +1235,7 @@ CACHE_T_AGE  = CACHE_N + $05
 CACHE_T_EV   = CACHE_N + $06
 CACHE_T_POSE = CACHE_N + $07
 CACHE_T_ROW  = CACHE_N + $08             ; word
+; $0A to $0D are `OLD_LOOKS_N` and its neighbours, below.
 CACHE_KEY    = CACHE_N + $10             ; CACHE_MAX bytes
 CACHE_AGE    = CACHE_N + $30             ; CACHE_MAX bytes
 CACHE_DIST   = CACHE_N + $50             ; CACHE_MAX bytes
@@ -1252,6 +1253,27 @@ CACHE_MAX    = 32
 .assert CACHE_AGE + CACHE_MAX <= CACHE_DIST, error, "the cache's ages overflow"
 .assert CACHE_DIST + CACHE_MAX <= CACHE_WANT_EV, error, "the cache's distances overflow"
 .assert CACHE_HERO_Y + 2 <= CACHE_EV, error, "who waits overflows into the cache's events"
+
+; **And in a map without a cache, the looks some rows had**: see old_looks.s.
+; They take the cache's keys and ages, which nobody reads there, because
+; far RAM has no room for its own: Vampires Dawn has some sixty bytes left. In
+; a map with a cache only the counts are theirs, and stay at zero.
+;
+; The rows whose pose may not be up yet, and how many: their event, $FF in a
+; free one, and the palette they are seen with, in bits 1 to 3 as the
+; attributes have it, or $FF if they are not seen.
+OLD_LOOKS_MAX = 8
+OLD_LOOKS_N   = CACHE_N + $0A
+OLD_LOOKS     = CACHE_KEY                ; two bytes each
+; What `old_looks_back` would write for the tick's objects, and how many bytes
+; of it there are. Four each: the pose's place in the queue, or $FF if the queue
+; refused it; OAM's word address, and the word.
+OLD_BACK_N    = CACHE_N + $0B
+OLD_BACK      = CACHE_AGE
+OLD_T_PLACE   = CACHE_N + $0C
+OLD_T_PALETTE = CACHE_N + $0D
+.assert OLD_LOOKS + OLD_LOOKS_MAX * 2 <= OLD_BACK, error, "the old looks overflow"
+.assert OLD_BACK + OLD_LOOKS_MAX * 4 <= CACHE_DIST, error, "what the old looks write overflows"
 
 ; --- `InputNumber`: the digits' line ------------------------------------------
 ;

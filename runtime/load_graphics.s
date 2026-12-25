@@ -186,6 +186,7 @@ mask:
 no_tiles:
     jsl f:share_load + FAST     ; and nobody knows what the shared slots hold
     jsl f:cache_load + FAST     ; nor what the cache's do
+    jsl f:old_looks_forget
 .ifdef tiled_rows
     jsl f:tiled_load            ; and where its looks are: see tiled_rows.s
 .endif
@@ -679,6 +680,9 @@ move:
     iny
     dec temp + 2
     bne move
+    lda f:OLD_BACK_N            ; and whose pose stayed keeps its old look:
+    beq ready                   ; see old_looks.s
+    jsr old_looks_back
 ready:
 .ifdef CH7_HDMA
     pla
