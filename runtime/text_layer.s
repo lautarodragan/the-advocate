@@ -415,7 +415,7 @@ records:
     lda #257
     sta TL_CLIP
     lda #SLOT_MAP
-    sta TL_MAP_VRAM
+    sta TL_MAP_VRAM             ; and so no face of the `.msu` is held: `FACE_HELD`
     stz TL_FBASE                ; one pool, the whole of `TL_FREE`
     lda #(TL_PAIRS - 1)
     sta TL_FTOP
@@ -436,11 +436,6 @@ records:
     sta tl_on                   ; `wait_vblank` typesets from now on
 .ifdef SHOW_WINDOW_SLOTS
     jsl f:sw_layer_taken        ; `TL_MAP` is the windows' `SW_MAP` too
-.endif
-.ifdef MSU_REQUIRED             ; `FACES_IN_MSU`, which is defined after this file
-.if ::MESSAGE_FACES > 0
-    jsl f:face_not_held         ; and `TL_PAIR` the face's read from the `.msu`
-.endif
 .endif
     plb
     rtl

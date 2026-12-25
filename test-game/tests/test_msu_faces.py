@@ -34,7 +34,6 @@ from play import (
     tap,
 )
 
-NONE = 0xFFFF
 MSU = "test-msu"
 ROM = "test-msu-rom"
 CASE = "faces-in-the-msu"
@@ -88,6 +87,8 @@ def test_a_screen_lets_go_of_the_face(core):
     test_faces.shown(sess)
     first = retro.fifteen_bits(sess.image())
     face = sess.word("FACE_HELD")
+    assert not sess.byte("tl_on"), (
+        "what a screen left to typeset would go on over the face")
     close_the_boxes(sess)
     # The case ends with the face it started with, so the next box of all
     # with a face would read nothing.
@@ -95,7 +96,7 @@ def test_a_screen_lets_go_of_the_face(core):
     open_the_pause_menu(sess)
     sess.choose("a")                    # the items, a screen of text
     sess.console.run(60)
-    assert sess.word("FACE_HELD") == NONE, (
+    assert sess.word("FACE_HELD") >= sess.symbol("MESSAGE_FACES"), (
         "the items wrote over the face and it is still held")
     for _ in range(INSIST):
         tap(sess, "b")

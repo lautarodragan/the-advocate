@@ -197,7 +197,8 @@ FACE_PLANE_STEP = TEXT_WINDOW_ROWS * 32 - 6 * 32
     sta f:MSG_FACE
     sta f:MSG_FACE + 1
 .ifdef FACES_IN_MSU
-    jsl f:face_not_held         ; nor one read from the `.msu`
+    sta f:FACE_HELD             ; nor one read from the `.msu`
+    sta f:FACE_HELD + 1
 .endif
     lda #0
     sta f:MSG_FACE_RIGHT
@@ -388,18 +389,18 @@ done:
 ;
 ; **It is kept in the text layer's RAM**, over what each cell's pair is: only a
 ; screen uses it, past `SW_HOLD`, what the `ShowWindow` windows keep there, and
-; a box is only composed on the map. A screen that opens clears it, so
-; `tl_reset` says none is held. A `.res` of its own did not fit in Vampires
-; Dawn's far RAM (2026-12-24).
+; a box is only composed on the map. A `.res` of its own did not fit in Vampires
+; Dawn's far RAM (2026-12-24). Which face it is goes there too, in the word
+; every screen writes as it opens, `tl_reset`: where its tilemap goes, which is
+; no face's place. **What a screen left to typeset stops** when a face is read,
+; as when the `ShowWindow` windows take the layer: `wait_vblank` goes on with it
+; on the map, and would write its pairs over the face.
 .ifdef FACES_IN_MSU
 FACE_HOLD = $7E0000 | TL_PAIR
 .assert MESSAGE_FACE_BYTES <= TL_ROWS * TL_COLS * 2, error, "a face does not fit in the text layer's pairs"
 .assert TL_PAIR >= TL_CUR + TEXT_BUF_BYTES, error, "the face held is over the windows' held line"
-.pushseg
-.segment "FARBSS"
-FACE_HELD: .res 2               ; which face is in `FACE_HOLD`, $FFFF none
-.popseg
-
+FACE_HELD = $7E0000 | TL_MAP_VRAM ; which face is in `FACE_HOLD`; past the last, none
+.assert MESSAGE_FACES <= SLOT_MAP && MESSAGE_FACES <= TL_HI_MAP, error, "the place of a screen's tilemap would be a face's"
 .pushseg
 .segment "LOOSE_message_face_msu"
 ; `temp`, the pointer of `MSG_FACE` in the `.msu`, turned into where the face
@@ -423,6 +424,7 @@ FACE_HELD: .res 2               ; which face is in `FACE_HOLD`, $FFFF none
     sep #$20
 .a8
     lda #0
+    sta f:tl_on                 ; what a screen left to typeset
     sta f:WMADDH                ; $7E
     sta f:DMAP0                 ; one register, one byte at a time
     lda temp + 2
@@ -441,16 +443,6 @@ held:
 .a8
     lda #^FACE_HOLD
     sta temp + 2
-    rtl
-.endproc
-
-; From `tl_reset`: a screen takes the text layer's RAM. A8; keeps X and Y.
-.proc face_not_held
-.a8
-.i16
-    lda #$FF
-    sta f:FACE_HELD
-    sta f:FACE_HELD + 1
     rtl
 .endproc
 .popseg
