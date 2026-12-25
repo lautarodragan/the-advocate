@@ -337,12 +337,16 @@ on:
     lda msg_open
     beq masked
     ; Only while channel 3 is on WOBJSEL with one of the three stretches'
-    ; masks: a window over a painting has it elsewhere, and a frame's or a
-    ; ShowWindow's is their own.
+    ; masks, or a frame's: a window over a painting has it elsewhere, and a
+    ; ShowWindow's is its own.
     lda f:BBAD3
     cmp #<WOBJSEL
     bne masked
     lda f:A1B3
+.if ::MESSAGE_FRAMES > 0
+    cmp #^FRAME_MASK
+    beq a_frame
+.endif
     cmp #^mask_top
     bne masked
     rep #$20
@@ -357,6 +361,35 @@ on:
 not_these:
     sep #$20
 .a8
+.if ::MESSAGE_FRAMES > 0
+    bra masked
+a_frame:
+    ; A frame's mask is its own, in RAM: its map's lines get the bits, once.
+    ; Not where channel 6 gives the same one to BG1, whose window 2 they
+    ; would be: there the feet are opaque while the frame is up.
+    rep #$20
+.a16
+    lda f:A1T3L
+    cmp #.loword(FRAME_MASK)
+    sep #$20
+.a8
+    bne masked                  ; a shadow's or a ShowWindow's, in that bank
+    lda f:PANO_HDMA
+    bne masked
+    ldx #0
+each:
+    lda f:FRAME_MASK, x
+    beq masked
+    inx
+    lda f:FRAME_MASK, x
+    cmp #MASK_MAP
+    bne kept
+    lda #MASK_MAP | BUSH_WIN_MASK
+    sta f:FRAME_MASK, x
+kept:
+    inx
+    bra each
+.endif
 masked:
     ; The table: the lines above it, in entries of at most 127.
     ldx #0

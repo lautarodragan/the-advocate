@@ -12,7 +12,7 @@ window 2 —`runtime/bush_window.s`—:
 
 * on his own, half of him over the ground, on the ten rows and on no other,
   and the folk whole;
-* under a message window, the same;
+* under a message window, the same, in a frame of its own too;
 * beside someone, the columns the other's frame takes are left out, and
   above someone, whose head covers his feet, all of them: whoever else is
   there is never mixed.
@@ -21,7 +21,7 @@ Until 2026-12-24 the feet were opaque there, and this guarded that.
 
 Row 7 is grass from x 13 to the east and thicket from x 12 to the west; the
 guide's "Thicket" leaves the hero on the grass, facing it. Folk 4 and 5
-stand on (10, 3) and (12, 3), and the fifth talks.
+stand on (10, 3) and (12, 3), and both talk.
 """
 
 from rm2k_snes_harness import core_name, golden
@@ -155,6 +155,28 @@ def test_the_feet_stay_so_under_a_message(core):
     sess.until_control()
     sess.run(4)
     assert window(sess) == there
+
+
+def test_the_feet_stay_so_under_a_message_in_a_frame(core):
+    """The fourth talks in the puppet theatre's frame, `Proscenium`, whose
+    mask of the objects is its own: see `test_message_frames.py`."""
+    sess = at_the_thicket(core)
+    step(sess, "left", 3)
+    step(sess, "up", 3)
+    sess.run(20)
+    before, there = pixels(sess), window(sess)
+    assert there and there[3] == ROWS, there
+    sess.press("a")
+    sess.until("the box", sess.box_up, 300)
+    sess.run(60)
+    assert sess.byte("MSG_PLACE") & 0x80, "the box is not in a frame"
+    assert window(sess) == there
+    seen = pixels(sess)
+    x0, x1, y0, rows = there
+    for y in range(y0 - 22, y0 + rows):
+        for x in range(x0, x1 + 1):
+            assert seen(x, y) == before(x, y), (x, y)
+    compare("bush-by-its-place-with-a-frame", sess, core)
 
 
 def test_nobody_else_is_mixed(core):
