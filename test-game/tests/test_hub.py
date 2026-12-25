@@ -55,20 +55,22 @@ def test_the_harness_cases_are_only_the_boot_and_the_probe():
     on, which no map of the probe cartridge carries; and `storm`, the
     `test-storm` cartridge's teleport to the guide's cell, facing too;
     `carousel`, `easel` and `pier`, the probe cartridge's teleports to the guide's
-    cells; and
+    cells, and `thicket` and `cellar`, the `test-channel-7` cartridge's; and
     `nobody-dressed`, the tester's `graphic-hero-own` for the cartridge of
     that name, which `release` cannot be: led by Nobody; and `status-one`
     and `status-four`, the parties of the cartridge whose menu has Status and
     Order, which carries neither the meadow nor its tester."""
     cases = sorted(os.listdir(os.path.join(GAME, "cases")))
-    assert cases == ["carousel.json", "easel.json", "face-sides.json",
+    assert cases == ["carousel.json", "cellar.json", "easel.json",
+                     "face-sides.json",
                      "grove.json",
                      "nobody-dressed.json", "pier.json",
                      "status-four.json", "status-one.json", "storm.json",
-                     "terrace.json"]
+                     "terrace.json", "thicket.json"]
     for name, label in [("terrace", "Terrace"), ("grove", "Grove"),
                         ("storm", "Storm"), ("carousel", "Carousel"),
-                        ("easel", "Easel"), ("pier", "Pier")]:
+                        ("easel", "Easel"), ("pier", "Pier"),
+                        ("thicket", "Thicket"), ("cellar", "Cellar")]:
         with open(os.path.join(GAME, "cases", name + ".json")) as file:
             teleport = json.load(file)["event_commands"]
         to = next(m for m in hub.load()["guide"]["map"] if m["label"] == label)

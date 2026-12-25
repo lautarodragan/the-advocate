@@ -385,6 +385,8 @@ rings a bell as soon as it is shown: the lobby is the map the project names in
                         the license most of them are under
     advocate.toml       its cartridges, like a port's: `release`, with its
                         title, `test-vblank` with the vblank's probe,
+                        `test-channel-7` with it too, for the bush and the
+                        light,
                         `no-speed-keys` without L and R, `test-msu`
                         with everything in the `.msu` and `test-msu-rom`,
                         its twin, `no-ink` with the reading room alone,
@@ -594,6 +596,10 @@ cannot be done or would take absurdly long, which it says on that line.
                         under forced blank past the ceiling, and every
                         write lands on the audit core; and what it looks
                         like
+    test_channel_7_kept.py
+                        that a vblank past its end, with a pose uploaded in
+                        it, leaves a light in the dark and the hero's feet
+                        in a bush as they are, on `test-channel-7`
     test_panorama_swap.py
                         the lookout's `ChangePBG` from its night sky to a
                         dawn while a page carried from another map waits:
