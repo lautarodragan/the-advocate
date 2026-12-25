@@ -304,3 +304,30 @@ impl<'a> Settings<'a> {
             .map_err(|e| Stop::new(e.0))
     }
 }
+
+/// Whether a cartridge's poses go to the `.msu`: `asked`, and only where it
+/// needs the MSU-1. One that boots without the `.msu` has to have them in the
+/// ROM.
+pub fn poses_go(asked: bool, msu: MsuData) -> Result<bool> {
+    if asked && msu == MsuData::Optional {
+        return Err(Stop::new(
+            "`[rom] poses_in_msu` is on and the cartridge does not need the MSU-1: without the \
+             `.msu` there would be no characters. It goes with `[rom] msu = \"required\"`",
+        ));
+    }
+    Ok(asked)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_poses_leave_the_rom_only_where_the_msu_1_is_required() {
+        assert!(poses_go(true, MsuData::Required).unwrap());
+        assert!(poses_go(true, MsuData::Everything).unwrap());
+        assert!(!poses_go(false, MsuData::Optional).unwrap());
+        let said = poses_go(true, MsuData::Optional).unwrap_err().to_string();
+        assert!(said.contains("msu = \"required\""), "{said}");
+    }
+}

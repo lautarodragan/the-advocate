@@ -25,7 +25,7 @@
 .ifdef POSES_IN_MSU
 .pushseg
 .segment "LOOSE_poses_from_msu"
-.assert GRID_AT = $7E8000 && GRID_HIGH_AT = $7F8000, error, "poses_from_msu takes the image's first half to bank $7E and the second to $7F"
+.assert ^GRID = $7E && ^GRID_HIGH = $7F, error, "poses_from_msu takes the image's first half to bank $7E and the second to $7F"
 
 ; The map's image, `map_current`'s: one seek, a DMA for each half, and the rows
 ; that point at the ROM, by the CPU. Entered by a jump, it returns for `lz2_grid`.
