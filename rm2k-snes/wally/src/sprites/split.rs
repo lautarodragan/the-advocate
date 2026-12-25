@@ -1298,8 +1298,9 @@ pub fn poses_that_help(
 /// Not a leader's palette, which the console overwrites; nor one with a
 /// character in `keep` —baked into the background, whose tiles keep its
 /// colours—, nor one brought below fifteen for the timer, nor one with a
-/// colour no character of it draws —the timer's—. `None` when no pair is
-/// left.
+/// colour no character of it draws —the timer's—; nor, where they are kept
+/// [apart](Ask::mixed_apart), a mixed one with an opaque one. `None` when no
+/// pair is left.
 ///
 /// The palette past the joined one moves down one, so the numbers stay
 /// contiguous: the characters keep their colours, not their number.
@@ -1338,6 +1339,11 @@ pub fn join_two(ask: &Ask, split: &mut Split, keep: &BTreeSet<Key>) -> Result<Op
     let mut best: Option<(u64, usize, usize, Vec<Color>, usize)> = None;
     for (a, &i) in numbers.iter().enumerate() {
         for &j in &numbers[a + 1..] {
+            // Apart, a mixed palette and an opaque one are never one: it would
+            // go in 4 to 7, and draw the opaque characters mixed.
+            if ask.mixed_apart && palette_mixed(split, i) != palette_mixed(split, j) {
+                continue;
+            }
             let mut both = weights[&i].clone();
             for (c, v) in &weights[&j] {
                 *both.entry(*c).or_default() += v;
@@ -1960,6 +1966,55 @@ mod tests {
         let seen = losses(&ask(4), &split, &poses).unwrap();
         assert!((3..6).all(|k| seen[&c(k)] <= SEEN_PAID), "{seen:?}");
         assert!([1, 2].iter().all(|&k| !split.own.contains(&c(k))));
+    }
+
+    /// A map with a translucent character the console mixes, in yellows almost
+    /// those of an opaque one: the palette a route's leader needs does not
+    /// come from joining those two, which would put the opaque one in 4 to 7,
+    /// drawn mixed.
+    #[test]
+    fn a_leader_a_route_gives_an_event_joins_no_mixed_palette_with_an_opaque_one() {
+        let colours = vec![
+            ramp([31, 0, 0]),
+            ramp([0, 0, 31]),
+            ramp([0, 31, 0]),
+            ramp([0, 31, 1]),
+            ramp([31, 31, 0]),
+            ramp([31, 0, 31]),
+        ];
+        let glow = format!("G{MIXED_SUFFIX}");
+        let sheets: Sheets = HashMap::from([
+            ("C".to_string(), Some(sheet_of(&colours))),
+            (glow.clone(), Some(sheet_of(&[ramp([31, 30, 0])]))),
+        ]);
+        let c = |k: i32| ("C".to_string(), k);
+        let (none, here, weights) = (BTreeSet::new(), HashSet::new(), BTreeMap::new());
+        let (leaders, routes, poses) = ([c(0), c(1)], [c(1)], BTreeMap::new());
+        let ask = Ask {
+            sheets: &sheets,
+            leaders: &leaders,
+            cap: MIXED_FIRST + 1,
+            route_graphics: &routes,
+            hero_graphics: &none,
+            timer_looks: &[],
+            only_here: &here,
+            poses: &poses,
+            weights: &weights,
+            masks: &none,
+            yielding: &none,
+            mixed_apart: true,
+            free_entries: false,
+            hidden: &[],
+        };
+        let mut light = walks(4, 0);
+        light.charset = glow.clone();
+        light.graphics = vec![Some((glow, 0, 1))];
+        let npcs = vec![walks(0, 2), walks(1, 3), walks(2, 4), walks(3, 5), light];
+        let split = drawable_npcs(&ask, npcs).unwrap().split;
+        let with =
+            |n: usize, is: bool| (split.palette_of.iter()).any(|(k, m)| m == n && mixed(k) == is);
+        let both = (0..split.palettes.len()).find(|&n| with(n, true) && with(n, false));
+        assert_eq!(both, None, "{:?}", split.palette_of);
     }
 
     /// Every leader is an event of the map too, so there is no leaders' slot
